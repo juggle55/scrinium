@@ -230,7 +230,7 @@ func (c *Client) Put(ctx context.Context, path, contentType string, data []byte,
 	if ifMatch == "" {
 		h.Set("If-None-Match", "*")
 	} else {
-		h.Set("If-Match", ifMatch)
+		h.Set("If-Match", strong(ifMatch))
 	}
 	a, err := c.do(ctx, "PUT", path, h, data)
 	if err != nil {
@@ -241,6 +241,6 @@ func (c *Client) Put(ctx context.Context, path, contentType string, data []byte,
 
 // Delete removes an object that still has this ETag.
 func (c *Client) Delete(ctx context.Context, path, ifMatch string) error {
-	_, err := c.do(ctx, "DELETE", path, http.Header{"If-Match": {ifMatch}}, nil)
+	_, err := c.do(ctx, "DELETE", path, http.Header{"If-Match": {strong(ifMatch)}}, nil)
 	return err
 }

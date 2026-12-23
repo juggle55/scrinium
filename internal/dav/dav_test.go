@@ -316,3 +316,79 @@ func TestRealObjects(t *testing.T) {
 		}
 	})
 }
+
+func TestRealCalendarChanges(t *testing.T) {
+	davtest.Each(t, "alice", func(t *testing.T, s davtest.Server) {
+		ctx := context.Background()
+		c := New(s.URL, s.Username, s.Password)
+		homes, err := c.Homes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := NewPath(homes[0], "/")
+		if err := c.MakeCalendar(ctx, path, "A & <b> ü", "#aa3300"); err != nil {
+			t.Fatal(err)
+		}
+		look := func() (name, color string) {
+			list, err := c.Calendars(ctx, homes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, found := range list {
+				if same(found.Path, path) {
+					return found.Name, found.Color
+				}
+			}
+			return "", ""
+		}
+		if name, color := look(); name != "A & <b> ü" || color != "#aa3300" {
+			t.Errorf("created: %q %q", name, color)
+		}
+		color := "#00ff00"
+		if err := c.SetLook(ctx, path, nil, &color); err != nil {
+			t.Error(err)
+		}
+		if name, color := look(); name != "A & <b> ü" || color != "#00ff00" {
+			t.Errorf("other colour: %q %q", name, color)
+		}
+		other := "C"
+		if err := c.SetLook(ctx, path, &other, nil); err != nil {
+			t.Error(err)
+		}
+		if name, color := look(); name != "C" || color != "#00ff00" {
+			t.Errorf("other name: %q %q", name, color)
+		}
+
+		// A proxy may have made the ETag weak.
+		object := NewPath(path, ".ics")
+		if _, err := c.Put(ctx, object, "text/calendar", []byte(davtest.Event("one", "20260302T090000Z", "One")), ""); err != nil {
+			t.Fatal(err)
+		}
+		_, etag, err := c.Get(ctx, object)
+		if err != nil || !SameETag(etag, "W/"+etag) || SameETag("", "") {
+			t.Fatalf("%q %v", etag, err)
+		}
+		if err := c.Delete(ctx, object, "W/"+etag); err != nil {
+			t.Errorf("weak ETag: %v", err)
+		}
+
+		if err := c.DeleteCollection(ctx, path); err != nil {
+			t.Error(err)
+		}
+		if name, _ := look(); name != "" {
+			t.Error("the calendar is still there")
+		}
+	})
+}
+
+func TestRefusedLook(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusMultiStatus)
+		io.WriteString(w, multistatus(propstat("/c/", "403 Forbidden", "<I:calendar-color/>"))) //nolint:errcheck
+	}))
+	defer srv.Close()
+	color := "#00ff00"
+	if err := testClient(t, srv.URL).SetLook(context.Background(), "/c/", nil, &color); !errors.Is(err, ErrRefused) {
+		t.Error(err)
+	}
+}

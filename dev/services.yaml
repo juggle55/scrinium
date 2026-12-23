@@ -1,0 +1,80 @@
+# Throwaway test servers for development.
+#   make services-up     start them   (podman kube play)
+#   make seed            drop a few test messages into alice@example.test
+#   make services-down   stop them
+#
+# GreenMail (mail): any username/password logs in, mailboxes are created on
+# first use, everything is lost on restart.
+#   IMAP     localhost:3143  (plain)    IMAPS localhost:3993
+#   SMTP     localhost:3025  (plain)    SMTPS localhost:3465
+#
+# Radicale (calendars, contacts; the default server): no authentication in
+# this dev setup, data is kept in the named volume scrinium-dev-radicale.
+#   CalDAV/CardDAV  http://localhost:5232/
+#
+# RustiCal (calendars, contacts; second server so the DAV client is tested
+# against two implementations): data in the volume scrinium-dev-rustical.
+#   Web UI and CalDAV/CardDAV  http://localhost:4000/
+#   First time: `make rustical-user` creates the user "dev". Log in to the web
+#   UI with it and create an app token; DAV clients use the token, not the
+#   password.
+#
+# Never use these settings outside development.
+# For CONDSTORE/QRESYNC testing in M1, add a Dovecot container next to them.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: scrinium-services
+spec:
+  containers:
+    - name: greenmail
+      # Pin a version once things work: docker.io/greenmail/standalone:<x.y.z>
+      image: docker.io/greenmail/standalone:latest
+      env:
+        - name: GREENMAIL_OPTS
+          value: >-
+            -Dgreenmail.setup.test.all
+            -Dgreenmail.hostname=0.0.0.0
+            -Dgreenmail.auth.disabled
+            -Dgreenmail.verbose
+      ports:
+        - containerPort: 3025
+          hostPort: 3025
+        - containerPort: 3143
+          hostPort: 3143
+        - containerPort: 3465
+          hostPort: 3465
+        - containerPort: 3993
+          hostPort: 3993
+
+    - name: radicale
+      # Official image. Pin a version once things work: ghcr.io/kozea/radicale:<x.y.z>
+      image: ghcr.io/kozea/radicale:latest
+      args:
+        - --hosts=0.0.0.0:5232
+        - --auth-type=none
+        - --storage-filesystem-folder=/data/collections
+      ports:
+        - containerPort: 5232
+          hostPort: 5232
+      volumeMounts:
+        - name: radicale-data
+          mountPath: /data
+
+    - name: rustical
+      # Pin a version once things work: ghcr.io/lennart-k/rustical:<x.y.z>
+      image: ghcr.io/lennart-k/rustical:latest
+      ports:
+        - containerPort: 4000
+          hostPort: 4000
+      volumeMounts:
+        - name: rustical-data
+          mountPath: /var/lib/rustical
+
+  volumes:
+    - name: radicale-data
+      persistentVolumeClaim:
+        claimName: scrinium-dev-radicale
+    - name: rustical-data
+      persistentVolumeClaim:
+        claimName: scrinium-dev-rustical

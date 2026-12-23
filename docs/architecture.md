@@ -1,0 +1,220 @@
+# Architecture
+
+This document records the decisions behind Scrinium and why they were made.
+Change it when a decision changes, and add a line to the decision log.
+
+## Principles
+
+1. **Small and boring.** One process, one SQLite file, standard library first.
+   Every dependency must earn its place; a one-person project pays for each one
+   in upgrades for years.
+2. **The servers are the source of truth.** Mail lives on the IMAP servers,
+   calendars and contacts live in Radicale. Scrinium keeps caches it can
+   throw away and rebuild, and never becomes the only copy of anyone's data.
+3. **Standards over integrations.** IMAP, SMTP, CalDAV, CardDAV, OAuth2. No
+   provider-specific APIs unless there is no standard way.
+
+## Shape of the system: one binary, two layers
+
+Scrinium is a **modular monolith**: one Go binary, shipped as one container,
+with a strict boundary between backend and frontend.
+
+- **Backend (Go):** JSON API under `/api/v1/`, background workers (one IMAP
+  sync worker per account, one DAV sync worker) as goroutines in the same
+  process, live updates to the browser via server-sent events.
+- **Frontend (React):** a single-page app built to static files and embedded
+  with `go:embed`. It talks to the backend only through `/api/v1/`.
+
+Why not separate backend and frontend deployments: for a self-hosted app with
+one or a few users, two services only add work (two images, CORS and cookie
+setup, versions that drift apart) and buy nothing. Because the API boundary is
+strict, a separate frontend, a CLI or a mobile app can still be added later
+without changing the backend.
+
+No message queue, no separate worker service, no Redis: background work runs
+in the same process and its state lives in SQLite.
+
+### Planned packages
+
+```
+internal/config      environment variables
+internal/db          SQLite connection, embedded migrations
+internal/server      HTTP routing, API handlers, SPA serving
+internal/auth        login and sessions (M1)
+internal/secrets     encryption of stored credentials (M1)
+internal/mail/sync   IMAP sync engine (M1/M2)
+internal/mail/send   SMTP submission (M1)
+internal/mail/mime   parsing, building, HTML sanitizing (M1)
+internal/dav         CalDAV/CardDAV client and cache (M4/M5)
+```
+
+## Stack
+
+| Layer | Choice | Notes |
+|-------|--------|-------|
+| Backend | Go 1.26+, `net/http` (routing patterns) | Static binary, `CGO_ENABLED=0` |
+| Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search from M2 |
+| IMAP | `github.com/emersion/go-imap/v2` (`imapclient`) | **Pre-release (beta)**: pin an exact version, test every upgrade against Dovecot |
+| MIME | `github.com/emersion/go-message` | Parsing and building messages; already a dependency of go-imap. Import `go-message/charset` for legacy charsets |
+| MIME fallback | `github.com/jhillyerd/enmime` | Only if go-message fails on too much real-world mail: more tolerant, but more dependencies |
+| SMTP | `github.com/emersion/go-smtp`, `go-sasl` | `net/smtp` is frozen. XOAUTH2 is a few lines on top of go-sasl |
+| HTML sanitizing | `github.com/microcosm-cc/bluemonday` | Server side, before mail reaches the browser |
+| CalDAV/CardDAV client | `github.com/emersion/go-webdav` v0.7.0 | Client only; Radicale is the server |
+| iCalendar/vCard | `github.com/emersion/go-ical`, `go-vcard` | Come with go-webdav |
+| Recurrence | `github.com/teambition/rrule-go` | Expanding recurring events into the cache |
+| Calendar/contacts server | Radicale (default), separate container | GPLv3, separate process, so no licensing impact |
+| Second DAV server for tests | RustiCal | Rust, one binary, SQLite; AGPL-3.0, separate process. Still 0.x, so not the default yet |
+| Frontend | React, Vite, TypeScript, Tailwind v4, TanStack Query | Built to static files, embedded with `go:embed` |
+| Packaging | Distroless static image, Podman Quadlet | |
+
+Only `modernc.org/sqlite` is used in M0; the others arrive with the milestone
+that needs them.
+
+## Pod layout (from M4)
+
+```
+                 reverse proxy (TLS)
+                 ├── /                          → scrinium :8080
+                 └── /.well-known/caldav,
+                     /.well-known/carddav,
+                     /radicale/                  → radicale   :5232   (phones, desktop apps)
+
+  pod ┌──────────────────────────────────────────┐
+      │ scrinium  ── localhost:5232 ──▶ radicale │
+      │ volume: scrinium-data (SQLite)           │
+      │ volume: radicale-data   (collections)      │
+      └──────────────────────────────────────────┘
+```
+
+- Containers in a pod share `localhost`, so Scrinium reaches Radicale
+  without exposing it.
+- Radicale uses htpasswd (bcrypt) authentication. Scrinium stores each
+  user's Radicale credentials encrypted, like mail credentials. Single sign-on
+  through Radicale's reverse-proxy header authentication is worth evaluating
+  later.
+- Two volumes to back up: `scrinium-data` and `radicale-data`.
+
+## Mail: data model and sync
+
+- SQLite stores **accounts**, **mailboxes** (with sync bookmarks
+  `uidvalidity`, `uidnext`, `highestmodseq`) and **messages** (envelope data:
+  subject, from, to, dates, flags, size, a short snippet, threading keys).
+- **Message bodies are not stored in the database.** They are fetched from
+  IMAP when a message is opened. A size-capped cache on disk can come later.
+- The **unified inbox** is a query (`unified_inbox` view) across all
+  mailboxes with `role = 'inbox'`. This is why the cache exists.
+- **Sync engine (M1/M2):** one worker per account.
+  - IDLE on INBOX for push; poll other folders on an interval.
+  - Use CONDSTORE/QRESYNC (RFC 7162) when the server supports them, so a
+    resync only transfers changes. Fall back to UID ranges and FLAGS otherwise.
+  - If `uidvalidity` changes, drop the folder's cached messages and resync.
+  - Writes from the UI (flags, move, delete) go to IMAP first, then update
+    the cache from the server's answer.
+- **Connections:** M0 uses one SQLite connection. When sync runs long write
+  transactions, split into one writer connection and a small reader pool.
+
+## Calendar and contacts (M4, M5)
+
+Radicale is the source of truth. Scrinium is a CalDAV/CardDAV client with a
+**complete local cache in SQLite**, because searching, range queries ("this
+week") and address autocomplete while typing must answer in milliseconds, and
+CalDAV queries against a server that stores one file per item cannot.
+
+Unlike mail bodies, the raw iCalendar and vCard objects **are** stored in
+SQLite: they are a few KB each, and thousands of them are a few MB.
+
+**Sync**
+
+1. Discover calendars and address books via `/.well-known/caldav` and
+   `/.well-known/carddav`, then the principal and home sets.
+2. If a collection lists `sync-collection` in `supported-report-set`, use
+   RFC 6578 sync tokens: the server returns only what changed. If a token is
+   rejected, resync that collection completely.
+3. Otherwise compare ETags: `PROPFIND` with `Depth: 1` for `getetag`,
+   `multiget` the changed items, delete the missing ones.
+4. Run at startup, every one to two minutes (cheap when nothing changed), and
+   right after Scrinium's own writes.
+
+**Writes** go to Radicale first, with `If-Match` (update) or
+`If-None-Match: *` (create). A `412 Precondition Failed` means someone else
+changed the item: refetch it and show the conflict. Only then update the cache.
+
+**Planned tables**
+
+| Table | Content |
+|-------|---------|
+| `dav_collections` | calendars and address books: URL, name, colour, sync token |
+| `dav_objects` | one row per event or contact: href, ETag, UID, raw iCalendar/vCard |
+| `events` | summary, location, start, end, all-day, recurrence rule, time zone |
+| `event_instances` | expanded occurrences from one year back to two years ahead, indexed by time; re-expanded on change and daily |
+| `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete |
+| FTS5 tables | full-text search over events and contacts |
+
+The cache is disposable: dropping these tables triggers a full resync. With
+mail, events and contacts in the same SQLite file, one search can cover all
+three.
+
+**Server-agnostic by design.** Scrinium only speaks standard CalDAV and
+CardDAV, so the server behind it is a configuration value. Integration tests
+for the DAV client run against **Radicale and RustiCal** (both in
+`dev/services.yaml`): two implementations never behave exactly alike, and
+differences between them expose client bugs early. Moving between servers
+works through `.ics`/`.vcf` export and import.
+
+Notes on the two servers:
+
+- **Radicale** stores one file per item and uses passwords (htpasswd).
+- **RustiCal** stores everything in one SQLite database. CalDAV/CardDAV
+  clients authenticate with **app tokens** created in its web UI, not with the
+  password; the password only logs in to the web UI. It also offers WebDAV
+  Push, OIDC and group sharing. Whether it supports `sync-collection` must be
+  checked; the ETag fallback covers it either way.
+
+## Security
+
+- **No login in M0.** M1 adds a single admin login (password with Argon2id,
+  later passkeys). Optionally trust a reverse proxy's forward-auth header.
+- **Stored secrets** (IMAP/SMTP passwords, OAuth refresh tokens, Radicale
+  credentials) are encrypted with a key that is *not* in the database:
+  `SCRINIUM_SECRET_KEY_FILE` (Podman secret) from M1 on. Cypht's idea of
+  deriving the key from the user's password is an option to revisit.
+- **HTML mail** is sanitized server-side, then rendered in a sandboxed
+  `<iframe>` (no scripts, no same-origin) with its own strict CSP. Remote
+  images are blocked by default and can be loaded per message or per sender.
+- The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
+  'none'` on every response.
+
+## Gmail and Outlook.com (M3): mail only
+
+- Personal Gmail works from M1 with an **app password** over IMAP/SMTP.
+- Google Workspace and Outlook.com need **OAuth2**. Scrinium uses IMAP/SMTP
+  with **XOAUTH2**, not the Gmail or Graph APIs, so there is one mail code path.
+- Each self-hoster registers their own OAuth client. Gmail's full-mail scope
+  is restricted, so Google shows an "unverified app" warning. Clients left in
+  *Testing* status get refresh tokens that expire after 7 days, so the docs
+  must tell people to set the client to *In production*.
+- **Out of scope:** calendars and contacts stored at Google or Microsoft.
+  Google's CalDAV API requires OAuth, and Microsoft offers calendars only
+  through the Graph API, not CalDAV.
+
+## Licensing notes
+
+- Scrinium is MIT.
+- **Radicale** is GPLv3. It runs as a separate process in its own container,
+  so Scrinium's license is unaffected.
+- **Kurrier** is MIT: its UI components may be copied, keeping its copyright
+  notice in the copied files or in a NOTICE file.
+- **Cypht** is LGPL-2.1: use it as a design reference only. Do not copy or
+  port its code into this repository.
+
+## Decision log
+
+| Date | Decision | Why |
+|------|----------|-----|
+| 2026-12-21 | Go, not Rust | Code easy to review for one person; goroutines fit many long-lived IMAP connections; large standard library; fast builds |
+| 2026-12-21 | One binary with API + embedded SPA | No benefit from separate deployments for self-hosting; strict API keeps the option open |
+| 2026-12-21 | Radicale as calendar/contacts server | Mature and maintained; avoids owning DAV sync quirks with iOS/DAVx5; go-webdav's server side moves slowly |
+| 2026-12-21 | go-message for MIME, enmime as fallback | Already pulled in by go-imap, fewer dependencies |
+| 2026-12-21 | Full SQLite cache for calendar and contacts | Fast search, range queries and autocomplete; Radicale stays source of truth |
+| 2026-12-21 | Test the DAV client against Radicale and RustiCal | Keeps Scrinium server-agnostic; RustiCal fits the one-binary/SQLite idea and may become the default once it reaches 1.0 |
+| 2026-12-22 | Renamed from Poststelle to Scrinium | "Poststelle" only names mail; a *scrinium* held a Roman's letters and records, which fits mail, calendar and contacts. International and not taken by other software |

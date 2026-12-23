@@ -1,0 +1,49 @@
+# Podman Quadlet unit for Scrinium.
+#
+# Install (rootless):
+#   mkdir -p ~/.config/containers/systemd
+#   cp deploy/scrinium.container ~/.config/containers/systemd/
+#   systemctl --user daemon-reload
+#   systemctl --user start scrinium
+#   loginctl enable-linger "$USER"   # keep it running after you log out
+#
+# Updates: `podman auto-update` (or enable podman-auto-update.timer) pulls a
+# newer image and restarts the service.
+
+[Unit]
+Description=Scrinium - self-hosted mail, calendar and contacts
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=scrinium
+# Replace OWNER with your GitHub user or organization (lowercase).
+Image=ghcr.io/OWNER/scrinium:latest
+AutoUpdate=registry
+
+# Listen on localhost only. Put a reverse proxy with TLS (Caddy, Traefik,
+# nginx) in front, and do not expose Scrinium to the internet before the
+# login from milestone M1 exists.
+PublishPort=127.0.0.1:8080:8080
+
+# Everything Scrinium stores lives in this one volume. Back it up.
+Volume=scrinium-data:/data
+
+Environment=SCRINIUM_LOG_LEVEL=info
+
+HealthCmd=/scrinium healthcheck
+HealthInterval=30s
+HealthStartPeriod=10s
+
+# Hardening: read-only root filesystem (Podman adds tmpfs for /tmp),
+# no capabilities, no privilege escalation.
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

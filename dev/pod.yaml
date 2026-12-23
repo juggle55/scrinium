@@ -1,0 +1,61 @@
+# Full local stack in one pod, the way production will look from M4:
+# the Scrinium image, Radicale, and the GreenMail test server.
+# Containers in a pod share localhost, so Scrinium reaches IMAP at
+# localhost:3143, SMTP at localhost:3025 and Radicale at localhost:5232.
+#
+#   make container   build localhost/scrinium:dev
+#   make pod-up      start this pod, then open http://localhost:8080
+#   make pod-down    stop it
+apiVersion: v1
+kind: Pod
+metadata:
+  name: scrinium-dev
+spec:
+  containers:
+    - name: app
+      image: localhost/scrinium:dev
+      env:
+        - name: SCRINIUM_LOG_LEVEL
+          value: debug
+      ports:
+        - containerPort: 8080
+          hostPort: 8080
+      volumeMounts:
+        - name: data
+          mountPath: /data
+
+    - name: radicale
+      image: ghcr.io/kozea/radicale:latest
+      args:
+        - --hosts=0.0.0.0:5232
+        - --auth-type=none
+        - --storage-filesystem-folder=/data/collections
+      ports:
+        - containerPort: 5232
+          hostPort: 5232
+      volumeMounts:
+        - name: radicale-data
+          mountPath: /data
+
+    - name: greenmail
+      image: docker.io/greenmail/standalone:latest
+      env:
+        - name: GREENMAIL_OPTS
+          value: >-
+            -Dgreenmail.setup.test.all
+            -Dgreenmail.hostname=0.0.0.0
+            -Dgreenmail.auth.disabled
+            -Dgreenmail.verbose
+      ports:
+        - containerPort: 3025
+          hostPort: 3025
+        - containerPort: 3143
+          hostPort: 3143
+
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: scrinium-dev-data
+    - name: radicale-data
+      persistentVolumeClaim:
+        claimName: scrinium-dev-radicale

@@ -1,0 +1,18 @@
+# build output
+/bin/
+/web/dist/*
+!/web/dist/.gitkeep
+
+# local data (make run / make dev-api)
+/.data/
+*.db
+*.db-wal
+*.db-shm
+
+# frontend
+/web/node_modules/
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/

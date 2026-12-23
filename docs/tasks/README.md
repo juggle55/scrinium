@@ -1,0 +1,39 @@
+# Task briefs
+
+Each file here is one unit of work for a coding agent (or a human): one
+session, one branch, one pull request. Do them in order; each builds on the
+previous one.
+
+| # | Brief | Milestone |
+|---|-------|-----------|
+| 00 | [Bootstrap: make the skeleton build and run](00-bootstrap.md) | M0 |
+| 01 | [Login and sessions](01-auth.md) | M1 |
+| 02 | [Accounts and encrypted credentials](02-accounts.md) | M1 |
+| 03 | [IMAP sync: folders and message list](03-imap-sync.md) | M1 |
+| 04 | [Reading a message](04-read-message.md) | M1 |
+| 05 | [Writing and sending](05-compose-send.md) | M1 |
+| 06 | [Flags, move, delete](06-flags-move-delete.md) | M1 |
+
+## How to run a task
+
+Start a new Claude Code session on this repository, in **Plan** mode for
+briefs 01 to 06, and send:
+
+```text
+Read CLAUDE.md, docs/architecture.md and docs/tasks/NN-name.md, then carry out
+that task. Show me your plan first. Finish with a summary of what you changed,
+what you tested and what you could not test.
+```
+
+## Rules that apply to every task
+
+- Follow `CLAUDE.md`. Ask before adding a dependency that the brief does not
+  name.
+- Small commits with English messages; one topic per commit.
+- Every new behaviour gets a test. `make test` must pass before the PR.
+- Anything you could not verify goes into the PR description under
+  "Not verified".
+- If the brief and the code disagree, or a decision is not covered, stop and
+  ask instead of guessing.
+- Update `docs/architecture.md` when a decision changes, with a line in its
+  decision log.

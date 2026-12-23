@@ -1,0 +1,61 @@
+# Scrinium developer commands. Run `make help` for a list.
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+IMAGE   ?= localhost/scrinium:dev
+DATA    ?= ./.data
+LDFLAGS := -s -w -X main.version=$(VERSION)
+
+.DEFAULT_GOAL := help
+.PHONY: help deps web build run dev-api dev-web test container services-up services-down rustical-user seed pod-up pod-down clean
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+
+deps: ## First-time setup: resolve Go modules and install frontend packages
+	go mod tidy
+	cd web && npm install
+
+web: ## Build the frontend into web/dist
+	cd web && npm run build
+
+build: web ## Build bin/scrinium with the frontend embedded
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/scrinium ./cmd/scrinium
+
+run: build ## Build and run locally on :8080 with data in ./.data
+	SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug ./bin/scrinium
+
+dev-api: ## Run the Go server on :8080 (terminal 1)
+	SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug go run ./cmd/scrinium
+
+dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
+	cd web && npm run dev
+
+test: ## Run Go tests and the TypeScript type check
+	go vet ./...
+	go test ./...
+	cd web && npm run typecheck
+
+container: ## Build the container image $(IMAGE)
+	podman build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+
+services-up: ## Start the test servers: GreenMail (mail), Radicale and RustiCal (calendars, contacts)
+	podman kube play --replace dev/services.yaml
+
+services-down: ## Stop the test servers
+	podman kube down dev/services.yaml
+
+rustical-user: ## Create the RustiCal dev user "dev" (asks for a password; run once)
+	podman exec -it scrinium-services-rustical rustical principals create dev --password
+
+seed: ## Send test messages to alice@example.test
+	sh dev/seed.sh
+
+pod-up: container ## Run the built image with Radicale and GreenMail as one pod on :8080
+	podman kube play --replace dev/pod.yaml
+
+pod-down: ## Stop the dev pod
+	podman kube down dev/pod.yaml
+
+clean: ## Remove build output and local data
+	rm -rf bin $(DATA)
+	cd web && node scripts/clean-dist.mjs

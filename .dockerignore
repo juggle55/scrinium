@@ -1,0 +1,10 @@
+# Used by both Podman and Docker builds.
+.git
+.github
+.data
+bin
+web/node_modules
+web/dist
+*.db
+*.db-wal
+*.db-shm

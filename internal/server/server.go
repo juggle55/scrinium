@@ -1,0 +1,170 @@
+// Package server wires up Scrinium's HTTP routes.
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"scrinium/internal/db"
+)
+
+// Options are the dependencies the HTTP layer needs.
+type Options struct {
+	DB       *sql.DB
+	Version  string
+	Frontend fs.FS // built single-page app (web/dist)
+}
+
+type server struct {
+	opts Options
+}
+
+// New returns the root HTTP handler.
+func New(opts Options) http.Handler {
+	s := &server{opts: opts}
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /api/v1/status", s.status)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+	})
+	mux.Handle("/", spa(opts.Frontend))
+
+	return securityHeaders(logRequests(mux))
+}
+
+// healthz reports whether the process is up and the database answers.
+func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.opts.DB.PingContext(ctx); err != nil {
+		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte("ok\n")) //nolint:errcheck
+}
+
+type statusResponse struct {
+	Version       string `json:"version"`
+	SchemaVersion int    `json:"schemaVersion"`
+	Accounts      int    `json:"accounts"`
+}
+
+// status is the first API endpoint; the frontend uses it to show that the
+// backend is reachable and which version is running.
+func (s *server) status(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	resp := statusResponse{Version: s.opts.Version}
+
+	var err error
+	if resp.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err != nil {
+		internalError(w, err)
+		return
+	}
+	if err := s.opts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts`).Scan(&resp.Accounts); err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// spa serves the built frontend. Unknown paths get index.html so client-side
+// routes like /inbox/123 work on reload.
+func spa(dist fs.FS) http.Handler {
+	files := http.FileServerFS(dist)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name == "" {
+			name = "index.html"
+		}
+		if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() {
+			if strings.HasPrefix(name, "assets/") {
+				// Vite puts a content hash in every asset file name.
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			files.ServeHTTP(w, r)
+			return
+		}
+
+		index, err := fs.ReadFile(dist, "index.html")
+		if err != nil {
+			http.Error(w, "frontend not built: run `make web`", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(index) //nolint:errcheck
+	})
+}
+
+// securityHeaders sets a strict baseline. Mail bodies will later be rendered
+// in a sandboxed iframe with their own, stricter policy.
+func securityHeaders(next http.Handler) http.Handler {
+	const csp = "default-src 'self'; " +
+		"img-src 'self' data: blob:; " +
+		"style-src 'self' 'unsafe-inline'; " +
+		"frame-src 'self' blob:; " +
+		"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		if r.URL.Path == "/healthz" {
+			return
+		}
+		slog.Debug("http", "method", r.Method, "path", r.URL.Path,
+			"status", rec.status, "duration", time.Since(start).Round(time.Microsecond))
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Warn("write json", "err", err)
+	}
+}
+
+func internalError(w http.ResponseWriter, err error) {
+	slog.Error("request failed", "err", err)
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+}

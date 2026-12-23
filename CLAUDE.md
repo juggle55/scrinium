@@ -1,0 +1,40 @@
+# Notes for coding agents
+
+Scrinium is a small self-hosted mail, calendar and contacts web app: Go
+backend, SQLite, React frontend embedded in the binary, shipped as one
+container. Read `docs/architecture.md` before larger changes, and the task
+brief in `docs/tasks/` you were asked to carry out.
+
+## Commands
+
+- `make deps` once (go mod tidy, npm install)
+- `make test` before every commit (go vet, go test, tsc)
+- `make dev-api` + `make dev-web` for local development
+- `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP),
+  Radicale and RustiCal (CalDAV/CardDAV); `make rustical-user` once for a
+  RustiCal user
+
+## Rules
+
+- Keep the footprint small: no Postgres, Redis, message queues or object
+  storage. No cgo (`CGO_ENABLED=0` must keep working).
+- Standard library first. Ask before adding a Go or npm dependency.
+- The IMAP servers are the source of truth for mail. Never store full message
+  bodies in SQLite.
+- Radicale is the source of truth for calendars and contacts. Scrinium keeps
+  a complete, disposable cache in SQLite (raw iCalendar/vCard included) and
+  writes to Radicale first, with ETag preconditions.
+- One binary: backend and frontend talk only through `/api/v1/`. Background
+  work runs as goroutines in the same process; no queues or extra services.
+- Migrations in `internal/db/migrations` are append-only: add a new numbered
+  file, never edit a released one.
+- Never log passwords, tokens or message contents.
+- Do not copy code from Cypht (LGPL-2.1). Kurrier (MIT) code may be copied
+  with its copyright notice.
+- API routes live under `/api/v1/`, return JSON, and use camelCase fields.
+  Keep `web/src/api.ts` types in sync.
+- Tests use the GreenMail dev server for IMAP behaviour; add Dovecot when
+  testing CONDSTORE/QRESYNC.
+- DAV client changes must pass against both Radicale and RustiCal. Use only
+  standard CalDAV/CardDAV; no server-specific code paths without a comment
+  explaining which server needs it.

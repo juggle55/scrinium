@@ -1,0 +1,9 @@
+From: Bob Example <bob@example.test>
+To: alice@example.test, "Carol, C." <carol@example.test>
+Subject: =?windows-1252?Q?10_=80?=
+Date: Mon, 21 Dec 2026 10:00:00 +0100
+Message-ID: <1@example.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=windows-1252
+
+<p>10 € – „quoted“</p>

@@ -1,0 +1,15 @@
+subject: Inline images
+from: [{"name":"Bob Example","addr":"bob@example.test"}]
+to: [{"name":"","addr":"alice@example.test"},{"name":"Carol, C.","addr":"carol@example.test"}]
+cc: []
+date: 2026-12-21T09:00:00Z
+incomplete: false
+snippet: Logo: and and
+part 2: name="logo.png" type=image/png served=image/png image=true inline=true data="\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\b\x06\x00\x00\x00\x1f\x15ĉ\x00\x00\x00\rIDAT"
+part 3: name="unused.png" type=image/png served=image/png image=true inline=false data="\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\b\x06\x00\x00\x00\x1f\x15ĉ\x00\x00\x00\rIDAT"
+
+--- text ---
+Logo: and and
+
+--- html ---
+<p>Logo: <img src="part:2" width="20" alt="Logo"> and <img src="missing:image"> and <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="></p>

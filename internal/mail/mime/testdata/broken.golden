@@ -1,0 +1,17 @@
+subject: Broken
+from: [{"name":"Bob \u003c\u003cbob@example.test","addr":""}]
+to: []
+cc: []
+date: 0001-01-01T00:00:00Z
+incomplete: true
+snippet: hello world open bold last part, no closing boundary
+
+--- text ---
+hello world
+open bold
+last part, no closing boundary
+
+
+--- html ---
+<div style="white-space: pre-wrap">hello world</div><p>open <b>bold <div style="white-space: pre-wrap">last part, no closing boundary
+</div>

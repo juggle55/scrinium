@@ -1,0 +1,19 @@
+subject: Nur HTML ✓
+from: [{"name":"Bob Example","addr":"bob@example.test"}]
+to: [{"name":"","addr":"alice@example.test"},{"name":"Carol, C.","addr":"carol@example.test"}]
+cc: []
+date: 2026-12-21T09:00:00Z
+incomplete: false
+snippet: Hello First line second A B Link
+
+--- text ---
+Hello
+First line
+second
+A B
+
+Link
+
+--- html ---
+<body bgcolor="#eee"><h1>Hello</h1><p style="color: #333; margin: 0 auto">First line<br>second</p><table width="600" cellpadding="4"><tr><td align="left">A</td><td>B</td></tr></table><a href="https://example.test/?a=1&amp;b=2" rel="noreferrer noopener" target="_blank">Link</a></body>
+

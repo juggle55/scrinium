@@ -18,6 +18,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/emersion/go-message/charset"
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 )
@@ -96,7 +97,7 @@ func (s Server) loginIMAP(conn net.Conn, updates *imapclient.UnilateralDataHandl
 	options := &imapclient.Options{
 		TLSConfig:             s.tlsConfig("imap"),
 		UnilateralDataHandler: updates,
-		WordDecoder:           &mime.WordDecoder{CharsetReader: charsetReader},
+		WordDecoder:           &mime.WordDecoder{CharsetReader: charset.Reader},
 	}
 	var client *imapclient.Client
 	if s.Security == StartTLS {

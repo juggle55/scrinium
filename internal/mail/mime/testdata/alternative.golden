@@ -1,0 +1,13 @@
+subject: Alternative
+from: [{"name":"Bob Example","addr":"bob@example.test"}]
+to: [{"name":"","addr":"alice@example.test"},{"name":"Carol, C.","addr":"carol@example.test"}]
+cc: []
+date: 2026-12-21T09:00:00Z
+incomplete: false
+snippet: plain version
+
+--- text ---
+plain version
+
+--- html ---
+<p>html <b>version</b></p>

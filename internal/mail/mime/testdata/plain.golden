@@ -1,0 +1,16 @@
+subject: Plain text
+from: [{"name":"Bob Example","addr":"bob@example.test"}]
+to: [{"name":"","addr":"alice@example.test"},{"name":"Carol, C.","addr":"carol@example.test"}]
+cc: [{"name":"","addr":"dave@example.test"}]
+date: 2026-12-21T09:00:00Z
+incomplete: false
+snippet: Grüße, line <b>two</b>
+
+--- text ---
+Grüße,
+
+line <b>two</b>
+
+
+--- html ---
+

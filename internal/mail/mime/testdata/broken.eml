@@ -1,0 +1,21 @@
+From: Bob <<bob@example.test
+this line is no header
+Subject: Broken
+Date: yesterday
+Content-Type: multipart/mixed; boundary=b
+
+--b
+also no header
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+
+aGVsbG8gd29ybGQ=!!!
+--b
+Content-Type: text/html; charset="utf-8
+
+<p>open <b>bold <!-- never closed
+--b
+Content-Type: text/plain; charset=nonsense
+Content-Transfer-Encoding: strange
+
+last part, no closing boundary

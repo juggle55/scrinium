@@ -1,0 +1,45 @@
+From: Bob Example <bob@example.test>
+To: alice@example.test, "Carol, C." <carol@example.test>
+Subject: Nested
+Date: Mon, 21 Dec 2026 10:00:00 +0100
+Message-ID: <1@example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=outer
+
+--outer
+Content-Type: multipart/alternative; boundary=inner
+
+--inner
+Content-Type: text/plain
+
+the text
+--inner
+Content-Type: text/html
+
+<p>the text</p>
+--inner--
+
+--outer
+Content-Type: application/pdf; name="=?utf-8?Q?=C3=9Cbersicht.pdf?="
+Content-Disposition: attachment; filename*=utf-8''%C3%9Cbersicht%202026.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--outer
+Content-Type: text/plain; charset=iso-8859-1; name=notes.txt
+Content-Disposition: attachment; filename="..\\..\\etc/notes.txt"
+Content-Transfer-Encoding: quoted-printable
+
+keep =E4 as it is
+--outer
+Content-Type: message/rfc822
+
+Subject: forwarded
+
+inner message
+--outer
+Content-Type: text/plain
+
+-- 
+list footer <x>
+--outer--

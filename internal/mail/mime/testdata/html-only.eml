@@ -1,0 +1,9 @@
+From: Bob Example <bob@example.test>
+To: alice@example.test, "Carol, C." <carol@example.test>
+Subject: =?utf-8?Q?Nur_HTML_=E2=9C=93?=
+Date: Mon, 21 Dec 2026 10:00:00 +0100
+Message-ID: <1@example.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><head><title>T</title><style>p{color:red}</style></head><body bgcolor="#eee"><h1>Hello</h1><p style="color: #333; margin: 0 auto">First&nbsp;line<br>second</p><table width="600" cellpadding="4"><tr><td align="left">A</td><td>B</td></tr></table><a href="https://example.test/?a=1&amp;b=2">Link</a></body></html>

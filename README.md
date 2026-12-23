@@ -36,7 +36,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 |-----------|-------|
 | **M0** ✅ | Skeleton: Go server, SQLite + migrations, embedded React UI, container, Quadlet, CI |
 | **M1** ✅ | Login; IMAP accounts: folders, message list, reading, writing, sending, flags, moving, archiving, deleting, undo, keyboard shortcuts |
-| **M2** | Full-text search (several accounts and the unified inbox came with M1) |
+| **M2** | Search: subject, people and preview while typing, message texts through the mail servers |
 | **M3** | OAuth (XOAUTH2) for Gmail and Outlook |
 | **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, web view |
 | **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete |

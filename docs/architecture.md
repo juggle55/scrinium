@@ -194,6 +194,19 @@ that needs them.
 - An account cannot be deleted while it has messages in the outbox.
 - Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
 
+### Search (M2, planned)
+
+- **Subject, people and snippet** are searched in SQLite, with an FTS5 index of
+  the message cache. It uses trigrams, so that parts of words match, which
+  matters for German compounds. In a test with 100,000 made-up messages it took
+  50 MB (22 MB with whole words) and answered in less than a millisecond.
+- **Message texts** are searched by the mail servers (`UID SEARCH`), only when
+  the user asks for it. Speed and results differ between servers.
+- **Texts are not indexed in SQLite.** That would mean downloading all mail once
+  and keeping an index of nearly half the size of the texts. Even without the
+  texts themselves, it would hold the words of every message.
+- Search terms are neither logged nor part of any URL.
+
 ## Calendar and contacts (M4, M5)
 
 Radicale is the source of truth. Scrinium is a CalDAV/CardDAV client with a
@@ -345,3 +358,4 @@ Notes on the two servers:
 | 2026-12-23 | A message whose delivery is unclear is not sent again automatically | SMTP cannot tell whether it arrived; a duplicate is worse than a question |
 | 2026-12-23 | Our own fallback for servers without `MOVE` | go-imap's version marks and expunges messages even if copying them failed |
 | 2026-12-23 | Message ids stay the same when moving and are never reused | Undo is a plain move back, and an outdated tab cannot delete the wrong message |
+| 2026-12-23 | Message texts are searched by the IMAP servers, not in SQLite | Keeps the rule that bodies are never stored, and needs no full download; the price is that speed and results depend on the server |

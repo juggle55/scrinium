@@ -53,6 +53,7 @@ type Manager struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	workers map[int64]*handle
+	opener  *opener
 
 	statusMu sync.Mutex
 	statuses map[int64]Status
@@ -70,7 +71,7 @@ func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, o
 	if opts.MinBackoff == 0 {
 		opts.MinBackoff = 10 * time.Second
 	}
-	return &Manager{accounts: accounts, cache: cache, hub: hub, opts: opts,
+	return &Manager{accounts: accounts, cache: cache, hub: hub, opts: opts, opener: newOpener(accounts),
 		workers: map[int64]*handle{}, statuses: map[int64]Status{}}
 }
 
@@ -93,6 +94,7 @@ func (m *Manager) Start() error {
 func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.opener.close()
 	if m.cancel == nil {
 		return
 	}
@@ -118,7 +120,11 @@ func (m *Manager) Change(accountID int64, change func() error) error {
 		<-h.done
 		delete(m.workers, accountID)
 	}
+	// Before, so that nobody waits for a connection that is no longer wanted,
+	// and after, in case someone just opened one with the old settings.
+	m.opener.forget(accountID)
 	err := change()
+	m.opener.forget(accountID)
 	if m.ctx != nil && m.ctx.Err() == nil {
 		m.start(accountID)
 	}

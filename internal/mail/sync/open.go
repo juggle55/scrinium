@@ -1,0 +1,324 @@
+package mailsync
+
+import (
+	"container/list"
+	"context"
+	"errors"
+	"io"
+	"sync"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/mime"
+)
+
+const (
+	// MaxMessageSize is the largest message that can be opened, in bytes.
+	MaxMessageSize = 50 << 20
+
+	openCacheSize = 50 << 20        // bytes of parsed messages kept in memory
+	openTimeout   = 2 * time.Minute // for one message, including logging in
+	openIdle      = 3 * time.Minute // until an unused connection is closed
+)
+
+var (
+	// ErrGone means that a message is no longer on the server.
+	ErrGone = errors.New("the message is no longer on the server")
+	// ErrTooLarge means that a message exceeds MaxMessageSize.
+	ErrTooLarge = errors.New("the message is too large")
+)
+
+// Open returns a message, from memory or from the server. Nothing changes on
+// the server.
+func (m *Manager) Open(ctx context.Context, l cache.Location) (*mime.Message, error) {
+	if l.Size > MaxMessageSize {
+		return nil, ErrTooLarge
+	}
+	msg, err := m.opener.open(ctx, l)
+	if err != nil {
+		return nil, err
+	}
+	if !l.HasSnippet {
+		err = m.cache.SetSnippet(ctx, l, msg.Snippet())
+	}
+	return msg, err
+}
+
+// MarkSeen marks a message as read, on the server first.
+func (m *Manager) MarkSeen(ctx context.Context, userID int64, l cache.Location) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
+	defer cancel()
+	err := m.opener.account(l.AccountID).do(ctx, l, func(c *imapclient.Client) error {
+		return c.Store(imap.UIDSetNum(imap.UID(l.UID)),
+			&imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close()
+	})
+	if err != nil {
+		return err
+	}
+	flags := []imap.Flag{imap.FlagSeen}
+	for _, f := range l.Flags {
+		flags = append(flags, imap.Flag(f))
+	}
+	changed, err := m.cache.UpdateFlags(ctx, l.MailboxID, []cache.FlagUpdate{{UID: l.UID, Flags: toFlags(flags)}})
+	if changed {
+		m.hub.Publish(userID, events.Event{Type: events.TypeMailboxChanged,
+			Data: events.MailboxChanged{AccountID: l.AccountID, MailboxID: l.MailboxID}})
+	}
+	return err
+}
+
+// opener fetches single messages for the user. It has its own connection per
+// account, because those of the worker are busy waiting or loading.
+type opener struct {
+	accounts *accounts.Store
+
+	mu    sync.Mutex
+	conns map[int64]*openConn
+	// The most recently used messages come first.
+	recent *list.List // of *opened
+	byKey  map[openKey]*list.Element
+	size   int
+}
+
+// openKey identifies a message. Row ids are no good for this: SQLite uses
+// them again after a message was deleted.
+type openKey struct {
+	accountID   int64
+	mailbox     string
+	uidValidity uint32
+	uid         uint32
+}
+
+type opened struct {
+	key openKey
+	msg *mime.Message
+}
+
+func newOpener(accounts *accounts.Store) *opener {
+	return &opener{accounts: accounts, conns: map[int64]*openConn{}, recent: list.New(), byKey: map[openKey]*list.Element{}}
+}
+
+func (o *opener) open(ctx context.Context, l cache.Location) (*mime.Message, error) {
+	key := openKey{l.AccountID, l.Mailbox, l.UIDValidity, l.UID}
+	if msg := o.lookup(key); msg != nil {
+		return msg, nil
+	}
+	// Go on if the browser gives up: the user probably comes back to it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
+	defer cancel()
+	var msg *mime.Message
+	conn := o.account(l.AccountID)
+	err := conn.do(ctx, l, func(c *imapclient.Client) error {
+		if msg = o.lookup(key); msg != nil {
+			return nil // someone else fetched it while we waited
+		}
+		raw, err := fetchMessage(c, imap.UID(l.UID))
+		if err != nil {
+			return err
+		}
+		msg = mime.Parse(raw)
+		o.remember(key, msg, conn)
+		return nil
+	})
+	return msg, err
+}
+
+func (o *opener) lookup(key openKey) *mime.Message {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	e := o.byKey[key]
+	if e == nil {
+		return nil
+	}
+	o.recent.MoveToFront(e)
+	return e.Value.(*opened).msg
+}
+
+func (o *opener) remember(key openKey, msg *mime.Message, from *openConn) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.conns[key.accountID] != from || o.byKey[key] != nil || msg.Size() > openCacheSize {
+		return // the account changed meanwhile, or there is nothing to do
+	}
+	o.byKey[key] = o.recent.PushFront(&opened{key, msg})
+	o.size += msg.Size()
+	for o.size > openCacheSize {
+		o.drop(o.recent.Back())
+	}
+}
+
+func (o *opener) drop(e *list.Element) {
+	entry := o.recent.Remove(e).(*opened)
+	delete(o.byKey, entry.key)
+	o.size -= entry.msg.Size()
+}
+
+func (o *opener) account(id int64) *openConn {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	c := o.conns[id]
+	if c == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		c = &openConn{accounts: o.accounts, accountID: id, ctx: ctx, cancel: cancel}
+		o.conns[id] = c
+	}
+	return c
+}
+
+// forget drops the connection and the messages of an account.
+func (o *opener) forget(accountID int64) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if c := o.conns[accountID]; c != nil {
+		c.cancel()
+		delete(o.conns, accountID)
+	}
+	for e := o.recent.Front(); e != nil; {
+		next := e.Next()
+		if e.Value.(*opened).key.accountID == accountID {
+			o.drop(e)
+		}
+		e = next
+	}
+}
+
+func (o *opener) close() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for id, c := range o.conns {
+		c.cancel()
+		delete(o.conns, id)
+	}
+}
+
+// openConn is a connection that is made when needed and used by one request
+// at a time.
+type openConn struct {
+	accounts  *accounts.Store
+	accountID int64
+	ctx       context.Context // ends when the account changes
+	cancel    context.CancelFunc
+
+	mu       sync.Mutex
+	client   *imapclient.Client
+	selected string
+	validity uint32
+	idle     *time.Timer
+}
+
+// do runs f with the folder of l open. If a connection from earlier turns out
+// to be dead, it tries again with a new one.
+func (c *openConn) do(ctx context.Context, l cache.Location, f func(*imapclient.Client) error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.idle != nil {
+		c.idle.Stop()
+	}
+	for {
+		if c.ctx.Err() != nil {
+			return ErrGone // the account was changed or deleted
+		}
+		reused := c.client != nil
+		err := c.try(ctx, l, f)
+		var refused *imap.Error
+		if err == nil || errors.Is(err, ErrGone) || errors.As(err, &refused) {
+			c.idle = time.AfterFunc(openIdle, c.closeIdle)
+			return err
+		}
+		c.disconnect()
+		if !reused || ctx.Err() != nil {
+			return err
+		}
+	}
+}
+
+func (c *openConn) try(ctx context.Context, l cache.Location, f func(*imapclient.Client) error) error {
+	if c.client == nil {
+		account, err := c.accounts.ForSync(ctx, c.accountID)
+		if err != nil {
+			return err
+		}
+		dialCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+		defer cancel()
+		stop := context.AfterFunc(c.ctx, cancel)
+		defer stop()
+		client, err := connect.IMAP(dialCtx, account.IMAP, nil)
+		if err != nil {
+			return err
+		}
+		context.AfterFunc(c.ctx, func() { client.Close() })
+		c.client, c.selected = client, ""
+	}
+	// go-imap's commands do not take a context.
+	client := c.client
+	stop := context.AfterFunc(ctx, func() { client.Close() })
+	defer stop()
+
+	if c.selected != l.Mailbox || c.validity != l.UIDValidity {
+		c.selected = ""
+		sel, err := client.Select(l.Mailbox, nil).Wait()
+		if err != nil {
+			return err
+		}
+		c.selected, c.validity = l.Mailbox, sel.UIDValidity
+	}
+	if c.validity != l.UIDValidity {
+		return ErrGone // the next sync notices, too
+	}
+	err := f(client)
+	if errors.Is(err, ErrGone) {
+		// Servers may hide what arrived since the folder was opened.
+		if err := client.Noop().Wait(); err != nil {
+			return err
+		}
+		err = f(client)
+	}
+	return err
+}
+
+func (c *openConn) disconnect() {
+	if c.client != nil {
+		c.client.Close()
+		c.client = nil
+	}
+}
+
+func (c *openConn) closeIdle() {
+	if c.mu.TryLock() { // otherwise it is in use again
+		defer c.mu.Unlock()
+		c.disconnect()
+	}
+}
+
+func fetchMessage(c *imapclient.Client, uid imap.UID) ([]byte, error) {
+	cmd := c.Fetch(imap.UIDSetNum(uid), &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{{Peek: true}}})
+	var raw []byte
+	var readErr error
+	for m := cmd.Next(); m != nil; m = cmd.Next() {
+		for item := m.Next(); item != nil; item = m.Next() {
+			body, ok := item.(imapclient.FetchItemDataBodySection)
+			if !ok || body.Literal == nil || readErr != nil {
+				continue
+			}
+			if raw, readErr = io.ReadAll(io.LimitReader(body.Literal, MaxMessageSize+1)); len(raw) > MaxMessageSize {
+				readErr = ErrTooLarge
+				c.Close() // do not wait for the rest
+			}
+		}
+	}
+	if err := cmd.Close(); readErr != nil {
+		return nil, readErr
+	} else if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, ErrGone
+	}
+	return raw, nil
+}

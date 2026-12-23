@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	ErrNotFound  = errors.New("mailbox not found")
+	ErrNotFound  = errors.New("not in the cache")
 	ErrBadCursor = errors.New("invalid cursor")
 )
 
@@ -159,6 +159,46 @@ func parseCursor(cursor string) (receivedAt string, id int64, err error) {
 		return "", 0, ErrBadCursor
 	}
 	return receivedAt, id, nil
+}
+
+// Location is where a message is on the server, with what is cached about it.
+type Location struct {
+	ID          int64
+	AccountID   int64
+	MailboxID   int64
+	Mailbox     string
+	UIDValidity uint32
+	UID         uint32
+	Size        int64
+	ReceivedAt  string
+	Flags       Flags
+	HasSnippet  bool
+}
+
+// Seen reports whether the message is marked as read.
+func (l Location) Seen() bool { return l.Flags.has(`\Seen`) }
+
+// Locate finds a message of a user.
+func (s *Store) Locate(ctx context.Context, userID, id int64) (Location, error) {
+	l := Location{ID: id}
+	var flags string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT b.account_id, b.id, b.name, COALESCE(b.uidvalidity, 0), m.uid, COALESCE(m.size, 0), m.received_at,
+			m.flags, m.snippet IS NOT NULL
+		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+		WHERE m.id = ? AND a.user_id = ?`, id, userID).
+		Scan(&l.AccountID, &l.MailboxID, &l.Mailbox, &l.UIDValidity, &l.UID, &l.Size, &l.ReceivedAt, &flags, &l.HasSnippet)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	l.Flags = strings.Fields(flags)
+	return l, err
+}
+
+// SetSnippet stores the start of a message's text.
+func (s *Store) SetSnippet(ctx context.Context, l Location, snippet string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?`, snippet, l.MailboxID, l.UID)
+	return err
 }
 
 // --- for the sync engine -----------------------------------------------------

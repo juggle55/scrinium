@@ -12,7 +12,7 @@ import { navigate, usePath } from "./router";
 import { meKey } from "./session";
 import Search, { openSearch } from "./Search";
 import Settings from "./Settings";
-import Sidebar from "./Sidebar";
+import Sidebar, { MenuButton } from "./Sidebar";
 import { showDialog } from "./actions";
 import { useShortcuts } from "./shortcuts";
 import { errorBox, primaryButton } from "./ui";
@@ -57,7 +57,7 @@ function Shell({ user }: { user: User }) {
 
   return (
     <div className="flex h-full">
-      <Sidebar user={user} path={page || draftId || search ? path : listPath} />
+      <Sidebar user={user} path={page || draftId || search ? path : listPath} location={path} />
       <main className="flex min-w-0 flex-1 flex-col">
         {draftId ? (
           <Compose key={draftId} id={draftId} />
@@ -66,7 +66,7 @@ function Shell({ user }: { user: User }) {
         ) : page ? (
           <>
             <Header title={page.title} />
-            <section className="flex-1 overflow-y-auto p-6">
+            <section className="flex-1 overflow-y-auto p-4 md:p-6">
               <div className="mx-auto max-w-2xl">
                 {page.page}
               </div>
@@ -86,8 +86,9 @@ function Shell({ user }: { user: User }) {
 /** With onSearch, there is a button that looks like a search field. */
 function Header({ title, detail, onSearch }: { title: string; detail?: string; onSearch?: () => void }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-6 text-sm dark:border-zinc-800">
-      <h1 className="font-semibold">{title}</h1>
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 text-sm md:px-6 dark:border-zinc-800">
+      <MenuButton />
+      <h1 className="font-semibold max-md:truncate">{title}</h1>
       {detail && <span className="truncate text-zinc-500">{detail}</span>}
       {onSearch && (
         <button

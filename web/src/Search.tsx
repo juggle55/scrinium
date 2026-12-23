@@ -6,6 +6,7 @@ import { mailboxesKey, searchKey } from "./live";
 import MessageList from "./MessageList";
 import { navigate, usePageState } from "./router";
 import { useShortcuts } from "./shortcuts";
+import { MenuButton } from "./Sidebar";
 import { useTextSearch, type TextSearch } from "./textSearch";
 
 const typingDelay = 200;
@@ -105,6 +106,7 @@ export default function Search({ selected }: { selected?: number }) {
     <>
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-2 text-sm dark:border-zinc-800">
         <h1 className="sr-only">Search</h1>
+        <MenuButton />
         <input
           ref={input}
           type="search"

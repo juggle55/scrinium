@@ -4,6 +4,7 @@ import { api, ApiError, type Address, type Draft, type DraftContent, type Upload
 import { closeDraft, forget, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
 import { draftsKey, outboxKey } from "./live";
 import { fileSize } from "./MessageView";
+import { MenuButton } from "./Sidebar";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
 const saveDelay = 2000;
@@ -188,7 +189,8 @@ function Editor({ draft }: { draft: Draft }) {
       }}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-6 text-sm dark:border-zinc-800">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 text-sm md:px-6 dark:border-zinc-800">
+        <MenuButton />
         <h1 className="min-w-0 flex-1 truncate font-semibold">{content.subject || "New message"}</h1>
         <span role="status" className="text-xs text-zinc-500">
           {state === "changed" && "Saving…"}

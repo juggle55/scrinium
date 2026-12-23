@@ -141,10 +141,6 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 // sessionValid tells whether a long-lived request may go on, since its user
 // may have logged out meanwhile.
 func (s *server) sessionValid(r *http.Request) bool {
-	cookie, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return false
-	}
-	_, _, err = s.opts.Auth.Authenticate(r.Context(), cookie.Value)
+	_, _, err := s.opts.Auth.Authenticate(r.Context(), s.sessionToken(r))
 	return !errors.Is(err, auth.ErrNoSession)
 }

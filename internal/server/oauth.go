@@ -55,7 +55,7 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 		accountError(w, err)
 		return
 	}
-	state, verifier := s.signIns.Start(sessionToken(r), pending)
+	state, verifier := s.signIns.Start(s.sessionToken(r), pending)
 	writeJSON(w, http.StatusOK, map[string]string{
 		"url": provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email),
 	})
@@ -72,7 +72,7 @@ func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request) {
 		redirect(w, "/settings") // shows the login
 		return
 	}
-	session, q := sessionToken(r), r.URL.Query()
+	session, q := s.sessionToken(r), r.URL.Query()
 	pending, ok := s.signIns.Take(session, q.Get("state"))
 	if !ok || pending.UserID != user.ID {
 		s.signIns.Finish(session, oauth.Result{Error: "This sign-in has expired or was already used. Please start again."})
@@ -174,7 +174,7 @@ func signInError(err error) string {
 
 // signInResult tells how the last sign-in of this session ended, once.
 func (s *server) signInResult(w http.ResponseWriter, r *http.Request) {
-	result, ok := s.signIns.Result(sessionToken(r))
+	result, ok := s.signIns.Result(s.sessionToken(r))
 	if !ok {
 		writeJSON(w, http.StatusOK, nil)
 		return

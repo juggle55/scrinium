@@ -55,7 +55,7 @@ func loginCookie(t *testing.T, h http.Handler) *http.Cookie {
 		t.Fatalf("login: %d %s", rec.Code, rec.Body)
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != sessionCookie {
+	if len(cookies) != 1 || strings.HasPrefix(cookies[0].Name, "__Host-") != cookies[0].Secure {
 		t.Fatalf("cookies = %v", cookies)
 	}
 	return cookies[0]
@@ -89,8 +89,13 @@ func TestLoginLogout(t *testing.T) {
 }
 
 func TestInsecureCookies(t *testing.T) {
-	if loginCookie(t, newTestServer(t, Options{InsecureCookies: true})).Secure {
+	h := newTestServer(t, Options{InsecureCookies: true})
+	cookie := loginCookie(t, h)
+	if cookie.Secure {
 		t.Error("cookie is Secure despite InsecureCookies")
+	}
+	if rec := do(h, "GET", "/api/v1/auth/me", "", cookie); rec.Code != 200 {
+		t.Errorf("me = %d", rec.Code)
 	}
 }
 
@@ -102,7 +107,7 @@ func TestEverythingButLoginNeedsASession(t *testing.T) {
 		"GET /api/v1/auth/login", "GET /api/v1/nope", "GET /api/", "POST /api/v1/status",
 	} {
 		method, path, _ := strings.Cut(route, " ")
-		for _, cookie := range []*http.Cookie{nil, {Name: sessionCookie, Value: "forged"}} {
+		for _, cookie := range []*http.Cookie{nil, {Name: "__Host-" + sessionCookie, Value: "forged"}} {
 			rec := do(h, method, path, "", cookie)
 			if rec.Code != 401 || rec.Header().Get("Content-Type") != "application/json" {
 				t.Errorf("%s with cookie %v: %d %s, want 401 as JSON", route, cookie, rec.Code, rec.Header().Get("Content-Type"))

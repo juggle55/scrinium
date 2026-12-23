@@ -17,6 +17,16 @@ import (
 
 const sessionCookie = "scrinium_session"
 
+// cookieName adds a prefix with which browsers only accept the cookie from this
+// very host over HTTPS. Otherwise another subdomain could set it, and log
+// someone in as a different user.
+func (s *server) cookieName() string {
+	if s.opts.InsecureCookies {
+		return sessionCookie
+	}
+	return "__Host-" + sessionCookie
+}
+
 type userKey struct{}
 
 // currentUser returns the logged-in user. It may only be called from
@@ -48,7 +58,7 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 
 // authenticate returns the user of the session, or auth.ErrNoSession.
 func (s *server) authenticate(w http.ResponseWriter, r *http.Request) (auth.User, error) {
-	token := sessionToken(r)
+	token := s.sessionToken(r)
 	if token == "" {
 		return auth.User{}, auth.ErrNoSession
 	}
@@ -60,8 +70,8 @@ func (s *server) authenticate(w http.ResponseWriter, r *http.Request) (auth.User
 }
 
 // sessionToken is empty if there is no session cookie.
-func sessionToken(r *http.Request) string {
-	cookie, err := r.Cookie(sessionCookie)
+func (s *server) sessionToken(r *http.Request) string {
+	cookie, err := r.Cookie(s.cookieName())
 	if err != nil {
 		return ""
 	}
@@ -101,11 +111,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie(sessionCookie); err == nil {
-		if err := s.opts.Auth.Logout(r.Context(), cookie.Value); err != nil {
-			internalError(w, err)
-			return
-		}
+	if err := s.opts.Auth.Logout(r.Context(), s.sessionToken(r)); err != nil {
+		internalError(w, err)
+		return
 	}
 	s.setSessionCookie(w, "", -time.Second) // delete it
 	w.WriteHeader(http.StatusNoContent)
@@ -117,7 +125,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) setSessionCookie(w http.ResponseWriter, value string, lifetime time.Duration) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
+		Name:     s.cookieName(),
 		Value:    value,
 		Path:     "/",
 		MaxAge:   int(lifetime.Seconds()),

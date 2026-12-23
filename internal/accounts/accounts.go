@@ -1,0 +1,326 @@
+// Package accounts stores the mail accounts of each user. Passwords are
+// encrypted, see package secrets.
+package accounts
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/mail"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/secrets"
+)
+
+var (
+	ErrNotFound = errors.New("account not found")
+	// ErrPasswordNeeded means the stored password cannot be used, either
+	// because there is none that can be read, or because the server changed.
+	ErrPasswordNeeded = errors.New("the password must be entered again")
+)
+
+// InvalidError reports input the user has to correct.
+type InvalidError struct{ Reason string }
+
+func (e *InvalidError) Error() string { return e.Reason }
+
+// Settings is everything about an account that the user can edit, except the
+// password.
+type Settings struct {
+	DisplayName  string           `json:"displayName"`
+	Email        string           `json:"email"`
+	Color        string           `json:"color"` // #rrggbb
+	IMAPHost     string           `json:"imapHost"`
+	IMAPPort     int              `json:"imapPort"`
+	IMAPSecurity connect.Security `json:"imapSecurity"`
+	SMTPHost     string           `json:"smtpHost"`
+	SMTPPort     int              `json:"smtpPort"`
+	SMTPSecurity connect.Security `json:"smtpSecurity"`
+	Username     string           `json:"username"`
+}
+
+// Account is a stored account. The password is never part of it.
+type Account struct {
+	ID int64 `json:"id"`
+	Settings
+	// HasPassword is false if there is no password, or none that the current
+	// key can decrypt.
+	HasPassword bool `json:"hasPassword"`
+}
+
+// Store reads and writes accounts. Every method is limited to one user; other
+// users' accounts are ErrNotFound.
+type Store struct {
+	db  *sql.DB
+	box *secrets.Box
+}
+
+// NewStore returns a Store. Without a key (nil box), accounts can be listed
+// and deleted, but no password can be stored or read.
+func NewStore(db *sql.DB, box *secrets.Box) *Store {
+	return &Store{db: db, box: box}
+}
+
+// HasKey reports whether passwords can be stored.
+func (s *Store) HasKey() bool { return s.box != nil }
+
+const columns = `id, display_name, email, COALESCE(color, ''), imap_host, imap_port, imap_security,
+	smtp_host, smtp_port, smtp_security, username, secret_enc`
+
+type row interface{ Scan(dest ...any) error }
+
+func (s *Store) scan(r row) (a Account, sealed []byte, err error) {
+	err = r.Scan(&a.ID, &a.DisplayName, &a.Email, &a.Color, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	a.HasPassword = s.box.Matches(sealed)
+	return a, sealed, err
+}
+
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Store) get(ctx context.Context, q queryer, userID, id int64) (Account, []byte, error) {
+	return s.scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM accounts WHERE id = ? AND user_id = ?`, id, userID))
+}
+
+// List returns the user's accounts in the order they were added.
+func (s *Store) List(ctx context.Context, userID int64) ([]Account, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM accounts WHERE user_id = ? ORDER BY id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []Account{} // not nil: it becomes [] in JSON
+	for rows.Next() {
+		a, _, err := s.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, a)
+	}
+	return list, rows.Err()
+}
+
+// Create adds an account.
+func (s *Store) Create(ctx context.Context, userID int64, in Settings, password string) (Account, error) {
+	if err := in.normalize(); err != nil {
+		return Account{}, err
+	}
+	if err := checkPassword(password); err != nil {
+		return Account{}, err
+	}
+	if !s.HasKey() {
+		return Account{}, secrets.ErrNoKey
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Account{}, err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
+			smtp_host, smtp_port, smtp_security, username)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
+		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username)
+	if err != nil {
+		return Account{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Account{}, err
+	}
+	// The encryption is bound to the id, so the row has to exist first.
+	if err := s.setPassword(ctx, tx, id, password); err != nil {
+		return Account{}, err
+	}
+	return Account{ID: id, Settings: in, HasPassword: true}, tx.Commit()
+}
+
+// Update changes an account. edit is applied to the current settings. A nil
+// password keeps the stored one, which is only allowed while the connection
+// settings stay the same: otherwise someone with access to an open session
+// could send the password to a server of their own.
+func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Settings) error, password *string) (Account, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Account{}, err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+
+	a, _, err := s.get(ctx, tx, userID, id)
+	if err != nil {
+		return Account{}, err
+	}
+	before := a.Settings
+	if err := edit(&a.Settings); err != nil {
+		return Account{}, err
+	}
+	if err := a.Settings.normalize(); err != nil {
+		return Account{}, err
+	}
+	if password == nil && !a.Settings.sameConnection(before) {
+		return Account{}, ErrPasswordNeeded
+	}
+
+	in := a.Settings
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
+			smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, updated_at = ?
+		WHERE id = ?`,
+		in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
+		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username,
+		time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), id); err != nil {
+		return Account{}, err
+	}
+	if password != nil {
+		if err := checkPassword(*password); err != nil {
+			return Account{}, err
+		}
+		if err := s.setPassword(ctx, tx, id, *password); err != nil {
+			return Account{}, err
+		}
+		a.HasPassword = true
+	}
+	return a, tx.Commit()
+}
+
+// Delete removes an account and everything cached for it.
+func (s *Store) Delete(ctx context.Context, userID, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ? AND user_id = ?`, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrNotFound)
+	}
+	return nil
+}
+
+// Servers returns how to connect with the given settings. If password is nil,
+// the stored password of account id is used, under the same condition as in
+// Update.
+func (s *Store) Servers(ctx context.Context, userID, id int64, in Settings, password *string) (imap, smtp connect.Server, err error) {
+	if err := in.normalize(); err != nil {
+		return imap, smtp, err
+	}
+	if password == nil {
+		a, sealed, err := s.get(ctx, s.db, userID, id)
+		if err != nil {
+			return imap, smtp, err
+		}
+		if !in.sameConnection(a.Settings) || len(sealed) == 0 {
+			return imap, smtp, ErrPasswordNeeded
+		}
+		plain, err := s.box.Open(sealed, secretContext(id))
+		if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) {
+			return imap, smtp, ErrPasswordNeeded
+		}
+		if err != nil {
+			return imap, smtp, err
+		}
+		stored := string(plain)
+		password = &stored
+	} else if err := checkPassword(*password); err != nil {
+		return imap, smtp, err
+	}
+	imap = connect.Server{Host: in.IMAPHost, Port: in.IMAPPort, Security: in.IMAPSecurity, Username: in.Username, Password: *password}
+	smtp = connect.Server{Host: in.SMTPHost, Port: in.SMTPPort, Security: in.SMTPSecurity, Username: in.Username, Password: *password}
+	return imap, smtp, nil
+}
+
+func (s *Store) setPassword(ctx context.Context, tx *sql.Tx, id int64, password string) error {
+	sealed, err := s.box.Seal([]byte(password), secretContext(id))
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE accounts SET secret_enc = ? WHERE id = ?`, sealed, id)
+	return err
+}
+
+func secretContext(id int64) string { return fmt.Sprintf("account:%d:secret", id) }
+
+// sameConnection reports whether the password would go to the same place.
+func (in Settings) sameConnection(other Settings) bool {
+	return in.IMAPHost == other.IMAPHost && in.IMAPPort == other.IMAPPort && in.IMAPSecurity == other.IMAPSecurity &&
+		in.SMTPHost == other.SMTPHost && in.SMTPPort == other.SMTPPort && in.SMTPSecurity == other.SMTPSecurity &&
+		in.Username == other.Username
+}
+
+var (
+	validColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+	validHost  = regexp.MustCompile(`^[a-z0-9_:]([a-z0-9._:-]{0,252})$`) // name, IPv4 or IPv6
+)
+
+const defaultColor = "#1f4e79"
+
+// normalize cleans up and checks the settings.
+func (in *Settings) normalize() error {
+	in.Email = strings.TrimSpace(in.Email)
+	in.DisplayName = strings.TrimSpace(in.DisplayName)
+	in.Username = strings.TrimSpace(in.Username)
+	in.Color = strings.ToLower(in.Color)
+	in.IMAPHost = strings.ToLower(strings.TrimSpace(in.IMAPHost))
+	in.SMTPHost = strings.ToLower(strings.TrimSpace(in.SMTPHost))
+	if in.DisplayName == "" {
+		in.DisplayName = in.Email
+	}
+	if in.Color == "" {
+		in.Color = defaultColor
+	}
+
+	if addr, err := mail.ParseAddress(in.Email); err != nil || addr.Address != in.Email || len(in.Email) > 254 {
+		return &InvalidError{"The email address is not valid."}
+	}
+	if utf8.RuneCountInString(in.DisplayName) > 100 || hasControl(in.DisplayName) {
+		return &InvalidError{"The account name is not valid. Use at most 100 characters."}
+	}
+	if !validColor.MatchString(in.Color) {
+		return &InvalidError{"The colour is not valid."}
+	}
+	if in.Username == "" || len(in.Username) > 320 || hasControl(in.Username) {
+		return &InvalidError{"Enter the user name for the mail server."}
+	}
+	for _, s := range []struct {
+		name     string
+		host     string
+		port     int
+		security connect.Security
+	}{
+		{"IMAP", in.IMAPHost, in.IMAPPort, in.IMAPSecurity},
+		{"SMTP", in.SMTPHost, in.SMTPPort, in.SMTPSecurity},
+	} {
+		if !validHost.MatchString(s.host) {
+			return &InvalidError{"The " + s.name + " server must be a host name, without https:// or a port."}
+		}
+		if s.port < 1 || s.port > 65535 {
+			return &InvalidError{"The " + s.name + " port must be between 1 and 65535."}
+		}
+		switch s.security {
+		case connect.TLS, connect.StartTLS, connect.None:
+		default:
+			return &InvalidError{"The " + s.name + " encryption must be tls, starttls or none."}
+		}
+	}
+	return nil
+}
+
+func checkPassword(password string) error {
+	if password == "" || len(password) > 1024 || !utf8.ValidString(password) || hasControl(password) {
+		return &InvalidError{"Enter the password for the mail server."}
+	}
+	return nil
+}
+
+func hasControl(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }

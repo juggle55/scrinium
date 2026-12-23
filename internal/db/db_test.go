@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,72 @@ func TestUnifiedInboxMergesAccounts(t *testing.T) {
 	}
 	if n != 2 {
 		t.Fatalf("messages = %d after deleting account 1, want 2", n)
+	}
+}
+
+// The DSN options in driver.go are only strings to the driver, so check that
+// SQLite really applied them.
+func TestConnectionSettings(t *testing.T) {
+	ctx := context.Background()
+	database, err := Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	for pragma, want := range map[string]string{
+		"journal_mode": "wal",
+		"foreign_keys": "1",
+		"busy_timeout": "5000",
+		"synchronous":  "1", // NORMAL
+	} {
+		var got string
+		if err := database.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
+			t.Fatalf("PRAGMA %s: %v", pragma, err)
+		}
+		if got != want {
+			t.Errorf("PRAGMA %s = %q, want %q", pragma, got, want)
+		}
+	}
+}
+
+// With _txlock=immediate, BEGIN alone takes the write lock, so a second
+// connection cannot write even though the transaction has not written yet.
+func TestTransactionsTakeWriteLockAtBegin(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "test.db")
+
+	first, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if _, err := second.ExecContext(ctx, `PRAGMA busy_timeout = 0`); err != nil {
+		t.Fatal(err)
+	}
+
+	const write = `INSERT INTO settings (key, value) VALUES ('k', 'v')`
+
+	tx, err := first.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // released below
+	if _, err := second.ExecContext(ctx, write); err == nil {
+		t.Fatal("second connection could write while a transaction was open")
+	} else if !strings.Contains(err.Error(), "locked") {
+		t.Fatalf("write failed with %v, want a locked error", err)
+	}
+
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.ExecContext(ctx, write); err != nil {
+		t.Fatalf("write after rollback: %v", err)
 	}
 }

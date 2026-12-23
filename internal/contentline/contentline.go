@@ -43,19 +43,20 @@ func Read(data, name string) (*Component, error) {
 	lines := strings.Split(strings.ReplaceAll(data, "\r\n", "\n"), "\n")
 	var stack []*Component
 	for i := 0; i < len(lines); i++ {
-		raw, plain := lines[i], lines[i]
-		for i+1 < len(lines) && len(lines[i+1]) > 0 && (lines[i+1][0] == ' ' || lines[i+1][0] == '\t') {
-			i++
-			raw += "\r\n" + lines[i]
-			plain += lines[i][1:]
-		}
-		if name == Card {
-			for continues(plain) && i+1 < len(lines) {
-				i++
-				raw += "\r\n" + lines[i]
-				plain = strings.TrimSuffix(plain, "=") + lines[i]
+		from, soft := i, name == Card && isQuotedPrintable(lines[i])
+		parts := []string{lines[i]} // a photo has thousands
+		for ; i+1 < len(lines); i++ {
+			last, next := &parts[len(parts)-1], lines[i+1]
+			if soft && strings.HasSuffix(*last, "=") {
+				*last = strings.TrimSuffix(*last, "=")
+				parts = append(parts, next)
+			} else if next != "" && (next[0] == ' ' || next[0] == '\t') {
+				parts = append(parts, next[1:])
+			} else {
+				break
 			}
 		}
+		raw, plain := strings.Join(lines[from:i+1], "\r\n"), strings.Join(parts, "")
 		group, prop := readLine(plain, name == Card)
 		switch {
 		case prop != nil && prop.Name == "BEGIN":
@@ -85,11 +86,12 @@ func Read(data, name string) (*Component, error) {
 	return nil, ErrIncomplete
 }
 
-// continues reports whether the value goes on in the next line, although that
-// does not begin with a space: vCard 2.1 breaks quoted-printable texts this way.
-func continues(line string) bool {
+// isQuotedPrintable reports whether the value can go on in the next line,
+// although that does not begin with a space: vCard 2.1 breaks such texts with a
+// "=" at the end.
+func isQuotedPrintable(line string) bool {
 	head, _, ok := strings.Cut(line, ":")
-	return ok && strings.HasSuffix(line, "=") && strings.Contains(strings.ToUpper(head), "QUOTED-PRINTABLE")
+	return ok && strings.Contains(strings.ToUpper(head), "QUOTED-PRINTABLE")
 }
 
 // readLine splits an unfolded line. The property is nil if it is none.

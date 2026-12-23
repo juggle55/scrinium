@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { act, applyPending, remove, showDialog, useActionState, type Target } from "./actions";
@@ -27,6 +27,8 @@ type Props = {
   onLeave?: () => void;
   /** Say where each message is. */
   showFolders?: boolean;
+  /** Messages that appear further up do not move what the user is looking at. */
+  keepInPlace?: boolean;
 };
 
 /**
@@ -43,6 +45,7 @@ export default function MessageList({
   emptyText,
   onLeave,
   showFolders = false,
+  keepInPlace = false,
 }: Props) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   const query = useInfiniteQuery({
@@ -52,6 +55,7 @@ export default function MessageList({
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor || undefined,
   });
+  const listed = JSON.stringify(queryKey);
   const { pending } = useActionState();
   const messages = useMemo(
     () => applyPending(query.data?.pages.flatMap((p) => p.messages) ?? [], pending),
@@ -67,6 +71,27 @@ export default function MessageList({
     overscan: 10,
   });
   const rows = virtualizer.getVirtualItems();
+
+  // The top of the list is the exception: new messages simply appear there, as
+  // long as none is open.
+  const top = useRef<{ list: string; id: number; offset: number }>(undefined);
+  useLayoutEffect(() => {
+    const before = top.current;
+    const index = before?.list === listed ? messages.findIndex((m) => m.id === before.id) : -1;
+    if (keepInPlace && scroller.current && before && index >= 0 && (before.offset > 0 || selected !== undefined)) {
+      const wanted = index * rowHeight + (before.offset % rowHeight);
+      if (wanted !== before.offset) {
+        // The list may have been too short to scroll there.
+        scroller.current.scrollTop = wanted;
+      }
+    }
+    remember();
+  }, [messages]);
+  function remember() {
+    const offset = scroller.current?.scrollTop ?? 0;
+    const first = messages[Math.floor(offset / rowHeight)];
+    top.current = first && { list: listed, id: first.id, offset };
+  }
 
   // Load the next page before the end comes into view.
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query;
@@ -88,7 +113,6 @@ export default function MessageList({
   const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
   const lastChecked = useRef<number>(undefined);
   const chosen = messages.filter((m) => checked.has(m.id));
-  const listed = JSON.stringify(queryKey);
   useEffect(() => {
     setChecked(new Set());
     scroller.current?.scrollTo(0, 0);
@@ -248,7 +272,7 @@ export default function MessageList({
             </div>
           )}
         </div>
-        <div ref={scroller} tabIndex={0} aria-label="Messages" role="region" className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scroller} onScroll={remember} tabIndex={0} aria-label="Messages" role="region" className="min-h-0 flex-1 overflow-y-auto">
         <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
           {rows.map((row) => (
             <li

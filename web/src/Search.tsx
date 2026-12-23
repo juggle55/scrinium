@@ -6,9 +6,10 @@ import { mailboxesKey, searchKey } from "./live";
 import MessageList from "./MessageList";
 import { navigate, usePageState } from "./router";
 import { useShortcuts } from "./shortcuts";
+import { useTextSearch, type TextSearch } from "./textSearch";
 
 const typingDelay = 200;
-const maxKept = 1000; // the server's limit
+const maxOpened = 1000; // the server allows as many again for hits in texts
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Kept in the browser history, so that search terms are not in the address. */
@@ -79,15 +80,26 @@ export default function Search({ selected }: { selected?: number }) {
 
   // Reading a message must not remove it from a search for unread ones.
   const search = JSON.stringify([query, mailboxId]);
-  const kept = useRef({ search, ids: new Set<number>() });
+  const kept = useRef({ search, ids: new Set<number>(), texts: new Set<number>() });
   if (kept.current.search !== search) {
-    kept.current = { search, ids: new Set() };
+    kept.current = { search, ids: new Set(), texts: new Set() };
   }
   if (selected !== undefined) {
     kept.current.ids.add(selected);
   }
   const load = (before: string, signal: AbortSignal): Promise<MessagePage> =>
-    api.search({ query, mailboxId, timeZone, before, limit: 100, keep: [...kept.current.ids].slice(-maxKept) }, signal);
+    api.search({ query, mailboxId, timeZone, before, limit: 100, keep: keep() }, signal);
+  const keep = () => [...new Set([...[...kept.current.ids].slice(-maxOpened), ...kept.current.texts])];
+
+  const texts = useTextSearch({ query, mailboxId, timeZone }, kept.current.texts);
+  // Enter may come before the last letters are searched for.
+  const [startFor, setStartFor] = useState<string>();
+  useEffect(() => {
+    if (startFor === search) {
+      setStartFor(undefined);
+      void texts.start();
+    }
+  }, [startFor, search]);
 
   return (
     <>
@@ -113,6 +125,9 @@ export default function Search({ selected }: { selected?: number }) {
               leave();
             } else if (e.key === "Enter") {
               change({});
+              if (text.trim() !== "") {
+                setStartFor(JSON.stringify([text.trim(), mailboxId]));
+              }
               e.currentTarget.blur(); // now the shortcuts work
             }
           }}
@@ -136,26 +151,86 @@ export default function Search({ selected }: { selected?: number }) {
       {query === "" ? (
         <Help />
       ) : (
-        <MessageList
-          queryKey={searchKey(query, mailboxId)}
-          load={load}
-          placeholder={keepPreviousData}
-          path="/search"
-          selected={selected}
-          onLeave={leave}
-          showFolders
-          emptyText="Nothing found. Scrinium searches subjects, people and the first lines of messages that were opened before."
-        />
+        <>
+          <Texts search={texts.search} onStart={() => void texts.start()} onCancel={texts.cancel} />
+          <MessageList
+            queryKey={searchKey(query, mailboxId)}
+            load={load}
+            placeholder={keepPreviousData}
+            path="/search"
+            selected={selected}
+            onLeave={leave}
+            showFolders
+            keepInPlace
+            emptyText={emptyText(texts.search)}
+          />
+        </>
       )}
     </>
   );
 }
 
+function emptyText({ state }: TextSearch): string {
+  switch (state) {
+    case "off":
+    case "cancelled":
+      return "Nothing found in subjects and names.";
+    case "running":
+      return "Nothing found yet.";
+    case "done":
+      return "Nothing found. Some mail servers only find whole words or their beginnings, and need the exact accents.";
+  }
+}
+
+/** Offers to search message texts and tells how that is going. */
+function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () => void; onCancel: () => void }) {
+  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts }).data;
+  const name = (id: number) => accounts?.find((a) => a.id === id)?.displayName ?? "an account";
+  const { state, searching, errors, incomplete, found, stopped } = search;
+  const running = state === "running";
+  const messages = `${found} more ${found === 1 ? "message" : "messages"}`;
+  return (
+    <div className="shrink-0 border-b border-zinc-200 px-4 py-2 text-sm dark:border-zinc-800">
+      <div className="flex min-h-7 items-center gap-3">
+        <p role="status" className="min-w-0 flex-1 text-zinc-500">
+          {state === "off" && "Subjects and names only."}
+          {running && `Searching message texts${searching.length > 0 ? ` in ${searching.map(name).join(", ")}` : ""}…`}
+          {running && found > 0 && ` ${messages} so far.`}
+          {state === "cancelled" && `Cancelled. ${messages} found in texts.`}
+          {state === "done" && `${messages} found in texts.`}
+        </p>
+        <button
+          type="button"
+          onClick={running ? onCancel : onStart}
+          className="shrink-0 rounded-md border border-zinc-300 px-3 py-1 font-medium dark:border-zinc-700"
+        >
+          {running ? "Cancel" : state === "off" ? "Search message texts" : "Search again"}
+        </button>
+      </div>
+      {errors.map((e) => (
+        <p key={e.accountId} role="alert" className="mt-1 text-red-700 dark:text-red-300">
+          {name(e.accountId)}: {e.text}
+        </p>
+      ))}
+      {incomplete && (
+        <p className="mt-1 text-zinc-500">Some matching messages are still loading. Search again in a while.</p>
+      )}
+      {stopped && <p className="mt-1 text-zinc-500">{stoppedTexts[stopped]}</p>}
+    </div>
+  );
+}
+
+const stoppedTexts = {
+  limit: "There are more. Add a word or a filter to narrow the search.",
+  replaced: "Stopped, because you started another search in a different window.",
+  failed: "The connection to Scrinium was lost, so the search is not complete.",
+};
+
 function Help() {
   return (
     <section className="mx-auto w-full max-w-md overflow-y-auto p-6 text-sm">
       <p className="text-zinc-500">
-        Searches subjects, people and the first lines of messages that were opened before. Trash and Junk are left out,
+        Finds subjects and people while you type. Press Enter to search message texts, too. Trash and Junk are left out,
         unless you name them.
       </p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">

@@ -9,6 +9,7 @@ import (
 	"net"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,6 +43,25 @@ type env struct {
 	hub     *events.Hub
 	manager *Manager
 	account accounts.Account
+
+	connMu sync.Mutex
+	conns  []net.Conn // accepted by the server, oldest first
+}
+
+// recorder is a listener that remembers its connections.
+type recorder struct {
+	net.Listener
+	env *env
+}
+
+func (r recorder) Accept() (net.Conn, error) {
+	c, err := r.Listener.Accept()
+	if err == nil {
+		r.env.connMu.Lock()
+		r.env.conns = append(r.env.conns, c)
+		r.env.connMu.Unlock()
+	}
+	return c, err
 }
 
 func newEnv(t *testing.T) *env {
@@ -77,7 +97,7 @@ func (e *env) serve(addr string) {
 	l, err := net.Listen("tcp", addr)
 	e.must(err)
 	e.addr = l.Addr().(*net.TCPAddr)
-	go e.srv.Serve(l) //nolint:errcheck
+	go e.srv.Serve(recorder{l, e}) //nolint:errcheck
 	srv := e.srv
 	e.t.Cleanup(func() { srv.Close() })
 }
@@ -310,6 +330,26 @@ func TestReconnectsAndCatchesUp(t *testing.T) {
 	e.serve(e.addr.String())
 	e.eventuallyList("INBOX", "two* one*")
 	e.eventually("error", func() string { return e.manager.Status(e.account.ID).LastError }, "")
+}
+
+// GreenMail hangs up after 30 seconds of silence.
+func TestQuietConnectionMayBeClosed(t *testing.T) {
+	e := newEnv(t)
+	e.must(e.user.Create("Work", nil))
+	e.start(password)
+	e.eventuallyState(Idle)
+	updates, _ := e.hub.Subscribe(userID)
+
+	e.connMu.Lock()
+	e.conns[1].Close() // the first one watches the inbox
+	e.connMu.Unlock()
+	e.deliver("Work", "later", "")
+	e.eventuallyList("Work", "later*")
+	for len(updates) > 0 {
+		if s, ok := (<-updates).Data.(Status); ok && s.LastError != "" {
+			t.Errorf("reported as an error: %+v", s)
+		}
+	}
 }
 
 func TestPauseAndDelete(t *testing.T) {

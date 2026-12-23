@@ -119,12 +119,17 @@ func (w *worker) session(ctx context.Context) error {
 	defer wg.Wait()
 	defer cancel(nil) // runs before Wait
 	wg.Go(func() {
-		rest, err := w.connect(ctx)
-		if err == nil {
-			defer rest.Close()
-			err = w.syncRest(ctx, rest)
+		for {
+			rest, err := w.connect(ctx)
+			if err == nil {
+				err = w.syncRest(ctx, rest)
+				rest.Close()
+			}
+			if err != nil {
+				cancel(err)
+				return
+			}
 		}
-		cancel(err)
 	})
 	err = w.watchInbox(ctx, watch, inbox)
 	if cause := context.Cause(ctx); cause != nil {
@@ -236,7 +241,8 @@ func (w *worker) syncInbox(ctx context.Context, c *conn, inbox cache.SyncBox) er
 	return nil
 }
 
-// syncRest polls the other folders, and loads older messages in between.
+// syncRest polls the other folders, and loads older messages in between. It
+// returns nil when it is time to go on with a new connection.
 func (w *worker) syncRest(ctx context.Context, c *conn) error {
 	for {
 		nextPoll := time.Now().Add(w.opts.Poll)
@@ -279,7 +285,14 @@ func (w *worker) syncRest(ctx context.Context, c *conn) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-c.Closed():
-			return errClosed
+			// Some servers hang up after a short silence, which is no error.
+			// If the network is down, the inbox connection notices.
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Until(nextPoll)):
+				return nil
+			}
 		case <-time.After(time.Until(nextPoll)):
 		}
 	}

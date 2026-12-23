@@ -1,6 +1,6 @@
 import type { AccountSettings } from "./api";
 
-type ServerSettings = Omit<AccountSettings, "displayName" | "email" | "color" | "username">;
+type ServerSettings = Omit<AccountSettings, "displayName" | "email" | "color" | "username" | "enabled">;
 
 export type Preset = {
   name: string;

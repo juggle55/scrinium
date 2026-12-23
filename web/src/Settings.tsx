@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Account } from "./api";
+import { api, type Account, type AccountStatus } from "./api";
 import AccountForm from "./AccountForm";
+import { mailboxesKey, messagesKey, statusKey } from "./live";
 import { colors } from "./presets";
 import { errorBox, primaryButton, secondaryButton, warningBox } from "./ui";
 
@@ -49,6 +50,7 @@ export default function Settings() {
       <button type="button" disabled={noKey} onClick={() => setEditing("new")} className={primaryButton}>
         Add account
       </button>
+      {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
     </div>
   );
 }
@@ -62,6 +64,16 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["accounts"] });
       queryClient.invalidateQueries({ queryKey: ["status"] });
+      queryClient.invalidateQueries({ queryKey: mailboxesKey });
+      queryClient.invalidateQueries({ queryKey: messagesKey("unified") });
+    },
+  });
+  const sync = useQuery({ queryKey: statusKey(account.id), queryFn: () => api.accountStatus(account.id) }).data;
+  const toggle = useMutation({
+    mutationFn: () => api.updateAccount(account.id, { enabled: !account.enabled }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      queryClient.invalidateQueries({ queryKey: messagesKey("unified") });
     },
   });
 
@@ -74,7 +86,11 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           <p className="truncate text-xs text-zinc-500">
             {account.email} · {account.imapHost}
           </p>
+          {sync && <p className="truncate text-xs text-zinc-500">{describe(sync)}</p>}
         </div>
+        <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>
+          {account.enabled ? "Pause" : "Resume"}
+        </button>
         <button type="button" onClick={onEdit} className={secondaryButton}>
           Edit
         </button>
@@ -85,6 +101,17 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
       {!account.hasPassword && !noKey && (
         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
           The stored password can't be read with the current key. Edit the account and enter it again.
+        </p>
+      )}
+      {account.hasPassword && sync?.lastError && (
+        <p className="mt-2 text-sm text-red-700 dark:text-red-300">
+          {sync.lastError}
+          {sync.state === "stopped" && " Syncing has stopped; edit the account to try again."}
+        </p>
+      )}
+      {toggle.isError && (
+        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+          That did not work: {toggle.error.message}
         </p>
       )}
       {confirming && (
@@ -108,4 +135,16 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
       )}
     </li>
   );
+}
+
+function describe({ state, lastSuccess }: AccountStatus): string {
+  const last = lastSuccess ? `last synced ${new Date(lastSuccess).toLocaleString()}` : "never synced";
+  const states = {
+    syncing: "Syncing",
+    idle: "Up to date",
+    retrying: "Will try again soon",
+    stopped: "Stopped",
+    paused: "Paused",
+  };
+  return `${states[state]}, ${last}`;
 }

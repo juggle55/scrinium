@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Account, type AccountSettings, type ConnectionResult, type Security } from "./api";
+import { mailboxesKey, messagesKey } from "./live";
 import { colors, presets } from "./presets";
 import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
@@ -29,7 +30,7 @@ export default function AccountForm({
   const [settings, setSettings] = useState<AccountSettings>(() =>
     account
       ? pickSettings(account)
-      : { displayName: "", email: "", color: nextColor, username: "", ...presets[0].servers },
+      : { displayName: "", email: "", color: nextColor, username: "", enabled: true, ...presets[0].servers },
   );
   const [password, setPassword] = useState("");
 
@@ -48,6 +49,9 @@ export default function AccountForm({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["accounts"] });
       queryClient.invalidateQueries({ queryKey: ["status"] });
+      queryClient.invalidateQueries({ queryKey: ["accountStatus"] });
+      queryClient.invalidateQueries({ queryKey: mailboxesKey });
+      queryClient.invalidateQueries({ queryKey: messagesKey("unified") });
       onDone();
     },
   });

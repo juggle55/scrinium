@@ -22,6 +22,8 @@ export type AccountSettings = {
   smtpPort: number;
   smtpSecurity: Security;
   username: string;
+  /** False pauses syncing. */
+  enabled: boolean;
 };
 
 export type Account = AccountSettings & {
@@ -31,6 +33,43 @@ export type Account = AccountSettings & {
 };
 
 export type ConnectionResult = { ok: boolean; error?: string };
+
+export type AccountStatus = {
+  accountId: number;
+  state: "syncing" | "idle" | "retrying" | "stopped" | "paused";
+  /** ISO time, empty if never. */
+  lastSuccess: string;
+  /** Empty while everything works. */
+  lastError: string;
+};
+
+export type Mailbox = {
+  id: number;
+  accountId: number;
+  /** Full path, with parent folders separated by delimiter. */
+  name: string;
+  delimiter: string;
+  /** Empty for ordinary folders. */
+  role: "" | "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive";
+  unread: number;
+};
+
+export type Message = {
+  id: number;
+  mailboxId: number;
+  accountId: number;
+  subject: string;
+  fromName: string;
+  fromAddr: string;
+  /** ISO time. */
+  receivedAt: string;
+  seen: boolean;
+  flagged: boolean;
+  hasAttachments: boolean;
+};
+
+/** Newest first; nextCursor is empty on the last page. */
+export type MessagePage = { messages: Message[]; nextCursor: string };
 
 export type User = {
   id: number;
@@ -97,4 +136,11 @@ export const api = {
   /** Without a password, the stored one of accountId is used. */
   testAccount: (body: AccountSettings & { password?: string; accountId?: number }) =>
     request<{ imap: ConnectionResult; smtp: ConnectionResult }>("POST", "/api/v1/accounts/test", body),
+  accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),
+
+  mailboxes: () => request<Mailbox[]>("GET", "/api/v1/mailboxes"),
+  messages: (mailbox: number, before: string) =>
+    request<MessagePage>("GET", `/api/v1/messages?mailbox=${mailbox}&limit=100&before=${before}`),
+  unifiedInbox: (before: string) =>
+    request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&before=${before}`),
 };

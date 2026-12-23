@@ -30,7 +30,9 @@ Volume=scrinium-data:/data
 
 Environment=SCRINIUM_LOG_LEVEL=info
 
-HealthCmd=/scrinium healthcheck
+# JSON form: Podman runs a plain string through /bin/sh, which the distroless
+# image does not have, so the container would always be reported unhealthy.
+HealthCmd=["/scrinium","healthcheck"]
 HealthInterval=30s
 HealthStartPeriod=10s
 

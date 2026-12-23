@@ -8,7 +8,7 @@ DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web test container services-up services-down rustical-user seed pod-up pod-down clean
+.PHONY: help deps web build run dev-api dev-web types test container services-up services-down rustical-user seed pod-up pod-down clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -37,6 +37,9 @@ dev-api: $(DATA)/secret.key ## Run the Go server on :8080 (terminal 1)
 
 dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
 	cd web && npm run dev
+
+types: ## Update the TypeScript types of the API from the Go code
+	go test ./internal/server -run TestAPITypes -count=1 -update-types
 
 test: ## Run the Go and TypeScript tests and type checks
 	go vet ./...

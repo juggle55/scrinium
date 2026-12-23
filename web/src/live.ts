@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
-import type { AccountStatus } from "./api";
+import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
 import { accountsQuery, accountStatusKey, accountStatusQuery, calendarsQuery, draftsQuery, mailboxesQuery, outboxQuery, reloadCalendar } from "./queries";
 import { queryClient, meKey } from "./session";
 
@@ -24,12 +24,14 @@ export function useLiveUpdates() {
         queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
         reloadCalendar();
       };
-      source.addEventListener("calendar.changed", reloadCalendar);
-      source.addEventListener("calendar.status", () => queryClient.invalidateQueries({ queryKey: calendarsQuery.queryKey }));
-      source.addEventListener("outbox.changed", () => queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey }));
-      source.addEventListener("mailbox.changed", (e) => reload(JSON.parse(e.data).mailboxId as number));
-      source.addEventListener("account.status", (e) => {
-        const status = JSON.parse(e.data) as AccountStatus;
+      const on = (event: LiveEvent, handle: (data: string) => void) =>
+        source.addEventListener(event, (e: MessageEvent<string>) => handle(e.data));
+      on("calendar.changed", reloadCalendar);
+      on("calendar.status", () => queryClient.invalidateQueries({ queryKey: calendarsQuery.queryKey }));
+      on("outbox.changed", () => queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey }));
+      on("mailbox.changed", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId));
+      on("account.status", (data) => {
+        const status = JSON.parse(data) as AccountStatus;
         queryClient.setQueryData(accountStatusQuery(status.accountId).queryKey, status);
         if (status.state === "stopped") {
           // The account may need a new sign-in now.

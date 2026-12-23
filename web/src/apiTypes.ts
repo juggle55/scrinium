@@ -1,0 +1,550 @@
+// Generated from the Go types by `make types`. Do not edit.
+
+/** ErrorResponse is the answer to a request that failed. */
+export type ErrorResponse = {
+  error: string;
+  /** retryAfterSeconds is how long to wait after too many attempts. */
+  retryAfterSeconds?: number;
+};
+
+/** Status is about this installation. */
+export type Status = {
+  version: string;
+  schemaVersion: number;
+  /** of the logged-in user */
+  accounts: number;
+  /** hasSecretKey is false if mail passwords cannot be stored or read. */
+  hasSecretKey: boolean;
+  /** maxUploadBytes limits all attachments of a message together. */
+  maxUploadBytes: number;
+};
+
+export type LoginRequest = {
+  name: string;
+  password: string;
+};
+
+/** User is a person who can log in. */
+export type User = {
+  id: number;
+  name: string;
+};
+
+/** Preferences are what users can choose for themselves. */
+export type Preferences = {
+  markSeenOnOpen: boolean;
+};
+
+/** Security says how a connection is encrypted. */
+export type Security =
+  | "tls" // from the first byte
+  | "starttls" // upgraded after connecting; required, never skipped
+  | "none"; // for test servers and servers on this machine
+
+/** AuthMethod is how an account logs in to its servers. */
+export type AuthMethod =
+  | "password"
+  | "xoauth2"; // with tokens of an OAuth provider
+
+/**
+ * AccountSettings is everything about an account that the user can edit, except the
+ * password.
+ */
+export type AccountSettings = {
+  displayName: string;
+  email: string;
+  /** #rrggbb */
+  color: string;
+  imapHost: string;
+  imapPort: number;
+  imapSecurity: Security;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecurity: Security;
+  username: string;
+  /** false pauses syncing */
+  enabled: boolean;
+  /**
+   * saveSent stores a copy of sent mail in the Sent folder. Off if the provider does that
+   * itself.
+   */
+  saveSent: boolean;
+};
+
+/** NewAccount is an account and its password. */
+export type NewAccount = AccountSettings & {
+  password: string;
+};
+
+/** Account is a stored account. The password is never part of it. */
+export type Account = AccountSettings & {
+  id: number;
+  /** hasPassword is false if there is no password, or none that the current key can decrypt. */
+  hasPassword: boolean;
+  authMethod: AuthMethod;
+  /** only with XOAuth2 */
+  provider?: string;
+  /**
+   * needsSignIn means that the permission of the provider has ended, or cannot be read with
+   * the current key.
+   */
+  needsSignIn: boolean;
+};
+
+/** AccountTest is what to try. Without a password, the stored one of the account is used. */
+export type AccountTest = AccountSettings & {
+  password?: string;
+  accountId?: number;
+};
+
+export type ConnectionResult = {
+  ok: boolean;
+  error?: string;
+};
+
+export type AccountTestResult = {
+  imap: ConnectionResult;
+  smtp: ConnectionResult;
+};
+
+/** AccountState is what a worker is doing. */
+export type AccountState =
+  | "syncing" // connecting, or loading older messages
+  | "idle" // up to date, waiting for changes
+  | "retrying" // failed, will try again
+  | "stopped" // failed, waits for the user to edit the account
+  | "paused"; // switched off by the user
+
+/** AccountStatus is shown to the user. */
+export type AccountStatus = {
+  accountId: number;
+  state: AccountState;
+  /** RFC 3339, empty if never */
+  lastSuccess: string;
+  /** empty while everything works */
+  lastError: string;
+};
+
+/** ArchiveFolder is where archived messages go. Without a mailbox, a new one is created. */
+export type ArchiveFolder = {
+  mailboxId?: number;
+};
+
+/** Provider is everything that is special about a mail provider. */
+export type Provider = {
+  id: string;
+  name: string;
+};
+
+/** SignInRequest is for a new account, or for one that signs in again. */
+export type SignInRequest = {
+  email?: string;
+  displayName?: string;
+  color?: string;
+  accountId?: number;
+};
+
+export type SignInResponse = {
+  /** where the browser has to go */
+  url: string;
+};
+
+/** SignInResult is how a sign-in ended. */
+export type SignInResult = {
+  accountId?: number;
+  /** why it failed */
+  error?: string;
+};
+
+/** Role is what a folder is for. */
+export type Role =
+  | "" // any other
+  | "inbox"
+  | "sent"
+  | "drafts"
+  | "trash"
+  | "junk"
+  | "archive";
+
+/** Mailbox is a folder as shown in the sidebar. */
+export type Mailbox = {
+  id: number;
+  accountId: number;
+  /** with all parent folders */
+  name: string;
+  /** separates parent folders in Name */
+  delimiter: string;
+  role: Role;
+  unread: number;
+};
+
+/** Message is one line in a message list. */
+export type Message = {
+  id: number;
+  mailboxId: number;
+  accountId: number;
+  subject: string;
+  fromName: string;
+  fromAddr: string;
+  receivedAt: string;
+  seen: boolean;
+  flagged: boolean;
+  hasAttachments: boolean;
+};
+
+/**
+ * MessagePage is a part of a message list, newest first. nextCursor is empty on the last
+ * page.
+ */
+export type MessagePage = {
+  messages: Message[];
+  nextCursor: string;
+};
+
+/** SearchRequest is a search in the cache. Searching texts only needs the first three fields. */
+export type SearchRequest = {
+  query: string;
+  /** mailboxId 0 searches everywhere except in the trash and junk. */
+  mailboxId?: number;
+  /** like Europe/Berlin */
+  timeZone: string;
+  before: string;
+  limit: number;
+  /** up to 2000 that are in the results even if they do not match */
+  keep: number[];
+};
+
+export type TextSearchStopped =
+  | "replaced" // by a newer search
+  | "limit"; // too many results
+
+/**
+ * TextSearchLine is a line in the answer of searchTexts. Only the fields that say something
+ * are sent, and lines without any only keep the connection open.
+ */
+export type TextSearchLine = {
+  /** first line: where it searches */
+  accounts?: number[];
+  accountId?: number;
+  /** found, to be passed to search as keep */
+  ids?: number[];
+  /** the account is finished */
+  done?: boolean;
+  error?: string;
+  /** incomplete means that the server found messages that are not loaded yet. */
+  incomplete?: boolean;
+  /** last line, if the search ended early */
+  stopped?: TextSearchStopped;
+};
+
+/** Address is a name and an email address. */
+export type Address = {
+  name: string;
+  addr: string;
+};
+
+export type Attachment = {
+  id: string;
+  name: string;
+  /** as claimed by the sender */
+  type: string;
+  /** bytes */
+  size: number;
+};
+
+/** MessageDetail is an opened message. */
+export type MessageDetail = {
+  id: number;
+  mailboxId: number;
+  accountId: number;
+  subject: string;
+  from: Address[];
+  to: Address[];
+  cc: Address[];
+  /** RFC 3339 */
+  date: string;
+  text: string;
+  /**
+   * html is sanitized, and empty if there is none. Images have the address "part:ID",
+   * "remote:N" or "missing:image", to be replaced with what the endpoints for parts and images
+   * return. Only show it in a sandboxed frame.
+   */
+  html: string;
+  /** how many there are */
+  remoteImages: number;
+  attachments: Attachment[];
+  /** damaged, or cut off at a limit */
+  incomplete: boolean;
+};
+
+/** Action is something to do with messages. */
+export type Action =
+  | "seen"
+  | "unseen"
+  | "flag"
+  | "unflag"
+  | "move"
+  | "archive"
+  | "trash"
+  | "delete"; // for good, only in the trash
+
+/** ActionRequest changes up to 1000 messages. */
+export type ActionRequest = {
+  ids: number[];
+  action: Action;
+  /** only for move */
+  mailboxId?: number;
+  /** allowExpunge confirms the code othersDeleted. */
+  allowExpunge?: boolean;
+};
+
+export type ActionCode =
+  | "noArchive" // the user has to pick a folder
+  | "othersDeleted"; // allowing it deletes others, too
+
+export type ActionResult = {
+  id: number;
+  ok: boolean;
+  error?: string;
+  /** code names errors the user can do something about. */
+  code?: ActionCode;
+  /**
+   * movedFrom is the folder to move the message to for undoing this. It is missing if nothing
+   * was moved, or if that cannot be undone.
+   */
+  movedFrom?: number;
+};
+
+export type ActionResults = {
+  results: ActionResult[];
+};
+
+export type DraftMode =
+  | "new"
+  | "reply"
+  | "replyAll"
+  | "forward";
+
+/** DraftRequest is how a message starts. */
+export type DraftRequest = {
+  mode: DraftMode;
+  /** for a new message */
+  accountId?: number;
+  /** to answer or forward */
+  messageId?: number;
+};
+
+/** DraftContent is what the user edits. Addresses are kept as typed. */
+export type DraftContent = {
+  /** 0 if the account was deleted */
+  accountId: number;
+  to: string;
+  cc: string;
+  bcc: string;
+  subject: string;
+  text: string;
+};
+
+/** Upload is a file attached to a draft. */
+export type Upload = {
+  id: number;
+  name: string;
+  type: string;
+  size: number;
+};
+
+/** Draft is an unfinished message. */
+export type Draft = DraftContent & {
+  id: number;
+  attachments: Upload[];
+  updatedAt: string;
+};
+
+/** DraftSummary is a draft in a list. */
+export type DraftSummary = {
+  id: number;
+  accountId: number;
+  to: string;
+  subject: string;
+  updatedAt: string;
+};
+
+export type SendRequest = {
+  draftId: number;
+};
+
+export type SendResponse = {
+  outboxId: number;
+};
+
+/** OutboxState of a message in the outbox, see migration 0005. */
+export type OutboxState =
+  | "queued"
+  | "sending"
+  | "unclear" // the connection broke while handing over, so it may have been sent
+  | "failed"
+  | "sent"; // only the copy in the Sent folder is missing
+
+/** OutboxItem is a message in the outbox as shown to the user. */
+export type OutboxItem = {
+  id: number;
+  accountId: number;
+  /** all recipients, with blind copies */
+  to: string;
+  subject: string;
+  state: OutboxState;
+  /** of the last attempt, or empty */
+  error: string;
+  attempts: number;
+  nextAttemptAt: string;
+  createdAt: string;
+};
+
+/** EditResponse names the draft that a message became again. */
+export type EditResponse = {
+  draftId: number;
+};
+
+export type DAVLogin = {
+  username: string;
+  password: string;
+};
+
+/** DAVAccount is a user's login. The password is never part of it. */
+export type DAVAccount = {
+  /** configured is false if the administrator has not set up a server. */
+  configured: boolean;
+  /** empty without a login */
+  username: string;
+  /** needsPassword means that the stored password cannot be read. */
+  needsPassword: boolean;
+};
+
+/** Calendar is a calendar on the server. */
+export type Calendar = {
+  id: number;
+  name: string;
+  /** #rrggbb or #rrggbbaa, empty if the server has none */
+  color: string;
+  readOnly: boolean;
+  /** hidden calendars are left out by the browser, not by the API. */
+  hidden: boolean;
+  /** unreadable counts events that Scrinium cannot read and does not show. */
+  unreadable: number;
+};
+
+export type CalendarChange = {
+  hidden: boolean | null;
+};
+
+/** CalendarState is what the sync of a user is doing. */
+export type CalendarState =
+  | "syncing" // the first time, or after a new login
+  | "idle" // up to date
+  | "retrying" // failed, will try again
+  | "stopped"; // failed, waits for a new login
+
+/** CalendarStatus is shown to the user. */
+export type CalendarStatus = {
+  state: CalendarState;
+  /** RFC 3339, empty if never */
+  lastSuccess: string;
+  /** empty while everything works */
+  lastError: string;
+};
+
+/** Calendars has the calendars as they were loaded last. */
+export type Calendars = {
+  calendars: Calendar[];
+  /** null without a login */
+  status: CalendarStatus | null;
+};
+
+/** CalendarEvent is one time an event takes place, as lists show it. */
+export type CalendarEvent = {
+  eventId: number;
+  calendarId: number;
+  /** key names the occurrence of a series: its original start. */
+  key: string;
+  /**
+   * start and end are RFC 3339 times in UTC, or days like 2026-01-31 if allDay is set. The end
+   * is not included.
+   */
+  start: string;
+  end: string;
+  allDay: boolean;
+  title: string;
+  location: string;
+  repeats: boolean;
+  cancelled: boolean;
+  /** incomplete means that Scrinium does not calculate the other occurrences. */
+  incomplete: boolean;
+};
+
+/** CalendarPeriod is the answer to what takes place in a period. */
+export type CalendarPeriod = {
+  /** by start */
+  events: CalendarEvent[];
+  /** truncated means that there are too many events to return all. */
+  truncated: boolean;
+};
+
+/** Attendee is the organizer or a participant. */
+export type Attendee = {
+  name: string;
+  /** email address, or empty */
+  addr: string;
+  /** status is the answer: accepted, declined, tentative or needs-action. */
+  status: string;
+  /** optional participants need not come. */
+  optional: boolean;
+};
+
+/** Reminder is either relative to the start or at a fixed time. */
+export type Reminder = {
+  /** secondsBefore the start; negative after it. */
+  secondsBefore: number;
+  /** RFC 3339 */
+  at?: string;
+};
+
+/**
+ * EventText is what an event says about itself. All texts are plain text, and come from
+ * whoever sent the event.
+ */
+export type EventText = {
+  description: string;
+  /** url is empty unless it is a web address. */
+  url: string;
+  /**
+   * timeZone is the zone of the event: an IANA name, or empty for whole days, for local times
+   * and for zones without a name.
+   */
+  timeZone: string;
+  /** recurrence is the RRULE of the series, or empty. */
+  recurrence: string;
+  /** null without one */
+  organizer: Attendee | null;
+  attendees: Attendee[];
+  reminders: Reminder[];
+};
+
+/** CalendarEventDetails is everything about one occurrence. */
+export type CalendarEventDetails = CalendarEvent & EventText;
+
+/** LiveEvent says what changed. */
+export type LiveEvent =
+  | "mailbox.changed" // with MailboxChanged
+  | "account.status" // with the Status of package mailsync
+  | "outbox.changed" // without data
+  | "calendar.changed" // calendars or events, without data
+  | "calendar.status"; // the state of the sync, without data
+
+/**
+ * MailboxChanged means messages, flags or unread counts of a mailbox changed, or that the
+ * mailbox appeared or disappeared.
+ */
+export type MailboxChanged = {
+  accountId: number;
+  mailboxId: number;
+};

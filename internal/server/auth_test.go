@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/db"
 )
@@ -25,6 +26,9 @@ func newTestServer(t *testing.T, opts Options) http.Handler {
 	}
 	t.Cleanup(func() { database.Close() })
 	opts.DB, opts.Auth = database, auth.New(database)
+	if opts.Accounts == nil {
+		opts.Accounts = accounts.NewStore(database, testBox(t))
+	}
 	opts.Frontend = fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}
 	if err := opts.Auth.AddUser(context.Background(), "alice", "correct horse battery"); err != nil {
 		t.Fatal(err)
@@ -93,7 +97,8 @@ func TestInsecureCookies(t *testing.T) {
 func TestEverythingButLoginNeedsASession(t *testing.T) {
 	h := newTestServer(t, Options{})
 	for _, route := range []string{
-		"GET /api/v1/status", "GET /api/v1/auth/me", "POST /api/v1/auth/logout",
+		"GET /api/v1/status", "GET /api/v1/auth/me", "GET /api/v1/accounts", "POST /api/v1/accounts",
+		"POST /api/v1/accounts/test", "PATCH /api/v1/accounts/1", "DELETE /api/v1/accounts/1", "POST /api/v1/auth/logout",
 		"GET /api/v1/auth/login", "GET /api/v1/nope", "GET /api/", "POST /api/v1/status",
 	} {
 		method, path, _ := strings.Cut(route, " ")

@@ -32,6 +32,9 @@ type Config struct {
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For header is
 	// believed (SCRINIUM_TRUSTED_PROXIES).
 	TrustedProxies []netip.Prefix
+	// SecretKeyFile holds the key that encrypts stored mail passwords
+	// (SCRINIUM_SECRET_KEY_FILE). Empty means no passwords can be stored.
+	SecretKeyFile string
 }
 
 // Load reads the environment and makes sure the data directory exists.
@@ -39,6 +42,8 @@ func Load() (Config, error) {
 	cfg := Config{
 		Listen:  env("SCRINIUM_LISTEN", DefaultListen),
 		DataDir: env("SCRINIUM_DATA_DIR", DefaultDataDir),
+
+		SecretKeyFile: env("SCRINIUM_SECRET_KEY_FILE", ""),
 	}
 	if err := cfg.LogLevel.UnmarshalText([]byte(env("SCRINIUM_LOG_LEVEL", "info"))); err != nil {
 		return Config{}, fmt.Errorf("SCRINIUM_LOG_LEVEL: %w", err)

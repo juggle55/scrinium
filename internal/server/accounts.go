@@ -1,0 +1,184 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/secrets"
+)
+
+const connectionTestTimeout = 15 * time.Second
+
+var errBadRequest = errors.New("invalid request")
+
+func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
+	list, err := s.opts.Accounts.List(r.Context(), currentUser(r.Context()).ID)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		accounts.Settings
+		Password string `json:"password"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		accountError(w, err)
+		return
+	}
+	a, err := s.opts.Accounts.Create(r.Context(), currentUser(r.Context()).ID, req.Settings, req.Password)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, a)
+}
+
+// updateAccount changes the fields present in the request and keeps the rest.
+func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
+	id, err := accountID(r)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	var body json.RawMessage
+	var req struct {
+		Password *string `json:"password"`
+	}
+	if err := readJSON(w, r, &body); err != nil {
+		accountError(w, err)
+		return
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		accountError(w, errBadRequest)
+		return
+	}
+	edit := func(current *accounts.Settings) error {
+		if err := json.Unmarshal(body, current); err != nil {
+			return errBadRequest
+		}
+		return nil
+	}
+	a, err := s.opts.Accounts.Update(r.Context(), currentUser(r.Context()).ID, id, edit, req.Password)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	id, err := accountID(r)
+	if err == nil {
+		err = s.opts.Accounts.Delete(r.Context(), currentUser(r.Context()).ID, id)
+	}
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type connectionResult struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+// testAccount tries to log in without saving anything. Without a password it
+// uses the stored one of accountId.
+func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		accounts.Settings
+		Password  *string `json:"password"`
+		AccountID int64   `json:"accountId"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		accountError(w, err)
+		return
+	}
+	imapServer, smtpServer, err := s.opts.Accounts.Servers(r.Context(), currentUser(r.Context()).ID, req.AccountID, req.Settings, req.Password)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), connectionTestTimeout)
+	defer cancel()
+	var result struct {
+		IMAP connectionResult `json:"imap"`
+		SMTP connectionResult `json:"smtp"`
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		client, err := connect.IMAP(ctx, imapServer)
+		if err == nil {
+			client.Close() //nolint:errcheck
+		}
+		result.IMAP = toResult(err)
+	})
+	wg.Go(func() {
+		client, err := connect.SMTP(ctx, smtpServer)
+		if err == nil {
+			client.Close() //nolint:errcheck
+		}
+		result.SMTP = toResult(err)
+	})
+	wg.Wait()
+	writeJSON(w, http.StatusOK, result)
+}
+
+func toResult(err error) connectionResult {
+	if err != nil {
+		return connectionResult{Error: err.Error()}
+	}
+	return connectionResult{OK: true}
+}
+
+func accountID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, accounts.ErrNotFound
+	}
+	return id, nil
+}
+
+// readJSON decodes a request body of limited size that holds one JSON value.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	if d.Decode(v) != nil {
+		return errBadRequest
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return errBadRequest
+	}
+	return nil
+}
+
+func accountError(w http.ResponseWriter, err error) {
+	var invalid *accounts.InvalidError
+	switch {
+	case errors.Is(err, accounts.ErrNotFound):
+		writeError(w, http.StatusNotFound, "This account does not exist.")
+	case errors.As(err, &invalid):
+		writeError(w, http.StatusBadRequest, invalid.Reason)
+	case errors.Is(err, accounts.ErrPasswordNeeded):
+		writeError(w, http.StatusBadRequest, "Enter the password again. It is needed when the server, encryption or user name changes, or when the stored one cannot be read.")
+	case errors.Is(err, secrets.ErrNoKey):
+		writeError(w, http.StatusConflict, "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.")
+	case errors.Is(err, errBadRequest):
+		writeError(w, http.StatusBadRequest, "invalid request")
+	default:
+		internalError(w, err)
+	}
+}

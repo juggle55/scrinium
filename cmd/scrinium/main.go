@@ -14,9 +14,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/config"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/server"
 	"github.com/juggle55/scrinium/web"
 )
@@ -33,6 +35,9 @@ func main() {
 		case "version":
 			fmt.Println(version)
 			return
+		case "keygen":
+			fmt.Println(secrets.GenerateKey())
+			return
 		case "user":
 			if err := userCommand(os.Args[2:]); err != nil {
 				fmt.Fprintln(os.Stderr, "error:", err)
@@ -40,7 +45,7 @@ func main() {
 			}
 			return
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, user, version)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, keygen, user, version)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
@@ -61,6 +66,14 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// A key that is configured but unusable is a mistake worth stopping for.
+	var box *secrets.Box
+	if cfg.SecretKeyFile == "" {
+		slog.Warn("SCRINIUM_SECRET_KEY_FILE is not set: mail passwords cannot be stored or read")
+	} else if box, err = secrets.Load(cfg.SecretKeyFile); err != nil {
+		return fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
+	}
+
 	database, err := db.Open(ctx, cfg.DatabasePath())
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -80,6 +93,7 @@ func run() error {
 		Handler: server.New(server.Options{
 			DB:              database,
 			Auth:            authService,
+			Accounts:        accounts.NewStore(database, box),
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

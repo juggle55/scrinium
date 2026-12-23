@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/db"
 )
@@ -21,6 +22,7 @@ import (
 type Options struct {
 	DB       *sql.DB
 	Auth     *auth.Service
+	Accounts *accounts.Store
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
 
@@ -43,6 +45,11 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/auth/me", s.me)
 	api.HandleFunc("POST /api/v1/auth/logout", s.logout)
 	api.HandleFunc("GET /api/v1/status", s.status)
+	api.HandleFunc("GET /api/v1/accounts", s.listAccounts)
+	api.HandleFunc("POST /api/v1/accounts", s.createAccount)
+	api.HandleFunc("POST /api/v1/accounts/test", s.testAccount)
+	api.HandleFunc("PATCH /api/v1/accounts/{id}", s.updateAccount)
+	api.HandleFunc("DELETE /api/v1/accounts/{id}", s.deleteAccount)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
@@ -72,21 +79,23 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 type statusResponse struct {
 	Version       string `json:"version"`
 	SchemaVersion int    `json:"schemaVersion"`
-	Accounts      int    `json:"accounts"`
+	Accounts      int    `json:"accounts"` // of the logged-in user
+	// HasSecretKey is false if mail passwords cannot be stored or read.
+	HasSecretKey bool `json:"hasSecretKey"`
 }
 
 // status is the first API endpoint; the frontend uses it to show that the
 // backend is reachable and which version is running.
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	resp := statusResponse{Version: s.opts.Version}
+	resp := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey()}
 
 	var err error
 	if resp.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err != nil {
 		internalError(w, err)
 		return
 	}
-	if err := s.opts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts`).Scan(&resp.Accounts); err != nil {
+	if err := s.opts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE user_id = ?`, currentUser(ctx).ID).Scan(&resp.Accounts); err != nil {
 		internalError(w, err)
 		return
 	}

@@ -53,7 +53,8 @@ internal/mail/sync   IMAP sync engine, opening messages (M1)
 internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
 internal/mail/images loading remote images (M1)
-internal/dav         CalDAV/CardDAV client and cache (M4/M5)
+internal/dav         CalDAV/CardDAV client (M4/M5)
+internal/calendar    calendar sync and cache, reading and writing events (M4)
 ```
 
 ## Stack
@@ -67,9 +68,9 @@ internal/dav         CalDAV/CardDAV client and cache (M4/M5)
 | MIME fallback | `github.com/jhillyerd/enmime` | Only if go-message fails on too much real-world mail: more tolerant, but more dependencies |
 | SMTP | `github.com/emersion/go-smtp`, `go-sasl` | `net/smtp` is frozen. XOAUTH2 is a few lines on top of go-sasl |
 | HTML sanitizing | `github.com/microcosm-cc/bluemonday` | Server side, before mail reaches the browser |
-| CalDAV/CardDAV client | `github.com/emersion/go-webdav` v0.7.0 | Client only; Radicale is the server |
-| iCalendar/vCard | `github.com/emersion/go-ical`, `go-vcard` | Come with go-webdav |
-| Recurrence | `github.com/teambition/rrule-go` | Expanding recurring events into the cache |
+| CalDAV/CardDAV client | Our own, on `net/http` and `encoding/xml` | A handful of request types; see the decision log for why not go-webdav |
+| iCalendar/vCard | `github.com/emersion/go-ical`, `go-vcard` | Parsing and writing; go-ical does not wrap long lines and only knows IANA time zones |
+| Recurrence | `github.com/teambition/rrule-go` | Calculating recurring events when they are needed; comes with go-ical |
 | Calendar/contacts server | Radicale (default), separate container | GPLv3, separate process, so no licensing impact |
 | Second DAV server for tests | RustiCal | Rust, one binary, SQLite; AGPL-3.0, separate process. Still 0.x, so not the default yet |
 | Frontend | React, Vite, TypeScript, Tailwind v4, TanStack Query | Built to static files, embedded with `go:embed` |
@@ -97,7 +98,9 @@ that needs them.
 - Containers in a pod share `localhost`, so Scrinium reaches Radicale
   without exposing it.
 - Radicale uses htpasswd (bcrypt) authentication. Scrinium stores each
-  user's Radicale credentials encrypted, like mail credentials. Single sign-on
+  user's Radicale credentials encrypted, like mail credentials. The address of
+  the server is configured by the administrator, so users cannot point Scrinium
+  at other machines. Single sign-on
   through Radicale's reverse-proxy header authentication is worth evaluating
   later.
 - Two volumes to back up: `scrinium-data` and `radicale-data`.
@@ -267,16 +270,20 @@ SQLite: they are a few KB each, and thousands of them are a few MB.
 1. Discover calendars and address books via `/.well-known/caldav` and
    `/.well-known/carddav`, then the principal and home sets.
 2. If a collection lists `sync-collection` in `supported-report-set`, use
-   RFC 6578 sync tokens: the server returns only what changed. If a token is
-   rejected, resync that collection completely.
-3. Otherwise compare ETags: `PROPFIND` with `Depth: 1` for `getetag`,
-   `multiget` the changed items, delete the missing ones.
-4. Run at startup, every one to two minutes (cheap when nothing changed), and
-   right after Scrinium's own writes.
+   RFC 6578 sync tokens: the server returns only what changed. Both Radicale and
+   RustiCal support it.
+3. Otherwise, at startup, once a day and if a token is rejected, compare ETags:
+   `PROPFIND` with `Depth: 1` for `getetag`, `multiget` the changed items, delete
+   the missing ones. Tokens alone are not enough: RustiCal 0.20.3 answers an
+   invalid one with the full list, which does not say what was deleted.
+4. Run at startup, every two minutes (cheap when nothing changed), and right after
+   Scrinium's own writes.
 
 **Writes** go to Radicale first, with `If-Match` (update) or
 `If-None-Match: *` (create). A `412 Precondition Failed` means someone else
-changed the item: refetch it and show the conflict. Only then update the cache.
+changed the item: refetch it and show the conflict. After a successful write the
+item is loaded again, because Radicale stores it in a different form than it was
+sent. Only then update the cache.
 
 **Planned tables**
 
@@ -284,10 +291,13 @@ changed the item: refetch it and show the conflict. Only then update the cache.
 |-------|---------|
 | `dav_collections` | calendars and address books: URL, name, colour, sync token |
 | `dav_objects` | one row per event or contact: href, ETag, UID, raw iCalendar/vCard |
-| `events` | summary, location, start, end, all-day, recurrence rule, time zone |
-| `event_instances` | expanded occurrences from one year back to two years ahead, indexed by time; re-expanded on change and daily |
+| `events` | summary, location, start, end, all-day, time zone; first and last moment of the whole series, indexed |
 | `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete |
-| FTS5 tables | full-text search over events and contacts |
+| FTS5 tables | full-text search over events and contacts (M5) |
+
+Occurrences of repeating events are not stored but calculated for the requested
+range. 1000 series of ten years took about 0.2 s for six weeks. Rules that repeat
+every second or minute are not calculated, because one of them can take 15 s.
 
 The cache is disposable: dropping these tables triggers a full resync. With
 mail, events and contacts in the same SQLite file, one search can cover all
@@ -304,10 +314,9 @@ Notes on the two servers:
 
 - **Radicale** stores one file per item and uses passwords (htpasswd).
 - **RustiCal** stores everything in one SQLite database. CalDAV/CardDAV
-  clients authenticate with **app tokens** created in its web UI, not with the
-  password; the password only logs in to the web UI. It also offers WebDAV
-  Push, OIDC and group sharing. Whether it supports `sync-collection` must be
-  checked; the ETag fallback covers it either way.
+  clients authenticate with **app tokens**, created in its web UI or on the
+  command line, not with the password; the password only logs in to the web UI. It also offers WebDAV
+  Push, OIDC and group sharing.
 
 ## Security
 
@@ -449,3 +458,6 @@ Notes on the two servers:
 | 2026-12-23 | OAuth clients are configured with environment variables, not in the browser | There is no administrator role, and the client secret stays out of the database |
 | 2026-12-23 | No `golang.org/x/oauth2` | The flow is two HTTP requests; what matters (when to renew, when to forget, whom to tell) would remain our own code |
 | 2026-12-23 | An account is added even if Outlook.com does not open the mailbox yet | The fault comes and goes, so waiting for a good moment could take forever. The login for sending still has to work |
+| 2026-12-23 | Our own DAV client instead of go-webdav | go-webdav 0.8.1 drops the original text of events, hides status codes such as 412 in an internal type, and reports an error after a successful `PUT` with a weak ETag. What we need is small, and M5 uses it, too |
+| 2026-12-23 | Occurrences of repeating events are calculated, not stored | Fast enough, and saves a table, a daily job and a limit of two years |
+| 2026-12-23 | Calendar search comes with contacts in M5 | One search page for mail, events and contacts is designed once |

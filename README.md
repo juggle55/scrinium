@@ -10,10 +10,11 @@ inbox, with a modern web interface. It runs as a single container with a
 single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
-> **Status: early (milestone M2).** Mail works: several accounts, a unified
+> **Status: early (milestone M3).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
-> servers. Calendar and contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
+> servers. Google and Microsoft accounts can sign in without a password. Calendar
+> and contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 
@@ -39,8 +40,8 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M1** ✅ | Login; IMAP accounts: folders, message list, reading, writing, sending, flags, moving, archiving, deleting, undo, keyboard shortcuts |
 | **M2** ✅ | Search: subject, people and preview while typing, message texts through the mail servers |
 | **M3** ✅ | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
-| **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, web view |
-| **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete |
+| **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
+| **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete; search in calendar and contacts |
 
 ## Quick start (development)
 

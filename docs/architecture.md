@@ -100,9 +100,15 @@ that needs them.
 - Radicale uses htpasswd (bcrypt) authentication. Scrinium stores each
   user's Radicale credentials encrypted, like mail credentials. The address of
   the server is configured by the administrator, so users cannot point Scrinium
-  at other machines. Single sign-on
+  at other machines, and passwords are never sent to any other address. Single
+  sign-on
   through Radicale's reverse-proxy header authentication is worth evaluating
   later.
+- The reverse proxy removes `/radicale` from the path and sends it as
+  `X-Script-Name`, so that Radicale's answers contain the right addresses. See
+  `docs/calendar.md`.
+- Radicale does not start without a file with users. It is in its volume, and the
+  first user is created before the first start.
 - Two volumes to back up: `scrinium-data` and `radicale-data`.
 
 ## Mail: data model and sync

@@ -1,0 +1,141 @@
+# Setting up the calendar
+
+Scrinium does not store calendars itself. They live on a CalDAV server, which
+your phone can use directly, too. The units in `deploy/` run
+[Radicale](https://radicale.org/) for this, next to Scrinium in one pod.
+
+- [Creating users](#creating-users)
+- [Connecting Scrinium](#connecting-scrinium)
+- [Phones and desktop programs](#phones-and-desktop-programs)
+- [Moving from the single container](#moving-from-the-single-container)
+- [Backup](#backup)
+- [Another server](#another-server)
+
+## Creating users
+
+Radicale has its own users and passwords. It does not start without the first
+one, so create it before starting the pod. The command asks for a password:
+
+```sh
+podman run --rm -it -v radicale-data:/var/lib/radicale --entrypoint htpasswd \
+  ghcr.io/kozea/radicale:3.9.4 -B -c /var/lib/radicale/users me
+```
+
+`-c` creates a new file and **deletes all existing users**, so only use it once.
+Add more users, or change a password, while Radicale runs and without `-c`. A
+restart is not needed:
+
+```sh
+podman exec -it radicale htpasswd -B /var/lib/radicale/users someone
+```
+
+`htpasswd -D` in place of `-B` removes a user. Their calendars stay in the volume.
+
+Choose a long password: with the setup for phones below, the login can be reached
+from the internet.
+
+## Connecting Scrinium
+
+`deploy/scrinium.container` already contains the address:
+
+```ini
+Environment=SCRINIUM_DAV_URL=http://localhost:5232
+```
+
+It is the address as Scrinium reaches the server, not the one your phone uses.
+Only you as the administrator can set it. Then each user opens the settings in
+Scrinium and logs in under **Calendar** with their Radicale user name and password.
+Scrinium stores the password encrypted, with the same key as mail passwords.
+
+## Phones and desktop programs
+
+These talk to Radicale directly, through your reverse proxy under `/radicale/`.
+The proxy has to **remove `/radicale` from the path** and name it in the header
+`X-Script-Name`. Otherwise Radicale refuses the requests or answers with wrong
+addresses.
+
+Caddy:
+
+```
+mail.example.org {
+	redir /.well-known/caldav /radicale/ 301
+	redir /.well-known/carddav /radicale/ 301
+	handle_path /radicale/* {
+		reverse_proxy 127.0.0.1:5232 {
+			header_up X-Script-Name /radicale
+		}
+	}
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+nginx, in addition to the settings in the [README](../README.md#reverse-proxy):
+
+```nginx
+location = /.well-known/caldav  { return 301 /radicale/; }
+location = /.well-known/carddav { return 301 /radicale/; }
+location /radicale/ {
+    proxy_pass http://127.0.0.1:5232/;  # the slash at the end removes /radicale
+    proxy_set_header X-Script-Name /radicale;
+    proxy_set_header Host $http_host;
+}
+```
+
+On the phone, add a CalDAV account with the server `mail.example.org` and the
+Radicale user name and password. If the program asks for a complete address, use
+`https://mail.example.org/radicale/`. Android needs an app for this, such as DAVx⁵.
+
+If you only use the calendar in Scrinium, leave this out and remove the line with
+port 5232 from `scrinium.pod`.
+
+## Moving from the single container
+
+This is optional: the single container keeps working, without a calendar. The
+move keeps the volume `scrinium-data` and the secret `scrinium-key`, so accounts,
+drafts and logins stay as they are.
+
+1. [Back up](#backup) the volume `scrinium-data`, and the key.
+2. Stop Scrinium: `systemctl --user stop scrinium`
+3. Keep your old unit:
+   `mv ~/.config/containers/systemd/scrinium.container ~/scrinium.container.old`
+4. Create the first [Radicale user](#creating-users).
+5. Copy the three new units:
+   `cp deploy/scrinium.pod deploy/*.container ~/.config/containers/systemd/`
+6. Transfer your own changes from the old unit, such as `SCRINIUM_TRUSTED_PROXIES`
+   or the sign-in with Google. If you changed `PublishPort`, that line now belongs
+   in `scrinium.pod`.
+7. Start the pod: `systemctl --user daemon-reload`, then
+   `systemctl --user start scrinium-pod`
+8. If you use `SCRINIUM_TRUSTED_PROXIES`, check it: the address of the proxy may
+   look different from inside the pod. The README explains how to find it.
+
+To go back, stop `scrinium-pod`, remove the three units, put the old one back and
+run `systemctl --user daemon-reload`.
+
+## Backup
+
+Two volumes belong together: `scrinium-data` and `radicale-data`. The second one
+holds the only copy of your calendars besides your phone, and Radicale's users.
+Stop the pod, so that the files fit together:
+
+```sh
+systemctl --user stop scrinium-pod
+podman volume export scrinium-data -o scrinium-data.tar
+podman volume export radicale-data -o radicale-data.tar
+systemctl --user start scrinium-pod
+```
+
+The key is in neither of them; the [README](../README.md#running-it-podman) shows
+how to save it.
+
+## Another server
+
+Any CalDAV server can take Radicale's place: set `SCRINIUM_DAV_URL` to its address
+and leave out `radicale.container`. Scrinium is tested with Radicale and with
+[RustiCal](https://github.com/lennart-k/rustical), which needs an app token instead
+of the password.
+
+- If the server is on another machine, use `https://`. With `http://`, passwords
+  cross the network without encryption, and Scrinium warns about it in the log.
+- Scrinium only sends passwords to this address. If the server points to another
+  host or port, connecting fails with a message that says so.

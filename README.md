@@ -6,9 +6,9 @@ A *scrinium* was the case in which Romans kept their letters and documents;
 the imperial chancery's offices for correspondence and records were called
 *scrinia*. Scrinium connects to the mail accounts you already have
 (IMAP/SMTP, later Gmail and Outlook via OAuth) and shows them in one unified
-inbox, with a modern web interface. It runs as a single container with a
-single SQLite file, built for one person (or a family) self-hosting on a small
-server.
+inbox, with a modern web interface. It runs as a single program with a single
+SQLite file, with [Radicale](https://radicale.org/) next to it for calendars, and
+is built for one person (or a family) self-hosting on a small server.
 
 > **Status: early (milestone M3).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
@@ -23,9 +23,9 @@ server.
   list, sort and search.
 - **Small footprint:** one static Go binary, one SQLite file, no Postgres, no
   Redis, no object storage. Tens of MB of RAM.
-- **Easy to run:** one container, one volume, a Podman Quadlet unit. Backup is
-  copying one directory.
-- **Calendar and contacts** later, stored in [Radicale](https://radicale.org/)
+- **Easy to run:** Podman Quadlet units for one pod: Scrinium, and Radicale for
+  calendars. Backup is copying two volumes. For mail only, one container is enough.
+- **Calendar and contacts** later, stored in Radicale
   running next to Scrinium in the same pod. Phones sync with Radicale
   directly over CalDAV/CardDAV; Scrinium gives you the web interface and
   fast search.
@@ -50,7 +50,7 @@ Requirements: Go 1.26+, Node 24+, Podman (for the test servers and image).
 ```sh
 make deps        # first time: go mod tidy + npm ci
 make services-up # start throwaway test servers: GreenMail and Dovecot (mail), Radicale and RustiCal (calendars, contacts)
-make rustical-user  # once: create the RustiCal dev user, then make an app token at http://localhost:4000
+make rustical-user  # once: create the RustiCal user "dev" and print an app token for the tests
 make seed        # put a few test messages into alice@example.test
 
 SCRINIUM_DATA_DIR=./.data go run ./cmd/scrinium user add me   # once: create your login
@@ -61,8 +61,13 @@ make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 
 Then add the GreenMail account in the settings: `alice@example.test` as address
 and user name, any password, server `localhost`, IMAP port 3143, SMTP port
-3025, encryption "None". Run `make seed` again to see mail arrive live. Tests
-that need GreenMail or Dovecot are skipped while these are not running.
+3025, encryption "None". Run `make seed` again to see mail arrive live.
+
+For the calendar, `make dev-api` uses Radicale at `localhost:5232`: log in with
+`alice` or `bob` and the password `pass`.
+
+Tests that need a server are skipped while it is not running. Those for RustiCal
+also need `SCRINIUM_TEST_RUSTICAL`, which `make rustical-user` prints.
 
 Other targets: `make test`, `make build`, `make run`, `make container`,
 `make pod-up` (image + Radicale + GreenMail as one pod). `make help` lists
@@ -75,10 +80,20 @@ them all.
 podman run --rm ghcr.io/juggle55/scrinium keygen | podman secret create scrinium-key -
 
 mkdir -p ~/.config/containers/systemd
-cp deploy/scrinium.container ~/.config/containers/systemd/
+cp deploy/scrinium.pod deploy/*.container ~/.config/containers/systemd/
+
+# Once: the first user of the calendar server, asks for a password
+podman run --rm -it -v radicale-data:/var/lib/radicale --entrypoint htpasswd \
+  ghcr.io/kozea/radicale:3.9.4 -B -c /var/lib/radicale/users me
+
 systemctl --user daemon-reload
-systemctl --user start scrinium
+systemctl --user start scrinium-pod
 ```
+
+This starts Scrinium and Radicale in one pod. [docs/calendar.md](docs/calendar.md)
+explains how to connect them and your phone, how to back up both volumes, and how to
+**move from the single container** of earlier versions. That one keeps working; to
+run Scrinium for mail only, see the comment in `deploy/scrinium.container`.
 
 **Back up the key** somewhere other than the data volume:
 
@@ -131,11 +146,12 @@ All settings are environment variables:
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `SCRINIUM_LISTEN` | `:8080` | HTTP listen address |
-| `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up) |
+| `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up, and the calendar server) |
 | `SCRINIUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `SCRINIUM_MAX_UPLOAD_MB` | `25` | Limit for all attachments of a message together, 1 to 200. Many mail servers accept no more than 25 |
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
-| `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts mail passwords, made with `scrinium keygen`. Without it, no accounts can be added |
+| `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts stored passwords, made with `scrinium keygen`. Without it, no accounts can be added |
+| `SCRINIUM_DAV_URL` | | Address of the calendar server as Scrinium reaches it, such as `http://localhost:5232`, see [docs/calendar.md](docs/calendar.md). Without it there is no calendar |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
 | `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Only needed for signing in with Google or Microsoft |
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [docs/oauth.md](docs/oauth.md) |
@@ -175,7 +191,9 @@ a server does not answer in time, try again later.
 cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck, keygen and user commands
 internal/accounts/   mail accounts of each user
 internal/auth/       users, password hashing, sessions, login limiter
+internal/calendar/   login to the calendar server, list of calendars
 internal/config/     environment variables
+internal/dav/        CalDAV client
 internal/db/         SQLite connection, embedded migrations (append-only)
 internal/events/     live updates for the browsers of a user
 internal/mail/cache/ folders and message envelopes in SQLite
@@ -188,8 +206,9 @@ internal/oauth/      signing in at mail providers
 internal/secrets/    encryption of stored passwords and tokens
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
-deploy/              Podman Quadlet unit
+deploy/              Podman Quadlet units
 dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
+docs/calendar.md     setting up the calendar server, phones, backup
 docs/oauth.md        setting up the sign-in with Google and Microsoft
 docs/architecture.md design decisions and the reasoning behind them
 docs/tasks/          task briefs for the next steps, one pull request each

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
+import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
 
 // Everything that several components load, for useQuery. The keys are for
@@ -46,7 +47,7 @@ export function reloadAccounts(): Promise<void> {
 }
 
 export function reloadCalendar() {
-  calendarKeys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+  calendarKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
 
 /** Suggestions come from contacts, too. */
@@ -54,7 +55,7 @@ export const suggestionsKey = ["addresses"];
 const contactKeys = [addressBooksQuery.queryKey, suggestionsKey];
 
 export function reloadContacts() {
-  contactKeys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+  contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
 
 /** For another login, which may be that of another user. */

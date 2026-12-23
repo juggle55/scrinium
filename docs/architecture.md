@@ -613,3 +613,4 @@ To add a language:
 | 2026-12-23 | Photos of contacts that are only links are never loaded (M5) | They would tell their server when the user looks at someone |
 | 2026-12-23 | Our own texts in TypeScript instead of a translation package | Two languages need no loading, no extraction tool and no message format: functions do plurals, and the compiler finds what is missing |
 | 2026-12-23 | Calendar and contacts share login, sync and writing (`davstore`), but sync separately | The rules for tokens, ETags and conflicts are the same and hard to get right twice. One slow or broken part does not stop the other |
+| 2026-12-23 | A change during the first load of a query loads it once more | TanStack Query joins the running request, whose answer may be older than the change (`web/src/reload.ts`) |

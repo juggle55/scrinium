@@ -3,13 +3,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Account, type AccountStatus } from "./api";
 import AccountForm from "./AccountForm";
 import { mailboxesKey, messagesKey, statusKey } from "./live";
-import { colors } from "./presets";
+import { colors, permissionPages } from "./presets";
+import { useSignIn, useSignInResult } from "./signIn";
 import { errorBox, primaryButton, secondaryButton, warningBox } from "./ui";
 
 export default function Settings() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  const { result: signedIn, dismiss } = useSignInResult();
+
+  function edit(what: number | "new") {
+    dismiss();
+    setEditing(what);
+  }
 
   if (accounts.isPending) {
     return null;
@@ -41,13 +48,23 @@ export default function Settings() {
           <code>scrinium keygen</code> and set <code>SCRINIUM_SECRET_KEY_FILE</code>; the README explains how.
         </p>
       )}
+      {signedIn?.error && (
+        <p role="alert" className={errorBox}>
+          Signing in did not work. {signedIn.error}
+        </p>
+      )}
+      {signedIn && !signedIn.error && (
+        <p role="status" className="text-sm text-green-700 dark:text-green-400">
+          ✓ You are signed in.
+        </p>
+      )}
       {list.length === 0 && <p className="text-sm text-zinc-500">No accounts yet.</p>}
       <ul className="space-y-2">
         {list.map((a) => (
-          <AccountRow key={a.id} account={a} noKey={noKey} onEdit={() => setEditing(a.id)} />
+          <AccountRow key={a.id} account={a} noKey={noKey} onEdit={() => edit(a.id)} />
         ))}
       </ul>
-      <button type="button" disabled={noKey} onClick={() => setEditing("new")} className={primaryButton}>
+      <button type="button" disabled={noKey} onClick={() => edit("new")} className={primaryButton}>
         Add account
       </button>
       <Reading />
@@ -109,6 +126,11 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
     },
   });
 
+  const signIn = useSignIn();
+  const { provider } = account;
+  const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers, enabled: !!provider });
+  const canSignIn = !!providers.data?.some((p) => p.id === provider);
+
   return (
     <li className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
       <div className="flex items-center gap-3">
@@ -130,15 +152,30 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           Delete
         </button>
       </div>
-      {!account.hasPassword && !noKey && (
+      {account.authMethod === "password" && !account.hasPassword && !noKey && (
         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
           The stored password can't be read with the current key. Edit the account and enter it again.
         </p>
       )}
-      {account.hasPassword && sync?.lastError && (
+      {(account.hasPassword || provider) && sync?.lastError && (
         <p className="mt-2 text-sm text-red-700 dark:text-red-300">
           {sync.lastError}
-          {sync.state === "stopped" && " Syncing has stopped; edit the account to try again."}
+          {sync.state === "stopped" && !provider && " Syncing has stopped; edit the account to try again."}
+        </p>
+      )}
+      {provider && canSignIn && (account.needsSignIn || sync?.state === "stopped") && (
+        <button
+          type="button"
+          disabled={noKey || signIn.isPending}
+          onClick={() => signIn.mutate({ provider, body: { accountId: account.id } })}
+          className={`mt-2 ${primaryButton}`}
+        >
+          Sign in again
+        </button>
+      )}
+      {signIn.isError && (
+        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+          That did not work: {signIn.error.message}
         </p>
       )}
       {toggle.isError && (
@@ -150,6 +187,16 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="flex-1">
             Remove this account from Scrinium? Your mail stays on the server.
+            {provider && permissionPages[provider] && (
+              <>
+                {" "}
+                Scrinium forgets its access, but the permission itself stays until you{" "}
+                <a href={permissionPages[provider]} target="_blank" rel="noreferrer" className="underline">
+                  remove it at the provider
+                </a>
+                .
+              </>
+            )}
             {remove.isError && ` Failed: ${remove.error.message}`}
           </span>
           <button

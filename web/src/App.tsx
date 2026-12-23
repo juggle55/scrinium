@@ -1,5 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api, type User } from "./api";
+import Login from "./Login";
+import { meKey, setUser } from "./session";
 
 type NavItem = { label: string; ready: boolean };
 
@@ -10,9 +12,25 @@ const nav: NavItem[] = [
 ];
 
 export default function App() {
+  const me = useQuery({ queryKey: meKey, queryFn: api.me });
+
+  if (me.isPending) {
+    return null; // answers within milliseconds, so no loading screen
+  }
+  if (me.data === undefined) {
+    return (
+      <main className="flex h-full items-center justify-center p-6">
+        <ServerError error={me.error} />
+      </main>
+    );
+  }
+  return me.data === null ? <Login /> : <Shell user={me.data} />;
+}
+
+function Shell({ user }: { user: User }) {
   return (
     <div className="flex h-full">
-      <Sidebar />
+      <Sidebar user={user} />
       <main className="flex flex-1 flex-col">
         <header className="flex h-14 items-center border-b border-zinc-200 px-6 dark:border-zinc-800">
           <h1 className="text-sm font-semibold">Unified inbox</h1>
@@ -34,7 +52,9 @@ export default function App() {
   );
 }
 
-function Sidebar() {
+function Sidebar({ user }: { user: User }) {
+  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => setUser(null) });
+
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex h-14 items-center gap-2 px-4">
@@ -61,6 +81,19 @@ function Sidebar() {
       <div className="border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800">
         No accounts connected
       </div>
+      <div className="flex items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-sm dark:border-zinc-800">
+        <span className="truncate" title={user.name}>
+          {user.name}
+        </span>
+        <button
+          type="button"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+          className="shrink-0 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+        >
+          {logout.isError ? "Log out failed, retry" : "Log out"}
+        </button>
+      </div>
     </aside>
   );
 }
@@ -72,11 +105,7 @@ function StatusCard() {
     return <p className="text-sm text-zinc-500">Checking server…</p>;
   }
   if (status.isError) {
-    return (
-      <p className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-        Can't reach the Scrinium server: {status.error.message}
-      </p>
-    );
+    return <ServerError error={status.error} />;
   }
 
   const { version, schemaVersion, accounts } = status.data;
@@ -86,6 +115,14 @@ function StatusCard() {
       <Stat label="Schema" value={`v${schemaVersion}`} />
       <Stat label="Accounts" value={String(accounts)} />
     </dl>
+  );
+}
+
+function ServerError({ error }: { error: Error | null }) {
+  return (
+    <p className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+      Can't reach the Scrinium server: {error?.message}
+    </p>
   );
 }
 

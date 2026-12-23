@@ -7,14 +7,59 @@ export type Status = {
   accounts: number;
 };
 
-async function getJSON<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: { Accept: "application/json" } });
-  if (!res.ok) {
-    throw new Error(`${path} answered ${res.status}`);
+export type User = {
+  id: number;
+  name: string;
+};
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    /** Seconds to wait, only set on 429. */
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
   }
-  return res.json() as Promise<T>;
+}
+
+export function isUnauthorized(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  const res = await fetch(path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    // Errors are {"error": "..."}, unless a proxy answered instead of us.
+    const detail = await res.json().catch(() => null);
+    throw new ApiError(
+      res.status,
+      detail?.error ?? `${path} answered ${res.status}`,
+      detail?.retryAfterSeconds,
+    );
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 export const api = {
-  status: () => getJSON<Status>("/api/v1/status"),
+  status: () => request<Status>("GET", "/api/v1/status"),
+  /** The logged-in user, or null. */
+  me: () =>
+    request<User>("GET", "/api/v1/auth/me").catch((err: unknown) => {
+      if (isUnauthorized(err)) {
+        return null;
+      }
+      throw err;
+    }),
+  login: (name: string, password: string) =>
+    request<User>("POST", "/api/v1/auth/login", { name, password }),
+  logout: () => request<void>("POST", "/api/v1/auth/logout"),
 };

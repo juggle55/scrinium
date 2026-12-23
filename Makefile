@@ -3,6 +3,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= localhost/scrinium:dev
 DATA    ?= ./.data
+# Plain-HTTP cookies are for local development only.
+DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
@@ -22,10 +24,10 @@ build: web ## Build bin/scrinium with the frontend embedded
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/scrinium ./cmd/scrinium
 
 run: build ## Build and run locally on :8080 with data in ./.data
-	SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug ./bin/scrinium
+	$(DEV_ENV) ./bin/scrinium
 
 dev-api: ## Run the Go server on :8080 (terminal 1)
-	SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug go run ./cmd/scrinium
+	$(DEV_ENV) go run ./cmd/scrinium
 
 dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
 	cd web && npm run dev

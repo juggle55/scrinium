@@ -5,6 +5,7 @@
 #
 #   make container   build localhost/scrinium:dev
 #   make pod-up      start this pod, then open http://localhost:8080
+#   podman exec -it scrinium-dev-app /scrinium user add me    first time only
 #   make pod-down    stop it
 apiVersion: v1
 kind: Pod
@@ -17,6 +18,8 @@ spec:
       env:
         - name: SCRINIUM_LOG_LEVEL
           value: debug
+        - name: SCRINIUM_INSECURE_COOKIES # plain HTTP, development only
+          value: "1"
       ports:
         - containerPort: 8080
           hostPort: 8080

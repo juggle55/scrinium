@@ -300,7 +300,7 @@ func like(c search.Condition) (sql string, args []any) {
 	var parts []string
 	for _, column := range columns {
 		for _, p := range patterns {
-			p = "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(p) + "%"
+			p = "%" + escapeLike(p) + "%"
 			if strings.HasSuffix(column, "_json") {
 				first := p
 				if !plain {
@@ -321,4 +321,9 @@ func jsonList(ids []int64) string {
 	}
 	b, _ := json.Marshal(ids) // cannot fail for numbers
 	return string(b)
+}
+
+// escapeLike makes LIKE ... ESCAPE '\' take a text literally.
+func escapeLike(text string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)
 }

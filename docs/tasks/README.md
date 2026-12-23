@@ -15,6 +15,8 @@ previous one.
 | 06 | [Flags, move, delete](06-flags-move-delete.md) | M1 |
 | 07 | [Instant search](07-search.md) | M2 |
 | 08 | [Searching message texts](08-search-texts.md) | M2 |
+| 09 | [Sign in with Google](09-oauth-google.md) | M3 |
+| 10 | [Sign in with Microsoft](10-oauth-microsoft.md) | M3 |
 
 ## How to run a task
 

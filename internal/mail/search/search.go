@@ -35,8 +35,17 @@ type Condition struct {
 	Time time.Time // for Before and After
 }
 
+// IsText reports whether the condition looks for a text in a message.
+func (c Condition) IsText() bool { return c.Kind <= To }
+
 // Query is a list of conditions that must all be true.
 type Query []Condition
+
+// NeedsTexts reports whether a query can match because of message texts. It
+// cannot if it only has filters, or words that must not occur.
+func (q Query) NeedsTexts() bool {
+	return slices.ContainsFunc(q, func(c Condition) bool { return c.Kind == Any && !c.Not })
+}
 
 // InvalidError explains to the user what is wrong with a query.
 type InvalidError struct{ Reason string }

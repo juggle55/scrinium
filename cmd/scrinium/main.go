@@ -125,6 +125,7 @@ func run() error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	srv.RegisterOnShutdown(hub.Close) // event streams would never end by themselves
+	srv.RegisterOnShutdown(manager.StopSearches)
 
 	errCh := make(chan error, 1)
 	go func() {

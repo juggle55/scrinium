@@ -218,16 +218,38 @@ that needs them.
   Filters alone take about 90 ms if nothing matches. Measure again with
   `go test ./internal/mail/cache -run '^$' -bench Search -benchtime 10x`.
 - **API:** `POST /api/v1/search`. `keep` names messages that stay in the
-  results although they no longer match: reading a message must not remove it
-  from a search for unread ones.
+  results although they do not match: reading a message must not remove it from
+  a search for unread ones, and hits in message texts come in this way.
 - **Search terms** are neither logged nor part of any URL. The browser keeps
   them in its history state, for going back and reloading.
 
-**Message texts** (planned, task 08) are searched by the mail servers with `UID
-SEARCH`, only when the user asks for it. Speed and results differ between
-servers. They are not indexed in SQLite: that would mean downloading all mail
-once and keeping an index of nearly half the size of the texts. Even without the
-texts themselves, it would hold the words of every message.
+**Message texts** are searched by the mail servers with `UID SEARCH`, only when
+the user asks for it. They are not indexed in SQLite: that would mean
+downloading all mail once and keeping an index of nearly half the size of the
+texts. Even without the texts themselves, it would hold the words of every
+message.
+
+- **One command per word**, only for the text. A message matches if each word is
+  in its text (says the server) or in its subject, people or snippet (says the
+  cache). In a single command, a word in the subject would have to match by the
+  rules of the server, and "nummer invoice" would miss an invoice with the
+  subject "Versicherungsnummer". Servers without an index of their own read the
+  mail once per word.
+- **Filters** are checked in the cache. Dates are sent along, a day or two
+  wider, because IMAP ignores time zones.
+- **Connections:** one per account for the duration of the search, so there are
+  up to four per account. Accounts are searched in parallel, folders one after
+  another, inboxes first. A folder may take 60 seconds, then the search of this
+  account ends with an error.
+- **One search per user:** a new one ends the old one and waits until its
+  connections are closed. Closing the request, changing the account and shutting
+  down end a search, too.
+- **API:** `POST /api/v1/search/texts` streams one JSON object per line: first
+  the accounts, then ids of hits and the end of each account. The browser passes
+  the ids to `POST /api/v1/search` as `keep`. So hits are sorted, paged, updated
+  and handled like all other results. The limit is 1000 hits.
+- **Dovecot** builds its index during the first search and refuses the search if
+  that takes too long. It goes on building, so trying again later helps.
 
 ## Calendar and contacts (M4, M5)
 
@@ -339,12 +361,19 @@ Notes on the two servers:
 ## Gmail and Outlook.com (M3): mail only
 
 - Personal Gmail works from M1 with an **app password** over IMAP/SMTP.
-- Google Workspace and Outlook.com need **OAuth2**. Scrinium uses IMAP/SMTP
-  with **XOAUTH2**, not the Gmail or Graph APIs, so there is one mail code path.
-- Each self-hoster registers their own OAuth client. Gmail's full-mail scope
-  is restricted, so Google shows an "unverified app" warning. Clients left in
-  *Testing* status get refresh tokens that expire after 7 days, so the docs
-  must tell people to set the client to *In production*.
+- Outlook.com requires **OAuth2**, and Google Workspace accounts often have no
+  app passwords. Scrinium uses IMAP/SMTP with **XOAUTH2**, not the Gmail or
+  Graph APIs, so there is one mail code path.
+- Each self-hoster registers their own OAuth client, set with environment
+  variables. The sign-in is a redirect in the browser (authorization code with
+  PKCE), because Google's device flow does not allow the scope for mail.
+- **Google:** a client with the audience "Personal" only works for the account
+  of its owner, without a warning or a time limit. For several users it has to
+  be "External" and *In production*: in *Testing*, refresh tokens expire after 7
+  days. Google shows an "unverified app" warning and allows 100 users.
+- **Microsoft:** registering a client needs an Azure account with an active
+  subscription. Refresh tokens last 90 days and are replaced with each use.
+- The refresh token is stored like a password; access tokens stay in memory.
 - **Out of scope:** calendars and contacts stored at Google or Microsoft.
   Google's CalDAV API requires OAuth, and Microsoft offers calendars only
   through the Graph API, not CalDAV.
@@ -382,3 +411,5 @@ Notes on the two servers:
 | 2026-12-23 | Message ids stay the same when moving and are never reused | Undo is a plain move back, and an outdated tab cannot delete the wrong message |
 | 2026-12-23 | Message texts are searched by the IMAP servers, not in SQLite | Keeps the rule that bodies are never stored, and needs no full download; the price is that speed and results depend on the server |
 | 2026-12-23 | The search index uses trigrams and is kept by triggers | Finds parts of words, for twice the space of an index of whole words; no code path can forget to update it |
+| 2026-12-23 | Text searches send one command per word and combine the results with the cache | A single command misses messages with one word in the subject and another in the text, because servers match differently |
+| 2026-12-23 | OAuth clients are configured with environment variables, not in the browser | There is no administrator role, and the client secret stays out of the database |

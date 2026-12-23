@@ -85,6 +85,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("PATCH /api/v1/preferences", s.updatePreferences)
 	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
 	api.HandleFunc("POST /api/v1/search", s.search)
+	api.HandleFunc("POST /api/v1/search/texts", s.searchTexts)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")

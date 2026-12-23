@@ -36,8 +36,9 @@ type Status struct {
 
 // Options tune the timing. Zero values mean the defaults.
 type Options struct {
-	Poll       time.Duration // between checks of folders without IDLE
-	MinBackoff time.Duration // before the first retry, doubles up to maxBackoff
+	Poll        time.Duration // between checks of folders without IDLE
+	MinBackoff  time.Duration // before the first retry, doubles up to maxBackoff
+	TextTimeout time.Duration // for searching the texts of one folder
 }
 
 const maxBackoff = 15 * time.Minute
@@ -54,6 +55,10 @@ type Manager struct {
 	cancel  context.CancelFunc
 	workers map[int64]*handle
 	opener  *opener
+
+	textMu     sync.Mutex
+	texts      map[int64]*TextSearch // running ones by user
+	textClosed bool
 
 	statusMu sync.Mutex
 	statuses map[int64]Status
@@ -72,8 +77,11 @@ func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, o
 	if opts.MinBackoff == 0 {
 		opts.MinBackoff = 10 * time.Second
 	}
+	if opts.TextTimeout == 0 {
+		opts.TextTimeout = time.Minute
+	}
 	return &Manager{accounts: accounts, cache: cache, hub: hub, opts: opts, opener: newOpener(accounts),
-		workers: map[int64]*handle{}, statuses: map[int64]Status{}}
+		workers: map[int64]*handle{}, texts: map[int64]*TextSearch{}, statuses: map[int64]Status{}}
 }
 
 // Start starts a worker for every enabled account.
@@ -93,6 +101,7 @@ func (m *Manager) Start() error {
 
 // Close stops all workers and waits for them.
 func (m *Manager) Close() {
+	m.StopSearches()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.opener.close()
@@ -136,8 +145,10 @@ func (m *Manager) Change(accountID int64, change func() error) error {
 	// Before, so that nobody waits for a connection that is no longer wanted,
 	// and after, in case someone just opened one with the old settings.
 	m.opener.forget(accountID)
+	m.forgetTexts(accountID)
 	err := change()
 	m.opener.forget(accountID)
+	m.forgetTexts(accountID)
 	if m.ctx != nil && m.ctx.Err() == nil {
 		m.start(accountID)
 	}
@@ -163,12 +174,9 @@ func (m *Manager) start(accountID int64) {
 		m.setStatus(account.UserID, Status{AccountID: accountID, State: Paused, LastSuccess: last})
 		return
 	case err != nil:
-		message := "The account could not be read."
-		if errors.Is(err, accounts.ErrPasswordNeeded) {
-			message = "The stored password cannot be read. Edit the account and enter it again."
-		} else if errors.Is(err, secrets.ErrNoKey) {
-			message = "Scrinium has no secret key, so it cannot read the password."
-		} else {
+		message := passwordError(err)
+		if message == "" {
+			message = "The account could not be read."
 			slog.Error("cannot start sync", "account", accountID, "err", err)
 		}
 		m.setStatus(account.UserID, Status{AccountID: accountID, State: Stopped, LastSuccess: last, LastError: message})
@@ -189,6 +197,18 @@ func (m *Manager) start(accountID int64) {
 		defer cancel()
 		w.run(ctx)
 	}()
+}
+
+// passwordError explains why a stored password cannot be read. It is empty for
+// other errors.
+func passwordError(err error) string {
+	switch {
+	case errors.Is(err, accounts.ErrPasswordNeeded):
+		return "The stored password cannot be read. Edit the account and enter it again."
+	case errors.Is(err, secrets.ErrNoKey):
+		return "Scrinium has no secret key, so it cannot read the password."
+	}
+	return ""
 }
 
 // Status returns the state of an account.

@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -15,16 +16,20 @@ type Scope struct {
 	// MailboxID is the folder to search, or 0 for all folders of the enabled
 	// accounts, except trash and junk.
 	MailboxID int64
-	// Keep lists messages that are included even if they do not match any
-	// more, because the user has just opened them.
+	// Keep lists messages that are included even if they do not match: those
+	// the user has just opened, and those whose text matches.
 	Keep []int64
 }
 
 // Search finds messages of a user, newest first.
 func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope Scope, before string, limit int) (Page, error) {
-	folders, err := s.searchFolders(ctx, userID, q, scope.MailboxID)
+	boxes, err := s.searchFolders(ctx, userID, q, scope.MailboxID)
 	if err != nil {
 		return Page{}, err
+	}
+	folders := make([]int64, len(boxes))
+	for i, b := range boxes {
+		folders[i] = b.ID
 	}
 	if len(q) == 0 || len(folders) == 0 {
 		return Page{Messages: []Message{}}, nil
@@ -32,42 +37,17 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 
 	var where []string
 	var args []any
-	add := func(sql string, not bool, values ...any) {
-		if not {
-			sql = "NOT " + sql
-		}
-		where, args = append(where, sql), append(args, values...)
-	}
 	var match []string
 	for _, c := range q {
-		switch c.Kind {
-		case search.In: // see searchFolders
-		case search.Unread:
-			add("(m.seen = 0)", c.Not)
-		case search.Read:
-			add("(m.seen = 1)", c.Not)
-		case search.Flagged:
-			add("(m.flagged = 1)", c.Not)
-		case search.Attachment:
-			add("(m.has_attachments = 1)", c.Not)
-		case search.Before:
-			add("(m.received_at < ?)", c.Not, formatTime(c.Time))
-		case search.After:
-			add("(m.received_at >= ?)", c.Not, formatTime(c.Time))
-		default:
-			switch {
-			case !indexed(c.Text):
-				sql, values := like(c)
-				add(sql, c.Not, values...)
-			case c.Not:
-				add(inIndex, true, matchTerm(c))
-			default:
-				match = append(match, matchTerm(c))
-			}
+		if c.IsText() && indexed(c.Text) && !c.Not {
+			match = append(match, matchTerm(c))
+		} else if c.Kind != search.In { // see searchFolders
+			sql, values := condition(c)
+			where, args = append(where, not(c.Not)+sql), append(args, values...)
 		}
 	}
 	if len(match) > 0 {
-		add(inIndex, false, strings.Join(match, " AND "))
+		where, args = append(where, inIndex), append(args, strings.Join(match, " AND "))
 	}
 	if len(where) == 0 {
 		where = []string{"1"}
@@ -93,10 +73,135 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 
 const inIndex = "+m.id IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"
 
-// searchFolders returns the ids of the folders to search.
-func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query, only int64) ([]int64, error) {
+func not(yes bool) string {
+	if yes {
+		return "NOT "
+	}
+	return ""
+}
+
+// condition returns what a message has to fulfil, without regard to c.Not.
+func condition(c search.Condition) (sql string, args []any) {
+	switch c.Kind {
+	case search.Unread:
+		return "(m.seen = 0)", nil
+	case search.Read:
+		return "(m.seen = 1)", nil
+	case search.Flagged:
+		return "(m.flagged = 1)", nil
+	case search.Attachment:
+		return "(m.has_attachments = 1)", nil
+	case search.Before:
+		return "(m.received_at < ?)", []any{formatTime(c.Time)}
+	case search.After:
+		return "(m.received_at >= ?)", []any{formatTime(c.Time)}
+	}
+	if indexed(c.Text) {
+		return "(" + inIndex + ")", []any{matchTerm(c)}
+	}
+	return like(c)
+}
+
+// TextFolders returns the folders in which to search message texts, inboxes
+// first.
+func (s *Store) TextFolders(ctx context.Context, userID int64, q search.Query, mailboxID int64) ([]Target, error) {
+	boxes, err := s.searchFolders(ctx, userID, q, mailboxID)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]Target, len(boxes))
+	for i, b := range boxes {
+		list[i] = Target{ID: b.ID, AccountID: b.AccountID, Name: b.Name, Role: b.Role}
+	}
+	slices.SortStableFunc(list, func(a, b Target) int {
+		switch {
+		case a.Role != "inbox" && b.Role == "inbox":
+			return 1
+		case a.Role == "inbox" && b.Role != "inbox":
+			return -1
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return list, nil
+}
+
+// MatchTexts combines what a server found in the texts of a folder with what
+// is cached. found has the UIDs of the messages whose text contains q[i], for
+// each word. A word may as well be in the subject or in a name. Messages that
+// Search finds without the texts are left out. The newest come first.
+//
+// incomplete means that the server found messages that are not cached.
+func (s *Store) MatchTexts(ctx context.Context, f Target, uidValidity uint32, q search.Query, found map[int][]uint32, limit int) (ids []int64, incomplete bool, err error) {
+	var same bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mailboxes WHERE id = ? AND uidvalidity = ?)`,
+		f.ID, uidValidity).Scan(&same); err != nil || !same {
+		return nil, true, err // the next sync loads the folder again
+	}
+
+	where, args := []string{"m.mailbox_id = ?"}, []any{f.ID}
+	var local []string // what Search asks for
+	var localArgs []any
+	var inTexts map[uint32]bool // the messages with all words in the text
+	for i, c := range q {
+		if c.Kind == search.In {
+			continue
+		}
+		sql, values := condition(c)
+		if c.Kind == search.Any {
+			if !c.Not {
+				local, localArgs = append(local, sql), append(localArgs, values...)
+				both := map[uint32]bool{}
+				for _, uid := range found[i] {
+					if inTexts == nil || inTexts[uid] {
+						both[uid] = true
+					}
+				}
+				inTexts = both
+			}
+			list, _ := json.Marshal(found[i]) // cannot fail for numbers
+			sql, values = "("+sql+" OR +m.uid IN (SELECT value FROM json_each(?)))", append(slices.Clone(values), string(list))
+		}
+		where, args = append(where, not(c.Not)+sql), append(args, values...)
+	}
+	if len(local) == 0 {
+		return nil, false, nil
+	}
+	where, args = append(where, "NOT ("+strings.Join(local, " AND ")+")"), append(args, localArgs...)
+
+	rows, err := s.db.QueryContext(ctx, `SELECT m.id FROM messages AS m INDEXED BY messages_by_mailbox_received
+		WHERE `+strings.Join(where, " AND ")+` ORDER BY m.received_at DESC, m.id DESC LIMIT ?`, append(args, limit)...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, false, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+
+	for i, c := range q {
+		if c.Kind == search.Any && c.Not {
+			for _, uid := range found[i] {
+				delete(inTexts, uid)
+			}
+		}
+	}
+	list, _ := json.Marshal(slices.Collect(maps.Keys(inTexts)))
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM json_each(?)
+		WHERE value NOT IN (SELECT uid FROM messages WHERE mailbox_id = ?))`, string(list), f.ID).Scan(&incomplete)
+	return ids, incomplete, err
+}
+
+// searchFolders returns the folders to search.
+func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query, only int64) ([]Mailbox, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT b.id, b.name, COALESCE(b.delimiter, ''), COALESCE(b.role, '')
+		SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, ''), COALESCE(b.role, '')
 		FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
 		WHERE a.user_id = ?1 AND iif(?2 = 0, a.enabled, b.id = ?2)`, userID, only)
 	if err != nil {
@@ -106,7 +211,7 @@ func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query,
 	var boxes []Mailbox
 	for rows.Next() {
 		var b Mailbox
-		if err := rows.Scan(&b.ID, &b.Name, &b.Delimiter, &b.Role); err != nil {
+		if err := rows.Scan(&b.ID, &b.AccountID, &b.Name, &b.Delimiter, &b.Role); err != nil {
 			return nil, err
 		}
 		boxes = append(boxes, b)
@@ -131,13 +236,10 @@ func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query,
 		boxes = slices.DeleteFunc(boxes, func(b Mailbox) bool { return called(b) == c.Not })
 		named = named || !c.Not
 	}
-	ids := []int64{}
-	for _, b := range boxes {
-		if named || b.Role != "trash" && b.Role != "junk" {
-			ids = append(ids, b.ID)
-		}
+	if !named {
+		boxes = slices.DeleteFunc(boxes, func(b Mailbox) bool { return b.Role == "trash" || b.Role == "junk" })
 	}
-	return ids, nil
+	return boxes, nil
 }
 
 // isCalled compares a folder with what the user calls it: its purpose, or its

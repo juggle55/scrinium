@@ -83,8 +83,24 @@ export type SearchRequest = {
   timeZone: string;
   before: string;
   limit: number;
-  /** Up to 1000 messages that stay in the results, because they were opened. */
+  /** Up to 2000 messages that are in the results even if they do not match. */
   keep: number[];
+};
+
+/** One line of the answer. Lines without content only keep the connection open. */
+export type TextSearchLine = {
+  /** First line: the accounts that are searched. */
+  accounts?: number[];
+  accountId?: number;
+  /** Messages found, to be passed to search as keep. */
+  ids?: number[];
+  /** The account is finished. error and incomplete come with it. */
+  done?: boolean;
+  error?: string;
+  /** The server found messages that are not loaded yet. */
+  incomplete?: boolean;
+  /** Last line, if the search ended early. */
+  stopped?: "replaced" | "limit";
 };
 
 export type Action = "seen" | "unseen" | "flag" | "unflag" | "move" | "archive" | "trash" | "delete";
@@ -274,6 +290,27 @@ export const api = {
     request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&before=${before}`),
   /** Status 400 means that the query is wrong and why. */
   search: (body: SearchRequest, signal: AbortSignal) => request<MessagePage>("POST", "/api/v1/search", body, signal),
+  /** Lets the mail servers search the texts. Calls onLine for each result until the search ends. */
+  searchTexts: async (
+    body: Pick<SearchRequest, "query" | "mailboxId" | "timeZone">,
+    signal: AbortSignal,
+    onLine: (line: TextSearchLine) => void,
+  ) => {
+    const path = "/api/v1/search/texts";
+    const headers = { "Content-Type": "application/json" };
+    const res = await check(await fetch(path, { method: "POST", headers, body: JSON.stringify(body), signal }), path);
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return;
+      }
+      const lines = (rest + value).split("\n");
+      rest = lines.pop()!;
+      lines.forEach((line) => onLine(JSON.parse(line)));
+    }
+  },
 
   drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
   draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),

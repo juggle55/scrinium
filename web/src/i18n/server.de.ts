@@ -89,7 +89,7 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   afterIs: "Nach is: muss unread, read oder flagged stehen.",
   afterHas: "Nach has: muss attachment stehen.",
   afterDate: "Nach {filter}: muss ein Datum wie 2026-12-31 stehen.",
-  noFolderCalled: "Es gibt keinen Ordner namens {name}.",
+  noFolderCalled: "Es gibt keinen Ordner namens „{name}“.",
   searchRefused: "Der Server hat die Suche abgelehnt.",
   searchAccountChanged: "Das Konto wurde geändert. Suche noch einmal.",
   searchAccountDeleted: "Das Konto wurde gelöscht.",

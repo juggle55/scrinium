@@ -152,7 +152,7 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           <p className="truncate text-xs text-zinc-500">
             {account.email} · {account.imapHost}
           </p>
-          {sync && <p className="truncate text-xs text-zinc-500">{describe(sync)}</p>}
+          {sync && <p className="text-xs text-zinc-500">{describe(sync)}</p>}
         </div>
         <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:gap-2">
           <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>

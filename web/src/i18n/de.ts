@@ -83,8 +83,8 @@ export const de: Texts = {
     retry: "Noch einmal",
     messages: "Nachrichten",
     pickOne: "Wähle eine Nachricht aus oder öffne mit j die erste.",
-    markUnread: "Ungelesen",
-    markRead: "Gelesen",
+    markUnread: "Als ungelesen markieren",
+    markRead: "Als gelesen markieren",
     flag: "Markieren",
     unflag: "Markierung entfernen",
     select: (subject) => `Auswählen: ${subject}`,
@@ -288,7 +288,7 @@ export const de: Texts = {
     ],
     states: {
       syncing: "Wird abgeglichen",
-      idle: "Auf dem neuesten Stand",
+      idle: "Aktuell",
       retrying: "Neuer Versuch in Kürze",
       stopped: "Angehalten",
       paused: "Pausiert",
@@ -404,7 +404,7 @@ export const de: Texts = {
     moreOn: (n, day) => `${n} weitere am ${day}`,
     events: (n) => count(n, "Termin", "Termine"),
     isToday: "heute",
-    isAllDay: "ganztägig",
+    isAllDay: "ganztags",
     isCancelled: "abgesagt",
   },
 

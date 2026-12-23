@@ -1,6 +1,8 @@
 # Podman Quadlet unit for Scrinium.
 #
 # Install (rootless):
+#   podman run --rm ghcr.io/juggle55/scrinium keygen | podman secret create scrinium-key -
+#   podman secret inspect --showsecret --format '{{.SecretData}}' scrinium-key   # back it up
 #   mkdir -p ~/.config/containers/systemd
 #   cp deploy/scrinium.container ~/.config/containers/systemd/
 #   systemctl --user daemon-reload
@@ -28,6 +30,11 @@ PublishPort=127.0.0.1:8080:8080
 
 # Everything Scrinium stores lives in this one volume. Back it up.
 Volume=scrinium-data:/data
+
+# Encrypts the mail passwords in the database. The service does not start
+# until this secret exists.
+Secret=scrinium-key
+Environment=SCRINIUM_SECRET_KEY_FILE=/run/secrets/scrinium-key
 
 Environment=SCRINIUM_LOG_LEVEL=info
 # Address of the reverse proxy as Scrinium sees it, so that the login limiter

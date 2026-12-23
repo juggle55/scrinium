@@ -11,7 +11,8 @@ single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
 > **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI,
-> creates its database and has a login. It cannot read mail yet.
+> creates its database, has a login and manages mail accounts. It cannot read
+> mail yet.
 
 ## Goals
 
@@ -56,6 +57,10 @@ make dev-api     # terminal 1: Go server on http://localhost:8080
 make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 ```
 
+Then add the GreenMail account in the settings: `alice@example.test`, any
+password, server `localhost`, IMAP port 3143, SMTP port 3025, encryption
+"None". Tests that need GreenMail are skipped while it is not running.
+
 Other targets: `make test`, `make build`, `make run`, `make container`,
 `make pod-up` (image + Radicale + GreenMail as one pod). `make help` lists
 them all.
@@ -63,11 +68,24 @@ them all.
 ## Running it (Podman)
 
 ```sh
+# Once: the key that encrypts your mail passwords
+podman run --rm ghcr.io/juggle55/scrinium keygen | podman secret create scrinium-key -
+
 mkdir -p ~/.config/containers/systemd
 cp deploy/scrinium.container ~/.config/containers/systemd/
 systemctl --user daemon-reload
 systemctl --user start scrinium
 ```
+
+**Back up the key** somewhere other than the data volume:
+
+```sh
+podman secret inspect --showsecret --format '{{.SecretData}}' scrinium-key
+```
+
+A backup of the volume does not contain it, on purpose: whoever gets hold of
+one cannot read your mail passwords. If you lose the key, nothing else is
+lost, but every mail password has to be entered again.
 
 Then create the first user. There is no default login and no setup page:
 
@@ -108,15 +126,19 @@ All settings are environment variables:
 | `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up) |
 | `SCRINIUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
+| `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts mail passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
 
 ## Project layout
 
 ```
-cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck and user commands
+cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck, keygen and user commands
+internal/accounts/   mail accounts of each user
 internal/auth/       users, password hashing, sessions, login limiter
 internal/config/     environment variables
 internal/db/         SQLite connection, embedded migrations (append-only)
+internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
+internal/secrets/    encryption of stored passwords
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
 deploy/              Podman Quadlet unit

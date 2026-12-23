@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= localhost/scrinium:dev
 DATA    ?= ./.data
 # Plain-HTTP cookies are for local development only.
-DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1
+DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1 SCRINIUM_SECRET_KEY_FILE=$(DATA)/secret.key
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
@@ -23,10 +23,16 @@ web: ## Build the frontend into web/dist
 build: web ## Build bin/scrinium with the frontend embedded
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/scrinium ./cmd/scrinium
 
-run: build ## Build and run locally on :8080 with data in ./.data
+# Encrypts mail passwords in the local database. Deployments keep the key
+# apart from the data, see the README.
+$(DATA)/secret.key:
+	mkdir -p $(DATA)
+	umask 077 && go run ./cmd/scrinium keygen > $@.tmp && mv $@.tmp $@
+
+run: build $(DATA)/secret.key ## Build and run locally on :8080 with data in ./.data
 	$(DEV_ENV) ./bin/scrinium
 
-dev-api: ## Run the Go server on :8080 (terminal 1)
+dev-api: $(DATA)/secret.key ## Run the Go server on :8080 (terminal 1)
 	$(DEV_ENV) go run ./cmd/scrinium
 
 dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)

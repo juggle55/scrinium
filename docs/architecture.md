@@ -42,6 +42,8 @@ internal/db          SQLite connection, embedded migrations
 internal/server      HTTP routing, API handlers, SPA serving
 internal/auth        login and sessions (M1)
 internal/secrets     encryption of stored credentials (M1)
+internal/accounts    mail accounts of each user (M1)
+internal/mail/connect  logging in to IMAP and SMTP servers (M1)
 internal/mail/sync   IMAP sync engine (M1/M2)
 internal/mail/send   SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
@@ -187,10 +189,20 @@ Notes on the two servers:
   per user name, so nobody can lock a user out for long, and up to 15 minutes
   per address. `X-Forwarded-For` counts only from `SCRINIUM_TRUSTED_PROXIES`.
   At most two passwords are checked at once, because each needs 64 MiB.
-- **Stored secrets** (IMAP/SMTP passwords, OAuth refresh tokens, Radicale
-  credentials) are encrypted with a key that is *not* in the database:
-  `SCRINIUM_SECRET_KEY_FILE` (Podman secret) from M1 on. Cypht's idea of
-  deriving the key from the user's password is an option to revisit.
+- **Stored secrets** (IMAP/SMTP passwords, later OAuth refresh tokens and
+  Radicale credentials) are encrypted with AES-256-GCM. The key is *not* in
+  the database: `SCRINIUM_SECRET_KEY_FILE` (Podman secret). Each value starts
+  with a version and a key id, so keys can be rotated later, and is bound to
+  its row, so it cannot be copied to another account. Without a key Scrinium
+  runs, but stores and reads no passwords. Cypht's idea of deriving the key
+  from the user's password is an option to revisit.
+- **A stored password only goes to the server it was entered for.** Changing
+  host, port, encryption or user name requires entering it again, so an open
+  session is not enough to send it elsewhere.
+- **Mail server connections** always verify certificates, and STARTTLS never
+  falls back to plain text. "No encryption" has to be chosen explicitly.
+  Logged-in users can make Scrinium connect to any host and port, also in the
+  internal network: they are trusted, and home servers live there.
 - **HTML mail** is sanitized server-side, then rendered in a sandboxed
   `<iframe>` (no scripts, no same-origin) with its own strict CSP. Remote
   images are blocked by default and can be loaded per message or per sender.
@@ -232,3 +244,4 @@ Notes on the two servers:
 | 2026-12-21 | Test the DAV client against Radicale and RustiCal | Keeps Scrinium server-agnostic; RustiCal fits the one-binary/SQLite idea and may become the default once it reaches 1.0 |
 | 2026-12-22 | Renamed from Poststelle to Scrinium | "Poststelle" only names mail; a *scrinium* held a Roman's letters and records, which fits mail, calendar and contacts. International and not taken by other software |
 | 2026-12-23 | Trusted proxies are configured explicitly | Behind a proxy every client has the same address, so the per-address limiter needs `X-Forwarded-For`, which anyone can forge unless the sender is known |
+| 2026-12-23 | Changing an account's server needs its password again | Otherwise anyone with access to an open session could send the stored password to a server of their own |

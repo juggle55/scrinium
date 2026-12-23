@@ -75,7 +75,7 @@ func (e *env) expectTexts(query string, mailboxID int64, want string) {
 		e.t.Errorf("%q: got %q, want %q", query, got, want)
 	}
 	for _, d := range done {
-		if d.Error != "" || d.Incomplete {
+		if d.Error != nil || d.Incomplete {
 			e.t.Errorf("%q: %+v", query, d)
 		}
 	}
@@ -211,14 +211,14 @@ func TestSearchTextsPartialFailure(t *testing.T) {
 			done[event.AccountID] = event
 		}
 	}
-	if hits != 1 || done[e.account.ID].Error != "" || !strings.Contains(done[refusing].Error, "refused the login") ||
-		!strings.Contains(done[closed].Error, "Nothing answers") {
+	if hits != 1 || done[e.account.ID].Error != nil || !strings.Contains(done[refusing].Error.String(), "refused the login") ||
+		!strings.Contains(done[closed].Error.String(), "Nothing answers") {
 		t.Errorf("%d hits, %+v", hits, done)
 	}
 
 	// The account that is still being searched is changed.
 	e.must(e.manager.Change(quiet, func() error { return nil }))
-	if event := <-s.Events; event.AccountID != quiet || !strings.Contains(event.Error, "was changed") {
+	if event := <-s.Events; event.AccountID != quiet || !strings.Contains(event.Error.String(), "was changed") {
 		t.Errorf("changed account: %+v", event)
 	}
 
@@ -227,7 +227,7 @@ func TestSearchTextsPartialFailure(t *testing.T) {
 	defer close(block)
 	e.onSearch = func(*imap.SearchCriteria) { <-block }
 	_, done = e.result(e.startSearch(context.Background(), "invoice", e.mailboxID("INBOX")))
-	if !strings.Contains(done[e.account.ID].Error, "in time") {
+	if !strings.Contains(done[e.account.ID].Error.String(), "in time") {
 		t.Errorf("slow server: %+v", done)
 	}
 }
@@ -337,7 +337,7 @@ func TestSearchTextsOnRealServers(t *testing.T) {
 			e.eventuallyState(Idle)
 			find := func(query string) string {
 				got, done := e.result(e.startSearch(context.Background(), query, 0))
-				if d := done[e.account.ID]; d.Error != "" || d.Incomplete {
+				if d := done[e.account.ID]; d.Error != nil || d.Incomplete {
 					t.Errorf("%q: %+v", query, d)
 				}
 				list := strings.Split(got, ",")

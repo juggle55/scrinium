@@ -5,6 +5,7 @@ import CalendarList from "./calendar/CalendarList";
 import { compose } from "./drafts";
 import Drawer, { drawer } from "./Drawer";
 import { sortFolders } from "./folders";
+import { say } from "./i18n";
 import { accountsQuery, accountStatusQuery, draftsQuery, mailboxesQuery, outboxQuery } from "./queries";
 import { navigate } from "./router";
 import { setUser } from "./session";
@@ -137,7 +138,7 @@ function AccountFolders({ account, mailboxes, path }: { account: Account; mailbo
           onClick={() => navigate("/settings")}
           className="block w-full rounded-md px-3 py-1 text-left text-xs text-red-700 hover:underline dark:text-red-300"
         >
-          {status.lastError}
+          {say(status.lastError)}
         </button>
       )}
       {sortFolders(mailboxes).map(({ mailbox, label, depth }) => (

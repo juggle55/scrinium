@@ -10,6 +10,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/search"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // maxKeep is enough for all messages a text search finds, and as many opened
@@ -67,11 +68,11 @@ func gone(r *http.Request) bool { return errors.Is(r.Context().Err(), context.Ca
 // textLine is a line in the answer of searchTexts. Only the fields that say
 // something are sent, and lines without any only keep the connection open.
 type textLine struct {
-	Accounts  []int64 `json:"accounts,omitempty"` // first line: where it searches
-	AccountID int64   `json:"accountId,omitempty"`
-	IDs       []int64 `json:"ids,omitempty"`  // found, to be passed to search as keep
-	Done      bool    `json:"done,omitempty"` // the account is finished
-	Error     string  `json:"error,omitempty"`
+	Accounts  []int64     `json:"accounts,omitempty"` // first line: where it searches
+	AccountID int64       `json:"accountId,omitempty"`
+	IDs       []int64     `json:"ids,omitempty"`  // found, to be passed to search as keep
+	Done      bool        `json:"done,omitempty"` // the account is finished
+	Error     phrase.Text `json:"error,omitempty"`
 	// Incomplete means that the server found messages that are not loaded yet.
 	Incomplete bool        `json:"incomplete,omitempty"`
 	Stopped    textStopped `json:"stopped,omitempty"` // last line, if the search ended early

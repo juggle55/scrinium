@@ -2,14 +2,15 @@
 package search
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/invalid"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // Kind is what a condition looks at.
@@ -57,7 +58,7 @@ var textFilters = map[string]Kind{"from": From, "to": To, "subject": Subject, "i
 // are ignored, because the user is probably still typing.
 func Parse(input string, loc *time.Location) (Query, error) {
 	if utf8.RuneCountInString(input) > maxLength {
-		return nil, invalid.New(fmt.Sprintf("The search is too long. Use at most %d characters.", maxLength))
+		return nil, invalid.New(phrase.SearchTooLong.Say(strconv.Itoa(maxLength)))
 	}
 	rest := []rune(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -137,17 +138,17 @@ func (c *Condition) set(filter, value string, loc *time.Location) error {
 		case "flagged":
 			c.Kind = Flagged
 		default:
-			return invalid.New("After is: use unread, read or flagged.")
+			return invalid.New(phrase.AfterIs.Say())
 		}
 	case "has":
 		if !strings.EqualFold(value, "attachment") {
-			return invalid.New("After has: use attachment.")
+			return invalid.New(phrase.AfterHas.Say())
 		}
 		c.Kind = Attachment
 	case "before", "after":
 		t, err := time.ParseInLocation(time.DateOnly, value, loc)
 		if err != nil {
-			return invalid.New("After " + filter + ": use a date like 2026-12-31.")
+			return invalid.New(phrase.AfterDate.Say(filter))
 		}
 		c.Kind, c.Time = After, t
 		if filter == "before" {

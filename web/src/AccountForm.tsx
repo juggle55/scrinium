@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Account, type AccountSettings, type ConnectionResult, type Provider } from "./api";
 import ColorPicker from "./ColorPicker";
+import { say } from "./i18n";
 import { Labelled } from "./parts";
 import { isOutlookAddress, microsoft, oauthProvider, presets } from "./presets";
 import { providersQuery, reloadAccounts } from "./queries";
@@ -330,7 +331,7 @@ function sameSettings(settings: AccountSettings, account: Account): boolean {
 function Result({ name, result }: { name: string; result: ConnectionResult }) {
   return (
     <li className={result.ok ? "text-green-700 dark:text-green-400" : errorText}>
-      {result.ok ? `✓ ${name} login works.` : `✗ ${name}: ${result.error}`}
+      {result.ok ? `✓ ${name} login works.` : `✗ ${name}: ${say(result.error)}`}
     </li>
   );
 }

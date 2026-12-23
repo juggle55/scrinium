@@ -22,6 +22,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // Options are the dependencies the HTTP layer needs.
@@ -109,7 +110,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/calendar/events/{id}", s.getEvent)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, phrase.Untranslated("not found"))
 	})
 
 	// Public routes.

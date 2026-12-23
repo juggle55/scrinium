@@ -17,6 +17,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const (
@@ -228,20 +230,35 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return err
 }
 
+// Language is one that the interface is translated to.
+type Language string
+
+const (
+	Automatic Language = "" // the one of the browser
+	English   Language = "en"
+	German    Language = "de"
+)
+
 // Preferences are what users can choose for themselves.
 type Preferences struct {
-	MarkSeenOnOpen bool `json:"markSeenOnOpen"`
+	MarkSeenOnOpen bool     `json:"markSeenOnOpen"`
+	Language       Language `json:"language"`
 }
 
 // Preferences returns what a user has chosen.
 func (s *Service) Preferences(ctx context.Context, userID int64) (p Preferences, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen)
+	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language)
 	return p, err
 }
 
 // SetPreferences replaces what a user has chosen.
 func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preferences) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ? WHERE id = ?`, p.MarkSeenOnOpen, userID)
+	switch p.Language {
+	case Automatic, English, German:
+	default:
+		return invalid.New(phrase.BadRequest.Say())
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ?, language = ? WHERE id = ?`, p.MarkSeenOnOpen, p.Language, userID)
 	return err
 }
 

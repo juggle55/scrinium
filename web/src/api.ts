@@ -7,6 +7,7 @@ import type {
   MessagePage, NewAccount, OutboxItem, Preferences, Provider, SearchRequest, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, TextSearchLine, Upload, User,
 } from "./apiTypes";
+import { say } from "./i18n";
 
 export type * from "./apiTypes";
 
@@ -50,7 +51,7 @@ async function check(res: Response, path: string): Promise<Response> {
     const detail: ErrorResponse | null = await res.json().catch(() => null);
     throw new ApiError(
       res.status,
-      detail?.error ?? `${path} answered ${res.status}`,
+      Array.isArray(detail?.error) ? say(detail.error) : `${path} answered ${res.status}`,
       detail?.retryAfterSeconds,
     );
   }

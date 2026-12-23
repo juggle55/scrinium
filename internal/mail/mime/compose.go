@@ -13,6 +13,8 @@ import (
 
 	gomail "github.com/emersion/go-message/mail"
 	"github.com/emersion/go-message/textproto"
+
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // Outgoing is a message to be sent. Blind copies are not part of it.
@@ -171,9 +173,9 @@ func toMail(list []Address) []*gomail.Address {
 // --- addresses as people type them -------------------------------------------
 
 // AddressError names the input that is not an address.
-type AddressError struct{ Reason string }
+type AddressError struct{ Reason phrase.Text }
 
-func (e *AddressError) Error() string { return e.Reason }
+func (e *AddressError) Error() string { return e.Reason.String() }
 
 // validAddr leaves out what is legal but nobody uses, such as quoted names
 // with spaces before the @.
@@ -185,13 +187,13 @@ func ParseAddresses(input string) ([]Address, error) {
 	for _, item := range splitAddresses(input) {
 		a, err := mail.ParseAddress(item)
 		if err != nil {
-			return nil, &AddressError{fmt.Sprintf("%q is not an email address.", shorten(item))}
+			return nil, &AddressError{phrase.NotAnAddress.Say(shorten(item))}
 		}
 		if strings.ContainsFunc(a.Address, func(r rune) bool { return r > 127 }) {
-			return nil, &AddressError{fmt.Sprintf("%q contains special characters, which Scrinium cannot send to yet.", shorten(a.Address))}
+			return nil, &AddressError{phrase.SpecialCharacters.Say(shorten(a.Address))}
 		}
 		if !validAddr.MatchString(a.Address) {
-			return nil, &AddressError{fmt.Sprintf("%q is not an email address.", shorten(item))}
+			return nil, &AddressError{phrase.NotAnAddress.Say(shorten(item))}
 		}
 		if !slices.ContainsFunc(list, func(b Address) bool { return strings.EqualFold(a.Address, b.Addr) }) {
 			list = append(list, Address{Name: clean(a.Name), Addr: a.Address})
@@ -273,9 +275,28 @@ func ForwardSubject(subject string) string {
 // identifies the conversation, the last ones the place in it.
 const maxReferences = 20
 
+// Wording is a language for what stands above a quoted message.
+type Wording struct {
+	// Layouts of package time.
+	date, wroteDate string
+	wroteOn         string // who, date
+	wrote           string // who
+	someone         string
+	forwarded       string
+
+	from, sent, subject, to string
+}
+
+var (
+	English = Wording{date: "Mon, 2 Jan 2006 15:04 -0700", wroteDate: "Mon, 2 Jan 2006 at 15:04 -0700", wroteOn: "On %[2]s, %[1]s wrote:", wrote: "%s wrote:", someone: "someone",
+		forwarded: "Forwarded message", from: "From", sent: "Date", subject: "Subject", to: "To"}
+	German = Wording{date: "02.01.2006 15:04 -0700", wroteDate: "02.01.2006 um 15:04 -0700", wroteOn: "Am %[2]s schrieb %[1]s:", wrote: "%s schrieb:", someone: "jemand",
+		forwarded: "Weitergeleitete Nachricht", from: "Von", sent: "Datum", subject: "Betreff", to: "An"}
+)
+
 // Reply prepares an answer to m. own are the user's addresses, which get no
 // copy of a reply to all.
-func Reply(m *Message, all bool, own []string) Outgoing {
+func Reply(m *Message, all bool, own []string, w Wording) Outgoing {
 	o := Outgoing{Subject: ReplySubject(m.Subject), InReplyTo: m.MessageID, References: m.References}
 	if len(o.References) == 0 && len(m.InReplyTo) == 1 {
 		o.References = slices.Clone(m.InReplyTo)
@@ -306,13 +327,13 @@ func Reply(m *Message, all bool, own []string) Outgoing {
 		}
 	}
 
-	who := "someone"
+	who := w.someone
 	if len(m.From) > 0 {
 		who = display(m.From[:1])
 	}
-	intro := who + " wrote:"
+	intro := fmt.Sprintf(w.wrote, who)
 	if !m.Date.IsZero() {
-		intro = "On " + m.Date.Format("Mon, 2 Jan 2006 at 15:04 -0700") + ", " + intro
+		intro = fmt.Sprintf(w.wroteOn, who, m.Date.Format(w.wroteDate))
 	}
 	o.Text = "\n\n" + intro + "\n" + quote(m.Text)
 	return o
@@ -333,21 +354,21 @@ func quote(text string) string {
 
 // Forward prepares passing m on, with everything that is attached to it.
 // Images from inside the text become attachments as well.
-func Forward(m *Message) Outgoing {
+func Forward(m *Message, w Wording) Outgoing {
 	o := Outgoing{Subject: ForwardSubject(m.Subject)}
 	var out strings.Builder
-	out.WriteString("\n\n---------- Forwarded message ----------\n")
+	out.WriteString("\n\n---------- " + w.forwarded + " ----------\n")
 	line := func(name, value string) {
 		if value != "" {
 			out.WriteString(name + ": " + value + "\n")
 		}
 	}
-	line("From", display(m.From))
+	line(w.from, display(m.From))
 	if !m.Date.IsZero() {
-		line("Date", m.Date.Format("Mon, 2 Jan 2006 15:04 -0700"))
+		line(w.sent, m.Date.Format(w.date))
 	}
-	line("Subject", m.Subject)
-	line("To", display(m.To))
+	line(w.subject, m.Subject)
+	line(w.to, display(m.To))
 	line("Cc", display(m.Cc))
 	out.WriteString("\n" + strings.TrimRight(m.Text, " \r\n") + "\n")
 	o.Text = out.String()

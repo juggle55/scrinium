@@ -16,6 +16,8 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/quote"
 	"github.com/juggle55/scrinium/internal/retry"
 )
 
@@ -66,12 +68,12 @@ func (w *worker) run(ctx context.Context) {
 			backoff.Worked()
 		}
 
-		message := "The connection was interrupted."
+		message := phrase.Interrupted.Say()
 		var connErr *connect.Error
 		var imapErr *imap.Error
 		var panicked *contain.PanicError
 		if errors.As(err, &panicked) || errors.Is(err, errInvalidUIDs) {
-			message = "The server sent something that Scrinium cannot handle. The log has the details."
+			message = phrase.StrangeAnswer.Say()
 		} else if errors.As(err, &connErr) {
 			message = connErr.Message
 			if connErr.Kind == connect.Login || connErr.Kind == connect.SignIn {
@@ -82,9 +84,9 @@ func (w *worker) run(ctx context.Context) {
 				}
 			}
 		} else if errors.As(err, &imapErr) && connect.NotConnected(imapErr) {
-			message = connect.NotConnectedMessage
+			message = phrase.MailboxNotOpened.Say()
 		} else if errors.As(err, &imapErr) {
-			message = "The server reported an error: " + imapErr.Text
+			message = phrase.ServerError.Say(quote.Line(imapErr.Text))
 		}
 		wait := backoff.Next()
 		w.log.Warn("sync failed, will retry", "err", err, "wait", wait.Round(time.Second))
@@ -237,7 +239,7 @@ func (w *worker) syncInbox(ctx context.Context, c *conn, inbox cache.SyncBox) er
 	}
 	w.inboxIncomplete.Store(len(missing) > 0)
 	w.setStatus(func(s *Status) {
-		s.LastSuccess, s.LastError = now(), ""
+		s.LastSuccess, s.LastError = now(), nil
 		if s.State == Retrying { // connected again, the other folders follow
 			s.State = Syncing
 		}
@@ -283,7 +285,7 @@ func (w *worker) syncRest(ctx context.Context, c *conn) error {
 		if !done {
 			continue
 		}
-		w.setStatus(func(s *Status) { s.State, s.LastSuccess, s.LastError = Idle, now(), "" })
+		w.setStatus(func(s *Status) { s.State, s.LastSuccess, s.LastError = Idle, now(), nil })
 
 		select {
 		case <-ctx.Done():

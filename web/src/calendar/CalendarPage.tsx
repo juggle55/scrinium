@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarEvent } from "../api";
 import { MenuButton } from "../Drawer";
+import { say } from "../i18n";
 import { Icon } from "../parts";
 import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
 import { navigate, usePageState } from "../router";
@@ -236,7 +237,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
       )}
       {status?.lastError && (
         <p role="status" className={`${warningBox} m-3 py-2`}>
-          {status.lastError} You see the events as they were loaded last.{" "}
+          {say(status.lastError)} You see the events as they were loaded last.{" "}
           {status.state === "stopped" && (
             <button type="button" onClick={() => navigate("/settings")} className="underline">
               Open settings

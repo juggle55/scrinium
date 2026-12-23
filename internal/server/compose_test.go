@@ -72,8 +72,9 @@ func TestDraftsAndOutboxAPI(t *testing.T) {
 	}
 	s.call(s.alice, "PUT", path, content("nobody"), 204)
 	send1 := fmt.Sprintf(`{"draftId":%d}`, d.ID)
-	if rec := s.call(s.alice, "POST", "/api/v1/messages/send", send1, 400); !strings.Contains(rec.Body.String(), `To: \"nobody\"`) {
-		t.Errorf("error = %s", rec.Body)
+	refused := decode[errorResponse](t, s.call(s.alice, "POST", "/api/v1/messages/send", send1, 400))
+	if text := refused.Error.String(); text != `To: "nobody" is not an email address.` {
+		t.Errorf("error = %s", text)
 	}
 	s.call(s.alice, "PUT", path, content("bob@x.test"), 204)
 	got := decode[send.Draft](t, s.call(s.alice, "GET", path, "", 200))

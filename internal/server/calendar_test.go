@@ -251,7 +251,7 @@ func TestCalendarNotUsable(t *testing.T) {
 	if a := decode[calendar.Account](t, s.call(s.alice, "GET", "/api/v1/dav/account", "", 200)); !a.NeedsPassword {
 		t.Errorf("with another key: %+v", a)
 	}
-	if got := s.waitCalendars(s.alice, calendar.Stopped, "Work"); !strings.Contains(got.Status.LastError, "key") {
+	if got := s.waitCalendars(s.alice, calendar.Stopped, "Work"); !strings.Contains(got.Status.LastError.String(), "key") {
 		t.Errorf("with another key: %+v", got.Status)
 	}
 

@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -21,6 +20,7 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/quote"
 )
 
@@ -66,11 +66,11 @@ const (
 // contains the password.
 type Error struct {
 	Kind    Kind
-	Message string
+	Message phrase.Text
 	Err     error
 }
 
-func (e *Error) Error() string { return e.Message }
+func (e *Error) Error() string { return e.Message.String() }
 func (e *Error) Unwrap() error { return e.Err }
 
 // errNoStartTLS and errNoAuth are detected here rather than by the libraries.
@@ -246,54 +246,54 @@ func (s Server) explain(ctx context.Context, err error) *Error {
 	)
 	switch {
 	case errors.Is(err, errNoStartTLS):
-		e.Kind, e.Message = Encryption, "The server does not offer STARTTLS on this port. Try TLS instead."
+		e.Kind, e.Message = Encryption, phrase.NoStartTLS.Say()
 	case errors.Is(err, errNoAuth):
-		e.Kind, e.Message = Encryption, "The server does not allow password login on this connection. It may require encryption."
+		e.Kind, e.Message = Encryption, phrase.NoPasswordLogin.Say()
 	case errors.Is(err, errNoXOAuth2):
-		e.Kind, e.Message = Encryption, "The server does not offer signing in without a password."
+		e.Kind, e.Message = Encryption, phrase.NoTokenLogin.Say()
 	case errors.Is(err, errPlainToken):
-		e.Kind, e.Message = Encryption, "Signing in without a password needs an encrypted connection."
+		e.Kind, e.Message = Encryption, phrase.TokenUnencrypted.Say()
 	case errors.As(err, &imapErr) && NotConnected(imapErr):
-		e.Kind, e.Message, e.Err = Other, NotConnectedMessage, ErrNotConnected
+		e.Kind, e.Message, e.Err = Other, phrase.MailboxNotOpened.Say(), ErrNotConnected
 	case errors.Is(err, errToken):
-		e.Kind, e.Message = Login, "The server refused the login."
+		e.Kind, e.Message = Login, phrase.LoginRefused.Say()
 	case errors.As(err, &certErr):
-		e.Kind, e.Message = Certificate, "The server's certificate is not valid: "+certErr.Err.Error()
+		e.Kind, e.Message = Certificate, phrase.BadCertificate.Say(s.clean(certErr.Err.Error()))
 	case errors.As(err, &plainErr):
-		e.Kind, e.Message = Encryption, "The server does not speak TLS on this port. Check the port, or try STARTTLS."
+		e.Kind, e.Message = Encryption, phrase.NoTLS.Say()
 	case errors.As(err, &alertErr):
-		e.Kind, e.Message = Encryption, "The TLS connection failed: "+alertErr.Error()
+		e.Kind, e.Message = Encryption, phrase.TLSFailed.Say(alertErr.Error())
 	case errors.As(err, &imapErr) && (imapErr.Type != imap.StatusResponseTypeNo || imapErr.Code == imap.ResponseCodeUnavailable):
-		e.Kind, e.Message = Other, "The server cannot log you in right now."+s.Quote(imapErr.Text)
+		e.Kind, e.Message = Other, phrase.Join(phrase.NoLoginNow.Say(), s.Quote(imapErr.Text))
 	case errors.As(err, &imapErr):
-		e.Kind, e.Message = Login, "The server refused the login."+s.Quote(imapErr.Text)
+		e.Kind, e.Message = Login, phrase.Join(phrase.LoginRefused.Say(), s.Quote(imapErr.Text))
 	case errors.As(err, &smtpErr) && smtpErr.Code >= 500:
-		e.Kind, e.Message = Login, "The server refused the login."+s.Quote(smtpErr.Message)
+		e.Kind, e.Message = Login, phrase.Join(phrase.LoginRefused.Say(), s.Quote(smtpErr.Message))
 	case errors.As(err, &smtpErr):
-		e.Kind, e.Message = Other, "The server cannot log you in right now."+s.Quote(smtpErr.Message)
+		e.Kind, e.Message = Other, phrase.Join(phrase.NoLoginNow.Say(), s.Quote(smtpErr.Message))
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
-		e.Kind, e.Message = NotFound, fmt.Sprintf("The host %q does not exist.", s.Host)
+		e.Kind, e.Message = NotFound, phrase.NoSuchHost.Say(s.Host)
 	case errors.Is(err, syscall.ECONNREFUSED):
-		e.Kind, e.Message = Refused, fmt.Sprintf("Nothing answers at %s. Check host and port.", addr)
+		e.Kind, e.Message = Refused, phrase.NothingAnswers.Say(addr)
 	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
-		e.Kind, e.Message = Unreachable, fmt.Sprintf("The host %s cannot be reached.", s.Host)
+		e.Kind, e.Message = Unreachable, phrase.HostUnreachable.Say(s.Host)
 	case ctx.Err() != nil, errors.As(err, &netErr) && netErr.Timeout():
-		e.Kind, e.Message = Timeout, fmt.Sprintf("%s did not answer in time. Check port and encryption.", addr)
+		e.Kind, e.Message = Timeout, phrase.NoAnswerInTime.Say(addr)
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET), errors.Is(err, net.ErrClosed):
-		e.Kind, e.Message = Encryption, "The server closed the connection. Check port and encryption."
+		e.Kind, e.Message = Encryption, phrase.ConnectionClosed.Say()
 	default:
-		e.Kind, e.Message = Other, "The connection failed: "+s.clean(err.Error())
+		e.Kind, e.Message = Other, phrase.ConnectionFailed.Say(s.clean(err.Error()))
 	}
 	return e
 }
 
 // Quote formats what the server said. Providers put useful hints there, such
 // as that an app password is required.
-func (s Server) Quote(text string) string {
+func (s Server) Quote(text string) phrase.Text {
 	if text = s.clean(text); text == "" {
-		return ""
+		return nil
 	}
-	return " It says: " + text
+	return phrase.ItSays.Say(text)
 }
 
 // clean makes text from a server safe to show: one short line, and nothing at

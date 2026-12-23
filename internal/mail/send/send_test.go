@@ -257,8 +257,8 @@ func TestTemporaryFailureThenSuccess(t *testing.T) {
 	}
 	e.queue("bob@x.test")
 	e.must(e.service.Start())
-	list := e.wait("failed once", func(l []Item) bool { return empty(l) || l[0].Error != "" })
-	if len(list) == 1 && !strings.Contains(list[0].Error, "Try later") {
+	list := e.wait("failed once", func(l []Item) bool { return empty(l) || l[0].Error != nil })
+	if len(list) == 1 && !strings.Contains(list[0].Error.String(), "Try later") {
 		t.Errorf("error = %q", list[0].Error)
 	}
 	e.wait("sent", empty)
@@ -273,7 +273,7 @@ func TestPermanentFailureThenEdit(t *testing.T) {
 	draft, id := e.queue("bob@x.test, typo@x.test")
 	e.must(e.service.Start())
 	list := e.wait("refused", in(Failed))
-	if want := "The server does not accept the recipient typo@x.test. Nobody has received the message. It says: No such user"; list[0].Error != want {
+	if want := "The server does not accept the recipient typo@x.test. Nobody has received the message. It says: No such user"; list[0].Error.String() != want {
 		t.Errorf("error = %q", list[0].Error)
 	}
 	time.Sleep(100 * time.Millisecond) // longer than the backoff
@@ -404,15 +404,22 @@ func TestRestart(t *testing.T) {
 	e.service.Close() // waits for the grace period, then gives up
 	close(hold)
 	e.newService()
-	if list := e.wait("after the interruption", in(Unclear)); list[0].Error == "" {
+	if list := e.wait("after the interruption", in(Unclear)); list[0].Error == nil {
 		t.Error("no explanation")
 	}
 
 	// A crash leaves the state behind that was stored last.
-	_, err := e.db.Exec(`UPDATE outbox SET state = 'sending', error = ''`)
+	_, err := e.db.Exec(`UPDATE outbox SET state = 'sending', error_text = ''`)
 	e.must(err)
 	e.must(e.service.Start())
 	list := e.wait("after a crash", in(Unclear))
+
+	// Before migration 0012 there was only the text.
+	_, err = e.db.Exec(`UPDATE outbox SET error = 'Old text.', error_text = ''`)
+	e.must(err)
+	if old := e.outbox()[0].Error; old.String() != "Old text." || old[0].Code != "" {
+		t.Errorf("old error = %+v", old)
+	}
 	e.must(e.service.Discard(context.Background(), userID, list[0].ID))
 	if len(e.outbox()) != 0 || e.drafts() != 0 {
 		t.Error("not discarded")
@@ -430,7 +437,7 @@ func TestStoppingDoesNotCountAsFailure(t *testing.T) {
 	e.must(e.service.Start())
 	e.wait("connecting", in(Sending))
 	e.service.Close()
-	if list := e.outbox(); !in(Queued)(list) || list[0].Attempts != 0 || list[0].Error != "" {
+	if list := e.outbox(); !in(Queued)(list) || list[0].Attempts != 0 || list[0].Error != nil {
 		t.Errorf("outbox = %+v", list)
 	}
 }

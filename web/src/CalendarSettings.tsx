@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarStatus, type DAVAccount } from "./api";
+import { say } from "./i18n";
 import { ConfirmRemoval, Failure, Labelled } from "./parts";
 import { calendarsQuery, davAccountQuery, forgetCalendar } from "./queries";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
@@ -200,7 +201,7 @@ function SyncStatus({ status }: { status: CalendarStatus }) {
   if (status.lastError) {
     return (
       <Failure className="mt-2">
-        {status.lastError} {status.state === "stopped" ? "Change the login to continue." : "Scrinium will try again."}{" "}
+        {say(status.lastError)} {status.state === "stopped" ? "Change the login to continue." : "Scrinium will try again."}{" "}
         {last}
       </Failure>
     );

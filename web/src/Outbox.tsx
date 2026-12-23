@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type OutboxItem } from "./api";
 import { openDraft } from "./drafts";
 import { dateTime } from "./format";
+import { say } from "./i18n";
 import { draftsQuery, outboxQuery } from "./queries";
 import { errorBox, errorText, secondaryButton } from "./ui";
 
@@ -107,7 +108,7 @@ function Item({ item }: { item: OutboxItem }) {
         To {item.to}
       </p>
       <p className={attention ? errorText : ""}>{describe(item)}</p>
-      {item.error && <p className="break-words text-zinc-600 dark:text-zinc-400">{item.error}</p>}
+      {item.error && <p className="break-words text-zinc-600 dark:text-zinc-400">{say(item.error)}</p>}
       {error && (
         <p role="alert" className={errorText}>
           {error.message}

@@ -17,7 +17,7 @@ func TestMicrosoftServersForSending(t *testing.T) {
 			want = s.g.Provider.SMTPHost
 		}
 		r := s.signIn(newAccountAt, gmailAlice)
-		if r.Error != "" {
+		if r.Error != nil {
 			t.Fatalf("work = %v: %+v", work, r)
 		}
 		if a := s.account(r.AccountID); a.SMTPHost != want {
@@ -31,7 +31,7 @@ func TestSendingSwitchedOff(t *testing.T) {
 	s.g.Set(oauthtest.Knobs{Work: true, SMTPError: "Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant."})
 	r := s.signIn(newAccountAt, gmailAlice)
 	for _, want := range []string{"does not let Scrinium send", "is disabled for the Tenant", "Authenticated SMTP"} {
-		if !strings.Contains(r.Error, want) {
+		if !strings.Contains(r.Error.String(), want) {
 			t.Errorf("without %q: %s", want, r.Error)
 		}
 	}
@@ -43,7 +43,7 @@ func TestSendingSwitchedOff(t *testing.T) {
 func TestApprovalRequired(t *testing.T) {
 	s := newSignInServer(t, "microsoft")
 	back := "/api/v1/oauth/callback?state=" + stateOf(t, s.start(newAccountAt)) + "&error=access_denied&error_description=AADSTS90094%3A+Administrator+consent+is+required."
-	if r := s.comeBack(s.alice, back); !strings.Contains(r.Error, "approve Scrinium") || !strings.Contains(r.Error, "AADSTS90094") {
+	if r := s.comeBack(s.alice, back); !strings.Contains(r.Error.String(), "approve Scrinium") || !strings.Contains(r.Error.String(), "AADSTS90094") {
 		t.Errorf("%+v", r)
 	}
 }
@@ -57,11 +57,11 @@ func TestAuthenticatedButNotConnected(t *testing.T) {
 	}
 	s.g.Set(oauthtest.Knobs{NotConnected: 1000})
 	r := s.signIn(newAccountAt, gmailAlice)
-	if r.Error != "" || r.AccountID == 0 {
+	if r.Error != nil || r.AccountID == 0 {
 		t.Fatalf("result %+v", r)
 	}
 	s.eventually("syncing waits to retry", func() bool { return s.state(r.AccountID) == "retrying" })
-	if e := s.opts.Sync.Status(r.AccountID).LastError; !strings.Contains(e, "keeps trying") || s.account(r.AccountID).NeedsSignIn {
+	if e := s.opts.Sync.Status(r.AccountID).LastError.String(); !strings.Contains(e, "keeps trying") || s.account(r.AccountID).NeedsSignIn {
 		t.Errorf("status: %s", e)
 	}
 	s.g.Set(oauthtest.Knobs{NotConnected: 1})
@@ -71,7 +71,7 @@ func TestAuthenticatedButNotConnected(t *testing.T) {
 	s.opts.Sync.Refresh(r.AccountID)
 	s.eventually("the failure after the login is explained", func() bool {
 		st := s.opts.Sync.Status(r.AccountID)
-		return st.State == "retrying" && strings.Contains(st.LastError, "keeps trying")
+		return st.State == "retrying" && strings.Contains(st.LastError.String(), "keeps trying")
 	})
 	if s.g.Renewals() != 0 {
 		t.Errorf("%d needless renewals", s.g.Renewals())

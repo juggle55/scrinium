@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"sync"
 	"time"
+
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const pendingTime = 10 * time.Minute
@@ -23,8 +25,8 @@ type Pending struct {
 
 // Result is how a sign-in ended.
 type Result struct {
-	AccountID int64  `json:"accountId,omitempty"`
-	Error     string `json:"error,omitempty"` // why it failed
+	AccountID int64       `json:"accountId,omitempty"`
+	Error     phrase.Text `json:"error,omitempty"` // why it failed
 }
 
 // SignIns remembers sign-ins in memory. Each belongs to the session that

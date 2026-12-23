@@ -170,7 +170,7 @@ func TestOpenMessage(t *testing.T) {
 	s.call(s.alice, "GET", "/api/v1/messages/x", "", 404)
 }
 
-func TestMarkSeenIsAPreference(t *testing.T) {
+func TestPreferences(t *testing.T) {
 	s, ids := openServer(t, "Subject: one\n\ntext\n")
 	const prefs = "/api/v1/preferences"
 	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {
@@ -181,6 +181,11 @@ func TestMarkSeenIsAPreference(t *testing.T) {
 	s.call(s.alice, "PATCH", prefs, `{"markSeenOnOpen":"x"}`, 400)
 	if p := decode[auth.Preferences](t, s.call(s.bob, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {
 		t.Error("alice changed bob's preference")
+	}
+	s.call(s.alice, "PATCH", prefs, `{"language":"xx"}`, 400)
+	s.call(s.alice, "PATCH", prefs, `{"language":"de"}`, 200)
+	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); p.MarkSeenOnOpen || p.Language != auth.German {
+		t.Errorf("preferences = %+v", p)
 	}
 	path := fmt.Sprint("/api/v1/messages/", ids[0], "/opened")
 	s.call(s.alice, "POST", path, "", 204)

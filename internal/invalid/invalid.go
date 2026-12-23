@@ -1,10 +1,12 @@
 // Package invalid has the error for input that the user has to correct.
 package invalid
 
-// Error is about what the user entered. The reason is a sentence for them.
-type Error struct{ Reason string }
+import "github.com/juggle55/scrinium/internal/phrase"
 
-func (e *Error) Error() string { return e.Reason }
+// Error is about what the user entered. The reason is for them.
+type Error struct{ Reason phrase.Text }
+
+func (e *Error) Error() string { return e.Reason.String() }
 
 // New returns an *Error.
-func New(reason string) error { return &Error{reason} }
+func New(reason phrase.Text) error { return &Error{reason} }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
 )
@@ -25,6 +26,8 @@ type newDraft struct {
 	Mode      draftMode `json:"mode"`
 	AccountID int64     `json:"accountId,omitempty"` // for a new message
 	MessageID int64     `json:"messageId,omitempty"` // to answer or forward
+	// Language is for the line above the quoted message, English by default.
+	Language auth.Language `json:"language,omitempty"`
 }
 
 type draftMode string
@@ -54,8 +57,12 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.AccountID = l.AccountID
+		words := mime.English
+		if req.Language == auth.German {
+			words = mime.German
+		}
 		if req.Mode == modeForward {
-			o = mime.Forward(m)
+			o = mime.Forward(m, words)
 			break
 		}
 		accounts, err := s.opts.Accounts.List(r.Context(), userID(r))
@@ -67,7 +74,7 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		for _, a := range accounts {
 			own = append(own, a.Email)
 		}
-		o = mime.Reply(m, req.Mode == modeReplyAll, own)
+		o = mime.Reply(m, req.Mode == modeReplyAll, own, words)
 	default:
 		fail(w, errBadRequest)
 		return

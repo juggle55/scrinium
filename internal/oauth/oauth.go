@@ -8,15 +8,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/quote"
 )
 
@@ -53,7 +54,7 @@ type Provider struct {
 
 	// What else the user can check if a server refuses the login, or the
 	// provider the permission.
-	IMAPHint, SMTPHint, ConsentHint string `json:"-"`
+	IMAPHint, SMTPHint, ConsentHint phrase.Text `json:"-"`
 }
 
 // Google is Gmail and Google Workspace.
@@ -68,7 +69,7 @@ func Google(clientID, clientSecret string) *Provider {
 		ClientID:   clientID, ClientSecret: clientSecret,
 		IMAPHost: "imap.gmail.com", IMAPPort: 993, OldIMAPHosts: []string{"imap.googlemail.com"},
 		SMTPHost: "smtp.gmail.com", SMTPPort: 465, SMTPSecurity: connect.TLS,
-		IMAPHint: "With a work or school account, the administrator may have switched off IMAP.",
+		IMAPHint: phrase.WorkIMAPOff.Say(),
 	}
 }
 
@@ -92,10 +93,9 @@ func Microsoft(tenant, clientID, clientSecret string) *Provider {
 		IMAPHost: "outlook.office365.com", IMAPPort: 993,
 		SMTPHost: "smtp.office365.com", SMTPPort: 587, SMTPSecurity: connect.StartTLS,
 		PersonalSMTPHost: "smtp-mail.outlook.com",
-		IMAPHint: "In Outlook.com, IMAP must be switched on: Settings, Mail, Forwarding and IMAP, \"Let devices and apps use IMAP\". " +
-			"With a work or school account, the administrator may have switched it off.",
-		SMTPHint:    "With a work or school account, the administrator has to allow \"Authenticated SMTP\" for this mailbox.",
-		ConsentHint: "With a work or school account, the administrator may have to approve Scrinium first.",
+		IMAPHint:         phrase.Join(phrase.OutlookIMAPOff.Say(), phrase.WorkIMAPOff.Say()),
+		SMTPHint:         phrase.WorkSMTPOff.Say(),
+		ConsentHint:      phrase.WorkConsent.Say(),
 	}
 }
 
@@ -116,14 +116,14 @@ type Token struct {
 // Error is a failure with a message meant for the user. It contains no
 // tokens, codes or secrets.
 type Error struct {
-	Message string
+	Message phrase.Text
 	// Revoked means that the permission is gone, so trying again is useless.
 	Revoked bool
 	Err     error
 	expired bool // the code from the sign-in page cannot be used any more
 }
 
-func (e *Error) Error() string { return e.Message }
+func (e *Error) Error() string { return e.Message.String() }
 func (e *Error) Unwrap() error { return e.Err }
 
 // SignInURL is the page where the user agrees.
@@ -152,7 +152,7 @@ func (p *Provider) Exchange(ctx context.Context, redirect, code, verifier string
 	})
 	if err != nil {
 		if e := (*Error)(nil); errors.As(err, &e) && e.expired {
-			return Token{}, &Error{Message: "The sign-in has expired. Please start again."}
+			return Token{}, &Error{Message: phrase.SignInExpired.Say()}
 		}
 		return Token{}, err
 	}
@@ -160,12 +160,12 @@ func (p *Provider) Exchange(ctx context.Context, redirect, code, verifier string
 	if scope != "" {
 		for _, s := range p.Scopes {
 			if strings.HasPrefix(s, "https://") && !granted(scope, s) {
-				return Token{}, &Error{Message: "Scrinium was not allowed to use your mail. Sign in again and tick the permission for mail."}
+				return Token{}, &Error{Message: phrase.MailNotTicked.Say()}
 			}
 		}
 	}
 	if t.Refresh == "" {
-		return Token{}, &Error{Message: p.Name + " only gave access for a short time. Remove Scrinium from the connected apps in your " + p.Name + " account, then sign in again."}
+		return Token{}, &Error{Message: phrase.ShortAccess.Say(p.Name)}
 	}
 	return t, nil
 }
@@ -205,12 +205,12 @@ func (p *Provider) request(ctx context.Context, form url.Values) (t Token, scope
 	asked := time.Now()
 	res, err := client.Do(req)
 	if err != nil {
-		return t, "", &Error{Message: p.Name + " cannot be reached to renew the access.", Err: err}
+		return t, "", &Error{Message: phrase.RenewalUnreachable.Say(p.Name), Err: err}
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
 	if err != nil {
-		return t, "", &Error{Message: p.Name + " cannot be reached to renew the access.", Err: err}
+		return t, "", &Error{Message: phrase.RenewalUnreachable.Say(p.Name), Err: err}
 	}
 
 	var answer struct {
@@ -234,7 +234,7 @@ func (p *Provider) request(ctx context.Context, form url.Values) (t Token, scope
 		}, answer.Scope, nil
 	case res.StatusCode == http.StatusBadRequest && valid && slices.Contains(needSignIn, answer.Error):
 		if form.Get("grant_type") == "refresh_token" {
-			return t, "", &Error{Message: p.Name + " no longer allows Scrinium to use this account. Sign in again.", Revoked: true}
+			return t, "", &Error{Message: phrase.PermissionEnded.Say(p.Name), Revoked: true}
 		}
 		return t, "", &Error{
 			Message: p.Denied(answer.Error, answer.Description, secrets...),
@@ -242,13 +242,13 @@ func (p *Provider) request(ctx context.Context, form url.Values) (t Token, scope
 		}
 	case res.StatusCode >= 400 && res.StatusCode < 500 && valid && answer.Error == "invalid_client":
 		if slices.Contains(answer.Codes, secretExpired) {
-			return t, "", &Error{Message: "The client secret for " + p.Name + " has expired. The administrator of Scrinium has to create a new one, see docs/oauth.md."}
+			return t, "", &Error{Message: phrase.ClientSecretExpired.Say(p.Name)}
 		}
-		return t, "", &Error{Message: p.Name + " does not accept Scrinium's client ID or secret. The administrator of Scrinium has to check them, see docs/oauth.md."}
+		return t, "", &Error{Message: phrase.ClientRefused.Say(p.Name)}
 	case res.StatusCode >= 400 && res.StatusCode < 500 && valid && answer.Error != "":
 		return t, "", &Error{Message: p.Refusal(answer.Error, answer.Description, secrets...)}
 	default:
-		return t, "", &Error{Message: fmt.Sprintf("%s cannot renew the access right now (status %d).", p.Name, res.StatusCode)}
+		return t, "", &Error{Message: phrase.RenewalFailed.Say(p.Name, strconv.Itoa(res.StatusCode))}
 	}
 }
 
@@ -280,23 +280,23 @@ func tenantOf(idToken string) string {
 }
 
 // Denied describes why the provider did not let the user finish signing in.
-func (p *Provider) Denied(code, description string, secrets ...string) string {
+func (p *Provider) Denied(code, description string, secrets ...string) phrase.Text {
 	text := p.Refusal(code, description, secrets...)
-	if p.ConsentHint == "" || code == "server_error" || code == "temporarily_unavailable" {
+	if p.ConsentHint == nil || code == "server_error" || code == "temporarily_unavailable" {
 		return text
 	}
-	return p.ConsentHint + " " + text
+	return phrase.Join(p.ConsentHint, text)
 }
 
 // Refusal describes an error of the provider. Its texts are shortened, and
 // left out if they repeat one of the secrets.
-func (p *Provider) Refusal(code, description string, secrets ...string) string {
+func (p *Provider) Refusal(code, description string, secrets ...string) phrase.Text {
 	text := code
 	if description != "" {
 		text += ": " + description
 	}
 	if text = quote.Line(text, secrets...); text == "" {
-		return p.Name + " refused the request."
+		return phrase.ProviderRefused.Say(p.Name)
 	}
-	return p.Name + " refused the request. It says: " + text
+	return phrase.Join(phrase.ProviderRefused.Say(p.Name), phrase.ItSays.Say(text))
 }

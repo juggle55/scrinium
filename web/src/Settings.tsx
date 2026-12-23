@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
 import { api, type Account, type AccountStatus } from "./api";
 import CalendarSettings from "./CalendarSettings";
+import { say } from "./i18n";
 import { ConfirmRemoval, Failure } from "./parts";
 import { colors, permissionPage } from "./presets";
 import { accountsQuery, accountStatusQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
@@ -52,7 +53,7 @@ export default function Settings() {
       )}
       {signedIn?.error && (
         <p role="alert" className={errorBox}>
-          Signing in did not work. {signedIn.error}
+          Signing in did not work. {say(signedIn.error)}
         </p>
       )}
       {signedIn && !signedIn.error && (
@@ -155,7 +156,7 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
       )}
       {(account.hasPassword || provider) && sync?.lastError && (
         <p className={`mt-2 text-sm ${errorText}`}>
-          {sync.lastError}
+          {say(sync.lastError)}
           {sync.state === "stopped" && !provider && " Syncing has stopped; edit the account to try again."}
         </p>
       )}

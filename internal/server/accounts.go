@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const connectionTestTimeout = 15 * time.Second
@@ -101,8 +104,8 @@ type accountTestResult struct {
 }
 
 type connectionResult struct {
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
+	OK    bool        `json:"ok"`
+	Error phrase.Text `json:"error,omitempty"`
 }
 
 // testAccount tries to log in without saving anything.
@@ -150,8 +153,13 @@ func tryLogins(ctx context.Context, imapServer, smtpServer connect.Server) (imap
 }
 
 func toResult(err error) connectionResult {
-	if err != nil {
-		return connectionResult{Error: err.Error()}
+	var refused *connect.Error
+	switch {
+	case err == nil:
+		return connectionResult{OK: true}
+	case errors.As(err, &refused):
+		return connectionResult{Error: refused.Message}
 	}
-	return connectionResult{OK: true}
+	slog.Error("cannot test an account", "err", err)
+	return connectionResult{Error: phrase.InternalError.Say()}
 }

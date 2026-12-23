@@ -17,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/retry"
 )
 
@@ -33,15 +34,15 @@ const (
 
 // Item is a message in the outbox as shown to the user.
 type Item struct {
-	ID            int64  `json:"id"`
-	AccountID     int64  `json:"accountId"`
-	To            string `json:"to"` // all recipients, with blind copies
-	Subject       string `json:"subject"`
-	State         State  `json:"state"`
-	Error         string `json:"error"` // of the last attempt, or empty
-	Attempts      int    `json:"attempts"`
-	NextAttemptAt string `json:"nextAttemptAt"`
-	CreatedAt     string `json:"createdAt"`
+	ID            int64       `json:"id"`
+	AccountID     int64       `json:"accountId"`
+	To            string      `json:"to"` // all recipients, with blind copies
+	Subject       string      `json:"subject"`
+	State         State       `json:"state"`
+	Error         phrase.Text `json:"error,omitempty"` // of the last attempt
+	Attempts      int         `json:"attempts"`
+	NextAttemptAt string      `json:"nextAttemptAt"`
+	CreatedAt     string      `json:"createdAt"`
 }
 
 // SentSaver stores a message in the Sent folder of an account. It must not
@@ -98,8 +99,8 @@ func (s *Service) MaxUpload() int64 { return s.opts.MaxUpload }
 // Start begins sending.
 func (s *Service) Start() error {
 	// Whoever stopped us did so while a server had the message in hand.
-	if _, err := s.db.Exec(`UPDATE outbox SET state = 'unclear', error = ? WHERE state = 'sending'`,
-		"Scrinium stopped while the message was being handed over."); err != nil {
+	if _, err := s.db.Exec(`UPDATE outbox SET state = 'unclear', error_text = ? WHERE state = 'sending'`,
+		toJSON(phrase.StoppedWhileSending.Say())); err != nil {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
@@ -144,12 +145,12 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	var bcc []mime.Address
 	var all []string
 	for _, f := range []struct {
-		name string
+		name phrase.Phrase
 		in   string
 		out  *[]mime.Address
-	}{{"To", d.To, &o.To}, {"Cc", d.Cc, &o.Cc}, {"Bcc", d.Bcc, &bcc}} {
-		if *f.out, err = mime.ParseAddresses(f.in); err != nil {
-			return 0, invalid.New(f.name + ": " + err.Error())
+	}{{phrase.InTo, d.To, &o.To}, {phrase.InCc, d.Cc, &o.Cc}, {phrase.InBcc, d.Bcc, &bcc}} {
+		if *f.out, err = parseAddresses(f.name, f.in); err != nil {
+			return 0, err
 		}
 		for _, a := range *f.out {
 			if !slices.ContainsFunc(all, func(b string) bool { return strings.EqualFold(a.Addr, b) }) {
@@ -158,7 +159,7 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 		}
 	}
 	if len(all) == 0 {
-		return 0, invalid.New("Enter at least one recipient.")
+		return 0, invalid.New(phrase.NoRecipient.Say())
 	}
 
 	var refs string
@@ -168,10 +169,10 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 		return 0, err
 	}
 	if o.From.Addr == "" {
-		return 0, invalid.New("Choose the account to send from.")
+		return 0, invalid.New(phrase.NoSender.Say())
 	}
-	if _, err := mime.ParseAddresses(o.From.Addr); err != nil {
-		return 0, invalid.New("The address of the account cannot be used: " + err.Error())
+	if _, err := parseAddresses(phrase.BadSender, o.From.Addr); err != nil {
+		return 0, err
 	}
 	o.References = strings.Fields(refs)
 	if o.MessageID, err = mime.NewMessageID(o.From.Addr); err != nil {
@@ -211,10 +212,20 @@ func attachments(ctx context.Context, tx *sql.Tx, draftID int64) (list []mime.At
 	return list, rows.Err()
 }
 
+// parseAddresses puts where in front of a problem.
+func parseAddresses(where phrase.Phrase, input string) ([]mime.Address, error) {
+	list, err := mime.ParseAddresses(input)
+	var wrong *mime.AddressError
+	if errors.As(err, &wrong) {
+		return nil, invalid.New(phrase.Join(where.Say(), wrong.Reason))
+	}
+	return list, err
+}
+
 // Outbox lists the user's messages that are not sent yet, oldest first.
 func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, account_id, recipients, subject, state, error, attempts, next_attempt_at, created_at
+		SELECT id, account_id, recipients, subject, state, error, error_text, attempts, next_attempt_at, created_at
 		FROM outbox WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
@@ -223,9 +234,16 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	list := []Item{}
 	for rows.Next() {
 		var i Item
-		var recipients string
-		if err := rows.Scan(&i.ID, &i.AccountID, &recipients, &i.Subject, &i.State, &i.Error, &i.Attempts, &i.NextAttemptAt, &i.CreatedAt); err != nil {
+		var recipients, oldError, errorText string
+		if err := rows.Scan(&i.ID, &i.AccountID, &recipients, &i.Subject, &i.State, &oldError, &errorText, &i.Attempts, &i.NextAttemptAt, &i.CreatedAt); err != nil {
 			return nil, err
+		}
+		if errorText != "" {
+			if err := json.Unmarshal([]byte(errorText), &i.Error); err != nil {
+				return nil, err
+			}
+		} else if oldError != "" {
+			i.Error = phrase.Untranslated(oldError)
 		}
 		var to []string
 		if err := json.Unmarshal([]byte(recipients), &to); err != nil {
@@ -417,7 +435,7 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 			err = contain.Panics(func() error { return s.transmit(ctx, account.SMTP, m) })
 			var panicked *contain.PanicError
 			if errors.As(err, &panicked) {
-				err = &failure{Unclear, "Something went wrong in Scrinium. The message may have been sent.", err}
+				err = &failure{Unclear, phrase.FailedWhileSending.Say(), err}
 			}
 		}
 		if err != nil {
@@ -465,7 +483,7 @@ func (s *Service) storeSuccess(ctx context.Context, m message, saveSent bool) er
 		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = (SELECT draft_id FROM outbox WHERE id = ?)`, m.id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE outbox SET state = 'sent', error = '', attempts = 0 WHERE id = ?`, m.id)
+		_, err := tx.ExecContext(ctx, `UPDATE outbox SET state = 'sent', error = '', error_text = '', attempts = 0 WHERE id = ?`, m.id)
 		return err
 	})
 }
@@ -475,7 +493,7 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 	state := Queued
 	if errors.As(cause, &f) {
 		state = f.state
-	} else if accounts.Explain(cause) != "" {
+	} else if accounts.Explain(cause) != nil {
 		state = Failed
 	}
 	if ctx.Err() != nil && state != Unclear {
@@ -486,16 +504,22 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 	if state == Queued {
 		err = s.postpone(store, m, Queued, explain(cause))
 	} else {
-		_, err = s.db.ExecContext(store, `UPDATE outbox SET state = ?, error = ?, attempts = attempts + 1 WHERE id = ?`, state, explain(cause), m.id)
+		_, err = s.db.ExecContext(store, `UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1 WHERE id = ?`, state, toJSON(explain(cause)), m.id)
 	}
 	if err != nil {
 		log.Error("cannot update the outbox", "err", err)
 	}
 }
 
-func (s *Service) postpone(ctx context.Context, m message, state State, reason string) error {
+func (s *Service) postpone(ctx context.Context, m message, state State, reason phrase.Text) error {
 	wait := retry.Delay(s.opts.MinBackoff, s.opts.MaxBackoff, m.attempts)
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = ?, error = ?, attempts = attempts + 1, next_attempt_at = ? WHERE id = ?`,
-		state, reason, db.Timestamp(time.Now().Add(wait)), m.id)
+	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1, next_attempt_at = ? WHERE id = ?`,
+		state, toJSON(reason), db.Timestamp(time.Now().Add(wait)), m.id)
 	return err
+}
+
+// toJSON returns a text for the column error_text.
+func toJSON(text phrase.Text) string {
+	data, _ := json.Marshal(text) // strings and maps of them
+	return string(data)
 }

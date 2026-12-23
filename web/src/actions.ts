@@ -1,5 +1,6 @@
 import { api, type Action, type ActionResult, type Message } from "./api";
 import { folderLabel } from "./folders";
+import { say } from "./i18n";
 import { mailboxesQuery } from "./queries";
 import { queryClient } from "./session";
 import { createStore } from "./store";
@@ -128,7 +129,7 @@ function report(messages: Target[], action: Action, options: Options, results: A
       kind: "confirm",
       title: "Remove other messages, too?",
       text:
-        `${results.find((r) => r.code === "othersDeleted")?.error} If you go on, those are deleted for good. ` +
+        `${say(results.find((r) => r.code === "othersDeleted")?.error)} If you go on, those are deleted for good. ` +
         "Another mail program marked them, usually because you deleted them there.",
       button: "Go on",
       run: () => void act(others, action, { ...options, allowExpunge: true }),
@@ -151,7 +152,7 @@ function report(messages: Target[], action: Action, options: Options, results: A
     parts.push(`${plural(count)} ${what}${failed > 0 ? "." : ""}`);
   }
   if (failed > 0) {
-    parts.push(`${plural(failed)} not changed. ${failure || errors[0].error}`);
+    parts.push(`${plural(failed)} not changed. ${failure || say(errors[0].error)}`);
   }
   if (parts.length > 0) {
     notify(parts.join(" "), failed > 0, undoable.length > 0 ? () => void undo(undoable) : undefined);
@@ -170,7 +171,7 @@ async function undo(results: ActionResult[]) {
         for (const r of await api.act({ ids: part, action: "move", mailboxId })) {
           if (!r.ok) {
             failed++;
-            reason = r.error ?? "";
+            reason = say(r.error);
           }
         }
       } catch (err) {

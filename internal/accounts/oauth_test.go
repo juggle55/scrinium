@@ -228,7 +228,7 @@ func testWithoutConfigurationOrEncryption(t *testing.T, id string) {
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 	var missing *NotConfiguredError
-	if err := connectIMAP(NewStore(database, box), a.ID); !errors.As(err, &missing) || Explain(err) == "" {
+	if err := connectIMAP(NewStore(database, box), a.ID); !errors.As(err, &missing) || Explain(err) == nil {
 		t.Errorf("without configuration: %v", err)
 	}
 	if err := connectIMAP(s, a.ID); err != nil {
@@ -365,7 +365,7 @@ func TestFailingToStoreANewTokenIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	var failed *connect.Error
-	if err := connectIMAP(s, a.ID); !errors.As(err, &failed) || failed.Kind != connect.Other || !strings.Contains(failed.Message, "could not store") {
+	if err := connectIMAP(s, a.ID); !errors.As(err, &failed) || failed.Kind != connect.Other || !strings.Contains(failed.Message.String(), "could not store") {
 		t.Errorf("got %v", err)
 	}
 	if g.Logins() != 0 || storedRefresh(t, database, box, a.ID) != before {

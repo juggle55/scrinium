@@ -7,6 +7,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const calendarTimeout = 20 * time.Second
@@ -92,7 +93,7 @@ func (s *server) listEvents(w http.ResponseWriter, r *http.Request) {
 	from, err1 := time.Parse(time.RFC3339, query.Get("from"))
 	to, err2 := time.Parse(time.RFC3339, query.Get("to"))
 	if err1 != nil || err2 != nil || !from.Before(to) || to.Sub(from) > maxPeriod {
-		writeError(w, http.StatusBadRequest, "from and to must be times like 2026-01-31T00:00:00Z, at most 400 days apart")
+		writeError(w, http.StatusBadRequest, phrase.Untranslated("from and to must be times like 2026-01-31T00:00:00Z, at most 400 days apart"))
 		return
 	}
 	loc, err := timeZone(r.URL.Query().Get("timeZone"))

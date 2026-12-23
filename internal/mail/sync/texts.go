@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/search"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const (
@@ -36,9 +37,9 @@ var (
 // TextEvent reports on a text search in one account.
 type TextEvent struct {
 	AccountID int64
-	IDs       []int64 // messages found
-	Done      bool    // the last event of this account, the rest belongs to it
-	Error     string  // for the user
+	IDs       []int64     // messages found
+	Done      bool        // the last event of this account, the rest belongs to it
+	Error     phrase.Text // for the user
 	// Incomplete means that the server found messages that are not cached.
 	Incomplete bool
 }
@@ -252,7 +253,7 @@ func (m *Manager) searchFolder(ctx context.Context, t *TextSearch, c *imapclient
 			if refused.Code == imap.ResponseCodeInUse {
 				err = errTooSlow // Dovecot gave up waiting for its index
 			} else {
-				err = &connect.Error{Kind: connect.Other, Message: "The server refused the search." + server.Quote(refused.Text), Err: err}
+				err = &connect.Error{Kind: connect.Other, Message: phrase.Join(phrase.SearchRefused.Say(), server.Quote(refused.Text)), Err: err}
 			}
 		}
 		if err != nil {
@@ -291,24 +292,24 @@ func days(q search.Query) *imap.SearchCriteria {
 }
 
 // textError explains to the user why an account could not be searched.
-func textError(ctx context.Context, accountID int64, err error) string {
+func textError(ctx context.Context, accountID int64, err error) phrase.Text {
 	var refused *connect.Error
 	switch cause := context.Cause(ctx); {
 	case errors.Is(cause, errChanged):
-		return "The account was changed. Search again."
+		return phrase.SearchAccountChanged.Say()
 	case cause != nil:
-		return "" // nobody will see it
+		return nil // nobody will see it
 	case errors.Is(err, accounts.ErrNotFound):
-		return "The account was deleted."
+		return phrase.SearchAccountDeleted.Say()
 	case errors.As(err, &refused):
 		return refused.Message
 	case errors.Is(err, errTooSlow), errors.Is(err, context.DeadlineExceeded):
-		return "The server did not answer in time. It may still be preparing its search, so try again later."
+		return phrase.SearchTooSlow.Say()
 	}
-	if message := accounts.Explain(err); message != "" {
+	if message := accounts.Explain(err); message != nil {
 		return message
 	}
 	// Errors of the connection never quote what was searched for.
 	slog.Warn("text search failed", "account", accountID, "err", err)
-	return "The connection to the server was lost."
+	return phrase.SearchConnectionLost.Say()
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const (
@@ -27,7 +28,7 @@ func (s *server) listMailboxes(w http.ResponseWriter, r *http.Request) {
 func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	mailboxID, err := strconv.ParseInt(r.URL.Query().Get("mailbox"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "mailbox must be a number")
+		writeError(w, http.StatusBadRequest, phrase.Untranslated("mailbox must be a number"))
 		return
 	}
 	var page cache.Page

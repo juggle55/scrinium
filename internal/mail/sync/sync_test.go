@@ -360,7 +360,7 @@ func TestWrongPasswordStopsUntilEdited(t *testing.T) {
 	e.deliver("INBOX", "one", "")
 	e.start("wrong-password")
 	e.eventuallyState(Stopped)
-	if s := e.manager.Status(e.account.ID); !strings.Contains(s.LastError, "refused the login") {
+	if s := e.manager.Status(e.account.ID); !strings.Contains(s.LastError.String(), "refused the login") {
 		t.Errorf("status = %+v", s)
 	}
 
@@ -383,7 +383,7 @@ func TestReconnectsAndCatchesUp(t *testing.T) {
 	e.deliver("INBOX", "two", "")
 	e.serve(e.addr.String())
 	e.eventuallyList("INBOX", "two* one*")
-	e.eventually("error", func() string { return e.manager.Status(e.account.ID).LastError }, "")
+	e.eventually("error", func() string { return e.manager.Status(e.account.ID).LastError.String() }, "")
 }
 
 // GreenMail hangs up after 30 seconds of silence.
@@ -400,7 +400,7 @@ func TestQuietConnectionMayBeClosed(t *testing.T) {
 	e.deliver("Work", "later", "")
 	e.eventuallyList("Work", "later*")
 	for len(updates) > 0 {
-		if s, ok := (<-updates).Data.(Status); ok && s.LastError != "" {
+		if s, ok := (<-updates).Data.(Status); ok && s.LastError != nil {
 			t.Errorf("reported as an error: %+v", s)
 		}
 	}

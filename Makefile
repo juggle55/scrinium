@@ -38,8 +38,8 @@ dev-api: $(DATA)/secret.key ## Run the Go server on :8080 (terminal 1)
 dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
 	cd web && npm run dev
 
-types: ## Update the TypeScript types of the API from the Go code
-	go test ./internal/server -run TestAPITypes -count=1 -update-types
+types: ## Update what the frontend knows about the API from the Go code
+	go test ./internal/server -run TestAPI -count=1 -update-types
 
 test: ## Run the Go and TypeScript tests and type checks
 	go vet ./...

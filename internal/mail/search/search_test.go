@@ -47,7 +47,7 @@ func TestParse(t *testing.T) {
 	}
 	for _, input := range []string{"is:new", "has:cake", "before:yesterday", "after:2026-02-30", strings.Repeat("x", 501)} {
 		var wrong *invalid.Error
-		if _, err := Parse(input, berlin); !errors.As(err, &wrong) || wrong.Reason == "" {
+		if _, err := Parse(input, berlin); !errors.As(err, &wrong) || wrong.Reason == nil {
 			t.Errorf("%q: %v", input, err)
 		}
 	}

@@ -2,9 +2,9 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/emersion/go-imap/v2"
 
@@ -12,6 +12,8 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 // maxActionIDs is how many messages can be changed with one request.
@@ -27,9 +29,9 @@ type actionRequest struct {
 }
 
 type actionResult struct {
-	ID    int64  `json:"id"`
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
+	ID    int64       `json:"id"`
+	OK    bool        `json:"ok"`
+	Error phrase.Text `json:"error,omitempty"`
 	// Code names errors the user can do something about.
 	Code actionCode `json:"code,omitempty"`
 	// MovedFrom is the folder to move the message to for undoing this. It is
@@ -58,7 +60,7 @@ func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
 	case mailsync.Seen, mailsync.Unseen, mailsync.Flag, mailsync.Unflag,
 		mailsync.Move, mailsync.Archive, mailsync.Trash, mailsync.Delete:
 	default:
-		writeError(w, http.StatusBadRequest, "unknown action")
+		writeError(w, http.StatusBadRequest, phrase.Untranslated("unknown action"))
 		return
 	}
 	results, err := s.opts.Sync.Act(r.Context(), mailsync.Request{
@@ -79,32 +81,32 @@ func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, actionResults{out})
 }
 
-func explainAction(err error) (text string, code actionCode) {
+func explainAction(err error) (text phrase.Text, code actionCode) {
 	var others *mailsync.ErrOthersDeleted
 	var connErr *connect.Error
 	var refused *imap.Error
 	switch {
 	case errors.Is(err, mailsync.ErrGone):
-		return "This message is no longer on the server.", ""
+		return phrase.Gone.Say(), ""
 	case errors.Is(err, mailsync.ErrNoArchive):
-		return "This account has no archive folder yet.", noArchive
+		return phrase.NoArchive.Say(), noArchive
 	case errors.As(err, &others):
-		return fmt.Sprintf("The server can only remove all messages marked as deleted at once, and this folder has %d more of them.", others.Count), othersDeleted
+		return phrase.OthersDeleted.Say(strconv.Itoa(others.Count)), othersDeleted
 	case errors.Is(err, mailsync.ErrOtherAccount):
-		return "Messages can only be moved within their account.", ""
+		return phrase.OtherAccount.Say(), ""
 	case errors.Is(err, mailsync.ErrNotInTrash):
-		return "Only messages in the trash can be deleted for good.", ""
+		return phrase.NotInTrash.Say(), ""
 	case errors.Is(err, mailsync.ErrNotRemoved):
-		return "The message was copied, but the server did not remove it from its old folder.", ""
+		return phrase.NotRemoved.Say(), ""
 	case errors.As(err, &connErr):
 		return connErr.Message, ""
 	case errors.As(err, &refused):
-		return "The server refused: " + refused.Text, ""
-	case accounts.Explain(err) != "":
+		return phrase.ActionRefused.Say(quote.Line(refused.Text)), ""
+	case accounts.Explain(err) != nil:
 		return accounts.Explain(err), ""
 	}
 	slog.Warn("message action failed", "err", err)
-	return "The connection to the mail server failed.", ""
+	return phrase.MailServerFailed.Say(), ""
 }
 
 // archiveFolder is where archived messages go. Without a mailbox, a new one is
@@ -134,9 +136,9 @@ func (s *server) setArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, cache.ErrNoFolder), errors.Is(err, mailsync.ErrOtherAccount):
-		writeError(w, http.StatusNotFound, "This folder does not exist any more.")
+		writeError(w, http.StatusNotFound, phrase.NoFolder.Say())
 	case errors.Is(err, mailsync.ErrHasRole):
-		writeError(w, http.StatusBadRequest, "This folder has another purpose. Pick an ordinary one.")
+		writeError(w, http.StatusBadRequest, phrase.FolderHasRole.Say())
 	case err != nil:
 		text, _ := explainAction(err)
 		writeError(w, http.StatusBadGateway, text)

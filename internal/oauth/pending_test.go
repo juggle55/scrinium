@@ -3,6 +3,8 @@ package oauth
 import (
 	"testing"
 	"time"
+
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 func TestSignInsBelongToOneSessionAndWorkOnce(t *testing.T) {
@@ -40,11 +42,11 @@ func TestSignInsBelongToOneSessionAndWorkOnce(t *testing.T) {
 
 func TestResultIsToldOnce(t *testing.T) {
 	s := NewSignIns()
-	s.Finish("alice", Result{Error: "x"})
+	s.Finish("alice", Result{Error: phrase.Untranslated("x")})
 	if _, ok := s.Result("bob"); ok {
 		t.Error("another session sees the result")
 	}
-	if r, ok := s.Result("alice"); !ok || r.Error != "x" {
+	if r, ok := s.Result("alice"); !ok || r.Error.String() != "x" {
 		t.Errorf("got %+v, %v", r, ok)
 	}
 	if _, ok := s.Result("alice"); ok {

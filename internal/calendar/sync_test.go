@@ -353,7 +353,7 @@ func TestSyncErrors(t *testing.T) {
 	broken.Store(true)
 	b.sync.Now(1)
 	b.wait("retrying", func() bool { return b.sync.Status(1).State == Retrying })
-	if s := b.sync.Status(1); s.LastError == "" || s.LastSuccess == "" || b.titles(1) != "a" {
+	if s := b.sync.Status(1); s.LastError == nil || s.LastSuccess == "" || b.titles(1) != "a" {
 		t.Errorf("while the server is broken: %+v %s", s, b.titles(1))
 	}
 	// The other user goes on.
@@ -361,7 +361,7 @@ func TestSyncErrors(t *testing.T) {
 	b.sync.Now(2)
 	b.wait("bob", func() bool { return b.titles(2) == "a,b" })
 	broken.Store(false)
-	b.wait("recovered", func() bool { return b.sync.Status(1).State == Idle && b.sync.Status(1).LastError == "" })
+	b.wait("recovered", func() bool { return b.sync.Status(1).State == Idle && b.sync.Status(1).LastError == nil })
 
 	// A refused login stops, and nothing but a new login starts again.
 	refuse.Store(true)

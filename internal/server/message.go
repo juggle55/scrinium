@@ -9,6 +9,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // messageResponse is an opened message.
@@ -137,7 +138,7 @@ func (s *server) getImage(w http.ResponseWriter, r *http.Request) {
 	data, mediaType, err := s.opts.Images.Load(r.Context(), m.RemoteImages[n])
 	if err != nil {
 		// Not logged: the address belongs to the message.
-		writeError(w, http.StatusBadGateway, "This image cannot be loaded.")
+		writeError(w, http.StatusBadGateway, phrase.ImageFailed.Say())
 		return
 	}
 	writeData(w, mediaType, mime.Disposition(true, "image"), data)
@@ -163,7 +164,7 @@ func messageError(w http.ResponseWriter, err error) {
 		return
 	}
 	slog.Warn("cannot open a message", "err", err)
-	writeError(w, http.StatusBadGateway, "The mail server did not deliver the message.")
+	writeError(w, http.StatusBadGateway, phrase.MessageUndelivered.Say())
 }
 
 // --- preferences -------------------------------------------------------------

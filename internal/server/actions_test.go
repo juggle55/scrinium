@@ -27,7 +27,7 @@ func TestMessageActions(t *testing.T) {
 	// Someone else's message looks like one that is gone. Not in the trash: this
 	// is refused without asking the server.
 	r := act(`{"ids":[1,3],"action":"delete"}`)
-	if len(r) != 2 || r[0].OK || r[0].Error == "" || r[1].OK || r[1].Error != "This message is no longer on the server." {
+	if len(r) != 2 || r[0].OK || r[0].Error == nil || r[1].OK || r[1].Error.String() != "This message is no longer on the server." {
 		t.Errorf("got %+v", r)
 	}
 

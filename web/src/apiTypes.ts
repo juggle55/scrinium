@@ -1,8 +1,21 @@
-// Generated from the Go types by `make types`. Do not edit.
+// Generated from the Go code by `make types`. Do not edit.
+
+/** Sentence is one of the phrases in this package, with its details filled in. */
+export type Sentence = {
+  /** code names the phrase. It is empty for texts that are not translated. */
+  code?: string;
+  /** for the {placeholders} */
+  values?: Record<string, string>;
+  /** in English */
+  text: string;
+};
+
+/** ServerText is what to tell the user: one or more sentences, or nil for nothing. */
+export type ServerText = Sentence[];
 
 /** ErrorResponse is the answer to a request that failed. */
 export type ErrorResponse = {
-  error: string;
+  error: ServerText;
   /** retryAfterSeconds is how long to wait after too many attempts. */
   retryAfterSeconds?: number;
 };
@@ -30,9 +43,16 @@ export type User = {
   name: string;
 };
 
+/** Language is one that the interface is translated to. */
+export type Language =
+  | "" // the one of the browser
+  | "en"
+  | "de";
+
 /** Preferences are what users can choose for themselves. */
 export type Preferences = {
   markSeenOnOpen: boolean;
+  language: Language;
 };
 
 /** Security says how a connection is encrypted. */
@@ -99,7 +119,7 @@ export type AccountTest = AccountSettings & {
 
 export type ConnectionResult = {
   ok: boolean;
-  error?: string;
+  error?: ServerText;
 };
 
 export type AccountTestResult = {
@@ -121,8 +141,8 @@ export type AccountStatus = {
   state: AccountState;
   /** RFC 3339, empty if never */
   lastSuccess: string;
-  /** empty while everything works */
-  lastError: string;
+  /** lastError is missing while everything works. */
+  lastError?: ServerText;
 };
 
 /** ArchiveFolder is where archived messages go. Without a mailbox, a new one is created. */
@@ -153,7 +173,7 @@ export type SignInResponse = {
 export type SignInResult = {
   accountId?: number;
   /** why it failed */
-  error?: string;
+  error?: ServerText;
 };
 
 /** Role is what a folder is for. */
@@ -230,7 +250,7 @@ export type TextSearchLine = {
   ids?: number[];
   /** the account is finished */
   done?: boolean;
-  error?: string;
+  error?: ServerText;
   /** incomplete means that the server found messages that are not loaded yet. */
   incomplete?: boolean;
   /** last line, if the search ended early */
@@ -305,7 +325,7 @@ export type ActionCode =
 export type ActionResult = {
   id: number;
   ok: boolean;
-  error?: string;
+  error?: ServerText;
   /** code names errors the user can do something about. */
   code?: ActionCode;
   /**
@@ -332,6 +352,8 @@ export type DraftRequest = {
   accountId?: number;
   /** to answer or forward */
   messageId?: number;
+  /** language is for the line above the quoted message, English by default. */
+  language?: Language;
 };
 
 /** DraftContent is what the user edits. Addresses are kept as typed. */
@@ -393,8 +415,8 @@ export type OutboxItem = {
   to: string;
   subject: string;
   state: OutboxState;
-  /** of the last attempt, or empty */
-  error: string;
+  /** of the last attempt */
+  error?: ServerText;
   attempts: number;
   nextAttemptAt: string;
   createdAt: string;
@@ -449,8 +471,8 @@ export type CalendarStatus = {
   state: CalendarState;
   /** RFC 3339, empty if never */
   lastSuccess: string;
-  /** empty while everything works */
-  lastError: string;
+  /** lastError is missing while everything works. */
+  lastError?: ServerText;
 };
 
 /** Calendars has the calendars as they were loaded last. */

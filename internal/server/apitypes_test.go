@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -26,9 +27,10 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
-var updateTypes = flag.Bool("update-types", false, "write web/src/apiTypes.ts instead of comparing it")
+var updateTypes = flag.Bool("update-types", false, "write the generated files of the frontend instead of comparing them")
 
 // apiTypes is everything the API sends or reads, with its name in TypeScript.
 // Other types that these contain have to be listed too.
@@ -36,10 +38,13 @@ var apiTypes = []struct {
 	name  string
 	value any
 }{
+	{"Sentence", phrase.Sentence{}},
+	{"ServerText", phrase.Text{}},
 	{"ErrorResponse", errorResponse{}},
 	{"Status", statusResponse{}},
 	{"LoginRequest", loginRequest{}},
 	{"User", auth.User{}},
+	{"Language", auth.Language("")},
 	{"Preferences", auth.Preferences{}},
 
 	{"Security", connect.Security("")},
@@ -105,23 +110,38 @@ var apiTypes = []struct {
 	{"MailboxChanged", events.MailboxChanged{}},
 }
 
-const typesFile = "../../web/src/apiTypes.ts"
+const generatedNote = "// Generated from the Go code by `make types`. Do not edit.\n"
 
 // TestAPITypes keeps the types of the frontend the same as those here.
-func TestAPITypes(t *testing.T) {
-	want := typeScript(t)
+func TestAPITypes(t *testing.T) { compareGenerated(t, "apiTypes.ts", typeScript(t)) }
+
+// TestAPIPhrases tells the frontend what the server says, so that a missing
+// translation does not compile.
+func TestAPIPhrases(t *testing.T) {
+	out := generatedNote + "\nexport const serverEnglish = {\n"
+	codes, english := phrase.All()
+	for _, code := range codes {
+		text, _ := json.Marshal(english[code]) // a string in Go could differ
+		out += "  " + code + ": " + string(text) + ",\n"
+	}
+	compareGenerated(t, "i18n/serverEnglish.ts", out+"} as const;\n")
+}
+
+func compareGenerated(t *testing.T, name, want string) {
+	t.Helper()
+	path := filepath.Join("../../web/src", name)
 	if *updateTypes {
-		if err := os.WriteFile(typesFile, []byte(want), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	got, err := os.ReadFile(typesFile)
+	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got) != want {
-		t.Error("web/src/apiTypes.ts is out of date, run: make types")
+		t.Errorf("web/src/%s is out of date, run: make types", name)
 	}
 }
 
@@ -132,7 +152,7 @@ func typeScript(t *testing.T) string {
 		names[reflect.TypeOf(a.value)] = a.name
 	}
 	g := generator{names: names, sources: map[string]map[string]source{}}
-	out := "// Generated from the Go types by `make types`. Do not edit.\n"
+	out := generatedNote
 	written := map[string]string{}
 	for _, a := range apiTypes {
 		text := g.declare(reflect.TypeOf(a.value))
@@ -190,6 +210,9 @@ func (g *generator) declare(t reflect.Type) string {
 		return out + "\n"
 	}
 
+	if t.Kind() == reflect.Slice {
+		return jsDoc("", doc) + "export type " + name + " = " + g.name(t.Elem()) + "[];\n"
+	}
 	var embedded []string
 	fields := ""
 	inComments := strings.NewReplacer(jsonNames(t)...)
@@ -243,6 +266,8 @@ func (g *generator) name(t reflect.Type) string {
 		return "number"
 	case reflect.Slice:
 		return g.name(t.Elem()) + "[]"
+	case reflect.Map:
+		return "Record<" + g.name(t.Key()) + ", " + g.name(t.Elem()) + ">"
 	case reflect.Pointer:
 		return g.name(t.Elem()) + " | null"
 	case reflect.String:

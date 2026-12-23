@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, isUnauthorized, type SearchRequest } from "./api";
+import { say } from "./i18n";
 import { queryClient, setUser } from "./session";
 
 export type TextSearch = {
@@ -62,7 +63,7 @@ export function useTextSearch(request: Pick<SearchRequest, "query" | "mailboxId"
         if (line.done) {
           update({
             searching: search.searching.filter((id) => id !== line.accountId),
-            errors: line.error ? [...search.errors, { accountId: line.accountId!, text: line.error }] : search.errors,
+            errors: line.error ? [...search.errors, { accountId: line.accountId!, text: say(line.error) }] : search.errors,
             incomplete: search.incomplete || !!line.incomplete,
           });
         }

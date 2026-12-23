@@ -54,7 +54,7 @@ func TestBadSearchAnswer(t *testing.T) {
 	e.must(other.Store(imap.UIDSetNum(1), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
 	e.must(other.Expunge().Close())
 	e.eventuallyState(Retrying)
-	if s := e.manager.Status(e.account.ID); !strings.Contains(s.LastError, "cannot handle") {
+	if s := e.manager.Status(e.account.ID); !strings.Contains(s.LastError.String(), "cannot handle") {
 		t.Errorf("status = %+v", s)
 	}
 	if got := e.list("INBOX"); got != "two* one*" {
@@ -87,7 +87,7 @@ func TestPanicStopsOnlyTheSession(t *testing.T) {
 	<-statuses
 	select {
 	case s := <-statuses:
-		if s.State != Retrying || s.LastError == "" {
+		if s.State != Retrying || s.LastError == nil {
 			t.Errorf("status = %+v", s)
 		}
 	case <-time.After(10 * time.Second):

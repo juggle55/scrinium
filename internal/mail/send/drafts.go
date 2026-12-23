@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const (
@@ -153,7 +154,7 @@ func (s *Service) Drafts(ctx context.Context, userID int64) ([]Summary, error) {
 // UpdateDraft replaces the content of a draft.
 func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) error {
 	if len(c.Text) > maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
-		return invalid.New("This text is too long.")
+		return invalid.New(phrase.TooLong.Say())
 	}
 	return s.changeOne(ctx, `
 		UPDATE drafts SET account_id = (SELECT id FROM accounts WHERE id = ? AND user_id = drafts.user_id),

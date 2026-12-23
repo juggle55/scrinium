@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -257,7 +258,7 @@ func TestConnectionTestReportsEachServer(t *testing.T) {
 		"password": mailPassword, "imapHost": "127.0.0.1", "imapPort": l.Addr().(*net.TCPAddr).Port, "smtpHost": "nope.invalid",
 	})
 	got := decode[testResult](t, s.call(s.alice, "POST", "/api/v1/accounts/test", body, 200))
-	if got.IMAP.OK || !strings.Contains(got.IMAP.Error, "Nothing answers") || got.SMTP.OK || !strings.Contains(got.SMTP.Error, "does not exist") {
+	if got.IMAP.OK || !strings.Contains(got.IMAP.Error.String(), "Nothing answers") || got.SMTP.OK || !strings.Contains(got.SMTP.Error.String(), "does not exist") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -282,11 +283,11 @@ func TestConnectionTestGreenMail(t *testing.T) {
 		return withoutPassword(0, m)
 	}
 	want := testResult{connectionResult{OK: true}, connectionResult{OK: true}}
-	if got := decode[testResult](t, s.call(s.alice, "POST", "/api/v1/accounts/test", with(mailPassword), 200)); got != want {
+	if got := decode[testResult](t, s.call(s.alice, "POST", "/api/v1/accounts/test", with(mailPassword), 200)); !reflect.DeepEqual(got, want) {
 		t.Errorf("with password: %+v", got)
 	}
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", with(mailPassword), 201))
-	if got := decode[testResult](t, s.call(s.alice, "POST", "/api/v1/accounts/test", withoutPassword(a.ID, server), 200)); got != want {
+	if got := decode[testResult](t, s.call(s.alice, "POST", "/api/v1/accounts/test", withoutPassword(a.ID, server), 200)); !reflect.DeepEqual(got, want) {
 		t.Errorf("with the stored password: %+v", got)
 	}
 }

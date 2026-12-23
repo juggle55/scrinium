@@ -9,6 +9,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
 const roleInbox = "inbox"
@@ -112,7 +113,7 @@ func (c *conn) fetchEnvelopes(set imap.NumSet) ([]cache.Envelope, error) {
 
 func toEnvelope(m *imapclient.FetchMessageBuffer) cache.Envelope {
 	e := cache.Envelope{
-		UID: uint32(m.UID), ModSeq: m.ModSeq, MessageID: m.Envelope.MessageID, Subject: m.Envelope.Subject,
+		UID: uint32(m.UID), ModSeq: m.ModSeq, MessageID: m.Envelope.MessageID, Subject: mime.FixText(m.Envelope.Subject),
 		To: toAddresses(m.Envelope.To), Cc: toAddresses(m.Envelope.Cc),
 		SentAt: m.Envelope.Date, ReceivedAt: m.InternalDate, Size: m.RFC822Size,
 		Flags: toFlags(m.Flags), HasAttachments: hasAttachments(m.BodyStructure),
@@ -146,7 +147,7 @@ func toAddresses(list []imap.Address) []cache.Address {
 		if a.IsGroupStart() || a.IsGroupEnd() {
 			continue
 		}
-		out = append(out, cache.Address{Name: a.Name, Addr: a.Addr()})
+		out = append(out, cache.Address{Name: mime.FixText(a.Name), Addr: a.Addr()})
 	}
 	return out
 }

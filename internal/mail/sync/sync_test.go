@@ -267,12 +267,13 @@ func TestEnvelopeData(t *testing.T) {
 	e.deliver("INBOX", "=?windows-1252?Q?F=FCr_10_=80?=", "References: <root@test>\r\n <middle@test>\r\nIn-Reply-To: <middle@test>\r\n"+
 		"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nx\r\n"+
 		"--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nx\r\n--b--\r\n")
+	e.deliver("INBOX", "8bit \xdcber", "")
 	e.start(password)
-	e.eventuallyList("INBOX", "Für 10 €*")
+	e.eventuallyList("INBOX", "8bit Über* Für 10 €*")
 
 	var thread, from, to, received string
 	var attachments bool
-	e.must(e.db.QueryRow(`SELECT thread_key, from_name || '|' || from_addr, to_json, received_at, has_attachments FROM messages`).
+	e.must(e.db.QueryRow(`SELECT thread_key, from_name || '|' || from_addr, to_json, received_at, has_attachments FROM messages WHERE uid = 1`).
 		Scan(&thread, &from, &to, &received, &attachments))
 	if thread != "root@test" || from != "Bob|bob@example.test" || to != `[{"name":"","addr":"alice@example.test"}]` ||
 		received != "2026-12-01T12:00:00Z" || !attachments {

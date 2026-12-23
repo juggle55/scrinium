@@ -24,13 +24,6 @@ jobs:
         ports:
           - 3025:3025
           - 3143:3143
-      dovecot:
-        image: dovecot/dovecot:2.4.5
-        env:
-          USER_PASSWORD: "{PLAIN}pass"
-        options: --cap-add SYS_CHROOT
-        ports:
-          - 31143:31143
     steps:
       - uses: actions/checkout@v4
 
@@ -46,6 +39,22 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Not under "services", because it needs a file. To Dovecot, the tests come
+      # from another computer here, and without this setting it refuses their
+      # passwords on an unencrypted connection.
+      - name: Start Dovecot
+        run: |
+          echo 'auth_allow_cleartext = yes' > "$RUNNER_TEMP/cleartext.conf"
+          docker run -d --name dovecot -p 31143:31143 --cap-add SYS_CHROOT \
+            -e 'USER_PASSWORD={PLAIN}pass' \
+            -v "$RUNNER_TEMP/cleartext.conf:/etc/dovecot/conf.d/cleartext.conf:ro" \
+            dovecot/dovecot:2.4.5
+          for i in $(seq 30); do
+            if timeout 2 bash -c 'read -r line < /dev/tcp/localhost/31143 && [[ $line == "* OK"* ]]' 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs dovecot
+          exit 1
       - run: go vet ./...
       - run: go test ./...
         env:

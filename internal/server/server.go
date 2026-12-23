@@ -38,8 +38,10 @@ type Options struct {
 	Calendar *calendar.Store
 	// CalendarSync has to be started and closed by the caller.
 	CalendarSync *calendar.Syncer
-	Version      string
-	Frontend     fs.FS // built single-page app (web/dist)
+	// CalendarEditor changes events and calendars.
+	CalendarEditor *calendar.Editor
+	Version        string
+	Frontend       fs.FS // built single-page app (web/dist)
 
 	// InsecureCookies allows the session cookie over plain HTTP.
 	InsecureCookies bool
@@ -104,10 +106,16 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("PUT /api/v1/dav/account", s.saveDAVAccount)
 	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)
 	api.HandleFunc("GET /api/v1/calendars", s.listCalendars)
+	api.HandleFunc("POST /api/v1/calendars", s.createCalendar)
 	api.HandleFunc("PATCH /api/v1/calendars/{id}", s.updateCalendar)
+	api.HandleFunc("DELETE /api/v1/calendars/{id}", s.deleteCalendar)
 	api.HandleFunc("POST /api/v1/calendars/refresh", s.refreshCalendars)
 	api.HandleFunc("GET /api/v1/calendar/events", s.listEvents)
+	api.HandleFunc("POST /api/v1/calendar/events", s.createEvent)
+	api.HandleFunc("POST /api/v1/calendar/events/undo", s.undoDeleteEvent)
 	api.HandleFunc("GET /api/v1/calendar/events/{id}", s.getEvent)
+	api.HandleFunc("PUT /api/v1/calendar/events/{id}", s.updateEvent)
+	api.HandleFunc("DELETE /api/v1/calendar/events/{id}", s.deleteEvent)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, phrase.Untranslated("not found"))

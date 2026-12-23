@@ -142,6 +142,7 @@ func run() error {
 			Send:            sender,
 			Calendar:        calendars,
 			CalendarSync:    calendarSync,
+			CalendarEditor:  calendar.NewEditor(calendars, calendarSync),
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

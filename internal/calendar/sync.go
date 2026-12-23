@@ -136,10 +136,15 @@ func (y *Syncer) Now(userID int64) {
 	y.look()
 }
 
+// changed tells the browsers of a user to load the events again.
+func (y *Syncer) changed(userID int64) {
+	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarChanged})
+}
+
 // wake shows a new or removed login everywhere.
 func (y *Syncer) wake(userID int64) {
 	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarStatus})
-	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarChanged})
+	y.changed(userID)
 	y.look()
 }
 
@@ -302,7 +307,7 @@ func (y *Syncer) sync(ctx context.Context, userID int64, homes []string, full bo
 	}); err != nil {
 		return nil, err
 	}
-	publish := func() { y.hub.Publish(userID, events.Event{Type: events.TypeCalendarChanged}) }
+	publish := func() { y.changed(userID) }
 	if changed {
 		publish()
 	}

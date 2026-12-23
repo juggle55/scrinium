@@ -12,7 +12,7 @@ export default function CalendarList() {
   const queryClient = useQueryClient();
   const { data } = useQuery(calendarsQuery);
   const hide = useMutation({
-    mutationFn: ({ id, hidden }: { id: number; hidden: boolean }) => api.hideCalendar(id, hidden),
+    mutationFn: ({ id, hidden }: { id: number; hidden: boolean }) => api.updateCalendar(id, { hidden }),
     onMutate: async ({ id, hidden }) => {
       await queryClient.cancelQueries({ queryKey: calendarsQuery.queryKey });
       queryClient.setQueryData<Data>(

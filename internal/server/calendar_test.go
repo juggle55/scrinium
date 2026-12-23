@@ -36,6 +36,7 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 	}
 	s.t.Cleanup(y.Close)
 	s.opts.CalendarSync = y
+	s.opts.CalendarEditor = calendar.NewEditor(s.opts.Calendar, y)
 	s.h = New(s.opts)
 }
 
@@ -279,4 +280,72 @@ func TestCalendarsOnRealServers(t *testing.T) {
 		}
 		t.Error("the calendar is missing")
 	})
+}
+
+func TestCalendarEditing(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "a", "Work")
+	sim.Set("alice", "r", "Holidays")
+	sim.SetReadOnly("alice", "r")
+	s := newAccountServer(t, testBox(t))
+	s.withCalendar(testBox(t), sim.URL)
+	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	list := s.waitCalendars(s.alice, calendar.Idle, "Holidays,Work").Calendars
+	readOnly, work := list[0].ID, list[1].ID
+
+	const path, zone = "/api/v1/calendar/events", "?timeZone=Europe/Berlin"
+	const times = `"times":{"allDay":false,"start":"2026-03-02T09:00","end":"2026-03-02T10:00","timeZone":"Europe/Berlin"}`
+	body := func(id int64) string {
+		return fmt.Sprintf(`{"calendarId":%d,"title":"One",%s,"repeat":{"unit":"day","interval":1,"count":3}}`, id, times)
+	}
+	created := decode[calendar.Saved](t, s.call(s.alice, "POST", path+zone, body(work), 201)).Event
+	if created.Title != "One" || created.ETag == "" || !created.Repeats {
+		t.Fatalf("%+v", created)
+	}
+	event := fmt.Sprintf("%s/%d%s", path, created.EventID, zone)
+	change := func(etag, rest string) string { return fmt.Sprintf(`{"etag":%q,%s}`, etag, rest) }
+	refused := func(what string, who *http.Cookie, method, body string, reason refusalReason, current bool) {
+		t.Helper()
+		got := decode[eventRefusal](t, s.call(who, method, event, body, 409))
+		if got.Reason != reason || (got.Current != nil) != current || len(got.Error) == 0 {
+			t.Errorf("%s: %+v", what, got)
+		}
+	}
+
+	one := decode[calendar.Saved](t, s.call(s.alice, "PUT", event, change(created.ETag, `"key":"20260303T080000Z","only":true,"title":"Two"`), 200)).Event
+	if one.Title != "Two" || one.Key != "20260303T080000Z" {
+		t.Errorf("%+v", one)
+	}
+	refused("old version", s.alice, "PUT", change(created.ETag, `"title":"x"`), refusedChanged, true)
+	refused("old version", s.alice, "DELETE", change(created.ETag, `"key":""`), refusedChanged, true)
+	refused("misfits", s.alice, "PUT", change(one.ETag, `"repeat":{"unit":""}`), refusedMisfits, false)
+	refused("of others", s.bob, "PUT", change(one.ETag, `"title":"x"`), refusedDeleted, false)
+	refused("of others", s.bob, "DELETE", change(one.ETag, `"key":""`), refusedDeleted, false)
+	s.call(s.bob, "POST", path+zone, body(work), 404)
+	s.call(s.alice, "POST", path+zone, body(readOnly), 403)
+	s.call(s.alice, "POST", path, body(work), 400)
+	s.call(s.alice, "POST", path+zone, `{"calendarId":`+fmt.Sprint(work)+`,"title":"x"}`, 400)
+
+	removed := decode[removedEvent](t, s.call(s.alice, "DELETE", event, change(one.ETag, `"key":""`), 200))
+	s.call(s.alice, "GET", event, "", 404)
+	undo := fmt.Sprintf(`{"undo":%q}`, removed.Undo)
+	s.call(s.bob, "POST", path+"/undo"+zone, undo, 409)
+	if back := decode[calendar.Saved](t, s.call(s.alice, "POST", path+"/undo"+zone, undo, 200)).Event; back.Title != "One" || !back.Repeats {
+		t.Errorf("undo: %+v", back)
+	}
+
+	const calendars = "/api/v1/calendars"
+	s.call(s.alice, "POST", calendars, `{"name":"New","color":"#00aa00"}`, 204)
+	s.call(s.alice, "POST", calendars, `{"name":"","color":"#00aa00"}`, 400)
+	list = s.waitCalendars(s.alice, calendar.Idle, "Holidays,New,Work").Calendars
+	added := fmt.Sprintf("%s/%d", calendars, list[1].ID)
+	s.call(s.alice, "PATCH", added, `{"name":"Newer"}`, 204)
+	s.call(s.alice, "PATCH", added, `{}`, 400)
+	s.call(s.bob, "PATCH", added, `{"name":"x"}`, 404)
+	s.call(s.alice, "PATCH", fmt.Sprintf("%s/%d", calendars, readOnly), `{"name":"x"}`, 403)
+	s.waitCalendars(s.alice, calendar.Idle, "Holidays,Newer,Work")
+	s.call(s.bob, "DELETE", added, `{"name":"Newer"}`, 404)
+	s.call(s.alice, "DELETE", added, `{"name":"New"}`, 400)
+	s.call(s.alice, "DELETE", added, `{"name":"Newer"}`, 204)
+	s.waitCalendars(s.alice, calendar.Idle, "Holidays,Work")
 }

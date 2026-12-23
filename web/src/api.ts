@@ -2,9 +2,10 @@
 
 import type {
   Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults, Address,
-  ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, Calendars, DAVAccount, DAVLogin, Draft,
-  DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, Language, LoginRequest, Mailbox, MessageDetail,
-  MessagePage, NewAccount, OutboxItem, Preferences, Provider, SearchRequest, SendRequest, SendResponse,
+  ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, DAVAccount, DAVLogin,
+  Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal, EventRemoval,
+  Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewCalendar, NewEvent, OutboxItem, Preferences, Provider, RemovedEvent, SavedEvent, SearchRequest,
+  SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, TextSearchLine, Upload, User,
 } from "./apiTypes";
 import { say, t } from "./i18n";
@@ -28,6 +29,8 @@ export class ApiError extends Error {
     message: string,
     /** Seconds to wait, only set on 429. */
     readonly retryAfterSeconds?: number,
+    /** Only set if the user has to decide what happens to an event. */
+    readonly refusal?: EventRefusal,
   ) {
     super(message);
   }
@@ -57,11 +60,12 @@ async function load(path: string, init?: RequestInit): Promise<Response> {
 async function check(res: Response, path: string): Promise<Response> {
   if (!res.ok) {
     // Unless a proxy answered instead of us.
-    const detail: ErrorResponse | null = await res.json().catch(() => null);
+    const detail: (ErrorResponse & Partial<EventRefusal>) | null = await res.json().catch(() => null);
     throw new ApiError(
       res.status,
       Array.isArray(detail?.error) ? say(detail.error) : t.badAnswer(path, res.status),
       detail?.retryAfterSeconds,
+      detail?.reason && (detail as EventRefusal),
     );
   }
   return res;
@@ -183,7 +187,11 @@ export const api = {
   deleteDAVAccount: () => request<void>("DELETE", "/api/v1/dav/account"),
   /** As they were loaded last. */
   calendars: () => request<Calendars>("GET", "/api/v1/calendars"),
-  hideCalendar: (id: number, hidden: boolean) => request<void, CalendarChange>("PATCH", `/api/v1/calendars/${id}`, { hidden }),
+  createCalendar: (body: NewCalendar) => request<void, NewCalendar>("POST", "/api/v1/calendars", body),
+  /** Hiding only concerns Scrinium, the rest is changed on the calendar server. */
+  updateCalendar: (id: number, body: Partial<CalendarChange>) =>
+    request<void, Partial<CalendarChange>>("PATCH", `/api/v1/calendars/${id}`, body),
+  deleteCalendar: (id: number, name: string) => request<void, CalendarRemoval>("DELETE", `/api/v1/calendars/${id}`, { name }),
   /** Starts a sync and does not wait for it. */
   refreshCalendars: () => request<void>("POST", "/api/v1/calendars/refresh"),
   /** from and to are RFC 3339 times, timeZone a name like Europe/Berlin. */
@@ -194,6 +202,15 @@ export const api = {
     ),
   calendarEvent: (id: number, key: string, timeZone: string) =>
     request<CalendarEventDetails>("GET", `/api/v1/calendar/events/${id}?${new URLSearchParams({ key, timeZone })}`),
+  // Left out fields stay as they are. timeZone is only for the answer.
+  createEvent: (body: Partial<NewEvent>, timeZone: string) =>
+    request<SavedEvent, Partial<NewEvent>>("POST", `/api/v1/calendar/events?${new URLSearchParams({ timeZone })}`, body),
+  updateEvent: (id: number, body: Partial<EventChange>, timeZone: string) =>
+    request<SavedEvent, Partial<EventChange>>("PUT", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone })}`, body),
+  deleteEvent: (id: number, body: EventRemoval, timeZone: string) =>
+    request<RemovedEvent, EventRemoval>("DELETE", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone })}`, body),
+  undoDeleteEvent: (undo: string, timeZone: string) =>
+    request<SavedEvent, RemovedEvent>("POST", `/api/v1/calendar/events/undo?${new URLSearchParams({ timeZone })}`, { undo }),
 
   preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
   updatePreferences: (body: Partial<Preferences>) => request<Preferences, Partial<Preferences>>("PATCH", "/api/v1/preferences", body),

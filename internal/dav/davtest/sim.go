@@ -26,6 +26,7 @@ type Sim struct {
 
 	mu        sync.Mutex
 	calendars map[string]*simCalendar // by path, /c/user/name/
+	readOnly  map[string]bool         // by path
 	version   int
 
 	// Hook runs before each request with a password, outside of the lock. If it
@@ -39,6 +40,7 @@ type Sim struct {
 
 type simCalendar struct {
 	name    string
+	color   string
 	objects map[string]simObject // by name
 	log     []simChange
 }
@@ -55,7 +57,7 @@ type simChange struct {
 
 func NewSim(t *testing.T) *Sim {
 	t.Helper()
-	s := &Sim{calendars: map[string]*simCalendar{}}
+	s := &Sim{calendars: map[string]*simCalendar{}, readOnly: map[string]bool{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	return s
@@ -80,11 +82,26 @@ func (s *Sim) Remove(user, calendar string) {
 	delete(s.calendars, "/c/"+user+"/"+calendar+"/")
 }
 
+// SetReadOnly takes the right to write from the user.
+func (s *Sim) SetReadOnly(user, calendar string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.readOnly["/c/"+user+"/"+calendar+"/"] = true
+}
+
+// AsServer lets a test for real servers run against the simulation, too.
+func (s *Sim) AsServer(user string) Server {
+	return Server{"Sim", address(s.URL), user, SimPassword, "/c/" + user + "/"}
+}
+
 // Put stores an object, or deletes it if data is empty.
 func (s *Sim) Put(user, calendar, name, data string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := s.calendars["/c/"+user+"/"+calendar+"/"]
+	s.put(s.calendars["/c/"+user+"/"+calendar+"/"], name, data)
+}
+
+func (s *Sim) put(c *simCalendar, name, data string) {
 	s.version++
 	c.log = append(c.log, simChange{s.version, name})
 	if data == "" {
@@ -120,7 +137,8 @@ func (s *Sim) serve(w http.ResponseWriter, r *http.Request) {
 		out := ""
 		for _, p := range slices.Sorted(maps.Keys(s.calendars)) {
 			if strings.HasPrefix(p, "/c/"+user+"/") {
-				out += response(p, `<resourcetype><C:calendar/></resourcetype><displayname>`+html.EscapeString(s.calendars[p].name)+`</displayname>`+s.token(s.calendars[p]))
+				out += response(p, `<resourcetype><C:calendar/></resourcetype><displayname>`+html.EscapeString(s.calendars[p].name)+`</displayname>`+
+					`<calendar-color xmlns="http://apple.com/ns/ical/">`+s.calendars[p].color+`</calendar-color>`+s.privileges(p)+s.token(s.calendars[p]))
 			}
 		}
 		answer(w, out)
@@ -142,8 +160,74 @@ func (s *Sim) serve(w http.ResponseWriter, r *http.Request) {
 			out += c.entry(path, plain, true)
 		}
 		answer(w, out)
+	case !strings.HasPrefix(path, "/c/"+user+"/"):
+		http.Error(w, "no", http.StatusForbidden)
+	case r.Method == "MKCALENDAR" && c == nil:
+		c = &simCalendar{objects: map[string]simObject{}}
+		c.setLook(data)
+		s.calendars[path] = c
+		w.WriteHeader(http.StatusCreated)
+	case r.Method == "PROPPATCH" && c != nil:
+		c.setLook(data)
+		answer(w, response(path, `<displayname/><calendar-color xmlns="http://apple.com/ns/ical/"/>`))
+	case r.Method == "DELETE" && c != nil:
+		delete(s.calendars, path)
 	default:
+		s.serveObject(w, r, body)
+	}
+}
+
+func (c *simCalendar) setLook(body []byte) {
+	var q struct {
+		Name  *string `xml:"set>prop>displayname"`
+		Color *string `xml:"set>prop>calendar-color"`
+	}
+	if xml.Unmarshal(body, &q) != nil {
+		return
+	}
+	if q.Name != nil {
+		c.name = *q.Name
+	}
+	if q.Color != nil {
+		c.color = *q.Color
+	}
+}
+
+func (s *Sim) privileges(path string) string {
+	if s.readOnly[path] {
+		return `<current-user-privilege-set><privilege><read/></privilege></current-user-privilege-set>`
+	}
+	return ""
+}
+
+func (s *Sim) serveObject(w http.ResponseWriter, r *http.Request, body string) {
+	i := strings.LastIndex(r.URL.Path, "/") + 1
+	path, name := r.URL.Path[:i], r.URL.Path[i:]
+	c := s.calendars[path]
+	if c == nil || name == "" {
 		http.NotFound(w, r)
+		return
+	}
+	o, exists := c.objects[name]
+	etag := fmt.Sprintf(`"%d"`, o.version)
+	if r.Method == "GET" && exists {
+		w.Header().Set("ETag", etag)
+		io.WriteString(w, o.data) //nolint:errcheck
+		return
+	}
+	match := r.Header.Get("If-Match")
+	switch {
+	case r.Method != "PUT" && r.Method != "DELETE", r.Method == "DELETE" && !exists:
+		http.NotFound(w, r)
+	case s.readOnly[path]:
+		http.Error(w, "no", http.StatusForbidden)
+	case match != "" && (!exists || match != etag), r.Header.Get("If-None-Match") == "*" && exists:
+		http.Error(w, "no", http.StatusPreconditionFailed)
+	case r.Method == "PUT":
+		s.put(c, name, body)
+		w.WriteHeader(http.StatusCreated)
+	default:
+		s.put(c, name, "")
 	}
 }
 

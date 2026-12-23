@@ -11,6 +11,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -147,6 +148,24 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusNotFound, phrase.NoEvent.Say()
 	case errors.Is(err, calendar.ErrNoCalendar):
 		return http.StatusNotFound, phrase.NoCalendar.Say()
+	case errors.Is(err, calendar.ErrReadOnly):
+		return http.StatusForbidden, phrase.CalendarReadOnly.Say()
+	case errors.Is(err, calendar.ErrNoLogin), errors.Is(err, calendar.ErrChanged):
+		return http.StatusConflict, phrase.EnterCalendarLogin.Say()
+	case errors.Is(err, calendar.ErrPasswordNeeded):
+		return http.StatusConflict, phrase.CalendarPasswordUnreadable.Say()
+	case errors.Is(err, calendar.ErrNoVersions):
+		return http.StatusConflict, phrase.EventNoVersions.Say()
+	case errors.Is(err, calendar.ErrUnclear):
+		return http.StatusBadGateway, phrase.EventUnclear.Say()
+	case errors.Is(err, calendar.ErrCalendarUnclear):
+		return http.StatusBadGateway, phrase.CalendarUnclear.Say()
+	case errors.Is(err, calendar.ErrUndoTooLate):
+		return http.StatusConflict, phrase.EventUndoTooLate.Say()
+	case errors.Is(err, ics.ErrNotEditable):
+		return http.StatusConflict, phrase.EventNotEditable.Say()
+	case errors.Is(err, dav.ErrRefused):
+		return http.StatusConflict, phrase.CalendarKeepsLook.Say()
 	case errors.Is(err, calendar.ErrNotConfigured):
 		return http.StatusConflict, phrase.CalendarNotSetUp.Say()
 	case errors.As(err, &davServer):

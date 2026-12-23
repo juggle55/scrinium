@@ -455,8 +455,24 @@ export type Calendar = {
   unreadable: number;
 };
 
+/** NewCalendar is a calendar to create. */
+export type NewCalendar = {
+  name: string;
+  /** #rrggbb */
+  color: string;
+};
+
+/** CalendarChange leaves out what stays. */
 export type CalendarChange = {
   hidden: boolean | null;
+  name: string | null;
+  /** #rrggbb */
+  color: string | null;
+};
+
+/** CalendarRemoval repeats the name, because this cannot be undone. */
+export type CalendarRemoval = {
+  name: string;
 };
 
 /** CalendarState is what the sync of a user is doing. */
@@ -567,7 +583,108 @@ export type EventTimes = {
 };
 
 /** CalendarEventDetails is everything about one occurrence. */
-export type CalendarEventDetails = CalendarEvent & EventText;
+export type CalendarEventDetails = CalendarEvent & EventText & {
+  /** etag names the version, see EventChange. */
+  etag: string;
+};
+
+/** RepeatUnit is how often an event repeats. */
+export type RepeatUnit =
+  | ""
+  | "day"
+  | "week"
+  | "month"
+  | "year";
+
+/** MonthlyRepeat is the way an event repeats every month. */
+export type MonthlyRepeat =
+  | "date" // on the 27th
+  | "weekday" // on the fourth Friday
+  | "lastWeekday"; // on the last Friday
+
+/** EventRepeat is a repetition that the form can show. */
+export type EventRepeat = {
+  unit: RepeatUnit;
+  /** 2 means every second one */
+  interval: number;
+  /** weekdays are for weeks, from Monday (0) to Sunday (6). */
+  weekdays: number[];
+  /** monthly says what stays the same from month to month. */
+  monthly: MonthlyRepeat;
+  /** 0 if it does not end after a number of times */
+  count: number;
+  /** the last day like 2026-01-31, or empty */
+  until: string;
+};
+
+/** EventReminder sets the only reminder, or removes it. */
+export type EventReminder = {
+  /** null for no reminder */
+  secondsBefore: number | null;
+};
+
+/** EventFields is what the user wants to be different. Nil fields stay as they are. */
+export type EventFields = {
+  title: string | null;
+  location: string | null;
+  description: string | null;
+  times: EventTimes | null;
+  repeat: EventRepeat | null;
+  reminder: EventReminder | null;
+};
+
+/** NewEvent is an event to create. */
+export type NewEvent = EventFields & {
+  calendarId: number;
+};
+
+/** EventChange is what the user changed in the form. */
+export type EventChange = EventFields & {
+  /** etag is the one of the event when the form was opened. */
+  etag: string;
+  key: string;
+  /** only changes the occurrence with this key, not the whole series. */
+  only: boolean;
+  /** calendarId moves the event to another calendar, 0 leaves it. */
+  calendarId: number;
+  /**
+   * dropMisfits allows to remove occurrences that were changed on their own and do not fit
+   * into the changed series.
+   */
+  dropMisfits: boolean;
+};
+
+/** EventRemoval says which event or occurrence to delete, see EventChange. */
+export type EventRemoval = {
+  etag: string;
+  key: string;
+  only: boolean;
+};
+
+export type RemovedEvent = {
+  /** undo brings the event back for a short time. It is empty if that is not possible. */
+  undo: string;
+};
+
+/** SavedEvent is an event after a change. */
+export type SavedEvent = {
+  event: CalendarEventDetails;
+  /** warning is missing if everything worked. */
+  warning?: ServerText;
+};
+
+export type EventRefusalReason =
+  | "changed" // somewhere else
+  | "deleted" // somewhere else
+  | "misfits"; // see EventChange.DropMisfits
+
+/** EventRefusal is the answer with status 409 if the user has to decide. */
+export type EventRefusal = {
+  error: ServerText;
+  reason: EventRefusalReason;
+  /** current is what the event looks like now, if it was changed. */
+  current: CalendarEventDetails | null;
+};
 
 /** LiveEvent says what changed. */
 export type LiveEvent =

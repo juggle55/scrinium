@@ -182,26 +182,39 @@ func toOccurrence(eventID, calendarID int64, o ics.Occurrence, loc *time.Locatio
 	return out
 }
 
+// object is a stored event with everything that a change needs.
+type object struct {
+	id, calendarID   int64
+	path, etag, data string
+	readOnly         bool
+}
+
+func (s *Store) object(ctx context.Context, userID, id int64) (o object, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.read_only FROM events e JOIN dav_objects o ON o.id = e.object_id
+		JOIN dav_collections c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?`, id, userID).
+		Scan(&o.id, &o.calendarID, &o.path, &o.etag, &o.data, &o.readOnly)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return o, err
+}
+
 // EventDetails is everything about one occurrence.
 type EventDetails struct {
 	Occurrence
 	ics.Details
+	// ETag names the version, see EventChange.
+	ETag string `json:"etag"`
 }
 
 // Event returns one occurrence by its key. Without a key, it returns the event,
 // or the first occurrence of a series.
 func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *time.Location) (EventDetails, error) {
-	var calendarID int64
-	var data string
-	err := s.db.QueryRowContext(ctx, `SELECT o.collection_id, o.data FROM events e JOIN dav_objects o ON o.id = e.object_id
-		JOIN dav_collections c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?`, id, userID).Scan(&calendarID, &data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return EventDetails{}, ErrNotFound
-	}
+	stored, err := s.object(ctx, userID, id)
 	if err != nil {
 		return EventDetails{}, err
 	}
-	obj, err := ics.Parse(data)
+	obj, err := ics.Parse(stored.data)
 	if err != nil {
 		return EventDetails{}, ErrNotFound
 	}
@@ -209,5 +222,5 @@ func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *ti
 	if !ok {
 		return EventDetails{}, ErrNotFound
 	}
-	return EventDetails{toOccurrence(id, calendarID, o, loc), obj.Details(o)}, nil
+	return EventDetails{toOccurrence(id, stored.calendarID, o, loc), obj.Details(o), stored.etag}, nil
 }

@@ -1,6 +1,7 @@
-// Class names shared by several forms.
+// Class names shared by several forms. Fields have 16 px text on phones,
+// because iOS zooms in on anything smaller.
 export const field =
-  "mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
+  "mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-base md:text-sm dark:border-zinc-700 dark:bg-zinc-900";
 export const primaryButton =
   "rounded-md bg-brand px-3 py-2 text-sm font-medium text-white disabled:opacity-60";
 export const secondaryButton =

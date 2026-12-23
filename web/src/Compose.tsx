@@ -4,6 +4,7 @@ import { api, ApiError, type Address, type Draft, type DraftContent, type Upload
 import { closeDraft, forget, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
 import { draftsKey, outboxKey } from "./live";
 import { fileSize } from "./MessageView";
+import { MenuButton } from "./Sidebar";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
 const saveDelay = 2000;
@@ -188,36 +189,39 @@ function Editor({ draft }: { draft: Draft }) {
       }}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-6 text-sm dark:border-zinc-800">
+      <header className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-4 text-sm max-md:flex-wrap max-md:py-2 md:h-14 md:px-6 dark:border-zinc-800">
+        <MenuButton />
         <h1 className="min-w-0 flex-1 truncate font-semibold">{content.subject || "New message"}</h1>
         <span role="status" className="text-xs text-zinc-500">
           {state === "changed" && "Saving…"}
           {state === "saved" && "Saved"}
           {state === "failed" && <span className="text-red-700 dark:text-red-300">Not saved, trying again…</span>}
         </span>
-        <button type="button" onClick={closeDraft} disabled={busy} className={secondaryButton}>
-          Close
-        </button>
-        {confirming ? (
-          <>
-            <button type="button" onClick={() => discard.mutate()} disabled={busy} className={secondaryButton}>
-              Really discard
-            </button>
-            <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={secondaryButton}>
-              Keep
-            </button>
-          </>
-        ) : (
-          <button type="button" onClick={() => setConfirming(true)} disabled={busy} className={secondaryButton}>
-            Discard
+        <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:justify-end max-md:gap-2">
+          <button type="button" onClick={closeDraft} disabled={busy} className={secondaryButton}>
+            Close
           </button>
-        )}
-        <button type="submit" disabled={busy || uploading > 0} className={primaryButton}>
-          {send.isPending ? "Sending…" : "Send"}
-        </button>
+          {confirming ? (
+            <>
+              <button type="button" onClick={() => discard.mutate()} disabled={busy} className={secondaryButton}>
+                Really discard
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={secondaryButton}>
+                Keep
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setConfirming(true)} disabled={busy} className={secondaryButton}>
+              Discard
+            </button>
+          )}
+          <button type="submit" disabled={busy || uploading > 0} className={primaryButton}>
+            {send.isPending ? "Sending…" : "Send"}
+          </button>
+        </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-6 py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4 md:px-6">
         {(send.error ?? discard.error) && (
           <p role="alert" className={errorBox}>
             {(send.error ?? discard.error)?.message}
@@ -304,7 +308,7 @@ function Editor({ draft }: { draft: Draft }) {
         <textarea
           ref={text}
           aria-label="Text"
-          className={`${field} min-h-60 flex-1 resize-none !text-base sm:!text-sm`}
+          className={`${field} min-h-60 flex-1 resize-none`}
           value={content.text}
           onChange={(e) => change({ text: e.target.value })}
         />

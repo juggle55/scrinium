@@ -358,17 +358,30 @@ Notes on the two servers:
   log in with a password (Argon2id, RFC 9106's second recommended option).
   Passkeys and a reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
-  cookie; the database holds only its SHA-256 hash. They end after 30 days
-  without use, on logout and when the password changes.
+  cookie whose name starts with `__Host-`, so no other subdomain can set it;
+  the database holds only its SHA-256 hash. They end after 30 days without use,
+  on logout and when the password changes.
 - **Every `/api/` route except login needs a session.** The check wraps the
   whole API router, so a new route is protected without doing anything.
 - **CSRF:** requests other than GET and HEAD need an `Origin` (or `Referer`)
-  that matches `Host`. Reverse proxies must pass `Host` through.
+  that matches `Host`. Reverse proxies must pass `Host` through. GET requests
+  change nothing, because a link on any website can send one: opening a message
+  and marking it as read are two requests.
 - **Login limiter:** in memory, per user name and per client address (IPv6 per
   /64). After five failures the wait doubles from one second, up to one minute
   per user name, so nobody can lock a user out for long, and up to 15 minutes
   per address. `X-Forwarded-For` counts only from `SCRINIUM_TRUSTED_PROXIES`.
-  At most two passwords are checked at once, because each needs 64 MiB.
+  At most two passwords are checked at once, because each needs 64 MiB. The
+  list of failures is limited. Refused attempts do not count, and the longest
+  blocks are the last to be dropped, so nobody can push out their own.
+- **Slow clients:** a request without a session has 30 seconds to arrive. With a
+  session, 30 seconds without any data end it, so slow uploads work. Unused
+  connections close after 3 minutes.
+- **Files:** only the owner can read the database. Scrinium warns if others can
+  read the secret key, except below `/run`, where containers get their secrets.
+- **Other servers may send nonsense.** Lists of message numbers are checked
+  before they are expanded, and a panic while talking to a server only ends
+  that session, action or attempt (`internal/contain`), not Scrinium.
 - **Stored secrets** (IMAP/SMTP passwords, later OAuth refresh tokens and
   Radicale credentials) are encrypted with AES-256-GCM. The key is *not* in
   the database: `SCRINIUM_SECRET_KEY_FILE` (Podman secret). Each value starts

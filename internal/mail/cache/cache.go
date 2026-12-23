@@ -201,6 +201,34 @@ func (s *Store) SetSnippet(ctx context.Context, l Location, snippet string) erro
 	return err
 }
 
+// Suggest finds addresses whose beginning, or that of a part of the name,
+// matches. Those the user has written to come first.
+func (s *Store) Suggest(ctx context.Context, userID int64, query string, limit int) ([]Address, error) {
+	list := []Address{}
+	if query = strings.TrimSpace(query); query == "" {
+		return list, nil
+	}
+	start := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query) + "%"
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT x.name, x.addr, MAX(x.last_at) AS last FROM addresses AS x JOIN accounts AS a ON a.id = x.account_id
+		WHERE a.user_id = ?1 AND (x.addr LIKE ?2 ESCAPE '\' OR x.addr LIKE '%@' || ?2 ESCAPE '\'
+			OR x.name LIKE ?2 ESCAPE '\' OR x.name LIKE '% ' || ?2 ESCAPE '\')
+		GROUP BY x.addr ORDER BY MAX(x.written) DESC, last DESC, x.addr LIMIT ?3`, userID, start, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a Address
+		var last string
+		if err := rows.Scan(&a.Name, &a.Addr, &last); err != nil {
+			return nil, err
+		}
+		list = append(list, a)
+	}
+	return list, rows.Err()
+}
+
 // --- for the sync engine -----------------------------------------------------
 
 // Folder is a folder found on the server.
@@ -378,6 +406,9 @@ func (s *Store) UIDs(ctx context.Context, mailboxID int64) (map[uint32]struct{},
 // Save adds messages. For known ones only the flags are updated, the rest of
 // a message never changes in IMAP. It reports whether anything changed.
 func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) (changed bool, err error) {
+	if err := s.saveAddresses(ctx, mailboxID, messages); err != nil {
+		return false, err
+	}
 	return s.each(ctx, len(messages), `
 		INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
 			to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments)
@@ -415,6 +446,35 @@ func (s *Store) UpdateFlags(ctx context.Context, mailboxID int64, updates []Flag
 			flags := u.Flags.String()
 			return []any{int64(u.ModSeq), flags, u.Flags.has(`\Seen`), u.Flags.has(`\Flagged`), mailboxID, u.UID, flags}
 		})
+}
+
+// saveAddresses remembers who appears in messages, to suggest them as
+// recipients. Senders of junk mail are of no interest.
+func (s *Store) saveAddresses(ctx context.Context, mailboxID int64, messages []Envelope) error {
+	type seen struct {
+		Address
+		at       string
+		receiver bool
+	}
+	var all []seen
+	for _, m := range messages {
+		at := formatTime(m.ReceivedAt)
+		all = append(all, seen{m.From, at, false})
+		for _, a := range slices.Concat(m.To, m.Cc) {
+			all = append(all, seen{a, at, true})
+		}
+	}
+	all = slices.DeleteFunc(all, func(a seen) bool { return !strings.Contains(a.Addr, "@") })
+	_, err := s.each(ctx, len(all), `
+		INSERT INTO addresses (account_id, addr, name, written, last_at)
+		SELECT account_id, ?, ?, ? AND COALESCE(role, '') = 'sent', ? FROM mailboxes
+		WHERE id = ? AND COALESCE(role, '') <> 'junk'
+		ON CONFLICT (account_id, addr) DO UPDATE SET
+			name = iif(name = '' OR (excluded.name <> '' AND excluded.last_at > last_at), excluded.name, name),
+			written = MAX(written, excluded.written), last_at = MAX(last_at, excluded.last_at)
+		WHERE excluded.last_at > last_at OR excluded.written > written OR name = ''`,
+		func(i int) []any { return []any{all[i].Addr, all[i].Name, all[i].receiver, all[i].at, mailboxID} })
+	return err
 }
 
 // each runs one statement n times in a transaction and reports whether any

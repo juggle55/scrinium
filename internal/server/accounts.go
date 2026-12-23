@@ -33,7 +33,7 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
 		accounts.Settings
 		Password string `json:"password"`
 	}
-	req.Enabled = true // unless the request says otherwise
+	req.Enabled, req.SaveSent = true, true // unless the request says otherwise
 	if err := readJSON(w, r, &req); err != nil {
 		accountError(w, err)
 		return
@@ -173,7 +173,11 @@ func accountID(r *http.Request) (int64, error) {
 
 // readJSON decodes a request body of limited size that holds one JSON value.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	return readLargeJSON(w, r, v, 16<<10)
+}
+
+func readLargeJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if d.Decode(v) != nil {
 		return errBadRequest
 	}
@@ -192,6 +196,8 @@ func accountError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, invalid.Reason)
 	case errors.Is(err, accounts.ErrPasswordNeeded):
 		writeError(w, http.StatusBadRequest, "Enter the password again. It is needed when the server, encryption or user name changes, or when the stored one cannot be read.")
+	case errors.Is(err, accounts.ErrUnsent):
+		writeError(w, http.StatusConflict, "This account still has messages in the outbox. Send or discard them first.")
 	case errors.Is(err, secrets.ErrNoKey):
 		writeError(w, http.StatusConflict, "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.")
 	case errors.Is(err, errBadRequest):

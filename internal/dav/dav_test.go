@@ -27,6 +27,14 @@ func testClient(t *testing.T, base string) *Client {
 	return New(u, "alice", password)
 }
 
+func (c *Client) all() ([]Collection, error) {
+	homes, err := c.Homes(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return c.Calendars(context.Background(), homes)
+}
+
 func kindOf(err error) Kind {
 	var e *Error
 	if errors.As(err, &e) {
@@ -96,14 +104,14 @@ func TestCalendars(t *testing.T) {
 				propstat("/c/alice/people/", "200 OK", `<resourcetype><collection/><addressbook xmlns="urn:ietf:params:xml:ns:carddav"/></resourcetype>`) +
 				propstat("/c/alice/broken/", "403 Forbidden", calendar)),
 	})
-	got, err := testClient(t, srv.URL).Calendars(context.Background())
+	got, err := testClient(t, srv.URL).all()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Collection{
-		{"/c/alice/work%20days/", "Work days", "#ff00aa80", false},
-		{"/c/alice/caf%C3%A9/", "café", "", true},
-		{"/c/alice/shared/", "Shared", "", false},
+		{"/c/alice/work%20days/", "Work days", "#ff00aa80", false, ""},
+		{"/c/alice/caf%C3%A9/", "café", "", true, ""},
+		{"/c/alice/shared/", "Shared", "", false, ""},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got  %v\nwant %v", got, want)
@@ -128,7 +136,7 @@ func TestDiscoveryStarts(t *testing.T) {
 			for k, v := range rest {
 				tt.answers[k] = v
 			}
-			if _, err := testClient(t, simulate(t, tt.answers).URL+tt.path).Calendars(context.Background()); err != nil {
+			if _, err := testClient(t, simulate(t, tt.answers).URL+tt.path).all(); err != nil {
 				t.Error(err)
 			}
 		})
@@ -155,7 +163,7 @@ func TestOtherServers(t *testing.T) {
 				"/c/alice/": multistatus(propstat(evil, "200 OK", ""))},
 		} {
 			t.Run(where+" "+name, func(t *testing.T) {
-				_, err := testClient(t, simulate(t, answers).URL).Calendars(context.Background())
+				_, err := testClient(t, simulate(t, answers).URL).all()
 				if kindOf(err) != Foreign {
 					t.Errorf("err = %v, want Foreign", err)
 				}
@@ -198,7 +206,7 @@ func TestErrors(t *testing.T) {
 			for r.Context().Err() == nil {
 				w.Write(make([]byte, 64<<10)) //nolint:errcheck
 			}
-		}, Other},
+		}, TooLarge},
 		{"no answer", func(_ http.ResponseWriter, r *http.Request) { wait(r) }, Unreachable},
 		{"answer never ends", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(207)
@@ -211,7 +219,7 @@ func TestErrors(t *testing.T) {
 			defer srv.Close()
 			c := testClient(t, srv.URL)
 			c.http.Timeout, c.maxAnswer = time.Second, 1<<20
-			_, err := c.Calendars(context.Background())
+			_, err := c.all()
 			if kindOf(err) != tt.want {
 				t.Errorf("err = %v (kind %d), want kind %d", err, kindOf(err), tt.want)
 			}
@@ -225,17 +233,16 @@ func TestErrors(t *testing.T) {
 
 	srv := httptest.NewServer(nil)
 	srv.Close()
-	if _, err := testClient(t, srv.URL).Calendars(context.Background()); kindOf(err) != Unreachable {
+	if _, err := testClient(t, srv.URL).all(); kindOf(err) != Unreachable {
 		t.Errorf("nobody listens: %v", err)
 	}
 }
 
 func TestRealCalendars(t *testing.T) {
-	davtest.Each(t, func(t *testing.T, s davtest.Server) {
-		ctx := context.Background()
+	davtest.Each(t, "alice", func(t *testing.T, s davtest.Server) {
 		events := s.MakeCalendar(t, "Büro &amp; Privat", "#aa3300ff", "VEVENT")
 		tasks := s.MakeCalendar(t, "Tasks", "#aa3300", "VTODO")
-		list, err := New(s.URL, s.Username, s.Password).Calendars(ctx)
+		list, err := New(s.URL, s.Username, s.Password).all()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +262,7 @@ func TestRealCalendars(t *testing.T) {
 			t.Errorf("%s is missing in %v", events, list)
 		}
 
-		if _, err := New(s.URL, s.Username, "wrong").Calendars(ctx); kindOf(err) != Login {
+		if _, err := New(s.URL, s.Username, "wrong").all(); kindOf(err) != Login {
 			t.Errorf("wrong password: %v", err)
 		}
 	})
@@ -264,7 +271,7 @@ func TestRealCalendars(t *testing.T) {
 func TestRealObjects(t *testing.T) {
 	const first = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Scrinium//Test//EN\r\nBEGIN:VEVENT\r\nUID:one\r\n" +
 		"DTSTAMP:20260101T000000Z\r\nDTSTART:20260102T090000Z\r\nDTEND:20260102T100000Z\r\nSUMMARY:First\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-	davtest.Each(t, func(t *testing.T, s davtest.Server) {
+	davtest.Each(t, "alice", func(t *testing.T, s davtest.Server) {
 		ctx := context.Background()
 		c := New(s.URL, s.Username, s.Password)
 		calendar := s.MakeCalendar(t, "Objects", "#aa3300", "VEVENT")

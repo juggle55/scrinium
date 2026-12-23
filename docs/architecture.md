@@ -54,7 +54,8 @@ internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
 internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client (M4/M5)
-internal/calendar    calendar sync and cache, reading and writing events (M4)
+internal/calendar    calendar login, sync and cache (M4)
+internal/calendar/ics reading events: repetitions, time zones (M4)
 ```
 
 ## Stack
@@ -275,15 +276,27 @@ SQLite: they are a few KB each, and thousands of them are a few MB.
 
 1. Discover calendars and address books via `/.well-known/caldav` and
    `/.well-known/carddav`, then the principal and home sets.
-2. If a collection lists `sync-collection` in `supported-report-set`, use
-   RFC 6578 sync tokens: the server returns only what changed. Both Radicale and
-   RustiCal support it.
-3. Otherwise, at startup, once a day and if a token is rejected, compare ETags:
-   `PROPFIND` with `Depth: 1` for `getetag`, `multiget` the changed items, delete
-   the missing ones. Tokens alone are not enough: RustiCal 0.20.3 answers an
-   invalid one with the full list, which does not say what was deleted.
-4. Run at startup, every two minutes (cheap when nothing changed), and right after
-   Scrinium's own writes.
+2. One `PROPFIND` on the home set returns names, colours and `sync-token` of all
+   calendars. Usually nothing changed, and this is the only request.
+3. If a token is new, ask with `sync-collection` (RFC 6578) what changed since the
+   last time, and `multiget` it in batches of 100. Each batch is stored at once,
+   the token with the last one, so an interrupted sync continues where it stopped.
+   The token of the report is stored next to the one of the overview, because
+   RustiCal writes them differently.
+4. At startup, once a day and if a token is rejected, compare everything:
+   `sync-collection` without a token lists all items with their ETags (`PROPFIND`
+   does on servers without tokens). Load what differs, delete what is missing.
+   Changes alone are not enough: RustiCal 0.20.3 answers an invalid token with the
+   full list, which does not say what was deleted.
+5. Run at startup, every two minutes, when the settings are opened, and right after
+   Scrinium's own writes (M4, brief 14).
+
+One goroutine does this for all users, one after the other; who had an error waits
+10 seconds, then longer and longer, up to 15 minutes. If a login that worked before
+is refused three times in a row, the sync stops until the login is changed.
+
+An item that cannot be read, is too large or is missing in the answer is stored as
+unreadable, counted in the settings, and loaded again only when it changes.
 
 **Writes** go to Radicale first, with `If-Match` (update) or
 `If-None-Match: *` (create). A `412 Precondition Failed` means someone else
@@ -291,19 +304,28 @@ changed the item: refetch it and show the conflict. After a successful write the
 item is loaded again, because Radicale stores it in a different form than it was
 sent. Only then update the cache.
 
-**Planned tables**
+**Tables**
 
 | Table | Content |
 |-------|---------|
-| `dav_collections` | calendars and address books: URL, name, colour, sync token |
-| `dav_objects` | one row per event or contact: href, ETag, UID, raw iCalendar/vCard |
-| `events` | summary, location, start, end, all-day, time zone; first and last moment of the whole series, indexed |
-| `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete |
-| FTS5 tables | full-text search over events and contacts (M5) |
+| `dav_collections` | calendars and address books: path, name, colour, both sync tokens |
+| `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
+| `events` | first and last moment of the whole series, indexed |
+| `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete (planned, M5) |
+| FTS5 tables | full-text search over events and contacts (planned, M5) |
 
 Occurrences of repeating events are not stored but calculated for the requested
-range. 1000 series of ten years took about 0.2 s for six weeks. Rules that repeat
-every second or minute are not calculated, because one of them can take 15 s.
+range, together with everything else, from the raw text: 1000 series of ten years
+take 0.08 s for six weeks, 5000 single events 0.03 s. Rules that repeat every
+second or minute are not calculated, because one of them can take 15 s; the answer
+marks these events as `incomplete`. An answer has at most 10,000 occurrences and
+says so if there are more.
+
+**Time zones.** Repetitions are calculated in the local time of the event and
+converted afterwards, so nine o'clock stays nine o'clock. A zone is looked up by its
+IANA name, then its Windows name (the table is generated from the Unicode CLDR),
+then in the event's own `VTIMEZONE`. Whole days are dates, and times without a zone
+apply wherever the user is; for both, the browser sends its zone.
 
 The cache is disposable: dropping these tables triggers a full resync. With
 mail, events and contacts in the same SQLite file, one search can cover all
@@ -466,4 +488,5 @@ Notes on the two servers:
 | 2026-12-23 | An account is added even if Outlook.com does not open the mailbox yet | The fault comes and goes, so waiting for a good moment could take forever. The login for sending still has to work |
 | 2026-12-23 | Our own DAV client instead of go-webdav | go-webdav 0.8.1 drops the original text of events, hides status codes such as 412 in an internal type, and reports an error after a successful `PUT` with a weak ETag. What we need is small, and M5 uses it, too |
 | 2026-12-23 | Occurrences of repeating events are calculated, not stored | Fast enough, and saves a table, a daily job and a limit of two years |
+| 2026-12-23 | Title and place of events are not stored a second time | Reading them from the raw text takes about 0.01 ms per event, and there is nothing that could get out of step. Search (M5) needs its own table anyway |
 | 2026-12-23 | Calendar search comes with contacts in M5 | One search page for mail, events and contacts is designed once |

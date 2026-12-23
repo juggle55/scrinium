@@ -61,6 +61,7 @@ const (
 	NotDAV           // something answers, but not as a CalDAV server does
 	Foreign          // the server points to another one
 	Status           // any other HTTP status, see Error.Status
+	TooLarge         // the answer is larger than Client accepts
 )
 
 // Error is a failed request with a message meant for the user. It never
@@ -105,7 +106,7 @@ func connectionError(err error) *Error {
 	e := &Error{Kind: Unreachable, Err: err, Message: "The calendar server cannot be reached."}
 	switch {
 	case errors.Is(err, errTooLarge):
-		e.Kind, e.Message = Other, "The calendar server sent a larger answer than Scrinium accepts."
+		e.Kind, e.Message = TooLarge, "The calendar server sent a larger answer than Scrinium accepts."
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		e.Message = "The calendar server did not answer in time."
 	}

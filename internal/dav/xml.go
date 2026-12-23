@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -43,8 +44,11 @@ type Prop struct {
 			WriteContent *struct{} `xml:"DAV: write-content"`
 		} `xml:"DAV: privilege"`
 	} `xml:"DAV: current-user-privilege-set"`
-	Principal *hrefs `xml:"DAV: current-user-principal"`
-	Homes     *hrefs `xml:"urn:ietf:params:xml:ns:caldav calendar-home-set"`
+	SyncToken    *string `xml:"DAV: sync-token"`
+	ETag         *string `xml:"DAV: getetag"`
+	CalendarData *string `xml:"urn:ietf:params:xml:ns:caldav calendar-data"`
+	Principal    *hrefs  `xml:"DAV: current-user-principal"`
+	Homes        *hrefs  `xml:"urn:ietf:params:xml:ns:caldav calendar-home-set"`
 }
 
 type hrefs struct {
@@ -57,6 +61,9 @@ func (p *Prop) add(q Prop) {
 	keep(&p.CalendarColor, q.CalendarColor)
 	keep(&p.Components, q.Components)
 	keep(&p.Privileges, q.Privileges)
+	keep(&p.SyncToken, q.SyncToken)
+	keep(&p.ETag, q.ETag)
+	keep(&p.CalendarData, q.CalendarData)
 	keep(&p.Principal, q.Principal)
 	keep(&p.Homes, q.Homes)
 }
@@ -113,4 +120,12 @@ func status(line string) int {
 		return n
 	}
 	return 0
+}
+
+// PathKey makes different spellings of a path equal, such as %40 and @.
+func PathKey(path string) string {
+	if plain, err := url.PathUnescape(path); err == nil {
+		return plain
+	}
+	return path
 }

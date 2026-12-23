@@ -6,6 +6,7 @@ import { mailboxesKey, searchKey } from "./live";
 import MessageList from "./MessageList";
 import { navigate, usePageState } from "./router";
 import { useShortcuts } from "./shortcuts";
+import { MenuButton } from "./Sidebar";
 import { useTextSearch, type TextSearch } from "./textSearch";
 
 const typingDelay = 200;
@@ -105,6 +106,7 @@ export default function Search({ selected }: { selected?: number }) {
     <>
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-2 text-sm dark:border-zinc-800">
         <h1 className="sr-only">Search</h1>
+        <MenuButton />
         <input
           ref={input}
           type="search"
@@ -131,20 +133,23 @@ export default function Search({ selected }: { selected?: number }) {
               e.currentTarget.blur(); // now the shortcuts work
             }
           }}
-          className="min-w-24 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-900"
+          // On phones the choice of the folder goes to a second line.
+          className={`min-w-24 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-base md:text-sm dark:border-zinc-700 dark:bg-zinc-900 ${
+            mailbox ? "max-md:basis-[calc(100%-3rem)]" : ""
+          }`}
         />
         {mailbox && (
           <select
             aria-label="Where to search"
             value={here ? "here" : "everywhere"}
             onChange={(e) => change({ here: e.target.value === "here" })}
-            className="max-w-40 rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900"
+            className="max-w-40 rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-base max-md:max-w-60 md:text-sm dark:border-zinc-700 dark:bg-zinc-900"
           >
             <option value="everywhere">Everywhere</option>
             <option value="here">Only {folderLabel(mailbox)}</option>
           </select>
         )}
-        <button type="button" onClick={leave} className="rounded-md px-2 py-1.5 text-zinc-500 hover:underline">
+        <button type="button" onClick={leave} className="rounded-md px-2 py-1.5 text-zinc-500 hover:underline max-md:ml-auto">
           Close
         </button>
       </header>

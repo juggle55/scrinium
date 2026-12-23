@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Phones:** in narrow windows, the sidebar is a drawer that opens with the
+  menu button, and all pages fit the screen.
+
 ## v0.3.0
 
 Signing in without a password (milestone M3).

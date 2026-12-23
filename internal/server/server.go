@@ -36,8 +36,10 @@ type Options struct {
 	Images   *images.Loader
 	Send     *send.Service
 	Calendar *calendar.Store
-	Version  string
-	Frontend fs.FS // built single-page app (web/dist)
+	// CalendarSync has to be started and closed by the caller.
+	CalendarSync *calendar.Syncer
+	Version      string
+	Frontend     fs.FS // built single-page app (web/dist)
 
 	// InsecureCookies allows the session cookie over plain HTTP.
 	InsecureCookies bool
@@ -102,6 +104,8 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)
 	api.HandleFunc("GET /api/v1/calendars", s.listCalendars)
 	api.HandleFunc("POST /api/v1/calendars/refresh", s.refreshCalendars)
+	api.HandleFunc("GET /api/v1/calendar/events", s.listEvents)
+	api.HandleFunc("GET /api/v1/calendar/events/{id}", s.getEvent)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")

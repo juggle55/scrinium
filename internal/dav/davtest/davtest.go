@@ -4,18 +4,21 @@ package davtest
 
 import (
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-// Server is a running server with a user on it. Other tests use the same user
-// at the same time, so the user has more calendars than one test makes.
+// Server is a running server with a user on it. On RustiCal, tests of other
+// packages use the same user at the same time, so the user has more calendars
+// than one test makes.
 type Server struct {
 	Name     string
 	URL      *url.URL
@@ -28,10 +31,13 @@ type Server struct {
 // unless SCRINIUM_TEST_RADICALE is set. SCRINIUM_TEST_RUSTICAL holds an app
 // token of the user dev, see `make rustical-user`; without it, RustiCal is
 // skipped.
-func Each(t *testing.T, test func(t *testing.T, s Server)) {
+//
+// Each package needs its own user on Radicale, which answers with status 500 if
+// a calendar is deleted while it lists the calendars of the user.
+func Each(t *testing.T, radicaleUser string, test func(t *testing.T, s Server)) {
 	t.Run("Radicale", func(t *testing.T) {
 		reachable(t, "localhost:5232", os.Getenv("SCRINIUM_TEST_RADICALE") != "")
-		test(t, Server{"Radicale", address("http://localhost:5232"), "alice", "pass", "/alice/"})
+		test(t, Server{"Radicale", address("http://localhost:5232"), radicaleUser, "pass", "/" + radicaleUser + "/"})
 	})
 	t.Run("RustiCal", func(t *testing.T) {
 		token := os.Getenv("SCRINIUM_TEST_RUSTICAL")
@@ -74,6 +80,9 @@ func (s Server) Do(t *testing.T, method, path, body string) int {
 	}
 	req.SetBasicAuth(s.Username, s.Password)
 	req.Header.Set("Content-Type", "application/xml; charset=utf-8")
+	if method == "PUT" {
+		req.Header.Set("Content-Type", "text/calendar; charset=utf-8")
+	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -98,4 +107,39 @@ func (s Server) MakeCalendar(t *testing.T, name, color, component string) string
 	}
 	t.Cleanup(func() { s.Do(t, "DELETE", path, "") })
 	return path
+}
+
+// MakeFullCalendar creates a calendar with n events in March 2026.
+func (s Server) MakeFullCalendar(t *testing.T, n int) {
+	t.Helper()
+	path := s.MakeCalendar(t, "Many", "#aa3300", "VEVENT")
+	start := time.Now()
+	defer func() { t.Logf("%s: %d events stored in %s", s.Name, n, time.Since(start)) }()
+	if s.Name == "Radicale" {
+		// It needs more than a minute for that many single events, but also
+		// takes a whole calendar at once, which is not standard CalDAV.
+		var b strings.Builder
+		b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Scrinium//Test//EN\r\n")
+		for i := range n {
+			fmt.Fprintf(&b, "BEGIN:VEVENT\r\nUID:m%d\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260302T090000Z\r\nSUMMARY:m%d\r\nEND:VEVENT\r\n", i, i)
+		}
+		b.WriteString("END:VCALENDAR\r\n")
+		if status := s.Do(t, "PUT", path, b.String()); status != http.StatusCreated {
+			t.Fatalf("PUT %s: status %d", path, status)
+		}
+		return
+	}
+	var wg sync.WaitGroup
+	for worker := range 8 {
+		wg.Go(func() {
+			for i := worker; i < n; i += 8 {
+				name := fmt.Sprintf("m%d", i)
+				if status := s.Do(t, "PUT", path+name+".ics", Event(name, "20260302T090000Z", name)); status != http.StatusCreated {
+					t.Errorf("PUT %s: status %d", name, status)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
 }

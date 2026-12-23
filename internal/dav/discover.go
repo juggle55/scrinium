@@ -16,12 +16,13 @@ type Collection struct {
 	Name     string
 	Color    string // #rrggbb or #rrggbbaa, empty if the server has none
 	ReadOnly bool
+	// SyncToken changes with the content. It is empty if the server has none.
+	SyncToken string
 }
 
-// Calendars logs in and returns the user's calendars for events. The way there
-// is the one of RFC 6764 and RFC 4791: find the user, then where their
-// calendars are, then the calendars.
-func (c *Client) Calendars(ctx context.Context) ([]Collection, error) {
+// Homes logs in and returns where the user's calendars are. The way there is
+// the one of RFC 6764 and RFC 4791: first find the user, then their homes.
+func (c *Client) Homes(ctx context.Context) ([]string, error) {
 	principal, err := c.principal(ctx)
 	if err != nil {
 		return nil, err
@@ -39,18 +40,26 @@ func (c *Client) Calendars(ctx context.Context) ([]Collection, error) {
 	if len(homes) == 0 {
 		return nil, notDAV(errors.New("no calendar home set"))
 	}
+	return homes, nil
+}
 
+// Calendars returns the calendars for events.
+func (c *Client) Calendars(ctx context.Context, homes []string) ([]Collection, error) {
 	out, seen := []Collection{}, map[string]bool{}
 	for _, home := range homes {
 		list, err := c.Propfind(ctx, home, 1, `<D:resourcetype/><D:displayname/><A:calendar-color/>`+
-			`<C:supported-calendar-component-set/><D:current-user-privilege-set/>`)
+			`<C:supported-calendar-component-set/><D:current-user-privilege-set/><D:sync-token/>`)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range list {
 			if r.Prop.isEventCalendar() && !seen[r.Path] {
 				seen[r.Path] = true
-				out = append(out, Collection{r.Path, r.name(), r.Prop.color(), r.Prop.readOnly()})
+				token := ""
+				if r.Prop.SyncToken != nil {
+					token = *r.Prop.SyncToken
+				}
+				out = append(out, Collection{r.Path, r.name(), r.Prop.color(), r.Prop.readOnly(), token})
 			}
 		}
 	}

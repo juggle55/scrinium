@@ -21,6 +21,10 @@ const (
 	TypeMailboxChanged = "mailbox.changed"
 	TypeAccountStatus  = "account.status"
 	TypeOutboxChanged  = "outbox.changed" // without data
+	// TypeCalendarChanged means that calendars or events changed,
+	// TypeCalendarStatus that the state of the sync did. Both have no data.
+	TypeCalendarChanged = "calendar.changed"
+	TypeCalendarStatus  = "calendar.status"
 )
 
 // bufferSize is how many events may wait for a slow browser.

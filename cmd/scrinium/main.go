@@ -120,6 +120,13 @@ func run() error {
 		return fmt.Errorf("start sending: %w", err)
 	}
 
+	calendars := calendar.NewStore(database, box, cfg.DAVURL)
+	calendarSync := calendar.NewSyncer(calendars, hub, calendar.Options{})
+	defer calendarSync.Close()
+	if err := calendarSync.Start(); err != nil {
+		return fmt.Errorf("start calendar sync: %w", err)
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
@@ -131,7 +138,8 @@ func run() error {
 			Events:          hub,
 			Images:          images.NewLoader(),
 			Send:            sender,
-			Calendar:        calendar.NewStore(database, box, cfg.DAVURL),
+			Calendar:        calendars,
+			CalendarSync:    calendarSync,
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

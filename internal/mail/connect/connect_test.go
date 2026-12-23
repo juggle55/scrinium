@@ -113,7 +113,7 @@ var protocols = []struct {
 }
 
 func connectIMAP(ctx context.Context, s Server) error {
-	c, err := IMAP(ctx, s)
+	c, err := IMAP(ctx, s, nil)
 	if err == nil {
 		c.Close()
 	}
@@ -217,7 +217,7 @@ func TestConnectionOutlivesContext(t *testing.T) {
 	l := listen(t, nil)
 	startIMAP(t, l, nil, true)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	client, err := IMAP(ctx, server(l, None))
+	client, err := IMAP(ctx, server(l, None), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

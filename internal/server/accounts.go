@@ -121,7 +121,7 @@ func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		client, err := connect.IMAP(ctx, imapServer)
+		client, err := connect.IMAP(ctx, imapServer, nil)
 		if err == nil {
 			client.Close() //nolint:errcheck
 		}

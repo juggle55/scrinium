@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"strconv"
 	"strings"
@@ -74,15 +75,16 @@ var (
 var testRootCAs *x509.CertPool
 
 // IMAP connects and logs in. ctx only covers this call, not the lifetime of
-// the returned client.
-func IMAP(ctx context.Context, s Server) (*imapclient.Client, error) {
+// the returned client. updates receives changes the server reports on its own
+// and may be nil.
+func IMAP(ctx context.Context, s Server, updates *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
 	conn, stop, err := s.dial(ctx, "imap")
 	if err != nil {
 		return nil, s.explain(ctx, err)
 	}
 	defer stop()
 
-	client, err := s.loginIMAP(conn)
+	client, err := s.loginIMAP(conn, updates)
 	if err != nil {
 		conn.Close()
 		return nil, s.explain(ctx, err)
@@ -90,8 +92,12 @@ func IMAP(ctx context.Context, s Server) (*imapclient.Client, error) {
 	return client, nil
 }
 
-func (s Server) loginIMAP(conn net.Conn) (*imapclient.Client, error) {
-	options := &imapclient.Options{TLSConfig: s.tlsConfig("imap")}
+func (s Server) loginIMAP(conn net.Conn, updates *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
+	options := &imapclient.Options{
+		TLSConfig:             s.tlsConfig("imap"),
+		UnilateralDataHandler: updates,
+		WordDecoder:           &mime.WordDecoder{CharsetReader: charsetReader},
+	}
 	var client *imapclient.Client
 	if s.Security == StartTLS {
 		var err error

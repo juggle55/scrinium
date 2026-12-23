@@ -1,7 +1,10 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
-import { accountsQuery, accountStatusKey, accountStatusQuery, calendarsQuery, draftsQuery, mailboxesQuery, outboxQuery, reloadCalendar } from "./queries";
+import {
+  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, draftsQuery, mailboxesQuery,
+  outboxQuery, reloadCalendar, reloadContacts,
+} from "./queries";
 import { queryClient, meKey } from "./session";
 
 const reconnectDelay = 5000;
@@ -23,11 +26,14 @@ export function useLiveUpdates() {
         queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
         queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
         reloadCalendar();
+        reloadContacts();
       };
       const on = (event: LiveEvent, handle: (data: string) => void) =>
         source.addEventListener(event, (e: MessageEvent<string>) => handle(e.data));
       on("calendar.changed", reloadCalendar);
       on("calendar.status", () => queryClient.invalidateQueries({ queryKey: calendarsQuery.queryKey }));
+      on("contacts.changed", reloadContacts);
+      on("contacts.status", () => queryClient.invalidateQueries({ queryKey: addressBooksQuery.queryKey }));
       on("outbox.changed", () => queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey }));
       on("mailbox.changed", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId));
       on("account.status", (data) => {

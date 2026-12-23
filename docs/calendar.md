@@ -1,7 +1,7 @@
-# Setting up the calendar
+# Setting up calendar and contacts
 
-Scrinium does not store calendars itself. They live on a CalDAV server, which
-your phone can use directly, too. The units in `deploy/` run
+Scrinium does not store calendars and contacts itself. They live on a CalDAV and
+CardDAV server, which your phone can use directly, too. The units in `deploy/` run
 [Radicale](https://radicale.org/) for this, next to Scrinium in one pod.
 
 - [Creating users](#creating-users)
@@ -30,7 +30,7 @@ restart is not needed:
 podman exec -it radicale htpasswd -B /var/lib/radicale/users someone
 ```
 
-`htpasswd -D` in place of `-B` removes a user. Their calendars stay in the volume.
+`htpasswd -D` in place of `-B` removes a user. Their calendars and contacts stay in the volume.
 
 Choose a long password: with the setup for phones below, the login can be reached
 from the internet.
@@ -45,11 +45,15 @@ Environment=SCRINIUM_DAV_URL=http://localhost:5232
 
 It is the address as Scrinium reaches the server, not the one your phone uses.
 Only you as the administrator can set it. Then each user opens the settings in
-Scrinium and logs in under **Calendar** with their Radicale user name and password.
+Scrinium and logs in under **Calendar and contacts** with their Radicale user name and password.
 Scrinium stores the password encrypted, with the same key as mail passwords.
 
 From then on Scrinium asks the server every two minutes for changes. The settings
-show when that worked last, what went wrong, and how many events could not be read.
+show when that worked last, what went wrong, and how many events and contacts could
+not be read.
+
+**Contacts** from all address books are suggested while you write a message. Pages to
+see and change them come later; until then, use your phone or another program.
 
 ## Changing events and calendars
 
@@ -100,16 +104,16 @@ location /radicale/ {
 }
 ```
 
-On the phone, add a CalDAV account with the server `mail.example.org` and the
+On the phone, add a CalDAV account (and a CardDAV account for contacts) with the server `mail.example.org` and the
 Radicale user name and password. If the program asks for a complete address, use
 `https://mail.example.org/radicale/`. Android needs an app for this, such as DAVx⁵.
 
-If you only use the calendar in Scrinium, leave this out and remove the line with
+If you use calendar and contacts only in Scrinium, leave this out and remove the line with
 port 5232 from `scrinium.pod`.
 
 ## Moving from the single container
 
-This is optional: the single container keeps working, without a calendar. The
+This is optional: the single container keeps working, without calendar and contacts. The
 move keeps the volume `scrinium-data` and the secret `scrinium-key`, so accounts,
 drafts and logins stay as they are.
 
@@ -134,7 +138,7 @@ run `systemctl --user daemon-reload`.
 ## Backup
 
 Two volumes belong together: `scrinium-data` and `radicale-data`. The second one
-holds the only copy of your calendars besides your phone, and Radicale's users.
+holds the only copy of your calendars and contacts besides your phone, and Radicale's users.
 Stop the pod, so that the files fit together:
 
 ```sh

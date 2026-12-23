@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
@@ -41,6 +42,7 @@ type Options struct {
 	// DAVSync has to be started and closed by the caller.
 	DAVSync  *davstore.Syncer
 	Calendar *calendar.Store
+	Contacts *contacts.Store
 	// CalendarEditor changes events and calendars.
 	CalendarEditor *calendar.Editor
 	Version        string
@@ -108,6 +110,8 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/dav/account", s.getDAVAccount)
 	api.HandleFunc("PUT /api/v1/dav/account", s.saveDAVAccount)
 	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)
+	api.HandleFunc("GET /api/v1/address-books", s.listAddressBooks)
+	api.HandleFunc("POST /api/v1/address-books/refresh", s.refreshAddressBooks)
 	api.HandleFunc("GET /api/v1/calendars", s.listCalendars)
 	api.HandleFunc("POST /api/v1/calendars", s.createCalendar)
 	api.HandleFunc("PATCH /api/v1/calendars/{id}", s.updateCalendar)

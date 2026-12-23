@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Contacts:** Scrinium reads the address books of your calendar server and suggests
+  your contacts while you write, by name, nickname, organisation or address. An
+  existing login loads them by itself after the update. Pages to see and change
+  contacts come later.
+- Fixed: changing one event of a series that has no identifier (`UID`) created a second,
+  independent event. Scrinium now refuses to change such events one by one.
+
 ## v0.4.0
 
 Calendar (milestone M4).

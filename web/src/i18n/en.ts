@@ -340,25 +340,36 @@ export const en = {
     otherColor: "Other colour",
   },
 
-  calendarLogin: {
-    failed: (reason: string) => `Can't load the calendar settings: ${reason}`,
+  /** The login to the server for calendar and contacts, and what is there. */
+  davLogin: {
+    title: "Calendar and contacts",
+    failed: (reason: string) => `Can't load the settings for calendar and contacts: ${reason}`,
+    notSetUp:
+      "Calendar and contacts are not set up. The administrator has to connect a server with `SCRINIUM_DAV_URL`; " +
+      "the README explains how.",
     note:
-      "Log in to your calendar server. This is not your Scrinium password. Some servers, such as RustiCal, " +
+      "Log in to your calendar and contacts server. This is not your Scrinium password. Some servers, such as RustiCal, " +
       "need an app token instead of a password.",
     loggedInAs: "Logged in as",
     change: "Change login",
     remove: "Remove",
     removeLogin: "Remove login",
-    reallyRemove: "Remove this login from Scrinium? Your calendars stay on the server.",
+    reallyRemove: "Remove this login from Scrinium? Your calendars and contacts stay on the server.",
     passwordAgain: "Change the login and enter it again.",
     calendarsFailed: (reason: string) => `Can't load the calendars: ${reason}`,
     readOnly: "read-only",
-    unreadable: (n: number) => count(n, "unreadable event", "unreadable events"),
-    none: "There are no calendars on the server yet.",
+    unreadableEvents: (n: number) => count(n, "unreadable event", "unreadable events"),
+    noCalendars: "There are no calendars on the server yet.",
+    loadingCalendars: "Loading the calendars…",
+    addressBooks: "Address books",
+    addressBooksFailed: (reason: string) => `Can't load the address books: ${reason}`,
+    contacts: (n: number) => count(n, "contact", "contacts"),
+    unreadableContacts: (n: number) => count(n, "unreadable contact", "unreadable contacts"),
+    noAddressBooks: "There are no address books on the server.",
+    loadingContacts: "Loading the contacts…",
     changeToContinue: "Change the login to continue.",
     willRetry: "Scrinium will try again.",
     lastSynced: (time: string) => `Last synced ${time}.`,
-    loading: "Loading the calendars…",
   },
 
   calendar: {

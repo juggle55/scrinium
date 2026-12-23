@@ -6,9 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/contacts"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 )
 
+// Addresses from mail, as they are stored with the messages.
 func TestSuggest(t *testing.T) {
 	e := newEnv(t)
 	e.start(password)
@@ -28,11 +31,12 @@ func TestSuggest(t *testing.T) {
 	save(1, 1, 2, me, cache.Address{Name: "Carol Bobson", Addr: "carol@x.test"})
 	save(2, 1, 9, cache.Address{Name: "Bob Spam", Addr: "bob@spam.test"}, me)
 
+	known := contacts.NewStore(davstore.NewStore(e.db, nil, nil))
 	for query, want := range map[string]string{
 		"bob": "carol@x.test bobby@y.test bob@x.test", "BUILD": "bob@x.test", "x.t": "carol@x.test bob@x.test",
 		"100%": "z@z.test", "%": "", "real_": "z@z.test", "a_ice": "", " ": "", "alice@": "alice@example.test",
 	} {
-		list, err := e.cache.Suggest(ctx, userID, query, 8)
+		list, err := known.Suggest(ctx, userID, query, 8)
 		e.must(err)
 		var got []string
 		for _, a := range list {
@@ -45,7 +49,7 @@ func TestSuggest(t *testing.T) {
 			t.Errorf("%q: %v, want %s", query, got, want)
 		}
 	}
-	if list, err := e.cache.Suggest(ctx, 2, "bob", 8); err != nil || len(list) != 0 {
+	if list, err := known.Suggest(ctx, 2, "bob", 8); err != nil || len(list) != 0 {
 		t.Errorf("another user sees %v, %v", list, err)
 	}
 }

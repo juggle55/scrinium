@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
 import { api, type Account, type AccountStatus, type Language } from "./api";
-import CalendarSettings from "./CalendarSettings";
+import DavSettings from "./DavSettings";
 import { fullDateTime } from "./format";
 import { names, say, t, type Translated } from "./i18n";
 import { ConfirmRemoval, Failure, Marked } from "./parts";
@@ -71,7 +71,7 @@ export default function Settings() {
         {t.settings.addAccount}
       </button>
       <Preferences />
-      <CalendarSettings />
+      <DavSettings />
       {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
     </div>
   );

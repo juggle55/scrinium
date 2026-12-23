@@ -5,7 +5,7 @@ import { closeDraft, forget, isUnsaved, loadDraft, remember, saveDraft } from ".
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
 import { t } from "./i18n";
-import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
+import { accountsQuery, draftsQuery, outboxQuery, statusQuery, suggestionsKey } from "./queries";
 import { errorBox, errorText, field, primaryButton, secondaryButton } from "./ui";
 
 const saveDelay = 2000;
@@ -367,7 +367,7 @@ function Recipients({
   const start = lastEntry(value);
   const typed = value.slice(start).trim();
   const query = useQuery({
-    queryKey: ["addresses", typed],
+    queryKey: [...suggestionsKey, typed],
     queryFn: () => api.suggestAddresses(typed),
     enabled: open && typed !== "",
     placeholderData: (previous) => previous,

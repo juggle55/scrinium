@@ -32,7 +32,7 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 		s.opts.DAVSync.Close()
 	}
 	s.opts.DAV = davstore.NewStore(s.db, box, u, calendar.Kind, contacts.Kind)
-	s.opts.Calendar = calendar.NewStore(s.opts.DAV)
+	s.opts.Calendar, s.opts.Contacts = calendar.NewStore(s.opts.DAV), contacts.NewStore(s.opts.DAV)
 	y := davstore.NewSyncer(s.opts.DAV, s.opts.Events, davstore.Options{})
 	if err := y.Start(); err != nil {
 		s.t.Fatal(err)

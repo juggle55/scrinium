@@ -344,25 +344,35 @@ export const de: Texts = {
     otherColor: "Andere Farbe",
   },
 
-  calendarLogin: {
-    failed: (reason) => `Die Kalendereinstellungen lassen sich nicht laden: ${reason}`,
+  davLogin: {
+    title: "Kalender und Kontakte",
+    failed: (reason) => `Die Einstellungen für Kalender und Kontakte lassen sich nicht laden: ${reason}`,
+    notSetUp:
+      "Kalender und Kontakte sind nicht eingerichtet. Der Administrator muss mit `SCRINIUM_DAV_URL` einen Server " +
+      "verbinden; die README erklärt, wie das geht.",
     note:
-      "Melde dich an deinem Kalenderserver an. Das ist nicht dein Passwort für Scrinium. Manche Server, etwa RustiCal, " +
-      "brauchen statt eines Passworts ein App-Token.",
+      "Melde dich an deinem Server für Kalender und Kontakte an. Das ist nicht dein Passwort für Scrinium. Manche " +
+      "Server, etwa RustiCal, brauchen statt eines Passworts ein App-Token.",
     loggedInAs: "Angemeldet als",
     change: "Anmeldung ändern",
     remove: "Entfernen",
     removeLogin: "Anmeldung entfernen",
-    reallyRemove: "Diese Anmeldung aus Scrinium entfernen? Deine Kalender bleiben auf dem Server.",
+    reallyRemove: "Diese Anmeldung aus Scrinium entfernen? Deine Kalender und Kontakte bleiben auf dem Server.",
     passwordAgain: "Ändere die Anmeldung und gib es noch einmal ein.",
     calendarsFailed: (reason) => `Die Kalender lassen sich nicht laden: ${reason}`,
     readOnly: "nur lesen",
-    unreadable: (n) => count(n, "unlesbarer Termin", "unlesbare Termine"),
-    none: "Auf dem Server gibt es noch keine Kalender.",
+    unreadableEvents: (n) => count(n, "unlesbarer Termin", "unlesbare Termine"),
+    noCalendars: "Auf dem Server gibt es noch keine Kalender.",
+    loadingCalendars: "Kalender werden geladen …",
+    addressBooks: "Adressbücher",
+    addressBooksFailed: (reason) => `Die Adressbücher lassen sich nicht laden: ${reason}`,
+    contacts: (n) => count(n, "Kontakt", "Kontakte"),
+    unreadableContacts: (n) => count(n, "unlesbarer Kontakt", "unlesbare Kontakte"),
+    noAddressBooks: "Auf dem Server gibt es keine Adressbücher.",
+    loadingContacts: "Kontakte werden geladen …",
     changeToContinue: "Ändere die Anmeldung, damit es weitergeht.",
     willRetry: "Scrinium versucht es wieder.",
     lastSynced: (time) => `Zuletzt abgeglichen: ${time}.`,
-    loading: "Kalender werden geladen …",
   },
 
   calendar: {

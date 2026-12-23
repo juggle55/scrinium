@@ -144,6 +144,7 @@ func run() error {
 			Images:          images.NewLoader(),
 			Send:            sender,
 			Calendar:        calendars,
+			Contacts:        contacts.NewStore(davStore),
 			DAV:             davStore,
 			DAVSync:         davSync,
 			CalendarEditor:  calendar.NewEditor(calendars, davSync),

@@ -442,6 +442,29 @@ export type DAVAccount = {
   needsPassword: boolean;
 };
 
+/** AddressBook is an address book on the server. */
+export type AddressBook = {
+  id: number;
+  name: string;
+  readOnly: boolean;
+  contacts: number;
+  /** unreadable counts contacts that Scrinium cannot read and does not show. */
+  unreadable: number;
+};
+
+/** addressBooks has the address books as they were loaded last. */
+export type AddressBooks = {
+  addressBooks: AddressBook[];
+  /** null without a login */
+  status: DAVStatus | null;
+};
+
+/** Suggestion is someone to write to. */
+export type Suggestion = {
+  name: string;
+  addr: string;
+};
+
 /** Calendar is a calendar on the server. */
 export type Calendar = {
   id: number;
@@ -475,16 +498,16 @@ export type CalendarRemoval = {
   name: string;
 };
 
-/** CalendarState is what the sync of a user is doing. */
-export type CalendarState =
+/** DAVState is what the sync of a user is doing. */
+export type DAVState =
   | "syncing" // the first time, or after a new login
   | "idle" // up to date
   | "retrying" // failed, will try again
   | "stopped"; // failed, waits for a new login
 
-/** CalendarStatus is shown to the user. */
-export type CalendarStatus = {
-  state: CalendarState;
+/** DAVStatus is shown to the user. */
+export type DAVStatus = {
+  state: DAVState;
   /** RFC 3339, empty if never */
   lastSuccess: string;
   /** lastError is missing while everything works. */
@@ -495,7 +518,7 @@ export type CalendarStatus = {
 export type Calendars = {
   calendars: Calendar[];
   /** null without a login */
-  status: CalendarStatus | null;
+  status: DAVStatus | null;
 };
 
 /** CalendarEvent is one time an event takes place, as lists show it. */

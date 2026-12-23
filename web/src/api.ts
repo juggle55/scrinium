@@ -1,12 +1,13 @@
 // Thin typed wrappers around the Go API.
 
 import type {
-  Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults, Address,
-  ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, DAVAccount,
+  Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
+  AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal,
   EventRemoval, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewCalendar, NewEvent,
   OutboxItem, Preferences, Provider, RemovedEvent, SavedEvent, SearchRequest, SendRequest, SendResponse,
-  SignInRequest, SignInResponse, SignInResult, Status, TextSearchLine, Upload, User,
+  SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
+  Upload, User,
 } from "./apiTypes";
 import { say, t } from "./i18n";
 
@@ -179,13 +180,17 @@ export const api = {
   editOutbox: (id: number) => request<EditResponse>("POST", `/api/v1/outbox/${id}/edit`),
   discardOutbox: (id: number) => request<void>("DELETE", `/api/v1/outbox/${id}`),
   suggestAddresses: (query: string) =>
-    request<Address[]>("GET", `/api/v1/addresses?q=${encodeURIComponent(query)}`),
+    request<Suggestion[]>("GET", `/api/v1/addresses?q=${encodeURIComponent(query)}`),
 
   davAccount: () => request<DAVAccount>("GET", "/api/v1/dav/account"),
   /** Logs in first, and stores nothing if that fails. */
   saveDAVAccount: (body: DAVLogin) => request<DAVAccount, DAVLogin>("PUT", "/api/v1/dav/account", body),
   deleteDAVAccount: () => request<void>("DELETE", "/api/v1/dav/account"),
   /** As they were loaded last. */
+  addressBooks: () => request<AddressBooks>("GET", "/api/v1/address-books"),
+  /** Starts a sync and does not wait for it. */
+  refreshAddressBooks: () => request<void>("POST", "/api/v1/address-books/refresh"),
+
   calendars: () => request<Calendars>("GET", "/api/v1/calendars"),
   createCalendar: (body: NewCalendar) => request<void, NewCalendar>("POST", "/api/v1/calendars", body),
   /** Hiding only concerns Scrinium, the rest is changed on the calendar server. */

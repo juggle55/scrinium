@@ -13,6 +13,7 @@ export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: a
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.drafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.outbox });
 export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.calendars });
+export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.addressBooks });
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
 
 export const accountStatusKey = ["accountStatus"];
@@ -48,7 +49,15 @@ export function reloadCalendar() {
   calendarKeys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
 }
 
+/** Suggestions come from contacts, too. */
+export const suggestionsKey = ["addresses"];
+const contactKeys = [addressBooksQuery.queryKey, suggestionsKey];
+
+export function reloadContacts() {
+  contactKeys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+}
+
 /** For another login, which may be that of another user. */
-export function forgetCalendar() {
-  calendarKeys.forEach((queryKey) => queryClient.removeQueries({ queryKey }));
+export function forgetDav() {
+  [...calendarKeys, ...contactKeys].forEach((queryKey) => queryClient.removeQueries({ queryKey }));
 }

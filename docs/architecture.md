@@ -54,8 +54,12 @@ internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
 internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client (M4/M5)
-internal/calendar    calendar login, sync, cache and writing (M4)
+internal/davstore    login, sync, copy and writing, shared by calendar and contacts (M4/M5)
+internal/contentline the lines that iCalendar and vCard consist of (M4/M5)
+internal/calendar    calendars and events (M4)
 internal/calendar/ics reading and changing events: repetitions, time zones (M4)
+internal/contacts    address books, contacts, suggestions while writing (M5)
+internal/contacts/vcard reading vCard 2.1, 3.0 and 4.0 (M5)
 internal/invalid     the error for input that the user has to correct
 internal/phrase      everything the server says to users, for translating it
 internal/retry       when to try again, for both kinds of sync and for sending
@@ -211,9 +215,11 @@ that needs them.
   fails, only the copy is repeated. It first looks for the `Message-ID`, so no
   copy is stored twice. A missing Sent folder is created. Blind copies are
   listed in this copy only.
-- **Suggestions** come from the table `addresses`, filled along with the
-  message cache. Addresses the user has written to come first, senders of junk
-  mail are left out.
+- **Suggestions** come from contacts and from the table `addresses`, filled along
+  with the message cache. Addresses the user has written to come first, then
+  contacts, then all others; senders of junk mail are left out. Each address
+  appears once, with the name of the contact if there is one. See
+  [Contacts](#contacts-m5).
 - An account cannot be deleted while it has messages in the outbox.
 - Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
 
@@ -282,17 +288,19 @@ CalDAV queries against a server that stores one file per item cannot.
 Unlike mail bodies, the raw iCalendar and vCard objects **are** stored in
 SQLite: they are a few KB each, and thousands of them are a few MB. Contacts with
 photos are the exception, with up to 1 MB or more. Lists and suggestions must
-therefore never read the raw text (M5).
+therefore never read the raw text.
 
 **Sync**
 
 1. Discover calendars and address books via `/.well-known/caldav` and
    `/.well-known/carddav`, then the principal and home sets. The two can have
-   separate principals: RustiCal reports no address books under `/caldav`.
+   separate principals: RustiCal reports no address books under `/caldav`. A server
+   may have only one of the two; the login fails only if it has neither.
 2. One `PROPFIND` on the home set returns names, colours and `sync-token` of all
-   calendars. Usually nothing changed, and this is the only request.
+   calendars, another one those of all address books. Usually nothing changed, and this is the only request.
 3. If a token is new, ask with `sync-collection` (RFC 6578) what changed since the
-   last time, and `multiget` it in batches of 100. Each batch is stored at once,
+   last time, and `multiget` it in batches of 100 (contacts: 20,
+   because of their photos). Each batch is stored at once,
    the token with the last one, so an interrupted sync continues where it stopped.
    The token of the report is stored next to the one of the overview, because
    RustiCal writes them differently.
@@ -304,7 +312,9 @@ therefore never read the raw text (M5).
 5. Run at startup, every two minutes, when the settings are opened, and right after
    Scrinium's own writes.
 
-One goroutine does this for all users, one after the other; who had an error waits
+Calendars and contacts each have one goroutine, which works for all users, one after
+the other, and a state of their own: trouble with one does not hold up the other. Only
+a refused login stops both. Who had an error waits
 10 seconds, then longer and longer, up to 15 minutes. If a login that worked before
 is refused three times in a row, the sync stops until the login is changed.
 
@@ -352,8 +362,9 @@ sent. Only then update the cache.
 | `dav_collections` | calendars and address books: path, name, colour, both sync tokens, whether the user hides it |
 | `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
 | `events` | first and last moment of the whole series, indexed |
-| `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete (planned, M5) |
-| `event_search`, `contact_search` | FTS5 indexes, filled in the transaction that stores the object (planned, M5) |
+| `contacts`, `contact_emails` | name, organisation; email addresses with their domain, indexed for suggestions |
+| `contact_words` | FTS5 index of names, nicknames and organisations, without accents |
+| `event_search`, `contact_search` | FTS5 indexes for the search page (planned, M5) |
 
 Occurrences of repeating events are not stored but calculated for the requested
 range, together with everything else, from the raw text: 1000 series of ten years
@@ -374,6 +385,16 @@ converted afterwards, so nine o'clock stays nine o'clock. A zone is looked up by
 IANA name, then its Windows name (the table is generated from the Unicode CLDR),
 then in the event's own `VTIMEZONE`. Whole days are dates, and times without a zone
 apply wherever the user is; for both, the browser sends its zone.
+
+### Contacts (M5)
+
+- **Reading** accepts vCard 2.1, 3.0 and 4.0 as Apple, Google, Outlook, Thunderbird and
+  DAVx5 write them. Groups are kept but are not contacts. A missing `UID` or name does not matter.
+- **Photos** stay in the raw text. Those that are only links are never loaded.
+- **Suggestions** match the beginning of an address, of its domain, or of any part of
+  the name, nickname or organisation, regardless of case and accents. "ø" and "ł" are
+  letters of their own. They never read the raw text: with 5000 contacts, 500 of them
+  with photos of 1 MB, and 20,000 addresses from mail, they take 4 to 15 ms.
 
 The cache is disposable: dropping these tables triggers a full resync. With
 mail, events and contacts in the same SQLite file, one search can cover all
@@ -591,3 +612,4 @@ To add a language:
 | 2026-12-23 | No go-vcard for contacts (M5) | Contacts are changed line by line in the raw text, like events. vCards have the same form of lines, so the existing text layer fits |
 | 2026-12-23 | Photos of contacts that are only links are never loaded (M5) | They would tell their server when the user looks at someone |
 | 2026-12-23 | Our own texts in TypeScript instead of a translation package | Two languages need no loading, no extraction tool and no message format: functions do plurals, and the compiler finds what is missing |
+| 2026-12-23 | Calendar and contacts share login, sync and writing (`davstore`), but sync separately | The rules for tokens, ETags and conflicts are the same and hard to get right twice. One slow or broken part does not stop the other |

@@ -23,7 +23,7 @@ export default function MessageView({ id, onClose, actions }: Props) {
   });
 
   return (
-    <article aria-label="Message" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <article aria-label="Message" className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">
       <div className="flex shrink-0 justify-end px-4 pt-3 lg:hidden">
         <button type="button" onClick={onClose} className={secondaryButton}>
           Back to the list
@@ -60,9 +60,9 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
 
   return (
     <>
-      <header className="shrink-0 space-y-2 border-b border-zinc-200 px-6 py-4 text-sm dark:border-zinc-800">
+      <header className="shrink-0 space-y-2 border-b border-zinc-200 px-4 py-4 text-sm md:px-6 dark:border-zinc-800">
         <h2 className="text-lg font-semibold break-words">{m.subject || "(no subject)"}</h2>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-1">
           <dl className="min-w-0 space-y-0.5">
             <Addresses label="From" list={m.from} />
             <Addresses label="To" list={m.to} />
@@ -119,16 +119,17 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
         // The sandbox allows no scripts and gives the message no origin, so
         // it can reach neither the page around it nor the API. A new key
         // makes a new frame: changing srcDoc would add a step to the history.
+        // On phones the header scrolls away, so that it leaves enough room.
         <iframe
           key={images.dataUpdatedAt}
           title="Message text"
           sandbox="allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
           srcDoc={frame(m.html, images.data?.urls)}
-          className="min-h-0 w-full flex-1 bg-white"
+          className="min-h-0 w-full flex-1 bg-white max-md:min-h-[85%]"
         />
       ) : (
-        <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto px-6 py-4 font-sans text-sm break-words whitespace-pre-wrap">
+        <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto px-4 py-4 font-sans text-sm break-words whitespace-pre-wrap max-md:flex-none max-md:overflow-visible md:px-6">
           {m.text || "(This message has no text.)"}
         </pre>
       )}

@@ -474,7 +474,7 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 	state := Queued
 	if errors.As(cause, &f) {
 		state = f.state
-	} else if errors.Is(cause, accounts.ErrPasswordNeeded) || errors.Is(cause, errNoKey) {
+	} else if accounts.Explain(cause) != "" {
 		state = Failed
 	}
 	if ctx.Err() != nil && state != Unclear {

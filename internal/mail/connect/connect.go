@@ -39,6 +39,11 @@ type Server struct {
 	Security Security
 	Username string
 	Password string
+	// Token, if set, replaces the password: it returns an access token for
+	// XOAUTH2. refused is the one the server just refused, or empty. If there
+	// is no other one, the same is returned again. An *Error is passed on.
+	Token func(ctx context.Context, refused string) (string, error)
+	token string // the one in use
 }
 
 // Kind is the broad reason a connection failed.
@@ -53,6 +58,7 @@ const (
 	Refused          // nothing listens on the port
 	Unreachable      // no network path to the host
 	Timeout
+	SignIn // the provider has ended the permission, the user must sign in again
 )
 
 // Error is a failed connection with a message meant for the user. It never
@@ -70,6 +76,9 @@ func (e *Error) Unwrap() error { return e.Err }
 var (
 	errNoStartTLS = errors.New("server does not offer STARTTLS")
 	errNoAuth     = errors.New("server does not offer password login")
+	errNoXOAuth2  = errors.New("server does not offer XOAUTH2")
+	errPlainToken = errors.New("tokens are never sent without encryption")
+	errToken      = errors.New("server refused the access token")
 )
 
 // testRootCAs replaces the system's certificate authorities in tests.
@@ -79,6 +88,10 @@ var testRootCAs *x509.CertPool
 // the returned client. updates receives changes the server reports on its own
 // and may be nil.
 func IMAP(ctx context.Context, s Server, updates *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
+	return withToken(ctx, s, func(s Server) (*imapclient.Client, error) { return s.imap(ctx, updates) })
+}
+
+func (s Server) imap(ctx context.Context, updates *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
 	conn, stop, err := s.dial(ctx, "imap")
 	if err != nil {
 		return nil, s.explain(ctx, err)
@@ -117,6 +130,10 @@ func (s Server) loginIMAP(conn net.Conn, updates *imapclient.UnilateralDataHandl
 
 	caps := client.Caps()
 	switch {
+	case s.Token != nil && !caps.Has(imap.AuthCap(xoauth2)):
+		return nil, errNoXOAuth2
+	case s.Token != nil:
+		return client, client.Authenticate(tokenLogin{s})
 	case caps.Has(imap.AuthCap(sasl.Plain)):
 		// Unlike LOGIN, this is defined for passwords outside ASCII.
 		return client, client.Authenticate(sasl.NewPlainClient("", s.Username, s.Password))
@@ -130,6 +147,10 @@ func (s Server) loginIMAP(conn net.Conn, updates *imapclient.UnilateralDataHandl
 // SMTP connects and logs in. ctx only covers this call, not the lifetime of
 // the returned client.
 func SMTP(ctx context.Context, s Server) (*smtp.Client, error) {
+	return withToken(ctx, s, func(s Server) (*smtp.Client, error) { return s.smtp(ctx) })
+}
+
+func (s Server) smtp(ctx context.Context) (*smtp.Client, error) {
 	conn, stop, err := s.dial(ctx, "")
 	if err != nil {
 		return nil, s.explain(ctx, err)
@@ -167,6 +188,10 @@ func (s Server) loginSMTP(conn net.Conn) (*smtp.Client, error) {
 
 func (s Server) authSMTP(client *smtp.Client) error {
 	switch {
+	case s.Token != nil && !client.SupportsAuth(xoauth2):
+		return errNoXOAuth2
+	case s.Token != nil:
+		return client.Auth(tokenLogin{s})
 	case client.SupportsAuth(sasl.Plain):
 		return client.Auth(sasl.NewPlainClient("", s.Username, s.Password))
 	case client.SupportsAuth(sasl.Login):
@@ -223,6 +248,12 @@ func (s Server) explain(ctx context.Context, err error) *Error {
 		e.Kind, e.Message = Encryption, "The server does not offer STARTTLS on this port. Try TLS instead."
 	case errors.Is(err, errNoAuth):
 		e.Kind, e.Message = Encryption, "The server does not allow password login on this connection. It may require encryption."
+	case errors.Is(err, errNoXOAuth2):
+		e.Kind, e.Message = Encryption, "The server does not offer signing in without a password."
+	case errors.Is(err, errPlainToken):
+		e.Kind, e.Message = Encryption, "Signing in without a password needs an encrypted connection."
+	case errors.Is(err, errToken):
+		e.Kind, e.Message = Login, "The server refused the login."
 	case errors.As(err, &certErr):
 		e.Kind, e.Message = Certificate, "The server's certificate is not valid: "+certErr.Err.Error()
 	case errors.As(err, &plainErr):
@@ -263,10 +294,12 @@ func (s Server) Quote(text string) string {
 }
 
 // clean makes text from a server safe to show: one short line, and nothing at
-// all if it repeats the password.
+// all if it repeats the password or token.
 func (s Server) clean(text string) string {
-	if s.Password != "" && strings.Contains(text, s.Password) {
-		return ""
+	for _, secret := range []string{s.Password, s.token} {
+		if secret != "" && strings.Contains(text, secret) {
+			return ""
+		}
 	}
 	text = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {

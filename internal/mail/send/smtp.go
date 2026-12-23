@@ -11,15 +11,12 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/mail/connect"
-	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 const (
 	connectTimeout = time.Minute
 	attemptTimeout = 20 * time.Minute // for everything, also with slow uploads
 )
-
-var errNoKey = secrets.ErrNoKey
 
 // failure is why a message was not sent, with a text for the user.
 type failure struct {
@@ -46,10 +43,8 @@ func explain(err error) string {
 		return f.message
 	case errors.As(err, &connErr):
 		return connErr.Message
-	case errors.Is(err, accounts.ErrPasswordNeeded):
-		return "The stored password cannot be read. Edit the account and enter it again."
-	case errors.Is(err, secrets.ErrNoKey):
-		return "Scrinium has no secret key, so it cannot read the password."
+	case accounts.Explain(err) != "":
+		return accounts.Explain(err)
 	default:
 		return "The connection was interrupted."
 	}
@@ -65,7 +60,7 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 	client, err := connect.SMTP(dialCtx, server)
 	if err != nil {
 		var connErr *connect.Error
-		if errors.As(err, &connErr) && connErr.Kind == connect.Login {
+		if errors.As(err, &connErr) && (connErr.Kind == connect.Login || connErr.Kind == connect.SignIn) {
 			// Trying again and again could lock the account.
 			return &failure{Failed, connErr.Message, err}
 		}

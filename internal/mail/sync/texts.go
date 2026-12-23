@@ -326,7 +326,7 @@ func textError(ctx context.Context, accountID int64, err error) string {
 	case errors.Is(err, errTooSlow), errors.Is(err, context.DeadlineExceeded):
 		return "The server did not answer in time. It may still be preparing its search, so try again later."
 	}
-	if message := passwordError(err); message != "" {
+	if message := accounts.Explain(err); message != "" {
 		return message
 	}
 	// Errors of the connection never quote what was searched for.

@@ -75,7 +75,7 @@ func (s *accountServer) call(who *http.Cookie, method, path, body string, want i
 	if rec.Code != want {
 		s.t.Fatalf("%s %s: %d %s, want %d", method, path, rec.Code, rec.Body, want)
 	}
-	if strings.Contains(rec.Body.String(), "mail-password") || strings.Contains(rec.Body.String(), `"password"`) {
+	if strings.Contains(rec.Body.String(), "mail-password") || strings.Contains(rec.Body.String(), `"password":`) {
 		s.t.Errorf("%s %s returns the password: %s", method, path, rec.Body)
 	}
 	return rec

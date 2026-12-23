@@ -93,8 +93,8 @@ func explainAction(err error) (text, code string) {
 		return connErr.Message, ""
 	case errors.As(err, &refused):
 		return "The server refused: " + refused.Text, ""
-	case errors.Is(err, accounts.ErrPasswordNeeded):
-		return "The stored password cannot be read. Edit the account and enter it again.", ""
+	case accounts.Explain(err) != "":
+		return accounts.Explain(err), ""
 	}
 	slog.Warn("message action failed", "err", err)
 	return "The connection to the mail server failed.", ""

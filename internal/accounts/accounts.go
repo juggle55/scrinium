@@ -1,5 +1,5 @@
-// Package accounts stores the mail accounts of each user. Passwords are
-// encrypted, see package secrets.
+// Package accounts stores the mail accounts of each user. Passwords and
+// refresh tokens are encrypted, see package secrets.
 package accounts
 
 import (
@@ -10,11 +10,13 @@ import (
 	"net/mail"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -57,37 +59,64 @@ type Account struct {
 	Settings
 	// HasPassword is false if there is no password, or none that the current
 	// key can decrypt.
-	HasPassword bool `json:"hasPassword"`
+	HasPassword bool       `json:"hasPassword"`
+	AuthMethod  AuthMethod `json:"authMethod"`
+	Provider    string     `json:"provider,omitempty"` // only with XOAuth2
+	// NeedsSignIn means that the permission of the provider has ended, or
+	// cannot be read with the current key.
+	NeedsSignIn bool `json:"needsSignIn"`
 }
+
+// AuthMethod is how an account logs in to its servers.
+type AuthMethod string
+
+const (
+	Password AuthMethod = "password"
+	XOAuth2  AuthMethod = "xoauth2" // with tokens of an OAuth provider
+)
 
 // Store reads and writes accounts. Every method is limited to one user; other
 // users' accounts are ErrNotFound.
 type Store struct {
-	db  *sql.DB
-	box *secrets.Box
+	db        *sql.DB
+	box       *secrets.Box
+	providers map[string]*oauth.Provider // by id
+
+	tokensMu sync.Mutex
+	tokens   map[int64]*accessToken // by account
 }
 
 // NewStore returns a Store. Without a key (nil box), accounts can be listed
 // and deleted, but no password can be stored or read.
-func NewStore(db *sql.DB, box *secrets.Box) *Store {
-	return &Store{db: db, box: box}
+//
+// Accounts of OAuth providers that are not passed cannot log in.
+func NewStore(db *sql.DB, box *secrets.Box, providers ...*oauth.Provider) *Store {
+	s := &Store{db: db, box: box, providers: map[string]*oauth.Provider{}, tokens: map[int64]*accessToken{}}
+	for _, p := range providers {
+		s.providers[p.ID] = p
+	}
+	return s
 }
 
 // HasKey reports whether passwords can be stored.
 func (s *Store) HasKey() bool { return s.box != nil }
 
 const columns = `id, display_name, email, COALESCE(color, ''), imap_host, imap_port, imap_security,
-	smtp_host, smtp_port, smtp_security, username, enabled, save_sent, secret_enc`
+	smtp_host, smtp_port, smtp_security, username, enabled, save_sent, auth_method,
+	COALESCE(oauth_provider, ''), secret_enc`
 
 type row interface{ Scan(dest ...any) error }
 
 func (s *Store) scan(r row) (a Account, sealed []byte, err error) {
 	err = r.Scan(&a.ID, &a.DisplayName, &a.Email, &a.Color, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
-		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &a.Enabled, &a.SaveSent, &sealed)
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &a.Enabled, &a.SaveSent,
+		&a.AuthMethod, &a.Provider, &sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
-	a.HasPassword = s.box.Matches(sealed)
+	usable := s.box.Matches(sealed)
+	a.HasPassword = usable && a.AuthMethod == Password
+	a.NeedsSignIn = !usable && a.AuthMethod == XOAuth2
 	return a, sealed, err
 }
 
@@ -119,18 +148,23 @@ func (s *Store) List(ctx context.Context, userID int64) ([]Account, error) {
 
 // Create adds an account.
 func (s *Store) Create(ctx context.Context, userID int64, in Settings, password string) (Account, error) {
-	if err := in.normalize(); err != nil {
-		return Account{}, err
-	}
 	if err := checkPassword(password); err != nil {
 		return Account{}, err
 	}
+	a, _, err := s.create(ctx, userID, in, secret{value: password})
+	return a, err
+}
+
+func (s *Store) create(ctx context.Context, userID int64, in Settings, sec secret) (a Account, sealed []byte, err error) {
+	if err := in.normalize(); err != nil {
+		return Account{}, nil, err
+	}
 	if !s.HasKey() {
-		return Account{}, secrets.ErrNoKey
+		return Account{}, nil, secrets.ErrNoKey
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
 
@@ -141,17 +175,20 @@ func (s *Store) Create(ctx context.Context, userID int64, in Settings, password 
 		userID, in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
 		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent)
 	if err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
 	// The encryption is bound to the id, so the row has to exist first.
-	if err := s.setPassword(ctx, tx, id, password); err != nil {
-		return Account{}, err
+	if sealed, err = s.setSecret(ctx, tx, id, sec); err != nil {
+		return Account{}, nil, err
 	}
-	return Account{ID: id, Settings: in, HasPassword: true}, tx.Commit()
+	if a, _, err = s.get(ctx, tx, userID, id); err != nil {
+		return Account{}, nil, err
+	}
+	return a, sealed, tx.Commit()
 }
 
 // Update changes an account. edit is applied to the current settings. A nil
@@ -159,25 +196,40 @@ func (s *Store) Create(ctx context.Context, userID int64, in Settings, password 
 // settings stay the same: otherwise someone with access to an open session
 // could send the password to a server of their own.
 func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Settings) error, password *string) (Account, error) {
+	var sec *secret
+	if password != nil {
+		if err := checkPassword(*password); err != nil {
+			return Account{}, err
+		}
+		sec = &secret{value: *password}
+	}
+	a, _, err := s.update(ctx, userID, id, edit, sec)
+	return a, err
+}
+
+func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Settings) error, sec *secret) (a Account, sealed []byte, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
 
-	a, _, err := s.get(ctx, tx, userID, id)
+	a, _, err = s.get(ctx, tx, userID, id)
 	if err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
 	before := a.Settings
 	if err := edit(&a.Settings); err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
 	if err := a.Settings.normalize(); err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
-	if password == nil && !a.Settings.sameConnection(before) {
-		return Account{}, ErrPasswordNeeded
+	if sec == nil && !a.Settings.sameConnection(before) {
+		if a.AuthMethod == XOAuth2 {
+			return Account{}, nil, &InvalidError{"The servers and the user name of this account are fixed. Enter a password to change them."}
+		}
+		return Account{}, nil, ErrPasswordNeeded
 	}
 
 	in := a.Settings
@@ -188,30 +240,29 @@ func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Setting
 		in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
 		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent,
 		time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), id); err != nil {
-		return Account{}, err
+		return Account{}, nil, err
 	}
-	if in.IMAPHost != before.IMAPHost || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
+	if s.mailHost(in.IMAPHost) != s.mailHost(before.IMAPHost) || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
 		// This is another mailbox now. Its UIDs could match cached messages of
 		// the old one, so forget those.
 		for _, table := range []string{"mailboxes", "addresses"} {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id = ?`, id); err != nil {
-				return Account{}, err
+				return Account{}, nil, err
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL WHERE id = ?`, id); err != nil {
-			return Account{}, err
+			return Account{}, nil, err
 		}
 	}
-	if password != nil {
-		if err := checkPassword(*password); err != nil {
-			return Account{}, err
+	if sec != nil {
+		if sealed, err = s.setSecret(ctx, tx, id, *sec); err != nil {
+			return Account{}, nil, err
 		}
-		if err := s.setPassword(ctx, tx, id, *password); err != nil {
-			return Account{}, err
+		if a, _, err = s.get(ctx, tx, userID, id); err != nil {
+			return Account{}, nil, err
 		}
-		a.HasPassword = true
 	}
-	return a, tx.Commit()
+	return a, sealed, tx.Commit()
 }
 
 // Delete removes an account and everything cached for it. It refuses while
@@ -240,24 +291,22 @@ func (s *Store) Servers(ctx context.Context, userID, id int64, in Settings, pass
 	if err := in.normalize(); err != nil {
 		return imap, smtp, err
 	}
-	if password == nil {
-		a, sealed, err := s.get(ctx, s.db, userID, id)
-		if err != nil {
+	if password != nil {
+		if err := checkPassword(*password); err != nil {
 			return imap, smtp, err
 		}
-		if !in.sameConnection(a.Settings) || len(sealed) == 0 {
-			return imap, smtp, ErrPasswordNeeded
-		}
-		stored, err := s.openPassword(id, sealed)
-		if err != nil {
-			return imap, smtp, err
-		}
-		password = &stored
-	} else if err := checkPassword(*password); err != nil {
+		l := login{password: *password}
+		return in.imapServer(l), in.smtpServer(l), nil
+	}
+	a, sealed, err := s.get(ctx, s.db, userID, id)
+	if err != nil {
 		return imap, smtp, err
 	}
-	imap = in.imapServer(*password)
-	return imap, in.smtpServer(*password), nil
+	if !in.sameConnection(a.Settings) {
+		return imap, smtp, ErrPasswordNeeded
+	}
+	l, err := s.login(a, sealed)
+	return in.imapServer(l), in.smtpServer(l), err
 }
 
 // Get returns one account.
@@ -276,7 +325,7 @@ type ForSync struct {
 }
 
 // ForSync returns an account of any user. It is not for use by the API. If
-// only the password is unusable, the rest is returned along with the error.
+// only the password or token is unusable, the rest is returned along with the error.
 func (s *Store) ForSync(ctx context.Context, id int64) (ForSync, error) {
 	var out ForSync
 	if err := s.db.QueryRowContext(ctx, `SELECT user_id FROM accounts WHERE id = ?`, id).Scan(&out.UserID); err != nil {
@@ -290,8 +339,8 @@ func (s *Store) ForSync(ctx context.Context, id int64) (ForSync, error) {
 		return out, err
 	}
 	out.Enabled, out.SaveSent = a.Enabled, a.SaveSent
-	password, err := s.openPassword(id, sealed)
-	out.IMAP, out.SMTP = a.imapServer(password), a.smtpServer(password)
+	l, err := s.login(a, sealed)
+	out.IMAP, out.SMTP = a.imapServer(l), a.smtpServer(l)
 	return out, err
 }
 
@@ -313,36 +362,61 @@ func (s *Store) IDs(ctx context.Context) ([]int64, error) {
 	return ids, rows.Err()
 }
 
-// openPassword decrypts a stored password.
-func (s *Store) openPassword(id int64, sealed []byte) (string, error) {
+// login is what an account proves its identity with.
+type login struct {
+	password string
+	token    func(ctx context.Context, refused string) (string, error)
+}
+
+// login decrypts the stored password, or prepares getting access tokens.
+func (s *Store) login(a Account, sealed []byte) (login, error) {
+	if a.AuthMethod == XOAuth2 {
+		return s.tokenLogin(a, sealed)
+	}
 	if len(sealed) == 0 {
-		return "", ErrPasswordNeeded
+		return login{}, ErrPasswordNeeded
 	}
-	plain, err := s.box.Open(sealed, secretContext(id))
+	plain, err := s.box.Open(sealed, secret{}.context(a.ID))
 	if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) {
-		return "", ErrPasswordNeeded
+		return login{}, ErrPasswordNeeded
 	}
-	return string(plain), err
+	return login{password: string(plain)}, err
 }
 
-func (in Settings) imapServer(password string) connect.Server {
-	return connect.Server{Host: in.IMAPHost, Port: in.IMAPPort, Security: in.IMAPSecurity, Username: in.Username, Password: password}
+func (in Settings) imapServer(l login) connect.Server {
+	return connect.Server{Host: in.IMAPHost, Port: in.IMAPPort, Security: in.IMAPSecurity, Username: in.Username, Password: l.password, Token: l.token}
 }
 
-func (in Settings) smtpServer(password string) connect.Server {
-	return connect.Server{Host: in.SMTPHost, Port: in.SMTPPort, Security: in.SMTPSecurity, Username: in.Username, Password: password}
+func (in Settings) smtpServer(l login) connect.Server {
+	return connect.Server{Host: in.SMTPHost, Port: in.SMTPPort, Security: in.SMTPSecurity, Username: in.Username, Password: l.password, Token: l.token}
 }
 
-func (s *Store) setPassword(ctx context.Context, tx *sql.Tx, id int64, password string) error {
-	sealed, err := s.box.Seal([]byte(password), secretContext(id))
-	if err != nil {
-		return err
+// secret is a password, or a refresh token of a provider.
+type secret struct {
+	value    string
+	provider string // empty for a password
+}
+
+// context binds an encrypted secret to its account and kind, so that a
+// password cannot be used as a token, or the other way round.
+func (sec secret) context(id int64) string {
+	if sec.provider != "" {
+		return fmt.Sprintf("account:%d:oauth:%s", id, sec.provider)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE accounts SET secret_enc = ? WHERE id = ?`, sealed, id)
-	return err
+	return fmt.Sprintf("account:%d:secret", id)
 }
 
-func secretContext(id int64) string { return fmt.Sprintf("account:%d:secret", id) }
+func (s *Store) setSecret(ctx context.Context, tx *sql.Tx, id int64, sec secret) (sealed []byte, err error) {
+	if sealed, err = s.box.Seal([]byte(sec.value), sec.context(id)); err != nil {
+		return nil, err
+	}
+	method, provider := Password, sql.NullString{}
+	if sec.provider != "" {
+		method, provider = XOAuth2, sql.NullString{String: sec.provider, Valid: true}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE accounts SET auth_method = ?, oauth_provider = ?, secret_enc = ? WHERE id = ?`, method, provider, sealed, id)
+	return sealed, err
+}
 
 // sameConnection reports whether the password would go to the same place.
 func (in Settings) sameConnection(other Settings) bool {

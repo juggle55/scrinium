@@ -131,29 +131,34 @@ func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), connectionTestTimeout)
-	defer cancel()
-	var result struct {
+	imapErr, smtpErr := tryLogins(r.Context(), imapServer, smtpServer)
+	writeJSON(w, http.StatusOK, struct {
 		IMAP connectionResult `json:"imap"`
 		SMTP connectionResult `json:"smtp"`
-	}
+	}{toResult(imapErr), toResult(smtpErr)})
+}
+
+// tryLogins logs in to both servers at once.
+func tryLogins(ctx context.Context, imapServer, smtpServer connect.Server) (imapErr, smtpErr error) {
+	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
+	defer cancel()
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		client, err := connect.IMAP(ctx, imapServer, nil)
 		if err == nil {
 			client.Close() //nolint:errcheck
 		}
-		result.IMAP = toResult(err)
+		imapErr = err
 	})
 	wg.Go(func() {
 		client, err := connect.SMTP(ctx, smtpServer)
 		if err == nil {
 			client.Close() //nolint:errcheck
 		}
-		result.SMTP = toResult(err)
+		smtpErr = err
 	})
 	wg.Wait()
-	writeJSON(w, http.StatusOK, result)
+	return imapErr, smtpErr
 }
 
 func toResult(err error) connectionResult {
@@ -202,6 +207,8 @@ func accountError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.")
 	case errors.Is(err, errBadRequest):
 		writeError(w, http.StatusBadRequest, "invalid request")
+	case accounts.Explain(err) != "":
+		writeError(w, http.StatusConflict, accounts.Explain(err))
 	default:
 		internalError(w, err)
 	}

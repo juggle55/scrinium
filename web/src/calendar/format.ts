@@ -1,15 +1,16 @@
-// Dates and times as the browser's language writes them.
+// Dates and times as the chosen language writes them.
 
+import { locale, t } from "../i18n/index.ts";
 import type { Day } from "./dates.ts";
 import type { Entry } from "./layout.ts";
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
 function format(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = JSON.stringify(options);
+  const key = locale + JSON.stringify(options);
   let f = formats.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat(undefined, options);
+    f = new Intl.DateTimeFormat(locale, options);
     formats.set(key, f);
   }
   return f;
@@ -48,9 +49,9 @@ export function describe(entry: Entry, timeZone: string): string {
   const { event, calendar } = entry;
   return [
     formatWhen(entry, timeZone),
-    event.allDay && "all day",
-    event.title || "(no title)",
-    event.cancelled && "cancelled",
+    event.allDay && t.calendar.isAllDay,
+    event.title || t.event.noTitle,
+    event.cancelled && t.calendar.isCancelled,
     calendar.name,
   ]
     .filter(Boolean)

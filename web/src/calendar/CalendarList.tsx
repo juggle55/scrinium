@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
+import { t } from "../i18n";
 import { calendarsQuery } from "../queries";
 import { errorText } from "../ui";
 import { colors } from "./words.ts";
@@ -25,8 +26,8 @@ export default function CalendarList() {
     return null;
   }
   return (
-    <section aria-label="Calendars" className="pt-4">
-      <h2 className="px-3 pb-1 text-xs font-medium text-zinc-500">Calendars</h2>
+    <section aria-label={t.calendar.calendars} className="pt-4">
+      <h2 className="px-3 pb-1 text-xs font-medium text-zinc-500">{t.calendar.calendars}</h2>
       {data.calendars.map((c) => (
         <label
           key={c.id}
@@ -48,7 +49,7 @@ export default function CalendarList() {
       ))}
       {hide.isError && (
         <p role="alert" className={`px-3 py-1 text-xs ${errorText}`}>
-          Not saved: {hide.error.message}
+          {t.calendar.notSaved(hide.error.message)}
         </p>
       )}
     </section>

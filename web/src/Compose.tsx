@@ -4,6 +4,7 @@ import { api, ApiError, type Address, type Draft, type DraftContent, type Upload
 import { closeDraft, forget, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
+import { t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
 import { errorBox, errorText, field, primaryButton, secondaryButton } from "./ui";
 
@@ -23,7 +24,7 @@ export default function Compose({ id }: { id: number }) {
       <div className="space-y-3 p-6">
         <p className={errorBox}>{query.error.message}</p>
         <button type="button" onClick={closeDraft} className={secondaryButton}>
-          Back
+          {t.compose.back}
         </button>
       </div>
     );
@@ -126,7 +127,7 @@ function Editor({ draft }: { draft: Draft }) {
     const limit = status.data?.maxUploadBytes ?? Infinity;
     const total = [...files, ...chosen].reduce((sum, f) => sum + f.size, 0);
     if (total > limit) {
-      setUploadError(`The attachments of a message can have ${fileSize(limit)} at most, these have ${fileSize(total)}.`);
+      setUploadError(t.compose.tooLarge(fileSize(limit), fileSize(total)));
       return;
     }
     setUploading((n) => n + chosen.length);
@@ -191,32 +192,32 @@ function Editor({ draft }: { draft: Draft }) {
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-4 text-sm max-md:flex-wrap max-md:py-2 md:h-14 md:px-6 dark:border-zinc-800">
         <MenuButton />
-        <h1 className="min-w-0 flex-1 truncate font-semibold">{content.subject || "New message"}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-semibold">{content.subject || t.compose.newMessage}</h1>
         <span role="status" className="text-xs text-zinc-500">
-          {state === "changed" && "Saving…"}
-          {state === "saved" && "Saved"}
-          {state === "failed" && <span className={errorText}>Not saved, trying again…</span>}
+          {state === "changed" && t.saving}
+          {state === "saved" && t.compose.saved}
+          {state === "failed" && <span className={errorText}>{t.compose.notSaved}</span>}
         </span>
         <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:justify-end max-md:gap-2">
           <button type="button" onClick={closeDraft} disabled={busy} className={secondaryButton}>
-            Close
+            {t.close}
           </button>
           {confirming ? (
             <>
               <button type="button" onClick={() => discard.mutate()} disabled={busy} className={secondaryButton}>
-                Really discard
+                {t.reallyDiscard}
               </button>
               <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={secondaryButton}>
-                Keep
+                {t.keep}
               </button>
             </>
           ) : (
             <button type="button" onClick={() => setConfirming(true)} disabled={busy} className={secondaryButton}>
-              Discard
+              {t.discard}
             </button>
           )}
           <button type="submit" disabled={busy || uploading > 0} className={primaryButton}>
-            {send.isPending ? "Sending…" : "Send"}
+            {send.isPending ? t.compose.sending : t.compose.send}
           </button>
         </div>
       </header>
@@ -227,14 +228,14 @@ function Editor({ draft }: { draft: Draft }) {
             {(send.error ?? discard.error)?.message}
           </p>
         )}
-        <Line label="From">
+        <Line label={t.compose.from}>
           <select
             className={`${field} !mt-0`}
             value={content.accountId}
             onChange={(e) => change({ accountId: Number(e.target.value) })}
           >
             {!accounts.data?.some((a) => a.id === content.accountId) && (
-              <option value={content.accountId}>Choose an account</option>
+              <option value={content.accountId}>{t.compose.chooseAccount}</option>
             )}
             {accounts.data?.map((a) => (
               <option key={a.id} value={a.id}>
@@ -244,27 +245,27 @@ function Editor({ draft }: { draft: Draft }) {
             ))}
           </select>
         </Line>
-        <Line label="To">
-          <Recipients label="To" value={content.to} autoFocus={!answering} onChange={(to) => change({ to })} />
+        <Line label={t.compose.to}>
+          <Recipients label={t.compose.to} value={content.to} autoFocus={!answering} onChange={(to) => change({ to })} />
           {!showCopies && (
             <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-xs text-zinc-500 underline">
-              Cc, Bcc
+              {t.compose.copies}
             </button>
           )}
         </Line>
         {showCopies && (
           <>
-            <Line label="Cc">
-              <Recipients label="Cc" value={content.cc} onChange={(cc) => change({ cc })} />
+            <Line label={t.compose.cc}>
+              <Recipients label={t.compose.cc} value={content.cc} onChange={(cc) => change({ cc })} />
             </Line>
-            <Line label="Bcc">
-              <Recipients label="Bcc" value={content.bcc} onChange={(bcc) => change({ bcc })} />
+            <Line label={t.compose.bcc}>
+              <Recipients label={t.compose.bcc} value={content.bcc} onChange={(bcc) => change({ bcc })} />
             </Line>
           </>
         )}
-        <Line label="Subject">
+        <Line label={t.compose.subject}>
           <input
-            aria-label="Subject"
+            aria-label={t.compose.subject}
             className={`${field} !mt-0`}
             value={content.subject}
             onChange={(e) => change({ subject: e.target.value })}
@@ -283,7 +284,7 @@ function Editor({ draft }: { draft: Draft }) {
             }}
           />
           <button type="button" onClick={() => picker.current?.click()} className={`${secondaryButton} !py-1`}>
-            Attach files
+            {t.compose.attach}
           </button>
           {files.map((f) => (
             <span
@@ -292,12 +293,12 @@ function Editor({ draft }: { draft: Draft }) {
             >
               <span className="truncate">{f.name}</span>
               <span className="shrink-0 text-zinc-500">{fileSize(f.size)}</span>
-              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => void detach(f)}>
+              <button type="button" aria-label={t.compose.remove(f.name)} onClick={() => void detach(f)}>
                 ×
               </button>
             </span>
           ))}
-          {uploading > 0 && <span role="status">Uploading…</span>}
+          {uploading > 0 && <span role="status">{t.compose.uploading}</span>}
         </div>
         {uploadError && (
           <p role="alert" className={errorBox}>
@@ -307,7 +308,7 @@ function Editor({ draft }: { draft: Draft }) {
 
         <textarea
           ref={text}
-          aria-label="Text"
+          aria-label={t.compose.text}
           className={`${field} min-h-60 flex-1 resize-none`}
           value={content.text}
           onChange={(e) => change({ text: e.target.value })}

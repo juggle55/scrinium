@@ -1,11 +1,12 @@
 import { api, type Draft, type DraftContent, type NewDraft } from "./api";
+import { language } from "./i18n";
 import { navigate } from "./router";
 
 let origin = "/";
 
 /** Creates a draft and opens it. */
 export async function compose(what: NewDraft) {
-  openDraft((await api.createDraft(what)).id);
+  openDraft((await api.createDraft({ ...what, language })).id);
 }
 
 export function openDraft(id: number) {

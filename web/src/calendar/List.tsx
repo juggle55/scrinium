@@ -4,6 +4,7 @@ import { daysBetween } from "./dates.ts";
 import EventButton, { Dot, eventTitle } from "./EventButton";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import { eventsOn, type Entry } from "./layout.ts";
+import { t } from "../i18n";
 
 /** The events of the coming days, without the empty ones. */
 export default function List({ days, entries, today, timeZone, selected, onOpen, onDay, loading }: ViewProps & { loading: boolean }) {
@@ -18,7 +19,7 @@ export default function List({ days, entries, today, timeZone, selected, onOpen,
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
       {filled.length === 0 && !loading && (
-        <p className="p-6 text-center text-sm text-zinc-500">Nothing planned in these {days.length} days.</p>
+        <p className="p-6 text-center text-sm text-zinc-500">{t.calendar.nothingInDays(days.length)}</p>
       )}
       {filled.map(({ day, list }) => (
         <section key={day} aria-label={formatDay(day, longDay)} className="mx-auto max-w-3xl">
@@ -26,7 +27,7 @@ export default function List({ days, entries, today, timeZone, selected, onOpen,
             <button type="button" onClick={() => onDay(day)} className="font-semibold hover:underline">
               {formatDay(day, longDay)}
             </button>
-            {day === today && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs text-white">Today</span>}
+            {day === today && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs text-white">{t.calendar.today}</span>}
           </h2>
           <ul className="py-1">
             {list.map((entry) => (
@@ -56,10 +57,10 @@ export default function List({ days, entries, today, timeZone, selected, onOpen,
 
 function time({ event, firstDay, lastDay, long }: Entry, day: string, timeZone: string): string {
   if (long && firstDay !== lastDay) {
-    return `Day ${daysBetween(firstDay, day) + 1} of ${daysBetween(firstDay, lastDay) + 1}`;
+    return t.calendar.dayOf(daysBetween(firstDay, day) + 1, daysBetween(firstDay, lastDay) + 1);
   }
   if (event.allDay) {
-    return "All day";
+    return t.calendar.allDay;
   }
-  return firstDay < day ? `Until ${formatTime(event.end, timeZone)}` : formatTime(event.start, timeZone);
+  return firstDay < day ? t.calendar.until(formatTime(event.end, timeZone)) : formatTime(event.start, timeZone);
 }

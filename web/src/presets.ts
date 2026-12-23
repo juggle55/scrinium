@@ -1,11 +1,13 @@
 import type { AccountSettings } from "./api";
+import type { Texts } from "./i18n/en";
 
 type ServerSettings = Omit<AccountSettings, "displayName" | "email" | "color" | "username" | "enabled">;
 
 export type Preset = {
+  /** Empty for any other provider. */
   name: string;
   /** What people need to know before their password works. */
-  hint?: string;
+  hint?: keyof Texts["account"]["hints"];
   /** Id of the OAuth provider that can replace the password. */
   oauth?: string;
   /** The provider accepts no passwords at all. */
@@ -30,34 +32,30 @@ function servers(
   };
 }
 
-const activate = "Turn on access via IMAP in the webmail's settings first.";
-
 export const presets: Preset[] = [
-  { name: "Other", servers: servers("", "") },
+  { name: "", servers: servers("", "") },
   {
     name: "Gmail",
     oauth: "google",
-    hint: "Needs an app password, which requires 2-Step Verification. Your normal password will not work.",
+    hint: "google",
     servers: servers("imap.gmail.com", "smtp.gmail.com", "tls", false),
   },
   {
     name: "Outlook.com / Microsoft 365",
     oauth: "microsoft",
     oauthOnly: true,
-    hint:
-      "Microsoft accepts no passwords here, only signing in on its own page. " +
-      "Scrinium is not set up for that yet: its administrator finds the steps in docs/oauth.md.",
+    hint: "microsoft",
     servers: servers("outlook.office365.com", "smtp-mail.outlook.com", "starttls", false),
   },
   { name: "Posteo", servers: servers("posteo.de", "posteo.de") },
   { name: "mailbox.org", servers: servers("imap.mailbox.org", "smtp.mailbox.org") },
   {
     name: "Fastmail",
-    hint: "Needs an app password. Your normal password will not work.",
+    hint: "appPassword",
     servers: servers("imap.fastmail.com", "smtp.fastmail.com"),
   },
-  { name: "GMX", hint: activate, servers: servers("imap.gmx.net", "mail.gmx.net") },
-  { name: "Web.de", hint: activate, servers: servers("imap.web.de", "smtp.web.de", "starttls") },
+  { name: "GMX", hint: "imapFirst", servers: servers("imap.gmx.net", "mail.gmx.net") },
+  { name: "Web.de", hint: "imapFirst", servers: servers("imap.web.de", "smtp.web.de", "starttls") },
 ];
 
 /** The OAuth provider that an IMAP server belongs to. */

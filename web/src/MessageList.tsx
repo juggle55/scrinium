@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/rea
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { act, applyPending, remove, showDialog, useActionState, type Target } from "./actions";
 import { isBadRequest, type Message, type MessagePage } from "./api";
+import { t } from "./i18n";
 import MessageRow from "./MessageRow";
 import MessageView from "./MessageView";
 import { accountsQuery, mailboxesQuery, messageQuery } from "./queries";
@@ -186,7 +187,7 @@ export default function MessageList({
     if (isBadRequest(query.error)) {
       return <p className="p-6 text-center text-sm text-zinc-500">{query.error?.message}</p>;
     }
-    return <p className={`m-6 ${errorBox}`}>Can't load the messages: {query.error?.message}</p>;
+    return <p className={`m-6 ${errorBox}`}>{t.list.failed(query.error?.message ?? "")}</p>;
   }
   if (messages.length === 0 && selected === undefined) {
     return <p className="p-6 text-center text-sm text-zinc-500">{emptyText}</p>;
@@ -205,7 +206,7 @@ export default function MessageList({
           onToggleAll={selection.toggleAll}
           does={does}
         />
-        <div ref={scroller} onScroll={remember} tabIndex={0} aria-label="Messages" role="region" className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scroller} onScroll={remember} tabIndex={0} aria-label={t.list.messages} role="region" className="min-h-0 flex-1 overflow-y-auto">
           <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
             {rows.map((row) => {
               const m = messages[row.index];
@@ -233,9 +234,9 @@ export default function MessageList({
           </ul>
           {isFetchNextPageError && (
             <p className="p-4 text-center text-sm">
-              Can't load older messages.{" "}
+              {t.list.olderFailed}{" "}
               <button type="button" onClick={() => fetchNextPage()} className={secondaryButton}>
-                Retry
+                {t.list.retry}
               </button>
             </p>
           )}
@@ -249,20 +250,20 @@ export default function MessageList({
           actions={
             current && (
               <>
-                <TextButton onClick={() => does.archive([current])}>Archive</TextButton>
-                <TextButton onClick={() => does.remove([current])}>Delete</TextButton>
-                <TextButton onClick={() => does.move([current])}>Move</TextButton>
+                <TextButton onClick={() => does.archive([current])}>{t.archive}</TextButton>
+                <TextButton onClick={() => does.remove([current])}>{t.delete}</TextButton>
+                <TextButton onClick={() => does.move([current])}>{t.move}</TextButton>
                 <TextButton onClick={() => does.toggleSeen([current])}>
-                  {current.seen ? "Mark unread" : "Mark read"}
+                  {current.seen ? t.list.markUnread : t.list.markRead}
                 </TextButton>
-                <TextButton onClick={() => does.toggleFlag([current])}>{current.flagged ? "Unflag" : "Flag"}</TextButton>
+                <TextButton onClick={() => does.toggleFlag([current])}>{current.flagged ? t.list.unflag : t.list.flag}</TextButton>
               </>
             )
           }
         />
       ) : (
         <p className="hidden flex-1 items-center justify-center p-6 text-sm text-zinc-500 lg:flex">
-          Select a message, or press j to open the first one.
+          {t.list.pickOne}
         </p>
       )}
     </div>

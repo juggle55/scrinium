@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
+import { t } from "./i18n";
 import { Failure } from "./parts";
 import { setUser } from "./session";
 import { field, primaryButton } from "./ui";
@@ -27,7 +28,7 @@ export default function Login() {
           <h1 className="text-lg font-semibold tracking-tight">Scrinium</h1>
         </div>
         <label className="block text-sm font-medium">
-          User name
+          {t.userName}
           <input
             className={field}
             name="username"
@@ -40,7 +41,7 @@ export default function Login() {
           />
         </label>
         <label className="block text-sm font-medium">
-          Password
+          {t.password}
           <input
             className={field}
             name="password"
@@ -61,7 +62,7 @@ export default function Login() {
           disabled={login.isPending}
           className={`w-full ${primaryButton}`}
         >
-          {login.isPending ? "Logging in…" : "Log in"}
+          {login.isPending ? t.login.loggingIn : t.login.logIn}
         </button>
       </form>
     </main>
@@ -70,14 +71,14 @@ export default function Login() {
 
 function explain(err: Error): string {
   if (!(err instanceof ApiError)) {
-    return "Can't reach the Scrinium server.";
+    return t.noServer;
   }
   switch (err.status) {
     case 401:
-      return "Wrong user name or password.";
+      return t.login.wrong;
     case 429:
-      return `Too many failed attempts. Try again in ${err.retryAfterSeconds ?? 60} seconds.`;
+      return t.login.wait(err.retryAfterSeconds ?? 60);
     default:
-      return `Login failed: ${err.message}`;
+      return t.login.failed(err.message);
   }
 }

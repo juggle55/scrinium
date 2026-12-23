@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { t } from "./i18n";
 import { Icon } from "./parts";
 import { createStore } from "./store";
 
@@ -15,7 +16,7 @@ export function MenuButton() {
     <button
       type="button"
       data-menu
-      aria-label="Menu"
+      aria-label={t.menu}
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={() => drawer.set(true)}
@@ -56,7 +57,7 @@ export default function Drawer({ location, children }: { location: string; child
   return (
     <dialog
       ref={ref}
-      aria-label="Menu"
+      aria-label={t.menu}
       onCancel={(e) => {
         e.preventDefault(); // React removes it
         drawer.set(false);

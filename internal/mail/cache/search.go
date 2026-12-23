@@ -244,6 +244,17 @@ func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query,
 	return boxes, nil
 }
 
+// folderNames is what the sidebar calls folders with a purpose in languages
+// other than English: see folders in web/src/i18n.
+var folderNames = map[Role][]string{
+	Inbox:   {"posteingang"},
+	Drafts:  {"entwürfe"},
+	Sent:    {"gesendet"},
+	Archive: {"archiv"},
+	Junk:    {"spam"},
+	Trash:   {"papierkorb"},
+}
+
 // isCalled compares a folder with what the user calls it: its purpose, or its
 // name with "/" between parent folders. As in the sidebar, a leading INBOX may
 // be left out.
@@ -256,8 +267,10 @@ func (b Mailbox) isCalled(name string) bool {
 	if len(path) > 6 && strings.EqualFold(path[:6], "INBOX/") {
 		short = path[6:]
 	}
-	return b.Role != "" && strings.EqualFold(string(b.Role), name) ||
-		strings.EqualFold(path, name) || strings.EqualFold(short, name) || strings.EqualFold(b.Name, name)
+	if b.Role != "" && strings.EqualFold(string(b.Role), name) || slices.Contains(folderNames[b.Role], strings.ToLower(name)) {
+		return true
+	}
+	return strings.EqualFold(path, name) || strings.EqualFold(short, name) || strings.EqualFold(b.Name, name)
 }
 
 // indexed reports whether the index can find a text: it needs three

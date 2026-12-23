@@ -140,6 +140,7 @@ func TestSearch(t *testing.T) {
 		"before:2026-07-02":          first,
 		"-before:2026-07-02 is:read": third + "," + second,
 		"in:trash":                   "Nummer im Trash",
+		"in:Papierkorb":              "Nummer im Trash",
 		"in:JUNK nummer":             "Nummer im Junk",
 		"in:inbox nummer":            first,
 		"in:Projects/2026":           "Plan",

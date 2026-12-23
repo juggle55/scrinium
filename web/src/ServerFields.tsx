@@ -1,4 +1,5 @@
 import type { Security } from "./api";
+import { t } from "./i18n";
 import { Labelled } from "./parts";
 import { field } from "./ui";
 
@@ -25,7 +26,7 @@ export default function ServerFields({
     <fieldset>
       <legend className="text-sm font-medium">{title}</legend>
       <div className="mt-1 grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
-        <Labelled label="Server">
+        <Labelled label={t.account.server}>
           <input
             className={field}
             required
@@ -34,7 +35,7 @@ export default function ServerFields({
             onChange={(e) => onChange({ ...value, host: e.target.value })}
           />
         </Labelled>
-        <Labelled label="Port">
+        <Labelled label={t.account.port}>
           <input
             className={field}
             type="number"
@@ -45,7 +46,7 @@ export default function ServerFields({
             onChange={(e) => onChange({ ...value, port: Number(e.target.value) })}
           />
         </Labelled>
-        <Labelled label="Encryption">
+        <Labelled label={t.account.encryption}>
           <select
             className={field}
             value={value.security}
@@ -53,7 +54,7 @@ export default function ServerFields({
           >
             <option value="tls">TLS</option>
             <option value="starttls">STARTTLS</option>
-            <option value="none">None</option>
+            <option value="none">{t.account.noEncryption}</option>
           </select>
         </Labelled>
       </div>

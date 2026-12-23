@@ -3,11 +3,11 @@
 import type {
   Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults, Address,
   ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, Calendars, DAVAccount, DAVLogin, Draft,
-  DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, LoginRequest, Mailbox, MessageDetail,
+  DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, Language, LoginRequest, Mailbox, MessageDetail,
   MessagePage, NewAccount, OutboxItem, Preferences, Provider, SearchRequest, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, TextSearchLine, Upload, User,
 } from "./apiTypes";
-import { say } from "./i18n";
+import { say, t } from "./i18n";
 
 export type * from "./apiTypes";
 
@@ -45,13 +45,22 @@ export function isUnauthorized(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
 
+/** Browsers explain a missing connection in their own way, usually in English. */
+async function load(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init);
+  } catch (err) {
+    throw init?.signal?.aborted ? err : new Error(t.noServer);
+  }
+}
+
 async function check(res: Response, path: string): Promise<Response> {
   if (!res.ok) {
     // Unless a proxy answered instead of us.
     const detail: ErrorResponse | null = await res.json().catch(() => null);
     throw new ApiError(
       res.status,
-      Array.isArray(detail?.error) ? say(detail.error) : `${path} answered ${res.status}`,
+      Array.isArray(detail?.error) ? say(detail.error) : t.badAnswer(path, res.status),
       detail?.retryAfterSeconds,
     );
   }
@@ -64,7 +73,7 @@ async function request<T, B = undefined>(method: string, path: string, body?: B,
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(path, {
+  const res = await load(path, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -111,7 +120,7 @@ export const api = {
   /** Marks it as read, unless that is switched off. */
   messageOpened: (id: number) => request<void>("POST", `/api/v1/messages/${id}/opened`),
   partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
-  blob: async (path: string) => (await check(await fetch(path), path)).blob(),
+  blob: async (path: string) => (await check(await load(path), path)).blob(),
   /** Up to 1000 messages. allowExpunge confirms "othersDeleted". */
   act: (body: ActionRequest) =>
     request<ActionResults, ActionRequest>("POST", "/api/v1/messages/actions", body).then((r) => r.results),
@@ -130,7 +139,7 @@ export const api = {
   ) => {
     const path = "/api/v1/search/texts";
     const headers = { "Content-Type": "application/json" };
-    const res = await check(await fetch(path, { method: "POST", headers, body: JSON.stringify(body), signal }), path);
+    const res = await check(await load(path, { method: "POST", headers, body: JSON.stringify(body), signal }), path);
     const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
     for (;;) {
@@ -146,7 +155,8 @@ export const api = {
 
   drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
   draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),
-  createDraft: (body: NewDraft) => request<Draft, DraftRequest>("POST", "/api/v1/drafts", body),
+  /** Replies introduce the quoted text in the given language. */
+  createDraft: (body: NewDraft & { language: Language }) => request<Draft, DraftRequest>("POST", "/api/v1/drafts", body),
   updateDraft: (id: number, body: DraftContent) => request<void, DraftContent>("PUT", `/api/v1/drafts/${id}`, body),
   deleteDraft: (id: number) => request<void>("DELETE", `/api/v1/drafts/${id}`),
   upload: async (draftId: number, file: File): Promise<Upload> => {
@@ -154,7 +164,7 @@ export const api = {
     form.append("draftId", String(draftId)); // the server expects it first
     form.append("file", file);
     const path = "/api/v1/uploads";
-    return (await check(await fetch(path, { method: "POST", body: form }), path)).json();
+    return (await check(await load(path, { method: "POST", body: form }), path)).json();
   },
   deleteUpload: (id: number) => request<void>("DELETE", `/api/v1/uploads/${id}`),
   /** Moves the draft to the outbox. */

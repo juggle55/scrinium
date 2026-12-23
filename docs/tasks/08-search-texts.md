@@ -11,11 +11,11 @@ Read "Search" in `docs/architecture.md` first.
 - **On request only:** the results of task 07 appear at once. "Search message
   texts" below them (or Enter in the search field) also asks the servers.
 - **Same query, same meaning:** words and filters work as in task 07. The
-  server only looks for the words: each one in the text, the subject or the
-  people (`OR` of `BODY`, `SUBJECT`, `FROM`, `TO`, `CC`). Scrinium applies the
-  filters itself, to the cached messages the server found. Dates and flags may
-  be sent along to narrow the search, but dates one day wider, because IMAP
-  ignores time zones. Words to exclude are sent as `NOT`.
+  server only looks for the words in the text, with one command for each
+  (`BODY`). A message matches if every word is in its text or in what is cached.
+  Scrinium applies the filters itself, to the cached messages the server found.
+  Dates may be sent along to narrow the search, but a day wider, because IMAP
+  ignores time zones.
 - A query with filters only needs no server.
 - **Results as they come:** folders are searched one after another, the inbox
   first, accounts in parallel. New hits are merged into the list by date,
@@ -41,9 +41,11 @@ connection is an ordinary error here and must not stop the sync worker.
 `POST /api/v1/search/texts` with `{query, mailboxId?, timeZone}`. The answer is
 a stream with one JSON object per line (`application/x-ndjson`):
 
-- `{"messages": [...]}`: hits, in the form used by message lists
+- `{"accounts": [1, 2]}`: first line, the accounts that are searched
+- `{"accountId": 1, "ids": [...]}`: hits, for `keep` of `POST /api/v1/search`
 - `{"accountId": 1, "done": true}`, or with `"error"`; `"incomplete": true` if
   messages are missing from the cache
+- `{"stopped": "limit"}` or `"replaced"`: the search ended early
 
 Closing the request cancels the search. Send something at least every 25
 seconds, as the event stream does, so that proxies keep the connection.

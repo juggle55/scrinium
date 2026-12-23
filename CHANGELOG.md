@@ -1,17 +1,23 @@
 # Changelog
 
-## Unreleased
+## v0.2.0
 
-- **Search:** press `/` to find messages by subject, people or preview while
-  typing, in all accounts or one folder. Parts of words are enough, and filters
-  like `from:`, `in:`, `is:unread` or `after:2026-01-31` narrow it down.
+Search (milestone M2).
+
+- **Instant search:** press `/` to find messages by subject, people or preview
+  while typing, in all accounts or one folder. Parts of words are enough, and
+  filters like `from:`, `in:`, `is:unread` or `after:2026-01-31` narrow it down.
+- **Message texts:** press Enter to let the mail servers search the texts, too.
+  Results arrive account by account.
 - The first start after the update builds the search index, which takes a few
   seconds with 100,000 messages.
 
 Known limits:
 
-- Message texts are not searched yet, except for the first lines of messages
-  that were opened before.
+- What is found in message texts depends on the mail server. Some only find
+  whole words or their beginnings, see the README.
+- A text search finds up to 1000 messages, and uses one more connection per
+  account while it runs.
 
 ## v0.1.0
 

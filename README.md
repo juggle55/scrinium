@@ -10,10 +10,10 @@ inbox, with a modern web interface. It runs as a single container with a
 single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
-> **Status: early (milestone M1).** Mail works: several accounts, a unified
+> **Status: early (milestone M2).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
-> Search finds subjects and people, message texts follow. Calendar and contacts
-> are still missing. See [CHANGELOG.md](CHANGELOG.md).
+> Search finds subjects and people at once, and message texts through the mail
+> servers. Calendar and contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 
@@ -37,7 +37,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 |-----------|-------|
 | **M0** ✅ | Skeleton: Go server, SQLite + migrations, embedded React UI, container, Quadlet, CI |
 | **M1** ✅ | Login; IMAP accounts: folders, message list, reading, writing, sending, flags, moving, archiving, deleting, undo, keyboard shortcuts |
-| **M2** | Search: subject, people and preview while typing, message texts through the mail servers |
+| **M2** ✅ | Search: subject, people and preview while typing, message texts through the mail servers |
 | **M3** | OAuth (XOAUTH2) for Gmail and Outlook |
 | **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, web view |
 | **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete |
@@ -136,6 +136,25 @@ All settings are environment variables:
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts mail passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
+
+## Searching
+
+Press `/` and type. Subjects, people and the first lines of messages you have
+opened are searched at once, and parts of words are enough. The empty search page
+lists the filters.
+
+Press Enter to search message texts, too. Scrinium does not store them, so each
+mail server searches its own messages, by its own rules:
+
+| | Dovecot 2.4.5 | GreenMail 2.1.18 |
+|---|---|---|
+| "nummer" finds "Versicherungsnummer" | no, only beginnings of words | yes |
+| "muller" finds "Müller" | no | no |
+| Matches inside HTML tags | no | yes |
+| Finds a word split by a tag (`Rech<b>nung</b>`) | no | no |
+
+The first search on a server can take long, because some build an index then. If
+a server does not answer in time, try again later.
 
 ## Project layout
 

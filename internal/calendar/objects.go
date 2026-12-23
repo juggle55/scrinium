@@ -95,7 +95,7 @@ type Occurrence struct {
 	CalendarID int64 `json:"calendarId"`
 	// Key names the occurrence of a series: its original start.
 	Key string `json:"key"`
-	// Start and End are RFC 3339 times in UTC, or days like 2026-01-31 if
+	// Start and end are RFC 3339 times in UTC, or days like 2026-01-31 if
 	// AllDay is set. The end is not included.
 	Start     string `json:"start"`
 	End       string `json:"end"`

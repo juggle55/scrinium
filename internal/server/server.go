@@ -135,6 +135,7 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok\n")) //nolint:errcheck
 }
 
+// statusResponse is about this installation.
 type statusResponse struct {
 	Version       string `json:"version"`
 	SchemaVersion int    `json:"schemaVersion"`

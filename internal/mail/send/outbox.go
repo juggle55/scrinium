@@ -26,19 +26,19 @@ type State string
 const (
 	Queued  State = "queued"
 	Sending State = "sending"
-	Unclear State = "unclear"
+	Unclear State = "unclear" // the connection broke while handing over, so it may have been sent
 	Failed  State = "failed"
-	Sent    State = "sent"
+	Sent    State = "sent" // only the copy in the Sent folder is missing
 )
 
 // Item is a message in the outbox as shown to the user.
 type Item struct {
 	ID            int64  `json:"id"`
 	AccountID     int64  `json:"accountId"`
-	To            string `json:"to"`
+	To            string `json:"to"` // all recipients, with blind copies
 	Subject       string `json:"subject"`
 	State         State  `json:"state"`
-	Error         string `json:"error"` // of the last attempt
+	Error         string `json:"error"` // of the last attempt, or empty
 	Attempts      int    `json:"attempts"`
 	NextAttemptAt string `json:"nextAttemptAt"`
 	CreatedAt     string `json:"createdAt"`

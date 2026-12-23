@@ -81,11 +81,13 @@ func (s *server) sessionToken(r *http.Request) string {
 	return cookie.Value
 }
 
+type loginRequest struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name     string `json:"name"`
-		Password string `json:"password"`
-	}
+	var req loginRequest
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, errBadRequest)
 		return
@@ -98,9 +100,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &limited):
 		seconds := int(math.Ceil(limited.RetryAfter.Seconds()))
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error": "too many failed attempts", "retryAfterSeconds": seconds,
-		})
+		writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: "too many failed attempts", RetryAfterSeconds: seconds})
 	case errors.Is(err, auth.ErrInvalidLogin):
 		// The name is left out: people sometimes type their password into it.
 		slog.Warn("failed login", "ip", ip)

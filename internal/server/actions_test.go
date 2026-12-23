@@ -38,7 +38,7 @@ func TestMessageActions(t *testing.T) {
 	s.call(s.alice, "PUT", archive, fmt.Sprintf(`{"mailboxId":%d}`, inbox), 400)
 	s.call(s.alice, "PUT", archive, fmt.Sprintf(`{"mailboxId":%d}`, inbox+1), 204)
 	for _, b := range decode[[]cache.Mailbox](t, s.call(s.alice, "GET", "/api/v1/mailboxes", "", 200)) {
-		if want := map[bool]string{true: "archive", false: "inbox"}[b.ID == inbox+1]; b.Role != want {
+		if want := map[bool]cache.Role{true: "archive", false: "inbox"}[b.ID == inbox+1]; b.Role != want {
 			t.Errorf("%s has the role %q", b.Name, b.Role)
 		}
 	}

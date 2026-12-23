@@ -45,7 +45,7 @@ func (e *searchEnv) folders(account int64, names ...string) {
 	e.t.Helper()
 	var list []Folder
 	for _, n := range names {
-		role := map[string]string{"INBOX": "inbox", "Archive": "archive", "Trash": "trash", "Junk": "junk"}[n]
+		role := map[string]Role{"INBOX": "inbox", "Archive": "archive", "Trash": "trash", "Junk": "junk"}[n]
 		list = append(list, Folder{Name: n, Delimiter: ".", Role: role})
 	}
 	boxes, _, err := e.store.SyncFolders(context.Background(), account, list)

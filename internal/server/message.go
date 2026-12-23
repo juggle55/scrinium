@@ -11,6 +11,7 @@ import (
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
+// messageResponse is an opened message.
 type messageResponse struct {
 	ID        int64          `json:"id"`
 	MailboxID int64          `json:"mailboxId"`
@@ -19,10 +20,11 @@ type messageResponse struct {
 	From      []mime.Address `json:"from"`
 	To        []mime.Address `json:"to"`
 	Cc        []mime.Address `json:"cc"`
-	Date      string         `json:"date"`
+	Date      string         `json:"date"` // RFC 3339
 	Text      string         `json:"text"`
-	// HTML is sanitized. Image addresses are "part:ID" and "remote:N", to be
-	// replaced with what the endpoints for parts and images return.
+	// HTML is sanitized, and empty if there is none. Images have the address
+	// "part:ID", "remote:N" or "missing:image", to be replaced with what the
+	// endpoints for parts and images return. Only show it in a sandboxed frame.
 	HTML         string               `json:"html"`
 	RemoteImages int                  `json:"remoteImages"` // how many there are
 	Attachments  []attachmentResponse `json:"attachments"`
@@ -33,7 +35,7 @@ type attachmentResponse struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"` // as claimed by the sender
-	Size int    `json:"size"`
+	Size int    `json:"size"` // bytes
 }
 
 // openMessage finds and parses the message in the path.

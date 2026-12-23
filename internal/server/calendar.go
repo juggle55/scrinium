@@ -16,12 +16,14 @@ func (s *server) getDAVAccount(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, a, err)
 }
 
+type davLoginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
 // saveDAVAccount logs in first and stores nothing if that fails.
 func (s *server) saveDAVAccount(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
+	var req davLoginRequest
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
 		return
@@ -45,6 +47,7 @@ func (s *server) deleteDAVAccount(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// calendarsResponse has the calendars as they were loaded last.
 type calendarsResponse struct {
 	Calendars []calendar.Calendar `json:"calendars"`
 	Status    *calendar.Status    `json:"status"` // null without a login
@@ -56,11 +59,13 @@ func (s *server) listCalendars(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, calendarsResponse{list, s.opts.CalendarSync.Status(userID(r))}, err)
 }
 
+type calendarChange struct {
+	Hidden *bool `json:"hidden"`
+}
+
 // updateCalendar hides a calendar or shows it again.
 func (s *server) updateCalendar(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Hidden *bool `json:"hidden"`
-	}
+	var req calendarChange
 	if err := readJSON(w, r, &req); err != nil || req.Hidden == nil {
 		fail(w, errBadRequest)
 		return

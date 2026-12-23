@@ -79,8 +79,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
+// errorResponse is the answer to a request that failed.
+type errorResponse struct {
+	Error string `json:"error"`
+	// RetryAfterSeconds is how long to wait after too many attempts.
+	RetryAfterSeconds int `json:"retryAfterSeconds,omitempty"`
+}
+
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+	writeJSON(w, status, errorResponse{Error: message})
 }
 
 // fail explains an error to the user. What explain does not know is a problem

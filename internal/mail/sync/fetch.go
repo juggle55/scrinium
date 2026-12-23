@@ -12,31 +12,24 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
-const (
-	roleInbox   = "inbox"
-	roleSent    = "sent"
-	roleTrash   = "trash"
-	roleArchive = "archive"
-)
-
-var roleAttrs = map[imap.MailboxAttr]string{
-	imap.MailboxAttrSent:    "sent",
-	imap.MailboxAttrDrafts:  "drafts",
-	imap.MailboxAttrTrash:   "trash",
-	imap.MailboxAttrJunk:    "junk",
-	imap.MailboxAttrArchive: "archive",
+var roleAttrs = map[imap.MailboxAttr]cache.Role{
+	imap.MailboxAttrSent:    cache.Sent,
+	imap.MailboxAttrDrafts:  cache.Drafts,
+	imap.MailboxAttrTrash:   cache.Trash,
+	imap.MailboxAttrJunk:    cache.Junk,
+	imap.MailboxAttrArchive: cache.Archive,
 }
 
 // roleNames are common folder names in English and German, for servers
 // without SPECIAL-USE.
-var roleNames = map[string]string{
-	"sent": "sent", "sent items": "sent", "sent messages": "sent", "sent mail": "sent",
-	"gesendet": "sent", "gesendete objekte": "sent", "gesendete elemente": "sent",
-	"drafts": "drafts", "draft": "drafts", "entwürfe": "drafts", "entwurf": "drafts",
-	"trash": "trash", "deleted": "trash", "deleted items": "trash", "deleted messages": "trash",
-	"papierkorb": "trash", "gelöscht": "trash", "gelöschte objekte": "trash", "gelöschte elemente": "trash",
-	"junk": "junk", "junk e-mail": "junk", "junk-e-mail": "junk", "spam": "junk", "spamverdacht": "junk", "bulk mail": "junk",
-	"archive": "archive", "archives": "archive", "archiv": "archive",
+var roleNames = map[string]cache.Role{
+	"sent": cache.Sent, "sent items": cache.Sent, "sent messages": cache.Sent, "sent mail": cache.Sent,
+	"gesendet": cache.Sent, "gesendete objekte": cache.Sent, "gesendete elemente": cache.Sent,
+	"drafts": cache.Drafts, "draft": cache.Drafts, "entwürfe": cache.Drafts, "entwurf": cache.Drafts,
+	"trash": cache.Trash, "deleted": cache.Trash, "deleted items": cache.Trash, "deleted messages": cache.Trash,
+	"papierkorb": cache.Trash, "gelöscht": cache.Trash, "gelöschte objekte": cache.Trash, "gelöschte elemente": cache.Trash,
+	"junk": cache.Junk, "junk e-mail": cache.Junk, "junk-e-mail": cache.Junk, "spam": cache.Junk, "spamverdacht": cache.Junk, "bulk mail": cache.Junk,
+	"archive": cache.Archive, "archives": cache.Archive, "archiv": cache.Archive,
 }
 
 func (c *conn) listFolders() ([]cache.Folder, error) {
@@ -51,7 +44,7 @@ func (c *conn) listFolders() ([]cache.Folder, error) {
 	folders := toFolders(list)
 	// Gmail has no folder for archived messages: they are only left in "All
 	// Mail". Elsewhere such a folder may be a view that accepts no messages.
-	if c.Caps().Has("X-GM-EXT-1") && !slices.ContainsFunc(folders, func(f cache.Folder) bool { return f.Role == roleArchive }) {
+	if c.Caps().Has("X-GM-EXT-1") && !slices.ContainsFunc(folders, func(f cache.Folder) bool { return f.Role == cache.Archive }) {
 		useAllMail(folders, list)
 	}
 	return folders, nil
@@ -61,7 +54,7 @@ func useAllMail(folders []cache.Folder, list []*imap.ListData) {
 	for _, d := range list {
 		if slices.Contains(d.Attrs, imap.MailboxAttrAll) {
 			if i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Name == d.Mailbox && f.Role == "" }); i >= 0 {
-				folders[i].Role = roleArchive
+				folders[i].Role = cache.Archive
 				return
 			}
 		}
@@ -70,14 +63,14 @@ func useAllMail(folders []cache.Folder, list []*imap.ListData) {
 
 func toFolders(list []*imap.ListData) []cache.Folder {
 	var folders []cache.Folder
-	taken := map[string]bool{}
+	taken := map[cache.Role]bool{}
 	for _, d := range list {
 		f := cache.Folder{Name: d.Mailbox}
 		if d.Delim != 0 {
 			f.Delimiter = string(d.Delim)
 		}
 		if strings.EqualFold(f.Name, "INBOX") {
-			f.Name, f.Role = "INBOX", roleInbox // the one name that ignores case
+			f.Name, f.Role = "INBOX", cache.Inbox // the one name that ignores case
 		} else if slices.Contains(d.Attrs, imap.MailboxAttrNoSelect) || slices.Contains(d.Attrs, imap.MailboxAttrNonExistent) {
 			continue // only a parent of other folders
 		}
@@ -89,8 +82,8 @@ func toFolders(list []*imap.ListData) []cache.Folder {
 		taken[f.Role] = true
 		folders = append(folders, f)
 	}
-	if !taken[roleInbox] { // it always exists, even if a server hides it
-		folders = append(folders, cache.Folder{Name: "INBOX", Role: roleInbox})
+	if !taken[cache.Inbox] { // it always exists, even if a server hides it
+		folders = append(folders, cache.Folder{Name: "INBOX", Role: cache.Inbox})
 	}
 	for i := range folders {
 		f := &folders[i]

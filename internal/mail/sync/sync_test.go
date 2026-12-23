@@ -271,7 +271,7 @@ func TestNewChangedAndExpungedMessages(t *testing.T) {
 	e.deliver("INBOX", "four", "")
 	e.eventuallyList("INBOX", "four* three*")
 
-	types := map[string]bool{}
+	types := map[events.Type]bool{}
 	for len(updates) > 0 {
 		types[(<-updates).Type] = true
 	}
@@ -324,7 +324,7 @@ func TestFolderRenamedAndRoles(t *testing.T) {
 
 	boxes, err := e.cache.Mailboxes(context.Background(), userID)
 	e.must(err)
-	roles := map[string]string{}
+	roles := map[string]cache.Role{}
 	for _, b := range boxes {
 		roles[b.Name] = b.Role
 	}

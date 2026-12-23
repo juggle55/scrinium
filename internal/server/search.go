@@ -16,13 +16,16 @@ import (
 // ones.
 const maxKeep = 2 * mailsync.MaxTextHits
 
+// searchRequest is a search in the cache. Searching texts only needs the first
+// three fields.
 type searchRequest struct {
-	Query     string  `json:"query"`
-	MailboxID int64   `json:"mailboxId"` // 0 searches everywhere
-	TimeZone  string  `json:"timeZone"`  // like Europe/Berlin
+	Query string `json:"query"`
+	// MailboxID 0 searches everywhere except in the trash and junk.
+	MailboxID int64   `json:"mailboxId,omitempty"`
+	TimeZone  string  `json:"timeZone"` // like Europe/Berlin
 	Before    string  `json:"before"`
 	Limit     int     `json:"limit"`
-	Keep      []int64 `json:"keep"` // messages that stay in the results
+	Keep      []int64 `json:"keep"` // up to 2000 that are in the results even if they do not match
 }
 
 // readSearch reads a search. Searches are POST requests so that search terms
@@ -62,16 +65,24 @@ func (s *server) search(w http.ResponseWriter, r *http.Request) {
 func gone(r *http.Request) bool { return errors.Is(r.Context().Err(), context.Canceled) }
 
 // textLine is a line in the answer of searchTexts. Only the fields that say
-// something are sent.
+// something are sent, and lines without any only keep the connection open.
 type textLine struct {
-	Accounts   []int64 `json:"accounts,omitempty"` // first line: where it searches
-	AccountID  int64   `json:"accountId,omitempty"`
-	IDs        []int64 `json:"ids,omitempty"`
-	Done       bool    `json:"done,omitempty"`
-	Error      string  `json:"error,omitempty"`
-	Incomplete bool    `json:"incomplete,omitempty"`
-	Stopped    string  `json:"stopped,omitempty"` // last line: "replaced" or "limit"
+	Accounts  []int64 `json:"accounts,omitempty"` // first line: where it searches
+	AccountID int64   `json:"accountId,omitempty"`
+	IDs       []int64 `json:"ids,omitempty"`  // found, to be passed to search as keep
+	Done      bool    `json:"done,omitempty"` // the account is finished
+	Error     string  `json:"error,omitempty"`
+	// Incomplete means that the server found messages that are not loaded yet.
+	Incomplete bool        `json:"incomplete,omitempty"`
+	Stopped    textStopped `json:"stopped,omitempty"` // last line, if the search ended early
 }
+
+type textStopped string
+
+const (
+	textReplaced textStopped = "replaced" // by a newer search
+	textLimit    textStopped = "limit"    // too many results
+)
 
 // searchTexts lets the mail servers search message texts, and streams what they
 // find as one JSON object per line. Closing the request ends the search.
@@ -100,8 +111,8 @@ func (s *server) searchTexts(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err := texts.Err(); {
 	case errors.Is(err, mailsync.ErrReplaced):
-		lines.Encode(textLine{Stopped: "replaced"}) //nolint:errcheck // the last line
+		lines.Encode(textLine{Stopped: textReplaced}) //nolint:errcheck // the last line
 	case errors.Is(err, mailsync.ErrLimit):
-		lines.Encode(textLine{Stopped: "limit"}) //nolint:errcheck // the last line
+		lines.Encode(textLine{Stopped: textLimit}) //nolint:errcheck // the last line
 	}
 }

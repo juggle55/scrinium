@@ -18,7 +18,7 @@ import (
 type Folder struct {
 	Name      string
 	Delimiter string
-	Role      string
+	Role      Role
 }
 
 // Bookmark is how far a mailbox is synced. Zero values mean "never".
@@ -72,11 +72,11 @@ func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Fold
 		}
 		if i := slices.IndexFunc(folders, func(f Folder) bool { return f.Name == archive }); i >= 0 && folders[i].Role == "" {
 			for j := range folders {
-				if folders[j].Role == "archive" {
-					folders[j].Role = ""
+				if folders[j].Role == Archive {
+					folders[j].Role = Ordinary
 				}
 			}
-			folders[i].Role = "archive"
+			folders[i].Role = Archive
 		}
 
 		old, err := syncBoxes(ctx, tx, accountID)

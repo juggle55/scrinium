@@ -27,14 +27,21 @@ func (s *server) oauthProviders(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
+// signInRequest is for a new account, or for one that signs in again.
+type signInRequest struct {
+	Email       string `json:"email,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
+	Color       string `json:"color,omitempty"`
+	AccountID   int64  `json:"accountId,omitempty"`
+}
+
+type signInResponse struct {
+	URL string `json:"url"` // where the browser has to go
+}
+
 // startSignIn returns the page of the provider where the user agrees.
 func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Email       string `json:"email"`
-		DisplayName string `json:"displayName"`
-		Color       string `json:"color"`
-		AccountID   int64  `json:"accountId"`
-	}
+	var req signInRequest
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
 		return
@@ -57,8 +64,8 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, verifier := s.signIns.Start(s.sessionToken(r), pending)
-	writeJSON(w, http.StatusOK, map[string]string{
-		"url": provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email),
+	writeJSON(w, http.StatusOK, signInResponse{
+		URL: provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email),
 	})
 }
 

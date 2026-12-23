@@ -24,7 +24,7 @@ type Pending struct {
 // Result is how a sign-in ended.
 type Result struct {
 	AccountID int64  `json:"accountId,omitempty"`
-	Error     string `json:"error,omitempty"`
+	Error     string `json:"error,omitempty"` // why it failed
 }
 
 // SignIns remembers sign-ins in memory. Each belongs to the session that

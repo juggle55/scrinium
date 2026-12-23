@@ -520,7 +520,7 @@ func (w *worker) syncFolders(ctx context.Context, c *conn) (inbox cache.SyncBox,
 		w.mailboxChanged(id)
 	}
 	for _, b := range boxes {
-		if b.Role == roleInbox {
+		if b.Role == cache.Inbox {
 			inbox = b
 		} else {
 			others = append(others, b)

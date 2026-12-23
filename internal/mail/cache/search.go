@@ -116,9 +116,9 @@ func (s *Store) TextFolders(ctx context.Context, userID int64, q search.Query, m
 	}
 	slices.SortStableFunc(list, func(a, b Target) int {
 		switch {
-		case a.Role != "inbox" && b.Role == "inbox":
+		case a.Role != Inbox && b.Role == Inbox:
 			return 1
-		case a.Role == "inbox" && b.Role != "inbox":
+		case a.Role == Inbox && b.Role != Inbox:
 			return -1
 		}
 		return strings.Compare(a.Name, b.Name)
@@ -238,7 +238,7 @@ func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query,
 		named = named || !c.Not
 	}
 	if !named {
-		boxes = slices.DeleteFunc(boxes, func(b Mailbox) bool { return b.Role == "trash" || b.Role == "junk" })
+		boxes = slices.DeleteFunc(boxes, func(b Mailbox) bool { return b.Role == Trash || b.Role == Junk })
 	}
 	return boxes, nil
 }
@@ -255,7 +255,7 @@ func (b Mailbox) isCalled(name string) bool {
 	if len(path) > 6 && strings.EqualFold(path[:6], "INBOX/") {
 		short = path[6:]
 	}
-	return b.Role != "" && strings.EqualFold(b.Role, name) ||
+	return b.Role != "" && strings.EqualFold(string(b.Role), name) ||
 		strings.EqualFold(path, name) || strings.EqualFold(short, name) || strings.EqualFold(b.Name, name)
 }
 

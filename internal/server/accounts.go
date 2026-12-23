@@ -19,11 +19,14 @@ func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, list, err)
 }
 
+// createRequest is an account and its password.
+type createRequest struct {
+	accounts.Settings
+	Password string `json:"password"`
+}
+
 func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		accounts.Settings
-		Password string `json:"password"`
-	}
+	var req createRequest
 	req.Enabled, req.SaveSent = true, true // unless the request says otherwise
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
@@ -84,19 +87,27 @@ func (s *server) changeAccount(r *http.Request, id int64, change func() error) e
 	return s.opts.Sync.Change(id, change)
 }
 
+// accountTest is what to try. Without a password, the stored one of the account
+// is used.
+type accountTest struct {
+	accounts.Settings
+	Password  *string `json:"password,omitempty"`
+	AccountID int64   `json:"accountId,omitempty"`
+}
+
+type accountTestResult struct {
+	IMAP connectionResult `json:"imap"`
+	SMTP connectionResult `json:"smtp"`
+}
+
 type connectionResult struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
 }
 
-// testAccount tries to log in without saving anything. Without a password it
-// uses the stored one of accountId.
+// testAccount tries to log in without saving anything.
 func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		accounts.Settings
-		Password  *string `json:"password"`
-		AccountID int64   `json:"accountId"`
-	}
+	var req accountTest
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
 		return
@@ -108,10 +119,7 @@ func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	imapErr, smtpErr := tryLogins(r.Context(), imapServer, smtpServer)
-	writeJSON(w, http.StatusOK, struct {
-		IMAP connectionResult `json:"imap"`
-		SMTP connectionResult `json:"smtp"`
-	}{toResult(imapErr), toResult(smtpErr)})
+	writeJSON(w, http.StatusOK, accountTestResult{toResult(imapErr), toResult(smtpErr)})
 }
 
 // tryLogins logs in to both servers at once.

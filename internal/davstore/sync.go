@@ -62,7 +62,7 @@ type userSync struct {
 	status   Status
 	next     time.Time
 	backoff  retry.Backoff
-	homes    []string // empty: look for them
+	homes    []string // nil: look for them
 	lastFull time.Time
 }
 
@@ -316,12 +316,12 @@ func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, homes []str
 	if err != nil {
 		return nil, err
 	}
-	if len(homes) == 0 {
-		if homes, err = client.Homes(ctx); err != nil {
+	if homes == nil {
+		if homes, err = client.Homes(ctx, kind.Content); err != nil {
 			return nil, err
 		}
 	}
-	list, err := client.Calendars(ctx, homes)
+	list, err := client.Collections(ctx, kind.Content, homes)
 	if err != nil {
 		return nil, err
 	}
@@ -479,7 +479,7 @@ func refusesRequest(err error) bool {
 // not send becomes an unreadable object, so that it is counted and not asked for
 // again and again.
 func (j collectionSync) load(ctx context.Context, paths []string, etags map[string]string) ([]dav.Item, error) {
-	found, err := j.client.Multiget(ctx, j.c.Path, paths)
+	found, err := j.client.Multiget(ctx, j.kind.Content, j.c.Path, paths)
 	var failed *dav.Error
 	if errors.As(err, &failed) && failed.Kind == dav.TooLarge {
 		if len(paths) > 1 {

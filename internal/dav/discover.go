@@ -10,7 +10,34 @@ import (
 	"unicode"
 )
 
-// Collection is a calendar on the server.
+// Content is what a collection holds, and the words that CalDAV and CardDAV
+// have for it.
+type Content struct {
+	wellKnown  string // where to look first (RFC 6764)
+	home       string // the property with the place of the collections
+	homes      func(Prop) *hrefs
+	properties string // of a collection, besides those that all have
+	is         func(Prop) bool
+	multiget   string
+	data       string
+}
+
+var (
+	// Calendars for events (RFC 4791).
+	Calendars = &Content{
+		wellKnown: "/.well-known/caldav", home: "C:calendar-home-set", homes: func(p Prop) *hrefs { return p.CalendarHomes },
+		properties: `<A:calendar-color/><C:supported-calendar-component-set/>`, is: Prop.isEventCalendar,
+		multiget: "C:calendar-multiget", data: "C:calendar-data",
+	}
+	// AddressBooks for contacts (RFC 6352).
+	AddressBooks = &Content{
+		wellKnown: "/.well-known/carddav", home: "R:addressbook-home-set", homes: func(p Prop) *hrefs { return p.AddressBookHomes },
+		is:       func(p Prop) bool { return p.ResourceType != nil && p.ResourceType.AddressBook != nil },
+		multiget: "R:addressbook-multiget", data: "R:address-data",
+	}
+)
+
+// Collection is a calendar or an address book on the server.
 type Collection struct {
 	Path     string
 	Name     string
@@ -20,40 +47,105 @@ type Collection struct {
 	SyncToken string
 }
 
-// Homes logs in and returns where the user's calendars are. The way there is
-// the one of RFC 6764 and RFC 4791: first find the user, then their homes.
-func (c *Client) Homes(ctx context.Context) ([]string, error) {
-	principal, err := c.principal(ctx)
-	if err != nil {
-		return nil, err
+// Homes logs in and returns where the user's calendars or address books are.
+// The way there is the one of RFC 6764: first find the user, then their homes.
+// Servers may have a different user for each content, so this goes on until one
+// has a home. The result is empty if the server knows the user, but has no such
+// collections.
+func (c *Client) Homes(ctx context.Context, content *Content) ([]string, error) {
+	// An address with a path is more precise than the well-known one, which may
+	// belong to something else on the same host.
+	starts := []string{content.wellKnown, c.base.String()}
+	if strings.Trim(c.base.Path, "/") != "" {
+		starts[0], starts[1] = starts[1], starts[0]
 	}
-	found, err := c.Propfind(ctx, principal, 0, `<C:calendar-home-set/>`)
-	if err != nil {
-		return nil, err
-	}
-	var homes []string
-	for _, r := range found {
-		if r.Prop.Homes != nil {
-			homes = append(homes, r.Prop.Homes.Href...)
+	for _, other := range []*Content{Calendars, AddressBooks} {
+		if other != content {
+			starts = append(starts, other.wellKnown)
 		}
 	}
-	if len(homes) == 0 {
-		return nil, notDAV(errors.New("no calendar home set"))
+	var first, broken error
+	asked, known := map[string]bool{}, false
+	for _, start := range starts {
+		principal, err := c.principal(ctx, start)
+		if err == nil {
+			if asked[principal] {
+				continue
+			}
+			asked[principal] = true
+			var homes []string
+			if homes, err = c.homes(ctx, principal, content); len(homes) > 0 {
+				return homes, nil
+			}
+		}
+		if err == nil {
+			known = true
+			continue
+		}
+		var e *Error
+		if errors.As(err, &e) && (e.Kind == Login || e.Kind == Unreachable) {
+			return nil, err
+		}
+		if first == nil {
+			first = err
+		}
+		if broken == nil && !isMissing(err) {
+			broken = err
+		}
 	}
-	return homes, nil
+	switch {
+	case known && broken == nil:
+		return []string{}, nil
+	case known:
+		return nil, broken
+	case isMissing(first):
+		// At these addresses, a missing page says that this is no DAV server.
+		return nil, notDAV(first)
+	}
+	return nil, first
 }
 
-// Calendars returns the calendars for events.
-func (c *Client) Calendars(ctx context.Context, homes []string) ([]Collection, error) {
+// isMissing reports whether err means that there is no DAV server at an
+// address, and not that one is in trouble.
+func isMissing(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && (e.Kind == NotDAV || e.Kind == Status && e.Status >= 400 && e.Status < 500)
+}
+
+// principal returns the address that stands for the user.
+func (c *Client) principal(ctx context.Context, start string) (string, error) {
+	found, err := c.Propfind(ctx, start, 0, `<D:current-user-principal/>`)
+	if err != nil {
+		return "", err
+	}
+	for _, r := range found {
+		if p := r.Prop.Principal; p != nil && len(p.Href) > 0 {
+			return p.Href[0], nil
+		}
+	}
+	return "", notDAV(errors.New("no principal"))
+}
+
+func (c *Client) homes(ctx context.Context, principal string, content *Content) (homes []string, err error) {
+	found, err := c.Propfind(ctx, principal, 0, `<`+content.home+`/>`)
+	for _, r := range found {
+		if h := content.homes(r.Prop); h != nil {
+			homes = append(homes, h.Href...)
+		}
+	}
+	return homes, err
+}
+
+// Collections returns what is in the homes.
+func (c *Client) Collections(ctx context.Context, content *Content, homes []string) ([]Collection, error) {
 	out, seen := []Collection{}, map[string]bool{}
 	for _, home := range homes {
-		list, err := c.Propfind(ctx, home, 1, `<D:resourcetype/><D:displayname/><A:calendar-color/>`+
-			`<C:supported-calendar-component-set/><D:current-user-privilege-set/><D:sync-token/>`)
+		list, err := c.Propfind(ctx, home, 1, `<D:resourcetype/><D:displayname/>`+content.properties+`<D:current-user-privilege-set/><D:sync-token/>`)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range list {
-			if r.Prop.isEventCalendar() && !seen[r.Path] {
+			if content.is(r.Prop) && !seen[r.Path] {
 				seen[r.Path] = true
 				token := ""
 				if r.Prop.SyncToken != nil {
@@ -64,41 +156,6 @@ func (c *Client) Calendars(ctx context.Context, homes []string) ([]Collection, e
 		}
 	}
 	return out, nil
-}
-
-// principal returns the address that stands for the user.
-func (c *Client) principal(ctx context.Context) (string, error) {
-	// An address with a path is more precise than the well-known one, which may
-	// belong to something else on the same host.
-	starts := []string{"/.well-known/caldav", c.base.String()}
-	if strings.Trim(c.base.Path, "/") != "" {
-		starts[0], starts[1] = starts[1], starts[0]
-	}
-	var first error
-	for _, start := range starts {
-		found, err := c.Propfind(ctx, start, 0, `<D:current-user-principal/>`)
-		if err == nil {
-			for _, r := range found {
-				if p := r.Prop.Principal; p != nil && len(p.Href) > 0 {
-					return p.Href[0], nil
-				}
-			}
-			err = notDAV(errors.New("no principal"))
-		}
-		var e *Error
-		if errors.As(err, &e) && (e.Kind == Login || e.Kind == Unreachable) {
-			return "", err
-		}
-		if first == nil {
-			first = err
-		}
-	}
-	// At these addresses, a missing page says that this is no CalDAV server.
-	var e *Error
-	if errors.As(first, &e) && e.Kind == Status && e.Status >= 400 && e.Status < 500 {
-		return "", notDAV(first)
-	}
-	return "", first
 }
 
 // isEventCalendar leaves out address books, task lists and the like. A

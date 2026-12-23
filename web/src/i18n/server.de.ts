@@ -122,6 +122,7 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   calendarsNotLoaded: "Die Kalender ließen sich nicht laden. Einzelheiten stehen im Log von Scrinium.",
   calendarPasswordUnreadable: "Das gespeicherte Passwort lässt sich mit dem aktuellen Schlüssel nicht lesen.",
   notCalDav: "Der Kalenderserver antwortet nicht wie ein CalDAV-Server.",
+  nothingForUser: "Auf dem Server gibt es für diesen Benutzer weder Kalender noch Adressbücher.",
   calendarLoginRefused: "Der Kalenderserver hat die Anmeldung abgelehnt. Prüfe Benutzername und Passwort.",
   calendarForbidden: "Der Kalenderserver erlaubt das nicht (Status 403).",
   calendarStatus: "Der Kalenderserver hat mit einem Fehler geantwortet (Status {status}).",

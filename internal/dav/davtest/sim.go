@@ -19,8 +19,9 @@ import (
 // SimPassword is the password of every user of a Sim.
 const SimPassword = "mail-password-dav"
 
-// Sim is a small CalDAV server in memory that can also fail on purpose. Every
-// user has the calendars that were set for them.
+// Sim is a small CalDAV and CardDAV server in memory that can also fail on
+// purpose. Every user has the calendars and address books that were set for
+// them.
 type Sim struct {
 	*httptest.Server
 
@@ -36,9 +37,13 @@ type Sim struct {
 	NoSync bool
 	// PageSize limits how many changes come at once, 0 means all.
 	PageSize int
+	// NoCalendars and NoBooks answer like a server that does not know the one or
+	// the other.
+	NoCalendars, NoBooks bool
 }
 
 type simCalendar struct {
+	book    bool // an address book
 	name    string
 	color   string
 	objects map[string]simObject // by name
@@ -64,7 +69,13 @@ func NewSim(t *testing.T) *Sim {
 }
 
 // Set creates or renames a calendar.
-func (s *Sim) Set(user, calendar, name string) {
+func (s *Sim) Set(user, calendar, name string) { s.set(user, calendar, name, false) }
+
+// SetBook creates or renames an address book. The other methods treat it like
+// a calendar.
+func (s *Sim) SetBook(user, book, name string) { s.set(user, book, name, true) }
+
+func (s *Sim) set(user, calendar, name string, book bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	path := "/c/" + user + "/" + calendar + "/"
@@ -72,7 +83,7 @@ func (s *Sim) Set(user, calendar, name string) {
 		c.name = name
 		return
 	}
-	s.calendars[path] = &simCalendar{name: name, objects: map[string]simObject{}}
+	s.calendars[path] = &simCalendar{name: name, book: book, objects: map[string]simObject{}}
 }
 
 // Remove deletes a calendar.
@@ -91,7 +102,7 @@ func (s *Sim) SetReadOnly(user, calendar string) {
 
 // AsServer lets a test for real servers run against the simulation, too.
 func (s *Sim) AsServer(user string) Server {
-	return Server{"Sim", address(s.URL), user, SimPassword, "/c/" + user + "/"}
+	return Server{"Sim", address(s.URL), user, SimPassword, "/c/" + user + "/", "/c/" + user + "/"}
 }
 
 // Put stores an object, or deletes it if data is empty.
@@ -137,13 +148,20 @@ func (s *Sim) serve(w http.ResponseWriter, r *http.Request) {
 		out := ""
 		for _, p := range slices.Sorted(maps.Keys(s.calendars)) {
 			if strings.HasPrefix(p, "/c/"+user+"/") {
-				out += response(p, `<resourcetype><C:calendar/></resourcetype><displayname>`+html.EscapeString(s.calendars[p].name)+`</displayname>`+
+				out += response(p, `<resourcetype><`+s.calendars[p].element()+`/></resourcetype><displayname>`+html.EscapeString(s.calendars[p].name)+`</displayname>`+
 					`<calendar-color xmlns="http://apple.com/ns/ical/">`+s.calendars[p].color+`</calendar-color>`+s.privileges(p)+s.token(s.calendars[p]))
 			}
 		}
 		answer(w, out)
 	case r.Method == "PROPFIND":
-		answer(w, response("/", `<current-user-principal><href>/p/</href></current-user-principal><C:calendar-home-set><href>/c/`+user+`/</href></C:calendar-home-set>`))
+		props := `<current-user-principal><href>/p/</href></current-user-principal>`
+		if !s.NoCalendars {
+			props += `<C:calendar-home-set><href>/c/` + user + `/</href></C:calendar-home-set>`
+		}
+		if !s.NoBooks {
+			props += `<R:addressbook-home-set><href>/c/` + user + `/</href></R:addressbook-home-set>`
+		}
+		answer(w, response("/", props))
 	case r.Method == "REPORT" && c != nil && strings.Contains(body, "sync-collection"):
 		s.changes(w, c, path, body)
 	case r.Method == "REPORT" && c != nil:
@@ -162,8 +180,8 @@ func (s *Sim) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, out)
 	case !strings.HasPrefix(path, "/c/"+user+"/"):
 		http.Error(w, "no", http.StatusForbidden)
-	case r.Method == "MKCALENDAR" && c == nil:
-		c = &simCalendar{objects: map[string]simObject{}}
+	case (r.Method == "MKCALENDAR" || r.Method == "MKCOL") && c == nil:
+		c = &simCalendar{objects: map[string]simObject{}, book: r.Method == "MKCOL"}
 		c.setLook(data)
 		s.calendars[path] = c
 		w.WriteHeader(http.StatusCreated)
@@ -175,6 +193,13 @@ func (s *Sim) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.serveObject(w, r, body)
 	}
+}
+
+func (c *simCalendar) element() string {
+	if c.book {
+		return "R:addressbook"
+	}
+	return "C:calendar"
 }
 
 func (c *simCalendar) setLook(body []byte) {
@@ -296,7 +321,11 @@ func (c *simCalendar) entry(path, name string, withData bool) string {
 	}
 	props := fmt.Sprintf(`<getetag>"%d"</getetag>`, o.version)
 	if withData {
-		props += `<C:calendar-data>` + html.EscapeString(o.data) + `</C:calendar-data>`
+		element := "C:calendar-data"
+		if c.book {
+			element = "R:address-data"
+		}
+		props += `<` + element + `>` + html.EscapeString(o.data) + `</` + element + `>`
 		href = path + url.PathEscape(name) // spelled in another way than in lists
 	}
 	return response(href, props)
@@ -308,7 +337,7 @@ func response(href, props string) string {
 
 func answer(w http.ResponseWriter, responses string) {
 	w.WriteHeader(http.StatusMultiStatus)
-	io.WriteString(w, `<multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`+responses+`</multistatus>`) //nolint:errcheck
+	io.WriteString(w, `<multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:R="urn:ietf:params:xml:ns:carddav">`+responses+`</multistatus>`) //nolint:errcheck
 }
 
 // Event returns a simple event. extra are more lines, such as an RRULE.
@@ -316,4 +345,10 @@ func Event(uid, start, title string, extra ...string) string {
 	lines := append([]string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Scrinium//Test//EN", "BEGIN:VEVENT", "UID:" + uid,
 		"DTSTAMP:20260101T000000Z", "DTSTART:" + start, "SUMMARY:" + title}, extra...)
 	return strings.Join(append(lines, "END:VEVENT", "END:VCALENDAR", ""), "\r\n")
+}
+
+// Contact returns a simple contact. extra are more lines, such as an EMAIL.
+func Contact(uid, name string, extra ...string) string {
+	lines := append([]string{"BEGIN:VCARD", "VERSION:3.0", "UID:" + uid, "FN:" + name, "N:;" + name + ";;;"}, extra...)
+	return strings.Join(append(lines, "END:VCARD", ""), "\r\n")
 }

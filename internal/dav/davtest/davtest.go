@@ -1,4 +1,4 @@
-// Package davtest runs tests against the real CalDAV servers that
+// Package davtest runs tests against the real CalDAV and CardDAV servers that
 // `make services-up` starts.
 package davtest
 
@@ -24,7 +24,8 @@ type Server struct {
 	URL      *url.URL
 	Username string
 	Password string
-	home     string
+	home     string // of calendars
+	books    string // of address books
 }
 
 // Each runs a test against Radicale and RustiCal. Without them it is skipped,
@@ -37,7 +38,7 @@ type Server struct {
 func Each(t *testing.T, radicaleUser string, test func(t *testing.T, s Server)) {
 	t.Run("Radicale", func(t *testing.T) {
 		reachable(t, "localhost:5232", os.Getenv("SCRINIUM_TEST_RADICALE") != "")
-		test(t, Server{"Radicale", address("http://localhost:5232"), radicaleUser, "pass", "/" + radicaleUser + "/"})
+		test(t, Server{"Radicale", address("http://localhost:5232"), radicaleUser, "pass", "/" + radicaleUser + "/", "/" + radicaleUser + "/"})
 	})
 	t.Run("RustiCal", func(t *testing.T) {
 		token := os.Getenv("SCRINIUM_TEST_RUSTICAL")
@@ -45,7 +46,7 @@ func Each(t *testing.T, radicaleUser string, test func(t *testing.T, s Server)) 
 			t.Skip("SCRINIUM_TEST_RUSTICAL is not set")
 		}
 		reachable(t, "localhost:4000", true)
-		test(t, Server{"RustiCal", address("http://localhost:4000"), "dev", token, "/caldav/principal/dev/"})
+		test(t, Server{"RustiCal", address("http://localhost:4000"), "dev", token, "/caldav/principal/dev/", "/carddav/principal/dev/"})
 	})
 }
 
@@ -82,6 +83,9 @@ func (s Server) Do(t *testing.T, method, path, body string) int {
 	req.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	if method == "PUT" {
 		req.Header.Set("Content-Type", "text/calendar; charset=utf-8")
+		if strings.HasSuffix(path, ".vcf") {
+			req.Header.Set("Content-Type", "text/vcard; charset=utf-8")
+		}
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -104,6 +108,22 @@ func (s Server) MakeCalendar(t *testing.T, name, color, component string) string
 </D:prop></D:set></C:mkcalendar>`)
 	if status != http.StatusCreated {
 		t.Fatalf("MKCALENDAR %s: status %d", path, status)
+	}
+	t.Cleanup(func() { s.Do(t, "DELETE", path, "") })
+	return path
+}
+
+// MakeAddressBook creates an address book and removes it after the test. It
+// returns the path.
+func (s Server) MakeAddressBook(t *testing.T, name string) string {
+	t.Helper()
+	path := s.books + strings.ToLower(rand.Text()) + "/"
+	status := s.Do(t, "MKCOL", path, `<?xml version="1.0" encoding="utf-8"?>
+<D:mkcol xmlns:D="DAV:" xmlns:R="urn:ietf:params:xml:ns:carddav"><D:set><D:prop>
+<D:resourcetype><D:collection/><R:addressbook/></D:resourcetype><D:displayname>`+name+`</D:displayname>
+</D:prop></D:set></D:mkcol>`)
+	if status != http.StatusCreated {
+		t.Fatalf("MKCOL %s: status %d", path, status)
 	}
 	t.Cleanup(func() { s.Do(t, "DELETE", path, "") })
 	return path

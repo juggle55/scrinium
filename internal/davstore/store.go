@@ -5,6 +5,7 @@
 package davstore
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -41,6 +42,8 @@ var (
 type Kind struct {
 	// Name is the one in dav_collections.
 	Name string
+	// Content is the same for the DAV client.
+	Content *dav.Content
 	// Read understands the text of an object. index stores what lists need to
 	// know about it, in Table and in tables that depend on it. It is nil if no
 	// list shows the object. With an error, the object counts as unreadable.
@@ -125,12 +128,7 @@ func (s *Store) Save(ctx context.Context, userID int64, username, password strin
 	if err != nil {
 		return err
 	}
-	client := dav.New(s.url, username, password)
-	homes, err := client.Homes(ctx)
-	if err != nil {
-		return err
-	}
-	list, err := client.Calendars(ctx, homes)
+	found, err := s.find(ctx, dav.New(s.url, username, password))
 	if err != nil {
 		return err
 	}
@@ -143,9 +141,43 @@ func (s *Store) Save(ctx context.Context, userID int64, username, password strin
 			ON CONFLICT (user_id) DO UPDATE SET password_enc = excluded.password_enc`, userID, username, sealed); err != nil {
 			return err
 		}
-		_, err := replaceCollections(ctx, tx, userID, s.kinds[0], list)
-		return err
+		for kind, list := range found {
+			if _, err := replaceCollections(ctx, tx, userID, kind, list); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+}
+
+// find loads the collections of all kinds. One is enough: the server may have
+// no others, and the sync says what is wrong with them.
+func (s *Store) find(ctx context.Context, client *dav.Client) (map[*Kind][]dav.Collection, error) {
+	found, any := map[*Kind][]dav.Collection{}, false
+	var first error
+	for _, kind := range s.kinds {
+		homes, err := client.Homes(ctx, kind.Content)
+		var list []dav.Collection
+		if err == nil {
+			list, err = client.Collections(ctx, kind.Content, homes)
+		}
+		var failed *dav.Error
+		if errors.As(err, &failed) && failed.Kind == dav.Login {
+			return nil, err
+		}
+		if err != nil {
+			first = cmp.Or(first, err)
+			continue
+		}
+		found[kind], any = list, any || len(homes) > 0
+	}
+	switch {
+	case any:
+		return found, nil
+	case first != nil:
+		return nil, first
+	}
+	return nil, &dav.Error{Kind: dav.NotDAV, Err: errors.New("no home set"), Message: phrase.NothingForUser.Say()}
 }
 
 func validate(username, password string) error {

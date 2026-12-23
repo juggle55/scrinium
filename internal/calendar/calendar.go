@@ -7,6 +7,7 @@ import (
 	"database/sql"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
@@ -16,6 +17,7 @@ import (
 // Kind describes calendars and events for the sync.
 var Kind = &davstore.Kind{
 	Name:          "calendar",
+	Content:       dav.Calendars,
 	Read:          read,
 	Table:         "events",
 	Stamp:         ics.Stamp,

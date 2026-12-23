@@ -142,6 +142,7 @@ var (
 	CalendarsNotLoaded         = define("calendarsNotLoaded", "The calendars could not be loaded. The log of Scrinium has the details.")
 	CalendarPasswordUnreadable = define("calendarPasswordUnreadable", "The stored password can't be read with the current key.")
 	NotCalDAV                  = define("notCalDav", "The calendar server does not answer like a CalDAV server.")
+	NothingForUser             = define("nothingForUser", "The server has neither calendars nor address books for this user.")
 	CalendarLoginRefused       = define("calendarLoginRefused", "The calendar server refused the login. Check the user name and password.")
 	CalendarForbidden          = define("calendarForbidden", "The calendar server does not allow this (status 403).")
 	CalendarStatus             = define("calendarStatus", "The calendar server answered with an error (status {status}).")

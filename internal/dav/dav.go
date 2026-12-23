@@ -20,8 +20,8 @@ import (
 
 const (
 	requestTimeout = 30 * time.Second
-	// maxAnswer is far more than a calendar of many thousand events needs, as
-	// these are loaded in batches.
+	// maxAnswer is far more than an ordinary answer needs, as objects are
+	// loaded in batches.
 	maxAnswer    = 32 << 20
 	maxRedirects = 5
 )
@@ -61,7 +61,7 @@ const (
 	Other       Kind = iota
 	Login            // the server refused the user name or password
 	Unreachable      // no connection, or no complete answer
-	NotDAV           // something answers, but not as a CalDAV server does
+	NotDAV           // something answers, but not as a DAV server does
 	Foreign          // the server points to another one
 	Status           // any other HTTP status, see Error.Status
 	TooLarge         // the answer is larger than Client accepts

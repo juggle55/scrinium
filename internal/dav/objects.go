@@ -65,15 +65,15 @@ func (c *Client) List(ctx context.Context, collection string) ([]Item, error) {
 	return items, nil
 }
 
-// Multiget loads objects of a calendar with their data. The answer may leave
+// Multiget loads objects of a collection with their data. The answer may leave
 // some out, and spell paths in another way, see PathKey.
-func (c *Client) Multiget(ctx context.Context, collection string, paths []string) ([]Item, error) {
+func (c *Client) Multiget(ctx context.Context, content *Content, collection string, paths []string) ([]Item, error) {
 	var b strings.Builder
-	b.WriteString(xmlHeader + `<C:calendar-multiget ` + namespaces + `><D:prop><D:getetag/><C:calendar-data/></D:prop>`)
+	b.WriteString(xmlHeader + `<` + content.multiget + ` ` + namespaces + `><D:prop><D:getetag/><` + content.data + `/></D:prop>`)
 	for _, p := range paths {
 		b.WriteString(`<D:href>` + escape(p) + `</D:href>`)
 	}
-	b.WriteString(`</C:calendar-multiget>`)
+	b.WriteString(`</` + content.multiget + `>`)
 	responses, _, err := c.Report(ctx, collection, 1, b.String())
 	if err != nil {
 		return nil, err
@@ -95,6 +95,8 @@ func appendItem(items []Item, r Response) []Item {
 	}
 	if r.Prop.CalendarData != nil {
 		item.Data = *r.Prop.CalendarData
+	} else if r.Prop.AddressData != nil {
+		item.Data = *r.Prop.AddressData
 	}
 	return append(items, item)
 }

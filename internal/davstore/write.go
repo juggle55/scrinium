@@ -290,9 +290,12 @@ func (d *Editor) ChangeCollections(ctx context.Context, userID int64, change fun
 	}
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
-	homes, err := s.Client.Homes(ctx)
+	homes, err := s.Client.Homes(ctx, s.kind.Content)
 	if err != nil {
 		return err
+	}
+	if len(homes) == 0 {
+		return ErrNoCollection
 	}
 	path, wanted, failed := change(ctx, s, homes)
 	if failed != nil && !unclear(failed) {
@@ -302,7 +305,7 @@ func (d *Editor) ChangeCollections(ctx context.Context, userID int64, change fun
 
 	ctx, cancel = context.WithTimeout(s.Ctx, lookTimeout)
 	defer cancel()
-	list, err := s.Client.Calendars(ctx, homes)
+	list, err := s.Client.Collections(ctx, s.kind.Content, homes)
 	if err != nil {
 		if failed != nil {
 			return ErrCollectionUnclear

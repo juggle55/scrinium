@@ -28,11 +28,11 @@ func testClient(t *testing.T, base string) *Client {
 }
 
 func (c *Client) all() ([]Collection, error) {
-	homes, err := c.Homes(context.Background())
+	homes, err := c.Homes(context.Background(), Calendars)
 	if err != nil {
 		return nil, err
 	}
-	return c.Calendars(context.Background(), homes)
+	return c.Collections(context.Background(), Calendars, homes)
 }
 
 func kindOf(err error) Kind {
@@ -321,7 +321,7 @@ func TestRealCalendarChanges(t *testing.T) {
 	davtest.Each(t, "alice", func(t *testing.T, s davtest.Server) {
 		ctx := context.Background()
 		c := New(s.URL, s.Username, s.Password)
-		homes, err := c.Homes(ctx)
+		homes, err := c.Homes(ctx, Calendars)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -330,7 +330,7 @@ func TestRealCalendarChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		look := func() (name, color string) {
-			list, err := c.Calendars(ctx, homes)
+			list, err := c.Collections(ctx, Calendars, homes)
 			if err != nil {
 				t.Fatal(err)
 			}

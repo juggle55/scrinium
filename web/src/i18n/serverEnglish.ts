@@ -119,6 +119,7 @@ export const serverEnglish = {
   calendarsNotLoaded: "The calendars could not be loaded. The log of Scrinium has the details.",
   calendarPasswordUnreadable: "The stored password can't be read with the current key.",
   notCalDav: "The calendar server does not answer like a CalDAV server.",
+  nothingForUser: "The server has neither calendars nor address books for this user.",
   calendarLoginRefused: "The calendar server refused the login. Check the user name and password.",
   calendarForbidden: "The calendar server does not allow this (status 403).",
   calendarStatus: "The calendar server answered with an error (status {status}).",

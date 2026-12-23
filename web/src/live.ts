@@ -7,6 +7,7 @@ export const mailboxesKey = ["mailboxes"];
 export const statusKey = (accountId: number) => ["accountStatus", accountId];
 export const outboxKey = ["outbox"];
 export const draftsKey = ["drafts"];
+export const calendarsKey = ["calendars"];
 export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
 export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];
 
@@ -28,7 +29,10 @@ export function useLiveUpdates() {
         queryClient.invalidateQueries({ queryKey: ["accountStatus"] });
         queryClient.invalidateQueries({ queryKey: outboxKey });
         queryClient.invalidateQueries({ queryKey: draftsKey });
+        queryClient.invalidateQueries({ queryKey: calendarsKey });
       };
+      source.addEventListener("calendar.changed", () => queryClient.invalidateQueries({ queryKey: calendarsKey }));
+      source.addEventListener("calendar.status", () => queryClient.invalidateQueries({ queryKey: calendarsKey }));
       source.addEventListener("outbox.changed", () => queryClient.invalidateQueries({ queryKey: outboxKey }));
       source.addEventListener("mailbox.changed", (e) => reload(JSON.parse(e.data).mailboxId as number));
       source.addEventListener("account.status", (e) => {

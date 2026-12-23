@@ -147,6 +147,56 @@ export type Calendar = {
   /** #rrggbb or #rrggbbaa, empty if the server has none. */
   color: string;
   readOnly: boolean;
+  /** How many events Scrinium cannot read and does not show. */
+  unreadable: number;
+};
+
+export type CalendarStatus = {
+  /** syncing: the first time. stopped: waits for a new login. */
+  state: "syncing" | "idle" | "retrying" | "stopped";
+  /** Empty if never since Scrinium started. */
+  lastSuccess: string;
+  /** Empty while everything works. */
+  lastError: string;
+};
+
+export type CalendarEvent = {
+  eventId: number;
+  calendarId: number;
+  /** Names the occurrence of a series. */
+  key: string;
+  /** Times in UTC, or days like 2026-01-31 if allDay. The end is not included. */
+  start: string;
+  end: string;
+  allDay: boolean;
+  title: string;
+  location: string;
+  repeats: boolean;
+  cancelled: boolean;
+  /** Scrinium does not calculate the other occurrences of this series. */
+  incomplete: boolean;
+};
+
+export type Attendee = {
+  name: string;
+  addr: string;
+  /** Lower case, such as accepted, declined, tentative or needs-action. */
+  status: string;
+  optional: boolean;
+};
+
+export type CalendarEventDetails = CalendarEvent & {
+  description: string;
+  /** Only http and https. */
+  url: string;
+  /** Empty for whole days and local times. */
+  timeZone: string;
+  /** The RRULE, empty if the event does not repeat. */
+  recurrence: string;
+  organizer: Attendee | null;
+  attendees: Attendee[];
+  /** secondsBefore the start, or a time in at. */
+  reminders: { secondsBefore: number; at: string }[];
 };
 
 export type Address = { name: string; addr: string };
@@ -381,9 +431,18 @@ export const api = {
     request<DAVAccount>("PUT", "/api/v1/dav/account", body),
   deleteDAVAccount: () => request<void>("DELETE", "/api/v1/dav/account"),
   /** As they were loaded last. */
-  calendars: () => request<Calendar[]>("GET", "/api/v1/calendars"),
-  /** Asks the calendar server. */
-  refreshCalendars: () => request<Calendar[]>("POST", "/api/v1/calendars/refresh"),
+  calendars: () =>
+    request<{ calendars: Calendar[]; status: CalendarStatus | null }>("GET", "/api/v1/calendars"),
+  /** Starts a sync and does not wait for it. */
+  refreshCalendars: () => request<void>("POST", "/api/v1/calendars/refresh"),
+  /** from and to are RFC 3339 times, timeZone a name like Europe/Berlin. */
+  calendarEvents: (from: string, to: string, timeZone: string) =>
+    request<{ events: CalendarEvent[]; truncated: boolean }>(
+      "GET",
+      `/api/v1/calendar/events?${new URLSearchParams({ from, to, timeZone })}`,
+    ),
+  calendarEvent: (id: number, key: string, timeZone: string) =>
+    request<CalendarEventDetails>("GET", `/api/v1/calendar/events/${id}?${new URLSearchParams({ key, timeZone })}`),
 
   preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
   updatePreferences: (body: Partial<Preferences>) => request<Preferences>("PATCH", "/api/v1/preferences", body),

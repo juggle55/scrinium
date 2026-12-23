@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type DAVAccount } from "./api";
+import { api, type CalendarStatus, type DAVAccount } from "./api";
+import { calendarsKey } from "./live";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
 const accountKey = ["davAccount"];
-const calendarsKey = ["calendars"];
 
 /** The login to the calendar server, and the calendars found there. */
 export default function CalendarSettings() {
@@ -126,18 +126,11 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   const usable = account.configured && !account.needsPassword;
   const calendars = useQuery({ queryKey: calendarsKey, queryFn: api.calendars });
   // Each visit asks the server; what was loaded before is shown meanwhile.
-  const refresh = useQuery({
-    queryKey: [...calendarsKey, "refresh"],
-    queryFn: async () => {
-      const list = await api.refreshCalendars();
-      queryClient.setQueryData(calendarsKey, list);
-      return list;
-    },
-    enabled: usable,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
+  useEffect(() => {
+    if (usable) {
+      api.refreshCalendars().catch(() => {}); // the state tells what is wrong
+    }
+  }, [usable]);
   const remove = useMutation({
     mutationFn: api.deleteDAVAccount,
     onSuccess: () => {
@@ -145,7 +138,8 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
       return queryClient.invalidateQueries({ queryKey: accountKey });
     },
   });
-  const list = calendars.data ?? [];
+  const list = calendars.data?.calendars ?? [];
+  const status = calendars.data?.status;
 
   return (
     <div className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
@@ -167,11 +161,12 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
           The stored password can't be read with the current key. Change the login and enter it again.
         </p>
       )}
-      {usable && refresh.isError && (
+      {calendars.isError && (
         <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
-          {refresh.error.message}
+          Can't load the calendars: {calendars.error.message}
         </p>
       )}
+      {usable && status && <SyncStatus status={status} />}
       {list.length > 0 && (
         <ul aria-label="Calendars" className="mt-3 space-y-1">
           {list.map((c) => (
@@ -182,14 +177,18 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
               />
               <span className="min-w-0 truncate">{c.name}</span>
               {c.readOnly && <span className="shrink-0 text-xs text-zinc-500">read-only</span>}
+              {c.unreadable > 0 && (
+                <span className="shrink-0 text-xs text-amber-800 dark:text-amber-300">
+                  {c.unreadable === 1 ? "1 unreadable event" : `${c.unreadable} unreadable events`}
+                </span>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {list.length === 0 && refresh.isSuccess && (
+      {list.length === 0 && status?.state === "idle" && (
         <p className="mt-3 text-sm text-zinc-500">There are no calendars on the server yet.</p>
       )}
-      {list.length === 0 && refresh.isFetching && <p className="mt-3 text-sm text-zinc-500">Loading calendars…</p>}
       {confirming && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="flex-1">
@@ -211,4 +210,17 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
       )}
     </div>
   );
+}
+
+function SyncStatus({ status }: { status: CalendarStatus }) {
+  const last = status.lastSuccess && `Last synced ${new Date(status.lastSuccess).toLocaleString()}.`;
+  if (status.lastError) {
+    return (
+      <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+        {status.lastError} {status.state === "stopped" ? "Change the login to continue." : "Scrinium will try again."}{" "}
+        {last}
+      </p>
+    );
+  }
+  return <p className="mt-2 text-sm text-zinc-500">{last || "Loading the calendars…"}</p>;
 }

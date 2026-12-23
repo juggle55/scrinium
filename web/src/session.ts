@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
-import { isUnauthorized, type User } from "./api";
+import { isBadRequest, isUnauthorized, type User } from "./api";
 
 export const meKey = ["me"];
 
@@ -27,7 +27,7 @@ export const queryClient: QueryClient = new QueryClient({
   mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     queries: {
-      retry: (failures, err) => failures < 1 && !isUnauthorized(err),
+      retry: (failures, err) => failures < 1 && !isUnauthorized(err) && !isBadRequest(err),
       refetchOnWindowFocus: true,
     },
   },

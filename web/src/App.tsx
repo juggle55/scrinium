@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type User } from "./api";
 import { folderLabel } from "./folders";
-import { mailboxesKey, useLiveUpdates } from "./live";
+import { mailboxesKey, messagesKey, useLiveUpdates } from "./live";
 import Compose from "./Compose";
 import Login from "./Login";
 import MessageList from "./MessageList";
@@ -10,6 +10,7 @@ import { Drafts, Outbox } from "./Outbox";
 import Overlays from "./Overlays";
 import { navigate, usePath } from "./router";
 import { meKey } from "./session";
+import Search, { openSearch } from "./Search";
 import Settings from "./Settings";
 import Sidebar from "./Sidebar";
 import { showDialog } from "./actions";
@@ -34,7 +35,6 @@ export default function App() {
 
 function Shell({ user }: { user: User }) {
   useLiveUpdates();
-  useShortcuts({ "?": () => showDialog({ kind: "shortcuts" }) });
   const path = usePath();
   // "/", "/mailbox/5", and with an open message "/m/7" or "/mailbox/5/m/7"
   const match = /^(\/mailbox\/(\d+))?(?:\/m\/(\d+))?\/?$/.exec(path);
@@ -48,13 +48,21 @@ function Shell({ user }: { user: User }) {
     "/outbox": { title: "Outbox", page: <Outbox /> },
   };
   const page = pages[path];
+  // "/search", and with an open message "/search/m/7"
+  const search = /^\/search(?:\/m\/(\d+))?\/?$/.exec(path);
+  useShortcuts({
+    "?": () => showDialog({ kind: "shortcuts" }),
+    ...(!search && { "/": () => openSearch(match ? listPath : path, mailboxId) }),
+  });
 
   return (
     <div className="flex h-full">
-      <Sidebar user={user} path={page || draftId ? path : listPath} />
+      <Sidebar user={user} path={page || draftId || search ? path : listPath} />
       <main className="flex min-w-0 flex-1 flex-col">
         {draftId ? (
           <Compose key={draftId} id={draftId} />
+        ) : search ? (
+          <Search selected={search[1] ? Number(search[1]) : undefined} />
         ) : page ? (
           <>
             <Header title={page.title} />
@@ -75,11 +83,25 @@ function Shell({ user }: { user: User }) {
   );
 }
 
-function Header({ title, detail }: { title: string; detail?: string }) {
+/** With onSearch, there is a button that looks like a search field. */
+function Header({ title, detail, onSearch }: { title: string; detail?: string; onSearch?: () => void }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-6 text-sm dark:border-zinc-800">
       <h1 className="font-semibold">{title}</h1>
       {detail && <span className="truncate text-zinc-500">{detail}</span>}
+      {onSearch && (
+        <button
+          type="button"
+          onClick={onSearch}
+          aria-keyshortcuts="/"
+          className="ml-auto flex w-56 min-w-20 items-center justify-between rounded-md border border-zinc-300 px-3 py-1.5 text-zinc-500 dark:border-zinc-700"
+        >
+          Search
+          <kbd aria-hidden className="font-mono text-xs">
+            /
+          </kbd>
+        </button>
+      )}
     </header>
   );
 }
@@ -88,7 +110,7 @@ function UnifiedInbox({ selected }: { selected?: number }) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   return (
     <>
-      <Header title="Unified inbox" />
+      <Header title="Unified inbox" onSearch={() => openSearch("/")} />
       {accounts.data?.length === 0 ? (
         <div className="space-y-4 p-6 text-center">
           <p className="text-sm text-zinc-500">Add a mail account to see your messages here.</p>
@@ -97,7 +119,13 @@ function UnifiedInbox({ selected }: { selected?: number }) {
           </button>
         </div>
       ) : (
-        <MessageList mailbox="unified" path="/" selected={selected} emptyText="No messages." />
+        <MessageList
+          queryKey={messagesKey("unified")}
+          load={api.unifiedInbox}
+          path="/"
+          selected={selected}
+          emptyText="No messages."
+        />
       )}
     </>
   );
@@ -123,8 +151,15 @@ function Folder({ id, path, selected }: { id: number; path: string; selected?: n
       <Header
         title={mailbox ? folderLabel(mailbox) : ""}
         detail={accounts.data?.find((a) => a.id === mailbox?.accountId)?.displayName}
+        onSearch={() => openSearch(path, id)}
       />
-      <MessageList mailbox={id} path={path} selected={selected} emptyText="No messages in this folder." />
+      <MessageList
+        queryKey={messagesKey(id)}
+        load={(before) => api.messages(id, before)}
+        path={path}
+        selected={selected}
+        emptyText="No messages in this folder."
+      />
     </>
   );
 }

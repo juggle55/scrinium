@@ -8,6 +8,7 @@ export const statusKey = (accountId: number) => ["accountStatus", accountId];
 export const outboxKey = ["outbox"];
 export const draftsKey = ["drafts"];
 export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
+export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];
 
 const reconnectDelay = 5000;
 const minReloadInterval = 500;
@@ -77,7 +78,7 @@ function reloader(client: QueryClient) {
       await client.invalidateQueries({
         predicate: ({ queryKey: [kind, mailbox] }) =>
           kind === "messages" &&
-          (changed.has("all") || (mailbox === "unified" ? inInbox : changed.has(mailbox as number))),
+          (changed.has("all") || mailbox === "search" || (mailbox === "unified" ? inInbox : changed.has(mailbox as number))),
       });
       await new Promise((resolve) => setTimeout(resolve, minReloadInterval));
     }

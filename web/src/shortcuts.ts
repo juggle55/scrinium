@@ -2,8 +2,9 @@ import { useEffect, useRef } from "react";
 
 /** All shortcuts, as the overview shows them. */
 export const shortcuts: [keys: string, what: string][] = [
+  ["/", "Search"],
   ["j / k", "Open the next or previous message"],
-  ["Esc", "Close the message, or clear the selection"],
+  ["Esc", "Clear the selection, close the message, or leave the search"],
   ["x", "Select the open message"],
   ["e", "Archive"],
   ["#", "Delete"],
@@ -18,7 +19,7 @@ export const shortcuts: [keys: string, what: string][] = [
 
 const repeatable = "jk";
 /** On some keyboards these need Alt or AltGr. */
-const special = "#?";
+const special = "#?/";
 
 /** Calls a function when its key is pressed, except while typing. */
 export function useShortcuts(actions: Record<string, () => void>) {

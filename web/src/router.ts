@@ -5,13 +5,16 @@ import { useSyncExternalStore } from "react";
 
 const changed = "scrinium:navigate";
 
-/** With replace, the back button skips the page we come from. */
-export function navigate(path: string, { replace = false } = {}) {
-  if (path !== window.location.pathname) {
+/**
+ * With replace, the back button skips the page we come from. The state belongs
+ * to the entry in the history and must be plain JSON. See usePageState.
+ */
+export function navigate(path: string, { replace = false, state = null as unknown } = {}) {
+  if (path !== window.location.pathname || state !== null) {
     if (replace) {
-      window.history.replaceState(null, "", path);
+      window.history.replaceState(state, "", path);
     } else {
-      window.history.pushState(null, "", path);
+      window.history.pushState(state, "", path);
     }
     window.dispatchEvent(new Event(changed));
   }
@@ -28,4 +31,10 @@ function subscribe(callback: () => void) {
 
 export function usePath(): string {
   return useSyncExternalStore(subscribe, () => window.location.pathname);
+}
+
+/** What navigate stored with this page. It survives going back and reloading. */
+export function usePageState<T>(): T | null {
+  // As text, because React needs the same value until something changes.
+  return JSON.parse(useSyncExternalStore(subscribe, () => JSON.stringify(window.history.state)));
 }

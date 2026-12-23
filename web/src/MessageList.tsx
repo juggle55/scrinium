@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { act, applyPending, remove, showDialog, useActionState, type Target } from "./actions";
-import { api, type Account, type Message } from "./api";
-import { mailboxesKey, messagesKey } from "./live";
+import { api, isBadRequest, type Account, type Mailbox, type Message, type MessagePage } from "./api";
+import { folderLabel } from "./folders";
+import { mailboxesKey } from "./live";
 import MessageView from "./MessageView";
 import { navigate } from "./router";
 import { useShortcuts } from "./shortcuts";
@@ -12,23 +13,42 @@ import { errorBox, secondaryButton } from "./ui";
 const rowHeight = 60;
 
 type Props = {
-  mailbox: number | "unified";
+  /** Names what is listed. It has to begin with "messages". */
+  queryKey: readonly unknown[];
+  load: (before: string, signal: AbortSignal) => Promise<MessagePage>;
+  /** What to show until a new queryKey is loaded. */
+  placeholder?: typeof keepPreviousData;
   /** Path of this list. An open message adds /m/{id}. */
   path: string;
   /** The open message. */
   selected?: number;
   emptyText: string;
+  /** Where Escape leads when there is nothing else to close. */
+  onLeave?: () => void;
+  /** Say where each message is. */
+  showFolders?: boolean;
 };
 
 /**
- * The messages of one mailbox, or of all inboxes, with the open one next to
- * them. Narrow windows show one or the other. Remount it to switch mailbox.
+ * The messages of a mailbox, of all inboxes or of a search, with the open one
+ * next to them. Narrow windows show one or the other. Remount it to switch to
+ * another mailbox.
  */
-export default function MessageList({ mailbox, path, selected, emptyText }: Props) {
+export default function MessageList({
+  queryKey,
+  load,
+  placeholder,
+  path,
+  selected,
+  emptyText,
+  onLeave,
+  showFolders = false,
+}: Props) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   const query = useInfiniteQuery({
-    queryKey: messagesKey(mailbox),
-    queryFn: ({ pageParam }) => (mailbox === "unified" ? api.unifiedInbox(pageParam) : api.messages(mailbox, pageParam)),
+    queryKey,
+    queryFn: ({ pageParam, signal }) => load(pageParam, signal),
+    placeholderData: placeholder,
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor || undefined,
   });
@@ -60,14 +80,19 @@ export default function MessageList({ mailbox, path, selected, emptyText }: Prop
   function open(id: number) {
     // Only the first message is a step in the history, so that going back
     // leads to the list and not through everything that was read.
-    navigate(`${path === "/" ? "" : path}/m/${id}`, { replace: selected !== undefined });
+    navigate(`${path === "/" ? "" : path}/m/${id}`, { replace: selected !== undefined, state: window.history.state });
   }
-  const close = () => navigate(path);
+  const close = (replace = false) => navigate(path, { replace, state: window.history.state });
 
   const mailboxes = useQuery({ queryKey: mailboxesKey, queryFn: api.mailboxes });
   const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
   const lastChecked = useRef<number>(undefined);
   const chosen = messages.filter((m) => checked.has(m.id));
+  const listed = JSON.stringify(queryKey);
+  useEffect(() => {
+    setChecked(new Set());
+    scroller.current?.scrollTo(0, 0);
+  }, [listed]);
 
   /** With range, everything since the last change gets the same state. */
   function check(id: number, range = false) {
@@ -120,7 +145,7 @@ export default function MessageList({ mailbox, path, selected, emptyText }: Prop
     if (next) {
       open(next.id);
     } else {
-      navigate(path, { replace: true });
+      close(true);
     }
   }
 
@@ -152,7 +177,7 @@ export default function MessageList({ mailbox, path, selected, emptyText }: Prop
   useShortcuts({
     j: () => step(1),
     k: () => step(-1),
-    Escape: () => (chosen.length > 0 ? setChecked(new Set()) : selected !== undefined && close()),
+    Escape: () => (chosen.length > 0 ? setChecked(new Set()) : selected !== undefined ? close() : onLeave?.()),
     x: () => {
       const id = selected ?? focusedId();
       if (id !== undefined && messages.some((m) => m.id === id)) {
@@ -169,6 +194,9 @@ export default function MessageList({ mailbox, path, selected, emptyText }: Prop
     return null;
   }
   if (!query.data) {
+    if (isBadRequest(query.error)) {
+      return <p className="p-6 text-center text-sm text-zinc-500">{query.error?.message}</p>;
+    }
     return <p className={`m-6 ${errorBox}`}>Can't load the messages: {query.error?.message}</p>;
   }
   if (messages.length === 0 && selected === undefined) {
@@ -233,6 +261,7 @@ export default function MessageList({ mailbox, path, selected, emptyText }: Prop
             >
               <Row
                 message={messages[row.index]}
+                folder={showFolders ? mailboxes.data?.find((b) => b.id === messages[row.index].mailboxId) : undefined}
                 account={accounts.data?.find((a) => a.id === messages[row.index].accountId)}
                 selected={messages[row.index].id === selected}
                 checked={checked.has(messages[row.index].id)}
@@ -256,7 +285,7 @@ export default function MessageList({ mailbox, path, selected, emptyText }: Prop
         <MessageView
           key={selected}
           id={selected}
-          onClose={close}
+          onClose={() => close()}
           actions={
             current && (
               <>
@@ -342,6 +371,7 @@ function IconButton({
 function Row({
   message: m,
   account,
+  folder,
   selected,
   checked,
   onOpen,
@@ -349,6 +379,7 @@ function Row({
 }: {
   message: Message;
   account?: Account;
+  folder?: Mailbox;
   selected: boolean;
   checked: boolean;
   onOpen: () => void;
@@ -399,7 +430,12 @@ function Row({
             {shortDate(m.receivedAt)}
           </time>
         </div>
-        <p className={`truncate ${weight || "text-zinc-600 dark:text-zinc-400"}`}>{m.subject || "(no subject)"}</p>
+        <div className="flex items-baseline gap-3">
+          <p className={`min-w-0 flex-1 truncate ${weight || "text-zinc-600 dark:text-zinc-400"}`}>
+            {m.subject || "(no subject)"}
+          </p>
+          {folder && <span className="max-w-28 shrink-0 truncate text-xs text-zinc-500">{folderLabel(folder)}</span>}
+        </div>
       </button>
     </div>
   );

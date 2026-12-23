@@ -75,6 +75,18 @@ export type Message = {
 /** Newest first; nextCursor is empty on the last page. */
 export type MessagePage = { messages: Message[]; nextCursor: string };
 
+export type SearchRequest = {
+  query: string;
+  /** Without it, all folders except trash and junk are searched. */
+  mailboxId?: number;
+  /** Where days begin at midnight, like "Europe/Berlin". */
+  timeZone: string;
+  before: string;
+  limit: number;
+  /** Up to 1000 messages that stay in the results, because they were opened. */
+  keep: number[];
+};
+
 export type Action = "seen" | "unseen" | "flag" | "unflag" | "move" | "archive" | "trash" | "delete";
 
 export type ActionResult = {
@@ -184,6 +196,10 @@ export class ApiError extends Error {
   }
 }
 
+export function isBadRequest(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 400;
+}
+
 export function isUnauthorized(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
@@ -201,7 +217,7 @@ async function check(res: Response, path: string): Promise<Response> {
   return res;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -210,6 +226,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   await check(res, path);
   return (res.status === 204 ? undefined : await res.json()) as T;
@@ -255,6 +272,8 @@ export const api = {
     request<void>("PUT", `/api/v1/accounts/${accountId}/archive`, { mailboxId }),
   unifiedInbox: (before: string) =>
     request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&before=${before}`),
+  /** Status 400 means that the query is wrong and why. */
+  search: (body: SearchRequest, signal: AbortSignal) => request<MessagePage>("POST", "/api/v1/search", body, signal),
 
   drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
   draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),

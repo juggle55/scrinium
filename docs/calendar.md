@@ -47,6 +47,9 @@ Only you as the administrator can set it. Then each user opens the settings in
 Scrinium and logs in under **Calendar** with their Radicale user name and password.
 Scrinium stores the password encrypted, with the same key as mail passwords.
 
+From then on Scrinium asks the server every two minutes for changes. The settings
+show when that worked last, what went wrong, and how many events could not be read.
+
 ## Phones and desktop programs
 
 These talk to Radicale directly, through your reverse proxy under `/radicale/`.

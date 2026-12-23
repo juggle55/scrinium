@@ -64,7 +64,7 @@ and user name, any password, server `localhost`, IMAP port 3143, SMTP port
 3025, encryption "None". Run `make seed` again to see mail arrive live.
 
 For the calendar, `make dev-api` uses Radicale at `localhost:5232`: log in with
-`alice` or `bob` and the password `pass`.
+`alice`, `bob` or `carol` and the password `pass`.
 
 Tests that need a server are skipped while it is not running. Those for RustiCal
 also need `SCRINIUM_TEST_RUSTICAL`, which `make rustical-user` prints.
@@ -191,7 +191,7 @@ a server does not answer in time, try again later.
 cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck, keygen and user commands
 internal/accounts/   mail accounts of each user
 internal/auth/       users, password hashing, sessions, login limiter
-internal/calendar/   login to the calendar server, list of calendars
+internal/calendar/   login to the calendar server, copy of all events, reading them
 internal/config/     environment variables
 internal/dav/        CalDAV client
 internal/db/         SQLite connection, embedded migrations (append-only)

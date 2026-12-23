@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
+import { compose } from "./drafts";
 import { errorBox, secondaryButton, warningBox } from "./ui";
 
 /** One opened message. Remount it to switch to another. */
@@ -70,6 +71,7 @@ function Content({ message: m }: { message: MessageDetail }) {
             ))}
           </ul>
         )}
+        <Answer id={m.id} several={m.to.length + m.cc.length > 1} />
         {m.html !== "" && (
           <button
             type="button"
@@ -124,6 +126,32 @@ function Content({ message: m }: { message: MessageDetail }) {
   );
 }
 
+function Answer({ id, several }: { id: number; several: boolean }) {
+  const start = useMutation({ mutationFn: compose });
+  const button = (mode: "reply" | "replyAll" | "forward", label: string) => (
+    <button
+      type="button"
+      disabled={start.isPending}
+      onClick={() => start.mutate({ mode, messageId: id })}
+      className={`${secondaryButton} !py-1`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      {button("reply", "Reply")}
+      {several && button("replyAll", "Reply all")}
+      {button("forward", "Forward")}
+      {start.isError && (
+        <span role="alert" className="text-xs text-red-700 dark:text-red-300">
+          {start.error.message}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Addresses({ label, list }: { label: string; list: Address[] }) {
   if (list.length === 0) {
     return null;
@@ -155,7 +183,7 @@ function AttachmentLink({ messageId, attachment: a }: { messageId: number; attac
   );
 }
 
-function fileSize(bytes: number): string {
+export function fileSize(bytes: number): string {
   if (bytes < 1000) {
     return `${bytes} B`;
   }

@@ -6,6 +6,8 @@ export type Status = {
   schemaVersion: number;
   accounts: number;
   hasSecretKey: boolean;
+  /** Limit for all attachments of a message together. */
+  maxUploadBytes: number;
 };
 
 export type Security = "tls" | "starttls" | "none";
@@ -24,6 +26,8 @@ export type AccountSettings = {
   username: string;
   /** False pauses syncing. */
   enabled: boolean;
+  /** Store sent mail in the Sent folder. Off if the provider does that. */
+  saveSent: boolean;
 };
 
 export type Account = AccountSettings & {
@@ -103,6 +107,51 @@ export type MessageDetail = {
   remoteImages: number;
   attachments: Attachment[];
   incomplete: boolean;
+};
+
+/** Addresses are kept as typed. */
+export type DraftContent = {
+  /** 0 if the account was deleted. */
+  accountId: number;
+  to: string;
+  cc: string;
+  bcc: string;
+  subject: string;
+  text: string;
+};
+
+export type Upload = { id: number; name: string; type: string; size: number };
+
+export type Draft = DraftContent & {
+  id: number;
+  attachments: Upload[];
+  /** ISO time. */
+  updatedAt: string;
+};
+
+export type DraftSummary = { id: number; accountId: number; to: string; subject: string; updatedAt: string };
+
+export type NewDraft =
+  | { mode: "new"; accountId: number }
+  | { mode: "reply" | "replyAll" | "forward"; messageId: number };
+
+export type OutboxItem = {
+  id: number;
+  accountId: number;
+  /** All recipients, with blind copies. */
+  to: string;
+  subject: string;
+  /**
+   * unclear: the connection broke while handing over, so it may have been
+   * sent. sent: only the copy in the Sent folder is missing.
+   */
+  state: "queued" | "sending" | "unclear" | "failed" | "sent";
+  /** What went wrong the last time, or empty. */
+  error: string;
+  attempts: number;
+  /** ISO times. */
+  nextAttemptAt: string;
+  createdAt: string;
 };
 
 export type Preferences = { markSeenOnOpen: boolean };
@@ -188,6 +237,29 @@ export const api = {
   blob: async (path: string) => (await check(await fetch(path), path)).blob(),
   unifiedInbox: (before: string) =>
     request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&before=${before}`),
+
+  drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
+  draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),
+  createDraft: (body: NewDraft) => request<Draft>("POST", "/api/v1/drafts", body),
+  updateDraft: (id: number, body: DraftContent) => request<void>("PUT", `/api/v1/drafts/${id}`, body),
+  deleteDraft: (id: number) => request<void>("DELETE", `/api/v1/drafts/${id}`),
+  upload: async (draftId: number, file: File): Promise<Upload> => {
+    const form = new FormData();
+    form.append("draftId", String(draftId)); // the server expects it first
+    form.append("file", file);
+    const path = "/api/v1/uploads";
+    return (await check(await fetch(path, { method: "POST", body: form }), path)).json();
+  },
+  deleteUpload: (id: number) => request<void>("DELETE", `/api/v1/uploads/${id}`),
+  /** Moves the draft to the outbox. */
+  send: (draftId: number) => request<{ outboxId: number }>("POST", "/api/v1/messages/send", { draftId }),
+  outbox: () => request<OutboxItem[]>("GET", "/api/v1/outbox"),
+  retryOutbox: (id: number) => request<void>("POST", `/api/v1/outbox/${id}/retry`),
+  /** Turns the message into a draft again. */
+  editOutbox: (id: number) => request<{ draftId: number }>("POST", `/api/v1/outbox/${id}/edit`),
+  discardOutbox: (id: number) => request<void>("DELETE", `/api/v1/outbox/${id}`),
+  suggestAddresses: (query: string) =>
+    request<Address[]>("GET", `/api/v1/addresses?q=${encodeURIComponent(query)}`),
 
   preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
   updatePreferences: (body: Partial<Preferences>) => request<Preferences>("PATCH", "/api/v1/preferences", body),

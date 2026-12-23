@@ -1,14 +1,24 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Account, type Mailbox, type User } from "./api";
 import { sortFolders } from "./folders";
-import { mailboxesKey, statusKey } from "./live";
+import { draftsKey, mailboxesKey, outboxKey, statusKey } from "./live";
+import { compose } from "./drafts";
 import { navigate } from "./router";
 import { setUser } from "./session";
+import { primaryButton } from "./ui";
 
 export default function Sidebar({ user, path }: { user: User; path: string }) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   const mailboxes = useQuery({ queryKey: mailboxesKey, queryFn: api.mailboxes });
   const logout = useMutation({ mutationFn: api.logout, onSuccess: () => setUser(null) });
+
+  const drafts = useQuery({ queryKey: draftsKey, queryFn: api.drafts });
+  const outbox = useQuery({ queryKey: outboxKey, queryFn: api.outbox });
+  const write = useMutation({ mutationFn: compose });
+  // Send from the account whose folder is open, otherwise from the first one.
+  const openBox = mailboxes.data?.find((m) => path === `/mailbox/${m.id}`);
+  const sender = openBox?.accountId ?? accounts.data?.find((a) => a.enabled)?.id ?? accounts.data?.[0]?.id;
+  const stuck = outbox.data?.some((m) => m.state === "failed" || m.state === "unclear");
 
   const enabled = new Set(accounts.data?.filter((a) => a.enabled).map((a) => a.id));
   const unread = (mailboxes.data ?? [])
@@ -21,8 +31,29 @@ export default function Sidebar({ user, path }: { user: User; path: string }) {
         <img src="/favicon.svg" alt="" className="h-6 w-6" />
         <span className="font-semibold tracking-tight">Scrinium</span>
       </div>
+      {sender !== undefined && (
+        <div className="px-2 pb-1">
+          <button
+            type="button"
+            disabled={write.isPending}
+            onClick={() => write.mutate({ mode: "new", accountId: sender })}
+            className={`${primaryButton} w-full`}
+          >
+            {write.isError ? "That failed, try again" : "New message"}
+          </button>
+        </div>
+      )}
       <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-2">
         <NavItem label="Unified inbox" path="/" current={path} count={unread} />
+        <NavItem label="Drafts" path="/drafts" current={path} count={drafts.data?.length} countLabel="drafts" />
+        <NavItem
+          label="Outbox"
+          path="/outbox"
+          current={path}
+          count={outbox.data?.length}
+          countLabel={stuck ? "messages, some need your attention" : "messages waiting"}
+          alert={stuck}
+        />
         <NavItem label="Calendar" current={path} />
         <NavItem label="Contacts" current={path} />
         <NavItem label="Settings" path="/settings" current={path} />
@@ -102,6 +133,8 @@ function NavItem({
   count = 0,
   depth = 0,
   small = false,
+  countLabel = "unread",
+  alert = false,
 }: {
   label: string;
   path?: string;
@@ -109,6 +142,8 @@ function NavItem({
   count?: number;
   depth?: number;
   small?: boolean;
+  countLabel?: string;
+  alert?: boolean;
 }) {
   const base = `flex w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm ${small ? "py-1" : "py-2"}`;
   if (!path) {
@@ -136,7 +171,10 @@ function NavItem({
         {label}
       </span>
       {count > 0 && (
-        <span aria-label={`${count} unread`} className="shrink-0 text-xs font-medium tabular-nums">
+        <span
+          aria-label={`${count} ${countLabel}`}
+          className={`shrink-0 text-xs font-medium tabular-nums ${alert ? "text-red-700 dark:text-red-300" : ""}`}
+        >
           {count}
         </span>
       )}

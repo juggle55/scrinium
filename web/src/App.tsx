@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type User } from "./api";
 import { folderLabel } from "./folders";
 import { mailboxesKey, useLiveUpdates } from "./live";
+import Compose from "./Compose";
 import Login from "./Login";
 import MessageList from "./MessageList";
+import { Drafts, Outbox } from "./Outbox";
 import { navigate, usePath } from "./router";
 import { meKey } from "./session";
 import Settings from "./Settings";
@@ -34,17 +37,26 @@ function Shell({ user }: { user: User }) {
   const listPath = match?.[1] ?? "/";
   const mailboxId = match?.[2] ? Number(match[2]) : undefined;
   const selected = match?.[3] ? Number(match[3]) : undefined;
+  const draftId = Number(/^\/compose\/(\d+)$/.exec(path)?.[1]);
+  const pages: Record<string, { title: string; page: ReactNode }> = {
+    "/settings": { title: "Settings", page: <Settings /> },
+    "/drafts": { title: "Drafts", page: <Drafts /> },
+    "/outbox": { title: "Outbox", page: <Outbox /> },
+  };
+  const page = pages[path];
 
   return (
     <div className="flex h-full">
-      <Sidebar user={user} path={path === "/settings" ? path : listPath} />
+      <Sidebar user={user} path={page || draftId ? path : listPath} />
       <main className="flex min-w-0 flex-1 flex-col">
-        {path === "/settings" ? (
+        {draftId ? (
+          <Compose key={draftId} id={draftId} />
+        ) : page ? (
           <>
-            <Header title="Settings" />
+            <Header title={page.title} />
             <section className="flex-1 overflow-y-auto p-6">
               <div className="mx-auto max-w-2xl">
-                <Settings />
+                {page.page}
               </div>
             </section>
           </>

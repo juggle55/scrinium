@@ -1,0 +1,445 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError, type Address, type Draft, type DraftContent, type Upload } from "./api";
+import { closeDraft, forget, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
+import { draftsKey, outboxKey } from "./live";
+import { fileSize } from "./MessageView";
+import { errorBox, field, primaryButton, secondaryButton } from "./ui";
+
+const saveDelay = 2000;
+
+/** Writes a message. Remount it to switch to another draft. */
+export default function Compose({ id }: { id: number }) {
+  const query = useQuery({
+    queryKey: ["draft", id],
+    queryFn: () => loadDraft(id),
+    staleTime: Infinity, // while it is open, only this page changes it
+    gcTime: 0,
+    retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status === 404),
+  });
+  if (query.isError) {
+    return (
+      <div className="space-y-3 p-6">
+        <p className={errorBox}>{query.error.message}</p>
+        <button type="button" onClick={closeDraft} className={secondaryButton}>
+          Back
+        </button>
+      </div>
+    );
+  }
+  return query.data ? <Editor draft={query.data} /> : null;
+}
+
+/** Stores the content a moment after the last change. */
+function useAutosave(id: number, content: DraftContent) {
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<"saved" | "changed" | "failed">("saved");
+  const first = useRef(content);
+
+  useEffect(() => {
+    if (content === first.current && !isUnsaved(id)) {
+      return;
+    }
+    let current = true;
+    let timer: number;
+    remember(id, content);
+    setState((old) => (old === "failed" ? old : "changed"));
+    const attempt = () =>
+      saveDraft(id).then(
+        () => current && setState("saved"),
+        () => {
+          if (current) {
+            setState("failed");
+            timer = window.setTimeout(attempt, 2 * saveDelay);
+          }
+        },
+      );
+    timer = window.setTimeout(attempt, saveDelay);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [id, content]);
+
+  useEffect(() => {
+    const flush = () =>
+      void saveDraft(id)
+        .then(() => queryClient.invalidateQueries({ queryKey: draftsKey }))
+        .catch(() => {}); // it stays remembered
+    // Switching to another app may be the last thing a phone lets us notice.
+    const hidden = () => document.visibilityState === "hidden" && flush();
+    const warn = (event: BeforeUnloadEvent) => {
+      if (isUnsaved(id)) {
+        flush();
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("beforeunload", warn);
+      flush();
+    };
+  }, [id, queryClient]);
+
+  return state;
+}
+
+function Editor({ draft }: { draft: Draft }) {
+  const queryClient = useQueryClient();
+  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
+  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const [content, setContent] = useState<DraftContent>(() => {
+    const { accountId, to, cc, bcc, subject, text } = draft;
+    return { accountId, to, cc, bcc, subject, text };
+  });
+  const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
+  const [files, setFiles] = useState<Upload[]>(draft.attachments);
+  const [uploading, setUploading] = useState(0);
+  const [uploadError, setUploadError] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const state = useAutosave(draft.id, content);
+
+  const change = (patch: Partial<DraftContent>) => setContent((old) => ({ ...old, ...patch }));
+
+  function done() {
+    forget(draft.id);
+    queryClient.invalidateQueries({ queryKey: draftsKey });
+    queryClient.invalidateQueries({ queryKey: outboxKey });
+    closeDraft();
+  }
+  const send = useMutation({
+    mutationFn: async () => {
+      await saveDraft(draft.id);
+      await api.send(draft.id);
+    },
+    onSuccess: done,
+  });
+  const discard = useMutation({ mutationFn: () => api.deleteDraft(draft.id), onSuccess: done });
+
+  async function attach(list: FileList | null) {
+    setUploadError("");
+    const chosen = [...(list ?? [])];
+    const limit = status.data?.maxUploadBytes ?? Infinity;
+    const total = [...files, ...chosen].reduce((sum, f) => sum + f.size, 0);
+    if (total > limit) {
+      setUploadError(`The attachments of a message can have ${fileSize(limit)} at most, these have ${fileSize(total)}.`);
+      return;
+    }
+    setUploading((n) => n + chosen.length);
+    for (const file of chosen) {
+      try {
+        const upload = await api.upload(draft.id, file);
+        setFiles((old) => [...old, upload]);
+      } catch (err) {
+        setUploadError(`${file.name}: ${(err as Error).message}`);
+      }
+      setUploading((n) => n - 1);
+    }
+    queryClient.invalidateQueries({ queryKey: draftsKey });
+  }
+
+  async function detach(file: Upload) {
+    setUploadError("");
+    try {
+      await api.deleteUpload(file.id);
+      setFiles((old) => old.filter((f) => f.id !== file.id));
+    } catch (err) {
+      setUploadError((err as Error).message);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    send.mutate();
+  }
+
+  const busy = send.isPending || discard.isPending;
+  const text = useRef<HTMLTextAreaElement>(null);
+  const answering = useRef(draft.to !== "").current;
+  useEffect(() => {
+    if (answering) {
+      // Answers start above the quoted text.
+      text.current?.focus();
+      text.current?.setSelectionRange(0, 0);
+      text.current?.scrollTo(0, 0);
+    }
+  }, [answering]);
+
+  return (
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !busy && uploading === 0) {
+          e.preventDefault();
+          send.mutate();
+        } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+          e.preventDefault(); // too easy to hit for something that sends
+        }
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length > 0) {
+          e.preventDefault();
+          void attach(e.dataTransfer.files);
+        }
+      }}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-6 text-sm dark:border-zinc-800">
+        <h1 className="min-w-0 flex-1 truncate font-semibold">{content.subject || "New message"}</h1>
+        <span role="status" className="text-xs text-zinc-500">
+          {state === "changed" && "Saving…"}
+          {state === "saved" && "Saved"}
+          {state === "failed" && <span className="text-red-700 dark:text-red-300">Not saved, trying again…</span>}
+        </span>
+        <button type="button" onClick={closeDraft} disabled={busy} className={secondaryButton}>
+          Close
+        </button>
+        {confirming ? (
+          <>
+            <button type="button" onClick={() => discard.mutate()} disabled={busy} className={secondaryButton}>
+              Really discard
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={secondaryButton}>
+              Keep
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => setConfirming(true)} disabled={busy} className={secondaryButton}>
+            Discard
+          </button>
+        )}
+        <button type="submit" disabled={busy || uploading > 0} className={primaryButton}>
+          {send.isPending ? "Sending…" : "Send"}
+        </button>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-6 py-4">
+        {(send.error ?? discard.error) && (
+          <p role="alert" className={errorBox}>
+            {(send.error ?? discard.error)?.message}
+          </p>
+        )}
+        <Line label="From">
+          <select
+            className={`${field} !mt-0`}
+            value={content.accountId}
+            onChange={(e) => change({ accountId: Number(e.target.value) })}
+          >
+            {!accounts.data?.some((a) => a.id === content.accountId) && (
+              <option value={content.accountId}>Choose an account</option>
+            )}
+            {accounts.data?.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.email}
+                {a.displayName !== a.email && ` (${a.displayName})`}
+              </option>
+            ))}
+          </select>
+        </Line>
+        <Line label="To">
+          <Recipients label="To" value={content.to} autoFocus={!answering} onChange={(to) => change({ to })} />
+          {!showCopies && (
+            <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-xs text-zinc-500 underline">
+              Cc, Bcc
+            </button>
+          )}
+        </Line>
+        {showCopies && (
+          <>
+            <Line label="Cc">
+              <Recipients label="Cc" value={content.cc} onChange={(cc) => change({ cc })} />
+            </Line>
+            <Line label="Bcc">
+              <Recipients label="Bcc" value={content.bcc} onChange={(bcc) => change({ bcc })} />
+            </Line>
+          </>
+        )}
+        <Line label="Subject">
+          <input
+            aria-label="Subject"
+            className={`${field} !mt-0`}
+            value={content.subject}
+            onChange={(e) => change({ subject: e.target.value })}
+          />
+        </Line>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach(e.target.files);
+              e.target.value = ""; // so that the same file can be chosen again
+            }}
+          />
+          <button type="button" onClick={() => picker.current?.click()} className={`${secondaryButton} !py-1`}>
+            Attach files
+          </button>
+          {files.map((f) => (
+            <span
+              key={f.id}
+              className="flex max-w-full items-baseline gap-2 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700"
+            >
+              <span className="truncate">{f.name}</span>
+              <span className="shrink-0 text-zinc-500">{fileSize(f.size)}</span>
+              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => void detach(f)}>
+                ×
+              </button>
+            </span>
+          ))}
+          {uploading > 0 && <span role="status">Uploading…</span>}
+        </div>
+        {uploadError && (
+          <p role="alert" className={errorBox}>
+            {uploadError}
+          </p>
+        )}
+
+        <textarea
+          ref={text}
+          aria-label="Text"
+          className={`${field} min-h-60 flex-1 resize-none !text-base sm:!text-sm`}
+          value={content.text}
+          onChange={(e) => change({ text: e.target.value })}
+        />
+      </div>
+    </form>
+  );
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span aria-hidden className="w-14 shrink-0 text-sm text-zinc-500">
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/** Where the entry under the cursor starts: after the last comma outside quotes. */
+function lastEntry(value: string): number {
+  let start = 0;
+  let quoted = false;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '"') {
+      quoted = !quoted;
+    } else if (!quoted && (value[i] === "," || value[i] === ";")) {
+      start = i + 1;
+    }
+  }
+  return start;
+}
+
+function format({ name, addr }: Address): string {
+  if (!name) {
+    return addr;
+  }
+  return /^[\p{L}\p{N}\p{M} '-]*$/u.test(name) ? `${name} <${addr}>` : `"${name.replace(/["\\]/g, "\\$&")}" <${addr}>`;
+}
+
+/** Addresses separated by commas, with suggestions for the last one. */
+function Recipients({
+  label,
+  value,
+  autoFocus,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  autoFocus?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0); // -1: none
+  const start = lastEntry(value);
+  const typed = value.slice(start).trim();
+  const query = useQuery({
+    queryKey: ["addresses", typed],
+    queryFn: () => api.suggestAddresses(typed),
+    enabled: open && typed !== "",
+    placeholderData: (previous) => previous,
+    retry: false,
+  });
+  const list = open && typed !== "" ? (query.data ?? []) : [];
+  const listId = `suggestions-${label}`;
+
+  function choose(address: Address) {
+    onChange(`${value.slice(0, start)}${start > 0 ? " " : ""}${format(address)}, `);
+    setOpen(false);
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (list.length === 0 || e.ctrlKey || e.metaKey) {
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const next = e.key === "ArrowDown" ? active + 1 : Math.max(active, 0) + list.length - 1;
+      setActive(next % list.length);
+    } else if ((e.key === "Enter" || e.key === "Tab") && active >= 0) {
+      choose(list[Math.min(active, list.length - 1)]);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    } else {
+      return;
+    }
+    e.preventDefault();
+  }
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      <input
+        className={`${field} !mt-0`}
+        role="combobox"
+        aria-label={label}
+        aria-expanded={list.length > 0}
+        aria-controls={listId}
+        aria-activedescendant={list.length > 0 && active >= 0 ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        autoFocus={autoFocus}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+          // Never replace what looks like a complete address by accident.
+          setActive(/@[^@\s]+\.[^@\s]+$/.test(e.target.value) ? -1 : 0);
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={() => setOpen(false)}
+      />
+      {list.length > 0 && (
+        <ul
+          id={listId}
+          role="listbox"
+          className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-zinc-300 bg-white text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          {list.map((a, i) => (
+            <li
+              key={a.addr}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault(); // keeps the focus in the field
+                choose(a);
+              }}
+              className={`cursor-pointer truncate px-3 py-1.5 ${i === active ? "bg-brand/10 dark:bg-brand/30" : ""}`}
+            >
+              {a.name && <span>{a.name} </span>}
+              <span className="text-zinc-500">{a.addr}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

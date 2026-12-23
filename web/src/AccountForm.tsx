@@ -203,6 +203,14 @@ export default function AccountForm({
         ports={{ tls: 465, starttls: 587, none: 25 }}
         onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security })}
       />
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={settings.saveSent}
+          onChange={(e) => change({ saveSent: e.target.checked })}
+        />
+        Store sent messages in the Sent folder. Turn this off if they appear there twice.
+      </label>
       {unencrypted && (
         <p className={warningBox}>
           Without encryption, anyone on the network can read your password and mail. Use this only for servers on the

@@ -9,7 +9,12 @@ export type Preset = {
   servers: ServerSettings;
 };
 
-function servers(imapHost: string, smtpHost: string, smtp: "tls" | "starttls" = "tls"): ServerSettings {
+function servers(
+  imapHost: string,
+  smtpHost: string,
+  smtp: "tls" | "starttls" = "tls",
+  saveSent = true,
+): ServerSettings {
   return {
     imapHost,
     imapPort: 993,
@@ -17,6 +22,7 @@ function servers(imapHost: string, smtpHost: string, smtp: "tls" | "starttls" = 
     smtpHost,
     smtpPort: smtp === "tls" ? 465 : 587,
     smtpSecurity: smtp,
+    saveSent,
   };
 }
 
@@ -27,7 +33,7 @@ export const presets: Preset[] = [
   {
     name: "Gmail",
     hint: "Needs an app password, which requires 2-Step Verification. Your normal password will not work.",
-    servers: servers("imap.gmail.com", "smtp.gmail.com"),
+    servers: servers("imap.gmail.com", "smtp.gmail.com", "tls", false),
   },
   { name: "Posteo", servers: servers("posteo.de", "posteo.de") },
   { name: "mailbox.org", servers: servers("imap.mailbox.org", "smtp.mailbox.org") },

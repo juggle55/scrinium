@@ -5,6 +5,8 @@ import type { AccountStatus, Mailbox } from "./api";
 
 export const mailboxesKey = ["mailboxes"];
 export const statusKey = (accountId: number) => ["accountStatus", accountId];
+export const outboxKey = ["outbox"];
+export const draftsKey = ["drafts"];
 export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
 
 const reconnectDelay = 5000;
@@ -23,7 +25,10 @@ export function useLiveUpdates() {
         // Events from before the connection are lost, so load everything.
         reload("all");
         queryClient.invalidateQueries({ queryKey: ["accountStatus"] });
+        queryClient.invalidateQueries({ queryKey: outboxKey });
+        queryClient.invalidateQueries({ queryKey: draftsKey });
       };
+      source.addEventListener("outbox.changed", () => queryClient.invalidateQueries({ queryKey: outboxKey }));
       source.addEventListener("mailbox.changed", (e) => reload(JSON.parse(e.data).mailboxId as number));
       source.addEventListener("account.status", (e) => {
         const status = JSON.parse(e.data) as AccountStatus;

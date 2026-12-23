@@ -230,13 +230,13 @@ func (s Server) explain(ctx context.Context, err error) *Error {
 	case errors.As(err, &alertErr):
 		e.Kind, e.Message = Encryption, "The TLS connection failed: "+alertErr.Error()
 	case errors.As(err, &imapErr) && (imapErr.Type != imap.StatusResponseTypeNo || imapErr.Code == imap.ResponseCodeUnavailable):
-		e.Kind, e.Message = Other, "The server cannot log you in right now."+s.quote(imapErr.Text)
+		e.Kind, e.Message = Other, "The server cannot log you in right now."+s.Quote(imapErr.Text)
 	case errors.As(err, &imapErr):
-		e.Kind, e.Message = Login, "The server refused the login."+s.quote(imapErr.Text)
+		e.Kind, e.Message = Login, "The server refused the login."+s.Quote(imapErr.Text)
 	case errors.As(err, &smtpErr) && smtpErr.Code >= 500:
-		e.Kind, e.Message = Login, "The server refused the login."+s.quote(smtpErr.Message)
+		e.Kind, e.Message = Login, "The server refused the login."+s.Quote(smtpErr.Message)
 	case errors.As(err, &smtpErr):
-		e.Kind, e.Message = Other, "The server cannot log you in right now."+s.quote(smtpErr.Message)
+		e.Kind, e.Message = Other, "The server cannot log you in right now."+s.Quote(smtpErr.Message)
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
 		e.Kind, e.Message = NotFound, fmt.Sprintf("The host %q does not exist.", s.Host)
 	case errors.Is(err, syscall.ECONNREFUSED):
@@ -253,9 +253,9 @@ func (s Server) explain(ctx context.Context, err error) *Error {
 	return e
 }
 
-// quote formats what the server said. Providers put useful hints there, such
+// Quote formats what the server said. Providers put useful hints there, such
 // as that an app password is required.
-func (s Server) quote(text string) string {
+func (s Server) Quote(text string) string {
 	if text = s.clean(text); text == "" {
 		return ""
 	}

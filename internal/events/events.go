@@ -20,6 +20,7 @@ type MailboxChanged struct {
 const (
 	TypeMailboxChanged = "mailbox.changed"
 	TypeAccountStatus  = "account.status"
+	TypeOutboxChanged  = "outbox.changed" // without data
 )
 
 // bufferSize is how many events may wait for a slow browser.

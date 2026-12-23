@@ -79,6 +79,8 @@ func run() error {
 		slog.Warn("SCRINIUM_SECRET_KEY_FILE is not set: mail passwords cannot be stored or read")
 	} else if box, err = secrets.Load(cfg.SecretKeyFile); err != nil {
 		return fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
+	} else if secrets.Exposed(cfg.SecretKeyFile) {
+		slog.Warn("other users of this computer can read the secret key, change that with: chmod 600", "file", cfg.SecretKeyFile)
 	}
 
 	if cfg.DAVUnencrypted() {
@@ -148,6 +150,9 @@ func run() error {
 			Providers:       providers,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Longer than proxies keep unused connections, so that they do not send
+		// a request into one that is just closing. For bodies, see the server.
+		IdleTimeout: 3 * time.Minute,
 	}
 	srv.RegisterOnShutdown(hub.Close) // event streams would never end by themselves
 	srv.RegisterOnShutdown(manager.StopSearches)

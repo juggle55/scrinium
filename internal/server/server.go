@@ -120,7 +120,7 @@ func New(opts Options) http.Handler {
 	mux.Handle("/api/", s.requireSession(api))
 	mux.Handle("/", spa(opts.Frontend))
 
-	return securityHeaders(logRequests(checkOrigin(mux)))
+	return limitBodyTime(securityHeaders(logRequests(checkOrigin(mux))))
 }
 
 // healthz reports whether the process is up and the database answers.

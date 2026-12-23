@@ -38,7 +38,11 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			internalError(w, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
+		r = r.WithContext(context.WithValue(r.Context(), userKey{}, user))
+		if r.ContentLength != 0 {
+			r.Body = patientBody{r.Body, http.NewResponseController(w)}
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

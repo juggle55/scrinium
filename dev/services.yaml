@@ -28,8 +28,7 @@ metadata:
 spec:
   containers:
     - name: greenmail
-      # Pin a version once things work: docker.io/greenmail/standalone:<x.y.z>
-      image: docker.io/greenmail/standalone:latest
+      image: docker.io/greenmail/standalone:2.1.18
       env:
         - name: GREENMAIL_OPTS
           value: >-
@@ -48,8 +47,7 @@ spec:
           hostPort: 3993
 
     - name: radicale
-      # Official image. Pin a version once things work: ghcr.io/kozea/radicale:<x.y.z>
-      image: ghcr.io/kozea/radicale:latest
+      image: ghcr.io/kozea/radicale:3.9.4
       args:
         - --hosts=0.0.0.0:5232
         - --auth-type=none
@@ -62,8 +60,7 @@ spec:
           mountPath: /data
 
     - name: rustical
-      # Pin a version once things work: ghcr.io/lennart-k/rustical:<x.y.z>
-      image: ghcr.io/lennart-k/rustical:latest
+      image: ghcr.io/lennart-k/rustical:0.20.3
       ports:
         - containerPort: 4000
           hostPort: 4000

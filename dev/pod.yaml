@@ -25,7 +25,7 @@ spec:
           mountPath: /data
 
     - name: radicale
-      image: ghcr.io/kozea/radicale:latest
+      image: ghcr.io/kozea/radicale:3.9.4
       args:
         - --hosts=0.0.0.0:5232
         - --auth-type=none
@@ -38,14 +38,17 @@ spec:
           mountPath: /data
 
     - name: greenmail
-      image: docker.io/greenmail/standalone:latest
+      image: docker.io/greenmail/standalone:2.1.18
       env:
+        # GreenMail's own API listens on 8080 by default, which is Scrinium's
+        # port here because containers in a pod share localhost.
         - name: GREENMAIL_OPTS
           value: >-
             -Dgreenmail.setup.test.all
             -Dgreenmail.hostname=0.0.0.0
             -Dgreenmail.auth.disabled
             -Dgreenmail.verbose
+            -Dgreenmail.api.port=8081
       ports:
         - containerPort: 3025
           hostPort: 3025

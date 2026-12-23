@@ -23,6 +23,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/server"
 	"github.com/juggle55/scrinium/web"
@@ -93,8 +94,13 @@ func run() error {
 		slog.Warn("nobody can log in yet, create a user with: scrinium user add <name>")
 	}
 
+	var providers []*oauth.Provider
+	if cfg.GoogleClientID != "" {
+		providers = append(providers, oauth.Google(cfg.GoogleClientID, cfg.GoogleClientSecret))
+	}
+
 	hub := events.NewHub()
-	accountStore, mailStore := accounts.NewStore(database, box), cache.NewStore(database)
+	accountStore, mailStore := accounts.NewStore(database, box, providers...), cache.NewStore(database)
 	manager := mailsync.NewManager(accountStore, mailStore, hub, mailsync.Options{})
 	defer manager.Close() // before the database closes
 	if err := manager.Start(); err != nil {
@@ -121,6 +127,8 @@ func run() error {
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,
 			TrustedProxies:  cfg.TrustedProxies,
+			PublicURL:       cfg.PublicURL,
+			Providers:       providers,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

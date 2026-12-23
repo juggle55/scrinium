@@ -1,0 +1,332 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/oauth"
+	"github.com/juggle55/scrinium/internal/oauth/oauthtest"
+)
+
+func TestMain(m *testing.M) { oauthtest.Main(m) }
+
+const gmailAlice, gmailBob = "alice@gmail.test", "bob@gmail.test"
+
+// logBuffer collects the log of a test.
+type logBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+func (l *logBuffer) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
+
+// googleServer is set up for signing in with a simulated Google. At the end
+// it checks that no secret got into the log or an answer.
+type googleServer struct {
+	*accountServer
+	g    *oauthtest.Google
+	seen strings.Builder // all answers
+}
+
+func newGoogleServer(t *testing.T) *googleServer {
+	t.Helper()
+	logged, before := &logBuffer{}, slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	s := &googleServer{accountServer: newAccountServer(t, testBox(t)), g: oauthtest.Start(t, gmailAlice, gmailBob)}
+	s.opts.Accounts = accounts.NewStore(s.db, testBox(t), s.g.Provider)
+	s.opts.Providers, s.opts.PublicURL, s.opts.Frontend = []*oauth.Provider{s.g.Provider}, "https://example.com", fstest.MapFS{}
+	s.opts = withMail(s.opts)
+	s.h = New(s.opts)
+	for _, start := range []func() error{s.opts.Sync.Start, s.opts.Send.Start} {
+		if err := start(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		s.opts.Send.Close()
+		s.opts.Sync.Close()
+		slog.SetDefault(before)
+		for name, text := range map[string]string{"log": logged.String(), "API": s.seen.String()} {
+			for _, secret := range []string{oauthtest.Mark, oauthtest.ClientSecret, oauthtest.AppPassword} {
+				if i := strings.Index(text, secret); i >= 0 {
+					t.Errorf("the %s contains a secret: %s", name, text[max(0, i-200):min(len(text), i+100)])
+				}
+			}
+		}
+	})
+	return s
+}
+
+func (s *googleServer) call(who *http.Cookie, method, path, body string, want int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	rec := s.accountServer.call(who, method, path, body, want)
+	fmt.Fprintln(&s.seen, rec.Header(), rec.Body)
+	return rec
+}
+
+// start returns the address of the sign-in page.
+func (s *googleServer) start(body string) string {
+	s.t.Helper()
+	return decode[struct{ URL string }](s.t, s.call(s.alice, "POST", "/api/v1/oauth/google/start", body, 200)).URL
+}
+
+// signIn goes all the way; choose is the address picked at Google.
+func (s *googleServer) signIn(body, choose string) oauth.Result {
+	s.t.Helper()
+	back, err := s.g.Agree(s.start(body), choose)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return s.comeBack(s.alice, back)
+}
+
+func (s *googleServer) comeBack(who *http.Cookie, address string) oauth.Result {
+	s.t.Helper()
+	rec := s.call(who, "GET", strings.TrimPrefix(address, "https://example.com"), "", 303)
+	if to := rec.Header().Get("Location"); to != "/settings?signin" {
+		s.t.Errorf("redirected to %s", to)
+	}
+	return decode[oauth.Result](s.t, s.call(who, "GET", "/api/v1/oauth/result", "", 200))
+}
+
+func (s *googleServer) account(id int64) accounts.Account {
+	s.t.Helper()
+	for _, a := range decode[[]accounts.Account](s.t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)) {
+		if a.ID == id {
+			return a
+		}
+	}
+	s.t.Fatalf("no account %d", id)
+	return accounts.Account{}
+}
+
+// eventually waits for the background work.
+func (s *googleServer) eventually(what string, ok func() bool) {
+	s.t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			s.t.Fatalf("waited in vain: %s", what)
+		}
+	}
+}
+
+func (s *googleServer) state(id int64) string {
+	return string(s.opts.Sync.Status(id).State)
+}
+
+const (
+	newGoogle = `{"email":"alice@gmail.test","displayName":"Private","color":"#aa3300"}`
+	hello     = "From: bob@example.test\nTo: alice@gmail.test\nSubject: Hello\n\nHi"
+)
+
+func TestSignInWithGoogle(t *testing.T) {
+	s := newGoogleServer(t)
+	if err := s.g.Append(gmailAlice, hello); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.call(s.alice, "GET", "/api/v1/oauth/providers", "", 200).Body.String(); got != `[{"id":"google","name":"Google"}]`+"\n" {
+		t.Errorf("providers: %s", got)
+	}
+	r := s.signIn(newGoogle, gmailAlice)
+	if r.Error != "" || r.AccountID == 0 {
+		t.Fatalf("result %+v", r)
+	}
+	if body := s.call(s.alice, "GET", "/api/v1/oauth/result", "", 200).Body.String(); body != "null\n" {
+		t.Errorf("result told twice: %s", body)
+	}
+	a := s.account(r.AccountID)
+	if a.DisplayName != "Private" || a.Username != gmailAlice || a.SaveSent || !a.Enabled || a.AuthMethod != accounts.XOAuth2 || a.Provider != "google" || a.NeedsSignIn {
+		t.Errorf("account %+v", a)
+	}
+	s.eventually("mail is synced", func() bool { return len(s.inbox()) == 1 })
+	if s.g.Renewals() != 0 {
+		t.Errorf("%d renewals right after signing in", s.g.Renewals())
+	}
+
+	path := fmt.Sprint("/api/v1/accounts/", a.ID)
+	// Opening a message and sending use the token, too.
+	if body := s.call(s.alice, "GET", fmt.Sprint("/api/v1/messages/", s.inbox()[0].ID), "", 200).Body.String(); !strings.Contains(body, "Hi") {
+		t.Errorf("message: %s", body)
+	}
+	s.send(a.ID)
+	s.eventually("the message is sent", func() bool { return len(s.g.Sent()) == 1 })
+
+	// The token cannot be sent elsewhere, but harmless settings can change.
+	for _, change := range []string{`{"imapHost":"evil.example"}`, `{"smtpPort":25}`, `{"imapSecurity":"none"}`, `{"username":"bob@gmail.test"}`} {
+		s.call(s.alice, "PATCH", path, change, 400)
+	}
+	s.call(s.alice, "POST", "/api/v1/accounts/test", withoutPassword(a.ID, map[string]any{"imapHost": "evil.example"}), 400)
+	s.call(s.alice, "PATCH", path, `{"displayName":"Work"}`, 200)
+	s.call(s.bob, "POST", "/api/v1/oauth/google/start", fmt.Sprintf(`{"accountId":%d}`, a.ID), 404)
+}
+
+func (s *googleServer) send(accountID int64) {
+	s.t.Helper()
+	draft := decode[struct{ ID int64 }](s.t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d}`, accountID), 201))
+	s.call(s.alice, "PUT", fmt.Sprint("/api/v1/drafts/", draft.ID), fmt.Sprintf(`{"accountId":%d,"to":"bob@example.test","subject":"Hi","text":"x"}`, accountID), 204)
+	s.call(s.alice, "POST", "/api/v1/messages/send", fmt.Sprintf(`{"draftId":%d}`, draft.ID), 202)
+}
+
+func TestSignInFailures(t *testing.T) {
+	s := newGoogleServer(t)
+	for name, c := range map[string]struct {
+		choose string
+		knobs  oauthtest.Knobs
+		want   string
+	}{
+		"refused":       {"", oauthtest.Knobs{}, "did not allow"},
+		"wrong address": {gmailBob, oauthtest.Knobs{}, "into " + gmailAlice},
+		"mail unticked": {gmailAlice, oauthtest.Knobs{Scope: "openid"}, "tick the permission"},
+		"no refresh":    {gmailAlice, oauthtest.Knobs{NoRefresh: true}, "short time"},
+		"IMAP off":      {gmailAlice, oauthtest.Knobs{RefuseAll: true}, "administrator"},
+	} {
+		s.g.Set(c.knobs)
+		if r := s.signIn(newGoogle, c.choose); !strings.Contains(r.Error, c.want) {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	if r := s.comeBack(s.alice, "/api/v1/oauth/callback?state="+stateOf(t, s.start(newGoogle))+"&error=server_error&error_description=%3Cb%3Eoops"); !strings.HasSuffix(r.Error, "server_error: <b>oops") {
+		t.Errorf("error of the provider: %+v", r)
+	}
+	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 0 {
+		t.Errorf("failures left accounts behind: %+v", list)
+	}
+	s.call(s.alice, "POST", "/api/v1/oauth/google/start", `{"email":"nonsense"}`, 400)
+	s.call(s.alice, "POST", "/api/v1/oauth/other/start", newGoogle, 404)
+	other := s.addPassword("alice", "imap.example.test")
+	s.call(s.alice, "POST", "/api/v1/oauth/google/start", fmt.Sprintf(`{"accountId":%d}`, other), 400)
+
+	s.opts.PublicURL = "https://mail.example.org"
+	s.h = New(s.opts)
+	if body := s.call(s.alice, "POST", "/api/v1/oauth/google/start", newGoogle, 409).Body.String(); !strings.Contains(body, s.opts.PublicURL) {
+		t.Errorf("at another address: %s", body)
+	}
+}
+
+func stateOf(t *testing.T, page string) string {
+	t.Helper()
+	u := httptest.NewRequest("GET", page, nil).URL
+	return u.Query().Get("state")
+}
+
+func TestCallbackBelongsToTheSession(t *testing.T) {
+	s := newGoogleServer(t)
+	back, err := s.g.Agree(s.start(newGoogle), gmailAlice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Someone could send bob this link to connect their account to his login.
+	if r := s.comeBack(s.bob, back); !strings.Contains(r.Error, "expired") {
+		t.Errorf("another user's session: %+v", r)
+	}
+	rec := do(s.h, "GET", strings.TrimPrefix(back, "https://example.com"), "", nil)
+	if rec.Code != 303 || rec.Header().Get("Location") != "/settings" {
+		t.Errorf("without a session: %d, %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if r := s.comeBack(s.alice, back); r.Error != "" {
+		t.Errorf("the right session: %+v", r)
+	}
+	for _, again := range []string{back, "/api/v1/oauth/callback", "/api/v1/oauth/callback?state=x&code=y"} {
+		if r := s.comeBack(s.alice, again); !strings.Contains(r.Error, "expired") {
+			t.Errorf("%s: %+v", again, r)
+		}
+	}
+}
+
+// addPassword stores an account of alice's on the simulated mail servers, or
+// on another host.
+func (s *googleServer) addPassword(user, host string) int64 {
+	s.t.Helper()
+	p := s.g.Provider
+	a, err := s.opts.Accounts.Create(context.Background(), 1, accounts.Settings{
+		Email: gmailAlice, Username: user, Enabled: true, SaveSent: true,
+		IMAPHost: host, IMAPPort: p.IMAPPort, IMAPSecurity: "tls",
+		SMTPHost: p.SMTPHost, SMTPPort: p.SMTPPort, SMTPSecurity: "tls",
+	}, oauthtest.AppPassword)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return a.ID
+}
+
+func TestSwitchingFromAnAppPasswordAndBack(t *testing.T) {
+	s := newGoogleServer(t)
+	if err := s.g.Append(gmailAlice, hello); err != nil {
+		t.Fatal(err)
+	}
+	id := s.addPassword(gmailAlice, "127.0.0.1")
+	s.opts.Sync.Refresh(id)
+	s.eventually("mail is synced", func() bool { return len(s.inbox()) == 1 })
+	message := s.inbox()[0].ID
+
+	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != "" || r.AccountID != id {
+		t.Fatalf("result %+v", r)
+	}
+	if a := s.account(id); a.AuthMethod != accounts.XOAuth2 || a.HasPassword || a.SaveSent {
+		t.Errorf("after switching: %+v", a)
+	}
+	if list := s.inbox(); len(list) != 1 || list[0].ID != message {
+		t.Errorf("the cache was not kept: %+v", list)
+	}
+	s.eventually("syncing with a token", func() bool { return s.state(id) == "idle" && s.g.Logins() > 2 })
+
+	s.call(s.alice, "PATCH", fmt.Sprint("/api/v1/accounts/", id), `{"password":"`+oauthtest.AppPassword+`"}`, 200)
+	if a := s.account(id); a.AuthMethod != accounts.Password || !a.HasPassword || a.Provider != "" {
+		t.Errorf("after switching back: %+v", a)
+	}
+	logins := s.g.Logins()
+	s.eventually("syncing with the password", func() bool { return s.state(id) == "idle" })
+	if list := s.inbox(); len(list) != 1 || list[0].ID != message || s.g.Logins() != logins {
+		t.Errorf("after switching back: %+v, %d logins with a token", list, s.g.Logins()-logins)
+	}
+}
+
+func TestSignInAgainAfterThePermissionEnded(t *testing.T) {
+	s := newGoogleServer(t)
+	id := s.signIn(newGoogle, gmailAlice).AccountID
+	s.eventually("synced", func() bool { return s.state(id) == "idle" })
+
+	s.g.Revoke()
+	s.opts.Sync.Refresh(id)
+	s.eventually("syncing stops", func() bool { return s.state(id) == "stopped" && s.account(id).NeedsSignIn })
+	if e := s.opts.Sync.Status(id).LastError; !strings.Contains(e, "Sign in again") {
+		t.Errorf("status: %s", e)
+	}
+
+	s.send(id)
+	outbox := func() string { return s.call(s.alice, "GET", "/api/v1/outbox", "", 200).Body.String() }
+	s.eventually("the message fails", func() bool { return strings.Contains(outbox(), `"failed"`) })
+	if !strings.Contains(outbox(), "Sign in again") {
+		t.Errorf("outbox: %s", outbox())
+	}
+
+	// The wrong address changes nothing.
+	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailBob); r.Error == "" || !s.account(id).NeedsSignIn {
+		t.Errorf("wrong address: %+v", r)
+	}
+	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != "" || r.AccountID != id {
+		t.Fatalf("result %+v", r)
+	}
+	s.eventually("synced again", func() bool { return s.state(id) == "idle" })
+	entry := decode[[]struct{ ID int64 }](t, s.call(s.alice, "GET", "/api/v1/outbox", "", 200))[0]
+	rec := do(s.h, "POST", fmt.Sprintf("/api/v1/outbox/%d/retry", entry.ID), "", s.alice)
+	if rec.Code >= 300 {
+		t.Fatalf("retry: %d %s", rec.Code, rec.Body)
+	}
+	s.eventually("the message is sent", func() bool { return len(s.g.Sent()) == 1 })
+}

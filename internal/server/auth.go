@@ -29,12 +29,7 @@ func currentUser(ctx context.Context) auth.User {
 // the user into the request context.
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(sessionCookie)
-		if err != nil {
-			writeError(w, http.StatusUnauthorized, "not logged in")
-			return
-		}
-		user, refreshed, err := s.opts.Auth.Authenticate(r.Context(), cookie.Value)
+		user, err := s.authenticate(w, r)
 		if errors.Is(err, auth.ErrNoSession) {
 			writeError(w, http.StatusUnauthorized, "not logged in")
 			return
@@ -43,11 +38,30 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			internalError(w, err)
 			return
 		}
-		if refreshed {
-			s.setSessionCookie(w, cookie.Value, auth.SessionLifetime)
-		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
 	})
+}
+
+// authenticate returns the user of the session, or auth.ErrNoSession.
+func (s *server) authenticate(w http.ResponseWriter, r *http.Request) (auth.User, error) {
+	token := sessionToken(r)
+	if token == "" {
+		return auth.User{}, auth.ErrNoSession
+	}
+	user, refreshed, err := s.opts.Auth.Authenticate(r.Context(), token)
+	if err == nil && refreshed {
+		s.setSessionCookie(w, token, auth.SessionLifetime)
+	}
+	return user, err
+}
+
+// sessionToken is empty if there is no session cookie.
+func sessionToken(r *http.Request) string {
+	cookie, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
@@ -132,11 +146,7 @@ func sameOrigin(r *http.Request) bool {
 		return false // also covers "Origin: null"
 	}
 	// The scheme cannot be compared: behind a TLS proxy we only see HTTP.
-	defaultPort := ":80"
-	if u.Scheme == "https" {
-		defaultPort = ":443"
-	}
-	return strings.EqualFold(strings.TrimSuffix(u.Host, defaultPort), strings.TrimSuffix(r.Host, defaultPort))
+	return sameHost(u, r.Host)
 }
 
 // clientIP returns the address a request came from. X-Forwarded-For is only

@@ -12,7 +12,8 @@ server.
 
 > **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI,
 > creates its database, has a login, manages mail accounts, lists their mail
-> live and opens messages. It cannot write or delete mail yet.
+> live, opens messages, and writes and sends mail. It cannot move or delete mail
+> yet.
 
 ## Goals
 
@@ -118,6 +119,9 @@ workflow on every push to `main` and on `v*` tags.
   logins for everyone by up to 15 minutes. The address to enter is the one
   Scrinium sees, which with containers is often not the proxy's own: log in
   with a wrong password and look for `msg="failed login" ip=...` in the log.
+- **Allow large requests.** Attachments are uploaded one by one, up to the
+  limit below. nginx refuses more than 1 MB by default and needs
+  `client_max_body_size 30m;`.
 
 ## Configuration
 
@@ -128,6 +132,7 @@ All settings are environment variables:
 | `SCRINIUM_LISTEN` | `:8080` | HTTP listen address |
 | `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up) |
 | `SCRINIUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `SCRINIUM_MAX_UPLOAD_MB` | `25` | Limit for all attachments of a message together, 1 to 200. Many mail servers accept no more than 25 |
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts mail passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
@@ -144,7 +149,8 @@ internal/events/     live updates for the browsers of a user
 internal/mail/cache/ folders and message envelopes in SQLite
 internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
 internal/mail/images/ loading remote images without exposing the network
-internal/mail/mime/  parsing messages, sanitizing HTML
+internal/mail/mime/  parsing and building messages, sanitizing HTML
+internal/mail/send/  drafts, outbox, sending over SMTP
 internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
 internal/secrets/    encryption of stored passwords
 internal/server/     HTTP routes, API, SPA serving, security headers

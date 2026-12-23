@@ -20,7 +20,8 @@ brief in `docs/tasks/` you were asked to carry out.
   storage. No cgo (`CGO_ENABLED=0` must keep working).
 - Standard library first. Ask before adding a Go or npm dependency.
 - The IMAP servers are the source of truth for mail. Never store full message
-  bodies in SQLite.
+  bodies in SQLite. The only exception is what the user writes: drafts, their
+  attachments and the outbox, which exist nowhere else until they are sent.
 - Radicale is the source of truth for calendars and contacts. Scrinium keeps
   a complete, disposable cache in SQLite (raw iCalendar/vCard included) and
   writes to Radicale first, with ETag preconditions.

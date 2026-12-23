@@ -11,6 +11,7 @@ Change it when a decision changes, and add a line to the decision log.
 2. **The servers are the source of truth.** Mail lives on the IMAP servers,
    calendars and contacts live in Radicale. Scrinium keeps caches it can
    throw away and rebuild, and never becomes the only copy of anyone's data.
+   Drafts and unsent messages are the exception until they are sent.
 3. **Standards over integrations.** IMAP, SMTP, CalDAV, CardDAV, OAuth2. No
    provider-specific APIs unless there is no standard way.
 
@@ -47,7 +48,7 @@ internal/events      live updates for the browsers of a user (M1)
 internal/mail/connect  logging in to IMAP and SMTP servers (M1)
 internal/mail/cache  folders and message envelopes in SQLite (M1)
 internal/mail/sync   IMAP sync engine, opening messages (M1/M2)
-internal/mail/send   SMTP submission (M1)
+internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
 internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client and cache (M4/M5)
@@ -138,6 +139,37 @@ that needs them.
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
   tab uses one, so the reverse proxy should speak HTTP/2.
+
+### Writing and sending
+
+- **Drafts** and their attachments live in SQLite and are saved two seconds
+  after the last change. Recipients are kept as typed and only checked when
+  sending. The server prepares replies and forwards, so quoting, prefixes and
+  `References` have one implementation. Drafts are not copied to the IMAP
+  Drafts folder yet.
+- **Outbox:** sending builds the message and stores it before the first
+  attempt. A goroutine sends what is due, one message per account at a time.
+  The draft is kept, hidden, until the server accepted the message, so a
+  refused one can be edited.
+  - Network errors and temporary refusals (4xx) are repeated after one minute,
+    doubling up to one hour, without an end. A permanent refusal (5xx) or a
+    refused login waits for the user.
+  - **All recipients or none:** if one is refused, the message is not sent.
+  - **Unclear results are never repeated automatically.** The state `sending`
+    is stored right before the end of the message goes out. If no answer
+    follows, or Scrinium stops at that moment, the message may have been
+    delivered, so the user decides. The `Message-ID` stays the same, which
+    lets many servers drop a duplicate.
+- **Sent copy:** appended to the Sent folder over a connection of its own,
+  unless `accounts.save_sent` is off (Gmail stores it by itself). If this
+  fails, only the copy is repeated. It first looks for the `Message-ID`, so no
+  copy is stored twice. A missing Sent folder is created. Blind copies are
+  listed in this copy only.
+- **Suggestions** come from the table `addresses`, filled along with the
+  message cache. Addresses the user has written to come first, senders of junk
+  mail are left out.
+- An account cannot be deleted while it has messages in the outbox.
+- Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
 
 ## Calendar and contacts (M4, M5)
 
@@ -286,3 +318,5 @@ Notes on the two servers:
 | 2026-12-23 | Two IMAP connections per account | IDLE blocks a connection, and new mail should arrive while older messages still load |
 | 2026-12-23 | Images reach the message frame as `data:` URLs | Without `allow-same-origin` browsers block the frame's requests to Scrinium, and with it a mistake in the sanitizer would expose the app |
 | 2026-12-23 | Multipart bodies are split by our own code | go-message stops at the first damaged part header and would hide the rest of the message; it still reads headers and decodes |
+| 2026-12-23 | Drafts, attachments and unsent mail are stored in SQLite | They exist nowhere else, sending has to survive a restart, and one file stays enough for a backup |
+| 2026-12-23 | A message whose delivery is unclear is not sent again automatically | SMTP cannot tell whether it arrived; a duplicate is worse than a question |

@@ -1,12 +1,14 @@
-# Podman Quadlet unit for Scrinium.
+# Podman Quadlet unit for Scrinium. It runs in the pod of scrinium.pod, next to
+# the calendar server in radicale.container.
 #
 # Install (rootless):
 #   podman run --rm ghcr.io/juggle55/scrinium keygen | podman secret create scrinium-key -
 #   podman secret inspect --showsecret --format '{{.SecretData}}' scrinium-key   # back it up
 #   mkdir -p ~/.config/containers/systemd
-#   cp deploy/scrinium.container ~/.config/containers/systemd/
+#   cp deploy/scrinium.pod deploy/*.container ~/.config/containers/systemd/
+#   create the first calendar user, see radicale.container
 #   systemctl --user daemon-reload
-#   systemctl --user start scrinium
+#   systemctl --user start scrinium-pod
 #   loginctl enable-linger "$USER"   # keep it running after you log out
 #   podman exec -it scrinium /scrinium user add me   # create your login
 #
@@ -23,18 +25,23 @@ ContainerName=scrinium
 Image=ghcr.io/juggle55/scrinium:latest
 AutoUpdate=registry
 
-# Listen on localhost only. Put a reverse proxy with TLS (Caddy, Traefik,
-# nginx) in front. It must pass the Host header through unchanged, see
-# "Reverse proxy" in the README.
-PublishPort=127.0.0.1:8080:8080
+# The ports are published in scrinium.pod. To run Scrinium alone, without a
+# calendar: copy only this file, replace the next line with
+# PublishPort=127.0.0.1:8080:8080, remove SCRINIUM_DAV_URL below, and start
+# "scrinium" instead of "scrinium-pod".
+Pod=scrinium.pod
 
-# Everything Scrinium stores lives in this one volume. Back it up.
+# Everything Scrinium itself stores lives in this one volume. Back it up,
+# together with radicale-data.
 Volume=scrinium-data:/data
 
-# Encrypts the mail passwords in the database. The service does not start
+# Encrypts the passwords in the database. The service does not start
 # until this secret exists.
 Secret=scrinium-key
 Environment=SCRINIUM_SECRET_KEY_FILE=/run/secrets/scrinium-key
+
+# Radicale in the same pod:
+Environment=SCRINIUM_DAV_URL=http://localhost:5232
 
 Environment=SCRINIUM_LOG_LEVEL=info
 # Address of the reverse proxy as Scrinium sees it, so that the login limiter

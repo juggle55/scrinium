@@ -56,6 +56,9 @@ type Config struct {
 	MicrosoftClientID     string
 	MicrosoftClientSecret string
 	MicrosoftTenant       string
+	// DAVURL is the calendar server as Scrinium reaches it (SCRINIUM_DAV_URL).
+	// nil means no calendar.
+	DAVURL *url.URL
 }
 
 // Load reads the environment and makes sure the data directory exists.
@@ -82,6 +85,9 @@ func Load() (Config, error) {
 	}
 	cfg.MaxUpload = int64(megabytes) * 1_000_000
 	if err := cfg.loadOAuth(); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.loadDAV(); err != nil {
 		return Config{}, err
 	}
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -158,6 +164,35 @@ func (c *Config) oauthClient(provider, prefix, public string) (id, secret string
 		return "", "", fmt.Errorf("%sCLIENT_SECRET_FILE: the file must contain only the client secret", prefix)
 	}
 	return id, secret, nil
+}
+
+// loadDAV reads the address of the calendar server.
+func (c *Config) loadDAV() error {
+	address := env("SCRINIUM_DAV_URL", "")
+	if address == "" {
+		return nil
+	}
+	// The error does not quote the address, which may contain a password.
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("SCRINIUM_DAV_URL: must be an address such as http://localhost:5232, without a user name or password")
+	}
+	if c.SecretKeyFile == "" {
+		return errors.New("SCRINIUM_SECRET_KEY_FILE is missing: SCRINIUM_DAV_URL is set, and passwords for the calendar server are stored encrypted")
+	}
+	c.DAVURL = u.JoinPath("/")
+	return nil
+}
+
+// DAVUnencrypted reports whether passwords for the calendar server cross a
+// network without encryption.
+func (c Config) DAVUnencrypted() bool {
+	if c.DAVURL == nil || c.DAVURL.Scheme == "https" {
+		return false
+	}
+	host := c.DAVURL.Hostname()
+	ip, err := netip.ParseAddr(host)
+	return host != "localhost" && (err != nil || !ip.IsLoopback())
 }
 
 // DatabasePath is the location of the SQLite database file.

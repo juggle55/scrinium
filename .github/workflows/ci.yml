@@ -55,11 +55,31 @@ jobs:
           done
           docker logs dovecot
           exit 1
+      # Same versions and users as in dev/services.yaml. Not under "services",
+      # because Radicale needs arguments, and RustiCal a user with an app token.
+      - name: Start Radicale and RustiCal
+        run: |
+          printf 'alice:pass\nbob:pass\n' > "$RUNNER_TEMP/radicale-users"
+          docker run -d --name radicale -p 5232:5232 \
+            -v "$RUNNER_TEMP/radicale-users:/etc/radicale-users:ro" \
+            ghcr.io/kozea/radicale:3.9.4 --hosts=0.0.0.0:5232 \
+            --auth-type=htpasswd --auth-htpasswd-filename=/etc/radicale-users \
+            --auth-htpasswd-encryption=plain --storage-filesystem-folder=/var/lib/radicale/collections
+          docker run -d --name rustical -p 4000:4000 -v /var/lib/rustical ghcr.io/lennart-k/rustical:0.20.3
+          for i in $(seq 30); do
+            if curl -s -o /dev/null localhost:5232/.web/ && curl -s -o /dev/null localhost:4000; then break; fi
+            sleep 1
+          done
+          docker exec rustical rustical principals create dev --name Dev
+          token=$(docker exec rustical rustical principals app-token create dev --name tests | tail -n 1)
+          if [ -z "$token" ]; then docker logs radicale; docker logs rustical; exit 1; fi
+          echo "SCRINIUM_TEST_RUSTICAL=$token" >> "$GITHUB_ENV"
       - run: go vet ./...
       - run: go test ./...
         env:
           SCRINIUM_TEST_GREENMAIL: 1 # fail instead of skipping without GreenMail
           SCRINIUM_TEST_DOVECOT: 1
+          SCRINIUM_TEST_RADICALE: 1
 
   image:
     needs: test

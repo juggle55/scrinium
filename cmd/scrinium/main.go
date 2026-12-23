@@ -16,6 +16,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/config"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
@@ -80,6 +81,10 @@ func run() error {
 		return fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
 	}
 
+	if cfg.DAVUnencrypted() {
+		slog.Warn("SCRINIUM_DAV_URL uses http:// for another machine: calendar passwords are sent without encryption")
+	}
+
 	database, err := db.Open(ctx, cfg.DatabasePath())
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -126,6 +131,7 @@ func run() error {
 			Events:          hub,
 			Images:          images.NewLoader(),
 			Send:            sender,
+			Calendar:        calendar.NewStore(database, box, cfg.DAVURL),
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

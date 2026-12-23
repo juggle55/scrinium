@@ -1,0 +1,23 @@
+# Podman Quadlet unit for the pod with Scrinium and Radicale. The README shows
+# how to install it, together with scrinium.container and radicale.container.
+#
+# Containers in a pod share localhost. Ports are published here, not in the
+# units of the containers.
+
+[Unit]
+Description=Scrinium with its calendar server
+Wants=network-online.target
+After=network-online.target
+
+[Pod]
+PodName=scrinium
+
+# Listen on localhost only. Put a reverse proxy with TLS (Caddy, Traefik,
+# nginx) in front. It must pass the Host header through unchanged, see
+# "Reverse proxy" in the README.
+PublishPort=127.0.0.1:8080:8080
+# Radicale, for phones and desktop programs. Scrinium does not need this line.
+PublishPort=127.0.0.1:5232:5232
+
+[Install]
+WantedBy=default.target

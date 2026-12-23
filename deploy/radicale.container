@@ -1,0 +1,28 @@
+# Podman Quadlet unit for Radicale, the calendar server. It runs in the pod of
+# scrinium.pod and does not start without a user, see docs/calendar.md:
+#
+#   podman run --rm -it -v radicale-data:/var/lib/radicale --entrypoint htpasswd \
+#     ghcr.io/kozea/radicale:3.9.4 -B -c /var/lib/radicale/users me
+
+[Unit]
+Description=Radicale - calendar and contacts server
+
+[Container]
+ContainerName=radicale
+Pod=scrinium.pod
+# A fixed version: read Radicale's release notes before changing it.
+Image=ghcr.io/kozea/radicale:3.9.4
+
+# Calendars, contacts and the file with the users. Back it up.
+Volume=radicale-data:/var/lib/radicale
+
+# Everyone needs a password, and only sees their own calendars.
+Exec=--hosts=0.0.0.0:5232 --auth-type=htpasswd --auth-htpasswd-filename=/var/lib/radicale/users --auth-htpasswd-encryption=bcrypt --rights-type=owner_only --storage-filesystem-folder=/var/lib/radicale/collections
+
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=120

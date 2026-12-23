@@ -13,18 +13,27 @@
 # everything is lost when the container is removed.
 #   IMAP     localhost:31143 (plain)
 #
-# Radicale (calendars, contacts; the default server): no authentication in
-# this dev setup, data is kept in the named volume scrinium-dev-radicale.
+# Radicale (calendars, contacts; the default server): users "alice" and "bob"
+# with the password "pass", data is kept in the named volume
+# scrinium-dev-radicale.
 #   CalDAV/CardDAV  http://localhost:5232/
 #
 # RustiCal (calendars, contacts; second server so the DAV client is tested
 # against two implementations): data in the volume scrinium-dev-rustical.
 #   Web UI and CalDAV/CardDAV  http://localhost:4000/
-#   First time: `make rustical-user` creates the user "dev". Log in to the web
-#   UI with it and create an app token; DAV clients use the token, not the
-#   password.
+#   `make rustical-user` creates the user "dev" and an app token, which DAV
+#   clients use instead of a password.
 #
 # Never use these settings outside development.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scrinium-services-radicale
+data:
+  users: |
+    alice:pass
+    bob:pass
+---
 apiVersion: v1
 kind: Pod
 metadata:
@@ -66,7 +75,9 @@ spec:
       image: ghcr.io/kozea/radicale:3.9.4
       args:
         - --hosts=0.0.0.0:5232
-        - --auth-type=none
+        - --auth-type=htpasswd
+        - --auth-htpasswd-filename=/etc/radicale-users/users
+        - --auth-htpasswd-encryption=plain
         - --storage-filesystem-folder=/data/collections
       ports:
         - containerPort: 5232
@@ -74,6 +85,8 @@ spec:
       volumeMounts:
         - name: radicale-data
           mountPath: /data
+        - name: radicale-users
+          mountPath: /etc/radicale-users
 
     - name: rustical
       image: ghcr.io/lennart-k/rustical:0.20.3
@@ -85,6 +98,9 @@ spec:
           mountPath: /var/lib/rustical
 
   volumes:
+    - name: radicale-users
+      configMap:
+        name: scrinium-services-radicale
     - name: radicale-data
       persistentVolumeClaim:
         claimName: scrinium-dev-radicale

@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= localhost/scrinium:dev
 DATA    ?= ./.data
 # Plain-HTTP cookies are for local development only.
-DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1 SCRINIUM_SECRET_KEY_FILE=$(DATA)/secret.key
+DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1 SCRINIUM_SECRET_KEY_FILE=$(DATA)/secret.key SCRINIUM_DAV_URL=http://localhost:5232
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
@@ -52,8 +52,10 @@ services-up: ## Start the test servers: GreenMail and Dovecot (mail), Radicale a
 services-down: ## Stop the test servers
 	podman kube down dev/services.yaml
 
-rustical-user: ## Create the RustiCal dev user "dev" (asks for a password; run once)
-	podman exec -it scrinium-services-rustical rustical principals create dev --password
+rustical-user: ## Create the RustiCal dev user "dev" and print an app token for the tests
+	-@podman exec scrinium-services-rustical rustical principals create dev --name Dev
+	@token=$$(podman exec scrinium-services-rustical rustical principals app-token create dev --name tests | tail -n 1); \
+	test -n "$$token" && echo "export SCRINIUM_TEST_RUSTICAL=$$token"
 
 seed: ## Send test messages to alice@example.test
 	sh dev/seed.sh

@@ -15,6 +15,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -34,6 +35,7 @@ type Options struct {
 	Events   *events.Hub
 	Images   *images.Loader
 	Send     *send.Service
+	Calendar *calendar.Store
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
 
@@ -95,6 +97,11 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
 	api.HandleFunc("POST /api/v1/search", s.search)
 	api.HandleFunc("POST /api/v1/search/texts", s.searchTexts)
+	api.HandleFunc("GET /api/v1/dav/account", s.getDAVAccount)
+	api.HandleFunc("PUT /api/v1/dav/account", s.saveDAVAccount)
+	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)
+	api.HandleFunc("GET /api/v1/calendars", s.listCalendars)
+	api.HandleFunc("POST /api/v1/calendars/refresh", s.refreshCalendars)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")

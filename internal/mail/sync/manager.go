@@ -62,6 +62,7 @@ type Manager struct {
 type handle struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	poke   chan struct{} // look at all folders now
 }
 
 func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, opts Options) *Manager {
@@ -101,6 +102,18 @@ func (m *Manager) Close() {
 	m.cancel()
 	for _, h := range m.workers {
 		<-h.done
+	}
+}
+
+// Poke makes the worker of an account look at all folders now.
+func (m *Manager) Poke(accountID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if h := m.workers[accountID]; h != nil {
+		select {
+		case h.poke <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -163,13 +176,13 @@ func (m *Manager) start(accountID int64) {
 	}
 
 	ctx, cancel := context.WithCancel(m.ctx)
-	h := &handle{cancel: cancel, done: make(chan struct{})}
+	h := &handle{cancel: cancel, done: make(chan struct{}), poke: make(chan struct{}, 1)}
 	m.workers[accountID] = h
 	w := &worker{
 		id: accountID, userID: account.UserID, server: account.IMAP,
 		cache: m.cache, opts: m.opts, log: slog.With("account", accountID),
 		status:  Status{AccountID: accountID, State: Syncing, LastSuccess: last},
-		publish: m.hub.Publish, report: m.setStatus,
+		publish: m.hub.Publish, report: m.setStatus, poke: h.poke,
 	}
 	go func() {
 		defer close(h.done)

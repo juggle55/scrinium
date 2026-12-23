@@ -22,6 +22,7 @@ const (
 	batchSize      = 200 // messages per fetch, also the size of a folder's first sync
 	refreshFlags   = 500 // newest messages whose flags are compared without CONDSTORE
 	connectTimeout = time.Minute
+	attemptTimeout = 20 * time.Minute       // for storing a sent message
 	noIdlePoll     = time.Minute            // inbox checks if the server has no IDLE
 	settle         = 100 * time.Millisecond // collects changes that arrive together
 	maxRefusals    = 3
@@ -41,6 +42,7 @@ type worker struct {
 	log     *slog.Logger
 	publish func(userID int64, e events.Event)
 	report  func(userID int64, s Status)
+	poke    <-chan struct{} // look at all folders now
 
 	statusMu sync.Mutex
 	status   Status
@@ -290,9 +292,11 @@ func (w *worker) syncRest(ctx context.Context, c *conn) error {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
+			case <-w.poke:
 			case <-time.After(time.Until(nextPoll)):
-				return nil
 			}
+			return nil
+		case <-w.poke:
 		case <-time.After(time.Until(nextPoll)):
 		}
 	}

@@ -14,13 +14,14 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/emersion/go-message/charset"
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
+
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 // Security says how a connection is encrypted.
@@ -297,24 +298,4 @@ func (s Server) Quote(text string) string {
 
 // clean makes text from a server safe to show: one short line, and nothing at
 // all if it repeats the password or token.
-func (s Server) clean(text string) string {
-	for _, secret := range []string{s.Password, s.token} {
-		if secret != "" && strings.Contains(text, secret) {
-			return ""
-		}
-	}
-	text = strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return ' '
-		}
-		if !unicode.IsPrint(r) {
-			return -1
-		}
-		return r
-	}, strings.ToValidUTF8(text, ""))
-	text = strings.Join(strings.Fields(text), " ")
-	if r := []rune(text); len(r) > 300 {
-		text = string(r[:300]) + "…"
-	}
-	return text
-}
+func (s Server) clean(text string) string { return quote.Line(text, s.Password, s.token) }

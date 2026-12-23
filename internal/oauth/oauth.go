@@ -15,9 +15,9 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 const (
@@ -295,22 +295,8 @@ func (p *Provider) Refusal(code, description string, secrets ...string) string {
 	if description != "" {
 		text += ": " + description
 	}
-	for _, s := range secrets {
-		if s != "" && strings.Contains(text, s) {
-			return p.Name + " refused the request."
-		}
-	}
-	text = strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return ' '
-		}
-		if !unicode.IsPrint(r) {
-			return -1
-		}
-		return r
-	}, strings.ToValidUTF8(text, ""))
-	if r := []rune(text); len(r) > 300 {
-		text = string(r[:300]) + "…"
+	if text = quote.Line(text, secrets...); text == "" {
+		return p.Name + " refused the request."
 	}
 	return p.Name + " refused the request. It says: " + text
 }

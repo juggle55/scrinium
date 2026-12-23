@@ -60,11 +60,6 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 		messageError(w, err)
 		return
 	}
-	if err := s.markSeen(r.Context(), l); err != nil {
-		// Still worth showing. Some folders cannot be changed, for example.
-		slog.Warn("cannot mark a message as read", "account", l.AccountID, "err", err)
-	}
-
 	resp := messageResponse{
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
@@ -82,15 +77,34 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *server) markSeen(ctx context.Context, l cache.Location) error {
-	if l.Seen() {
-		return nil
+// messageOpened marks a message as read, unless the user has switched that off.
+// Reading it does not do that, because a GET request must not change anything:
+// a link on any website can send one.
+func (s *server) messageOpened(w http.ResponseWriter, r *http.Request) {
+	ctx, userID := r.Context(), currentUser(r.Context()).ID
+	l, err := s.opts.Mail.Locate(ctx, userID, pathID(r))
+	if err != nil {
+		messageError(w, err)
+		return
 	}
 	p, err := s.loadPreferences(ctx)
-	if err != nil || !p.MarkSeenOnOpen {
-		return err
+	if err != nil {
+		internalError(w, err)
+		return
 	}
-	return s.opts.Sync.MarkSeen(ctx, currentUser(ctx).ID, l)
+	if p.MarkSeenOnOpen && !l.Seen() {
+		results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: userID, IDs: []int64{l.ID}, Action: mailsync.Seen})
+		if err == nil {
+			err = results[0].Err
+		}
+		if err != nil {
+			// Some folders cannot be changed, for example.
+			text, _ := explainAction(err)
+			writeError(w, http.StatusBadGateway, text)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) getPart(w http.ResponseWriter, r *http.Request) {

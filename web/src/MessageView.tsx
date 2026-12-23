@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
 import { compose } from "./drafts";
@@ -21,6 +21,12 @@ export default function MessageView({ id, onClose, actions }: Props) {
     gcTime: 0, // and rarely comes back
     retry: false, // the server has already tried twice
   });
+  const loaded = query.isSuccess;
+  useEffect(() => {
+    if (loaded) {
+      api.messageOpened(id).catch(() => {}); // it can still be read
+    }
+  }, [loaded, id]);
 
   return (
     <article aria-label="Message" className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">

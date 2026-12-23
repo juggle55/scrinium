@@ -22,7 +22,7 @@ func (e *env) locate(subject string) cache.Location {
 	return l
 }
 
-func TestOpenAndMarkSeen(t *testing.T) {
+func TestOpen(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	e.deliver("INBOX", "one", "")
@@ -37,7 +37,9 @@ func TestOpenAndMarkSeen(t *testing.T) {
 	if m.Subject != "one" || strings.TrimSpace(m.Text) != "Hello" {
 		t.Errorf("got %q %q", m.Subject, m.Text)
 	}
-	if got := e.list("INBOX"); got != "two* one*" {
+	seen, err := searchUIDs(e.client("INBOX"), &imap.SearchCriteria{Flag: []imap.Flag{imap.FlagSeen}})
+	e.must(err)
+	if got := e.list("INBOX"); got != "two* one*" || len(seen) > 0 {
 		t.Errorf("opening changed flags: %s", got)
 	}
 	var snippet string
@@ -46,19 +48,9 @@ func TestOpenAndMarkSeen(t *testing.T) {
 		t.Errorf("snippet = %q", snippet)
 	}
 
-	e.must(e.manager.MarkSeen(ctx, userID, l))
-	if got := e.list("INBOX"); got != "two* one" {
-		t.Errorf("cache after MarkSeen: %s", got)
-	}
-	found, err := e.client("INBOX").UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagSeen}}, nil).Wait()
-	e.must(err)
-	if uids := found.AllUIDs(); len(uids) != 1 || uint32(uids[0]) != l.UID {
-		t.Errorf("seen on the server: %v", uids)
-	}
-
 	// Messages that arrive while the folder is already open.
 	e.deliver("INBOX", "three", "")
-	e.eventuallyList("INBOX", "three* two* one")
+	e.eventuallyList("INBOX", "three* two* one*")
 	_, err = e.manager.Open(ctx, e.locate("three"))
 	e.must(err)
 

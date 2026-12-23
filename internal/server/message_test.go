@@ -128,9 +128,15 @@ func TestOpenMessage(t *testing.T) {
 	if len(m.Attachments) != 2 || m.Attachments[0].ID != "3" || m.Attachments[1].Name != "Büro.html" {
 		t.Errorf("attachments = %+v", m.Attachments)
 	}
+	if s.seen(ids[0]) {
+		t.Error("a GET request changed the message")
+	}
+	s.call(s.bob, "POST", path+"/opened", "", 404)
+	s.call(s.alice, "POST", path+"/opened", "", 204)
 	if !s.seen(ids[0]) || s.seen(ids[1]) {
 		t.Error("opening should mark exactly this message as read")
 	}
+	s.call(s.alice, "POST", path+"/opened", "", 204) // again
 
 	// The type comes from the data, never from the message.
 	for part, want := range map[string]string{
@@ -175,13 +181,13 @@ func TestMarkSeenIsAPreference(t *testing.T) {
 	if p := decode[preferences](t, s.call(s.bob, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {
 		t.Error("alice changed bob's preference")
 	}
-	path := fmt.Sprint("/api/v1/messages/", ids[0])
-	s.call(s.alice, "GET", path, "", 200)
+	path := fmt.Sprint("/api/v1/messages/", ids[0], "/opened")
+	s.call(s.alice, "POST", path, "", 204)
 	if s.seen(ids[0]) {
 		t.Error("marked as read although it is switched off")
 	}
 	s.call(s.alice, "PATCH", prefs, `{"markSeenOnOpen":true}`, 200)
-	s.call(s.alice, "GET", path, "", 200)
+	s.call(s.alice, "POST", path, "", 204)
 	if !s.seen(ids[0]) {
 		t.Error("not marked as read")
 	}

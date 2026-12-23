@@ -49,28 +49,6 @@ func (m *Manager) Open(ctx context.Context, l cache.Location) (*mime.Message, er
 	return msg, err
 }
 
-// MarkSeen marks a message as read, on the server first.
-func (m *Manager) MarkSeen(ctx context.Context, userID int64, l cache.Location) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
-	defer cancel()
-	err := m.opener.account(l.AccountID).do(ctx, l, func(c *imapclient.Client) error {
-		return c.Store(imap.UIDSetNum(imap.UID(l.UID)),
-			&imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close()
-	})
-	if err != nil {
-		return err
-	}
-	flags := []imap.Flag{imap.FlagSeen}
-	for _, f := range l.Flags {
-		flags = append(flags, imap.Flag(f))
-	}
-	changed, err := m.cache.UpdateFlags(ctx, l.MailboxID, []cache.FlagUpdate{{UID: l.UID, Flags: toFlags(flags)}})
-	if changed {
-		m.changed(userID, l.AccountID, l.MailboxID)
-	}
-	return err
-}
-
 // opener fetches single messages for the user. It has its own connection per
 // account, because those of the worker are busy waiting or loading.
 type opener struct {

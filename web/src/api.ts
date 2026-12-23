@@ -372,8 +372,9 @@ export const api = {
   mailboxes: () => request<Mailbox[]>("GET", "/api/v1/mailboxes"),
   messages: (mailbox: number, before: string) =>
     request<MessagePage>("GET", `/api/v1/messages?mailbox=${mailbox}&limit=100&before=${before}`),
-  /** Also marks it as read, unless that is switched off. */
   message: (id: number) => request<MessageDetail>("GET", `/api/v1/messages/${id}`),
+  /** Marks it as read, unless that is switched off. */
+  messageOpened: (id: number) => request<void>("POST", `/api/v1/messages/${id}/opened`),
   partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
   blob: async (path: string) => (await check(await fetch(path), path)).blob(),
   /** Up to 1000 messages. allowExpunge confirms "othersDeleted". */

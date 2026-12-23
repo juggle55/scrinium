@@ -78,6 +78,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/mailboxes", s.listMailboxes)
 	api.HandleFunc("GET /api/v1/messages", s.listMessages)
 	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
+	api.HandleFunc("POST /api/v1/messages/{id}/opened", s.messageOpened)
 	api.HandleFunc("GET /api/v1/messages/{id}/parts/{part}", s.getPart)
 	api.HandleFunc("GET /api/v1/messages/{id}/images/{n}", s.getImage)
 	api.HandleFunc("POST /api/v1/messages/actions", s.messageActions)

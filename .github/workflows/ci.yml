@@ -24,6 +24,13 @@ jobs:
         ports:
           - 3025:3025
           - 3143:3143
+      dovecot:
+        image: dovecot/dovecot:2.4.5
+        env:
+          USER_PASSWORD: "{PLAIN}pass"
+        options: --cap-add SYS_CHROOT
+        ports:
+          - 31143:31143
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +50,7 @@ jobs:
       - run: go test ./...
         env:
           SCRINIUM_TEST_GREENMAIL: 1 # fail instead of skipping without GreenMail
+          SCRINIUM_TEST_DOVECOT: 1
 
   image:
     needs: test

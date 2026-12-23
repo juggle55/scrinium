@@ -11,8 +11,8 @@ single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
 > **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI,
-> creates its database, has a login and manages mail accounts. It cannot read
-> mail yet.
+> creates its database, has a login, manages mail accounts and lists their
+> mail live. It cannot open messages yet.
 
 ## Goals
 
@@ -47,7 +47,7 @@ Requirements: Go 1.26+, Node 24+, Podman (for the test servers and image).
 
 ```sh
 make deps        # first time: go mod tidy + npm ci
-make services-up # start throwaway test servers: GreenMail (mail), Radicale and RustiCal (calendars, contacts)
+make services-up # start throwaway test servers: GreenMail and Dovecot (mail), Radicale and RustiCal (calendars, contacts)
 make rustical-user  # once: create the RustiCal dev user, then make an app token at http://localhost:4000
 make seed        # put a few test messages into alice@example.test
 
@@ -57,9 +57,10 @@ make dev-api     # terminal 1: Go server on http://localhost:8080
 make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 ```
 
-Then add the GreenMail account in the settings: `alice@example.test`, any
-password, server `localhost`, IMAP port 3143, SMTP port 3025, encryption
-"None". Tests that need GreenMail are skipped while it is not running.
+Then add the GreenMail account in the settings: `alice@example.test` as address
+and user name, any password, server `localhost`, IMAP port 3143, SMTP port
+3025, encryption "None". Run `make seed` again to see mail arrive live. Tests
+that need GreenMail or Dovecot are skipped while these are not running.
 
 Other targets: `make test`, `make build`, `make run`, `make container`,
 `make pod-up` (image + Radicale + GreenMail as one pod). `make help` lists
@@ -107,6 +108,8 @@ workflow on every push to `main` and on `v*` tags.
   browser's `Origin` header to block cross-site requests; if they differ,
   logging in fails with status 403. Caddy and Traefik do this by default,
   nginx needs `proxy_set_header Host $http_host;`.
+- **Enable HTTP/2.** Every open tab keeps a connection for live updates, and
+  browsers allow only six per site with HTTP/1.1.
 - **Set `SCRINIUM_TRUSTED_PROXIES`** to the proxy's address and have the proxy
   send `X-Forwarded-For` (nginx:
   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). Failed
@@ -137,12 +140,15 @@ internal/accounts/   mail accounts of each user
 internal/auth/       users, password hashing, sessions, login limiter
 internal/config/     environment variables
 internal/db/         SQLite connection, embedded migrations (append-only)
+internal/events/     live updates for the browsers of a user
+internal/mail/cache/ folders and message envelopes in SQLite
 internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
+internal/mail/sync/  IMAP sync engine: one worker per account
 internal/secrets/    encryption of stored passwords
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
 deploy/              Podman Quadlet unit
-dev/                 test servers (GreenMail, Radicale, RustiCal), dev pod, seed script
+dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
 docs/architecture.md design decisions and the reasoning behind them
 docs/tasks/          task briefs for the next steps, one pull request each
 ```

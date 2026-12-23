@@ -10,7 +10,7 @@ brief in `docs/tasks/` you were asked to carry out.
 - `make deps` once (go mod tidy, npm ci)
 - `make test` before every commit (go vet, go test, tsc)
 - `make dev-api` + `make dev-web` for local development
-- `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP),
+- `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP), Dovecot (IMAP),
   Radicale and RustiCal (CalDAV/CardDAV); `make rustical-user` once for a
   RustiCal user
 

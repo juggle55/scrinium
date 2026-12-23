@@ -8,6 +8,11 @@
 #   IMAP     localhost:3143  (plain)    IMAPS localhost:3993
 #   SMTP     localhost:3025  (plain)    SMTPS localhost:3465
 #
+# Dovecot (mail; has the IMAP extensions that GreenMail lacks, such as
+# CONDSTORE and SPECIAL-USE): any user name with the password "pass",
+# everything is lost when the container is removed.
+#   IMAP     localhost:31143 (plain)
+#
 # Radicale (calendars, contacts; the default server): no authentication in
 # this dev setup, data is kept in the named volume scrinium-dev-radicale.
 #   CalDAV/CardDAV  http://localhost:5232/
@@ -20,7 +25,6 @@
 #   password.
 #
 # Never use these settings outside development.
-# For CONDSTORE/QRESYNC testing in M1, add a Dovecot container next to them.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -45,6 +49,18 @@ spec:
           hostPort: 3465
         - containerPort: 3993
           hostPort: 3993
+
+    - name: dovecot
+      image: docker.io/dovecot/dovecot:2.4.5
+      env:
+        - name: USER_PASSWORD
+          value: "{PLAIN}pass"
+      securityContext:
+        capabilities:
+          add: ["SYS_CHROOT"] # its login processes lock themselves in
+      ports:
+        - containerPort: 31143
+          hostPort: 31143
 
     - name: radicale
       image: ghcr.io/kozea/radicale:3.9.4

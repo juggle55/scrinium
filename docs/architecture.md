@@ -43,7 +43,9 @@ internal/server      HTTP routing, API handlers, SPA serving
 internal/auth        login and sessions (M1)
 internal/secrets     encryption of stored credentials (M1)
 internal/accounts    mail accounts of each user (M1)
+internal/events      live updates for the browsers of a user (M1)
 internal/mail/connect  logging in to IMAP and SMTP servers (M1)
+internal/mail/cache  folders and message envelopes in SQLite (M1)
 internal/mail/sync   IMAP sync engine (M1/M2)
 internal/mail/send   SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
@@ -105,15 +107,33 @@ that needs them.
   IMAP when a message is opened. A size-capped cache on disk can come later.
 - The **unified inbox** is a query (`unified_inbox` view) across all
   mailboxes with `role = 'inbox'`. This is why the cache exists.
-- **Sync engine (M1/M2):** one worker per account.
-  - IDLE on INBOX for push; poll other folders on an interval.
-  - Use CONDSTORE/QRESYNC (RFC 7162) when the server supports them, so a
-    resync only transfers changes. Fall back to UID ranges and FLAGS otherwise.
-  - If `uidvalidity` changes, drop the folder's cached messages and resync.
+- **Sync engine:** one worker per enabled account, with two connections. One
+  stays in the inbox and waits with IDLE; the other polls the remaining
+  folders every five minutes and loads older messages, so a long first sync
+  does not delay new mail. Folders are opened read-only.
+  - The newest 200 inbox messages come first, then the newest of every other
+    folder, then the older ones in batches.
+  - **Changed flags:** with CONDSTORE (RFC 7162) only what changed since
+    `highestmodseq`; otherwise the newest 500 messages of a folder are
+    compared, so flag changes on older ones go unnoticed.
+  - **Deleted messages:** if the number of messages differs from the cache
+    once the new ones are loaded, compare all UIDs. go-imap does not support
+    QRESYNC, and this works on every server.
+  - If `uidvalidity` changes, drop the folder's cached messages and resync. A
+    renamed folder counts as a new one.
+  - Changing an account's server or user name drops its cache too.
+  - After an error the worker waits from ten seconds up to 15 minutes. A
+    refused login stops it until the account is edited or Scrinium restarts;
+    if the password worked before, only after the third refusal.
   - Writes from the UI (flags, move, delete) go to IMAP first, then update
     the cache from the server's answer.
-- **Connections:** M0 uses one SQLite connection. When sync runs long write
-  transactions, split into one writer connection and a small reader pool.
+- **SQLite connection:** one is enough so far. During a first sync of 20,000
+  messages (1.6 s from a local server) the slowest list request took 25 ms.
+  Split into a writer and a small reader pool if that ever changes.
+- **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
+  then reloads it. Events are not stored, so it reloads everything after
+  reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
+  tab uses one, so the reverse proxy should speak HTTP/2.
 
 ## Calendar and contacts (M4, M5)
 
@@ -245,3 +265,5 @@ Notes on the two servers:
 | 2026-12-22 | Renamed from Poststelle to Scrinium | "Poststelle" only names mail; a *scrinium* held a Roman's letters and records, which fits mail, calendar and contacts. International and not taken by other software |
 | 2026-12-23 | Trusted proxies are configured explicitly | Behind a proxy every client has the same address, so the per-address limiter needs `X-Forwarded-For`, which anyone can forge unless the sender is known |
 | 2026-12-23 | Changing an account's server needs its password again | Otherwise anyone with access to an open session could send the stored password to a server of their own |
+| 2026-12-23 | CONDSTORE without QRESYNC; deletions by comparing UIDs | go-imap has no QRESYNC, and patching it would mean maintaining a fork. The comparison only runs when message counts differ |
+| 2026-12-23 | Two IMAP connections per account | IDLE blocks a connection, and new mail should arrive while older messages still load |

@@ -46,7 +46,7 @@ test: ## Run Go tests and the TypeScript type check
 container: ## Build the container image $(IMAGE)
 	podman build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
-services-up: ## Start the test servers: GreenMail (mail), Radicale and RustiCal (calendars, contacts)
+services-up: ## Start the test servers: GreenMail and Dovecot (mail), Radicale and RustiCal (calendars, contacts)
 	podman kube play --replace dev/services.yaml
 
 services-down: ## Stop the test servers

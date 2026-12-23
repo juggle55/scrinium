@@ -1,0 +1,93 @@
+// Package events passes notifications from background workers to the browsers
+// of the user they concern.
+package events
+
+import "sync"
+
+// Event tells a browser that something changed. Data is sent as JSON.
+type Event struct {
+	Type string
+	Data any
+}
+
+// MailboxChanged means messages, flags or unread counts of a mailbox changed,
+// or that the mailbox appeared or disappeared.
+type MailboxChanged struct {
+	AccountID int64 `json:"accountId"`
+	MailboxID int64 `json:"mailboxId"`
+}
+
+const (
+	TypeMailboxChanged = "mailbox.changed"
+	TypeAccountStatus  = "account.status"
+)
+
+// bufferSize is how many events may wait for a slow browser.
+const bufferSize = 64
+
+// Hub distributes events. The zero value is not usable, call NewHub.
+type Hub struct {
+	mu     sync.Mutex
+	closed bool
+	subs   map[int64]map[chan Event]struct{} // by user id
+}
+
+func NewHub() *Hub { return &Hub{subs: map[int64]map[chan Event]struct{}{}} }
+
+// Subscribe returns a channel with the user's events. It is closed by cancel,
+// by Close, and when the reader is too slow. In the last case events are lost,
+// so the reader has to load everything again after subscribing anew.
+func (h *Hub) Subscribe(userID int64) (ch <-chan Event, cancel func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := make(chan Event, bufferSize)
+	if h.closed {
+		close(c)
+		return c, func() {}
+	}
+	if h.subs[userID] == nil {
+		h.subs[userID] = map[chan Event]struct{}{}
+	}
+	h.subs[userID][c] = struct{}{}
+	return c, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.drop(userID, c)
+	}
+}
+
+// Publish sends an event to all browsers of a user. It never blocks.
+func (h *Hub) Publish(userID int64, e Event) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.subs[userID] {
+		select {
+		case c <- e:
+		default:
+			h.drop(userID, c)
+		}
+	}
+}
+
+// Close ends all subscriptions, so that open streams do not hold up shutdown.
+func (h *Hub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.closed = true
+	for userID, subs := range h.subs {
+		for c := range subs {
+			h.drop(userID, c)
+		}
+	}
+}
+
+func (h *Hub) drop(userID int64, c chan Event) {
+	if _, ok := h.subs[userID][c]; !ok {
+		return // already closed
+	}
+	delete(h.subs[userID], c)
+	if len(h.subs[userID]) == 0 {
+		delete(h.subs, userID)
+	}
+	close(c)
+}

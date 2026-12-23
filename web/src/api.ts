@@ -5,7 +5,32 @@ export type Status = {
   version: string;
   schemaVersion: number;
   accounts: number;
+  hasSecretKey: boolean;
 };
+
+export type Security = "tls" | "starttls" | "none";
+
+export type AccountSettings = {
+  displayName: string;
+  email: string;
+  /** #rrggbb */
+  color: string;
+  imapHost: string;
+  imapPort: number;
+  imapSecurity: Security;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecurity: Security;
+  username: string;
+};
+
+export type Account = AccountSettings & {
+  id: number;
+  /** False if no password is stored that the server can decrypt. */
+  hasPassword: boolean;
+};
+
+export type ConnectionResult = { ok: boolean; error?: string };
 
 export type User = {
   id: number;
@@ -62,4 +87,14 @@ export const api = {
   login: (name: string, password: string) =>
     request<User>("POST", "/api/v1/auth/login", { name, password }),
   logout: () => request<void>("POST", "/api/v1/auth/logout"),
+
+  accounts: () => request<Account[]>("GET", "/api/v1/accounts"),
+  createAccount: (body: AccountSettings & { password?: string }) =>
+    request<Account>("POST", "/api/v1/accounts", body),
+  updateAccount: (id: number, body: Partial<AccountSettings> & { password?: string }) =>
+    request<Account>("PATCH", `/api/v1/accounts/${id}`, body),
+  deleteAccount: (id: number) => request<void>("DELETE", `/api/v1/accounts/${id}`),
+  /** Without a password, the stored one of accountId is used. */
+  testAccount: (body: AccountSettings & { password?: string; accountId?: number }) =>
+    request<{ imap: ConnectionResult; smtp: ConnectionResult }>("POST", "/api/v1/accounts/test", body),
 };

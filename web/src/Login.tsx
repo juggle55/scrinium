@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import { setUser } from "./session";
+import { field, primaryButton } from "./ui";
 
 export default function Login() {
   const [name, setName] = useState("");
@@ -16,9 +17,6 @@ export default function Login() {
     event.preventDefault();
     login.mutate();
   }
-
-  const field =
-    "mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
 
   return (
     <main className="flex h-full items-center justify-center p-6">
@@ -60,7 +58,7 @@ export default function Login() {
         <button
           type="submit"
           disabled={login.isPending}
-          className="w-full rounded-md bg-brand px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
+          className={`w-full ${primaryButton}`}
         >
           {login.isPending ? "Logging in…" : "Log in"}
         </button>

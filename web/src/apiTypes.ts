@@ -549,6 +549,21 @@ export type EventText = {
   organizer: Attendee | null;
   attendees: Attendee[];
   reminders: Reminder[];
+  /** times are the ones of this occurrence, as the event states them. */
+  times: EventTimes;
+};
+
+/** EventTimes say when an event takes place, in its own time zone. */
+export type EventTimes = {
+  allDay: boolean;
+  /**
+   * start and end look like 2026-01-31T10:00, or like 2026-01-31 for whole days. The end is
+   * not included.
+   */
+  start: string;
+  end: string;
+  /** timeZone is an IANA name, empty for times that count wherever one is, or OwnZone. */
+  timeZone: string;
 };
 
 /** CalendarEventDetails is everything about one occurrence. */

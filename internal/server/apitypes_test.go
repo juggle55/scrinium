@@ -104,6 +104,7 @@ var apiTypes = []struct {
 	{"Attendee", ics.Person{}},
 	{"Reminder", ics.Reminder{}},
 	{"EventText", ics.Details{}},
+	{"EventTimes", ics.Times{}},
 	{"CalendarEventDetails", calendar.EventDetails{}},
 
 	{"LiveEvent", events.Type("")},

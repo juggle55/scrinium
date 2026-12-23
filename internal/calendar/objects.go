@@ -209,5 +209,5 @@ func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *ti
 	if !ok {
 		return EventDetails{}, ErrNotFound
 	}
-	return EventDetails{toOccurrence(id, calendarID, o, loc), obj.Details(o.Event)}, nil
+	return EventDetails{toOccurrence(id, calendarID, o, loc), obj.Details(o)}, nil
 }

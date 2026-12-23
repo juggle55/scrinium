@@ -12,6 +12,8 @@ type Occurrence struct {
 	Repeats    bool
 	// Incomplete means that more occurrences exist, but are not calculated.
 	Incomplete bool
+
+	start moment // as the event states it
 }
 
 // Budget limits the work for one answer, however many events there are.
@@ -50,7 +52,7 @@ func (o *Object) Expand(from, to time.Time, loc *time.Location, b *Budget) (out 
 		}
 		b.Occurrences--
 		out = append(out, Occurrence{Event: e, Key: key, Start: s, End: end, AllDay: start.date, Repeats: repeats,
-			Incomplete: e.rule != nil && e.rule.ignored})
+			Incomplete: e.rule != nil && e.rule.ignored, start: start})
 		return true
 	}
 	for _, e := range o.events {
@@ -147,7 +149,7 @@ func (m moment) key() string {
 func (o *Object) Find(key string, loc *time.Location) (Occurrence, bool) {
 	occurrence := func(e *Event, start moment, key string, repeats bool) (Occurrence, bool) {
 		return Occurrence{Event: e, Key: key, Start: start.at(loc), End: e.end(start, loc), AllDay: start.date, Repeats: repeats,
-			Incomplete: e.rule != nil && e.rule.ignored}, true
+			Incomplete: e.rule != nil && e.rule.ignored, start: start}, true
 	}
 	for _, e := range o.changed {
 		if key == e.replaces.key() || (key == "" && len(o.events) == 0) {

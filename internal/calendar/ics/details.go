@@ -23,6 +23,8 @@ type Details struct {
 	Organizer  *Person    `json:"organizer"` // null without one
 	Attendees  []Person   `json:"attendees"`
 	Reminders  []Reminder `json:"reminders"`
+	// Times are the ones of this occurrence, as the event states them.
+	Times Times `json:"times"`
 }
 
 // Person is the organizer or a participant.
@@ -62,8 +64,9 @@ func (e *Event) text(name string) string {
 
 // Details returns everything that lists do not show. For a changed occurrence,
 // the rule is the one of its series.
-func (o *Object) Details(e *Event) Details {
-	d := Details{Description: clean(e.text(ical.PropDescription)), Attendees: []Person{}, Reminders: []Reminder{}}
+func (o *Object) Details(x Occurrence) Details {
+	e := x.Event
+	d := Details{Times: e.times(x.start), Description: clean(e.text(ical.PropDescription)), Attendees: []Person{}, Reminders: []Reminder{}}
 	if u, err := url.Parse(e.text(ical.PropURL)); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 		d.URL = u.String()
 	}

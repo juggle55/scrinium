@@ -252,14 +252,15 @@ func TestDetails(t *testing.T) {
 	if e.Summary() != "Lunch, late <b>x</b>" || e.Location() != "Berlin, Room 1" {
 		t.Errorf("%q %q", e.Summary(), e.Location())
 	}
-	d := o.Details(e)
+	d := o.Details(Occurrence{Event: e, start: e.start})
 	want := Details{Description: "a\nb; c \\x", TimeZone: berlin, Recurrence: "FREQ=WEEKLY", Organizer: d.Organizer,
 		Attendees: []Person{{"", "bob@example.test", "accepted", true}, {"", "", "needs-action", false}},
-		Reminders: []Reminder{{900, ""}, {-3600, ""}, {0, "2026-01-01T09:00:00Z"}}}
+		Reminders: []Reminder{{900, ""}, {-3600, ""}, {0, "2026-01-01T09:00:00Z"}},
+		Times:     Times{Start: "2026-01-02T09:00", End: "2026-01-02T10:00", TimeZone: berlin}}
 	if fmt.Sprintf("%+v", d) != fmt.Sprintf("%+v", want) || d.Organizer == nil || *d.Organizer != (Person{"Doe, Jane", "jane@example.test", "needs-action", false}) {
 		t.Errorf("got  %+v\nwant %+v", d, want)
 	}
-	if d := o.Details(o.changed[0]); d.Recurrence != "FREQ=WEEKLY" || d.URL != "https://example.test/x" {
+	if d := o.Details(Occurrence{Event: o.changed[0], start: o.changed[0].start}); d.Recurrence != "FREQ=WEEKLY" || d.URL != "https://example.test/x" {
 		t.Errorf("changed occurrence: %+v", d)
 	}
 }
@@ -323,7 +324,7 @@ func FuzzParse(f *testing.F) {
 			if x.End.Before(x.Start) {
 				t.Errorf("ends %s before it starts %s", x.End, x.Start)
 			}
-			o.Details(x.Event)
+			o.Details(x)
 			o.Find(x.Key, time.UTC)
 			break
 		}

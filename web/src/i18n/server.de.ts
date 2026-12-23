@@ -130,4 +130,13 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   calendarTimeout: "Der Kalenderserver hat nicht rechtzeitig geantwortet.",
   calendarBadRequest: "Die Anfrage an den Kalenderserver ist ungültig.",
   calendarElsewhere: "Der Kalenderserver verweist auf eine andere Adresse als die eingerichtete. Der Administrator muss SCRINIUM_DAV_URL prüfen.",
+  eventTimes: "Beginn oder Ende des Termins ist ungültig.",
+  eventZone: "Diese Zeitzone kennt Scrinium nicht.",
+  eventEndsEarly: "Der Termin endet, bevor er beginnt.",
+  eventRepeat: "Diese Wiederholung ist ungültig.",
+  eventUntilEarly: "Die Wiederholung endet, bevor der Termin beginnt.",
+  eventNeverHappens: "Mit dieser Wiederholung findet der Termin nie statt.",
+  eventNotMovable: "Dieser Termin wiederholt sich auf ungewöhnliche Weise, deshalb kann Scrinium ihn nicht im Ganzen verschieben. Wähle eine andere Wiederholung oder ändere nur einzelne Termine.",
+  eventReminder: "Diese Erinnerung ist ungültig.",
+  eventOnlyOne: "Ein einzelner Termin einer Serie kann sich nicht wiederholen.",
 };

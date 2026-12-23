@@ -127,4 +127,13 @@ export const serverEnglish = {
   calendarTimeout: "The calendar server did not answer in time.",
   calendarBadRequest: "The request to the calendar server is not valid.",
   calendarElsewhere: "The calendar server points to another address than the configured one. The administrator has to check SCRINIUM_DAV_URL.",
+  eventTimes: "The start or the end of the event is not valid.",
+  eventZone: "Scrinium does not know this time zone.",
+  eventEndsEarly: "The event ends before it starts.",
+  eventRepeat: "This repetition is not valid.",
+  eventUntilEarly: "The repetition ends before the event starts.",
+  eventNeverHappens: "With this repetition, the event never takes place.",
+  eventNotMovable: "This event repeats in an unusual way, so Scrinium cannot move all of it. Choose another repetition, or change only single events.",
+  eventReminder: "This reminder is not valid.",
+  eventOnlyOne: "A single event of a series cannot repeat.",
 } as const;

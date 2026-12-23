@@ -34,8 +34,12 @@ const (
 type Message struct {
 	Subject      string
 	From, To, Cc []Address
+	ReplyTo      []Address
 	Date         time.Time // zero if missing or invalid
-	Text         string    // derived from the HTML if there is no plain text
+	MessageID    string    // like those below without angle brackets
+	InReplyTo    []string
+	References   []string
+	Text         string // derived from the HTML if there is no plain text
 	// HTML is sanitized, or empty if there is none. Images have the address
 	// "part:ID" if they belong to the message and "remote:N" (an index into
 	// RemoteImages) if they do not; neither means anything to a browser.
@@ -92,7 +96,12 @@ func Parse(raw []byte) *Message {
 	h := mail.Header{Header: header}
 	p.msg.Subject = headerText(&header, "Subject")
 	p.msg.From, p.msg.To, p.msg.Cc = addresses(&h, "From"), addresses(&h, "To"), addresses(&h, "Cc")
+	p.msg.ReplyTo = addresses(&h, "Reply-To")
 	p.msg.Date, _ = h.Date()
+	if ids := messageIDs(&header, "Message-Id"); len(ids) > 0 {
+		p.msg.MessageID = ids[0]
+	}
+	p.msg.InReplyTo, p.msg.References = messageIDs(&header, "In-Reply-To"), messageIDs(&header, "References")
 
 	content := p.walk(header, body, "", 0)
 	p.msg.Text = content.text
@@ -374,10 +383,22 @@ func addresses(h *mail.Header, key string) []Address {
 	return out
 }
 
+var messageID = regexp.MustCompile(`<([!-;=?-~]{1,250})>`)
+
+func messageIDs(h *message.Header, key string) (ids []string) {
+	for _, m := range messageID.FindAllStringSubmatch(h.Get(key), -1) {
+		ids = append(ids, m[1])
+	}
+	return ids
+}
+
 // fileName returns the last element of the suggested file name.
 func fileName(h *message.Header) string {
 	name, _ := (&mail.AttachmentHeader{Header: *h}).Filename()
-	name = FixText(name)
+	return cleanName(FixText(name))
+}
+
+func cleanName(name string) string {
 	if name = path.Base(strings.ReplaceAll(name, `\`, "/")); name == "." || name == "/" || name == ".." {
 		return ""
 	}

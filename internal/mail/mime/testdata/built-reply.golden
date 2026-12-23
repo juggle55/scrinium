@@ -1,0 +1,16 @@
+Content-Transfer-Encoding: quoted-printable
+Content-Type: text/plain; charset=utf-8
+Date: Wed, 23 Dec 2026 18:00:00 +0100
+From: <alice@example.test>
+To: "Bob Example" <bob@example.test>
+Cc: "Carol, C." <carol@example.test>
+Subject: Re: Alternative
+Message-Id: <id@example.test>
+In-Reply-To: <1@example.test>
+References: <1@example.test>
+Mime-Version: 1.0
+
+Answer
+
+On Mon, 21 Dec 2026 at 10:00 +0100, Bob Example <bob@example.test> wrote:
+> plain version

@@ -286,6 +286,9 @@ func (e *editor) occurrence(key string) (*contentline.Component, *Event, error) 
 	if !event.repeats() {
 		return nil, nil, ErrNoOccurrence
 	}
+	if e.series.Get(ical.PropUID) == nil {
+		return nil, nil, ErrNotEditable // nothing would connect it with the series
+	}
 	c := e.series.Clone()
 	c.Remove(ical.PropRecurrenceRule, ical.PropRecurrenceDates, ical.PropExceptionDates, "EXRULE", ical.PropRecurrenceID)
 	id := e.sameKind(ical.PropRecurrenceID, start)

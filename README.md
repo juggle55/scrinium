@@ -10,10 +10,9 @@ inbox, with a modern web interface. It runs as a single container with a
 single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
-> **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI,
-> creates its database, has a login, manages mail accounts, lists their mail
-> live, opens messages, and writes and sends mail. It cannot move or delete mail
-> yet.
+> **Status: early (milestone M1).** Mail works: several accounts, a unified
+> inbox, reading, writing, sending, flags, moving, archiving and deleting.
+> Search, calendar and contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 
@@ -36,8 +35,8 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | Milestone | Scope |
 |-----------|-------|
 | **M0** ✅ | Skeleton: Go server, SQLite + migrations, embedded React UI, container, Quadlet, CI |
-| **M1** | Login; one IMAP account: folders, message list, reading, writing, sending, flags |
-| **M2** | Several accounts, unified inbox, full-text search |
+| **M1** ✅ | Login; IMAP accounts: folders, message list, reading, writing, sending, flags, moving, archiving, deleting, undo, keyboard shortcuts |
+| **M2** | Full-text search (several accounts and the unified inbox came with M1) |
 | **M3** | OAuth (XOAUTH2) for Gmail and Outlook |
 | **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, web view |
 | **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete |

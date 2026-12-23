@@ -130,8 +130,7 @@ that needs them.
   - After an error the worker waits from ten seconds up to 15 minutes. A
     refused login stops it until the account is edited or Scrinium restarts;
     if the password worked before, only after the third refusal.
-  - Writes from the UI (flags, move, delete) go to IMAP first, then update
-    the cache from the server's answer.
+  - Writes from the UI go to IMAP first, see "Flags, moving and deleting".
 - **SQLite connection:** one is enough so far. During a first sync of 20,000
   messages (1.6 s from a local server) the slowest list request took 25 ms.
   Split into a writer and a small reader pool if that ever changes.
@@ -139,6 +138,30 @@ that needs them.
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
   tab uses one, so the reverse proxy should speak HTTP/2.
+
+### Flags, moving and deleting
+
+- One endpoint, `POST /api/v1/messages/actions`, handles any selection:
+  accounts in parallel, and one command per folder. It uses the connection for
+  opening messages, and reports success per message. The cache changes only
+  after the server confirmed.
+- **Moving** uses `MOVE`. Without it: `COPY`, wait for the answer, then
+  `\Deleted` and `UID EXPUNGE`. go-imap's own fallback sends all of them at
+  once, so a refused copy would lose the messages. If a connection breaks after
+  such a command was sent, it is not repeated.
+- **Without `UIDPLUS`** only a plain `EXPUNGE` is left, which removes everything
+  marked as deleted. If that includes other messages, the user is asked before
+  anything changes.
+- **A moved message keeps its row id**, so undo just moves the same id back. The
+  new UID comes from `COPYUID`. With several messages their Message-IDs are
+  compared as well, because go-imap sorts the UIDs. Servers without `COPYUID`
+  are searched for the Message-ID. If the place stays unknown, the next sync
+  loads the message with a new id, and undo is not offered.
+- **Row ids of messages are never used again** (`AUTOINCREMENT`), so an outdated
+  browser tab cannot act on another message.
+- **Trash** is created if missing. **Archive** is the folder with that role, or
+  the one the user picked (`accounts.archive_folder`); on Gmail it is "All
+  Mail". Deleting for good only works inside the trash.
 
 ### Writing and sending
 
@@ -320,3 +343,5 @@ Notes on the two servers:
 | 2026-12-23 | Multipart bodies are split by our own code | go-message stops at the first damaged part header and would hide the rest of the message; it still reads headers and decodes |
 | 2026-12-23 | Drafts, attachments and unsent mail are stored in SQLite | They exist nowhere else, sending has to survive a restart, and one file stays enough for a backup |
 | 2026-12-23 | A message whose delivery is unclear is not sent again automatically | SMTP cannot tell whether it arrived; a duplicate is worse than a question |
+| 2026-12-23 | Our own fallback for servers without `MOVE` | go-imap's version marks and expunges messages even if copying them failed |
+| 2026-12-23 | Message ids stay the same when moving and are never reused | Undo is a plain move back, and an outdated tab cannot delete the wrong message |

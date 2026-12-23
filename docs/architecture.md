@@ -42,6 +42,7 @@ internal/config      environment variables
 internal/db          SQLite connection, embedded migrations
 internal/server      HTTP routing, API handlers, SPA serving
 internal/auth        login and sessions (M1)
+internal/oauth       signing in at mail providers (M3)
 internal/secrets     encryption of stored credentials (M1)
 internal/accounts    mail accounts of each user (M1)
 internal/events      live updates for the browsers of a user (M1)
@@ -373,7 +374,29 @@ Notes on the two servers:
   days. Google shows an "unverified app" warning and allows 100 users.
 - **Microsoft:** registering a client needs an Azure account with an active
   subscription. Refresh tokens last 90 days and are replaced with each use.
-- The refresh token is stored like a password; access tokens stay in memory.
+- **One place for logging in:** `internal/mail/connect` takes a password or a
+  function that returns access tokens, so syncing, opening, searching and
+  sending all work with both. If a server refuses a token, it asks for another
+  one once.
+- **Tokens:** the refresh token is stored like a password, but encrypted for
+  another purpose, so neither can be used as the other. Access tokens stay in
+  memory in `internal/accounts` and are renewed two minutes before they expire,
+  by one request per account at a time.
+- **When the permission ends** (`invalid_grant`), the refresh token is deleted,
+  unless there is a newer one. So "Sign in again" survives a restart. All other
+  failures keep it and are retried.
+- **A refused login ends at the challenge.** With XOAUTH2 the server explains the
+  refusal in a challenge and waits for an empty response. go-imap would send `=`,
+  so Scrinium closes the connection instead of waiting for the final "no".
+- **Signing in:** the state belongs to a session, works once and lives for ten
+  minutes in memory. The callback checks the session itself, because it has to
+  redirect to the login rather than answer with JSON. It stores an account only
+  after logging in to both servers, and always redirects, so the code does not
+  stay in the address bar. The result is kept in memory and
+  `GET /api/v1/oauth/result` tells it once.
+- **The servers are fixed** for such accounts, so an open session cannot send a
+  token elsewhere.
+- `internal/oauth/oauthtest` simulates Google with mail servers for tests.
 - **Out of scope:** calendars and contacts stored at Google or Microsoft.
   Google's CalDAV API requires OAuth, and Microsoft offers calendars only
   through the Graph API, not CalDAV.
@@ -413,3 +436,4 @@ Notes on the two servers:
 | 2026-12-23 | The search index uses trigrams and is kept by triggers | Finds parts of words, for twice the space of an index of whole words; no code path can forget to update it |
 | 2026-12-23 | Text searches send one command per word and combine the results with the cache | A single command misses messages with one word in the subject and another in the text, because servers match differently |
 | 2026-12-23 | OAuth clients are configured with environment variables, not in the browser | There is no administrator role, and the client secret stays out of the database |
+| 2026-12-23 | No `golang.org/x/oauth2` | The flow is two HTTP requests; what matters (when to renew, when to forget, whom to tell) would remain our own code |

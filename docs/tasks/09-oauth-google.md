@@ -47,8 +47,8 @@ first.
 - Endpoints: `https://accounts.google.com/o/oauth2/v2/auth` and
   `https://oauth2.googleapis.com/token`.
 - **XOAUTH2** is a small `sasl.Client` of our own. If the server refuses, it
-  sends an error as a challenge, and the client must answer with an empty
-  response to get the final error.
+  sends an error as a challenge. Treat that as a refused login and close the
+  connection: go-imap cannot send the empty response that Google expects.
 - If the server refuses an access token that should still be valid, get a new
   one once. If that is refused, too, treat it like a wrong password.
 
@@ -74,6 +74,7 @@ first.
 - `POST /api/v1/oauth/google/start` with `{email, displayName, color}` or
   `{accountId}`: returns `{url}`, where the browser goes
 - `GET /api/v1/oauth/callback`: for all providers, redirects to the settings
+- `GET /api/v1/oauth/result`: how the last sign-in of this session ended, once
 - Accounts get `authMethod` (`password` or `xoauth2`), `provider` and
   `needsSignIn`.
 

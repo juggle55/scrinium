@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Sign in with Google:** connect Gmail and Google Workspace accounts without an
+  app password. It needs an OAuth client of your own, see
+  [docs/oauth.md](docs/oauth.md). Existing Gmail accounts can switch.
+
 ## v0.2.0
 
 Search (milestone M2).

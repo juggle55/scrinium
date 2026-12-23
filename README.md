@@ -136,6 +136,15 @@ All settings are environment variables:
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts mail passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
+| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Only needed for signing in with Google |
+| `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [docs/oauth.md](docs/oauth.md) |
+| `SCRINIUM_GOOGLE_CLIENT_SECRET_FILE` | | File with the secret of that client |
+
+## Signing in with Google
+
+Personal Gmail accounts work with an app password. To sign in without one, or
+for Google Workspace, Scrinium needs an OAuth client that you create yourself:
+[docs/oauth.md](docs/oauth.md) shows how.
 
 ## Searching
 
@@ -171,11 +180,13 @@ internal/mail/images/ loading remote images without exposing the network
 internal/mail/mime/  parsing and building messages, sanitizing HTML
 internal/mail/send/  drafts, outbox, sending over SMTP
 internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
-internal/secrets/    encryption of stored passwords
+internal/oauth/      signing in at mail providers
+internal/secrets/    encryption of stored passwords and tokens
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
 deploy/              Podman Quadlet unit
 dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
+docs/oauth.md        setting up the sign-in with Google
 docs/architecture.md design decisions and the reasoning behind them
 docs/tasks/          task briefs for the next steps, one pull request each
 ```

@@ -39,7 +39,7 @@ in the same process and its state lives in SQLite.
 
 ```
 internal/config      environment variables
-internal/db          SQLite connection, embedded migrations
+internal/db          SQLite connection, embedded migrations, helpers for transactions
 internal/server      HTTP routing, API handlers, SPA serving
 internal/auth        login and sessions (M1)
 internal/oauth       signing in at mail providers (M3)
@@ -56,6 +56,10 @@ internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client (M4/M5)
 internal/calendar    calendar login, sync and cache (M4)
 internal/calendar/ics reading events: repetitions, time zones (M4)
+internal/invalid     the error for input that the user has to correct
+internal/retry       when to try again, for both kinds of sync and for sending
+internal/quote       makes texts from other servers safe to show
+internal/contain     keeps a panic from ending the program
 ```
 
 ## Stack
@@ -145,8 +149,12 @@ that needs them.
   - Writes from the UI go to IMAP first, see "Flags, moving and deleting".
 - **SQLite connection:** one is enough so far. During a first sync of 20,000
   messages (1.6 s from a local server, before the search index) the slowest
-  list request took 25 ms.
+  list request took 25 ms. While something else writes all the time, listing
+  100 messages takes 7 ms instead of 0.3 ms (median; 77 ms at worst).
   Split into a writer and a small reader pool if that ever changes.
+- **Errors for the user:** packages return their own error values, and `explain`
+  in `internal/server/answer.go` is the one place that turns them into a status
+  and a text. What it does not know is logged and answered as an internal error.
 - **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open

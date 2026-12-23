@@ -117,6 +117,7 @@ export const serverEnglish = {
   calendarLoginCharacters: "The user name or password contains characters that are not allowed.",
   calendarLoginColon: "The user name must not contain a colon.",
   calendarsNotLoaded: "The calendars could not be loaded. The log of Scrinium has the details.",
+  contactsNotLoaded: "The contacts could not be loaded. The log of Scrinium has the details.",
   calendarPasswordUnreadable: "The stored password can't be read with the current key.",
   notCalDav: "The calendar server does not answer like a CalDAV server.",
   nothingForUser: "The server has neither calendars nor address books for this user.",

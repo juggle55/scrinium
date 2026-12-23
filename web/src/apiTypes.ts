@@ -692,7 +692,9 @@ export type LiveEvent =
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
   | "calendar.changed" // calendars or events, without data
-  | "calendar.status"; // the state of the sync, without data
+  | "calendar.status" // the state of the sync, without data
+  | "contacts.changed" // address books or contacts, without data
+  | "contacts.status"; // the state of the sync, without data
 
 /**
  * MailboxChanged means messages, flags or unread counts of a mailbox changed, or that the

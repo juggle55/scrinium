@@ -60,7 +60,7 @@ jobs:
       # because Radicale needs arguments, and RustiCal a user with an app token.
       - name: Start Radicale and RustiCal
         run: |
-          printf 'alice:pass\nbob:pass\ncarol:pass\n' > "$RUNNER_TEMP/radicale-users"
+          printf 'alice:pass\nbob:pass\ncarol:pass\ndave:pass\n' > "$RUNNER_TEMP/radicale-users"
           docker run -d --name radicale -p 5232:5232 \
             -v "$RUNNER_TEMP/radicale-users:/etc/radicale-users:ro" \
             ghcr.io/kozea/radicale:3.9.4 --hosts=0.0.0.0:5232 \

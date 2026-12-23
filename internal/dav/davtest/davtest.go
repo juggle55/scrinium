@@ -83,7 +83,7 @@ func (s Server) Do(t *testing.T, method, path, body string) int {
 	req.Header.Set("Content-Type", "application/xml; charset=utf-8")
 	if method == "PUT" {
 		req.Header.Set("Content-Type", "text/calendar; charset=utf-8")
-		if strings.HasSuffix(path, ".vcf") {
+		if strings.HasPrefix(body, "BEGIN:VCARD") {
 			req.Header.Set("Content-Type", "text/vcard; charset=utf-8")
 		}
 	}

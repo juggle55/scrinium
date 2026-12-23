@@ -18,6 +18,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/config"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
@@ -123,11 +124,11 @@ func run() error {
 		return fmt.Errorf("start sending: %w", err)
 	}
 
-	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind)
+	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind, contacts.Kind)
 	davSync := davstore.NewSyncer(davStore, hub, davstore.Options{})
 	defer davSync.Close()
 	if err := davSync.Start(); err != nil {
-		return fmt.Errorf("start calendar sync: %w", err)
+		return fmt.Errorf("start calendar and contacts sync: %w", err)
 	}
 
 	calendars := calendar.NewStore(davStore)

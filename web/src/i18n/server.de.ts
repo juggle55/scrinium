@@ -120,6 +120,7 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   calendarLoginCharacters: "Der Benutzername oder das Passwort enthält Zeichen, die nicht erlaubt sind.",
   calendarLoginColon: "Der Benutzername darf keinen Doppelpunkt enthalten.",
   calendarsNotLoaded: "Die Kalender ließen sich nicht laden. Einzelheiten stehen im Log von Scrinium.",
+  contactsNotLoaded: "Die Kontakte ließen sich nicht laden. Einzelheiten stehen im Log von Scrinium.",
   calendarPasswordUnreadable: "Das gespeicherte Passwort lässt sich mit dem aktuellen Schlüssel nicht lesen.",
   notCalDav: "Der Kalenderserver antwortet nicht wie ein CalDAV-Server.",
   nothingForUser: "Auf dem Server gibt es für diesen Benutzer weder Kalender noch Adressbücher.",

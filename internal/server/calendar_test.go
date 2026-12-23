@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -30,7 +31,7 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 	if s.opts.DAVSync != nil {
 		s.opts.DAVSync.Close()
 	}
-	s.opts.DAV = davstore.NewStore(s.db, box, u, calendar.Kind)
+	s.opts.DAV = davstore.NewStore(s.db, box, u, calendar.Kind, contacts.Kind)
 	s.opts.Calendar = calendar.NewStore(s.opts.DAV)
 	y := davstore.NewSyncer(s.opts.DAV, s.opts.Events, davstore.Options{})
 	if err := y.Start(); err != nil {

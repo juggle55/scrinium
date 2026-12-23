@@ -65,7 +65,7 @@ and user name, any password, server `localhost`, IMAP port 3143, SMTP port
 3025, encryption "None". Run `make seed` again to see mail arrive live.
 
 For the calendar, `make dev-api` uses Radicale at `localhost:5232`: log in with
-`alice`, `bob` or `carol` and the password `pass`.
+`alice`, `bob`, `carol` or `dave` and the password `pass`.
 
 Tests that need a server are skipped while it is not running. Those for RustiCal
 also need `SCRINIUM_TEST_RUSTICAL`, which `make rustical-user` prints.

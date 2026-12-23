@@ -75,7 +75,8 @@ internal/contain     keeps a panic from ending the program
 | SMTP | `github.com/emersion/go-smtp`, `go-sasl` | `net/smtp` is frozen. XOAUTH2 is a few lines on top of go-sasl |
 | HTML sanitizing | `github.com/microcosm-cc/bluemonday` | Server side, before mail reaches the browser |
 | CalDAV/CardDAV client | Our own, on `net/http` and `encoding/xml` | A handful of request types; see the decision log for why not go-webdav |
-| iCalendar/vCard | `github.com/emersion/go-ical`, `go-vcard` | Parsing and writing; go-ical does not wrap long lines and only knows IANA time zones |
+| iCalendar | `github.com/emersion/go-ical` | Parsing; go-ical does not wrap long lines and only knows IANA time zones |
+| vCard | Our own, sharing the text layer of the calendar (M5) | Changes single lines and keeps all others, see the decision log |
 | Recurrence | `github.com/teambition/rrule-go` | Calculating recurring events when they are needed; comes with go-ical |
 | Calendar/contacts server | Radicale (default), separate container | GPLv3, separate process, so no licensing impact |
 | Second DAV server for tests | RustiCal | Rust, one binary, SQLite; AGPL-3.0, separate process. Still 0.x, so not the default yet |
@@ -279,12 +280,15 @@ week") and address autocomplete while typing must answer in milliseconds, and
 CalDAV queries against a server that stores one file per item cannot.
 
 Unlike mail bodies, the raw iCalendar and vCard objects **are** stored in
-SQLite: they are a few KB each, and thousands of them are a few MB.
+SQLite: they are a few KB each, and thousands of them are a few MB. Contacts with
+photos are the exception, with up to 1 MB or more. Lists and suggestions must
+therefore never read the raw text (M5).
 
 **Sync**
 
 1. Discover calendars and address books via `/.well-known/caldav` and
-   `/.well-known/carddav`, then the principal and home sets.
+   `/.well-known/carddav`, then the principal and home sets. The two can have
+   separate principals: RustiCal reports no address books under `/caldav`.
 2. One `PROPFIND` on the home set returns names, colours and `sync-token` of all
    calendars. Usually nothing changed, and this is the only request.
 3. If a token is new, ask with `sync-collection` (RFC 6578) what changed since the
@@ -349,7 +353,7 @@ sent. Only then update the cache.
 | `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
 | `events` | first and last moment of the whole series, indexed |
 | `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete (planned, M5) |
-| FTS5 tables | full-text search over events and contacts (planned, M5) |
+| `event_search`, `contact_search` | FTS5 indexes, filled in the transaction that stores the object (planned, M5) |
 
 Occurrences of repeating events are not stored but calculated for the requested
 range, together with everything else, from the raw text: 1000 series of ten years
@@ -384,11 +388,14 @@ works through `.ics`/`.vcf` export and import.
 
 Notes on the two servers:
 
-- **Radicale** stores one file per item and uses passwords (htpasswd).
+- **Radicale** stores one file per item and uses passwords (htpasswd). It refuses
+  contacts without `FN` or `UID`, and a second one with the same UID in an address
+  book. It announces only vCard 3.0, but stores all versions.
 - **RustiCal** stores everything in one SQLite database. CalDAV/CardDAV
   clients authenticate with **app tokens**, created in its web UI or on the
-  command line, not with the password; the password only logs in to the web UI. It also offers WebDAV
-  Push, OIDC and group sharing.
+  command line, not with the password; the password only logs in to the web UI.
+  It stores contacts as they are, even without a name or UID, but refuses empty
+  fields. It also offers WebDAV Push, OIDC and group sharing.
 
 ## Security
 
@@ -581,4 +588,6 @@ To add a language:
 | 2026-12-23 | Calendar search comes with contacts in M5 | One search page for mail, events and contacts is designed once |
 | 2026-12-23 | Events are changed line by line in the raw text | Writing them again with go-ical would lose the order and form of what other programs wrote, and it does not wrap long lines |
 | 2026-12-23 | Undo of deleted events lives in memory | Two minutes do not justify a table, and the calendar server has no trash |
+| 2026-12-23 | No go-vcard for contacts (M5) | Contacts are changed line by line in the raw text, like events. vCards have the same form of lines, so the existing text layer fits |
+| 2026-12-23 | Photos of contacts that are only links are never loaded (M5) | They would tell their server when the user looks at someone |
 | 2026-12-23 | Our own texts in TypeScript instead of a translation package | Two languages need no loading, no extraction tool and no message format: functions do plurals, and the compiler finds what is missing |

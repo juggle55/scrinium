@@ -42,7 +42,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M2** ✅ | Search: subject, people and preview while typing, message texts through the mail servers |
 | **M3** ✅ | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
 | **M4** ✅ | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
-| **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete; search in calendar and contacts |
+| **M5** | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
 
 ## Quick start (development)
 

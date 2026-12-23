@@ -2,10 +2,10 @@
 
 import type {
   Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults, Address,
-  ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, DAVAccount, DAVLogin,
-  Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal, EventRemoval,
-  Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewCalendar, NewEvent, OutboxItem, Preferences, Provider, RemovedEvent, SavedEvent, SearchRequest,
-  SendRequest, SendResponse,
+  ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, DAVAccount,
+  DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal,
+  EventRemoval, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewCalendar, NewEvent,
+  OutboxItem, Preferences, Provider, RemovedEvent, SavedEvent, SearchRequest, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, TextSearchLine, Upload, User,
 } from "./apiTypes";
 import { say, t } from "./i18n";

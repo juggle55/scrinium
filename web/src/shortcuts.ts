@@ -22,6 +22,7 @@ export const shortcuts: Shortcut[] = [
 
 /** Only on the calendar pages. */
 export const calendarShortcuts: Shortcut[] = [
+  ["c", "newEvent"],
   ["t", "today"],
   ["j / k", "period"],
   ["m / w / d / l", "views"],

@@ -113,8 +113,15 @@ function NoticeBox({ notice }: { notice: Notice }) {
     >
       <span className="min-w-0 break-words">{notice.text}</span>
       {notice.undo && (
-        <button type="button" onClick={notice.undo} className="shrink-0 font-semibold text-brand-accent">
-          {t.actions.undo}
+        <button
+          type="button"
+          onClick={() => {
+            closeNotice();
+            notice.undo?.();
+          }}
+          className="shrink-0 font-semibold text-brand-accent"
+        >
+          {notice.undoLabel ?? t.actions.undo}
         </button>
       )}
       <button type="button" aria-label={t.close} onClick={closeNotice} className="shrink-0">

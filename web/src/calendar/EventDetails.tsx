@@ -1,10 +1,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, isNotFound, type Attendee, type Calendar, type CalendarEventDetails } from "../api";
 import { fullDateTime } from "../format";
 import { t } from "../i18n";
 import { eventKey } from "../queries";
 import { errorBox, errorText, secondaryButton } from "../ui";
+import { chooseScope, removeEvent } from "./events.ts";
 import { formatDay, formatWhen, longDay } from "./format.ts";
 import { toEntry } from "./layout.ts";
 import { colors, describeReminder, describeRule, findLinks } from "./words.ts";
@@ -16,10 +17,12 @@ type Props = {
   timeZone: string;
   calendars: Calendar[];
   onClose: () => void;
+  /** Opens the form for the event, or for this one of a series. */
+  onEdit: (only: boolean) => void;
 };
 
 /** Everything about an event. Texts come from whoever sent it, so they are never HTML. */
-export default function EventDetails({ id, occurrence, timeZone, calendars, onClose }: Props) {
+export default function EventDetails({ id, occurrence, timeZone, calendars, onClose, onEdit }: Props) {
   const event = useQuery({
     queryKey: [...eventKey, id, occurrence, timeZone],
     queryFn: () => api.calendarEvent(id, occurrence, timeZone),
@@ -28,6 +31,10 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
   }, []);
+  const remove = useMutation({
+    mutationFn: ({ event, only }: { event: CalendarEventDetails; only: boolean }) => removeEvent(event, only, timeZone),
+    onSuccess: (gone) => gone && onClose(),
+  });
   const calendar = calendars.find((c) => c.id === event.data?.calendarId);
   const gone = isNotFound(event.error);
   return (
@@ -37,7 +44,22 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
       aria-label={t.event.label}
       className="min-h-0 w-full overflow-y-auto border-zinc-200 p-4 text-sm outline-none lg:w-96 lg:shrink-0 lg:border-l dark:border-zinc-800"
     >
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {event.data && calendar && !calendar.readOnly && !gone && (
+          <>
+            <button
+              type="button"
+              disabled={remove.isPending}
+              onClick={() => chooseScope(t.form.removeWhich, event.data.repeats, (only) => remove.mutate({ event: event.data, only }))}
+              className={secondaryButton}
+            >
+              {t.form.remove}
+            </button>
+            <button type="button" onClick={() => chooseScope(t.form.editWhich, event.data.repeats, onEdit)} className={secondaryButton}>
+              {t.form.edit}
+            </button>
+          </>
+        )}
         <button type="button" aria-keyshortcuts="Escape" onClick={onClose} className={secondaryButton}>
           {t.close}
         </button>

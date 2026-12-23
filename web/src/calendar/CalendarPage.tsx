@@ -8,8 +8,10 @@ import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useShortcuts } from "../shortcuts";
 import { errorBox, primaryButton, warningBox } from "../ui";
-import { addDays, isDay, move, startOfDay, today, visibleDays, weekNumber, weekStart, type Day, type View } from "./dates.ts";
+import { addDays, isDay, move, startOfDay, today, visibleDays, wall, weekNumber, weekStart, type Day, type View } from "./dates.ts";
 import EventDetails from "./EventDetails";
+import EventForm from "./EventForm";
+import { type PageState } from "./events.ts";
 import { formatDay, formatDays, longDay } from "./format.ts";
 import { toEntry, type Entry } from "./layout.ts";
 import List from "./List";
@@ -27,10 +29,9 @@ export type ViewProps = {
   selected?: string;
   onOpen: (entry: Entry) => void;
   onDay: (day: Day) => void;
+  /** Creates an event. Missing if there is no calendar to write into. */
+  onNew?: (day: Day, minutes: number) => void;
 };
-
-/** The open event belongs to the entry in the history, so "back" closes it. */
-type PageState = { event?: { id: number; key: string } };
 
 const views: View[] = ["month", "week", "day", "list"];
 const firstWeekday = weekStart(navigator.language);
@@ -128,7 +129,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     });
   }, [events.data, list, timeZone]);
 
-  const open = usePageState<PageState>()?.event;
+  const { event: open, form } = usePageState<PageState>() ?? {};
   const selected = open && `${open.id}:${open.key}`;
   const close = () => {
     if (open) {
@@ -144,6 +145,12 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     lastOpen.current = selected;
   }, [selected]);
 
+  const canWrite = list?.some((c) => !c.readOnly);
+  const show = (state: PageState, replace = false, at: Day = day) => navigate(address(view, at), { replace, state });
+  const createAt = (newDay: Day, minutes: number) => show({ form: { day: newDay, minutes } }, !!(open || form));
+  /** Today if it is visible, otherwise on the first day, at the next full hour. */
+  const createNext = () => createAt(days.includes(present) ? present : day, (Math.floor(wall(Date.now(), timeZone).minutes / 60) + 1) * 60);
+
   const go = (nextView: View, nextDay: Day) => navigate(address(nextView, nextDay));
   const step = (direction: 1 | -1) => go(view, move(view, day, direction, narrow));
   useShortcuts({
@@ -154,6 +161,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     w: () => go("week", day),
     d: () => go("day", day),
     l: () => go("list", day),
+    ...(canWrite && !form && { c: createNext }),
     ...(open && { Escape: close }),
   });
 
@@ -170,10 +178,11 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     onOpen: (entry) => {
       const event = { id: entry.event.eventId, key: entry.event.key };
       if (selected !== entry.key) {
-        navigate(address(view, day), { replace: !!open, state: { event } satisfies PageState });
+        show({ event }, !!(open || form));
       }
     },
     onDay: (d) => go("day", d),
+    onNew: canWrite ? createAt : undefined,
   };
   return (
     <Frame
@@ -206,6 +215,11 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
             onChange={(e) => isDay(e.target.value) && go(view, e.target.value)}
             className="w-36 rounded-md border border-zinc-300 bg-white px-2 py-1 text-base md:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:[color-scheme:dark]"
           />
+          {canWrite && (
+            <button type="button" aria-keyshortcuts="c" onClick={createNext} className="rounded-md bg-brand px-2.5 py-1 font-medium text-white">
+              {t.form.create}
+            </button>
+          )}
           <nav aria-label={t.calendar.view} className="flex rounded-md border border-zinc-300 dark:border-zinc-700">
             {views.map((v) => (
               <button
@@ -246,16 +260,47 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
         </p>
       )}
       <div className="flex min-h-0 flex-1">
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${open ? "max-lg:hidden" : ""}`}>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${open || form ? "max-lg:hidden" : ""}`}>
           {view === "month" ? (
-            <Month {...props} month={day.slice(0, 7)} />
+            // On phones, days are too small to hit a free place.
+            <Month {...props} onNew={narrow ? undefined : props.onNew} month={day.slice(0, 7)} />
           ) : view === "list" ? (
             <List {...props} loading={loading} />
           ) : (
             <TimeGrid {...props} />
           )}
         </div>
-        {open && <EventDetails key={selected} id={open.id} occurrence={open.key} timeZone={timeZone} calendars={list ?? []} onClose={close} />}
+        {open && (
+          <EventDetails
+            key={selected}
+            id={open.id}
+            occurrence={open.key}
+            timeZone={timeZone}
+            calendars={list ?? []}
+            onClose={close}
+            onEdit={(only) => show({ form: { edit: { ...open, only } } }, true)}
+          />
+        )}
+        {form && (
+          <EventForm
+            key={JSON.stringify(form)}
+            form={form}
+            timeZone={timeZone}
+            calendars={list ?? []}
+            onDone={(event) => {
+              if (event) {
+                const start = event.allDay ? event.start : wall(Date.parse(event.start), timeZone).day;
+                const visible = !!form.edit || days.includes(start);
+                show({ event: { id: event.eventId, key: event.key } }, true, visible ? day : start);
+              } else if (form.edit) {
+                show({ event: { id: form.edit.id, key: form.edit.key } }, true);
+              } else {
+                window.history.back();
+              }
+            }}
+            onRestore={(restore) => show({ form: { ...form, restore } })}
+          />
+        )}
       </div>
     </Frame>
   );
@@ -285,7 +330,7 @@ function Frame({ title, detail, controls, children }: FrameProps) {
   return (
     <>
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-200 px-4 py-2 text-sm md:px-6 dark:border-zinc-800">
-        <div className="flex min-w-0 flex-1 items-center gap-2 max-md:basis-full">
+        <div className="flex min-w-fit flex-1 items-center gap-2 max-md:min-w-0 max-md:basis-full">
           <MenuButton />
           <h1 className="truncate font-semibold">{title}</h1>
           <span role="status" className="shrink-0 text-xs text-zinc-500">

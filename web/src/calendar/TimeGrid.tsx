@@ -12,7 +12,7 @@ const laneHeight = 22;
 const pixels = (minutes: number) => (minutes / 60) * hourHeight;
 
 /** One or more days with the hours down the side. */
-export default function TimeGrid({ days, entries, today, now, timeZone, selected, onOpen, onDay }: ViewProps) {
+export default function TimeGrid({ days, entries, today, now, timeZone, selected, onOpen, onDay, onNew }: ViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     scroller.current!.scrollTop = firstHour * hourHeight;
@@ -84,6 +84,13 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
             key={day}
             className="relative border-l border-zinc-200 bg-[linear-gradient(to_bottom,var(--color-zinc-200)_1px,transparent_1px)] dark:border-zinc-800 dark:bg-[linear-gradient(to_bottom,var(--color-zinc-800)_1px,transparent_1px)]"
             style={{ backgroundSize: `100% ${hourHeight}px` }}
+            // The button and "c" do the same for the keyboard.
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+                onNew?.(day, Math.min(47, Math.max(0, Math.floor((y / hourHeight) * 2))) * 30);
+              }
+            }}
           >
             {boxes[i].map((b) => (
               <EventButton

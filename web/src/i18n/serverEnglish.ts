@@ -137,7 +137,7 @@ export const serverEnglish = {
   eventReminder: "This reminder is not valid.",
   eventOnlyOne: "A single event of a series cannot repeat.",
   eventNotEditable: "Scrinium cannot change this event safely. Use the program that created it.",
-  eventMisfits: "{count} events that were changed on their own do not fit into the series any more.",
+  eventMisfits: "Events that were changed on their own and no longer fit into the series: {count}.",
   eventConflict: "This event was changed somewhere else meanwhile.",
   eventGone: "This event was deleted somewhere else meanwhile.",
   eventUnclear: "The calendar server does not answer. The change may have been saved. Check the event before you try again.",

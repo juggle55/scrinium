@@ -8,7 +8,7 @@ import { createStore } from "./store";
 /** What an action needs to know about a message. */
 export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "flagged">;
 
-export type Notice = { key: number; text: string; failed: boolean; undo?: () => void };
+export type Notice = { key: number; text: string; failed: boolean; undo?: () => void; undoLabel?: string };
 
 export type Dialog =
   | { kind: "move"; messages: Target[]; onDone: () => void }
@@ -36,8 +36,8 @@ export const closeDialog = () => update({ dialogs: store.get().dialogs.slice(1) 
 export const closeNotice = () => update({ notice: undefined });
 
 /** Says what has happened, at the bottom of the page. */
-export function notify(text: string, failed = false, undo?: () => void) {
-  update({ notice: { key: ++lastKey, text, failed, undo } });
+export function notify(text: string, failed = false, undo?: () => void, undoLabel?: string) {
+  update({ notice: { key: ++lastKey, text, failed, undo, undoLabel } });
 }
 
 /** The messages as they will be once all pending actions are done. */

@@ -1,6 +1,6 @@
-// Package oauthtest simulates Google for tests: the page where users agree,
-// the token endpoint, and mail servers that accept tokens. Nothing but tests
-// may import it.
+// Package oauthtest simulates Google and Microsoft for tests: the page where
+// users agree, the token endpoint, and mail servers that accept tokens. Nothing
+// but tests may import it.
 package oauthtest
 
 import (
@@ -68,7 +68,7 @@ func Trust() (remove func(), err error) {
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
-		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, IsCA: true, BasicConstraintsValid: true,
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, DNSNames: []string{"localhost"}, IsCA: true, BasicConstraintsValid: true,
 		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -85,8 +85,8 @@ func Trust() (remove func(), err error) {
 	return func() { os.Remove(f.Name()) }, pem.Encode(f, &pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
-// Google is the simulated provider. Change the fields through Set.
-type Google struct {
+// Sim is a simulated provider.
+type Sim struct {
 	Provider *oauth.Provider
 
 	mu       sync.Mutex
@@ -113,12 +113,19 @@ type Knobs struct {
 	Lifetime  time.Duration // of access tokens, one hour if 0
 	Delay     time.Duration // of the token endpoint
 	RefuseAll bool          // the mail servers accept no token
+
+	// Only Microsoft:
+	NotConnected int    // so many IMAP logins fail although the token is valid
+	LaterToo     bool   // the same failure, but after the login
+	SMTPError    string // refuses to send with this text
+	Work         bool   // the account is not a personal one
+	KeepOld      bool   // refresh tokens stay valid after use, as the real ones do for a while
 }
 
-// Start runs the servers until the test ends.
-func Start(t testing.TB, emails ...string) *Google {
+// Start runs the servers of the provider with this id until the test ends.
+func Start(t testing.TB, id string, emails ...string) *Sim {
 	t.Helper()
-	g, err := New(emails...)
+	g, err := New(id, emails...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,9 +133,16 @@ func Start(t testing.TB, emails ...string) *Google {
 	return g
 }
 
+// Each runs a test for every provider.
+func Each(t *testing.T, test func(t *testing.T, id string)) {
+	for _, id := range []string{"google", "microsoft"} {
+		t.Run(id, func(t *testing.T) { test(t, id) })
+	}
+}
+
 // New runs the servers until Close.
-func New(emails ...string) (*Google, error) {
-	g := &Google{codes: map[string]grant{}, refresh: map[string]string{}, access: map[string]string{},
+func New(id string, emails ...string) (*Sim, error) {
+	g := &Sim{codes: map[string]grant{}, refresh: map[string]string{}, access: map[string]string{},
 		users: map[string]*imapmemserver.User{}, mem: imapmemserver.New()}
 	for _, e := range emails {
 		u := imapmemserver.NewUser(e, AppPassword)
@@ -154,47 +168,59 @@ func New(emails ...string) (*Google, error) {
 	})
 	smtpSrv := smtp.NewServer(smtpBackend{g})
 	smtpSrv.Domain, smtpSrv.AllowInsecureAuth, smtpSrv.ErrorLog = "test", true, quiet
-	imapPort, err := g.listen(imapSrv.Serve)
+	g.Provider = oauth.Google(ClientID, ClientSecret)
+	smtpTLS := true
+	if id == "microsoft" {
+		g.Provider = oauth.Microsoft("common", ClientID, ClientSecret)
+		g.Provider.PersonalSMTPHost = "localhost"
+		smtpTLS, smtpSrv.TLSConfig = false, &tls.Config{Certificates: []tls.Certificate{certificate}}
+	}
+	imapPort, err := g.listen(true, imapSrv.Serve)
 	if err != nil {
 		return nil, err
 	}
-	smtpPort, err := g.listen(smtpSrv.Serve)
+	smtpPort, err := g.listen(smtpTLS, smtpSrv.Serve)
 	if err != nil {
 		return nil, err
 	}
 	g.closers = append(g.closers, func() { imapSrv.Close() }, func() { smtpSrv.Close() })
 
-	g.Provider = oauth.Google(ClientID, ClientSecret)
 	g.Provider.AuthURL, g.Provider.TokenURL = page.URL+"/auth", token.URL+"/token"
 	g.Provider.IMAPHost, g.Provider.IMAPPort, g.Provider.OldIMAPHosts = "127.0.0.1", imapPort, nil
 	g.Provider.SMTPHost, g.Provider.SMTPPort = "127.0.0.1", smtpPort
 	return g, nil
 }
 
-func (g *Google) listen(serve func(net.Listener) error) (port int, err error) {
+func (g *Sim) microsoft() bool { return g.Provider.ID == "microsoft" }
+
+func (g *Sim) listen(encrypted bool, serve func(net.Listener) error) (port int, err error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}
-	go serve(tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{certificate}})) //nolint:errcheck
-	return l.Addr().(*net.TCPAddr).Port, nil
+	port = l.Addr().(*net.TCPAddr).Port
+	if encrypted {
+		l = tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{certificate}})
+	}
+	go serve(l) //nolint:errcheck
+	return port, nil
 }
 
-func (g *Google) Close() {
+func (g *Sim) Close() {
 	for _, f := range g.closers {
 		f()
 	}
 }
 
 // Set changes how the provider behaves from now on.
-func (g *Google) Set(k Knobs) {
+func (g *Sim) Set(k Knobs) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.knobs = k
 }
 
-// Revoke ends all permissions, as users can in their Google account.
-func (g *Google) Revoke() {
+// Revoke ends all permissions, as users can in their account.
+func (g *Sim) Revoke() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	clear(g.refresh)
@@ -202,35 +228,35 @@ func (g *Google) Revoke() {
 }
 
 // EndAccess makes all access tokens invalid early. Refresh tokens stay.
-func (g *Google) EndAccess() {
+func (g *Sim) EndAccess() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	clear(g.access)
 }
 
 // Renewals counts the requests for a new access token.
-func (g *Google) Renewals() int {
+func (g *Sim) Renewals() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.renewals
 }
 
 // Logins counts the attempts to log in with a token.
-func (g *Google) Logins() int {
+func (g *Sim) Logins() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.logins
 }
 
 // Sent returns the messages the SMTP server accepted.
-func (g *Google) Sent() []string {
+func (g *Sim) Sent() []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return append([]string(nil), g.sent...)
 }
 
 // Append puts a message into the inbox.
-func (g *Google) Append(email, raw string) error {
+func (g *Sim) Append(email, raw string) error {
 	raw = strings.ReplaceAll(raw, "\n", "\r\n")
 	_, err := g.users[email].Append("INBOX", literal{strings.NewReader(raw), int64(len(raw))}, &imap.AppendOptions{Time: time.Now()})
 	return err
@@ -244,7 +270,7 @@ type literal struct {
 func (l literal) Size() int64 { return l.size }
 
 // Grant returns a valid refresh token without the way through the browser.
-func (g *Google) Grant(email string) string {
+func (g *Sim) Grant(email string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	t := Mark + "-refresh-" + rand.Text()
@@ -254,16 +280,21 @@ func (g *Google) Grant(email string) string {
 
 // Agree does what a user does on the sign-in page and returns where the
 // browser is sent. An empty address means that the user refuses.
-func (g *Google) Agree(signInURL, email string) (string, error) {
+func (g *Sim) Agree(signInURL, email string) (string, error) {
 	u, err := url.Parse(signInURL)
 	if err != nil {
 		return "", err
 	}
 	q := u.Query()
-	for k, want := range map[string]string{
-		"response_type": "code", "client_id": ClientID, "scope": "https://mail.google.com/",
-		"code_challenge_method": "S256", "access_type": "offline", "prompt": "consent",
-	} {
+	want := map[string]string{
+		"response_type": "code", "client_id": ClientID, "code_challenge_method": "S256",
+		"scope": "https://mail.google.com/", "access_type": "offline", "prompt": "consent",
+	}
+	if g.microsoft() {
+		want["scope"] = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid"
+		want["access_type"], want["prompt"] = "", "select_account"
+	}
+	for k, want := range want {
 		if q.Get(k) != want {
 			return "", fmt.Errorf("%s = %q, want %q", k, q.Get(k), want)
 		}
@@ -286,7 +317,7 @@ func (g *Google) Agree(signInURL, email string) (string, error) {
 }
 
 // page is for trying it with a real browser.
-func (g *Google) page(w http.ResponseWriter, r *http.Request) {
+func (g *Sim) page(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if q.Has("choose") {
 		to, err := g.Agree(r.URL.String(), q.Get("choose"))
@@ -297,7 +328,7 @@ func (g *Google) page(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, to, http.StatusFound)
 		return
 	}
-	fmt.Fprintf(w, "<title>Simulated Google</title><h1>Simulated Google</h1><p>Asked for %s</p>", html.EscapeString(q.Get("login_hint")))
+	fmt.Fprintf(w, "<title>Simulated %[1]s</title><h1>Simulated %[1]s</h1><p>Asked for %[2]s</p>", g.Provider.Name, html.EscapeString(q.Get("login_hint")))
 	link := func(email, text string) {
 		q.Set("choose", email)
 		fmt.Fprintf(w, `<p><a href="/auth?%s">%s</a></p>`, html.EscapeString(q.Encode()), html.EscapeString(text))
@@ -308,7 +339,7 @@ func (g *Google) page(w http.ResponseWriter, r *http.Request) {
 	link("", "Refuse")
 }
 
-func (g *Google) token(w http.ResponseWriter, r *http.Request) {
+func (g *Sim) token(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	k := g.knobs
 	g.mu.Unlock()
@@ -326,7 +357,15 @@ func (g *Google) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var email string
-	out := map[string]any{"token_type": "Bearer", "scope": "https://mail.google.com/"}
+	out := map[string]any{"token_type": "Bearer", "scope": strings.Join(g.Provider.Scopes, " ")}
+	if g.microsoft() {
+		tenant := "9188040d-6c67-4c5b-b112-36a304b66dad"
+		if k.Work {
+			tenant = "11111111-2222-3333-4444-555555555555"
+		}
+		part := base64.RawURLEncoding.EncodeToString
+		out["id_token"] = part([]byte(`{"alg":"none"}`)) + "." + part([]byte(`{"tid":"`+tenant+`"}`)) + "." + Mark
+	}
 	switch r.PostFormValue("grant_type") {
 	case "authorization_code":
 		c, ok := g.codes[r.PostFormValue("code")]
@@ -349,9 +388,20 @@ func (g *Google) token(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, k.Answer) //nolint:errcheck
 			return
 		}
-		if email = g.refresh[r.PostFormValue("refresh_token")]; email == "" {
+		old := r.PostFormValue("refresh_token")
+		if email = g.refresh[old]; email == "" {
 			fail("invalid_grant")
 			return
+		}
+		if g.microsoft() {
+			// Stricter than the real one, so that tests notice if the new token is
+			// not stored.
+			if !k.KeepOld {
+				delete(g.refresh, old)
+			}
+			t := Mark + "-refresh-" + rand.Text()
+			g.refresh[t] = email
+			out["refresh_token"] = t
 		}
 	default:
 		fail("unsupported_grant_type")
@@ -372,7 +422,7 @@ func (g *Google) token(w http.ResponseWriter, r *http.Request) {
 
 // xoauth2 is the server side of a login with a token.
 type xoauth2 struct {
-	g       *Google
+	g       *Sim
 	ok      func(email string) error
 	refused error
 	failed  bool
@@ -399,7 +449,7 @@ func (x *xoauth2) Next(response []byte) (challenge []byte, done bool, err error)
 
 type imapSession struct {
 	imapserver.Session
-	g *Google
+	g *Sim
 }
 
 func (*imapSession) AuthenticateMechanisms() []string { return []string{sasl.Plain, "XOAUTH2"} }
@@ -408,15 +458,35 @@ func (s *imapSession) Authenticate(mech string) (sasl.Server, error) {
 	if mech == sasl.Plain {
 		return sasl.NewPlainServer(func(_, user, password string) error { return s.Login(user, password) }), nil
 	}
-	return &xoauth2{g: s.g, ok: func(email string) error { return s.Login(email, AppPassword) },
-		refused: &imap.Error{Type: imap.StatusResponseTypeNo, Text: "SASL authentication failed"}}, nil
+	return &xoauth2{g: s.g, ok: func(email string) error {
+		s.g.mu.Lock()
+		fail := s.g.knobs.NotConnected > 0
+		if fail {
+			s.g.knobs.NotConnected--
+		}
+		s.g.mu.Unlock()
+		if fail {
+			return &imap.Error{Type: imap.StatusResponseTypeNo, Text: "User is authenticated but not connected."}
+		}
+		return s.Login(email, AppPassword)
+	}, refused: &imap.Error{Type: imap.StatusResponseTypeNo, Text: "SASL authentication failed"}}, nil
 }
 
-type smtpBackend struct{ g *Google }
+func (s *imapSession) List(w *imapserver.ListWriter, ref string, patterns []string, options *imap.ListOptions) error {
+	s.g.mu.Lock()
+	fail := s.g.knobs.LaterToo
+	s.g.mu.Unlock()
+	if fail {
+		return &imap.Error{Type: imap.StatusResponseTypeBad, Text: "User is authenticated but not connected."}
+	}
+	return s.Session.List(w, ref, patterns, options)
+}
+
+type smtpBackend struct{ g *Sim }
 
 func (b smtpBackend) NewSession(*smtp.Conn) (smtp.Session, error) { return &smtpSession{g: b.g}, nil }
 
-type smtpSession struct{ g *Google }
+type smtpSession struct{ g *Sim }
 
 func (*smtpSession) Reset()                               {}
 func (*smtpSession) Logout() error                        { return nil }
@@ -442,5 +512,12 @@ func (s *smtpSession) Auth(mech string) (sasl.Server, error) {
 			return nil
 		}), nil
 	}
-	return &xoauth2{g: s.g, ok: func(string) error { return nil }, refused: refused}, nil
+	return &xoauth2{g: s.g, ok: func(string) error {
+		s.g.mu.Lock()
+		defer s.g.mu.Unlock()
+		if text := s.g.knobs.SMTPError; text != "" {
+			return &smtp.SMTPError{Code: 535, EnhancedCode: smtp.EnhancedCode{5, 7, 139}, Message: text}
+		}
+		return nil
+	}, refused: refused}, nil
 }

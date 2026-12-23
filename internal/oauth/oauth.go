@@ -48,6 +48,12 @@ type Provider struct {
 	// OldIMAPHosts are other names of IMAPHost.
 	OldIMAPHosts []string `json:"-"`
 	SaveSent     bool     `json:"-"` // whether Scrinium has to store sent mail
+	// PersonalSMTPHost replaces SMTPHost for personal accounts, if set.
+	PersonalSMTPHost string `json:"-"`
+
+	// What else the user can check if a server refuses the login, or the
+	// provider the permission.
+	IMAPHint, SMTPHint, ConsentHint string `json:"-"`
 }
 
 // Google is Gmail and Google Workspace.
@@ -62,6 +68,34 @@ func Google(clientID, clientSecret string) *Provider {
 		ClientID:   clientID, ClientSecret: clientSecret,
 		IMAPHost: "imap.gmail.com", IMAPPort: 993, OldIMAPHosts: []string{"imap.googlemail.com"},
 		SMTPHost: "smtp.gmail.com", SMTPPort: 465, SMTPSecurity: connect.TLS,
+		IMAPHint: "With a work or school account, the administrator may have switched off IMAP.",
+	}
+}
+
+// personalTenant is the directory of all personal Microsoft accounts.
+// https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
+const personalTenant = "9188040d-6c67-4c5b-b112-36a304b66dad"
+
+// Microsoft is Outlook.com and Microsoft 365. tenant limits who can sign in.
+func Microsoft(tenant, clientID, clientSecret string) *Provider {
+	base := "https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/"
+	return &Provider{
+		ID: "microsoft", Name: "Microsoft",
+		AuthURL:  base + "authorize",
+		TokenURL: base + "token",
+		// openid tells personal accounts from others, as they use another SMTP
+		// server. offline_access asks for a refresh token.
+		Scopes: []string{"https://outlook.office.com/IMAP.AccessAsUser.All", "https://outlook.office.com/SMTP.Send", "offline_access", "openid"},
+		// Otherwise it silently takes the account the browser is signed in with.
+		AuthParams: url.Values{"prompt": {"select_account"}},
+		ClientID:   clientID, ClientSecret: clientSecret,
+		IMAPHost: "outlook.office365.com", IMAPPort: 993,
+		SMTPHost: "smtp.office365.com", SMTPPort: 587, SMTPSecurity: connect.StartTLS,
+		PersonalSMTPHost: "smtp-mail.outlook.com",
+		IMAPHint: "In Outlook.com, IMAP must be switched on: Settings, Mail, Forwarding and IMAP, \"Let devices and apps use IMAP\". " +
+			"With a work or school account, the administrator may have switched it off.",
+		SMTPHint:    "With a work or school account, the administrator has to allow \"Authenticated SMTP\" for this mailbox.",
+		ConsentHint: "With a work or school account, the administrator may have to approve Scrinium first.",
 	}
 }
 
@@ -75,6 +109,8 @@ type Token struct {
 	Access  string
 	Expires time.Time
 	Refresh string // empty when renewing, unless it changes
+	// Personal is true for a personal Microsoft account.
+	Personal bool
 }
 
 // Error is a failure with a message meant for the user. It contains no
@@ -84,6 +120,7 @@ type Error struct {
 	// Revoked means that the permission is gone, so trying again is useless.
 	Revoked bool
 	Err     error
+	expired bool // the code from the sign-in page cannot be used any more
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -114,15 +151,15 @@ func (p *Provider) Exchange(ctx context.Context, redirect, code, verifier string
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect}, "code_verifier": {verifier},
 	})
 	if err != nil {
-		if e := (*Error)(nil); errors.As(err, &e) && e.Revoked {
+		if e := (*Error)(nil); errors.As(err, &e) && e.expired {
 			return Token{}, &Error{Message: "The sign-in has expired. Please start again."}
 		}
 		return Token{}, err
 	}
 	// If all scopes are granted, the provider may leave them out.
-	if granted := strings.Fields(strings.ToLower(scope)); scope != "" {
+	if scope != "" {
 		for _, s := range p.Scopes {
-			if s != "offline_access" && !slices.Contains(granted, strings.ToLower(s)) {
+			if strings.HasPrefix(s, "https://") && !granted(scope, s) {
 				return Token{}, &Error{Message: "Scrinium was not allowed to use your mail. Sign in again and tick the permission for mail."}
 			}
 		}
@@ -133,7 +170,17 @@ func (p *Provider) Exchange(ctx context.Context, redirect, code, verifier string
 	return t, nil
 }
 
-// Renew gets a new access token.
+// granted looks for a scope in the answer. Microsoft does not document whether
+// the answer names the server in front of it.
+func granted(answer, scope string) bool {
+	short := scope[strings.LastIndex(scope, "/")+1:]
+	return slices.ContainsFunc(strings.Fields(answer), func(s string) bool {
+		return strings.EqualFold(s, scope) || short != "" && strings.EqualFold(s, short)
+	})
+}
+
+// Renew gets a new access token. If the answer has a new refresh token, it
+// replaces the old one.
 func (p *Provider) Renew(ctx context.Context, refresh string) (Token, error) {
 	t, _, err := p.request(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
 	return t, err
@@ -171,6 +218,8 @@ func (p *Provider) request(ctx context.Context, form url.Values) (t Token, scope
 		RefreshToken string `json:"refresh_token"`
 		ExpiresIn    int64  `json:"expires_in"`
 		Scope        string `json:"scope"`
+		IDToken      string `json:"id_token"`
+		Codes        []int  `json:"error_codes"` // only Microsoft
 		Error        string `json:"error"`
 		Description  string `json:"error_description"`
 	}
@@ -180,15 +229,63 @@ func (p *Provider) request(ctx context.Context, form url.Values) (t Token, scope
 	case res.StatusCode == http.StatusOK && valid && answer.AccessToken != "" && answer.ExpiresIn > 0:
 		return Token{
 			Access: answer.AccessToken, Refresh: answer.RefreshToken,
-			Expires: asked.Add(time.Duration(min(answer.ExpiresIn, 24*3600)) * time.Second),
+			Expires:  asked.Add(time.Duration(min(answer.ExpiresIn, 24*3600)) * time.Second),
+			Personal: tenantOf(answer.IDToken) == personalTenant,
 		}, answer.Scope, nil
-	case res.StatusCode == http.StatusBadRequest && valid && answer.Error == "invalid_grant":
-		return t, "", &Error{Message: p.Name + " no longer allows Scrinium to use this account. Sign in again.", Revoked: true}
+	case res.StatusCode == http.StatusBadRequest && valid && slices.Contains(needSignIn, answer.Error):
+		if form.Get("grant_type") == "refresh_token" {
+			return t, "", &Error{Message: p.Name + " no longer allows Scrinium to use this account. Sign in again.", Revoked: true}
+		}
+		return t, "", &Error{
+			Message: p.Denied(answer.Error, answer.Description, secrets...),
+			expired: answer.Error == "invalid_grant" && !slices.ContainsFunc(answer.Codes, isConsent),
+		}
+	case res.StatusCode >= 400 && res.StatusCode < 500 && valid && answer.Error == "invalid_client":
+		if slices.Contains(answer.Codes, secretExpired) {
+			return t, "", &Error{Message: "The client secret for " + p.Name + " has expired. The administrator of Scrinium has to create a new one, see docs/oauth.md."}
+		}
+		return t, "", &Error{Message: p.Name + " does not accept Scrinium's client ID or secret. The administrator of Scrinium has to check them, see docs/oauth.md."}
 	case res.StatusCode >= 400 && res.StatusCode < 500 && valid && answer.Error != "":
 		return t, "", &Error{Message: p.Refusal(answer.Error, answer.Description, secrets...)}
 	default:
 		return t, "", &Error{Message: fmt.Sprintf("%s cannot renew the access right now (status %d).", p.Name, res.StatusCode)}
 	}
+}
+
+// needSignIn are the errors that only the user can solve, by signing in again.
+var needSignIn = []string{"invalid_grant", "interaction_required", "consent_required", "login_required"}
+
+// Codes of Microsoft, without AADSTS in front of them.
+// https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes
+const secretExpired = 7000222
+
+func isConsent(code int) bool { return code == 65001 || code == 90094 }
+
+// tenantOf reads the directory from an ID token. The token came directly from
+// the provider over TLS, so its signature needs no check (OpenID Connect Core,
+// 3.1.3.7). It only decides between two servers of the same provider.
+func tenantOf(idToken string) string {
+	parts := strings.Split(idToken, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	var claims struct {
+		Tenant string `json:"tid"`
+	}
+	if err != nil || json.Unmarshal(payload, &claims) != nil {
+		return ""
+	}
+	return claims.Tenant
+}
+
+// Denied describes why the provider did not let the user finish signing in.
+func (p *Provider) Denied(code, description string, secrets ...string) string {
+	text := p.Refusal(code, description, secrets...)
+	if p.ConsentHint == "" || code == "server_error" || code == "temporarily_unavailable" {
+		return text
+	}
+	return p.ConsentHint + " " + text
 }
 
 // Refusal describes an error of the provider. Its texts are shortened, and

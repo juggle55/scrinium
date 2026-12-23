@@ -102,10 +102,12 @@ func (f signInFailure) Error() string { return string(f) }
 
 // signIn fetches the tokens, tries them, and only then stores the account.
 func (s *server) signIn(ctx context.Context, p oauth.Pending, q url.Values) (accountID int64, err error) {
-	if code := q.Get("error"); code == "access_denied" {
+	if code := q.Get("error"); code == "access_denied" && p.Provider.ConsentHint == "" {
 		return 0, signInFailure("You did not allow Scrinium to use your " + p.Provider.Name + " account.")
+	} else if code == "access_denied" {
+		return 0, signInFailure("Scrinium was not allowed to use your " + p.Provider.Name + " account. " + p.Provider.Denied(code, q.Get("error_description")))
 	} else if code != "" {
-		return 0, signInFailure(p.Provider.Refusal(code, q.Get("error_description")))
+		return 0, signInFailure(p.Provider.Denied(code, q.Get("error_description")))
 	}
 	token, err := p.Provider.Exchange(ctx, s.opts.PublicURL+oauthCallback, q.Get("code"), p.Verifier)
 	if err != nil {
@@ -113,15 +115,21 @@ func (s *server) signIn(ctx context.Context, p oauth.Pending, q url.Values) (acc
 	}
 	imapServer, smtpServer := accounts.SignInServers(p, token)
 	imapErr, smtpErr := tryLogins(ctx, imapServer, smtpServer)
-	for _, err := range []error{imapErr, smtpErr} {
-		var refused *connect.Error
-		if errors.As(err, &refused) && refused.Kind == connect.Login {
-			return 0, signInFailure(p.Provider.Name + " did not let Scrinium into " + p.Email + ". Choose exactly this address when you sign in. " +
-				"With a work or school account, the administrator may have switched off IMAP.")
-		}
-		if err != nil {
-			return 0, err
-		}
+	var refused *connect.Error
+	switch {
+	case errors.As(imapErr, &refused) && refused.Kind == connect.Login:
+		return 0, signInFailure(p.Provider.Name + " did not let Scrinium into " + p.Email + ". Choose exactly this address when you sign in. " + p.Provider.IMAPHint)
+	case errors.Is(imapErr, connect.ErrNotConnected):
+		// Waiting longer here would not help. Syncing goes on trying and shows
+		// the problem. The login for sending has to work, though: that catches a
+		// wrong address.
+	case imapErr != nil:
+		return 0, imapErr
+	}
+	if errors.As(smtpErr, &refused) && refused.Kind == connect.Login {
+		return 0, signInFailure(strings.TrimSpace(p.Provider.Name + " does not let Scrinium send mail as " + p.Email + ". " + refused.Message + " " + p.Provider.SMTPHint))
+	} else if smtpErr != nil {
+		return 0, smtpErr
 	}
 
 	if p.AccountID == 0 {

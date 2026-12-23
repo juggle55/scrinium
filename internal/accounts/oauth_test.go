@@ -23,9 +23,9 @@ const alice = "alice@gmail.test"
 
 var ctx = context.Background()
 
-func setup(t *testing.T) (g *oauthtest.Google, database *sql.DB, box *secrets.Box) {
+func setup(t *testing.T, id string) (g *oauthtest.Sim, database *sql.DB, box *secrets.Box) {
 	t.Helper()
-	g = oauthtest.Start(t, alice)
+	g = oauthtest.Start(t, id, alice)
 	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func setup(t *testing.T) (g *oauthtest.Google, database *sql.DB, box *secrets.Bo
 }
 
 // signedIn stores an account that has no access token yet.
-func signedIn(t *testing.T, s *Store, g *oauthtest.Google) Account {
+func signedIn(t *testing.T, s *Store, g *oauthtest.Sim) Account {
 	t.Helper()
 	a, err := s.SignIn(ctx, oauth.Pending{Provider: g.Provider, UserID: 1, Email: alice}, oauth.Token{Refresh: g.Grant(alice)})
 	if err != nil {
@@ -63,7 +63,11 @@ func connectIMAP(s *Store, id int64) error {
 }
 
 func TestOneRenewalForManyConnections(t *testing.T) {
-	g, database, box := setup(t)
+	oauthtest.Each(t, testOneRenewalForManyConnections)
+}
+
+func testOneRenewalForManyConnections(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 	g.Set(oauthtest.Knobs{Delay: 50 * time.Millisecond})
@@ -92,7 +96,11 @@ func TestOneRenewalForManyConnections(t *testing.T) {
 }
 
 func TestTokensAreRenewedBeforeTheyExpire(t *testing.T) {
-	g, database, box := setup(t)
+	oauthtest.Each(t, testTokensAreRenewedBeforeTheyExpire)
+}
+
+func testTokensAreRenewedBeforeTheyExpire(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 	g.Set(oauthtest.Knobs{Lifetime: renewBefore})
@@ -106,8 +114,10 @@ func TestTokensAreRenewedBeforeTheyExpire(t *testing.T) {
 	}
 }
 
-func TestRefusedTokensDoNotLoop(t *testing.T) {
-	g, database, box := setup(t)
+func TestRefusedTokensDoNotLoop(t *testing.T) { oauthtest.Each(t, testRefusedTokensDoNotLoop) }
+
+func testRefusedTokensDoNotLoop(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 	g.Set(oauthtest.Knobs{RefuseAll: true})
@@ -120,8 +130,10 @@ func TestRefusedTokensDoNotLoop(t *testing.T) {
 	}
 }
 
-func TestEndedPermission(t *testing.T) {
-	g, database, box := setup(t)
+func TestEndedPermission(t *testing.T) { oauthtest.Each(t, testEndedPermission) }
+
+func testEndedPermission(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 
@@ -146,7 +158,7 @@ func TestEndedPermission(t *testing.T) {
 	if err := connectIMAP(s, a.ID); !errors.As(err, &signIn) || g.Renewals() != renewals {
 		t.Errorf("after a restart: %v, %d more renewals", err, g.Renewals()-renewals)
 	}
-	if got, _ := s.Get(ctx, 1, a.ID); !got.NeedsSignIn || got.HasPassword || got.Provider != "google" {
+	if got, _ := s.Get(ctx, 1, a.ID); !got.NeedsSignIn || got.HasPassword || got.Provider != id {
 		t.Errorf("got %+v", got)
 	}
 
@@ -160,7 +172,11 @@ func TestEndedPermission(t *testing.T) {
 
 // An answer for an old refresh token must not delete the new one.
 func TestSigningInWhileTheOldPermissionEnds(t *testing.T) {
-	g, database, box := setup(t)
+	oauthtest.Each(t, testSigningInWhileTheOldPermissionEnds)
+}
+
+func testSigningInWhileTheOldPermissionEnds(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 	g.Revoke()
@@ -178,7 +194,11 @@ func TestSigningInWhileTheOldPermissionEnds(t *testing.T) {
 }
 
 func TestPasswordsAndTokensAreNotMixedUp(t *testing.T) {
-	g, database, box := setup(t)
+	oauthtest.Each(t, testPasswordsAndTokensAreNotMixedUp)
+}
+
+func testPasswordsAndTokensAreNotMixedUp(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 	if _, err := database.Exec(`UPDATE accounts SET auth_method = 'password', oauth_provider = NULL`); err != nil {
@@ -191,7 +211,7 @@ func TestPasswordsAndTokensAreNotMixedUp(t *testing.T) {
 	if _, err := s.Update(ctx, 1, a.ID, func(*Settings) error { return nil }, &password); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec(`UPDATE accounts SET auth_method = 'xoauth2', oauth_provider = 'google'`); err != nil {
+	if _, err := database.Exec(`UPDATE accounts SET auth_method = 'xoauth2', oauth_provider = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	if err := connectIMAP(s, a.ID); err == nil || g.Renewals() != 0 {
@@ -200,7 +220,11 @@ func TestPasswordsAndTokensAreNotMixedUp(t *testing.T) {
 }
 
 func TestWithoutConfigurationOrEncryption(t *testing.T) {
-	g, database, box := setup(t)
+	oauthtest.Each(t, testWithoutConfigurationOrEncryption)
+}
+
+func testWithoutConfigurationOrEncryption(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
 	var missing *NotConfiguredError
@@ -226,7 +250,11 @@ func TestWithoutConfigurationOrEncryption(t *testing.T) {
 
 // Switching must not load all mail again, unless it is another mailbox.
 func TestSwitchingKeepsTheCacheOfTheSameMailbox(t *testing.T) {
-	g, database, box := setup(t)
+	oauthtest.Each(t, testSwitchingKeepsTheCacheOfTheSameMailbox)
+}
+
+func testSwitchingKeepsTheCacheOfTheSameMailbox(t *testing.T, id string) {
+	g, database, box := setup(t, id)
 	g.Provider.OldIMAPHosts = []string{"imap.googlemail.com"}
 	s := NewStore(database, box, g.Provider)
 	for _, c := range []struct {
@@ -260,5 +288,93 @@ func TestSwitchingKeepsTheCacheOfTheSameMailbox(t *testing.T) {
 		if err := connectIMAP(s, a.ID); (err == nil) != (c.username != "Alice@Gmail.test") {
 			t.Errorf("%s: %v", c.username, err) // the simulated server cares about case
 		}
+	}
+}
+
+func storedRefresh(t *testing.T, database *sql.DB, box *secrets.Box, id int64) string {
+	t.Helper()
+	var sealed []byte
+	if err := database.QueryRow(`SELECT secret_enc FROM accounts WHERE id = ?`, id).Scan(&sealed); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := box.Open(sealed, secret{provider: "microsoft"}.context(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(plain)
+}
+
+// Microsoft returns a new refresh token with each renewal. The simulated one
+// refuses the old one at once.
+func TestNewRefreshTokensAreStored(t *testing.T) {
+	g, database, box := setup(t, "microsoft")
+	a := signedIn(t, NewStore(database, box, g.Provider), g)
+	seen := map[string]bool{storedRefresh(t, database, box, a.ID): true}
+	for i := range 3 {
+		s := NewStore(database, box, g.Provider) // like after a restart
+		if err := connectIMAP(s, a.ID); err != nil {
+			t.Fatalf("restart %d: %v", i, err)
+		}
+		if now := storedRefresh(t, database, box, a.ID); seen[now] {
+			t.Errorf("restart %d: still an old token", i)
+		} else {
+			seen[now] = true
+		}
+		if err := connectIMAP(s, a.ID); err != nil || g.Renewals() != i+1 {
+			t.Errorf("restart %d: %d renewals, %v", i, g.Renewals(), err)
+		}
+	}
+}
+
+func TestSigningInDuringARenewalWins(t *testing.T) {
+	g, database, box := setup(t, "microsoft")
+	s := NewStore(database, box, g.Provider)
+	a := signedIn(t, s, g)
+	g.Set(oauthtest.Knobs{Delay: 200 * time.Millisecond})
+	done := make(chan error)
+	go func() { done <- connectIMAP(s, a.ID) }()
+	time.Sleep(50 * time.Millisecond)
+	// Straight into the database: SignIn would wait for the renewal.
+	fresh := g.Grant(alice)
+	sealed, err := box.Seal([]byte(fresh), secret{provider: "microsoft"}.context(a.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE accounts SET secret_enc = ? WHERE id = ?`, sealed, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("the waiting connection: %v", err)
+	}
+	// The first answer was dropped, the second one belongs to the new token.
+	if g.Renewals() != 2 {
+		t.Errorf("%d renewals, want 2", g.Renewals())
+	}
+	if err := connectIMAP(NewStore(database, box, g.Provider), a.ID); err != nil {
+		t.Errorf("after a restart: %v", err)
+	}
+}
+
+func TestFailingToStoreANewTokenIsReported(t *testing.T) {
+	g, database, box := setup(t, "microsoft")
+	s := NewStore(database, box, g.Provider)
+	a := signedIn(t, s, g)
+	before := storedRefresh(t, database, box, a.ID)
+	g.Set(oauthtest.Knobs{KeepOld: true})
+	if _, err := database.Exec(`CREATE TRIGGER full BEFORE UPDATE OF secret_enc ON accounts BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	var failed *connect.Error
+	if err := connectIMAP(s, a.ID); !errors.As(err, &failed) || failed.Kind != connect.Other || !strings.Contains(failed.Message, "could not store") {
+		t.Errorf("got %v", err)
+	}
+	if g.Logins() != 0 || storedRefresh(t, database, box, a.ID) != before {
+		t.Errorf("%d logins with a token that was not stored", g.Logins())
+	}
+	if _, err := database.Exec(`DROP TRIGGER full`); err != nil {
+		t.Fatal(err)
+	}
+	if err := connectIMAP(s, a.ID); err != nil || storedRefresh(t, database, box, a.ID) == before {
+		t.Errorf("when storing works again: %v", err)
 	}
 }

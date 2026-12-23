@@ -98,6 +98,9 @@ func run() error {
 	if cfg.GoogleClientID != "" {
 		providers = append(providers, oauth.Google(cfg.GoogleClientID, cfg.GoogleClientSecret))
 	}
+	if cfg.MicrosoftClientID != "" {
+		providers = append(providers, oauth.Microsoft(cfg.MicrosoftTenant, cfg.MicrosoftClientID, cfg.MicrosoftClientSecret))
+	}
 
 	hub := events.NewHub()
 	accountStore, mailStore := accounts.NewStore(database, box, providers...), cache.NewStore(database)

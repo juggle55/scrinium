@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -81,7 +82,7 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 		}
 	}
 	in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color}
-	in.use(p.Provider, p.Email)
+	in.use(p.Provider, p.Email, false)
 	if err := in.normalize(); err != nil {
 		return err
 	}
@@ -90,9 +91,12 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 }
 
 // use sets the fixed servers of a provider.
-func (in *Settings) use(p *oauth.Provider, address string) {
+func (in *Settings) use(p *oauth.Provider, address string, personal bool) {
 	in.IMAPHost, in.IMAPPort, in.IMAPSecurity = p.IMAPHost, p.IMAPPort, connect.TLS
 	in.SMTPHost, in.SMTPPort, in.SMTPSecurity = p.SMTPHost, p.SMTPPort, p.SMTPSecurity
+	if personal && p.PersonalSMTPHost != "" {
+		in.SMTPHost = p.PersonalSMTPHost
+	}
 	in.SaveSent = p.SaveSent
 	if !strings.EqualFold(in.Username, address) { // otherwise it is the same mailbox
 		in.Username = strings.TrimSpace(address)
@@ -103,7 +107,7 @@ func (in *Settings) use(p *oauth.Provider, address string) {
 // anything is stored.
 func SignInServers(p oauth.Pending, t oauth.Token) (imap, smtp connect.Server) {
 	var in Settings
-	in.use(p.Provider, p.Email)
+	in.use(p.Provider, p.Email, t.Personal)
 	l := login{token: func(context.Context, string) (string, error) { return t.Access, nil }}
 	return in.imapServer(l), in.smtpServer(l)
 }
@@ -114,11 +118,11 @@ func (s *Store) SignIn(ctx context.Context, p oauth.Pending, t oauth.Token) (a A
 	var sealed []byte
 	if p.AccountID == 0 {
 		in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, Enabled: true}
-		in.use(p.Provider, p.Email)
+		in.use(p.Provider, p.Email, t.Personal)
 		a, sealed, err = s.create(ctx, p.UserID, in, sec)
 	} else {
 		a, sealed, err = s.update(ctx, p.UserID, p.AccountID, func(in *Settings) error {
-			in.use(p.Provider, p.Email)
+			in.use(p.Provider, p.Email, t.Personal)
 			return nil
 		}, &sec)
 	}
@@ -189,45 +193,85 @@ func (s *Store) token(ctx context.Context, id int64, p *oauth.Provider, refused 
 	}
 	defer at.release()
 
-	// Not the one from when the connection was planned: the user may have
-	// signed in again since.
+	for {
+		access, again, err := s.renew(ctx, at, id, p, refused)
+		if !again {
+			return access, err
+		}
+	}
+}
+
+// renew returns the current access token, or gets a new one. The caller holds
+// the lock of at. again means that the user signed in during the renewal, so
+// its result is worthless.
+func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.Provider, refused string) (access string, again bool, err error) {
+	// Not the refresh token from when the connection was planned: the user may
+	// have signed in again since.
 	signIn := &connect.Error{Kind: connect.SignIn, Message: (&SignInError{p.Name}).Error()}
 	var sealed []byte
-	err := s.db.QueryRowContext(ctx, `SELECT secret_enc FROM accounts WHERE id = ? AND auth_method = 'xoauth2' AND oauth_provider = ?`,
+	err = s.db.QueryRowContext(ctx, `SELECT secret_enc FROM accounts WHERE id = ? AND auth_method = 'xoauth2' AND oauth_provider = ?`,
 		id, p.ID).Scan(&sealed)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && len(sealed) == 0 {
-		return "", signIn
+		return "", false, signIn
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if bytes.Equal(at.sealed, sealed) && at.token.Access != refused && time.Until(at.token.Expires) > renewBefore {
-		return at.token.Access, nil
+		return at.token.Access, false, nil
 	}
-	refresh, err := s.box.Open(sealed, secret{provider: p.ID}.context(id))
+	sec := secret{provider: p.ID}
+	refresh, err := s.box.Open(sealed, sec.context(id))
 	if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) {
-		return "", signIn
+		return "", false, signIn
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 
 	t, err := p.Renew(ctx, string(refresh))
 	var failed *oauth.Error
 	switch {
 	case errors.As(err, &failed) && failed.Revoked:
-		// Forget it, so that this survives a restart. Unless there is a newer
-		// one already.
-		if _, err := s.db.ExecContext(context.WithoutCancel(ctx),
-			`UPDATE accounts SET secret_enc = NULL WHERE id = ? AND secret_enc = ?`, id, sealed); err != nil {
-			return "", err
+		// Forget it, so that this survives a restart.
+		replaced, err := s.replaceSecret(ctx, id, sealed, nil)
+		if err != nil {
+			return "", false, err
 		}
-		return "", signIn
+		return "", !replaced, signIn
 	case errors.As(err, &failed):
-		return "", &connect.Error{Kind: connect.Other, Message: failed.Message, Err: err}
+		return "", false, &connect.Error{Kind: connect.Other, Message: failed.Message, Err: err}
 	case err != nil:
-		return "", err
+		return "", false, err
+	}
+	if t.Refresh != "" && t.Refresh != string(refresh) {
+		// Store it before anything uses the access token. If that fails, the old
+		// one is still there and Microsoft accepts it for a while.
+		next, err := s.box.Seal([]byte(t.Refresh), sec.context(id))
+		replaced := false
+		if err == nil {
+			replaced, err = s.replaceSecret(ctx, id, sealed, next)
+		}
+		if err != nil {
+			slog.Error("cannot store a new refresh token", "account", id, "err", err)
+			return "", false, &connect.Error{Kind: connect.Other, Message: "Scrinium could not store the new access from " + p.Name + ". Its log has the details.", Err: err}
+		}
+		if !replaced {
+			return "", true, nil
+		}
+		sealed = next
 	}
 	at.sealed, at.token = sealed, t
-	return t.Access, nil
+	return t.Access, false, nil
+}
+
+// replaceSecret stores next, unless the secret is no longer old. It ignores
+// the end of ctx: what the provider answered must not get lost.
+func (s *Store) replaceSecret(ctx context.Context, id int64, old, next []byte) (replaced bool, err error) {
+	res, err := s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE accounts SET secret_enc = ? WHERE id = ? AND secret_enc = ?`, next, id, old)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }

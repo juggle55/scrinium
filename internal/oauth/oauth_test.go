@@ -16,7 +16,7 @@ func TestMain(m *testing.M) { oauthtest.Main(m) }
 const alice, redirect = "alice@gmail.test", "https://scrinium.test/callback"
 
 // code goes through the sign-in page.
-func code(t *testing.T, g *oauthtest.Google, verifier string) string {
+func code(t *testing.T, g *oauthtest.Sim, verifier string) string {
 	t.Helper()
 	back, err := g.Agree(g.Provider.SignInURL(redirect, "state", verifier, alice), alice)
 	if err != nil {
@@ -29,8 +29,10 @@ func code(t *testing.T, g *oauthtest.Google, verifier string) string {
 	return u.Query().Get("code")
 }
 
-func TestExchangeAndRenew(t *testing.T) {
-	g, ctx := oauthtest.Start(t, alice), context.Background()
+func TestExchangeAndRenew(t *testing.T) { oauthtest.Each(t, testExchangeAndRenew) }
+
+func testExchangeAndRenew(t *testing.T, id string) {
+	g, ctx := oauthtest.Start(t, id, alice), context.Background()
 	c := code(t, g, "verifier")
 	token, err := g.Provider.Exchange(ctx, redirect, c, "verifier")
 	if err != nil || token.Access == "" || token.Refresh == "" || token.Expires.IsZero() {
@@ -54,8 +56,10 @@ func TestExchangeAndRenew(t *testing.T) {
 	}
 }
 
-func TestIncompletePermission(t *testing.T) {
-	g := oauthtest.Start(t, alice)
+func TestIncompletePermission(t *testing.T) { oauthtest.Each(t, testIncompletePermission) }
+
+func testIncompletePermission(t *testing.T, id string) {
+	g := oauthtest.Start(t, id, alice)
 	for name, k := range map[string]oauthtest.Knobs{
 		"tick the permission": {Scope: "openid email"},
 		"short time":          {NoRefresh: true},
@@ -68,8 +72,10 @@ func TestIncompletePermission(t *testing.T) {
 }
 
 // Only invalid_grant may cost the user the stored permission.
-func TestPassingFailures(t *testing.T) {
-	g := oauthtest.Start(t, alice)
+func TestPassingFailures(t *testing.T) { oauthtest.Each(t, testPassingFailures) }
+
+func testPassingFailures(t *testing.T, id string) {
+	g := oauthtest.Start(t, id, alice)
 	refresh := g.Grant(alice)
 	for _, k := range []oauthtest.Knobs{
 		{Status: 500, Answer: `{"error":"invalid_grant"}`},

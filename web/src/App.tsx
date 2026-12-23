@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type User } from "./api";
 import { folderLabel } from "./folders";
 import { mailboxesKey, messagesKey, useLiveUpdates } from "./live";
+import CalendarPage from "./calendar/CalendarPage";
 import Compose from "./Compose";
 import Login from "./Login";
 import MessageList from "./MessageList";
@@ -50,6 +51,7 @@ function Shell({ user }: { user: User }) {
   const page = pages[path];
   // "/search", and with an open message "/search/m/7"
   const search = /^\/search(?:\/m\/(\d+))?\/?$/.exec(path);
+  const inCalendar = /^\/calendar(\/|$)/.test(path);
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
     ...(!search && { "/": () => openSearch(match ? listPath : path, mailboxId) }),
@@ -57,10 +59,12 @@ function Shell({ user }: { user: User }) {
 
   return (
     <div className="flex h-full">
-      <Sidebar user={user} path={page || draftId || search ? path : listPath} location={path} />
+      <Sidebar user={user} path={inCalendar ? "/calendar" : page || draftId || search ? path : listPath} location={path} />
       <main className="flex min-w-0 flex-1 flex-col">
         {draftId ? (
           <Compose key={draftId} id={draftId} />
+        ) : inCalendar ? (
+          <CalendarPage path={path} />
         ) : search ? (
           <Search selected={search[1] ? Number(search[1]) : undefined} />
         ) : page ? (

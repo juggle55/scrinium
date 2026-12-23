@@ -4,7 +4,7 @@ import { act, closeDialog, closeNotice, useActionState, type Notice, type Target
 import { api } from "./api";
 import { sortFolders } from "./folders";
 import { mailboxesKey } from "./live";
-import { shortcuts } from "./shortcuts";
+import { calendarShortcuts, shortcuts } from "./shortcuts";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
 const noticeTime = 8000;
@@ -40,26 +40,34 @@ export default function Overlays() {
       )}
       {dialog?.kind === "shortcuts" && (
         <Modal title="Keyboard shortcuts">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-            {shortcuts.map(([keys, what]) => (
-              <div key={keys} className="contents">
-                <dt>
-                  <kbd className="rounded border border-zinc-300 px-1.5 py-0.5 font-mono text-xs dark:border-zinc-700">
-                    {keys}
-                  </kbd>
-                </dt>
-                <dd>{what}</dd>
-              </div>
-            ))}
-          </dl>
+          <ShortcutList list={shortcuts} />
           <p className="text-xs text-zinc-500">
             With messages selected, e, #, u and s apply to all of them. After a click into a formatted message, click
             outside of it first.
           </p>
+          <h3 className="text-sm font-semibold">In the calendar</h3>
+          <ShortcutList list={calendarShortcuts} />
           <Buttons close="Close" />
         </Modal>
       )}
     </>
+  );
+}
+
+function ShortcutList({ list }: { list: [keys: string, what: string][] }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+      {list.map(([keys, what]) => (
+        <div key={keys} className="contents">
+          <dt>
+            <kbd className="rounded border border-zinc-300 px-1.5 py-0.5 font-mono text-xs dark:border-zinc-700">
+              {keys}
+            </kbd>
+          </dt>
+          <dd>{what}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

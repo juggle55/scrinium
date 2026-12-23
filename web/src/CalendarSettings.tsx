@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarStatus, type DAVAccount } from "./api";
-import { calendarsKey } from "./live";
+import { calendarsKey, davAccountKey as accountKey, eventKey, eventsKey } from "./live";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
-const accountKey = ["davAccount"];
 
 /** The login to the calendar server, and the calendars found there. */
 export default function CalendarSettings() {
@@ -60,7 +59,9 @@ function LoginForm({
   const save = useMutation({
     mutationFn: () => api.saveDAVAccount({ username, password }),
     onSuccess: (data) => {
-      queryClient.removeQueries({ queryKey: calendarsKey }); // maybe those of another user
+      for (const queryKey of [calendarsKey, eventsKey, eventKey]) {
+        queryClient.removeQueries({ queryKey }); // maybe those of another user
+      }
       queryClient.setQueryData(accountKey, data);
       onDone();
     },
@@ -134,7 +135,9 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   const remove = useMutation({
     mutationFn: api.deleteDAVAccount,
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: calendarsKey });
+      for (const queryKey of [calendarsKey, eventsKey, eventKey]) {
+        queryClient.removeQueries({ queryKey });
+      }
       return queryClient.invalidateQueries({ queryKey: accountKey });
     },
   });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Account, type Mailbox, type User } from "./api";
+import CalendarList from "./calendar/CalendarList";
 import { sortFolders } from "./folders";
 import { draftsKey, mailboxesKey, outboxKey, statusKey } from "./live";
 import { compose } from "./drafts";
@@ -73,9 +74,10 @@ export default function Sidebar({ user, path, location }: Props) {
           countLabel={stuck ? "messages, some need your attention" : "messages waiting"}
           alert={stuck}
         />
-        <NavItem label="Calendar" current={path} />
+        <NavItem label="Calendar" path="/calendar" current={path} />
         <NavItem label="Contacts" current={path} />
         <NavItem label="Settings" path="/settings" current={path} />
+        {path === "/calendar" && <CalendarList />}
         {accounts.data?.map((a) => (
           <AccountFolders
             key={a.id}

@@ -135,7 +135,7 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
 
   return (
     <li className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-md:flex-wrap">
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: account.color }} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{account.displayName}</p>
@@ -144,15 +144,17 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           </p>
           {sync && <p className="truncate text-xs text-zinc-500">{describe(sync)}</p>}
         </div>
-        <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>
-          {account.enabled ? "Pause" : "Resume"}
-        </button>
-        <button type="button" onClick={onEdit} className={secondaryButton}>
-          Edit
-        </button>
-        <button type="button" onClick={() => setConfirming(true)} disabled={confirming} className={secondaryButton}>
-          Delete
-        </button>
+        <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:gap-2">
+          <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>
+            {account.enabled ? "Pause" : "Resume"}
+          </button>
+          <button type="button" onClick={onEdit} className={secondaryButton}>
+            Edit
+          </button>
+          <button type="button" onClick={() => setConfirming(true)} disabled={confirming} className={secondaryButton}>
+            Delete
+          </button>
+        </div>
       </div>
       {account.authMethod === "password" && !account.hasPassword && !noKey && (
         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
@@ -187,7 +189,7 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
       )}
       {confirming && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex-1">
+          <span className="flex-1 max-md:basis-full">
             Remove this account from Scrinium? Your mail stays on the server.
             {permissionPage(account) && (
               <>

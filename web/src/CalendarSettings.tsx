@@ -150,7 +150,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   return (
     <div className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 truncate text-sm">
+        <p className="min-w-0 flex-1 truncate text-sm max-md:basis-full">
           Logged in as <span className="font-medium">{account.username}</span>
         </p>
         {account.configured && (
@@ -192,7 +192,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
       {list.length === 0 && refresh.isFetching && <p className="mt-3 text-sm text-zinc-500">Loading calendars…</p>}
       {confirming && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex-1">
+          <span className="flex-1 max-md:basis-full">
             Remove this login from Scrinium? Your calendars stay on the server.
             {remove.isError && ` Failed: ${remove.error.message}`}
           </span>

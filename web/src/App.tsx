@@ -89,16 +89,16 @@ function Header({ title, detail, onSearch }: { title: string; detail?: string; o
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 text-sm md:px-6 dark:border-zinc-800">
       <MenuButton />
       <h1 className="font-semibold max-md:truncate">{title}</h1>
-      {detail && <span className="truncate text-zinc-500">{detail}</span>}
+      {detail && <span className="truncate text-zinc-500 max-md:min-w-14">{detail}</span>}
       {onSearch && (
         <button
           type="button"
           onClick={onSearch}
           aria-keyshortcuts="/"
-          className="ml-auto flex w-56 min-w-20 items-center justify-between rounded-md border border-zinc-300 px-3 py-1.5 text-zinc-500 dark:border-zinc-700"
+          className="ml-auto flex w-56 min-w-20 items-center justify-between rounded-md border border-zinc-300 px-3 py-1.5 text-zinc-500 max-md:w-20 max-md:shrink-0 dark:border-zinc-700"
         >
           Search
-          <kbd aria-hidden className="font-mono text-xs">
+          <kbd aria-hidden className="font-mono text-xs max-md:hidden">
             /
           </kbd>
         </button>

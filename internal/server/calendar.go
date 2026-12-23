@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar"
@@ -38,6 +39,7 @@ func (s *server) saveDAVAccount(w http.ResponseWriter, r *http.Request) {
 		calendarError(w, err)
 		return
 	}
+	s.opts.CalendarSync.LoginChanged(currentUser(ctx).ID)
 	s.getDAVAccount(w, r)
 }
 
@@ -46,27 +48,84 @@ func (s *server) deleteDAVAccount(w http.ResponseWriter, r *http.Request) {
 		calendarError(w, err)
 		return
 	}
+	s.opts.CalendarSync.LoginRemoved(currentUser(r.Context()).ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type calendarsResponse struct {
+	Calendars []calendar.Calendar `json:"calendars"`
+	Status    *calendar.Status    `json:"status"` // null without a login
+}
+
+// listCalendars returns the calendars as they were loaded last.
 func (s *server) listCalendars(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Calendar.Calendars(r.Context(), currentUser(r.Context()).ID)
+	userID := currentUser(r.Context()).ID
+	list, err := s.opts.Calendar.Calendars(r.Context(), userID)
 	if err != nil {
 		calendarError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, calendarsResponse{list, s.opts.CalendarSync.Status(userID)})
 }
 
-// refreshCalendars asks the server and returns the new list.
+// refreshCalendars starts a sync and does not wait for it.
 func (s *server) refreshCalendars(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), calendarTimeout)
-	defer cancel()
-	if err := s.opts.Calendar.Refresh(ctx, currentUser(ctx).ID); err != nil {
+	s.opts.CalendarSync.Now(currentUser(r.Context()).ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// maxPeriod is a year with some days before and after.
+const maxPeriod = 400 * 24 * time.Hour
+
+func (s *server) listEvents(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	from, err1 := time.Parse(time.RFC3339, query.Get("from"))
+	to, err2 := time.Parse(time.RFC3339, query.Get("to"))
+	if err1 != nil || err2 != nil || !from.Before(to) || to.Sub(from) > maxPeriod {
+		writeError(w, http.StatusBadRequest, "from and to must be times like 2026-01-31T00:00:00Z, at most 400 days apart")
+		return
+	}
+	loc, ok := timeZone(w, r)
+	if !ok {
+		return
+	}
+	period, err := s.opts.Calendar.Events(r.Context(), currentUser(r.Context()).ID, from, to, loc)
+	if err != nil {
 		calendarError(w, err)
 		return
 	}
-	s.listCalendars(w, r)
+	writeJSON(w, http.StatusOK, period)
+}
+
+// getEvent returns one occurrence of an event, see calendar.Store.Event.
+func (s *server) getEvent(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		calendarError(w, calendar.ErrNotFound)
+		return
+	}
+	loc, ok := timeZone(w, r)
+	if !ok {
+		return
+	}
+	event, err := s.opts.Calendar.Event(r.Context(), currentUser(r.Context()).ID, id, r.URL.Query().Get("key"), loc)
+	if err != nil {
+		calendarError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, event)
+}
+
+// timeZone reads where the user is. Without it, whole days and local times
+// would be wrong, so it has no default.
+func timeZone(w http.ResponseWriter, r *http.Request) (*time.Location, bool) {
+	name := r.URL.Query().Get("timeZone")
+	loc, err := time.LoadLocation(name)
+	if name == "" || name == "Local" || err != nil {
+		writeError(w, http.StatusBadRequest, "timeZone must be a name like Europe/Berlin")
+		return nil, false
+	}
+	return loc, true
 }
 
 func calendarError(w http.ResponseWriter, err error) {
@@ -79,14 +138,12 @@ func calendarError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 	case errors.As(err, &failed):
 		writeError(w, http.StatusConflict, failed.Message)
+	case errors.Is(err, calendar.ErrNotFound):
+		writeError(w, http.StatusNotFound, "This event does not exist anymore.")
 	case errors.Is(err, calendar.ErrNotConfigured):
 		writeError(w, http.StatusConflict, "The calendar is not set up. The administrator has to set SCRINIUM_DAV_URL.")
-	case errors.Is(err, calendar.ErrNoLogin):
-		writeError(w, http.StatusConflict, "Log in to the calendar server first.")
-	case errors.Is(err, calendar.ErrPasswordNeeded), errors.Is(err, secrets.ErrNoKey):
-		writeError(w, http.StatusConflict, "The stored password can't be read with the current key. Enter it again.")
-	case errors.Is(err, calendar.ErrChanged):
-		writeError(w, http.StatusConflict, "The login was changed meanwhile. Try again.")
+	case errors.Is(err, secrets.ErrNoKey):
+		writeError(w, http.StatusConflict, "Scrinium has no secret key, so it cannot store passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.")
 	default:
 		internalError(w, err)
 	}

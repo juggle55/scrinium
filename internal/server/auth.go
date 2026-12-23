@@ -1,0 +1,171 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"math"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/auth"
+)
+
+const sessionCookie = "scrinium_session"
+
+type userKey struct{}
+
+// currentUser returns the logged-in user. It may only be called from
+// handlers behind requireSession.
+func currentUser(ctx context.Context) auth.User {
+	return ctx.Value(userKey{}).(auth.User)
+}
+
+// requireSession answers 401 unless the request has a valid session, and puts
+// the user into the request context.
+func (s *server) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(sessionCookie)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "not logged in")
+			return
+		}
+		user, refreshed, err := s.opts.Auth.Authenticate(r.Context(), cookie.Value)
+		if errors.Is(err, auth.ErrNoSession) {
+			writeError(w, http.StatusUnauthorized, "not logged in")
+			return
+		}
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if refreshed {
+			s.setSessionCookie(w, cookie.Value, auth.SessionLifetime)
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
+	})
+}
+
+func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+
+	ip := s.clientIP(r)
+	token, user, err := s.opts.Auth.Login(r.Context(), req.Name, req.Password, ip, r.UserAgent())
+	var limited *auth.RateLimitedError
+	switch {
+	case errors.As(err, &limited):
+		seconds := int(math.Ceil(limited.RetryAfter.Seconds()))
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": "too many failed attempts", "retryAfterSeconds": seconds,
+		})
+	case errors.Is(err, auth.ErrInvalidLogin):
+		// The name is left out: people sometimes type their password into it.
+		slog.Warn("failed login", "ip", ip)
+		writeError(w, http.StatusUnauthorized, "wrong user name or password")
+	case err != nil:
+		internalError(w, err)
+	default:
+		s.setSessionCookie(w, token, auth.SessionLifetime)
+		writeJSON(w, http.StatusOK, user)
+	}
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		if err := s.opts.Auth.Logout(r.Context(), cookie.Value); err != nil {
+			internalError(w, err)
+			return
+		}
+	}
+	s.setSessionCookie(w, "", -time.Second) // delete it
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) me(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, currentUser(r.Context()))
+}
+
+func (s *server) setSessionCookie(w http.ResponseWriter, value string, lifetime time.Duration) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   int(lifetime.Seconds()),
+		HttpOnly: true,
+		Secure:   !s.opts.InsecureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// checkOrigin rejects state-changing requests that do not come from our own
+// pages (CSRF). It compares Origin, or Referer if there is no Origin, with the
+// Host header, so a reverse proxy must pass Host through unchanged.
+func checkOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
+			writeError(w, http.StatusForbidden, "request origin does not match the host")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func sameOrigin(r *http.Request) bool {
+	source := r.Header.Get("Origin")
+	if source == "" {
+		source = r.Header.Get("Referer")
+	}
+	u, err := url.Parse(source)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return false // also covers "Origin: null"
+	}
+	// The scheme cannot be compared: behind a TLS proxy we only see HTTP.
+	defaultPort := ":80"
+	if u.Scheme == "https" {
+		defaultPort = ":443"
+	}
+	return strings.EqualFold(strings.TrimSuffix(u.Host, defaultPort), strings.TrimSuffix(r.Host, defaultPort))
+}
+
+// clientIP returns the address a request came from. X-Forwarded-For is only
+// believed when the connection comes from a trusted proxy. It is read from
+// the right, because everything left of the last trusted proxy's entry can be
+// made up by the client.
+func (s *server) clientIP(r *http.Request) netip.Addr {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return netip.Addr{}
+	}
+	ip := peer.Addr().Unmap()
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0 && s.isTrustedProxy(ip); i-- {
+		hop, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			break
+		}
+		ip = hop.Unmap()
+	}
+	return ip
+}
+
+func (s *server) isTrustedProxy(ip netip.Addr) bool {
+	for _, p := range s.opts.TrustedProxies {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}

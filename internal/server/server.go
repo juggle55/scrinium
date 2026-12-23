@@ -8,18 +8,26 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"path"
 	"strings"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/db"
 )
 
 // Options are the dependencies the HTTP layer needs.
 type Options struct {
 	DB       *sql.DB
+	Auth     *auth.Service
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
+
+	// InsecureCookies allows the session cookie over plain HTTP.
+	InsecureCookies bool
+	// TrustedProxies may tell us the client address in X-Forwarded-For.
+	TrustedProxies []netip.Prefix
 }
 
 type server struct {
@@ -29,16 +37,24 @@ type server struct {
 // New returns the root HTTP handler.
 func New(opts Options) http.Handler {
 	s := &server{opts: opts}
-	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /healthz", s.healthz)
-	mux.HandleFunc("GET /api/v1/status", s.status)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+	// Everything registered here needs a session. Add new API routes here.
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/v1/auth/me", s.me)
+	api.HandleFunc("POST /api/v1/auth/logout", s.logout)
+	api.HandleFunc("GET /api/v1/status", s.status)
+	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not found")
 	})
+
+	// Public routes.
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("POST /api/v1/auth/login", s.login)
+	mux.Handle("/api/", s.requireSession(api))
 	mux.Handle("/", spa(opts.Frontend))
 
-	return securityHeaders(logRequests(mux))
+	return securityHeaders(logRequests(checkOrigin(mux)))
 }
 
 // healthz reports whether the process is up and the database answers.
@@ -164,7 +180,11 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
 func internalError(w http.ResponseWriter, err error) {
 	slog.Error("request failed", "err", err)
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+	writeError(w, http.StatusInternalServerError, "internal error")
 }

@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/config"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/server"
@@ -32,8 +33,14 @@ func main() {
 		case "version":
 			fmt.Println(version)
 			return
+		case "user":
+			if err := userCommand(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			return
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, user, version)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
@@ -60,12 +67,23 @@ func run() error {
 	}
 	defer database.Close()
 
+	authService := auth.New(database)
+	go authService.RunCleanup(ctx)
+	if ok, err := authService.HasUsers(ctx); err != nil {
+		return err
+	} else if !ok {
+		slog.Warn("nobody can log in yet, create a user with: scrinium user add <name>")
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
-			DB:       database,
-			Version:  version,
-			Frontend: web.Dist(),
+			DB:              database,
+			Auth:            authService,
+			Version:         version,
+			Frontend:        web.Dist(),
+			InsecureCookies: cfg.InsecureCookies,
+			TrustedProxies:  cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

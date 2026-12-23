@@ -5,7 +5,17 @@
 #
 #   make container   build localhost/scrinium:dev
 #   make pod-up      start this pod, then open http://localhost:8080
+#   podman exec -it scrinium-dev-app /scrinium user add me    first time only
 #   make pod-down    stop it
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scrinium-dev-key
+data:
+  # Encrypts mail passwords in this throwaway pod. It is public, so never use
+  # it anywhere else.
+  secret.key: ZGV2LW9ubHkta2V5LWRvLW5vdC11c2UtZWxzZXdoZXI=
+---
 apiVersion: v1
 kind: Pod
 metadata:
@@ -17,15 +27,21 @@ spec:
       env:
         - name: SCRINIUM_LOG_LEVEL
           value: debug
+        - name: SCRINIUM_INSECURE_COOKIES # plain HTTP, development only
+          value: "1"
+        - name: SCRINIUM_SECRET_KEY_FILE
+          value: /run/scrinium/secret.key
       ports:
         - containerPort: 8080
           hostPort: 8080
       volumeMounts:
         - name: data
           mountPath: /data
+        - name: key
+          mountPath: /run/scrinium
 
     - name: radicale
-      image: ghcr.io/kozea/radicale:latest
+      image: ghcr.io/kozea/radicale:3.9.4
       args:
         - --hosts=0.0.0.0:5232
         - --auth-type=none
@@ -38,14 +54,17 @@ spec:
           mountPath: /data
 
     - name: greenmail
-      image: docker.io/greenmail/standalone:latest
+      image: docker.io/greenmail/standalone:2.1.18
       env:
+        # GreenMail's own API listens on 8080 by default, which is Scrinium's
+        # port here because containers in a pod share localhost.
         - name: GREENMAIL_OPTS
           value: >-
             -Dgreenmail.setup.test.all
             -Dgreenmail.hostname=0.0.0.0
             -Dgreenmail.auth.disabled
             -Dgreenmail.verbose
+            -Dgreenmail.api.port=8081
       ports:
         - containerPort: 3025
           hostPort: 3025
@@ -53,6 +72,9 @@ spec:
           hostPort: 3143
 
   volumes:
+    - name: key
+      configMap:
+        name: scrinium-dev-key
     - name: data
       persistentVolumeClaim:
         claimName: scrinium-dev-data

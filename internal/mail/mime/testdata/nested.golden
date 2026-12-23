@@ -1,0 +1,19 @@
+subject: Nested
+from: [{"name":"Bob Example","addr":"bob@example.test"}]
+to: [{"name":"","addr":"alice@example.test"},{"name":"Carol, C.","addr":"carol@example.test"}]
+cc: []
+date: 2026-12-21T09:00:00Z
+incomplete: false
+snippet: the text -- list footer <x>
+part 2: name="Übersicht 2026.pdf" type=application/pdf served=application/octet-stream image=false inline=false data="%PDF-1.4\n"
+part 3: name="notes.txt" type=text/plain served=application/octet-stream image=false inline=false data="keep \xe4 as it is"
+part 4: name="part-4.eml" type=message/rfc822 served=application/octet-stream image=false inline=false data="Subject: forwarded\r\n\r\ninner message"
+
+--- text ---
+the text
+-- 
+list footer <x>
+
+--- html ---
+<p>the text</p><div style="white-space: pre-wrap">-- 
+list footer &lt;x&gt;</div>

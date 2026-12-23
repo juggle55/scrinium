@@ -1,0 +1,14 @@
+subject: 10 €
+from: [{"name":"Bob Example","addr":"bob@example.test"}]
+to: [{"name":"","addr":"alice@example.test"},{"name":"Carol, C.","addr":"carol@example.test"}]
+cc: []
+date: 2026-12-21T09:00:00Z
+incomplete: false
+snippet: 10 € – „quoted“
+
+--- text ---
+10 € – „quoted“
+
+--- html ---
+<p>10 € – „quoted“</p>
+

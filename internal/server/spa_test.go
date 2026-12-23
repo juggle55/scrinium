@@ -53,9 +53,8 @@ func TestSPAWithoutBuiltFrontend(t *testing.T) {
 }
 
 func TestUnknownAPIRouteIsJSON404(t *testing.T) {
-	h := New(Options{Frontend: fstest.MapFS{}})
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/nope", nil))
+	h := newTestServer(t, Options{})
+	rec := do(h, "GET", "/api/v1/nope", "", loginCookie(t, h))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}

@@ -1,0 +1,271 @@
+import { useState, type ReactNode } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api, type Address, type Attachment, type MessageDetail } from "./api";
+import { compose } from "./drafts";
+import { useShortcuts } from "./shortcuts";
+import { errorBox, secondaryButton, warningBox } from "./ui";
+
+type Props = {
+  id: number;
+  onClose: () => void;
+  /** Buttons next to those for answering. */
+  actions: ReactNode;
+};
+
+/** One opened message. Remount it to switch to another. */
+export default function MessageView({ id, onClose, actions }: Props) {
+  const query = useQuery({
+    queryKey: ["message", id],
+    queryFn: () => api.message(id),
+    staleTime: Infinity, // a message never changes
+    gcTime: 0, // and rarely comes back
+    retry: false, // the server has already tried twice
+  });
+
+  return (
+    <article aria-label="Message" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex shrink-0 justify-end px-4 pt-3 lg:hidden">
+        <button type="button" onClick={onClose} className={secondaryButton}>
+          Back to the list
+        </button>
+      </div>
+      {query.isPending && <p className="p-6 text-sm text-zinc-500">Loading…</p>}
+      {query.isError && (
+        <div className="space-y-3 p-6">
+          <p className={errorBox}>{query.error.message}</p>
+          <button type="button" onClick={() => query.refetch()} className={secondaryButton}>
+            Try again
+          </button>
+        </div>
+      )}
+      {query.data && <Content message={query.data} actions={actions} />}
+    </article>
+  );
+}
+
+function Content({ message: m, actions }: { message: MessageDetail; actions: ReactNode }) {
+  const [plain, setPlain] = useState(false);
+  const [remote, setRemote] = useState(false);
+  const images = useQuery({
+    queryKey: ["messageImages", m.id, remote],
+    queryFn: () => loadImages(m, remote),
+    enabled: remote || m.html.includes('src="part:'),
+    staleTime: Infinity,
+    gcTime: 0, // they can be large, and the message rarely comes back
+    placeholderData: (previous) => previous,
+  });
+  const loadingRemote = remote && images.isFetching;
+  const failed = remote && !images.isFetching ? (images.data?.failed ?? 0) : 0;
+  const showHtml = m.html !== "" && !plain;
+
+  return (
+    <>
+      <header className="shrink-0 space-y-2 border-b border-zinc-200 px-6 py-4 text-sm dark:border-zinc-800">
+        <h2 className="text-lg font-semibold break-words">{m.subject || "(no subject)"}</h2>
+        <div className="flex items-start justify-between gap-4">
+          <dl className="min-w-0 space-y-0.5">
+            <Addresses label="From" list={m.from} />
+            <Addresses label="To" list={m.to} />
+            <Addresses label="Cc" list={m.cc} />
+          </dl>
+          <time dateTime={m.date} className="shrink-0 text-xs text-zinc-500">
+            {new Date(m.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+          </time>
+        </div>
+        {m.attachments.length > 0 && (
+          <ul aria-label="Attachments" className="flex max-h-28 flex-wrap gap-2 overflow-y-auto pt-1">
+            {m.attachments.map((a) => (
+              <AttachmentLink key={a.id} messageId={m.id} attachment={a} />
+            ))}
+          </ul>
+        )}
+        <Answer id={m.id} several={m.to.length + m.cc.length > 1}>
+          {actions}
+        </Answer>
+        {m.html !== "" && (
+          <button
+            type="button"
+            onClick={() => setPlain(!plain)}
+            className="text-xs text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100"
+          >
+            {plain ? "Show formatted message" : "Show plain text"}
+          </button>
+        )}
+      </header>
+
+      {m.incomplete && (
+        <p className={`m-4 mb-0 shrink-0 ${warningBox}`}>
+          This message is damaged or unusually large. Some of it may be missing.
+        </p>
+      )}
+      {showHtml && m.remoteImages > 0 && (!remote || loadingRemote || failed > 0) && (
+        <div role="status" className={`m-4 mb-0 flex shrink-0 items-center justify-between gap-3 ${warningBox}`}>
+          {!remote && (
+            <>
+              <span>This message has remote images. Loading them can tell the sender that you opened it.</span>
+              <button type="button" onClick={() => setRemote(true)} className="shrink-0 font-medium underline">
+                Load them
+              </button>
+            </>
+          )}
+          {loadingRemote && <span>Loading images…</span>}
+          {failed > 0 && (
+            <span>{failed === 1 ? "One image" : `${failed} images`} could not be loaded.</span>
+          )}
+        </div>
+      )}
+
+      {showHtml ? (
+        // The sandbox allows no scripts and gives the message no origin, so
+        // it can reach neither the page around it nor the API. A new key
+        // makes a new frame: changing srcDoc would add a step to the history.
+        <iframe
+          key={images.dataUpdatedAt}
+          title="Message text"
+          sandbox="allow-popups allow-popups-to-escape-sandbox"
+          referrerPolicy="no-referrer"
+          srcDoc={frame(m.html, images.data?.urls)}
+          className="min-h-0 w-full flex-1 bg-white"
+        />
+      ) : (
+        <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto px-6 py-4 font-sans text-sm break-words whitespace-pre-wrap">
+          {m.text || "(This message has no text.)"}
+        </pre>
+      )}
+    </>
+  );
+}
+
+function Answer({ id, several, children }: { id: number; several: boolean; children: ReactNode }) {
+  const start = useMutation({ mutationFn: compose });
+  const answer = (mode: "reply" | "replyAll" | "forward") => {
+    if (!start.isPending) {
+      start.mutate({ mode, messageId: id });
+    }
+  };
+  useShortcuts({ r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") });
+  const button = (mode: "reply" | "replyAll" | "forward", label: string) => (
+    <button
+      type="button"
+      disabled={start.isPending}
+      onClick={() => answer(mode)}
+      className={`${secondaryButton} !py-1`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      {button("reply", "Reply")}
+      {several && button("replyAll", "Reply all")}
+      {button("forward", "Forward")}
+      {children}
+      {start.isError && (
+        <span role="alert" className="text-xs text-red-700 dark:text-red-300">
+          {start.error.message}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Addresses({ label, list }: { label: string; list: Address[] }) {
+  if (list.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex gap-2">
+      <dt className="w-10 shrink-0 text-zinc-500">{label}</dt>
+      <dd className="max-h-24 min-w-0 overflow-y-auto break-words">
+        {/* The address is always visible: anyone can choose any name. */}
+        {list.map((a) => (a.name && a.addr ? `${a.name} <${a.addr}>` : a.name || a.addr)).join(", ")}
+      </dd>
+    </div>
+  );
+}
+
+function AttachmentLink({ messageId, attachment: a }: { messageId: number; attachment: Attachment }) {
+  return (
+    <li className="max-w-full">
+      <a
+        href={api.partUrl(messageId, a.id)}
+        download={a.name}
+        title={`${a.name} (${a.type})`}
+        className="flex items-baseline gap-2 rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+      >
+        <span className="truncate">{a.name}</span>
+        <span className="shrink-0 text-zinc-500">{fileSize(a.size)}</span>
+      </a>
+    </li>
+  );
+}
+
+export function fileSize(bytes: number): string {
+  if (bytes < 1000) {
+    return `${bytes} B`;
+  }
+  const units = ["kB", "MB"];
+  const large = bytes >= 999_500;
+  return `${(bytes / (large ? 1e6 : 1e3)).toLocaleString(undefined, { maximumFractionDigits: large ? 1 : 0 })} ${units[Number(large)]}`;
+}
+
+// --- the frame ---------------------------------------------------------------
+
+/** Image addresses as the server writes them, see internal/mail/mime. */
+const placeholder = /src="((?:part|remote|missing):[^"]*)"/g;
+
+/** Grey, small unless the message gives a size. */
+const blank =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='100%25' height='100%25' fill='%23e4e4e7'/%3E%3C/svg%3E";
+
+type Images = { urls: Map<string, string>; failed: number };
+
+/**
+ * Loads the images of a message as data: URLs. The frame cannot do that: it
+ * has no origin, so browsers do not let it load anything from Scrinium.
+ */
+async function loadImages(m: MessageDetail, remote: boolean): Promise<Images> {
+  const names = new Set([...m.html.matchAll(placeholder)].map((match) => match[1]));
+  const queue = [...names].filter((name) => name.startsWith("part:") || (remote && name.startsWith("remote:")));
+  const urls = new Map<string, string>();
+  let failed = 0;
+
+  async function worker() {
+    for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
+      const [kind, id] = name.split(":");
+      try {
+        const blob = await api.blob(kind === "part" ? api.partUrl(m.id, id) : `/api/v1/messages/${m.id}/images/${id}`);
+        if (!blob.type.startsWith("image/")) {
+          throw new Error("not an image");
+        }
+        urls.set(name, await dataUrl(blob));
+      } catch {
+        failed++;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker));
+  return { urls, failed };
+}
+
+function dataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** The page inside the frame. Its policy blocks whatever slips through. */
+function frame(html: string, images?: Map<string, string>): string {
+  const body = html.replace(placeholder, (_, name: string) => `src="${images?.get(name) ?? blank}"`);
+  return `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<base target="_blank">
+<style>
+body { margin: 16px 24px; font: 14px/1.5 system-ui, sans-serif; color: #18181b; background: #fff; overflow-wrap: break-word }
+img { max-width: 100% }
+blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid #d4d4d8 }
+</style></head><body>${body}</body></html>`;
+}

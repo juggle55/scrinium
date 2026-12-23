@@ -13,11 +13,13 @@ previous one.
 | 04 | [Reading a message](04-read-message.md) | M1 |
 | 05 | [Writing and sending](05-compose-send.md) | M1 |
 | 06 | [Flags, move, delete](06-flags-move-delete.md) | M1 |
+| 07 | [Instant search](07-search.md) | M2 |
+| 08 | [Searching message texts](08-search-texts.md) | M2 |
 
 ## How to run a task
 
 Start a new Claude Code session on this repository, in **Plan** mode for
-briefs 01 to 06, and send:
+all briefs from 01 on, and send:
 
 ```text
 Read CLAUDE.md, docs/architecture.md and docs/tasks/NN-name.md, then carry out

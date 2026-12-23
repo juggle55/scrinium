@@ -1,0 +1,47 @@
+subject: <script>alert(0)</script>
+from: [{"name":"Bob Example","addr":"bob@example.test"}]
+to: [{"name":"","addr":"alice@example.test"},{"name":"Carol, C.","addr":"carol@example.test"}]
+cc: []
+date: 2026-12-21T09:00:00Z
+incomplete: false
+snippet: visible text escaped escaped 2 expression image-set breakout js link split link data link image link good link relative link Send "> title trick <img src="remote:0">
+remote 0: http://tracker.example/pixel.gif?user=alice
+remote 1: https://tracker.example/two.gif
+
+--- text ---
+visible text
+escaped
+escaped 2
+expression
+image-set
+breakout
+js link split link data link image link good link relative link Send 
+"> title trick
+<img src="remote:0">
+
+--- html ---
+
+
+
+<body style="color: green">
+<p style="color: red">visible text</p>
+<div style="width: 10px">escaped</div>
+<div>escaped 2</div>
+<div>expression</div>
+<div>image-set</div>
+<div style="color: red">breakout</div>
+<img src="remote:0" width="1" height="1">
+<img src="remote:1">
+<img src="remote:0"><img><img>
+<img><img><img>
+<a>js link</a> <a>split link</a> <a>data link</a> <a>image link</a>
+<a href="https://ok.example/path" rel="noreferrer noopener" target="_blank">good link</a> <a>relative link</a>
+Send
+
+
+<table></table>
+
+<img>&#34;&gt;
+<p title="src=&#34;remote:0&#34; onclick=&#34;alert(17)&#34;">title trick</p> &lt;img src=&#34;remote:0&#34;&gt;
+</body>
+

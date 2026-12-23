@@ -10,7 +10,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": "http://localhost:8080",
+      // Vite's short form rewrites the Host header; the API compares it with
+      // Origin to stop cross-site requests, so keep the browser's value.
+      "/api": { target: "http://localhost:8080", changeOrigin: false },
       "/healthz": "http://localhost:8080",
     },
   },

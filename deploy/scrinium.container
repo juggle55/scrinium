@@ -1,11 +1,14 @@
 # Podman Quadlet unit for Scrinium.
 #
 # Install (rootless):
+#   podman run --rm ghcr.io/juggle55/scrinium keygen | podman secret create scrinium-key -
+#   podman secret inspect --showsecret --format '{{.SecretData}}' scrinium-key   # back it up
 #   mkdir -p ~/.config/containers/systemd
 #   cp deploy/scrinium.container ~/.config/containers/systemd/
 #   systemctl --user daemon-reload
 #   systemctl --user start scrinium
 #   loginctl enable-linger "$USER"   # keep it running after you log out
+#   podman exec -it scrinium /scrinium user add me   # create your login
 #
 # Updates: `podman auto-update` (or enable podman-auto-update.timer) pulls a
 # newer image and restarts the service.
@@ -17,21 +20,30 @@ After=network-online.target
 
 [Container]
 ContainerName=scrinium
-# Replace OWNER with your GitHub user or organization (lowercase).
-Image=ghcr.io/OWNER/scrinium:latest
+Image=ghcr.io/juggle55/scrinium:latest
 AutoUpdate=registry
 
 # Listen on localhost only. Put a reverse proxy with TLS (Caddy, Traefik,
-# nginx) in front, and do not expose Scrinium to the internet before the
-# login from milestone M1 exists.
+# nginx) in front. It must pass the Host header through unchanged, see
+# "Reverse proxy" in the README.
 PublishPort=127.0.0.1:8080:8080
 
 # Everything Scrinium stores lives in this one volume. Back it up.
 Volume=scrinium-data:/data
 
-Environment=SCRINIUM_LOG_LEVEL=info
+# Encrypts the mail passwords in the database. The service does not start
+# until this secret exists.
+Secret=scrinium-key
+Environment=SCRINIUM_SECRET_KEY_FILE=/run/secrets/scrinium-key
 
-HealthCmd=/scrinium healthcheck
+Environment=SCRINIUM_LOG_LEVEL=info
+# Address of the reverse proxy as Scrinium sees it, so that the login limiter
+# can tell clients apart:
+#Environment=SCRINIUM_TRUSTED_PROXIES=10.89.0.0/24
+
+# JSON form: Podman runs a plain string through /bin/sh, which the distroless
+# image does not have, so the container would always be reported unhealthy.
+HealthCmd=["/scrinium","healthcheck"]
 HealthInterval=30s
 HealthStartPeriod=10s
 

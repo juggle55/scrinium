@@ -1,0 +1,43 @@
+Content-Type: multipart/mixed;
+ boundary=BOUNDARY
+Date: Wed, 23 Dec 2026 18:00:00 +0100
+From: <alice@example.test>
+To: =?utf-8?b?TcO8bGxlciwgSsO2cmc=?= <j@x.test>, <bob@x.test>
+Cc: "Carol" <carol@x.test>
+Subject: Files
+Message-Id: <id@example.test>
+Mime-Version: 1.0
+
+--BOUNDARY
+Content-Transfer-Encoding: quoted-printable
+Content-Disposition: inline
+Content-Type: text/plain; charset=utf-8
+
+See attached
+
+--BOUNDARY
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename*=utf-8''%C3%9Cbersicht%202026.pdf
+Content-Type: application/pdf
+
+JVBERi0xLjc=
+--BOUNDARY
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename=mail.eml
+Content-Type: application/octet-stream
+
+U3ViamVjdDogeA0KDQo=
+--BOUNDARY
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment;
+ filename*=utf-8''%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%E2%80%A6%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80%F0%9F%98%80.txt
+Content-Type: text/plain
+
+eA==
+--BOUNDARY
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="a\"bX-Evil: 1"
+Content-Type: text/html
+
+PHA+
+--BOUNDARY--

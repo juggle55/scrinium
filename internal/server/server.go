@@ -8,18 +8,38 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"path"
 	"strings"
 	"time"
 
-	"scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/images"
+	"github.com/juggle55/scrinium/internal/mail/send"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
 // Options are the dependencies the HTTP layer needs.
 type Options struct {
 	DB       *sql.DB
+	Auth     *auth.Service
+	Accounts *accounts.Store
+	Mail     *cache.Store
+	Sync     *mailsync.Manager
+	Events   *events.Hub
+	Images   *images.Loader
+	Send     *send.Service
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
+
+	// InsecureCookies allows the session cookie over plain HTTP.
+	InsecureCookies bool
+	// TrustedProxies may tell us the client address in X-Forwarded-For.
+	TrustedProxies []netip.Prefix
 }
 
 type server struct {
@@ -29,16 +49,55 @@ type server struct {
 // New returns the root HTTP handler.
 func New(opts Options) http.Handler {
 	s := &server{opts: opts}
-	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /healthz", s.healthz)
-	mux.HandleFunc("GET /api/v1/status", s.status)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+	// Everything registered here needs a session. Add new API routes here.
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/v1/auth/me", s.me)
+	api.HandleFunc("POST /api/v1/auth/logout", s.logout)
+	api.HandleFunc("GET /api/v1/status", s.status)
+	api.HandleFunc("GET /api/v1/accounts", s.listAccounts)
+	api.HandleFunc("POST /api/v1/accounts", s.createAccount)
+	api.HandleFunc("POST /api/v1/accounts/test", s.testAccount)
+	api.HandleFunc("PATCH /api/v1/accounts/{id}", s.updateAccount)
+	api.HandleFunc("DELETE /api/v1/accounts/{id}", s.deleteAccount)
+	api.HandleFunc("GET /api/v1/accounts/{id}/status", s.accountStatus)
+	api.HandleFunc("PUT /api/v1/accounts/{id}/archive", s.setArchive)
+	api.HandleFunc("GET /api/v1/mailboxes", s.listMailboxes)
+	api.HandleFunc("GET /api/v1/messages", s.listMessages)
+	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
+	api.HandleFunc("GET /api/v1/messages/{id}/parts/{part}", s.getPart)
+	api.HandleFunc("GET /api/v1/messages/{id}/images/{n}", s.getImage)
+	api.HandleFunc("POST /api/v1/messages/actions", s.messageActions)
+	api.HandleFunc("POST /api/v1/messages/send", s.sendMessage)
+	api.HandleFunc("GET /api/v1/drafts", s.listDrafts)
+	api.HandleFunc("POST /api/v1/drafts", s.createDraft)
+	api.HandleFunc("GET /api/v1/drafts/{id}", s.getDraft)
+	api.HandleFunc("PUT /api/v1/drafts/{id}", s.updateDraft)
+	api.HandleFunc("DELETE /api/v1/drafts/{id}", s.deleteDraft)
+	api.HandleFunc("POST /api/v1/uploads", s.upload)
+	api.HandleFunc("DELETE /api/v1/uploads/{id}", s.deleteUpload)
+	api.HandleFunc("GET /api/v1/outbox", s.listOutbox)
+	api.HandleFunc("POST /api/v1/outbox/{id}/retry", s.retryOutbox)
+	api.HandleFunc("POST /api/v1/outbox/{id}/edit", s.editOutbox)
+	api.HandleFunc("DELETE /api/v1/outbox/{id}", s.discardOutbox)
+	api.HandleFunc("GET /api/v1/addresses", s.suggestAddresses)
+	api.HandleFunc("GET /api/v1/preferences", s.getPreferences)
+	api.HandleFunc("PATCH /api/v1/preferences", s.updatePreferences)
+	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
+	api.HandleFunc("POST /api/v1/search", s.search)
+	api.HandleFunc("GET /api/v1/events", s.events)
+	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not found")
 	})
+
+	// Public routes.
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("POST /api/v1/auth/login", s.login)
+	mux.Handle("/api/", s.requireSession(api))
 	mux.Handle("/", spa(opts.Frontend))
 
-	return securityHeaders(logRequests(mux))
+	return securityHeaders(logRequests(checkOrigin(mux)))
 }
 
 // healthz reports whether the process is up and the database answers.
@@ -56,21 +115,25 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 type statusResponse struct {
 	Version       string `json:"version"`
 	SchemaVersion int    `json:"schemaVersion"`
-	Accounts      int    `json:"accounts"`
+	Accounts      int    `json:"accounts"` // of the logged-in user
+	// HasSecretKey is false if mail passwords cannot be stored or read.
+	HasSecretKey bool `json:"hasSecretKey"`
+	// MaxUploadBytes limits all attachments of a message together.
+	MaxUploadBytes int64 `json:"maxUploadBytes"`
 }
 
 // status is the first API endpoint; the frontend uses it to show that the
 // backend is reachable and which version is running.
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	resp := statusResponse{Version: s.opts.Version}
+	resp := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), MaxUploadBytes: s.opts.Send.MaxUpload()}
 
 	var err error
 	if resp.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err != nil {
 		internalError(w, err)
 		return
 	}
-	if err := s.opts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts`).Scan(&resp.Accounts); err != nil {
+	if err := s.opts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE user_id = ?`, currentUser(ctx).ID).Scan(&resp.Accounts); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -142,6 +205,9 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.ResponseController flush the event stream.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -164,7 +230,11 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
 func internalError(w http.ResponseWriter, err error) {
 	slog.Error("request failed", "err", err)
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+	writeError(w, http.StatusInternalServerError, "internal error")
 }

@@ -1,0 +1,552 @@
+package mailsync
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"math/rand/v2"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/connect"
+)
+
+const (
+	batchSize      = 200 // messages per fetch, also the size of a folder's first sync
+	refreshFlags   = 500 // newest messages whose flags are compared without CONDSTORE
+	connectTimeout = time.Minute
+	attemptTimeout = 20 * time.Minute       // for storing a sent message
+	noIdlePoll     = time.Minute            // inbox checks if the server has no IDLE
+	settle         = 100 * time.Millisecond // collects changes that arrive together
+	maxRefusals    = 3
+)
+
+var errClosed = errors.New("connection closed")
+
+// worker syncs one account. It uses two connections: "watch" stays in the
+// inbox and waits for changes, "rest" takes care of all other folders and of
+// loading older messages. New mail therefore shows up during a long first sync.
+type worker struct {
+	id      int64
+	userID  int64
+	server  connect.Server
+	cache   *cache.Store
+	opts    Options
+	log     *slog.Logger
+	publish func(userID int64, e events.Event)
+	report  func(userID int64, s Status)
+	poke    <-chan struct{} // look at all folders now
+
+	statusMu sync.Mutex
+	status   Status
+
+	// inboxMu keeps the two connections from working on the inbox at once.
+	// Otherwise older flags could overwrite newer ones.
+	inboxMu         sync.Mutex
+	inboxIncomplete atomic.Bool // older messages are missing
+}
+
+func (w *worker) run(ctx context.Context) {
+	w.setStatus(func(*Status) {})
+	backoff := w.opts.MinBackoff
+	refusals, worked := 0, false
+	for {
+		started := w.lastSuccess()
+		err := w.session(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if w.lastSuccess() != started {
+			worked, refusals, backoff = true, 0, w.opts.MinBackoff
+		}
+
+		message := "The connection was interrupted."
+		var connErr *connect.Error
+		var imapErr *imap.Error
+		if errors.As(err, &connErr) {
+			message = connErr.Message
+			if connErr.Kind == connect.Login {
+				// Servers sometimes refuse a good password for a moment, for
+				// example with too many connections. Without an earlier
+				// success, assume that it is wrong.
+				if refusals++; !worked || refusals >= maxRefusals {
+					w.log.Warn("sync stopped, the server refuses the login")
+					w.setStatus(func(s *Status) { s.State, s.LastError = Stopped, message })
+					return
+				}
+			}
+		} else if errors.As(err, &imapErr) {
+			message = "The server reported an error: " + imapErr.Text
+		}
+		// Half fixed, half random, so that accounts do not retry in step.
+		wait := backoff/2 + rand.N(backoff/2+1)
+		w.log.Warn("sync failed, will retry", "err", err, "wait", wait.Round(time.Second))
+		w.setStatus(func(s *Status) { s.State, s.LastError = Retrying, message })
+		backoff = min(backoff*2, maxBackoff)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// session syncs until something fails or ctx ends.
+func (w *worker) session(ctx context.Context) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	watch, err := w.connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer watch.Close()
+	inbox, _, err := w.syncFolders(ctx, watch)
+	if err != nil {
+		return err
+	}
+	// The newest inbox messages come before anything else.
+	if err := w.syncInbox(ctx, watch, inbox); err != nil {
+		return err
+	}
+
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer cancel(nil) // runs before Wait
+	wg.Go(func() {
+		for {
+			rest, err := w.connect(ctx)
+			if err == nil {
+				err = w.syncRest(ctx, rest)
+				rest.Close()
+			}
+			if err != nil {
+				cancel(err)
+				return
+			}
+		}
+	})
+	err = w.watchInbox(ctx, watch, inbox)
+	if cause := context.Cause(ctx); cause != nil {
+		return cause // the other connection failed first
+	}
+	return err
+}
+
+// conn is a connection with what the sync needs to know about it.
+type conn struct {
+	*imapclient.Client
+	condStore bool
+	changed   chan struct{} // the server reported something in the open folder
+}
+
+// connect logs in. The connection is closed when ctx ends.
+func (w *worker) connect(ctx context.Context) (*conn, error) {
+	changed := make(chan struct{}, 1)
+	signal := func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	client, err := connect.IMAP(dialCtx, w.server, &imapclient.UnilateralDataHandler{
+		Expunge: func(uint32) { signal() },
+		Mailbox: func(*imapclient.UnilateralDataMailbox) { signal() },
+		Fetch: func(m *imapclient.FetchMessageData) {
+			m.Collect() //nolint:errcheck // only its arrival matters
+			signal()
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	context.AfterFunc(ctx, func() { client.Close() })
+	return &conn{Client: client, condStore: client.Caps().Has(imap.CapCondStore), changed: changed}, nil
+}
+
+// watchInbox keeps the inbox current, using IDLE if the server has it.
+func (w *worker) watchInbox(ctx context.Context, c *conn, inbox cache.SyncBox) error {
+	interval := w.opts.Poll // flags may change without notice, so check anyway
+	idle := c.Caps().Has(imap.CapIdle)
+	if !idle {
+		interval = min(interval, noIdlePoll)
+	}
+	for {
+		if err := waitForChange(ctx, c, idle, interval); err != nil {
+			return err
+		}
+		if err := w.syncInbox(ctx, c, inbox); err != nil {
+			return err
+		}
+	}
+}
+
+func waitForChange(ctx context.Context, c *conn, idle bool, interval time.Duration) error {
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	var cmd *imapclient.IdleCommand
+	if idle {
+		var err error
+		if cmd, err = c.Idle(); err != nil {
+			return err
+		}
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.Closed():
+		return errClosed
+	case <-timer.C:
+	case <-c.changed:
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(settle):
+		}
+	}
+	if cmd == nil {
+		return nil
+	}
+	if err := cmd.Close(); err != nil {
+		return err
+	}
+	return cmd.Wait()
+}
+
+func (w *worker) syncInbox(ctx context.Context, c *conn, inbox cache.SyncBox) error {
+	w.inboxMu.Lock()
+	defer w.inboxMu.Unlock()
+	select { // whatever was reported so far is covered by this sync
+	case <-c.changed:
+	default:
+	}
+	missing, err := w.syncBox(ctx, c, inbox)
+	if err != nil {
+		return err
+	}
+	w.inboxIncomplete.Store(len(missing) > 0)
+	w.setStatus(func(s *Status) {
+		s.LastSuccess, s.LastError = now(), ""
+		if s.State == Retrying { // connected again, the other folders follow
+			s.State = Syncing
+		}
+	})
+	return nil
+}
+
+// syncRest polls the other folders, and loads older messages in between. It
+// returns nil when it is time to go on with a new connection.
+func (w *worker) syncRest(ctx context.Context, c *conn) error {
+	for {
+		nextPoll := time.Now().Add(w.opts.Poll)
+		inbox, boxes, err := w.syncFolders(ctx, c)
+		if err != nil {
+			return err
+		}
+		var incomplete []cache.SyncBox
+		for _, box := range boxes {
+			missing, err := w.syncOther(ctx, c, box)
+			if err != nil {
+				return err
+			}
+			if missing {
+				incomplete = append(incomplete, box)
+			}
+		}
+		if w.inboxIncomplete.Load() {
+			incomplete = slices.Insert(incomplete, 0, inbox)
+		}
+		done := true
+		for _, box := range incomplete {
+			var mu sync.Locker = noLock{}
+			if box.ID == inbox.ID {
+				mu = &w.inboxMu
+			}
+			if done, err = w.backfill(ctx, c, box, mu, nextPoll); err != nil {
+				return err
+			}
+			if !done {
+				break // time to look for changes again
+			}
+		}
+		if !done {
+			continue
+		}
+		w.setStatus(func(s *Status) { s.State, s.LastSuccess, s.LastError = Idle, now(), "" })
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-c.Closed():
+			// Some servers hang up after a short silence, which is no error.
+			// If the network is down, the inbox connection notices.
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-w.poke:
+			case <-time.After(time.Until(nextPoll)):
+			}
+			return nil
+		case <-w.poke:
+		case <-time.After(time.Until(nextPoll)):
+		}
+	}
+}
+
+// syncOther syncs one folder that is not the inbox, unless a cheap STATUS
+// shows that nothing changed.
+func (w *worker) syncOther(ctx context.Context, c *conn, box cache.SyncBox) (missing bool, err error) {
+	// Without CONDSTORE, STATUS says nothing about changed flags. For the folder
+	// that is still open it may leave out what was deleted since (Dovecot does).
+	open := c.Mailbox()
+	if c.condStore && box.HighestModSeq != 0 && (open == nil || open.Name != box.Name) {
+		st, err := c.Status(box.Name, &imap.StatusOptions{
+			NumMessages: true, UIDNext: true, UIDValidity: true, HighestModSeq: true,
+		}).Wait()
+		if skip, err := skippable(err); skip || err != nil {
+			return false, err
+		}
+		n, err := w.cache.Count(ctx, box.ID)
+		if err != nil {
+			return false, err
+		}
+		if st.NumMessages != nil && int(*st.NumMessages) == n && st.HighestModSeq == box.HighestModSeq &&
+			st.UIDValidity == box.UIDValidity && uint32(st.UIDNext) == box.UIDNext {
+			return false, nil
+		}
+	}
+	uids, err := w.syncBox(ctx, c, box)
+	if skip, err := skippable(err); skip || err != nil {
+		return false, err
+	}
+	return len(uids) > 0, nil
+}
+
+// skippable reports whether an error only concerns one folder: it was removed
+// a moment ago, or may not be opened. Such a folder is skipped.
+func skippable(err error) (skip bool, rest error) {
+	var imapErr *imap.Error
+	if errors.As(err, &imapErr) && imapErr.Type == imap.StatusResponseTypeNo {
+		return true, nil
+	}
+	return false, err
+}
+
+// syncBox brings one folder up to date, except for older messages that were
+// never loaded: their UIDs are returned.
+func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missing []imap.UID, err error) {
+	sel, err := c.Select(box.Name, &imap.SelectOptions{ReadOnly: true, CondStore: c.condStore}).Wait()
+	if err != nil {
+		return nil, err
+	}
+	mark, err := w.cache.Bookmark(ctx, box.ID)
+	if err != nil {
+		return nil, err
+	}
+	changed := false
+	if mark != (cache.Bookmark{}) && mark.UIDValidity != sel.UIDValidity {
+		// All UIDs we know now mean something else.
+		if err := w.cache.Clear(ctx, box.ID); err != nil {
+			return nil, err
+		}
+		mark, changed = cache.Bookmark{}, true
+	}
+
+	// 1. New messages, or the newest ones if this is the first time.
+	next := uint32(sel.UIDNext)
+	first := mark.UIDNext == 0
+	var set imap.NumSet
+	if first && sel.NumMessages > 0 {
+		set = imap.SeqSet{{Start: max(sel.NumMessages, batchSize) - batchSize + 1, Stop: sel.NumMessages}}
+	} else if !first && (next == 0 || next > mark.UIDNext) {
+		set = imap.UIDSet{{Start: imap.UID(mark.UIDNext), Stop: 0}}
+	}
+	if set != nil {
+		envelopes, err := c.fetchEnvelopes(set)
+		if err != nil {
+			return nil, err
+		}
+		saved, err := w.cache.Save(ctx, box.ID, envelopes)
+		if err != nil {
+			return nil, err
+		}
+		changed = changed || saved
+		if sel.UIDNext == 0 { // rare: the server does not tell
+			next = mark.UIDNext
+			for _, e := range envelopes {
+				next = max(next, e.UID+1)
+			}
+		}
+	}
+
+	// 2. Changed flags.
+	if !first && sel.NumMessages > 0 && !(sel.HighestModSeq != 0 && sel.HighestModSeq == mark.HighestModSeq) {
+		updates, err := c.fetchFlags(sel, mark)
+		if err != nil {
+			return nil, err
+		}
+		updated, err := w.cache.UpdateFlags(ctx, box.ID, updates)
+		if err != nil {
+			return nil, err
+		}
+		changed = changed || updated
+	}
+
+	// 3. The new messages are here now. If the counts still differ, some were
+	// deleted, or older ones are missing. go-imap has no QRESYNC, which would
+	// name the deleted ones, so compare all UIDs. This works everywhere.
+	count, err := w.cache.Count(ctx, box.ID)
+	if err != nil {
+		return nil, err
+	}
+	if count != int(sel.NumMessages) {
+		var gone []uint32
+		if missing, gone, err = w.compareUIDs(ctx, c, box.ID); err != nil {
+			return nil, err
+		}
+		if len(gone) > 0 {
+			if err := w.cache.Delete(ctx, box.ID, gone); err != nil {
+				return nil, err
+			}
+			changed = true
+		}
+	}
+
+	err = w.cache.SetBookmark(ctx, box.ID, cache.Bookmark{
+		UIDValidity: sel.UIDValidity, UIDNext: next, HighestModSeq: sel.HighestModSeq,
+	})
+	if changed {
+		w.mailboxChanged(box.ID)
+	}
+	return missing, err
+}
+
+// compareUIDs returns the messages of the open folder that are not cached,
+// newest first, and the cached ones that are gone.
+func (w *worker) compareUIDs(ctx context.Context, c *conn, mailboxID int64) (missing []imap.UID, gone []uint32, err error) {
+	found, err := c.UIDSearch(&imap.SearchCriteria{}, nil).Wait()
+	if err != nil {
+		return nil, nil, err
+	}
+	cached, err := w.cache.UIDs(ctx, mailboxID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, uid := range found.AllUIDs() {
+		if _, ok := cached[uint32(uid)]; ok {
+			delete(cached, uint32(uid))
+		} else {
+			missing = append(missing, uid)
+		}
+	}
+	for uid := range cached {
+		gone = append(gone, uid)
+	}
+	slices.Sort(missing)
+	slices.Reverse(missing)
+	return missing, gone, nil
+}
+
+// backfill loads the missing messages of a folder, newest first. It returns
+// false if it stopped at the deadline.
+func (w *worker) backfill(ctx context.Context, c *conn, box cache.SyncBox, mu sync.Locker, deadline time.Time) (done bool, err error) {
+	sel, err := c.Select(box.Name, &imap.SelectOptions{ReadOnly: true, CondStore: c.condStore}).Wait()
+	if skip, err := skippable(err); skip || err != nil {
+		return true, err
+	}
+	mark, err := w.cache.Bookmark(ctx, box.ID)
+	if err != nil {
+		return false, err
+	}
+	if mark.UIDValidity != sel.UIDValidity {
+		return true, nil // the next sync clears the folder
+	}
+	missing, _, err := w.compareUIDs(ctx, c, box.ID)
+	if err != nil {
+		return false, err
+	}
+	for batch := range slices.Chunk(missing, batchSize) {
+		if time.Now().After(deadline) {
+			return false, nil
+		}
+		if err := w.loadBatch(ctx, c, box.ID, batch, mu); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (w *worker) loadBatch(ctx context.Context, c *conn, mailboxID int64, uids []imap.UID, mu sync.Locker) error {
+	mu.Lock()
+	defer mu.Unlock()
+	// Servers may show a connection an older state of the folder until it asks
+	// for news. Without this, flags could be older than what is cached.
+	if err := c.Noop().Wait(); err != nil {
+		return err
+	}
+	envelopes, err := c.fetchEnvelopes(imap.UIDSetNum(uids...))
+	if err != nil {
+		return err
+	}
+	changed, err := w.cache.Save(ctx, mailboxID, envelopes)
+	if changed {
+		w.mailboxChanged(mailboxID)
+	}
+	return err
+}
+
+// syncFolders updates the folder list and returns the inbox and the others.
+func (w *worker) syncFolders(ctx context.Context, c *conn) (inbox cache.SyncBox, others []cache.SyncBox, err error) {
+	folders, err := c.listFolders()
+	if err != nil {
+		return inbox, nil, err
+	}
+	boxes, changed, err := w.cache.SyncFolders(ctx, w.id, folders)
+	if err != nil {
+		return inbox, nil, err
+	}
+	for _, id := range changed {
+		w.mailboxChanged(id)
+	}
+	for _, b := range boxes {
+		if b.Role == roleInbox {
+			inbox = b
+		} else {
+			others = append(others, b)
+		}
+	}
+	return inbox, others, nil
+}
+
+func (w *worker) mailboxChanged(id int64) {
+	w.publish(w.userID, events.Event{Type: events.TypeMailboxChanged, Data: events.MailboxChanged{AccountID: w.id, MailboxID: id}})
+}
+
+func (w *worker) setStatus(edit func(*Status)) {
+	w.statusMu.Lock()
+	defer w.statusMu.Unlock()
+	edit(&w.status)
+	w.report(w.userID, w.status)
+}
+
+func (w *worker) lastSuccess() string {
+	w.statusMu.Lock()
+	defer w.statusMu.Unlock()
+	return w.status.LastSuccess
+}
+
+func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
+type noLock struct{}
+
+func (noLock) Lock()   {}
+func (noLock) Unlock() {}

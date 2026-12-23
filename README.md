@@ -10,9 +10,10 @@ inbox, with a modern web interface. It runs as a single container with a
 single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
-> **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI
-> and creates its database. It cannot read mail yet. Do not expose it to the
-> internet: there is no login until M1.
+> **Status: early (milestone M1).** Mail works: several accounts, a unified
+> inbox, reading, writing, sending, flags, moving, archiving and deleting.
+> Search finds subjects and people, message texts follow. Calendar and contacts
+> are still missing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 
@@ -35,8 +36,8 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | Milestone | Scope |
 |-----------|-------|
 | **M0** ✅ | Skeleton: Go server, SQLite + migrations, embedded React UI, container, Quadlet, CI |
-| **M1** | Login; one IMAP account: folders, message list, reading, writing, sending, flags |
-| **M2** | Several accounts, unified inbox, full-text search |
+| **M1** ✅ | Login; IMAP accounts: folders, message list, reading, writing, sending, flags, moving, archiving, deleting, undo, keyboard shortcuts |
+| **M2** | Search: subject, people and preview while typing, message texts through the mail servers |
 | **M3** | OAuth (XOAUTH2) for Gmail and Outlook |
 | **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, web view |
 | **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete |
@@ -46,14 +47,21 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 Requirements: Go 1.26+, Node 24+, Podman (for the test servers and image).
 
 ```sh
-make deps        # first time: go mod tidy + npm install (commit go.sum and package-lock.json)
-make services-up # start throwaway test servers: GreenMail (mail), Radicale and RustiCal (calendars, contacts)
+make deps        # first time: go mod tidy + npm ci
+make services-up # start throwaway test servers: GreenMail and Dovecot (mail), Radicale and RustiCal (calendars, contacts)
 make rustical-user  # once: create the RustiCal dev user, then make an app token at http://localhost:4000
 make seed        # put a few test messages into alice@example.test
+
+SCRINIUM_DATA_DIR=./.data go run ./cmd/scrinium user add me   # once: create your login
 
 make dev-api     # terminal 1: Go server on http://localhost:8080
 make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 ```
+
+Then add the GreenMail account in the settings: `alice@example.test` as address
+and user name, any password, server `localhost`, IMAP port 3143, SMTP port
+3025, encryption "None". Run `make seed` again to see mail arrive live. Tests
+that need GreenMail or Dovecot are skipped while these are not running.
 
 Other targets: `make test`, `make build`, `make run`, `make container`,
 `make pod-up` (image + Radicale + GreenMail as one pod). `make help` lists
@@ -62,15 +70,58 @@ them all.
 ## Running it (Podman)
 
 ```sh
+# Once: the key that encrypts your mail passwords
+podman run --rm ghcr.io/juggle55/scrinium keygen | podman secret create scrinium-key -
+
 mkdir -p ~/.config/containers/systemd
-cp deploy/scrinium.container ~/.config/containers/systemd/   # set OWNER in Image= first
+cp deploy/scrinium.container ~/.config/containers/systemd/
 systemctl --user daemon-reload
 systemctl --user start scrinium
 ```
 
+**Back up the key** somewhere other than the data volume:
+
+```sh
+podman secret inspect --showsecret --format '{{.SecretData}}' scrinium-key
+```
+
+A backup of the volume does not contain it, on purpose: whoever gets hold of
+one cannot read your mail passwords. If you lose the key, nothing else is
+lost, but every mail password has to be entered again.
+
+Then create the first user. There is no default login and no setup page:
+
+```sh
+podman exec -it scrinium /scrinium user add me
+```
+
+`user passwd <name>` changes a password and logs that user out everywhere.
+Both commands ask for the password on a terminal, or read it from stdin.
+
 It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
 Container images are published to `ghcr.io/<owner>/scrinium` by the CI
 workflow on every push to `main` and on `v*` tags.
+
+### Reverse proxy
+
+- **TLS is required.** The session cookie is only sent over HTTPS.
+- **Pass the `Host` header through unchanged.** Scrinium compares it with the
+  browser's `Origin` header to block cross-site requests; if they differ,
+  logging in fails with status 403. Caddy and Traefik do this by default,
+  nginx needs `proxy_set_header Host $http_host;`.
+- **Enable HTTP/2.** Every open tab keeps a connection for live updates, and
+  browsers allow only six per site with HTTP/1.1.
+- **Set `SCRINIUM_TRUSTED_PROXIES`** to the proxy's address and have the proxy
+  send `X-Forwarded-For` (nginx:
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). Failed
+  logins are slowed down per user name and per client address. Without this
+  setting all clients share the proxy's address, so one attacker can delay
+  logins for everyone by up to 15 minutes. The address to enter is the one
+  Scrinium sees, which with containers is often not the proxy's own: log in
+  with a wrong password and look for `msg="failed login" ip=...` in the log.
+- **Allow large requests.** Attachments are uploaded one by one, up to the
+  limit below. nginx refuses more than 1 MB by default and needs
+  `client_max_body_size 30m;`.
 
 ## Configuration
 
@@ -81,17 +132,31 @@ All settings are environment variables:
 | `SCRINIUM_LISTEN` | `:8080` | HTTP listen address |
 | `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up) |
 | `SCRINIUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `SCRINIUM_MAX_UPLOAD_MB` | `25` | Limit for all attachments of a message together, 1 to 200. Many mail servers accept no more than 25 |
+| `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
+| `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts mail passwords, made with `scrinium keygen`. Without it, no accounts can be added |
+| `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
 
 ## Project layout
 
 ```
-cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck command
+cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck, keygen and user commands
+internal/accounts/   mail accounts of each user
+internal/auth/       users, password hashing, sessions, login limiter
 internal/config/     environment variables
 internal/db/         SQLite connection, embedded migrations (append-only)
+internal/events/     live updates for the browsers of a user
+internal/mail/cache/ folders and message envelopes in SQLite
+internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
+internal/mail/images/ loading remote images without exposing the network
+internal/mail/mime/  parsing and building messages, sanitizing HTML
+internal/mail/send/  drafts, outbox, sending over SMTP
+internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
+internal/secrets/    encryption of stored passwords
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
 deploy/              Podman Quadlet unit
-dev/                 test servers (GreenMail, Radicale, RustiCal), dev pod, seed script
+dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
 docs/architecture.md design decisions and the reasoning behind them
 docs/tasks/          task briefs for the next steps, one pull request each
 ```

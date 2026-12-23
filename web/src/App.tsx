@@ -1,99 +1,165 @@
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./api";
-
-type NavItem = { label: string; ready: boolean };
-
-const nav: NavItem[] = [
-  { label: "Unified inbox", ready: true },
-  { label: "Calendar", ready: false },
-  { label: "Contacts", ready: false },
-];
+import { api, type User } from "./api";
+import { folderLabel } from "./folders";
+import { mailboxesKey, messagesKey, useLiveUpdates } from "./live";
+import Compose from "./Compose";
+import Login from "./Login";
+import MessageList from "./MessageList";
+import { Drafts, Outbox } from "./Outbox";
+import Overlays from "./Overlays";
+import { navigate, usePath } from "./router";
+import { meKey } from "./session";
+import Search, { openSearch } from "./Search";
+import Settings from "./Settings";
+import Sidebar from "./Sidebar";
+import { showDialog } from "./actions";
+import { useShortcuts } from "./shortcuts";
+import { errorBox, primaryButton } from "./ui";
 
 export default function App() {
-  return (
-    <div className="flex h-full">
-      <Sidebar />
-      <main className="flex flex-1 flex-col">
-        <header className="flex h-14 items-center border-b border-zinc-200 px-6 dark:border-zinc-800">
-          <h1 className="text-sm font-semibold">Unified inbox</h1>
-        </header>
-        <section className="flex flex-1 items-center justify-center p-6">
-          <div className="max-w-md space-y-6 text-center">
-            <div>
-              <p className="text-lg font-medium">Your mail will appear here</p>
-              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                Connecting IMAP accounts arrives in milestone M1. Every account's
-                inbox will show up in this one list.
-              </p>
-            </div>
-            <StatusCard />
-          </div>
-        </section>
-      </main>
-    </div>
-  );
-}
+  const me = useQuery({ queryKey: meKey, queryFn: api.me });
 
-function Sidebar() {
-  return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex h-14 items-center gap-2 px-4">
-        <img src="/favicon.svg" alt="" className="h-6 w-6" />
-        <span className="font-semibold tracking-tight">Scrinium</span>
-      </div>
-      <nav className="flex-1 space-y-1 px-2 py-2">
-        {nav.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            disabled={!item.ready}
-            className={
-              item.ready
-                ? "flex w-full items-center rounded-md bg-brand/10 px-3 py-2 text-left text-sm font-medium text-brand dark:bg-brand/30 dark:text-white"
-                : "flex w-full cursor-not-allowed items-center justify-between rounded-md px-3 py-2 text-left text-sm text-zinc-400"
-            }
-          >
-            {item.label}
-            {!item.ready && <span className="text-xs">soon</span>}
-          </button>
-        ))}
-      </nav>
-      <div className="border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800">
-        No accounts connected
-      </div>
-    </aside>
-  );
-}
-
-function StatusCard() {
-  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
-
-  if (status.isPending) {
-    return <p className="text-sm text-zinc-500">Checking server…</p>;
+  if (me.isPending) {
+    return null; // answers within milliseconds, so no loading screen
   }
-  if (status.isError) {
+  if (me.data === undefined) {
     return (
-      <p className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-        Can't reach the Scrinium server: {status.error.message}
-      </p>
+      <main className="flex h-full items-center justify-center p-6">
+        <p className={errorBox}>Can't reach the Scrinium server: {me.error?.message}</p>
+      </main>
     );
   }
+  return me.data === null ? <Login /> : <Shell user={me.data} />;
+}
 
-  const { version, schemaVersion, accounts } = status.data;
+function Shell({ user }: { user: User }) {
+  useLiveUpdates();
+  const path = usePath();
+  // "/", "/mailbox/5", and with an open message "/m/7" or "/mailbox/5/m/7"
+  const match = /^(\/mailbox\/(\d+))?(?:\/m\/(\d+))?\/?$/.exec(path);
+  const listPath = match?.[1] ?? "/";
+  const mailboxId = match?.[2] ? Number(match[2]) : undefined;
+  const selected = match?.[3] ? Number(match[3]) : undefined;
+  const draftId = Number(/^\/compose\/(\d+)$/.exec(path)?.[1]);
+  const pages: Record<string, { title: string; page: ReactNode }> = {
+    "/settings": { title: "Settings", page: <Settings /> },
+    "/drafts": { title: "Drafts", page: <Drafts /> },
+    "/outbox": { title: "Outbox", page: <Outbox /> },
+  };
+  const page = pages[path];
+  // "/search", and with an open message "/search/m/7"
+  const search = /^\/search(?:\/m\/(\d+))?\/?$/.exec(path);
+  useShortcuts({
+    "?": () => showDialog({ kind: "shortcuts" }),
+    ...(!search && { "/": () => openSearch(match ? listPath : path, mailboxId) }),
+  });
+
   return (
-    <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-zinc-200 bg-zinc-200 text-sm dark:border-zinc-800 dark:bg-zinc-800">
-      <Stat label="Version" value={version} />
-      <Stat label="Schema" value={`v${schemaVersion}`} />
-      <Stat label="Accounts" value={String(accounts)} />
-    </dl>
+    <div className="flex h-full">
+      <Sidebar user={user} path={page || draftId || search ? path : listPath} />
+      <main className="flex min-w-0 flex-1 flex-col">
+        {draftId ? (
+          <Compose key={draftId} id={draftId} />
+        ) : search ? (
+          <Search selected={search[1] ? Number(search[1]) : undefined} />
+        ) : page ? (
+          <>
+            <Header title={page.title} />
+            <section className="flex-1 overflow-y-auto p-6">
+              <div className="mx-auto max-w-2xl">
+                {page.page}
+              </div>
+            </section>
+          </>
+        ) : mailboxId ? (
+          <Folder key={mailboxId} id={mailboxId} path={listPath} selected={selected} />
+        ) : (
+          <UnifiedInbox selected={selected} />
+        )}
+      </main>
+      <Overlays />
+    </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+/** With onSearch, there is a button that looks like a search field. */
+function Header({ title, detail, onSearch }: { title: string; detail?: string; onSearch?: () => void }) {
   return (
-    <div className="bg-white px-3 py-2 dark:bg-zinc-950">
-      <dt className="text-xs text-zinc-500">{label}</dt>
-      <dd className="font-mono">{value}</dd>
-    </div>
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-6 text-sm dark:border-zinc-800">
+      <h1 className="font-semibold">{title}</h1>
+      {detail && <span className="truncate text-zinc-500">{detail}</span>}
+      {onSearch && (
+        <button
+          type="button"
+          onClick={onSearch}
+          aria-keyshortcuts="/"
+          className="ml-auto flex w-56 min-w-20 items-center justify-between rounded-md border border-zinc-300 px-3 py-1.5 text-zinc-500 dark:border-zinc-700"
+        >
+          Search
+          <kbd aria-hidden className="font-mono text-xs">
+            /
+          </kbd>
+        </button>
+      )}
+    </header>
+  );
+}
+
+function UnifiedInbox({ selected }: { selected?: number }) {
+  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
+  return (
+    <>
+      <Header title="Unified inbox" onSearch={() => openSearch("/")} />
+      {accounts.data?.length === 0 ? (
+        <div className="space-y-4 p-6 text-center">
+          <p className="text-sm text-zinc-500">Add a mail account to see your messages here.</p>
+          <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
+            Open settings
+          </button>
+        </div>
+      ) : (
+        <MessageList
+          queryKey={messagesKey("unified")}
+          load={api.unifiedInbox}
+          path="/"
+          selected={selected}
+          emptyText="No messages."
+        />
+      )}
+    </>
+  );
+}
+
+function Folder({ id, path, selected }: { id: number; path: string; selected?: number }) {
+  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
+  const mailboxes = useQuery({ queryKey: mailboxesKey, queryFn: api.mailboxes });
+  const mailbox = mailboxes.data?.find((m) => m.id === id);
+
+  if (mailboxes.data && !mailbox) {
+    return (
+      <>
+        <Header title="Folder not found" />
+        <p className="p-6 text-center text-sm text-zinc-500">
+          This folder does not exist any more. It may have been renamed or deleted.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <Header
+        title={mailbox ? folderLabel(mailbox) : ""}
+        detail={accounts.data?.find((a) => a.id === mailbox?.accountId)?.displayName}
+        onSearch={() => openSearch(path, id)}
+      />
+      <MessageList
+        queryKey={messagesKey(id)}
+        load={(before) => api.messages(id, before)}
+        path={path}
+        selected={selected}
+        emptyText="No messages in this folder."
+      />
+    </>
   );
 }

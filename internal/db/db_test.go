@@ -2,7 +2,11 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
+	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -41,10 +45,11 @@ func TestUnifiedInboxMergesAccounts(t *testing.T) {
 		}
 	}
 
+	mustExec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'me', 'x')`)
 	for i, email := range []string{"a@example.test", "b@example.test"} {
 		id := i + 1
-		mustExec(`INSERT INTO accounts (id, display_name, email, imap_host, smtp_host, username)
-		          VALUES (?, ?, ?, 'imap.example.test', 'smtp.example.test', ?)`, id, email, email, email)
+		mustExec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username)
+		          VALUES (?, 1, ?, ?, 'imap.example.test', 'smtp.example.test', ?)`, id, email, email, email)
 		mustExec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?, ?, 'INBOX', 'inbox')`, id*10, id)
 		mustExec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?, ?, 'Sent', 'sent')`, id*10+1, id)
 		mustExec(`INSERT INTO messages (mailbox_id, uid, subject, received_at) VALUES (?, 1, 'hello', '2026-12-21T08:00:00Z')`, id*10)
@@ -66,5 +71,129 @@ func TestUnifiedInboxMergesAccounts(t *testing.T) {
 	}
 	if n != 2 {
 		t.Fatalf("messages = %d after deleting account 1, want 2", n)
+	}
+}
+
+// The DSN options in driver.go are only strings to the driver, so check that
+// SQLite really applied them.
+func TestConnectionSettings(t *testing.T) {
+	ctx := context.Background()
+	database, err := Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	for pragma, want := range map[string]string{
+		"journal_mode":       "wal",
+		"foreign_keys":       "1",
+		"busy_timeout":       "5000",
+		"synchronous":        "1", // NORMAL
+		"recursive_triggers": "1",
+	} {
+		var got string
+		if err := database.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
+			t.Fatalf("PRAGMA %s: %v", pragma, err)
+		}
+		if got != want {
+			t.Errorf("PRAGMA %s = %q, want %q", pragma, got, want)
+		}
+	}
+}
+
+// With _txlock=immediate, BEGIN alone takes the write lock, so a second
+// connection cannot write even though the transaction has not written yet.
+func TestTransactionsTakeWriteLockAtBegin(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "test.db")
+
+	first, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if _, err := second.ExecContext(ctx, `PRAGMA busy_timeout = 0`); err != nil {
+		t.Fatal(err)
+	}
+
+	const write = `INSERT INTO settings (key, value) VALUES ('k', 'v')`
+
+	tx, err := first.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // released below
+	if _, err := second.ExecContext(ctx, write); err == nil {
+		t.Fatal("second connection could write while a transaction was open")
+	} else if !strings.Contains(err.Error(), "locked") {
+		t.Fatalf("write failed with %v, want a locked error", err)
+	}
+
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.ExecContext(ctx, write); err != nil {
+		t.Fatalf("write after rollback: %v", err)
+	}
+}
+
+// Accounts and mail from before 0005 get useful values.
+func TestUpgradeToCompose(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "test.db")
+	old, err := sql.Open(driverName, dsn(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := old.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT '')`)
+	files, _ := fs.Glob(migrationFS, "migrations/000[1-4]*.sql")
+	for i, f := range files {
+		b, _ := migrationFS.ReadFile(f)
+		exec(string(b))
+		exec(fmt.Sprintf(`INSERT INTO schema_migrations (version, name) VALUES (%d, 'x')`, i+1))
+	}
+	exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'me', 'x')`)
+	exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES
+		(1, 1, 'a', 'a', 'x', 'smtp.gmail.com', 'a'), (2, 1, 'b', 'b', 'x', 'smtp.example.test', 'b')`)
+	exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (1, 2, 'INBOX', 'inbox'), (2, 2, 'Sent', 'sent'), (3, 2, 'Junk', 'junk'), (4, 2, 'x', NULL)`)
+	exec(`INSERT INTO messages (mailbox_id, uid, from_name, from_addr, to_json, cc_json, received_at) VALUES
+		(1, 1, 'Bob', 'bob@x.test', '[]', NULL, '2026-01-01T00:00:00Z'), (1, 2, NULL, NULL, NULL, NULL, '2026-01-01T00:00:00Z'),
+		(2, 1, '', 'b', '[{"name":"","addr":"BOB@x.test"}]', '[{"name":"C","addr":"c@x.test"}]', '2026-01-02T00:00:00Z'),
+		(3, 1, '', 'spam@x.test', '[]', '[]', '2026-01-01T00:00:00Z'), (4, 1, '', 'd@x.test', '[]', '[]', '2026-01-01T00:00:00Z')`)
+	old.Close()
+
+	database, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var got string
+	if err := database.QueryRow(`SELECT (SELECT group_concat(save_sent, ' ') FROM accounts) || ' | ' ||
+		(SELECT group_concat(lower(addr) || ' ' || name || ' ' || written || ' ' || substr(last_at, 1, 10), ', ') FROM (SELECT * FROM addresses ORDER BY addr))`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	var again int64
+	if err := database.QueryRow(`DELETE FROM messages WHERE id = 5; INSERT INTO messages (mailbox_id, uid, received_at)
+		VALUES (1, 9, '') RETURNING id`).Scan(&again); err != nil || again != 6 {
+		t.Errorf("the id of a deleted message was used again: %d, %v", again, err)
+	}
+	var found, indexed int
+	if err := database.QueryRow(`SELECT (SELECT count(*) FROM message_search WHERE message_search MATCH '"c@x.test"'),
+		(SELECT count(*) FROM message_search)`).Scan(&found, &indexed); err != nil || found != 1 || indexed != 5 {
+		t.Errorf("the index has %d messages and finds %d, %v", indexed, found, err)
+	}
+	if want := "0 1 | bob@x.test Bob 1 2026-01-02, c@x.test C 1 2026-01-02, d@x.test  0 2026-01-01"; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }

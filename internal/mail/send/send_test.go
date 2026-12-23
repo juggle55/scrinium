@@ -1,0 +1,542 @@
+package send
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-sasl"
+	"github.com/emersion/go-smtp"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/secrets"
+)
+
+const userID, password = 1, "secret-password"
+
+// env is an SMTP server whose answers the test chooses, a stand-in for the
+// Sent folder, and the service.
+type env struct {
+	t       *testing.T
+	db      *sql.DB
+	store   *accounts.Store
+	hub     *events.Hub
+	service *Service
+	account int64
+
+	mu       sync.Mutex
+	login    error
+	rcpt     map[string]error
+	data     func() error // called when the message has arrived
+	received []received
+	logins   int
+	saveErr  error
+	saved    []string
+}
+
+type received struct {
+	from string
+	to   []string
+	data string
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{t: t, hub: events.NewHub(), rcpt: map[string]error{}}
+	srv := smtp.NewServer(e)
+	srv.Domain, srv.AllowInsecureAuth, srv.ErrorLog = "test", true, log.New(io.Discard, "", 0)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	e.must(err)
+	go srv.Serve(l) //nolint:errcheck
+	t.Cleanup(func() { srv.Close() })
+
+	e.db, err = db.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
+	e.must(err)
+	t.Cleanup(func() { e.db.Close() })
+	_, err = e.db.Exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'alice', 'x'), (2, 'bob', 'x')`)
+	e.must(err)
+	box, err := secrets.New(make([]byte, 32))
+	e.must(err)
+	e.store = accounts.NewStore(e.db, box)
+	a, err := e.store.Create(context.Background(), userID, accounts.Settings{
+		Email: "alice@example.test", Username: "alice", Enabled: true, SaveSent: true,
+		IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None,
+		SMTPHost: "127.0.0.1", SMTPPort: l.Addr().(*net.TCPAddr).Port, SMTPSecurity: connect.None,
+	}, password)
+	e.must(err)
+	e.account = a.ID
+	e.newService()
+	return e
+}
+
+func (e *env) newService() {
+	s := NewService(e.db, e.store, e, e.hub, Options{
+		MaxUpload: 1000, MinBackoff: 20 * time.Millisecond, MaxBackoff: 50 * time.Millisecond, Grace: 200 * time.Millisecond})
+	e.service = s
+	e.t.Cleanup(s.Close)
+}
+
+func (e *env) must(err error) {
+	e.t.Helper()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) set(f func()) { e.mu.Lock(); defer e.mu.Unlock(); f() }
+
+func (e *env) SaveSent(_ context.Context, _ int64, raw []byte, _ string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.saveErr == nil {
+		e.saved = append(e.saved, string(raw))
+	}
+	return e.saveErr
+}
+
+func (e *env) NewSession(*smtp.Conn) (smtp.Session, error) { return &session{env: e}, nil }
+
+type session struct {
+	env *env
+	msg received
+}
+
+func (s *session) Reset()                   { s.msg = received{} }
+func (s *session) Logout() error            { return nil }
+func (s *session) AuthMechanisms() []string { return []string{sasl.Plain} }
+func (s *session) Auth(string) (sasl.Server, error) {
+	return sasl.NewPlainServer(func(_, _, _ string) error {
+		s.env.mu.Lock()
+		defer s.env.mu.Unlock()
+		s.env.logins++
+		return s.env.login
+	}), nil
+}
+func (s *session) Mail(from string, _ *smtp.MailOptions) error { s.msg.from = from; return nil }
+func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
+	s.env.mu.Lock()
+	defer s.env.mu.Unlock()
+	s.msg.to = append(s.msg.to, to)
+	return s.env.rcpt[to]
+}
+func (s *session) Data(r io.Reader) error {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	s.msg.data = string(b)
+	s.env.mu.Lock()
+	answer := s.env.data
+	s.env.mu.Unlock()
+	if answer != nil {
+		if err := answer(); err != nil {
+			return err
+		}
+	}
+	s.env.mu.Lock()
+	defer s.env.mu.Unlock()
+	s.env.received = append(s.env.received, s.msg)
+	return nil
+}
+
+// draft stores a complete draft.
+func (e *env) draft(to string) int64 {
+	e.t.Helper()
+	ctx := context.Background()
+	d, err := e.service.CreateDraft(ctx, userID, e.account, mime.Outgoing{})
+	e.must(err)
+	e.must(e.service.UpdateDraft(ctx, userID, d.ID, Content{AccountID: e.account, To: to, Subject: "Hi", Text: "Hello"}))
+	return d.ID
+}
+
+func (e *env) queue(to string) (draftID, id int64) {
+	e.t.Helper()
+	draftID = e.draft(to)
+	id, err := e.service.Queue(context.Background(), userID, draftID)
+	e.must(err)
+	return draftID, id
+}
+
+func (e *env) outbox() []Item {
+	e.t.Helper()
+	list, err := e.service.Outbox(context.Background(), userID)
+	e.must(err)
+	return list
+}
+
+// wait returns the outbox as soon as ok accepts it.
+func (e *env) wait(what string, ok func([]Item) bool) []Item {
+	e.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		list := e.outbox()
+		if ok(list) {
+			return list
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("%s: outbox = %+v", what, list)
+		}
+	}
+}
+
+func empty(list []Item) bool { return len(list) == 0 }
+func in(state State) func([]Item) bool {
+	return func(list []Item) bool { return len(list) == 1 && list[0].State == state }
+}
+
+func (e *env) drafts() int {
+	var n int
+	e.must(e.db.QueryRow(`SELECT COUNT(*) FROM drafts`).Scan(&n))
+	return n
+}
+
+func TestSend(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	id := e.draft("")
+	_, err := e.service.AddUpload(ctx, userID, id, mime.Attachment{Name: "a.txt", Type: "text/plain", Data: []byte("file")})
+	e.must(err)
+	e.must(e.service.UpdateDraft(ctx, userID, id, Content{AccountID: e.account, To: "Bob <bob@x.test>", Cc: "carol@x.test, BOB@x.test",
+		Bcc: "secret@x.test", Subject: "Hi", Text: "Hello"}))
+	_, err = e.service.Queue(ctx, userID, id)
+	e.must(err)
+	if _, err := e.service.Queue(ctx, userID, id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("sent twice: %v", err)
+	}
+	if err := e.service.UpdateDraft(ctx, userID, id, Content{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("changed after sending: %v", err)
+	}
+	e.must(e.service.Start())
+	e.wait("sent", empty)
+
+	if len(e.received) != 1 || len(e.saved) != 1 || e.drafts() != 0 {
+		t.Fatalf("%d received, %d saved, %d drafts left", len(e.received), len(e.saved), e.drafts())
+	}
+	m := e.received[0]
+	if m.from != "alice@example.test" || !slices.Equal(m.to, []string{"bob@x.test", "carol@x.test", "secret@x.test"}) {
+		t.Errorf("envelope = %+v", m)
+	}
+	if strings.Contains(m.data, "secret") || strings.Contains(m.data, "Bcc") {
+		t.Errorf("shows the blind copy:\n%s", m.data)
+	}
+	if e.saved[0] != "Bcc: <secret@x.test>\r\n"+m.data {
+		t.Errorf("saved another message:\n%s", e.saved[0])
+	}
+	p := mime.Parse([]byte(m.data))
+	if p.Text != "Hello\n" || len(p.Parts) != 1 || string(p.Parts[0].Data) != "file" || !strings.HasSuffix(p.MessageID, "@example.test") {
+		t.Errorf("message = %+v", p)
+	}
+}
+
+func TestTemporaryFailureThenSuccess(t *testing.T) {
+	e := newEnv(t)
+	tries := 0
+	e.data = func() error {
+		if tries++; tries < 3 {
+			return &smtp.SMTPError{Code: 451, Message: "Try later"}
+		}
+		return nil
+	}
+	e.queue("bob@x.test")
+	e.must(e.service.Start())
+	list := e.wait("failed once", func(l []Item) bool { return empty(l) || l[0].Error != "" })
+	if len(list) == 1 && !strings.Contains(list[0].Error, "Try later") {
+		t.Errorf("error = %q", list[0].Error)
+	}
+	e.wait("sent", empty)
+	if tries != 3 || len(e.received) != 1 {
+		t.Errorf("%d tries, %d received", tries, len(e.received))
+	}
+}
+
+func TestPermanentFailureThenEdit(t *testing.T) {
+	e := newEnv(t)
+	e.rcpt["typo@x.test"] = &smtp.SMTPError{Code: 550, Message: "No such user"}
+	draft, id := e.queue("bob@x.test, typo@x.test")
+	e.must(e.service.Start())
+	list := e.wait("refused", in(Failed))
+	if want := "The server does not accept the recipient typo@x.test. Nobody has received the message. It says: No such user"; list[0].Error != want {
+		t.Errorf("error = %q", list[0].Error)
+	}
+	time.Sleep(100 * time.Millisecond) // longer than the backoff
+	if e.logins != 1 || len(e.received) != 0 {
+		t.Errorf("%d attempts, %d received", e.logins, len(e.received))
+	}
+
+	ctx := context.Background()
+	if _, err := e.service.Edit(ctx, 2, id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bob edits: %v", err)
+	}
+	got, err := e.service.Edit(ctx, userID, id)
+	e.must(err)
+	d, err := e.service.Draft(ctx, userID, got)
+	e.must(err)
+	if got != draft || d.Text != "Hello" || len(e.outbox()) != 0 {
+		t.Errorf("draft = %+v", d)
+	}
+	e.must(e.service.UpdateDraft(ctx, userID, got, Content{AccountID: e.account, To: "bob@x.test"}))
+	_, err = e.service.Queue(ctx, userID, got)
+	e.must(err)
+	e.wait("sent", empty)
+}
+
+func TestWrongPasswordIsNotRepeated(t *testing.T) {
+	e := newEnv(t)
+	e.login = &smtp.SMTPError{Code: 535, Message: "Bad credentials"}
+	_, id := e.queue("bob@x.test")
+	e.must(e.service.Start())
+	e.wait("refused", in(Failed))
+	e.set(func() { e.login = nil })
+	e.must(e.service.Retry(context.Background(), userID, id))
+	e.wait("sent", empty)
+	if e.logins != 2 {
+		t.Errorf("%d logins", e.logins)
+	}
+}
+
+// The server got the message, but its answer never arrives.
+func TestUnclearIsNotRepeated(t *testing.T) {
+	e := newEnv(t)
+	proxy := e.breakingProxy()
+	_, id := e.queue("bob@x.test")
+	e.must(e.service.Start())
+	e.wait("unclear", in(Unclear))
+	time.Sleep(100 * time.Millisecond)
+	if e.logins != 1 || len(e.saved) != 0 {
+		t.Errorf("%d attempts, %d saved", e.logins, len(e.saved))
+	}
+	proxy.set(false)
+	e.must(e.service.Retry(context.Background(), userID, id))
+	e.wait("sent", empty)
+	a, b := mime.Parse([]byte(e.received[0].data)), mime.Parse([]byte(e.received[1].data))
+	if a.MessageID != b.MessageID { // it lets servers drop the second one
+		t.Error("the message id changed")
+	}
+}
+
+type proxy struct {
+	mu       sync.Mutex
+	breaking bool
+}
+
+func (p *proxy) set(b bool) { p.mu.Lock(); p.breaking = b; p.mu.Unlock() }
+
+// breakingProxy closes the connection instead of passing on the answer that
+// follows the end of a message.
+func (e *env) breakingProxy() *proxy {
+	e.t.Helper()
+	p := &proxy{breaking: true}
+	var port int
+	e.must(e.db.QueryRow(`SELECT smtp_port FROM accounts`).Scan(&port))
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	e.must(err)
+	e.t.Cleanup(func() { l.Close() })
+	_, err = e.db.Exec(`UPDATE accounts SET smtp_port = ?`, l.Addr().(*net.TCPAddr).Port)
+	e.must(err)
+	go func() {
+		for {
+			client, err := l.Accept()
+			if err != nil {
+				return
+			}
+			server, err := net.DialTCP("tcp", nil, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
+			if err != nil {
+				return
+			}
+			go io.Copy(server, client) //nolint:errcheck
+			go func() {
+				defer client.Close()
+				defer server.Close()
+				buf, inData := make([]byte, 4096), false
+				for {
+					n, err := server.Read(buf)
+					if err != nil {
+						return
+					}
+					p.mu.Lock()
+					broken := p.breaking && inData
+					p.mu.Unlock()
+					if broken {
+						return
+					}
+					inData = strings.HasPrefix(string(buf[:n]), "354")
+					client.Write(buf[:n]) //nolint:errcheck
+				}
+			}()
+		}
+	}()
+	return p
+}
+
+func TestRestart(t *testing.T) {
+	e := newEnv(t)
+	e.queue("bob@x.test")
+	e.service.Close() // never started
+	e.newService()
+	hold := make(chan struct{})
+	e.data = func() error { <-hold; return nil }
+	e.must(e.service.Start())
+	e.wait("handing over", in(Sending))
+	if err := e.service.Discard(context.Background(), userID, e.outbox()[0].ID); !errors.Is(err, ErrBusy) {
+		t.Errorf("discard while sending: %v", err)
+	}
+	if err := e.service.Discard(context.Background(), 2, e.outbox()[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bob's discard while sending: %v", err)
+	}
+	e.service.Close() // waits for the grace period, then gives up
+	close(hold)
+	e.newService()
+	if list := e.wait("after the interruption", in(Unclear)); list[0].Error == "" {
+		t.Error("no explanation")
+	}
+
+	// A crash leaves the state behind that was stored last.
+	_, err := e.db.Exec(`UPDATE outbox SET state = 'sending', error = ''`)
+	e.must(err)
+	e.must(e.service.Start())
+	list := e.wait("after a crash", in(Unclear))
+	e.must(e.service.Discard(context.Background(), userID, list[0].ID))
+	if len(e.outbox()) != 0 || e.drafts() != 0 {
+		t.Error("not discarded")
+	}
+}
+
+func TestStoppingDoesNotCountAsFailure(t *testing.T) {
+	e := newEnv(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0") // accepts, but never says anything
+	e.must(err)
+	defer l.Close()
+	_, err = e.db.Exec(`UPDATE accounts SET smtp_port = ?`, l.Addr().(*net.TCPAddr).Port)
+	e.must(err)
+	e.queue("bob@x.test")
+	e.must(e.service.Start())
+	e.wait("connecting", in(Sending))
+	e.service.Close()
+	if list := e.outbox(); !in(Queued)(list) || list[0].Attempts != 0 || list[0].Error != "" {
+		t.Errorf("outbox = %+v", list)
+	}
+}
+
+func TestOnlyTheCopyIsRepeated(t *testing.T) {
+	e := newEnv(t)
+	e.saveErr = errors.New("no")
+	e.queue("bob@x.test")
+	e.must(e.service.Start())
+	e.wait("copy failed twice", func(l []Item) bool { return in(Sent)(l) && l[0].Attempts > 1 })
+	if e.drafts() != 0 {
+		t.Error("the draft of a sent message is still there")
+	}
+	if _, err := e.service.Edit(context.Background(), userID, e.outbox()[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("edited a sent message: %v", err)
+	}
+	e.set(func() { e.saveErr = nil })
+	e.wait("copied", empty)
+	if len(e.received) != 1 || len(e.saved) != 1 {
+		t.Errorf("%d received, %d saved", len(e.received), len(e.saved))
+	}
+}
+
+func TestNoCopyIfTheProviderSavesIt(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.db.Exec(`UPDATE accounts SET save_sent = 0`)
+	e.must(err)
+	e.queue("bob@x.test")
+	e.must(e.service.Start())
+	e.wait("sent", empty)
+	if len(e.received) != 1 || len(e.saved) != 0 || e.drafts() != 0 {
+		t.Errorf("%d received, %d saved, %d drafts", len(e.received), len(e.saved), e.drafts())
+	}
+}
+
+func TestAccountWithUnsentMessages(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	_, id := e.queue("bob@x.test")
+	other := e.draft("carol@x.test")
+	if err := e.store.Delete(ctx, userID, e.account); !errors.Is(err, accounts.ErrUnsent) {
+		t.Fatalf("delete: %v", err)
+	}
+	e.must(e.service.Discard(ctx, userID, id))
+	e.must(e.store.Delete(ctx, userID, e.account))
+	d, err := e.service.Draft(ctx, userID, other)
+	e.must(err)
+	if d.AccountID != 0 || d.To != "carol@x.test" {
+		t.Errorf("draft = %+v", d)
+	}
+	var invalid *InvalidError
+	if _, err := e.service.Queue(ctx, userID, other); !errors.As(err, &invalid) {
+		t.Errorf("sent without an account: %v", err)
+	}
+}
+
+func TestDrafts(t *testing.T) {
+	e := newEnv(t)
+	ctx, s := context.Background(), e.service
+	d, err := s.CreateDraft(ctx, userID, e.account, mime.Outgoing{Subject: "Fwd: x", Attachments: []mime.Attachment{{Name: "../a", Data: nil}}})
+	e.must(err)
+	if len(d.Attachments) != 1 || d.Attachments[0].Name != "a" || d.AccountID != e.account {
+		t.Errorf("draft = %+v", d)
+	}
+	list, err := s.Drafts(ctx, userID)
+	e.must(err)
+	if len(list) != 0 {
+		t.Error("an untouched draft is listed")
+	}
+	u, err := s.AddUpload(ctx, userID, d.ID, mime.Attachment{Name: "b", Data: make([]byte, 900)})
+	e.must(err)
+	if _, err := s.AddUpload(ctx, userID, d.ID, mime.Attachment{Name: "c", Data: make([]byte, 101)}); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("limit: %v", err)
+	}
+	if list, err = s.Drafts(ctx, userID); err != nil || len(list) != 1 {
+		t.Errorf("drafts = %+v, %v", list, err)
+	}
+
+	const bob = 2
+	for name, err := range map[string]error{
+		"update":        s.UpdateDraft(ctx, bob, d.ID, Content{}),
+		"delete":        s.DeleteDraft(ctx, bob, d.ID),
+		"delete upload": s.DeleteUpload(ctx, bob, u.ID),
+		"upload":        func() error { _, err := s.AddUpload(ctx, bob, d.ID, mime.Attachment{}); return err }(),
+		"read":          func() error { _, err := s.Draft(ctx, bob, d.ID); return err }(),
+		"send":          func() error { _, err := s.Queue(ctx, bob, d.ID); return err }(),
+	} {
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("bob's %s: %v", name, err)
+		}
+	}
+	b, err := s.CreateDraft(ctx, bob, e.account, mime.Outgoing{}) // alice's account
+	e.must(err)
+	if b.AccountID != 0 {
+		t.Error("bob can use alice's account")
+	}
+
+	e.must(s.DeleteUpload(ctx, userID, u.ID))
+	e.must(s.DeleteDraft(ctx, userID, d.ID))
+	var left int
+	e.must(e.db.QueryRow(`SELECT COUNT(*) FROM uploads`).Scan(&left))
+	if left != 0 {
+		t.Error("attachments outlive their draft")
+	}
+
+	for _, c := range []Content{{To: ""}, {To: "nobody"}, {To: "a@x.test", Cc: "x"}, {To: "a@x.test", Bcc: "ü@x.test"}} {
+		c.AccountID = e.account
+		id := e.draft("x")
+		e.must(s.UpdateDraft(ctx, userID, id, c))
+		var invalid *InvalidError
+		if _, err := s.Queue(ctx, userID, id); !errors.As(err, &invalid) {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+}

@@ -1,0 +1,123 @@
+package auth
+
+import (
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	freeFailures = 5           // failures before the first delay
+	userMaxDelay = time.Minute // short, so nobody can lock a user out for long
+	ipMaxDelay   = 15 * time.Minute
+	forgetAfter  = time.Hour // without attempts, a key starts fresh
+	maxKeys      = 10_000    // bounds memory if someone tries endless names
+)
+
+// limiter slows down password guessing, per user name and per client address.
+// It lives in memory: a restart resets it.
+type limiter struct {
+	mu      sync.Mutex
+	entries map[string]*limitEntry
+	now     func() time.Time
+}
+
+type limitEntry struct {
+	failures     int
+	last         time.Time
+	blockedUntil time.Time
+}
+
+func newLimiter() *limiter {
+	return &limiter{entries: map[string]*limitEntry{}, now: time.Now}
+}
+
+// begin registers a login attempt. It returns how long the client must wait,
+// or 0 if the attempt may go ahead. The attempt counts as failed until
+// succeeded is called, so parallel requests cannot slip past the limit.
+func (l *limiter) begin(name string, ip netip.Addr) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+
+	user, addr := l.get(userKey(name), now), l.get(ipKey(ip), now)
+	if wait := max(user.blockedUntil.Sub(now), addr.blockedUntil.Sub(now)); wait > 0 {
+		return wait
+	}
+	user.fail(now, userMaxDelay)
+	addr.fail(now, ipMaxDelay)
+	return 0
+}
+
+// succeeded clears the user's failures. For the address it only takes back
+// this attempt: logging in to one account must not reset guessing at others.
+func (l *limiter) succeeded(name string, ip netip.Addr) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.entries, userKey(name))
+	if e := l.entries[ipKey(ip)]; e != nil {
+		e.failures = max(0, e.failures-1)
+		e.blockedUntil = time.Time{}
+	}
+}
+
+// prune drops entries that no longer matter.
+func (l *limiter) prune() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pruneLocked(l.now())
+}
+
+func (l *limiter) pruneLocked(now time.Time) {
+	for key, e := range l.entries {
+		if e.stale(now) {
+			delete(l.entries, key)
+		}
+	}
+}
+
+func (l *limiter) get(key string, now time.Time) *limitEntry {
+	if e := l.entries[key]; e != nil && !e.stale(now) {
+		return e
+	}
+	if len(l.entries) >= maxKeys {
+		l.pruneLocked(now)
+		for k := range l.entries { // still full: drop arbitrary entries
+			if len(l.entries) < maxKeys {
+				break
+			}
+			delete(l.entries, k)
+		}
+	}
+	e := &limitEntry{last: now}
+	l.entries[key] = e
+	return e
+}
+
+func (e *limitEntry) stale(now time.Time) bool {
+	return now.Sub(e.last) >= forgetAfter
+}
+
+func (e *limitEntry) fail(now time.Time, maxDelay time.Duration) {
+	e.failures++
+	e.last = now
+	if over := e.failures - freeFailures; over >= 0 {
+		// 1s, 2s, 4s, ... The shift is capped to avoid overflow.
+		e.blockedUntil = now.Add(min(time.Second<<min(over, 20), maxDelay))
+	}
+}
+
+func userKey(name string) string { return "user:" + strings.ToLower(name) }
+
+// ipKey groups IPv6 addresses by /64, the smallest network a client usually
+// controls.
+func ipKey(ip netip.Addr) string {
+	ip = ip.Unmap().WithZone("")
+	if ip.Is6() {
+		if p, err := ip.Prefix(64); err == nil {
+			return "ip:" + p.String()
+		}
+	}
+	return "ip:" + ip.String()
+}

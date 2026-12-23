@@ -1,0 +1,14 @@
+subject: 8bit Über
+from: [{"name":"","addr":"bob@example.test"}]
+to: []
+cc: []
+date: 0001-01-01T00:00:00Z
+incomplete: false
+snippet: kein Zeichensatz: ä€
+
+--- text ---
+kein Zeichensatz: ä€
+
+
+--- html ---
+

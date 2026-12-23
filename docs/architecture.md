@@ -11,6 +11,7 @@ Change it when a decision changes, and add a line to the decision log.
 2. **The servers are the source of truth.** Mail lives on the IMAP servers,
    calendars and contacts live in Radicale. Scrinium keeps caches it can
    throw away and rebuild, and never becomes the only copy of anyone's data.
+   Drafts and unsent messages are the exception until they are sent.
 3. **Standards over integrations.** IMAP, SMTP, CalDAV, CardDAV, OAuth2. No
    provider-specific APIs unless there is no standard way.
 
@@ -42,9 +43,15 @@ internal/db          SQLite connection, embedded migrations
 internal/server      HTTP routing, API handlers, SPA serving
 internal/auth        login and sessions (M1)
 internal/secrets     encryption of stored credentials (M1)
-internal/mail/sync   IMAP sync engine (M1/M2)
-internal/mail/send   SMTP submission (M1)
+internal/accounts    mail accounts of each user (M1)
+internal/events      live updates for the browsers of a user (M1)
+internal/mail/connect  logging in to IMAP and SMTP servers (M1)
+internal/mail/cache  folders and message envelopes in SQLite (M1)
+internal/mail/search reading search queries (M2)
+internal/mail/sync   IMAP sync engine, opening messages (M1)
+internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
+internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client and cache (M4/M5)
 ```
 
@@ -53,7 +60,7 @@ internal/dav         CalDAV/CardDAV client and cache (M4/M5)
 | Layer | Choice | Notes |
 |-------|--------|-------|
 | Backend | Go 1.26+, `net/http` (routing patterns) | Static binary, `CGO_ENABLED=0` |
-| Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search from M2 |
+| Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search |
 | IMAP | `github.com/emersion/go-imap/v2` (`imapclient`) | **Pre-release (beta)**: pin an exact version, test every upgrade against Dovecot |
 | MIME | `github.com/emersion/go-message` | Parsing and building messages; already a dependency of go-imap. Import `go-message/charset` for legacy charsets |
 | MIME fallback | `github.com/jhillyerd/enmime` | Only if go-message fails on too much real-world mail: more tolerant, but more dependencies |
@@ -100,18 +107,127 @@ that needs them.
   `uidvalidity`, `uidnext`, `highestmodseq`) and **messages** (envelope data:
   subject, from, to, dates, flags, size, a short snippet, threading keys).
 - **Message bodies are not stored in the database.** They are fetched from
-  IMAP when a message is opened. A size-capped cache on disk can come later.
+  IMAP when a message is opened, over a connection of its own that is closed
+  after three minutes without use. The parsed messages used last stay in memory
+  (50 MB). Messages over 50 MB cannot be opened. Only the first 200 characters
+  are stored, as `snippet`, once a message was opened.
 - The **unified inbox** is a query (`unified_inbox` view) across all
   mailboxes with `role = 'inbox'`. This is why the cache exists.
-- **Sync engine (M1/M2):** one worker per account.
-  - IDLE on INBOX for push; poll other folders on an interval.
-  - Use CONDSTORE/QRESYNC (RFC 7162) when the server supports them, so a
-    resync only transfers changes. Fall back to UID ranges and FLAGS otherwise.
-  - If `uidvalidity` changes, drop the folder's cached messages and resync.
-  - Writes from the UI (flags, move, delete) go to IMAP first, then update
-    the cache from the server's answer.
-- **Connections:** M0 uses one SQLite connection. When sync runs long write
-  transactions, split into one writer connection and a small reader pool.
+- **Sync engine:** one worker per enabled account, with two connections. One
+  stays in the inbox and waits with IDLE; the other polls the remaining
+  folders every five minutes and loads older messages, so a long first sync
+  does not delay new mail. Folders are opened read-only.
+  - The newest 200 inbox messages come first, then the newest of every other
+    folder, then the older ones in batches.
+  - **Changed flags:** with CONDSTORE (RFC 7162) only what changed since
+    `highestmodseq`; otherwise the newest 500 messages of a folder are
+    compared, so flag changes on older ones go unnoticed.
+  - **Deleted messages:** if the number of messages differs from the cache
+    once the new ones are loaded, compare all UIDs. go-imap does not support
+    QRESYNC, and this works on every server.
+  - If `uidvalidity` changes, drop the folder's cached messages and resync. A
+    renamed folder counts as a new one.
+  - Changing an account's server or user name drops its cache too.
+  - After an error the worker waits from ten seconds up to 15 minutes. A
+    refused login stops it until the account is edited or Scrinium restarts;
+    if the password worked before, only after the third refusal.
+  - Writes from the UI go to IMAP first, see "Flags, moving and deleting".
+- **SQLite connection:** one is enough so far. During a first sync of 20,000
+  messages (1.6 s from a local server, before the search index) the slowest
+  list request took 25 ms.
+  Split into a writer and a small reader pool if that ever changes.
+- **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
+  then reloads it. Events are not stored, so it reloads everything after
+  reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
+  tab uses one, so the reverse proxy should speak HTTP/2.
+
+### Flags, moving and deleting
+
+- One endpoint, `POST /api/v1/messages/actions`, handles any selection:
+  accounts in parallel, and one command per folder. It uses the connection for
+  opening messages, and reports success per message. The cache changes only
+  after the server confirmed.
+- **Moving** uses `MOVE`. Without it: `COPY`, wait for the answer, then
+  `\Deleted` and `UID EXPUNGE`. go-imap's own fallback sends all of them at
+  once, so a refused copy would lose the messages. If a connection breaks after
+  such a command was sent, it is not repeated.
+- **Without `UIDPLUS`** only a plain `EXPUNGE` is left, which removes everything
+  marked as deleted. If that includes other messages, the user is asked before
+  anything changes.
+- **A moved message keeps its row id**, so undo just moves the same id back. The
+  new UID comes from `COPYUID`. With several messages their Message-IDs are
+  compared as well, because go-imap sorts the UIDs. Servers without `COPYUID`
+  are searched for the Message-ID. If the place stays unknown, the next sync
+  loads the message with a new id, and undo is not offered.
+- **Row ids of messages are never used again** (`AUTOINCREMENT`), so an outdated
+  browser tab cannot act on another message.
+- **Trash** is created if missing. **Archive** is the folder with that role, or
+  the one the user picked (`accounts.archive_folder`); on Gmail it is "All
+  Mail". Deleting for good only works inside the trash.
+
+### Writing and sending
+
+- **Drafts** and their attachments live in SQLite and are saved two seconds
+  after the last change. Recipients are kept as typed and only checked when
+  sending. The server prepares replies and forwards, so quoting, prefixes and
+  `References` have one implementation. Drafts are not copied to the IMAP
+  Drafts folder yet.
+- **Outbox:** sending builds the message and stores it before the first
+  attempt. A goroutine sends what is due, one message per account at a time.
+  The draft is kept, hidden, until the server accepted the message, so a
+  refused one can be edited.
+  - Network errors and temporary refusals (4xx) are repeated after one minute,
+    doubling up to one hour, without an end. A permanent refusal (5xx) or a
+    refused login waits for the user.
+  - **All recipients or none:** if one is refused, the message is not sent.
+  - **Unclear results are never repeated automatically.** The state `sending`
+    is stored right before the end of the message goes out. If no answer
+    follows, or Scrinium stops at that moment, the message may have been
+    delivered, so the user decides. The `Message-ID` stays the same, which
+    lets many servers drop a duplicate.
+- **Sent copy:** appended to the Sent folder over a connection of its own,
+  unless `accounts.save_sent` is off (Gmail stores it by itself). If this
+  fails, only the copy is repeated. It first looks for the `Message-ID`, so no
+  copy is stored twice. A missing Sent folder is created. Blind copies are
+  listed in this copy only.
+- **Suggestions** come from the table `addresses`, filled along with the
+  message cache. Addresses the user has written to come first, senders of junk
+  mail are left out.
+- An account cannot be deleted while it has messages in the outbox.
+- Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
+
+### Search (M2)
+
+**Subject, people and snippet** are searched in SQLite while the user types:
+
+- The FTS5 table `message_search` indexes the message cache. It uses trigrams,
+  so that parts of words match, which matters for German compounds. It takes
+  about 50 MB for 100,000 messages (22 MB with whole words) and holds no copy of
+  the texts.
+- **Triggers** on `messages` keep the index current, so no code can forget it.
+  `INSERT OR REPLACE` only tells them which rows it removed with
+  `recursive_triggers`, which is on for every connection. Flags are not part of
+  the index and changing them does not touch it. The index adds about 1.1
+  seconds to storing 20,000 messages.
+- **One query:** collect the ids the index finds, then walk through the messages
+  by date until the page is full. Asking the index about each message instead
+  took 20 seconds for rare words.
+- **Speed** with 100,000 messages: up to 45 ms for words of three or more
+  characters. Shorter ones are not in the index and use `LIKE`, which takes
+  about 120 ms if nothing matches and only ignores accents in longer words.
+  Filters alone take about 90 ms if nothing matches. Measure again with
+  `go test ./internal/mail/cache -run '^$' -bench Search -benchtime 10x`.
+- **API:** `POST /api/v1/search`. `keep` names messages that stay in the
+  results although they no longer match: reading a message must not remove it
+  from a search for unread ones.
+- **Search terms** are neither logged nor part of any URL. The browser keeps
+  them in its history state, for going back and reloading.
+
+**Message texts** (planned, task 08) are searched by the mail servers with `UID
+SEARCH`, only when the user asks for it. Speed and results differ between
+servers. They are not indexed in SQLite: that would mean downloading all mail
+once and keeping an index of nearly half the size of the texts. Even without the
+texts themselves, it would hold the words of every message.
 
 ## Calendar and contacts (M4, M5)
 
@@ -172,15 +288,51 @@ Notes on the two servers:
 
 ## Security
 
-- **No login in M0.** M1 adds a single admin login (password with Argon2id,
-  later passkeys). Optionally trust a reverse proxy's forward-auth header.
-- **Stored secrets** (IMAP/SMTP passwords, OAuth refresh tokens, Radicale
-  credentials) are encrypted with a key that is *not* in the database:
-  `SCRINIUM_SECRET_KEY_FILE` (Podman secret) from M1 on. Cypht's idea of
-  deriving the key from the user's password is an option to revisit.
-- **HTML mail** is sanitized server-side, then rendered in a sandboxed
-  `<iframe>` (no scripts, no same-origin) with its own strict CSP. Remote
-  images are blocked by default and can be loaded per message or per sender.
+- **Login:** users are created on the command line (`scrinium user add`) and
+  log in with a password (Argon2id, RFC 9106's second recommended option).
+  Passkeys and a reverse proxy's forward-auth header may come later.
+- **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
+  cookie; the database holds only its SHA-256 hash. They end after 30 days
+  without use, on logout and when the password changes.
+- **Every `/api/` route except login needs a session.** The check wraps the
+  whole API router, so a new route is protected without doing anything.
+- **CSRF:** requests other than GET and HEAD need an `Origin` (or `Referer`)
+  that matches `Host`. Reverse proxies must pass `Host` through.
+- **Login limiter:** in memory, per user name and per client address (IPv6 per
+  /64). After five failures the wait doubles from one second, up to one minute
+  per user name, so nobody can lock a user out for long, and up to 15 minutes
+  per address. `X-Forwarded-For` counts only from `SCRINIUM_TRUSTED_PROXIES`.
+  At most two passwords are checked at once, because each needs 64 MiB.
+- **Stored secrets** (IMAP/SMTP passwords, later OAuth refresh tokens and
+  Radicale credentials) are encrypted with AES-256-GCM. The key is *not* in
+  the database: `SCRINIUM_SECRET_KEY_FILE` (Podman secret). Each value starts
+  with a version and a key id, so keys can be rotated later, and is bound to
+  its row, so it cannot be copied to another account. Without a key Scrinium
+  runs, but stores and reads no passwords. Cypht's idea of deriving the key
+  from the user's password is an option to revisit.
+- **A stored password only goes to the server it was entered for.** Changing
+  host, port, encryption or user name requires entering it again, so an open
+  session is not enough to send it elsewhere.
+- **Mail server connections** always verify certificates, and STARTTLS never
+  falls back to plain text. "No encryption" has to be chosen explicitly.
+  Logged-in users can make Scrinium connect to any host and port, also in the
+  internal network: they are trusted, and home servers live there.
+- **HTML mail** passes three barriers, each of which should be enough:
+  - The server keeps only listed elements, attributes and CSS properties.
+    `<style>` blocks are dropped, so some newsletters look plainer.
+  - The browser shows the result in an `<iframe sandbox>` without scripts and
+    without an origin, so it can reach neither the app nor the API.
+  - The frame's own CSP allows nothing but inline styles and `data:` images.
+- **Images in mail:** browsers do not let a frame without an origin load
+  anything from Scrinium, so the app around it fetches them and inserts them as
+  `data:` URLs. Remote images are blocked until the user asks for them. The
+  server then loads them, never the browser: only addresses that occur in that
+  message, only public IP addresses (checked when connecting, so DNS and
+  redirects cannot get around it), at most 10 MB, and only PNG, JPEG, GIF and
+  WebP, judged by the data. The sender still learns that someone loaded them.
+- **Attachments** are always offered for saving, as `application/octet-stream`.
+  Only the four image types above may be displayed. What the message claims is
+  shown as text and never used.
 - The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
   'none'` on every response.
 
@@ -218,3 +370,15 @@ Notes on the two servers:
 | 2026-12-21 | Full SQLite cache for calendar and contacts | Fast search, range queries and autocomplete; Radicale stays source of truth |
 | 2026-12-21 | Test the DAV client against Radicale and RustiCal | Keeps Scrinium server-agnostic; RustiCal fits the one-binary/SQLite idea and may become the default once it reaches 1.0 |
 | 2026-12-22 | Renamed from Poststelle to Scrinium | "Poststelle" only names mail; a *scrinium* held a Roman's letters and records, which fits mail, calendar and contacts. International and not taken by other software |
+| 2026-12-23 | Trusted proxies are configured explicitly | Behind a proxy every client has the same address, so the per-address limiter needs `X-Forwarded-For`, which anyone can forge unless the sender is known |
+| 2026-12-23 | Changing an account's server needs its password again | Otherwise anyone with access to an open session could send the stored password to a server of their own |
+| 2026-12-23 | CONDSTORE without QRESYNC; deletions by comparing UIDs | go-imap has no QRESYNC, and patching it would mean maintaining a fork. The comparison only runs when message counts differ |
+| 2026-12-23 | Two IMAP connections per account | IDLE blocks a connection, and new mail should arrive while older messages still load |
+| 2026-12-23 | Images reach the message frame as `data:` URLs | Without `allow-same-origin` browsers block the frame's requests to Scrinium, and with it a mistake in the sanitizer would expose the app |
+| 2026-12-23 | Multipart bodies are split by our own code | go-message stops at the first damaged part header and would hide the rest of the message; it still reads headers and decodes |
+| 2026-12-23 | Drafts, attachments and unsent mail are stored in SQLite | They exist nowhere else, sending has to survive a restart, and one file stays enough for a backup |
+| 2026-12-23 | A message whose delivery is unclear is not sent again automatically | SMTP cannot tell whether it arrived; a duplicate is worse than a question |
+| 2026-12-23 | Our own fallback for servers without `MOVE` | go-imap's version marks and expunges messages even if copying them failed |
+| 2026-12-23 | Message ids stay the same when moving and are never reused | Undo is a plain move back, and an outdated tab cannot delete the wrong message |
+| 2026-12-23 | Message texts are searched by the IMAP servers, not in SQLite | Keeps the rule that bodies are never stored, and needs no full download; the price is that speed and results depend on the server |
+| 2026-12-23 | The search index uses trigrams and is kept by triggers | Finds parts of words, for twice the space of an index of whole words; no code path can forget to update it |

@@ -1,0 +1,14 @@
+subject: Grüße
+from: [{"name":"Jörg","addr":"joerg@example.test"}]
+to: [{"name":"","addr":"alice@example.test"}]
+cc: []
+date: 0001-01-01T00:00:00Z
+incomplete: false
+snippet: Schöne Grüße
+
+--- text ---
+Schöne Grüße
+
+
+--- html ---
+

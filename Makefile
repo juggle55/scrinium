@@ -3,6 +3,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= localhost/scrinium:dev
 DATA    ?= ./.data
+# Plain-HTTP cookies are for local development only.
+DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1 SCRINIUM_SECRET_KEY_FILE=$(DATA)/secret.key
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
@@ -13,7 +15,7 @@ help: ## Show this help
 
 deps: ## First-time setup: resolve Go modules and install frontend packages
 	go mod tidy
-	cd web && npm install
+	cd web && npm ci
 
 web: ## Build the frontend into web/dist
 	cd web && npm run build
@@ -21,11 +23,17 @@ web: ## Build the frontend into web/dist
 build: web ## Build bin/scrinium with the frontend embedded
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/scrinium ./cmd/scrinium
 
-run: build ## Build and run locally on :8080 with data in ./.data
-	SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug ./bin/scrinium
+# Encrypts mail passwords in the local database. Deployments keep the key
+# apart from the data, see the README.
+$(DATA)/secret.key:
+	mkdir -p $(DATA)
+	umask 077 && go run ./cmd/scrinium keygen > $@.tmp && mv $@.tmp $@
 
-dev-api: ## Run the Go server on :8080 (terminal 1)
-	SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug go run ./cmd/scrinium
+run: build $(DATA)/secret.key ## Build and run locally on :8080 with data in ./.data
+	$(DEV_ENV) ./bin/scrinium
+
+dev-api: $(DATA)/secret.key ## Run the Go server on :8080 (terminal 1)
+	$(DEV_ENV) go run ./cmd/scrinium
 
 dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
 	cd web && npm run dev
@@ -38,7 +46,7 @@ test: ## Run Go tests and the TypeScript type check
 container: ## Build the container image $(IMAGE)
 	podman build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
-services-up: ## Start the test servers: GreenMail (mail), Radicale and RustiCal (calendars, contacts)
+services-up: ## Start the test servers: GreenMail and Dovecot (mail), Radicale and RustiCal (calendars, contacts)
 	podman kube play --replace dev/services.yaml
 
 services-down: ## Stop the test servers

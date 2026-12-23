@@ -14,10 +14,18 @@ import (
 	"syscall"
 	"time"
 
-	"scrinium/internal/config"
-	"scrinium/internal/db"
-	"scrinium/internal/server"
-	"scrinium/web"
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/config"
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/images"
+	"github.com/juggle55/scrinium/internal/mail/send"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/secrets"
+	"github.com/juggle55/scrinium/internal/server"
+	"github.com/juggle55/scrinium/web"
 )
 
 // version is set at build time: -ldflags "-X main.version=v0.1.0".
@@ -32,8 +40,17 @@ func main() {
 		case "version":
 			fmt.Println(version)
 			return
+		case "keygen":
+			fmt.Println(secrets.GenerateKey())
+			return
+		case "user":
+			if err := userCommand(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			return
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, version)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, keygen, user, version)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
@@ -54,21 +71,60 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// A key that is configured but unusable is a mistake worth stopping for.
+	var box *secrets.Box
+	if cfg.SecretKeyFile == "" {
+		slog.Warn("SCRINIUM_SECRET_KEY_FILE is not set: mail passwords cannot be stored or read")
+	} else if box, err = secrets.Load(cfg.SecretKeyFile); err != nil {
+		return fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
+	}
+
 	database, err := db.Open(ctx, cfg.DatabasePath())
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer database.Close()
 
+	authService := auth.New(database)
+	go authService.RunCleanup(ctx)
+	if ok, err := authService.HasUsers(ctx); err != nil {
+		return err
+	} else if !ok {
+		slog.Warn("nobody can log in yet, create a user with: scrinium user add <name>")
+	}
+
+	hub := events.NewHub()
+	accountStore, mailStore := accounts.NewStore(database, box), cache.NewStore(database)
+	manager := mailsync.NewManager(accountStore, mailStore, hub, mailsync.Options{})
+	defer manager.Close() // before the database closes
+	if err := manager.Start(); err != nil {
+		return fmt.Errorf("start sync: %w", err)
+	}
+	sender := send.NewService(database, accountStore, manager, hub, send.Options{MaxUpload: cfg.MaxUpload})
+	defer sender.Close() // before the sync, which stores the copies
+	if err := sender.Start(); err != nil {
+		return fmt.Errorf("start sending: %w", err)
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
-			DB:       database,
-			Version:  version,
-			Frontend: web.Dist(),
+			DB:              database,
+			Auth:            authService,
+			Accounts:        accountStore,
+			Mail:            mailStore,
+			Sync:            manager,
+			Events:          hub,
+			Images:          images.NewLoader(),
+			Send:            sender,
+			Version:         version,
+			Frontend:        web.Dist(),
+			InsecureCookies: cfg.InsecureCookies,
+			TrustedProxies:  cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	srv.RegisterOnShutdown(hub.Close) // event streams would never end by themselves
 
 	errCh := make(chan error, 1)
 	go func() {

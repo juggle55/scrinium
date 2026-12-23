@@ -7,10 +7,10 @@ brief in `docs/tasks/` you were asked to carry out.
 
 ## Commands
 
-- `make deps` once (go mod tidy, npm install)
+- `make deps` once (go mod tidy, npm ci)
 - `make test` before every commit (go vet, go test, tsc)
 - `make dev-api` + `make dev-web` for local development
-- `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP),
+- `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP), Dovecot (IMAP),
   Radicale and RustiCal (CalDAV/CardDAV); `make rustical-user` once for a
   RustiCal user
 
@@ -20,7 +20,8 @@ brief in `docs/tasks/` you were asked to carry out.
   storage. No cgo (`CGO_ENABLED=0` must keep working).
 - Standard library first. Ask before adding a Go or npm dependency.
 - The IMAP servers are the source of truth for mail. Never store full message
-  bodies in SQLite.
+  bodies in SQLite. The only exception is what the user writes: drafts, their
+  attachments and the outbox, which exist nowhere else until they are sent.
 - Radicale is the source of truth for calendars and contacts. Scrinium keeps
   a complete, disposable cache in SQLite (raw iCalendar/vCard included) and
   writes to Radicale first, with ETag preconditions.

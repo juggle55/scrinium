@@ -4,16 +4,15 @@
 # --- 1. frontend --------------------------------------------------------------
 FROM docker.io/library/node:24-alpine AS web
 WORKDIR /src/web
-COPY web/package.json web/package-lock.json* ./
-# Switch to plain `npm ci` once package-lock.json is committed.
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
 COPY web/ ./
 RUN npm run build
 
 # --- 2. backend ---------------------------------------------------------------
 FROM docker.io/library/golang:1.27-alpine AS build
 WORKDIR /src
-COPY go.mod go.sum* ./
+COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist

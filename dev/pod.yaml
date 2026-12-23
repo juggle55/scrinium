@@ -1,4 +1,4 @@
-# Full local stack in one pod, the way production will look from M4:
+# Full local stack in one pod, the way production looks:
 # the Scrinium image, Radicale, and the GreenMail test server.
 # Containers in a pod share localhost, so Scrinium reaches IMAP at
 # localhost:3143, SMTP at localhost:3025 and Radicale at localhost:5232.
@@ -31,6 +31,8 @@ spec:
           value: "1"
         - name: SCRINIUM_SECRET_KEY_FILE
           value: /run/scrinium/secret.key
+        - name: SCRINIUM_DAV_URL # any user name and password works here
+          value: http://localhost:5232
       ports:
         - containerPort: 8080
           hostPort: 8080

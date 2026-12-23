@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 // Options are the dependencies the HTTP layer needs.

@@ -14,10 +14,10 @@ import (
 	"syscall"
 	"time"
 
-	"scrinium/internal/config"
-	"scrinium/internal/db"
-	"scrinium/internal/server"
-	"scrinium/web"
+	"github.com/juggle55/scrinium/internal/config"
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/server"
+	"github.com/juggle55/scrinium/web"
 )
 
 // version is set at build time: -ldflags "-X main.version=v0.1.0".

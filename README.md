@@ -63,7 +63,7 @@ them all.
 
 ```sh
 mkdir -p ~/.config/containers/systemd
-cp deploy/scrinium.container ~/.config/containers/systemd/   # set OWNER in Image= first
+cp deploy/scrinium.container ~/.config/containers/systemd/
 systemctl --user daemon-reload
 systemctl --user start scrinium
 ```

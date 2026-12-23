@@ -17,8 +17,7 @@ After=network-online.target
 
 [Container]
 ContainerName=scrinium
-# Replace OWNER with your GitHub user or organization (lowercase).
-Image=ghcr.io/OWNER/scrinium:latest
+Image=ghcr.io/juggle55/scrinium:latest
 AutoUpdate=registry
 
 # Listen on localhost only. Put a reverse proxy with TLS (Caddy, Traefik,

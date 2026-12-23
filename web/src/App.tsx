@@ -7,10 +7,13 @@ import Compose from "./Compose";
 import Login from "./Login";
 import MessageList from "./MessageList";
 import { Drafts, Outbox } from "./Outbox";
+import Overlays from "./Overlays";
 import { navigate, usePath } from "./router";
 import { meKey } from "./session";
 import Settings from "./Settings";
 import Sidebar from "./Sidebar";
+import { showDialog } from "./actions";
+import { useShortcuts } from "./shortcuts";
 import { errorBox, primaryButton } from "./ui";
 
 export default function App() {
@@ -31,6 +34,7 @@ export default function App() {
 
 function Shell({ user }: { user: User }) {
   useLiveUpdates();
+  useShortcuts({ "?": () => showDialog({ kind: "shortcuts" }) });
   const path = usePath();
   // "/", "/mailbox/5", and with an open message "/m/7" or "/mailbox/5/m/7"
   const match = /^(\/mailbox\/(\d+))?(?:\/m\/(\d+))?\/?$/.exec(path);
@@ -66,6 +70,7 @@ function Shell({ user }: { user: User }) {
           <UnifiedInbox selected={selected} />
         )}
       </main>
+      <Overlays />
     </div>
   );
 }

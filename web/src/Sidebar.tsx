@@ -5,6 +5,7 @@ import { draftsKey, mailboxesKey, outboxKey, statusKey } from "./live";
 import { compose } from "./drafts";
 import { navigate } from "./router";
 import { setUser } from "./session";
+import { useShortcuts } from "./shortcuts";
 import { primaryButton } from "./ui";
 
 export default function Sidebar({ user, path }: { user: User; path: string }) {
@@ -18,6 +19,12 @@ export default function Sidebar({ user, path }: { user: User; path: string }) {
   // Send from the account whose folder is open, otherwise from the first one.
   const openBox = mailboxes.data?.find((m) => path === `/mailbox/${m.id}`);
   const sender = openBox?.accountId ?? accounts.data?.find((a) => a.enabled)?.id ?? accounts.data?.[0]?.id;
+  const writeNew = () => {
+    if (sender !== undefined && !write.isPending && !window.location.pathname.startsWith("/compose/")) {
+      write.mutate({ mode: "new", accountId: sender });
+    }
+  };
+  useShortcuts({ c: writeNew });
   const stuck = outbox.data?.some((m) => m.state === "failed" || m.state === "unclear");
 
   const enabled = new Set(accounts.data?.filter((a) => a.enabled).map((a) => a.id));

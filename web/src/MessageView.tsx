@@ -1,16 +1,24 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
 import { compose } from "./drafts";
+import { useShortcuts } from "./shortcuts";
 import { errorBox, secondaryButton, warningBox } from "./ui";
 
+type Props = {
+  id: number;
+  onClose: () => void;
+  /** Buttons next to those for answering. */
+  actions: ReactNode;
+};
+
 /** One opened message. Remount it to switch to another. */
-export default function MessageView({ id, onClose }: { id: number; onClose: () => void }) {
+export default function MessageView({ id, onClose, actions }: Props) {
   const query = useQuery({
     queryKey: ["message", id],
     queryFn: () => api.message(id),
     staleTime: Infinity, // a message never changes
-    gcTime: 0, // but its id can be used again after it was deleted
+    gcTime: 0, // and rarely comes back
     retry: false, // the server has already tried twice
   });
 
@@ -30,12 +38,12 @@ export default function MessageView({ id, onClose }: { id: number; onClose: () =
           </button>
         </div>
       )}
-      {query.data && <Content message={query.data} />}
+      {query.data && <Content message={query.data} actions={actions} />}
     </article>
   );
 }
 
-function Content({ message: m }: { message: MessageDetail }) {
+function Content({ message: m, actions }: { message: MessageDetail; actions: ReactNode }) {
   const [plain, setPlain] = useState(false);
   const [remote, setRemote] = useState(false);
   const images = useQuery({
@@ -71,7 +79,9 @@ function Content({ message: m }: { message: MessageDetail }) {
             ))}
           </ul>
         )}
-        <Answer id={m.id} several={m.to.length + m.cc.length > 1} />
+        <Answer id={m.id} several={m.to.length + m.cc.length > 1}>
+          {actions}
+        </Answer>
         {m.html !== "" && (
           <button
             type="button"
@@ -126,13 +136,19 @@ function Content({ message: m }: { message: MessageDetail }) {
   );
 }
 
-function Answer({ id, several }: { id: number; several: boolean }) {
+function Answer({ id, several, children }: { id: number; several: boolean; children: ReactNode }) {
   const start = useMutation({ mutationFn: compose });
+  const answer = (mode: "reply" | "replyAll" | "forward") => {
+    if (!start.isPending) {
+      start.mutate({ mode, messageId: id });
+    }
+  };
+  useShortcuts({ r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") });
   const button = (mode: "reply" | "replyAll" | "forward", label: string) => (
     <button
       type="button"
       disabled={start.isPending}
-      onClick={() => start.mutate({ mode, messageId: id })}
+      onClick={() => answer(mode)}
       className={`${secondaryButton} !py-1`}
     >
       {label}
@@ -143,6 +159,7 @@ function Answer({ id, several }: { id: number; several: boolean }) {
       {button("reply", "Reply")}
       {several && button("replyAll", "Reply all")}
       {button("forward", "Forward")}
+      {children}
       {start.isError && (
         <span role="alert" className="text-xs text-red-700 dark:text-red-300">
           {start.error.message}

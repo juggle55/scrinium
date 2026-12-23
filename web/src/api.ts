@@ -75,6 +75,18 @@ export type Message = {
 /** Newest first; nextCursor is empty on the last page. */
 export type MessagePage = { messages: Message[]; nextCursor: string };
 
+export type Action = "seen" | "unseen" | "flag" | "unflag" | "move" | "archive" | "trash" | "delete";
+
+export type ActionResult = {
+  id: number;
+  ok: boolean;
+  error?: string;
+  /** Errors the user can do something about. */
+  code?: "noArchive" | "othersDeleted";
+  /** Move the message to this folder to undo the action. */
+  movedFrom?: number;
+};
+
 export type Address = { name: string; addr: string };
 
 export type Attachment = {
@@ -235,6 +247,12 @@ export const api = {
   message: (id: number) => request<MessageDetail>("GET", `/api/v1/messages/${id}`),
   partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
   blob: async (path: string) => (await check(await fetch(path), path)).blob(),
+  /** Up to 1000 messages. allowExpunge confirms "othersDeleted". */
+  act: (body: { ids: number[]; action: Action; mailboxId?: number; allowExpunge?: boolean }) =>
+    request<{ results: ActionResult[] }>("POST", "/api/v1/messages/actions", body).then((r) => r.results),
+  /** Without a folder, a new one is created. */
+  setArchive: (accountId: number, mailboxId?: number) =>
+    request<void>("PUT", `/api/v1/accounts/${accountId}/archive`, { mailboxId }),
   unifiedInbox: (before: string) =>
     request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&before=${before}`),
 

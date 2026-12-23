@@ -138,6 +138,28 @@ func TestCalendarLogin(t *testing.T) {
 		t.Errorf("before %+v, after %+v", first, next)
 	}
 
+	// Hiding is remembered, also when the calendar changes on the server.
+	hide := fmt.Sprintf("/api/v1/calendars/%d", next[0].ID)
+	s.call(s.alice, "PATCH", hide, `{"hidden":true}`, 204)
+	sim.Set("alice", "b", "Hidden house")
+	s.call(s.alice, "POST", refresh, "", 204)
+	if got := s.waitCalendars(s.alice, calendar.Idle, "Hidden house,New").Calendars; !got[0].Hidden || got[1].Hidden {
+		t.Errorf("after hiding: %+v", got)
+	}
+	s.call(s.bob, "PATCH", hide, `{"hidden":false}`, 404)
+	s.call(s.alice, "PATCH", "/api/v1/calendars/9999", `{"hidden":true}`, 404)
+	s.call(s.alice, "PATCH", "/api/v1/calendars/x", `{"hidden":true}`, 404)
+	for _, bad := range []string{"{}", "{", `{"hidden":1}`} {
+		s.call(s.alice, "PATCH", hide, bad, 400)
+	}
+	if !s.calendars(s.alice).Calendars[0].Hidden {
+		t.Error("shown again by a wrong request")
+	}
+	s.call(s.alice, "PATCH", hide, `{"hidden":false}`, 204)
+	if s.calendars(s.alice).Calendars[0].Hidden {
+		t.Error("still hidden")
+	}
+
 	// Entering a wrong password keeps the old login.
 	s.call(s.alice, "PUT", account, davLogin("alice", "mail-password-wrong"), 409)
 	if a := login(s.alice); a.Username != "alice" {

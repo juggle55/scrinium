@@ -9,6 +9,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -66,6 +67,29 @@ func (s *server) listCalendars(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, calendarsResponse{list, s.opts.CalendarSync.Status(userID)})
+}
+
+// updateCalendar hides a calendar or shows it again.
+func (s *server) updateCalendar(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Hidden *bool `json:"hidden"`
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		calendarError(w, calendar.ErrNoCalendar)
+		return
+	}
+	if err := readJSON(w, r, &req); err != nil || req.Hidden == nil {
+		calendarError(w, errBadRequest)
+		return
+	}
+	userID := currentUser(r.Context()).ID
+	if err := s.opts.Calendar.SetHidden(r.Context(), userID, id, *req.Hidden); err != nil {
+		calendarError(w, err)
+		return
+	}
+	s.opts.Events.Publish(userID, events.Event{Type: events.TypeCalendarStatus}) // other windows
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // refreshCalendars starts a sync and does not wait for it.
@@ -140,6 +164,8 @@ func calendarError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, failed.Message)
 	case errors.Is(err, calendar.ErrNotFound):
 		writeError(w, http.StatusNotFound, "This event does not exist anymore.")
+	case errors.Is(err, calendar.ErrNoCalendar):
+		writeError(w, http.StatusNotFound, "This calendar does not exist anymore.")
 	case errors.Is(err, calendar.ErrNotConfigured):
 		writeError(w, http.StatusConflict, "The calendar is not set up. The administrator has to set SCRINIUM_DAV_URL.")
 	case errors.Is(err, secrets.ErrNoKey):

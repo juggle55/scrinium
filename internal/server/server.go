@@ -103,6 +103,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("PUT /api/v1/dav/account", s.saveDAVAccount)
 	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)
 	api.HandleFunc("GET /api/v1/calendars", s.listCalendars)
+	api.HandleFunc("PATCH /api/v1/calendars/{id}", s.updateCalendar)
 	api.HandleFunc("POST /api/v1/calendars/refresh", s.refreshCalendars)
 	api.HandleFunc("GET /api/v1/calendar/events", s.listEvents)
 	api.HandleFunc("GET /api/v1/calendar/events/{id}", s.getEvent)

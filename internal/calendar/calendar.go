@@ -46,6 +46,8 @@ type Calendar struct {
 	Name     string `json:"name"`
 	Color    string `json:"color"` // #rrggbb or #rrggbbaa, empty if the server has none
 	ReadOnly bool   `json:"readOnly"`
+	// Hidden calendars are left out by the browser, not by the API.
+	Hidden bool `json:"hidden"`
 	// Unreadable counts events that Scrinium cannot read and does not show.
 	Unreadable int `json:"unreadable"`
 }
@@ -147,7 +149,7 @@ func (s *Store) Delete(ctx context.Context, userID int64) error {
 
 // Calendars returns the calendars as they were loaded last.
 func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, color, read_only,
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, color, read_only, hidden,
 		(SELECT COUNT(*) FROM dav_objects o WHERE o.collection_id = dav_collections.id AND o.unreadable) FROM dav_collections
 		WHERE user_id = ? AND kind = 'calendar' ORDER BY name COLLATE NOCASE, id`, userID)
 	if err != nil {
@@ -157,12 +159,24 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 	out := []Calendar{}
 	for rows.Next() {
 		var c Calendar
-		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.ReadOnly, &c.Unreadable); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.ReadOnly, &c.Hidden, &c.Unreadable); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// SetHidden stores whether the user wants to see a calendar.
+func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = 'calendar'`, hidden, id, userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	return ErrNoCalendar
 }
 
 // client returns a client with the user's login. sealed identifies the login,

@@ -86,6 +86,9 @@ func putObject(ctx context.Context, tx *sql.Tx, collectionID int64, item dav.Ite
 // ErrNotFound means that the event does not exist, or belongs to someone else.
 var ErrNotFound = errors.New("event not found")
 
+// ErrNoCalendar means the same for a calendar.
+var ErrNoCalendar = errors.New("calendar not found")
+
 // Occurrence is one time an event takes place, as lists show it.
 type Occurrence struct {
 	EventID    int64 `json:"eventId"`

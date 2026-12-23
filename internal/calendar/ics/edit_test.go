@@ -368,20 +368,6 @@ func TestWriteZone(t *testing.T) {
 	}
 }
 
-func TestFold(t *testing.T) {
-	for _, s := range []string{"", strings.Repeat("a", 75), strings.Repeat("a", 76), strings.Repeat("ü", 200), "a" + strings.Repeat("ü", 200), strings.Repeat("🧀", 100)} {
-		folded := fold(s)
-		if strings.ReplaceAll(folded, "\r\n ", "") != s {
-			t.Errorf("%.20q changed", s)
-		}
-		for l := range strings.SplitSeq(folded, "\r\n") {
-			if len(l) > 75 || strings.ToValidUTF8(l, "") != l {
-				t.Errorf("bad line %q", l)
-			}
-		}
-	}
-}
-
 func FuzzEdit(f *testing.F) {
 	for _, p := range programs {
 		f.Add(p.data, "20260413T080000Z", "Title\nX:1", "2026-04-02T10:00", true)

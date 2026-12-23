@@ -4,9 +4,10 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/emersion/go-ical"
+
+	"github.com/juggle55/scrinium/internal/contentline"
 )
 
 // Details is what an event says about itself. All texts are plain text, and
@@ -45,10 +46,10 @@ type Reminder struct {
 }
 
 // Summary returns the title.
-func (e *Event) Summary() string { return line(e.text(ical.PropSummary)) }
+func (e *Event) Summary() string { return contentline.Line(e.text(ical.PropSummary)) }
 
 // Location returns the place.
-func (e *Event) Location() string { return line(e.text(ical.PropLocation)) }
+func (e *Event) Location() string { return contentline.Line(e.text(ical.PropLocation)) }
 
 // Cancelled reports whether the event does not take place.
 func (e *Event) Cancelled() bool {
@@ -57,7 +58,7 @@ func (e *Event) Cancelled() bool {
 
 func (e *Event) text(name string) string {
 	if p := e.props.Get(name); p != nil {
-		return unescape(p.Value)
+		return contentline.Unescape(p.Value)
 	}
 	return ""
 }
@@ -66,7 +67,7 @@ func (e *Event) text(name string) string {
 // the rule is the one of its series.
 func (o *Object) Details(x Occurrence) Details {
 	e := x.Event
-	d := Details{Times: e.times(x.start), Description: clean(e.text(ical.PropDescription)), Attendees: []Person{}, Reminders: []Reminder{}}
+	d := Details{Times: e.times(x.start), Description: contentline.Clean(e.text(ical.PropDescription)), Attendees: []Person{}, Reminders: []Reminder{}}
 	if u, err := url.Parse(e.text(ical.PropURL)); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 		d.URL = u.String()
 	}
@@ -75,7 +76,7 @@ func (o *Object) Details(x Occurrence) Details {
 	}
 	for _, series := range append([]*Event{e}, o.events...) {
 		if p := series.props.Get(ical.PropRecurrenceRule); p != nil && series.uid == e.uid {
-			d.Recurrence = line(p.Value)
+			d.Recurrence = contentline.Line(p.Value)
 			break
 		}
 	}
@@ -95,13 +96,13 @@ func (o *Object) Details(x Occurrence) Details {
 }
 
 func toPerson(p *ical.Prop) Person {
-	out := Person{Name: line(p.Params.Get(ical.ParamCommonName)), Status: strings.ToLower(line(p.Params.Get(ical.ParamParticipationStatus))),
+	out := Person{Name: contentline.Line(p.Params.Get(ical.ParamCommonName)), Status: strings.ToLower(contentline.Line(p.Params.Get(ical.ParamParticipationStatus))),
 		Optional: strings.EqualFold(p.Params.Get(ical.ParamRole), "OPT-PARTICIPANT")}
 	if out.Status == "" {
 		out.Status = "needs-action"
 	}
 	if len(p.Value) > 7 && strings.EqualFold(p.Value[:7], "mailto:") {
-		out.Addr = line(p.Value[7:])
+		out.Addr = contentline.Line(p.Value[7:])
 	}
 	return out
 }
@@ -121,41 +122,3 @@ func (e *Event) reminder(p *ical.Prop) (Reminder, bool) {
 	}
 	return Reminder{}, false
 }
-
-// unescape reads a text value. Unlike go-ical, it accepts commas that are not
-// escaped, and keeps what it does not know.
-func unescape(s string) string {
-	if !strings.Contains(s, `\`) {
-		return s
-	}
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] != '\\' || i+1 == len(s) {
-			b.WriteByte(s[i])
-			continue
-		}
-		i++
-		switch s[i] {
-		case 'n', 'N':
-			b.WriteByte('\n')
-		case '\\', ';', ',':
-			b.WriteByte(s[i])
-		default:
-			b.WriteByte('\\')
-			b.WriteByte(s[i])
-		}
-	}
-	return b.String()
-}
-
-// clean removes control characters except line breaks and tabs.
-func clean(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
-			return -1
-		}
-		return r
-	}, strings.ToValidUTF8(s, "�"))
-}
-
-func line(s string) string { return strings.Join(strings.Fields(clean(s)), " ") }

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-ical"
+
+	"github.com/juggle55/scrinium/internal/contentline"
 )
 
 // zoneYears is how far a written time zone is checked, and how far irregular
@@ -23,7 +25,7 @@ type transition struct {
 
 // writeZone describes a zone from a time on, as a VTIMEZONE. Go only knows the
 // single changes, so the rules behind them are found again here.
-func writeZone(loc *time.Location, from, now time.Time) (*component, error) {
+func writeZone(loc *time.Location, from, now time.Time) (*contentline.Component, error) {
 	last := from
 	if now.After(last) {
 		last = now
@@ -66,9 +68,9 @@ func transitions(loc *time.Location, from, to time.Time) (out []transition) {
 	return out
 }
 
-func describeZone(loc *time.Location, changes []transition, last time.Time, rules bool) *component {
-	c := &component{name: ical.CompTimezone}
-	c.add(newProp(ical.PropTimezoneID, loc.String()))
+func describeZone(loc *time.Location, changes []transition, last time.Time, rules bool) *contentline.Component {
+	c := &contentline.Component{Name: ical.CompTimezone}
+	c.Add(contentline.NewProp(ical.PropTimezoneID, loc.String()))
 	for len(changes) > 0 {
 		// Changes of the same kind belong together.
 		first := changes[0]
@@ -86,14 +88,14 @@ func describeZone(loc *time.Location, changes []transition, last time.Time, rule
 		if rules {
 			if n, rule := yearly(group, last); rule != "" {
 				if n > 0 {
-					c.parts = append(c.parts, part{child: observance(group[:n], "")})
+					c.Parts = append(c.Parts, contentline.Part{Child: observance(group[:n], "")})
 				}
 				group = group[n:]
-				c.parts = append(c.parts, part{child: observance(group[:1], rule)})
+				c.Parts = append(c.Parts, contentline.Part{Child: observance(group[:1], rule)})
 				continue
 			}
 		}
-		c.parts = append(c.parts, part{child: observance(group, "")})
+		c.Parts = append(c.Parts, contentline.Part{Child: observance(group, "")})
 	}
 	return c
 }
@@ -136,21 +138,21 @@ func atPosition(t time.Time, n int) bool {
 
 var weekdayCodes = [7]string{"MO", "TU", "WE", "TH", "FR", "SA", "SU"}
 
-func observance(group []transition, rule string) *component {
+func observance(group []transition, rule string) *contentline.Component {
 	first := group[0]
-	c := &component{name: ical.CompTimezoneStandard}
+	c := &contentline.Component{Name: ical.CompTimezoneStandard}
 	if first.to > first.from {
-		c.name = ical.CompTimezoneDaylight
+		c.Name = ical.CompTimezoneDaylight
 	}
-	c.add(newProp(ical.PropDateTimeStart, first.wall.Format(wallFormat)))
-	c.add(newProp(ical.PropTimezoneOffsetFrom, formatOffset(first.from)))
-	c.add(newProp(ical.PropTimezoneOffsetTo, formatOffset(first.to)))
-	c.add(newProp(ical.PropTimezoneName, first.name))
+	c.Add(contentline.NewProp(ical.PropDateTimeStart, first.wall.Format(wallFormat)))
+	c.Add(contentline.NewProp(ical.PropTimezoneOffsetFrom, formatOffset(first.from)))
+	c.Add(contentline.NewProp(ical.PropTimezoneOffsetTo, formatOffset(first.to)))
+	c.Add(contentline.NewProp(ical.PropTimezoneName, first.name))
 	if rule != "" {
-		c.add(newProp(ical.PropRecurrenceRule, rule))
+		c.Add(contentline.NewProp(ical.PropRecurrenceRule, rule))
 	}
 	for _, t := range group[1:] {
-		c.add(newProp(ical.PropRecurrenceDates, t.wall.Format(wallFormat)))
+		c.Add(contentline.NewProp(ical.PropRecurrenceDates, t.wall.Format(wallFormat)))
 	}
 	return c
 }
@@ -168,8 +170,8 @@ func formatOffset(seconds int) string {
 }
 
 // zoneIsRight reads the description again and compares it around each change.
-func zoneIsRight(c *component, loc *time.Location, from, to time.Time) bool {
-	cal, err := ical.NewDecoder(strings.NewReader((&component{name: ical.CompCalendar, parts: []part{{child: c}}}).String())).Decode()
+func zoneIsRight(c *contentline.Component, loc *time.Location, from, to time.Time) bool {
+	cal, err := ical.NewDecoder(strings.NewReader((&contentline.Component{Name: ical.CompCalendar, Parts: []contentline.Part{{Child: c}}}).String())).Decode()
 	if err != nil {
 		return false
 	}

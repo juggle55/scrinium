@@ -9,6 +9,7 @@ import (
 
 	"github.com/emersion/go-ical"
 
+	"github.com/juggle55/scrinium/internal/contentline"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -78,7 +79,7 @@ type ReminderChange struct {
 
 var (
 	// ErrNotEditable means that Scrinium cannot change the event safely.
-	ErrNotEditable = errNotEditable
+	ErrNotEditable = errors.New("not an event that can be changed")
 	// ErrNoOccurrence means that the series does not have this occurrence.
 	ErrNoOccurrence = errors.New("no such occurrence")
 )
@@ -105,19 +106,19 @@ func Create(uid string, c Change, now time.Time) (string, error) {
 	if c.Times == nil {
 		return "", invalid.New(phrase.EventTimes.Say())
 	}
-	event := &component{name: ical.CompEvent}
-	event.add(newProp(ical.PropUID, uid))
-	event.add(newProp(ical.PropDateTimeStamp, stamp(now)))
-	event.add(newProp(ical.PropCreated, stamp(now)))
-	cal := &component{name: ical.CompCalendar}
-	cal.add(newProp(ical.PropVersion, "2.0"))
-	cal.add(newProp(ical.PropProductID, "-//Scrinium//Scrinium//EN"))
-	cal.parts = append(cal.parts, part{child: event})
+	event := &contentline.Component{Name: ical.CompEvent}
+	event.Add(contentline.NewProp(ical.PropUID, uid))
+	event.Add(contentline.NewProp(ical.PropDateTimeStamp, stamp(now)))
+	event.Add(contentline.NewProp(ical.PropCreated, stamp(now)))
+	cal := &contentline.Component{Name: ical.CompCalendar}
+	cal.Add(contentline.NewProp(ical.PropVersion, "2.0"))
+	cal.Add(contentline.NewProp(ical.PropProductID, "-//Scrinium//Scrinium//EN"))
+	cal.Parts = append(cal.Parts, contentline.Part{Child: event})
 	e := &editor{cal: cal, obj: &Object{UID: uid}, now: now}
 	if err := e.change(event, nil, c); err != nil {
 		return "", err
 	}
-	event.set(newProp(ical.PropSequence, "0"))
+	event.Set(contentline.NewProp(ical.PropSequence, "0"))
 	return e.result()
 }
 
@@ -144,7 +145,7 @@ func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time
 	}
 	target, event := e.series, e.event
 	if target == nil {
-		return "", errNotEditable
+		return "", ErrNotEditable
 	}
 	if err := e.change(target, event, c); err != nil {
 		return "", err
@@ -169,7 +170,7 @@ func Remove(data, key string, now time.Time) (string, error) {
 	}
 	if event.replaces != nil {
 		gone := e.components[event]
-		e.cal.keep(func(p part) bool { return p.child == nil || p.child != gone })
+		e.cal.Keep(func(p contentline.Part) bool { return p.Child == nil || p.Child != gone })
 	}
 	if e.series == nil {
 		if len(e.obj.changed) <= 1 {
@@ -180,7 +181,7 @@ func Remove(data, key string, now time.Time) (string, error) {
 	if !e.event.repeats() {
 		return "", nil
 	}
-	e.series.add(e.sameKind(ical.PropExceptionDates, start))
+	e.series.Add(e.sameKind(ical.PropExceptionDates, start))
 	e.touch(e.series)
 	text, err := e.result()
 	if err != nil {
@@ -211,47 +212,47 @@ func (o *Object) isEmpty() bool {
 
 // editor changes the text of one object. obj is what the text said before.
 type editor struct {
-	cal        *component
+	cal        *contentline.Component
 	obj        *Object
-	components map[*Event]*component
-	series     *component // nil if there are only single occurrences
-	event      *Event     // what series said
+	components map[*Event]*contentline.Component
+	series     *contentline.Component // nil if there are only single occurrences
+	event      *Event                 // what series said
 	now        time.Time
 }
 
 func newEditor(data string, now time.Time) (*editor, error) {
 	obj, err := Parse(data)
 	if err != nil {
-		return nil, errNotEditable
+		return nil, ErrNotEditable
 	}
-	cal, err := readText(data)
+	cal, err := contentline.Read(data, ical.CompCalendar)
 	if err != nil {
-		return nil, err
+		return nil, ErrNotEditable
 	}
-	e := &editor{cal: cal, obj: obj, components: map[*Event]*component{}, now: now}
-	list := cal.children(ical.CompEvent)
+	e := &editor{cal: cal, obj: obj, components: map[*Event]*contentline.Component{}, now: now}
+	list := cal.Children(ical.CompEvent)
 	if len(obj.events) > 1 || len(obj.events)+len(obj.changed) != len(list) || len(list) == 0 {
-		return nil, errNotEditable
+		return nil, ErrNotEditable
 	}
 	changed := obj.changed
 	for _, c := range list { // both lists have the order of the text
-		if c.get(ical.PropRecurrenceID) == nil {
+		if c.Get(ical.PropRecurrenceID) == nil {
 			if e.series != nil || len(obj.events) == 0 {
-				return nil, errNotEditable
+				return nil, ErrNotEditable
 			}
 			e.series, e.event = c, obj.events[0]
 			e.components[e.event] = c
 			continue
 		}
 		if len(changed) == 0 {
-			return nil, errNotEditable
+			return nil, ErrNotEditable
 		}
 		e.components[changed[0]] = c
 		changed = changed[1:]
 	}
 	for _, x := range obj.changed {
 		if x.uid != obj.UID {
-			return nil, errNotEditable
+			return nil, ErrNotEditable
 		}
 	}
 	return e, nil
@@ -274,7 +275,7 @@ func (e *editor) find(key string) (*Event, moment, error) {
 
 // occurrence returns the component of one occurrence, and makes one if it did
 // not differ from the series until now.
-func (e *editor) occurrence(key string) (*component, *Event, error) {
+func (e *editor) occurrence(key string) (*contentline.Component, *Event, error) {
 	event, start, err := e.find(key)
 	if err != nil {
 		return nil, nil, err
@@ -285,29 +286,29 @@ func (e *editor) occurrence(key string) (*component, *Event, error) {
 	if !event.repeats() {
 		return nil, nil, ErrNoOccurrence
 	}
-	c := e.series.clone()
-	c.remove(ical.PropRecurrenceRule, ical.PropRecurrenceDates, ical.PropExceptionDates, "EXRULE", ical.PropRecurrenceID)
+	c := e.series.Clone()
+	c.Remove(ical.PropRecurrenceRule, ical.PropRecurrenceDates, ical.PropExceptionDates, "EXRULE", ical.PropRecurrenceID)
 	id := e.sameKind(ical.PropRecurrenceID, start)
-	for i, p := range c.parts {
-		if p.prop != nil && p.prop.Name == ical.PropUID {
-			c.insert(i+1, newPart(id))
+	for i, p := range c.Parts {
+		if p.Prop != nil && p.Prop.Name == ical.PropUID {
+			c.Insert(i+1, contentline.NewPart(id))
 			break
 		}
 	}
 	one := *event
 	one.start, one.replaces, one.rule, one.extra = start, &start, nil, nil
-	if end := c.get(ical.PropDateTimeEnd); end != nil {
+	if end := c.Get(ical.PropDateTimeEnd); end != nil {
 		e.writeEnd(c, &one, one.endMoment())
 	}
-	c.set(e.sameKind(ical.PropDateTimeStart, start))
+	c.Set(e.sameKind(ical.PropDateTimeStart, start))
 
 	at := 0
-	for i, p := range e.cal.parts {
-		if p.child != nil && p.child.name == ical.CompEvent {
+	for i, p := range e.cal.Parts {
+		if p.Child != nil && p.Child.Name == ical.CompEvent {
 			at = i + 1
 		}
 	}
-	e.cal.insert(at, part{child: c})
+	e.cal.Insert(at, contentline.Part{Child: c})
 	return c, &one, nil
 }
 
@@ -331,11 +332,11 @@ func (e *Event) inSeries(m moment) moment {
 
 // sameKind writes a start the way the series writes its own.
 func (e *editor) sameKind(name string, m moment) *ical.Prop {
-	return likeProp(name, e.series.get(ical.PropDateTimeStart), m)
+	return likeProp(name, e.series.Get(ical.PropDateTimeStart), m)
 }
 
 func likeProp(name string, like *ical.Prop, m moment) *ical.Prop {
-	p := newProp(name, "")
+	p := contentline.NewProp(name, "")
 	switch {
 	case m.date:
 		p.Params.Set(ical.ParamValue, string(ical.ValueDate))
@@ -384,7 +385,7 @@ func (e *Event) times(m moment) Times {
 const formTime = "2006-01-02T15:04"
 
 // change applies c to one component. event is what it said before, or nil.
-func (e *editor) change(target *component, event *Event, c Change) error {
+func (e *editor) change(target *contentline.Component, event *Event, c Change) error {
 	for _, field := range []struct {
 		name  string
 		value *string
@@ -403,14 +404,14 @@ func (e *editor) change(target *component, event *Event, c Change) error {
 		}
 		text := strings.TrimSpace(*field.value)
 		if field.name != ical.PropDescription {
-			text = line(text)
+			text = contentline.Line(text)
 		}
-		target.remove(field.stale...)
+		target.Remove(field.stale...)
 		if text == "" {
-			target.remove(field.name)
+			target.Remove(field.name)
 			continue
 		}
-		target.set(textProp(field.name, text))
+		target.Set(contentline.TextProp(field.name, text))
 	}
 	if c.Times != nil || (c.Repeat != nil && event != nil) {
 		if err := e.changeTimes(target, event, c.Times, c.Repeat); err != nil {
@@ -429,19 +430,19 @@ func (e *editor) change(target *component, event *Event, c Change) error {
 func stamp(t time.Time) string { return t.UTC().Format(wallFormat) + "Z" }
 
 // touch tells other programs that this version is newer.
-func (e *editor) touch(c *component) {
-	c.set(newProp(ical.PropDateTimeStamp, stamp(e.now)))
-	c.set(newProp(ical.PropLastModified, stamp(e.now)))
+func (e *editor) touch(c *contentline.Component) {
+	c.Set(contentline.NewProp(ical.PropDateTimeStamp, stamp(e.now)))
+	c.Set(contentline.NewProp(ical.PropLastModified, stamp(e.now)))
 	n := 0
-	if _, err := fmt.Sscanf(strings.TrimSpace(c.value(ical.PropSequence)), "%d", &n); err != nil || n < 0 || n > 1<<30 {
+	if _, err := fmt.Sscanf(strings.TrimSpace(c.Value(ical.PropSequence)), "%d", &n); err != nil || n < 0 || n > 1<<30 {
 		n = 0
 	}
-	c.set(newProp(ical.PropSequence, fmt.Sprint(n+1)))
+	c.Set(contentline.NewProp(ical.PropSequence, fmt.Sprint(n+1)))
 }
 
 // changeTimes writes new times and a new rule. Without times, those of event
 // stay.
-func (e *editor) changeTimes(c *component, event *Event, times *Times, repeat *Repeat) error {
+func (e *editor) changeTimes(c *contentline.Component, event *Event, times *Times, repeat *Repeat) error {
 	if times == nil {
 		t := event.times(event.start)
 		times = &t
@@ -468,7 +469,7 @@ func (e *editor) changeTimes(c *component, event *Event, times *Times, repeat *R
 
 	like := e.like(c, event, start)
 	if event == nil || !start.same(event.start) {
-		c.set(likeProp(ical.PropDateTimeStart, like, start))
+		c.Set(likeProp(ical.PropDateTimeStart, like, start))
 	}
 	if event != nil {
 		if err := e.moveDates(c, event, start, like, repeat != nil); err != nil {
@@ -477,17 +478,17 @@ func (e *editor) changeTimes(c *component, event *Event, times *Times, repeat *R
 	}
 	if repeat != nil {
 		if repeat.Unit == Never {
-			c.remove(ical.PropRecurrenceRule, ical.PropRecurrenceDates, ical.PropExceptionDates, "EXRULE")
+			c.Remove(ical.PropRecurrenceRule, ical.PropRecurrenceDates, ical.PropExceptionDates, "EXRULE")
 		} else {
 			rule := repeat.String(start)
-			if old := c.value(ical.PropRecurrenceRule); old != "" {
+			if old := c.Value(ical.PropRecurrenceRule); old != "" {
 				for part := range strings.SplitSeq(strings.ToUpper(old), ";") {
 					if strings.HasPrefix(part, "WKST=") {
 						rule += ";" + part
 					}
 				}
 			}
-			c.set(newProp(ical.PropRecurrenceRule, rule))
+			c.Set(contentline.NewProp(ical.PropRecurrenceRule, rule))
 		}
 	}
 
@@ -497,7 +498,7 @@ func (e *editor) changeTimes(c *component, event *Event, times *Times, repeat *R
 			at.props = event.props
 			at.days, at.length = event.days, event.length
 		}
-		if event != nil && c.get(ical.PropDuration) != nil && at.endMoment().same(end) {
+		if event != nil && c.Get(ical.PropDuration) != nil && at.endMoment().same(end) {
 			return nil // still as long as before
 		}
 		e.writeEnd(c, &at, end)
@@ -506,21 +507,21 @@ func (e *editor) changeTimes(c *component, event *Event, times *Times, repeat *R
 }
 
 // writeEnd writes the end on the clock of the start, instead of a duration.
-func (e *editor) writeEnd(c *component, at *Event, end moment) {
-	like := c.get(ical.PropDateTimeStart)
-	c.remove(ical.PropDuration)
+func (e *editor) writeEnd(c *contentline.Component, at *Event, end moment) {
+	like := c.Get(ical.PropDateTimeStart)
+	c.Remove(ical.PropDuration)
 	if end.same(at.start) && !end.date {
-		c.remove(ical.PropDateTimeEnd) // it has no length
+		c.Remove(ical.PropDateTimeEnd) // it has no length
 		return
 	}
 	p := likeProp(ical.PropDateTimeEnd, like, end)
-	if c.get(ical.PropDateTimeEnd) != nil {
-		c.set(p)
+	if c.Get(ical.PropDateTimeEnd) != nil {
+		c.Set(p)
 		return
 	}
-	for i, old := range c.parts {
-		if old.prop != nil && old.prop.Name == ical.PropDateTimeStart {
-			c.insert(i+1, newPart(p))
+	for i, old := range c.Parts {
+		if old.Prop != nil && old.Prop.Name == ical.PropDateTimeStart {
+			c.Insert(i+1, contentline.NewPart(p))
 			return
 		}
 	}
@@ -568,11 +569,11 @@ func (e *editor) read(t Times, event *Event) (start, end moment, err error) {
 // like returns a property that shows how to write times in the zone of start.
 // It keeps the way of the event as long as the zone stays the same, and adds the
 // description of a new one.
-func (e *editor) like(c *component, event *Event, start moment) *ical.Prop {
+func (e *editor) like(c *contentline.Component, event *Event, start moment) *ical.Prop {
 	if event != nil && start.zone == event.start.zone && !event.start.date {
-		return c.get(ical.PropDateTimeStart)
+		return c.Get(ical.PropDateTimeStart)
 	}
-	p := newProp(ical.PropDateTimeStart, "")
+	p := contentline.NewProp(ical.PropDateTimeStart, "")
 	if start.zone == nil {
 		return p
 	}
@@ -588,13 +589,13 @@ func (e *editor) like(c *component, event *Event, start moment) *ical.Prop {
 // moveDates moves the end of the rule, the exceptions and the extra dates of
 // a series together with its start. Otherwise, deleted occurrences would come
 // back.
-func (e *editor) moveDates(c *component, event *Event, start moment, like *ical.Prop, newRule bool) error {
+func (e *editor) moveDates(c *contentline.Component, event *Event, start moment, like *ical.Prop, newRule bool) error {
 	if start.same(event.start) || !event.repeats() {
 		return nil
 	}
 	by := start.wall.Sub(event.start.wall)
 	if r := event.rule; r != nil && !newRule {
-		rule := c.value(ical.PropRecurrenceRule)
+		rule := c.Value(ical.PropRecurrenceRule)
 		has := func(s string) bool { return strings.Contains(strings.ToUpper(rule), s) }
 		if r.ignored || has("BYHOUR") || has("BYMINUTE") || has("BYSECOND") || (has("BY") && !sameDay(start.wall, event.start.wall)) {
 			return invalid.New(phrase.EventNotMovable.Say())
@@ -607,27 +608,27 @@ func (e *editor) moveDates(c *component, event *Event, start moment, like *ical.
 					parts[i] = "UNTIL=" + until
 				}
 			}
-			c.set(newProp(ical.PropRecurrenceRule, strings.Join(parts, ";")))
+			c.Set(contentline.NewProp(ical.PropRecurrenceRule, strings.Join(parts, ";")))
 		}
 	}
 
 	zones := e.zones()
-	for i, old := range c.parts {
-		if old.prop == nil || (old.prop.Name != ical.PropExceptionDates && old.prop.Name != ical.PropRecurrenceDates) {
+	for i, old := range c.Parts {
+		if old.Prop == nil || (old.Prop.Name != ical.PropExceptionDates && old.Prop.Name != ical.PropRecurrenceDates) {
 			continue
 		}
 		var values []string
 		var p *ical.Prop
-		for v := range strings.SplitSeq(old.prop.Value, ",") {
-			m, err := parseMoment(v, old.prop, zones)
+		for v := range strings.SplitSeq(old.Prop.Value, ",") {
+			m, err := parseMoment(v, old.Prop, zones)
 			if err != nil {
-				return errNotEditable // a period, for example
+				return ErrNotEditable // a period, for example
 			}
-			p = likeProp(old.prop.Name, like, moment{event.inSeries(m).wall.Add(by), start.date, start.zone})
+			p = likeProp(old.Prop.Name, like, moment{event.inSeries(m).wall.Add(by), start.date, start.zone})
 			values = append(values, p.Value)
 		}
 		p.Value = strings.Join(values, ",")
-		c.parts[i] = newPart(p)
+		c.Parts[i] = contentline.NewPart(p)
 	}
 	return nil
 }
@@ -713,33 +714,33 @@ func (r *Repeat) String(start moment) string {
 }
 
 // changeReminder leaves events with several reminders alone.
-func changeReminder(c *component, r *ReminderChange) error {
-	alarms := c.children(ical.CompAlarm)
+func changeReminder(c *contentline.Component, r *ReminderChange) error {
+	alarms := c.Children(ical.CompAlarm)
 	if len(alarms) > 1 {
-		return errNotEditable
+		return ErrNotEditable
 	}
 	if r.SecondsBefore == nil {
-		c.keep(func(p part) bool { return p.child == nil || p.child.name != ical.CompAlarm })
+		c.Keep(func(p contentline.Part) bool { return p.Child == nil || p.Child.Name != ical.CompAlarm })
 		return nil
 	}
 	before := time.Duration(*r.SecondsBefore) * time.Second
 	if *r.SecondsBefore < -366*86400 || *r.SecondsBefore > 366*86400 {
 		return invalid.New(phrase.EventReminder.Say())
 	}
-	trigger := newProp(ical.PropTrigger, formatDuration(-before))
+	trigger := contentline.NewProp(ical.PropTrigger, formatDuration(-before))
 	if len(alarms) == 1 {
-		alarms[0].set(trigger)
+		alarms[0].Set(trigger)
 		return nil
 	}
-	alarm := &component{name: ical.CompAlarm}
-	alarm.add(newProp(ical.PropAction, "DISPLAY"))
-	title := c.value(ical.PropSummary)
+	alarm := &contentline.Component{Name: ical.CompAlarm}
+	alarm.Add(contentline.NewProp(ical.PropAction, "DISPLAY"))
+	title := c.Value(ical.PropSummary)
 	if title == "" {
 		title = "Reminder" // must not be empty; programs show the event instead
 	}
-	alarm.add(newProp(ical.PropDescription, title))
-	alarm.add(trigger)
-	c.parts = append(c.parts, part{child: alarm})
+	alarm.Add(contentline.NewProp(ical.PropDescription, title))
+	alarm.Add(trigger)
+	c.Parts = append(c.Parts, contentline.Part{Child: alarm})
 	return nil
 }
 
@@ -776,7 +777,7 @@ func formatDuration(d time.Duration) string {
 func (e *editor) dropMisfits(allowed bool) error {
 	now, err := Parse(e.cal.String())
 	if err != nil || len(now.events) != 1 {
-		return errNotEditable
+		return ErrNotEditable
 	}
 	series, misfits := now.events[0], map[int]bool{}
 	for i, x := range now.changed {
@@ -799,8 +800,8 @@ func (e *editor) dropMisfits(allowed bool) error {
 		return &MisfitError{len(misfits)}
 	}
 	n := -1
-	e.cal.keep(func(p part) bool {
-		if p.child == nil || p.child.name != ical.CompEvent || p.child.get(ical.PropRecurrenceID) == nil {
+	e.cal.Keep(func(p contentline.Part) bool {
+		if p.Child == nil || p.Child.Name != ical.CompEvent || p.Child.Get(ical.PropRecurrenceID) == nil {
 			return true
 		}
 		n++
@@ -820,19 +821,19 @@ func (e *editor) result() (string, error) {
 		return "", invalid.New(phrase.TooLong.Say())
 	}
 	obj, err := Parse(text)
-	if err != nil || obj.UID != e.obj.UID || !obj.HasEvents() || len(obj.events)+len(obj.changed) != len(e.cal.children(ical.CompEvent)) {
-		return "", errNotEditable
+	if err != nil || obj.UID != e.obj.UID || !obj.HasEvents() || len(obj.events)+len(obj.changed) != len(e.cal.Children(ical.CompEvent)) {
+		return "", ErrNotEditable
 	}
 	return text, nil
 }
 
 func (e *editor) addZones() error {
 	defined := map[string]bool{}
-	for _, c := range e.cal.children(ical.CompTimezone) {
-		defined[c.value(ical.PropTimezoneID)] = true
+	for _, c := range e.cal.Children(ical.CompTimezone) {
+		defined[c.Value(ical.PropTimezoneID)] = true
 	}
-	for _, c := range e.cal.children(ical.CompEvent) {
-		p := c.get(ical.PropDateTimeStart)
+	for _, c := range e.cal.Children(ical.CompEvent) {
+		p := c.Get(ical.PropDateTimeStart)
 		if p == nil {
 			continue
 		}
@@ -843,16 +844,16 @@ func (e *editor) addZones() error {
 		}
 		start, err := parseMoment(p.Value, p, e.zones())
 		if err != nil {
-			return errNotEditable
+			return ErrNotEditable
 		}
 		zone, err := writeZone(loc, start.at(time.UTC), e.now)
 		if err != nil {
 			return err
 		}
 		defined[id] = true
-		for i, old := range e.cal.parts {
-			if old.child != nil {
-				e.cal.insert(i, part{child: zone})
+		for i, old := range e.cal.Parts {
+			if old.Child != nil {
+				e.cal.Insert(i, contentline.Part{Child: zone})
 				break
 			}
 		}
@@ -863,13 +864,13 @@ func (e *editor) addZones() error {
 // Stamp tells versions of an object apart, however a server has rewritten
 // them. Edit and Remove change it.
 func Stamp(data string) string {
-	cal, err := readText(data)
+	cal, err := contentline.Read(data, ical.CompCalendar)
 	if err != nil {
 		return ""
 	}
 	var out []string
-	for _, c := range cal.children(ical.CompEvent) {
-		out = append(out, strings.Join([]string{c.value(ical.PropRecurrenceID), c.value(ical.PropSequence), c.value(ical.PropLastModified), c.value(ical.PropDateTimeStamp)}, " "))
+	for _, c := range cal.Children(ical.CompEvent) {
+		out = append(out, strings.Join([]string{c.Value(ical.PropRecurrenceID), c.Value(ical.PropSequence), c.Value(ical.PropLastModified), c.Value(ical.PropDateTimeStamp)}, " "))
 	}
 	slices.Sort(out)
 	return strings.Join(out, "\n")

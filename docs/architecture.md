@@ -308,7 +308,7 @@ sent. Only then update the cache.
 
 | Table | Content |
 |-------|---------|
-| `dav_collections` | calendars and address books: path, name, colour, both sync tokens |
+| `dav_collections` | calendars and address books: path, name, colour, both sync tokens, whether the user hides it |
 | `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
 | `events` | first and last moment of the whole series, indexed |
 | `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete (planned, M5) |
@@ -320,6 +320,12 @@ take 0.08 s for six weeks, 5000 single events 0.03 s. Rules that repeat every
 second or minute are not calculated, because one of them can take 15 s; the answer
 marks these events as `incomplete`. An answer has at most 10,000 occurrences and
 says so if there are more.
+
+**In the browser** (`web/src/calendar`), days are texts such as `2026-12-23` and
+moments are milliseconds, and they only meet in `dates.ts`. That file, the layout of
+overlapping events (`layout.ts`) and the wording (`words.ts`) know nothing of React
+and are tested with Node's own test runner. The hours follow the clock on the wall:
+on the day it is set back, the hour that happens twice is drawn once.
 
 **Time zones.** Repetitions are calculated in the local time of the event and
 converted afterwards, so nine o'clock stays nine o'clock. A zone is looked up by its
@@ -489,4 +495,6 @@ Notes on the two servers:
 | 2026-12-23 | Our own DAV client instead of go-webdav | go-webdav 0.8.1 drops the original text of events, hides status codes such as 412 in an internal type, and reports an error after a successful `PUT` with a weak ETag. What we need is small, and M5 uses it, too |
 | 2026-12-23 | Occurrences of repeating events are calculated, not stored | Fast enough, and saves a table, a daily job and a limit of two years |
 | 2026-12-23 | Title and place of events are not stored a second time | Reading them from the raw text takes about 0.01 ms per event, and there is nothing that could get out of step. Search (M5) needs its own table anyway |
+| 2026-12-23 | Hidden calendars are filtered in the browser | Showing them again takes no request, and the API stays simple |
+| 2026-12-23 | Frontend tests run with Node's own test runner | No package needed. The few type declarations it lacks are in `web/src/calendar/node.d.ts` |
 | 2026-12-23 | Calendar search comes with contacts in M5 | One search page for mail, events and contacts is designed once |

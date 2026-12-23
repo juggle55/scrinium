@@ -13,8 +13,8 @@ is built for one person (or a family) self-hosting on a small server.
 > **Status: early (milestone M3).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
-> servers. Google and Microsoft accounts can sign in without a password. Calendar
-> and contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
+> servers. Google and Microsoft accounts can sign in without a password. The
+> calendar shows events, but cannot change them yet; contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 

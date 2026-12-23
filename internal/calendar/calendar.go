@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -110,7 +111,7 @@ func (s *Store) Save(ctx context.Context, userID int64, username, password strin
 	if err != nil {
 		return err
 	}
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		// Another user on the server has other calendars, even at the same path.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM dav_accounts WHERE user_id = ? AND username <> ?`, userID, username); err != nil {
 			return err
@@ -169,14 +170,12 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 
 // SetHidden stores whether the user wants to see a calendar.
 func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = 'calendar'`, hidden, id, userID)
-	if err != nil {
-		return err
+	found, err := db.Changed(s.db.ExecContext(ctx,
+		`UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = 'calendar'`, hidden, id, userID))
+	if err == nil && !found {
+		return ErrNoCalendar
 	}
-	if n, err := res.RowsAffected(); err != nil || n > 0 {
-		return err
-	}
-	return ErrNoCalendar
+	return err
 }
 
 // client returns a client with the user's login. sealed identifies the login,
@@ -202,7 +201,7 @@ func (s *Store) client(ctx context.Context, userID int64) (c *dav.Client, sealed
 // write stores what was loaded with a login, unless the user has changed or
 // removed that meanwhile.
 func (s *Store) write(ctx context.Context, userID int64, sealed []byte, change func(tx *sql.Tx) error) error {
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		var same bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE user_id = ? AND password_enc = ?)`,
 			userID, sealed).Scan(&same); err != nil {
@@ -213,18 +212,6 @@ func (s *Store) write(ctx context.Context, userID int64, sealed []byte, change f
 		}
 		return change(tx)
 	})
-}
-
-func (s *Store) transaction(ctx context.Context, change func(tx *sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	if err := change(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // replaceCalendars makes the stored calendars equal to list. Those that stay

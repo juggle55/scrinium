@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const (
@@ -28,8 +30,6 @@ const (
 
 	// Each password check needs 64 MiB, so only a few run at the same time.
 	maxParallelHashes = 2
-
-	timeFormat = "2006-01-02T15:04:05.000Z" // same as the schema's strftime
 )
 
 var (
@@ -100,10 +100,7 @@ func (s *Service) AddUser(ctx context.Context, name, password string) error {
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO users (name, password_hash) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`,
 		name, hashPassword(password))
-	if err != nil {
-		return err
-	}
-	return expectRow(res, ErrUserExists)
+	return expectRow(ErrUserExists, res, err)
 }
 
 // SetPassword changes a user's password and ends all their sessions.
@@ -113,26 +110,17 @@ func (s *Service) SetPassword(ctx context.Context, name, password string) error 
 	}
 	hash := hashPassword(password)
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			`UPDATE users SET password_hash = ?, updated_at = ? WHERE name = ?`,
+			hash, db.Timestamp(s.now()), name)
+		if err := expectRow(ErrUserNotFound, res, err); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx,
+			`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?)`, name)
 		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-
-	res, err := tx.ExecContext(ctx,
-		`UPDATE users SET password_hash = ?, updated_at = ? WHERE name = ?`,
-		hash, s.now().UTC().Format(timeFormat), name)
-	if err != nil {
-		return err
-	}
-	if err := expectRow(res, ErrUserNotFound); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?)`, name); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // UserExists reports whether a user with this name exists.
@@ -195,12 +183,9 @@ func (s *Service) Login(ctx context.Context, name, password string, ip netip.Add
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, user_agent)
 		SELECT ?, id, ?, ?, ?, ? FROM users WHERE id = ? AND password_hash = ?`,
-		hashToken(token), now.Format(timeFormat), now.Format(timeFormat),
-		now.Add(SessionLifetime).Format(timeFormat), truncate(userAgent, maxUserAgent), user.ID, hash)
-	if err != nil {
-		return "", User{}, err
-	}
-	if err := expectRow(res, ErrInvalidLogin); err != nil {
+		hashToken(token), db.Timestamp(now), db.Timestamp(now),
+		db.Timestamp(now.Add(SessionLifetime)), truncate(userAgent, maxUserAgent), user.ID, hash)
+	if err := expectRow(ErrInvalidLogin, res, err); err != nil {
 		return "", User{}, err
 	}
 	s.limiter.succeeded(name, ip)
@@ -218,19 +203,19 @@ func (s *Service) Authenticate(ctx context.Context, token string) (user User, re
 		SELECT u.id, u.name, s.last_seen_at
 		FROM sessions AS s JOIN users AS u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.expires_at > ?`,
-		hash, now.Format(timeFormat)).Scan(&user.ID, &user.Name, &lastSeen)
+		hash, db.Timestamp(now)).Scan(&user.ID, &user.Name, &lastSeen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, ErrNoSession
 	}
 	if err != nil {
 		return User{}, false, err
 	}
-	if lastSeen > now.Add(-refreshInterval).Format(timeFormat) {
+	if lastSeen > db.Timestamp(now.Add(-refreshInterval)) {
 		return user, false, nil
 	}
 	_, err = s.db.ExecContext(ctx,
 		`UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?`,
-		now.Format(timeFormat), now.Add(SessionLifetime).Format(timeFormat), hash)
+		db.Timestamp(now), db.Timestamp(now.Add(SessionLifetime)), hash)
 	if err != nil {
 		return User{}, false, err
 	}
@@ -246,7 +231,7 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 // Cleanup deletes expired sessions and forgotten login failures.
 func (s *Service) Cleanup(ctx context.Context) error {
 	s.limiter.prune()
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, s.now().UTC().Format(timeFormat))
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, db.Timestamp(s.now()))
 	return err
 }
 
@@ -278,13 +263,11 @@ func truncate(s string, n int) string {
 	return strings.ToValidUTF8(s, "")
 }
 
-func expectRow(res sql.Result, missing error) error {
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
+// expectRow returns missing if a statement changed nothing.
+func expectRow(missing error, res sql.Result, err error) error {
+	changed, err := db.Changed(res, err)
+	if err == nil && !changed {
 		return missing
 	}
-	return nil
+	return err
 }

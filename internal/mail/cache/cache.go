@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 var (
@@ -265,20 +267,15 @@ func scanTarget(row *sql.Row) (t Target, err error) {
 // SetArchive makes a folder the one for archiving. It keeps this role as long
 // as it exists, see SyncFolders.
 func (s *Store) SetArchive(ctx context.Context, t Target) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = ? WHERE id = ?`, t.Name, t.AccountID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `
+			UPDATE mailboxes SET role = iif(id = ?1, 'archive', NULL) WHERE id = ?1 OR (account_id = ?2 AND role = 'archive')`,
+			t.ID, t.AccountID)
 		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = ? WHERE id = ?`, t.Name, t.AccountID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE mailboxes SET role = iif(id = ?1, 'archive', NULL) WHERE id = ?1 OR (account_id = ?2 AND role = 'archive')`,
-		t.ID, t.AccountID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // Move records that messages were moved to another folder, where they have
@@ -387,55 +384,52 @@ func (f Flags) String() string { return strings.Join(f, " ") }
 // folders and the ids of those that appeared, disappeared or changed. The
 // folder the user picked for archiving gets that role.
 func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Folder) (boxes []SyncBox, changed []int64, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		var archive string
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(archive_folder, '') FROM accounts WHERE id = ?`, accountID).Scan(&archive); err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(folders, func(f Folder) bool { return f.Name == archive }); i >= 0 && folders[i].Role == "" {
+			for j := range folders {
+				if folders[j].Role == "archive" {
+					folders[j].Role = ""
+				}
+			}
+			folders[i].Role = "archive"
+		}
 
-	var archive string
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(archive_folder, '') FROM accounts WHERE id = ?`, accountID).Scan(&archive); err != nil {
-		return nil, nil, err
-	}
-	if i := slices.IndexFunc(folders, func(f Folder) bool { return f.Name == archive }); i >= 0 && folders[i].Role == "" {
-		for j := range folders {
-			if folders[j].Role == "archive" {
-				folders[j].Role = ""
+		old, err := syncBoxes(ctx, tx, accountID)
+		if err != nil {
+			return err
+		}
+		for _, b := range old {
+			if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == b.Name }) {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM mailboxes WHERE id = ?`, b.ID); err != nil {
+					return err
+				}
+				changed = append(changed, b.ID)
 			}
 		}
-		folders[i].Role = "archive"
-	}
-
-	old, err := syncBoxes(ctx, tx, accountID)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, b := range old {
-		if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == b.Name }) {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM mailboxes WHERE id = ?`, b.ID); err != nil {
-				return nil, nil, err
+		for _, f := range folders {
+			i := slices.IndexFunc(old, func(b SyncBox) bool { return b.Name == f.Name })
+			if i >= 0 && old[i].Folder == f {
+				continue
 			}
-			changed = append(changed, b.ID)
+			var id int64
+			if err := tx.QueryRowContext(ctx, `
+				INSERT INTO mailboxes (account_id, name, delimiter, role) VALUES (?, ?, ?, NULLIF(?, ''))
+				ON CONFLICT (account_id, name) DO UPDATE SET delimiter = excluded.delimiter, role = excluded.role
+				RETURNING id`, accountID, f.Name, f.Delimiter, f.Role).Scan(&id); err != nil {
+				return err
+			}
+			changed = append(changed, id)
 		}
-	}
-	for _, f := range folders {
-		i := slices.IndexFunc(old, func(b SyncBox) bool { return b.Name == f.Name })
-		if i >= 0 && old[i].Folder == f {
-			continue
+		if boxes, err = syncBoxes(ctx, tx, accountID); err != nil {
+			return err
 		}
-		var id int64
-		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO mailboxes (account_id, name, delimiter, role) VALUES (?, ?, ?, NULLIF(?, ''))
-			ON CONFLICT (account_id, name) DO UPDATE SET delimiter = excluded.delimiter, role = excluded.role
-			RETURNING id`, accountID, f.Name, f.Delimiter, f.Role).Scan(&id); err != nil {
-			return nil, nil, err
-		}
-		changed = append(changed, id)
-	}
-	if boxes, err = syncBoxes(ctx, tx, accountID); err != nil {
-		return nil, nil, err
-	}
-	return boxes, changed, tx.Commit()
+		return nil
+	})
+	return boxes, changed, err
 }
 
 func syncBoxes(ctx context.Context, tx *sql.Tx, accountID int64) ([]SyncBox, error) {
@@ -483,19 +477,14 @@ func (s *Store) LastSynced(ctx context.Context, accountID int64) (at string, err
 
 // Clear forgets all messages and the bookmark of a mailbox.
 func (s *Store) Clear(ctx context.Context, mailboxID int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE mailbox_id = ?`, mailboxID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx,
+			`UPDATE mailboxes SET uidvalidity = NULL, uidnext = NULL, highestmodseq = NULL WHERE id = ?`, mailboxID)
 		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE mailbox_id = ?`, mailboxID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE mailboxes SET uidvalidity = NULL, uidnext = NULL, highestmodseq = NULL WHERE id = ?`, mailboxID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // Count returns the number of cached messages in a mailbox.
@@ -602,28 +591,22 @@ func (s *Store) each(ctx context.Context, n int, query string, args func(i int) 
 	if n == 0 {
 		return false, nil
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	stmt, err := tx.PrepareContext(ctx, query)
-	if err != nil {
-		return false, err
-	}
-	defer stmt.Close()
-	for i := range n {
-		res, err := stmt.ExecContext(ctx, args(i)...)
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		stmt, err := tx.PrepareContext(ctx, query)
 		if err != nil {
-			return false, err
+			return err
 		}
-		if rows, err := res.RowsAffected(); err != nil {
-			return false, err
-		} else if rows > 0 {
-			changed = true
+		defer stmt.Close()
+		for i := range n {
+			row, err := db.Changed(stmt.ExecContext(ctx, args(i)...))
+			if err != nil {
+				return err
+			}
+			changed = changed || row
 		}
-	}
-	return changed, tx.Commit()
+		return nil
+	})
+	return changed, err
 }
 
 // Delete removes messages that are gone from the server.

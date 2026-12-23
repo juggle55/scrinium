@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -162,33 +163,30 @@ func (s *Store) create(ctx context.Context, userID int64, in Settings, sec secre
 	if !s.HasKey() {
 		return Account{}, nil, secrets.ErrNoKey
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Account{}, nil, err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-			smtp_host, smtp_port, smtp_security, username, enabled, save_sent)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent)
-	if err != nil {
-		return Account{}, nil, err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Account{}, nil, err
-	}
-	// The encryption is bound to the id, so the row has to exist first.
-	if sealed, err = s.setSecret(ctx, tx, id, sec); err != nil {
-		return Account{}, nil, err
-	}
-	if a, _, err = s.get(ctx, tx, userID, id); err != nil {
-		return Account{}, nil, err
-	}
-	return a, sealed, tx.Commit()
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
+				smtp_host, smtp_port, smtp_security, username, enabled, save_sent)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			userID, in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
+			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent)
+		if err != nil {
+			return err
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		// The encryption is bound to the id, so the row has to exist first.
+		if sealed, err = s.setSecret(ctx, tx, id, sec); err != nil {
+			return err
+		}
+		if a, _, err = s.get(ctx, tx, userID, id); err != nil {
+			return err
+		}
+		return nil
+	})
+	return a, sealed, err
 }
 
 // Update changes an account. edit is applied to the current settings. A nil
@@ -208,80 +206,72 @@ func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Setting
 }
 
 func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Settings) error, sec *secret) (a Account, sealed []byte, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Account{}, nil, err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-
-	a, _, err = s.get(ctx, tx, userID, id)
-	if err != nil {
-		return Account{}, nil, err
-	}
-	before := a.Settings
-	if err := edit(&a.Settings); err != nil {
-		return Account{}, nil, err
-	}
-	if err := a.Settings.normalize(); err != nil {
-		return Account{}, nil, err
-	}
-	if sec == nil && !a.Settings.sameConnection(before) {
-		if a.AuthMethod == XOAuth2 {
-			return Account{}, nil, &InvalidError{"The servers and the user name of this account are fixed. Enter a password to change them."}
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		a, _, err = s.get(ctx, tx, userID, id)
+		if err != nil {
+			return err
 		}
-		return Account{}, nil, ErrPasswordNeeded
-	}
+		before := a.Settings
+		if err := edit(&a.Settings); err != nil {
+			return err
+		}
+		if err := a.Settings.normalize(); err != nil {
+			return err
+		}
+		if sec == nil && !a.Settings.sameConnection(before) {
+			if a.AuthMethod == XOAuth2 {
+				return &InvalidError{"The servers and the user name of this account are fixed. Enter a password to change them."}
+			}
+			return ErrPasswordNeeded
+		}
 
-	in := a.Settings
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-			smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, updated_at = ?
-		WHERE id = ?`,
-		in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent,
-		time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), id); err != nil {
-		return Account{}, nil, err
-	}
-	if s.mailHost(in.IMAPHost) != s.mailHost(before.IMAPHost) || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
-		// This is another mailbox now. Its UIDs could match cached messages of
-		// the old one, so forget those.
-		for _, table := range []string{"mailboxes", "addresses"} {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id = ?`, id); err != nil {
-				return Account{}, nil, err
+		in := a.Settings
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
+				smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, updated_at = ?
+			WHERE id = ?`,
+			in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
+			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent,
+			db.Timestamp(time.Now()), id); err != nil {
+			return err
+		}
+		if s.mailHost(in.IMAPHost) != s.mailHost(before.IMAPHost) || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
+			// This is another mailbox now. Its UIDs could match cached messages of
+			// the old one, so forget those.
+			for _, table := range []string{"mailboxes", "addresses"} {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id = ?`, id); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL WHERE id = ?`, id); err != nil {
+				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL WHERE id = ?`, id); err != nil {
-			return Account{}, nil, err
+		if sec != nil {
+			if sealed, err = s.setSecret(ctx, tx, id, *sec); err != nil {
+				return err
+			}
+			if a, _, err = s.get(ctx, tx, userID, id); err != nil {
+				return err
+			}
 		}
-	}
-	if sec != nil {
-		if sealed, err = s.setSecret(ctx, tx, id, *sec); err != nil {
-			return Account{}, nil, err
-		}
-		if a, _, err = s.get(ctx, tx, userID, id); err != nil {
-			return Account{}, nil, err
-		}
-	}
-	return a, sealed, tx.Commit()
+		return nil
+	})
+	return a, sealed, err
 }
 
 // Delete removes an account and everything cached for it. It refuses while
 // messages wait in the outbox, because they exist nowhere else.
 func (s *Store) Delete(ctx context.Context, userID, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ? AND user_id = ?
-		AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = accounts.id)`, id, userID)
-	if err != nil {
+	deleted, err := db.Changed(s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ? AND user_id = ?
+		AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = accounts.id)`, id, userID))
+	if err != nil || deleted {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := s.Get(ctx, userID, id); err == nil {
-			return ErrUnsent
-		}
+	if _, err := s.Get(ctx, userID, id); err != nil {
+		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return errors.Join(err, ErrNotFound)
-	}
-	return nil
+	return ErrUnsent
 }
 
 // Servers returns how to connect with the given settings. If password is nil,

@@ -29,9 +29,9 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 
-	// SQLite allows one writer at a time. A single connection keeps M0 simple
-	// and avoids SQLITE_BUSY; split into a writer and a reader pool once the
-	// sync engine runs long transactions (see docs/architecture.md).
+	// SQLite allows one writer at a time, so a single connection for everything
+	// avoids SQLITE_BUSY. That is fast enough while transactions stay short, see
+	// docs/architecture.md.
 	db.SetMaxOpenConns(1)
 	db.SetConnMaxIdleTime(0)
 
@@ -137,18 +137,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 }
 
 func applyMigration(ctx context.Context, db *sql.DB, version int, name, body string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
+	return Transaction(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, body); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, version, name)
 		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-
-	if _, err := tx.ExecContext(ctx, body); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, version, name); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
-	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 // State is what a worker is doing.
@@ -174,7 +173,7 @@ func (m *Manager) start(accountID int64) {
 		m.setStatus(account.UserID, Status{AccountID: accountID, State: Paused, LastSuccess: last})
 		return
 	case err != nil:
-		message := passwordError(err)
+		message := accounts.Explain(err)
 		if message == "" {
 			message = "The account could not be read."
 			slog.Error("cannot start sync", "account", accountID, "err", err)
@@ -197,18 +196,6 @@ func (m *Manager) start(accountID int64) {
 		defer cancel()
 		w.run(ctx)
 	}()
-}
-
-// passwordError explains why a stored password cannot be read. It is empty for
-// other errors.
-func passwordError(err error) string {
-	switch {
-	case errors.Is(err, accounts.ErrPasswordNeeded):
-		return "The stored password cannot be read. Edit the account and enter it again."
-	case errors.Is(err, secrets.ErrNoKey):
-		return "Scrinium has no secret key, so it cannot read the password."
-	}
-	return ""
 }
 
 // Status returns the state of an account.

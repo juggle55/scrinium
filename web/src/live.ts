@@ -34,6 +34,10 @@ export function useLiveUpdates() {
       source.addEventListener("account.status", (e) => {
         const status = JSON.parse(e.data) as AccountStatus;
         queryClient.setQueryData(statusKey(status.accountId), status);
+        if (status.state === "stopped") {
+          // The account may need a new sign-in now.
+          queryClient.invalidateQueries({ queryKey: ["accounts"] });
+        }
       });
       source.onerror = () => {
         // The browser reconnects by itself, but gives up on an error status:

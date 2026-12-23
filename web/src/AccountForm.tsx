@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Account, type AccountSettings, type ConnectionResult, type Security } from "./api";
 import { mailboxesKey, messagesKey } from "./live";
-import { colors, presets } from "./presets";
+import { colors, isOutlookAddress, microsoft, oauthProvider, presets } from "./presets";
+import { useSignIn } from "./signIn";
 import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
 const connectionFields = [
@@ -33,9 +34,20 @@ export default function AccountForm({
       : { displayName: "", email: "", color: nextColor, username: "", enabled: true, ...presets[0].servers },
   );
   const [password, setPassword] = useState("");
+  // Prefer signing in over an app password where Scrinium is set up for it.
+  const [usePassword, setUsePassword] = useState(account?.authMethod === "password");
+  const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers });
+  const provider = providers.data?.find((p) => p.id === (account?.provider ?? oauthProvider(settings.imapHost)));
+  const signIn = useSignIn();
+  /** An account that has no password and fixed servers. */
+  const signedIn = account?.authMethod === "xoauth2";
+  const withoutPassword = !usePassword && (signedIn || !!provider);
+  const oauthOnly = !!presets.find((p) => p.oauth === provider?.id)?.oauthOnly;
+  const unsaved = !!account && (password !== "" || !sameSettings(settings, account));
 
   const connectionChanged = !!account && connectionFields.some((key) => settings[key] !== account[key]);
   const passwordNeeded = !account?.hasPassword || connectionChanged;
+  const newWithoutPassword = !account && withoutPassword;
   const unencrypted = settings.imapSecurity === "none" || settings.smtpSecurity === "none";
 
   const test = useMutation({
@@ -60,6 +72,7 @@ export default function AccountForm({
   function resetResults() {
     test.reset();
     save.reset();
+    signIn.reset();
   }
 
   function change(patch: Partial<AccountSettings>) {
@@ -76,15 +89,18 @@ export default function AccountForm({
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     resetResults();
-    if (submitter?.value === "test") {
+    if (newWithoutPassword && provider) {
+      const { email, displayName, color } = settings;
+      signIn.mutate({ provider: provider.id, body: { email, displayName, color } });
+    } else if (submitter?.value === "test") {
       test.mutate();
     } else {
       save.mutate();
     }
   }
 
-  const busy = test.isPending || save.isPending;
-  const error = save.error ?? test.error;
+  const busy = test.isPending || save.isPending || signIn.isPending;
+  const error = signIn.error ?? save.error ?? test.error;
 
   return (
     <form onSubmit={submit} className="space-y-5">
@@ -98,6 +114,7 @@ export default function AccountForm({
             onChange={(e) => {
               const index = Number(e.target.value);
               setPreset(index);
+              setUsePassword(false);
               change(presets[index].servers);
             }}
           >
@@ -109,7 +126,12 @@ export default function AccountForm({
           </select>
         </Labelled>
       )}
-      {!account && presets[preset].hint && <p className={warningBox}>{presets[preset].hint}</p>}
+      {!account && !withoutPassword && presets[preset].hint && <p className={warningBox}>{presets[preset].hint}</p>}
+      {!account && preset !== microsoft && isOutlookAddress(settings.email) && (
+        <p className={warningBox}>
+          Outlook.com accepts no passwords here. Choose “{presets[microsoft].name}” as the provider.
+        </p>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Labelled label="Email address">
@@ -117,6 +139,7 @@ export default function AccountForm({
             className={field}
             type="email"
             required
+            disabled={signedIn && withoutPassword}
             autoFocus={!account}
             autoComplete="off"
             value={settings.email}
@@ -132,31 +155,65 @@ export default function AccountForm({
             onChange={(e) => change({ displayName: e.target.value })}
           />
         </Labelled>
-        <Labelled label="User name">
-          <input
-            className={field}
-            required
-            autoComplete="off"
-            autoCapitalize="none"
-            value={settings.username}
-            onChange={(e) => change({ username: e.target.value })}
-          />
-        </Labelled>
-        <Labelled label="Password">
-          <input
-            className={field}
-            type="password"
-            required={passwordNeeded}
-            autoComplete="new-password"
-            placeholder={passwordNeeded ? "" : "unchanged"}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              resetResults();
-            }}
-          />
-        </Labelled>
+        {!withoutPassword && (
+          <>
+            <Labelled label="User name">
+              <input
+                className={field}
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                value={settings.username}
+                onChange={(e) => change({ username: e.target.value })}
+              />
+            </Labelled>
+            <Labelled label="Password">
+              <input
+                className={field}
+                type="password"
+                required={passwordNeeded}
+                autoComplete="new-password"
+                placeholder={passwordNeeded ? "" : "unchanged"}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  resetResults();
+                }}
+              />
+            </Labelled>
+          </>
+        )}
       </div>
+      {provider && (account || !oauthOnly) && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          {account && (!signedIn || withoutPassword) && (
+            <button
+              type="button"
+              disabled={busy || unsaved}
+              onClick={() => signIn.mutate({ provider: provider.id, body: { accountId: account.id } })}
+              className={secondaryButton}
+            >
+              {signedIn ? "Sign in again" : `Sign in with ${provider.name}`}
+            </button>
+          )}
+          {account && unsaved && !signedIn && (
+            <span className="text-zinc-500">Save or cancel your changes before signing in.</span>
+          )}
+          {(!account || signedIn) && !oauthOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setUsePassword(withoutPassword);
+                setPassword("");
+                resetResults();
+              }}
+              className="underline"
+            >
+              {withoutPassword ? "Use an app password instead" : `Sign in with ${provider.name} instead`}
+            </button>
+          )}
+        </div>
+      )}
       {account?.hasPassword && connectionChanged && (
         <p className="text-sm text-zinc-500">
           Enter the password again, because it would now be sent to a different server or user name.
@@ -187,35 +244,39 @@ export default function AccountForm({
         </div>
       </fieldset>
 
-      <ServerFields
-        title="Incoming mail (IMAP)"
-        host={settings.imapHost}
-        port={settings.imapPort}
-        security={settings.imapSecurity}
-        ports={{ tls: 993, starttls: 143, none: 143 }}
-        onChange={(s) => change({ imapHost: s.host, imapPort: s.port, imapSecurity: s.security })}
-      />
-      <ServerFields
-        title="Outgoing mail (SMTP)"
-        host={settings.smtpHost}
-        port={settings.smtpPort}
-        security={settings.smtpSecurity}
-        ports={{ tls: 465, starttls: 587, none: 25 }}
-        onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security })}
-      />
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={settings.saveSent}
-          onChange={(e) => change({ saveSent: e.target.checked })}
-        />
-        Store sent messages in the Sent folder. Turn this off if they appear there twice.
-      </label>
-      {unencrypted && (
-        <p className={warningBox}>
-          Without encryption, anyone on the network can read your password and mail. Use this only for servers on the
-          same machine.
-        </p>
+      {!withoutPassword && (
+        <>
+          <ServerFields
+            title="Incoming mail (IMAP)"
+            host={settings.imapHost}
+            port={settings.imapPort}
+            security={settings.imapSecurity}
+            ports={{ tls: 993, starttls: 143, none: 143 }}
+            onChange={(s) => change({ imapHost: s.host, imapPort: s.port, imapSecurity: s.security })}
+          />
+          <ServerFields
+            title="Outgoing mail (SMTP)"
+            host={settings.smtpHost}
+            port={settings.smtpPort}
+            security={settings.smtpSecurity}
+            ports={{ tls: 465, starttls: 587, none: 25 }}
+            onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security })}
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={settings.saveSent}
+              onChange={(e) => change({ saveSent: e.target.checked })}
+            />
+            Store sent messages in the Sent folder. Turn this off if they appear there twice.
+          </label>
+          {unencrypted && (
+            <p className={warningBox}>
+              Without encryption, anyone on the network can read your password and mail. Use this only for servers on the
+              same machine.
+            </p>
+          )}
+        </>
       )}
 
       {test.data && (
@@ -233,11 +294,13 @@ export default function AccountForm({
       <div className="flex flex-wrap gap-2">
         {/* First in the form, so Enter saves. */}
         <button type="submit" value="save" disabled={busy} className={primaryButton}>
-          {save.isPending ? "Saving…" : "Save"}
+          {newWithoutPassword ? `Sign in with ${provider?.name}` : save.isPending ? "Saving…" : "Save"}
         </button>
-        <button type="submit" value="test" disabled={busy} className={secondaryButton}>
-          {test.isPending ? "Testing…" : "Test connection"}
-        </button>
+        {!newWithoutPassword && (
+          <button type="submit" value="test" disabled={busy} className={secondaryButton}>
+            {test.isPending ? "Testing…" : "Test connection"}
+          </button>
+        )}
         <button type="button" onClick={onDone} className={secondaryButton}>
           Cancel
         </button>
@@ -247,8 +310,19 @@ export default function AccountForm({
 }
 
 function pickSettings(a: Account): AccountSettings {
-  const { id: _id, hasPassword: _hasPassword, ...settings } = a;
+  const {
+    id: _id,
+    hasPassword: _hasPassword,
+    authMethod: _authMethod,
+    provider: _provider,
+    needsSignIn: _needsSignIn,
+    ...settings
+  } = a;
   return settings;
+}
+
+function sameSettings(settings: AccountSettings, account: Account): boolean {
+  return (Object.keys(settings) as (keyof AccountSettings)[]).every((key) => settings[key] === account[key]);
 }
 
 function Labelled({ label, children }: { label: string; children: ReactNode }) {

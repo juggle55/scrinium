@@ -72,16 +72,18 @@ func (w *worker) run(ctx context.Context) {
 		var imapErr *imap.Error
 		if errors.As(err, &connErr) {
 			message = connErr.Message
-			if connErr.Kind == connect.Login {
+			if connErr.Kind == connect.Login || connErr.Kind == connect.SignIn {
 				// Servers sometimes refuse a good password for a moment, for
 				// example with too many connections. Without an earlier
 				// success, assume that it is wrong.
-				if refusals++; !worked || refusals >= maxRefusals {
+				if refusals++; !worked || refusals >= maxRefusals || connErr.Kind == connect.SignIn {
 					w.log.Warn("sync stopped, the server refuses the login")
 					w.setStatus(func(s *Status) { s.State, s.LastError = Stopped, message })
 					return
 				}
 			}
+		} else if errors.As(err, &imapErr) && connect.NotConnected(imapErr) {
+			message = connect.NotConnectedMessage
 		} else if errors.As(err, &imapErr) {
 			message = "The server reported an error: " + imapErr.Text
 		}

@@ -2,13 +2,17 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -38,6 +42,20 @@ type Config struct {
 	// MaxUpload limits the attachments of a message, in bytes
 	// (SCRINIUM_MAX_UPLOAD_MB).
 	MaxUpload int64
+	// PublicURL is the address users open, without a slash at the end
+	// (SCRINIUM_PUBLIC_URL). Only needed for signing in at a mail provider.
+	PublicURL string
+	// GoogleClientID and GoogleClientSecret belong to the OAuth client for
+	// Google (SCRINIUM_GOOGLE_CLIENT_ID, SCRINIUM_GOOGLE_CLIENT_SECRET_FILE).
+	// Empty means no sign-in with Google.
+	GoogleClientID     string
+	GoogleClientSecret string
+	// The same for Microsoft (SCRINIUM_MICROSOFT_CLIENT_ID,
+	// SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE). MicrosoftTenant says which
+	// accounts may sign in (SCRINIUM_MICROSOFT_TENANT).
+	MicrosoftClientID     string
+	MicrosoftClientSecret string
+	MicrosoftTenant       string
 }
 
 // Load reads the environment and makes sure the data directory exists.
@@ -63,10 +81,83 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("SCRINIUM_MAX_UPLOAD_MB: must be a number from 1 to 200")
 	}
 	cfg.MaxUpload = int64(megabytes) * 1_000_000
+	if err := cfg.loadOAuth(); err != nil {
+		return Config{}, err
+	}
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return Config{}, fmt.Errorf("create data dir %q: %w", cfg.DataDir, err)
 	}
 	return cfg, nil
+}
+
+var validTenant = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
+
+// loadOAuth reads the settings for signing in at mail providers. They only
+// make sense together, so a missing one is a mistake.
+func (c *Config) loadOAuth() (err error) {
+	public, tenant := env("SCRINIUM_PUBLIC_URL", ""), env("SCRINIUM_MICROSOFT_TENANT", "")
+	if c.GoogleClientID, c.GoogleClientSecret, err = c.oauthClient("Google", "SCRINIUM_GOOGLE_", public); err != nil {
+		return err
+	}
+	if c.MicrosoftClientID, c.MicrosoftClientSecret, err = c.oauthClient("Microsoft", "SCRINIUM_MICROSOFT_", public); err != nil {
+		return err
+	}
+	switch {
+	case c.MicrosoftClientID != "":
+		if c.MicrosoftTenant = tenant; tenant == "" {
+			c.MicrosoftTenant = "common"
+		}
+		if !validTenant.MatchString(c.MicrosoftTenant) {
+			return errors.New("SCRINIUM_MICROSOFT_TENANT: must be common, consumers, organizations or the id of a directory")
+		}
+	case tenant != "":
+		return errors.New("SCRINIUM_MICROSOFT_CLIENT_ID is missing: SCRINIUM_MICROSOFT_TENANT is set")
+	}
+	if public == "" {
+		return nil
+	}
+	if c.GoogleClientID == "" && c.MicrosoftClientID == "" {
+		return errors.New("SCRINIUM_PUBLIC_URL is set, but neither SCRINIUM_GOOGLE_CLIENT_ID nor SCRINIUM_MICROSOFT_CLIENT_ID")
+	}
+	u, err := url.Parse(public)
+	if err != nil || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("SCRINIUM_PUBLIC_URL: must be an address without a path, such as https://mail.example.org")
+	}
+	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"
+	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
+		return errors.New("SCRINIUM_PUBLIC_URL: must start with https://, only localhost and 127.0.0.1 may use http://")
+	}
+	c.PublicURL = u.Scheme + "://" + strings.ToLower(u.Host)
+	return nil
+}
+
+// oauthClient reads the client for one provider. All is empty if it is not
+// configured.
+func (c *Config) oauthClient(provider, prefix, public string) (id, secret string, err error) {
+	id, file := env(prefix+"CLIENT_ID", ""), env(prefix+"CLIENT_SECRET_FILE", "")
+	if id == "" && file == "" {
+		return "", "", nil
+	}
+	for _, v := range []struct{ name, value string }{
+		{"SCRINIUM_PUBLIC_URL", public},
+		{prefix + "CLIENT_ID", id},
+		{prefix + "CLIENT_SECRET_FILE", file},
+		{"SCRINIUM_SECRET_KEY_FILE", c.SecretKeyFile},
+	} {
+		if v.value == "" {
+			return "", "", fmt.Errorf("%s is missing: signing in with %s needs SCRINIUM_PUBLIC_URL, %[3]sCLIENT_ID, "+
+				"%[3]sCLIENT_SECRET_FILE and SCRINIUM_SECRET_KEY_FILE", v.name, provider, prefix)
+		}
+	}
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return "", "", fmt.Errorf("%sCLIENT_SECRET_FILE: %w", prefix, err)
+	}
+	secret = strings.TrimSpace(string(content))
+	if secret == "" || len(secret) > 1024 || strings.ContainsFunc(secret, unicode.IsSpace) {
+		return "", "", fmt.Errorf("%sCLIENT_SECRET_FILE: the file must contain only the client secret", prefix)
+	}
+	return id, secret, nil
 }
 
 // DatabasePath is the location of the SQLite database file.

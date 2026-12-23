@@ -1,0 +1,192 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/oauth"
+	"github.com/juggle55/scrinium/internal/secrets"
+)
+
+// Users register this address at the provider, so it must not change.
+const oauthCallback = "/api/v1/oauth/callback"
+
+func (s *server) oauthProviders(w http.ResponseWriter, r *http.Request) {
+	list := s.opts.Providers
+	if list == nil {
+		list = []*oauth.Provider{} // not nil: it becomes [] in JSON
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// startSignIn returns the page of the provider where the user agrees.
+func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email       string `json:"email"`
+		DisplayName string `json:"displayName"`
+		Color       string `json:"color"`
+		AccountID   int64  `json:"accountId"`
+	}
+	if err := readJSON(w, r, &req); err != nil {
+		accountError(w, err)
+		return
+	}
+	provider := s.opts.Accounts.Provider(r.PathValue("provider"))
+	if provider == nil {
+		writeError(w, http.StatusNotFound, "Scrinium is not set up for signing in with this provider.")
+		return
+	}
+	// The browser comes back to the public address. Elsewhere it has another
+	// session, or none.
+	if u, err := url.Parse(s.opts.PublicURL); err != nil || !sameHost(u, r.Host) {
+		writeError(w, http.StatusConflict, "Signing in only works at "+s.opts.PublicURL+". Open Scrinium there and try again.")
+		return
+	}
+	pending := oauth.Pending{Provider: provider, UserID: currentUser(r.Context()).ID,
+		AccountID: req.AccountID, Email: req.Email, DisplayName: req.DisplayName, Color: req.Color}
+	if err := s.opts.Accounts.PrepareSignIn(r.Context(), &pending); err != nil {
+		accountError(w, err)
+		return
+	}
+	state, verifier := s.signIns.Start(sessionToken(r), pending)
+	writeJSON(w, http.StatusOK, map[string]string{
+		"url": provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email),
+	})
+}
+
+// finishSignIn is where the provider sends the browser. It always redirects,
+// so that the code does not stay in the address bar and the history.
+func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request) {
+	user, err := s.authenticate(w, r)
+	if err != nil {
+		if !errors.Is(err, auth.ErrNoSession) {
+			slog.Error("cannot check the session", "err", err)
+		}
+		redirect(w, "/settings") // shows the login
+		return
+	}
+	session, q := sessionToken(r), r.URL.Query()
+	pending, ok := s.signIns.Take(session, q.Get("state"))
+	if !ok || pending.UserID != user.ID {
+		s.signIns.Finish(session, oauth.Result{Error: "This sign-in has expired or was already used. Please start again."})
+		redirect(w, "/settings?signin")
+		return
+	}
+	result := oauth.Result{AccountID: pending.AccountID}
+	if id, err := s.signIn(r.Context(), pending, q); err != nil {
+		result.Error = signInError(err)
+	} else {
+		result.AccountID = id
+	}
+	s.signIns.Finish(session, result)
+	redirect(w, "/settings?signin")
+}
+
+func redirect(w http.ResponseWriter, path string) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", path)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+// signInFailure has a message for the user.
+type signInFailure string
+
+func (f signInFailure) Error() string { return string(f) }
+
+// signIn fetches the tokens, tries them, and only then stores the account.
+func (s *server) signIn(ctx context.Context, p oauth.Pending, q url.Values) (accountID int64, err error) {
+	if code := q.Get("error"); code == "access_denied" && p.Provider.ConsentHint == "" {
+		return 0, signInFailure("You did not allow Scrinium to use your " + p.Provider.Name + " account.")
+	} else if code == "access_denied" {
+		return 0, signInFailure("Scrinium was not allowed to use your " + p.Provider.Name + " account. " + p.Provider.Denied(code, q.Get("error_description")))
+	} else if code != "" {
+		return 0, signInFailure(p.Provider.Denied(code, q.Get("error_description")))
+	}
+	token, err := p.Provider.Exchange(ctx, s.opts.PublicURL+oauthCallback, q.Get("code"), p.Verifier)
+	if err != nil {
+		return 0, err
+	}
+	imapServer, smtpServer := accounts.SignInServers(p, token)
+	imapErr, smtpErr := tryLogins(ctx, imapServer, smtpServer)
+	var refused *connect.Error
+	switch {
+	case errors.As(imapErr, &refused) && refused.Kind == connect.Login:
+		return 0, signInFailure(p.Provider.Name + " did not let Scrinium into " + p.Email + ". Choose exactly this address when you sign in. " + p.Provider.IMAPHint)
+	case errors.Is(imapErr, connect.ErrNotConnected):
+		// Waiting longer here would not help. Syncing goes on trying and shows
+		// the problem. The login for sending has to work, though: that catches a
+		// wrong address.
+	case imapErr != nil:
+		return 0, imapErr
+	}
+	if errors.As(smtpErr, &refused) && refused.Kind == connect.Login {
+		return 0, signInFailure(strings.TrimSpace(p.Provider.Name + " does not let Scrinium send mail as " + p.Email + ". " + refused.Message + " " + p.Provider.SMTPHint))
+	} else if smtpErr != nil {
+		return 0, smtpErr
+	}
+
+	if p.AccountID == 0 {
+		a, err := s.opts.Accounts.SignIn(ctx, p, token)
+		if err == nil {
+			s.opts.Sync.Refresh(a.ID)
+		}
+		return a.ID, err
+	}
+	// The account may have been deleted in the meantime.
+	if _, err := s.opts.Accounts.Get(ctx, p.UserID, p.AccountID); err != nil {
+		return 0, err
+	}
+	return p.AccountID, s.opts.Sync.Change(p.AccountID, func() error {
+		_, err := s.opts.Accounts.SignIn(ctx, p, token)
+		return err
+	})
+}
+
+func signInError(err error) string {
+	var failure signInFailure
+	var refused *oauth.Error
+	var connErr *connect.Error
+	var invalid *accounts.InvalidError
+	switch {
+	case errors.As(err, &failure):
+		return failure.Error()
+	case errors.As(err, &refused):
+		return refused.Message
+	case errors.As(err, &connErr):
+		return connErr.Message
+	case errors.As(err, &invalid):
+		return invalid.Reason
+	case errors.Is(err, accounts.ErrNotFound):
+		return "This account does not exist any more."
+	case errors.Is(err, secrets.ErrNoKey):
+		return accounts.Explain(err)
+	}
+	slog.Error("cannot finish a sign-in", "err", err)
+	return "Something went wrong in Scrinium. Its log has the details."
+}
+
+// signInResult tells how the last sign-in of this session ended, once.
+func (s *server) signInResult(w http.ResponseWriter, r *http.Request) {
+	result, ok := s.signIns.Result(sessionToken(r))
+	if !ok {
+		writeJSON(w, http.StatusOK, nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// sameHost compares hosts, where the usual port may be left out.
+func sameHost(u *url.URL, host string) bool {
+	port := ":80"
+	if u.Scheme == "https" {
+		port = ":443"
+	}
+	return strings.EqualFold(strings.TrimSuffix(u.Host, port), strings.TrimSuffix(host, port))
+}

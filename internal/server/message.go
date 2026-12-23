@@ -13,7 +13,6 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
-	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 type messageResponse struct {
@@ -155,7 +154,7 @@ func messageError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusRequestEntityTooLarge, "This message is larger than 50 MB, which is more than Scrinium can open.")
 	case errors.As(err, &connErr):
 		writeError(w, http.StatusBadGateway, connErr.Message)
-	case errors.Is(err, accounts.ErrPasswordNeeded), errors.Is(err, secrets.ErrNoKey), errors.Is(err, accounts.ErrNotFound):
+	case accounts.Explain(err) != "", errors.Is(err, accounts.ErrNotFound):
 		accountError(w, err)
 	default:
 		slog.Warn("cannot open a message", "err", err)

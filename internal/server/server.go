@@ -21,6 +21,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/oauth"
 )
 
 // Options are the dependencies the HTTP layer needs.
@@ -40,15 +41,20 @@ type Options struct {
 	InsecureCookies bool
 	// TrustedProxies may tell us the client address in X-Forwarded-For.
 	TrustedProxies []netip.Prefix
+	// PublicURL is where OAuth providers send the browser back to, and
+	// Providers the configured ones.
+	PublicURL string
+	Providers []*oauth.Provider
 }
 
 type server struct {
-	opts Options
+	opts    Options
+	signIns *oauth.SignIns
 }
 
 // New returns the root HTTP handler.
 func New(opts Options) http.Handler {
-	s := &server{opts: opts}
+	s := &server{opts: opts, signIns: oauth.NewSignIns()}
 
 	// Everything registered here needs a session. Add new API routes here.
 	api := http.NewServeMux()
@@ -62,6 +68,9 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("DELETE /api/v1/accounts/{id}", s.deleteAccount)
 	api.HandleFunc("GET /api/v1/accounts/{id}/status", s.accountStatus)
 	api.HandleFunc("PUT /api/v1/accounts/{id}/archive", s.setArchive)
+	api.HandleFunc("GET /api/v1/oauth/providers", s.oauthProviders)
+	api.HandleFunc("POST /api/v1/oauth/{provider}/start", s.startSignIn)
+	api.HandleFunc("GET /api/v1/oauth/result", s.signInResult)
 	api.HandleFunc("GET /api/v1/mailboxes", s.listMailboxes)
 	api.HandleFunc("GET /api/v1/messages", s.listMessages)
 	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
@@ -95,6 +104,7 @@ func New(opts Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
+	mux.HandleFunc("GET "+oauthCallback, s.finishSignIn) // checks the session itself
 	mux.Handle("/api/", s.requireSession(api))
 	mux.Handle("/", spa(opts.Frontend))
 

@@ -34,7 +34,23 @@ export type Account = AccountSettings & {
   id: number;
   /** False if no password is stored that the server can decrypt. */
   hasPassword: boolean;
+  /** xoauth2: signed in at a provider, whose servers are fixed. */
+  authMethod: "password" | "xoauth2";
+  /** Id of the OAuth provider, only with xoauth2. */
+  provider?: string;
+  /** The provider's permission has ended, or can't be read. */
+  needsSignIn: boolean;
 };
+
+/** A mail provider that Scrinium is set up to sign in with. */
+export type Provider = { id: string; name: string };
+
+export type SignInStart =
+  | { accountId: number }
+  | { email: string; displayName: string; color: string };
+
+/** How the last sign-in ended. */
+export type SignInResult = { accountId?: number; error?: string };
 
 export type ConnectionResult = { ok: boolean; error?: string };
 
@@ -269,6 +285,12 @@ export const api = {
     request<Account>("PATCH", `/api/v1/accounts/${id}`, body),
   deleteAccount: (id: number) => request<void>("DELETE", `/api/v1/accounts/${id}`),
   /** Without a password, the stored one of accountId is used. */
+  providers: () => request<Provider[]>("GET", "/api/v1/oauth/providers"),
+  /** Returns the provider's page, where the browser has to go. */
+  startSignIn: (provider: string, body: SignInStart) =>
+    request<{ url: string }>("POST", `/api/v1/oauth/${provider}/start`, body),
+  /** Can be read once, null if there is none. */
+  signInResult: () => request<SignInResult | null>("GET", "/api/v1/oauth/result"),
   testAccount: (body: AccountSettings & { password?: string; accountId?: number }) =>
     request<{ imap: ConnectionResult; smtp: ConnectionResult }>("POST", "/api/v1/accounts/test", body),
   accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),

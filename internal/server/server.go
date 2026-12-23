@@ -16,6 +16,9 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
 // Options are the dependencies the HTTP layer needs.
@@ -23,6 +26,9 @@ type Options struct {
 	DB       *sql.DB
 	Auth     *auth.Service
 	Accounts *accounts.Store
+	Mail     *cache.Store
+	Sync     *mailsync.Manager
+	Events   *events.Hub
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
 
@@ -50,6 +56,11 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("POST /api/v1/accounts/test", s.testAccount)
 	api.HandleFunc("PATCH /api/v1/accounts/{id}", s.updateAccount)
 	api.HandleFunc("DELETE /api/v1/accounts/{id}", s.deleteAccount)
+	api.HandleFunc("GET /api/v1/accounts/{id}/status", s.accountStatus)
+	api.HandleFunc("GET /api/v1/mailboxes", s.listMailboxes)
+	api.HandleFunc("GET /api/v1/messages", s.listMessages)
+	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
+	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
@@ -166,6 +177,9 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets http.ResponseController flush the event stream.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

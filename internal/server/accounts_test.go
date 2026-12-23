@@ -42,6 +42,7 @@ type accountServer struct {
 	t          *testing.T
 	h          http.Handler
 	db         *sql.DB
+	opts       Options
 	alice, bob *http.Cookie
 }
 
@@ -54,7 +55,8 @@ func newAccountServer(t *testing.T, box *secrets.Box) *accountServer {
 	t.Cleanup(func() { database.Close() })
 	s := &accountServer{t: t, db: database}
 	users := auth.New(database)
-	s.h = New(Options{DB: database, Auth: users, Accounts: accounts.NewStore(database, box), Frontend: fstest.MapFS{}})
+	s.opts = withMail(Options{DB: database, Auth: users, Accounts: accounts.NewStore(database, box), Frontend: fstest.MapFS{}})
+	s.h = New(s.opts)
 	login := func(name string) *http.Cookie {
 		if err := users.AddUser(context.Background(), name, "correct horse battery"); err != nil {
 			t.Fatal(err)
@@ -95,7 +97,7 @@ func TestAccountLifecycle(t *testing.T) {
 	}
 
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
-	if a.DisplayName != "alice@example.test" || a.IMAPHost != "imap.example.test" || a.Color != "#aa3300" || !a.HasPassword {
+	if a.DisplayName != "alice@example.test" || a.IMAPHost != "imap.example.test" || a.Color != "#aa3300" || !a.HasPassword || !a.Enabled {
 		t.Errorf("created %+v", a)
 	}
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
@@ -210,7 +212,7 @@ func TestAccountsWithoutOrWithOtherKey(t *testing.T) {
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
 	restart := func(box *secrets.Box) {
-		s.h = New(Options{DB: s.db, Auth: auth.New(s.db), Accounts: accounts.NewStore(s.db, box), Frontend: fstest.MapFS{}})
+		s.h = New(withMail(Options{DB: s.db, Auth: auth.New(s.db), Accounts: accounts.NewStore(s.db, box), Frontend: fstest.MapFS{}}))
 	}
 	hasPassword := func() bool {
 		return decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].HasPassword

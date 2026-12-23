@@ -33,7 +33,7 @@ func newTestServer(t *testing.T, opts Options) http.Handler {
 	if err := opts.Auth.AddUser(context.Background(), "alice", "correct horse battery"); err != nil {
 		t.Fatal(err)
 	}
-	return New(opts)
+	return New(withMail(opts))
 }
 
 // do sends a request the way our own frontend would.

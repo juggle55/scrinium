@@ -18,6 +18,9 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/config"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/server"
 	"github.com/juggle55/scrinium/web"
@@ -88,12 +91,23 @@ func run() error {
 		slog.Warn("nobody can log in yet, create a user with: scrinium user add <name>")
 	}
 
+	hub := events.NewHub()
+	accountStore, mailStore := accounts.NewStore(database, box), cache.NewStore(database)
+	manager := mailsync.NewManager(accountStore, mailStore, hub, mailsync.Options{})
+	defer manager.Close() // before the database closes
+	if err := manager.Start(); err != nil {
+		return fmt.Errorf("start sync: %w", err)
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
 			DB:              database,
 			Auth:            authService,
-			Accounts:        accounts.NewStore(database, box),
+			Accounts:        accountStore,
+			Mail:            mailStore,
+			Sync:            manager,
+			Events:          hub,
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,
@@ -101,6 +115,7 @@ func run() error {
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	srv.RegisterOnShutdown(hub.Close) // event streams would never end by themselves
 
 	errCh := make(chan error, 1)
 	go func() {

@@ -43,6 +43,7 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
 		accountError(w, err)
 		return
 	}
+	s.opts.Sync.Refresh(a.ID)
 	writeJSON(w, http.StatusCreated, a)
 }
 
@@ -71,7 +72,11 @@ func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	}
-	a, err := s.opts.Accounts.Update(r.Context(), currentUser(r.Context()).ID, id, edit, req.Password)
+	var a accounts.Account
+	err = s.changeAccount(r, id, func(userID int64) (err error) {
+		a, err = s.opts.Accounts.Update(r.Context(), userID, id, edit, req.Password)
+		return err
+	})
 	if err != nil {
 		accountError(w, err)
 		return
@@ -82,13 +87,25 @@ func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
 func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	id, err := accountID(r)
 	if err == nil {
-		err = s.opts.Accounts.Delete(r.Context(), currentUser(r.Context()).ID, id)
+		err = s.changeAccount(r, id, func(userID int64) error {
+			return s.opts.Accounts.Delete(r.Context(), userID, id)
+		})
 	}
 	if err != nil {
 		accountError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// changeAccount runs change while the account's sync is stopped. Accounts of
+// other users are refused before touching their sync.
+func (s *server) changeAccount(r *http.Request, id int64, change func(userID int64) error) error {
+	userID := currentUser(r.Context()).ID
+	if _, err := s.opts.Accounts.Get(r.Context(), userID, id); err != nil {
+		return err
+	}
+	return s.opts.Sync.Change(id, func() error { return change(userID) })
 }
 
 type connectionResult struct {

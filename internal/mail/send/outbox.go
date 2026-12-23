@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
@@ -414,7 +415,11 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 	account, err := s.accounts.ForSync(ctx, m.accountID)
 	if m.state == Queued {
 		if err == nil {
-			err = s.transmit(ctx, account.SMTP, m)
+			err = contain.Panics(func() error { return s.transmit(ctx, account.SMTP, m) })
+			var panicked *contain.PanicError
+			if errors.As(err, &panicked) {
+				err = &failure{Unclear, "Something went wrong in Scrinium. The message may have been sent.", err}
+			}
 		}
 		if err != nil {
 			s.storeFailure(store, ctx, m, err, log)
@@ -434,7 +439,9 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 		return
 	}
 	if err == nil {
-		err = s.sent.SaveSent(ctx, m.accountID, append(slices.Clone(m.bccHeader), m.raw...), m.messageID)
+		err = contain.Panics(func() error {
+			return s.sent.SaveSent(ctx, m.accountID, append(slices.Clone(m.bccHeader), m.raw...), m.messageID)
+		})
 	}
 	if err == nil {
 		err = s.remove(store, m.userID, m.id)

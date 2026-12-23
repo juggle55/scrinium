@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/events"
 )
@@ -214,7 +215,11 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64) {
 	if full {
 		job.homes = nil
 	}
-	homes, err := y.sync(ctx, userID, job.homes, full)
+	var homes []string
+	err := contain.Panics(func() (err error) {
+		homes, err = y.sync(ctx, userID, job.homes, full)
+		return err
+	})
 	if ctx.Err() != nil {
 		return
 	}

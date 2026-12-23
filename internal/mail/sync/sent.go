@@ -38,13 +38,11 @@ func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, mes
 	if _, err := c.Select(name, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
 		return err
 	}
-	found, err := c.UIDSearch(&imap.SearchCriteria{
-		Header: []imap.SearchCriteriaHeaderField{{Key: "Message-Id", Value: messageID}},
-	}, nil).Wait()
+	found, err := searchMessageID(client, messageID)
 	if err != nil {
 		return err
 	}
-	if len(found.AllUIDs()) == 0 {
+	if len(found) == 0 {
 		cmd := c.Append(name, int64(len(raw)), &imap.AppendOptions{Flags: []imap.Flag{imap.FlagSeen}})
 		if _, err := cmd.Write(raw); err != nil {
 			return err

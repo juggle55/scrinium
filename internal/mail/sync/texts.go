@@ -11,6 +11,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/search"
@@ -19,8 +20,6 @@ import (
 const (
 	// MaxTextHits is how many messages a text search finds at most.
 	MaxTextHits = 1000
-
-	maxFoundUIDs = 5_000_000 // a server that finds more is broken
 )
 
 var (
@@ -122,8 +121,10 @@ func (m *Manager) SearchTexts(ctx context.Context, userID int64, q search.Query,
 	for i, id := range t.Accounts {
 		wg.Go(func() {
 			event := TextEvent{AccountID: id, Done: true}
-			var err error
-			event.Incomplete, err = m.searchAccount(run[i], t, id, byAccount[id], q)
+			err := contain.Panics(func() (err error) {
+				event.Incomplete, err = m.searchAccount(run[i], t, id, byAccount[id], q)
+				return err
+			})
 			if err != nil {
 				event.Error = textError(run[i], id, err)
 			}
@@ -246,7 +247,7 @@ func (m *Manager) searchFolder(ctx context.Context, t *TextSearch, c *imapclient
 		}
 		criteria := days(q)
 		criteria.Body = []string{word.Text}
-		data, err := c.UIDSearch(criteria, nil).Wait()
+		uids, err := searchUIDs(c, criteria)
 		if errors.As(err, &refused) {
 			if refused.Code == imap.ResponseCodeInUse {
 				err = errTooSlow // Dovecot gave up waiting for its index
@@ -257,8 +258,9 @@ func (m *Manager) searchFolder(ctx context.Context, t *TextSearch, c *imapclient
 		if err != nil {
 			return false, err
 		}
-		if found[i], err = uids(data); err != nil {
-			return false, err
+		found[i] = make([]uint32, 0, len(uids))
+		for _, uid := range uids {
+			found[i] = append(found[i], uint32(uid))
 		}
 	}
 	ids, incomplete, err := m.cache.MatchTexts(ctx, f, selected.UIDValidity, q, found, MaxTextHits+1)
@@ -286,29 +288,6 @@ func days(q search.Query) *imap.SearchCriteria {
 		}
 	}
 	return c
-}
-
-// uids reads the result of a search. go-imap's AllUIDs panics if a server
-// sends nonsense.
-func uids(data *imap.SearchData) ([]uint32, error) {
-	set, _ := data.All.(imap.UIDSet)
-	total := uint64(0)
-	for _, r := range set {
-		if r.Start == 0 || r.Stop < r.Start {
-			return nil, errors.New("the server sent an invalid search result")
-		}
-		total += uint64(r.Stop-r.Start) + 1
-	}
-	if total > maxFoundUIDs {
-		return nil, errors.New("the server sent an invalid search result")
-	}
-	out := make([]uint32, 0, total)
-	for _, r := range set {
-		for uid := uint64(r.Start); uid <= uint64(r.Stop); uid++ {
-			out = append(out, uint32(uid))
-		}
-	}
-	return out, nil
 }
 
 // textError explains to the user why an account could not be searched.

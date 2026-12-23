@@ -98,9 +98,14 @@ func (e *env) must(err error) {
 
 func (e *env) set(f func()) { e.mu.Lock(); defer e.mu.Unlock(); f() }
 
+var errPanics = errors.New("panics")
+
 func (e *env) SaveSent(_ context.Context, _ int64, raw []byte, _ string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.saveErr == errPanics {
+		panic(e.saveErr)
+	}
 	if e.saveErr == nil {
 		e.saved = append(e.saved, string(raw))
 	}
@@ -430,8 +435,14 @@ func TestStoppingDoesNotCountAsFailure(t *testing.T) {
 }
 
 func TestOnlyTheCopyIsRepeated(t *testing.T) {
+	for _, saveErr := range []error{errors.New("no"), errPanics} {
+		t.Run(saveErr.Error(), func(t *testing.T) { testCopyIsRepeated(t, saveErr) })
+	}
+}
+
+func testCopyIsRepeated(t *testing.T, saveErr error) {
 	e := newEnv(t)
-	e.saveErr = errors.New("no")
+	e.saveErr = saveErr
 	e.queue("bob@x.test")
 	e.must(e.service.Start())
 	e.wait("copy failed twice", func(l []Item) bool { return in(Sent)(l) && l[0].Attempts > 1 })

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
@@ -144,18 +145,22 @@ func tryLogins(ctx context.Context, imapServer, smtpServer connect.Server) (imap
 	defer cancel()
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		client, err := connect.IMAP(ctx, imapServer, nil)
-		if err == nil {
-			client.Close() //nolint:errcheck
-		}
-		imapErr = err
+		imapErr = contain.Panics(func() error {
+			client, err := connect.IMAP(ctx, imapServer, nil)
+			if err == nil {
+				client.Close() //nolint:errcheck
+			}
+			return err
+		})
 	})
 	wg.Go(func() {
-		client, err := connect.SMTP(ctx, smtpServer)
-		if err == nil {
-			client.Close() //nolint:errcheck
-		}
-		smtpErr = err
+		smtpErr = contain.Panics(func() error {
+			client, err := connect.SMTP(ctx, smtpServer)
+			if err == nil {
+				client.Close() //nolint:errcheck
+			}
+			return err
+		})
 	})
 	wg.Wait()
 	return imapErr, smtpErr

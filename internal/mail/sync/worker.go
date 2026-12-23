@@ -13,6 +13,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
@@ -59,7 +60,7 @@ func (w *worker) run(ctx context.Context) {
 	refusals, worked := 0, false
 	for {
 		started := w.lastSuccess()
-		err := w.session(ctx)
+		err := contain.Panics(func() error { return w.session(ctx) })
 		if ctx.Err() != nil {
 			return
 		}
@@ -70,7 +71,10 @@ func (w *worker) run(ctx context.Context) {
 		message := "The connection was interrupted."
 		var connErr *connect.Error
 		var imapErr *imap.Error
-		if errors.As(err, &connErr) {
+		var panicked *contain.PanicError
+		if errors.As(err, &panicked) || errors.Is(err, errInvalidUIDs) {
+			message = "The server sent something that Scrinium cannot handle. The log has the details."
+		} else if errors.As(err, &connErr) {
 			message = connErr.Message
 			if connErr.Kind == connect.Login || connErr.Kind == connect.SignIn {
 				// Servers sometimes refuse a good password for a moment, for
@@ -124,11 +128,14 @@ func (w *worker) session(ctx context.Context) error {
 	defer cancel(nil) // runs before Wait
 	wg.Go(func() {
 		for {
-			rest, err := w.connect(ctx)
-			if err == nil {
-				err = w.syncRest(ctx, rest)
-				rest.Close()
-			}
+			err := contain.Panics(func() error {
+				rest, err := w.connect(ctx)
+				if err != nil {
+					return err
+				}
+				defer rest.Close()
+				return w.syncRest(ctx, rest)
+			})
 			if err != nil {
 				cancel(err)
 				return
@@ -435,7 +442,7 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 // compareUIDs returns the messages of the open folder that are not cached,
 // newest first, and the cached ones that are gone.
 func (w *worker) compareUIDs(ctx context.Context, c *conn, mailboxID int64) (missing []imap.UID, gone []uint32, err error) {
-	found, err := c.UIDSearch(&imap.SearchCriteria{}, nil).Wait()
+	found, err := searchUIDs(c.Client, &imap.SearchCriteria{})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -443,7 +450,7 @@ func (w *worker) compareUIDs(ctx context.Context, c *conn, mailboxID int64) (mis
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, uid := range found.AllUIDs() {
+	for _, uid := range found {
 		if _, ok := cached[uint32(uid)]; ok {
 			delete(cached, uint32(uid))
 		} else {

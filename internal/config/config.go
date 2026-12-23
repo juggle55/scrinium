@@ -35,6 +35,9 @@ type Config struct {
 	// SecretKeyFile holds the key that encrypts stored mail passwords
 	// (SCRINIUM_SECRET_KEY_FILE). Empty means no passwords can be stored.
 	SecretKeyFile string
+	// MaxUpload limits the attachments of a message, in bytes
+	// (SCRINIUM_MAX_UPLOAD_MB).
+	MaxUpload int64
 }
 
 // Load reads the environment and makes sure the data directory exists.
@@ -55,6 +58,11 @@ func Load() (Config, error) {
 	if cfg.TrustedProxies, err = parsePrefixes(env("SCRINIUM_TRUSTED_PROXIES", "")); err != nil {
 		return Config{}, fmt.Errorf("SCRINIUM_TRUSTED_PROXIES: %w", err)
 	}
+	megabytes, err := strconv.Atoi(env("SCRINIUM_MAX_UPLOAD_MB", "25"))
+	if err != nil || megabytes < 1 || megabytes > 200 {
+		return Config{}, fmt.Errorf("SCRINIUM_MAX_UPLOAD_MB: must be a number from 1 to 200")
+	}
+	cfg.MaxUpload = int64(megabytes) * 1_000_000
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return Config{}, fmt.Errorf("create data dir %q: %w", cfg.DataDir, err)
 	}

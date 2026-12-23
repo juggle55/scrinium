@@ -14,13 +14,15 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
+	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
-// withMail adds the mail parts. The sync manager is not started.
+// withMail adds the mail parts. Neither syncing nor sending is started.
 func withMail(opts Options) Options {
 	opts.Mail, opts.Events, opts.Images = cache.NewStore(opts.DB), events.NewHub(), images.NewLoader()
 	opts.Sync = mailsync.NewManager(opts.Accounts, opts.Mail, opts.Events, mailsync.Options{})
+	opts.Send = send.NewService(opts.DB, opts.Accounts, opts.Sync, opts.Events, send.Options{MaxUpload: 1000})
 	return opts
 }
 

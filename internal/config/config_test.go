@@ -13,7 +13,7 @@ func TestLoadAuthSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.InsecureCookies || cfg.TrustedProxies != nil {
+	if cfg.InsecureCookies || cfg.TrustedProxies != nil || cfg.MaxUpload != 25_000_000 {
 		t.Errorf("defaults are not the safe ones: %+v", cfg)
 	}
 
@@ -32,5 +32,13 @@ func TestLoadAuthSettings(t *testing.T) {
 	t.Setenv("SCRINIUM_TRUSTED_PROXIES", "proxy.example")
 	if _, err := Load(); err == nil {
 		t.Error("host name accepted as trusted proxy")
+	}
+
+	t.Setenv("SCRINIUM_TRUSTED_PROXIES", "")
+	for _, bad := range []string{"0", "-1", "x", "1000"} {
+		t.Setenv("SCRINIUM_MAX_UPLOAD_MB", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("upload limit %q accepted", bad)
+		}
 	}
 }

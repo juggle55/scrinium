@@ -21,6 +21,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
+	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/server"
@@ -99,6 +100,11 @@ func run() error {
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("start sync: %w", err)
 	}
+	sender := send.NewService(database, accountStore, manager, hub, send.Options{MaxUpload: cfg.MaxUpload})
+	defer sender.Close() // before the sync, which stores the copies
+	if err := sender.Start(); err != nil {
+		return fmt.Errorf("start sending: %w", err)
+	}
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
@@ -110,6 +116,7 @@ func run() error {
 			Sync:            manager,
 			Events:          hub,
 			Images:          images.NewLoader(),
+			Send:            sender,
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

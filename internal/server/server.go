@@ -19,6 +19,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
+	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
@@ -31,6 +32,7 @@ type Options struct {
 	Sync     *mailsync.Manager
 	Events   *events.Hub
 	Images   *images.Loader
+	Send     *send.Service
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
 
@@ -64,6 +66,19 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
 	api.HandleFunc("GET /api/v1/messages/{id}/parts/{part}", s.getPart)
 	api.HandleFunc("GET /api/v1/messages/{id}/images/{n}", s.getImage)
+	api.HandleFunc("POST /api/v1/messages/send", s.sendMessage)
+	api.HandleFunc("GET /api/v1/drafts", s.listDrafts)
+	api.HandleFunc("POST /api/v1/drafts", s.createDraft)
+	api.HandleFunc("GET /api/v1/drafts/{id}", s.getDraft)
+	api.HandleFunc("PUT /api/v1/drafts/{id}", s.updateDraft)
+	api.HandleFunc("DELETE /api/v1/drafts/{id}", s.deleteDraft)
+	api.HandleFunc("POST /api/v1/uploads", s.upload)
+	api.HandleFunc("DELETE /api/v1/uploads/{id}", s.deleteUpload)
+	api.HandleFunc("GET /api/v1/outbox", s.listOutbox)
+	api.HandleFunc("POST /api/v1/outbox/{id}/retry", s.retryOutbox)
+	api.HandleFunc("POST /api/v1/outbox/{id}/edit", s.editOutbox)
+	api.HandleFunc("DELETE /api/v1/outbox/{id}", s.discardOutbox)
+	api.HandleFunc("GET /api/v1/addresses", s.suggestAddresses)
 	api.HandleFunc("GET /api/v1/preferences", s.getPreferences)
 	api.HandleFunc("PATCH /api/v1/preferences", s.updatePreferences)
 	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
@@ -100,13 +115,15 @@ type statusResponse struct {
 	Accounts      int    `json:"accounts"` // of the logged-in user
 	// HasSecretKey is false if mail passwords cannot be stored or read.
 	HasSecretKey bool `json:"hasSecretKey"`
+	// MaxUploadBytes limits all attachments of a message together.
+	MaxUploadBytes int64 `json:"maxUploadBytes"`
 }
 
 // status is the first API endpoint; the frontend uses it to show that the
 // backend is reachable and which version is running.
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	resp := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey()}
+	resp := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), MaxUploadBytes: s.opts.Send.MaxUpload()}
 
 	var err error
 	if resp.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err != nil {

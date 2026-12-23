@@ -43,10 +43,10 @@ type attachmentResponse struct {
 
 // openMessage finds and parses the message in the path.
 func (s *server) openMessage(r *http.Request) (cache.Location, *mime.Message, error) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		return cache.Location{}, nil, cache.ErrNotFound
-	}
+	return s.openMessageID(r, pathID(r))
+}
+
+func (s *server) openMessageID(r *http.Request, id int64) (cache.Location, *mime.Message, error) {
 	l, err := s.opts.Mail.Locate(r.Context(), currentUser(r.Context()).ID, id)
 	if err != nil {
 		return l, nil, err

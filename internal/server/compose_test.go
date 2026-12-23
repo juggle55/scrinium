@@ -1,0 +1,115 @@
+package server
+
+import (
+	"bytes"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/mail/send"
+)
+
+func (s *accountServer) upload(who *http.Cookie, draftID int64, name string, size, want int) *httptest.ResponseRecorder {
+	s.t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	form.WriteField("draftId", fmt.Sprint(draftID)) //nolint:errcheck
+	file, _ := form.CreateFormFile("file", name)
+	file.Write(make([]byte, size)) //nolint:errcheck
+	form.Close()
+	req := httptest.NewRequest("POST", "/api/v1/uploads", &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	req.Header.Set("Origin", "http://"+req.Host)
+	req.AddCookie(who)
+	rec := httptest.NewRecorder()
+	s.h.ServeHTTP(rec, req)
+	if rec.Code != want {
+		s.t.Fatalf("upload: %d %s, want %d", rec.Code, rec.Body, want)
+	}
+	return rec
+}
+
+func TestReplyAndForwardDrafts(t *testing.T) {
+	s, ids := openServer(t, "Message-ID: <a@test>\n"+withParts)
+	reply := decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"mode":"reply","messageId":%d}`, ids[0]), 201))
+	if reply.To != "Bob <bob@example.test>" || reply.Subject != "Re: Parts" || !strings.HasSuffix(reply.Text, "Bob <bob@example.test> wrote:\n> Hi\n") ||
+		reply.AccountID == 0 || len(reply.Attachments) != 0 {
+		t.Errorf("reply = %+v", reply)
+	}
+	var refs string
+	if err := s.db.QueryRow(`SELECT in_reply_to || ' ' || refs FROM drafts WHERE id = ?`, reply.ID).Scan(&refs); err != nil || refs != "a@test a@test" {
+		t.Errorf("references = %q, %v", refs, err)
+	}
+	forward := decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"mode":"forward","messageId":%d}`, ids[0]), 201))
+	if forward.To != "" || forward.Subject != "Fwd: Parts" || len(forward.Attachments) != 3 || forward.Attachments[2].Name != "Büro.html" {
+		t.Errorf("forward = %+v", forward)
+	}
+	s.call(s.bob, "POST", "/api/v1/drafts", fmt.Sprintf(`{"mode":"reply","messageId":%d}`, ids[0]), 404)
+	s.call(s.alice, "POST", "/api/v1/drafts", `{"mode":"other"}`, 400)
+}
+
+func TestDraftsAndOutboxAPI(t *testing.T) {
+	s := newAccountServer(t, testBox(t))
+	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
+	if !a.SaveSent {
+		t.Error("copies of sent mail should be on by default")
+	}
+	d := decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d}`, a.ID), 201))
+	path := fmt.Sprint("/api/v1/drafts/", d.ID)
+
+	u := decode[send.Upload](t, s.upload(s.alice, d.ID, "a.txt", 600, 201))
+	s.upload(s.alice, d.ID, "b.txt", 600, 413) // the test's limit is 1000
+	s.upload(s.alice, d.ID, "c.txt", 200_000, 413)
+	s.upload(s.bob, d.ID, "d.txt", 1, 404)
+	s.call(s.alice, "POST", "/api/v1/uploads", `{}`, 400)
+
+	content := func(to string) string {
+		return fmt.Sprintf(`{"accountId":%d,"to":%q,"subject":"Hi","text":"%s"}`, a.ID, to, strings.Repeat("x", 100_000))
+	}
+	s.call(s.alice, "PUT", path, content("nobody"), 204)
+	send1 := fmt.Sprintf(`{"draftId":%d}`, d.ID)
+	if rec := s.call(s.alice, "POST", "/api/v1/messages/send", send1, 400); !strings.Contains(rec.Body.String(), `To: \"nobody\"`) {
+		t.Errorf("error = %s", rec.Body)
+	}
+	s.call(s.alice, "PUT", path, content("bob@x.test"), 204)
+	got := decode[send.Draft](t, s.call(s.alice, "GET", path, "", 200))
+	if got.To != "bob@x.test" || len(got.Attachments) != 1 || got.Attachments[0] != u {
+		t.Errorf("draft = %+v", got.Attachments)
+	}
+	for _, c := range [][3]string{{"GET", path, ""}, {"PUT", path, "{}"}, {"DELETE", path, ""}, {"POST", "/api/v1/messages/send", send1},
+		{"DELETE", fmt.Sprint("/api/v1/uploads/", u.ID), ""}} {
+		s.call(s.bob, c[0], c[1], c[2], 404)
+	}
+
+	s.call(s.alice, "POST", "/api/v1/messages/send", send1, 202)
+	s.call(s.alice, "POST", "/api/v1/messages/send", send1, 404) // a second click
+	s.call(s.alice, "PUT", path, "{}", 404)
+	if list := decode[[]send.Summary](t, s.call(s.alice, "GET", "/api/v1/drafts", "", 200)); len(list) != 0 {
+		t.Errorf("drafts = %+v", list)
+	}
+	outbox := decode[[]send.Item](t, s.call(s.alice, "GET", "/api/v1/outbox", "", 200))
+	if len(outbox) != 1 || outbox[0].To != "bob@x.test" || outbox[0].State != send.Queued {
+		t.Fatalf("outbox = %+v", outbox)
+	}
+	if list := decode[[]send.Item](t, s.call(s.bob, "GET", "/api/v1/outbox", "", 200)); len(list) != 0 {
+		t.Errorf("bob sees %+v", list)
+	}
+	item := fmt.Sprint("/api/v1/outbox/", outbox[0].ID)
+	s.call(s.bob, "POST", item+"/retry", "", 404)
+	s.call(s.bob, "POST", item+"/edit", "", 404)
+	s.call(s.bob, "DELETE", item, "", 404)
+	s.call(s.alice, "POST", item+"/retry", "", 204)
+	s.call(s.alice, "DELETE", fmt.Sprint("/api/v1/accounts/", a.ID), "", 409)
+	s.call(s.alice, "POST", item+"/edit", "", 200)
+	s.call(s.alice, "GET", path, "", 200)
+	s.call(s.alice, "DELETE", path, "", 204)
+	s.call(s.alice, "DELETE", item, "", 404)
+	s.call(s.alice, "DELETE", fmt.Sprint("/api/v1/accounts/", a.ID), "", 204)
+	for _, p := range []string{"/api/v1/drafts", "/api/v1/outbox", "/api/v1/addresses?q=a"} {
+		s.call(nil, "GET", p, "", 401)
+	}
+}

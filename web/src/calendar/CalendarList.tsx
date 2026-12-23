@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { calendarsKey } from "../live";
+import { calendarsQuery } from "../queries";
+import { errorText } from "../ui";
 import { colors } from "./words.ts";
 
 type Data = Awaited<ReturnType<typeof api.calendars>>;
@@ -8,17 +9,17 @@ type Data = Awaited<ReturnType<typeof api.calendars>>;
 /** The calendars in the sidebar, to hide and show them. */
 export default function CalendarList() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({ queryKey: calendarsKey, queryFn: api.calendars });
+  const { data } = useQuery(calendarsQuery);
   const hide = useMutation({
     mutationFn: ({ id, hidden }: { id: number; hidden: boolean }) => api.hideCalendar(id, hidden),
     onMutate: async ({ id, hidden }) => {
-      await queryClient.cancelQueries({ queryKey: calendarsKey });
+      await queryClient.cancelQueries({ queryKey: calendarsQuery.queryKey });
       queryClient.setQueryData<Data>(
-        calendarsKey,
+        calendarsQuery.queryKey,
         (old) => old && { ...old, calendars: old.calendars.map((c) => (c.id === id ? { ...c, hidden } : c)) },
       );
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: calendarsKey }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: calendarsQuery.queryKey }),
   });
   if (!data?.calendars.length) {
     return null;
@@ -46,7 +47,7 @@ export default function CalendarList() {
         </label>
       ))}
       {hide.isError && (
-        <p role="alert" className="px-3 py-1 text-xs text-red-700 dark:text-red-300">
+        <p role="alert" className={`px-3 py-1 text-xs ${errorText}`}>
           Not saved: {hide.error.message}
         </p>
       )}

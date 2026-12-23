@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
+import { Failure } from "./parts";
 import { setUser } from "./session";
 import { field, primaryButton } from "./ui";
 
@@ -51,9 +52,9 @@ export default function Login() {
           />
         </label>
         {login.isError && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-            {errorText(login.error)}
-          </p>
+          <Failure>
+            {explain(login.error)}
+          </Failure>
         )}
         <button
           type="submit"
@@ -67,7 +68,7 @@ export default function Login() {
   );
 }
 
-function errorText(err: Error): string {
+function explain(err: Error): string {
   if (!(err instanceof ApiError)) {
     return "Can't reach the Scrinium server.";
   }

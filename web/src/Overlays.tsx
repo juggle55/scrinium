@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
 import { sortFolders } from "./folders";
-import { mailboxesKey } from "./live";
+import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, shortcuts } from "./shortcuts";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
@@ -149,7 +149,7 @@ type FoldersProps = {
 
 /** The folders of the account the messages are in, except their own. */
 function Folders({ messages, ordinary, disabled, onPick }: FoldersProps) {
-  const mailboxes = useQuery({ queryKey: mailboxesKey, queryFn: api.mailboxes });
+  const mailboxes = useQuery(mailboxesQuery);
   const [filter, setFilter] = useState("");
   const { accountId, mailboxId } = messages[0];
   const folders = sortFolders(
@@ -214,7 +214,7 @@ function Move({ messages, onDone }: { messages: Target[]; onDone: () => void }) 
 }
 
 function PickArchive({ messages }: { messages: Target[] }) {
-  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
+  const accounts = useQuery(accountsQuery);
   const { accountId } = messages[0];
   const account = accounts.data?.find((a) => a.id === accountId);
   const pick = useMutation({

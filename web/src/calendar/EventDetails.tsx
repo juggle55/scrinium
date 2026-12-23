@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, isNotFound, type Attendee, type Calendar, type CalendarEventDetails } from "../api";
-import { eventKey } from "../live";
-import { errorBox, secondaryButton } from "../ui";
+import { eventKey } from "../queries";
+import { errorBox, errorText, secondaryButton } from "../ui";
 import { formatDay, formatWhen, longDay } from "./format.ts";
 import { toEntry } from "./layout.ts";
 import { colors, describeReminder, describeRule, findLinks } from "./words.ts";
@@ -56,7 +56,7 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
   return (
     <div className="space-y-4">
       <h2 className={`text-lg font-semibold break-words ${e.cancelled ? "line-through" : ""}`}>{e.title || "(no title)"}</h2>
-      {e.cancelled && <p className="font-medium text-red-700 dark:text-red-300">Cancelled</p>}
+      {e.cancelled && <p className={`font-medium ${errorText}`}>Cancelled</p>}
       <dl className="space-y-3">
         <Row label="When">
           {formatWhen(toEntry(e, calendar, timeZone), timeZone)}

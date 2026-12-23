@@ -1,0 +1,94 @@
+import type { Account, Mailbox, Message } from "./api";
+import { folderLabel } from "./folders";
+import { shortDate } from "./format";
+
+/** A message in the list. */
+export default function MessageRow({
+  message: m,
+  account,
+  folder,
+  selected,
+  checked,
+  onOpen,
+  onCheck,
+}: {
+  message: Message;
+  account?: Account;
+  folder?: Mailbox;
+  selected: boolean;
+  checked: boolean;
+  onOpen: () => void;
+  onCheck: (range: boolean) => void;
+}) {
+  const weight = m.seen ? "" : "font-semibold";
+  return (
+    <div
+      className={`flex h-full w-full items-center border-b border-zinc-100 dark:border-zinc-900 ${
+        selected || checked ? "bg-brand/10 dark:bg-brand/30" : "hover:bg-zinc-50 dark:hover:bg-zinc-900"
+      }`}
+    >
+      <span
+        className="h-full w-1 shrink-0"
+        style={{ backgroundColor: account?.color }}
+        title={account?.displayName}
+      />
+      <label className="flex h-full shrink-0 cursor-pointer items-center pr-3 pl-3">
+        <input
+          type="checkbox"
+          aria-label={`Select: ${m.subject || "(no subject)"}`}
+          checked={checked}
+          onChange={(e) => onCheck((e.nativeEvent as MouseEvent).shiftKey)}
+        />
+      </label>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-current={selected ? "true" : undefined}
+        className="h-full min-w-0 flex-1 pr-4 text-left text-sm"
+      >
+        <div className="flex items-baseline gap-3">
+          <span className={`min-w-0 flex-1 truncate ${weight}`} title={m.fromAddr}>
+            {!m.seen && <span className="sr-only">Unread: </span>}
+            {m.fromName || m.fromAddr || "(no sender)"}
+          </span>
+          {m.flagged && (
+            <span role="img" aria-label="Flagged" className="text-amber-500">
+              ★
+            </span>
+          )}
+          {m.hasAttachments && <Paperclip />}
+          <time
+            dateTime={m.receivedAt}
+            title={new Date(m.receivedAt).toLocaleString()}
+            className="shrink-0 text-xs text-zinc-500"
+          >
+            {shortDate(m.receivedAt)}
+          </time>
+        </div>
+        <div className="flex items-baseline gap-3">
+          <p className={`min-w-0 flex-1 truncate ${weight || "text-zinc-600 dark:text-zinc-400"}`}>
+            {m.subject || "(no subject)"}
+          </p>
+          {folder && <span className="max-w-28 shrink-0 truncate text-xs text-zinc-500">{folderLabel(folder)}</span>}
+        </div>
+      </button>
+    </div>
+  );
+}
+
+function Paperclip() {
+  return (
+    <svg
+      role="img"
+      aria-label="Has attachments"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      className="h-3.5 w-3.5 shrink-0 self-center text-zinc-500"
+    >
+      <path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-8-8L13 3.5a3.7 3.7 0 0 1 5.3 5.3L9.8 17.2a1.8 1.8 0 0 1-2.6-2.6L15 7" />
+    </svg>
+  );
+}

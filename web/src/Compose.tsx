@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Address, type Draft, type DraftContent, type Upload } from "./api";
 import { closeDraft, forget, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
-import { draftsKey, outboxKey } from "./live";
-import { fileSize } from "./MessageView";
-import { MenuButton } from "./Sidebar";
-import { errorBox, field, primaryButton, secondaryButton } from "./ui";
+import { MenuButton } from "./Drawer";
+import { fileSize } from "./format";
+import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
+import { errorBox, errorText, field, primaryButton, secondaryButton } from "./ui";
 
 const saveDelay = 2000;
 
@@ -65,7 +65,7 @@ function useAutosave(id: number, content: DraftContent) {
   useEffect(() => {
     const flush = () =>
       void saveDraft(id)
-        .then(() => queryClient.invalidateQueries({ queryKey: draftsKey }))
+        .then(() => queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey }))
         .catch(() => {}); // it stays remembered
     // Switching to another app may be the last thing a phone lets us notice.
     const hidden = () => document.visibilityState === "hidden" && flush();
@@ -89,8 +89,8 @@ function useAutosave(id: number, content: DraftContent) {
 
 function Editor({ draft }: { draft: Draft }) {
   const queryClient = useQueryClient();
-  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
-  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const accounts = useQuery(accountsQuery);
+  const status = useQuery(statusQuery);
   const [content, setContent] = useState<DraftContent>(() => {
     const { accountId, to, cc, bcc, subject, text } = draft;
     return { accountId, to, cc, bcc, subject, text };
@@ -107,8 +107,8 @@ function Editor({ draft }: { draft: Draft }) {
 
   function done() {
     forget(draft.id);
-    queryClient.invalidateQueries({ queryKey: draftsKey });
-    queryClient.invalidateQueries({ queryKey: outboxKey });
+    queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
+    queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
     closeDraft();
   }
   const send = useMutation({
@@ -139,7 +139,7 @@ function Editor({ draft }: { draft: Draft }) {
       }
       setUploading((n) => n - 1);
     }
-    queryClient.invalidateQueries({ queryKey: draftsKey });
+    queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
   }
 
   async function detach(file: Upload) {
@@ -195,7 +195,7 @@ function Editor({ draft }: { draft: Draft }) {
         <span role="status" className="text-xs text-zinc-500">
           {state === "changed" && "Saving…"}
           {state === "saved" && "Saved"}
-          {state === "failed" && <span className="text-red-700 dark:text-red-300">Not saved, trying again…</span>}
+          {state === "failed" && <span className={errorText}>Not saved, trying again…</span>}
         </span>
         <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:justify-end max-md:gap-2">
           <button type="button" onClick={closeDraft} disabled={busy} className={secondaryButton}>

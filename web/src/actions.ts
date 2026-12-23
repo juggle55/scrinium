@@ -1,8 +1,8 @@
-import { useSyncExternalStore } from "react";
-import { api, type Action, type ActionResult, type Mailbox, type Message } from "./api";
+import { api, type Action, type ActionResult, type Message } from "./api";
 import { folderLabel } from "./folders";
-import { mailboxesKey } from "./live";
+import { mailboxesQuery } from "./queries";
 import { queryClient } from "./session";
+import { createStore } from "./store";
 
 /** What an action needs to know about a message. */
 export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "flagged">;
@@ -20,27 +20,15 @@ type Pending = { ids: Set<number>; hidden?: boolean; seen?: boolean; flagged?: b
 
 type State = { pending: Pending[]; notice?: Notice; dialogs: Dialog[] };
 
-let state: State = { pending: [], dialogs: [] };
+const store = createStore<State>({ pending: [], dialogs: [] });
 let lastKey = 0;
-const listeners = new Set<() => void>();
 
-function update(patch: Partial<State>) {
-  state = { ...state, ...patch };
-  listeners.forEach((l) => l());
-}
+const update = (patch: Partial<State>) => store.set({ ...store.get(), ...patch });
 
-export function useActionState(): State {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => state,
-  );
-}
+export const useActionState = store.use;
 
-export const showDialog = (dialog: Dialog) => update({ dialogs: [...state.dialogs, dialog] });
-export const closeDialog = () => update({ dialogs: state.dialogs.slice(1) });
+export const showDialog = (dialog: Dialog) => update({ dialogs: [...store.get().dialogs, dialog] });
+export const closeDialog = () => update({ dialogs: store.get().dialogs.slice(1) });
 export const closeNotice = () => update({ notice: undefined });
 
 function notify(text: string, failed = false, undo?: () => void) {
@@ -82,7 +70,7 @@ const effects: Record<Action, Omit<Pending, "ids">> = {
 };
 
 const roleOf = (m: Target) => mailbox(m.mailboxId)?.role;
-const mailbox = (id?: number) => queryClient.getQueryData<Mailbox[]>(mailboxesKey)?.find((b) => b.id === id);
+const mailbox = (id?: number) => queryClient.getQueryData(mailboxesQuery.queryKey)?.find((b) => b.id === id);
 
 /** Shows the result at once and takes back what the server refuses. */
 export async function act(messages: Target[], action: Action, options: Options = {}) {
@@ -93,7 +81,7 @@ export async function act(messages: Target[], action: Action, options: Options =
     return;
   }
   const mine: Pending = { ids: new Set(messages.map((m) => m.id)), ...effects[action] };
-  update({ pending: [...state.pending, mine], notice: undefined });
+  update({ pending: [...store.get().pending, mine], notice: undefined });
 
   const results: ActionResult[] = [];
   let failure = "";
@@ -107,17 +95,17 @@ export async function act(messages: Target[], action: Action, options: Options =
   }
   const done = new Set(results.filter((r) => r.ok).map((r) => r.id));
   const kept = { ...mine, ids: done };
-  update({ pending: state.pending.map((p) => (p === mine ? kept : p)) });
+  update({ pending: store.get().pending.map((p) => (p === mine ? kept : p)) });
   report(messages, action, options, results, failure);
   await reload();
-  update({ pending: state.pending.filter((p) => p !== kept) });
+  update({ pending: store.get().pending.filter((p) => p !== kept) });
 }
 
 /** Loads what is on screen again, even if the live connection is down. */
 async function reload() {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["messages"] }),
-    queryClient.invalidateQueries({ queryKey: mailboxesKey }),
+    queryClient.invalidateQueries({ queryKey: mailboxesQuery.queryKey }),
   ]).catch(() => {});
 }
 

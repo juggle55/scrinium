@@ -2,11 +2,12 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type OutboxItem } from "./api";
 import { openDraft } from "./drafts";
-import { draftsKey, outboxKey } from "./live";
-import { errorBox, secondaryButton } from "./ui";
+import { dateTime } from "./format";
+import { draftsQuery, outboxQuery } from "./queries";
+import { errorBox, errorText, secondaryButton } from "./ui";
 
 export function Drafts() {
-  const drafts = useQuery({ queryKey: draftsKey, queryFn: api.drafts });
+  const drafts = useQuery(draftsQuery);
   if (drafts.isError) {
     return <p className={errorBox}>Can't load your drafts: {drafts.error.message}</p>;
   }
@@ -31,7 +32,7 @@ export function Drafts() {
                 <span className="block truncate text-zinc-500">{d.to || "(no recipient)"}</span>
               </span>
               <time dateTime={d.updatedAt} className="shrink-0 text-xs text-zinc-500">
-                {time(d.updatedAt)}
+                {dateTime(d.updatedAt)}
               </time>
             </button>
           </li>
@@ -42,7 +43,7 @@ export function Drafts() {
 }
 
 export function Outbox() {
-  const outbox = useQuery({ queryKey: outboxKey, queryFn: api.outbox });
+  const outbox = useQuery(outboxQuery);
   if (outbox.isError) {
     return <p className={errorBox}>Can't load the outbox: {outbox.error.message}</p>;
   }
@@ -72,7 +73,7 @@ function describe(item: OutboxItem): string {
     case "sent":
       return "Sent, but the copy could not be stored in the Sent folder yet.";
     case "queued":
-      return item.error ? `Not sent yet. Next try at ${time(item.nextAttemptAt)}.` : "Waiting to be sent.";
+      return item.error ? `Not sent yet. Next try at ${dateTime(item.nextAttemptAt)}.` : "Waiting to be sent.";
   }
 }
 
@@ -80,8 +81,8 @@ function Item({ item }: { item: OutboxItem }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const onSettled = () => {
-    queryClient.invalidateQueries({ queryKey: outboxKey });
-    queryClient.invalidateQueries({ queryKey: draftsKey });
+    queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
+    queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
   };
   const retry = useMutation({ mutationFn: () => api.retryOutbox(item.id), onSettled });
   const discard = useMutation({ mutationFn: () => api.discardOutbox(item.id), onSettled });
@@ -99,16 +100,16 @@ function Item({ item }: { item: OutboxItem }) {
       <div className="flex items-baseline gap-3">
         <p className="min-w-0 flex-1 truncate font-medium">{item.subject || "(no subject)"}</p>
         <time dateTime={item.createdAt} className="shrink-0 text-xs text-zinc-500">
-          {time(item.createdAt)}
+          {dateTime(item.createdAt)}
         </time>
       </div>
       <p className="truncate text-zinc-500" title={item.to}>
         To {item.to}
       </p>
-      <p className={attention ? "text-red-700 dark:text-red-300" : ""}>{describe(item)}</p>
+      <p className={attention ? errorText : ""}>{describe(item)}</p>
       {item.error && <p className="break-words text-zinc-600 dark:text-zinc-400">{item.error}</p>}
       {error && (
-        <p role="alert" className="text-red-700 dark:text-red-300">
+        <p role="alert" className={errorText}>
           {error.message}
         </p>
       )}
@@ -138,8 +139,4 @@ function Item({ item }: { item: OutboxItem }) {
       </div>
     </li>
   );
-}
-
-function time(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }

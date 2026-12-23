@@ -358,13 +358,13 @@ export const api = {
   updateAccount: (id: number, body: Partial<AccountSettings> & { password?: string }) =>
     request<Account>("PATCH", `/api/v1/accounts/${id}`, body),
   deleteAccount: (id: number) => request<void>("DELETE", `/api/v1/accounts/${id}`),
-  /** Without a password, the stored one of accountId is used. */
   providers: () => request<Provider[]>("GET", "/api/v1/oauth/providers"),
   /** Returns the provider's page, where the browser has to go. */
   startSignIn: (provider: string, body: SignInStart) =>
     request<{ url: string }>("POST", `/api/v1/oauth/${provider}/start`, body),
   /** Can be read once, null if there is none. */
   signInResult: () => request<SignInResult | null>("GET", "/api/v1/oauth/result"),
+  /** Without a password, the stored one of accountId is used. */
   testAccount: (body: AccountSettings & { password?: string; accountId?: number }) =>
     request<{ imap: ConnectionResult; smtp: ConnectionResult }>("POST", "/api/v1/accounts/test", body),
   accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),

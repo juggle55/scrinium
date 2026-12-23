@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarEvent } from "../api";
-import { calendarsKey, davAccountKey, eventsKey } from "../live";
+import { MenuButton } from "../Drawer";
+import { Icon } from "../parts";
+import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useShortcuts } from "../shortcuts";
-import { MenuButton } from "../Sidebar";
 import { errorBox, primaryButton, warningBox } from "../ui";
 import { addDays, isDay, move, startOfDay, today, visibleDays, weekNumber, weekStart, type Day, type View } from "./dates.ts";
 import EventDetails from "./EventDetails";
@@ -56,7 +57,7 @@ export default function CalendarPage({ path }: { path: string }) {
     }
   }, [valid, view, day]);
 
-  const account = useQuery({ queryKey: davAccountKey, queryFn: api.davAccount });
+  const account = useQuery(davAccountQuery);
   const usable = account.data?.configured && account.data.username;
   if (account.isError || (account.data && !usable)) {
     return (
@@ -113,7 +114,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     [view, narrow, timeZone],
   );
   const { days, query } = useMemo(() => range(day), [range, day]);
-  const calendars = useQuery({ queryKey: calendarsKey, queryFn: api.calendars, enabled: ready });
+  const calendars = useQuery({ ...calendarsQuery, enabled: ready });
   const events = useQuery({ ...query, enabled: ready });
   const loaded = events.isSuccess;
   useEffect(() => {
@@ -277,9 +278,7 @@ function IconButton(props: { label: string; shortcut: string; path: string; onCl
       onClick={props.onClick}
       className={`${smallButton} px-1.5`}
     >
-      <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-        <path d={props.path} />
-      </svg>
+      <Icon path={props.path} className="h-4 w-4" />
     </button>
   );
 }

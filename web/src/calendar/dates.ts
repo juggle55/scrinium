@@ -1,0 +1,138 @@
+// All date arithmetic of the calendar, without React. Days are texts such as
+// "2026-12-23": they have no time and no zone, so nothing can shift them.
+// Moments are milliseconds, as from Date.now().
+
+export type Day = string;
+
+/** What a clock on the wall shows. */
+export type Wall = { day: Day; minutes: number };
+
+export type View = "month" | "week" | "day" | "list";
+
+const dayLength = 86_400_000;
+export const listDays = 30;
+
+const toUTC = (day: Day) => Date.parse(`${day}T00:00:00Z`);
+const fromUTC = (ms: number): Day => new Date(ms).toISOString().slice(0, 10);
+
+export function isDay(text: string): boolean {
+  return /^(19|2\d)\d\d-\d\d-\d\d$/.test(text) && !Number.isNaN(toUTC(text)) && fromUTC(toUTC(text)) === text;
+}
+
+export const addDays = (day: Day, n: number): Day => fromUTC(toUTC(day) + n * dayLength);
+export const daysBetween = (a: Day, b: Day): number => Math.round((toUTC(b) - toUTC(a)) / dayLength);
+export const daysFrom = (first: Day, count: number): Day[] => Array.from({ length: count }, (_, i) => addDays(first, i));
+export const firstOfMonth = (day: Day): Day => `${day.slice(0, 7)}-01`;
+
+/** The same day n months later, or the last one of a shorter month. */
+export function addMonths(day: Day, n: number): Day {
+  const months = Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1 + n;
+  const at = (month: number, date: number) => fromUTC(Date.UTC(Math.floor(month / 12), month % 12, date));
+  const last = at(months + 1, 0);
+  const wanted = `${last.slice(0, 7)}-${day.slice(8)}`;
+  return wanted > last ? last : wanted;
+}
+
+/** 1 is Monday, 7 is Sunday. */
+export const weekday = (day: Day): number => ((new Date(toUTC(day)).getUTCDay() + 6) % 7) + 1;
+
+export const startOfWeek = (day: Day, first: number): Day => addDays(day, -((weekday(day) - first + 7) % 7));
+
+/** The ISO 8601 number: week 1 has the first Thursday of the year. */
+export function isoWeek(day: Day): number {
+  const thursday = addDays(day, 4 - weekday(day));
+  return Math.floor(daysBetween(`${thursday.slice(0, 4)}-01-01`, thursday) / 7) + 1;
+}
+
+/** The number for seven days, whichever day they start with. */
+export const weekNumber = (days: Day[]): number => isoWeek(days.find((d) => weekday(d) === 4) ?? days[0]);
+
+/** The first day of the week where this language is spoken. */
+export function weekStart(language: string): number {
+  try {
+    const locale = new Intl.Locale(language) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    return (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
+// --- time zones --------------------------------------------------------------
+
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+/** What a clock in the zone shows, written as if it were UTC. */
+function shown(ms: number, zone: string): number {
+  let clock = clocks.get(zone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    clocks.set(zone, clock);
+  }
+  const p: Record<string, number> = {};
+  for (const { type, value } of clock.formatToParts(ms)) {
+    p[type] = Number(value);
+  }
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+}
+
+export function wall(ms: number, zone: string): Wall {
+  const local = shown(ms, zone);
+  const day = fromUTC(local);
+  return { day, minutes: Math.floor((local - toUTC(day)) / 60_000) };
+}
+
+/**
+ * The moment when a day begins. That is not always midnight: in some places
+ * the clocks jump from 0:00 to 1:00.
+ */
+export function startOfDay(day: Day, zone: string): number {
+  const midnight = toUTC(day);
+  const before = shown(midnight - dayLength, zone) - (midnight - dayLength);
+  const after = shown(midnight + dayLength, zone) - (midnight + dayLength);
+  const matches = [midnight - before, midnight - after].filter((ms) => shown(ms, zone) === midnight);
+  return matches.length > 0 ? Math.min(...matches) : midnight - before;
+}
+
+export const today = (now: number, zone: string): Day => wall(now, zone).day;
+
+// --- views -------------------------------------------------------------------
+
+/** The days a view shows. On phones, narrow, the week has three. */
+export function visibleDays(view: View, day: Day, first: number, narrow: boolean): Day[] {
+  switch (view) {
+    case "month":
+      return daysFrom(startOfWeek(firstOfMonth(day), first), 42);
+    case "week":
+      return narrow ? daysFrom(day, 3) : daysFrom(startOfWeek(day, first), 7);
+    case "day":
+      return [day];
+    case "list":
+      return daysFrom(day, listDays);
+  }
+}
+
+/** Where "next" (1) and "previous" (-1) lead. */
+export function move(view: View, day: Day, direction: 1 | -1, narrow: boolean): Day {
+  switch (view) {
+    case "month":
+      return addMonths(day, direction);
+    case "week":
+      return addDays(day, direction * (narrow ? 3 : 7));
+    case "day":
+      return addDays(day, direction);
+    case "list":
+      return addDays(day, direction * listDays);
+  }
+}

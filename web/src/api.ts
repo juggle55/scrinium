@@ -147,6 +147,8 @@ export type Calendar = {
   /** #rrggbb or #rrggbbaa, empty if the server has none. */
   color: string;
   readOnly: boolean;
+  /** The user does not want to see its events. */
+  hidden: boolean;
   /** How many events Scrinium cannot read and does not show. */
   unreadable: number;
 };
@@ -300,6 +302,10 @@ export function isBadRequest(err: unknown): boolean {
   return err instanceof ApiError && err.status === 400;
 }
 
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
 export function isUnauthorized(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
@@ -433,6 +439,7 @@ export const api = {
   /** As they were loaded last. */
   calendars: () =>
     request<{ calendars: Calendar[]; status: CalendarStatus | null }>("GET", "/api/v1/calendars"),
+  hideCalendar: (id: number, hidden: boolean) => request<void>("PATCH", `/api/v1/calendars/${id}`, { hidden }),
   /** Starts a sync and does not wait for it. */
   refreshCalendars: () => request<void>("POST", "/api/v1/calendars/refresh"),
   /** from and to are RFC 3339 times, timeZone a name like Europe/Berlin. */

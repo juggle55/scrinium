@@ -11,8 +11,8 @@ single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
 > **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI,
-> creates its database, has a login, manages mail accounts and lists their
-> mail live. It cannot open messages yet.
+> creates its database, has a login, manages mail accounts, lists their mail
+> live and opens messages. It cannot write or delete mail yet.
 
 ## Goals
 
@@ -143,7 +143,9 @@ internal/db/         SQLite connection, embedded migrations (append-only)
 internal/events/     live updates for the browsers of a user
 internal/mail/cache/ folders and message envelopes in SQLite
 internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
-internal/mail/sync/  IMAP sync engine: one worker per account
+internal/mail/images/ loading remote images without exposing the network
+internal/mail/mime/  parsing messages, sanitizing HTML
+internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
 internal/secrets/    encryption of stored passwords
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go

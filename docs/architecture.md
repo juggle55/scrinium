@@ -46,9 +46,10 @@ internal/accounts    mail accounts of each user (M1)
 internal/events      live updates for the browsers of a user (M1)
 internal/mail/connect  logging in to IMAP and SMTP servers (M1)
 internal/mail/cache  folders and message envelopes in SQLite (M1)
-internal/mail/sync   IMAP sync engine (M1/M2)
+internal/mail/sync   IMAP sync engine, opening messages (M1/M2)
 internal/mail/send   SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
+internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client and cache (M4/M5)
 ```
 
@@ -104,7 +105,10 @@ that needs them.
   `uidvalidity`, `uidnext`, `highestmodseq`) and **messages** (envelope data:
   subject, from, to, dates, flags, size, a short snippet, threading keys).
 - **Message bodies are not stored in the database.** They are fetched from
-  IMAP when a message is opened. A size-capped cache on disk can come later.
+  IMAP when a message is opened, over a connection of its own that is closed
+  after three minutes without use. The parsed messages used last stay in memory
+  (50 MB). Messages over 50 MB cannot be opened. Only the first 200 characters
+  are stored, as `snippet`, once a message was opened.
 - The **unified inbox** is a query (`unified_inbox` view) across all
   mailboxes with `role = 'inbox'`. This is why the cache exists.
 - **Sync engine:** one worker per enabled account, with two connections. One
@@ -223,9 +227,22 @@ Notes on the two servers:
   falls back to plain text. "No encryption" has to be chosen explicitly.
   Logged-in users can make Scrinium connect to any host and port, also in the
   internal network: they are trusted, and home servers live there.
-- **HTML mail** is sanitized server-side, then rendered in a sandboxed
-  `<iframe>` (no scripts, no same-origin) with its own strict CSP. Remote
-  images are blocked by default and can be loaded per message or per sender.
+- **HTML mail** passes three barriers, each of which should be enough:
+  - The server keeps only listed elements, attributes and CSS properties.
+    `<style>` blocks are dropped, so some newsletters look plainer.
+  - The browser shows the result in an `<iframe sandbox>` without scripts and
+    without an origin, so it can reach neither the app nor the API.
+  - The frame's own CSP allows nothing but inline styles and `data:` images.
+- **Images in mail:** browsers do not let a frame without an origin load
+  anything from Scrinium, so the app around it fetches them and inserts them as
+  `data:` URLs. Remote images are blocked until the user asks for them. The
+  server then loads them, never the browser: only addresses that occur in that
+  message, only public IP addresses (checked when connecting, so DNS and
+  redirects cannot get around it), at most 10 MB, and only PNG, JPEG, GIF and
+  WebP, judged by the data. The sender still learns that someone loaded them.
+- **Attachments** are always offered for saving, as `application/octet-stream`.
+  Only the four image types above may be displayed. What the message claims is
+  shown as text and never used.
 - The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
   'none'` on every response.
 
@@ -267,3 +284,5 @@ Notes on the two servers:
 | 2026-12-23 | Changing an account's server needs its password again | Otherwise anyone with access to an open session could send the stored password to a server of their own |
 | 2026-12-23 | CONDSTORE without QRESYNC; deletions by comparing UIDs | go-imap has no QRESYNC, and patching it would mean maintaining a fork. The comparison only runs when message counts differ |
 | 2026-12-23 | Two IMAP connections per account | IDLE blocks a connection, and new mail should arrive while older messages still load |
+| 2026-12-23 | Images reach the message frame as `data:` URLs | Without `allow-same-origin` browsers block the frame's requests to Scrinium, and with it a mistake in the sanitizer would expose the app |
+| 2026-12-23 | Multipart bodies are split by our own code | go-message stops at the first damaged part header and would hide the rest of the message; it still reads headers and decodes |

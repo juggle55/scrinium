@@ -6,6 +6,7 @@ your phone can use directly, too. The units in `deploy/` run
 
 - [Creating users](#creating-users)
 - [Connecting Scrinium](#connecting-scrinium)
+- [Changing events and calendars](#changing-events-and-calendars)
 - [Phones and desktop programs](#phones-and-desktop-programs)
 - [Moving from the single container](#moving-from-the-single-container)
 - [Backup](#backup)
@@ -49,6 +50,21 @@ Scrinium stores the password encrypted, with the same key as mail passwords.
 
 From then on Scrinium asks the server every two minutes for changes. The settings
 show when that worked last, what went wrong, and how many events could not be read.
+
+## Changing events and calendars
+
+Click on a free time, press `c` or use **New event**. Calendars are created with the
+plus in the sidebar; the pencil next to a calendar changes its name and colour, or
+deletes it. All changes go to the calendar server at once, so your phone gets them,
+too.
+
+- **Series:** Scrinium asks whether you mean only this event or all of them. "This
+  and all following" is not possible yet.
+- **Deleting an event** can be undone for about two minutes. **Deleting a calendar**
+  cannot: only a [backup](#backup) brings it back.
+- **Participants** stay in the event, but Scrinium sends no invitations and no
+  updates. Some other servers than Radicale do so on their own.
+- Calendars that you may only read offer none of this.
 
 ## Phones and desktop programs
 

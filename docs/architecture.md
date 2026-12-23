@@ -54,8 +54,8 @@ internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
 internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client (M4/M5)
-internal/calendar    calendar login, sync and cache (M4)
-internal/calendar/ics reading events: repetitions, time zones (M4)
+internal/calendar    calendar login, sync, cache and writing (M4)
+internal/calendar/ics reading and changing events: repetitions, time zones (M4)
 internal/invalid     the error for input that the user has to correct
 internal/phrase      everything the server says to users, for translating it
 internal/retry       when to try again, for both kinds of sync and for sending
@@ -298,7 +298,7 @@ SQLite: they are a few KB each, and thousands of them are a few MB.
    Changes alone are not enough: RustiCal 0.20.3 answers an invalid token with the
    full list, which does not say what was deleted.
 5. Run at startup, every two minutes, when the settings are opened, and right after
-   Scrinium's own writes (M4, brief 14).
+   Scrinium's own writes.
 
 One goroutine does this for all users, one after the other; who had an error waits
 10 seconds, then longer and longer, up to 15 minutes. If a login that worked before
@@ -312,6 +312,34 @@ unreadable, counted in the settings, and loaded again only when it changes.
 changed the item: refetch it and show the conflict. After a successful write the
 item is loaded again, because Radicale stores it in a different form than it was
 sent. Only then update the cache.
+
+- **Only what the user changed** goes to the server. `ics/edit.go` replaces single
+  lines of the raw text and leaves all others as they are, byte for byte, because
+  other programs keep things there that Scrinium does not know. The server builds
+  rules and time zones itself from checked values; the browser never sends
+  iCalendar. Two lines are removed because they would contradict the new text:
+  Apple's map position when the place changes, and the formatted description of
+  Outlook when the description changes.
+- **Series:** a change applies to one event (its own `VEVENT` with `RECURRENCE-ID`)
+  or to all. If the series moves, its exceptions move along. Events that were
+  changed on their own and no longer fit are only removed after the user agreed.
+  Rules that the form cannot show are described in words and stay; the time of day
+  can change, the day cannot. "This and all following" is missing on purpose.
+- **Conflicts:** the user sees both versions. Overwriting applies only the user's
+  changes, to the current version and with its ETag. If the event was deleted
+  meanwhile, it can be created again from the form.
+- **No answer:** if the connection breaks during a write, Scrinium loads the item
+  and compares, before it says whether it worked. Closing the browser does not
+  stop a write that has started.
+- **ETags:** a proxy that compresses answers marks them as weak, and servers refuse
+  those in `If-Match`. Scrinium sends them back as strong ones. Without any ETag, an
+  event cannot be changed, because that could overwrite someone else's version.
+- **Moving to another calendar** creates the event there first and then deletes the
+  old one. If that fails, it exists twice, which the user is told.
+- **Undo:** deleted events stay in memory for two minutes, five per user. A restart
+  forgets them.
+- **Participants** are kept, but Scrinium sends no invitations. Other
+  CalDAV servers may do so on their own when an event changes.
 
 **Tables**
 
@@ -332,7 +360,8 @@ says so if there are more.
 
 **In the browser** (`web/src/calendar`), days are texts such as `2026-12-23` and
 moments are milliseconds, and they only meet in `dates.ts`. That file, the layout of
-overlapping events (`layout.ts`) and the wording (`words.ts`) know nothing of React
+overlapping events (`layout.ts`), the wording (`words.ts`) and the values of the form
+(`form.ts`) know nothing of React
 and are tested with Node's own test runner. The hours follow the clock on the wall:
 on the day it is set back, the hour that happens twice is drawn once.
 
@@ -550,4 +579,6 @@ To add a language:
 | 2026-12-23 | Hidden calendars are filtered in the browser | Showing them again takes no request, and the API stays simple |
 | 2026-12-23 | Frontend tests run with Node's own test runner | No package needed. The few type declarations it lacks are in `web/src/calendar/node.d.ts` |
 | 2026-12-23 | Calendar search comes with contacts in M5 | One search page for mail, events and contacts is designed once |
+| 2026-12-23 | Events are changed line by line in the raw text | Writing them again with go-ical would lose the order and form of what other programs wrote, and it does not wrap long lines |
+| 2026-12-23 | Undo of deleted events lives in memory | Two minutes do not justify a table, and the calendar server has no trash |
 | 2026-12-23 | Our own texts in TypeScript instead of a translation package | Two languages need no loading, no extraction tool and no message format: functions do plurals, and the compiler finds what is missing |

@@ -10,11 +10,12 @@ inbox, with a modern web interface. It runs as a single program with a single
 SQLite file, with [Radicale](https://radicale.org/) next to it for calendars, and
 is built for one person (or a family) self-hosting on a small server.
 
-> **Status: early (milestone M3).** Mail works: several accounts, a unified
+> **Status: early (milestone M4).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
-> calendar shows events, but cannot change them yet; contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
+> calendar shows, creates and changes events. Contacts are still missing.
+> See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 
@@ -25,7 +26,7 @@ is built for one person (or a family) self-hosting on a small server.
   Redis, no object storage. Tens of MB of RAM.
 - **Easy to run:** Podman Quadlet units for one pod: Scrinium, and Radicale for
   calendars. Backup is copying two volumes. For mail only, one container is enough.
-- **Calendar and contacts** later, stored in Radicale
+- **Calendar,** and later contacts, stored in Radicale
   running next to Scrinium in the same pod. Phones sync with Radicale
   directly over CalDAV/CardDAV; Scrinium gives you the web interface and
   fast search.
@@ -40,7 +41,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M1** ✅ | Login; IMAP accounts: folders, message list, reading, writing, sending, flags, moving, archiving, deleting, undo, keyboard shortcuts |
 | **M2** ✅ | Search: subject, people and preview while typing, message texts through the mail servers |
 | **M3** ✅ | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
-| **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
+| **M4** ✅ | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
 | **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete; search in calendar and contacts |
 
 ## Quick start (development)
@@ -191,7 +192,7 @@ a server does not answer in time, try again later.
 cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck, keygen and user commands
 internal/accounts/   mail accounts of each user
 internal/auth/       users, password hashing, sessions, login limiter
-internal/calendar/   login to the calendar server, copy of all events, reading them
+internal/calendar/   login to the calendar server, copy of all events, reading and changing them
 internal/config/     environment variables
 internal/contain/    keeps a panic from ending the program
 internal/dav/        CalDAV client

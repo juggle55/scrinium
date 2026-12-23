@@ -5,9 +5,14 @@ import { useSyncExternalStore } from "react";
 
 const changed = "scrinium:navigate";
 
-export function navigate(path: string) {
+/** With replace, the back button skips the page we come from. */
+export function navigate(path: string, { replace = false } = {}) {
   if (path !== window.location.pathname) {
-    window.history.pushState(null, "", path);
+    if (replace) {
+      window.history.replaceState(null, "", path);
+    } else {
+      window.history.pushState(null, "", path);
+    }
     window.dispatchEvent(new Event(changed));
   }
 }

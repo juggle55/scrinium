@@ -3,12 +3,26 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { api, type Account, type Message } from "./api";
 import { messagesKey } from "./live";
+import MessageView from "./MessageView";
+import { navigate } from "./router";
 import { errorBox, secondaryButton } from "./ui";
 
 const rowHeight = 60;
 
-/** The messages of one mailbox, or of all inboxes. Remount it to switch. */
-export default function MessageList({ mailbox, emptyText }: { mailbox: number | "unified"; emptyText: string }) {
+type Props = {
+  mailbox: number | "unified";
+  /** Path of this list. An open message adds /m/{id}. */
+  path: string;
+  /** The open message. */
+  selected?: number;
+  emptyText: string;
+};
+
+/**
+ * The messages of one mailbox, or of all inboxes, with the open one next to
+ * them. Narrow windows show one or the other. Remount it to switch mailbox.
+ */
+export default function MessageList({ mailbox, path, selected, emptyText }: Props) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   const query = useInfiniteQuery({
     queryKey: messagesKey(mailbox),
@@ -37,49 +51,117 @@ export default function MessageList({ mailbox, emptyText }: { mailbox: number | 
     }
   }, [nearEnd, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
 
+  function open(id: number) {
+    // Only the first message is a step in the history, so that going back
+    // leads to the list and not through everything that was read.
+    navigate(`${path === "/" ? "" : path}/m/${id}`, { replace: selected !== undefined });
+  }
+  const close = () => navigate(path);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement;
+      if (event.ctrlKey || event.metaKey || event.altKey || target.closest("input, textarea, select, [contenteditable]")) {
+        return;
+      }
+      if (event.key === "Escape" && selected !== undefined) {
+        close();
+        return;
+      }
+      const step = { j: 1, k: -1 }[event.key];
+      if (!step || messages.length === 0) {
+        return;
+      }
+      const current = messages.findIndex((m) => m.id === selected);
+      const next = current < 0 ? 0 : current + step;
+      if (next >= 0 && next < messages.length) {
+        open(messages[next].id);
+        virtualizer.scrollToIndex(next);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   if (query.isPending) {
     return null;
   }
   if (!query.data) {
     return <p className={`m-6 ${errorBox}`}>Can't load the messages: {query.error?.message}</p>;
   }
-  if (messages.length === 0) {
+  if (messages.length === 0 && selected === undefined) {
     return <p className="p-6 text-center text-sm text-zinc-500">{emptyText}</p>;
   }
   return (
-    <div ref={scroller} tabIndex={0} aria-label="Messages" role="region" className="min-h-0 flex-1 overflow-y-auto">
-      <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
-        {rows.map((row) => (
-          <li
-            key={row.key}
-            aria-posinset={row.index + 1}
-            aria-setsize={hasNextPage ? -1 : messages.length}
-            className="absolute inset-x-0 top-0"
-            style={{ height: rowHeight, transform: `translateY(${row.start}px)` }}
-          >
-            <Row
-              message={messages[row.index]}
-              account={accounts.data?.find((a) => a.id === messages[row.index].accountId)}
-            />
-          </li>
-        ))}
-      </ul>
-      {isFetchNextPageError && (
-        <p className="p-4 text-center text-sm">
-          Can't load older messages.{" "}
-          <button type="button" onClick={() => fetchNextPage()} className={secondaryButton}>
-            Retry
-          </button>
+    <div className="flex min-h-0 flex-1">
+      <div
+        ref={scroller}
+        tabIndex={0}
+        aria-label="Messages"
+        role="region"
+        className={`min-h-0 w-full overflow-y-auto border-zinc-200 lg:block lg:w-80 lg:shrink-0 lg:border-r xl:w-96 dark:border-zinc-800 ${
+          selected === undefined ? "" : "hidden"
+        }`}
+      >
+        <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
+          {rows.map((row) => (
+            <li
+              key={row.key}
+              aria-posinset={row.index + 1}
+              aria-setsize={hasNextPage ? -1 : messages.length}
+              className="absolute inset-x-0 top-0"
+              style={{ height: rowHeight, transform: `translateY(${row.start}px)` }}
+            >
+              <Row
+                message={messages[row.index]}
+                account={accounts.data?.find((a) => a.id === messages[row.index].accountId)}
+                selected={messages[row.index].id === selected}
+                onOpen={() => open(messages[row.index].id)}
+              />
+            </li>
+          ))}
+        </ul>
+        {isFetchNextPageError && (
+          <p className="p-4 text-center text-sm">
+            Can't load older messages.{" "}
+            <button type="button" onClick={() => fetchNextPage()} className={secondaryButton}>
+              Retry
+            </button>
+          </p>
+        )}
+      </div>
+      {selected !== undefined ? (
+        <MessageView key={selected} id={selected} onClose={close} />
+      ) : (
+        <p className="hidden flex-1 items-center justify-center p-6 text-sm text-zinc-500 lg:flex">
+          Select a message, or press j to open the first one.
         </p>
       )}
     </div>
   );
 }
 
-function Row({ message: m, account }: { message: Message; account?: Account }) {
+function Row({
+  message: m,
+  account,
+  selected,
+  onOpen,
+}: {
+  message: Message;
+  account?: Account;
+  selected: boolean;
+  onOpen: () => void;
+}) {
   const weight = m.seen ? "" : "font-semibold";
   return (
-    <div className="flex h-full items-center gap-3 border-b border-zinc-100 pr-6 dark:border-zinc-900">
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-current={selected ? "true" : undefined}
+      className={`flex h-full w-full items-center gap-3 border-b border-zinc-100 pr-4 text-left dark:border-zinc-900 ${
+        selected ? "bg-brand/10 dark:bg-brand/30" : "hover:bg-zinc-50 dark:hover:bg-zinc-900"
+      }`}
+    >
       <span
         className="h-full w-1 shrink-0"
         style={{ backgroundColor: account?.color }}
@@ -107,7 +189,7 @@ function Row({ message: m, account }: { message: Message; account?: Account }) {
         </div>
         <p className={`truncate ${weight || "text-zinc-600 dark:text-zinc-400"}`}>{m.subject || "(no subject)"}</p>
       </div>
-    </div>
+    </button>
   );
 }
 

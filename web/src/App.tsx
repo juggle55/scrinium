@@ -29,11 +29,15 @@ export default function App() {
 function Shell({ user }: { user: User }) {
   useLiveUpdates();
   const path = usePath();
-  const mailboxId = Number(/^\/mailbox\/(\d+)$/.exec(path)?.[1]);
+  // "/", "/mailbox/5", and with an open message "/m/7" or "/mailbox/5/m/7"
+  const match = /^(\/mailbox\/(\d+))?(?:\/m\/(\d+))?\/?$/.exec(path);
+  const listPath = match?.[1] ?? "/";
+  const mailboxId = match?.[2] ? Number(match[2]) : undefined;
+  const selected = match?.[3] ? Number(match[3]) : undefined;
 
   return (
     <div className="flex h-full">
-      <Sidebar user={user} path={path} />
+      <Sidebar user={user} path={path === "/settings" ? path : listPath} />
       <main className="flex min-w-0 flex-1 flex-col">
         {path === "/settings" ? (
           <>
@@ -45,9 +49,9 @@ function Shell({ user }: { user: User }) {
             </section>
           </>
         ) : mailboxId ? (
-          <Folder key={mailboxId} id={mailboxId} />
+          <Folder key={mailboxId} id={mailboxId} path={listPath} selected={selected} />
         ) : (
-          <UnifiedInbox />
+          <UnifiedInbox selected={selected} />
         )}
       </main>
     </div>
@@ -63,7 +67,7 @@ function Header({ title, detail }: { title: string; detail?: string }) {
   );
 }
 
-function UnifiedInbox() {
+function UnifiedInbox({ selected }: { selected?: number }) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   return (
     <>
@@ -76,13 +80,13 @@ function UnifiedInbox() {
           </button>
         </div>
       ) : (
-        <MessageList mailbox="unified" emptyText="No messages." />
+        <MessageList mailbox="unified" path="/" selected={selected} emptyText="No messages." />
       )}
     </>
   );
 }
 
-function Folder({ id }: { id: number }) {
+function Folder({ id, path, selected }: { id: number; path: string; selected?: number }) {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
   const mailboxes = useQuery({ queryKey: mailboxesKey, queryFn: api.mailboxes });
   const mailbox = mailboxes.data?.find((m) => m.id === id);
@@ -103,7 +107,7 @@ function Folder({ id }: { id: number }) {
         title={mailbox ? folderLabel(mailbox) : ""}
         detail={accounts.data?.find((a) => a.id === mailbox?.accountId)?.displayName}
       />
-      <MessageList mailbox={id} emptyText="No messages in this folder." />
+      <MessageList mailbox={id} path={path} selected={selected} emptyText="No messages in this folder." />
     </>
   );
 }

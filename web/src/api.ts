@@ -71,6 +71,42 @@ export type Message = {
 /** Newest first; nextCursor is empty on the last page. */
 export type MessagePage = { messages: Message[]; nextCursor: string };
 
+export type Address = { name: string; addr: string };
+
+export type Attachment = {
+  id: string;
+  name: string;
+  /** As claimed by the sender. */
+  type: string;
+  /** Bytes. */
+  size: number;
+};
+
+export type MessageDetail = {
+  id: number;
+  mailboxId: number;
+  accountId: number;
+  subject: string;
+  from: Address[];
+  to: Address[];
+  cc: Address[];
+  /** ISO time. */
+  date: string;
+  text: string;
+  /**
+   * Sanitized, empty if there is none. Images have the address "part:ID",
+   * "remote:N" or "missing:image" and must be filled in. Only show it inside
+   * a sandboxed frame.
+   */
+  html: string;
+  /** How many remote images there are. */
+  remoteImages: number;
+  attachments: Attachment[];
+  incomplete: boolean;
+};
+
+export type Preferences = { markSeenOnOpen: boolean };
+
 export type User = {
   id: number;
   name: string;
@@ -91,6 +127,19 @@ export function isUnauthorized(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
 
+async function check(res: Response, path: string): Promise<Response> {
+  if (!res.ok) {
+    // Errors are {"error": "..."}, unless a proxy answered instead of us.
+    const detail = await res.json().catch(() => null);
+    throw new ApiError(
+      res.status,
+      detail?.error ?? `${path} answered ${res.status}`,
+      detail?.retryAfterSeconds,
+    );
+  }
+  return res;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) {
@@ -101,15 +150,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!res.ok) {
-    // Errors are {"error": "..."}, unless a proxy answered instead of us.
-    const detail = await res.json().catch(() => null);
-    throw new ApiError(
-      res.status,
-      detail?.error ?? `${path} answered ${res.status}`,
-      detail?.retryAfterSeconds,
-    );
-  }
+  await check(res, path);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
@@ -141,6 +182,13 @@ export const api = {
   mailboxes: () => request<Mailbox[]>("GET", "/api/v1/mailboxes"),
   messages: (mailbox: number, before: string) =>
     request<MessagePage>("GET", `/api/v1/messages?mailbox=${mailbox}&limit=100&before=${before}`),
+  /** Also marks it as read, unless that is switched off. */
+  message: (id: number) => request<MessageDetail>("GET", `/api/v1/messages/${id}`),
+  partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
+  blob: async (path: string) => (await check(await fetch(path), path)).blob(),
   unifiedInbox: (before: string) =>
     request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&before=${before}`),
+
+  preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
+  updatePreferences: (body: Partial<Preferences>) => request<Preferences>("PATCH", "/api/v1/preferences", body),
 };

@@ -50,8 +50,40 @@ export default function Settings() {
       <button type="button" disabled={noKey} onClick={() => setEditing("new")} className={primaryButton}>
         Add account
       </button>
+      <Reading />
       {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
     </div>
+  );
+}
+
+function Reading() {
+  const queryClient = useQueryClient();
+  const preferences = useQuery({ queryKey: ["preferences"], queryFn: api.preferences });
+  const save = useMutation({
+    mutationFn: api.updatePreferences,
+    onSuccess: (data) => queryClient.setQueryData(["preferences"], data),
+  });
+  if (!preferences.data) {
+    return null;
+  }
+  return (
+    <section className="space-y-2 pt-6">
+      <h2 className="text-base font-semibold">Reading</h2>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={preferences.data.markSeenOnOpen}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate({ markSeenOnOpen: e.target.checked })}
+        />
+        Mark messages as read when I open them
+      </label>
+      {save.isError && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          That did not work: {save.error.message}
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -17,6 +17,10 @@ previous one.
 | 08 | [Searching message texts](08-search-texts.md) | M2 |
 | 09 | [Sign in with Google](09-oauth-google.md) | M3 |
 | 10 | [Sign in with Microsoft](10-oauth-microsoft.md) | M3 |
+| 11 | [Connect the calendar server](11-calendar-server.md) | M4 |
+| 12 | [Calendar sync](12-calendar-sync.md) | M4 |
+| 13 | [Calendar view](13-calendar-view.md) | M4 |
+| 14 | [Edit events](14-edit-events.md) | M4 |
 
 ## How to run a task
 

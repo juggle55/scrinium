@@ -3,6 +3,10 @@ package connect
 import (
 	"context"
 	"errors"
+	"strings"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
 )
 
 const xoauth2 = "XOAUTH2"
@@ -31,7 +35,7 @@ func withToken[C any](ctx context.Context, s Server, dial func(Server) (C, error
 	if err := fetch(""); err != nil {
 		return none, err
 	}
-	client, err := dial(s)
+	client, err := dialAgain(ctx, s, dial)
 	var refusal *Error
 	if !errors.As(err, &refusal) || refusal.Kind != Login {
 		return client, err
@@ -43,7 +47,46 @@ func withToken[C any](ctx context.Context, s Server, dial func(Server) (C, error
 	if s.token == old {
 		return none, refusal
 	}
-	return dial(s)
+	return dialAgain(ctx, s, dial)
+}
+
+// ErrNotConnected is an answer of Outlook.com to a valid token. Users report
+// that it comes and goes from one connection to the next.
+// https://learn.microsoft.com/en-us/answers/questions/5673167/imap-oauth-regression-user-is-authenticated-but-no
+var ErrNotConnected = errors.New("user is authenticated but not connected")
+
+// NotConnectedMessage explains ErrNotConnected to the user.
+const NotConnectedMessage = "Microsoft accepted the sign-in, but does not open the mailbox. " +
+	"Check that you signed in with exactly this address, and that IMAP is switched on in Outlook.com: Settings, Mail, Forwarding and IMAP. " +
+	"If so, this is a fault at Microsoft, and Scrinium keeps trying."
+
+// NotConnected recognises ErrNotConnected. It also occurs after the login.
+func NotConnected(err *imap.Error) bool {
+	return strings.Contains(strings.ToLower(err.Text), ErrNotConnected.Error())
+}
+
+const againTries = 4
+
+var againPause = time.Second
+
+// dialAgain gives ErrNotConnected a few more chances.
+func dialAgain[C any](ctx context.Context, s Server, dial func(Server) (C, error)) (C, error) {
+	var before error
+	for try := 0; ; try++ {
+		client, err := dial(s)
+		if err != nil && ctx.Err() != nil && before != nil {
+			return client, before // more useful than a timeout
+		}
+		before = err
+		if try == againTries || !errors.Is(err, ErrNotConnected) {
+			return client, err
+		}
+		select {
+		case <-ctx.Done():
+			return client, err
+		case <-time.After(againPause):
+		}
+	}
 }
 
 // tokenLogin is the client side of XOAUTH2, as described by Google:

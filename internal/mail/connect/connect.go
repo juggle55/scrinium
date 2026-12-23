@@ -252,6 +252,8 @@ func (s Server) explain(ctx context.Context, err error) *Error {
 		e.Kind, e.Message = Encryption, "The server does not offer signing in without a password."
 	case errors.Is(err, errPlainToken):
 		e.Kind, e.Message = Encryption, "Signing in without a password needs an encrypted connection."
+	case errors.As(err, &imapErr) && NotConnected(imapErr):
+		e.Kind, e.Message, e.Err = Other, NotConnectedMessage, ErrNotConnected
 	case errors.Is(err, errToken):
 		e.Kind, e.Message = Login, "The server refused the login."
 	case errors.As(err, &certErr):

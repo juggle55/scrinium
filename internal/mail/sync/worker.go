@@ -82,6 +82,8 @@ func (w *worker) run(ctx context.Context) {
 					return
 				}
 			}
+		} else if errors.As(err, &imapErr) && connect.NotConnected(imapErr) {
+			message = connect.NotConnectedMessage
 		} else if errors.As(err, &imapErr) {
 			message = "The server reported an error: " + imapErr.Text
 		}

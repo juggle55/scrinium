@@ -25,7 +25,9 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
     queryFn: () => api.calendarEvent(id, occurrence, timeZone),
   });
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+  }, []);
   const calendar = calendars.find((c) => c.id === event.data?.calendarId);
   const gone = isNotFound(event.error);
   return (

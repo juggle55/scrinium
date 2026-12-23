@@ -102,7 +102,10 @@ export default function MessageList({
   const mailboxes = useQuery(mailboxesQuery);
   const selection = useSelection(messages, listed);
   const { chosen } = selection;
-  useEffect(() => scroller.current?.scrollTo(0, 0), [listed]);
+  useEffect(() => {
+    // In braces: newer browsers return a promise, which React would call.
+    scroller.current?.scrollTo(0, 0);
+  }, [listed]);
 
   // A message opened by its address may not be in the loaded part of the list.
   const opened = useQuery({

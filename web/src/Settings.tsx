@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Account, type AccountStatus } from "./api";
 import AccountForm from "./AccountForm";
 import { mailboxesKey, messagesKey, statusKey } from "./live";
-import { colors, permissionPages } from "./presets";
+import { colors, permissionPage } from "./presets";
 import { useSignIn, useSignInResult } from "./signIn";
 import { errorBox, primaryButton, secondaryButton, warningBox } from "./ui";
 
@@ -187,11 +187,11 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="flex-1">
             Remove this account from Scrinium? Your mail stays on the server.
-            {provider && permissionPages[provider] && (
+            {permissionPage(account) && (
               <>
                 {" "}
                 Scrinium forgets its access, but the permission itself stays until you{" "}
-                <a href={permissionPages[provider]} target="_blank" rel="noreferrer" className="underline">
+                <a href={permissionPage(account)} target="_blank" rel="noreferrer" className="underline">
                   remove it at the provider
                 </a>
                 .

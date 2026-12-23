@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Account, type AccountSettings, type ConnectionResult, type Security } from "./api";
 import { mailboxesKey, messagesKey } from "./live";
-import { colors, oauthProvider, presets } from "./presets";
+import { colors, isOutlookAddress, microsoft, oauthProvider, presets } from "./presets";
 import { useSignIn } from "./signIn";
 import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
@@ -42,6 +42,7 @@ export default function AccountForm({
   /** An account that has no password and fixed servers. */
   const signedIn = account?.authMethod === "xoauth2";
   const withoutPassword = !usePassword && (signedIn || !!provider);
+  const oauthOnly = !!presets.find((p) => p.oauth === provider?.id)?.oauthOnly;
   const unsaved = !!account && (password !== "" || !sameSettings(settings, account));
 
   const connectionChanged = !!account && connectionFields.some((key) => settings[key] !== account[key]);
@@ -126,6 +127,11 @@ export default function AccountForm({
         </Labelled>
       )}
       {!account && !withoutPassword && presets[preset].hint && <p className={warningBox}>{presets[preset].hint}</p>}
+      {!account && preset !== microsoft && isOutlookAddress(settings.email) && (
+        <p className={warningBox}>
+          Outlook.com accepts no passwords here. Choose “{presets[microsoft].name}” as the provider.
+        </p>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Labelled label="Email address">
@@ -178,7 +184,7 @@ export default function AccountForm({
           </>
         )}
       </div>
-      {provider && (
+      {provider && (account || !oauthOnly) && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {account && (!signedIn || withoutPassword) && (
             <button
@@ -193,7 +199,7 @@ export default function AccountForm({
           {account && unsaved && !signedIn && (
             <span className="text-zinc-500">Save or cancel your changes before signing in.</span>
           )}
-          {(!account || signedIn) && (
+          {(!account || signedIn) && !oauthOnly && (
             <button
               type="button"
               onClick={() => {

@@ -44,6 +44,8 @@ type env struct {
 	manager *Manager
 	account accounts.Account
 	caps    []imap.Cap // of the server, besides IDLE
+	// onSearch runs before the server searches, if set.
+	onSearch func(*imap.SearchCriteria)
 
 	connMu sync.Mutex
 	conns  []net.Conn // accepted by the server, oldest first
@@ -89,6 +91,22 @@ func newEnvWith(t *testing.T, caps ...imap.Cap) *env {
 	return e
 }
 
+type searchHook struct {
+	imapserver.Session
+	env *env
+}
+
+func (s searchHook) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string) error {
+	return s.Session.(imapserver.SessionMove).Move(w, set, dest)
+}
+
+func (s searchHook) Search(kind imapserver.NumKind, c *imap.SearchCriteria, o *imap.SearchOptions) (*imap.SearchData, error) {
+	if f := s.env.onSearch; f != nil {
+		f(c)
+	}
+	return s.Session.Search(kind, c, o)
+}
+
 func (e *env) serve(addr string) {
 	mem := imapmemserver.New()
 	mem.AddUser(e.user)
@@ -98,7 +116,7 @@ func (e *env) serve(addr string) {
 	}
 	e.srv = imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return mem.NewSession(), nil, nil
+			return searchHook{mem.NewSession(), e}, nil, nil
 		},
 		Caps:         caps,
 		InsecureAuth: true,

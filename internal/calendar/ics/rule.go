@@ -1,0 +1,125 @@
+package ics
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/teambition/rrule-go"
+)
+
+// rule is an RRULE. It is ignored if it cannot be calculated in a reasonable
+// time, or not at all; only the first occurrence is shown then.
+type rule struct {
+	opt      rrule.ROption
+	ignored  bool
+	hasUntil bool // else opt.Until is only a technical limit
+}
+
+const (
+	maxInterval = 10_000
+	maxList     = 400 // values in one part of a rule
+	maxTimes    = 100 // times per day
+)
+
+// parseRule reads a rule for wall times. rrule-go calculates it, but some rules
+// would keep it busy forever, so they are sorted out here.
+func parseRule(value string, start moment) *rule {
+	r := &rule{ignored: true}
+	var parts []string
+	var until time.Time
+	times, freq := 1, ""
+	for part := range strings.SplitSeq(strings.ToUpper(strings.TrimSpace(value)), ";") {
+		name, v, _ := strings.Cut(strings.TrimSpace(part), "=")
+		n := strings.Count(v, ",") + 1
+		if n > maxList {
+			return r
+		}
+		switch name {
+		case "FREQ":
+			freq = v
+		case "UNTIL":
+			var ok bool
+			if until, ok = parseUntil(v, start); !ok {
+				return r
+			}
+			continue
+		case "INTERVAL":
+			if i, err := strconv.Atoi(v); err != nil || i < 1 || i > maxInterval {
+				return r
+			}
+		case "BYHOUR", "BYMINUTE", "BYSECOND":
+			if times *= n; times > maxTimes {
+				return r
+			}
+			// With an interval that never meets them, the search has no end.
+			if freq == "HOURLY" || strings.Contains(strings.ToUpper(value), "FREQ=HOURLY") {
+				return r
+			}
+		case "COUNT", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH", "BYSETPOS", "WKST":
+		case "":
+			continue // a semicolon at the end
+		case "RSCALE":
+			if v != "GREGORIAN" {
+				return r
+			}
+			continue
+		default:
+			if strings.HasPrefix(name, "X-") {
+				continue
+			}
+			return r
+		}
+		parts = append(parts, name+"="+v)
+	}
+	switch freq {
+	case "HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY":
+	default: // every minute or second is no appointment
+		return r
+	}
+	opt, err := rrule.StrToROption(strings.Join(parts, ";"))
+	if err != nil {
+		return r
+	}
+	if r.hasUntil = !until.IsZero(); !r.hasUntil {
+		// Otherwise rrule-go stops after 290 years, but Outlook describes time
+		// zones from 1601 on.
+		until = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+	}
+	opt.Dtstart, opt.Until = start.wall, until
+	if _, err := rrule.NewRRule(*opt); err != nil {
+		return r
+	}
+	r.opt = *opt
+	// Rules without any date, such as every 30 February, take the longest. Find
+	// out once, instead of with every question.
+	if _, ok := r.iterator()(); !ok {
+		return r
+	}
+	r.ignored = false
+	return r
+}
+
+// parseUntil returns the last wall time that belongs to the rule.
+func parseUntil(v string, start moment) (time.Time, bool) {
+	if t, err := time.Parse(dateFormat, v); err == nil {
+		// Not allowed for events with a time, but common. It includes the day.
+		return t.Add(24*time.Hour - time.Second), true
+	}
+	t, err := time.Parse(wallFormat, strings.TrimSuffix(v, "Z"))
+	if err != nil {
+		return t, false
+	}
+	if strings.HasSuffix(v, "Z") && start.zone != nil {
+		t = start.zone.toWall(t)
+	}
+	return t, true
+}
+
+func (r *rule) iterator() rrule.Next {
+	set, err := rrule.NewRRule(r.opt)
+	if err != nil {
+		return func() (time.Time, bool) { return time.Time{}, false }
+	}
+	return set.Iterator()
+}

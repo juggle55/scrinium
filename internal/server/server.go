@@ -18,6 +18,7 @@ import (
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/images"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
@@ -29,6 +30,7 @@ type Options struct {
 	Mail     *cache.Store
 	Sync     *mailsync.Manager
 	Events   *events.Hub
+	Images   *images.Loader
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
 
@@ -59,6 +61,11 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/accounts/{id}/status", s.accountStatus)
 	api.HandleFunc("GET /api/v1/mailboxes", s.listMailboxes)
 	api.HandleFunc("GET /api/v1/messages", s.listMessages)
+	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
+	api.HandleFunc("GET /api/v1/messages/{id}/parts/{part}", s.getPart)
+	api.HandleFunc("GET /api/v1/messages/{id}/images/{n}", s.getImage)
+	api.HandleFunc("GET /api/v1/preferences", s.getPreferences)
+	api.HandleFunc("PATCH /api/v1/preferences", s.updatePreferences)
 	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

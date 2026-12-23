@@ -13,12 +13,13 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/images"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
 // withMail adds the mail parts. The sync manager is not started.
 func withMail(opts Options) Options {
-	opts.Mail, opts.Events = cache.NewStore(opts.DB), events.NewHub()
+	opts.Mail, opts.Events, opts.Images = cache.NewStore(opts.DB), events.NewHub(), images.NewLoader()
 	opts.Sync = mailsync.NewManager(opts.Accounts, opts.Mail, opts.Events, mailsync.Options{})
 	return opts
 }

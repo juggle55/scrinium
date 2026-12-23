@@ -1,10 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
+
+Signing in without a password (milestone M3).
 
 - **Sign in with Google:** connect Gmail and Google Workspace accounts without an
   app password. It needs an OAuth client of your own, see
   [docs/oauth.md](docs/oauth.md). Existing Gmail accounts can switch.
+- **Sign in with Microsoft:** connect Outlook.com and Microsoft 365 accounts,
+  which accept no passwords. This needs an OAuth client, too.
+
+Known limits:
+
+- Tested with simulated providers, not yet with real accounts.
+- Outlook.com sometimes refuses to open the mailbox after a successful sign-in.
+  Scrinium says so and keeps trying.
+- Only mail: calendars and contacts at Google and Microsoft are not connected.
 
 ## v0.2.0
 

@@ -4,8 +4,9 @@ Scrinium can ask your mail provider for permission instead of storing a
 password. That needs an *OAuth client*, a registration of your Scrinium at the
 provider. Everyone who runs Scrinium creates their own.
 
-So far this works with Google. Personal Gmail accounts can use an app password
-instead and need nothing of this.
+This works with [Google](#google) and [Microsoft](#microsoft); you can set up one
+or both. Personal Gmail accounts can use an app password instead and need nothing
+of this. Outlook.com and Microsoft 365 accept no passwords.
 
 ## Before you start
 
@@ -78,9 +79,93 @@ Google stays until you remove it on the page above.
 | `redirect_uri_mismatch` (at Google) | The redirect URI must match exactly. Changes can take a few hours |
 | Google did not let Scrinium into ... | Choose the address you entered. For work or school accounts, IMAP may be switched off |
 | Scrinium was not allowed to use your mail | Tick the permission for Gmail on Google's page |
-| Google refused the request. It says: `invalid_client` | Check the client ID and the secret |
+| Google does not accept Scrinium's client ID or secret | Check both |
 
 These rules are from Google's documentation of December 2026:
 [audience](https://support.google.com/cloud/answer/15549945),
 [clients](https://support.google.com/cloud/answer/15549257),
 [tokens](https://developers.google.com/identity/protocols/oauth2).
+
+## Microsoft
+
+This covers Outlook.com (also Hotmail, Live and MSN) and Microsoft 365.
+
+1. You need an Azure account with an active subscription. Some users report
+   trouble getting one with a personal Outlook.com account. Open the
+   [Microsoft Entra admin center](https://entra.microsoft.com/) and go to
+   **Entra ID > App registrations > New registration**.
+2. Choose the **supported account types**. Scrinium has to know your choice:
+
+   | Account types | `SCRINIUM_MICROSOFT_TENANT` |
+   |---|---|
+   | Any Entra ID Tenant + Personal Microsoft accounts | `common` (the default) |
+   | Personal accounts only | `consumers` |
+   | Multiple Entra ID tenants | `organizations` |
+   | Single tenant only | the directory (tenant) ID from the overview page |
+
+3. Under **Authentication**, add a redirect URI for the platform **Web** (your
+   own address in front): `https://mail.example.org/api/v1/oauth/callback`.
+   Plain HTTP only works with `localhost`, where the port does not matter.
+4. Under **Certificates & secrets**, create a **client secret** and copy its
+   *Value*, which is shown only once. Note when it expires: after 24 months at
+   most.
+5. Give the application (client) ID and the secret to Scrinium. With Podman:
+
+   ```sh
+   printf %s 'the client secret' | podman secret create scrinium-microsoft -
+   ```
+
+   In `~/.config/containers/systemd/scrinium.container`:
+
+   ```ini
+   Secret=scrinium-microsoft
+   Environment=SCRINIUM_PUBLIC_URL=https://mail.example.org
+   Environment=SCRINIUM_MICROSOFT_CLIENT_ID=11111111-2222-3333-4444-555555555555
+   Environment=SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE=/run/secrets/scrinium-microsoft
+   Environment=SCRINIUM_MICROSOFT_TENANT=common
+   ```
+
+   Then run `systemctl --user daemon-reload` and restart Scrinium.
+6. In Outlook.com, switch on IMAP: **Settings > Mail > Forwarding and IMAP**,
+   "Let devices and apps use IMAP".
+7. In Scrinium's settings, add an account and choose Outlook.com / Microsoft 365.
+
+With a work or school account, the administrator may have to approve Scrinium,
+and to allow IMAP and "Authenticated SMTP" for the mailbox.
+
+### When the client secret expires
+
+Scrinium then says so for every Microsoft account. Nobody has to sign in again,
+unless it takes longer than 90 days. Create a new secret as in step 4, then:
+
+```sh
+podman secret rm scrinium-microsoft
+printf %s 'the new client secret' | podman secret create scrinium-microsoft -
+systemctl --user restart scrinium
+```
+
+### When access to an account ends
+
+Microsoft's permission lasts 90 days, and Scrinium gets a new one with each use.
+So it ends if an account is paused, or Scrinium is not running, for 90 days. You
+can end it yourself in the
+[apps with access](https://account.microsoft.com/privacy/app-access) of a personal
+account, or in [My Apps](https://myapps.microsoft.com/) or through the
+administrator for a work account. Then press **Sign in again** in the settings.
+
+### If signing in with Microsoft fails
+
+| Message | What to do |
+|---|---|
+| Microsoft accepted the sign-in, but does not open the mailbox | Check the address and that IMAP is on. Otherwise it is a [known fault](https://learn.microsoft.com/en-us/answers/questions/5673167/imap-oauth-regression-user-is-authenticated-but-no) at Outlook.com that comes and goes. Scrinium keeps trying |
+| Microsoft did not let Scrinium into ... | Choose the address you entered, and switch on IMAP |
+| Microsoft does not let Scrinium send mail | The administrator has to allow [Authenticated SMTP](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission) for the mailbox |
+| The administrator may have to approve Scrinium | Ask the administrator of your organisation |
+| Microsoft does not accept Scrinium's client ID or secret | Copy the *Value* of the secret, not its ID |
+| `AADSTS50194` (at Microsoft) | The tenant setting does not match the account types, see step 2 |
+
+These rules are from Microsoft's documentation of December 2026:
+[registering](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app),
+[redirect addresses](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url),
+[secrets](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials),
+[tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens).

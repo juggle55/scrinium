@@ -373,7 +373,17 @@ Notes on the two servers:
   be "External" and *In production*: in *Testing*, refresh tokens expire after 7
   days. Google shows an "unverified app" warning and allows 100 users.
 - **Microsoft:** registering a client needs an Azure account with an active
-  subscription. Refresh tokens last 90 days and are replaced with each use.
+  subscription. Refresh tokens last 90 days and are replaced with each use. The
+  new one is stored before the access token is used, and only if the old one is
+  still there, so it never overwrites one from signing in again.
+- **Two SMTP servers at Microsoft:** Outlook.com and Microsoft 365 share the IMAP
+  server, but not the one for sending. The ID token (scope `openid`) names the
+  directory, which is always the same for personal accounts. Nothing else is
+  taken from it.
+- **"User is authenticated but not connected"** is what Outlook.com sometimes
+  answers to a valid token. `connect` tries up to four more times, a second
+  apart. After that it is a passing failure, never a reason to sign in again, and
+  it does not keep an account from being added.
 - **One place for logging in:** `internal/mail/connect` takes a password or a
   function that returns access tokens, so syncing, opening, searching and
   sending all work with both. If a server refuses a token, it asks for another
@@ -396,7 +406,8 @@ Notes on the two servers:
   `GET /api/v1/oauth/result` tells it once.
 - **The servers are fixed** for such accounts, so an open session cannot send a
   token elsewhere.
-- `internal/oauth/oauthtest` simulates Google with mail servers for tests.
+- `internal/oauth/oauthtest` simulates Google and Microsoft with mail
+  servers. The tests of the sign-in run for both.
 - **Out of scope:** calendars and contacts stored at Google or Microsoft.
   Google's CalDAV API requires OAuth, and Microsoft offers calendars only
   through the Graph API, not CalDAV.
@@ -437,3 +448,4 @@ Notes on the two servers:
 | 2026-12-23 | Text searches send one command per word and combine the results with the cache | A single command misses messages with one word in the subject and another in the text, because servers match differently |
 | 2026-12-23 | OAuth clients are configured with environment variables, not in the browser | There is no administrator role, and the client secret stays out of the database |
 | 2026-12-23 | No `golang.org/x/oauth2` | The flow is two HTTP requests; what matters (when to renew, when to forget, whom to tell) would remain our own code |
+| 2026-12-23 | An account is added even if Outlook.com does not open the mailbox yet | The fault comes and goes, so waiting for a good moment could take forever. The login for sending still has to work |

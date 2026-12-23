@@ -38,7 +38,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M0** ✅ | Skeleton: Go server, SQLite + migrations, embedded React UI, container, Quadlet, CI |
 | **M1** ✅ | Login; IMAP accounts: folders, message list, reading, writing, sending, flags, moving, archiving, deleting, undo, keyboard shortcuts |
 | **M2** ✅ | Search: subject, people and preview while typing, message texts through the mail servers |
-| **M3** | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
+| **M3** ✅ | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
 | **M4** | Calendar: Radicale in the pod, CalDAV client with SQLite cache, web view |
 | **M5** | Contacts: CardDAV client with SQLite cache, address autocomplete |
 
@@ -136,15 +136,18 @@ All settings are environment variables:
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts mail passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
-| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Only needed for signing in with Google |
+| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Only needed for signing in with Google or Microsoft |
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [docs/oauth.md](docs/oauth.md) |
 | `SCRINIUM_GOOGLE_CLIENT_SECRET_FILE` | | File with the secret of that client |
+| `SCRINIUM_MICROSOFT_CLIENT_ID` | | OAuth client for signing in with Microsoft, see [docs/oauth.md](docs/oauth.md) |
+| `SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE` | | File with the secret of that client |
+| `SCRINIUM_MICROSOFT_TENANT` | `common` | Who can sign in: `common`, `consumers` (personal accounts), `organizations` (work and school) or the id of a directory |
 
-## Signing in with Google
+## Signing in with Google or Microsoft
 
-Personal Gmail accounts work with an app password. To sign in without one, or
-for Google Workspace, Scrinium needs an OAuth client that you create yourself:
-[docs/oauth.md](docs/oauth.md) shows how.
+Personal Gmail accounts work with an app password. To sign in without one, for
+Google Workspace, and for Outlook.com and Microsoft 365, Scrinium needs an OAuth
+client that you create yourself: [docs/oauth.md](docs/oauth.md) shows how.
 
 ## Searching
 
@@ -186,7 +189,7 @@ internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
 deploy/              Podman Quadlet unit
 dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
-docs/oauth.md        setting up the sign-in with Google
+docs/oauth.md        setting up the sign-in with Google and Microsoft
 docs/architecture.md design decisions and the reasoning behind them
 docs/tasks/          task briefs for the next steps, one pull request each
 ```

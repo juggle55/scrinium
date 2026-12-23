@@ -45,6 +45,10 @@ Environment=SCRINIUM_LOG_LEVEL=info
 #Environment=SCRINIUM_PUBLIC_URL=https://mail.example.org
 #Environment=SCRINIUM_GOOGLE_CLIENT_ID=
 #Environment=SCRINIUM_GOOGLE_CLIENT_SECRET_FILE=/run/secrets/scrinium-google
+# Signing in with Microsoft, also needs SCRINIUM_PUBLIC_URL:
+#Secret=scrinium-microsoft
+#Environment=SCRINIUM_MICROSOFT_CLIENT_ID=
+#Environment=SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE=/run/secrets/scrinium-microsoft
 
 # JSON form: Podman runs a plain string through /bin/sh, which the distroless
 # image does not have, so the container would always be reported unhealthy.

@@ -85,10 +85,11 @@ func TestConnectionSettings(t *testing.T) {
 	defer database.Close()
 
 	for pragma, want := range map[string]string{
-		"journal_mode": "wal",
-		"foreign_keys": "1",
-		"busy_timeout": "5000",
-		"synchronous":  "1", // NORMAL
+		"journal_mode":       "wal",
+		"foreign_keys":       "1",
+		"busy_timeout":       "5000",
+		"synchronous":        "1", // NORMAL
+		"recursive_triggers": "1",
 	} {
 		var got string
 		if err := database.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -186,6 +187,11 @@ func TestUpgradeToCompose(t *testing.T) {
 	if err := database.QueryRow(`DELETE FROM messages WHERE id = 5; INSERT INTO messages (mailbox_id, uid, received_at)
 		VALUES (1, 9, '') RETURNING id`).Scan(&again); err != nil || again != 6 {
 		t.Errorf("the id of a deleted message was used again: %d, %v", again, err)
+	}
+	var found, indexed int
+	if err := database.QueryRow(`SELECT (SELECT count(*) FROM message_search WHERE message_search MATCH '"c@x.test"'),
+		(SELECT count(*) FROM message_search)`).Scan(&found, &indexed); err != nil || found != 1 || indexed != 5 {
+		t.Errorf("the index has %d messages and finds %d, %v", indexed, found, err)
 	}
 	if want := "0 1 | bob@x.test Bob 1 2026-01-02, c@x.test C 1 2026-01-02, d@x.test  0 2026-01-01"; got != want {
 		t.Errorf("got %s, want %s", got, want)

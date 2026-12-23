@@ -12,7 +12,8 @@ server.
 
 > **Status: early (milestone M1).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
-> Search, calendar and contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
+> Search finds subjects and people, message texts follow. Calendar and contacts
+> are still missing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 

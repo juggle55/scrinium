@@ -47,7 +47,8 @@ internal/accounts    mail accounts of each user (M1)
 internal/events      live updates for the browsers of a user (M1)
 internal/mail/connect  logging in to IMAP and SMTP servers (M1)
 internal/mail/cache  folders and message envelopes in SQLite (M1)
-internal/mail/sync   IMAP sync engine, opening messages (M1/M2)
+internal/mail/search reading search queries (M2)
+internal/mail/sync   IMAP sync engine, opening messages (M1)
 internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
 internal/mail/images loading remote images (M1)
@@ -59,7 +60,7 @@ internal/dav         CalDAV/CardDAV client and cache (M4/M5)
 | Layer | Choice | Notes |
 |-------|--------|-------|
 | Backend | Go 1.26+, `net/http` (routing patterns) | Static binary, `CGO_ENABLED=0` |
-| Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search from M2 |
+| Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search |
 | IMAP | `github.com/emersion/go-imap/v2` (`imapclient`) | **Pre-release (beta)**: pin an exact version, test every upgrade against Dovecot |
 | MIME | `github.com/emersion/go-message` | Parsing and building messages; already a dependency of go-imap. Import `go-message/charset` for legacy charsets |
 | MIME fallback | `github.com/jhillyerd/enmime` | Only if go-message fails on too much real-world mail: more tolerant, but more dependencies |
@@ -132,7 +133,8 @@ that needs them.
     if the password worked before, only after the third refusal.
   - Writes from the UI go to IMAP first, see "Flags, moving and deleting".
 - **SQLite connection:** one is enough so far. During a first sync of 20,000
-  messages (1.6 s from a local server) the slowest list request took 25 ms.
+  messages (1.6 s from a local server, before the search index) the slowest
+  list request took 25 ms.
   Split into a writer and a small reader pool if that ever changes.
 - **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
   then reloads it. Events are not stored, so it reloads everything after
@@ -194,18 +196,38 @@ that needs them.
 - An account cannot be deleted while it has messages in the outbox.
 - Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
 
-### Search (M2, planned)
+### Search (M2)
 
-- **Subject, people and snippet** are searched in SQLite, with an FTS5 index of
-  the message cache. It uses trigrams, so that parts of words match, which
-  matters for German compounds. In a test with 100,000 made-up messages it took
-  50 MB (22 MB with whole words) and answered in less than a millisecond.
-- **Message texts** are searched by the mail servers (`UID SEARCH`), only when
-  the user asks for it. Speed and results differ between servers.
-- **Texts are not indexed in SQLite.** That would mean downloading all mail once
-  and keeping an index of nearly half the size of the texts. Even without the
-  texts themselves, it would hold the words of every message.
-- Search terms are neither logged nor part of any URL.
+**Subject, people and snippet** are searched in SQLite while the user types:
+
+- The FTS5 table `message_search` indexes the message cache. It uses trigrams,
+  so that parts of words match, which matters for German compounds. It takes
+  about 50 MB for 100,000 messages (22 MB with whole words) and holds no copy of
+  the texts.
+- **Triggers** on `messages` keep the index current, so no code can forget it.
+  `INSERT OR REPLACE` only tells them which rows it removed with
+  `recursive_triggers`, which is on for every connection. Flags are not part of
+  the index and changing them does not touch it. The index adds about 1.1
+  seconds to storing 20,000 messages.
+- **One query:** collect the ids the index finds, then walk through the messages
+  by date until the page is full. Asking the index about each message instead
+  took 20 seconds for rare words.
+- **Speed** with 100,000 messages: up to 45 ms for words of three or more
+  characters. Shorter ones are not in the index and use `LIKE`, which takes
+  about 120 ms if nothing matches and only ignores accents in longer words.
+  Filters alone take about 90 ms if nothing matches. Measure again with
+  `go test ./internal/mail/cache -run '^$' -bench Search -benchtime 10x`.
+- **API:** `POST /api/v1/search`. `keep` names messages that stay in the
+  results although they no longer match: reading a message must not remove it
+  from a search for unread ones.
+- **Search terms** are neither logged nor part of any URL. The browser keeps
+  them in its history state, for going back and reloading.
+
+**Message texts** (planned, task 08) are searched by the mail servers with `UID
+SEARCH`, only when the user asks for it. Speed and results differ between
+servers. They are not indexed in SQLite: that would mean downloading all mail
+once and keeping an index of nearly half the size of the texts. Even without the
+texts themselves, it would hold the words of every message.
 
 ## Calendar and contacts (M4, M5)
 
@@ -359,3 +381,4 @@ Notes on the two servers:
 | 2026-12-23 | Our own fallback for servers without `MOVE` | go-imap's version marks and expunges messages even if copying them failed |
 | 2026-12-23 | Message ids stay the same when moving and are never reused | Undo is a plain move back, and an outdated tab cannot delete the wrong message |
 | 2026-12-23 | Message texts are searched by the IMAP servers, not in SQLite | Keeps the rule that bodies are never stored, and needs no full download; the price is that speed and results depend on the server |
+| 2026-12-23 | The search index uses trigrams and is kept by triggers | Finds parts of words, for twice the space of an index of whole words; no code path can forget to update it |

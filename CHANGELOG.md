@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Search:** press `/` to find messages by subject, people or preview while
+  typing, in all accounts or one folder. Parts of words are enough, and filters
+  like `from:`, `in:`, `is:unread` or `after:2026-01-31` narrow it down.
+- The first start after the update builds the search index, which takes a few
+  seconds with 100,000 messages.
+
+Known limits:
+
+- Message texts are not searched yet, except for the first lines of messages
+  that were opened before.
+
 ## v0.1.0
 
 The first release: a mail client for daily use (milestone M1).

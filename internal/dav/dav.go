@@ -85,6 +85,11 @@ func HasStatus(err error, status int) bool {
 	return errors.As(err, &e) && e.Status == status
 }
 
+// IsGone reports whether err says that there is nothing at an address.
+func IsGone(err error) bool {
+	return HasStatus(err, http.StatusNotFound) || HasStatus(err, http.StatusGone)
+}
+
 func notDAV(err error) *Error {
 	return &Error{Kind: NotDAV, Err: err, Message: phrase.NotCalDAV.Say()}
 }

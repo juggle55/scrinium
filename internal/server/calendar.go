@@ -9,6 +9,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -16,7 +17,7 @@ import (
 const calendarTimeout = 20 * time.Second
 
 func (s *server) getDAVAccount(w http.ResponseWriter, r *http.Request) {
-	a, err := s.opts.Calendar.Account(r.Context(), userID(r))
+	a, err := s.opts.DAV.Account(r.Context(), userID(r))
 	respond(w, http.StatusOK, a, err)
 }
 
@@ -34,33 +35,33 @@ func (s *server) saveDAVAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), calendarTimeout)
 	defer cancel()
-	if err := s.opts.Calendar.Save(ctx, userID(r), req.Username, req.Password); err != nil {
+	if err := s.opts.DAV.Save(ctx, userID(r), req.Username, req.Password); err != nil {
 		fail(w, err)
 		return
 	}
-	s.opts.CalendarSync.LoginChanged(userID(r))
+	s.opts.DAVSync.LoginChanged(userID(r))
 	s.getDAVAccount(w, r)
 }
 
 func (s *server) deleteDAVAccount(w http.ResponseWriter, r *http.Request) {
-	if err := s.opts.Calendar.Delete(r.Context(), userID(r)); err != nil {
+	if err := s.opts.DAV.Delete(r.Context(), userID(r)); err != nil {
 		fail(w, err)
 		return
 	}
-	s.opts.CalendarSync.LoginRemoved(userID(r))
+	s.opts.DAVSync.LoginRemoved(userID(r))
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // calendarsResponse has the calendars as they were loaded last.
 type calendarsResponse struct {
 	Calendars []calendar.Calendar `json:"calendars"`
-	Status    *calendar.Status    `json:"status"` // null without a login
+	Status    *davstore.Status    `json:"status"` // null without a login
 }
 
 // listCalendars returns the calendars as they were loaded last.
 func (s *server) listCalendars(w http.ResponseWriter, r *http.Request) {
 	list, err := s.opts.Calendar.Calendars(r.Context(), userID(r))
-	respond(w, http.StatusOK, calendarsResponse{list, s.opts.CalendarSync.Status(userID(r))}, err)
+	respond(w, http.StatusOK, calendarsResponse{list, s.opts.DAVSync.Status(userID(r), calendar.Kind)}, err)
 }
 
 // createCalendar adds a calendar on the server.
@@ -120,7 +121,7 @@ func (s *server) deleteCalendar(w http.ResponseWriter, r *http.Request) {
 
 // refreshCalendars starts a sync and does not wait for it.
 func (s *server) refreshCalendars(w http.ResponseWriter, r *http.Request) {
-	s.opts.CalendarSync.Now(userID(r))
+	s.opts.DAVSync.Now(userID(r), calendar.Kind)
 	w.WriteHeader(http.StatusNoContent)
 }
 

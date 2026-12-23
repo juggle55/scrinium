@@ -3,14 +3,13 @@ package calendar
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
-	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/invalid"
 )
 
@@ -28,11 +27,11 @@ func eachEditor(t *testing.T, test func(b *editBench)) {
 	run := func(t *testing.T, s davtest.Server) {
 		proxy := davtest.NewProxy(t, s)
 		b := &editBench{bench: newBench(t, proxy.Through), server: proxy, path: s.MakeCalendar(t, "Edit", "#aa3300", "VEVENT")}
-		b.only = "Edit"
-		b.login(1, s.Username, s.Password)
-		b.editor = NewEditor(b.store, b.sync)
-		b.calendar = b.calendarID("Edit")
-		b.settle()
+		b.Only = "Edit"
+		b.Login(1, s.Username, s.Password)
+		b.editor = NewEditor(b.store, b.Sync)
+		b.calendar = b.CollectionID("Edit")
+		b.Settle()
 		test(b)
 	}
 	t.Run("Sim", func(t *testing.T) {
@@ -43,83 +42,17 @@ func eachEditor(t *testing.T, test func(b *editBench)) {
 	davtest.Each(t, "carol", run)
 }
 
-func (b *editBench) calendarID(name string) (id int64) {
-	b.t.Helper()
-	b.wait("calendar "+name, func() bool {
-		b.db.QueryRow(`SELECT id FROM dav_collections WHERE name = ? AND user_id = 1`, name).Scan(&id) //nolint:errcheck
-		return id != 0
-	})
-	return id
-}
-
-// settle waits until no sync is running or due, so that none hides a mistake.
-func (b *editBench) settle() {
-	b.t.Helper()
-	b.wait("the sync to rest", func() bool {
-		_, wait := b.sync.due()
-		return wait > time.Minute && b.sync.Status(1).State == Idle && len(b.sync.poke) == 0
-	})
-}
-
 // check compares the copy with what the server has.
 func (b *editBench) check(want string) {
-	b.t.Helper()
+	b.T.Helper()
 	for _, when := range []string{"at once", "after the next sync"} {
 		if got := b.titles(1); got != want {
-			b.t.Errorf("%s: titles %q, want %q", when, got, want)
+			b.T.Errorf("%s: titles %q, want %q", when, got, want)
 		}
-		b.compare(when)
-		b.sync.Now(1)
-		b.settle()
+		b.Compare(when, b.server.Server)
+		b.Now(1)
+		b.Settle()
 	}
-}
-
-func (b *editBench) compare(when string) {
-	b.t.Helper()
-	client, _, err := b.store.client(context.Background(), 1)
-	if err != nil {
-		b.t.Fatal(err)
-	}
-	for _, c := range b.collections() {
-		items, err := client.List(context.Background(), c.path)
-		if err != nil {
-			b.t.Fatal(err)
-		}
-		stored, err := b.store.objects(context.Background(), c.id)
-		if err != nil {
-			b.t.Fatal(err)
-		}
-		if len(items) != len(stored) {
-			b.t.Errorf("%s: %d objects on the server, %d here", when, len(items), len(stored))
-		}
-		for _, item := range items {
-			data, etag, err := client.Get(context.Background(), item.Path)
-			if err != nil {
-				b.t.Fatal(err)
-			}
-			var here string
-			b.db.QueryRow(`SELECT data FROM dav_objects WHERE collection_id = ? AND path = ?`, c.id, stored[dav.PathKey(item.Path)].path).Scan(&here) //nolint:errcheck
-			plain := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
-			if plain(here) != plain(string(data)) || stored[dav.PathKey(item.Path)].etag != etag {
-				b.t.Errorf("%s: %s differs from the server", when, item.Path)
-			}
-		}
-	}
-}
-
-func (b *editBench) collections() (out []collection) {
-	b.t.Helper()
-	all, err := b.store.collections(context.Background(), 1)
-	if err != nil {
-		b.t.Fatal(err)
-	}
-	list, _ := b.store.Calendars(context.Background(), 1)
-	for _, c := range all {
-		if slices.ContainsFunc(list, func(l Calendar) bool { return l.ID == c.id && strings.HasPrefix(l.Name, b.only) }) {
-			out = append(out, c)
-		}
-	}
-	return out
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -131,10 +64,10 @@ func at(start, end string) *ics.Times {
 func title(s string) ics.Change { return ics.Change{Title: &s} }
 
 func (b *editBench) create(c ics.Change) EventDetails {
-	b.t.Helper()
+	b.T.Helper()
 	saved, err := b.editor.Create(context.Background(), 1, NewEvent{b.calendar, c}, time.UTC)
 	if err != nil || len(saved.Warning) > 0 {
-		b.t.Fatal(err, saved.Warning)
+		b.T.Fatal(err, saved.Warning)
 	}
 	return saved.Event
 }
@@ -153,17 +86,17 @@ func (b *editBench) remove(e EventDetails, key string) (string, error) {
 
 // put stores something on the server behind the back of Scrinium.
 func (b *editBench) put(name, data string) {
-	b.t.Helper()
-	if status := b.server.Do(b.t, "PUT", b.path+name, data); status >= 300 {
-		b.t.Fatalf("PUT: status %d", status)
+	b.T.Helper()
+	if status := b.server.Do(b.T, "PUT", b.path+name, data); status >= 300 {
+		b.T.Fatalf("PUT: status %d", status)
 	}
 }
 
 func (b *editBench) conflict(what string, err error) *EventDetails {
-	b.t.Helper()
+	b.T.Helper()
 	var c *Conflict
 	if !errors.As(err, &c) {
-		b.t.Fatalf("%s: %v, want a conflict", what, err)
+		b.T.Fatalf("%s: %v, want a conflict", what, err)
 	}
 	return c.Current
 }
@@ -193,10 +126,10 @@ func TestEditEvents(t *testing.T) {
 		b.check("Two")
 
 		// Another calendar.
-		b.server.MakeCalendar(b.t, "Edit 2", "#00aa00", "VEVENT")
-		b.sync.Now(1)
-		second := b.calendarID("Edit 2")
-		b.settle()
+		b.server.MakeCalendar(b.T, "Edit 2", "#00aa00", "VEVENT")
+		b.Now(1)
+		second := b.CollectionID("Edit 2")
+		b.Settle()
 		moved, err := b.change(saved.Event, EventChange{CalendarID: second, Change: title("Moved")})
 		if err != nil || moved.Event.CalendarID != second || moved.Event.Title != "Moved" || len(moved.Warning) > 0 {
 			t.Fatalf("moved: %+v %v", moved, err)
@@ -211,7 +144,7 @@ func TestEditEvents(t *testing.T) {
 			t.Fatal(undo, err)
 		}
 		b.check("")
-		if _, err := b.editor.Undo(ctx, 2, undo, time.UTC); !errors.Is(err, ErrUndoTooLate) {
+		if _, err := b.editor.Undo(ctx, 2, undo, time.UTC); !errors.Is(err, davstore.ErrUndoTooLate) {
 			t.Errorf("someone else: %v", err)
 		}
 		back, err := b.editor.Undo(ctx, 1, undo, time.UTC)
@@ -219,7 +152,7 @@ func TestEditEvents(t *testing.T) {
 			t.Errorf("undo: %+v %v", back, err)
 		}
 		b.check("Moved")
-		if _, err := b.editor.Undo(ctx, 1, undo, time.UTC); !errors.Is(err, ErrUndoTooLate) {
+		if _, err := b.editor.Undo(ctx, 1, undo, time.UTC); !errors.Is(err, davstore.ErrUndoTooLate) {
 			t.Errorf("undo twice: %v", err)
 		}
 	})
@@ -274,10 +207,10 @@ func TestEditSeries(t *testing.T) {
 
 // event returns the first one with this title.
 func (b *editBench) event(title string) EventDetails {
-	b.t.Helper()
+	b.T.Helper()
 	e, err := b.store.Event(context.Background(), 1, b.eventID(title), "", time.UTC)
 	if err != nil {
-		b.t.Fatal(err)
+		b.T.Fatal(err)
 	}
 	return e
 }
@@ -286,9 +219,9 @@ func TestEditConflicts(t *testing.T) {
 	eachEditor(t, func(b *editBench) {
 		b.put("a.ics", ev("a", 1))
 		b.put("b.ics", ev("b", 2))
-		b.sync.Now(1)
+		b.Now(1)
 		b.waitFor("a,b")
-		b.settle()
+		b.Settle()
 		first := b.event("a")
 
 		// Changed elsewhere, without Scrinium knowing it.
@@ -316,7 +249,7 @@ func TestEditConflicts(t *testing.T) {
 		b.check("mine,b")
 
 		second := b.event("b")
-		if status := b.server.Do(b.t, "DELETE", b.path+"b.ics", ""); status >= 300 {
+		if status := b.server.Do(b.T, "DELETE", b.path+"b.ics", ""); status >= 300 {
 			t.Fatalf("DELETE: status %d", status)
 		}
 		_, err = b.change(second, EventChange{Change: title("mine")})
@@ -332,7 +265,7 @@ func TestEditWithoutAnswer(t *testing.T) {
 	eachEditor(t, func(b *editBench) {
 		ctx := context.Background()
 		b.server.Break("PUT", "")
-		if _, err := b.editor.Create(ctx, 1, NewEvent{b.calendar, ics.Change{Title: ptr("x"), Times: at("2026-03-01T09:00", "2026-03-01T10:00")}}, time.UTC); err == nil || errors.Is(err, ErrUnclear) {
+		if _, err := b.editor.Create(ctx, 1, NewEvent{b.calendar, ics.Change{Title: ptr("x"), Times: at("2026-03-01T09:00", "2026-03-01T10:00")}}, time.UTC); err == nil || errors.Is(err, davstore.ErrUnclear) {
 			t.Errorf("not created: %v", err)
 		}
 		b.server.Break("", "PUT")
@@ -341,7 +274,7 @@ func TestEditWithoutAnswer(t *testing.T) {
 		b.check("a")
 
 		b.server.Break("PUT", "")
-		if _, err := b.change(e, EventChange{Change: title("b")}); err == nil || errors.Is(err, ErrUnclear) {
+		if _, err := b.change(e, EventChange{Change: title("b")}); err == nil || errors.Is(err, davstore.ErrUnclear) {
 			t.Errorf("not changed: %v", err)
 		}
 		b.server.Break("", "")
@@ -355,7 +288,7 @@ func TestEditWithoutAnswer(t *testing.T) {
 		b.check("b")
 
 		b.server.Break("DELETE", "")
-		if _, err := b.remove(saved.Event, ""); err == nil || errors.Is(err, ErrUnclear) {
+		if _, err := b.remove(saved.Event, ""); err == nil || errors.Is(err, davstore.ErrUnclear) {
 			t.Errorf("not deleted: %v", err)
 		}
 		b.server.Break("", "")
@@ -363,17 +296,17 @@ func TestEditWithoutAnswer(t *testing.T) {
 
 		// Nothing answers any more, so nobody knows.
 		b.server.Break("*", "")
-		if _, err := b.change(saved.Event, EventChange{Change: title("c")}); !errors.Is(err, ErrUnclear) {
+		if _, err := b.change(saved.Event, EventChange{Change: title("c")}); !errors.Is(err, davstore.ErrUnclear) {
 			t.Errorf("unclear: %v", err)
 		}
 		b.server.Break("", "")
 		b.check("b")
 
 		// Moving gets stuck in the middle.
-		b.server.MakeCalendar(b.t, "Edit 2", "#00aa00", "VEVENT")
-		b.sync.Now(1)
-		second := b.calendarID("Edit 2")
-		b.settle()
+		b.server.MakeCalendar(b.T, "Edit 2", "#00aa00", "VEVENT")
+		b.Now(1)
+		second := b.CollectionID("Edit 2")
+		b.Settle()
 		b.server.Break("DELETE", "")
 		moved, err := b.change(saved.Event, EventChange{CalendarID: second})
 		if err != nil || len(moved.Warning) == 0 {
@@ -431,12 +364,12 @@ func TestEditCalendars(t *testing.T) {
 			if err := b.editor.DeleteCalendar(ctx, 1, c.ID, name); !errors.As(err, &wrong) {
 				t.Errorf("wrong name: %v", err)
 			}
-			if err := b.editor.DeleteCalendar(ctx, 2, c.ID, "Edit new"); !errors.Is(err, ErrNoCalendar) {
+			if err := b.editor.DeleteCalendar(ctx, 2, c.ID, "Edit new"); !errors.Is(err, davstore.ErrNoCollection) {
 				t.Errorf("someone else: %v", err)
 			}
 			if broken != "" {
 				b.server.Break("DELETE", "")
-				if err := b.editor.DeleteCalendar(ctx, 1, c.ID, "Edit new"); err == nil || errors.Is(err, ErrCalendarUnclear) {
+				if err := b.editor.DeleteCalendar(ctx, 1, c.ID, "Edit new"); err == nil || errors.Is(err, davstore.ErrCollectionUnclear) {
 					t.Errorf("not deleted: %v", err)
 				}
 				b.server.Break("", "DELETE")
@@ -448,7 +381,7 @@ func TestEditCalendars(t *testing.T) {
 			if find("Edit new") != nil {
 				t.Error("still there")
 			}
-			b.settle()
+			b.Settle()
 		}
 		var wrong *invalid.Error
 		for _, c := range []NewCalendar{{"", "#00aa00"}, {"a\nb", "#00aa00"}, {strings.Repeat("x", 101), "#00aa00"}, {"a", "red"}} {
@@ -468,12 +401,12 @@ func TestEditRights(t *testing.T) {
 	sim.Put("alice", "a", "a", ev("a", 1))
 	sim.Put("alice", "r", "r", ev("r", 2))
 	sim.Set("bob", "b", "B")
-	b := &editBench{bench: newBench(t, sim.URL)}
-	b.login(1, "alice", davtest.SimPassword)
-	b.login(2, "bob", davtest.SimPassword)
+	b := &editBench{bench: newBench(t, sim.URL), server: davtest.NewProxy(t, sim.AsServer("alice"))}
+	b.Login(1, "alice", davtest.SimPassword)
+	b.Login(2, "bob", davtest.SimPassword)
 	b.waitFor("a,r")
-	b.settle()
-	b.editor = NewEditor(b.store, b.sync)
+	b.Settle()
+	b.editor = NewEditor(b.store, b.Sync)
 	ids := map[string]int64{}
 	for _, user := range []int64{1, 2} {
 		list, err := b.store.Calendars(ctx, user)
@@ -491,15 +424,15 @@ func TestEditRights(t *testing.T) {
 		want error
 		do   func() error
 	}{
-		{"create, read-only", ErrReadOnly, func() error { _, err := b.editor.Create(ctx, 1, NewEvent{ids["R"], x}, time.UTC); return err }},
-		{"create, of others", ErrNoCalendar, func() error { _, err := b.editor.Create(ctx, 1, NewEvent{ids["B"], x}, time.UTC); return err }},
-		{"change, read-only", ErrReadOnly, func() error { _, err := b.change(read, EventChange{Change: x}); return err }},
-		{"move, read-only", ErrReadOnly, func() error { _, err := b.change(own, EventChange{CalendarID: ids["R"]}); return err }},
-		{"move, to others", ErrNoCalendar, func() error { _, err := b.change(own, EventChange{CalendarID: ids["B"]}); return err }},
-		{"delete, read-only", ErrReadOnly, func() error { _, err := b.remove(read, ""); return err }},
-		{"calendar, read-only", ErrReadOnly, func() error { return b.editor.ChangeCalendar(ctx, 1, ids["R"], ptr("x"), nil) }},
-		{"calendar, of others", ErrNoCalendar, func() error { return b.editor.ChangeCalendar(ctx, 1, ids["B"], ptr("x"), nil) }},
-		{"delete calendar, read-only", ErrReadOnly, func() error { return b.editor.DeleteCalendar(ctx, 1, ids["R"], "R") }},
+		{"create, read-only", davstore.ErrReadOnly, func() error { _, err := b.editor.Create(ctx, 1, NewEvent{ids["R"], x}, time.UTC); return err }},
+		{"create, of others", davstore.ErrNoCollection, func() error { _, err := b.editor.Create(ctx, 1, NewEvent{ids["B"], x}, time.UTC); return err }},
+		{"change, read-only", davstore.ErrReadOnly, func() error { _, err := b.change(read, EventChange{Change: x}); return err }},
+		{"move, read-only", davstore.ErrReadOnly, func() error { _, err := b.change(own, EventChange{CalendarID: ids["R"]}); return err }},
+		{"move, to others", davstore.ErrNoCollection, func() error { _, err := b.change(own, EventChange{CalendarID: ids["B"]}); return err }},
+		{"delete, read-only", davstore.ErrReadOnly, func() error { _, err := b.remove(read, ""); return err }},
+		{"calendar, read-only", davstore.ErrReadOnly, func() error { return b.editor.ChangeCalendar(ctx, 1, ids["R"], ptr("x"), nil) }},
+		{"calendar, of others", davstore.ErrNoCollection, func() error { return b.editor.ChangeCalendar(ctx, 1, ids["B"], ptr("x"), nil) }},
+		{"delete calendar, read-only", davstore.ErrReadOnly, func() error { return b.editor.DeleteCalendar(ctx, 1, ids["R"], "R") }},
 	} {
 		if err := tt.do(); !errors.Is(err, tt.want) {
 			t.Errorf("%s: %v, want %v", tt.what, err, tt.want)
@@ -510,26 +443,4 @@ func TestEditRights(t *testing.T) {
 		t.Error("someone else sees the event")
 	}
 	b.check("a,r")
-}
-
-func TestTrashIsLimited(t *testing.T) {
-	tr := trash{deleted: map[string]deleted{}}
-	other := tr.add(deleted{userID: 2})
-	first := tr.add(deleted{userID: 1})
-	for range undoMax {
-		tr.add(deleted{userID: 1})
-	}
-	if _, ok := tr.get(1, first); ok || len(tr.deleted) != undoMax+1 {
-		t.Errorf("%d entries", len(tr.deleted))
-	}
-	old := tr.deleted[other]
-	old.at = old.at.Add(-undoTime)
-	tr.deleted[other] = old
-	if _, ok := tr.get(2, other); ok {
-		t.Error("an old entry still works")
-	}
-	tr.add(deleted{userID: 1})
-	if _, ok := tr.deleted[other]; ok {
-		t.Error("an old entry stays in memory")
-	}
 }

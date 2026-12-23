@@ -20,6 +20,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
@@ -93,13 +94,13 @@ var apiTypes = []struct {
 	{"EditResponse", editResponse{}},
 
 	{"DAVLogin", davLoginRequest{}},
-	{"DAVAccount", calendar.Account{}},
+	{"DAVAccount", davstore.Account{}},
 	{"Calendar", calendar.Calendar{}},
 	{"NewCalendar", calendar.NewCalendar{}},
 	{"CalendarChange", calendarChange{}},
 	{"CalendarRemoval", calendarRemoval{}},
-	{"CalendarState", calendar.State("")},
-	{"CalendarStatus", calendar.Status{}},
+	{"CalendarState", davstore.State("")},
+	{"CalendarStatus", davstore.Status{}},
 	{"Calendars", calendarsResponse{}},
 	{"CalendarEvent", calendar.Occurrence{}},
 	{"CalendarPeriod", calendar.Period{}},

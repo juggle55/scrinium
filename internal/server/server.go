@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -35,9 +36,11 @@ type Options struct {
 	Events   *events.Hub
 	Images   *images.Loader
 	Send     *send.Service
+	// DAV has the logins to the calendar and contacts server.
+	DAV *davstore.Store
+	// DAVSync has to be started and closed by the caller.
+	DAVSync  *davstore.Syncer
 	Calendar *calendar.Store
-	// CalendarSync has to be started and closed by the caller.
-	CalendarSync *calendar.Syncer
 	// CalendarEditor changes events and calendars.
 	CalendarEditor *calendar.Editor
 	Version        string

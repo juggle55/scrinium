@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 // A sealed value is: version (1 byte), key id (4 bytes), nonce (12 bytes),
@@ -72,6 +74,14 @@ func Load(path string) (*Box, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return box, nil
+}
+
+// Exposed reports whether other users can read a key file. Below /run it does
+// not count: container runtimes put secrets there, readable for everyone inside
+// the container.
+func Exposed(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().Perm()&0o044 != 0 && !strings.HasPrefix(filepath.Clean(path), "/run/")
 }
 
 // GenerateKey returns a new random key, base64-encoded.

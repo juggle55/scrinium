@@ -7,6 +7,8 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"log/slog"
+	"os"
 	"path"
 	"sort"
 	"strconv"
@@ -19,6 +21,9 @@ var migrationFS embed.FS
 
 // Open opens (or creates) the database at path and brings the schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	if err := protect(path); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open(driverName, dsn(path))
 	if err != nil {
 		return nil, err
@@ -42,6 +47,27 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// protect creates the database, which contains mail and drafts, so that only
+// its owner can read it, and takes the rights of others away from one that
+// exists. SQLite gives the files next to it the same rights.
+func protect(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(name)
+		if err != nil || info.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, info.Mode().Perm()&0o700); err != nil {
+			slog.Warn("other users of this computer may be able to read the database", "err", err)
+		}
+	}
+	return nil
 }
 
 // SchemaVersion returns the highest applied migration number.

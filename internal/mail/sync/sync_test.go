@@ -43,6 +43,7 @@ type env struct {
 	hub     *events.Hub
 	manager *Manager
 	account accounts.Account
+	caps    []imap.Cap // of the server, besides IDLE
 
 	connMu sync.Mutex
 	conns  []net.Conn // accepted by the server, oldest first
@@ -66,7 +67,12 @@ func (r recorder) Accept() (net.Conn, error) {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, user: imapmemserver.NewUser(username, password), hub: events.NewHub()}
+	return newEnvWith(t, imap.CapUIDPlus)
+}
+
+func newEnvWith(t *testing.T, caps ...imap.Cap) *env {
+	t.Helper()
+	e := &env{t: t, caps: caps, user: imapmemserver.NewUser(username, password), hub: events.NewHub()}
 	e.must(e.user.Create("INBOX", nil))
 	e.serve("127.0.0.1:0")
 
@@ -86,11 +92,15 @@ func newEnv(t *testing.T) *env {
 func (e *env) serve(addr string) {
 	mem := imapmemserver.New()
 	mem.AddUser(e.user)
+	caps := imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIdle: {}}
+	for _, c := range e.caps {
+		caps[c] = struct{}{}
+	}
 	e.srv = imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 			return mem.NewSession(), nil, nil
 		},
-		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIdle: {}, imap.CapUIDPlus: {}},
+		Caps:         caps,
 		InsecureAuth: true,
 		Logger:       log.New(io.Discard, "", 0),
 	})
@@ -104,6 +114,11 @@ func (e *env) serve(addr string) {
 
 // start adds the account and starts syncing.
 func (e *env) start(password string) {
+	e.t.Helper()
+	e.startAs(username, password)
+}
+
+func (e *env) startAs(username, password string) {
 	e.t.Helper()
 	var err error
 	e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{

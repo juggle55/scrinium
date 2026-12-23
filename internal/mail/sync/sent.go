@@ -31,7 +31,7 @@ func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, mes
 	defer context.AfterFunc(ctx, func() { client.Close() })()
 
 	c := &conn{Client: client}
-	name, err := c.sentFolder()
+	name, err := c.roleFolder(roleSent, "Sent")
 	if err != nil {
 		return err
 	}
@@ -61,22 +61,22 @@ func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, mes
 	return nil
 }
 
-func (c *conn) sentFolder() (string, error) {
+// roleFolder returns the folder with a role. If there is none, it creates one.
+func (c *conn) roleFolder(role, name string) (string, error) {
 	folders, err := c.listFolders()
 	if err != nil {
 		return "", err
 	}
-	if i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Role == "sent" }); i >= 0 {
+	if i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Role == role }); i >= 0 {
 		return folders[i].Name, nil
 	}
-	name := "Sent"
 	if err = c.Create(name, nil).Wait(); err != nil {
 		// Some servers only allow folders below the inbox.
 		i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Role == roleInbox && f.Delimiter != "" })
 		if i < 0 {
 			return "", err
 		}
-		name = "INBOX" + folders[i].Delimiter + "Sent"
+		name = "INBOX" + folders[i].Delimiter + name
 		if c.Create(name, nil).Wait() != nil {
 			return "", err // the first one says more
 		}

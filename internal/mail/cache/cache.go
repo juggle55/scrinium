@@ -173,6 +173,10 @@ type Location struct {
 	ReceivedAt  string
 	Flags       Flags
 	HasSnippet  bool
+	Role        string // of the mailbox
+	MessageID   string
+
+	row []any // the values of rowColumns, to store the message elsewhere
 }
 
 // Seen reports whether the message is marked as read.
@@ -180,19 +184,120 @@ func (l Location) Seen() bool { return l.Flags.has(`\Seen`) }
 
 // Locate finds a message of a user.
 func (s *Store) Locate(ctx context.Context, userID, id int64) (Location, error) {
-	l := Location{ID: id}
-	var flags string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT b.account_id, b.id, b.name, COALESCE(b.uidvalidity, 0), m.uid, COALESCE(m.size, 0), m.received_at,
-			m.flags, m.snippet IS NOT NULL
+	list, err := s.LocateAll(ctx, userID, []int64{id})
+	if err == nil && len(list) == 0 {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return Location{ID: id}, err
+	}
+	return list[0], nil
+}
+
+// rowColumns is all of a message except where it is.
+const rowColumns = `modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json,
+	sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet`
+
+var rowSize = strings.Count(rowColumns, ",") + 1
+
+// LocateAll finds messages of a user. Unknown ones are left out.
+func (s *Store) LocateAll(ctx context.Context, userID int64, ids []int64) ([]Location, error) {
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT m.id, b.account_id, b.id, b.name, COALESCE(b.uidvalidity, 0), COALESCE(b.role, ''), m.uid, COALESCE(m.size, 0),
+			m.received_at, m.flags, m.snippet IS NOT NULL, COALESCE(m.message_id, ''), `+rowColumns+`
 		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-		WHERE m.id = ? AND a.user_id = ?`, id, userID).
-		Scan(&l.AccountID, &l.MailboxID, &l.Mailbox, &l.UIDValidity, &l.UID, &l.Size, &l.ReceivedAt, &flags, &l.HasSnippet)
+		WHERE m.id IN (SELECT value FROM json_each(?)) AND a.user_id = ? ORDER BY m.id`, string(list), userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Location
+	for rows.Next() {
+		l := Location{row: make([]any, rowSize)}
+		var flags string
+		dest := []any{&l.ID, &l.AccountID, &l.MailboxID, &l.Mailbox, &l.UIDValidity, &l.Role, &l.UID, &l.Size,
+			&l.ReceivedAt, &flags, &l.HasSnippet, &l.MessageID}
+		for i := range l.row {
+			dest = append(dest, &l.row[i])
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return nil, err
+		}
+		l.Flags = strings.Fields(flags)
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// Target is a folder that messages can be moved to.
+type Target struct {
+	ID        int64
+	AccountID int64
+	Name      string
+	Role      string
+}
+
+// Target finds a folder of a user.
+func (s *Store) Target(ctx context.Context, userID, mailboxID int64) (Target, error) {
+	return scanTarget(s.db.QueryRowContext(ctx, `
+		SELECT b.id, b.account_id, b.name, COALESCE(b.role, '') FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+		WHERE b.id = ? AND a.user_id = ?`, mailboxID, userID))
+}
+
+// RoleTarget finds the folder with a role in an account of any user.
+func (s *Store) RoleTarget(ctx context.Context, accountID int64, role string) (Target, error) {
+	return scanTarget(s.db.QueryRowContext(ctx,
+		`SELECT id, account_id, name, role FROM mailboxes WHERE account_id = ? AND role = ? ORDER BY id`, accountID, role))
+}
+
+func scanTarget(row *sql.Row) (t Target, err error) {
+	err = row.Scan(&t.ID, &t.AccountID, &t.Name, &t.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
-	l.Flags = strings.Fields(flags)
-	return l, err
+	return t, err
+}
+
+// SetArchive makes a folder the one for archiving. It keeps this role as long
+// as it exists, see SyncFolders.
+func (s *Store) SetArchive(ctx context.Context, t Target) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = ? WHERE id = ?`, t.Name, t.AccountID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE mailboxes SET role = iif(id = ?1, 'archive', NULL) WHERE id = ?1 OR (account_id = ?2 AND role = 'archive')`,
+		t.ID, t.AccountID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Move records that messages were moved to another folder, where they have
+// new UIDs. They keep their ids. A sync may have noticed parts of the move
+// already: it may have removed the message, or stored it again with a new id.
+func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidValidity uint32, uids map[int64]uint32) error {
+	// Only matters if the folder was never synced. Otherwise it is the same.
+	if _, err := s.db.ExecContext(ctx, `UPDATE mailboxes SET uidvalidity = ? WHERE id = ? AND uidvalidity IS NULL`,
+		uidValidity, to.ID); err != nil {
+		return err
+	}
+	// Replaces the message by its id, and a copy by its UID.
+	_, err := s.each(ctx, len(messages), `INSERT OR REPLACE INTO messages (id, mailbox_id, uid, `+rowColumns+`)
+		VALUES (?, ?, ?`+strings.Repeat(", ?", rowSize)+`)`,
+		func(i int) []any {
+			m := messages[i]
+			return append([]any{m.ID, to.ID, uids[m.ID]}, m.row...)
+		})
+	return err
 }
 
 // SetSnippet stores the start of a message's text.
@@ -279,13 +384,27 @@ func (f Flags) has(flag string) bool {
 func (f Flags) String() string { return strings.Join(f, " ") }
 
 // SyncFolders makes the cached folders match the server's. It returns all
-// folders and the ids of those that appeared, disappeared or changed.
+// folders and the ids of those that appeared, disappeared or changed. The
+// folder the user picked for archiving gets that role.
 func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Folder) (boxes []SyncBox, changed []int64, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+
+	var archive string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(archive_folder, '') FROM accounts WHERE id = ?`, accountID).Scan(&archive); err != nil {
+		return nil, nil, err
+	}
+	if i := slices.IndexFunc(folders, func(f Folder) bool { return f.Name == archive }); i >= 0 && folders[i].Role == "" {
+		for j := range folders {
+			if folders[j].Role == "archive" {
+				folders[j].Role = ""
+			}
+		}
+		folders[i].Role = "archive"
+	}
 
 	old, err := syncBoxes(ctx, tx, accountID)
 	if err != nil {

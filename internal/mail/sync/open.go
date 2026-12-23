@@ -12,7 +12,6 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/juggle55/scrinium/internal/accounts"
-	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
@@ -67,8 +66,7 @@ func (m *Manager) MarkSeen(ctx context.Context, userID int64, l cache.Location) 
 	}
 	changed, err := m.cache.UpdateFlags(ctx, l.MailboxID, []cache.FlagUpdate{{UID: l.UID, Flags: toFlags(flags)}})
 	if changed {
-		m.hub.Publish(userID, events.Event{Type: events.TypeMailboxChanged,
-			Data: events.MailboxChanged{AccountID: l.AccountID, MailboxID: l.MailboxID}})
+		m.changed(userID, l.AccountID, l.MailboxID)
 	}
 	return err
 }
@@ -86,8 +84,8 @@ type opener struct {
 	size   int
 }
 
-// openKey identifies a message. Row ids are no good for this: SQLite uses
-// them again after a message was deleted.
+// openKey identifies a message by its place on the server. If it is moved, it
+// is loaded again.
 type openKey struct {
 	accountID   int64
 	mailbox     string
@@ -212,6 +210,12 @@ type openConn struct {
 	idle     *time.Timer
 }
 
+// finalError keeps do from trying again, because the server may have done
+// what it was asked to before the connection broke.
+type finalError struct{ error }
+
+func (e finalError) Unwrap() error { return e.error }
+
 // do runs f with the folder of l open. If a connection from earlier turns out
 // to be dead, it tries again with a new one.
 func (c *openConn) do(ctx context.Context, l cache.Location, f func(*imapclient.Client) error) error {
@@ -232,7 +236,7 @@ func (c *openConn) do(ctx context.Context, l cache.Location, f func(*imapclient.
 			return err
 		}
 		c.disconnect()
-		if !reused || ctx.Err() != nil {
+		if final := (finalError{}); !reused || ctx.Err() != nil || errors.As(err, &final) {
 			return err
 		}
 	}
@@ -260,6 +264,9 @@ func (c *openConn) try(ctx context.Context, l cache.Location, f func(*imapclient
 	stop := context.AfterFunc(ctx, func() { client.Close() })
 	defer stop()
 
+	if l.Mailbox == "" { // f needs no folder
+		return f(client)
+	}
 	if c.selected != l.Mailbox || c.validity != l.UIDValidity {
 		c.selected = ""
 		sel, err := client.Select(l.Mailbox, nil).Wait()

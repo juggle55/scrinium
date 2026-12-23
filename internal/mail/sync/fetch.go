@@ -12,7 +12,12 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
-const roleInbox = "inbox"
+const (
+	roleInbox   = "inbox"
+	roleSent    = "sent"
+	roleTrash   = "trash"
+	roleArchive = "archive"
+)
 
 var roleAttrs = map[imap.MailboxAttr]string{
 	imap.MailboxAttrSent:    "sent",
@@ -43,7 +48,24 @@ func (c *conn) listFolders() ([]cache.Folder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return toFolders(list), nil
+	folders := toFolders(list)
+	// Gmail has no folder for archived messages: they are only left in "All
+	// Mail". Elsewhere such a folder may be a view that accepts no messages.
+	if c.Caps().Has("X-GM-EXT-1") && !slices.ContainsFunc(folders, func(f cache.Folder) bool { return f.Role == roleArchive }) {
+		useAllMail(folders, list)
+	}
+	return folders, nil
+}
+
+func useAllMail(folders []cache.Folder, list []*imap.ListData) {
+	for _, d := range list {
+		if slices.Contains(d.Attrs, imap.MailboxAttrAll) {
+			if i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Name == d.Mailbox && f.Role == "" }); i >= 0 {
+				folders[i].Role = roleArchive
+				return
+			}
+		}
+	}
 }
 
 func toFolders(list []*imap.ListData) []cache.Folder {

@@ -4,7 +4,6 @@ package server
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -146,22 +145,18 @@ type statusResponse struct {
 	MaxUploadBytes int64 `json:"maxUploadBytes"`
 }
 
-// status is the first API endpoint; the frontend uses it to show that the
-// backend is reachable and which version is running.
+// status tells the frontend what this installation can do, and its version.
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	resp := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), MaxUploadBytes: s.opts.Send.MaxUpload()}
 
 	var err error
 	if resp.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err != nil {
-		internalError(w, err)
+		fail(w, err)
 		return
 	}
-	if err := s.opts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE user_id = ?`, currentUser(ctx).ID).Scan(&resp.Accounts); err != nil {
-		internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, resp)
+	resp.Accounts, err = s.opts.Accounts.Count(ctx, userID(r))
+	respond(w, http.StatusOK, resp, err)
 }
 
 // spa serves the built frontend. Unknown paths get index.html so client-side
@@ -199,8 +194,8 @@ func spa(dist fs.FS) http.Handler {
 	})
 }
 
-// securityHeaders sets a strict baseline. Mail bodies will later be rendered
-// in a sandboxed iframe with their own, stricter policy.
+// securityHeaders sets a strict baseline. Mail is shown in a sandboxed iframe
+// with its own, stricter policy.
 func securityHeaders(next http.Handler) http.Handler {
 	const csp = "default-src 'self'; " +
 		"img-src 'self' data: blob:; " +
@@ -243,22 +238,4 @@ func logRequests(next http.Handler) http.Handler {
 		slog.Debug("http", "method", r.Method, "path", r.URL.Path,
 			"status", rec.status, "duration", time.Since(start).Round(time.Microsecond))
 	})
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		slog.Warn("write json", "err", err)
-	}
-}
-
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
-}
-
-func internalError(w http.ResponseWriter, err error) {
-	slog.Error("request failed", "err", err)
-	writeError(w, http.StatusInternalServerError, "internal error")
 }

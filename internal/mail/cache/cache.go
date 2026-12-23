@@ -19,7 +19,8 @@ import (
 )
 
 var (
-	ErrNotFound  = errors.New("not in the cache")
+	ErrNotFound  = errors.New("no such message")
+	ErrNoFolder  = errors.New("no such folder")
 	ErrBadCursor = errors.New("invalid cursor")
 )
 
@@ -103,7 +104,7 @@ func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, before st
 		return Page{}, err
 	}
 	if !ok {
-		return Page{}, ErrNotFound
+		return Page{}, ErrNoFolder
 	}
 	return s.page(ctx, before, limit, `
 		SELECT `+messageColumns+`, b.account_id
@@ -259,7 +260,7 @@ func (s *Store) RoleTarget(ctx context.Context, accountID int64, role string) (T
 func scanTarget(row *sql.Row) (t Target, err error) {
 	err = row.Scan(&t.ID, &t.AccountID, &t.Name, &t.Role)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = ErrNotFound
+		err = ErrNoFolder
 	}
 	return t, err
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
@@ -28,11 +29,6 @@ var (
 	// ErrBusy means that a message is being sent at this moment.
 	ErrBusy = errors.New("the message is being sent right now")
 )
-
-// InvalidError reports input the user has to correct.
-type InvalidError struct{ Reason string }
-
-func (e *InvalidError) Error() string { return e.Reason }
 
 // Content is what the user edits. Addresses are kept as typed.
 type Content struct {
@@ -157,7 +153,7 @@ func (s *Service) Drafts(ctx context.Context, userID int64) ([]Summary, error) {
 // UpdateDraft replaces the content of a draft.
 func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) error {
 	if len(c.Text) > maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
-		return &InvalidError{"This text is too long."}
+		return invalid.New("This text is too long.")
 	}
 	return s.changeOne(ctx, `
 		UPDATE drafts SET account_id = (SELECT id FROM accounts WHERE id = ? AND user_id = drafts.user_id),

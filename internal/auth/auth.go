@@ -228,6 +228,23 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return err
 }
 
+// Preferences are what users can choose for themselves.
+type Preferences struct {
+	MarkSeenOnOpen bool `json:"markSeenOnOpen"`
+}
+
+// Preferences returns what a user has chosen.
+func (s *Service) Preferences(ctx context.Context, userID int64) (p Preferences, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen)
+	return p, err
+}
+
+// SetPreferences replaces what a user has chosen.
+func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preferences) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ? WHERE id = ?`, p.MarkSeenOnOpen, userID)
+	return err
+}
+
 // Cleanup deletes expired sessions and forgotten login failures.
 func (s *Service) Cleanup(ctx context.Context) error {
 	s.limiter.prune()

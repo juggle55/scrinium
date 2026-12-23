@@ -10,6 +10,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -35,7 +36,7 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 		AccountID   int64  `json:"accountId"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
 	provider := s.opts.Accounts.Provider(r.PathValue("provider"))
@@ -49,10 +50,10 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "Signing in only works at "+s.opts.PublicURL+". Open Scrinium there and try again.")
 		return
 	}
-	pending := oauth.Pending{Provider: provider, UserID: currentUser(r.Context()).ID,
+	pending := oauth.Pending{Provider: provider, UserID: userID(r),
 		AccountID: req.AccountID, Email: req.Email, DisplayName: req.DisplayName, Color: req.Color}
 	if err := s.opts.Accounts.PrepareSignIn(r.Context(), &pending); err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
 	state, verifier := s.signIns.Start(s.sessionToken(r), pending)
@@ -153,7 +154,7 @@ func signInError(err error) string {
 	var failure signInFailure
 	var refused *oauth.Error
 	var connErr *connect.Error
-	var invalid *accounts.InvalidError
+	var wrong *invalid.Error
 	switch {
 	case errors.As(err, &failure):
 		return failure.Error()
@@ -161,8 +162,8 @@ func signInError(err error) string {
 		return refused.Message
 	case errors.As(err, &connErr):
 		return connErr.Message
-	case errors.As(err, &invalid):
-		return invalid.Reason
+	case errors.As(err, &wrong):
+		return wrong.Reason
 	case errors.Is(err, accounts.ErrNotFound):
 		return "This account does not exist any more."
 	case errors.Is(err, secrets.ErrNoKey):

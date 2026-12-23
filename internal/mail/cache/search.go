@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/search"
 )
 
@@ -220,7 +221,7 @@ func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query,
 		return nil, err
 	}
 	if only != 0 && len(boxes) == 0 {
-		return nil, ErrNotFound
+		return nil, ErrNoFolder
 	}
 
 	all := slices.Clone(boxes)
@@ -231,7 +232,7 @@ func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query,
 		}
 		called := func(b Mailbox) bool { return b.isCalled(c.Text) }
 		if only == 0 && !slices.ContainsFunc(all, called) {
-			return nil, &search.InvalidError{Reason: "There is no folder called " + c.Text + "."}
+			return nil, invalid.New("There is no folder called " + c.Text + ".")
 		}
 		boxes = slices.DeleteFunc(boxes, func(b Mailbox) bool { return called(b) == c.Not })
 		named = named || !c.Not

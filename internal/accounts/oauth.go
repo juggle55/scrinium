@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -75,7 +76,7 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 			return err
 		}
 		if !p.Provider.Hosts(a.IMAPHost) {
-			return &InvalidError{"This account does not belong to " + p.Provider.Name + "."}
+			return invalid.New("This account does not belong to " + p.Provider.Name + ".")
 		}
 		p.Email = a.Email
 		if a.AuthMethod == XOAuth2 {

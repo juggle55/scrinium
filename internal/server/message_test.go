@@ -13,6 +13,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapserver"
 	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
 
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 )
 
@@ -172,13 +173,13 @@ func TestOpenMessage(t *testing.T) {
 func TestMarkSeenIsAPreference(t *testing.T) {
 	s, ids := openServer(t, "Subject: one\n\ntext\n")
 	const prefs = "/api/v1/preferences"
-	if p := decode[preferences](t, s.call(s.alice, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {
+	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {
 		t.Error("should be on by default")
 	}
 	s.call(s.alice, "PATCH", prefs, `{"markSeenOnOpen":false}`, 200)
 	s.call(s.alice, "PATCH", prefs, `{}`, 200) // changes nothing
 	s.call(s.alice, "PATCH", prefs, `{"markSeenOnOpen":"x"}`, 400)
-	if p := decode[preferences](t, s.call(s.bob, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {
+	if p := decode[auth.Preferences](t, s.call(s.bob, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {
 		t.Error("alice changed bob's preference")
 	}
 	path := fmt.Sprint("/api/v1/messages/", ids[0], "/opened")

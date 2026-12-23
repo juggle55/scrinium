@@ -20,6 +20,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -486,8 +487,8 @@ func TestAccountWithUnsentMessages(t *testing.T) {
 	if d.AccountID != 0 || d.To != "carol@x.test" {
 		t.Errorf("draft = %+v", d)
 	}
-	var invalid *InvalidError
-	if _, err := e.service.Queue(ctx, userID, other); !errors.As(err, &invalid) {
+	var wrong *invalid.Error
+	if _, err := e.service.Queue(ctx, userID, other); !errors.As(err, &wrong) {
 		t.Errorf("sent without an account: %v", err)
 	}
 }
@@ -545,8 +546,8 @@ func TestDrafts(t *testing.T) {
 		c.AccountID = e.account
 		id := e.draft("x")
 		e.must(s.UpdateDraft(ctx, userID, id, c))
-		var invalid *InvalidError
-		if _, err := s.Queue(ctx, userID, id); !errors.As(err, &invalid) {
+		var wrong *invalid.Error
+		if _, err := s.Queue(ctx, userID, id); !errors.As(err, &wrong) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}

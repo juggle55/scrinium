@@ -274,7 +274,7 @@ func TestActionsOnMissingMessages(t *testing.T) {
 	if r, err := e.manager.Act(t.Context(), Request{UserID: 2, Action: Seen, IDs: ids}); err != nil || !errors.Is(r[1].Err, ErrGone) {
 		t.Errorf("another user: %+v %v", r, err)
 	}
-	if _, err := e.manager.Act(t.Context(), Request{UserID: 2, Action: Move, MailboxID: e.box("INBOX"), IDs: ids}); !errors.Is(err, cache.ErrNotFound) {
+	if _, err := e.manager.Act(t.Context(), Request{UserID: 2, Action: Move, MailboxID: e.box("INBOX"), IDs: ids}); !errors.Is(err, cache.ErrNoFolder) {
 		t.Errorf("another user's folder: %v", err)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -29,11 +30,6 @@ var (
 	// ErrUnsent means that the account still has messages to send.
 	ErrUnsent = errors.New("the account has unsent messages")
 )
-
-// InvalidError reports input the user has to correct.
-type InvalidError struct{ Reason string }
-
-func (e *InvalidError) Error() string { return e.Reason }
 
 // Settings is everything about an account that the user can edit, except the
 // password.
@@ -220,7 +216,7 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		}
 		if sec == nil && !a.Settings.sameConnection(before) {
 			if a.AuthMethod == XOAuth2 {
-				return &InvalidError{"The servers and the user name of this account are fixed. Enter a password to change them."}
+				return invalid.New("The servers and the user name of this account are fixed. Enter a password to change them.")
 			}
 			return ErrPasswordNeeded
 		}
@@ -258,6 +254,12 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		return nil
 	})
 	return a, sealed, err
+}
+
+// Count returns how many accounts a user has.
+func (s *Store) Count(ctx context.Context, userID int64) (n int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE user_id = ?`, userID).Scan(&n)
+	return n, err
 }
 
 // Delete removes an account and everything cached for it. It refuses while
@@ -438,16 +440,16 @@ func (in *Settings) normalize() error {
 	}
 
 	if addr, err := mail.ParseAddress(in.Email); err != nil || addr.Address != in.Email || len(in.Email) > 254 {
-		return &InvalidError{"The email address is not valid."}
+		return invalid.New("The email address is not valid.")
 	}
 	if utf8.RuneCountInString(in.DisplayName) > 100 || hasControl(in.DisplayName) {
-		return &InvalidError{"The account name is not valid. Use at most 100 characters."}
+		return invalid.New("The account name is not valid. Use at most 100 characters.")
 	}
 	if !validColor.MatchString(in.Color) {
-		return &InvalidError{"The colour is not valid."}
+		return invalid.New("The colour is not valid.")
 	}
 	if in.Username == "" || len(in.Username) > 320 || hasControl(in.Username) {
-		return &InvalidError{"Enter the user name for the mail server."}
+		return invalid.New("Enter the user name for the mail server.")
 	}
 	for _, s := range []struct {
 		name     string
@@ -459,15 +461,15 @@ func (in *Settings) normalize() error {
 		{"SMTP", in.SMTPHost, in.SMTPPort, in.SMTPSecurity},
 	} {
 		if !validHost.MatchString(s.host) {
-			return &InvalidError{"The " + s.name + " server must be a host name, without https:// or a port."}
+			return invalid.New("The " + s.name + " server must be a host name, without https:// or a port.")
 		}
 		if s.port < 1 || s.port > 65535 {
-			return &InvalidError{"The " + s.name + " port must be between 1 and 65535."}
+			return invalid.New("The " + s.name + " port must be between 1 and 65535.")
 		}
 		switch s.security {
 		case connect.TLS, connect.StartTLS, connect.None:
 		default:
-			return &InvalidError{"The " + s.name + " encryption must be tls, starttls or none."}
+			return invalid.New("The " + s.name + " encryption must be tls, starttls or none.")
 		}
 	}
 	return nil
@@ -475,7 +477,7 @@ func (in *Settings) normalize() error {
 
 func checkPassword(password string) error {
 	if password == "" || len(password) > 1024 || !utf8.ValidString(password) || hasControl(password) {
-		return &InvalidError{"Enter the password for the mail server."}
+		return invalid.New("Enter the password for the mail server.")
 	}
 	return nil
 }

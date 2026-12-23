@@ -40,7 +40,7 @@ type actionResult struct {
 func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
 	var in actionRequest
 	if err := readJSON(w, r, &in); err != nil || len(in.IDs) == 0 || len(in.IDs) > maxActionIDs {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		fail(w, errBadRequest)
 		return
 	}
 	switch in.Action {
@@ -51,14 +51,10 @@ func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	results, err := s.opts.Sync.Act(r.Context(), mailsync.Request{
-		UserID: currentUser(r.Context()).ID, IDs: in.IDs, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge,
+		UserID: userID(r), IDs: in.IDs, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge,
 	})
-	if errors.Is(err, cache.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "This folder does not exist any more.")
-		return
-	}
 	if err != nil {
-		internalError(w, err)
+		fail(w, err)
 		return
 	}
 	out := make([]actionResult, 0, len(results))
@@ -107,14 +103,14 @@ func (s *server) setArchive(w http.ResponseWriter, r *http.Request) {
 		MailboxID int64 `json:"mailboxId"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		fail(w, errBadRequest)
 		return
 	}
 	ctx, id := r.Context(), pathID(r)
-	user := currentUser(ctx).ID
+	user := userID(r)
 	_, err := s.opts.Accounts.Get(ctx, user, id)
 	if err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
 	if in.MailboxID == 0 {
@@ -123,7 +119,7 @@ func (s *server) setArchive(w http.ResponseWriter, r *http.Request) {
 		err = s.opts.Sync.SetArchive(ctx, user, id, in.MailboxID)
 	}
 	switch {
-	case errors.Is(err, cache.ErrNotFound), errors.Is(err, mailsync.ErrOtherAccount):
+	case errors.Is(err, cache.ErrNoFolder), errors.Is(err, mailsync.ErrOtherAccount):
 		writeError(w, http.StatusNotFound, "This folder does not exist any more.")
 	case errors.Is(err, mailsync.ErrHasRole):
 		writeError(w, http.StatusBadRequest, "This folder has another purpose. Pick an ordinary one.")

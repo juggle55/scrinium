@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
@@ -147,7 +148,7 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 		out  *[]mime.Address
 	}{{"To", d.To, &o.To}, {"Cc", d.Cc, &o.Cc}, {"Bcc", d.Bcc, &bcc}} {
 		if *f.out, err = mime.ParseAddresses(f.in); err != nil {
-			return 0, &InvalidError{f.name + ": " + err.Error()}
+			return 0, invalid.New(f.name + ": " + err.Error())
 		}
 		for _, a := range *f.out {
 			if !slices.ContainsFunc(all, func(b string) bool { return strings.EqualFold(a.Addr, b) }) {
@@ -156,7 +157,7 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 		}
 	}
 	if len(all) == 0 {
-		return 0, &InvalidError{"Enter at least one recipient."}
+		return 0, invalid.New("Enter at least one recipient.")
 	}
 
 	var refs string
@@ -166,10 +167,10 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 		return 0, err
 	}
 	if o.From.Addr == "" {
-		return 0, &InvalidError{"Choose the account to send from."}
+		return 0, invalid.New("Choose the account to send from.")
 	}
 	if _, err := mime.ParseAddresses(o.From.Addr); err != nil {
-		return 0, &InvalidError{"The address of the account cannot be used: " + err.Error()}
+		return 0, invalid.New("The address of the account cannot be used: " + err.Error())
 	}
 	o.References = strings.Fields(refs)
 	if o.MessageID, err = mime.NewMessageID(o.From.Addr); err != nil {

@@ -4,28 +4,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 )
 
 const (
 	defaultPageSize = 50
 	maxPageSize     = 200
-	// heartbeat keeps proxies from closing a quiet event stream.
-	heartbeat = 25 * time.Second
 )
 
 func (s *server) listMailboxes(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Mail.Mailboxes(r.Context(), currentUser(r.Context()).ID)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, list)
+	list, err := s.opts.Mail.Mailboxes(r.Context(), userID(r))
+	respond(w, http.StatusOK, list, err)
 }
 
 func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
@@ -34,23 +30,21 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "mailbox must be a number")
 		return
 	}
+	var page cache.Page
 	limit, err := pageSize(r)
-	if err != nil {
-		writePage(w, cache.Page{}, err)
-		return
+	if err == nil {
+		page, err = s.opts.Mail.Messages(r.Context(), userID(r), mailboxID, r.URL.Query().Get("before"), limit)
 	}
-	page, err := s.opts.Mail.Messages(r.Context(), currentUser(r.Context()).ID, mailboxID, r.URL.Query().Get("before"), limit)
-	writePage(w, page, err)
+	respond(w, http.StatusOK, page, err)
 }
 
 func (s *server) unifiedInbox(w http.ResponseWriter, r *http.Request) {
+	var page cache.Page
 	limit, err := pageSize(r)
-	if err != nil {
-		writePage(w, cache.Page{}, err)
-		return
+	if err == nil {
+		page, err = s.opts.Mail.UnifiedInbox(r.Context(), userID(r), r.URL.Query().Get("before"), limit)
 	}
-	page, err := s.opts.Mail.UnifiedInbox(r.Context(), currentUser(r.Context()).ID, r.URL.Query().Get("before"), limit)
-	writePage(w, page, err)
+	respond(w, http.StatusOK, page, err)
 }
 
 func pageSize(r *http.Request) (int, error) {
@@ -65,77 +59,34 @@ func pageSize(r *http.Request) (int, error) {
 	return min(n, maxPageSize), nil
 }
 
-func writePage(w http.ResponseWriter, page cache.Page, err error) {
-	switch {
-	case errors.Is(err, cache.ErrNotFound):
-		writeError(w, http.StatusNotFound, "This folder does not exist.")
-	case errors.Is(err, cache.ErrBadCursor), errors.Is(err, errBadRequest):
-		writeError(w, http.StatusBadRequest, "invalid request")
-	case err != nil:
-		internalError(w, err)
-	default:
-		writeJSON(w, http.StatusOK, page)
-	}
-}
-
 func (s *server) accountStatus(w http.ResponseWriter, r *http.Request) {
-	id, err := accountID(r)
-	if err == nil { // checks that the account belongs to the user
-		_, err = s.opts.Accounts.Get(r.Context(), currentUser(r.Context()).ID, id)
-	}
-	if err != nil {
-		accountError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.opts.Sync.Status(id))
+	id := pathID(r)
+	// Checks that the account belongs to the user.
+	_, err := s.opts.Accounts.Get(r.Context(), userID(r), id)
+	respond(w, http.StatusOK, s.opts.Sync.Status(id), err)
 }
 
 // events streams changes to the browser as server-sent events. Whatever
 // happened before the stream opened is not repeated, so the browser reloads
 // its data on every (re)connect.
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
-	ch, cancel := s.opts.Events.Subscribe(currentUser(r.Context()).ID)
+	ch, cancel := s.opts.Events.Subscribe(userID(r))
 	defer cancel()
-
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Accel-Buffering", "no") // nginx would hold events back
-	stream := http.NewResponseController(w)
-	send := func(format string, args ...any) bool {
-		if _, err := fmt.Fprintf(w, format, args...); err != nil {
-			return false
-		}
-		return stream.Flush() == nil
-	}
-	if !send(": connected\n\n") {
-		return
-	}
-
-	ticker := time.NewTicker(heartbeat)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case e, open := <-ch:
-			if !open {
-				return
-			}
-			data, err := json.Marshal(e.Data)
-			if err != nil {
-				internalError(w, err)
-				return
-			}
-			if !send("event: %s\ndata: %s\n\n", e.Type, data) {
-				return
-			}
-		case <-ticker.C:
-			if !s.sessionValid(r) || !send(": still here\n\n") {
-				return
-			}
+	comment := func(text string) func() error {
+		return func() error {
+			_, err := io.WriteString(w, ": "+text+"\n\n")
+			return err
 		}
 	}
+	stream(s, w, r, "text/event-stream", comment("connected"), ch, func(e events.Event) error {
+		data, err := json.Marshal(e.Data)
+		if err != nil {
+			slog.Error("cannot send an event", "type", e.Type, "err", err)
+			return err
+		}
+		_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, data)
+		return err
+	}, comment("still here"))
 }
 
 // sessionValid tells whether a long-lived request may go on, since its user

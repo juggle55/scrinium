@@ -154,7 +154,7 @@ func (a *action) run(ctx context.Context) error {
 		return a.remove(ctx, conn)
 	case Archive:
 		var err error
-		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, roleArchive); errors.Is(err, cache.ErrNotFound) {
+		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, roleArchive); errors.Is(err, cache.ErrNoFolder) {
 			return ErrNoArchive
 		} else if err != nil {
 			return err
@@ -177,7 +177,7 @@ func (a *action) run(ctx context.Context) error {
 // roleTarget returns the folder with a role, and creates it if necessary.
 func (m *Manager) roleTarget(ctx context.Context, accountID int64, role, name string) (cache.Target, error) {
 	target, err := m.cache.RoleTarget(ctx, accountID, role)
-	if !errors.Is(err, cache.ErrNotFound) {
+	if !errors.Is(err, cache.ErrNoFolder) {
 		return target, err
 	}
 	err = m.opener.account(accountID).do(ctx, cache.Location{}, func(client *imapclient.Client) error {

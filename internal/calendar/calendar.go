@@ -13,6 +13,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -26,11 +27,6 @@ var (
 	// ErrChanged means that the login was changed or removed meanwhile.
 	ErrChanged = errors.New("the login has changed")
 )
-
-// InvalidError reports input the user has to correct.
-type InvalidError struct{ Reason string }
-
-func (e *InvalidError) Error() string { return e.Reason }
 
 // Account is a user's login. The password is never part of it.
 type Account struct {
@@ -129,14 +125,14 @@ func validate(username, password string) error {
 	control := func(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
 	switch {
 	case username == "" || password == "":
-		return &InvalidError{"Enter the user name and password."}
+		return invalid.New("Enter the user name and password.")
 	case len(username) > 255 || len(password) > 1024:
-		return &InvalidError{"The user name or password is too long."}
+		return invalid.New("The user name or password is too long.")
 	case control(username) || control(password):
-		return &InvalidError{"The user name or password contains characters that are not allowed."}
+		return invalid.New("The user name or password contains characters that are not allowed.")
 	case strings.Contains(username, ":"):
 		// HTTP separates user name and password with it.
-		return &InvalidError{"The user name must not contain a colon."}
+		return invalid.New("The user name must not contain a colon.")
 	}
 	return nil
 }

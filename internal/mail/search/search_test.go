@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/juggle55/scrinium/internal/invalid"
 )
 
 func TestParse(t *testing.T) {
@@ -44,8 +46,8 @@ func TestParse(t *testing.T) {
 		}
 	}
 	for _, input := range []string{"is:new", "has:cake", "before:yesterday", "after:2026-02-30", strings.Repeat("x", 501)} {
-		var invalid *InvalidError
-		if _, err := Parse(input, berlin); !errors.As(err, &invalid) || invalid.Reason == "" {
+		var wrong *invalid.Error
+		if _, err := Parse(input, berlin); !errors.As(err, &wrong) || wrong.Reason == "" {
 			t.Errorf("%q: %v", input, err)
 		}
 	}

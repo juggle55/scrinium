@@ -35,6 +35,9 @@ func currentUser(ctx context.Context) auth.User {
 	return ctx.Value(userKey{}).(auth.User)
 }
 
+// userID is the id of the logged-in user, see currentUser.
+func userID(r *http.Request) int64 { return currentUser(r.Context()).ID }
+
 // requireSession answers 401 unless the request has a valid session, and puts
 // the user into the request context.
 func (s *server) requireSession(next http.Handler) http.Handler {
@@ -45,7 +48,7 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if err != nil {
-			internalError(w, err)
+			fail(w, err)
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), userKey{}, user))
@@ -84,7 +87,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		fail(w, errBadRequest)
 		return
 	}
 
@@ -103,7 +106,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("failed login", "ip", ip)
 		writeError(w, http.StatusUnauthorized, "wrong user name or password")
 	case err != nil:
-		internalError(w, err)
+		fail(w, err)
 	default:
 		s.setSessionCookie(w, token, auth.SessionLifetime)
 		writeJSON(w, http.StatusOK, user)
@@ -112,7 +115,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	if err := s.opts.Auth.Logout(r.Context(), s.sessionToken(r)); err != nil {
-		internalError(w, err)
+		fail(w, err)
 		return
 	}
 	s.setSessionCookie(w, "", -time.Second) // delete it

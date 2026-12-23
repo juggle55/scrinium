@@ -172,8 +172,21 @@ Notes on the two servers:
 
 ## Security
 
-- **No login in M0.** M1 adds a single admin login (password with Argon2id,
-  later passkeys). Optionally trust a reverse proxy's forward-auth header.
+- **Login:** users are created on the command line (`scrinium user add`) and
+  log in with a password (Argon2id, RFC 9106's second recommended option).
+  Passkeys and a reverse proxy's forward-auth header may come later.
+- **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
+  cookie; the database holds only its SHA-256 hash. They end after 30 days
+  without use, on logout and when the password changes.
+- **Every `/api/` route except login needs a session.** The check wraps the
+  whole API router, so a new route is protected without doing anything.
+- **CSRF:** requests other than GET and HEAD need an `Origin` (or `Referer`)
+  that matches `Host`. Reverse proxies must pass `Host` through.
+- **Login limiter:** in memory, per user name and per client address (IPv6 per
+  /64). After five failures the wait doubles from one second, up to one minute
+  per user name, so nobody can lock a user out for long, and up to 15 minutes
+  per address. `X-Forwarded-For` counts only from `SCRINIUM_TRUSTED_PROXIES`.
+  At most two passwords are checked at once, because each needs 64 MiB.
 - **Stored secrets** (IMAP/SMTP passwords, OAuth refresh tokens, Radicale
   credentials) are encrypted with a key that is *not* in the database:
   `SCRINIUM_SECRET_KEY_FILE` (Podman secret) from M1 on. Cypht's idea of
@@ -218,3 +231,4 @@ Notes on the two servers:
 | 2026-12-21 | Full SQLite cache for calendar and contacts | Fast search, range queries and autocomplete; Radicale stays source of truth |
 | 2026-12-21 | Test the DAV client against Radicale and RustiCal | Keeps Scrinium server-agnostic; RustiCal fits the one-binary/SQLite idea and may become the default once it reaches 1.0 |
 | 2026-12-22 | Renamed from Poststelle to Scrinium | "Poststelle" only names mail; a *scrinium* held a Roman's letters and records, which fits mail, calendar and contacts. International and not taken by other software |
+| 2026-12-23 | Trusted proxies are configured explicitly | Behind a proxy every client has the same address, so the per-address limiter needs `X-Forwarded-For`, which anyone can forge unless the sender is known |

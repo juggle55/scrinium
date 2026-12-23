@@ -6,6 +6,7 @@
 #   systemctl --user daemon-reload
 #   systemctl --user start scrinium
 #   loginctl enable-linger "$USER"   # keep it running after you log out
+#   podman exec -it scrinium /scrinium user add me   # create your login
 #
 # Updates: `podman auto-update` (or enable podman-auto-update.timer) pulls a
 # newer image and restarts the service.
@@ -21,14 +22,17 @@ Image=ghcr.io/juggle55/scrinium:latest
 AutoUpdate=registry
 
 # Listen on localhost only. Put a reverse proxy with TLS (Caddy, Traefik,
-# nginx) in front, and do not expose Scrinium to the internet before the
-# login from milestone M1 exists.
+# nginx) in front. It must pass the Host header through unchanged, see
+# "Reverse proxy" in the README.
 PublishPort=127.0.0.1:8080:8080
 
 # Everything Scrinium stores lives in this one volume. Back it up.
 Volume=scrinium-data:/data
 
 Environment=SCRINIUM_LOG_LEVEL=info
+# Address of the reverse proxy as Scrinium sees it, so that the login limiter
+# can tell clients apart:
+#Environment=SCRINIUM_TRUSTED_PROXIES=10.89.0.0/24
 
 # JSON form: Podman runs a plain string through /bin/sh, which the distroless
 # image does not have, so the container would always be reported unhealthy.

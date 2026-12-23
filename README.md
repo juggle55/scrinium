@@ -10,9 +10,8 @@ inbox, with a modern web interface. It runs as a single container with a
 single SQLite file, built for one person (or a family) self-hosting on a small
 server.
 
-> **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI
-> and creates its database. It cannot read mail yet. Do not expose it to the
-> internet: there is no login until M1.
+> **Status: pre-alpha (milestone M0).** The skeleton runs, serves the web UI,
+> creates its database and has a login. It cannot read mail yet.
 
 ## Goals
 
@@ -51,6 +50,8 @@ make services-up # start throwaway test servers: GreenMail (mail), Radicale and 
 make rustical-user  # once: create the RustiCal dev user, then make an app token at http://localhost:4000
 make seed        # put a few test messages into alice@example.test
 
+SCRINIUM_DATA_DIR=./.data go run ./cmd/scrinium user add me   # once: create your login
+
 make dev-api     # terminal 1: Go server on http://localhost:8080
 make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 ```
@@ -68,9 +69,34 @@ systemctl --user daemon-reload
 systemctl --user start scrinium
 ```
 
+Then create the first user. There is no default login and no setup page:
+
+```sh
+podman exec -it scrinium /scrinium user add me
+```
+
+`user passwd <name>` changes a password and logs that user out everywhere.
+Both commands ask for the password on a terminal, or read it from stdin.
+
 It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
 Container images are published to `ghcr.io/<owner>/scrinium` by the CI
 workflow on every push to `main` and on `v*` tags.
+
+### Reverse proxy
+
+- **TLS is required.** The session cookie is only sent over HTTPS.
+- **Pass the `Host` header through unchanged.** Scrinium compares it with the
+  browser's `Origin` header to block cross-site requests; if they differ,
+  logging in fails with status 403. Caddy and Traefik do this by default,
+  nginx needs `proxy_set_header Host $http_host;`.
+- **Set `SCRINIUM_TRUSTED_PROXIES`** to the proxy's address and have the proxy
+  send `X-Forwarded-For` (nginx:
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). Failed
+  logins are slowed down per user name and per client address. Without this
+  setting all clients share the proxy's address, so one attacker can delay
+  logins for everyone by up to 15 minutes. The address to enter is the one
+  Scrinium sees, which with containers is often not the proxy's own: log in
+  with a wrong password and look for `msg="failed login" ip=...` in the log.
 
 ## Configuration
 
@@ -81,11 +107,14 @@ All settings are environment variables:
 | `SCRINIUM_LISTEN` | `:8080` | HTTP listen address |
 | `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up) |
 | `SCRINIUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
+| `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
 
 ## Project layout
 
 ```
-cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck command
+cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck and user commands
+internal/auth/       users, password hashing, sessions, login limiter
 internal/config/     environment variables
 internal/db/         SQLite connection, embedded migrations (append-only)
 internal/server/     HTTP routes, API, SPA serving, security headers

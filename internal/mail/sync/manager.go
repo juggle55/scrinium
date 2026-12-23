@@ -36,11 +36,9 @@ type Status struct {
 // Options tune the timing. Zero values mean the defaults.
 type Options struct {
 	Poll        time.Duration // between checks of folders without IDLE
-	MinBackoff  time.Duration // before the first retry, doubles up to maxBackoff
+	MinBackoff  time.Duration // before the first retry, see package retry
 	TextTimeout time.Duration // for searching the texts of one folder
 }
-
-const maxBackoff = 15 * time.Minute
 
 // Manager starts and stops the workers.
 type Manager struct {

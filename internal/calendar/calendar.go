@@ -144,6 +144,23 @@ func (s *Store) Delete(ctx context.Context, userID int64) error {
 	return err
 }
 
+// users returns everyone with a login.
+func (s *Store) users(ctx context.Context) (ids []int64, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id FROM dav_accounts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // Calendars returns the calendars as they were loaded last.
 func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, name, color, read_only, hidden,

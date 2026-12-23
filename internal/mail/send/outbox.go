@@ -17,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/retry"
 )
 
 // State of a message in the outbox, see migration 0005.
@@ -493,10 +494,7 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 }
 
 func (s *Service) postpone(ctx context.Context, m message, state State, reason string) error {
-	wait := s.opts.MaxBackoff
-	if m.attempts < 20 { // otherwise it would overflow
-		wait = min(wait, s.opts.MinBackoff<<m.attempts)
-	}
+	wait := retry.Delay(s.opts.MinBackoff, s.opts.MaxBackoff, m.attempts)
 	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = ?, error = ?, attempts = attempts + 1, next_attempt_at = ? WHERE id = ?`,
 		state, reason, db.Timestamp(time.Now().Add(wait)), m.id)
 	return err

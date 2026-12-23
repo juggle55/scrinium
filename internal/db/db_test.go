@@ -42,10 +42,11 @@ func TestUnifiedInboxMergesAccounts(t *testing.T) {
 		}
 	}
 
+	mustExec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'me', 'x')`)
 	for i, email := range []string{"a@example.test", "b@example.test"} {
 		id := i + 1
-		mustExec(`INSERT INTO accounts (id, display_name, email, imap_host, smtp_host, username)
-		          VALUES (?, ?, ?, 'imap.example.test', 'smtp.example.test', ?)`, id, email, email, email)
+		mustExec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username)
+		          VALUES (?, 1, ?, ?, 'imap.example.test', 'smtp.example.test', ?)`, id, email, email, email)
 		mustExec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?, ?, 'INBOX', 'inbox')`, id*10, id)
 		mustExec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?, ?, 'Sent', 'sent')`, id*10+1, id)
 		mustExec(`INSERT INTO messages (mailbox_id, uid, subject, received_at) VALUES (?, 1, 'hello', '2026-12-21T08:00:00Z')`, id*10)

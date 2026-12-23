@@ -182,6 +182,11 @@ func TestUpgradeToCompose(t *testing.T) {
 		(SELECT group_concat(lower(addr) || ' ' || name || ' ' || written || ' ' || substr(last_at, 1, 10), ', ') FROM (SELECT * FROM addresses ORDER BY addr))`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
+	var again int64
+	if err := database.QueryRow(`DELETE FROM messages WHERE id = 5; INSERT INTO messages (mailbox_id, uid, received_at)
+		VALUES (1, 9, '') RETURNING id`).Scan(&again); err != nil || again != 6 {
+		t.Errorf("the id of a deleted message was used again: %d, %v", again, err)
+	}
 	if want := "0 1 | bob@x.test Bob 1 2026-01-02, c@x.test C 1 2026-01-02, d@x.test  0 2026-01-01"; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}

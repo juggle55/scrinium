@@ -198,6 +198,9 @@ func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Setting
 				return Account{}, err
 			}
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL WHERE id = ?`, id); err != nil {
+			return Account{}, err
+		}
 	}
 	if password != nil {
 		if err := checkPassword(*password); err != nil {

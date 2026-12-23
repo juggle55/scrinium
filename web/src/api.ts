@@ -131,6 +131,24 @@ export type ActionResult = {
   movedFrom?: number;
 };
 
+/** The login to the calendar server. */
+export type DAVAccount = {
+  /** False if the administrator has not set up a server. */
+  configured: boolean;
+  /** Empty without a login. */
+  username: string;
+  /** The stored password can't be read. */
+  needsPassword: boolean;
+};
+
+export type Calendar = {
+  id: number;
+  name: string;
+  /** #rrggbb or #rrggbbaa, empty if the server has none. */
+  color: string;
+  readOnly: boolean;
+};
+
 export type Address = { name: string; addr: string };
 
 export type Attachment = {
@@ -356,6 +374,16 @@ export const api = {
   discardOutbox: (id: number) => request<void>("DELETE", `/api/v1/outbox/${id}`),
   suggestAddresses: (query: string) =>
     request<Address[]>("GET", `/api/v1/addresses?q=${encodeURIComponent(query)}`),
+
+  davAccount: () => request<DAVAccount>("GET", "/api/v1/dav/account"),
+  /** Logs in first, and stores nothing if that fails. */
+  saveDAVAccount: (body: { username: string; password: string }) =>
+    request<DAVAccount>("PUT", "/api/v1/dav/account", body),
+  deleteDAVAccount: () => request<void>("DELETE", "/api/v1/dav/account"),
+  /** As they were loaded last. */
+  calendars: () => request<Calendar[]>("GET", "/api/v1/calendars"),
+  /** Asks the calendar server. */
+  refreshCalendars: () => request<Calendar[]>("POST", "/api/v1/calendars/refresh"),
 
   preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
   updatePreferences: (body: Partial<Preferences>) => request<Preferences>("PATCH", "/api/v1/preferences", body),

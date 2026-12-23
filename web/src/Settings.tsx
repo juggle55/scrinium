@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Account, type AccountStatus } from "./api";
 import AccountForm from "./AccountForm";
+import CalendarSettings from "./CalendarSettings";
 import { mailboxesKey, messagesKey, statusKey } from "./live";
 import { colors, permissionPage } from "./presets";
 import { useSignIn, useSignInResult } from "./signIn";
@@ -68,6 +69,7 @@ export default function Settings() {
         Add account
       </button>
       <Reading />
+      <CalendarSettings />
       {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
     </div>
   );

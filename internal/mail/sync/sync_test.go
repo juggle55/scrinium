@@ -1,0 +1,360 @@
+package mailsync
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/emersion/go-imap/v2/imapserver"
+	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/secrets"
+)
+
+const (
+	username, password = "alice", "secret-password"
+	userID             = 1
+)
+
+// env is a mail server, a database and a running manager.
+type env struct {
+	t       *testing.T
+	db      *sql.DB
+	user    *imapmemserver.User // changes made here look like another mail client
+	addr    *net.TCPAddr
+	srv     *imapserver.Server
+	store   *accounts.Store
+	cache   *cache.Store
+	hub     *events.Hub
+	manager *Manager
+	account accounts.Account
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{t: t, user: imapmemserver.NewUser(username, password), hub: events.NewHub()}
+	e.must(e.user.Create("INBOX", nil))
+	e.serve("127.0.0.1:0")
+
+	var err error
+	e.db, err = db.Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
+	e.must(err)
+	t.Cleanup(func() { e.db.Close() })
+	_, err = e.db.Exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'alice', 'x')`)
+	e.must(err)
+	box, err := secrets.New(make([]byte, 32))
+	e.must(err)
+	e.store, e.cache = accounts.NewStore(e.db, box), cache.NewStore(e.db)
+	e.manager = NewManager(e.store, e.cache, e.hub, Options{Poll: 100 * time.Millisecond, MinBackoff: 20 * time.Millisecond})
+	return e
+}
+
+func (e *env) serve(addr string) {
+	mem := imapmemserver.New()
+	mem.AddUser(e.user)
+	e.srv = imapserver.New(&imapserver.Options{
+		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+			return mem.NewSession(), nil, nil
+		},
+		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIdle: {}, imap.CapUIDPlus: {}},
+		InsecureAuth: true,
+		Logger:       log.New(io.Discard, "", 0),
+	})
+	l, err := net.Listen("tcp", addr)
+	e.must(err)
+	e.addr = l.Addr().(*net.TCPAddr)
+	go e.srv.Serve(l) //nolint:errcheck
+	srv := e.srv
+	e.t.Cleanup(func() { srv.Close() })
+}
+
+// start adds the account and starts syncing.
+func (e *env) start(password string) {
+	e.t.Helper()
+	var err error
+	e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{
+		Email: "alice@example.test", Username: username, Enabled: true,
+		IMAPHost: "127.0.0.1", IMAPPort: e.addr.Port, IMAPSecurity: connect.None,
+		SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None,
+	}, password)
+	e.must(err)
+	e.must(e.manager.Start())
+	e.t.Cleanup(e.manager.Close)
+}
+
+func (e *env) must(err error) {
+	e.t.Helper()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) deliver(mailbox, subject, extra string) {
+	e.t.Helper()
+	body := "From: Bob <bob@example.test>\r\nTo: alice@example.test\r\nSubject: " + subject + "\r\n" +
+		"Message-ID: <" + strings.ReplaceAll(subject, " ", "-") + "@test>\r\n" + extra + "\r\nHello\r\n"
+	_, err := e.user.Append(mailbox, literal{strings.NewReader(body), int64(len(body))},
+		&imap.AppendOptions{Time: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)})
+	e.must(err)
+}
+
+type literal struct {
+	io.Reader
+	size int64
+}
+
+func (l literal) Size() int64 { return l.size }
+
+// client logs in like another mail program and opens a mailbox.
+func (e *env) client(mailbox string) *imapclient.Client {
+	e.t.Helper()
+	c, err := imapclient.DialInsecure(e.addr.String(), nil)
+	e.must(err)
+	e.t.Cleanup(func() { c.Close() })
+	e.must(c.Login(username, password).Wait())
+	_, err = c.Select(mailbox, nil).Wait()
+	e.must(err)
+	return c
+}
+
+// list describes a cached mailbox, newest message first, unread ones with "*".
+func (e *env) list(mailbox string) string {
+	rows, err := e.db.Query(`SELECT m.subject || iif(m.seen, '', '*') FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+		WHERE b.name = ? ORDER BY m.uid DESC`, mailbox)
+	e.must(err)
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		e.must(rows.Scan(&s))
+		out = append(out, s)
+	}
+	return strings.Join(out, " ")
+}
+
+func (e *env) eventually(what string, got func() string, want string) {
+	e.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		g := got()
+		if g == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("%s = %q, want %q (status %+v)", what, g, want, e.manager.Status(e.account.ID))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func (e *env) eventuallyList(mailbox, want string) {
+	e.t.Helper()
+	e.eventually(mailbox, func() string { return e.list(mailbox) }, want)
+}
+
+func (e *env) eventuallyState(want State) {
+	e.t.Helper()
+	e.eventually("state", func() string { return string(e.manager.Status(e.account.ID).State) }, string(want))
+}
+
+func TestNewChangedAndExpungedMessages(t *testing.T) {
+	e := newEnv(t)
+	e.deliver("INBOX", "one", "")
+	e.deliver("INBOX", "two", "")
+	updates, _ := e.hub.Subscribe(userID)
+	e.start(password)
+	e.eventuallyList("INBOX", "two* one*")
+	e.eventuallyState(Idle)
+
+	e.deliver("INBOX", "three", "")
+	e.eventuallyList("INBOX", "three* two* one*")
+
+	other := e.client("INBOX")
+	e.must(other.Store(imap.UIDSetNum(1), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close())
+	e.eventuallyList("INBOX", "three* two* one")
+
+	e.must(other.Store(imap.UIDSetNum(2), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
+	e.must(other.Expunge().Close())
+	e.eventuallyList("INBOX", "three* one")
+
+	// One gone and one new at the same time: the count stays the same.
+	e.must(other.Store(imap.UIDSetNum(1), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
+	e.must(other.Expunge().Close())
+	e.deliver("INBOX", "four", "")
+	e.eventuallyList("INBOX", "four* three*")
+
+	types := map[string]bool{}
+	for len(updates) > 0 {
+		types[(<-updates).Type] = true
+	}
+	if !types[events.TypeMailboxChanged] || !types[events.TypeAccountStatus] {
+		t.Errorf("events = %v", types)
+	}
+}
+
+func TestLargeMailboxIsBackfilled(t *testing.T) {
+	e := newEnv(t)
+	const n = 2*batchSize + 50
+	for i := range n {
+		e.deliver("INBOX", fmt.Sprint("m", i), "")
+	}
+	e.start(password)
+	e.eventuallyState(Idle)
+	if got := len(strings.Fields(e.list("INBOX"))); got != n {
+		t.Errorf("%d messages cached, want %d", got, n)
+	}
+	e.deliver("INBOX", "new", "")
+	e.eventually("newest", func() string { return strings.Fields(e.list("INBOX"))[0] }, "new*")
+}
+
+func TestUIDValidityChange(t *testing.T) {
+	e := newEnv(t)
+	e.must(e.user.Create("Work", nil))
+	e.deliver("Work", "old", "")
+	e.start(password)
+	e.eventuallyList("Work", "old*")
+
+	// Same name and same UID, but a different mailbox.
+	e.must(e.user.Delete("Work"))
+	e.must(e.user.Create("Work", nil))
+	e.deliver("Work", "replacement", "")
+	e.eventuallyList("Work", "replacement*")
+}
+
+func TestFolderRenamedAndRoles(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"Gesendet", "Papierkorb", "Work", "Work/Archive"} {
+		e.must(e.user.Create(name, nil))
+	}
+	e.deliver("Work", "plan", "")
+	e.start(password)
+	e.eventuallyList("Work", "plan*")
+
+	e.must(e.user.Rename("Work", "Office", nil))
+	e.eventuallyList("Office", "plan*")
+	e.eventuallyList("Work", "")
+
+	boxes, err := e.cache.Mailboxes(context.Background(), userID)
+	e.must(err)
+	roles := map[string]string{}
+	for _, b := range boxes {
+		roles[b.Name] = b.Role
+	}
+	if roles["INBOX"] != "inbox" || roles["Gesendet"] != "sent" || roles["Papierkorb"] != "trash" || roles["Office"] != "" {
+		t.Errorf("roles = %v", roles)
+	}
+	if _, ok := roles["Work"]; ok {
+		t.Error("the old name is still there")
+	}
+}
+
+func TestEnvelopeData(t *testing.T) {
+	e := newEnv(t)
+	e.deliver("INBOX", "=?windows-1252?Q?F=FCr_10_=80?=", "References: <root@test>\r\n <middle@test>\r\nIn-Reply-To: <middle@test>\r\n"+
+		"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nx\r\n"+
+		"--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nx\r\n--b--\r\n")
+	e.start(password)
+	e.eventuallyList("INBOX", "Für 10 €*")
+
+	var thread, from, to, received string
+	var attachments bool
+	e.must(e.db.QueryRow(`SELECT thread_key, from_name || '|' || from_addr, to_json, received_at, has_attachments FROM messages`).
+		Scan(&thread, &from, &to, &received, &attachments))
+	if thread != "root@test" || from != "Bob|bob@example.test" || to != `[{"name":"","addr":"alice@example.test"}]` ||
+		received != "2026-12-01T12:00:00Z" || !attachments {
+		t.Errorf("got %q %q %q %q %v", thread, from, to, received, attachments)
+	}
+}
+
+func TestWrongPasswordStopsUntilEdited(t *testing.T) {
+	e := newEnv(t)
+	e.deliver("INBOX", "one", "")
+	e.start("wrong-password")
+	e.eventuallyState(Stopped)
+	if s := e.manager.Status(e.account.ID); !strings.Contains(s.LastError, "refused the login") {
+		t.Errorf("status = %+v", s)
+	}
+
+	good := password
+	_, err := e.store.Update(context.Background(), userID, e.account.ID, func(*accounts.Settings) error { return nil }, &good)
+	e.must(err)
+	e.manager.Refresh(e.account.ID)
+	e.eventuallyList("INBOX", "one*")
+	e.eventuallyState(Idle)
+}
+
+func TestReconnectsAndCatchesUp(t *testing.T) {
+	e := newEnv(t)
+	e.deliver("INBOX", "one", "")
+	e.start(password)
+	e.eventuallyState(Idle)
+
+	e.must(e.srv.Close())
+	e.eventuallyState(Retrying)
+	e.deliver("INBOX", "two", "")
+	e.serve(e.addr.String())
+	e.eventuallyList("INBOX", "two* one*")
+	e.eventually("error", func() string { return e.manager.Status(e.account.ID).LastError }, "")
+}
+
+func TestPauseAndDelete(t *testing.T) {
+	e := newEnv(t)
+	e.start(password)
+	e.eventuallyState(Idle)
+	enable := func(on bool) {
+		_, err := e.store.Update(context.Background(), userID, e.account.ID,
+			func(s *accounts.Settings) error { s.Enabled = on; return nil }, nil)
+		e.must(err)
+		e.manager.Refresh(e.account.ID)
+	}
+	enable(false)
+	e.eventuallyState(Paused)
+	e.deliver("INBOX", "while paused", "")
+	time.Sleep(200 * time.Millisecond)
+	if got := e.list("INBOX"); got != "" {
+		t.Errorf("synced %q while paused", got)
+	}
+	enable(true)
+	e.eventuallyList("INBOX", "while paused*")
+
+	e.must(e.store.Delete(context.Background(), userID, e.account.ID))
+	e.manager.Refresh(e.account.ID)
+	if n := len(e.manager.workers); n != 0 {
+		t.Errorf("%d workers left", n)
+	}
+}
+
+func TestToFolders(t *testing.T) {
+	got := toFolders([]*imap.ListData{
+		{Mailbox: "inbox", Delim: '.'},
+		{Mailbox: "INBOX.Sent", Delim: '.'},
+		{Mailbox: "INBOX.Outgoing", Delim: '.', Attrs: []imap.MailboxAttr{imap.MailboxAttrSent}},
+		{Mailbox: "INBOX.Projects.Trash", Delim: '.'},
+		{Mailbox: "Parent", Delim: '.', Attrs: []imap.MailboxAttr{imap.MailboxAttrNoSelect}},
+		{Mailbox: "Entwürfe"},
+	})
+	want := []cache.Folder{
+		{Name: "INBOX", Delimiter: ".", Role: "inbox"},
+		{Name: "INBOX.Sent", Delimiter: "."}, // the server says that another one is it
+		{Name: "INBOX.Outgoing", Delimiter: ".", Role: "sent"},
+		{Name: "INBOX.Projects.Trash", Delimiter: "."},
+		{Name: "Entwürfe", Role: "drafts"},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got  %v\nwant %v", got, want)
+	}
+}

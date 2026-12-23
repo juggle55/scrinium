@@ -43,6 +43,7 @@ type Settings struct {
 	SMTPPort     int              `json:"smtpPort"`
 	SMTPSecurity connect.Security `json:"smtpSecurity"`
 	Username     string           `json:"username"`
+	Enabled      bool             `json:"enabled"` // false pauses syncing
 }
 
 // Account is a stored account. The password is never part of it.
@@ -71,13 +72,13 @@ func NewStore(db *sql.DB, box *secrets.Box) *Store {
 func (s *Store) HasKey() bool { return s.box != nil }
 
 const columns = `id, display_name, email, COALESCE(color, ''), imap_host, imap_port, imap_security,
-	smtp_host, smtp_port, smtp_security, username, secret_enc`
+	smtp_host, smtp_port, smtp_security, username, enabled, secret_enc`
 
 type row interface{ Scan(dest ...any) error }
 
 func (s *Store) scan(r row) (a Account, sealed []byte, err error) {
 	err = r.Scan(&a.ID, &a.DisplayName, &a.Email, &a.Color, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
-		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &sealed)
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &a.Enabled, &sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -130,10 +131,10 @@ func (s *Store) Create(ctx context.Context, userID int64, in Settings, password 
 
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-			smtp_host, smtp_port, smtp_security, username)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			smtp_host, smtp_port, smtp_security, username, enabled)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		userID, in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username)
+		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled)
 	if err != nil {
 		return Account{}, err
 	}
@@ -177,12 +178,19 @@ func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Setting
 	in := a.Settings
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-			smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, updated_at = ?
+			smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, updated_at = ?
 		WHERE id = ?`,
 		in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username,
+		in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled,
 		time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), id); err != nil {
 		return Account{}, err
+	}
+	if in.IMAPHost != before.IMAPHost || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
+		// This is another mailbox now. Its UIDs could match cached messages of
+		// the old one, so forget those.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mailboxes WHERE account_id = ?`, id); err != nil {
+			return Account{}, err
+		}
 	}
 	if password != nil {
 		if err := checkPassword(*password); err != nil {
@@ -223,21 +231,84 @@ func (s *Store) Servers(ctx context.Context, userID, id int64, in Settings, pass
 		if !in.sameConnection(a.Settings) || len(sealed) == 0 {
 			return imap, smtp, ErrPasswordNeeded
 		}
-		plain, err := s.box.Open(sealed, secretContext(id))
-		if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) {
-			return imap, smtp, ErrPasswordNeeded
-		}
+		stored, err := s.openPassword(id, sealed)
 		if err != nil {
 			return imap, smtp, err
 		}
-		stored := string(plain)
 		password = &stored
 	} else if err := checkPassword(*password); err != nil {
 		return imap, smtp, err
 	}
-	imap = connect.Server{Host: in.IMAPHost, Port: in.IMAPPort, Security: in.IMAPSecurity, Username: in.Username, Password: *password}
+	imap = in.imapServer(*password)
 	smtp = connect.Server{Host: in.SMTPHost, Port: in.SMTPPort, Security: in.SMTPSecurity, Username: in.Username, Password: *password}
 	return imap, smtp, nil
+}
+
+// Get returns one account.
+func (s *Store) Get(ctx context.Context, userID, id int64) (Account, error) {
+	a, _, err := s.get(ctx, s.db, userID, id)
+	return a, err
+}
+
+// ForSync is what the sync engine needs to know about an account.
+type ForSync struct {
+	UserID  int64
+	Enabled bool
+	IMAP    connect.Server
+}
+
+// ForSync returns an account of any user. It is not for use by the API. If
+// only the password is unusable, the rest is returned along with the error.
+func (s *Store) ForSync(ctx context.Context, id int64) (ForSync, error) {
+	var out ForSync
+	if err := s.db.QueryRowContext(ctx, `SELECT user_id FROM accounts WHERE id = ?`, id).Scan(&out.UserID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			err = ErrNotFound
+		}
+		return out, err
+	}
+	a, sealed, err := s.get(ctx, s.db, out.UserID, id)
+	if err != nil {
+		return out, err
+	}
+	out.Enabled = a.Enabled
+	password, err := s.openPassword(id, sealed)
+	out.IMAP = a.imapServer(password)
+	return out, err
+}
+
+// IDs returns the accounts of all users.
+func (s *Store) IDs(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM accounts ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// openPassword decrypts a stored password.
+func (s *Store) openPassword(id int64, sealed []byte) (string, error) {
+	if len(sealed) == 0 {
+		return "", ErrPasswordNeeded
+	}
+	plain, err := s.box.Open(sealed, secretContext(id))
+	if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) {
+		return "", ErrPasswordNeeded
+	}
+	return string(plain), err
+}
+
+func (in Settings) imapServer(password string) connect.Server {
+	return connect.Server{Host: in.IMAPHost, Port: in.IMAPPort, Security: in.IMAPSecurity, Username: in.Username, Password: password}
 }
 
 func (s *Store) setPassword(ctx context.Context, tx *sql.Tx, id int64, password string) error {

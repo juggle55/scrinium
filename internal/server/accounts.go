@@ -33,6 +33,7 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
 		accounts.Settings
 		Password string `json:"password"`
 	}
+	req.Enabled = true // unless the request says otherwise
 	if err := readJSON(w, r, &req); err != nil {
 		accountError(w, err)
 		return

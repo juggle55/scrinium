@@ -1,0 +1,193 @@
+// Package mailsync keeps the cache in step with the IMAP servers: one worker
+// per enabled account, each with two connections.
+package mailsync
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/secrets"
+)
+
+// State is what a worker is doing.
+type State string
+
+const (
+	Syncing  State = "syncing"  // connecting, or loading older messages
+	Idle     State = "idle"     // up to date, waiting for changes
+	Retrying State = "retrying" // failed, will try again
+	Stopped  State = "stopped"  // failed, waits for the user to edit the account
+	Paused   State = "paused"   // switched off by the user
+)
+
+// Status is shown to the user.
+type Status struct {
+	AccountID   int64  `json:"accountId"`
+	State       State  `json:"state"`
+	LastSuccess string `json:"lastSuccess"` // RFC 3339, empty if never
+	LastError   string `json:"lastError"`   // empty while everything works
+}
+
+// Options tune the timing. Zero values mean the defaults.
+type Options struct {
+	Poll       time.Duration // between checks of folders without IDLE
+	MinBackoff time.Duration // before the first retry, doubles up to maxBackoff
+}
+
+const maxBackoff = 15 * time.Minute
+
+// Manager starts and stops the workers.
+type Manager struct {
+	accounts *accounts.Store
+	cache    *cache.Store
+	hub      *events.Hub
+	opts     Options
+
+	mu      sync.Mutex // guards the fields below; held while a worker stops
+	ctx     context.Context
+	cancel  context.CancelFunc
+	workers map[int64]*handle
+
+	statusMu sync.Mutex
+	statuses map[int64]Status
+}
+
+type handle struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, opts Options) *Manager {
+	if opts.Poll == 0 {
+		opts.Poll = 5 * time.Minute
+	}
+	if opts.MinBackoff == 0 {
+		opts.MinBackoff = 10 * time.Second
+	}
+	return &Manager{accounts: accounts, cache: cache, hub: hub, opts: opts,
+		workers: map[int64]*handle{}, statuses: map[int64]Status{}}
+}
+
+// Start starts a worker for every enabled account.
+func (m *Manager) Start() error {
+	m.mu.Lock()
+	m.ctx, m.cancel = context.WithCancel(context.Background())
+	m.mu.Unlock()
+	ids, err := m.accounts.IDs(m.ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		m.Refresh(id)
+	}
+	return nil
+}
+
+// Close stops all workers and waits for them.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cancel == nil {
+		return
+	}
+	m.cancel()
+	for _, h := range m.workers {
+		<-h.done
+	}
+}
+
+// Refresh restarts the worker of an account.
+func (m *Manager) Refresh(accountID int64) {
+	m.Change(accountID, func() error { return nil }) //nolint:errcheck // always nil
+}
+
+// Change stops the worker of an account, runs change, and starts the worker
+// again if the account still exists and is enabled. While change runs, nothing
+// else writes to the account's cache.
+func (m *Manager) Change(accountID int64, change func() error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if h := m.workers[accountID]; h != nil {
+		h.cancel()
+		<-h.done
+		delete(m.workers, accountID)
+	}
+	err := change()
+	if m.ctx != nil && m.ctx.Err() == nil {
+		m.start(accountID)
+	}
+	return err
+}
+
+func (m *Manager) start(accountID int64) {
+	account, err := m.accounts.ForSync(m.ctx, accountID)
+	last := m.Status(accountID).LastSuccess
+	if last == "" { // first time since the program started
+		var err error
+		if last, err = m.cache.LastSynced(m.ctx, accountID); err != nil {
+			slog.Error("cannot read the last sync time", "account", accountID, "err", err)
+		}
+	}
+	switch {
+	case errors.Is(err, accounts.ErrNotFound):
+		m.statusMu.Lock()
+		delete(m.statuses, accountID)
+		m.statusMu.Unlock()
+		return
+	case !account.Enabled && account.UserID != 0:
+		m.setStatus(account.UserID, Status{AccountID: accountID, State: Paused, LastSuccess: last})
+		return
+	case err != nil:
+		message := "The account could not be read."
+		if errors.Is(err, accounts.ErrPasswordNeeded) {
+			message = "The stored password cannot be read. Edit the account and enter it again."
+		} else if errors.Is(err, secrets.ErrNoKey) {
+			message = "Scrinium has no secret key, so it cannot read the password."
+		} else {
+			slog.Error("cannot start sync", "account", accountID, "err", err)
+		}
+		m.setStatus(account.UserID, Status{AccountID: accountID, State: Stopped, LastSuccess: last, LastError: message})
+		return
+	}
+
+	ctx, cancel := context.WithCancel(m.ctx)
+	h := &handle{cancel: cancel, done: make(chan struct{})}
+	m.workers[accountID] = h
+	w := &worker{
+		id: accountID, userID: account.UserID, server: account.IMAP,
+		cache: m.cache, opts: m.opts, log: slog.With("account", accountID),
+		status:  Status{AccountID: accountID, State: Syncing, LastSuccess: last},
+		publish: m.hub.Publish, report: m.setStatus,
+	}
+	go func() {
+		defer close(h.done)
+		defer cancel()
+		w.run(ctx)
+	}()
+}
+
+// Status returns the state of an account.
+func (m *Manager) Status(accountID int64) Status {
+	m.statusMu.Lock()
+	defer m.statusMu.Unlock()
+	if s, ok := m.statuses[accountID]; ok {
+		return s
+	}
+	return Status{AccountID: accountID, State: Syncing}
+}
+
+func (m *Manager) setStatus(userID int64, s Status) {
+	m.statusMu.Lock()
+	changed := m.statuses[s.AccountID] != s
+	m.statuses[s.AccountID] = s
+	m.statusMu.Unlock()
+	if changed {
+		m.hub.Publish(userID, events.Event{Type: events.TypeAccountStatus, Data: s})
+	}
+}

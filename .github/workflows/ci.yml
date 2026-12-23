@@ -20,9 +20,8 @@ jobs:
           node-version: 24
       - name: Build frontend
         working-directory: web
-        # Switch to `npm ci` once package-lock.json is committed.
         run: |
-          npm install
+          npm ci
           npm run build
 
       - uses: actions/setup-go@v5

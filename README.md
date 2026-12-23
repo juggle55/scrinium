@@ -46,7 +46,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 Requirements: Go 1.26+, Node 24+, Podman (for the test servers and image).
 
 ```sh
-make deps        # first time: go mod tidy + npm install (commit go.sum and package-lock.json)
+make deps        # first time: go mod tidy + npm ci
 make services-up # start throwaway test servers: GreenMail (mail), Radicale and RustiCal (calendars, contacts)
 make rustical-user  # once: create the RustiCal dev user, then make an app token at http://localhost:4000
 make seed        # put a few test messages into alice@example.test

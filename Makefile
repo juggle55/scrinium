@@ -13,7 +13,7 @@ help: ## Show this help
 
 deps: ## First-time setup: resolve Go modules and install frontend packages
 	go mod tidy
-	cd web && npm install
+	cd web && npm ci
 
 web: ## Build the frontend into web/dist
 	cd web && npm run build

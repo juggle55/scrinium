@@ -363,6 +363,18 @@ export const en = {
   calendar: {
     title: "Calendar",
     calendars: "Calendars",
+    create: "New calendar",
+    change: "Change calendar",
+    changeOne: (name: string) => `Change calendar ${name}`,
+    name: "Name",
+    save: "Save",
+    remove: "Delete calendar",
+    removeText: (name: string) =>
+      `This deletes “${name}” with all its events from the calendar server, and so on all your devices. It cannot be undone.`,
+    typeName: "To confirm, type the name of the calendar",
+    removeForGood: "Delete for good",
+    removed: (name: string) => `Calendar “${name}” deleted`,
+    newEvent: "New event",
     notSetUp:
       "The calendar is not set up. The administrator has to connect a calendar server with `SCRINIUM_DAV_URL`; " +
       "the README explains how.",

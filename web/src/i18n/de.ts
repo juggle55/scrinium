@@ -367,6 +367,19 @@ export const de: Texts = {
   calendar: {
     title: "Kalender",
     calendars: "Kalender",
+    create: "Neuer Kalender",
+    change: "Kalender ändern",
+    changeOne: (name) => `Kalender ${name} ändern`,
+    name: "Name",
+    save: "Speichern",
+    remove: "Kalender löschen",
+    removeText: (name) =>
+      `Das löscht „${name}“ mit allen Terminen vom Kalenderserver und damit auf allen deinen Geräten. ` +
+      "Es lässt sich nicht rückgängig machen.",
+    typeName: "Gib zur Bestätigung den Namen des Kalenders ein",
+    removeForGood: "Endgültig löschen",
+    removed: (name) => `Kalender „${name}“ gelöscht`,
+    newEvent: "Neuer Termin",
     notSetUp:
       "Der Kalender ist nicht eingerichtet. Der Administrator muss mit `SCRINIUM_DAV_URL` einen Kalenderserver " +
       "verbinden; die README erklärt, wie das geht.",

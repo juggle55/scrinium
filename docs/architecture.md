@@ -636,17 +636,40 @@ Notes on the two servers:
 - Missing files are answered with 404, not with `index.html`: everything under `assets/`, and
   names with a dot in the first part of the path. Routes of the frontend must not have one.
 
-## Notifications (planned, M7)
+## Notifications (M7)
 
 - **Web Push** (RFC 8030, 8291, 8292) without a dependency: Go's standard library has all of
-  it. The push services of Apple, Google and Mozilla pass encrypted messages on. They cannot
-  read them, but see when this server sends something to a device. So it is off until the user
-  turns it on, per device.
-- **The service worker** shows them. It still never stores mail, events or contacts.
+  it (`internal/push`). The push services of Apple, Google and Mozilla pass encrypted messages
+  on. They cannot read them, but see when this server sends something to a device. Texts are
+  padded to 1 or 2 kB, so their length says little. It is off until the user turns it on, per
+  device.
+- **New mail** is what the sync finds in the inbox after a bookmark, so a first sync and a new
+  `uidvalidity` announce nothing. It has to be unread, less than an hour old and unknown: a
+  message whose `Message-ID` is already in another folder was only moved. Copies in Sent do
+  not count, nor those in Gmail's "All Mail".
+- **Sending** waits two seconds for more, and 30 seconds since the last notification of the
+  account. While a window of the user is visible, it waits a minute. Only what is still unread
+  in the inbox then is announced, and several messages together.
+- **Visibility:** each window names itself when it opens the event stream, and tells whether
+  it is visible. It is forgotten with its stream.
+- **A device belongs to a session** (`ON DELETE CASCADE`). Logging out, a new password and 30
+  days without opening Scrinium end its notifications. It is loaded again before every
+  attempt, so a late retry does not reach someone who has logged out.
 - **Addresses of devices** come from the browser and are treated like those of images: only
-  public IP addresses, checked when connecting. They are secrets and are never logged.
+  HTTPS, only public IP addresses, checked when connecting (`internal/publicnet`), and no
+  redirects. Whoever knows one can send something there, so they are sealed in the database,
+  never returned and never logged.
+- **The signing key** is made once and sealed with the secret key. With another secret key, a
+  new one is made and all devices are forgotten, because browsers only accept the old one.
+- **Apple requires a contact** in the signature. It is `SCRINIUM_PUBLIC_URL`, otherwise the
+  address the browser used, and never the email address of a user. The signature is used for
+  six hours: Apple wants no new one more than once an hour.
+- **404 and 410** remove a device. After 429, 5xx or no answer, it is tried three more times
+  within about six minutes. What cannot be sent is lost, but the mail is still there.
 - **Limits of Safari:** only installed apps get notifications, and each push has to show one.
   So a notification stays although the message was read elsewhere.
+- The text is written by the server in the user's language (`internal/phrase`), because the
+  service worker has no translations. It still never stores mail, events or contacts.
 
 ## Gmail and Outlook.com (M3): mail only
 

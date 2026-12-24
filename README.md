@@ -124,6 +124,13 @@ It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
 Container images are published to `ghcr.io/<owner>/scrinium` by the CI
 workflow on every push to `main` and on `v*` tags.
 
+### Notifications
+
+Phones and computers can show new mail while Scrinium is closed; turn it on in the settings of
+each device. Scrinium has to reach the push service of the browser over HTTPS, for example
+`*.push.apple.com`, `fcm.googleapis.com` or `updates.push.services.mozilla.com`. If your server
+may not connect to the internet freely, allow these. They cannot read the notifications.
+
 ### Reverse proxy
 
 - **TLS is required.** The session cookie is only sent over HTTPS, and browsers install Scrinium
@@ -160,7 +167,7 @@ All settings are environment variables:
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts stored passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_DAV_URL` | | Address of the calendar and contacts server as Scrinium reaches it, such as `http://localhost:5232`, see [docs/calendar.md](docs/calendar.md). Without it there are no calendar and no contacts |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
-| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Only needed for signing in with Google or Microsoft |
+| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Needed for signing in with Google or Microsoft. Push services see it as the sender of notifications; without it, they see the address the browser used |
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [docs/oauth.md](docs/oauth.md) |
 | `SCRINIUM_GOOGLE_CLIENT_SECRET_FILE` | | File with the secret of that client |
 | `SCRINIUM_MICROSOFT_CLIENT_ID` | | OAuth client for signing in with Microsoft, see [docs/oauth.md](docs/oauth.md) |
@@ -210,12 +217,14 @@ internal/events/     live updates for the browsers of a user
 internal/invalid/    the error for input that the user has to correct
 internal/mail/cache/ folders and message envelopes in SQLite
 internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
-internal/mail/images/ loading remote images without exposing the network
+internal/mail/images/ loading remote images
 internal/mail/mime/  parsing and building messages, sanitizing HTML
 internal/mail/send/  drafts, outbox, sending over SMTP
 internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
 internal/oauth/      signing in at mail providers
 internal/phrase/     everything the server says to users, for translating it
+internal/publicnet/  connecting to addresses from strangers without exposing the network
+internal/push/       notifications on phones and computers (Web Push)
 internal/quote/      makes texts from other servers safe to show
 internal/retry/      when to try again after a failure
 internal/search/     reading search queries, asking the indexes

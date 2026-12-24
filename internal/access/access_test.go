@@ -51,17 +51,23 @@ var fixtures = []string{
 	`INSERT INTO uploads (id, draft_id, name, type, size, data) VALUES (600 + :n, 500 + :n, '', '', 0, '')`,
 	`INSERT INTO outbox (id, user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at)
 		VALUES (700 + :n, :user, 100 + :n, '', '', '[]', '', '', '', '')`,
+	`INSERT OR IGNORE INTO dav_accounts (user_id, username, password_enc) VALUES (:user, '', '')`,
+	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (800 + :n, :user, 'calendar', 'c' || :n, '', '', 0)`,
+	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (900 + :n, 800 + :n, '', '', '', '')`,
+	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (1000 + :n, :user, 'addressbook', 'b' || :n, '', '', 0)`,
+	`INSERT INTO events (object_id, collection_id, first_at) VALUES (900 + :n, 800 + :n, 0)`,
 }
 
 // deletions remove number 3.
 var deletions = []string{
 	`DELETE FROM outbox WHERE id = 703`,
 	`DELETE FROM drafts WHERE id = 503`,
+	`DELETE FROM dav_collections WHERE id IN (803, 1003)`,
 	`DELETE FROM accounts WHERE id = 103`,
 }
 
 // kinds are all of them with where their ids begin.
-var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700}
+var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700, Calendar: 800, Event: 900, AddressBook: 1000}
 
 func TestEachKind(t *testing.T) {
 	c := New(filled(t))
@@ -84,7 +90,7 @@ func TestEachKind(t *testing.T) {
 			ask("someone else's", alice, first+2, ErrNothing)
 			ask("someone else's", bob, first+1, ErrNothing)
 			ask("deleted", alice, first+3, ErrNothing)
-			ask("never existed", alice, 999, ErrNothing)
+			ask("never existed", alice, 9999, ErrNothing)
 			ask("no id", alice, 0, ErrNothing)
 			ask("negative", alice, -1, ErrNothing)
 			ask("nobody", 0, first+1, ErrNothing)
@@ -93,7 +99,7 @@ func TestEachKind(t *testing.T) {
 					ask(fmt.Sprintf("id of a %s", other), alice, begin+1, ErrNothing)
 				}
 			}
-			grants, err := c.Each(t.Context(), alice, kind, []int64{first + 1, first + 2, first + 3, 999, first + 1})
+			grants, err := c.Each(t.Context(), alice, kind, []int64{first + 1, first + 2, first + 3, 9999, first + 1})
 			if err != nil || len(grants) != 1 || grants[first+1] != (Grant{alice, Write}) {
 				t.Errorf("several: %+v, %v", grants, err)
 			}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -18,15 +19,20 @@ import (
 // --- export --------------------------------------------------------------------------
 
 func (s *server) exportCalendar(w http.ResponseWriter, r *http.Request) {
-	s.exportCollection(w, r, calendar.Kind)
+	s.exportCollection(w, r, access.Calendar, calendar.Kind)
 }
 
 func (s *server) exportAddressBook(w http.ResponseWriter, r *http.Request) {
-	s.exportCollection(w, r, contacts.Kind)
+	s.exportCollection(w, r, access.AddressBook, contacts.Kind)
 }
 
-func (s *server) exportCollection(w http.ResponseWriter, r *http.Request, kind *davstore.Kind) {
-	file, err := s.opts.Transfer.Collection(r.Context(), userID(r), kind, pathID(r), time.Now())
+func (s *server) exportCollection(w http.ResponseWriter, r *http.Request, asked access.Kind, kind *davstore.Kind) {
+	g, err := s.may(r, access.Read, asked, pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	file, err := s.opts.Transfer.Collection(r.Context(), g.Owner, kind, pathID(r), time.Now())
 	download(w, r, file, err)
 }
 

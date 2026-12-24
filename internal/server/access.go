@@ -7,6 +7,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/send"
 )
@@ -23,6 +24,11 @@ var absent = map[access.Kind]error{
 	access.Draft:    send.ErrNotFound,
 	access.Upload:   send.ErrNotFound,
 	access.Outgoing: send.ErrNotFound,
+
+	access.Calendar: davstore.ErrNoCollection,
+	access.Event:    davstore.ErrNotFound,
+
+	access.AddressBook: davstore.ErrNoCollection,
 }
 
 // may asks whether the user may do something with an id that came from the

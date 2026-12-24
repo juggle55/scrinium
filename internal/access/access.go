@@ -64,6 +64,12 @@ var (
 	Upload = Kind{"upload", `SELECT u.id, d.user_id FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id WHERE u.id` + wanted}
 	// Outgoing is a message in the outbox.
 	Outgoing = Kind{"outgoing message", `SELECT id, user_id FROM outbox WHERE id` + wanted}
+
+	// Calendar is a calendar with its name and colour, and what is in it.
+	Calendar = Kind{"calendar", `SELECT id, user_id FROM dav_collections WHERE kind = 'calendar' AND id` + wanted}
+	Event    = Kind{"event", `SELECT e.object_id, c.user_id FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id WHERE e.object_id` + wanted}
+
+	AddressBook = Kind{"address book", `SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id` + wanted}
 )
 
 // Checker answers the questions.

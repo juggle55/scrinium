@@ -130,7 +130,8 @@ Then create the first user. There is no default login and no setup page:
 podman exec -it scrinium /scrinium user add me
 ```
 
-`user passwd <name>` changes a password and logs that user out everywhere.
+`user passwd <name>` changes a password and logs that user out everywhere. Passkeys stay; the user
+can delete them in the settings.
 Both commands ask for the password on a terminal, or read it from stdin.
 
 It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
@@ -143,6 +144,15 @@ Phones and computers can show new mail and remind you of events while Scrinium i
 each device. Scrinium has to reach the push service of the browser over HTTPS, for example
 `*.push.apple.com`, `fcm.googleapis.com` or `updates.push.services.mozilla.com`. If your server
 may not connect to the internet freely, allow these. They cannot read the notifications.
+
+### Passkeys
+
+Everyone can add passkeys in the settings and then log in with a fingerprint, a face, a PIN or a
+security key. The password keeps working. Passkeys need HTTPS and a domain; IP addresses do not work.
+
+**They belong to the domain for good.** If you move Scrinium to another one, everyone has to log in
+with the password and add new ones. If Scrinium can be reached at several addresses, set
+`SCRINIUM_PUBLIC_URL` to the one where passkeys should work.
 
 ### Reverse proxy
 

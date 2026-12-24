@@ -2,13 +2,10 @@
 // see apiClient.ts.
 
 import type {
-  Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult,
-  AddressBookChange, AddressBookRemoval, AddressBooks, AuthServer, Confirmation, ConfirmedServer,
-  Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, CurrentImport,
-  ErrorResponse, EventRefusal, ImageSender, Import, ImportPreview, ImportPreviewRequest, ImportStart,
-  ImportTarget, LoginEntry, LoginRequest, NewAccount, NewAddressBook, NewContact, NewDevice,
-  NewPasskey, NewPasskeyRequest, NewSender, NotificationSettings, PasskeyAssertion, PasskeyLogin,
-  PasskeyName, PasskeyRequest, PasskeySettings, Preferences, Provider, RemovedContact, SavedContact,
+  Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult, AuthServer,
+  Confirmation, ConfirmedServer, ContactRefusal, ErrorResponse, EventRefusal, ImageSender, LoginEntry,
+  LoginRequest, NewAccount, NewDevice, NewPasskey, NewPasskeyRequest, NewSender, NotificationSettings,
+  PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings, Preferences, Provider,
   Sender, SenderChange, SignInRequest, SignInResponse, SignInResult, User,
 } from "./apiTypes.ts";
 import * as client from "./apiClient.ts";
@@ -188,48 +185,6 @@ export const api = {
   /** Without a password, the stored one of accountId is used. */
   testAccount: (body: AccountTest) => request<AccountTestResult, AccountTest>("POST", "/api/v1/accounts/test", body),
   accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),
-
-  /** As they were loaded last. */
-  addressBooks: () => request<AddressBooks>("GET", "/api/v1/address-books"),
-  /** Starts a sync and does not wait for it. */
-  refreshAddressBooks: () => request<void>("POST", "/api/v1/address-books/refresh"),
-
-  createAddressBook: (name: string) => request<void, NewAddressBook>("POST", "/api/v1/address-books", { name }),
-  /** Hiding only concerns Scrinium, the name is changed on the server. */
-  updateAddressBook: (id: number, body: Partial<AddressBookChange>) =>
-    request<void, Partial<AddressBookChange>>("PATCH", `/api/v1/address-books/${id}`, body),
-  deleteAddressBook: (id: number, name: string) => request<void, AddressBookRemoval>("DELETE", `/api/v1/address-books/${id}`, { name }),
-
-  /** All of them, also those in hidden address books. */
-  contacts: () => request<Contact[]>("GET", "/api/v1/contacts"),
-  contact: (id: number) => request<ContactDetails>("GET", `/api/v1/contacts/${id}`),
-  photoUrl: (id: number) => `/api/v1/contacts/${id}/photo`,
-  // Left out fields stay as they are.
-  createContact: (body: Partial<NewContact>) => request<SavedContact, Partial<NewContact>>("POST", "/api/v1/contacts", body),
-  updateContact: (id: number, body: Partial<ContactChange>) =>
-    request<SavedContact, Partial<ContactChange>>("PUT", `/api/v1/contacts/${id}`, body),
-  deleteContact: (id: number, etag: string) => request<RemovedContact, ContactRemoval>("DELETE", `/api/v1/contacts/${id}`, { etag }),
-  undoDeleteContact: (undo: string) => request<SavedContact, RemovedContact>("POST", "/api/v1/contacts/undo", { undo }),
-
-  // Downloads, which the server writes while they are sent.
-  exportUrl: "/api/v1/export",
-  exportCalendarUrl: (id: number) => `/api/v1/calendars/${id}/export`,
-  exportAddressBookUrl: (id: number) => `/api/v1/address-books/${id}/export`,
-  /** The last import, for an hour. */
-  currentImport: () => request<CurrentImport>("GET", "/api/v1/import"),
-  /** Takes files apart. Nothing is stored before startImport. */
-  readImport: async (files: File[]): Promise<Import> => {
-    const form = new FormData();
-    files.forEach((file) => form.append("file", file));
-    const path = "/api/v1/import";
-    return (await check(await load(path, { method: "POST", body: form }), path)).json();
-  },
-  previewImport: (id: string, targets: ImportTarget[]) =>
-    request<ImportPreview[], ImportPreviewRequest>("POST", `/api/v1/import/${id}/preview`, { targets }),
-  startImport: (id: string, body: ImportStart) => request<Import, ImportStart>("POST", `/api/v1/import/${id}/start`, body),
-  undoImport: (id: string) => request<Import>("POST", `/api/v1/import/${id}/undo`),
-  /** Stops an import, or forgets one that does not run. */
-  stopImport: (id: string) => request<void>("DELETE", `/api/v1/import/${id}`),
 
   notifications: () => request<NotificationSettings>("GET", "/api/v1/notifications"),
   /** Turns them on for this browser. */

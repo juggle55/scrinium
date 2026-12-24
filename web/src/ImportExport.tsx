@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { api, type Import, type ImportProblem, type ImportSource, type ImportTarget } from "./api";
+import { api, requestForm, type Import, type ImportProblem, type ImportSource, type ImportTarget } from "./api";
 import { say, t } from "./i18n";
 import { newTarget, targetFor, type Choice, type Place } from "./importTargets.ts";
 import { Failure } from "./parts";
@@ -10,12 +10,19 @@ import { field, primaryButton, secondaryButton } from "./ui";
 
 const show = (current: Import | null) => queryClient.setQueryData(importQuery.queryKey, { import: current });
 
+/** Lets the server take files apart. It stores nothing before the import starts. */
+function readFiles(files: File[]): Promise<Import> {
+  const form = new FormData();
+  files.forEach((file) => form.append("file", file));
+  return requestForm(api.readImportUrl(), form);
+}
+
 /** Brings events and contacts in from files, and saves all of them. */
 export default function ImportExport() {
   const account = useQuery(davAccountQuery).data;
   const current = useQuery(importQuery).data?.import;
   const picker = useRef<HTMLInputElement>(null);
-  const read = useMutation({ mutationFn: (files: File[]) => api.readImport(files), onSuccess: show });
+  const read = useMutation({ mutationFn: readFiles, onSuccess: show });
   if (!account?.configured || !account.username || account.needsPassword) {
     return null;
   }
@@ -42,7 +49,7 @@ export default function ImportExport() {
         <button type="button" disabled={busy || read.isPending} onClick={() => picker.current?.click()} className={secondaryButton}>
           {read.isPending ? t.transfer.reading : t.transfer.choose}
         </button>
-        <a href={api.exportUrl} download className={secondaryButton}>
+        <a href={api.exportEverythingUrl()} download className={secondaryButton}>
           {t.transfer.saveAll}
         </a>
       </div>
@@ -68,7 +75,7 @@ function Plan({ current }: { current: Import }) {
   const somewhere = targets.some((x) => x.collectionId || x.newName);
   const preview = useQuery({
     queryKey: [...importPreviewKey, current.id, current.added, targets],
-    queryFn: () => api.previewImport(current.id, targets),
+    queryFn: () => api.previewImport(current.id, { targets }),
     enabled: ready && somewhere,
     placeholderData: keepPreviousData,
     gcTime: 0,

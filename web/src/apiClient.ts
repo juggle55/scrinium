@@ -7,6 +7,9 @@ import { request, withQuery } from "./api.ts";
 import type {
   ActionRequest,
   ActionResults,
+  AddressBookChange,
+  AddressBookRemoval,
+  AddressBooks,
   AnsweredInvitation,
   ArchiveFolder,
   CalendarChange,
@@ -14,9 +17,14 @@ import type {
   CalendarPeriod,
   CalendarRemoval,
   Calendars,
+  Contact,
+  ContactChange,
+  ContactDetails,
+  ContactRemoval,
   ConversationMessage,
   ConvertRequest,
   ConvertedText,
+  CurrentImport,
   DAVAccount,
   DAVLogin,
   Draft,
@@ -30,18 +38,26 @@ import type {
   EventRemoval,
   FoundContacts,
   FoundEvents,
+  Import,
+  ImportPreview,
+  ImportPreviewRequest,
+  ImportStart,
   Invitation,
   InvitationAnswer,
   Locale,
   Mailbox,
   MessageDetail,
   MessagePage,
+  NewAddressBook,
   NewCalendar,
+  NewContact,
   NewEvent,
   NewTime,
   OutboxItem,
   PageVisibility,
+  RemovedContact,
   RemovedEvent,
+  SavedContact,
   SavedEvent,
   SearchElsewhereRequest,
   SearchRequest,
@@ -287,3 +303,81 @@ export const saveDAVAccount = (body: DAVLogin) =>
 
 export const deleteDAVAccount = () =>
   request<void>("DELETE", "/api/v1/dav/account");
+
+/** listAddressBooks returns the address books as they were loaded last. */
+export const listAddressBooks = () =>
+  request<AddressBooks>("GET", "/api/v1/address-books");
+
+export const createAddressBook = (body: NewAddressBook) =>
+  request<void>("POST", "/api/v1/address-books", body);
+
+/** refreshAddressBooks starts a sync and does not wait for it. */
+export const refreshAddressBooks = () =>
+  request<void>("POST", "/api/v1/address-books/refresh");
+
+/**
+ * updateAddressBook hides an address book or shows it again, which only concerns Scrinium,
+ * and changes its name on the server.
+ */
+export const updateAddressBook = (id: number, body: Partial<AddressBookChange>) =>
+  request<void>("PATCH", `/api/v1/address-books/${id}`, body);
+
+export const deleteAddressBook = (id: number, body: AddressBookRemoval) =>
+  request<void>("DELETE", `/api/v1/address-books/${id}`, body);
+
+/** listContacts returns all contacts of all address books, also of hidden ones. */
+export const listContacts = () =>
+  request<Contact[]>("GET", "/api/v1/contacts");
+
+export const createContact = (body: Partial<NewContact>) =>
+  request<SavedContact>("POST", "/api/v1/contacts", body);
+
+export const undoDeleteContact = (body: RemovedContact) =>
+  request<SavedContact>("POST", "/api/v1/contacts/undo", body);
+
+export const getContact = (id: number) =>
+  request<ContactDetails>("GET", `/api/v1/contacts/${id}`);
+
+/**
+ * updateContact changes the fields that are given. Status 409 asks the user to decide,
+ * see ContactRefusal.
+ */
+export const updateContact = (id: number, body: Partial<ContactChange>) =>
+  request<SavedContact>("PUT", `/api/v1/contacts/${id}`, body);
+
+export const deleteContact = (id: number, body: ContactRemoval) =>
+  request<RemovedContact>("DELETE", `/api/v1/contacts/${id}`, body);
+
+export const getContactPhotoUrl = (id: number) => `/api/v1/contacts/${id}/photo`;
+
+/** exportEverything sends all calendars and address books in one file. */
+export const exportEverythingUrl = () => "/api/v1/export";
+
+/** exportCalendar sends a calendar as a file. */
+export const exportCalendarUrl = (id: number) => `/api/v1/calendars/${id}/export`;
+
+/** exportAddressBook sends an address book as a file. */
+export const exportAddressBookUrl = (id: number) => `/api/v1/address-books/${id}/export`;
+
+export const getImport = () =>
+  request<CurrentImport>("GET", "/api/v1/import");
+
+/**
+ * readImport takes files, each as "file" of a form, and stores nothing yet. The answer is an
+ * Import.
+ */
+export const readImportUrl = () => "/api/v1/import";
+
+/** previewImport says what an import would do. */
+export const previewImport = (id: string, body: ImportPreviewRequest) =>
+  request<ImportPreview[]>("POST", `/api/v1/import/${encodeURIComponent(id)}/preview`, body);
+
+export const startImport = (id: string, body: ImportStart) =>
+  request<Import>("POST", `/api/v1/import/${encodeURIComponent(id)}/start`, body);
+
+export const undoImport = (id: string) =>
+  request<Import>("POST", `/api/v1/import/${encodeURIComponent(id)}/undo`);
+
+/** stopImport ends an import, or forgets one that does not run. */
+export const stopImport = (id: string) =>
+  request<void>("DELETE", `/api/v1/import/${encodeURIComponent(id)}`);

@@ -20,25 +20,28 @@ import (
 
 // --- export --------------------------------------------------------------------------
 
-func (s *server) exportCalendar(w http.ResponseWriter, r *http.Request) {
-	s.exportCollection(w, r, access.Calendar, calendar.Kind)
+// exportCalendar sends a calendar as a file.
+func (s *server) exportCalendar(w http.ResponseWriter, r *http.Request, in byID) {
+	s.exportCollection(w, r, access.Calendar, calendar.Kind, in.ID)
 }
 
-func (s *server) exportAddressBook(w http.ResponseWriter, r *http.Request) {
-	s.exportCollection(w, r, access.AddressBook, contacts.Kind)
+// exportAddressBook sends an address book as a file.
+func (s *server) exportAddressBook(w http.ResponseWriter, r *http.Request, in byID) {
+	s.exportCollection(w, r, access.AddressBook, contacts.Kind, in.ID)
 }
 
-func (s *server) exportCollection(w http.ResponseWriter, r *http.Request, asked access.Kind, kind *davstore.Kind) {
-	g, err := s.may(r.Context(), access.Read, asked, pathID(r))
+func (s *server) exportCollection(w http.ResponseWriter, r *http.Request, asked access.Kind, kind *davstore.Kind, id int64) {
+	g, err := s.may(r.Context(), access.Read, asked, id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	file, err := s.opts.Transfer.Collection(r.Context(), g.Owner, kind, pathID(r), time.Now())
+	file, err := s.opts.Transfer.Collection(r.Context(), g.Owner, kind, id, time.Now())
 	download(w, r, file, err)
 }
 
-func (s *server) exportEverything(w http.ResponseWriter, r *http.Request) {
+// exportEverything sends all calendars and address books in one file.
+func (s *server) exportEverything(w http.ResponseWriter, r *http.Request, _ none) {
 	file, err := s.opts.Transfer.Everything(r.Context(), userID(r.Context()), time.Now())
 	download(w, r, file, err)
 }
@@ -70,12 +73,13 @@ type currentImport struct {
 	Import *transfer.Import `json:"import"`
 }
 
-func (s *server) getImport(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusOK, currentImport{s.opts.Transfer.Current(userID(r.Context()))}, nil)
+func (s *server) getImport(ctx context.Context, _ none) (currentImport, error) {
+	return currentImport{s.opts.Transfer.Current(userID(ctx))}, nil
 }
 
-// readImport takes files, each as "file" of a form, and stores nothing yet.
-func (s *server) readImport(w http.ResponseWriter, r *http.Request) {
+// readImport takes files, each as "file" of a form, and stores nothing yet. The answer is
+// an Import.
+func (s *server) readImport(w http.ResponseWriter, r *http.Request, _ none) {
 	r.Body = http.MaxBytesReader(w, r.Body, transfer.MaxUpload+1<<20)
 	files, err := readFiles(r)
 	if err != nil {
@@ -117,21 +121,30 @@ func readFiles(r *http.Request) (files []transfer.Upload, err error) {
 // maxImportFiles is how many files someone can choose at once.
 const maxImportFiles = 500
 
-// mayImport asks about the import in the path. It returns ErrNothing if there is
-// none, for example because it has ended by itself.
-func (s *server) mayImport(r *http.Request, need access.Level) (owner int64, err error) {
-	g, err := s.access.AskImport(userID(r.Context()), need, r.PathValue("id"))
+type importRef struct {
+	ID string `path:"id"`
+}
+
+type importWith[T any] struct {
+	ID   string `path:"id"`
+	Body T
+}
+
+// mayImport asks about an import. It returns ErrNothing if there is none, for example
+// because it has ended by itself.
+func (s *server) mayImport(ctx context.Context, need access.Level, id string) (owner int64, err error) {
+	g, err := s.access.AskImport(userID(ctx), need, id)
 	return g.Owner, err
 }
 
 // importInto also asks about the collections that the entries go into.
-func (s *server) importInto(r *http.Request, need access.Level, targets []transfer.Target) (owner int64, err error) {
-	if owner, err = s.mayImport(r, need); err != nil {
+func (s *server) importInto(ctx context.Context, need access.Level, id string, targets []transfer.Target) (owner int64, err error) {
+	if owner, err = s.mayImport(ctx, need, id); err != nil {
 		return 0, noImport(err)
 	}
 	for _, t := range targets {
 		if t.CollectionID != 0 {
-			if _, err := s.may(r.Context(), access.Write, access.Collection, t.CollectionID); err != nil {
+			if _, err := s.may(ctx, access.Write, access.Collection, t.CollectionID); err != nil {
 				return 0, err
 			}
 		}
@@ -150,56 +163,42 @@ type importPreviewRequest struct {
 	Targets []transfer.Target `json:"targets"` // in the order of the sources
 }
 
-func (s *server) previewImport(w http.ResponseWriter, r *http.Request) {
-	var req importPreviewRequest
-	if err := readLargeJSON(w, r, &req, maxTargets); err != nil {
-		fail(w, err)
-		return
-	}
-	owner, err := s.importInto(r, access.Read, req.Targets)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	previews, err := s.opts.Transfer.Preview(r.Context(), owner, r.PathValue("id"), req.Targets)
-	respond(w, http.StatusOK, previews, err)
-}
-
 // maxTargets is enough for a ZIP file with hundreds of calendars.
 const maxTargets = 512 << 10
 
-func (s *server) startImport(w http.ResponseWriter, r *http.Request) {
-	var req transfer.Start
-	if err := readLargeJSON(w, r, &req, maxTargets); err != nil {
-		fail(w, err)
-		return
-	}
-	owner, err := s.importInto(r, access.Write, req.Targets)
+// previewImport says what an import would do.
+func (s *server) previewImport(ctx context.Context, in importWith[importPreviewRequest]) ([]transfer.Preview, error) {
+	owner, err := s.importInto(ctx, access.Read, in.ID, in.Body.Targets)
 	if err != nil {
-		fail(w, err)
-		return
+		return nil, err
 	}
-	current, err := s.opts.Transfer.Start(r.Context(), owner, r.PathValue("id"), req)
-	respond(w, http.StatusOK, current, err)
+	return s.opts.Transfer.Preview(ctx, owner, in.ID, in.Body.Targets)
 }
 
-func (s *server) undoImport(w http.ResponseWriter, r *http.Request) {
-	owner, err := s.mayImport(r, access.Write)
+func (s *server) startImport(ctx context.Context, in importWith[transfer.Start]) (current transfer.Import, err error) {
+	owner, err := s.importInto(ctx, access.Write, in.ID, in.Body.Targets)
 	if err != nil {
-		fail(w, noImport(err))
-		return
+		return current, err
 	}
-	current, err := s.opts.Transfer.Undo(owner, r.PathValue("id"))
-	respond(w, http.StatusOK, current, err)
+	return found(s.opts.Transfer.Start(ctx, owner, in.ID, in.Body))
+}
+
+func (s *server) undoImport(ctx context.Context, in importRef) (current transfer.Import, err error) {
+	owner, err := s.mayImport(ctx, access.Write, in.ID)
+	if err != nil {
+		return current, noImport(err)
+	}
+	return found(s.opts.Transfer.Undo(owner, in.ID))
 }
 
 // stopImport ends an import, or forgets one that does not run.
-func (s *server) stopImport(w http.ResponseWriter, r *http.Request) {
-	owner, err := s.mayImport(r, access.Write)
-	if err == nil {
-		err = s.opts.Transfer.Stop(owner, r.PathValue("id"))
-	} else if errors.Is(err, access.ErrNothing) {
-		err = nil // it has stopped already
+func (s *server) stopImport(ctx context.Context, in importRef) error {
+	owner, err := s.mayImport(ctx, access.Write, in.ID)
+	if errors.Is(err, access.ErrNothing) {
+		return nil // it has stopped already
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	if err != nil {
+		return err
+	}
+	return s.opts.Transfer.Stop(owner, in.ID)
 }

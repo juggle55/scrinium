@@ -61,7 +61,7 @@ const reason = (err: unknown) => (err instanceof Error ? err.message : "");
 /** Deletes a contact, and offers to undo it. Returns whether it is gone. */
 export async function removeContact(c: ContactDetails): Promise<boolean> {
   try {
-    const { undo } = await api.deleteContact(c.id, c.etag);
+    const { undo } = await api.deleteContact(c.id, { etag: c.etag });
     notify(t.contactForm.removed, false, () => void restore(undo));
     return true;
   } catch (err) {
@@ -74,7 +74,7 @@ export async function removeContact(c: ContactDetails): Promise<boolean> {
 
 async function restore(undo: string) {
   try {
-    changed((await api.undoDeleteContact(undo)).contact);
+    changed((await api.undoDeleteContact({ undo })).contact);
     notify(t.contactForm.restored);
   } catch (err) {
     notify(t.form.notRestored({ reason: reason(err) }), true);

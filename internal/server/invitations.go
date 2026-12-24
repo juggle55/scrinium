@@ -51,11 +51,7 @@ func (s *server) getInvitation(ctx context.Context, in invitationIn) (v calendar
 	if err != nil {
 		return v, messageError(err)
 	}
-	found, err := s.opts.Calendar.Invitation(ctx, userID(ctx), mail, time.Now(), loc)
-	if err != nil {
-		return v, err
-	}
-	return *found, nil
+	return found(s.opts.Calendar.Invitation(ctx, userID(ctx), mail, time.Now(), loc))
 }
 
 // invitationAnswer is a decision, and the language of the mail.

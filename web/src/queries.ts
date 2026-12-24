@@ -28,14 +28,14 @@ export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: a
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
 export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.listCalendars });
-export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.addressBooks });
+export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.listAddressBooks });
 export const contactsQuery = queryOptions({
   queryKey: ["contacts"],
-  queryFn: api.contacts,
+  queryFn: api.listContacts,
   staleTime: 5 * 60_000, // changes are announced, see live.ts
 });
 export const contactKey = ["contact"];
-export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.contact(id) });
+export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
 export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.imageSenders });
 export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.notifications });
 export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.passkeys });
@@ -47,7 +47,7 @@ export function reloadLogins() {
 }
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.getDAVAccount });
 
-export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.currentImport });
+export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.getImport });
 /** What an import would do. */
 export const importPreviewKey = ["importPreview"];
 

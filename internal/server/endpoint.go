@@ -144,6 +144,15 @@ func (p partial[T]) over(v *T) error {
 	return nil
 }
 
+// found is for results that are a pointer only because there is none with an error.
+// Otherwise, the browser would have to expect null.
+func found[T any](v *T, err error) (out T, _ error) {
+	if err != nil {
+		return out, err
+	}
+	return *v, nil
+}
+
 // --- reading it --------------------------------------------------------------------
 
 type field struct {

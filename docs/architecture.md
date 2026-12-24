@@ -606,7 +606,7 @@ Notes on the two servers:
 - **Nobody is told anything:** notes of Scrinium in `X-SCRINIUM-…` are dropped, so participants
   count as told by another program. `SCHEDULE-AGENT=CLIENT` keeps servers with scheduling
   (RFC 6638) from writing to them.
-- **Storing** is one `PUT` at a time: with several at once, neither server was faster. The sync of
+- **Storing** is one `PUT` at a time: several at once helped little on both servers. The sync of
   this kind pauses, because each change would make it start over (`Bulk` in
   `internal/davstore`), and gets its turn every three minutes. Radicale looks through the
   calendar for each new event and becomes slower with its size.

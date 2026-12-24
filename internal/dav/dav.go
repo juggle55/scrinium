@@ -11,8 +11,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const (
@@ -69,11 +72,11 @@ const (
 type Error struct {
 	Kind    Kind
 	Status  int // HTTP status, 0 if there was none
-	Message string
+	Message phrase.Text
 	Err     error
 }
 
-func (e *Error) Error() string { return e.Message }
+func (e *Error) Error() string { return e.Message.String() }
 func (e *Error) Unwrap() error { return e.Err }
 
 // HasStatus reports whether err is an answer with this HTTP status.
@@ -83,18 +86,18 @@ func HasStatus(err error, status int) bool {
 }
 
 func notDAV(err error) *Error {
-	return &Error{Kind: NotDAV, Err: err, Message: "The calendar server does not answer like a CalDAV server."}
+	return &Error{Kind: NotDAV, Err: err, Message: phrase.NotCalDAV.Say()}
 }
 
 func statusError(status int) *Error {
 	e := &Error{Kind: Status, Status: status, Err: fmt.Errorf("status %d", status)}
 	switch status {
 	case http.StatusUnauthorized:
-		e.Kind, e.Message = Login, "The calendar server refused the login. Check the user name and password."
+		e.Kind, e.Message = Login, phrase.CalendarLoginRefused.Say()
 	case http.StatusForbidden:
-		e.Message = "The calendar server does not allow this (status 403)."
+		e.Message = phrase.CalendarForbidden.Say()
 	default:
-		e.Message = fmt.Sprintf("The calendar server answered with an error (status %d).", status)
+		e.Message = phrase.CalendarStatus.Say(strconv.Itoa(status))
 	}
 	return e
 }
@@ -103,12 +106,12 @@ var errTooLarge = errors.New("answer too large")
 
 func connectionError(err error) *Error {
 	var netErr net.Error
-	e := &Error{Kind: Unreachable, Err: err, Message: "The calendar server cannot be reached."}
+	e := &Error{Kind: Unreachable, Err: err, Message: phrase.CalendarUnreachable.Say()}
 	switch {
 	case errors.Is(err, errTooLarge):
-		e.Kind, e.Message = TooLarge, "The calendar server sent a larger answer than Scrinium accepts."
+		e.Kind, e.Message = TooLarge, phrase.CalendarTooLarge.Say()
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
-		e.Message = "The calendar server did not answer in time."
+		e.Message = phrase.CalendarTimeout.Say()
 	}
 	return e
 }
@@ -129,7 +132,7 @@ func (c *Client) do(ctx context.Context, method, path string, header http.Header
 	for range maxRedirects + 1 {
 		req, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
 		if err != nil {
-			return nil, &Error{Err: err, Message: "The request to the calendar server is not valid."}
+			return nil, &Error{Err: err, Message: phrase.CalendarBadRequest.Say()}
 		}
 		for k, v := range header {
 			req.Header[k] = v
@@ -172,7 +175,7 @@ func (c *Client) resolve(from *url.URL, ref string) (*url.URL, error) {
 	}
 	if u.Scheme != c.base.Scheme || !strings.EqualFold(u.Hostname(), c.base.Hostname()) || port(u) != port(c.base) {
 		return nil, &Error{Kind: Foreign, Err: errors.New("address on another server"),
-			Message: "The calendar server points to another address than the configured one. The administrator has to check SCRINIUM_DAV_URL."}
+			Message: phrase.CalendarElsewhere.Say()}
 	}
 	u.User, u.Fragment, u.RawFragment = nil, "", ""
 	return u, nil

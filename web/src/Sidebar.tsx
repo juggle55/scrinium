@@ -5,6 +5,7 @@ import CalendarList from "./calendar/CalendarList";
 import { compose } from "./drafts";
 import Drawer, { drawer } from "./Drawer";
 import { sortFolders } from "./folders";
+import { say, t } from "./i18n";
 import { accountsQuery, accountStatusQuery, draftsQuery, mailboxesQuery, outboxQuery } from "./queries";
 import { navigate } from "./router";
 import { setUser } from "./session";
@@ -60,24 +61,24 @@ export default function Sidebar({ user, path, location }: Props) {
             onClick={() => write.mutate({ mode: "new", accountId: sender })}
             className={`${primaryButton} w-full`}
           >
-            {write.isError ? "That failed, try again" : "New message"}
+            {write.isError ? t.pages.newMessageFailed : t.pages.newMessage}
           </button>
         </div>
       )}
       <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-2">
-        <NavItem label="Unified inbox" path="/" current={path} count={unread} />
-        <NavItem label="Drafts" path="/drafts" current={path} count={drafts.data?.length} countLabel="drafts" />
+        <NavItem label={t.pages.unified} path="/" current={path} count={unread} />
+        <NavItem label={t.pages.drafts} path="/drafts" current={path} count={drafts.data?.length} describe={t.pages.draftCount} />
         <NavItem
-          label="Outbox"
+          label={t.pages.outbox}
           path="/outbox"
           current={path}
           count={outbox.data?.length}
-          countLabel={stuck ? "messages, some need your attention" : "messages waiting"}
+          describe={stuck ? t.pages.stuck : t.pages.waiting}
           alert={stuck}
         />
-        <NavItem label="Calendar" path="/calendar" current={path} />
-        <NavItem label="Contacts" current={path} />
-        <NavItem label="Settings" path="/settings" current={path} />
+        <NavItem label={t.pages.calendar} path="/calendar" current={path} />
+        <NavItem label={t.pages.contacts} current={path} />
+        <NavItem label={t.pages.settings} path="/settings" current={path} />
         {path === "/calendar" && <CalendarList />}
         {accounts.data?.map((a) => (
           <AccountFolders
@@ -90,7 +91,7 @@ export default function Sidebar({ user, path, location }: Props) {
       </nav>
       {accounts.data?.length === 0 && (
         <div className="border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800">
-          No accounts connected
+          {t.pages.noAccounts}
         </div>
       )}
       <div className="flex items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-sm dark:border-zinc-800">
@@ -103,7 +104,7 @@ export default function Sidebar({ user, path, location }: Props) {
           onClick={() => logout.mutate()}
           className="shrink-0 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
         >
-          {logout.isError ? "Log out failed, retry" : "Log out"}
+          {logout.isError ? t.login.logOutFailed : t.login.logOut}
         </button>
       </div>
     </>
@@ -128,8 +129,8 @@ function AccountFolders({ account, mailboxes, path }: { account: Account; mailbo
         <span className="min-w-0 flex-1 truncate" title={account.email}>
           {account.displayName}
         </span>
-        {status?.state === "syncing" && <span>syncing…</span>}
-        {status?.state === "paused" && <span>paused</span>}
+        {status?.state === "syncing" && <span>{t.pages.syncing}</span>}
+        {status?.state === "paused" && <span>{t.pages.paused}</span>}
       </h2>
       {status && (status.state === "stopped" || status.state === "retrying") && (
         <button
@@ -137,7 +138,7 @@ function AccountFolders({ account, mailboxes, path }: { account: Account; mailbo
           onClick={() => navigate("/settings")}
           className="block w-full rounded-md px-3 py-1 text-left text-xs text-red-700 hover:underline dark:text-red-300"
         >
-          {status.lastError}
+          {say(status.lastError)}
         </button>
       )}
       {sortFolders(mailboxes).map(({ mailbox, label, depth }) => (
@@ -163,7 +164,7 @@ function NavItem({
   count = 0,
   depth = 0,
   small = false,
-  countLabel = "unread",
+  describe = t.pages.unread,
   alert = false,
 }: {
   label: string;
@@ -172,7 +173,8 @@ function NavItem({
   count?: number;
   depth?: number;
   small?: boolean;
-  countLabel?: string;
+  /** The count for screen readers. */
+  describe?: (count: number) => string;
   alert?: boolean;
 }) {
   const base = `flex w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm ${small ? "py-1" : "py-2"}`;
@@ -180,7 +182,7 @@ function NavItem({
     return (
       <button type="button" disabled className={`${base} cursor-not-allowed text-zinc-400`}>
         {label}
-        <span className="text-xs">soon</span>
+        <span className="text-xs">{t.pages.soon}</span>
       </button>
     );
   }
@@ -202,7 +204,7 @@ function NavItem({
       </span>
       {count > 0 && (
         <span
-          aria-label={`${count} ${countLabel}`}
+          aria-label={describe(count)}
           className={`shrink-0 text-xs font-medium tabular-nums ${alert ? errorText : ""}`}
         >
           {count}

@@ -205,6 +205,7 @@ internal/mail/mime/  parsing and building messages, sanitizing HTML
 internal/mail/send/  drafts, outbox, sending over SMTP
 internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
 internal/oauth/      signing in at mail providers
+internal/phrase/     everything the server says to users, for translating it
 internal/quote/      makes texts from other servers safe to show
 internal/retry/      when to try again after a failure
 internal/secrets/    encryption of stored passwords and tokens

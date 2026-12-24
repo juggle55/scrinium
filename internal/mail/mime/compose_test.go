@@ -72,7 +72,7 @@ func TestReplyRecipients(t *testing.T) {
 		{"to myself", Message{From: []Address{me}, To: []Address{me}}, true, "Me@x.test", ""},
 		{"no address", Message{From: []Address{{Name: "undisclosed"}}}, true, "", ""},
 	} {
-		o := Reply(&c.m, c.all, own)
+		o := Reply(&c.m, c.all, own, English)
 		if to, cc := FormatAddresses(o.To), FormatAddresses(o.Cc); to != c.to || cc != c.cc {
 			t.Errorf("%s: to %q cc %q", c.name, to, cc)
 		}
@@ -96,7 +96,7 @@ func TestReferences(t *testing.T) {
 		{Message{References: []string{"a@x"}}, []string{"a@x"}},
 		{Message{MessageID: "z@x", References: ids(50)}, append(append([]string{"0@x"}, ids(50)[32:]...), "z@x")},
 	} {
-		if o := Reply(&c.m, false, nil); !slices.Equal(o.References, c.want) || o.InReplyTo != c.m.MessageID {
+		if o := Reply(&c.m, false, nil, English); !slices.Equal(o.References, c.want) || o.InReplyTo != c.m.MessageID {
 			t.Errorf("%+v: %v, in reply to %q", c.m, o.References, o.InReplyTo)
 		}
 	}
@@ -108,10 +108,10 @@ func TestBuildGolden(t *testing.T) {
 		From: Address{"", "alice@example.test"}, To: []Address{{"Müller, Jörg", "j@x.test"}, {"", "bob@x.test"}},
 	}
 	with := func(edit func(*Outgoing)) Outgoing { o := base; edit(&o); return o }
-	reply := Reply(Parse(sample(t, "alternative")), true, []string{"alice@example.test"})
+	reply := Reply(Parse(sample(t, "alternative")), true, []string{"alice@example.test"}, English)
 	reply.MessageID, reply.Date, reply.From = base.MessageID, base.Date, base.From
 	reply.Text = "Answer" + reply.Text
-	forward := Forward(Parse(sample(t, "nested")))
+	forward := Forward(Parse(sample(t, "nested")), English)
 	forward.MessageID, forward.Date, forward.From, forward.To = base.MessageID, base.Date, base.From, base.To
 
 	boundary := regexp.MustCompile(`[0-9a-f]{60}`)
@@ -164,5 +164,18 @@ func TestBccHeader(t *testing.T) {
 	}
 	if h := string(BccHeader([]Address{{"", "a@x.test"}, {"Jörg", "j@x.test"}})); h != "Bcc: <a@x.test>, =?utf-8?q?J=C3=B6rg?= <j@x.test>\r\n" {
 		t.Errorf("%q", h)
+	}
+}
+
+func TestGermanWording(t *testing.T) {
+	m := Message{Subject: "AW: Hallo", Text: "Text", From: []Address{{"Jane", "jane@x.test"}}, To: []Address{{"", "bob@x.test"}},
+		Date: time.Date(2026, 12, 3, 18, 5, 0, 0, time.FixedZone("", 3600))}
+	reply := Reply(&m, false, nil, German)
+	if want := "\n\nAm 03.12.2026 um 18:05 +0100 schrieb Jane <jane@x.test>:\n> Text\n"; reply.Text != want || reply.Subject != "Re: Hallo" {
+		t.Errorf("got %q, %q", reply.Subject, reply.Text)
+	}
+	forward := Forward(&m, German).Text
+	if want := "\n\n---------- Weitergeleitete Nachricht ----------\nVon: Jane <jane@x.test>\nDatum: 03.12.2026 18:05 +0100\nBetreff: AW: Hallo\nAn: bob@x.test\n\nText\n"; forward != want {
+		t.Errorf("got %q", forward)
 	}
 }

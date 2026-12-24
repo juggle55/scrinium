@@ -4,6 +4,7 @@ import { weekNumber } from "./dates.ts";
 import EventButton, { Dot, eventTitle } from "./EventButton";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import { layoutRow, limitLanes } from "./layout.ts";
+import { t } from "../i18n";
 
 const laneHeight = 20;
 const numberHeight = 26;
@@ -56,7 +57,7 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
       style={{ gridTemplateColumns: columns, gridTemplateRows: `${numberHeight}px`, gridAutoRows: laneHeight }}
     >
       <span
-        aria-label={`Week ${weekNumber(week)}`}
+        aria-label={t.calendar.week(weekNumber(week))}
         role="img"
         className="col-start-1 row-start-1 pt-1.5 text-center text-[0.65rem] text-zinc-500"
       >
@@ -78,7 +79,7 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
             />
             <button
               type="button"
-              aria-label={`${formatDay(day, longDay)}${day === today ? ", today" : ""}, ${total === 1 ? "1 event" : `${total} events`}`}
+              aria-label={`${formatDay(day, longDay)}${day === today ? `, ${t.calendar.isToday}` : ""}, ${t.calendar.events(total)}`}
               onClick={() => onDay(day)}
               className="relative row-start-1 self-start justify-self-center pt-1 text-xs hover:underline"
               style={{ gridColumn: i + 2 }}
@@ -118,12 +119,12 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
             {more[i] > 0 && (
               <button
                 type="button"
-                aria-label={`${more[i]} more on ${formatDay(day, longDay)}`}
+                aria-label={t.calendar.moreOn(more[i], formatDay(day, longDay))}
                 onClick={() => onDay(day)}
                 className="relative truncate px-1 text-left text-xs text-zinc-600 hover:underline dark:text-zinc-400"
                 style={{ gridColumn: i + 2, gridRow: lanes + 1 }}
               >
-                {more[i]} more
+                {t.calendar.more(more[i])}
               </button>
             )}
           </div>

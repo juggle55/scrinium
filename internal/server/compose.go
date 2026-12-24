@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
 )
@@ -20,30 +21,48 @@ func (s *server) listDrafts(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, list, err)
 }
 
+// newDraft is how a message starts.
+type newDraft struct {
+	Mode      draftMode `json:"mode"`
+	AccountID int64     `json:"accountId,omitempty"` // for a new message
+	MessageID int64     `json:"messageId,omitempty"` // to answer or forward
+	// Language is for the line above the quoted message, English by default.
+	Language auth.Language `json:"language,omitempty"`
+}
+
+type draftMode string
+
+const (
+	modeNew      draftMode = "new"
+	modeReply    draftMode = "reply"
+	modeReplyAll draftMode = "replyAll"
+	modeForward  draftMode = "forward"
+)
+
 // createDraft starts a message: a new one, or one that answers or forwards
-// messageId.
+// another.
 func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		AccountID int64  `json:"accountId"` // for a new message
-		Mode      string `json:"mode"`      // new, reply, replyAll or forward
-		MessageID int64  `json:"messageId"`
-	}
+	var req newDraft
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
 		return
 	}
 	var o mime.Outgoing
 	switch req.Mode {
-	case "", "new":
-	case "reply", "replyAll", "forward":
+	case "", modeNew:
+	case modeReply, modeReplyAll, modeForward:
 		l, m, err := s.openMessageID(r, req.MessageID)
 		if err != nil {
 			messageError(w, err)
 			return
 		}
 		req.AccountID = l.AccountID
-		if req.Mode == "forward" {
-			o = mime.Forward(m)
+		words := mime.English
+		if req.Language == auth.German {
+			words = mime.German
+		}
+		if req.Mode == modeForward {
+			o = mime.Forward(m, words)
 			break
 		}
 		accounts, err := s.opts.Accounts.List(r.Context(), userID(r))
@@ -55,7 +74,7 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		for _, a := range accounts {
 			own = append(own, a.Email)
 		}
-		o = mime.Reply(m, req.Mode == "replyAll", own)
+		o = mime.Reply(m, req.Mode == modeReplyAll, own, words)
 	default:
 		fail(w, errBadRequest)
 		return
@@ -133,17 +152,23 @@ func (s *server) deleteUpload(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusNoContent, nil, err)
 }
 
+type sendRequest struct {
+	DraftID int64 `json:"draftId"`
+}
+
+type sendResponse struct {
+	OutboxID int64 `json:"outboxId"`
+}
+
 // sendMessage puts a draft into the outbox. It is sent in the background.
 func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		DraftID int64 `json:"draftId"`
-	}
+	var req sendRequest
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
 		return
 	}
 	id, err := s.opts.Send.Queue(r.Context(), userID(r), req.DraftID)
-	respond(w, http.StatusAccepted, map[string]int64{"outboxId": id}, err)
+	respond(w, http.StatusAccepted, sendResponse{id}, err)
 }
 
 func (s *server) listOutbox(w http.ResponseWriter, r *http.Request) {
@@ -156,10 +181,15 @@ func (s *server) retryOutbox(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusNoContent, nil, err)
 }
 
+// editResponse names the draft that a message became again.
+type editResponse struct {
+	DraftID int64 `json:"draftId"`
+}
+
 // editOutbox takes a message back and returns the id of its draft.
 func (s *server) editOutbox(w http.ResponseWriter, r *http.Request) {
 	id, err := s.opts.Send.Edit(r.Context(), userID(r), pathID(r))
-	respond(w, http.StatusOK, map[string]int64{"draftId": id}, err)
+	respond(w, http.StatusOK, editResponse{id}, err)
 }
 
 func (s *server) discardOutbox(w http.ResponseWriter, r *http.Request) {

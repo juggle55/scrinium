@@ -57,6 +57,7 @@ internal/dav         CalDAV/CardDAV client (M4/M5)
 internal/calendar    calendar login, sync and cache (M4)
 internal/calendar/ics reading events: repetitions, time zones (M4)
 internal/invalid     the error for input that the user has to correct
+internal/phrase      everything the server says to users, for translating it
 internal/retry       when to try again, for both kinds of sync and for sending
 internal/quote       makes texts from other servers safe to show
 internal/contain     keeps a panic from ending the program
@@ -476,6 +477,36 @@ Notes on the two servers:
   Google's CalDAV API requires OAuth, and Microsoft offers calendars only
   through the Graph API, not CalDAV.
 
+## Languages
+
+The interface is in English and German. Users choose one in the settings, or
+leave it to the browser, as on the login page. Dates and numbers follow the
+language, but look as in the region of the browser; which day a week starts with
+only depends on the browser. The log, the command line and the docs are in English.
+
+- **The interface:** `web/src/i18n/en.ts` has all texts, `de.ts` the same in
+  German. Texts with a number or a name in them are functions, so each language
+  has its own plurals and word order. How an event repeats is read in
+  `web/src/calendar/words.ts`; each language makes its own sentence of that.
+- **The server** says only what is listed in `internal/phrase/phrases.go`. The API
+  sends the code, the details and the English text, as does the outbox in the
+  database. The browser translates it with `web/src/i18n/server.de.ts` and shows
+  the English text where it does not know the code. What mail servers and
+  providers say is quoted and stays as it is.
+- **Replies and forwards** introduce the quoted text on the server, in the
+  language that the browser asks for: see `Wording` in `internal/mail/mime`.
+
+A missing text does not compile, neither in `de.ts` nor in `server.de.ts`. After
+a change in `phrases.go`, `make types` tells the frontend about it.
+
+To add a language:
+
+1. Allow it in `internal/auth` (`Language`).
+2. Run `make types`.
+3. Translate `en.ts` and `server.de.ts` in new files, and list them in `index.ts`.
+4. Add a `Wording` in `internal/mail/mime`, and the names of the folders to
+   `folderNames` in `internal/mail/cache/search.go`.
+
 ## Licensing notes
 
 - Scrinium is MIT.
@@ -519,3 +550,4 @@ Notes on the two servers:
 | 2026-12-23 | Hidden calendars are filtered in the browser | Showing them again takes no request, and the API stays simple |
 | 2026-12-23 | Frontend tests run with Node's own test runner | No package needed. The few type declarations it lacks are in `web/src/calendar/node.d.ts` |
 | 2026-12-23 | Calendar search comes with contacts in M5 | One search page for mail, events and contacts is designed once |
+| 2026-12-23 | Our own texts in TypeScript instead of a translation package | Two languages need no loading, no extraction tool and no message format: functions do plurals, and the compiler finds what is missing |

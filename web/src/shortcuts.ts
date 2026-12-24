@@ -1,28 +1,31 @@
 import { useEffect, useRef } from "react";
+import type { Texts } from "./i18n/en";
+
+type Shortcut = [keys: string, what: keyof Texts["shortcuts"]["keys"]];
 
 /** All shortcuts, as the overview shows them. */
-export const shortcuts: [keys: string, what: string][] = [
-  ["/", "Search"],
-  ["j / k", "Open the next or previous message"],
-  ["Esc", "Clear the selection, close the message, or leave the search"],
-  ["x", "Select the open message"],
-  ["e", "Archive"],
-  ["#", "Delete"],
-  ["u", "Mark as unread or read"],
-  ["s", "Flag or unflag"],
-  ["r", "Reply"],
-  ["a", "Reply all"],
-  ["f", "Forward"],
-  ["c", "Write a new message"],
-  ["?", "Show this overview"],
+export const shortcuts: Shortcut[] = [
+  ["/", "search"],
+  ["j / k", "step"],
+  ["Esc", "escape"],
+  ["x", "select"],
+  ["e", "archive"],
+  ["#", "delete"],
+  ["u", "seen"],
+  ["s", "flag"],
+  ["r", "reply"],
+  ["a", "replyAll"],
+  ["f", "forward"],
+  ["c", "write"],
+  ["?", "help"],
 ];
 
 /** Only on the calendar pages. */
-export const calendarShortcuts: [keys: string, what: string][] = [
-  ["t", "Go to today"],
-  ["j / k", "Next or previous period"],
-  ["m / w / d / l", "Month, week, day or list"],
-  ["Esc", "Close the event"],
+export const calendarShortcuts: Shortcut[] = [
+  ["t", "today"],
+  ["j / k", "period"],
+  ["m / w / d / l", "views"],
+  ["Esc", "closeEvent"],
 ];
 
 const repeatable = "jk";

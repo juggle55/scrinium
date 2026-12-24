@@ -31,11 +31,24 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 type Mailbox struct {
 	ID        int64  `json:"id"`
 	AccountID int64  `json:"accountId"`
-	Name      string `json:"name"`
+	Name      string `json:"name"`      // with all parent folders
 	Delimiter string `json:"delimiter"` // separates parent folders in Name
-	Role      string `json:"role"`      // inbox, sent, ..., or empty
+	Role      Role   `json:"role"`
 	Unread    int    `json:"unread"`
 }
+
+// Role is what a folder is for.
+type Role string
+
+const (
+	Ordinary Role = "" // any other
+	Inbox    Role = "inbox"
+	Sent     Role = "sent"
+	Drafts   Role = "drafts"
+	Trash    Role = "trash"
+	Junk     Role = "junk"
+	Archive  Role = "archive"
+)
 
 // Address is a name and an email address.
 type Address struct {
@@ -172,7 +185,7 @@ type Location struct {
 	ReceivedAt  string
 	Flags       Flags
 	HasSnippet  bool
-	Role        string // of the mailbox
+	Role        Role // of the mailbox
 	MessageID   string
 
 	row []any // the values of rowColumns, to store the message elsewhere
@@ -237,7 +250,7 @@ type Target struct {
 	ID        int64
 	AccountID int64
 	Name      string
-	Role      string
+	Role      Role
 }
 
 // Target finds a folder of a user.
@@ -248,7 +261,7 @@ func (s *Store) Target(ctx context.Context, userID, mailboxID int64) (Target, er
 }
 
 // RoleTarget finds the folder with a role in an account of any user.
-func (s *Store) RoleTarget(ctx context.Context, accountID int64, role string) (Target, error) {
+func (s *Store) RoleTarget(ctx context.Context, accountID int64, role Role) (Target, error) {
 	return scanTarget(s.db.QueryRowContext(ctx,
 		`SELECT id, account_id, name, role FROM mailboxes WHERE account_id = ? AND role = ? ORDER BY id`, accountID, role))
 }

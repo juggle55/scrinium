@@ -145,7 +145,7 @@ func testSignIn(t *testing.T, provider string) {
 		t.Errorf("providers: %s", got)
 	}
 	r := s.signIn(newAccountAt, gmailAlice)
-	if r.Error != "" || r.AccountID == 0 {
+	if r.Error != nil || r.AccountID == 0 {
 		t.Fatalf("result %+v", r)
 	}
 	if body := s.call(s.alice, "GET", "/api/v1/oauth/result", "", 200).Body.String(); body != "null\n" {
@@ -200,11 +200,11 @@ func testSignInFailures(t *testing.T, provider string) {
 		"IMAP off":      {gmailAlice, oauthtest.Knobs{RefuseAll: true}, "administrator"},
 	} {
 		s.g.Set(c.knobs)
-		if r := s.signIn(newAccountAt, c.choose); !strings.Contains(r.Error, c.want) {
+		if r := s.signIn(newAccountAt, c.choose); !strings.Contains(r.Error.String(), c.want) {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}
-	if r := s.comeBack(s.alice, "/api/v1/oauth/callback?state="+stateOf(t, s.start(newAccountAt))+"&error=server_error&error_description=%3Cb%3Eoops"); !strings.HasSuffix(r.Error, "server_error: <b>oops") {
+	if r := s.comeBack(s.alice, "/api/v1/oauth/callback?state="+stateOf(t, s.start(newAccountAt))+"&error=server_error&error_description=%3Cb%3Eoops"); !strings.HasSuffix(r.Error.String(), "server_error: <b>oops") {
 		t.Errorf("error of the provider: %+v", r)
 	}
 	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 0 {
@@ -239,18 +239,18 @@ func testCallbackBelongsToTheSession(t *testing.T, provider string) {
 		t.Fatal(err)
 	}
 	// Someone could send bob this link to connect their account to his login.
-	if r := s.comeBack(s.bob, back); !strings.Contains(r.Error, "expired") {
+	if r := s.comeBack(s.bob, back); !strings.Contains(r.Error.String(), "expired") {
 		t.Errorf("another user's session: %+v", r)
 	}
 	rec := do(s.h, "GET", strings.TrimPrefix(back, "https://example.com"), "", nil)
 	if rec.Code != 303 || rec.Header().Get("Location") != "/settings" {
 		t.Errorf("without a session: %d, %s", rec.Code, rec.Header().Get("Location"))
 	}
-	if r := s.comeBack(s.alice, back); r.Error != "" {
+	if r := s.comeBack(s.alice, back); r.Error != nil {
 		t.Errorf("the right session: %+v", r)
 	}
 	for _, again := range []string{back, "/api/v1/oauth/callback", "/api/v1/oauth/callback?state=x&code=y"} {
-		if r := s.comeBack(s.alice, again); !strings.Contains(r.Error, "expired") {
+		if r := s.comeBack(s.alice, again); !strings.Contains(r.Error.String(), "expired") {
 			t.Errorf("%s: %+v", again, r)
 		}
 	}
@@ -286,7 +286,7 @@ func testSwitchingFromAnAppPasswordAndBack(t *testing.T, provider string) {
 	s.eventually("mail is synced", func() bool { return len(s.inbox()) == 1 })
 	message := s.inbox()[0].ID
 
-	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != "" || r.AccountID != id {
+	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != nil || r.AccountID != id {
 		t.Fatalf("result %+v", r)
 	}
 	if a := s.account(id); a.AuthMethod != accounts.XOAuth2 || a.HasPassword || a.SaveSent {
@@ -320,7 +320,7 @@ func testSignInAgainAfterThePermissionEnded(t *testing.T, provider string) {
 	s.g.Revoke()
 	s.opts.Sync.Refresh(id)
 	s.eventually("syncing stops", func() bool { return s.state(id) == "stopped" && s.account(id).NeedsSignIn })
-	if e := s.opts.Sync.Status(id).LastError; !strings.Contains(e, "Sign in again") {
+	if e := s.opts.Sync.Status(id).LastError.String(); !strings.Contains(e, "Sign in again") {
 		t.Errorf("status: %s", e)
 	}
 
@@ -332,10 +332,10 @@ func testSignInAgainAfterThePermissionEnded(t *testing.T, provider string) {
 	}
 
 	// The wrong address changes nothing.
-	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailBob); r.Error == "" || !s.account(id).NeedsSignIn {
+	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailBob); r.Error == nil || !s.account(id).NeedsSignIn {
 		t.Errorf("wrong address: %+v", r)
 	}
-	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != "" || r.AccountID != id {
+	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != nil || r.AccountID != id {
 		t.Fatalf("result %+v", r)
 	}
 	s.eventually("synced again", func() bool { return s.state(id) == "idle" })

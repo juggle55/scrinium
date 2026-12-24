@@ -56,7 +56,7 @@ func TestMicrosoftAnswers(t *testing.T) {
 		status, answer = c.status, c.answer
 		_, err := c.call()
 		var failed *oauth.Error
-		if !errors.As(err, &failed) || failed.Revoked != c.revoked || !strings.Contains(failed.Message, c.want) {
+		if !errors.As(err, &failed) || failed.Revoked != c.revoked || !strings.Contains(failed.Message.String(), c.want) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}

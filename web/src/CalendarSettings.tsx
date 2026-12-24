@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarStatus, type DAVAccount } from "./api";
-import { ConfirmRemoval, Failure, Labelled } from "./parts";
+import { fullDateTime } from "./format";
+import { say, t } from "./i18n";
+import { ConfirmRemoval, Failure, Labelled, Marked } from "./parts";
 import { calendarsQuery, davAccountQuery, forgetCalendar } from "./queries";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
@@ -12,7 +14,7 @@ export default function CalendarSettings() {
 
   let content;
   if (account.isError) {
-    content = <p className={errorBox}>Can't load the calendar settings: {account.error.message}</p>;
+    content = <p className={errorBox}>{t.calendarLogin.failed(account.error.message)}</p>;
   } else if (!account.data) {
     return null;
   } else if (account.data.configured && (editing || !account.data.username)) {
@@ -28,8 +30,7 @@ export default function CalendarSettings() {
       <>
         {!account.data.configured && (
           <p className="text-sm text-zinc-500">
-            The calendar is not set up. The administrator has to connect a calendar server with{" "}
-            <code>SCRINIUM_DAV_URL</code>; the README explains how.
+            <Marked text={t.calendar.notSetUp} />
           </p>
         )}
         {account.data.username && <Login account={account.data} onEdit={() => setEditing(true)} />}
@@ -38,7 +39,7 @@ export default function CalendarSettings() {
   }
   return (
     <section className="space-y-2 pt-6">
-      <h2 className="text-base font-semibold">Calendar</h2>
+      <h2 className="text-base font-semibold">{t.calendar.title}</h2>
       {content}
     </section>
   );
@@ -73,11 +74,8 @@ function LoginForm({
         save.mutate();
       }}
     >
-      <p className="text-sm text-zinc-500">
-        Log in to your calendar server. This is not your Scrinium password. Some servers, such as RustiCal, need an app
-        token instead of a password.
-      </p>
-      <Labelled label="User name">
+      <p className="text-sm text-zinc-500">{t.calendarLogin.note}</p>
+      <Labelled label={t.userName}>
         <input
           required
           autoComplete="off"
@@ -88,7 +86,7 @@ function LoginForm({
           className={field}
         />
       </Labelled>
-      <Labelled label="Password">
+      <Labelled label={t.password}>
         <input
           required
           type="password"
@@ -105,11 +103,11 @@ function LoginForm({
       )}
       <div className="flex gap-2">
         <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? "Logging in…" : "Log in"}
+          {save.isPending ? t.login.loggingIn : t.login.logIn}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className={secondaryButton}>
-            Cancel
+            {t.cancel}
           </button>
         )}
       </div>
@@ -142,30 +140,30 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
     <div className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 truncate text-sm max-md:basis-full">
-          Logged in as <span className="font-medium">{account.username}</span>
+          {t.calendarLogin.loggedInAs} <span className="font-medium">{account.username}</span>
         </p>
         {account.configured && (
           <button type="button" onClick={onEdit} className={secondaryButton}>
-            Change login
+            {t.calendarLogin.change}
           </button>
         )}
         <button type="button" onClick={() => setConfirming(true)} disabled={confirming} className={secondaryButton}>
-          Remove
+          {t.calendarLogin.remove}
         </button>
       </div>
       {account.needsPassword && account.configured && (
         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
-          The stored password can't be read with the current key. Change the login and enter it again.
+          {t.passwordUnreadable} {t.calendarLogin.passwordAgain}
         </p>
       )}
       {calendars.isError && (
         <Failure className="mt-2">
-          Can't load the calendars: {calendars.error.message}
+          {t.calendarLogin.calendarsFailed(calendars.error.message)}
         </Failure>
       )}
       {usable && status && <SyncStatus status={status} />}
       {list.length > 0 && (
-        <ul aria-label="Calendars" className="mt-3 space-y-1">
+        <ul aria-label={t.calendar.calendars} className="mt-3 space-y-1">
           {list.map((c) => (
             <li key={c.id} className="flex items-center gap-2 text-sm">
               <span
@@ -173,10 +171,10 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
                 style={{ backgroundColor: c.color || undefined }}
               />
               <span className="min-w-0 truncate">{c.name}</span>
-              {c.readOnly && <span className="shrink-0 text-xs text-zinc-500">read-only</span>}
+              {c.readOnly && <span className="shrink-0 text-xs text-zinc-500">{t.calendarLogin.readOnly}</span>}
               {c.unreadable > 0 && (
                 <span className="shrink-0 text-xs text-amber-800 dark:text-amber-300">
-                  {c.unreadable === 1 ? "1 unreadable event" : `${c.unreadable} unreadable events`}
+                  {t.calendarLogin.unreadable(c.unreadable)}
                 </span>
               )}
             </li>
@@ -184,11 +182,11 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
         </ul>
       )}
       {list.length === 0 && status?.state === "idle" && (
-        <p className="mt-3 text-sm text-zinc-500">There are no calendars on the server yet.</p>
+        <p className="mt-3 text-sm text-zinc-500">{t.calendarLogin.none}</p>
       )}
       {confirming && (
-        <ConfirmRemoval button="Remove login" removal={remove} onKeep={() => setConfirming(false)}>
-          Remove this login from Scrinium? Your calendars stay on the server.
+        <ConfirmRemoval button={t.calendarLogin.removeLogin} removal={remove} onKeep={() => setConfirming(false)}>
+          {t.calendarLogin.reallyRemove}
         </ConfirmRemoval>
       )}
     </div>
@@ -196,14 +194,14 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
 }
 
 function SyncStatus({ status }: { status: CalendarStatus }) {
-  const last = status.lastSuccess && `Last synced ${new Date(status.lastSuccess).toLocaleString()}.`;
+  const last = status.lastSuccess && t.calendarLogin.lastSynced(fullDateTime(status.lastSuccess));
   if (status.lastError) {
     return (
       <Failure className="mt-2">
-        {status.lastError} {status.state === "stopped" ? "Change the login to continue." : "Scrinium will try again."}{" "}
+        {say(status.lastError)} {status.state === "stopped" ? t.calendarLogin.changeToContinue : t.calendarLogin.willRetry}{" "}
         {last}
       </Failure>
     );
   }
-  return <p className="mt-2 text-sm text-zinc-500">{last || "Loading the calendars…"}</p>;
+  return <p className="mt-2 text-sm text-zinc-500">{last || t.calendarLogin.loading}</p>;
 }

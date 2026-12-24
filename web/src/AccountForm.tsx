@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Account, type AccountSettings, type ConnectionResult, type Provider } from "./api";
 import ColorPicker from "./ColorPicker";
+import { say, t } from "./i18n";
 import { Labelled } from "./parts";
 import { isOutlookAddress, microsoft, oauthProvider, presets } from "./presets";
 import { providersQuery, reloadAccounts } from "./queries";
@@ -97,15 +98,16 @@ export default function AccountForm({
     }
   }
 
+  const hint = !account && !withoutPassword ? presets[preset].hint : undefined;
   const busy = test.isPending || save.isPending || signIn.isPending;
   const error = signIn.error ?? save.error ?? test.error;
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <h2 className="text-base font-semibold">{account ? `Edit ${account.displayName}` : "Add account"}</h2>
+      <h2 className="text-base font-semibold">{account ? t.account.edit(account.displayName) : t.account.add}</h2>
 
       {!account && (
-        <Labelled label="Provider">
+        <Labelled label={t.account.provider}>
           <select
             className={field}
             value={preset}
@@ -117,22 +119,20 @@ export default function AccountForm({
             }}
           >
             {presets.map((p, i) => (
-              <option key={p.name} value={i}>
-                {p.name}
+              <option key={i} value={i}>
+                {p.name || t.account.otherProvider}
               </option>
             ))}
           </select>
         </Labelled>
       )}
-      {!account && !withoutPassword && presets[preset].hint && <p className={warningBox}>{presets[preset].hint}</p>}
+      {hint && <p className={warningBox}>{t.account.hints[hint]}</p>}
       {!account && preset !== microsoft && isOutlookAddress(settings.email) && (
-        <p className={warningBox}>
-          Outlook.com accepts no passwords here. Choose “{presets[microsoft].name}” as the provider.
-        </p>
+        <p className={warningBox}>{t.account.chooseMicrosoft(presets[microsoft].name)}</p>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Labelled label="Email address">
+        <Labelled label={t.account.email}>
           <input
             className={field}
             type="email"
@@ -144,18 +144,18 @@ export default function AccountForm({
             onChange={(e) => changeEmail(e.target.value)}
           />
         </Labelled>
-        <Labelled label="Account name">
+        <Labelled label={t.account.name}>
           <input
             className={field}
             maxLength={100}
-            placeholder={settings.email || "Private, Work, ..."}
+            placeholder={settings.email || t.account.nameExamples}
             value={settings.displayName}
             onChange={(e) => change({ displayName: e.target.value })}
           />
         </Labelled>
         {!withoutPassword && (
           <>
-            <Labelled label="User name">
+            <Labelled label={t.userName}>
               <input
                 className={field}
                 required
@@ -165,13 +165,13 @@ export default function AccountForm({
                 onChange={(e) => change({ username: e.target.value })}
               />
             </Labelled>
-            <Labelled label="Password">
+            <Labelled label={t.password}>
               <input
                 className={field}
                 type="password"
                 required={passwordNeeded}
                 autoComplete="new-password"
-                placeholder={passwordNeeded ? "" : "unchanged"}
+                placeholder={passwordNeeded ? "" : t.account.unchanged}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -199,9 +199,7 @@ export default function AccountForm({
         />
       )}
       {account?.hasPassword && connectionChanged && (
-        <p className="text-sm text-zinc-500">
-          Enter the password again, because it would now be sent to a different server or user name.
-        </p>
+        <p className="text-sm text-zinc-500">{t.account.passwordAgain}</p>
       )}
 
       <ColorPicker value={settings.color} onChange={(color) => change({ color })} />
@@ -209,7 +207,7 @@ export default function AccountForm({
       {!withoutPassword && (
         <>
           <ServerFields
-            title="Incoming mail (IMAP)"
+            title={t.account.incoming}
             host={settings.imapHost}
             port={settings.imapPort}
             security={settings.imapSecurity}
@@ -217,7 +215,7 @@ export default function AccountForm({
             onChange={(s) => change({ imapHost: s.host, imapPort: s.port, imapSecurity: s.security })}
           />
           <ServerFields
-            title="Outgoing mail (SMTP)"
+            title={t.account.outgoing}
             host={settings.smtpHost}
             port={settings.smtpPort}
             security={settings.smtpSecurity}
@@ -230,13 +228,10 @@ export default function AccountForm({
               checked={settings.saveSent}
               onChange={(e) => change({ saveSent: e.target.checked })}
             />
-            Store sent messages in the Sent folder. Turn this off if they appear there twice.
+            {t.account.saveSent}
           </label>
           {unencrypted && (
-            <p className={warningBox}>
-              Without encryption, anyone on the network can read your password and mail. Use this only for servers on the
-              same machine.
-            </p>
+            <p className={warningBox}>{t.account.unencrypted}</p>
           )}
         </>
       )}
@@ -256,15 +251,15 @@ export default function AccountForm({
       <div className="flex flex-wrap gap-2">
         {/* First in the form, so Enter saves. */}
         <button type="submit" value="save" disabled={busy} className={primaryButton}>
-          {newWithoutPassword ? `Sign in with ${provider?.name}` : save.isPending ? "Saving…" : "Save"}
+          {newWithoutPassword ? t.account.signInWith(provider?.name ?? "") : save.isPending ? t.saving : t.save}
         </button>
         {!newWithoutPassword && (
           <button type="submit" value="test" disabled={busy} className={secondaryButton}>
-            {test.isPending ? "Testing…" : "Test connection"}
+            {test.isPending ? t.account.testing : t.account.test}
           </button>
         )}
         <button type="button" onClick={onDone} className={secondaryButton}>
-          Cancel
+          {t.cancel}
         </button>
       </div>
     </form>
@@ -296,15 +291,15 @@ function SignInChoice(props: SignInChoiceProps) {
           onClick={() => props.onSignIn(account.id)}
           className={secondaryButton}
         >
-          {signedIn ? "Sign in again" : `Sign in with ${provider.name}`}
+          {signedIn ? t.settings.signInAgain : t.account.signInWith(provider.name)}
         </button>
       )}
       {account && unsaved && !signedIn && (
-        <span className="text-zinc-500">Save or cancel your changes before signing in.</span>
+        <span className="text-zinc-500">{t.account.saveFirst}</span>
       )}
       {(!account || signedIn) && props.passwordPossible && (
         <button type="button" onClick={props.onSwitch} className="underline">
-          {withoutPassword ? "Use an app password instead" : `Sign in with ${provider.name} instead`}
+          {withoutPassword ? t.account.passwordInstead : t.account.signInInstead(provider.name)}
         </button>
       )}
     </div>
@@ -330,7 +325,7 @@ function sameSettings(settings: AccountSettings, account: Account): boolean {
 function Result({ name, result }: { name: string; result: ConnectionResult }) {
   return (
     <li className={result.ok ? "text-green-700 dark:text-green-400" : errorText}>
-      {result.ok ? `✓ ${name} login works.` : `✗ ${name}: ${result.error}`}
+      {result.ok ? `✓ ${t.account.loginWorks(name)}` : `✗ ${name}: ${say(result.error)}`}
     </li>
   );
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "./i18n";
 import { errorText, secondaryButton } from "./ui";
 
 // Small components that several pages use.
@@ -11,6 +12,10 @@ export function Labelled({ label, children }: { label: string; children: ReactNo
     </label>
   );
 }
+
+/** A text with code between `backquotes`. */
+export const Marked = ({ text }: { text: string }) =>
+  text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 
 /** Says next to something that it did not work. */
 export function Failure({ className = "", children }: { className?: string; children: ReactNode }) {
@@ -54,7 +59,7 @@ export function ConfirmRemoval({ button, removal, onKeep, children }: ConfirmPro
     <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
       <span className="flex-1 max-md:basis-full">
         {children}
-        {removal.error && ` Failed: ${removal.error.message}`}
+        {removal.error && ` ${t.removalFailed(removal.error.message)}`}
       </span>
       <button
         type="button"
@@ -65,7 +70,7 @@ export function ConfirmRemoval({ button, removal, onKeep, children }: ConfirmPro
         {button}
       </button>
       <button type="button" onClick={onKeep} className={secondaryButton}>
-        Keep
+        {t.keep}
       </button>
     </div>
   );

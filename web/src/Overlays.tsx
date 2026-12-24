@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
 import { sortFolders } from "./folders";
+import { t } from "./i18n";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, shortcuts } from "./shortcuts";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
@@ -39,22 +40,19 @@ export default function Overlays() {
         </Modal>
       )}
       {dialog?.kind === "shortcuts" && (
-        <Modal title="Keyboard shortcuts">
+        <Modal title={t.shortcuts.title}>
           <ShortcutList list={shortcuts} />
-          <p className="text-xs text-zinc-500">
-            With messages selected, e, #, u and s apply to all of them. After a click into a formatted message, click
-            outside of it first.
-          </p>
-          <h3 className="text-sm font-semibold">In the calendar</h3>
+          <p className="text-xs text-zinc-500">{t.shortcuts.note}</p>
+          <h3 className="text-sm font-semibold">{t.shortcuts.inCalendar}</h3>
           <ShortcutList list={calendarShortcuts} />
-          <Buttons close="Close" />
+          <Buttons close={t.close} />
         </Modal>
       )}
     </>
   );
 }
 
-function ShortcutList({ list }: { list: [keys: string, what: string][] }) {
+function ShortcutList({ list }: { list: typeof shortcuts }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
       {list.map(([keys, what]) => (
@@ -64,7 +62,7 @@ function ShortcutList({ list }: { list: [keys: string, what: string][] }) {
               {keys}
             </kbd>
           </dt>
-          <dd>{what}</dd>
+          <dd>{t.shortcuts.keys[what]}</dd>
         </div>
       ))}
     </dl>
@@ -92,10 +90,10 @@ function NoticeBox({ notice }: { notice: Notice }) {
       <span className="min-w-0 break-words">{notice.text}</span>
       {notice.undo && (
         <button type="button" onClick={notice.undo} className="shrink-0 font-semibold text-brand-accent">
-          Undo
+          {t.actions.undo}
         </button>
       )}
-      <button type="button" aria-label="Close" onClick={closeNotice} className="shrink-0">
+      <button type="button" aria-label={t.close} onClick={closeNotice} className="shrink-0">
         ×
       </button>
     </div>
@@ -128,7 +126,7 @@ function Modal({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Buttons({ close = "Cancel", children }: { close?: string; children?: ReactNode }) {
+function Buttons({ close = t.cancel, children }: { close?: string; children?: ReactNode }) {
   return (
     <div className="flex justify-end gap-2">
       <button type="button" onClick={closeDialog} className={secondaryButton}>
@@ -165,8 +163,8 @@ function Folders({ messages, ordinary, disabled, onPick }: FoldersProps) {
       }}
     >
       <input
-        aria-label="Find a folder"
-        placeholder="Find a folder"
+        aria-label={t.actions.findFolder}
+        placeholder={t.actions.findFolder}
         autoFocus
         className={field}
         value={filter}
@@ -186,7 +184,7 @@ function Folders({ messages, ordinary, disabled, onPick }: FoldersProps) {
             </button>
           </li>
         ))}
-        {folders.length === 0 && <li className="px-3 py-1.5 text-sm text-zinc-500">No other folder.</li>}
+        {folders.length === 0 && <li className="px-3 py-1.5 text-sm text-zinc-500">{t.actions.noOtherFolder}</li>}
       </ul>
     </form>
   );
@@ -199,7 +197,7 @@ function matches(label: string, name: string, filter: string): boolean {
 
 function Move({ messages, onDone }: { messages: Target[]; onDone: () => void }) {
   return (
-    <Modal title={messages.length === 1 ? "Move the message to" : `Move ${messages.length} messages to`}>
+    <Modal title={t.actions.moveTo(messages.length)}>
       <Folders
         messages={messages}
         onPick={(mailboxId) => {
@@ -225,10 +223,8 @@ function PickArchive({ messages }: { messages: Target[] }) {
     },
   });
   return (
-    <Modal title="Where should archived messages go?">
-      <p className="text-sm">
-        {account?.displayName ?? "This account"} has no archive folder. Scrinium will remember your choice.
-      </p>
+    <Modal title={t.actions.whereArchive}>
+      <p className="text-sm">{t.actions.noArchive(account?.displayName)}</p>
       <Folders ordinary messages={messages} disabled={pick.isPending} onPick={(id) => pick.mutate(id)} />
       {pick.isError && (
         <p role="alert" className={errorBox}>
@@ -237,7 +233,7 @@ function PickArchive({ messages }: { messages: Target[] }) {
       )}
       <Buttons>
         <button type="button" disabled={pick.isPending} onClick={() => pick.mutate(undefined)} className={primaryButton}>
-          Create “Archive”
+          {t.actions.createArchive}
         </button>
       </Buttons>
     </Modal>

@@ -1,17 +1,18 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
-import { api, type User } from "./api";
+import { api, ApiError, type User } from "./api";
 import CalendarPage from "./calendar/CalendarPage";
 import Compose from "./Compose";
 import { MenuButton } from "./Drawer";
 import { folderLabel } from "./folders";
+import { language, setLanguage, t } from "./i18n";
 import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import MessageList from "./MessageList";
 import { Drafts, Outbox } from "./Outbox";
 import Overlays from "./Overlays";
-import { accountsQuery, mailboxesQuery, messagesKey } from "./queries";
+import { accountsQuery, mailboxesQuery, messagesKey, preferencesQuery } from "./queries";
 import { navigate, usePath } from "./router";
 import Search, { openSearch } from "./Search";
 import { meKey } from "./session";
@@ -22,14 +23,23 @@ import { errorBox, primaryButton } from "./ui";
 
 export default function App() {
   const me = useQuery({ queryKey: meKey, queryFn: api.me });
+  const preferences = useQuery({ ...preferencesQuery, enabled: !!me.data });
+  // Everything below is rendered again with this component, in the new
+  // language: nothing in between uses memo.
+  setLanguage(preferences.data?.language ?? "", navigator.languages);
+  useLayoutEffect(() => {
+    document.documentElement.lang = language;
+  });
 
-  if (me.isPending) {
+  if (me.isPending || (me.data && preferences.isPending)) {
     return null; // answers within milliseconds, so no loading screen
   }
   if (me.data === undefined) {
     return (
       <main className="flex h-full items-center justify-center p-6">
-        <p className={errorBox}>Can't reach the Scrinium server: {me.error?.message}</p>
+        <p className={errorBox}>
+          {t.noServer} {me.error instanceof ApiError && me.error.message}
+        </p>
       </main>
     );
   }
@@ -46,9 +56,9 @@ function Shell({ user }: { user: User }) {
   const selected = match?.[3] ? Number(match[3]) : undefined;
   const draftId = Number(/^\/compose\/(\d+)$/.exec(path)?.[1]);
   const pages: Record<string, { title: string; page: ReactNode }> = {
-    "/settings": { title: "Settings", page: <Settings /> },
-    "/drafts": { title: "Drafts", page: <Drafts /> },
-    "/outbox": { title: "Outbox", page: <Outbox /> },
+    "/settings": { title: t.pages.settings, page: <Settings /> },
+    "/drafts": { title: t.pages.drafts, page: <Drafts /> },
+    "/outbox": { title: t.pages.outbox, page: <Outbox /> },
   };
   const page = pages[path];
   // "/search", and with an open message "/search/m/7"
@@ -103,7 +113,7 @@ function Header({ title, detail, onSearch }: { title: string; detail?: string; o
           aria-keyshortcuts="/"
           className="ml-auto flex w-56 min-w-20 items-center justify-between rounded-md border border-zinc-300 px-3 py-1.5 text-zinc-500 max-md:w-20 max-md:shrink-0 dark:border-zinc-700"
         >
-          Search
+          {t.search}
           <kbd aria-hidden className="font-mono text-xs max-md:hidden">
             /
           </kbd>
@@ -117,12 +127,12 @@ function UnifiedInbox({ selected }: { selected?: number }) {
   const accounts = useQuery(accountsQuery);
   return (
     <>
-      <Header title="Unified inbox" onSearch={() => openSearch("/")} />
+      <Header title={t.pages.unified} onSearch={() => openSearch("/")} />
       {accounts.data?.length === 0 ? (
         <div className="space-y-4 p-6 text-center">
-          <p className="text-sm text-zinc-500">Add a mail account to see your messages here.</p>
+          <p className="text-sm text-zinc-500">{t.list.addAccount}</p>
           <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
-            Open settings
+            {t.openSettings}
           </button>
         </div>
       ) : (
@@ -131,7 +141,7 @@ function UnifiedInbox({ selected }: { selected?: number }) {
           load={api.unifiedInbox}
           path="/"
           selected={selected}
-          emptyText="No messages."
+          emptyText={t.list.empty}
         />
       )}
     </>
@@ -146,10 +156,8 @@ function Folder({ id, path, selected }: { id: number; path: string; selected?: n
   if (mailboxes.data && !mailbox) {
     return (
       <>
-        <Header title="Folder not found" />
-        <p className="p-6 text-center text-sm text-zinc-500">
-          This folder does not exist any more. It may have been renamed or deleted.
-        </p>
+        <Header title={t.list.noFolder} />
+        <p className="p-6 text-center text-sm text-zinc-500">{t.list.noFolderText}</p>
       </>
     );
   }
@@ -165,7 +173,7 @@ function Folder({ id, path, selected }: { id: number; path: string; selected?: n
         load={(before) => api.messages(id, before)}
         path={path}
         selected={selected}
-        emptyText="No messages in this folder."
+        emptyText={t.list.emptyFolder}
       />
     </>
   );

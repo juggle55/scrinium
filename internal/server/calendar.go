@@ -7,6 +7,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const calendarTimeout = 20 * time.Second
@@ -16,12 +17,14 @@ func (s *server) getDAVAccount(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, a, err)
 }
 
+type davLoginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
 // saveDAVAccount logs in first and stores nothing if that fails.
 func (s *server) saveDAVAccount(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
+	var req davLoginRequest
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
 		return
@@ -45,6 +48,7 @@ func (s *server) deleteDAVAccount(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// calendarsResponse has the calendars as they were loaded last.
 type calendarsResponse struct {
 	Calendars []calendar.Calendar `json:"calendars"`
 	Status    *calendar.Status    `json:"status"` // null without a login
@@ -56,11 +60,13 @@ func (s *server) listCalendars(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, calendarsResponse{list, s.opts.CalendarSync.Status(userID(r))}, err)
 }
 
+type calendarChange struct {
+	Hidden *bool `json:"hidden"`
+}
+
 // updateCalendar hides a calendar or shows it again.
 func (s *server) updateCalendar(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Hidden *bool `json:"hidden"`
-	}
+	var req calendarChange
 	if err := readJSON(w, r, &req); err != nil || req.Hidden == nil {
 		fail(w, errBadRequest)
 		return
@@ -87,7 +93,7 @@ func (s *server) listEvents(w http.ResponseWriter, r *http.Request) {
 	from, err1 := time.Parse(time.RFC3339, query.Get("from"))
 	to, err2 := time.Parse(time.RFC3339, query.Get("to"))
 	if err1 != nil || err2 != nil || !from.Before(to) || to.Sub(from) > maxPeriod {
-		writeError(w, http.StatusBadRequest, "from and to must be times like 2026-01-31T00:00:00Z, at most 400 days apart")
+		writeError(w, http.StatusBadRequest, phrase.Untranslated("from and to must be times like 2026-01-31T00:00:00Z, at most 400 days apart"))
 		return
 	}
 	loc, err := timeZone(r.URL.Query().Get("timeZone"))

@@ -55,11 +55,6 @@ func withToken[C any](ctx context.Context, s Server, dial func(Server) (C, error
 // https://learn.microsoft.com/en-us/answers/questions/5673167/imap-oauth-regression-user-is-authenticated-but-no
 var ErrNotConnected = errors.New("user is authenticated but not connected")
 
-// NotConnectedMessage explains ErrNotConnected to the user.
-const NotConnectedMessage = "Microsoft accepted the sign-in, but does not open the mailbox. " +
-	"Check that you signed in with exactly this address, and that IMAP is switched on in Outlook.com: Settings, Mail, Forwarding and IMAP. " +
-	"If so, this is a fault at Microsoft, and Scrinium keeps trying."
-
 // NotConnected recognises ErrNotConnected. It also occurs after the login.
 func NotConnected(err *imap.Error) bool {
 	return strings.Contains(strings.ToLower(err.Text), ErrNotConnected.Error())

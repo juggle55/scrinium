@@ -1,5 +1,6 @@
 import { api, type Action, type ActionResult, type Message } from "./api";
 import { folderLabel } from "./folders";
+import { say, t } from "./i18n";
 import { mailboxesQuery } from "./queries";
 import { queryClient } from "./session";
 import { createStore } from "./store";
@@ -109,8 +110,6 @@ async function reload() {
   ]).catch(() => {});
 }
 
-const plural = (n: number) => (n === 1 ? "Message" : `${n} messages`);
-
 function report(messages: Target[], action: Action, options: Options, results: ActionResult[], failure: string) {
   const withCode = (code: string) => {
     const ids = new Set(results.filter((r) => r.code === code).map((r) => r.id));
@@ -126,11 +125,9 @@ function report(messages: Target[], action: Action, options: Options, results: A
   if (others.length > 0) {
     showDialog({
       kind: "confirm",
-      title: "Remove other messages, too?",
-      text:
-        `${results.find((r) => r.code === "othersDeleted")?.error} If you go on, those are deleted for good. ` +
-        "Another mail program marked them, usually because you deleted them there.",
-      button: "Go on",
+      title: t.actions.removeOthers,
+      text: t.actions.removeOthersText(say(results.find((r) => r.code === "othersDeleted")?.error)),
+      button: t.actions.goOn,
       run: () => void act(others, action, { ...options, allowExpunge: true }),
     });
   }
@@ -142,16 +139,16 @@ function report(messages: Target[], action: Action, options: Options, results: A
   const parts: string[] = [];
   if (count > 0 && effects[action].hidden) { // flags are visible in the list
     const target = mailbox(options.mailboxId);
-    const what = {
-      archive: "archived",
-      trash: "moved to the trash",
-      delete: "deleted",
-      move: `moved to ${target ? folderLabel(target) : "another folder"}`,
-    }[action as "archive"];
-    parts.push(`${plural(count)} ${what}${failed > 0 ? "." : ""}`);
+    const texts: Partial<Record<Action, string>> = {
+      archive: t.actions.archived(count),
+      trash: t.actions.trashed(count),
+      delete: t.actions.deleted(count),
+      move: t.actions.moved(count, target && folderLabel(target)),
+    };
+    parts.push(`${texts[action]}${failed > 0 ? "." : ""}`);
   }
   if (failed > 0) {
-    parts.push(`${plural(failed)} not changed. ${failure || errors[0].error}`);
+    parts.push(t.actions.notChanged(failed, failure || say(errors[0].error)));
   }
   if (parts.length > 0) {
     notify(parts.join(" "), failed > 0, undoable.length > 0 ? () => void undo(undoable) : undefined);
@@ -170,7 +167,7 @@ async function undo(results: ActionResult[]) {
         for (const r of await api.act({ ids: part, action: "move", mailboxId })) {
           if (!r.ok) {
             failed++;
-            reason = r.error ?? "";
+            reason = say(r.error);
           }
         }
       } catch (err) {
@@ -181,9 +178,9 @@ async function undo(results: ActionResult[]) {
   }
   await reload();
   if (failed > 0) {
-    notify(`${plural(failed)} not moved back. ${reason}`, true);
+    notify(t.actions.notMovedBack(failed, reason), true);
   } else {
-    notify(`${plural(results.length)} moved back`);
+    notify(t.actions.movedBack(results.length));
   }
 }
 
@@ -195,9 +192,9 @@ export function remove(messages: Target[], onDone: () => void) {
   if (messages.length > 0 && messages.every((m) => roleOf(m) === "trash")) {
     showDialog({
       kind: "confirm",
-      title: messages.length === 1 ? "Delete this message for good?" : `Delete ${messages.length} messages for good?`,
-      text: "This cannot be undone.",
-      button: "Delete",
+      title: t.actions.deleteForGood(messages.length),
+      text: t.actions.noUndo,
+      button: t.delete,
       run: () => {
         onDone();
         void act(messages, "delete");

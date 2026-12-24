@@ -4,6 +4,9 @@
 
 - **Phones:** in narrow windows, the sidebar is a drawer that opens with the
   menu button, and all pages fit the screen.
+- **German:** Scrinium speaks German. It follows the language of the browser, or
+  your choice in the settings. Replies and forwards follow it, too.
+- Fixed: in new browsers, the page could go blank after leaving a list of messages.
 - **Security:** a mail server can no longer crash Scrinium with an invalid
   answer, blocked clients can no longer get around the login limiter, and
   requests that never finish are ended. Only the owner of the database can read

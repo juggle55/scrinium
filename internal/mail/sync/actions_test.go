@@ -322,7 +322,7 @@ func TestAllMailIsTheArchiveOfGmail(t *testing.T) {
 		t.Error("only Gmail allows moving messages there")
 	}
 	useAllMail(folders, list)
-	if folders[1].Role != roleArchive {
+	if folders[1].Role != cache.Archive {
 		t.Errorf("got %+v", folders)
 	}
 }

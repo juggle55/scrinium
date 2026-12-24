@@ -6,12 +6,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"sync"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // State is what a worker is doing.
@@ -30,7 +32,8 @@ type Status struct {
 	AccountID   int64  `json:"accountId"`
 	State       State  `json:"state"`
 	LastSuccess string `json:"lastSuccess"` // RFC 3339, empty if never
-	LastError   string `json:"lastError"`   // empty while everything works
+	// LastError is missing while everything works.
+	LastError phrase.Text `json:"lastError,omitempty"`
 }
 
 // Options tune the timing. Zero values mean the defaults.
@@ -172,8 +175,8 @@ func (m *Manager) start(accountID int64) {
 		return
 	case err != nil:
 		message := accounts.Explain(err)
-		if message == "" {
-			message = "The account could not be read."
+		if message == nil {
+			message = phrase.AccountUnreadable.Say()
 			slog.Error("cannot start sync", "account", accountID, "err", err)
 		}
 		m.setStatus(account.UserID, Status{AccountID: accountID, State: Stopped, LastSuccess: last, LastError: message})
@@ -208,7 +211,7 @@ func (m *Manager) Status(accountID int64) Status {
 
 func (m *Manager) setStatus(userID int64, s Status) {
 	m.statusMu.Lock()
-	changed := m.statuses[s.AccountID] != s
+	changed := !reflect.DeepEqual(m.statuses[s.AccountID], s)
 	m.statuses[s.AccountID] = s
 	m.statusMu.Unlock()
 	if changed {

@@ -148,20 +148,20 @@ func (a *action) run(ctx context.Context) error {
 	case Seen, Unseen, Flag, Unflag:
 		return a.setFlag(ctx, conn)
 	case Delete:
-		if from.Role != roleTrash {
+		if from.Role != cache.Trash {
 			return ErrNotInTrash
 		}
 		return a.remove(ctx, conn)
 	case Archive:
 		var err error
-		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, roleArchive); errors.Is(err, cache.ErrNoFolder) {
+		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, cache.Archive); errors.Is(err, cache.ErrNoFolder) {
 			return ErrNoArchive
 		} else if err != nil {
 			return err
 		}
 	case Trash:
 		var err error
-		if a.target, err = a.manager.roleTarget(ctx, from.AccountID, roleTrash, "Trash"); err != nil {
+		if a.target, err = a.manager.roleTarget(ctx, from.AccountID, cache.Trash, "Trash"); err != nil {
 			return err
 		}
 	}
@@ -175,7 +175,7 @@ func (a *action) run(ctx context.Context) error {
 }
 
 // roleTarget returns the folder with a role, and creates it if necessary.
-func (m *Manager) roleTarget(ctx context.Context, accountID int64, role, name string) (cache.Target, error) {
+func (m *Manager) roleTarget(ctx context.Context, accountID int64, role cache.Role, name string) (cache.Target, error) {
 	target, err := m.cache.RoleTarget(ctx, accountID, role)
 	if !errors.Is(err, cache.ErrNoFolder) {
 		return target, err
@@ -202,7 +202,7 @@ func (m *Manager) roleTarget(ctx context.Context, accountID int64, role, name st
 func (m *Manager) CreateArchive(ctx context.Context, userID, accountID int64) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
 	defer cancel()
-	target, err := m.roleTarget(ctx, accountID, roleArchive, "Archive")
+	target, err := m.roleTarget(ctx, accountID, cache.Archive, "Archive")
 	if err == nil {
 		m.changed(userID, accountID, target.ID)
 	}
@@ -218,7 +218,7 @@ func (m *Manager) SetArchive(ctx context.Context, userID, accountID, mailboxID i
 	if target.AccountID != accountID {
 		return ErrOtherAccount
 	}
-	if target.Role != "" && target.Role != roleArchive {
+	if target.Role != "" && target.Role != cache.Archive {
 		return ErrHasRole
 	}
 	if err := m.cache.SetArchive(ctx, target); err != nil {

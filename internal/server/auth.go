@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const sessionCookie = "scrinium_session"
@@ -44,7 +45,7 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, err := s.authenticate(w, r)
 		if errors.Is(err, auth.ErrNoSession) {
-			writeError(w, http.StatusUnauthorized, "not logged in")
+			writeError(w, http.StatusUnauthorized, phrase.NotLoggedIn.Say())
 			return
 		}
 		if err != nil {
@@ -81,11 +82,13 @@ func (s *server) sessionToken(r *http.Request) string {
 	return cookie.Value
 }
 
+type loginRequest struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name     string `json:"name"`
-		Password string `json:"password"`
-	}
+	var req loginRequest
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, errBadRequest)
 		return
@@ -98,13 +101,11 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &limited):
 		seconds := int(math.Ceil(limited.RetryAfter.Seconds()))
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error": "too many failed attempts", "retryAfterSeconds": seconds,
-		})
+		writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: phrase.TooManyAttempts.Say(), RetryAfterSeconds: seconds})
 	case errors.Is(err, auth.ErrInvalidLogin):
 		// The name is left out: people sometimes type their password into it.
 		slog.Warn("failed login", "ip", ip)
-		writeError(w, http.StatusUnauthorized, "wrong user name or password")
+		writeError(w, http.StatusUnauthorized, phrase.WrongLogin.Say())
 	case err != nil:
 		fail(w, err)
 	default:
@@ -144,7 +145,7 @@ func (s *server) setSessionCookie(w http.ResponseWriter, value string, lifetime 
 func checkOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
-			writeError(w, http.StatusForbidden, "request origin does not match the host")
+			writeError(w, http.StatusForbidden, phrase.WrongOrigin.Say())
 			return
 		}
 		next.ServeHTTP(w, r)

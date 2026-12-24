@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
 import { compose } from "./drafts";
 import { dateTime, fileSize } from "./format";
+import { t } from "./i18n";
 import { messageQuery } from "./queries";
 import { useShortcuts } from "./shortcuts";
 import { errorBox, errorText, secondaryButton, warningBox } from "./ui";
@@ -25,18 +26,18 @@ export default function MessageView({ id, onClose, actions }: Props) {
   }, [loaded, id]);
 
   return (
-    <article aria-label="Message" className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">
+    <article aria-label={t.message.label} className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">
       <div className="flex shrink-0 justify-end px-4 pt-3 lg:hidden">
         <button type="button" onClick={onClose} className={secondaryButton}>
-          Back to the list
+          {t.message.back}
         </button>
       </div>
-      {query.isPending && <p className="p-6 text-sm text-zinc-500">Loading…</p>}
+      {query.isPending && <p className="p-6 text-sm text-zinc-500">{t.loading}</p>}
       {query.isError && (
         <div className="space-y-3 p-6">
           <p className={errorBox}>{query.error.message}</p>
           <button type="button" onClick={() => query.refetch()} className={secondaryButton}>
-            Try again
+            {t.message.tryAgain}
           </button>
         </div>
       )}
@@ -63,19 +64,19 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
   return (
     <>
       <header className="shrink-0 space-y-2 border-b border-zinc-200 px-4 py-4 text-sm md:px-6 dark:border-zinc-800">
-        <h2 className="text-lg font-semibold break-words">{m.subject || "(no subject)"}</h2>
+        <h2 className="text-lg font-semibold break-words">{m.subject || t.noSubject}</h2>
         <div className="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-1">
           <dl className="min-w-0 space-y-0.5">
-            <Addresses label="From" list={m.from} />
-            <Addresses label="To" list={m.to} />
-            <Addresses label="Cc" list={m.cc} />
+            <Addresses label={t.message.from} list={m.from} />
+            <Addresses label={t.message.to} list={m.to} />
+            <Addresses label={t.message.cc} list={m.cc} />
           </dl>
           <time dateTime={m.date} className="shrink-0 text-xs text-zinc-500">
             {dateTime(m.date)}
           </time>
         </div>
         {m.attachments.length > 0 && (
-          <ul aria-label="Attachments" className="flex max-h-28 flex-wrap gap-2 overflow-y-auto pt-1">
+          <ul aria-label={t.message.attachments} className="flex max-h-28 flex-wrap gap-2 overflow-y-auto pt-1">
             {m.attachments.map((a) => (
               <AttachmentLink key={a.id} messageId={m.id} attachment={a} />
             ))}
@@ -90,30 +91,28 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
             onClick={() => setPlain(!plain)}
             className="text-xs text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100"
           >
-            {plain ? "Show formatted message" : "Show plain text"}
+            {plain ? t.message.formatted : t.message.plain}
           </button>
         )}
       </header>
 
       {m.incomplete && (
         <p className={`m-4 mb-0 shrink-0 ${warningBox}`}>
-          This message is damaged or unusually large. Some of it may be missing.
+          {t.message.incomplete}
         </p>
       )}
       {showHtml && m.remoteImages > 0 && (!remote || loadingRemote || failed > 0) && (
         <div role="status" className={`m-4 mb-0 flex shrink-0 items-center justify-between gap-3 ${warningBox}`}>
           {!remote && (
             <>
-              <span>This message has remote images. Loading them can tell the sender that you opened it.</span>
+              <span>{t.message.remoteImages}</span>
               <button type="button" onClick={() => setRemote(true)} className="shrink-0 font-medium underline">
-                Load them
+                {t.message.loadThem}
               </button>
             </>
           )}
-          {loadingRemote && <span>Loading images…</span>}
-          {failed > 0 && (
-            <span>{failed === 1 ? "One image" : `${failed} images`} could not be loaded.</span>
-          )}
+          {loadingRemote && <span>{t.message.loadingImages}</span>}
+          {failed > 0 && <span>{t.message.imagesFailed(failed)}</span>}
         </div>
       )}
 
@@ -124,7 +123,7 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
         // On phones the header scrolls away, so that it leaves enough room.
         <iframe
           key={images.dataUpdatedAt}
-          title="Message text"
+          title={t.message.text}
           sandbox="allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
           srcDoc={frame(m.html, images.data?.urls)}
@@ -132,7 +131,7 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
         />
       ) : (
         <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto px-4 py-4 font-sans text-sm break-words whitespace-pre-wrap max-md:flex-none max-md:overflow-visible md:px-6">
-          {m.text || "(This message has no text.)"}
+          {m.text || t.message.noText}
         </pre>
       )}
     </>
@@ -159,9 +158,9 @@ function Answer({ id, several, children }: { id: number; several: boolean; child
   );
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      {button("reply", "Reply")}
-      {several && button("replyAll", "Reply all")}
-      {button("forward", "Forward")}
+      {button("reply", t.message.reply)}
+      {several && button("replyAll", t.message.replyAll)}
+      {button("forward", t.message.forward)}
       {children}
       {start.isError && (
         <span role="alert" className={`text-xs ${errorText}`}>

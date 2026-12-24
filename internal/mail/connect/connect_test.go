@@ -134,7 +134,7 @@ func wantKind(t *testing.T, err error, kind Kind, text string) {
 	if !errors.As(err, &e) {
 		t.Fatalf("err = %v, want *Error", err)
 	}
-	if e.Kind != kind || !strings.Contains(e.Message, text) {
+	if e.Kind != kind || !strings.Contains(e.Message.String(), text) {
 		t.Errorf("kind = %d, message = %q (cause %v), want kind %d with %q", e.Kind, e.Message, e.Err, kind, text)
 	}
 }

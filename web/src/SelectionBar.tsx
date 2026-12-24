@@ -1,4 +1,5 @@
 import type { Target } from "./actions";
+import { t } from "./i18n";
 import { Icon } from "./parts";
 
 /** What can be done with messages, one or many. */
@@ -31,26 +32,26 @@ export default function SelectionBar({ chosen, loaded, more, onToggleAll, does }
           onChange={onToggleAll}
         />
         <span className="truncate">
-          {chosen.length > 0 ? `${chosen.length} selected` : more ? "Select all loaded" : "Select all"}
+          {chosen.length > 0 ? t.list.selected(chosen.length) : more ? t.list.selectLoaded : t.list.selectAll}
         </span>
       </label>
       {chosen.length > 0 && (
-        <div role="toolbar" aria-label="Selected messages" className="flex shrink-0">
-          <IconButton label="Archive (e)" icon="archive" onClick={() => does.archive(chosen)} />
-          <IconButton label="Delete (#)" icon="trash" onClick={() => does.remove(chosen)} />
+        <div role="toolbar" aria-label={t.list.selectedMessages} className="flex shrink-0">
+          <IconButton label={`${t.archive} (e)`} icon="archive" onClick={() => does.archive(chosen)} />
+          <IconButton label={`${t.delete} (#)`} icon="trash" onClick={() => does.remove(chosen)} />
           <IconButton
-            label={sameAccount(chosen) ? "Move" : "Move (only within one account)"}
+            label={sameAccount(chosen) ? t.move : t.list.moveOneAccount}
             icon="folder"
             disabled={!sameAccount(chosen)}
             onClick={() => does.move(chosen)}
           />
           <IconButton
-            label={chosen.some((m) => !m.seen) ? "Mark as read (u)" : "Mark as unread (u)"}
+            label={`${chosen.some((m) => !m.seen) ? t.list.markAsRead : t.list.markAsUnread} (u)`}
             icon="mail"
             onClick={() => does.toggleSeen(chosen)}
           />
           <IconButton
-            label={chosen.some((m) => !m.flagged) ? "Flag (s)" : "Unflag (s)"}
+            label={`${chosen.some((m) => !m.flagged) ? t.list.flag : t.list.unflag} (s)`}
             icon="star"
             onClick={() => does.toggleFlag(chosen)}
           />

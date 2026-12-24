@@ -17,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -51,7 +52,7 @@ func pathID(r *http.Request) int64 {
 func timeZone(name string) (*time.Location, error) {
 	loc, err := time.LoadLocation(name)
 	if name == "" || name == "Local" || err != nil {
-		return nil, invalid.New("timeZone must be a name like Europe/Berlin")
+		return nil, invalid.New(phrase.Untranslated("timeZone must be a name like Europe/Berlin"))
 	}
 	return loc, nil
 }
@@ -79,8 +80,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+// errorResponse is the answer to a request that failed.
+type errorResponse struct {
+	Error phrase.Text `json:"error"`
+	// RetryAfterSeconds is how long to wait after too many attempts.
+	RetryAfterSeconds int `json:"retryAfterSeconds,omitempty"`
+}
+
+func writeError(w http.ResponseWriter, status int, message phrase.Text) {
+	writeJSON(w, status, errorResponse{Error: message})
 }
 
 // fail explains an error to the user. What explain does not know is a problem
@@ -91,12 +99,12 @@ func fail(w http.ResponseWriter, err error) {
 		return
 	}
 	slog.Error("request failed", "err", err)
-	writeError(w, http.StatusInternalServerError, "internal error")
+	writeError(w, http.StatusInternalServerError, phrase.InternalError.Say())
 }
 
 // explain returns how to answer if a request ends with err, or 0 for errors
 // that nobody expects. Add new errors for the user here.
-func explain(err error) (status int, text string) {
+func explain(err error) (status int, text phrase.Text) {
 	var wrong *invalid.Error
 	var mailServer *connect.Error
 	var davServer *dav.Error
@@ -104,47 +112,47 @@ func explain(err error) (status int, text string) {
 	case errors.As(err, &wrong):
 		return http.StatusBadRequest, wrong.Reason
 	case errors.Is(err, errBadRequest), errors.Is(err, cache.ErrBadCursor):
-		return http.StatusBadRequest, "invalid request"
+		return http.StatusBadRequest, phrase.BadRequest.Say()
 	case errors.Is(err, secrets.ErrNoKey):
-		return http.StatusConflict, "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README."
+		return http.StatusConflict, phrase.NoKey.Say()
 
 	case errors.Is(err, accounts.ErrNotFound):
-		return http.StatusNotFound, "This account does not exist."
+		return http.StatusNotFound, phrase.NoAccount.Say()
 	case errors.Is(err, accounts.ErrPasswordNeeded):
-		return http.StatusBadRequest, "Enter the password again. It is needed when the server, encryption or user name changes, or when the stored one cannot be read."
+		return http.StatusBadRequest, phrase.PasswordNeeded.Say()
 	case errors.Is(err, accounts.ErrUnsent):
-		return http.StatusConflict, "This account still has messages in the outbox. Send or discard them first."
-	case accounts.Explain(err) != "":
+		return http.StatusConflict, phrase.Unsent.Say()
+	case accounts.Explain(err) != nil:
 		return http.StatusConflict, accounts.Explain(err)
 
 	case errors.Is(err, cache.ErrNoFolder):
-		return http.StatusNotFound, "This folder does not exist any more."
+		return http.StatusNotFound, phrase.NoFolder.Say()
 	case errors.Is(err, cache.ErrNotFound):
-		return http.StatusNotFound, "This message does not exist."
+		return http.StatusNotFound, phrase.NoMessage.Say()
 	case errors.Is(err, mailsync.ErrGone):
-		return http.StatusNotFound, "This message is no longer on the server. It may have been moved or deleted."
+		return http.StatusNotFound, phrase.GoneMaybeMoved.Say()
 	case errors.Is(err, mailsync.ErrTooLarge):
-		return http.StatusRequestEntityTooLarge, "This message is larger than 50 MB, which is more than Scrinium can open."
+		return http.StatusRequestEntityTooLarge, phrase.MessageTooLarge.Say()
 	case errors.As(err, &mailServer):
 		return http.StatusBadGateway, mailServer.Message
 
 	case errors.Is(err, send.ErrNotFound):
-		return http.StatusNotFound, "This message does not exist any more. It may have been sent or discarded."
+		return http.StatusNotFound, phrase.NoDraft.Say()
 	case errors.Is(err, send.ErrBusy):
-		return http.StatusConflict, "This message is being sent right now."
+		return http.StatusConflict, phrase.BeingSent.Say()
 	case errors.Is(err, send.ErrTooLarge):
-		return http.StatusRequestEntityTooLarge, "The attachments of this message are too large."
+		return http.StatusRequestEntityTooLarge, phrase.AttachmentsTooBig.Say()
 
 	case errors.Is(err, calendar.ErrNotFound):
-		return http.StatusNotFound, "This event does not exist anymore."
+		return http.StatusNotFound, phrase.NoEvent.Say()
 	case errors.Is(err, calendar.ErrNoCalendar):
-		return http.StatusNotFound, "This calendar does not exist anymore."
+		return http.StatusNotFound, phrase.NoCalendar.Say()
 	case errors.Is(err, calendar.ErrNotConfigured):
-		return http.StatusConflict, "The calendar is not set up. The administrator has to set SCRINIUM_DAV_URL."
+		return http.StatusConflict, phrase.CalendarNotSetUp.Say()
 	case errors.As(err, &davServer):
 		return http.StatusConflict, davServer.Message
 	}
-	return 0, ""
+	return 0, nil
 }
 
 // --- streams -------------------------------------------------------------------

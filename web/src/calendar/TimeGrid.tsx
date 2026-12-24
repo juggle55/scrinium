@@ -4,6 +4,7 @@ import { wall } from "./dates.ts";
 import EventButton, { eventTitle } from "./EventButton";
 import { formatDay, formatHour, formatTime, longDay } from "./format.ts";
 import { dayMinutes, layoutDay, layoutRow } from "./layout.ts";
+import { t } from "../i18n";
 
 const hourHeight = 48;
 const firstHour = 7.5; // what the view starts with
@@ -33,7 +34,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
             <button
               key={day}
               type="button"
-              aria-label={formatDay(day, longDay) + (day === today ? ", today" : "")}
+              aria-label={formatDay(day, longDay) + (day === today ? `, ${t.calendar.isToday}` : "")}
               onClick={() => onDay(day)}
               className="py-1.5 text-center text-xs hover:underline"
             >
@@ -49,7 +50,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
         {lanes > 0 && (
           <div className="max-h-36 overflow-y-auto">
             <div className="grid gap-y-0.5 pb-1" style={{ ...columns, gridAutoRows: laneHeight - 2 }}>
-              <span className="pr-2 text-right text-[0.65rem] leading-5 text-zinc-500">all day</span>
+              <span className="pr-2 text-right text-[0.65rem] leading-5 text-zinc-500">{t.calendar.isAllDay}</span>
               {bars.map((b) => (
                 <EventButton
                   key={b.entry.key}

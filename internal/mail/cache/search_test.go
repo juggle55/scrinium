@@ -45,7 +45,7 @@ func (e *searchEnv) folders(account int64, names ...string) {
 	e.t.Helper()
 	var list []Folder
 	for _, n := range names {
-		role := map[string]string{"INBOX": "inbox", "Archive": "archive", "Trash": "trash", "Junk": "junk"}[n]
+		role := map[string]Role{"INBOX": "inbox", "Archive": "archive", "Trash": "trash", "Junk": "junk"}[n]
 		list = append(list, Folder{Name: n, Delimiter: ".", Role: role})
 	}
 	boxes, _, err := e.store.SyncFolders(context.Background(), account, list)
@@ -140,6 +140,7 @@ func TestSearch(t *testing.T) {
 		"before:2026-07-02":          first,
 		"-before:2026-07-02 is:read": third + "," + second,
 		"in:trash":                   "Nummer im Trash",
+		"in:Papierkorb":              "Nummer im Trash",
 		"in:JUNK nummer":             "Nummer im Junk",
 		"in:inbox nummer":            first,
 		"in:Projects/2026":           "Plan",

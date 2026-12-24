@@ -19,6 +19,7 @@ import (
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -216,7 +217,7 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		}
 		if sec == nil && !a.Settings.sameConnection(before) {
 			if a.AuthMethod == XOAuth2 {
-				return invalid.New("The servers and the user name of this account are fixed. Enter a password to change them.")
+				return invalid.New(phrase.FixedServers.Say())
 			}
 			return ErrPasswordNeeded
 		}
@@ -440,16 +441,16 @@ func (in *Settings) normalize() error {
 	}
 
 	if addr, err := mail.ParseAddress(in.Email); err != nil || addr.Address != in.Email || len(in.Email) > 254 {
-		return invalid.New("The email address is not valid.")
+		return invalid.New(phrase.BadEmail.Say())
 	}
 	if utf8.RuneCountInString(in.DisplayName) > 100 || hasControl(in.DisplayName) {
-		return invalid.New("The account name is not valid. Use at most 100 characters.")
+		return invalid.New(phrase.BadAccountName.Say())
 	}
 	if !validColor.MatchString(in.Color) {
-		return invalid.New("The colour is not valid.")
+		return invalid.New(phrase.BadColor.Say())
 	}
 	if in.Username == "" || len(in.Username) > 320 || hasControl(in.Username) {
-		return invalid.New("Enter the user name for the mail server.")
+		return invalid.New(phrase.EnterMailUser.Say())
 	}
 	for _, s := range []struct {
 		name     string
@@ -461,15 +462,15 @@ func (in *Settings) normalize() error {
 		{"SMTP", in.SMTPHost, in.SMTPPort, in.SMTPSecurity},
 	} {
 		if !validHost.MatchString(s.host) {
-			return invalid.New("The " + s.name + " server must be a host name, without https:// or a port.")
+			return invalid.New(phrase.BadHost.Say(s.name))
 		}
 		if s.port < 1 || s.port > 65535 {
-			return invalid.New("The " + s.name + " port must be between 1 and 65535.")
+			return invalid.New(phrase.BadPort.Say(s.name))
 		}
 		switch s.security {
 		case connect.TLS, connect.StartTLS, connect.None:
 		default:
-			return invalid.New("The " + s.name + " encryption must be tls, starttls or none.")
+			return invalid.New(phrase.BadSecurity.Say(s.name))
 		}
 	}
 	return nil
@@ -477,7 +478,7 @@ func (in *Settings) normalize() error {
 
 func checkPassword(password string) error {
 	if password == "" || len(password) > 1024 || !utf8.ValidString(password) || hasControl(password) {
-		return invalid.New("Enter the password for the mail server.")
+		return invalid.New(phrase.EnterMailPassword.Say())
 	}
 	return nil
 }

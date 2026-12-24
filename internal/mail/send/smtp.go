@@ -11,6 +11,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const (
@@ -21,7 +22,7 @@ const (
 // failure is why a message was not sent, with a text for the user.
 type failure struct {
 	state   State // where the message goes
-	message string
+	message phrase.Text
 	err     error
 }
 
@@ -35,7 +36,7 @@ func (f *failure) Error() string {
 func (f *failure) Unwrap() error { return f.err }
 
 // explain returns a text for the user.
-func explain(err error) string {
+func explain(err error) phrase.Text {
 	var f *failure
 	var connErr *connect.Error
 	switch {
@@ -43,10 +44,10 @@ func explain(err error) string {
 		return f.message
 	case errors.As(err, &connErr):
 		return connErr.Message
-	case accounts.Explain(err) != "":
+	case accounts.Explain(err) != nil:
 		return accounts.Explain(err)
 	default:
-		return "The connection was interrupted."
+		return phrase.Interrupted.Say()
 	}
 }
 
@@ -70,7 +71,7 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 	defer context.AfterFunc(ctx, func() { client.Close() })()
 
 	if err := client.Mail(m.sender, &smtp.MailOptions{Size: int64(len(m.raw))}); err != nil {
-		return refusal(server, "The server refuses to send this message.", err)
+		return refusal(server, phrase.MessageRefused.Say(), err)
 	}
 	var refused []string
 	var worst error
@@ -88,16 +89,16 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 		}
 	}
 	if len(refused) > 0 {
-		text := "The server does not accept the recipient " + strings.Join(refused, ", ") + "."
+		text := phrase.RecipientsRefused.Say(strings.Join(refused, ", "))
 		if len(m.recipients) > len(refused) {
-			text += " Nobody has received the message."
+			text = phrase.Join(text, phrase.NobodyReceived.Say())
 		}
 		return refusal(server, text, worst)
 	}
 
 	data, err := client.Data()
 	if err != nil {
-		return refusal(server, "The server refuses to send this message.", err)
+		return refusal(server, phrase.MessageRefused.Say(), err)
 	}
 	if _, err := data.Write(m.raw); err != nil {
 		return err // incomplete, so the server drops it
@@ -109,21 +110,21 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 	if err := data.Close(); err != nil {
 		var smtpErr *smtp.SMTPError
 		if errors.As(err, &smtpErr) {
-			return refusal(server, "The server refuses to send this message.", err)
+			return refusal(server, phrase.MessageRefused.Say(), err)
 		}
-		return &failure{Unclear, "The connection broke before the server confirmed the message. It may have been sent.", err}
+		return &failure{Unclear, phrase.Unconfirmed.Say(), err}
 	}
 	client.CommandTimeout = 5 * time.Second
 	client.Quit() //nolint:errcheck // the message is accepted
 	return nil
 }
 
-func refusal(server connect.Server, text string, err error) error {
+func refusal(server connect.Server, text phrase.Text, err error) error {
 	var smtpErr *smtp.SMTPError
 	if !errors.As(err, &smtpErr) {
 		return err
 	}
-	f := &failure{Queued, text + server.Quote(smtpErr.Message), nil}
+	f := &failure{Queued, phrase.Join(text, server.Quote(smtpErr.Message)), nil}
 	if smtpErr.Code >= 500 {
 		f.state = Failed
 	}

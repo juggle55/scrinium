@@ -6,7 +6,7 @@ import "sync"
 
 // Event tells a browser that something changed. Data is sent as JSON.
 type Event struct {
-	Type string
+	Type Type
 	Data any
 }
 
@@ -17,14 +17,15 @@ type MailboxChanged struct {
 	MailboxID int64 `json:"mailboxId"`
 }
 
+// Type says what changed.
+type Type string
+
 const (
-	TypeMailboxChanged = "mailbox.changed"
-	TypeAccountStatus  = "account.status"
-	TypeOutboxChanged  = "outbox.changed" // without data
-	// TypeCalendarChanged means that calendars or events changed,
-	// TypeCalendarStatus that the state of the sync did. Both have no data.
-	TypeCalendarChanged = "calendar.changed"
-	TypeCalendarStatus  = "calendar.status"
+	TypeMailboxChanged  Type = "mailbox.changed"  // with MailboxChanged
+	TypeAccountStatus   Type = "account.status"   // with the Status of package mailsync
+	TypeOutboxChanged   Type = "outbox.changed"   // without data
+	TypeCalendarChanged Type = "calendar.changed" // calendars or events, without data
+	TypeCalendarStatus  Type = "calendar.status"  // the state of the sync, without data
 )
 
 // bufferSize is how many events may wait for a slow browser.

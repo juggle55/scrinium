@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { setLanguage } from "../i18n/index.ts";
 import { colors, describeReminder, describeRule, findLinks, luminance } from "./words.ts";
 
 test("rules in words", () => {
@@ -26,10 +27,48 @@ test("rules in words", () => {
     ["FREQ=DAILY;BYHOUR=9,17", "Repeats"],
     ["FREQ=SECONDLY", "Repeats"],
     ["FREQ=DAILY;INTERVAL=x", "Repeats"],
+    ["FREQ=DAILY;COUNT=x", "Repeats"],
     ["nonsense", "Repeats"],
   ]) {
     assert.equal(describeRule(rule, "Europe/Berlin", (day) => `<${day}>`), want, rule);
   }
+});
+
+test("rules in German", () => {
+  setLanguage("de", []);
+  for (const [rule, want] of [
+    ["FREQ=HOURLY", "Jede Stunde"],
+    ["FREQ=DAILY", "Jeden Tag"],
+    ["FREQ=DAILY;INTERVAL=3;COUNT=5", "Alle 3 Tage, 5-mal"],
+    ["FREQ=DAILY;COUNT=1", "Jeden Tag, einmal"],
+    ["FREQ=WEEKLY", "Jede Woche"],
+    ["FREQ=WEEKLY;BYDAY=TU", "Jeden Dienstag"],
+    ["FREQ=DAILY;BYDAY=TU", "Jeden Dienstag"],
+    ["FREQ=WEEKLY;INTERVAL=2;BYDAY=TU", "Jeden zweiten Dienstag"],
+    ["FREQ=WEEKLY;INTERVAL=3;BYDAY=TU", "Alle 3 Wochen am Dienstag"],
+    ["FREQ=WEEKLY;BYDAY=FR,MO,WE", "Jede Woche am Montag, Mittwoch und Freitag"],
+    ["FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "Jede Woche von Montag bis Freitag"],
+    ["FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR", "Alle 2 Wochen von Montag bis Freitag"],
+    ["FREQ=MONTHLY;BYDAY=-1FR", "Jeden Monat am letzten Freitag"],
+    ["FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2", "Jeden Monat am zweiten Dienstag"],
+    ["FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=1,15", "Alle 2 Monate am 1. und 15."],
+    ["FREQ=MONTHLY;BYMONTHDAY=-1", "Jeden Monat am letzten Tag"],
+    ["FREQ=YEARLY", "Jedes Jahr"],
+    ["FREQ=YEARLY;BYMONTH=11;BYDAY=4TH", "Jedes Jahr am vierten Donnerstag im November"],
+    ["FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24", "Jedes Jahr am 24. Dezember"],
+    ["FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1", "Jedes Jahr am letzten Tag im Februar"],
+    ["FREQ=YEARLY;BYMONTH=3,9;BYMONTHDAY=15", "Jedes Jahr am 15. im März und September"],
+    ["FREQ=YEARLY;BYMONTH=1,7", "Jedes Jahr im Januar und Juli"],
+    ["FREQ=DAILY;UNTIL=20260104", "Jeden Tag bis <2026-01-04>"],
+    ["FREQ=YEARLY;BYWEEKNO=20", "Wiederholt sich"],
+  ]) {
+    assert.equal(describeRule(rule, "Europe/Berlin", (day) => `<${day}>`), want, rule);
+  }
+  assert.deepEqual(
+    [0, 60, 900, 3600, 86400, 172800, 604800, -600, -172800].map(describeReminder),
+    ["Zum Beginn", "1 Minute vorher", "15 Minuten vorher", "1 Stunde vorher", "1 Tag vorher", "2 Tage vorher", "1 Woche vorher", "10 Minuten nach dem Beginn", "2 Tage nach dem Beginn"],
+  );
+  setLanguage("en", []);
 });
 
 test("reminders", () => {

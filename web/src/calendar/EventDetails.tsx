@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, isNotFound, type Attendee, type Calendar, type CalendarEventDetails } from "../api";
+import { fullDateTime } from "../format";
+import { t } from "../i18n";
 import { eventKey } from "../queries";
 import { errorBox, errorText, secondaryButton } from "../ui";
 import { formatDay, formatWhen, longDay } from "./format.ts";
@@ -23,23 +25,25 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
     queryFn: () => api.calendarEvent(id, occurrence, timeZone),
   });
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+  }, []);
   const calendar = calendars.find((c) => c.id === event.data?.calendarId);
   const gone = isNotFound(event.error);
   return (
     <aside
       ref={panel}
       tabIndex={-1}
-      aria-label="Event"
+      aria-label={t.event.label}
       className="min-h-0 w-full overflow-y-auto border-zinc-200 p-4 text-sm outline-none lg:w-96 lg:shrink-0 lg:border-l dark:border-zinc-800"
     >
       <div className="flex justify-end">
         <button type="button" aria-keyshortcuts="Escape" onClick={onClose} className={secondaryButton}>
-          Close
+          {t.close}
         </button>
       </div>
       {gone ? (
-        <p className="p-6 text-center text-zinc-500">This event does not exist any more.</p>
+        <p className="p-6 text-center text-zinc-500">{t.event.gone}</p>
       ) : event.data && calendar ? (
         <Content event={event.data} calendar={calendar} timeZone={timeZone} />
       ) : event.isError ? (
@@ -55,55 +59,53 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
   const own = ownTime(e, timeZone);
   return (
     <div className="space-y-4">
-      <h2 className={`text-lg font-semibold break-words ${e.cancelled ? "line-through" : ""}`}>{e.title || "(no title)"}</h2>
-      {e.cancelled && <p className={`font-medium ${errorText}`}>Cancelled</p>}
+      <h2 className={`text-lg font-semibold break-words ${e.cancelled ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h2>
+      {e.cancelled && <p className={`font-medium ${errorText}`}>{t.event.cancelled}</p>}
       <dl className="space-y-3">
-        <Row label="When">
+        <Row label={t.event.when}>
           {formatWhen(toEntry(e, calendar, timeZone), timeZone)}
           {own && <span className="block text-zinc-500">{own}</span>}
         </Row>
         {e.repeats && (
-          <Row label="Repeats">
+          <Row label={t.event.repeats}>
             {describeRule(e.recurrence, timeZone, (day) => formatDay(day, longDay))}
             {e.incomplete && (
-              <span className="block text-zinc-500">
-                Scrinium cannot calculate this repetition and only shows the first date.
-              </span>
+              <span className="block text-zinc-500">{t.event.incomplete}</span>
             )}
           </Row>
         )}
-        <Row label="Calendar">
+        <Row label={t.event.calendar}>
           <span className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors(calendar.color).backgroundColor }} />
             <span className="min-w-0 break-words">{calendar.name}</span>
           </span>
         </Row>
         {e.location && (
-          <Row label="Place">
+          <Row label={t.event.place}>
             <Text text={e.location} />
           </Row>
         )}
         {e.url && (
-          <Row label="Link">
+          <Row label={t.event.link}>
             <Text text={e.url} />
           </Row>
         )}
         {e.description.trim() && (
-          <Row label="Description">
+          <Row label={t.event.description}>
             <Text text={e.description} />
           </Row>
         )}
-        {e.organizer && <Row label="Organizer">{person(e.organizer)}</Row>}
+        {e.organizer && <Row label={t.event.organizer}>{person(e.organizer)}</Row>}
         {e.attendees.length > 0 && (
-          <Row label="Participants">
+          <Row label={t.event.participants}>
             <ul className="space-y-1">
               {e.attendees.map((a, i) => (
                 <li key={i} className="break-words">
                   {person(a)}
                   <span className="text-zinc-500">
                     {" · "}
-                    {answers[a.status] ?? "no answer yet"}
-                    {a.optional && ", optional"}
+                    {t.event.answers[a.status] ?? t.event.noAnswer}
+                    {a.optional && `, ${t.event.optional}`}
                   </span>
                 </li>
               ))}
@@ -111,13 +113,13 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
           </Row>
         )}
         {e.reminders.length > 0 && (
-          <Row label="Reminders">
+          <Row label={t.event.reminders}>
             <ul>
               {e.reminders.map((r, i) => (
-                <li key={i}>{r.at ? new Date(r.at).toLocaleString() : describeReminder(r.secondsBefore)}</li>
+                <li key={i}>{r.at ? fullDateTime(r.at) : describeReminder(r.secondsBefore)}</li>
               ))}
             </ul>
-            <span className="text-zinc-500">On your phone or in your calendar program. Scrinium does not remind you.</span>
+            <span className="text-zinc-500">{t.event.noReminders}</span>
           </Row>
         )}
       </dl>
@@ -125,14 +127,7 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
   );
 }
 
-const answers: Record<string, string> = {
-  accepted: "accepted",
-  declined: "declined",
-  tentative: "maybe",
-  delegated: "sent someone else",
-};
-
-const person = (p: Attendee) => (p.name && p.addr && p.name !== p.addr ? `${p.name} (${p.addr})` : p.name || p.addr || "Unknown");
+const person = (p: Attendee) => (p.name && p.addr && p.name !== p.addr ? `${p.name} (${p.addr})` : p.name || p.addr || t.event.unknownPerson);
 
 /** The event in its own time zone, if the clock shows something else there. */
 function ownTime(e: CalendarEventDetails, timeZone: string): string {

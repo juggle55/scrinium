@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
-import { api, type Account, type AccountStatus } from "./api";
+import { api, type Account, type AccountStatus, type Language } from "./api";
 import CalendarSettings from "./CalendarSettings";
-import { ConfirmRemoval, Failure } from "./parts";
+import { fullDateTime } from "./format";
+import { names, say, t, type Translated } from "./i18n";
+import { ConfirmRemoval, Failure, Marked } from "./parts";
 import { colors, permissionPage } from "./presets";
 import { accountsQuery, accountStatusQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
 import { useSignIn, useSignInResult } from "./signIn";
-import { errorBox, errorText, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
 export default function Settings() {
   const accounts = useQuery(accountsQuery);
@@ -24,7 +26,7 @@ export default function Settings() {
     return null;
   }
   if (accounts.isError) {
-    return <p className={errorBox}>Can't load your accounts: {accounts.error.message}</p>;
+    return <p className={errorBox}>{t.settings.accountsFailed(accounts.error.message)}</p>;
   }
 
   const list = accounts.data;
@@ -43,40 +45,39 @@ export default function Settings() {
   const noKey = status.data?.hasSecretKey === false;
   return (
     <div className="space-y-4">
-      <h2 className="text-base font-semibold">Mail accounts</h2>
+      <h2 className="text-base font-semibold">{t.settings.accounts}</h2>
       {noKey && (
         <p className={warningBox}>
-          Scrinium has no secret key, so it cannot store or read mail passwords. Create one with{" "}
-          <code>scrinium keygen</code> and set <code>SCRINIUM_SECRET_KEY_FILE</code>; the README explains how.
+          <Marked text={t.settings.noKey} />
         </p>
       )}
       {signedIn?.error && (
         <p role="alert" className={errorBox}>
-          Signing in did not work. {signedIn.error}
+          {t.settings.signInFailed(say(signedIn.error))}
         </p>
       )}
       {signedIn && !signedIn.error && (
         <p role="status" className="text-sm text-green-700 dark:text-green-400">
-          ✓ You are signed in.
+          ✓ {t.settings.signedIn}
         </p>
       )}
-      {list.length === 0 && <p className="text-sm text-zinc-500">No accounts yet.</p>}
+      {list.length === 0 && <p className="text-sm text-zinc-500">{t.settings.noAccounts}</p>}
       <ul className="space-y-2">
         {list.map((a) => (
           <AccountRow key={a.id} account={a} noKey={noKey} onEdit={() => edit(a.id)} />
         ))}
       </ul>
       <button type="button" disabled={noKey} onClick={() => edit("new")} className={primaryButton}>
-        Add account
+        {t.settings.addAccount}
       </button>
-      <Reading />
+      <Preferences />
       <CalendarSettings />
       {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
     </div>
   );
 }
 
-function Reading() {
+function Preferences() {
   const queryClient = useQueryClient();
   const preferences = useQuery(preferencesQuery);
   const save = useMutation({
@@ -88,7 +89,23 @@ function Reading() {
   }
   return (
     <section className="space-y-2 pt-6">
-      <h2 className="text-base font-semibold">Reading</h2>
+      <h2 className="text-base font-semibold">{t.settings.language}</h2>
+      <select
+        aria-label={t.settings.language}
+        className={`${field} !mt-0 max-w-60`}
+        value={preferences.data.language}
+        disabled={save.isPending}
+        onChange={(e) => save.mutate({ language: e.target.value as Language })}
+      >
+        <option value="">{t.settings.automatic}</option>
+        {(Object.keys(names) as Translated[]).map((l) => (
+          <option key={l} value={l} lang={l}>
+            {names[l]}
+          </option>
+        ))}
+      </select>
+      <p className="text-sm text-zinc-500">{t.settings.languageNote}</p>
+      <h2 className="pt-4 text-base font-semibold">{t.settings.reading}</h2>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -96,11 +113,11 @@ function Reading() {
           disabled={save.isPending}
           onChange={(e) => save.mutate({ markSeenOnOpen: e.target.checked })}
         />
-        Mark messages as read when I open them
+        {t.settings.markSeen}
       </label>
       {save.isError && (
         <Failure>
-          That did not work: {save.error.message}
+          {t.thatFailed(save.error.message)}
         </Failure>
       )}
     </section>
@@ -121,6 +138,7 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
   });
 
   const signIn = useSignIn();
+  const [beforeLink, link, afterLink] = t.settings.permissionStays;
   const { provider } = account;
   const providers = useQuery({ ...providersQuery, enabled: !!provider });
   const canSignIn = !!providers.data?.some((p) => p.id === provider);
@@ -134,29 +152,29 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           <p className="truncate text-xs text-zinc-500">
             {account.email} · {account.imapHost}
           </p>
-          {sync && <p className="truncate text-xs text-zinc-500">{describe(sync)}</p>}
+          {sync && <p className="text-xs text-zinc-500">{describe(sync)}</p>}
         </div>
         <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:gap-2">
           <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>
-            {account.enabled ? "Pause" : "Resume"}
+            {account.enabled ? t.settings.pause : t.settings.resume}
           </button>
           <button type="button" onClick={onEdit} className={secondaryButton}>
-            Edit
+            {t.edit}
           </button>
           <button type="button" onClick={() => setConfirming(true)} disabled={confirming} className={secondaryButton}>
-            Delete
+            {t.delete}
           </button>
         </div>
       </div>
       {account.authMethod === "password" && !account.hasPassword && !noKey && (
         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
-          The stored password can't be read with the current key. Edit the account and enter it again.
+          {t.passwordUnreadable} {t.settings.passwordAgain}
         </p>
       )}
       {(account.hasPassword || provider) && sync?.lastError && (
         <p className={`mt-2 text-sm ${errorText}`}>
-          {sync.lastError}
-          {sync.state === "stopped" && !provider && " Syncing has stopped; edit the account to try again."}
+          {say(sync.lastError)}
+          {sync.state === "stopped" && !provider && ` ${t.settings.syncStopped}`}
         </p>
       )}
       {provider && canSignIn && (account.needsSignIn || sync?.state === "stopped") && (
@@ -166,30 +184,30 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           onClick={() => signIn.mutate({ provider, body: { accountId: account.id } })}
           className={`mt-2 ${primaryButton}`}
         >
-          Sign in again
+          {t.settings.signInAgain}
         </button>
       )}
       {signIn.isError && (
         <Failure className="mt-2">
-          That did not work: {signIn.error.message}
+          {t.thatFailed(signIn.error.message)}
         </Failure>
       )}
       {toggle.isError && (
         <Failure className="mt-2">
-          That did not work: {toggle.error.message}
+          {t.thatFailed(toggle.error.message)}
         </Failure>
       )}
       {confirming && (
-        <ConfirmRemoval button="Delete account" removal={remove} onKeep={() => setConfirming(false)}>
-          Remove this account from Scrinium? Your mail stays on the server.
+        <ConfirmRemoval button={t.settings.deleteAccount} removal={remove} onKeep={() => setConfirming(false)}>
+          {t.settings.reallyDelete}
           {permissionPage(account) && (
             <>
               {" "}
-              Scrinium forgets its access, but the permission itself stays until you{" "}
+              {beforeLink}
               <a href={permissionPage(account)} target="_blank" rel="noreferrer" className="underline">
-                remove it at the provider
+                {link}
               </a>
-              .
+              {afterLink}
             </>
           )}
         </ConfirmRemoval>
@@ -199,13 +217,6 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
 }
 
 function describe({ state, lastSuccess }: AccountStatus): string {
-  const last = lastSuccess ? `last synced ${new Date(lastSuccess).toLocaleString()}` : "never synced";
-  const states = {
-    syncing: "Syncing",
-    idle: "Up to date",
-    retrying: "Will try again soon",
-    stopped: "Stopped",
-    paused: "Paused",
-  };
-  return `${states[state]}, ${last}`;
+  const last = lastSuccess ? t.settings.lastSynced(fullDateTime(lastSuccess)) : t.settings.neverSynced;
+  return `${t.settings.states[state]}, ${last}`;
 }

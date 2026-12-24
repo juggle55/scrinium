@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { describe } from "./format.ts";
 import type { Entry } from "./layout.ts";
 import { colors } from "./words.ts";
+import { t } from "../i18n";
 
 type Props = {
   entry: Entry;
@@ -46,4 +47,4 @@ export function Dot({ entry }: { entry: Entry }) {
   );
 }
 
-export const eventTitle = (entry: Entry) => entry.event.title || "(no title)";
+export const eventTitle = (entry: Entry) => entry.event.title || t.event.noTitle;

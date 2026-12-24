@@ -1,14 +1,7 @@
 import type { Mailbox } from "./api";
+import { t } from "./i18n";
 
-const roles: Record<string, string> = {
-  inbox: "Inbox",
-  drafts: "Drafts",
-  sent: "Sent",
-  archive: "Archive",
-  junk: "Junk",
-  trash: "Trash",
-};
-const order = Object.keys(roles);
+const order = Object.keys(t.folders); // the same in every language
 
 export type Folder = { mailbox: Mailbox; label: string; depth: number };
 
@@ -27,7 +20,7 @@ export function sortFolders(mailboxes: Mailbox[]): Folder[] {
 }
 
 export function folderLabel(m: Mailbox): string {
-  return roles[m.role] ?? folderPath(m).join(" / ");
+  return m.role ? t.folders[m.role] : folderPath(m).join(" / ");
 }
 
 /** Many servers put every folder below the inbox, which says nothing. */

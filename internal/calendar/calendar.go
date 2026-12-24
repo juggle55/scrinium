@@ -14,6 +14,7 @@ import (
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -125,14 +126,14 @@ func validate(username, password string) error {
 	control := func(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
 	switch {
 	case username == "" || password == "":
-		return invalid.New("Enter the user name and password.")
+		return invalid.New(phrase.EnterCalendarLogin.Say())
 	case len(username) > 255 || len(password) > 1024:
-		return invalid.New("The user name or password is too long.")
+		return invalid.New(phrase.CalendarLoginTooLong.Say())
 	case control(username) || control(password):
-		return invalid.New("The user name or password contains characters that are not allowed.")
+		return invalid.New(phrase.CalendarLoginCharacters.Say())
 	case strings.Contains(username, ":"):
 		// HTTP separates user name and password with it.
-		return invalid.New("The user name must not contain a colon.")
+		return invalid.New(phrase.CalendarLoginColon.Say())
 	}
 	return nil
 }

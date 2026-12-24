@@ -39,7 +39,7 @@ func testExchangeAndRenew(t *testing.T, id string) {
 		t.Fatalf("%+v, %v", token, err)
 	}
 	var failed *oauth.Error
-	if _, err := g.Provider.Exchange(ctx, redirect, c, "verifier"); !errors.As(err, &failed) || failed.Revoked || !strings.Contains(failed.Message, "start again") {
+	if _, err := g.Provider.Exchange(ctx, redirect, c, "verifier"); !errors.As(err, &failed) || failed.Revoked || !strings.Contains(failed.Message.String(), "start again") {
 		t.Errorf("code used twice: %v", err)
 	}
 	if _, err := g.Provider.Exchange(ctx, redirect, code(t, g, "verifier"), "other"); err == nil {
@@ -102,7 +102,7 @@ func testPassingFailures(t *testing.T, id string) {
 }
 
 func TestRefusalIsSafeToShow(t *testing.T) {
-	got := oauth.Google("", "").Refusal("server_error", "a\x00b\n"+strings.Repeat("x", 1000))
+	got := oauth.Google("", "").Refusal("server_error", "a\x00b\n"+strings.Repeat("x", 1000)).String()
 	if !strings.Contains(got, "server_error: ab x") || len([]rune(got)) > 400 {
 		t.Errorf("%q", got)
 	}

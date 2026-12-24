@@ -271,7 +271,7 @@ func TestNewChangedAndExpungedMessages(t *testing.T) {
 	e.deliver("INBOX", "four", "")
 	e.eventuallyList("INBOX", "four* three*")
 
-	types := map[string]bool{}
+	types := map[events.Type]bool{}
 	for len(updates) > 0 {
 		types[(<-updates).Type] = true
 	}
@@ -324,7 +324,7 @@ func TestFolderRenamedAndRoles(t *testing.T) {
 
 	boxes, err := e.cache.Mailboxes(context.Background(), userID)
 	e.must(err)
-	roles := map[string]string{}
+	roles := map[string]cache.Role{}
 	for _, b := range boxes {
 		roles[b.Name] = b.Role
 	}
@@ -360,7 +360,7 @@ func TestWrongPasswordStopsUntilEdited(t *testing.T) {
 	e.deliver("INBOX", "one", "")
 	e.start("wrong-password")
 	e.eventuallyState(Stopped)
-	if s := e.manager.Status(e.account.ID); !strings.Contains(s.LastError, "refused the login") {
+	if s := e.manager.Status(e.account.ID); !strings.Contains(s.LastError.String(), "refused the login") {
 		t.Errorf("status = %+v", s)
 	}
 
@@ -383,7 +383,7 @@ func TestReconnectsAndCatchesUp(t *testing.T) {
 	e.deliver("INBOX", "two", "")
 	e.serve(e.addr.String())
 	e.eventuallyList("INBOX", "two* one*")
-	e.eventually("error", func() string { return e.manager.Status(e.account.ID).LastError }, "")
+	e.eventually("error", func() string { return e.manager.Status(e.account.ID).LastError.String() }, "")
 }
 
 // GreenMail hangs up after 30 seconds of silence.
@@ -400,7 +400,7 @@ func TestQuietConnectionMayBeClosed(t *testing.T) {
 	e.deliver("Work", "later", "")
 	e.eventuallyList("Work", "later*")
 	for len(updates) > 0 {
-		if s, ok := (<-updates).Data.(Status); ok && s.LastError != "" {
+		if s, ok := (<-updates).Data.(Status); ok && s.LastError != nil {
 			t.Errorf("reported as an error: %+v", s)
 		}
 	}

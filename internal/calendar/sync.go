@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/retry"
 )
 
@@ -30,7 +31,8 @@ const (
 type Status struct {
 	State       State  `json:"state"`
 	LastSuccess string `json:"lastSuccess"` // RFC 3339, empty if never
-	LastError   string `json:"lastError"`   // empty while everything works
+	// LastError is missing while everything works.
+	LastError phrase.Text `json:"lastError,omitempty"`
 }
 
 // Options tune the timing. Zero values mean the defaults.
@@ -248,11 +250,11 @@ func (u *userSync) succeeded(homes []string, full bool) {
 // failed decides whether to try again.
 func (u *userSync) failed(err error, log *slog.Logger) {
 	u.homes = nil // they may have moved
-	message := "The calendars could not be loaded. The log of Scrinium has the details."
+	message := phrase.CalendarsNotLoaded.Say()
 	var failed *dav.Error
 	giveUp := errors.Is(err, ErrPasswordNeeded)
 	if giveUp {
-		message = "The stored password can't be read with the current key."
+		message = phrase.CalendarPasswordUnreadable.Say()
 	} else if errors.As(err, &failed) {
 		message = failed.Message
 		giveUp = failed.Kind == dav.Login && u.backoff.Refused()
@@ -273,7 +275,7 @@ func (u *userSync) failed(err error, log *slog.Logger) {
 func describe(err error) string {
 	var failed *dav.Error
 	if errors.As(err, &failed) && failed.Err != nil {
-		return failed.Message + " " + failed.Err.Error()
+		return failed.Message.String() + " " + failed.Err.Error()
 	}
 	return err.Error()
 }

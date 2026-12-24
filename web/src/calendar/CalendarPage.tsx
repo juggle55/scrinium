@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarEvent } from "../api";
 import { MenuButton } from "../Drawer";
-import { Icon } from "../parts";
+import { say, t } from "../i18n";
+import { Icon, Marked } from "../parts";
 import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useShortcuts } from "../shortcuts";
@@ -31,12 +32,7 @@ export type ViewProps = {
 /** The open event belongs to the entry in the history, so "back" closes it. */
 type PageState = { event?: { id: number; key: string } };
 
-const views: [View, string][] = [
-  ["month", "Month"],
-  ["week", "Week"],
-  ["day", "Day"],
-  ["list", "List"],
-];
+const views: View[] = ["month", "week", "day", "list"];
 const firstWeekday = weekStart(navigator.language);
 const eventsStaleTime = 5 * 60_000; // changes are announced, see live.ts
 
@@ -61,21 +57,20 @@ export default function CalendarPage({ path }: { path: string }) {
   const usable = account.data?.configured && account.data.username;
   if (account.isError || (account.data && !usable)) {
     return (
-      <Frame title="Calendar">
+      <Frame title={t.calendar.title}>
         <div className="space-y-4 p-6 text-center text-sm">
           {account.isError ? (
-            <p className={errorBox}>Can't load the calendar: {account.error.message}</p>
+            <p className={errorBox}>{t.calendar.failed(account.error.message)}</p>
           ) : account.data?.configured ? (
             <>
-              <p className="text-zinc-500">Log in to your calendar server to see your events here.</p>
+              <p className="text-zinc-500">{t.calendar.logIn}</p>
               <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
-                Open settings
+                {t.openSettings}
               </button>
             </>
           ) : (
             <p className="text-zinc-500">
-              The calendar is not set up. The administrator has to connect a calendar server with{" "}
-              <code>SCRINIUM_DAV_URL</code>; the README explains how.
+              <Marked text={t.calendar.notSetUp} />
             </p>
           )}
         </div>
@@ -162,6 +157,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     ...(open && { Escape: close }),
   });
 
+  const period = view === "week" && narrow ? "threeDays" : view;
   const status = calendars.data?.status;
   const loading = !events.data ? !events.isError : status?.state === "syncing";
   const props: ViewProps = {
@@ -184,10 +180,10 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
       title={title(view, day, days)}
       detail={
         loading
-          ? "Loading…"
+          ? t.loading
           : [
-              (view === "week" || view === "day") && `Week ${weekNumber(days)}`,
-              events.data && entries.length === 0 && "Nothing planned",
+              (view === "week" || view === "day") && t.calendar.week(weekNumber(days)),
+              events.data && entries.length === 0 && t.calendar.nothing,
             ]
               .filter(Boolean)
               .join(" · ")
@@ -195,23 +191,23 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
       controls={
         <>
           <div className="flex gap-1">
-            <IconButton label={`Previous ${periodName(view, narrow)}`} shortcut="k" onClick={() => step(-1)} path="M15 5l-7 7 7 7" />
+            <IconButton label={t.calendar.previous[period]} shortcut="k" onClick={() => step(-1)} path="M15 5l-7 7 7 7" />
             <button type="button" aria-keyshortcuts="t" onClick={() => go(view, present)} className={smallButton}>
-              Today
+              {t.calendar.today}
             </button>
-            <IconButton label={`Next ${periodName(view, narrow)}`} shortcut="j" onClick={() => step(1)} path="M9 5l7 7-7 7" />
+            <IconButton label={t.calendar.next[period]} shortcut="j" onClick={() => step(1)} path="M9 5l7 7-7 7" />
           </div>
           <input
             key={day}
             type="date"
-            aria-label="Go to a date"
+            aria-label={t.calendar.goTo}
             defaultValue={day}
             // While typing, the browser reports years such as 0002.
             onChange={(e) => isDay(e.target.value) && go(view, e.target.value)}
             className="w-36 rounded-md border border-zinc-300 bg-white px-2 py-1 text-base md:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:[color-scheme:dark]"
           />
-          <nav aria-label="View" className="flex rounded-md border border-zinc-300 dark:border-zinc-700">
-            {views.map(([v, label]) => (
+          <nav aria-label={t.calendar.view} className="flex rounded-md border border-zinc-300 dark:border-zinc-700">
+            {views.map((v) => (
               <button
                 key={v}
                 type="button"
@@ -222,7 +218,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
                   v === view ? "bg-brand text-white" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 }`}
               >
-                {label}
+                {t.calendar.views[v]}
               </button>
             ))}
           </nav>
@@ -231,22 +227,22 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     >
       {(events.isError || calendars.isError) && (
         <p role="alert" className={`${errorBox} m-3`}>
-          Can't load the events: {(events.error ?? calendars.error)?.message}
+          {t.calendar.eventsFailed((events.error ?? calendars.error)?.message ?? "")}
         </p>
       )}
       {status?.lastError && (
         <p role="status" className={`${warningBox} m-3 py-2`}>
-          {status.lastError} You see the events as they were loaded last.{" "}
+          {say(status.lastError)} {t.calendar.outdated}{" "}
           {status.state === "stopped" && (
             <button type="button" onClick={() => navigate("/settings")} className="underline">
-              Open settings
+              {t.openSettings}
             </button>
           )}
         </p>
       )}
       {events.data?.truncated && (
         <p role="status" className={`${warningBox} m-3 py-2`}>
-          There are too many events to show all of them here. A shorter period shows more.
+          {t.calendar.truncated}
         </p>
       )}
       <div className="flex min-h-0 flex-1">
@@ -301,10 +297,6 @@ function Frame({ title, detail, controls, children }: FrameProps) {
       {children}
     </>
   );
-}
-
-function periodName(view: View, narrow: boolean): string {
-  return { month: "month", week: narrow ? "three days" : "week", day: "day", list: "30 days" }[view];
 }
 
 function title(view: View, day: Day, days: Day[]): string {

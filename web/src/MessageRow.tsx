@@ -1,6 +1,7 @@
 import type { Account, Mailbox, Message } from "./api";
 import { folderLabel } from "./folders";
-import { shortDate } from "./format";
+import { fullDateTime, shortDate } from "./format";
+import { t } from "./i18n";
 
 /** A message in the list. */
 export default function MessageRow({
@@ -35,7 +36,7 @@ export default function MessageRow({
       <label className="flex h-full shrink-0 cursor-pointer items-center pr-3 pl-3">
         <input
           type="checkbox"
-          aria-label={`Select: ${m.subject || "(no subject)"}`}
+          aria-label={t.list.select(m.subject || t.noSubject)}
           checked={checked}
           onChange={(e) => onCheck((e.nativeEvent as MouseEvent).shiftKey)}
         />
@@ -48,18 +49,18 @@ export default function MessageRow({
       >
         <div className="flex items-baseline gap-3">
           <span className={`min-w-0 flex-1 truncate ${weight}`} title={m.fromAddr}>
-            {!m.seen && <span className="sr-only">Unread: </span>}
-            {m.fromName || m.fromAddr || "(no sender)"}
+            {!m.seen && <span className="sr-only">{t.list.unread}</span>}
+            {m.fromName || m.fromAddr || t.list.noSender}
           </span>
           {m.flagged && (
-            <span role="img" aria-label="Flagged" className="text-amber-500">
+            <span role="img" aria-label={t.list.flagged} className="text-amber-500">
               ★
             </span>
           )}
           {m.hasAttachments && <Paperclip />}
           <time
             dateTime={m.receivedAt}
-            title={new Date(m.receivedAt).toLocaleString()}
+            title={fullDateTime(m.receivedAt)}
             className="shrink-0 text-xs text-zinc-500"
           >
             {shortDate(m.receivedAt)}
@@ -67,7 +68,7 @@ export default function MessageRow({
         </div>
         <div className="flex items-baseline gap-3">
           <p className={`min-w-0 flex-1 truncate ${weight || "text-zinc-600 dark:text-zinc-400"}`}>
-            {m.subject || "(no subject)"}
+            {m.subject || t.noSubject}
           </p>
           {folder && <span className="max-w-28 shrink-0 truncate text-xs text-zinc-500">{folderLabel(folder)}</span>}
         </div>
@@ -80,7 +81,7 @@ function Paperclip() {
   return (
     <svg
       role="img"
-      aria-label="Has attachments"
+      aria-label={t.list.hasAttachments}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

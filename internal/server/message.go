@@ -9,8 +9,10 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
+// messageResponse is an opened message.
 type messageResponse struct {
 	ID        int64          `json:"id"`
 	MailboxID int64          `json:"mailboxId"`
@@ -19,10 +21,11 @@ type messageResponse struct {
 	From      []mime.Address `json:"from"`
 	To        []mime.Address `json:"to"`
 	Cc        []mime.Address `json:"cc"`
-	Date      string         `json:"date"`
+	Date      string         `json:"date"` // RFC 3339
 	Text      string         `json:"text"`
-	// HTML is sanitized. Image addresses are "part:ID" and "remote:N", to be
-	// replaced with what the endpoints for parts and images return.
+	// HTML is sanitized, and empty if there is none. Images have the address
+	// "part:ID", "remote:N" or "missing:image", to be replaced with what the
+	// endpoints for parts and images return. Only show it in a sandboxed frame.
 	HTML         string               `json:"html"`
 	RemoteImages int                  `json:"remoteImages"` // how many there are
 	Attachments  []attachmentResponse `json:"attachments"`
@@ -33,7 +36,7 @@ type attachmentResponse struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"` // as claimed by the sender
-	Size int    `json:"size"`
+	Size int    `json:"size"` // bytes
 }
 
 // openMessage finds and parses the message in the path.
@@ -135,7 +138,7 @@ func (s *server) getImage(w http.ResponseWriter, r *http.Request) {
 	data, mediaType, err := s.opts.Images.Load(r.Context(), m.RemoteImages[n])
 	if err != nil {
 		// Not logged: the address belongs to the message.
-		writeError(w, http.StatusBadGateway, "This image cannot be loaded.")
+		writeError(w, http.StatusBadGateway, phrase.ImageFailed.Say())
 		return
 	}
 	writeData(w, mediaType, mime.Disposition(true, "image"), data)
@@ -161,7 +164,7 @@ func messageError(w http.ResponseWriter, err error) {
 		return
 	}
 	slog.Warn("cannot open a message", "err", err)
-	writeError(w, http.StatusBadGateway, "The mail server did not deliver the message.")
+	writeError(w, http.StatusBadGateway, phrase.MessageUndelivered.Say())
 }
 
 // --- preferences -------------------------------------------------------------

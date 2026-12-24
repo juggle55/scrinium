@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -23,32 +24,36 @@ const renewBefore = 2 * time.Minute
 type SignInError struct{ Provider string }
 
 func (e *SignInError) Error() string {
-	return e.Provider + " no longer allows Scrinium to use this account. Sign in again."
+	return e.explain().String()
 }
+
+func (e *SignInError) explain() phrase.Text { return phrase.PermissionEnded.Say(e.Provider) }
 
 // NotConfiguredError means that the settings for the provider were removed.
 type NotConfiguredError struct{ ProviderID string }
 
 func (e *NotConfiguredError) Error() string {
-	return "Scrinium is no longer set up for signing in with " + e.ProviderID + ". See SCRINIUM_PUBLIC_URL in the README."
+	return e.explain().String()
 }
 
+func (e *NotConfiguredError) explain() phrase.Text { return phrase.ProviderNotSetUp.Say(e.ProviderID) }
+
 // Explain returns a text for the user if err means that there is nothing to
-// log in with. It is empty for other errors.
-func Explain(err error) string {
+// log in with. It is nil for other errors.
+func Explain(err error) phrase.Text {
 	var signIn *SignInError
 	var missing *NotConfiguredError
 	switch {
 	case errors.Is(err, ErrPasswordNeeded):
-		return "The stored password cannot be read. Edit the account and enter it again."
+		return phrase.PasswordUnreadable.Say()
 	case errors.Is(err, secrets.ErrNoKey):
-		return "Scrinium has no secret key, so it cannot read the password."
+		return phrase.NoKeyForPassword.Say()
 	case errors.As(err, &signIn):
-		return signIn.Error()
+		return signIn.explain()
 	case errors.As(err, &missing):
-		return missing.Error()
+		return missing.explain()
 	}
-	return ""
+	return nil
 }
 
 // Provider returns the configured OAuth provider with this id, or nil.
@@ -76,7 +81,7 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 			return err
 		}
 		if !p.Provider.Hosts(a.IMAPHost) {
-			return invalid.New("This account does not belong to " + p.Provider.Name + ".")
+			return invalid.New(phrase.NotOfProvider.Say(p.Provider.Name))
 		}
 		p.Email = a.Email
 		if a.AuthMethod == XOAuth2 {
@@ -209,7 +214,7 @@ func (s *Store) token(ctx context.Context, id int64, p *oauth.Provider, refused 
 func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.Provider, refused string) (access string, again bool, err error) {
 	// Not the refresh token from when the connection was planned: the user may
 	// have signed in again since.
-	signIn := &connect.Error{Kind: connect.SignIn, Message: (&SignInError{p.Name}).Error()}
+	signIn := &connect.Error{Kind: connect.SignIn, Message: (&SignInError{p.Name}).explain()}
 	var sealed []byte
 	err = s.db.QueryRowContext(ctx, `SELECT secret_enc FROM accounts WHERE id = ? AND auth_method = 'xoauth2' AND oauth_provider = ?`,
 		id, p.ID).Scan(&sealed)
@@ -256,7 +261,7 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 		}
 		if err != nil {
 			slog.Error("cannot store a new refresh token", "account", id, "err", err)
-			return "", false, &connect.Error{Kind: connect.Other, Message: "Scrinium could not store the new access from " + p.Name + ". Its log has the details.", Err: err}
+			return "", false, &connect.Error{Kind: connect.Other, Message: phrase.NewAccessNotStored.Say(p.Name), Err: err}
 		}
 		if !replaced {
 			return "", true, nil

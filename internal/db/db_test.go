@@ -143,14 +143,16 @@ func TestTransactionsTakeWriteLockAtBegin(t *testing.T) {
 	}
 }
 
-// Accounts and mail from before 0005 get useful values.
-func TestUpgradeToCompose(t *testing.T) {
-	ctx := context.Background()
+// oldDatabase returns the path of a database with only the first migrations,
+// and with what fill puts into it.
+func oldDatabase(t *testing.T, migrations int, fill func(exec func(query string))) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.db")
 	old, err := sql.Open(driverName, dsn(path))
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer old.Close()
 	exec := func(q string) {
 		t.Helper()
 		if _, err := old.Exec(q); err != nil {
@@ -158,22 +160,29 @@ func TestUpgradeToCompose(t *testing.T) {
 		}
 	}
 	exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT '')`)
-	files, _ := fs.Glob(migrationFS, "migrations/000[1-4]*.sql")
-	for i, f := range files {
+	files, _ := fs.Glob(migrationFS, "migrations/*.sql")
+	for i, f := range files[:migrations] {
 		b, _ := migrationFS.ReadFile(f)
 		exec(string(b))
 		exec(fmt.Sprintf(`INSERT INTO schema_migrations (version, name) VALUES (%d, 'x')`, i+1))
 	}
-	exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'me', 'x')`)
-	exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES
+	fill(exec)
+	return path
+}
+
+// Accounts and mail from before 0005 get useful values.
+func TestUpgradeToCompose(t *testing.T) {
+	ctx := context.Background()
+	path := oldDatabase(t, 4, func(exec func(string)) {
+		exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'me', 'x')`)
+		exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES
 		(1, 1, 'a', 'a', 'x', 'smtp.gmail.com', 'a'), (2, 1, 'b', 'b', 'x', 'smtp.example.test', 'b')`)
-	exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (1, 2, 'INBOX', 'inbox'), (2, 2, 'Sent', 'sent'), (3, 2, 'Junk', 'junk'), (4, 2, 'x', NULL)`)
-	exec(`INSERT INTO messages (mailbox_id, uid, from_name, from_addr, to_json, cc_json, received_at) VALUES
+		exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (1, 2, 'INBOX', 'inbox'), (2, 2, 'Sent', 'sent'), (3, 2, 'Junk', 'junk'), (4, 2, 'x', NULL)`)
+		exec(`INSERT INTO messages (mailbox_id, uid, from_name, from_addr, to_json, cc_json, received_at) VALUES
 		(1, 1, 'Bob', 'bob@x.test', '[]', NULL, '2026-01-01T00:00:00Z'), (1, 2, NULL, NULL, NULL, NULL, '2026-01-01T00:00:00Z'),
 		(2, 1, '', 'b', '[{"name":"","addr":"BOB@x.test"}]', '[{"name":"C","addr":"c@x.test"}]', '2026-01-02T00:00:00Z'),
 		(3, 1, '', 'spam@x.test', '[]', '[]', '2026-01-01T00:00:00Z'), (4, 1, '', 'd@x.test', '[]', '[]', '2026-01-01T00:00:00Z')`)
-	old.Close()
-
+	})
 	database, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -221,5 +230,28 @@ func TestOnlyTheOwnerCanRead(t *testing.T) {
 			}
 		}
 		database.Close()
+	}
+}
+
+// Someone who already has a calendar gets the tables for contacts, and loses
+// nothing.
+func TestUpgradeToContacts(t *testing.T) {
+	ctx := context.Background()
+	path := oldDatabase(t, 12, func(exec func(string)) {
+		exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'a', 'x')`)
+		exec(`INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (1, 'a', 'x')`)
+		exec(`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only, hidden, sync_token) VALUES (7, 1, 'calendar', '/c/', 'Work', '', 0, 1, 'token')`)
+		exec(`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data, unreadable) VALUES (9, 7, '/c/a', 'e', 'u', 'd', 1)`)
+		exec(`INSERT INTO events (object_id, collection_id, first_at) VALUES (9, 7, 1)`)
+	})
+	database, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var got string
+	if err := database.QueryRow(`SELECT c.name || c.hidden || c.sync_token || o.data || e.first_at || (SELECT COUNT(*) FROM contacts)
+		FROM dav_collections c JOIN dav_objects o ON o.collection_id = c.id JOIN events e ON e.object_id = o.id`).Scan(&got); err != nil || got != "Work1tokend10" {
+		t.Errorf("%q %v", got, err)
 	}
 }

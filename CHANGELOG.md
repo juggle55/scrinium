@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Contacts:** Scrinium reads the address books of your calendar server and suggests
+  your contacts while you write, by name, nickname, organisation or address. An
+  existing login loads them by itself after the update. Pages to see and change
+  contacts come later.
+- Fixed: changing one event of a series that has no identifier (`UID`) created a second,
+  independent event. Scrinium now refuses to change such events one by one.
+- Fixed: built with Go 1.26, Scrinium never finished creating or changing events with
+  a time zone. The container image was not affected.
+- Fixed: if something changed while a page was loading, the page could show the old
+  state until the next change.
+
+## v0.4.0
+
+Calendar (milestone M4).
+
+- **Calendar:** month, week, day and list, with your calendars from Radicale or
+  another CalDAV server. The units in `deploy/` now run Scrinium and Radicale in
+  one pod. [docs/calendar.md](docs/calendar.md) explains the setup, phones, and the
+  optional move from the single container.
+- **Changing events:** create, change, move and delete them, also single events of a
+  series. Only what you changed is written, and details from other programs stay.
+  If someone else changed the event meanwhile, you see both versions. Deleting can
+  be undone.
+- **Changing calendars:** create, rename, recolour and delete them in the sidebar.
 - **Phones:** in narrow windows, the sidebar is a drawer that opens with the
   menu button, and all pages fit the screen.
 - **German:** Scrinium speaks German. It follows the language of the browser, or
@@ -11,6 +35,13 @@
   answer, blocked clients can no longer get around the login limiter, and
   requests that never finish are ended. Only the owner of the database can read
   it. Everyone has to log in once after the update.
+
+Known limits:
+
+- Scrinium sends no invitations and does not remind you of events. Reminders work on
+  your phone.
+- No "this and all following" for series, and no search in the calendar yet.
+- Tested with Radicale and RustiCal, not yet with real phones.
 
 ## v0.3.0
 

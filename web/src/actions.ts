@@ -1,4 +1,4 @@
-import { api, type Action, type ActionResult, type Message } from "./api";
+import { api, type Action, type ActionResult, type Calendar, type Message } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { mailboxesQuery } from "./queries";
@@ -8,12 +8,15 @@ import { createStore } from "./store";
 /** What an action needs to know about a message. */
 export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "flagged">;
 
-export type Notice = { key: number; text: string; failed: boolean; undo?: () => void };
+export type Notice = { key: number; text: string; failed: boolean; undo?: () => void; undoLabel?: string };
 
 export type Dialog =
   | { kind: "move"; messages: Target[]; onDone: () => void }
   | { kind: "archive"; messages: Target[] }
   | { kind: "confirm"; title: string; text: string; button: string; run: () => void }
+  | { kind: "choose"; title: string; options: { label: string; run: () => void }[] }
+  /** Without a calendar, it creates one. */
+  | { kind: "calendar"; calendar?: Calendar }
   | { kind: "shortcuts" };
 
 /** What the server has not confirmed yet, or what the lists do not show yet. */
@@ -32,8 +35,9 @@ export const showDialog = (dialog: Dialog) => update({ dialogs: [...store.get().
 export const closeDialog = () => update({ dialogs: store.get().dialogs.slice(1) });
 export const closeNotice = () => update({ notice: undefined });
 
-function notify(text: string, failed = false, undo?: () => void) {
-  update({ notice: { key: ++lastKey, text, failed, undo } });
+/** Says what has happened, at the bottom of the page. */
+export function notify(text: string, failed = false, undo?: () => void, undoLabel?: string) {
+  update({ notice: { key: ++lastKey, text, failed, undo, undoLabel } });
 }
 
 /** The messages as they will be once all pending actions are done. */

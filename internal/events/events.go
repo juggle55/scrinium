@@ -26,6 +26,8 @@ const (
 	TypeOutboxChanged   Type = "outbox.changed"   // without data
 	TypeCalendarChanged Type = "calendar.changed" // calendars or events, without data
 	TypeCalendarStatus  Type = "calendar.status"  // the state of the sync, without data
+	TypeContactsChanged Type = "contacts.changed" // address books or contacts, without data
+	TypeContactsStatus  Type = "contacts.status"  // the state of the sync, without data
 )
 
 // bufferSize is how many events may wait for a slow browser.

@@ -20,8 +20,8 @@ import (
 
 const (
 	requestTimeout = 30 * time.Second
-	// maxAnswer is far more than a calendar of many thousand events needs, as
-	// these are loaded in batches.
+	// maxAnswer is far more than an ordinary answer needs, as objects are
+	// loaded in batches.
 	maxAnswer    = 32 << 20
 	maxRedirects = 5
 )
@@ -61,7 +61,7 @@ const (
 	Other       Kind = iota
 	Login            // the server refused the user name or password
 	Unreachable      // no connection, or no complete answer
-	NotDAV           // something answers, but not as a CalDAV server does
+	NotDAV           // something answers, but not as a DAV server does
 	Foreign          // the server points to another one
 	Status           // any other HTTP status, see Error.Status
 	TooLarge         // the answer is larger than Client accepts
@@ -83,6 +83,11 @@ func (e *Error) Unwrap() error { return e.Err }
 func HasStatus(err error, status int) bool {
 	var e *Error
 	return errors.As(err, &e) && e.Status == status
+}
+
+// IsGone reports whether err says that there is nothing at an address.
+func IsGone(err error) bool {
+	return HasStatus(err, http.StatusNotFound) || HasStatus(err, http.StatusGone)
 }
 
 func notDAV(err error) *Error {
@@ -230,7 +235,7 @@ func (c *Client) Put(ctx context.Context, path, contentType string, data []byte,
 	if ifMatch == "" {
 		h.Set("If-None-Match", "*")
 	} else {
-		h.Set("If-Match", ifMatch)
+		h.Set("If-Match", strong(ifMatch))
 	}
 	a, err := c.do(ctx, "PUT", path, h, data)
 	if err != nil {
@@ -241,6 +246,6 @@ func (c *Client) Put(ctx context.Context, path, contentType string, data []byte,
 
 // Delete removes an object that still has this ETag.
 func (c *Client) Delete(ctx context.Context, path, ifMatch string) error {
-	_, err := c.do(ctx, "DELETE", path, http.Header{"If-Match": {ifMatch}}, nil)
+	_, err := c.do(ctx, "DELETE", path, http.Header{"If-Match": {strong(ifMatch)}}, nil)
 	return err
 }

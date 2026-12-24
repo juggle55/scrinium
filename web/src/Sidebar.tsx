@@ -37,7 +37,7 @@ export default function Sidebar({ user, path, location }: Props) {
       write.mutate({ mode: "new", accountId: sender });
     }
   };
-  useShortcuts({ c: writeNew });
+  useShortcuts(path === "/calendar" ? {} : { c: writeNew }); // there it is a new event
   const stuck = outbox.data?.some((m) => m.state === "failed" || m.state === "unclear");
 
   const enabled = new Set(accounts.data?.filter((a) => a.enabled).map((a) => a.id));

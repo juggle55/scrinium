@@ -27,13 +27,12 @@ END:VTIMEZONE
 `
 
 // The files follow the pattern of the programs, but are written by hand.
-func TestPrograms(t *testing.T) {
-	for _, tt := range []struct {
-		name, data string
-		want       []string // from January to April 2026, in Berlin
-		reminder   int64
-	}{
-		{"Google", `BEGIN:VCALENDAR
+var programs = []struct {
+	name, data string
+	want       []string // from January to April 2026, in Berlin
+	reminder   int64
+}{
+	{"Google", `BEGIN:VCALENDAR
 PRODID:-//Google Inc//Google Calendar 70.9054//EN
 VERSION:2.0
 CALSCALE:GREGORIAN
@@ -70,7 +69,7 @@ END:VEVENT
 END:VCALENDAR
 `, []string{"03-23 10:00/03-23 10:30 Weekly", "03-31 14:00/03-31 14:30 Weekly, moved", "04-13 10:00/04-13 10:30 Weekly"}, 600},
 
-		{"Apple", `BEGIN:VCALENDAR
+	{"Apple", `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//Apple Inc.//macOS 15.2//EN
 CALSCALE:GREGORIAN
@@ -99,7 +98,7 @@ END:VEVENT
 END:VCALENDAR
 `, []string{"01-10 18:00/01-10 19:00 Dinner"}, 3600},
 
-		{"Outlook", `BEGIN:VCALENDAR
+	{"Outlook", `BEGIN:VCALENDAR
 PRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN
 VERSION:2.0
 METHOD:PUBLISH
@@ -143,7 +142,7 @@ END:VEVENT
 END:VCALENDAR
 `, []string{"03-27 09:00/03-27 09:30 Morning", "03-28 09:00/03-28 09:30 Morning", "03-29 09:00/03-29 09:30 Morning", "03-30 09:00/03-30 09:30 Morning"}, 900},
 
-		{"Thunderbird", `BEGIN:VCALENDAR
+	{"Thunderbird", `BEGIN:VCALENDAR
 PRODID:-//Mozilla.org/NONSGML Mozilla Calendar V1.1//EN
 VERSION:2.0
 ` + berlinZone + `BEGIN:VEVENT
@@ -166,7 +165,7 @@ END:VEVENT
 END:VCALENDAR
 `, []string{"02-16/02-18 Holiday"}, 86400},
 
-		{"DAVx5", `BEGIN:VCALENDAR
+	{"DAVx5", `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:DAVx5/4.5-ose ical4j/3.2.19 (org.fossify.calendar)
 ` + berlinZone + `BEGIN:VEVENT
@@ -196,13 +195,16 @@ STATUS:CANCELLED
 END:VEVENT
 END:VCALENDAR
 `, []string{"01-06 19:00/01-06 20:30 Sport", "01-13 19:00/01-13 20:30 Sport cancelled", "01-20 19:00/01-20 20:30 Sport"}, 1800},
-	} {
+}
+
+func TestPrograms(t *testing.T) {
+	for _, tt := range programs {
 		t.Run(tt.name, func(t *testing.T) {
 			o := parse(t, strings.ReplaceAll(tt.data, "\n", "\r\n"))
 			if got := expand(t, o, berlin, "2026-01-01", "2026-05-01"); !slices.Equal(got, tt.want) {
 				t.Errorf("got  %q\nwant %q", got, tt.want)
 			}
-			if d := o.Details(o.events[0]); len(d.Reminders) != 1 || d.Reminders[0].SecondsBefore != tt.reminder {
+			if d := o.Details(Occurrence{Event: o.events[0], start: o.events[0].start}); len(d.Reminders) != 1 || d.Reminders[0].SecondsBefore != tt.reminder {
 				t.Errorf("reminders %+v, want %d seconds", d.Reminders, tt.reminder)
 			}
 		})

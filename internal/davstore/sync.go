@@ -1,4 +1,4 @@
-package calendar
+package davstore
 
 import (
 	"cmp"
@@ -42,29 +42,27 @@ type Options struct {
 	MinBackoff time.Duration // before the first retry, see package retry
 }
 
-const (
-	batchSize = 100
-)
-
-// Syncer keeps the copy of all calendars in step with the server. One goroutine
-// works for all users, one after the other.
+// Syncer keeps the copy in step with the server. For each kind, one goroutine
+// works for all users, one after the other: trouble with contacts does not hold
+// up the calendar.
 type Syncer struct {
 	store *Store
 	hub   *events.Hub
 	opts  Options
-	poke  chan struct{}
+	poke  map[*Kind]chan struct{}
 	stop  context.CancelFunc
-	done  chan struct{}
+	done  sync.WaitGroup
 
 	mu    sync.Mutex
-	users map[int64]*userSync
+	users map[int64]map[*Kind]*userSync
 }
 
+// userSync is the sync of one kind for one user.
 type userSync struct {
 	status   Status
 	next     time.Time
 	backoff  retry.Backoff
-	homes    []string // empty: look for them
+	homes    []string // nil: look for them
 	lastFull time.Time
 }
 
@@ -79,26 +77,30 @@ func NewSyncer(store *Store, hub *events.Hub, opts Options) *Syncer {
 	if opts.MinBackoff == 0 {
 		opts.MinBackoff = 10 * time.Second
 	}
-	return &Syncer{store: store, hub: hub, opts: opts, poke: make(chan struct{}, 1), users: map[int64]*userSync{}}
+	y := &Syncer{store: store, hub: hub, opts: opts, poke: map[*Kind]chan struct{}{}, users: map[int64]map[*Kind]*userSync{}}
+	for _, kind := range store.kinds {
+		y.poke[kind] = make(chan struct{}, 1)
+	}
+	return y
 }
 
 // Start begins syncing for everyone with a login.
 func (y *Syncer) Start() error {
 	ctx, cancel := context.WithCancel(context.Background())
-	y.stop, y.done = cancel, make(chan struct{})
+	y.stop = cancel
 	if y.store.url == nil {
-		close(y.done)
 		return nil
 	}
 	ids, err := y.store.users(ctx)
 	if err != nil {
-		close(y.done)
 		return err
 	}
 	for _, id := range ids {
 		y.LoginChanged(id)
 	}
-	go y.run(ctx)
+	for _, kind := range y.store.kinds {
+		y.done.Go(func() { y.run(ctx, kind) })
+	}
 	return nil
 }
 
@@ -106,14 +108,18 @@ func (y *Syncer) Start() error {
 func (y *Syncer) Close() {
 	if y.stop != nil {
 		y.stop()
-		<-y.done
+		y.done.Wait()
 	}
 }
 
 // LoginChanged starts over with a new login.
 func (y *Syncer) LoginChanged(userID int64) {
+	all := map[*Kind]*userSync{}
+	for _, kind := range y.store.kinds {
+		all[kind] = &userSync{status: Status{State: Syncing}, backoff: retry.Backoff{Shortest: y.opts.MinBackoff}}
+	}
 	y.mu.Lock()
-	y.users[userID] = &userSync{status: Status{State: Syncing}, backoff: retry.Backoff{Shortest: y.opts.MinBackoff}}
+	y.users[userID] = all
 	y.mu.Unlock()
 	y.wake(userID)
 }
@@ -127,64 +133,78 @@ func (y *Syncer) LoginRemoved(userID int64) {
 }
 
 // Now syncs a user at once, unless the server has refused the login.
-func (y *Syncer) Now(userID int64) {
+func (y *Syncer) Now(userID int64, kind *Kind) {
 	y.mu.Lock()
-	if u := y.users[userID]; u != nil && u.status.State != Stopped {
+	if u := y.users[userID][kind]; u != nil && u.status.State != Stopped {
 		u.next = time.Time{}
 	}
 	y.mu.Unlock()
-	y.look()
+	y.look(kind)
+}
+
+// changed tells the browsers of a user to load everything again.
+func (y *Syncer) changed(userID int64, kind *Kind) {
+	y.hub.Publish(userID, events.Event{Type: kind.Changed})
 }
 
 // wake shows a new or removed login everywhere.
 func (y *Syncer) wake(userID int64) {
-	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarStatus})
-	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarChanged})
-	y.look()
+	for _, kind := range y.store.kinds {
+		y.hub.Publish(userID, events.Event{Type: kind.StatusChanged})
+		y.changed(userID, kind)
+		y.look(kind)
+	}
 }
 
 // look makes run check who is due.
-func (y *Syncer) look() {
+func (y *Syncer) look(kind *Kind) {
 	select {
-	case y.poke <- struct{}{}:
+	case y.poke[kind] <- struct{}{}:
 	default:
 	}
 }
 
 // Status returns the state, or nil for a user without a login.
-func (y *Syncer) Status(userID int64) *Status {
+func (y *Syncer) Status(userID int64, kind *Kind) *Status {
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	if u := y.users[userID]; u != nil {
+	if u := y.users[userID][kind]; u != nil {
 		status := u.status
 		return &status
 	}
 	return nil
 }
 
-func (y *Syncer) run(ctx context.Context) {
-	defer close(y.done)
+// Resting reports whether no sync is running or due soon. Tests use it to make
+// sure that none hides a mistake.
+func (y *Syncer) Resting(userID int64, kind *Kind) bool {
+	s := y.Status(userID, kind)
+	_, wait := y.due(kind)
+	return s != nil && s.State == Idle && wait > time.Minute && len(y.poke[kind]) == 0
+}
+
+func (y *Syncer) run(ctx context.Context, kind *Kind) {
 	for ctx.Err() == nil {
-		id, wait := y.due()
+		id, wait := y.due(kind)
 		if wait > 0 {
 			select {
 			case <-ctx.Done():
-			case <-y.poke:
+			case <-y.poke[kind]:
 			case <-time.After(wait):
 			}
 			continue
 		}
-		y.syncUser(ctx, id)
+		y.syncUser(ctx, id, kind)
 	}
 }
 
 // due returns the user who waits the longest, or how long nobody needs a sync.
-func (y *Syncer) due() (userID int64, wait time.Duration) {
+func (y *Syncer) due(kind *Kind) (userID int64, wait time.Duration) {
 	y.mu.Lock()
 	defer y.mu.Unlock()
 	var first *userSync
-	for id, u := range y.users {
-		if u.status.State != Stopped && (first == nil || u.next.Before(first.next)) {
+	for id, all := range y.users {
+		if u := all[kind]; u.status.State != Stopped && (first == nil || u.next.Before(first.next)) {
 			userID, first = id, u
 		}
 	}
@@ -194,9 +214,9 @@ func (y *Syncer) due() (userID int64, wait time.Duration) {
 	return userID, time.Until(first.next)
 }
 
-func (y *Syncer) syncUser(ctx context.Context, userID int64) {
+func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	y.mu.Lock()
-	u := y.users[userID]
+	u := y.users[userID][kind]
 	if u == nil {
 		y.mu.Unlock()
 		return
@@ -212,7 +232,7 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64) {
 	}
 	var homes []string
 	err := contain.Panics(func() (err error) {
-		homes, err = y.sync(ctx, userID, job.homes, full)
+		homes, err = y.sync(ctx, userID, kind, job.homes, full)
 		return err
 	})
 	if ctx.Err() != nil {
@@ -220,22 +240,31 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64) {
 	}
 
 	y.mu.Lock()
-	if y.users[userID] != u {
+	if y.users[userID][kind] != u || u.status.State == Stopped {
 		y.mu.Unlock()
-		return // another login
+		return // another login, or this one does not work any more
 	}
 	if errors.Is(err, ErrNoLogin) {
 		delete(y.users, userID) // removed without telling, such as with the user
 		y.mu.Unlock()
 		return
 	}
+	changed := []*Kind{kind}
 	if err == nil {
 		u.succeeded(homes, full)
-	} else {
-		u.failed(err, slog.With("user", userID))
+	} else if u.failed(err, kind, slog.With("user", userID, "kind", kind.Name)) {
+		// The login is the same for everything.
+		for other, v := range y.users[userID] {
+			if other != kind {
+				v.status.State, v.status.LastError = Stopped, u.status.LastError
+				changed = append(changed, other)
+			}
+		}
 	}
 	y.mu.Unlock()
-	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarStatus})
+	for _, kind := range changed {
+		y.hub.Publish(userID, events.Event{Type: kind.StatusChanged})
+	}
 }
 
 func (u *userSync) succeeded(homes []string, full bool) {
@@ -247,12 +276,12 @@ func (u *userSync) succeeded(homes []string, full bool) {
 	u.status = Status{State: Idle, LastSuccess: time.Now().UTC().Format(time.RFC3339)}
 }
 
-// failed decides whether to try again.
-func (u *userSync) failed(err error, log *slog.Logger) {
+// failed decides whether to try again. If not, it returns true.
+func (u *userSync) failed(err error, kind *Kind, log *slog.Logger) (giveUp bool) {
 	u.homes = nil // they may have moved
-	message := phrase.CalendarsNotLoaded.Say()
+	message := kind.NotLoaded
 	var failed *dav.Error
-	giveUp := errors.Is(err, ErrPasswordNeeded)
+	giveUp = errors.Is(err, ErrPasswordNeeded)
 	if giveUp {
 		message = phrase.CalendarPasswordUnreadable.Say()
 	} else if errors.As(err, &failed) {
@@ -262,13 +291,14 @@ func (u *userSync) failed(err error, log *slog.Logger) {
 	u.status.LastError = message
 	if giveUp {
 		u.status.State = Stopped
-		log.Warn("calendar sync stopped, the server refuses the login")
-		return
+		log.Warn("sync stopped, the calendar and contacts server refuses the login")
+		return true
 	}
 	u.status.State = Retrying
 	wait := u.backoff.Next()
 	u.next = time.Now().Add(wait)
-	log.Warn("calendar sync failed, will retry", "err", describe(err), "wait", wait.Round(time.Second))
+	log.Warn("sync with the calendar and contacts server failed, will retry", "err", describe(err), "wait", wait.Round(time.Second))
+	return false
 }
 
 // describe adds the cause for the log. It contains addresses, never contents.
@@ -280,34 +310,34 @@ func describe(err error) string {
 	return err.Error()
 }
 
-// sync brings the copy of one user up to date.
-func (y *Syncer) sync(ctx context.Context, userID int64, homes []string, full bool) (_ []string, err error) {
+// sync brings one kind of the copy of one user up to date.
+func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, homes []string, full bool) (_ []string, err error) {
 	client, sealed, err := y.store.client(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	if len(homes) == 0 {
-		if homes, err = client.Homes(ctx); err != nil {
+	if homes == nil {
+		if homes, err = client.Homes(ctx, kind.Content); err != nil {
 			return nil, err
 		}
 	}
-	list, err := client.Calendars(ctx, homes)
+	list, err := client.Collections(ctx, kind.Content, homes)
 	if err != nil {
 		return nil, err
 	}
 	changed := false
 	if err := y.store.write(ctx, userID, sealed, func(tx *sql.Tx) (err error) {
-		changed, err = replaceCalendars(ctx, tx, userID, list)
+		changed, err = replaceCollections(ctx, tx, userID, kind, list)
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	publish := func() { y.hub.Publish(userID, events.Event{Type: events.TypeCalendarChanged}) }
+	publish := func() { y.changed(userID, kind) }
 	if changed {
 		publish()
 	}
 
-	stored, err := y.store.collections(ctx, userID)
+	stored, err := y.store.collections(ctx, userID, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -317,15 +347,15 @@ func (y *Syncer) sync(ctx context.Context, userID int64, homes []string, full bo
 	}
 	var firstErr error
 	for _, c := range stored {
-		seen := current[c.path]
+		seen := current[c.Path]
 		if !full && seen != "" && seen == c.seenToken {
 			continue
 		}
-		job := calendarSync{y.store, client, userID, sealed, c, seen, publish}
+		job := collectionSync{y.store, client, kind, userID, sealed, c, seen, publish}
 		if err := job.run(ctx, full); err != nil {
 			var failed *dav.Error
 			if errors.As(err, &failed) && failed.Kind == dav.Status && ctx.Err() == nil {
-				// Something about this calendar. The others may still work.
+				// Something about this collection. The others may still work.
 				firstErr = cmp.Or(firstErr, err)
 				continue
 			}
@@ -335,39 +365,40 @@ func (y *Syncer) sync(ctx context.Context, userID int64, homes []string, full bo
 	return homes, firstErr
 }
 
-// calendarSync is one pass over one calendar.
-type calendarSync struct {
+// collectionSync is one pass over one collection.
+type collectionSync struct {
 	store   *Store
 	client  *dav.Client
+	kind    *Kind
 	userID  int64
 	sealed  []byte
-	c       collection
-	seen    string // the token in the list of calendars
+	c       Collection
+	seen    string // the token in the list of collections
 	publish func()
 }
 
 // run loads what changed. Everything is stored in batches, and the token only
 // with the last one: after an interruption, the next pass finds the same
 // changes again and skips the objects it already has.
-func (j calendarSync) run(ctx context.Context, full bool) error {
+func (j collectionSync) run(ctx context.Context, full bool) error {
 	token := j.c.syncToken
 	if full {
 		token = ""
 	}
-	items, next, err := j.client.Changes(ctx, j.c.path, token)
+	items, next, err := j.client.Changes(ctx, j.c.Path, token)
 	if token != "" && refusesRequest(err) {
-		token = "" // too old, or the calendar was created anew
-		items, next, err = j.client.Changes(ctx, j.c.path, token)
+		token = "" // too old, or the collection was created anew
+		items, next, err = j.client.Changes(ctx, j.c.Path, token)
 	}
 	if refusesRequest(err) {
 		// A server without sync tokens.
-		items, err = j.client.List(ctx, j.c.path)
+		items, err = j.client.List(ctx, j.c.Path)
 	}
 	if err != nil {
 		return err
 	}
 
-	stored, err := j.store.objects(ctx, j.c.id)
+	stored, err := j.store.objects(ctx, j.c.ID)
 	if err != nil {
 		return err
 	}
@@ -397,7 +428,7 @@ func (j calendarSync) run(ctx context.Context, full bool) error {
 	}
 
 	for len(load) > 0 {
-		batch := load[:min(batchSize, len(load))]
+		batch := load[:min(j.kind.BatchSize, len(load))]
 		load = load[len(batch):]
 		found, err := j.load(ctx, batch, etags)
 		if err != nil {
@@ -406,10 +437,10 @@ func (j calendarSync) run(ctx context.Context, full bool) error {
 		if err := j.store.write(ctx, j.userID, j.sealed, func(tx *sql.Tx) error {
 			for _, item := range found {
 				if item.Gone {
-					if err := deleteObject(ctx, tx, j.c.id, item.Path); err != nil {
+					if err := deleteObject(ctx, tx, j.c.ID, item.Path); err != nil {
 						return err
 					}
-				} else if err := putObject(ctx, tx, j.c.id, item); err != nil {
+				} else if err := putObject(ctx, tx, j.kind, j.c.ID, item); err != nil {
 					return err
 				}
 			}
@@ -421,11 +452,11 @@ func (j calendarSync) run(ctx context.Context, full bool) error {
 	}
 	if err := j.store.write(ctx, j.userID, j.sealed, func(tx *sql.Tx) error {
 		for _, path := range gone {
-			if err := deleteObject(ctx, tx, j.c.id, path); err != nil {
+			if err := deleteObject(ctx, tx, j.c.ID, path); err != nil {
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE dav_collections SET sync_token = ?, seen_token = ? WHERE id = ?`, next, j.seen, j.c.id)
+		_, err := tx.ExecContext(ctx, `UPDATE dav_collections SET sync_token = ?, seen_token = ? WHERE id = ?`, next, j.seen, j.c.ID)
 		return err
 	}); err != nil {
 		return err
@@ -447,8 +478,8 @@ func refusesRequest(err error) bool {
 // load returns one item for each path, spelled as in paths. What the server does
 // not send becomes an unreadable object, so that it is counted and not asked for
 // again and again.
-func (j calendarSync) load(ctx context.Context, paths []string, etags map[string]string) ([]dav.Item, error) {
-	found, err := j.client.Multiget(ctx, j.c.path, paths)
+func (j collectionSync) load(ctx context.Context, paths []string, etags map[string]string) ([]dav.Item, error) {
+	found, err := j.client.Multiget(ctx, j.kind.Content, j.c.Path, paths)
 	var failed *dav.Error
 	if errors.As(err, &failed) && failed.Kind == dav.TooLarge {
 		if len(paths) > 1 {
@@ -480,9 +511,4 @@ func (j calendarSync) load(ctx context.Context, paths []string, etags map[string
 		out = append(out, item)
 	}
 	return out, nil
-}
-
-func deleteObject(ctx context.Context, tx *sql.Tx, collectionID int64, path string) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM dav_objects WHERE collection_id = ? AND path = ?`, collectionID, path)
-	return err
 }

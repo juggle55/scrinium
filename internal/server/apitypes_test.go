@@ -20,6 +20,8 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/contacts"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
@@ -93,18 +95,36 @@ var apiTypes = []struct {
 	{"EditResponse", editResponse{}},
 
 	{"DAVLogin", davLoginRequest{}},
-	{"DAVAccount", calendar.Account{}},
+	{"DAVAccount", davstore.Account{}},
+	{"AddressBook", contacts.AddressBook{}},
+	{"AddressBooks", addressBooksResponse{}},
+	{"Suggestion", contacts.Suggestion{}},
 	{"Calendar", calendar.Calendar{}},
+	{"NewCalendar", calendar.NewCalendar{}},
 	{"CalendarChange", calendarChange{}},
-	{"CalendarState", calendar.State("")},
-	{"CalendarStatus", calendar.Status{}},
+	{"CalendarRemoval", calendarRemoval{}},
+	{"DAVState", davstore.State("")},
+	{"DAVStatus", davstore.Status{}},
 	{"Calendars", calendarsResponse{}},
 	{"CalendarEvent", calendar.Occurrence{}},
 	{"CalendarPeriod", calendar.Period{}},
 	{"Attendee", ics.Person{}},
 	{"Reminder", ics.Reminder{}},
 	{"EventText", ics.Details{}},
+	{"EventTimes", ics.Times{}},
 	{"CalendarEventDetails", calendar.EventDetails{}},
+	{"RepeatUnit", ics.Unit("")},
+	{"MonthlyRepeat", ics.Monthly("")},
+	{"EventRepeat", ics.Repeat{}},
+	{"EventReminder", ics.ReminderChange{}},
+	{"EventFields", ics.Change{}},
+	{"NewEvent", calendar.NewEvent{}},
+	{"EventChange", calendar.EventChange{}},
+	{"EventRemoval", eventRemoval{}},
+	{"RemovedEvent", removedEvent{}},
+	{"SavedEvent", calendar.Saved{}},
+	{"EventRefusalReason", refusalReason("")},
+	{"EventRefusal", eventRefusal{}},
 
 	{"LiveEvent", events.Type("")},
 	{"MailboxChanged", events.MailboxChanged{}},

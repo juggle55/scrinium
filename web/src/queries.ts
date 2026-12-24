@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
+import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
 
 // Everything that several components load, for useQuery. The keys are for
@@ -13,6 +14,7 @@ export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: a
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.drafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.outbox });
 export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.calendars });
+export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.addressBooks });
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
 
 export const accountStatusKey = ["accountStatus"];
@@ -45,10 +47,18 @@ export function reloadAccounts(): Promise<void> {
 }
 
 export function reloadCalendar() {
-  calendarKeys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+  calendarKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
+}
+
+/** Suggestions come from contacts, too. */
+export const suggestionsKey = ["addresses"];
+const contactKeys = [addressBooksQuery.queryKey, suggestionsKey];
+
+export function reloadContacts() {
+  contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
 
 /** For another login, which may be that of another user. */
-export function forgetCalendar() {
-  calendarKeys.forEach((queryKey) => queryClient.removeQueries({ queryKey }));
+export function forgetDav() {
+  [...calendarKeys, ...contactKeys].forEach((queryKey) => queryClient.removeQueries({ queryKey }));
 }

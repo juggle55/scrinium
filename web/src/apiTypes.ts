@@ -442,6 +442,29 @@ export type DAVAccount = {
   needsPassword: boolean;
 };
 
+/** AddressBook is an address book on the server. */
+export type AddressBook = {
+  id: number;
+  name: string;
+  readOnly: boolean;
+  contacts: number;
+  /** unreadable counts contacts that Scrinium cannot read and does not show. */
+  unreadable: number;
+};
+
+/** addressBooks has the address books as they were loaded last. */
+export type AddressBooks = {
+  addressBooks: AddressBook[];
+  /** null without a login */
+  status: DAVStatus | null;
+};
+
+/** Suggestion is someone to write to. */
+export type Suggestion = {
+  name: string;
+  addr: string;
+};
+
 /** Calendar is a calendar on the server. */
 export type Calendar = {
   id: number;
@@ -455,20 +478,36 @@ export type Calendar = {
   unreadable: number;
 };
 
-export type CalendarChange = {
-  hidden: boolean | null;
+/** NewCalendar is a calendar to create. */
+export type NewCalendar = {
+  name: string;
+  /** #rrggbb */
+  color: string;
 };
 
-/** CalendarState is what the sync of a user is doing. */
-export type CalendarState =
+/** CalendarChange leaves out what stays. */
+export type CalendarChange = {
+  hidden: boolean | null;
+  name: string | null;
+  /** #rrggbb */
+  color: string | null;
+};
+
+/** CalendarRemoval repeats the name, because this cannot be undone. */
+export type CalendarRemoval = {
+  name: string;
+};
+
+/** DAVState is what the sync of a user is doing. */
+export type DAVState =
   | "syncing" // the first time, or after a new login
   | "idle" // up to date
   | "retrying" // failed, will try again
   | "stopped"; // failed, waits for a new login
 
-/** CalendarStatus is shown to the user. */
-export type CalendarStatus = {
-  state: CalendarState;
+/** DAVStatus is shown to the user. */
+export type DAVStatus = {
+  state: DAVState;
   /** RFC 3339, empty if never */
   lastSuccess: string;
   /** lastError is missing while everything works. */
@@ -479,7 +518,7 @@ export type CalendarStatus = {
 export type Calendars = {
   calendars: Calendar[];
   /** null without a login */
-  status: CalendarStatus | null;
+  status: DAVStatus | null;
 };
 
 /** CalendarEvent is one time an event takes place, as lists show it. */
@@ -549,10 +588,126 @@ export type EventText = {
   organizer: Attendee | null;
   attendees: Attendee[];
   reminders: Reminder[];
+  /** times are the ones of this occurrence, as the event states them. */
+  times: EventTimes;
+};
+
+/** EventTimes say when an event takes place, in its own time zone. */
+export type EventTimes = {
+  allDay: boolean;
+  /**
+   * start and end look like 2026-01-31T10:00, or like 2026-01-31 for whole days. The end is
+   * not included.
+   */
+  start: string;
+  end: string;
+  /** timeZone is an IANA name, empty for times that count wherever one is, or OwnZone. */
+  timeZone: string;
 };
 
 /** CalendarEventDetails is everything about one occurrence. */
-export type CalendarEventDetails = CalendarEvent & EventText;
+export type CalendarEventDetails = CalendarEvent & EventText & {
+  /** etag names the version, see EventChange. */
+  etag: string;
+};
+
+/** RepeatUnit is how often an event repeats. */
+export type RepeatUnit =
+  | ""
+  | "day"
+  | "week"
+  | "month"
+  | "year";
+
+/** MonthlyRepeat is the way an event repeats every month. */
+export type MonthlyRepeat =
+  | "date" // on the 27th
+  | "weekday" // on the fourth Friday
+  | "lastWeekday"; // on the last Friday
+
+/** EventRepeat is a repetition that the form can show. */
+export type EventRepeat = {
+  unit: RepeatUnit;
+  /** 2 means every second one */
+  interval: number;
+  /** weekdays are for weeks, from Monday (0) to Sunday (6). */
+  weekdays: number[];
+  /** monthly says what stays the same from month to month. */
+  monthly: MonthlyRepeat;
+  /** 0 if it does not end after a number of times */
+  count: number;
+  /** the last day like 2026-01-31, or empty */
+  until: string;
+};
+
+/** EventReminder sets the only reminder, or removes it. */
+export type EventReminder = {
+  /** null for no reminder */
+  secondsBefore: number | null;
+};
+
+/** EventFields is what the user wants to be different. Nil fields stay as they are. */
+export type EventFields = {
+  title: string | null;
+  location: string | null;
+  description: string | null;
+  times: EventTimes | null;
+  repeat: EventRepeat | null;
+  reminder: EventReminder | null;
+};
+
+/** NewEvent is an event to create. */
+export type NewEvent = EventFields & {
+  calendarId: number;
+};
+
+/** EventChange is what the user changed in the form. */
+export type EventChange = EventFields & {
+  /** etag is the one of the event when the form was opened. */
+  etag: string;
+  key: string;
+  /** only changes the occurrence with this key, not the whole series. */
+  only: boolean;
+  /** calendarId moves the event to another calendar, 0 leaves it. */
+  calendarId: number;
+  /**
+   * dropMisfits allows to remove occurrences that were changed on their own and do not fit
+   * into the changed series.
+   */
+  dropMisfits: boolean;
+};
+
+/** EventRemoval says which event or occurrence to delete, see EventChange. */
+export type EventRemoval = {
+  etag: string;
+  key: string;
+  only: boolean;
+};
+
+export type RemovedEvent = {
+  /** undo brings the event back for a short time. It is empty if that is not possible. */
+  undo: string;
+};
+
+/** SavedEvent is an event after a change. */
+export type SavedEvent = {
+  event: CalendarEventDetails;
+  /** warning is missing if everything worked. */
+  warning?: ServerText;
+};
+
+export type EventRefusalReason =
+  | "changed" // somewhere else
+  | "deleted" // somewhere else
+  | "misfits"; // see EventChange.DropMisfits
+
+/** EventRefusal is the answer with status 409 if the user has to decide. */
+export type EventRefusal = {
+  error: ServerText;
+  reason: EventRefusalReason;
+  /** current is what the event looks like now, if it was changed. */
+  current: CalendarEventDetails | null;
+};
 
 /** LiveEvent says what changed. */
 export type LiveEvent =
@@ -560,7 +715,9 @@ export type LiveEvent =
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
   | "calendar.changed" // calendars or events, without data
-  | "calendar.status"; // the state of the sync, without data
+  | "calendar.status" // the state of the sync, without data
+  | "contacts.changed" // address books or contacts, without data
+  | "contacts.status"; // the state of the sync, without data
 
 /**
  * MailboxChanged means messages, flags or unread counts of a mailbox changed, or that the

@@ -21,6 +21,9 @@ previous one.
 | 12 | [Calendar sync](12-calendar-sync.md) | M4 |
 | 13 | [Calendar view](13-calendar-view.md) | M4 |
 | 14 | [Edit events](14-edit-events.md) | M4 |
+| 15 | [Contact sync and suggestions](15-contacts-sync.md) | M5 |
+| 16 | [Contacts pages and editing](16-contacts.md) | M5 |
+| 17 | [Search everything](17-search-everything.md) | M5 |
 
 ## How to run a task
 

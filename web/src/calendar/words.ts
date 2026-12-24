@@ -32,7 +32,7 @@ const between = (from: number, to: number) => (n: number) => Number.isInteger(n)
 export const describeRule = (rule: string, zone: string, formatDay: (day: string) => string): string =>
   t.event.rule(parseRule(rule, zone, formatDay));
 
-function parseRule(text: string, zone: string, formatDay: (day: string) => string): Rule | undefined {
+export function parseRule(text: string, zone: string, formatDay: (day: string) => string): Rule | undefined {
   const parts = new Map<string, string>();
   for (const part of text.toUpperCase().split(";").filter(Boolean)) {
     const [name, value] = part.split("=");

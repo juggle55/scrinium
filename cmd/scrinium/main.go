@@ -18,6 +18,8 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/config"
+	"github.com/juggle55/scrinium/internal/contacts"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -122,13 +124,14 @@ func run() error {
 		return fmt.Errorf("start sending: %w", err)
 	}
 
-	calendars := calendar.NewStore(database, box, cfg.DAVURL)
-	calendarSync := calendar.NewSyncer(calendars, hub, calendar.Options{})
-	defer calendarSync.Close()
-	if err := calendarSync.Start(); err != nil {
-		return fmt.Errorf("start calendar sync: %w", err)
+	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind, contacts.Kind)
+	davSync := davstore.NewSyncer(davStore, hub, davstore.Options{})
+	defer davSync.Close()
+	if err := davSync.Start(); err != nil {
+		return fmt.Errorf("start calendar and contacts sync: %w", err)
 	}
 
+	calendars := calendar.NewStore(davStore)
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
@@ -141,7 +144,10 @@ func run() error {
 			Images:          images.NewLoader(),
 			Send:            sender,
 			Calendar:        calendars,
-			CalendarSync:    calendarSync,
+			Contacts:        contacts.NewStore(davStore),
+			DAV:             davStore,
+			DAVSync:         davSync,
+			CalendarEditor:  calendar.NewEditor(calendars, davSync),
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

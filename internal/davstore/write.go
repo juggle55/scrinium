@@ -1,0 +1,331 @@
+package davstore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/dav"
+)
+
+var (
+	// ErrReadOnly means that the user may only read a collection.
+	ErrReadOnly = errors.New("the collection is read-only")
+	// ErrNoVersions means that the server sends no ETag, so that a change could
+	// overwrite that of someone else.
+	ErrNoVersions = errors.New("the server has no ETag for the object")
+	// ErrStale means that the object is no longer as the user saw it. The copy
+	// has the current version, or nothing if it was deleted.
+	ErrStale = errors.New("the object was changed elsewhere")
+	// ErrUnclear means that nobody knows whether a change of an object was
+	// stored.
+	ErrUnclear = errors.New("no answer to a change of an object")
+	// ErrCollectionUnclear means the same for a collection.
+	ErrCollectionUnclear = errors.New("no answer to a change of a collection")
+	// ErrUndoTooLate means that a deleted object cannot be brought back.
+	ErrUndoTooLate = errors.New("too late to undo")
+)
+
+// Editor changes objects and collections: first on the server, then in the
+// copy.
+type Editor struct {
+	store *Store
+	sync  *Syncer
+	kind  *Kind
+	trash trash
+}
+
+// NewEditor returns an Editor. It starts a sync after each change.
+func NewEditor(store *Store, sync *Syncer, kind *Kind) *Editor {
+	return &Editor{store: store, sync: sync, kind: kind, trash: trash{deleted: map[string]deletedObject{}}}
+}
+
+const (
+	writeTimeout = 20 * time.Second
+	lookTimeout  = 10 * time.Second // for looking at the result
+)
+
+// Session is the work for one request.
+type Session struct {
+	*Editor
+	// Ctx does not end with the request: a change that has begun goes on even if
+	// the browser leaves.
+	Ctx    context.Context
+	Client *dav.Client
+	userID int64
+	sealed []byte
+}
+
+// Session logs in for a change.
+func (d *Editor) Session(ctx context.Context, userID int64) (*Session, error) {
+	client, sealed, err := d.store.client(ctx, userID)
+	return &Session{d, context.WithoutCancel(ctx), client, userID, sealed}, err
+}
+
+// changed tells the browsers, and looks for what else is new.
+func (s *Session) changed() {
+	s.sync.changed(s.userID, s.kind)
+	s.sync.Now(s.userID, s.kind)
+}
+
+// Target returns a collection to write into.
+func (d *Editor) Target(ctx context.Context, userID, id int64) (c Collection, err error) {
+	err = d.store.db.QueryRowContext(ctx, `SELECT id, path, name, read_only FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?`,
+		id, userID, d.kind.Name).Scan(&c.ID, &c.Path, &c.Name, &c.ReadOnly)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, ErrNoCollection
+	}
+	if err == nil && c.ReadOnly {
+		return c, ErrReadOnly
+	}
+	return c, err
+}
+
+// --- objects ---------------------------------------------------------------------
+
+// Open loads an object for a change and makes sure that it is the version which
+// the user saw. If not, the error is ErrStale.
+func (d *Editor) Open(ctx context.Context, userID, id int64, etag string) (*Session, Object, error) {
+	o, err := d.store.Object(ctx, userID, d.kind, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, o, ErrStale
+	case err != nil:
+		return nil, o, err
+	case o.ReadOnly:
+		return nil, o, ErrReadOnly
+	case o.ETag == "":
+		return nil, o, ErrNoVersions
+	case !dav.SameETag(etag, o.ETag):
+		return nil, o, ErrStale
+	}
+	s, err := d.Session(ctx, userID)
+	return s, o, err
+}
+
+// Create stores a new object and returns its id.
+func (s *Session) Create(to Collection, text string) (id int64, err error) {
+	path := dav.NewPath(to.Path, s.kind.Ending)
+	if err := s.put(path, text, ""); err != nil {
+		return 0, err
+	}
+	return s.saved(to.ID, path, text)
+}
+
+// Replace stores another version of an object.
+func (s *Session) Replace(o Object, text string) error {
+	if err := s.put(o.Path, text, o.ETag); err != nil {
+		return s.explain(err, o)
+	}
+	_, err := s.saved(o.CollectionID, o.Path, text)
+	return err
+}
+
+// Remove deletes an object.
+func (s *Session) Remove(o Object) error {
+	if err := s.remove(o.Path, o.ETag); err != nil {
+		return s.explain(err, o)
+	}
+	defer s.changed()
+	return s.forget(o)
+}
+
+// Move creates the object in another collection, and then deletes the old one.
+// If something breaks in between, it exists twice instead of nowhere.
+func (s *Session) Move(o Object, to Collection, text string) (id int64, twice bool, err error) {
+	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
+	defer cancel()
+	if _, etag, err := s.Client.Get(ctx, o.Path); dav.IsGone(err) || (err == nil && !dav.SameETag(etag, o.ETag)) {
+		if err := s.reload(o); err != nil {
+			return 0, false, err
+		}
+		return 0, false, ErrStale
+	} else if err != nil {
+		return 0, false, err
+	}
+	path := dav.NewPath(to.Path, s.kind.Ending)
+	if err := s.put(path, text, ""); err != nil {
+		return 0, false, err
+	}
+	removed := s.remove(o.Path, o.ETag)
+	if removed == nil {
+		removed = s.forget(o)
+	}
+	id, err = s.saved(to.ID, path, text)
+	return id, removed != nil, err
+}
+
+// explain brings the copy up to date after a refused precondition.
+func (s *Session) explain(err error, o Object) error {
+	if !dav.HasStatus(err, http.StatusPreconditionFailed) {
+		return err
+	}
+	if err := s.reload(o); err != nil {
+		return err
+	}
+	return ErrStale
+}
+
+// reload brings the copy of one object up to date.
+func (s *Session) reload(o Object) error {
+	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
+	defer cancel()
+	data, etag, err := s.Client.Get(ctx, o.Path)
+	if err != nil && !dav.IsGone(err) {
+		return err
+	}
+	wasGone := err != nil
+	err = s.store.write(ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
+		if wasGone {
+			return deleteObject(ctx, tx, o.CollectionID, o.Path)
+		}
+		return putObject(ctx, tx, s.kind, o.CollectionID, dav.Item{Path: o.Path, ETag: etag, Data: string(data)})
+	})
+	s.changed()
+	return err
+}
+
+// forget removes an object from the copy.
+func (s *Session) forget(o Object) error {
+	return s.store.write(s.Ctx, s.userID, s.sealed, func(tx *sql.Tx) error { return deleteObject(s.Ctx, tx, o.CollectionID, o.Path) })
+}
+
+// put stores an object. Without an answer, it looks whether the object has
+// arrived.
+func (s *Session) put(path, text, ifMatch string) error {
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n") // XML answers lose it
+	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
+	defer cancel()
+	_, err := s.Client.Put(ctx, path, s.kind.ContentType, []byte(text), ifMatch)
+	if !unclear(err) {
+		return err
+	}
+	return s.look(path, err, func(data string) bool { return s.kind.Stamp(data) == s.kind.Stamp(text) })
+}
+
+// remove deletes an object, and treats a missing one as deleted.
+func (s *Session) remove(path, ifMatch string) error {
+	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
+	defer cancel()
+	err := s.Client.Delete(ctx, path, ifMatch)
+	switch {
+	case dav.IsGone(err):
+		return nil
+	case !unclear(err):
+		return err
+	}
+	if err := s.look(path, err, func(string) bool { return false }); !errors.Is(err, errNothingThere) {
+		return err
+	}
+	return nil
+}
+
+// errNothingThere is the failure of a request after which an object does not
+// exist.
+var errNothingThere = errors.New("the object does not exist")
+
+// look finds out what became of a request that failed with err.
+func (s *Session) look(path string, err error, arrived func(data string) bool) error {
+	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
+	defer cancel()
+	data, _, lookErr := s.Client.Get(ctx, path)
+	switch {
+	case dav.IsGone(lookErr):
+		return errors.Join(err, errNothingThere)
+	case lookErr != nil:
+		return ErrUnclear
+	case arrived(string(data)):
+		return nil
+	}
+	return err
+}
+
+// unclear reports whether the server may have done what it was asked for,
+// although the request failed.
+func unclear(err error) bool {
+	var failed *dav.Error
+	if !errors.As(err, &failed) {
+		return false
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return false // it never heard of it
+	}
+	return failed.Kind == dav.Unreachable || failed.Kind == dav.TooLarge || failed.Status >= 500
+}
+
+// saved loads an object after a change, because servers store it in a different
+// form than it was sent.
+func (s *Session) saved(collectionID int64, path, text string) (id int64, err error) {
+	defer s.changed()
+	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
+	defer cancel()
+	item := dav.Item{Path: path, Data: text} // without an ETag, the next sync loads it
+	if data, etag, err := s.Client.Get(ctx, path); err == nil {
+		item.Data, item.ETag = string(data), etag
+	}
+	ctx = s.Ctx // what was stored must be known, however long the server took
+	err = s.store.write(ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
+		if err := putObject(ctx, tx, s.kind, collectionID, item); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT id FROM dav_objects WHERE collection_id = ? AND path = ?`, collectionID, path).Scan(&id)
+	})
+	return id, err
+}
+
+// --- collections -------------------------------------------------------------------
+
+// ChangeCollections runs change and loads the list of collections again. If the
+// result is unclear, change has worked if the collection at path exists or not,
+// as it says. Without a path, there is no way to know.
+func (d *Editor) ChangeCollections(ctx context.Context, userID int64, change func(context.Context, *Session, []string) (path string, exists bool, err error)) error {
+	s, err := d.Session(ctx, userID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
+	defer cancel()
+	homes, err := s.Client.Homes(ctx, s.kind.Content)
+	if err != nil {
+		return err
+	}
+	if len(homes) == 0 {
+		return ErrNoCollection
+	}
+	path, wanted, failed := change(ctx, s, homes)
+	if failed != nil && !unclear(failed) {
+		return failed
+	}
+	defer s.changed()
+
+	ctx, cancel = context.WithTimeout(s.Ctx, lookTimeout)
+	defer cancel()
+	list, err := s.Client.Collections(ctx, s.kind.Content, homes)
+	if err != nil {
+		if failed != nil {
+			return ErrCollectionUnclear
+		}
+		return nil // the next sync tries again
+	}
+	if failed != nil {
+		if path == "" {
+			return ErrCollectionUnclear
+		}
+		exists := false
+		for _, c := range list {
+			exists = exists || strings.TrimSuffix(dav.PathKey(c.Path), "/") == strings.TrimSuffix(dav.PathKey(path), "/")
+		}
+		if exists != wanted {
+			return failed
+		}
+	}
+	return s.store.write(ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
+		_, err := replaceCollections(ctx, tx, s.userID, s.kind, list)
+		return err
+	})
+}

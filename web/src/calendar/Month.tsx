@@ -8,6 +8,8 @@ import { t } from "../i18n";
 
 const laneHeight = 20;
 const numberHeight = 26;
+const numbersWidth = 28; // 1.75rem
+const newEventTime = 9 * 60;
 const columns = "1.75rem repeat(7, minmax(0, 1fr))";
 
 /** Six weeks. How many events each day shows depends on the height. */
@@ -50,11 +52,18 @@ export default function Month({ days, entries, month, ...props }: ViewProps & { 
 type WeekProps = Omit<ViewProps, "days" | "entries"> &
   ReturnType<typeof limitLanes> & { week: string[]; month: string; lanes: number };
 
-function Week({ week, month, visible, more, lanes, today, timeZone, selected, onOpen, onDay }: WeekProps) {
+function Week({ week, month, visible, more, lanes, today, timeZone, selected, onOpen, onDay, onNew }: WeekProps) {
   return (
     <div
       className="relative grid min-h-0 overflow-hidden border-t border-zinc-200 dark:border-zinc-800"
       style={{ gridTemplateColumns: columns, gridTemplateRows: `${numberHeight}px`, gridAutoRows: laneHeight }}
+      onClick={(e) => {
+        const { left, width } = e.currentTarget.getBoundingClientRect();
+        const column = Math.floor(((e.clientX - left - numbersWidth) / (width - numbersWidth)) * 7);
+        if (e.target === e.currentTarget && week[column]) {
+          onNew?.(week[column], newEventTime);
+        }
+      }}
     >
       <span
         aria-label={t.calendar.week(weekNumber(week))}

@@ -11,7 +11,7 @@ import (
 
 const (
 	xmlHeader  = `<?xml version="1.0" encoding="utf-8"?>`
-	namespaces = `xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:A="http://apple.com/ns/ical/"`
+	namespaces = `xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:R="urn:ietf:params:xml:ns:carddav" xmlns:A="http://apple.com/ns/ical/"`
 )
 
 // Response is what a multistatus answer says about one address.
@@ -27,8 +27,9 @@ type Response struct {
 // know are nil.
 type Prop struct {
 	ResourceType *struct {
-		Collection *struct{} `xml:"DAV: collection"`
-		Calendar   *struct{} `xml:"urn:ietf:params:xml:ns:caldav calendar"`
+		Collection  *struct{} `xml:"DAV: collection"`
+		Calendar    *struct{} `xml:"urn:ietf:params:xml:ns:caldav calendar"`
+		AddressBook *struct{} `xml:"urn:ietf:params:xml:ns:carddav addressbook"`
 	} `xml:"DAV: resourcetype"`
 	DisplayName   *string `xml:"DAV: displayname"`
 	CalendarColor *string `xml:"http://apple.com/ns/ical/ calendar-color"`
@@ -44,11 +45,13 @@ type Prop struct {
 			WriteContent *struct{} `xml:"DAV: write-content"`
 		} `xml:"DAV: privilege"`
 	} `xml:"DAV: current-user-privilege-set"`
-	SyncToken    *string `xml:"DAV: sync-token"`
-	ETag         *string `xml:"DAV: getetag"`
-	CalendarData *string `xml:"urn:ietf:params:xml:ns:caldav calendar-data"`
-	Principal    *hrefs  `xml:"DAV: current-user-principal"`
-	Homes        *hrefs  `xml:"urn:ietf:params:xml:ns:caldav calendar-home-set"`
+	SyncToken        *string `xml:"DAV: sync-token"`
+	ETag             *string `xml:"DAV: getetag"`
+	CalendarData     *string `xml:"urn:ietf:params:xml:ns:caldav calendar-data"`
+	AddressData      *string `xml:"urn:ietf:params:xml:ns:carddav address-data"`
+	Principal        *hrefs  `xml:"DAV: current-user-principal"`
+	CalendarHomes    *hrefs  `xml:"urn:ietf:params:xml:ns:caldav calendar-home-set"`
+	AddressBookHomes *hrefs  `xml:"urn:ietf:params:xml:ns:carddav addressbook-home-set"`
 }
 
 type hrefs struct {
@@ -65,7 +68,9 @@ func (p *Prop) add(q Prop) {
 	keep(&p.ETag, q.ETag)
 	keep(&p.CalendarData, q.CalendarData)
 	keep(&p.Principal, q.Principal)
-	keep(&p.Homes, q.Homes)
+	keep(&p.AddressData, q.AddressData)
+	keep(&p.CalendarHomes, q.CalendarHomes)
+	keep(&p.AddressBookHomes, q.AddressBookHomes)
 }
 
 func keep[T any](to **T, from *T) {

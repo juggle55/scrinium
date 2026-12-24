@@ -197,7 +197,8 @@ func (s *server) discardOutbox(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusNoContent, nil, err)
 }
 
+// suggestAddresses finds contacts and people known from mail.
 func (s *server) suggestAddresses(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Mail.Suggest(r.Context(), userID(r), r.URL.Query().Get("q"), suggestions)
+	list, err := s.opts.Contacts.Suggest(r.Context(), userID(r), r.URL.Query().Get("q"), suggestions)
 	respond(w, http.StatusOK, list, err)
 }

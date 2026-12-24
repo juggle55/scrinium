@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
+import CalendarDialog from "./calendar/CalendarDialog";
 import { sortFolders } from "./folders";
 import { t } from "./i18n";
+import { Buttons, Modal } from "./Modal";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, shortcuts } from "./shortcuts";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
@@ -39,6 +41,28 @@ export default function Overlays() {
           </Buttons>
         </Modal>
       )}
+      {dialog?.kind === "choose" && (
+        <Modal title={dialog.title}>
+          <div className="flex flex-col gap-2">
+            {dialog.options.map(({ label, run }, i) => (
+              <button
+                key={label}
+                type="button"
+                autoFocus={i === 0}
+                className={secondaryButton}
+                onClick={() => {
+                  closeDialog();
+                  run();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <Buttons />
+        </Modal>
+      )}
+      {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
       {dialog?.kind === "shortcuts" && (
         <Modal title={t.shortcuts.title}>
           <ShortcutList list={shortcuts} />
@@ -89,50 +113,20 @@ function NoticeBox({ notice }: { notice: Notice }) {
     >
       <span className="min-w-0 break-words">{notice.text}</span>
       {notice.undo && (
-        <button type="button" onClick={notice.undo} className="shrink-0 font-semibold text-brand-accent">
-          {t.actions.undo}
+        <button
+          type="button"
+          onClick={() => {
+            closeNotice();
+            notice.undo?.();
+          }}
+          className="shrink-0 font-semibold text-brand-accent"
+        >
+          {notice.undoLabel ?? t.actions.undo}
         </button>
       )}
       <button type="button" aria-label={t.close} onClick={closeNotice} className="shrink-0">
         ×
       </button>
-    </div>
-  );
-}
-
-function Modal({ title, children }: { title: string; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (!ref.current?.open) {
-      ref.current?.showModal();
-    }
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault(); // React removes it
-        closeDialog();
-      }}
-      onClick={(e) => e.target === ref.current && closeDialog()}
-      className="m-auto w-full max-w-[min(28rem,calc(100%-2rem))] rounded-lg bg-white p-0 text-zinc-900 shadow-xl backdrop:bg-black/40 dark:bg-zinc-900 dark:text-zinc-100"
-    >
-      <div className="space-y-4 p-5">
-        <h2 className="font-semibold">{title}</h2>
-        {children}
-      </div>
-    </dialog>
-  );
-}
-
-function Buttons({ close = t.cancel, children }: { close?: string; children?: ReactNode }) {
-  return (
-    <div className="flex justify-end gap-2">
-      <button type="button" onClick={closeDialog} className={secondaryButton}>
-        {close}
-      </button>
-      {children}
     </div>
   );
 }

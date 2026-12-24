@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -26,16 +28,18 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 			s.t.Fatal(err)
 		}
 	}
-	if s.opts.CalendarSync != nil {
-		s.opts.CalendarSync.Close()
+	if s.opts.DAVSync != nil {
+		s.opts.DAVSync.Close()
 	}
-	s.opts.Calendar = calendar.NewStore(s.db, box, u)
-	y := calendar.NewSyncer(s.opts.Calendar, s.opts.Events, calendar.Options{})
+	s.opts.DAV = davstore.NewStore(s.db, box, u, calendar.Kind, contacts.Kind)
+	s.opts.Calendar, s.opts.Contacts = calendar.NewStore(s.opts.DAV), contacts.NewStore(s.opts.DAV)
+	y := davstore.NewSyncer(s.opts.DAV, s.opts.Events, davstore.Options{})
 	if err := y.Start(); err != nil {
 		s.t.Fatal(err)
 	}
 	s.t.Cleanup(y.Close)
-	s.opts.CalendarSync = y
+	s.opts.DAVSync = y
+	s.opts.CalendarEditor = calendar.NewEditor(s.opts.Calendar, y)
 	s.h = New(s.opts)
 }
 
@@ -46,7 +50,7 @@ func (s *accountServer) calendars(who *http.Cookie) calendarsResponse {
 
 // waitCalendars waits until the state of the sync and the calendars are as
 // wanted.
-func (s *accountServer) waitCalendars(who *http.Cookie, state calendar.State, want string) calendarsResponse {
+func (s *accountServer) waitCalendars(who *http.Cookie, state davstore.State, want string) calendarsResponse {
 	s.t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		got := s.calendars(who)
@@ -84,9 +88,9 @@ func TestCalendarLogin(t *testing.T) {
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
 	const account, refresh = "/api/v1/dav/account", "/api/v1/calendars/refresh"
-	login := func(who *http.Cookie) calendar.Account {
+	login := func(who *http.Cookie) davstore.Account {
 		t.Helper()
-		return decode[calendar.Account](t, s.call(who, "GET", account, "", 200))
+		return decode[davstore.Account](t, s.call(who, "GET", account, "", 200))
 	}
 
 	if a := login(s.alice); !a.Configured || a.Username != "" {
@@ -112,7 +116,7 @@ func TestCalendarLogin(t *testing.T) {
 	if a := login(s.alice); a.Username != "alice" || a.NeedsPassword {
 		t.Errorf("after the login: %+v", a)
 	}
-	first := s.waitCalendars(s.alice, calendar.Idle, "Home,Work").Calendars
+	first := s.waitCalendars(s.alice, davstore.Idle, "Home,Work").Calendars
 	var sealed []byte
 	if err := s.db.QueryRow(`SELECT password_enc FROM dav_accounts`).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte(davPassword)) {
 		t.Errorf("password is not stored encrypted (%v)", err)
@@ -133,7 +137,7 @@ func TestCalendarLogin(t *testing.T) {
 	sim.Set("alice", "b", "House")
 	sim.Set("alice", "c", "New")
 	s.call(s.alice, "POST", refresh, "", 204)
-	next := s.waitCalendars(s.alice, calendar.Idle, "House,New").Calendars
+	next := s.waitCalendars(s.alice, davstore.Idle, "House,New").Calendars
 	if next[0].ID != first[0].ID || next[1].ID <= first[1].ID {
 		t.Errorf("before %+v, after %+v", first, next)
 	}
@@ -143,7 +147,7 @@ func TestCalendarLogin(t *testing.T) {
 	s.call(s.alice, "PATCH", hide, `{"hidden":true}`, 204)
 	sim.Set("alice", "b", "Hidden house")
 	s.call(s.alice, "POST", refresh, "", 204)
-	if got := s.waitCalendars(s.alice, calendar.Idle, "Hidden house,New").Calendars; !got[0].Hidden || got[1].Hidden {
+	if got := s.waitCalendars(s.alice, davstore.Idle, "Hidden house,New").Calendars; !got[0].Hidden || got[1].Hidden {
 		t.Errorf("after hiding: %+v", got)
 	}
 	s.call(s.bob, "PATCH", hide, `{"hidden":false}`, 404)
@@ -168,7 +172,7 @@ func TestCalendarLogin(t *testing.T) {
 
 	// Another user on the server has other calendars.
 	s.call(s.alice, "PUT", account, davLogin("carol", davPassword), 200)
-	if other := s.waitCalendars(s.alice, calendar.Idle, "Home").Calendars; other[0].ID <= next[1].ID {
+	if other := s.waitCalendars(s.alice, davstore.Idle, "Home").Calendars; other[0].ID <= next[1].ID {
 		t.Errorf("calendars of the other user: %+v", other)
 	}
 	s.call(s.alice, "DELETE", account, "", 204)
@@ -191,7 +195,7 @@ func TestCalendarEvents(t *testing.T) {
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
 	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
-	calendarID := s.waitCalendars(s.alice, calendar.Idle, "Work").Calendars[0].ID
+	calendarID := s.waitCalendars(s.alice, davstore.Idle, "Work").Calendars[0].ID
 
 	const path = "/api/v1/calendar/events"
 	const january = "?from=2026-01-01T00:00:00Z&to=2026-02-01T00:00:00%2B01:00&timeZone=Pacific/Kiritimati"
@@ -248,16 +252,16 @@ func TestCalendarNotUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.withCalendar(otherBox, sim.URL)
-	if a := decode[calendar.Account](t, s.call(s.alice, "GET", "/api/v1/dav/account", "", 200)); !a.NeedsPassword {
+	if a := decode[davstore.Account](t, s.call(s.alice, "GET", "/api/v1/dav/account", "", 200)); !a.NeedsPassword {
 		t.Errorf("with another key: %+v", a)
 	}
-	if got := s.waitCalendars(s.alice, calendar.Stopped, "Work"); !strings.Contains(got.Status.LastError.String(), "key") {
+	if got := s.waitCalendars(s.alice, davstore.Stopped, "Work"); !strings.Contains(got.Status.LastError.String(), "key") {
 		t.Errorf("with another key: %+v", got.Status)
 	}
 
 	// Without a server, the login can still be removed.
 	s.withCalendar(testBox(t), "")
-	if a := decode[calendar.Account](t, s.call(s.alice, "GET", "/api/v1/dav/account", "", 200)); a.Configured {
+	if a := decode[davstore.Account](t, s.call(s.alice, "GET", "/api/v1/dav/account", "", 200)); a.Configured {
 		t.Errorf("without a server: %+v", a)
 	}
 	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 409)
@@ -279,4 +283,72 @@ func TestCalendarsOnRealServers(t *testing.T) {
 		}
 		t.Error("the calendar is missing")
 	})
+}
+
+func TestCalendarEditing(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "a", "Work")
+	sim.Set("alice", "r", "Holidays")
+	sim.SetReadOnly("alice", "r")
+	s := newAccountServer(t, testBox(t))
+	s.withCalendar(testBox(t), sim.URL)
+	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	list := s.waitCalendars(s.alice, davstore.Idle, "Holidays,Work").Calendars
+	readOnly, work := list[0].ID, list[1].ID
+
+	const path, zone = "/api/v1/calendar/events", "?timeZone=Europe/Berlin"
+	const times = `"times":{"allDay":false,"start":"2026-03-02T09:00","end":"2026-03-02T10:00","timeZone":"Europe/Berlin"}`
+	body := func(id int64) string {
+		return fmt.Sprintf(`{"calendarId":%d,"title":"One",%s,"repeat":{"unit":"day","interval":1,"count":3}}`, id, times)
+	}
+	created := decode[calendar.Saved](t, s.call(s.alice, "POST", path+zone, body(work), 201)).Event
+	if created.Title != "One" || created.ETag == "" || !created.Repeats {
+		t.Fatalf("%+v", created)
+	}
+	event := fmt.Sprintf("%s/%d%s", path, created.EventID, zone)
+	change := func(etag, rest string) string { return fmt.Sprintf(`{"etag":%q,%s}`, etag, rest) }
+	refused := func(what string, who *http.Cookie, method, body string, reason refusalReason, current bool) {
+		t.Helper()
+		got := decode[eventRefusal](t, s.call(who, method, event, body, 409))
+		if got.Reason != reason || (got.Current != nil) != current || len(got.Error) == 0 {
+			t.Errorf("%s: %+v", what, got)
+		}
+	}
+
+	one := decode[calendar.Saved](t, s.call(s.alice, "PUT", event, change(created.ETag, `"key":"20260303T080000Z","only":true,"title":"Two"`), 200)).Event
+	if one.Title != "Two" || one.Key != "20260303T080000Z" {
+		t.Errorf("%+v", one)
+	}
+	refused("old version", s.alice, "PUT", change(created.ETag, `"title":"x"`), refusedChanged, true)
+	refused("old version", s.alice, "DELETE", change(created.ETag, `"key":""`), refusedChanged, true)
+	refused("misfits", s.alice, "PUT", change(one.ETag, `"repeat":{"unit":""}`), refusedMisfits, false)
+	refused("of others", s.bob, "PUT", change(one.ETag, `"title":"x"`), refusedDeleted, false)
+	refused("of others", s.bob, "DELETE", change(one.ETag, `"key":""`), refusedDeleted, false)
+	s.call(s.bob, "POST", path+zone, body(work), 404)
+	s.call(s.alice, "POST", path+zone, body(readOnly), 403)
+	s.call(s.alice, "POST", path, body(work), 400)
+	s.call(s.alice, "POST", path+zone, `{"calendarId":`+fmt.Sprint(work)+`,"title":"x"}`, 400)
+
+	removed := decode[removedEvent](t, s.call(s.alice, "DELETE", event, change(one.ETag, `"key":""`), 200))
+	s.call(s.alice, "GET", event, "", 404)
+	undo := fmt.Sprintf(`{"undo":%q}`, removed.Undo)
+	s.call(s.bob, "POST", path+"/undo"+zone, undo, 409)
+	if back := decode[calendar.Saved](t, s.call(s.alice, "POST", path+"/undo"+zone, undo, 200)).Event; back.Title != "One" || !back.Repeats {
+		t.Errorf("undo: %+v", back)
+	}
+
+	const calendars = "/api/v1/calendars"
+	s.call(s.alice, "POST", calendars, `{"name":"New","color":"#00aa00"}`, 204)
+	s.call(s.alice, "POST", calendars, `{"name":"","color":"#00aa00"}`, 400)
+	list = s.waitCalendars(s.alice, davstore.Idle, "Holidays,New,Work").Calendars
+	added := fmt.Sprintf("%s/%d", calendars, list[1].ID)
+	s.call(s.alice, "PATCH", added, `{"name":"Newer"}`, 204)
+	s.call(s.alice, "PATCH", added, `{}`, 400)
+	s.call(s.bob, "PATCH", added, `{"name":"x"}`, 404)
+	s.call(s.alice, "PATCH", fmt.Sprintf("%s/%d", calendars, readOnly), `{"name":"x"}`, 403)
+	s.waitCalendars(s.alice, davstore.Idle, "Holidays,Newer,Work")
+	s.call(s.bob, "DELETE", added, `{"name":"Newer"}`, 404)
+	s.call(s.alice, "DELETE", added, `{"name":"New"}`, 400)
+	s.call(s.alice, "DELETE", added, `{"name":"Newer"}`, 204)
+	s.waitCalendars(s.alice, davstore.Idle, "Holidays,Work")
 }

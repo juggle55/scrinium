@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/calendar/queries"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/invalid"
@@ -146,7 +148,7 @@ func (s *Store) Invitation(ctx context.Context, userID int64, mail InvitationMai
 	if len(objects) > 0 {
 		v.object = &objects[0]
 		stored, v.ReadOnly, v.CalendarID, v.Version = v.object.Data, v.object.ReadOnly, v.object.CollectionID, v.object.ETag
-	} else if v.CalendarID, err = s.invitationCalendar(ctx, userID); err != nil {
+	} else if v.CalendarID, err = s.q.InvitationCalendar(ctx, userID); err != nil {
 		return nil, err
 	}
 	d, err := message.Compare(stored)
@@ -261,15 +263,6 @@ func (s *Store) meanwhile(ctx context.Context, userID int64, v *Invitation, now 
 		}
 	}
 	return out, nil
-}
-
-// invitationCalendar returns the calendar of the last invitation, or else the
-// first one that is visible and can be changed.
-func (s *Store) invitationCalendar(ctx context.Context, userID int64) (id int64, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT c.id FROM dav_collections c JOIN users u ON u.invitation_calendar = c.id
-			WHERE u.id = ?1 AND c.user_id = ?1 AND NOT c.read_only),
-		(SELECT id FROM dav_collections WHERE user_id = ?1 AND kind = 'calendar' AND NOT read_only ORDER BY hidden, name COLLATE NOCASE, id LIMIT 1), 0)`, userID).Scan(&id)
-	return id, err
 }
 
 // --- answering -------------------------------------------------------------------
@@ -438,8 +431,7 @@ func (d *Editor) createInvited(ctx context.Context, userID, calendarID int64, ui
 	} else if err != nil {
 		return err
 	}
-	_, err = d.store.db.ExecContext(s.Ctx, `UPDATE users SET invitation_calendar = ? WHERE id = ?`, to.ID, userID)
-	return err
+	return d.store.q.SetInvitationCalendar(s.Ctx, queries.SetInvitationCalendarParams{InvitationCalendar: sql.NullInt64{Int64: to.ID, Valid: true}, ID: userID})
 }
 
 // replace stores another version of an event, or deletes it without a text.

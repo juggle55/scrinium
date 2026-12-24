@@ -28,6 +28,12 @@ sql:
     database: *database
     rules: *rules
     gen: {go: {<<: *go, out: internal/accounts/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/calendar/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/calendar/queries}}
 overrides:
   go:
     overrides:
@@ -35,6 +41,11 @@ overrides:
       - {column: accounts.enabled, go_type: bool}
       - {column: accounts.save_drafts, go_type: bool}
       - {column: accounts.save_sent, go_type: bool}
+      - {column: contacts.has_photo, go_type: bool}
+      - {column: dav_collections.hidden, go_type: bool}
+      - {column: dav_collections.read_only, go_type: bool}
+      - {column: dav_objects.unreadable, go_type: bool}
+      - {column: event_texts.repeats, go_type: bool}
       - {column: passkeys.copied, go_type: bool}
       - {column: senders.is_default, go_type: bool}
       - {column: senders.main, go_type: bool}

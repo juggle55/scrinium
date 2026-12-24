@@ -132,6 +132,7 @@ func (s *Store) matches(ctx context.Context, userID int64, q search.Query, from,
 	if !to.IsZero() {
 		where, args = append(where, "e.first_at < ?"), append(args, to.Unix())
 	}
+	// Not in a .sql file, because the conditions depend on the query.
 	rows, err := s.db.QueryContext(ctx, `SELECT t.object_id, e.collection_id, t.key, t.repeats, e.first_at, e.last_at FROM event_texts AS t
 		JOIN events AS e ON e.object_id = t.object_id JOIN dav_collections AS c ON c.id = e.collection_id
 		WHERE `+strings.Join(where, " AND ")+` ORDER BY t.object_id`, args...)
@@ -171,8 +172,7 @@ type reader struct {
 }
 
 func (r reader) read(ctx context.Context, m match) (Occurrence, bool, error) {
-	var data string
-	err := r.store.db.QueryRowContext(ctx, `SELECT data FROM dav_objects WHERE id = ?`, m.id).Scan(&data)
+	data, err := r.store.q.EventData(ctx, m.id)
 	if errors.Is(err, sql.ErrNoRows) { // deleted meanwhile
 		return Occurrence{}, false, nil
 	}

@@ -1,0 +1,459 @@
+package push
+
+import (
+	"bytes"
+	"context"
+	"crypto/x509"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/secrets"
+)
+
+const patience = 300 * time.Millisecond
+
+// env is a user with one account and a browser, and a push service.
+type env struct {
+	t       *testing.T
+	db      *sql.DB
+	auth    *auth.Service
+	mail    *cache.Store
+	hub     *events.Hub
+	store   *Store
+	service *Service
+	browser browser
+	session string // the token
+	inbox   int64
+	uid     uint32
+	log     *bytes.Buffer
+
+	remote *httptest.Server
+	mu     sync.Mutex
+	got    []notification
+	calls  int
+	answer func(call int, w http.ResponseWriter, r *http.Request) // before anything is accepted
+}
+
+func testBox(t *testing.T, seed byte) *secrets.Box {
+	t.Helper()
+	box, err := secrets.New(bytes.Repeat([]byte{seed}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return box
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{t: t, hub: events.NewHub(), browser: newBrowser(t), log: &bytes.Buffer{}}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&locked{w: e.log}, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	var err error
+	e.db, err = db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	e.must(err)
+	t.Cleanup(func() { e.db.Close() })
+	e.auth, e.mail, e.store = auth.New(e.db), cache.NewStore(e.db), NewStore(e.db, testBox(t, 1))
+	e.must(e.auth.AddUser(t.Context(), "alice", "correct horse battery"))
+	e.exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (5, 1, 'a', 'a@x.test', 'x', 'x', 'a')`)
+	e.exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (7, 5, 'INBOX', 'inbox'), (8, 5, 'Junk', 'junk')`)
+	e.inbox = 7
+
+	e.remote = httptest.NewTLSServer(http.HandlerFunc(e.receive))
+	t.Cleanup(e.remote.Close)
+	e.service = NewService(e.store, e.mail, e.hub, e.options())
+	t.Cleanup(func() { e.service.Close() })
+	e.session = e.login()
+	e.must(e.register(e.session, "/device/secret-address"))
+	return e
+}
+
+type locked struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *locked) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(b)
+}
+
+func (e *env) options() Options {
+	return Options{
+		Gather: 20 * time.Millisecond, Interval: 100 * time.Millisecond, Patience: patience,
+		Retries: []time.Duration{10 * time.Millisecond, 10 * time.Millisecond},
+		Allowed: func(netip.Addr) bool { return true },
+		Transport: func(tr *http.Transport) {
+			tr.TLSClientConfig = e.remote.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+			tr.TLSClientConfig.RootCAs = x509.NewCertPool()
+			tr.TLSClientConfig.RootCAs.AddCert(e.remote.Certificate())
+		},
+	}
+}
+
+func (e *env) must(err error) {
+	e.t.Helper()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) exec(query string, args ...any) {
+	e.t.Helper()
+	_, err := e.db.Exec(query, args...)
+	e.must(err)
+}
+
+func (e *env) login() string {
+	e.t.Helper()
+	token, _, err := e.auth.Login(e.t.Context(), "alice", "correct horse battery", netip.MustParseAddr("1.2.3.4"), "")
+	e.must(err)
+	return token
+}
+
+func (e *env) register(token, path string) error {
+	e.t.Helper()
+	id, err := e.auth.SessionID(e.t.Context(), token)
+	e.must(err)
+	key, secret := e.browser.keys()
+	return e.store.Register(e.t.Context(), 1, id, NewDevice{Subscription{e.remote.URL + path, key, secret}, "Firefox", "en"}, "https://mail.test")
+}
+
+func (e *env) receive(w http.ResponseWriter, r *http.Request) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.calls++
+	if e.answer != nil {
+		rec := httptest.NewRecorder()
+		rec.Code = 0
+		e.answer(e.calls, rec, r)
+		if rec.Code != 0 {
+			for k, v := range rec.Header() {
+				w.Header()[k] = v
+			}
+			w.WriteHeader(rec.Code)
+			return
+		}
+	}
+	if r.Method != "POST" || r.Header.Get("TTL") == "" || r.Header.Get("Content-Encoding") != "aes128gcm" || !strings.HasPrefix(r.Header.Get("Authorization"), "vapid t=") {
+		e.t.Errorf("request %s %v", r.Method, r.Header)
+	}
+	body, _ := io.ReadAll(r.Body)
+	var n notification
+	if err := json.Unmarshal([]byte(e.browser.decrypt(e.t, body)), &n); err != nil {
+		e.t.Error(err)
+	}
+	e.got = append(e.got, n)
+	w.WriteHeader(http.StatusCreated)
+}
+
+// deliver puts messages into the inbox and announces them, as the sync does.
+func (e *env) deliver(senderAndSubject ...string) []int64 {
+	e.t.Helper()
+	var list []cache.Envelope
+	for _, s := range senderAndSubject {
+		e.uid++
+		sender, subject, _ := strings.Cut(s, ": ")
+		list = append(list, cache.Envelope{UID: e.uid, Subject: subject, From: cache.Address{Name: sender, Addr: "x@y.test"},
+			ReceivedAt: time.Now().Add(time.Duration(e.uid) * time.Second)})
+	}
+	_, err := e.mail.Save(context.Background(), e.inbox, list)
+	e.must(err)
+	ids, err := e.mail.IDs(context.Background(), e.inbox, list)
+	e.must(err)
+	e.service.Arrived(1, 5, ids)
+	return ids
+}
+
+func (e *env) texts() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for _, n := range e.got {
+		out = append(out, n.Title+"|"+n.Body+"|"+n.Path)
+	}
+	return strings.Join(out, "\n")
+}
+
+func (e *env) eventually(want string) {
+	e.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); e.texts() != want; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			e.t.Fatalf("got\n%s\nwant\n%s\nlog %s", e.texts(), want, e.log)
+		}
+	}
+}
+
+// never waits long enough for a notification that should not come.
+func (e *env) never(want string) {
+	e.t.Helper()
+	time.Sleep(patience + 200*time.Millisecond)
+	if got := e.texts(); got != want {
+		e.t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func (e *env) devices() int {
+	e.t.Helper()
+	list, err := e.store.Devices(e.t.Context(), 1, 0)
+	e.must(err)
+	return len(list)
+}
+
+func TestNewMail(t *testing.T) {
+	e := newEnv(t)
+	ids := e.deliver("Ada: Lunch?")
+	first := fmt.Sprintf("Ada|Lunch?|/m/%d", ids[0])
+	e.eventually(first)
+
+	// Several within the interval are one, newest first.
+	e.deliver("Ada: a", "Bob: b")
+	e.deliver("Bob: c", "Cy: d", "Dee: e")
+	e.eventually(first + "\n5 new messages|Dee, Cy, Bob and others|/")
+}
+
+func TestFiveHundredAreOne(t *testing.T) {
+	e := newEnv(t)
+	e.deliver(strings.Split(strings.Repeat("Ada: x\n", 499)+"Ada: x", "\n")...)
+	e.eventually("500 new messages|Ada|/")
+	e.never("500 new messages|Ada|/")
+}
+
+func TestHowMuchIsSaid(t *testing.T) {
+	for _, tt := range []struct{ detail, language, one, two string }{
+		{"subject", "", "Ada|Hi", "2 new messages|Ada"},
+		{"sender", "de", "Ada|Neue Nachricht", "2 neue Nachrichten|Ada"},
+		{"none", "", "Scrinium|New message", "Scrinium|2 new messages"},
+	} {
+		e := newEnv(t)
+		e.exec(`UPDATE users SET notify_detail = ?, language = ?`, tt.detail, tt.language)
+		ids := e.deliver("Ada: Hi")
+		first := fmt.Sprintf("%s|/m/%d", tt.one, ids[0])
+		e.eventually(first)
+		e.deliver("Ada: Hi", "Ada: Ho")
+		e.eventually(first + "\n" + tt.two + "|/")
+	}
+}
+
+func TestWhatDoesNotNotify(t *testing.T) {
+	for name, prepare := range map[string]func(e *env, ids []int64){
+		"read meanwhile":     func(e *env, ids []int64) { e.exec(`UPDATE messages SET seen = 1`) },
+		"moved to junk":      func(e *env, ids []int64) { e.exec(`UPDATE messages SET mailbox_id = 8`) },
+		"deleted":            func(e *env, ids []int64) { e.exec(`DELETE FROM messages`) },
+		"silent account":     func(e *env, ids []int64) { e.must(e.store.SetNotify(t.Context(), 1, 5, false)) },
+		"paused account":     func(e *env, ids []int64) { e.exec(`UPDATE accounts SET enabled = 0`) },
+		"logged out":         func(e *env, ids []int64) { e.must(e.auth.Logout(t.Context(), e.session)) },
+		"password changed":   func(e *env, ids []int64) { e.must(e.auth.SetPassword(t.Context(), "alice", "another password")) },
+		"login ran out":      func(e *env, ids []int64) { e.exec(`UPDATE sessions SET expires_at = '2020'`) },
+		"user deleted":       func(e *env, ids []int64) { e.exec(`DELETE FROM users`) },
+		"device was removed": func(e *env, ids []int64) { e.must(e.store.Remove(t.Context(), 1, 1)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			// Prevents that anything is sent before the preparation is done.
+			closePage := e.hub.OpenPage(1, "p")
+			e.hub.SetVisible(1, "p", true)
+			ids := e.deliver("Ada: Hi")
+			prepare(e, ids)
+			closePage()
+			e.never("")
+		})
+	}
+}
+
+func TestWaitsWhileTheUserIsThere(t *testing.T) {
+	e := newEnv(t)
+	defer e.hub.OpenPage(1, "p")()
+	e.hub.SetVisible(1, "p", true)
+	start := time.Now()
+	ids := e.deliver("Ada: Hi")
+	e.eventually(fmt.Sprintf("Ada|Hi|/m/%d", ids[0]))
+	if took := time.Since(start); took < patience {
+		t.Errorf("only waited %v", took)
+	}
+
+	e.hub.SetVisible(1, "p", false)
+	if e.hub.Visible(1) || e.hub.Visible(2) {
+		t.Error("still visible")
+	}
+}
+
+func TestAnswersOfThePushService(t *testing.T) {
+	status := func(codes ...int) func(int, http.ResponseWriter, *http.Request) {
+		return func(call int, w http.ResponseWriter, _ *http.Request) {
+			if call <= len(codes) {
+				w.WriteHeader(codes[call-1])
+			}
+		}
+	}
+	for _, tt := range []struct {
+		name    string
+		answer  func(int, http.ResponseWriter, *http.Request)
+		calls   int
+		arrives bool
+		devices int
+	}{
+		{"works", nil, 1, true, 1},
+		{"gone", status(410), 1, false, 0},
+		{"not found", status(404), 1, false, 0},
+		{"too large", status(413), 1, false, 1},
+		{"wrong signature", status(403), 1, false, 1},
+		{"busy once", status(503), 2, true, 1},
+		{"always busy", status(500, 500, 500, 500), 3, false, 1},
+		{"later", func(call int, w http.ResponseWriter, _ *http.Request) {
+			if call == 1 {
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(429)
+			}
+		}, 2, true, 1},
+		{"much later", func(_ int, w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Retry-After", "90000")
+			w.WriteHeader(429)
+		}, 1, false, 1},
+		{"redirect", func(_ int, w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "/elsewhere")
+			w.WriteHeader(307)
+		}, 1, false, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.answer = tt.answer
+			start := time.Now()
+			ids := e.deliver("Ada: Secret subject")
+			want := ""
+			if tt.arrives {
+				want = fmt.Sprintf("Ada|Secret subject|/m/%d", ids[0])
+				e.eventually(want)
+			}
+			e.never(want)
+			e.mu.Lock()
+			calls := e.calls
+			e.mu.Unlock()
+			if calls != tt.calls || e.devices() != tt.devices {
+				t.Errorf("%d calls, %d devices", calls, e.devices())
+			}
+			if tt.name == "later" && time.Since(start) < time.Second {
+				t.Error("did not wait")
+			}
+			e.service.Close()
+			for _, secret := range []string{"secret-address", "Secret subject", "Ada"} {
+				if strings.Contains(e.log.String(), secret) {
+					t.Errorf("%q is in the log: %s", secret, e.log)
+				}
+			}
+		})
+	}
+}
+
+func TestNoAnswerAndPrivateAddresses(t *testing.T) {
+	e := newEnv(t)
+	opts := e.options()
+	opts.Allowed = nil // as it really is
+	service := NewService(e.store, e.mail, e.hub, opts)
+	defer service.Close()
+	id, err := e.auth.SessionID(t.Context(), e.session)
+	e.must(err)
+	if err := service.Test(t.Context(), 1, id); err == nil || e.calls != 0 {
+		t.Errorf("the local network was reached: %v", err)
+	}
+	e.must(e.service.Test(t.Context(), 1, id))
+	e.eventually("Scrinium|Notifications work on this device.|/settings")
+	e.remote.Close()
+	if err := e.service.Test(t.Context(), 1, id); err == nil {
+		t.Error("no error without a push service")
+	}
+	if strings.Contains(e.log.String(), "secret-address") {
+		t.Errorf("log: %s", e.log)
+	}
+}
+
+func TestRegister(t *testing.T) {
+	e := newEnv(t)
+	// Again from the same browser, with a new address.
+	e.must(e.register(e.session, "/new"))
+	if e.devices() != 1 {
+		t.Errorf("%d devices", e.devices())
+	}
+	// The same browser with another login replaces it, too.
+	second := e.login()
+	e.must(e.register(second, "/new"))
+	if e.devices() != 1 {
+		t.Errorf("%d devices", e.devices())
+	}
+	for i := range maxDevices - 1 {
+		e.must(e.register(e.login(), fmt.Sprint("/", i)))
+	}
+	if err := e.register(e.login(), "/one-too-many"); err == nil || e.devices() != maxDevices {
+		t.Errorf("%v, %d devices", err, e.devices())
+	}
+	e.must(e.register(second, "/renewed")) // still possible
+
+	key, secret := e.browser.keys()
+	for name, s := range map[string]Subscription{
+		"plain http":   {"http://push.test/x", key, secret},
+		"no address":   {"", key, secret},
+		"password":     {"https://a:b@push.test/x", key, secret},
+		"too long":     {"https://push.test/" + strings.Repeat("x", 3000), key, secret},
+		"bad key":      {"https://push.test/x", key[:40], secret},
+		"not on curve": {"https://push.test/x", encoding.EncodeToString(append([]byte{4}, make([]byte, 64)...)), secret},
+		"short secret": {"https://push.test/x", key, "AAAA"},
+	} {
+		if err := e.store.Register(t.Context(), 1, 1, NewDevice{Subscription: s}, ""); err == nil {
+			t.Errorf("%s is accepted", name)
+		}
+	}
+
+	var sealed string
+	e.must(e.db.QueryRow(`SELECT group_concat(subscription_enc || endpoint_hash) FROM push_devices`).Scan(&sealed))
+	if strings.Contains(sealed, "https") {
+		t.Error("addresses are readable")
+	}
+}
+
+func TestSecretKeys(t *testing.T) {
+	e := newEnv(t)
+	before, err := e.store.PublicKey(t.Context())
+	e.must(err)
+	same := NewStore(e.db, testBox(t, 1))
+	if key, err := same.PublicKey(t.Context()); err != nil || key != before || e.devices() != 1 {
+		t.Errorf("after a restart: %v, %d devices", err, e.devices())
+	}
+	other := NewStore(e.db, testBox(t, 2))
+	if key, err := other.PublicKey(t.Context()); err != nil || key == before || key == "" || e.devices() != 0 {
+		t.Errorf("with another key: %v, %d devices", err, e.devices())
+	}
+	none := NewStore(e.db, nil)
+	if key, err := none.PublicKey(t.Context()); err != nil || key != "" {
+		t.Errorf("without a key: %q %v", key, err)
+	}
+}
+
+// What strangers write is cut, so that every notification fits.
+func TestLongTexts(t *testing.T) {
+	for _, r := range []string{"<", "ä", "😀", "\u202e", "\x00", "\n"} {
+		long := strings.Repeat(r, 1000)
+		for _, list := range [][]cache.Arrival{{{ID: 1 << 60, Sender: long, Subject: long}}, {{ID: 1 << 60, Sender: long}, {Sender: long + "a"}, {Sender: "b" + long}}} {
+			n := about(list, target{detail: "subject", language: "de"})
+			text, _ := json.Marshal(n)
+			if len(text) > maxText || strings.ContainsAny(n.Title+n.Body, "\x00\n\u202e") {
+				t.Errorf("%q: %d bytes, %q", r, len(text), n.Title)
+			}
+		}
+	}
+}

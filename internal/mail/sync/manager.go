@@ -41,6 +41,9 @@ type Options struct {
 	Poll        time.Duration // between checks of folders without IDLE
 	MinBackoff  time.Duration // before the first retry, see package retry
 	TextTimeout time.Duration // for searching the texts of one folder
+	// Arrived is told about new mail in the inbox, but not about what a first
+	// sync finds. It must not block.
+	Arrived func(userID, accountID int64, messages []int64)
 }
 
 // Manager starts and stops the workers.

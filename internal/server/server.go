@@ -25,6 +25,7 @@ import (
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/push"
 )
 
 // Options are the dependencies the HTTP layer needs.
@@ -43,6 +44,9 @@ type Options struct {
 	DAVSync  *davstore.Syncer
 	Calendar *calendar.Store
 	Contacts *contacts.Store
+	// Devices are the browsers that Push sends notifications to.
+	Devices *push.Store
+	Push    *push.Service
 	// CalendarEditor changes events and calendars.
 	CalendarEditor *calendar.Editor
 	// ContactsEditor changes contacts and address books.
@@ -117,6 +121,12 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("DELETE /api/v1/image-senders", s.deleteImageSender)
 	api.HandleFunc("GET /api/v1/preferences", s.getPreferences)
 	api.HandleFunc("PATCH /api/v1/preferences", s.updatePreferences)
+	api.HandleFunc("GET /api/v1/notifications", s.getNotifications)
+	api.HandleFunc("PUT /api/v1/notifications/device", s.registerDevice)
+	api.HandleFunc("POST /api/v1/notifications/test", s.testDevice)
+	api.HandleFunc("DELETE /api/v1/notifications/devices/{id}", s.removeDevice)
+	api.HandleFunc("PUT /api/v1/notifications/accounts/{id}", s.setAccountNotify)
+	api.HandleFunc("POST /api/v1/visibility", s.setVisibility)
 	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
 	api.HandleFunc("POST /api/v1/search", s.search)
 	api.HandleFunc("POST /api/v1/search/texts", s.searchTexts)

@@ -54,11 +54,74 @@ export type ContactOrder =
   | "last"
   | "first";
 
+/** NotifyDetail is how much a notification says. Others may see the screen. */
+export type NotifyDetail =
+  | "subject" // sender and subject
+  | "sender" // only the sender
+  | "none"; // only that there is something new
+
 /** Preferences are what users can choose for themselves. */
 export type Preferences = {
   markSeenOnOpen: boolean;
   language: Language;
   contactOrder: ContactOrder;
+  notifyDetail: NotifyDetail;
+};
+
+/**
+ * NotificationSettings is everything about notifications, except how much they say, which is
+ * one of the preferences.
+ */
+export type NotificationSettings = {
+  /**
+   * publicKey is what a browser needs to turn them on. It is empty if Scrinium has no secret
+   * key.
+   */
+  publicKey: string;
+  devices: NotificationDevice[];
+  /** silent has the ids of the accounts that do not notify. */
+  silent: number[];
+};
+
+/** NotificationDevice is a browser that gets notifications. */
+export type NotificationDevice = {
+  id: number;
+  name: string;
+  createdAt: string;
+  /** lastSentAt is when a notification was last sent there, or empty. */
+  lastSentAt: string;
+  /** current is the browser that asks. */
+  current: boolean;
+};
+
+/** PushSubscriptionKeys is what a browser gives out for sending to it. */
+export type PushSubscriptionKeys = {
+  /** at the push service */
+  endpoint: string;
+  /** the browser's key */
+  p256dh: string;
+  /** a secret for the encryption */
+  auth: string;
+};
+
+/** NewDevice registers the browser that sends it. */
+export type NewDevice = {
+  subscription: PushSubscriptionKeys;
+  name: string;
+  /** language is the one the interface has there. */
+  language: string;
+};
+
+/** AccountNotify is whether an account notifies of new mail. */
+export type AccountNotify = {
+  notify: boolean;
+};
+
+/** PageVisibility tells whether the user can see a window. While they do, notifications wait. */
+export type PageVisibility = {
+  /** page is the name the window has given itself when it opened the stream of events. */
+  page: string;
+  visible: boolean;
 };
 
 /** Security says how a connection is encrypted. */

@@ -73,6 +73,9 @@ func (s *server) accountStatus(w http.ResponseWriter, r *http.Request) {
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	ch, cancel := s.opts.Events.Subscribe(userID(r))
 	defer cancel()
+	if page := r.URL.Query().Get("page"); page != "" && len(page) <= maxPageName {
+		defer s.opts.Events.OpenPage(userID(r), page)()
+	}
 	comment := func(text string) func() error {
 		return func() error {
 			_, err := io.WriteString(w, ": "+text+"\n\n")

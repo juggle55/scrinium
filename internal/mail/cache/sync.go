@@ -59,6 +59,9 @@ func (f Flags) has(flag string) bool {
 	return slices.ContainsFunc(f, func(s string) bool { return strings.EqualFold(s, flag) })
 }
 
+// Seen tells whether the message was read.
+func (f Flags) Seen() bool { return f.has(`\Seen`) }
+
 func (f Flags) String() string { return strings.Join(f, " ") }
 
 // SyncFolders makes the cached folders match the server's. It returns all

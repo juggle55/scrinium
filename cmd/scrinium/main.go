@@ -27,6 +27,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
+	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/server"
 	"github.com/juggle55/scrinium/web"
@@ -113,7 +114,10 @@ func run() error {
 
 	hub := events.NewHub()
 	accountStore, mailStore := accounts.NewStore(database, box, providers...), cache.NewStore(database)
-	manager := mailsync.NewManager(accountStore, mailStore, hub, mailsync.Options{})
+	devices := push.NewStore(database, box)
+	notifier := push.NewService(devices, mailStore, hub, push.Options{})
+	defer notifier.Close() // after the sync has ended
+	manager := mailsync.NewManager(accountStore, mailStore, hub, mailsync.Options{Arrived: notifier.Arrived})
 	defer manager.Close() // before the database closes
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("start sync: %w", err)
@@ -144,6 +148,8 @@ func run() error {
 			Events:          hub,
 			Images:          images.NewLoader(),
 			Send:            sender,
+			Devices:         devices,
+			Push:            notifier,
 			Calendar:        calendars,
 			Contacts:        contactStore,
 			DAV:             davStore,

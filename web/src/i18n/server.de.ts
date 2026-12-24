@@ -188,4 +188,10 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   addressBookNameWrong: "So heißt das Adressbuch nicht.",
   addressBookKeepsName: "Der Server für Kontakte nimmt diesen Namen nicht an.",
   addressBookUnclear: "Der Server für Kontakte antwortet nicht. Vielleicht wurde die Änderung gespeichert. Prüfe die Adressbücher, bevor du es noch einmal versuchst.",
+  pushNoDevice: "Auf diesem Gerät sind keine Benachrichtigungen eingeschaltet.",
+  pushTooMany: "Höchstens {count} Geräte können Benachrichtigungen bekommen. Entferne erst eines.",
+  pushUnusable: "Dein Browser hat etwas geschickt, das Scrinium für Benachrichtigungen nicht verwenden kann.",
+  pushGone: "Der Push-Dienst kennt dieses Gerät nicht mehr. Schalte die Benachrichtigungen neu ein.",
+  pushRefused: "Der Push-Dienst hat die Benachrichtigung abgelehnt (Status {status}).",
+  pushUnreachable: "Der Push-Dienst ist nicht erreichbar.",
 };

@@ -89,6 +89,20 @@ func (s *instance) event(id int64) calendar.EventDetails {
 	return decode[calendar.EventDetails](s.t, s.call(s.alice, "GET", fmt.Sprintf("/api/v1/calendar/events/%d%s", id, utc), "", 200))
 }
 
+// invitingServers returns who invites whom. Each has its own server, so that the
+// guest does not see the calendar of the boss.
+func invitingServers(t *testing.T) map[string][2]davtest.Server {
+	t.Helper()
+	servers := map[string]davtest.Server{}
+	davtest.Each(t, "erin", func(_ *testing.T, d davtest.Server) { servers[d.Name] = d })
+	radicale, ok1 := servers["Radicale"]
+	rustical, ok2 := servers["RustiCal"]
+	if !ok1 || !ok2 {
+		t.Skip("needs both calendar servers")
+	}
+	return map[string][2]davtest.Server{"Radicale invites RustiCal": {radicale, rustical}, "RustiCal invites Radicale": {rustical, radicale}}
+}
+
 // Two instances with different calendar servers invite each other.
 func TestTwoInstances(t *testing.T) {
 	if os.Getenv("SCRINIUM_TEST_GREENMAIL") == "" {
@@ -98,14 +112,7 @@ func TestTwoInstances(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(previous) })
-	servers := map[string]davtest.Server{}
-	davtest.Each(t, "erin", func(_ *testing.T, d davtest.Server) { servers[d.Name] = d })
-	radicale, ok1 := servers["Radicale"]
-	rustical, ok2 := servers["RustiCal"]
-	if !ok1 || !ok2 {
-		t.Skip("needs both calendar servers")
-	}
-	for name, pair := range map[string][2]davtest.Server{"Radicale invites RustiCal": {radicale, rustical}, "RustiCal invites Radicale": {rustical, radicale}} {
+	for name, pair := range invitingServers(t) {
 		t.Run(name, func(t *testing.T) {
 			boss, guest := newInstance(t, "Boss", pair[0]), newInstance(t, "Guest", pair[1])
 			boss.sender = 1
@@ -202,4 +209,98 @@ func (l *lockedWriter) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.w.String()
+}
+
+// The organizer moves a series from one event on. The guest gets both parts, and
+// an answer to one does not concern the other.
+func TestDividedSeriesOfTwoInstances(t *testing.T) {
+	if os.Getenv("SCRINIUM_TEST_GREENMAIL") == "" {
+		t.Skip("SCRINIUM_TEST_GREENMAIL is not set")
+	}
+	for name, pair := range invitingServers(t) {
+		t.Run(name, func(t *testing.T) {
+			boss, guest := newInstance(t, "Boss", pair[0]), newInstance(t, "Guest", pair[1])
+			day := time.Date(time.Now().Year()+1, 6, 1, 0, 0, 0, 0, time.UTC)
+			on := func(n int, clock string) string { return day.AddDate(0, 0, n).Format("2006-01-02T") + clock }
+			event := decode[calendar.Saved](t, boss.call(boss.alice, "POST", "/api/v1/calendar/events"+utc, fmt.Sprintf(
+				`{"calendarId":%d,"senderId":1,"title":"Class","attendees":[{"name":"Guest","addr":%q}],"times":{"start":%q,"end":%q,"timeZone":"UTC"},"repeat":{"unit":"day","interval":1,"count":6},"notify":"send"}`,
+				boss.calendar, guest.email, on(0, "10:00"), on(0, "11:00")), 201)).Event
+			answer := func(path string, v calendar.Invitation, decision string) {
+				t.Helper()
+				guest.call(guest.alice, "POST", path, fmt.Sprintf(`{"decision":%q,"keep":true,"calendarId":%d,"version":%q}`, decision, guest.calendar, v.Version), 200)
+			}
+			path, v := guest.next("Invitation: Class")
+			answer(path, v, "accepted")
+			path, _ = boss.next("Accepted: Class")
+			boss.call(boss.alice, "POST", path, fmt.Sprintf(`{"decision":"enter","participant":%q}`, guest.email), 200)
+
+			key := day.AddDate(0, 0, 3).Format("20060102T") + "100000Z"
+			load := func(more string) calendar.EventDetails {
+				t.Helper()
+				return decode[calendar.EventDetails](t, boss.call(boss.alice, "GET", fmt.Sprintf("/api/v1/calendar/events/%d%s&key=%s%s", event.EventID, utc, key, more), "", 200))
+			}
+			if e := load(""); !e.CanFollow {
+				t.Fatal("it is not offered")
+			}
+			form := load("&following=1")
+			if form.Recurrence != "FREQ=DAILY;COUNT=3" || form.SenderID == 0 {
+				t.Errorf("form: %+v", form)
+			}
+			change := func(notify string) string {
+				return fmt.Sprintf(`{"etag":%q,"key":%q,"following":true,"title":"Late class","times":{"start":%q,"end":%q,"timeZone":"UTC"},"notify":%q}`, form.ETag, key, on(3, "18:00"), on(3, "19:00"), notify)
+			}
+			url := fmt.Sprintf("/api/v1/calendar/events/%d%s", event.EventID, utc)
+			asked := decode[eventRefusal](t, boss.call(boss.alice, "PUT", url, change(""), 409))
+			if asked.Reason != refusedNotify || len(asked.Notices) != 2 || asked.Notices[0].Kind != "update" || asked.Notices[1].Kind != "invite" {
+				t.Fatalf("asked: %+v", asked)
+			}
+			saved := decode[calendar.Saved](t, boss.call(boss.alice, "PUT", url, change("send"), 200))
+			if saved.Warning != nil || saved.Event.EventID == event.EventID || saved.Event.Attendees[1].Status != "needs-action" {
+				t.Errorf("saved: %+v", saved)
+			}
+			if old := boss.event(event.EventID); old.Attendees[1].Status != "accepted" || old.Unsent != 0 {
+				t.Errorf("the old series: %+v", old)
+			}
+
+			path, v = guest.next("Changed: Class")
+			if v.State != calendar.InvitationNewer || v.Doubt != "" || !strings.Contains(v.Event.Recurrence, "UNTIL=") {
+				t.Errorf("the end of the old one: %+v %+v", v, v.Event)
+			}
+			answer(path, v, "accepted")
+			path, v = guest.next("Invitation: Late class")
+			if v.State != calendar.InvitationNew || v.Doubt != "" || v.Event.Start != on(3, "18:00")+":00Z" {
+				t.Errorf("the new one: %+v %+v", v, v.Event)
+			}
+			answer(path, v, "declined")
+			path, _ = boss.next("Declined: Late class")
+			boss.call(boss.alice, "POST", path, fmt.Sprintf(`{"decision":"enter","participant":%q}`, guest.email), 200)
+			if a, b := boss.event(event.EventID).Attendees[1].Status, boss.event(saved.Event.EventID).Attendees[1].Status; a != "accepted" || b != "declined" {
+				t.Errorf("answers %s and %s", a, b)
+			}
+
+			// Deleting the rest of what is left.
+			e := boss.event(event.EventID)
+			key = day.AddDate(0, 0, 1).Format("20060102T") + "100000Z"
+			remove := func(notify string) string {
+				return fmt.Sprintf(`{"etag":%q,"key":%q,"following":true,"notify":%q}`, e.ETag, key, notify)
+			}
+			if asked = decode[eventRefusal](t, boss.call(boss.alice, "DELETE", url, remove(""), 409)); len(asked.Notices) != 1 || asked.Notices[0].Kind != "update" {
+				t.Errorf("deleting asks: %+v", asked)
+			}
+			boss.call(boss.alice, "DELETE", url, remove("silent"), 200)
+			if left := boss.event(event.EventID); !strings.Contains(left.Recurrence, "UNTIL="+day.Format("20060102")) {
+				t.Errorf("left: %s", left.Recurrence)
+			}
+			// The guest cannot divide a series of someone else.
+			period := decode[calendar.Period](t, guest.call(guest.alice, "GET", "/api/v1/calendar/events"+utc+"&from="+on(0, "00:00:00Z")+"&to="+on(9, "00:00:00Z"), "", 200))
+			if len(period.Events) < 2 {
+				t.Fatalf("the guest has %+v", period)
+			}
+			x := period.Events[1]
+			if e := decode[calendar.EventDetails](t, guest.call(guest.alice, "GET", fmt.Sprintf("/api/v1/calendar/events/%d%s&key=%s", x.EventID, utc, x.Key), "", 200)); e.CanFollow {
+				t.Error("the guest can divide it")
+			}
+			guest.call(guest.alice, "GET", fmt.Sprintf("/api/v1/calendar/events/%d%s&key=%s&following=1", x.EventID, utc, x.Key), "", 400)
+		})
+	}
 }

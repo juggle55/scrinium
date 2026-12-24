@@ -145,6 +145,8 @@ func run() error {
 	}
 
 	contactStore := contacts.NewStore(davStore)
+	eventEditor := calendar.NewEditor(calendars, davSync)
+	eventEditor.SkipReminders = devices.SkipReminders
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
@@ -162,7 +164,7 @@ func run() error {
 			Contacts:        contactStore,
 			DAV:             davStore,
 			DAVSync:         davSync,
-			CalendarEditor:  calendar.NewEditor(calendars, davSync),
+			CalendarEditor:  eventEditor,
 			ContactsEditor:  contacts.NewEditor(contactStore, davSync),
 			Version:         version,
 			Frontend:        web.Dist(),

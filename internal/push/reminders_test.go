@@ -284,3 +284,29 @@ func TestUnreadBadge(t *testing.T) {
 		t.Errorf("unread %v although it is off", *e.unread)
 	}
 }
+
+// The rest of a divided series is another event. What was shown before does not
+// come again.
+func TestRemindersOfADividedSeries(t *testing.T) {
+	e := remindEnv(t)
+	q := e.quick()
+	start := q.base.Add(60 * time.Minute)
+	e.put("old", "Class", start, "RRULE:FREQ=DAILY\r\n")
+	q.want(45, "Class")
+	rest := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:new\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:" + start.UTC().Format("20060102T150405Z") +
+		"\r\nRRULE:FREQ=DAILY\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	e.must(e.store.SkipReminders(t.Context(), 1, rest, q.base.Add(46*time.Minute)))
+	e.exec(`DELETE FROM dav_objects`)
+	e.put("new", "Renamed", start, "RRULE:FREQ=DAILY\r\n")
+	q.service.checkReminders(q.known, q.base.Add(47*time.Minute))
+	e.never(e.texts())
+	if got := e.texts(); strings.Contains(got, "Renamed") {
+		t.Errorf("came again: %s", got)
+	}
+	q.service.checkReminders(q.known, q.base.Add((24*60+45)*time.Minute))
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(e.texts(), "Renamed") && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	}
+	if got := e.texts(); !strings.Contains(got, "Renamed") {
+		t.Errorf("the next one is missing: %s", got)
+	}
+}

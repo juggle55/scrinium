@@ -6,7 +6,7 @@ import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues,
 const zone = "Europe/Berlin";
 
 const event = (patch: Partial<CalendarEventDetails>): CalendarEventDetails => ({
-  eventId: 1, calendarId: 2, key: "", start: "", end: "", allDay: false, title: "Lunch", location: "", repeats: false, cancelled: false, declined: false, mine: null, senderId: 0, unsent: 0,
+  eventId: 1, calendarId: 2, key: "", start: "", end: "", allDay: false, title: "Lunch", location: "", repeats: false, cancelled: false, declined: false, mine: null, senderId: 0, canFollow: false, unsent: 0,
   incomplete: false, description: "", url: "", timeZone: zone, recurrence: "", organizer: null, attendees: [], reminders: [], etag: '"1"',
   times: { allDay: false, start: "2026-03-27T12:00", end: "2026-03-27T13:00", timeZone: zone }, ...patch,
 });

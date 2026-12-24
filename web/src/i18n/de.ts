@@ -833,6 +833,8 @@ export const de: Texts = {
     editWhich: "Dieser Termin wiederholt sich. Was willst du ändern?",
     removeWhich: "Dieser Termin wiederholt sich. Was willst du löschen?",
     onlyThis: "Nur diesen Termin",
+    following: "Diesen und alle folgenden Termine",
+    changeFollowing: "Diesen und alle folgenden Termine ändern",
     allEvents: "Alle Termine",
     title: "Titel",
     allDay: "Ganztägig",

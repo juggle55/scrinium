@@ -9,13 +9,16 @@ import { createKeeper } from "../unsaved";
 import type { Day } from "./dates.ts";
 import type { Values } from "./form.ts";
 
+/** Which events of a series a change is for. Without both, all of them. */
+export type Scope = { only: boolean; following?: boolean };
+
 /** What the form is for. It belongs to an entry in the history. */
 export type FormState = {
   /** A new event, */
   day?: Day;
   minutes?: number;
   /** or a change. */
-  edit?: { id: number; key: string; only: boolean };
+  edit?: { id: number; key: string } & Scope;
   /** Input that was not saved when the form was closed, see eventKeeper. */
   restore?: number;
 };
@@ -28,18 +31,19 @@ export type Input = { before: Values; values: Values; event?: CalendarEventDetai
 
 export const eventKeeper = createKeeper<Input>();
 
-/** Asks which events of a series are meant. */
-export function chooseScope(title: string, repeats: boolean, run: (only: boolean) => void) {
+/** Asks which events of a series are meant. canFollow offers this one and all after it. */
+export function chooseScope(title: string, { repeats, canFollow }: { repeats: boolean; canFollow: boolean }, run: (scope: Scope) => void) {
   if (!repeats) {
-    run(false);
+    run({ only: false });
     return;
   }
   showDialog({
     kind: "choose",
     title,
     options: [
-      { label: t.form.onlyThis, run: () => run(true) },
-      { label: t.form.allEvents, run: () => run(false) },
+      { label: t.form.onlyThis, run: () => run({ only: true }) },
+      ...(canFollow ? [{ label: t.form.following, run: () => run({ only: false, following: true }) }] : []),
+      { label: t.form.allEvents, run: () => run({ only: false }) },
     ],
   });
 }
@@ -47,16 +51,16 @@ export function chooseScope(title: string, repeats: boolean, run: (only: boolean
 const reason = (err: unknown) => (err instanceof Error ? err.message : "");
 
 /** Deletes an event or one of a series, and offers to undo it. Calls onGone if it does not exist any more. */
-export async function removeEvent(e: CalendarEventDetails, only: boolean, timeZone: string, onGone: () => void, tell: Notify = ""): Promise<void> {
+export async function removeEvent(e: CalendarEventDetails, scope: Scope, timeZone: string, onGone: () => void, tell: Notify = ""): Promise<void> {
   try {
-    const { undo, warning } = await api.deleteEvent(e.eventId, { etag: e.etag, key: e.key, only, notify: tell }, timeZone);
+    const { undo, warning } = await api.deleteEvent(e.eventId, { etag: e.etag, key: e.key, only: scope.only, following: !!scope.following, notify: tell }, timeZone);
     onGone();
-    const text = warning ? say(warning) : tell === "send" ? t.notices.removed : t.form.removed;
+    const text = warning ? say(warning) : tell === "send" ? (scope.following ? t.notices.sent : t.notices.removed) : t.form.removed;
     notify(text, !!warning, undo ? () => void restoreEvent(undo, timeZone) : undefined);
   } catch (err) {
     const refusal = err instanceof ApiError ? (err.refusal as EventRefusal | undefined) : undefined;
     if (refusal?.notices) {
-      const again = (tell: Notify) => () => void removeEvent(e, only, timeZone, onGone, tell);
+      const again = (tell: Notify) => () => void removeEvent(e, scope, timeZone, onGone, tell);
       showDialog({ kind: "notices", notices: refusal.notices, removing: true, onSend: again("send"), onSilent: again("silent") });
       return;
     }

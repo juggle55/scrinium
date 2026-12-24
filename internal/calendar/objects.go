@@ -121,6 +121,8 @@ type EventDetails struct {
 	Mine *MyAnswer `json:"mine"`
 	// SenderID is the address of the user as the organizer, 0 if they are not.
 	SenderID int64 `json:"senderId"`
+	// CanFollow means that "this and all following" can be changed.
+	CanFollow bool `json:"canFollow"`
 	// Unsent counts participants who do not know the event as it is.
 	Unsent int `json:"unsent"`
 }
@@ -161,7 +163,7 @@ func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *ti
 		return EventDetails{}, err
 	}
 	e := EventDetails{Occurrence: toOccurrence(id, stored.CollectionID, o, loc), Details: obj.Details(o), ETag: stored.ETag}
-	e.Declined, e.Mine = own.declined(o), own.answer(e.Details)
+	e.Declined, e.Mine, e.CanFollow = own.declined(o), own.answer(e.Details), !stored.ReadOnly && own.canFollow(stored.Data, obj, o.Key)
 	if e.SenderID = own.organizes(stored.Data); e.SenderID != 0 {
 		e.Unsent = ics.Unsent(stored.Data, time.Now())
 	}

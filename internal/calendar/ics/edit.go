@@ -191,7 +191,7 @@ func (e *editor) finish(before string, own Own) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return restamp(before, text, e.now, own)
+	return restamp(before, text, e.now, own, false)
 }
 
 // Remove deletes one occurrence. The result is empty if none is left.

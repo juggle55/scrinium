@@ -65,10 +65,10 @@ export default function Overlays() {
         </Modal>
       )}
       {dialog?.kind === "notices" && (
-        <Modal title={dialog.removing ? t.notices.removeTitle : t.notices.title}>
+        <Modal title={dialog.removing && dialog.notices.some((n) => n.kind === "cancel") ? t.notices.removeTitle : t.notices.title}>
           <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
             {dialog.notices.map((n) => (
-              <li key={n.addr} className="break-words">
+              <li key={`${n.addr} ${n.kind}`} className="break-words">
                 {n.name || n.addr} <span className="text-zinc-500">· {t.notices.kinds[n.kind]}</span>
               </li>
             ))}

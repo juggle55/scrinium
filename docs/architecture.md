@@ -417,7 +417,21 @@ sent. Only then update the cache.
   or to all. If the series moves, its exceptions move along. Events that were
   changed on their own and no longer fit are only removed after the user agreed.
   Rules that the form cannot show are described in words and stay; the time of day
-  can change, the day cannot. "This and all following" is planned (M8, task 27).
+  can change, the day cannot. "This and all following" divides the series, see below.
+- **This and all following** (M8, `ics/split.go`, `calendar/following.go`): the old series ends
+  with `UNTIL` ahead of the event, and a new one with a new UID begins with it. What is left of
+  `COUNT`, exceptions, added dates and events that were changed on their own go to the part they
+  belong to. Afterwards, the user's change applies to all of the new series.
+  - **Checked before storing:** both parts together must take place exactly when the old series
+    did, over nine years around the event. If not, it is refused.
+  - **The new series is stored first,** then the old one is shortened. If that fails, the new one
+    is deleted again. If this fails, too, or nobody knows what happened, the user is told that
+    events may exist twice, and participants are told nothing.
+  - **Participants** get the end of the old series and an invitation to the new one, or neither.
+    Their answers are taken along, unless the time changes. Those to the old series stay
+    with it, because the UID differs.
+  - It is not offered for the first event, the last one, and series of someone else.
+  - Reminders that were due before are noted as shown for the new UID.
 - **Conflicts:** the user sees both versions. Overwriting applies only the user's
   changes, to the current version and with its ETag. If the event was deleted
   meanwhile, it can be created again from the form.

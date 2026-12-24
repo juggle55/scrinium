@@ -146,14 +146,19 @@ func (s *server) listEvents(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, period, err)
 }
 
-// getEvent returns one occurrence of an event, see calendar.Store.Event.
+// getEvent returns one occurrence of an event, or with following=1 the series
+// that would begin with it.
 func (s *server) getEvent(w http.ResponseWriter, r *http.Request) {
 	loc, err := timeZone(r.URL.Query().Get("timeZone"))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	event, err := s.opts.Calendar.Event(r.Context(), userID(r), pathID(r), r.URL.Query().Get("key"), loc)
+	load := s.opts.Calendar.Event
+	if r.URL.Query().Get("following") == "1" {
+		load = s.opts.Calendar.Following
+	}
+	event, err := load(r.Context(), userID(r), pathID(r), r.URL.Query().Get("key"), loc)
 	respond(w, http.StatusOK, event, err)
 }
 

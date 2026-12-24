@@ -9,7 +9,7 @@ import { Failure } from "../parts";
 import { eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { errorBox, errorText, secondaryButton, warningBox } from "../ui";
-import { chooseScope, removeEvent } from "./events.ts";
+import { chooseScope, removeEvent, type Scope } from "./events.ts";
 import { formatDay, formatWhen, longDay } from "./format.ts";
 import { toEntry } from "./layout.ts";
 import { colors, describeReminder, describeRule, findLinks } from "./words.ts";
@@ -21,8 +21,8 @@ type Props = {
   timeZone: string;
   calendars: Calendar[];
   onClose: () => void;
-  /** Opens the form for the event, or for this one of a series. */
-  onEdit: (only: boolean) => void;
+  /** Opens the form for the event, or for some of a series. */
+  onEdit: (scope: Scope) => void;
 };
 
 /** Whether Scrinium reminds the user, too. */
@@ -46,7 +46,7 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
     panel.current?.focus({ preventScroll: true });
   }, []);
   const remove = useMutation({
-    mutationFn: ({ event, only }: { event: CalendarEventDetails; only: boolean }) => removeEvent(event, only, timeZone, onClose),
+    mutationFn: ({ event, scope }: { event: CalendarEventDetails; scope: Scope }) => removeEvent(event, scope, timeZone, onClose),
   });
   const calendar = calendars.find((c) => c.id === event.data?.calendarId);
   const gone = isNotFound(event.error);
@@ -63,12 +63,12 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
             <button
               type="button"
               disabled={remove.isPending}
-              onClick={() => chooseScope(t.form.removeWhich, event.data.repeats, (only) => remove.mutate({ event: event.data, only }))}
+              onClick={() => chooseScope(t.form.removeWhich, event.data, (scope) => remove.mutate({ event: event.data, scope }))}
               className={secondaryButton}
             >
               {t.form.remove}
             </button>
-            <button type="button" onClick={() => chooseScope(t.form.editWhich, event.data.repeats, onEdit)} className={secondaryButton}>
+            <button type="button" onClick={() => chooseScope(t.form.editWhich, event.data, onEdit)} className={secondaryButton}>
               {t.form.edit}
             </button>
           </>
@@ -231,7 +231,7 @@ function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZon
         disabled={save.isPending}
         to={e.organizer.addr}
         from={t.invitation.from(e.mine.address)}
-        onAnswer={(answer) => chooseScope(t.invitation.answerWhich, e.repeats, (only) => save.mutate({ answer, only }))}
+        onAnswer={(answer) => chooseScope(t.invitation.answerWhich, { repeats: e.repeats, canFollow: false }, ({ only }) => save.mutate({ answer, only }))}
       />
       {save.isError && <Failure>{save.error.message}</Failure>}
     </section>

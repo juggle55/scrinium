@@ -17,6 +17,7 @@ type Proxy struct {
 	mu            sync.Mutex
 	before, after string // methods
 	late          func(r *http.Request)
+	breaks        func(method string) (before, after bool)
 }
 
 // NewProxy starts a proxy that passes everything on to s.
@@ -30,7 +31,11 @@ func NewProxy(t *testing.T, s Server) *Proxy {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		before, after, late := p.before == r.Method || p.before == "*", p.after == r.Method, p.late
+		breaks := p.breaks
 		p.mu.Unlock()
+		if breaks != nil {
+			before, after = breaks(r.Method)
+		}
 		if before {
 			panic(http.ErrAbortHandler)
 		}
@@ -68,4 +73,12 @@ func (p *Proxy) Late(do func(r *http.Request)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.late = do
+}
+
+// BreakIf decides for each request whether its connection ends before or after
+// the server has heard of it. Nil ends this.
+func (p *Proxy) BreakIf(decide func(method string) (before, after bool)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.breaks = decide
 }

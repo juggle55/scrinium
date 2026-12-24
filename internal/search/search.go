@@ -50,6 +50,21 @@ func (q Query) NeedsTexts() bool {
 	return slices.ContainsFunc(q, func(c Condition) bool { return c.Kind == Any && !c.Not })
 }
 
+// Words returns the conditions for things that are no messages: words, and with
+// dates also before and after. It returns nothing if a filter only makes sense
+// for messages, or if there is no word to look for.
+func (q Query) Words(dates bool) Query {
+	for _, c := range q {
+		if c.Kind != Any && !(dates && (c.Kind == Before || c.Kind == After)) {
+			return nil
+		}
+	}
+	if !q.NeedsTexts() {
+		return nil
+	}
+	return q
+}
+
 const maxLength = 500
 
 var textFilters = map[string]Kind{"from": From, "to": To, "subject": Subject, "in": In}

@@ -18,7 +18,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
-	"github.com/juggle55/scrinium/internal/mail/search"
+	"github.com/juggle55/scrinium/internal/search"
 )
 
 func (e *env) write(mailbox, subject, text string, day int) {

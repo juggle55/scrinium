@@ -14,8 +14,8 @@ import (
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
-	"github.com/juggle55/scrinium/internal/mail/search"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/search"
 )
 
 const (

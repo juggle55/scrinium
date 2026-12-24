@@ -8,9 +8,9 @@ import (
 	"net/http"
 
 	"github.com/juggle55/scrinium/internal/mail/cache"
-	"github.com/juggle55/scrinium/internal/mail/search"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/search"
 )
 
 // maxKeep is enough for all messages a text search finds, and as many opened

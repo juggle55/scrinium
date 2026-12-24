@@ -242,6 +242,34 @@ func TestNewMail(t *testing.T) {
 	e.eventually(first + "\n5 new messages|Dee, Cy, Bob and others|/")
 }
 
+// TestOnlyTheOwnerIsNotified has a second user with a browser of their own.
+func TestOnlyTheOwnerIsNotified(t *testing.T) {
+	e := newEnv(t)
+	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
+	token, bob, err := e.auth.Login(t.Context(), "bob", "correct horse battery", netip.MustParseAddr("1.2.3.4"), "")
+	e.must(err)
+	session, err := e.auth.SessionID(t.Context(), token)
+	e.must(err)
+	key, secret := e.browser.keys()
+	e.must(e.store.Register(t.Context(), bob.ID, session, NewDevice{Subscription{e.remote.URL + "/device/bob", key, secret}, "Firefox", "en", "Europe/Berlin"}, "https://mail.test"))
+	var asked []string // e.receive holds the lock
+	e.answer = func(_ int, _ http.ResponseWriter, r *http.Request) { asked = append(asked, r.URL.Path) }
+
+	ids := e.deliver("Ada: Lunch?")
+	want := fmt.Sprintf("Ada|Lunch?|/m/%d", ids[0])
+	e.eventually(want)
+	e.never(want)
+	e.mu.Lock()
+	if len(asked) != 1 || asked[0] != "/device/secret-address" {
+		t.Errorf("sent to %v", asked)
+	}
+	e.mu.Unlock()
+
+	// Not even if the ids are mixed up.
+	e.service.Arrived(bob.ID, 5, []mailsync.Arrival{{ID: ids[0]}})
+	e.never(want)
+}
+
 func TestFiveHundredAreOne(t *testing.T) {
 	e := newEnv(t)
 	e.deliver(strings.Split(strings.Repeat("Ada: x\n", 499)+"Ada: x", "\n")...)

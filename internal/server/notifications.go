@@ -1,8 +1,11 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/juggle55/scrinium/internal/access"
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/push"
 )
 
@@ -17,15 +20,26 @@ type notificationSettings struct {
 	Silent []int64 `json:"silent"`
 }
 
+// session returns the id of the session that a request belongs to, and whose it
+// is.
+func (s *server) session(r *http.Request) (id, owner int64, err error) {
+	id, err = s.opts.Auth.SessionID(r.Context(), s.sessionToken(r))
+	if err != nil {
+		return 0, 0, err
+	}
+	g, err := s.may(r, access.Write, access.Session, id)
+	return id, g.Owner, err
+}
+
 func (s *server) getNotifications(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var out notificationSettings
-	session, err := s.opts.Auth.SessionID(ctx, s.sessionToken(r))
+	session, owner, err := s.session(r)
 	if err == nil {
 		out.PublicKey, err = s.opts.Devices.PublicKey(ctx)
 	}
 	if err == nil {
-		out.Devices, err = s.opts.Devices.Devices(ctx, userID(r), session)
+		out.Devices, err = s.opts.Devices.Devices(ctx, owner, session)
 	}
 	if err == nil {
 		out.Silent, err = s.opts.Devices.Silent(ctx, userID(r))
@@ -37,9 +51,9 @@ func (s *server) getNotifications(w http.ResponseWriter, r *http.Request) {
 func (s *server) registerDevice(w http.ResponseWriter, r *http.Request) {
 	var req push.NewDevice
 	err := readJSON(w, r, &req)
-	var session int64
+	var session, owner int64
 	if err == nil {
-		session, err = s.opts.Auth.SessionID(r.Context(), s.sessionToken(r))
+		session, owner, err = s.session(r)
 	}
 	if err == nil {
 		// Apple wants to know who is sending. The address of the user would be
@@ -48,23 +62,29 @@ func (s *server) registerDevice(w http.ResponseWriter, r *http.Request) {
 		if contact == "" {
 			contact = "https://" + r.Host
 		}
-		err = s.opts.Devices.Register(r.Context(), userID(r), session, req, contact)
+		err = s.opts.Devices.Register(r.Context(), owner, session, req, contact)
 	}
 	if err == nil {
-		s.opts.Push.RemindersChanged(userID(r)) // the time zone may be new
+		s.opts.Push.RemindersChanged(owner) // the time zone may be new
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 
 func (s *server) removeDevice(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusNoContent, nil, s.opts.Devices.Remove(r.Context(), userID(r), pathID(r)))
+	g, err := s.may(r, access.Write, access.Device, pathID(r))
+	if err == nil {
+		err = s.opts.Devices.Remove(r.Context(), g.Owner, pathID(r))
+	} else if errors.Is(err, push.ErrNoDevice) {
+		err = nil // it is gone already
+	}
+	respond(w, http.StatusNoContent, nil, err)
 }
 
 // testDevice sends a notification to the browser that asks.
 func (s *server) testDevice(w http.ResponseWriter, r *http.Request) {
-	session, err := s.opts.Auth.SessionID(r.Context(), s.sessionToken(r))
+	session, owner, err := s.session(r)
 	if err == nil {
-		err = s.opts.Push.Test(r.Context(), userID(r), session)
+		err = s.opts.Push.Test(r.Context(), owner, session)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }
@@ -76,9 +96,15 @@ type accountNotify struct {
 
 func (s *server) setAccountNotify(w http.ResponseWriter, r *http.Request) {
 	var req accountNotify
+	var g access.Grant
 	err := readJSON(w, r, &req)
 	if err == nil {
-		err = s.opts.Devices.SetNotify(r.Context(), userID(r), pathID(r), req.Notify)
+		g, err = s.may(r, access.Write, access.Account, pathID(r))
+	}
+	if err == nil {
+		err = s.opts.Devices.SetNotify(r.Context(), g.Owner, pathID(r), req.Notify)
+	} else if errors.Is(err, accounts.ErrNotFound) {
+		err = nil // nothing there that could notify
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }

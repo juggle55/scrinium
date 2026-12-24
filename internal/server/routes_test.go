@@ -10,16 +10,19 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	"github.com/juggle55/scrinium/internal/oauth"
@@ -448,6 +451,44 @@ func TestRoutesWithIDsOfSomeoneElse(t *testing.T) {
 			t.Errorf("import of %s: %+v", name, i)
 		}
 	}
+}
+
+// TestEveryHandlerAsks calls every route with the user's own ids, while access
+// knows nobody. A handler that forgot to ask, and only relies on a query for the
+// user's own, would go on.
+func TestEveryHandlerAsks(t *testing.T) {
+	s, alice, _ := newRouteServer(t)
+	empty, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "empty.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { empty.Close() })
+	strict := newServer(s.opts)
+	strict.access = access.New(empty, func(string) (int64, bool) { return 0, false })
+	s.h = strict.handler()
+	before := dump(t, s.db)
+	eachCall(t, func(t *testing.T, pattern string, c routeCall) {
+		if strings.Contains(c.path+c.body, "$own") && c.status != importOver {
+			c.code = "" // the other id may be refused first
+		}
+		if strings.HasSuffix(pattern, "/undo") && !strings.Contains(pattern, "/import/") {
+			return // the key is a secret that only the user got, not an id
+		}
+		if strings.Contains(c.body, "$ownMailbox") {
+			c.status = 0 // the folder comes before the messages
+		}
+		if strings.Contains(c.path, "$ownImport") {
+			c.status, c.code = importOver, "importGone"
+		}
+		if strings.Contains(c.path, "$ownEvent") || strings.Contains(c.path, "$ownContact") {
+			c.status = deletedElsewhere
+		}
+		c.refused(t, s.request(s.alice, pattern, c, alice.with(alice)))
+		if after := dump(t, s.db); after != before {
+			t.Errorf("%s has changed the database:\n%s", c.path, difference(before, after))
+			before = after
+		}
+	})
 }
 
 // dump writes down all tables. The indexes for searching are in there as the

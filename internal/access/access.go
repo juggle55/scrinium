@@ -74,6 +74,12 @@ var (
 
 	AddressBook = Kind{"address book", `SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id` + wanted}
 	Contact     = Kind{"contact", `SELECT k.object_id, c.user_id FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id WHERE k.object_id` + wanted}
+
+	// Device is a browser that gets notifications.
+	Device = Kind{"device", `SELECT id, user_id FROM push_devices WHERE id` + wanted}
+	// Session is a login. Passkeys become a kind of their own next to it, with the
+	// table that task 30 adds.
+	Session = Kind{"session", `SELECT id, user_id FROM sessions WHERE id` + wanted}
 )
 
 // Checker answers the questions.

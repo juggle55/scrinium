@@ -7,9 +7,11 @@ import (
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/send"
+	"github.com/juggle55/scrinium/internal/push"
 )
 
 // absent has the errors for ids that do not exist, by kind. They are the ones of
@@ -31,6 +33,9 @@ var absent = map[access.Kind]error{
 	access.Collection:  davstore.ErrNoCollection,
 	access.AddressBook: davstore.ErrNoCollection,
 	access.Contact:     davstore.ErrNotFound,
+
+	access.Device:  push.ErrNoDevice,
+	access.Session: auth.ErrNoSession,
 }
 
 // may asks whether the user may do something with an id that came from the

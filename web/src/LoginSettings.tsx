@@ -119,7 +119,7 @@ function NameForm({ name, button, busy, onSave, onCancel }: NameFormProps) {
 function PasskeyRow({ passkey: p }: { passkey: Passkey }) {
   const [state, setState] = useState<"renaming" | "deleting">();
   const rename = useMutation({
-    mutationFn: (name: string) => api.renamePasskey(p.id, name),
+    mutationFn: (name: string) => api.renamePasskey(p.id, { name }),
     onSuccess: () => setState(undefined),
     onSettled: reloadLogins,
   });

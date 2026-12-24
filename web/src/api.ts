@@ -1,18 +1,14 @@
 // How the browser talks to the server. The functions for its routes are generated,
 // see apiClient.ts.
 
-import type {
-  Confirmation, ContactRefusal, ErrorResponse, EventRefusal, LoginEntry, LoginRequest, NewPasskey,
-  NewPasskeyRequest, PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings,
-  User,
-} from "./apiTypes.ts";
-import * as client from "./apiClient.ts";
+import type { ContactRefusal, ErrorResponse, EventRefusal } from "./apiTypes.ts";
 import { say, t } from "./i18n/index.ts";
 
+export * as api from "./apiClient.ts";
 export type * from "./apiTypes.ts";
 
 // Go cannot express that some fields belong together. These say so, and the
-// calls below check them against the types of the server.
+// compiler checks them against the types of the server where they are used.
 
 export type SignInStart =
   | { accountId: number }
@@ -112,8 +108,8 @@ export async function requestLines<T>(path: string, body: unknown, signal: Abort
   }
 }
 
-/** T is the answer, B the body. */
-export async function request<T, B = unknown>(method: string, path: string, body?: B, signal?: AbortSignal): Promise<T> {
+/** T is the answer. Only apiClient.ts knows what fits a route. */
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -127,33 +123,3 @@ export async function request<T, B = unknown>(method: string, path: string, body
   await check(res, path);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
-
-export const api = {
-  ...client,
-  /** The logged-in user, or null. */
-  me: () =>
-    request<User>("GET", "/api/v1/auth/me").catch((err: unknown) => {
-      if (isUnauthorized(err)) {
-        return null;
-      }
-      throw err;
-    }),
-  login: (name: string, password: string) =>
-    request<User, LoginRequest>("POST", "/api/v1/auth/login", { name, password }),
-  logout: () => request<void>("POST", "/api/v1/auth/logout"),
-  askPasskey: () => request<PasskeyRequest>("POST", "/api/v1/auth/passkey/options"),
-  loginPasskey: (body: PasskeyAssertion) => request<PasskeyLogin, PasskeyAssertion>("POST", "/api/v1/auth/passkey", body),
-  /** With a password or a passkey. It counts for five minutes. */
-  confirm: (body: Confirmation) => request<void, Confirmation>("POST", "/api/v1/auth/confirm", body),
-  askConfirmation: () => request<PasskeyRequest>("POST", "/api/v1/auth/confirm/options"),
-  passkeys: () => request<PasskeySettings>("GET", "/api/v1/auth/passkeys"),
-  // Status 403 asks for a confirmation.
-  askNewPasskey: () => request<NewPasskeyRequest>("POST", "/api/v1/auth/passkeys/options"),
-  addPasskey: (body: NewPasskey) => request<void, NewPasskey>("POST", "/api/v1/auth/passkeys", body),
-  deletePasskey: (id: number) => request<void>("DELETE", `/api/v1/auth/passkeys/${id}`),
-  renamePasskey: (id: number, name: string) => request<void, PasskeyName>("PATCH", `/api/v1/auth/passkeys/${id}`, { name }),
-  logins: () => request<LoginEntry[]>("GET", "/api/v1/auth/sessions"),
-  endLogin: (id: number) => request<void>("DELETE", `/api/v1/auth/sessions/${id}`),
-  endOtherLogins: () => request<void>("DELETE", "/api/v1/auth/sessions"),
-
-};

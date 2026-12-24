@@ -24,6 +24,7 @@ import type {
   CalendarPeriod,
   CalendarRemoval,
   Calendars,
+  Confirmation,
   ConfirmedServer,
   Contact,
   ContactChange,
@@ -54,6 +55,8 @@ import type {
   Invitation,
   InvitationAnswer,
   Locale,
+  LoginEntry,
+  LoginRequest,
   Mailbox,
   MessageDetail,
   MessagePage,
@@ -63,11 +66,18 @@ import type {
   NewContact,
   NewDevice,
   NewEvent,
+  NewPasskey,
+  NewPasskeyRequest,
   NewSender,
   NewTime,
   NotificationSettings,
   OutboxItem,
   PageVisibility,
+  PasskeyAssertion,
+  PasskeyLogin,
+  PasskeyName,
+  PasskeyRequest,
+  PasskeySettings,
   Preferences,
   Provider,
   RemovedContact,
@@ -85,6 +95,7 @@ import type {
   SignInResult,
   Status,
   Suggestion,
+  User,
 } from "./apiTypes.ts";
 
 /** healthz reports whether the process is up and the database answers. */
@@ -109,6 +120,59 @@ export const eventsUrl = (query: { page?: string } = {}) => withQuery("/api/v1/e
 
 export const setVisibility = (body: PageVisibility) =>
   request<void>("POST", "/api/v1/visibility", body);
+
+export const login = (body: LoginRequest) =>
+  request<User>("POST", "/api/v1/auth/login", body);
+
+/** askPasskey begins a login with a passkey. */
+export const askPasskey = () =>
+  request<PasskeyRequest>("POST", "/api/v1/auth/passkey/options");
+
+export const loginPasskey = (body: PasskeyAssertion) =>
+  request<PasskeyLogin>("POST", "/api/v1/auth/passkey", body);
+
+export const logout = () =>
+  request<void>("POST", "/api/v1/auth/logout");
+
+/** me returns the logged-in user. */
+export const me = () =>
+  request<User>("GET", "/api/v1/auth/me");
+
+export const listLogins = () =>
+  request<LoginEntry[]>("GET", "/api/v1/auth/sessions");
+
+/** endOtherLogins logs out all browsers but the one that asks. */
+export const endOtherLogins = () =>
+  request<void>("DELETE", "/api/v1/auth/sessions");
+
+export const endLogin = (id: number) =>
+  request<void>("DELETE", `/api/v1/auth/sessions/${id}`);
+
+/** askConfirmation begins a confirmation with a passkey. */
+export const askConfirmation = () =>
+  request<PasskeyRequest>("POST", "/api/v1/auth/confirm/options");
+
+/** confirm proves with a password or a passkey who the user is. It counts for five minutes. */
+export const confirm = (body: Confirmation) =>
+  request<void>("POST", "/api/v1/auth/confirm", body);
+
+export const listPasskeys = () =>
+  request<PasskeySettings>("GET", "/api/v1/auth/passkeys");
+
+/** askNewPasskey begins to add a passkey. Status 403 asks for a confirmation, see confirm. */
+export const askNewPasskey = () =>
+  request<NewPasskeyRequest>("POST", "/api/v1/auth/passkeys/options");
+
+/** addPasskey stores a passkey. Status 403 asks for a confirmation, see confirm. */
+export const addPasskey = (body: NewPasskey) =>
+  request<void>("POST", "/api/v1/auth/passkeys", body);
+
+export const renamePasskey = (id: number, body: PasskeyName) =>
+  request<void>("PATCH", `/api/v1/auth/passkeys/${id}`, body);
+
+/** deletePasskey removes a passkey. Status 403 asks for a confirmation, see confirm. */
+export const deletePasskey = (id: number) =>
+  request<void>("DELETE", `/api/v1/auth/passkeys/${id}`);
 
 export const getPreferences = () =>
   request<Preferences>("GET", "/api/v1/preferences");

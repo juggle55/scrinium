@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -35,8 +33,8 @@ func (s *server) cookieName(name string) string {
 
 type userKey struct{}
 
-// currentUser returns the logged-in user. It may only be called from
-// handlers behind requireSession.
+// currentUser returns the logged-in user. It may only be called for routes that need
+// a session, see route.
 func currentUser(ctx context.Context) auth.User {
 	return ctx.Value(userKey{}).(auth.User)
 }
@@ -88,24 +86,18 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
-func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	var req loginRequest
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, errBadRequest)
-		return
-	}
-
-	session, err := s.opts.Auth.Login(r.Context(), req.Name, req.Password, s.client(r))
+func (s *server) login(ctx context.Context, in with[loginRequest]) (user auth.User, err error) {
+	session, err := s.opts.Auth.Login(ctx, in.Body.Name, in.Body.Password, s.client(ctx))
 	if err != nil {
-		s.loginFailed(w, r, err, phrase.WrongLogin)
-		return
+		return user, s.loginError(ctx, err, phrase.WrongLogin)
 	}
-	s.loggedIn(w, r, session)
-	writeJSON(w, http.StatusOK, session.User)
+	s.loggedIn(ctx, session)
+	return session.User, nil
 }
 
 // client is what the request says about where it comes from.
-func (s *server) client(r *http.Request) auth.Client {
+func (s *server) client(ctx context.Context) auth.Client {
+	r := requestOf(ctx)
 	c := auth.Client{IP: s.clientIP(r), UserAgent: r.UserAgent()}
 	if cookie, err := r.Cookie(s.cookieName(browserCookie)); err == nil {
 		c.Browser = cookie.Value
@@ -115,56 +107,42 @@ func (s *server) client(r *http.Request) auth.Client {
 
 // loggedIn sends the cookies of a new session, and tells the user's other devices
 // if the browser is a new one.
-func (s *server) loggedIn(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	s.setCookie(r.Context(), sessionCookie, session.Token, auth.SessionLifetime)
-	s.setCookie(r.Context(), browserCookie, session.Browser, auth.BrowserLifetime)
+func (s *server) loggedIn(ctx context.Context, session auth.Session) {
+	s.setCookie(ctx, sessionCookie, session.Token, auth.SessionLifetime)
+	s.setCookie(ctx, browserCookie, session.Browser, auth.BrowserLifetime)
 	if session.New {
-		s.opts.Push.NewLogin(session.User.ID, session.ID, r.UserAgent())
+		s.opts.Push.NewLogin(session.User.ID, session.ID, requestOf(ctx).UserAgent())
 	}
 	s.loginsChanged(session.User.ID)
 }
 
-// loginFailed answers after a wrong password or passkey.
-func (s *server) loginFailed(w http.ResponseWriter, r *http.Request, err error, wrong phrase.Phrase) {
-	switch {
-	case errors.Is(err, auth.ErrInvalidLogin), errors.Is(err, auth.ErrPasskey):
+// loginError is for a wrong password or passkey at the login.
+func (s *server) loginError(ctx context.Context, err error, wrong phrase.Phrase) error {
+	if errors.Is(err, auth.ErrInvalidLogin) || errors.Is(err, auth.ErrPasskey) {
 		// The name is left out: people sometimes type their password into it.
-		slog.Warn("failed login", "ip", s.clientIP(r))
-		writeError(w, http.StatusUnauthorized, wrong.Say())
-	default:
-		s.failSlowly(w, err)
+		slog.Warn("failed login", "ip", s.clientIP(requestOf(ctx)))
+		return refuse(http.StatusUnauthorized, wrong.Say())
 	}
+	return err
 }
 
-// failSlowly is fail for everything that the limiter protects.
-func (s *server) failSlowly(w http.ResponseWriter, err error) {
-	var limited *auth.RateLimitedError
-	if !errors.As(err, &limited) {
-		fail(w, err)
-		return
-	}
-	seconds := int(math.Ceil(limited.RetryAfter.Seconds()))
-	w.Header().Set("Retry-After", strconv.Itoa(seconds))
-	writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: phrase.TooManyAttempts.Say(), RetryAfterSeconds: seconds})
-}
-
-func (s *server) logout(w http.ResponseWriter, r *http.Request) {
-	session, owner, err := s.session(r.Context())
+func (s *server) logout(ctx context.Context, _ none) error {
+	session, owner, err := s.session(ctx)
 	if err == nil {
-		err = s.opts.Auth.Logout(r.Context(), s.sessionToken(r.Context()))
+		err = s.opts.Auth.Logout(ctx, s.sessionToken(ctx))
 	}
 	if err != nil {
-		fail(w, err)
-		return
+		return err
 	}
-	s.setCookie(r.Context(), sessionCookie, "", -time.Second) // delete it
-	s.opts.Events.EndSession(owner, session)                  // other windows of this browser
+	s.setCookie(ctx, sessionCookie, "", -time.Second) // delete it
+	s.opts.Events.EndSession(owner, session)          // other windows of this browser
 	s.loginsChanged(owner)
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
-func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, currentUser(r.Context()))
+// me returns the logged-in user.
+func (s *server) me(ctx context.Context, _ none) (auth.User, error) {
+	return currentUser(ctx), nil
 }
 
 func (s *server) setCookie(ctx context.Context, name, value string, lifetime time.Duration) {

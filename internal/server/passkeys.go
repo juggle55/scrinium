@@ -36,13 +36,13 @@ func (s *server) loginsChanged(userID int64) {
 
 // --- logging in ------------------------------------------------------------------
 
-func (s *server) askPasskey(w http.ResponseWriter, r *http.Request) {
-	party, err := s.party(r)
+// askPasskey begins a login with a passkey.
+func (s *server) askPasskey(ctx context.Context, _ none) (req auth.PasskeyRequest, err error) {
+	party, err := s.party(requestOf(ctx))
 	if err != nil {
-		fail(w, err)
-		return
+		return req, err
 	}
-	writeJSON(w, http.StatusOK, s.opts.Auth.AskPasskey(party, s.clientIP(r)))
+	return s.opts.Auth.AskPasskey(party, s.clientIP(requestOf(ctx))), nil
 }
 
 // passkeyLogin is the answer to a login with a passkey.
@@ -52,30 +52,24 @@ type passkeyLogin struct {
 	Copied bool `json:"copied"`
 }
 
-func (s *server) loginPasskey(w http.ResponseWriter, r *http.Request) {
-	var req webauthn.Assertion
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, err)
-		return
-	}
-	session, copied, err := s.opts.Auth.LoginPasskey(r.Context(), req, s.client(r))
+func (s *server) loginPasskey(ctx context.Context, in with[webauthn.Assertion]) (out passkeyLogin, err error) {
+	session, copied, err := s.opts.Auth.LoginPasskey(ctx, in.Body, s.client(ctx))
 	if err != nil {
-		s.loginFailed(w, r, err, phrase.WrongPasskey)
-		return
+		return out, s.loginError(ctx, err, phrase.WrongPasskey)
 	}
-	s.loggedIn(w, r, session)
-	writeJSON(w, http.StatusOK, passkeyLogin{session.User, copied})
+	s.loggedIn(ctx, session)
+	return passkeyLogin{session.User, copied}, nil
 }
 
 // --- proving again who one is ------------------------------------------------------
 
-func (s *server) askConfirmation(w http.ResponseWriter, r *http.Request) {
-	var req auth.PasskeyRequest
-	party, err := s.party(r)
-	if err == nil {
-		req, err = s.opts.Auth.AskConfirmation(r.Context(), userID(r.Context()), party)
+// askConfirmation begins a confirmation with a passkey.
+func (s *server) askConfirmation(ctx context.Context, _ none) (req auth.PasskeyRequest, err error) {
+	party, err := s.party(requestOf(ctx))
+	if err != nil {
+		return req, err
 	}
-	respond(w, http.StatusOK, req, err)
+	return s.opts.Auth.AskConfirmation(ctx, userID(ctx), party)
 }
 
 // confirmation has one of both.
@@ -84,23 +78,17 @@ type confirmation struct {
 	Passkey  *webauthn.Assertion `json:"passkey,omitempty"`
 }
 
-func (s *server) confirm(w http.ResponseWriter, r *http.Request) {
-	var req confirmation
-	err := readJSON(w, r, &req)
-	var session, owner int64
-	if err == nil {
-		session, owner, err = s.session(r.Context())
+// confirm proves with a password or a passkey who the user is. It counts for five
+// minutes.
+func (s *server) confirm(ctx context.Context, in with[confirmation]) error {
+	session, owner, err := s.session(ctx)
+	switch {
+	case err != nil:
+		return err
+	case in.Body.Passkey != nil:
+		return s.opts.Auth.ConfirmPasskey(ctx, owner, session, *in.Body.Passkey)
 	}
-	if err == nil && req.Passkey != nil {
-		err = s.opts.Auth.ConfirmPasskey(r.Context(), owner, session, *req.Passkey)
-	} else if err == nil {
-		err = s.opts.Auth.ConfirmPassword(r.Context(), owner, session, req.Password, s.clientIP(r))
-	}
-	if err != nil {
-		s.failSlowly(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	return s.opts.Auth.ConfirmPassword(ctx, owner, session, in.Body.Password, s.clientIP(requestOf(ctx)))
 }
 
 // confirmed returns the user, who has to have proven a moment ago who they are.
@@ -120,30 +108,30 @@ type passkeySettings struct {
 	Problem  phrase.Text    `json:"problem,omitempty"`
 }
 
-func (s *server) listPasskeys(w http.ResponseWriter, r *http.Request) {
-	var out passkeySettings
+func (s *server) listPasskeys(ctx context.Context, _ none) (out passkeySettings, err error) {
 	// Browsers send no Origin with GET. Whether there is https, the page knows.
-	asked := r.Clone(r.Context())
-	asked.Header.Set("Origin", "https://"+r.Host)
+	asked := requestOf(ctx).Clone(ctx)
+	asked.Header.Set("Origin", "https://"+asked.Host)
 	party, err := s.party(asked)
 	if err != nil {
 		_, out.Problem = explain(err)
 	}
-	out.Passkeys, err = s.opts.Auth.Passkeys(r.Context(), userID(r.Context()), party)
-	respond(w, http.StatusOK, out, err)
+	out.Passkeys, err = s.opts.Auth.Passkeys(ctx, userID(ctx), party)
+	return out, err
 }
 
-func (s *server) askNewPasskey(w http.ResponseWriter, r *http.Request) {
-	var req auth.NewPasskeyRequest
-	party, err := s.party(r)
-	var owner int64
-	if err == nil {
-		owner, err = s.confirmed(r.Context())
+// askNewPasskey begins to add a passkey. Status 403 asks for a confirmation, see
+// confirm.
+func (s *server) askNewPasskey(ctx context.Context, _ none) (req auth.NewPasskeyRequest, err error) {
+	party, err := s.party(requestOf(ctx))
+	if err != nil {
+		return req, err
 	}
-	if err == nil {
-		req, err = s.opts.Auth.AskNewPasskey(r.Context(), owner, party)
+	owner, err := s.confirmed(ctx)
+	if err != nil {
+		return req, err
 	}
-	respond(w, http.StatusOK, req, err)
+	return s.opts.Auth.AskNewPasskey(ctx, owner, party)
 }
 
 // newPasskey is a passkey that the browser has made.
@@ -152,90 +140,82 @@ type newPasskey struct {
 	Passkey webauthn.Registration `json:"passkey"`
 }
 
-func (s *server) addPasskey(w http.ResponseWriter, r *http.Request) {
-	var req newPasskey
-	err := readJSON(w, r, &req)
-	var owner int64
+// addPasskey stores a passkey. Status 403 asks for a confirmation, see confirm.
+func (s *server) addPasskey(ctx context.Context, in with[newPasskey]) error {
+	owner, err := s.confirmed(ctx)
 	if err == nil {
-		owner, err = s.confirmed(r.Context())
-	}
-	if err == nil {
-		err = s.opts.Auth.AddPasskey(r.Context(), owner, req.Name, req.Passkey)
+		err = s.opts.Auth.AddPasskey(ctx, owner, in.Body.Name, in.Body.Passkey)
 	}
 	if err == nil {
 		s.loginsChanged(owner)
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return err
 }
 
 type passkeyName struct {
 	Name string `json:"name"`
 }
 
-func (s *server) renamePasskey(w http.ResponseWriter, r *http.Request) {
-	var req passkeyName
-	err := readJSON(w, r, &req)
-	var g access.Grant
+func (s *server) renamePasskey(ctx context.Context, in byIDWith[passkeyName]) error {
+	g, err := s.may(ctx, access.Write, access.Passkey, in.ID)
 	if err == nil {
-		g, err = s.may(r.Context(), access.Write, access.Passkey, pathID(r))
-	}
-	if err == nil {
-		err = s.opts.Auth.RenamePasskey(r.Context(), g.Owner, pathID(r), req.Name)
+		err = s.opts.Auth.RenamePasskey(ctx, g.Owner, in.ID, in.Body.Name)
 	}
 	if err == nil {
 		s.loginsChanged(g.Owner)
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return err
 }
 
-func (s *server) deletePasskey(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r.Context(), access.Write, access.Passkey, pathID(r))
+// deletePasskey removes a passkey. Status 403 asks for a confirmation, see confirm.
+func (s *server) deletePasskey(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Passkey, in.ID)
 	if err == nil {
-		_, err = s.confirmed(r.Context())
+		_, err = s.confirmed(ctx)
 	}
 	if err == nil {
-		err = s.opts.Auth.DeletePasskey(r.Context(), g.Owner, pathID(r))
+		err = s.opts.Auth.DeletePasskey(ctx, g.Owner, in.ID)
 	}
 	if err == nil {
 		s.loginsChanged(g.Owner)
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return err
 }
 
 // --- where a user is logged in -------------------------------------------------------
 
-func (s *server) listLogins(w http.ResponseWriter, r *http.Request) {
-	var list []auth.Login
-	session, owner, err := s.session(r.Context())
-	if err == nil {
-		list, err = s.opts.Auth.Logins(r.Context(), owner, session)
+func (s *server) listLogins(ctx context.Context, _ none) ([]auth.Login, error) {
+	session, owner, err := s.session(ctx)
+	if err != nil {
+		return nil, err
 	}
-	respond(w, http.StatusOK, list, err)
+	return s.opts.Auth.Logins(ctx, owner, session)
 }
 
-func (s *server) endLogin(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r.Context(), access.Write, access.Session, pathID(r))
+func (s *server) endLogin(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Session, in.ID)
 	if err == nil {
-		err = s.opts.Auth.EndLogin(r.Context(), g.Owner, pathID(r))
+		err = s.opts.Auth.EndLogin(ctx, g.Owner, in.ID)
 	}
 	if err == nil {
-		s.opts.Events.EndSession(g.Owner, pathID(r))
+		s.opts.Events.EndSession(g.Owner, in.ID)
 		s.loginsChanged(g.Owner)
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return err
 }
 
-func (s *server) endOtherLogins(w http.ResponseWriter, r *http.Request) {
-	session, owner, err := s.session(r.Context())
-	var ended []int64
-	if err == nil {
-		ended, err = s.opts.Auth.EndOthers(r.Context(), owner, session)
+// endOtherLogins logs out all browsers but the one that asks.
+func (s *server) endOtherLogins(ctx context.Context, _ none) error {
+	session, owner, err := s.session(ctx)
+	if err != nil {
+		return err
 	}
+	ended, err := s.opts.Auth.EndOthers(ctx, owner, session)
 	for _, id := range ended {
 		s.opts.Events.EndSession(owner, id)
 	}
 	if err == nil {
 		s.loginsChanged(owner)
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return err
 }

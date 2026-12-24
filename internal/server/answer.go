@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -33,11 +34,7 @@ import (
 var errBadRequest = errors.New("invalid request")
 
 // readJSON decodes a request body of limited size that holds one JSON value.
-func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	return readLargeJSON(w, r, v, 16<<10)
-}
-
-func readLargeJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
+func readJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if d.Decode(v) != nil {
 		return errBadRequest
@@ -46,12 +43,6 @@ func readLargeJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) e
 		return errBadRequest
 	}
 	return nil
-}
-
-// pathID returns the id in the path, or 0, which belongs to nothing.
-func pathID(r *http.Request) int64 {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	return id
 }
 
 // timeZone finds out where the user is. Without it, whole days and local times
@@ -117,6 +108,13 @@ func fail(w http.ResponseWriter, err error) {
 	var refused *refusal
 	if errors.As(err, &refused) {
 		writeJSON(w, refused.status, refused.body)
+		return
+	}
+	var limited *auth.RateLimitedError
+	if errors.As(err, &limited) {
+		seconds := int(math.Ceil(limited.RetryAfter.Seconds()))
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: phrase.TooManyAttempts.Say(), RetryAfterSeconds: seconds})
 		return
 	}
 	if status, text := explain(err); status != 0 {

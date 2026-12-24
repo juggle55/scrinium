@@ -29,12 +29,23 @@ test("addresses", () => {
   assert.equal(api.eventsUrl(), "/api/v1/events");
   assert.equal(api.eventsUrl({ page: "p" }), "/api/v1/events?page=p");
   assert.equal(api.getLocaleUrl("a/b?c"), "/locales/a%2Fb%3Fc");
+  assert.equal(api.getPartUrl(7, "1.2/x"), "/api/v1/messages/7/parts/1.2%2Fx");
+  assert.equal(api.getSourceUrl(7), "/api/v1/messages/7/source");
+  assert.equal(api.getSourceUrl(7, { download: true }), "/api/v1/messages/7/source?download=1");
 });
 
 test("requests", async () => {
   assert.deepEqual(await sent(() => api.setVisibility({ page: "p", visible: true })), {
     path: "/api/v1/visibility", method: "POST", body: '{"page":"p","visible":true}', result: undefined,
   });
+  // The path, the body, and then the rest of the address.
+  assert.deepEqual(await sent(() => api.undoDeleteEvent({ undo: "u" }, { timeZone: "Europe/Berlin" })), {
+    path: "/api/v1/calendar/events/undo?timeZone=Europe%2FBerlin", method: "POST", body: '{"undo":"u"}', result: undefined,
+  });
+  assert.deepEqual(await sent(() => api.updateSender(1, 2, { name: "Bob" })), {
+    path: "/api/v1/accounts/1/senders/2", method: "PATCH", body: '{"name":"Bob"}', result: undefined,
+  });
+  assert.equal((await sent(() => api.listMessages({ mailbox: 3, before: "", grouped: true }))).path, "/api/v1/messages?mailbox=3&before=&grouped=1");
   const { method, body, result } = await sent(() => api.listLocales(), Response.json([{ code: "en", name: "English" }]));
   assert.deepEqual({ method, body, result }, { method: "GET", body: undefined, result: [{ code: "en", name: "English" }] });
 });
@@ -61,6 +72,18 @@ export function wrongInput() {
   api.eventsUrl({ pages: "p" });
   // @ts-expect-error: a wrong type in the path
   api.getLocaleUrl(1);
+  // @ts-expect-error: no id
+  void api.getDraft();
+  // @ts-expect-error: the id of an import is a text
+  void api.stopImport(1);
+  // @ts-expect-error: the folder is missing
+  void api.listMessages({ before: "" });
+  // @ts-expect-error: a change can leave out fields, but not have others
+  void api.updatePreferences({ undoSecond: 5 });
+  // @ts-expect-error: nothing says where the user is
+  void api.getEvent(1, { key: "" });
+  // @ts-expect-error: only searches can be stopped
+  void api.getDraft(1, new AbortController().signal);
   // @ts-expect-error: another answer
   void api.status().then((s): number => s.version);
 }

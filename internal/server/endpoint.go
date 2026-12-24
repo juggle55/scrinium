@@ -226,7 +226,7 @@ func (e endpoint) read(w http.ResponseWriter, r *http.Request, in reflect.Value)
 		case fromQuery:
 			err = f.readQuery(v, query.Get(f.name))
 		case fromBody:
-			err = readLargeJSON(w, r, v.Addr().Interface(), e.maxBody)
+			err = readJSON(w, r, v.Addr().Interface(), e.maxBody)
 		}
 		if err != nil {
 			return err

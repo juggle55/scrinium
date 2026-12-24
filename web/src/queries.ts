@@ -38,9 +38,9 @@ export const contactKey = ["contact"];
 export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
 export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.listImageSenders });
 export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.getNotifications });
-export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.passkeys });
+export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.listPasskeys });
 /** Where the user is logged in. */
-export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.logins });
+export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.listLogins });
 /** Everything that depends on a login, also its notifications. */
 export function reloadLogins() {
   [passkeysQuery.queryKey, loginsQuery.queryKey, notificationsQuery.queryKey].forEach((queryKey) => reloadQueries(queryClient, { queryKey }));

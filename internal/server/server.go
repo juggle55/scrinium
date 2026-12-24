@@ -73,75 +73,35 @@ type server struct {
 	signIns *oauth.SignIns
 }
 
-// router remembers its routes, so that a test can call all of them.
-type router struct {
-	mux      *http.ServeMux
-	patterns []string
-}
-
-func newRouter() *router { return &router{mux: http.NewServeMux()} }
-
-func (r *router) HandleFunc(pattern string, handler http.HandlerFunc) {
-	r.patterns = append(r.patterns, pattern)
-	r.mux.HandleFunc(pattern, handler)
-}
-
-// add registers the routes of the table for one kind of caller.
-func (r *router) add(routes []route, who caller) {
-	for _, rt := range routes {
-		if err := rt.check(); err != nil {
-			panic("route " + err.Error())
-		}
-		if rt.who == who {
-			r.patterns = append(r.patterns, rt.pattern)
-			r.mux.Handle(rt.pattern, rt)
-		}
-	}
-}
-
 // New returns the root HTTP handler.
 func New(opts Options) http.Handler {
 	return newServer(opts).handler()
-}
-
-func (s *server) handler() http.Handler {
-	return limitBodyTime(securityHeaders(logRequests(checkOrigin(withExchange(s.public(s.api()).mux)))))
 }
 
 func newServer(opts Options) *server {
 	return &server{opts: opts, access: access.New(opts.DB, opts.Transfer.Owner), signIns: oauth.NewSignIns()}
 }
 
-// api has the routes that need a session. Add new ones here, and to the table in
-// routes_test.go.
-func (s *server) api() *router {
-	api := newRouter()
-	api.add(s.routes(), users)
-	api.HandleFunc("GET /api/v1/auth/me", s.me)
-	api.HandleFunc("POST /api/v1/auth/logout", s.logout)
-	api.HandleFunc("GET /api/v1/auth/sessions", s.listLogins)
-	api.HandleFunc("DELETE /api/v1/auth/sessions", s.endOtherLogins)
-	api.HandleFunc("DELETE /api/v1/auth/sessions/{id}", s.endLogin)
-	api.HandleFunc("GET /api/v1/auth/passkeys", s.listPasskeys)
-	api.HandleFunc("POST /api/v1/auth/passkeys", s.addPasskey)
-	api.HandleFunc("POST /api/v1/auth/passkeys/options", s.askNewPasskey)
-	api.HandleFunc("PATCH /api/v1/auth/passkeys/{id}", s.renamePasskey)
-	api.HandleFunc("DELETE /api/v1/auth/passkeys/{id}", s.deletePasskey)
-	api.HandleFunc("POST /api/v1/auth/confirm", s.confirm)
-	api.HandleFunc("POST /api/v1/auth/confirm/options", s.askConfirmation)
-	return api
+func (s *server) handler() http.Handler {
+	return limitBodyTime(securityHeaders(logRequests(checkOrigin(withExchange(s.mux(s.routes()))))))
 }
 
-// public has the routes that need no session, and those of api behind the check
-// for one.
-func (s *server) public(api *router) *router {
-	public := newRouter()
-	public.add(s.routes(), anyone)
-	public.HandleFunc("POST /api/v1/auth/login", s.login)
-	public.HandleFunc("POST /api/v1/auth/passkey", s.loginPasskey)
-	public.HandleFunc("POST /api/v1/auth/passkey/options", s.askPasskey)
-	public.mux.Handle("/api/", s.requireSession(api.mux))
-	return public
+// mux is the only place that registers routes. It asks for a session unless the table
+// says that anyone may call a route. That a request comes from our own pages is
+// checked before, for all of them, see checkOrigin.
+func (s *server) mux(routes []route) *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, rt := range routes {
+		if err := rt.check(); err != nil {
+			panic("wrong route: " + err.Error())
+		}
+		var h http.Handler = rt
+		if rt.who != anyone {
+			h = s.requireSession(h)
+		}
+		mux.Handle(rt.pattern, h)
+	}
+	return mux
 }
 
 // healthz reports whether the process is up and the database answers.

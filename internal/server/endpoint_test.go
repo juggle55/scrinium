@@ -3,9 +3,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -136,5 +140,95 @@ func TestPartial(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(`{"password":1}`), &p); err == nil {
 		t.Error("a wrong type is taken")
+	}
+}
+
+// TestWrongRouteStopsTheStart is the same as TestWrongParameters for the whole server.
+func TestWrongRouteStopsTheStart(t *testing.T) {
+	defer func() {
+		if message := fmt.Sprint(recover()); !strings.Contains(message, "GET /x/{Id}: server.byID has no field for {Id}") {
+			t.Errorf("it starts, or says %q", message)
+		}
+	}()
+	s := newServer(Options{})
+	s.mux(append(s.routes(), route{"GET /x/{Id}", users, takes[byID]()}))
+}
+
+// TestOnlyTheTableRegisters makes sure that no route goes past the table, and that
+// each entry gets its requests.
+func TestOnlyTheTableRegisters(t *testing.T) {
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		code, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, call := range regexp.MustCompile(`\.Handle(Func)?\(.*`).FindAllString(string(code), -1) {
+			found = append(found, path+": "+call)
+		}
+	}
+	if len(found) != 1 {
+		t.Errorf("routes are registered in several places:\n%s", strings.Join(found, "\n"))
+	}
+	s := newServer(Options{})
+	mux := s.mux(s.routes())
+	for _, rt := range s.routes() {
+		method, path, ok := strings.Cut(rt.pattern, " ")
+		if !ok {
+			method, path = "GET", rt.pattern+"nothing"
+		}
+		path = pathParameter.ReplaceAllString(strings.TrimSuffix(path, "{$}"), "1")
+		if _, got := mux.Handler(httptest.NewRequest(method, path, nil)); got != rt.pattern {
+			t.Errorf("%s %s goes to %q, not to %q", method, path, got, rt.pattern)
+		}
+	}
+}
+
+// TestCallers asks each route without a session, and from the page of someone else.
+func TestCallers(t *testing.T) {
+	h := newTestServer(t, Options{})
+	cookie := loginCookie(t, h)
+	open := map[string]bool{}
+	for _, rt := range newServer(Options{}).routes() {
+		method, path, ok := strings.Cut(rt.pattern, " ")
+		if !ok {
+			continue
+		}
+		path = pathParameter.ReplaceAllString(strings.TrimSuffix(path, "{$}"), "1")
+		if rt.who == anyone {
+			open[rt.pattern] = true
+		} else if rec := do(h, method, path, "", nil); rec.Code != 401 {
+			t.Errorf("%s without a session: %d", rt.pattern, rec.Code)
+		}
+		if method != "GET" {
+			r := httptest.NewRequest(method, path, nil)
+			r.Header.Set("Origin", "https://evil.example")
+			r.AddCookie(cookie)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			if rec.Code != 403 || !strings.Contains(rec.Body.String(), `"wrongOrigin"`) {
+				t.Errorf("%s from another page: %d %s", rt.pattern, rec.Code, rec.Body)
+			}
+		}
+	}
+	// Anything new here has to be meant.
+	for _, pattern := range []string{
+		"GET /healthz", "GET /locales/{$}", "GET /locales/{file}", "GET /api/v1/oauth/callback",
+		"POST /api/v1/auth/login", "POST /api/v1/auth/passkey", "POST /api/v1/auth/passkey/options",
+	} {
+		if !open[pattern] {
+			t.Errorf("%s needs a session", pattern)
+		}
+		delete(open, pattern)
+	}
+	for pattern := range open {
+		t.Errorf("%s needs no session", pattern)
 	}
 }

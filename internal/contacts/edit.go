@@ -160,10 +160,10 @@ func cleanName(name string) (string, error) {
 }
 
 // CreateAddressBook adds an address book where the user has theirs.
-func (d *Editor) CreateAddressBook(ctx context.Context, userID int64, name string) error {
-	name, err := cleanName(name)
+func (d *Editor) CreateAddressBook(ctx context.Context, userID int64, name string) (id int64, err error) {
+	name, err = cleanName(name)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
 		return client.MakeAddressBook(ctx, path, name)

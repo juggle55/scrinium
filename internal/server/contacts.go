@@ -73,7 +73,7 @@ func (s *server) createAddressBook(w http.ResponseWriter, r *http.Request) {
 	var req newAddressBook
 	err := readJSON(w, r, &req)
 	if err == nil {
-		err = s.opts.ContactsEditor.CreateAddressBook(r.Context(), userID(r), req.Name)
+		_, err = s.opts.ContactsEditor.CreateAddressBook(r.Context(), userID(r), req.Name)
 	}
 	respondContact(w, http.StatusNoContent, nil, err)
 }

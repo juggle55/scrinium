@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { closeDialog, notify } from "./actions";
 import ColorPicker from "./ColorPicker";
-import { type CollectionTexts } from "./i18n";
+import { t, type CollectionTexts } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { Failure, Labelled } from "./parts";
 import { field, primaryButton } from "./ui";
@@ -16,12 +16,14 @@ type Props = {
   onSave: (now: Look) => Promise<unknown>;
   /** Missing for a new one. */
   onRemove?: (name: string) => Promise<unknown>;
+  /** Where to save it as a file. */
+  exportUrl?: string;
   /** Called after each change. */
   onChanged: () => void;
 };
 
 /** Creates a calendar or an address book, or changes and deletes one. */
-export default function CollectionDialog({ texts, before, onSave, onRemove, onChanged }: Props) {
+export default function CollectionDialog({ texts, before, onSave, onRemove, exportUrl, onChanged }: Props) {
   const [name, setName] = useState(before.name);
   const [color, setColor] = useState(before.color);
   const [removing, setRemoving] = useState(false);
@@ -54,6 +56,13 @@ export default function CollectionDialog({ texts, before, onSave, onRemove, onCh
         </Labelled>
         {color !== undefined && <ColorPicker value={color} onChange={setColor} />}
         {save.isError && <Failure>{save.error.message}</Failure>}
+        {exportUrl && (
+          <p>
+            <a href={exportUrl} download className="text-sm font-medium text-brand hover:underline dark:text-blue-300">
+              {t.transfer.saveOne}
+            </a>
+          </p>
+        )}
         {onRemove && (
           <button
             type="button"

@@ -4,7 +4,7 @@ import { checkVersion } from "./install";
 import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
 import {
-  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, mailboxesQuery,
+  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
   outboxQuery, reloadCalendar, reloadContacts,
 } from "./queries";
 import { reloadQueries } from "./reload";
@@ -33,6 +33,7 @@ export function useLiveUpdates() {
         reloadQueries(queryClient, { queryKey: accountStatusKey });
         reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
         reloadQueries(queryClient, { queryKey: draftsQuery.queryKey });
+        reloadQueries(queryClient, { queryKey: importQuery.queryKey });
         reloadCalendar();
         reloadContacts();
       };
@@ -42,6 +43,7 @@ export function useLiveUpdates() {
       on("calendar.status", () => reloadQueries(queryClient, { queryKey: calendarsQuery.queryKey }));
       on("contacts.changed", reloadContacts);
       on("contacts.status", () => reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey }));
+      on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));
       on("outbox.changed", () => reloadQueries(queryClient, { queryKey: outboxQuery.queryKey }));
       on("mailbox.changed", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId));
       on("account.status", (data) => {

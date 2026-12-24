@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -122,22 +123,39 @@ func NewUID() string { return strings.ToLower(rand.Text()) + "@scrinium" }
 
 // Create stores a new object and returns its id.
 func (s *Session) Create(to Collection, text string) (id int64, err error) {
-	return s.createAt(to, dav.NewPath(to.Path, s.kind.Ending), text)
+	uid, _, _ := s.kind.Read(text)
+	return s.CreateAgain(to, uid, text)
 }
 
 // CreateAgain does the same for an object with a UID from elsewhere, which may
-// have been here before. Its path depends on the UID: RustiCal 0.20.3 remembers
-// deleted objects, and takes their UID only at the same path again.
+// have been here before.
 func (s *Session) CreateAgain(to Collection, uid, text string) (id int64, err error) {
-	sum := sha256.Sum256([]byte(uid))
-	return s.createAt(to, strings.TrimSuffix(to.Path, "/")+"/"+hex.EncodeToString(sum[:16])+s.kind.Ending, text)
-}
-
-func (s *Session) createAt(to Collection, path, text string) (id int64, err error) {
-	if err := s.put(path, text, ""); err != nil {
+	path, err := s.putNew(to, uid, text)
+	if err != nil {
 		return 0, err
 	}
 	return s.saved(to.ID, path, text)
+}
+
+// putNew stores a new object at a path that depends on its UID: RustiCal 0.20.3
+// remembers deleted events, and takes their UID only at the same path again. If
+// it was not Scrinium that had stored it, that is usually the UID itself.
+func (s *Session) putNew(to Collection, uid, text string) (path string, err error) {
+	if uid == "" {
+		path = dav.NewPath(to.Path, s.kind.Ending)
+		return path, s.put(path, text, "")
+	}
+	collection := strings.TrimSuffix(to.Path, "/") + "/"
+	sum := sha256.Sum256([]byte(uid))
+	path = collection + hex.EncodeToString(sum[:16]) + s.kind.Ending
+	if err = s.put(path, text, ""); !dav.HasStatus(err, http.StatusConflict) || len(uid) > 200 || strings.ContainsAny(uid, "/\\") || strings.HasPrefix(uid, ".") {
+		return path, err
+	}
+	usual := collection + url.PathEscape(uid) + s.kind.Ending
+	if s.put(usual, text, "") != nil {
+		return path, err
+	}
+	return usual, nil
 }
 
 // Replace stores another version of an object.
@@ -164,8 +182,9 @@ func (s *Session) Move(o Object, to Collection, text string) (id int64, twice bo
 	if err := s.isCurrent(o); err != nil {
 		return 0, false, err
 	}
-	path := dav.NewPath(to.Path, s.kind.Ending)
-	if err := s.put(path, text, ""); err != nil {
+	uid, _, _ := s.kind.Read(text)
+	path, err := s.putNew(to, uid, text)
+	if err != nil {
 		return 0, false, err
 	}
 	removed := s.remove(o.Path, o.ETag)
@@ -391,7 +410,7 @@ func (d *Editor) changeCollections(ctx context.Context, userID int64, change fun
 		}
 		exists := false
 		for _, c := range list {
-			exists = exists || strings.TrimSuffix(dav.PathKey(c.Path), "/") == strings.TrimSuffix(dav.PathKey(path), "/")
+			exists = exists || samePath(c.Path, path)
 		}
 		if exists != wanted {
 			return failed
@@ -413,11 +432,26 @@ func CleanName(name string) (clean string, ok bool) {
 }
 
 // CreateCollection runs create with an unused path where the user has theirs.
-func (d *Editor) CreateCollection(ctx context.Context, userID int64, create func(ctx context.Context, client *dav.Client, path string) error) error {
-	return d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, homes []string) (string, bool, error) {
-		path := dav.NewPath(homes[0], "/")
+// The id is 0 if the server does not list the new collection yet.
+func (d *Editor) CreateCollection(ctx context.Context, userID int64, create func(ctx context.Context, client *dav.Client, path string) error) (id int64, err error) {
+	var path string
+	if err := d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, homes []string) (string, bool, error) {
+		path = dav.NewPath(homes[0], "/")
 		return path, true, create(ctx, s.Client, path)
-	})
+	}); err != nil {
+		return 0, err
+	}
+	list, err := d.store.collections(ctx, userID, d.kind)
+	for _, c := range list {
+		if samePath(c.Path, path) {
+			id = c.ID
+		}
+	}
+	return id, err
+}
+
+func samePath(a, b string) bool {
+	return strings.TrimSuffix(dav.PathKey(a), "/") == strings.TrimSuffix(dav.PathKey(b), "/")
 }
 
 // ChangeCollection changes the name or the colour. Nil stays as it is.

@@ -226,3 +226,23 @@ var (
 	PushRefused     = define("pushRefused", "The push service has refused the notification (status {status}).")
 	PushUnreachable = define("pushUnreachable", "The push service cannot be reached.")
 )
+
+// Import from files.
+var (
+	ImportDamaged   = define("importDamaged", "This entry is damaged.")
+	ImportTooLarge  = define("importTooLarge", "This entry is too large.")
+	ImportTwice     = define("importTwice", "The file has this entry twice, in different versions. Scrinium takes the first one.")
+	ImportOldCard   = define("importOldCard", "This contact has an old format that Scrinium cannot convert without losing something.")
+	ImportEmpty     = define("importEmpty", "This contact has no name, no address and no number.")
+	ImportNoFile    = define("importNoFile", "There are no events or contacts in this file. Scrinium reads .ics, .vcf and .csv files, and .zip files with these.")
+	ImportBadZip    = define("importBadZip", "This .zip file cannot be read.")
+	ImportFileSize  = define("importFileSize", "The files are too large. At most {size} MB are possible, and {unpacked} MB after unpacking.")
+	ImportTooMany   = define("importTooMany", "At most {count} entries can be imported at once.")
+	ImportGone      = define("importGone", "Scrinium does not have this file any more. Choose it again.")
+	ImportBusy      = define("importBusy", "An import is still running. Wait for it or stop it first.")
+	ImportNoTarget  = define("importNoTarget", "Choose where the entries go.")
+	ImportRefused   = define("importRefused", "The server does not accept this entry (status {status}).")
+	ImportChanged   = define("importChanged", "This entry was changed somewhere else meanwhile.")
+	ImportNoAnswer  = define("importNoAnswer", "The server does not answer. This entry may have been saved.")
+	ImportManyFails = define("importManyFails", "The server has failed with many entries one after the other.")
+)

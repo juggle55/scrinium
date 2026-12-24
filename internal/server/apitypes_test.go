@@ -22,6 +22,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
+	"github.com/juggle55/scrinium/internal/contentline"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -33,6 +34,7 @@ import (
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
+	"github.com/juggle55/scrinium/internal/transfer"
 )
 
 var updateTypes = flag.Bool("update-types", false, "write the generated files of the frontend instead of comparing them")
@@ -129,6 +131,16 @@ var apiTypes = []struct {
 
 	{"DAVLogin", davLoginRequest{}},
 	{"DAVAccount", davstore.Account{}},
+	{"ImportState", transfer.State("")},
+	{"ImportSourceKind", transfer.SourceKind("")},
+	{"ImportSource", transfer.Source{}},
+	{"ImportProblem", contentline.Problem{}},
+	{"Import", transfer.Import{}},
+	{"ImportTarget", transfer.Target{}},
+	{"ImportPreview", transfer.Preview{}},
+	{"ImportPreviewRequest", importPreviewRequest{}},
+	{"ImportStart", transfer.Start{}},
+	{"CurrentImport", currentImport{}},
 	{"AddressBook", contacts.AddressBook{}},
 	{"AddressBooks", addressBooksResponse{}},
 	{"NewAddressBook", newAddressBook{}},

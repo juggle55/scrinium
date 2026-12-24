@@ -292,9 +292,9 @@ func checkLook(name, color *string) error {
 }
 
 // CreateCalendar adds a calendar where the user has theirs.
-func (d *Editor) CreateCalendar(ctx context.Context, userID int64, c NewCalendar) error {
+func (d *Editor) CreateCalendar(ctx context.Context, userID int64, c NewCalendar) (id int64, err error) {
 	if err := checkLook(&c.Name, &c.Color); err != nil {
-		return err
+		return 0, err
 	}
 	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
 		return client.MakeCalendar(ctx, path, c.Name, c.Color)

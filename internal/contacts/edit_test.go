@@ -304,7 +304,7 @@ func TestEditAddressBooks(t *testing.T) {
 		for i, broken := range []string{"", "MKCOL"} {
 			b.server.Break("", broken)
 			name := "Book <" + string(rune('a'+i)) + "> & ü"
-			if err := b.editor.CreateAddressBook(ctx, 1, " "+name); err != nil {
+			if _, err := b.editor.CreateAddressBook(ctx, 1, " "+name); err != nil {
 				t.Fatal(broken, err)
 			}
 			b.server.Break("", "")
@@ -338,7 +338,7 @@ func TestEditAddressBooks(t *testing.T) {
 		}
 		var wrong *invalid.Error
 		for _, name := range []string{"", "a\nb", strings.Repeat("x", 101)} {
-			if err := b.editor.CreateAddressBook(ctx, 1, name); !errors.As(err, &wrong) {
+			if _, err := b.editor.CreateAddressBook(ctx, 1, name); !errors.As(err, &wrong) {
 				t.Errorf("%.20q: %v", name, err)
 			}
 		}

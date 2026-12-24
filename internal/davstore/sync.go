@@ -53,8 +53,14 @@ type Syncer struct {
 	stop  context.CancelFunc
 	done  sync.WaitGroup
 
-	mu    sync.Mutex
-	users map[int64]map[*Kind]*userSync
+	mu     sync.Mutex
+	users  map[int64]map[*Kind]*userSync
+	paused map[paused]int // how often, see pause
+}
+
+type paused struct {
+	userID int64
+	kind   *Kind
 }
 
 // userSync is the sync of one kind for one user.
@@ -84,7 +90,7 @@ func NewSyncer(store *Store, hub *events.Hub, opts Options) *Syncer {
 	if opts.MinBackoff == 0 {
 		opts.MinBackoff = 10 * time.Second
 	}
-	y := &Syncer{store: store, hub: hub, opts: opts, poke: map[*Kind]chan struct{}{}, users: map[int64]map[*Kind]*userSync{}}
+	y := &Syncer{store: store, hub: hub, opts: opts, poke: map[*Kind]chan struct{}{}, users: map[int64]map[*Kind]*userSync{}, paused: map[paused]int{}}
 	for _, kind := range store.kinds {
 		y.poke[kind] = make(chan struct{}, 1)
 	}
@@ -142,6 +148,23 @@ func (y *Syncer) LoginRemoved(userID int64) {
 	delete(y.users, userID)
 	y.mu.Unlock()
 	y.wake(userID)
+}
+
+// pause keeps the sync of one kind away while many objects are stored, because
+// each of them would make it start again. resume starts it at once.
+func (y *Syncer) pause(userID int64, kind *Kind) (resume func()) {
+	key := paused{userID, kind}
+	y.mu.Lock()
+	y.paused[key]++
+	y.mu.Unlock()
+	return sync.OnceFunc(func() {
+		y.mu.Lock()
+		if y.paused[key]--; y.paused[key] <= 0 {
+			delete(y.paused, key)
+		}
+		y.mu.Unlock()
+		y.Now(userID, kind)
+	})
 }
 
 // Now syncs a user at once, unless the server has refused the login.
@@ -205,8 +228,8 @@ func (y *Syncer) Status(userID int64, kind *Kind) *Status {
 	return nil
 }
 
-// Resting reports whether no sync is running or due soon. Tests use it to make
-// sure that none hides a mistake.
+// Resting reports whether no sync is running or due soon, and the last one has
+// worked. Tests use it to make sure that none hides a mistake.
 func (y *Syncer) Resting(userID int64, kind *Kind) bool {
 	_, wait := y.due(kind)
 	y.mu.Lock()
@@ -236,7 +259,7 @@ func (y *Syncer) due(kind *Kind) (userID int64, wait time.Duration) {
 	defer y.mu.Unlock()
 	var first *userSync
 	for id, all := range y.users {
-		if u := all[kind]; u.status.State != Stopped && (first == nil || u.next.Before(first.next)) {
+		if u := all[kind]; u.status.State != Stopped && y.paused[paused{id, kind}] == 0 && (first == nil || u.next.Before(first.next)) {
 			userID, first = id, u
 		}
 	}

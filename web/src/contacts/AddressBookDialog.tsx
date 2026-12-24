@@ -11,6 +11,7 @@ export default function AddressBookDialog({ addressBook }: { addressBook?: Addre
       before={{ name: addressBook?.name ?? "" }}
       onSave={({ name }) => (addressBook ? api.updateAddressBook(addressBook.id, { name }) : api.createAddressBook(name))}
       onRemove={addressBook && ((name) => api.deleteAddressBook(addressBook.id, name))}
+      exportUrl={addressBook && api.exportAddressBookUrl(addressBook.id)}
       onChanged={reloadContacts}
     />
   );

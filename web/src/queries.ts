@@ -26,6 +26,10 @@ export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], quer
 export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.notifications });
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
 
+export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.currentImport });
+/** What an import would do. */
+export const importPreviewKey = ["importPreview"];
+
 export const accountStatusKey = ["accountStatus"];
 export const accountStatusQuery = (id: number) =>
   queryOptions({ queryKey: [...accountStatusKey, id], queryFn: () => api.accountStatus(id) });
@@ -80,7 +84,7 @@ export function reloadContacts() {
 
 /** For another login, which may be that of another user. */
 export function forgetDav() {
-  [...calendarKeys, ...contactKeys].forEach((queryKey) => queryClient.removeQueries({ queryKey }));
+  [...calendarKeys, ...contactKeys, importPreviewKey].forEach((queryKey) => queryClient.removeQueries({ queryKey }));
 }
 
 /** Shows a change before the server has confirmed it, and then what is true. */

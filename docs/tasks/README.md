@@ -31,6 +31,9 @@ previous one.
 | 22 | [Installable app](22-app.md) | M7 |
 | 23 | [Notifications for new mail](23-notifications.md) | M7 |
 | 24 | [Reminders and invitations](24-reminders.md) | M7 |
+| 25 | [Conversations](25-conversations.md) | M8 |
+| 26 | [Formatted mail](26-formatted-mail.md) | M8 |
+| 27 | [Changing a series from one event on](27-this-and-following.md) | M8 |
 
 ## How to run a task
 

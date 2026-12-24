@@ -275,7 +275,7 @@ func TestCopiedPasskey(t *testing.T) {
 	for _, step := range []struct {
 		counter      uint32
 		copied, ever bool
-	}{{5, false, false}, {6, false, false}, {4, true, true}, {5, false, true}} {
+	}{{5, false, false}, {6, false, false}, {4, true, true}, {5, true, true}, {6, true, true}, {7, false, true}} {
 		p.Counter = step.counter
 		_, copied, err := use(t, s, p)
 		must(t, err) // the key is proven anyway

@@ -787,7 +787,8 @@ Notes on the two servers:
   passkey that is known already is refused when adding: otherwise someone could take over one
   of another user, who would then log in to their account.
 - **The counter** going backwards can mean that there is a copy. The user gets in, because the key
-  is proven, but is told so now and in the settings.
+  is proven, but is told so now and in the settings. The highest number is kept, so a copy that
+  lags behind is noticed each time.
 - **The limiter** counts failures by address only. With the name, strangers could lock people out.
 - **Adding and deleting needs a confirmation** (`sessions.confirmed_at`): the password or a passkey,
   or a login with a passkey, in the last five minutes. An open window is not enough. Guessing the

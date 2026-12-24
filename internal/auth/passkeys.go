@@ -271,7 +271,8 @@ func (s *Service) usePasskey(ctx context.Context, tx *sql.Tx, p purpose, userID 
 	if copied {
 		slog.Warn("the counter of a passkey went backwards, there may be a copy", "passkey", id, "user", user.ID)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE passkeys SET counter = ?, copied = copied OR ?, last_used_at = ? WHERE id = ?`,
+	// The highest one stays, so that a copy that lags behind is noticed each time.
+	if _, err := tx.ExecContext(ctx, `UPDATE passkeys SET counter = max(counter, ?), copied = copied OR ?, last_used_at = ? WHERE id = ?`,
 		counter, copied, db.Timestamp(s.now()), id); err != nil {
 		return user, false, fmt.Errorf("store the use of a passkey: %w", err)
 	}

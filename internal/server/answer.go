@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav"
@@ -20,6 +21,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -110,11 +112,18 @@ func explain(err error) (status int, text phrase.Text) {
 	var wrong *invalid.Error
 	var mailServer *connect.Error
 	var davServer *dav.Error
+	var notTested *push.TestError
 	switch {
 	case errors.As(err, &wrong):
 		return http.StatusBadRequest, wrong.Reason
 	case errors.Is(err, errBadRequest), errors.Is(err, cache.ErrBadCursor):
 		return http.StatusBadRequest, phrase.BadRequest.Say()
+	case errors.As(err, &notTested):
+		return http.StatusBadGateway, notTested.Reason
+	case errors.Is(err, push.ErrNoDevice):
+		return http.StatusNotFound, phrase.PushNoDevice.Say()
+	case errors.Is(err, auth.ErrNoSession): // it has just ended
+		return http.StatusUnauthorized, phrase.NotLoggedIn.Say()
 	case errors.Is(err, secrets.ErrNoKey):
 		return http.StatusConflict, phrase.NoKey.Say()
 

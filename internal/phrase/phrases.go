@@ -213,3 +213,13 @@ var (
 	AddressBookKeeps    = define("addressBookKeepsName", "The contacts server does not accept this name.")
 	AddressBookUnclear  = define("addressBookUnclear", "The contacts server does not answer. The change may have been saved. Check the address books before you try again.")
 )
+
+// Notifications.
+var (
+	PushNoDevice    = define("pushNoDevice", "Notifications are not turned on for this device.")
+	PushTooMany     = define("pushTooMany", "At most {count} devices can have notifications. Remove one first.")
+	PushUnusable    = define("pushUnusable", "Your browser has sent something that Scrinium cannot use for notifications.")
+	PushGone        = define("pushGone", "The push service does not know this device any more. Turn notifications on again.")
+	PushRefused     = define("pushRefused", "The push service has refused the notification (status {status}).")
+	PushUnreachable = define("pushUnreachable", "The push service cannot be reached.")
+)

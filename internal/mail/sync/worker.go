@@ -26,6 +26,7 @@ const (
 	refreshFlags   = 500 // newest messages whose flags are compared without CONDSTORE
 	connectTimeout = time.Minute
 	attemptTimeout = 20 * time.Minute       // for storing a sent message
+	maxNewsAge     = time.Hour              // older mail is not announced any more
 	noIdlePoll     = time.Minute            // inbox checks if the server has no IDLE
 	settle         = 100 * time.Millisecond // collects changes that arrive together
 )
@@ -379,8 +380,17 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 		if err != nil {
 			return nil, err
 		}
+		var arrived []cache.Envelope
+		if !first && box.Role == cache.Inbox {
+			if arrived, err = w.newMail(ctx, c, box, envelopes); err != nil {
+				return nil, err
+			}
+		}
 		saved, err := w.cache.Save(ctx, box.ID, envelopes)
 		if err != nil {
+			return nil, err
+		}
+		if err := w.announce(ctx, box, arrived); err != nil {
 			return nil, err
 		}
 		changed = changed || saved
@@ -432,6 +442,26 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 		w.mailboxChanged(box.ID)
 	}
 	return missing, err
+}
+
+// newMail returns what the user may want to be notified of. After a long pause,
+// that is not everything.
+func (w *worker) newMail(ctx context.Context, c *conn, box cache.SyncBox, envelopes []cache.Envelope) ([]cache.Envelope, error) {
+	if w.opts.Arrived == nil {
+		return nil, nil
+	}
+	recent := slices.DeleteFunc(slices.Clone(envelopes), func(e cache.Envelope) bool {
+		return e.Flags.Seen() || time.Since(e.ReceivedAt) > maxNewsAge
+	})
+	return w.cache.Unknown(ctx, w.id, box.ID, recent, c.Caps().Has("X-GM-EXT-1"))
+}
+
+func (w *worker) announce(ctx context.Context, box cache.SyncBox, arrived []cache.Envelope) error {
+	ids, err := w.cache.IDs(ctx, box.ID, arrived)
+	if len(ids) > 0 {
+		w.opts.Arrived(w.userID, w.id, ids)
+	}
+	return err
 }
 
 // compareUIDs returns the messages of the open folder that are not cached,

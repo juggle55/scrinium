@@ -90,3 +90,43 @@ test("the service worker steps in only if a page cannot be loaded", async () => 
   assert.equal(await (await visit("/", "navigate", status(503), false))!.response.text(), "proxy");
   assert.equal((await visit("/", "navigate", down, false))!.response.type, "error");
 });
+
+type Window = { focused: boolean; name: string };
+
+/** Runs sw.js, sends it an event, and returns what it did. */
+async function dispatch(name: string, event: object, windows: Window[] = []) {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const did: unknown[] = [];
+  const jobs: Promise<unknown>[] = [];
+  const list = windows.map((w) => ({
+    ...w,
+    postMessage: (message: { open: string }) => did.push(`${w.name} opens ${message.open}`),
+    focus: async () => did.push(`${w.name} focused`),
+  }));
+  vm.runInNewContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), {
+    self: {
+      addEventListener: (name: string, handle: (event: unknown) => void) => (handlers[name] = handle),
+      registration: { showNotification: async (title: string, { body, tag, data }: { body?: string; tag?: string; data: { path?: string } }) => did.push([title, body, tag, data.path].join("|")) },
+      clients: { matchAll: async () => list, openWindow: async (path: string) => did.push(`new window ${path}`) },
+    },
+  });
+  handlers[name]({ ...event, waitUntil: (job: Promise<unknown>) => jobs.push(job) });
+  await Promise.all(jobs);
+  return did.join(", ");
+}
+
+test("every push message becomes a notification", async () => {
+  const push = (json: () => unknown) => dispatch("push", { data: { json } });
+  assert.equal(await push(() => ({ title: "Ada", body: "Lunch?", path: "/m/7", tag: "mail-7" })), "Ada|Lunch?|mail-7|/m/7");
+  assert.equal(await push(() => JSON.parse("{")), "Scrinium|||");
+  assert.equal(await push(() => null), "Scrinium|||");
+  assert.equal(await dispatch("push", { data: null }), "Scrinium|||");
+});
+
+test("a click opens the message in a window that is there, or in a new one", async () => {
+  const notification = { close: () => undefined, data: { path: "/m/7" } };
+  const click = (windows: Window[]) => dispatch("notificationclick", { notification }, windows);
+  assert.equal(await click([]), "new window /m/7");
+  assert.equal(await click([{ focused: false, name: "a" }, { focused: true, name: "b" }]), "b opens /m/7, b focused");
+  assert.equal(await click([{ focused: false, name: "a" }]), "a opens /m/7, a focused");
+});

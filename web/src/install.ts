@@ -3,6 +3,7 @@
 
 import { escapeHtml } from "./frame.ts";
 import { language, t } from "./i18n/index.ts";
+import { navigate } from "./router.ts";
 import { createStore } from "./store.ts";
 
 /** Chromium's offer to install the page. TypeScript does not know it. */
@@ -23,6 +24,12 @@ export function startApp() {
   window.addEventListener("appinstalled", () => installPrompt.set(null));
   // Vite's server changes all the time. Without HTTPS, there is no such thing.
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
+    // After a click on a notification, while this window is open.
+    navigator.serviceWorker.addEventListener("message", (e: MessageEvent<{ open?: string }>) => {
+      if (e.data.open?.startsWith("/")) {
+        navigate(e.data.open);
+      }
+    });
     navigator.serviceWorker.register("/sw.js").catch((err: unknown) => console.warn("no service worker:", err));
   }
 }

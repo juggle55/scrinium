@@ -5,6 +5,7 @@ import AppSettings from "./AppSettings";
 import { api, type Account, type AccountStatus, type Language } from "./api";
 import DavSettings from "./DavSettings";
 import ImageSettings from "./ImageSettings";
+import NotificationSettings from "./NotificationSettings";
 import Senders from "./Senders";
 import { fullDateTime } from "./format";
 import { names, say, t, type Translated } from "./i18n";
@@ -92,6 +93,7 @@ export default function Settings() {
       <ImageSettings accounts={list} />
       <DavSettings />
       <AppSettings />
+      <NotificationSettings accounts={list} />
       {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
     </div>
   );

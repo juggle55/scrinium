@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { checkVersion } from "./install";
+import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, draftsQuery, mailboxesQuery,
@@ -18,12 +19,16 @@ export function useLiveUpdates() {
     const reload = reloader(queryClient);
     let source: EventSource;
     let timer: number | undefined;
+    // While someone looks at this window, notifications wait.
+    const page = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const tell = () => void api.setVisibility({ page, visible: document.visibilityState === "visible" }).catch(() => {});
 
     function open() {
-      source = new EventSource("/api/v1/events");
+      source = new EventSource(`/api/v1/events?page=${page}`);
       source.onopen = () => {
         // Events from before the connection are lost, so load everything.
         reload("all");
+        tell();
         void checkVersion();
         reloadQueries(queryClient, { queryKey: accountStatusKey });
         reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
@@ -60,7 +65,9 @@ export function useLiveUpdates() {
     }
 
     open();
+    document.addEventListener("visibilitychange", tell);
     return () => {
+      document.removeEventListener("visibilitychange", tell);
       source.close();
       window.clearTimeout(timer);
     };

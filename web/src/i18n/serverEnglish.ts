@@ -184,4 +184,10 @@ export const serverEnglish = {
   addressBookNameWrong: "This is not the name of the address book.",
   addressBookKeepsName: "The contacts server does not accept this name.",
   addressBookUnclear: "The contacts server does not answer. The change may have been saved. Check the address books before you try again.",
+  pushNoDevice: "Notifications are not turned on for this device.",
+  pushTooMany: "At most {count} devices can have notifications. Remove one first.",
+  pushUnusable: "Your browser has sent something that Scrinium cannot use for notifications.",
+  pushGone: "The push service does not know this device any more. Turn notifications on again.",
+  pushRefused: "The push service has refused the notification (status {status}).",
+  pushUnreachable: "The push service cannot be reached.",
 } as const;

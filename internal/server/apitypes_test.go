@@ -31,6 +31,7 @@ import (
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/push"
 )
 
 var updateTypes = flag.Bool("update-types", false, "write the generated files of the frontend instead of comparing them")
@@ -49,7 +50,15 @@ var apiTypes = []struct {
 	{"User", auth.User{}},
 	{"Language", auth.Language("")},
 	{"ContactOrder", auth.ContactOrder("")},
+	{"NotifyDetail", auth.NotifyDetail("")},
 	{"Preferences", auth.Preferences{}},
+
+	{"NotificationSettings", notificationSettings{}},
+	{"NotificationDevice", push.Device{}},
+	{"PushSubscriptionKeys", push.Subscription{}},
+	{"NewDevice", push.NewDevice{}},
+	{"AccountNotify", accountNotify{}},
+	{"PageVisibility", pageVisibility{}},
 
 	{"Security", connect.Security("")},
 	{"AuthMethod", accounts.AuthMethod("")},

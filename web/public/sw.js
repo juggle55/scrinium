@@ -1,6 +1,6 @@
-// The service worker. It shows a page when Scrinium cannot be reached, and does
-// nothing else: it never stores mail, events, contacts or answers of the API.
-// The page itself is put into the cache by web/src/install.ts, in the user's language.
+// The service worker. It shows notifications, and a page when Scrinium cannot be
+// reached. It never stores mail, events, contacts or answers of the
+// API. The page itself is put into the cache by web/src/install.ts, in the user's language.
 
 const cacheName = "scrinium-offline";
 
@@ -30,4 +30,36 @@ async function load(request) {
   }
   const cache = await caches.open(cacheName);
   return (await cache.match("/offline")) ?? response ?? Response.error();
+}
+
+// The server has written the text, see internal/push. Browsers take the
+// permission away if a message does not become a notification, so there is always
+// one, even if the message is unreadable.
+self.addEventListener("push", (event) => {
+  let message = {};
+  try {
+    message = event.data.json() ?? {};
+  } catch {
+    // Shows the name only.
+  }
+  const { title, body, path, tag, lang } = message;
+  event.waitUntil(
+    self.registration.showNotification(title || "Scrinium", { body, tag, lang, icon: "/icon-192.png", data: { path } }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(open(event.notification.data?.path ?? "/"));
+});
+
+/** Opens a path in a window that is there already, or in a new one. */
+async function open(path) {
+  const windows = await self.clients.matchAll({ type: "window" });
+  const page = windows.find((w) => w.focused) ?? windows[0];
+  if (!page) {
+    return self.clients.openWindow(path);
+  }
+  page.postMessage({ open: path }); // web/src/install.ts
+  return page.focus();
 }

@@ -349,6 +349,37 @@ export const de: Texts = {
     load: "Laden",
   },
 
+  notifications: {
+    title: "Benachrichtigungen",
+    about:
+      "Dieses Gerät kann neue Mails anzeigen, auch wenn Scrinium geschlossen ist. Die Meldungen laufen über einen Dienst des Browserherstellers, " +
+      "zum Beispiel Apple, Google oder Mozilla. Er kann sie nicht lesen, sieht aber, dass und wann dein Server etwas an dieses Gerät schickt.",
+    turnOn: "Für dieses Gerät einschalten",
+    turnOff: "Für dieses Gerät ausschalten",
+    test: "Zum Test eine schicken",
+    testSent: "Abgeschickt. Sie sollte gleich erscheinen.",
+    states: {
+      on: "Für dieses Gerät eingeschaltet.",
+      insecure: "Dafür braucht es eine sichere Adresse, die mit https:// beginnt. Du hast Scrinium ohne sie geöffnet.",
+      install: "Auf diesem Gerät muss Scrinium erst installiert sein. Wie das geht, steht oben unter „App“. Öffne es dann über sein Symbol und schalte die Benachrichtigungen dort ein.",
+      unsupported: "Dieser Browser kann keine Benachrichtigungen von Scrinium anzeigen.",
+      denied: "Dein Browser blockiert Benachrichtigungen von Scrinium. Du kannst sie in seinen Einstellungen für diese Website erlauben, oder in den Einstellungen deines Geräts.",
+    },
+    notAllowed: "Ohne deine Erlaubnis kann dieses Gerät keine Benachrichtigungen anzeigen.",
+    accounts: "Neue Mails in",
+    paused: "pausiert",
+    detail: "Sie zeigen",
+    details: { subject: "Absender und Betreff", sender: "Nur den Absender", none: "Nur, dass es neue Mails gibt" },
+    detailNote: "Auf einem gesperrten Bildschirm können vielleicht auch andere sie lesen.",
+    devices: "Geräte mit Benachrichtigungen",
+    thisDevice: "dieses Gerät",
+    unnamed: "Unbekannter Browser",
+    since: (date) => `seit ${date}`,
+    remove: "Entfernen",
+    removeDevice: (name) => `Benachrichtigungen für ${name} ausschalten`,
+    note: "Sie enden, wenn du dich abmeldest, dein Passwort änderst oder Scrinium auf dem Gerät 30 Tage lang nicht geöffnet hast.",
+  },
+
   imageSettings: {
     title: "Bilder von vertrauten Absendern",
     about:

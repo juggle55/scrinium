@@ -38,9 +38,12 @@ type Hub struct {
 	mu     sync.Mutex
 	closed bool
 	subs   map[int64]map[chan Event]struct{} // by user id
+	pages  map[page]*pageState
 }
 
-func NewHub() *Hub { return &Hub{subs: map[int64]map[chan Event]struct{}{}} }
+func NewHub() *Hub {
+	return &Hub{subs: map[int64]map[chan Event]struct{}{}, pages: map[page]*pageState{}}
+}
 
 // Subscribe returns a channel with the user's events. It is closed by cancel,
 // by Close, and when the reader is too slow. In the last case events are lost,

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/davstore/queries"
 )
 
 // Bulk stores and deletes many objects. Meanwhile, the sync of this kind waits.
@@ -146,28 +147,20 @@ type Known struct {
 
 // Known returns everything of one kind that a user has, by UID.
 func (s *Store) Known(ctx context.Context, userID int64, kind *Kind) (map[string][]Known, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT o.uid, o.id, o.collection_id, o.path, o.etag FROM dav_objects o
-		JOIN dav_collections c ON c.id = o.collection_id WHERE c.user_id = ? AND c.kind = ? AND o.uid <> '' ORDER BY o.id`, userID, kind.Name)
+	rows, err := s.q.KnownObjects(ctx, queries.KnownObjectsParams{UserID: userID, Kind: kind.Name})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[string][]Known{}
-	for rows.Next() {
-		var uid string
-		var k Known
-		if err := rows.Scan(&uid, &k.ID, &k.CollectionID, &k.Path, &k.ETag); err != nil {
-			return nil, err
-		}
-		out[uid] = append(out[uid], k)
+	for _, o := range rows {
+		out[o.UID] = append(out[o.UID], Known{ID: o.ID, CollectionID: o.CollectionID, Path: o.Path, ETag: o.Etag})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // Data returns the text of an object of the user, empty if it is gone.
 func (s *Store) Data(ctx context.Context, userID, id int64) (data string, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT o.data FROM dav_objects o JOIN dav_collections c ON c.id = o.collection_id
-		WHERE o.id = ? AND c.user_id = ?`, id, userID).Scan(&data)
+	data, err = s.q.ObjectData(ctx, queries.ObjectDataParams{ID: id, UserID: userID})
 	if err == sql.ErrNoRows {
 		err = nil
 	}
@@ -188,21 +181,12 @@ func (s *Store) Named(ctx context.Context, userID int64, only *Kind, id int64) (
 		if only != nil && kind != only {
 			continue
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT id, name, color FROM dav_collections WHERE user_id = ? AND kind = ? AND (? = 0 OR id = ?)
-			ORDER BY name COLLATE NOCASE, id`, userID, kind.Name, id, id)
+		rows, err := s.q.CollectionNames(ctx, queries.CollectionNamesParams{UserID: userID, Kind: kind.Name, ID: id})
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			n := Named{Kind: kind}
-			if err := rows.Scan(&n.ID, &n.Name, &n.Color); err != nil {
-				return nil, err
-			}
-			out = append(out, n)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
+		for _, c := range rows {
+			out = append(out, Named{ID: c.ID, Kind: kind, Name: c.Name, Color: c.Color})
 		}
 	}
 	return out, nil
@@ -211,34 +195,16 @@ func (s *Store) Named(ctx context.Context, userID int64, only *Kind, id int64) (
 // Each calls see with every object of a collection, a few at a time: whoever
 // waits for the data may be slow, and must not hold up the database.
 func (s *Store) Each(ctx context.Context, collectionID int64, see func(id int64, data string) error) error {
-	type object struct {
-		id   int64
-		data string
-	}
 	for after := int64(0); ; {
-		var batch []object
-		if err := func() error {
-			rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM dav_objects WHERE collection_id = ? AND id > ? ORDER BY id LIMIT 50`, collectionID, after)
-			if err != nil {
-				return err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var o object
-				if err := rows.Scan(&o.id, &o.data); err != nil {
-					return err
-				}
-				batch = append(batch, o)
-			}
-			return rows.Err()
-		}(); err != nil || len(batch) == 0 {
+		batch, err := s.q.ObjectsAfter(ctx, queries.ObjectsAfterParams{CollectionID: collectionID, After: after})
+		if err != nil || len(batch) == 0 {
 			return err
 		}
 		for _, o := range batch {
-			if err := see(o.id, o.data); err != nil {
+			if err := see(o.ID, o.Data); err != nil {
 				return err
 			}
-			after = o.id
+			after = o.ID
 		}
 	}
 }

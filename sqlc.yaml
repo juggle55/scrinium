@@ -40,6 +40,12 @@ sql:
     database: *database
     rules: *rules
     gen: {go: {<<: *go, out: internal/contacts/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/davstore/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/davstore/queries}}
 overrides:
   go:
     overrides:

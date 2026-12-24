@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"github.com/juggle55/scrinium/internal/dav"
-	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/davstore/queries"
 )
 
 // Collection is a stored calendar or address book.
@@ -19,41 +19,25 @@ type Collection struct {
 }
 
 func (s *Store) collections(ctx context.Context, userID int64, kind *Kind) ([]Collection, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, path, name, read_only, sync_token, seen_token FROM dav_collections
-		WHERE user_id = ? AND kind = ? ORDER BY id`, userID, kind.Name)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+	rows, err := s.q.Collections(ctx, queries.CollectionsParams{UserID: userID, Kind: kind.Name})
 	var out []Collection
-	for rows.Next() {
-		var c Collection
-		if err := rows.Scan(&c.ID, &c.Path, &c.Name, &c.ReadOnly, &c.syncToken, &c.seenToken); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
+	for _, c := range rows {
+		out = append(out, Collection{ID: c.ID, Path: c.Path, Name: c.Name, ReadOnly: c.ReadOnly, syncToken: c.SyncToken, seenToken: c.SeenToken})
 	}
-	return out, rows.Err()
+	return out, err
 }
 
 // replaceCollections makes the stored collections equal to list. Those that stay
 // keep their id and their objects.
 func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kind, list []dav.Collection) (changed bool, err error) {
-	rows, err := tx.QueryContext(ctx, `SELECT path, name, color, read_only FROM dav_collections WHERE user_id = ? AND kind = ?`, userID, kind.Name)
+	q := queries.New(tx)
+	rows, err := q.CollectionsAsListed(ctx, queries.CollectionsAsListedParams{UserID: userID, Kind: kind.Name})
 	if err != nil {
 		return false, err
 	}
-	defer rows.Close()
 	stored := map[string]dav.Collection{}
-	for rows.Next() {
-		var c dav.Collection
-		if err := rows.Scan(&c.Path, &c.Name, &c.Color, &c.ReadOnly); err != nil {
-			return false, err
-		}
-		stored[c.Path] = c
-	}
-	if err := rows.Err(); err != nil {
-		return false, err
+	for _, c := range rows {
+		stored[c.Path] = dav.Collection{Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly}
 	}
 	for _, c := range list {
 		c.SyncToken = "" // belongs to the objects, see Syncer
@@ -63,15 +47,15 @@ func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kin
 			continue
 		}
 		changed = true
-		if _, err := tx.ExecContext(ctx, `INSERT INTO dav_collections (user_id, kind, path, name, color, read_only) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (user_id, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only`,
-			userID, kind.Name, c.Path, c.Name, c.Color, c.ReadOnly); err != nil {
+		if err := q.PutCollection(ctx, queries.PutCollectionParams{
+			UserID: userID, Kind: kind.Name, Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly,
+		}); err != nil {
 			return false, err
 		}
 	}
 	for path := range stored {
 		changed = true
-		if _, err := tx.ExecContext(ctx, `DELETE FROM dav_collections WHERE user_id = ? AND path = ?`, userID, path); err != nil {
+		if err := q.DeleteCollection(ctx, queries.DeleteCollectionParams{UserID: userID, Path: path}); err != nil {
 			return false, err
 		}
 	}
@@ -81,9 +65,8 @@ func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kin
 // SetHidden stores whether the user wants to see a collection. Only Scrinium
 // knows this, not the server.
 func (s *Store) SetHidden(ctx context.Context, userID int64, kind *Kind, id int64, hidden bool) error {
-	found, err := db.Changed(s.db.ExecContext(ctx,
-		`UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = ?`, hidden, id, userID, kind.Name))
-	if err == nil && !found {
+	found, err := s.q.SetHidden(ctx, queries.SetHiddenParams{Hidden: hidden, ID: id, UserID: userID, Kind: kind.Name})
+	if err == nil && found == 0 {
 		return ErrNoCollection
 	}
 	return err
@@ -98,6 +81,7 @@ type Object struct {
 
 // Object returns one that lists show.
 func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) (o Object, err error) {
+	// Not in a .sql file, see notIndexed.
 	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.read_only FROM `+kind.Table+` i JOIN dav_objects o ON o.id = i.object_id
 		JOIN dav_collections c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?`, id, userID).
 		Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.ReadOnly)
@@ -110,6 +94,7 @@ func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) 
 // ObjectsByUID returns the ones with this UID that lists show, wherever they
 // are. Those that can be changed come first.
 func (s *Store) ObjectsByUID(ctx context.Context, userID int64, kind *Kind, uid string) (out []Object, err error) {
+	// Not in a .sql file, see notIndexed.
 	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.read_only FROM dav_objects o
 		JOIN `+kind.Table+` i ON i.object_id = o.id JOIN dav_collections c ON c.id = o.collection_id
 		WHERE o.uid = ? AND c.user_id = ? AND c.kind = ? ORDER BY c.read_only, o.id`, uid, userID, kind.Name)
@@ -131,34 +116,28 @@ type storedObject struct{ path, etag string }
 
 // objects returns the paths and ETags in a collection by dav.PathKey.
 func (s *Store) objects(ctx context.Context, collectionID int64) (map[string]storedObject, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path, etag FROM dav_objects WHERE collection_id = ?`, collectionID)
+	rows, err := s.q.ObjectVersions(ctx, collectionID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[string]storedObject{}
-	for rows.Next() {
-		var o storedObject
-		if err := rows.Scan(&o.path, &o.etag); err != nil {
-			return nil, err
-		}
-		out[dav.PathKey(o.path)] = o
+	for _, o := range rows {
+		out[dav.PathKey(o.Path)] = storedObject{path: o.Path, etag: o.Etag}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // putObject stores what the server sent, readable or not. An unreadable object
 // is not loaded again until its ETag changes.
 func putObject(ctx context.Context, tx *sql.Tx, kind *Kind, collectionID int64, item dav.Item) error {
 	uid, index, unreadable := kind.Read(item.Data)
-	var id int64
-	err := tx.QueryRowContext(ctx, `INSERT INTO dav_objects (collection_id, path, etag, uid, data, unreadable) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (collection_id, path) DO UPDATE SET etag = excluded.etag, uid = excluded.uid, data = excluded.data, unreadable = excluded.unreadable
-		RETURNING id`, collectionID, item.Path, item.ETag, uid, item.Data, unreadable != nil).Scan(&id)
+	id, err := queries.New(tx).PutObject(ctx, queries.PutObjectParams{
+		CollectionID: collectionID, Path: item.Path, Etag: item.ETag, UID: uid, Data: item.Data, Unreadable: unreadable != nil,
+	})
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM `+kind.Table+` WHERE object_id = ?`, id); err != nil {
+	if err := unlist(ctx, tx, kind, id); err != nil {
 		return err
 	}
 	if unreadable != nil || index == nil {
@@ -167,7 +146,13 @@ func putObject(ctx context.Context, tx *sql.Tx, kind *Kind, collectionID int64, 
 	return index(ctx, tx, collectionID, id)
 }
 
-func deleteObject(ctx context.Context, tx *sql.Tx, collectionID int64, path string) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM dav_objects WHERE collection_id = ? AND path = ?`, collectionID, path)
+// unlist deletes what lists and searches know about an object.
+func unlist(ctx context.Context, tx *sql.Tx, kind *Kind, id int64) error {
+	// Not in a .sql file, see notIndexed.
+	_, err := tx.ExecContext(ctx, `DELETE FROM `+kind.Table+` WHERE object_id = ?`, id)
 	return err
+}
+
+func deleteObject(ctx context.Context, tx *sql.Tx, collectionID int64, path string) error {
+	return queries.New(tx).DeleteObject(ctx, queries.DeleteObjectParams{CollectionID: collectionID, Path: path})
 }

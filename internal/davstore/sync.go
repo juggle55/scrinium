@@ -12,6 +12,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/davstore/queries"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/retry"
@@ -531,8 +532,7 @@ func (j collectionSync) run(ctx context.Context, full bool) error {
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE dav_collections SET sync_token = ?, seen_token = ? WHERE id = ?`, next, j.seen, j.c.ID)
-		return err
+		return queries.New(tx).SetTokens(ctx, queries.SetTokensParams{SyncToken: next, SeenToken: j.seen, ID: j.c.ID})
 	}); err != nil {
 		return err
 	}

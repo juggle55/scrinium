@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/juggle55/scrinium/internal/contain"
+	"github.com/juggle55/scrinium/internal/davstore/queries"
 	"github.com/juggle55/scrinium/internal/db"
 )
 
@@ -31,6 +32,8 @@ func (s *Store) index(ctx context.Context, kind *Kind) error {
 	}
 }
 
+// notIndexed is not in a .sql file, like the other queries with kind.Table: the
+// table depends on the kind.
 func (s *Store) notIndexed(ctx context.Context, kind *Kind, after int64) (ids []int64, err error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT object_id FROM `+kind.Table+` AS i WHERE object_id > ? AND NOT EXISTS (`+kind.Indexed+`) ORDER BY object_id LIMIT 500`, after)
 	if err != nil {
@@ -49,22 +52,20 @@ func (s *Store) notIndexed(ctx context.Context, kind *Kind, after int64) (ids []
 
 func (s *Store) indexObject(ctx context.Context, kind *Kind, id int64) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		var collectionID int64
-		var data string
-		err := tx.QueryRowContext(ctx, `SELECT collection_id, data FROM dav_objects WHERE id = ? AND NOT unreadable`, id).Scan(&collectionID, &data)
+		o, err := queries.New(tx).ObjectToIndex(ctx, id)
 		if err == sql.ErrNoRows {
 			return nil // deleted meanwhile
 		}
 		if err != nil {
 			return err
 		}
-		_, index, err := kind.Read(data)
+		_, index, err := kind.Read(o.Data)
 		if err != nil || index == nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+kind.Table+` WHERE object_id = ?`, id); err != nil {
+		if err := unlist(ctx, tx, kind, id); err != nil {
 			return err
 		}
-		return index(ctx, tx, collectionID, id)
+		return index(ctx, tx, o.CollectionID, id)
 	})
 }

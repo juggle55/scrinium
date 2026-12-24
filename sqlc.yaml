@@ -16,6 +16,12 @@ sql:
         sql_package: database/sql
         omit_unused_structs: true
         initialisms: [id, uid]
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/access/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/access/queries}}
 overrides:
   go:
     overrides:

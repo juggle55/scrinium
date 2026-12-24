@@ -1,0 +1,53 @@
+-- Each of these finds the ids in a JSON array, and the user that each belongs to.
+-- An array has no limit, unlike a list of parameters.
+
+-- name: AccountOwners :many
+SELECT id, user_id FROM accounts WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: MailboxOwners :many
+SELECT b.id, a.user_id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+WHERE b.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: MessageOwners :many
+SELECT m.id, a.user_id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: SenderOwners :many
+SELECT s.id, a.user_id FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
+WHERE s.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: DraftOwners :many
+SELECT id, user_id FROM drafts WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: UploadOwners :many
+SELECT u.id, d.user_id FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id
+WHERE u.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: OutgoingOwners :many
+SELECT id, user_id FROM outbox WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: CalendarOwners :many
+SELECT id, user_id FROM dav_collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: EventOwners :many
+SELECT e.object_id AS id, c.user_id FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
+WHERE e.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: CollectionOwners :many
+SELECT id, user_id FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: AddressBookOwners :many
+SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: ContactOwners :many
+SELECT k.object_id AS id, c.user_id FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+WHERE k.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: DeviceOwners :many
+SELECT id, user_id FROM push_devices WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: SessionOwners :many
+SELECT id, user_id FROM sessions WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: PasskeyOwners :many
+SELECT id, user_id FROM passkeys WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));

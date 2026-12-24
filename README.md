@@ -47,6 +47,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M4** ✅ | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
 | **M5** ✅ | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
 | **M6** ✅ | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
+| **M7** | On the phone: installable app, notifications for new mail and invitations, reminders for events |
 
 ## Quick start (development)
 

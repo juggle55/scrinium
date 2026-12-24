@@ -28,6 +28,9 @@ previous one.
 | 19 | [Answering invitations](19-invitations.md) | M6 |
 | 20 | [Inviting others](20-inviting.md) | M6 |
 | 21 | [Reading comfortably](21-reading.md) | M6 |
+| 22 | [Installable app](22-app.md) | M7 |
+| 23 | [Notifications for new mail](23-notifications.md) | M7 |
+| 24 | [Reminders and invitations](24-reminders.md) | M7 |
 
 ## How to run a task
 

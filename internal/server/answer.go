@@ -119,6 +119,8 @@ func explain(err error) (status int, text phrase.Text) {
 
 	case errors.Is(err, accounts.ErrNotFound):
 		return http.StatusNotFound, phrase.NoAccount.Say()
+	case errors.Is(err, accounts.ErrNoSender):
+		return http.StatusNotFound, phrase.NoSuchSender.Say()
 	case errors.Is(err, accounts.ErrPasswordNeeded):
 		return http.StatusBadRequest, phrase.PasswordNeeded.Say()
 	case errors.Is(err, accounts.ErrUnsent):

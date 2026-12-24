@@ -4,8 +4,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
@@ -24,7 +26,7 @@ func (s *server) listDrafts(w http.ResponseWriter, r *http.Request) {
 // newDraft is how a message starts.
 type newDraft struct {
 	Mode      draftMode `json:"mode"`
-	AccountID int64     `json:"accountId,omitempty"` // for a new message
+	AccountID int64     `json:"accountId,omitempty"` // for a new message, which comes from its default address
 	MessageID int64     `json:"messageId,omitempty"` // to answer or forward
 	// Language is for the line above the quoted message, English by default.
 	Language auth.Language `json:"language,omitempty"`
@@ -47,16 +49,30 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	list, err := s.opts.Accounts.List(r.Context(), userID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	account := func(id int64) accounts.Account {
+		i := slices.IndexFunc(list, func(a accounts.Account) bool { return a.ID == id })
+		if i < 0 {
+			return accounts.Account{}
+		}
+		return list[i]
+	}
 	var o mime.Outgoing
+	var from accounts.Sender
 	switch req.Mode {
 	case "", modeNew:
+		from = account(req.AccountID).DefaultSender()
 	case modeReply, modeReplyAll, modeForward:
 		l, m, err := s.openMessageID(r, req.MessageID)
 		if err != nil {
 			messageError(w, err)
 			return
 		}
-		req.AccountID = l.AccountID
+		from = account(l.AccountID).SenderFor(m)
 		words := mime.English
 		if req.Language == auth.German {
 			words = mime.German
@@ -65,21 +81,18 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 			o = mime.Forward(m, words)
 			break
 		}
-		accounts, err := s.opts.Accounts.List(r.Context(), userID(r))
-		if err != nil {
-			fail(w, err)
-			return
-		}
 		var own []string
-		for _, a := range accounts {
-			own = append(own, a.Email)
+		for _, a := range list {
+			for _, sender := range a.Senders {
+				own = append(own, sender.Address)
+			}
 		}
 		o = mime.Reply(m, req.Mode == modeReplyAll, own, words)
 	default:
 		fail(w, errBadRequest)
 		return
 	}
-	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r), req.AccountID, o)
+	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r), from.ID, o)
 	respond(w, http.StatusCreated, d, err)
 }
 

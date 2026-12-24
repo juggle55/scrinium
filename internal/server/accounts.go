@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -89,6 +90,43 @@ func (s *server) changeAccount(r *http.Request, id int64, change func() error) e
 	}
 	return s.opts.Sync.Change(id, change)
 }
+
+// --- addresses to send from ------------------------------------------------------
+
+const maxSenderJSON = 64 << 10 // more than a signature itself, because of escaping
+
+func (s *server) addSender(w http.ResponseWriter, r *http.Request) {
+	var req accounts.NewSender
+	if err := readLargeJSON(w, r, &req, maxSenderJSON); err != nil {
+		fail(w, err)
+		return
+	}
+	sender, err := s.opts.Accounts.AddSender(r.Context(), userID(r), pathID(r), req)
+	respond(w, http.StatusCreated, sender, err)
+}
+
+// updateSender changes the fields present in the request.
+func (s *server) updateSender(w http.ResponseWriter, r *http.Request) {
+	var req accounts.SenderChange
+	if err := readLargeJSON(w, r, &req, maxSenderJSON); err != nil {
+		fail(w, err)
+		return
+	}
+	sender, err := s.opts.Accounts.ChangeSender(r.Context(), userID(r), pathID(r), senderID(r), req)
+	respond(w, http.StatusOK, sender, err)
+}
+
+func (s *server) deleteSender(w http.ResponseWriter, r *http.Request) {
+	err := s.opts.Accounts.RemoveSender(r.Context(), userID(r), pathID(r), senderID(r))
+	respond(w, http.StatusNoContent, nil, err)
+}
+
+func senderID(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(r.PathValue("sender"), 10, 64)
+	return id
+}
+
+// --- trying the connection -------------------------------------------------------
 
 // accountTest is what to try. Without a password, the stored one of the account
 // is used.

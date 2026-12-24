@@ -33,7 +33,8 @@ var (
 
 // Content is what the user edits. Addresses are kept as typed.
 type Content struct {
-	AccountID int64  `json:"accountId"` // 0 if the account was deleted
+	AccountID int64  `json:"accountId"` // 0 if the account was deleted; otherwise that of the sender
+	SenderID  int64  `json:"senderId"`  // 0 if the address was removed
 	To        string `json:"to"`
 	Cc        string `json:"cc"`
 	Bcc       string `json:"bcc"`
@@ -69,19 +70,25 @@ type Upload struct {
 // open leaves out drafts whose message is in the outbox.
 const open = ` AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id)`
 
-// CreateDraft stores a new draft. It is listed once the user changes it.
-func (s *Service) CreateDraft(ctx context.Context, userID, accountID int64, o mime.Outgoing) (d Draft, err error) {
+// CreateDraft stores a new draft, with the signature of the sender above what o
+// quotes. It is listed once the user changes it.
+func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mime.Outgoing) (d Draft, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE user_id = ? AND edited = 0 AND created_at < ?`,
 			userID, db.Timestamp(time.Now().Add(-untouchedAge))); err != nil {
 			return err
 		}
 		now := db.Timestamp(time.Now())
+		from, err := getSender(ctx, tx, userID, senderID)
+		if err != nil {
+			return err
+		}
 		var id int64
 		err = tx.QueryRowContext(ctx, `
-			INSERT INTO drafts (user_id, account_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at)
-			VALUES (?1, (SELECT id FROM accounts WHERE id = ?2 AND user_id = ?1), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9) RETURNING id`,
-			userID, accountID, mime.FormatAddresses(o.To), mime.FormatAddresses(o.Cc), o.Subject, o.Text,
+			INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) RETURNING id`,
+			userID, orNull(from.accountID), orNull(from.id), mime.FormatAddresses(o.To), mime.FormatAddresses(o.Cc), o.Subject,
+			mime.SignatureBlock(from.signature)+o.Text,
 			o.InReplyTo, strings.Join(o.References, " "), now).Scan(&id)
 		if err != nil {
 			return err
@@ -97,6 +104,24 @@ func (s *Service) CreateDraft(ctx context.Context, userID, accountID int64, o mi
 	return d, err
 }
 
+// sender is who a draft comes from. All fields are empty if there is none.
+type sender struct {
+	id, accountID            int64
+	address, name, signature string
+}
+
+func getSender(ctx context.Context, q queryer, userID, id int64) (s sender, err error) {
+	err = q.QueryRowContext(ctx, `SELECT s.id, s.account_id, s.address, COALESCE(s.name, ''), s.signature
+		FROM senders s JOIN accounts a ON a.id = s.account_id WHERE s.id = ? AND a.user_id = ?`, id, userID).
+		Scan(&s.id, &s.accountID, &s.address, &s.name, &s.signature)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return s, err
+}
+
+func orNull(id int64) sql.NullInt64 { return sql.NullInt64{Int64: id, Valid: id != 0} }
+
 type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -110,9 +135,9 @@ func (s *Service) Draft(ctx context.Context, userID, id int64) (Draft, error) {
 func getDraft(ctx context.Context, q queryer, userID, id int64) (Draft, error) {
 	d := Draft{ID: id, Attachments: []Upload{}}
 	err := q.QueryRowContext(ctx, `
-		SELECT COALESCE(account_id, 0), to_text, cc_text, bcc_text, subject, body, updated_at
+		SELECT COALESCE(account_id, 0), COALESCE(sender_id, 0), to_text, cc_text, bcc_text, subject, body, updated_at
 		FROM drafts WHERE id = ? AND user_id = ?`+open, id, userID).
-		Scan(&d.AccountID, &d.To, &d.Cc, &d.Bcc, &d.Subject, &d.Text, &d.UpdatedAt)
+		Scan(&d.AccountID, &d.SenderID, &d.To, &d.Cc, &d.Bcc, &d.Subject, &d.Text, &d.UpdatedAt)
 	if err != nil {
 		return d, notFound(err)
 	}
@@ -156,11 +181,37 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 	if len(c.Text) > maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
 		return invalid.New(phrase.TooLong.Say())
 	}
-	return s.changeOne(ctx, `
-		UPDATE drafts SET account_id = (SELECT id FROM accounts WHERE id = ? AND user_id = drafts.user_id),
-			to_text = ?, cc_text = ?, bcc_text = ?, subject = ?, body = ?, edited = 1, updated_at = ?
-		WHERE id = ? AND user_id = ?`+open,
-		c.AccountID, c.To, c.Cc, c.Bcc, c.Subject, c.Text, db.Timestamp(time.Now()), id, userID)
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		old, err := getDraft(ctx, tx, userID, id)
+		if err != nil {
+			return err
+		}
+		from, err := getSender(ctx, tx, userID, c.SenderID)
+		if err != nil {
+			return err
+		}
+		before, err := getSender(ctx, tx, userID, old.SenderID)
+		if err != nil {
+			return err
+		}
+		if from.id != 0 {
+			c.AccountID = from.accountID
+		}
+		body := func(text string, s sender) string {
+			return strings.TrimSpace(strings.Replace(text, strings.TrimLeft(mime.SignatureBlock(s.signature), "\n"), "", 1))
+		}
+		// Another address with its signature is not worth keeping, and neither
+		// is a new message with nothing but that.
+		same := old.To == c.To && old.Cc == c.Cc && old.Bcc == c.Bcc && old.Subject == c.Subject && body(old.Text, before) == body(c.Text, from)
+		blank := c.To+c.Cc+c.Bcc+c.Subject+body(c.Text, from) == "" && len(old.Attachments) == 0
+		_, err = tx.ExecContext(ctx, `
+			UPDATE drafts SET account_id = (SELECT id FROM accounts WHERE id = ? AND user_id = drafts.user_id), sender_id = ?,
+				to_text = ?, cc_text = ?, bcc_text = ?, subject = ?, body = ?,
+				edited = CASE WHEN ? AND in_reply_to = '' THEN 0 WHEN ? THEN edited ELSE 1 END, updated_at = ?
+			WHERE id = ?`,
+			c.AccountID, orNull(from.id), c.To, c.Cc, c.Bcc, c.Subject, c.Text, blank, same, db.Timestamp(time.Now()), id)
+		return err
+	})
 }
 
 // DeleteDraft removes a draft and its attachments.

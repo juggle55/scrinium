@@ -6,8 +6,8 @@ import type {
   CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal,
   EventRemoval, FoundContacts, FoundEvents, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
-  NewCalendar, NewContact, NewEvent,
-  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, SendRequest, SendResponse,
+  NewCalendar, NewContact, NewEvent, NewSender,
+  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
   Upload, User,
 } from "./apiTypes";
@@ -110,6 +110,11 @@ export const api = {
   updateAccount: (id: number, body: Partial<AccountSettings> & { password?: string }) =>
     request<Account, Partial<NewAccount>>("PATCH", `/api/v1/accounts/${id}`, body),
   deleteAccount: (id: number) => request<void>("DELETE", `/api/v1/accounts/${id}`),
+  addSender: (accountId: number, body: NewSender) =>
+    request<Sender, NewSender>("POST", `/api/v1/accounts/${accountId}/senders`, body),
+  updateSender: (accountId: number, id: number, body: SenderChange) =>
+    request<Sender, SenderChange>("PATCH", `/api/v1/accounts/${accountId}/senders/${id}`, body),
+  deleteSender: (accountId: number, id: number) => request<void>("DELETE", `/api/v1/accounts/${accountId}/senders/${id}`),
   providers: () => request<Provider[]>("GET", "/api/v1/oauth/providers"),
   /** Returns the provider's page, where the browser has to go. */
   startSignIn: (provider: string, body: SignInStart) =>

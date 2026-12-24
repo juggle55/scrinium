@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/mail/send"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/oauth/oauthtest"
 )
@@ -179,8 +180,8 @@ func testSignIn(t *testing.T, provider string) {
 
 func (s *signInServer) send(accountID int64) {
 	s.t.Helper()
-	draft := decode[struct{ ID int64 }](s.t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d}`, accountID), 201))
-	s.call(s.alice, "PUT", fmt.Sprint("/api/v1/drafts/", draft.ID), fmt.Sprintf(`{"accountId":%d,"to":"bob@example.test","subject":"Hi","text":"x"}`, accountID), 204)
+	draft := decode[send.Draft](s.t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d}`, accountID), 201))
+	s.call(s.alice, "PUT", fmt.Sprint("/api/v1/drafts/", draft.ID), fmt.Sprintf(`{"senderId":%d,"to":"bob@example.test","subject":"Hi","text":"x"}`, draft.SenderID), 204)
 	s.call(s.alice, "POST", "/api/v1/messages/send", fmt.Sprintf(`{"draftId":%d}`, draft.ID), 202)
 }
 

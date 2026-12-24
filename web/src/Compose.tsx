@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Address, type Draft, type DraftContent, type Upload } from "./api";
-import { closeDraft, forget, formatAddress, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
+import { closeDraft, forget, formatAddress, isUnsaved, loadDraft, possibleSenders, remember, saveDraft, senderLabel } from "./drafts";
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
 import { t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery, suggestionsKey } from "./queries";
+import { exchangeSignature } from "./signature";
 import { errorBox, errorText, field, primaryButton, secondaryButton } from "./ui";
 
 const saveDelay = 2000;
@@ -93,8 +94,8 @@ function Editor({ draft }: { draft: Draft }) {
   const accounts = useQuery(accountsQuery);
   const status = useQuery(statusQuery);
   const [content, setContent] = useState<DraftContent>(() => {
-    const { accountId, to, cc, bcc, subject, text } = draft;
-    return { accountId, to, cc, bcc, subject, text };
+    const { accountId, senderId, to, cc, bcc, subject, text } = draft;
+    return { accountId, senderId, to, cc, bcc, subject, text };
   });
   const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
   const [files, setFiles] = useState<Upload[]>(draft.attachments);
@@ -105,6 +106,18 @@ function Editor({ draft }: { draft: Draft }) {
   const state = useAutosave(draft.id, content);
 
   const change = (patch: Partial<DraftContent>) => setContent((old) => ({ ...old, ...patch }));
+
+  const senders = possibleSenders(accounts.data, content.senderId);
+  const sender = senders.find((s) => s.id === content.senderId);
+
+  function sendFrom(id: number) {
+    const next = senders.find((s) => s.id === id);
+    if (next) {
+      // Without the old address, its signature is unknown and stays.
+      const text = sender ? exchangeSignature(content.text, sender.signature, next.signature) : content.text;
+      change({ accountId: next.accountId, senderId: id, text });
+    }
+  }
 
   function done() {
     forget(draft.id);
@@ -163,11 +176,11 @@ function Editor({ draft }: { draft: Draft }) {
   const answering = useRef(draft.to !== "").current;
   useEffect(() => {
     if (answering) {
-      // Answers start above the quoted text.
       text.current?.focus();
-      text.current?.setSelectionRange(0, 0);
-      text.current?.scrollTo(0, 0);
     }
+    // Above the signature and the quoted text.
+    text.current?.setSelectionRange(0, 0);
+    text.current?.scrollTo(0, 0);
   }, [answering]);
 
   return (
@@ -229,21 +242,23 @@ function Editor({ draft }: { draft: Draft }) {
           </p>
         )}
         <Line label={t.compose.from}>
-          <select
-            className={`${field} !mt-0`}
-            value={content.accountId}
-            onChange={(e) => change({ accountId: Number(e.target.value) })}
-          >
-            {!accounts.data?.some((a) => a.id === content.accountId) && (
-              <option value={content.accountId}>{t.compose.chooseAccount}</option>
-            )}
-            {accounts.data?.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.email}
-                {a.displayName !== a.email && ` (${a.displayName})`}
-              </option>
-            ))}
-          </select>
+          {sender && senders.length === 1 ? (
+            <span className="min-w-0 py-2 text-base break-words md:text-sm">{senderLabel(sender)}</span>
+          ) : (
+            <select
+              aria-label={t.compose.from}
+              className={`${field} !mt-0`}
+              value={content.senderId}
+              onChange={(e) => sendFrom(Number(e.target.value))}
+            >
+              {!sender && <option value={content.senderId}>{accounts.data ? t.compose.chooseSender : ""}</option>}
+              {senders.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {senderLabel(s)}
+                </option>
+              ))}
+            </select>
+          )}
         </Line>
         <Line label={t.compose.to}>
           <Recipients label={t.compose.to} value={content.to} autoFocus={!answering} onChange={(to) => change({ to })} />

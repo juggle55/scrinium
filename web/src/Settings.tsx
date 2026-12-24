@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
 import { api, type Account, type AccountStatus, type Language } from "./api";
 import DavSettings from "./DavSettings";
+import Senders from "./Senders";
 import { fullDateTime } from "./format";
 import { names, say, t, type Translated } from "./i18n";
 import { ConfirmRemoval, Failure, Marked } from "./parts";
@@ -15,6 +16,7 @@ export default function Settings() {
   const accounts = useQuery(accountsQuery);
   const status = useQuery(statusQuery);
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  const [senders, setSenders] = useState<number | null>(null);
   const { result: signedIn, dismiss } = useSignInResult();
 
   function edit(what: number | "new") {
@@ -42,6 +44,11 @@ export default function Settings() {
     );
   }
 
+  const sending = list.find((a) => a.id === senders);
+  if (sending) {
+    return <Senders key={sending.id} account={sending} onDone={() => setSenders(null)} />;
+  }
+
   const noKey = status.data?.hasSecretKey === false;
   return (
     <div className="space-y-4">
@@ -64,7 +71,16 @@ export default function Settings() {
       {list.length === 0 && <p className="text-sm text-zinc-500">{t.settings.noAccounts}</p>}
       <ul className="space-y-2">
         {list.map((a) => (
-          <AccountRow key={a.id} account={a} noKey={noKey} onEdit={() => edit(a.id)} />
+          <AccountRow
+            key={a.id}
+            account={a}
+            noKey={noKey}
+            onEdit={() => edit(a.id)}
+            onSenders={() => {
+              dismiss();
+              setSenders(a.id);
+            }}
+          />
         ))}
       </ul>
       <button type="button" disabled={noKey} onClick={() => edit("new")} className={primaryButton}>
@@ -124,7 +140,9 @@ function Preferences() {
   );
 }
 
-function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boolean; onEdit: () => void }) {
+type AccountRowProps = { account: Account; noKey: boolean; onEdit: () => void; onSenders: () => void };
+
+function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
     mutationFn: () => api.deleteAccount(account.id),
@@ -137,6 +155,12 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
     onSettled: () => void reloadAccounts(),
   });
 
+  const nameless = account.senders.find((s) => s.main && s.needsName);
+  const stayNameless = useMutation({
+    mutationFn: (id: number) => api.updateSender(account.id, id, { name: "" }),
+    onSettled: () => void reloadAccounts(),
+  });
+
   const signIn = useSignIn();
   const [beforeLink, link, afterLink] = t.settings.permissionStays;
   const { provider } = account;
@@ -145,7 +169,7 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
 
   return (
     <li className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
-      <div className="flex items-center gap-3 max-md:flex-wrap">
+      <div className="flex flex-wrap items-center gap-3">
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: account.color }} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{account.displayName}</p>
@@ -154,9 +178,12 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           </p>
           {sync && <p className="text-xs text-zinc-500">{describe(sync)}</p>}
         </div>
-        <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:gap-2">
+        <div className="flex w-full flex-wrap gap-2">
           <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>
             {account.enabled ? t.settings.pause : t.settings.resume}
+          </button>
+          <button type="button" onClick={onSenders} className={secondaryButton}>
+            {t.senders.open}
           </button>
           <button type="button" onClick={onEdit} className={secondaryButton}>
             {t.edit}
@@ -166,6 +193,23 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
           </button>
         </div>
       </div>
+      {nameless && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <span className="flex-1 text-amber-800 max-md:basis-full dark:text-amber-300">{t.senders.nameMissing}</span>
+          <button type="button" onClick={onSenders} className={secondaryButton}>
+            {t.senders.enterName}
+          </button>
+          <button
+            type="button"
+            disabled={stayNameless.isPending}
+            onClick={() => stayNameless.mutate(nameless.id)}
+            className={secondaryButton}
+          >
+            {t.senders.withoutName}
+          </button>
+        </div>
+      )}
+      {stayNameless.isError && <Failure className="mt-2">{t.thatFailed(stayNameless.error.message)}</Failure>}
       {account.authMethod === "password" && !account.hasPassword && !noKey && (
         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
           {t.passwordUnreadable} {t.settings.passwordAgain}

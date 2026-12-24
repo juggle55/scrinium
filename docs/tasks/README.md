@@ -38,21 +38,23 @@ previous one.
 | 29 | [Drafts everywhere, and sending later](29-drafts-sending.md) | M9 |
 | 30 | [Passkeys and devices](30-passkeys.md) | M9 |
 | 31 | [One file per language](31-languages.md) | M10 |
-| 32 | [Access checks in one place](32-access.md) | M10 |
-| 33 | [Users and administrators on the server](33-users.md) | M10 |
-| 34 | [Read-only connections](34-read-only.md) | M10 |
-| 35 | [Themes, tokens and building blocks](35-themes.md) | M11 |
-| 36 | [The mail screens](36-mail-screens.md) | M11 |
+| 32 | [Typed routes](32-routes.md) | M10 |
+| 33 | [Access checks in one place](33-access.md) | M10 |
+| 34 | [Typed SQL with sqlc](34-sqlc.md) | M10 |
+| 35 | [Users and administrators on the server](35-users.md) | M10 |
+| 36 | [Read-only connections](36-read-only.md) | M10 |
+| 37 | [Themes, tokens and building blocks](37-themes.md) | M11 |
+| 38 | [The mail screens](38-mail-screens.md) | M11 |
 | – | ⏸ Calendar, contacts and settings in the new shape: written from the plan | M11 |
-| 37 | ⏸ [Users in the settings](37-users-page.md) | M11 |
-| 38 | ⏸ [Sharing: tables and managing shares](38-sharing.md) | M12 |
-| 39 | ⏸ [Shared mail](39-shared-mail.md) | M12 |
-| 40 | ⏸ [Shared calendars and address books](40-shared-calendars.md) | M12 |
+| 39 | ⏸ [Users in the settings](39-users-page.md) | M11 |
+| 40 | ⏸ [Sharing: tables and managing shares](40-sharing.md) | M12 |
+| 41 | ⏸ [Shared mail](41-shared-mail.md) | M12 |
+| 42 | ⏸ [Shared calendars and address books](42-shared-calendars.md) | M12 |
 
 ⏸ **waits for the rest of the plan** in [`docs/ui-plan.md`](../ui-plan.md): calendar,
 contacts and settings in the new shape. Do not start these until their part of the plan is
-answered and the briefs are written or updated from it. Tasks 31 to 36 can be done in order:
-the plan has what 35 and 36 need, and `docs/ui/` has the designs.
+answered and the briefs are written or updated from it. Tasks 31 to 38 can be done in order:
+the plan has what 37 and 38 need, and `docs/ui/` has the designs.
 
 ## How to run a task
 

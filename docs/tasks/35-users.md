@@ -1,8 +1,8 @@
-# 33 · Users and administrators on the server
+# 35 · Users and administrators on the server
 
 Administrators, invitations and locked users, on the server and on the command
-line. The pages in the settings follow in task 37, with the new interface.
-Needs task 32, and task 30 for passkeys.
+line. The pages in the settings follow in task 39, with the new interface.
+Needs task 33, and task 30 for passkeys.
 
 Read "Users and administrators" and "Security" in `docs/architecture.md` first.
 
@@ -42,7 +42,7 @@ The rule about the last administrator holds here, too.
 - A table of invitations: hash of the token, user, who made it, when it ends
   (seven days), when it was used.
 - The link is `SCRINIUM_PUBLIC_URL/invite#<token>`. The token is after `#`, so
-  it never reaches the server's or the proxy's log; the page of task 37 sends it
+  it never reaches the server's or the proxy's log; the page of task 39 sends it
   in the body. Without `SCRINIUM_PUBLIC_URL` there are no invitations, and the
   API says why.
 - `POST /api/v1/invite` with the token and a password, with the rules of
@@ -68,7 +68,7 @@ of the user and their notifications, and keeps the current one.
 
 ## Out of scope
 
-The pages (task 37), registering without an invitation, logging in through
+The pages (task 39), registering without an invitation, logging in through
 other services, renaming users, groups, quotas, sending invitations by mail.
 
 ## New dependencies allowed
@@ -78,8 +78,8 @@ None.
 ## Tests
 
 - Every route under `/api/v1/admin/` refuses users who are not administrators.
-  The list comes from the router.
-- An administrator is a second user in the route test of task 32: 404
+  The list comes from the route table of task 32.
+- An administrator is a second user in the route test of task 33: 404
   everywhere.
 - The last administrator, also with two requests at once, and on the command
   line.

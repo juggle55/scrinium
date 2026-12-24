@@ -1,7 +1,7 @@
-# 38 · Sharing: tables and managing shares
+# 40 · Sharing: tables and managing shares
 
 The tables for shares and the owner's side of sharing. The grantee's mail,
-calendar and contacts pages follow in tasks 39 and 40. Needs tasks 32 to 34,
+calendar and contacts pages follow in tasks 41 and 42. Needs tasks 33 to 36,
 and the new interface (M11).
 
 Read "Sharing", "Read-only connections" and "Security" in
@@ -10,7 +10,7 @@ mail: when in doubt, stop and ask.
 
 ## Access
 
-Task 32 moved every check into `internal/access`, and its route test calls every
+Task 33 moved every check into `internal/access`, and its route test calls every
 route as a second user. This task gives `access` the shares, and the route test
 its second half: with a share to read (reads work, writes answer 403 with a
 phrase that says so) and with one to write (both work), also through a whole
@@ -26,7 +26,7 @@ shared account. This is the most important test of M12.
 - `shares`: owner, kind (`account`, `mailbox`, `calendar`, `addressbook`),
   exactly one of account, mailbox or collection, grantee, permission (`read`,
   `write`), when. One per target and grantee, never with oneself. Every
-  reference `ON DELETE CASCADE`. Also the grantee's choices for tasks 39 and 40:
+  reference `ON DELETE CASCADE`. Also the grantee's choices for tasks 41 and 42:
   hidden, in the unified inbox, notify, remind; all off.
 - `share_log`: when, owner, who acted, kind and id of the target with its name
   at that time, the action, how many messages or objects. Never subjects or
@@ -53,11 +53,11 @@ shared account. This is the most important test of M12.
 
 - A live update when a share starts, changes or ends.
 - In the settings, "Shared with you": owner, what, permission, and a switch to
-  hide it. Tasks 39 and 40 show the contents.
+  hide it. Tasks 41 and 42 show the contents.
 
 ## Out of scope
 
-Showing shared mail, calendars and contacts (tasks 39 and 40), sending as the
+Showing shared mail, calendars and contacts (tasks 41 and 42), sending as the
 owner, groups, people outside Scrinium, links.
 
 ## New dependencies allowed

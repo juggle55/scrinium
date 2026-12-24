@@ -58,7 +58,7 @@ or tickets, AI features.
 | **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
 | **M8** ✅ | Daily use: conversations, formatted mail, changing a series from one event on |
 | **M9** ✅ | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
-| **M10** | Groundwork: one file per language, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
+| **M10** | Groundwork: one file per language, typed routes and SQL, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
 | **M11** | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users in the settings |
 | **M12** | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 

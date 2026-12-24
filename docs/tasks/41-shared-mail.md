@@ -1,7 +1,7 @@
-# 39 · Shared mail
+# 41 · Shared mail
 
 Folders and whole accounts that others share appear in the grantee's mail, to
-read or to write. Needs task 38, and task 36 for the mail pages of the new
+read or to write. Needs task 40, and task 38 for the mail pages of the new
 interface.
 
 Read "Sharing" in `docs/architecture.md` first.
@@ -26,7 +26,7 @@ Read "Sharing" in `docs/architecture.md` first.
 ## Read
 
 - Nothing changes on the server: no `STORE`, bodies only with `PEEK`.
-- What the grantee has read is kept in `seen_here` from task 34, for them alone.
+- What the grantee has read is kept in `seen_here` from task 36, for them alone.
 - **Images:** the trusted senders are the grantee's; the name of the mail server
   that checks senders is the owner's, because it belongs to the account.
 

@@ -1,7 +1,7 @@
-# 34 · Read-only connections
+# 36 · Read-only connections
 
 Mail accounts, calendars and address books that Scrinium only reads, because the
-user wants it so. Needs task 32.
+user wants it so. Needs task 33.
 
 The switches go into the existing dialogs as they are: they are small, and the
 new interface (M11) builds those dialogs again anyway.
@@ -28,7 +28,7 @@ Read "Read-only connections" in `docs/architecture.md` first.
   `seen_here (user_id, message_id)`, `ON DELETE CASCADE` on both. Marking as
   read or unread changes only this table. Unread counts, the unified inbox, the
   number on the icon and notifications count a message as read if the server
-  or this table says so. Task 39 uses the same table for folders that others
+  or this table says so. Task 41 uses the same table for folders that others
   share to read, hence the user.
 - The sidebar shows a lock. What cannot be done is not offered; a keyboard
   shortcut for it says why in the status line.
@@ -61,7 +61,7 @@ None.
 
 - Every route that changes something refuses a read-only account or collection,
   also when the switch was turned on in another tab. Take the list of routes
-  from the router.
+  from the route table of task 32.
 - Opening and reading messages of a read-only account sends no `STORE` and no
   `FETCH` without `PEEK` (record the commands of the test server).
 - Local read state: counts, the unified inbox, the number on the icon; it

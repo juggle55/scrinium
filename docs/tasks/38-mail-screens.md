@@ -1,7 +1,7 @@
-# 36 · The mail screens
+# 38 · The mail screens
 
 Mail in the new shape: the narrow bar with the accounts, the folders of all accounts together,
-the list and the message, and the same on phones. Needs task 35.
+the list and the message, and the same on phones. Needs task 37.
 
 Read "The interface" in `docs/architecture.md` and sections 3, 4 and 6 of `docs/ui-plan.md`,
 and look at `docs/ui/desktop.png`, `phone-list.png`, `phone-menu.png`, `phone-message.png` and

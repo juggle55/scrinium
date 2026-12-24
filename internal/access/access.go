@@ -69,14 +69,24 @@ var (
 	Calendar = Kind{"calendar", `SELECT id, user_id FROM dav_collections WHERE kind = 'calendar' AND id` + wanted}
 	Event    = Kind{"event", `SELECT e.object_id, c.user_id FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id WHERE e.object_id` + wanted}
 
+	// Collection is a calendar or an address book, if it does not matter which.
+	Collection = Kind{"collection", `SELECT id, user_id FROM dav_collections WHERE id` + wanted}
+
 	AddressBook = Kind{"address book", `SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id` + wanted}
 	Contact     = Kind{"contact", `SELECT k.object_id, c.user_id FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id WHERE k.object_id` + wanted}
 )
 
 // Checker answers the questions.
-type Checker struct{ db *sql.DB }
+type Checker struct {
+	db      *sql.DB
+	imports func(id string) (owner int64, ok bool)
+}
 
-func New(db *sql.DB) *Checker { return &Checker{db: db} }
+// New returns a Checker. Imports are only in memory, so imports has to find the
+// owner of one.
+func New(db *sql.DB, imports func(id string) (owner int64, ok bool)) *Checker {
+	return &Checker{db: db, imports: imports}
+}
 
 // decide is the rule for everything.
 func decide(userID, owner int64) Grant {
@@ -122,6 +132,15 @@ func (c *Checker) Ask(ctx context.Context, userID int64, need Level, kind Kind, 
 		return Grant{}, err
 	}
 	return grants[id].enough(need)
+}
+
+// AskImport is Ask for the id of an import, which is a text.
+func (c *Checker) AskImport(userID int64, need Level, id string) (Grant, error) {
+	owner, ok := c.imports(id)
+	if !ok {
+		return Grant{}, ErrNothing
+	}
+	return decide(userID, owner).enough(need)
 }
 
 func (g Grant) enough(need Level) (Grant, error) {

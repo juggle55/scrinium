@@ -89,12 +89,15 @@ func (r *router) HandleFunc(pattern string, handler http.HandlerFunc) {
 
 // New returns the root HTTP handler.
 func New(opts Options) http.Handler {
-	s := newServer(opts)
+	return newServer(opts).handler()
+}
+
+func (s *server) handler() http.Handler {
 	return limitBodyTime(securityHeaders(logRequests(checkOrigin(s.public(s.api()).mux))))
 }
 
 func newServer(opts Options) *server {
-	return &server{opts: opts, access: access.New(opts.DB), signIns: oauth.NewSignIns()}
+	return &server{opts: opts, access: access.New(opts.DB, opts.Transfer.Owner), signIns: oauth.NewSignIns()}
 }
 
 // api has the routes that need a session. Add new ones here, and to the table in

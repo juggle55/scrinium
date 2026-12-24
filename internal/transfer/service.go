@@ -161,6 +161,18 @@ type change struct {
 
 func (j *job) busy() bool { return j.view.State == Running || j.view.State == Undoing }
 
+// Owner returns whose import has this id.
+func (s *Service) Owner(id string) (userID int64, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for userID, j := range s.jobs {
+		if j.view.ID == id {
+			return userID, true
+		}
+	}
+	return 0, false
+}
+
 // Current returns the import of a user, or nil.
 func (s *Service) Current(userID int64) *Import {
 	s.mu.Lock()

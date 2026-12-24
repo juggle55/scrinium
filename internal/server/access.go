@@ -28,6 +28,7 @@ var absent = map[access.Kind]error{
 	access.Calendar: davstore.ErrNoCollection,
 	access.Event:    davstore.ErrNotFound,
 
+	access.Collection:  davstore.ErrNoCollection,
 	access.AddressBook: davstore.ErrNoCollection,
 	access.Contact:     davstore.ErrNotFound,
 }

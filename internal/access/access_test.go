@@ -72,7 +72,7 @@ var deletions = []string{
 var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700, Calendar: 800, Event: 900, AddressBook: 1000, Contact: 1100}
 
 func TestEachKind(t *testing.T) {
-	c := New(filled(t))
+	c := New(filled(t), nil)
 	for kind, first := range kinds {
 		t.Run(kind.String(), func(t *testing.T) {
 			ask := func(what string, user, id int64, want error) {
@@ -128,10 +128,41 @@ func TestEnough(t *testing.T) {
 	}
 }
 
+// TestCollection is not part of TestEachKind, because calendars and address books
+// are collections, too.
+func TestCollection(t *testing.T) {
+	c := New(filled(t), nil)
+	for id, want := range map[int64]error{801: nil, 1001: nil, 802: ErrNothing, 1002: ErrNothing, 803: ErrNothing, 9999: ErrNothing, 101: ErrNothing} {
+		if _, err := c.Ask(t.Context(), alice, Write, Collection, id); !errors.Is(err, want) {
+			t.Errorf("%d: %v, want %v", id, err, want)
+		}
+	}
+}
+
+func TestImports(t *testing.T) {
+	owners := map[string]int64{"a": alice, "b": bob}
+	c := New(nil, func(id string) (int64, bool) { owner, ok := owners[id]; return owner, ok })
+	for _, test := range []struct {
+		user int64
+		id   string
+		want error
+	}{{alice, "a", nil}, {bob, "b", nil}, {alice, "b", ErrNothing}, {alice, "c", ErrNothing}, {alice, "", ErrNothing}, {0, "a", ErrNothing}, {alice, "1", ErrNothing}} {
+		for _, need := range []Level{Read, Write} {
+			if g, err := c.AskImport(test.user, need, test.id); !errors.Is(err, test.want) || err == nil && g != (Grant{test.user, Write}) || err != nil && g != (Grant{}) {
+				t.Errorf("%+v: %+v, %v", test, g, err)
+			}
+		}
+	}
+	delete(owners, "a")
+	if _, err := c.AskImport(alice, Read, "a"); !errors.Is(err, ErrNothing) {
+		t.Errorf("after it has ended: %v", err)
+	}
+}
+
 func TestDatabaseFailure(t *testing.T) {
 	database := filled(t)
 	database.Close()
-	if _, err := New(database).Ask(t.Context(), alice, Read, Account, 101); err == nil || errors.Is(err, ErrNothing) {
+	if _, err := New(database, nil).Ask(t.Context(), alice, Read, Account, 101); err == nil || errors.Is(err, ErrNothing) {
 		t.Errorf("got %v", err)
 	}
 }

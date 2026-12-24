@@ -8,6 +8,8 @@ import (
 	"unicode"
 
 	"golang.org/x/net/html"
+
+	"github.com/juggle55/scrinium/internal/locale"
 )
 
 // Earlier messages at the end of a message can be folded. When in doubt, they
@@ -26,23 +28,33 @@ const (
 var (
 	// quotationHint saves the work for most messages.
 	quotationHint = regexp.MustCompile(`(?i)<blockquote|gmail_quote|divrplyfwdmsg|appendonsend|border-top:\s*solid`)
-	forwardedText = regexp.MustCompile(`^\s*-{5,}|(?i)begin forwarded message:|anfang der weitergeleiteten nachricht:`)
-	outlookHeader = regexp.MustCompile(`^\s*(From|Von):\s`)
 	outlookBorder = regexp.MustCompile(`(?i)border-top:\s*solid`)
-	originalLine  = regexp.MustCompile(`(?i)^-{3,}\s*(original message|ursprüngliche nachricht|original appointment|ursprünglicher termin)\s*-{3,}$`)
+)
+
+// What programs write above an earlier message, in all languages.
+var (
+	forwardedText = locale.Cached(func(s *locale.Set) *regexp.Regexp {
+		return regexp.MustCompile(`^\s*-{5,}|(?i)` + s.Alternatives(func(r locale.Recognize) []string { return r.ForwardedLines }))
+	})
+	outlookHeader = locale.Cached(func(s *locale.Set) *regexp.Regexp {
+		return regexp.MustCompile(`^\s*` + s.Alternatives(func(r locale.Recognize) []string { return r.HeaderLines }) + `:\s`)
+	})
+	originalLine = locale.Cached(func(s *locale.Set) *regexp.Regexp {
+		return regexp.MustCompile(`(?i)^-{3,}\s*` + s.Alternatives(func(r locale.Recognize) []string { return r.OriginalLines }) + `\s*-{3,}$`)
+	})
 )
 
 // Earlier splits the text into what is new and the earlier messages below it.
 // The second part is empty if there is nothing to fold.
 func (m *Message) Earlier() (text, earlier string) {
-	if forwardPrefix.MatchString(m.Subject) {
+	if forwardPrefix().MatchString(m.Subject) {
 		return m.Text, ""
 	}
 	lines := strings.Split(m.Text, "\n")
 	blank := func(line string) bool { return strings.TrimSpace(line) == "" }
 	quoted := func(line string) bool { return strings.HasPrefix(line, ">") }
 	start := -1
-	if i := slices.IndexFunc(lines, func(line string) bool { return originalLine.MatchString(strings.TrimSpace(line)) }); i >= 0 {
+	if i := slices.IndexFunc(lines, func(line string) bool { return originalLine().MatchString(strings.TrimSpace(line)) }); i >= 0 {
 		start = i
 	} else {
 		first := slices.IndexFunc(lines, quoted)
@@ -53,7 +65,7 @@ func (m *Message) Earlier() (text, earlier string) {
 	}
 	before := lines[:start]
 	if !slices.ContainsFunc(before, func(line string) bool { return !blank(line) }) || slices.ContainsFunc(before, quoted) ||
-		slices.ContainsFunc(before, func(line string) bool { return forwardedText.MatchString(line) }) {
+		slices.ContainsFunc(before, func(line string) bool { return forwardedText().MatchString(line) }) {
 		return m.Text, ""
 	}
 	return strings.TrimRight(strings.Join(before, "\n"), " \r\n"), strings.Join(lines[start:], "\n")
@@ -66,7 +78,7 @@ type folder struct{ begin, end string }
 // mark returns the HTML with marks around the earlier messages, or the same if
 // there is nothing to fold.
 func (f *folder) mark(input, subject string) string {
-	if len(input) > maxFoldable || !quotationHint.MatchString(input) || forwardPrefix.MatchString(subject) {
+	if len(input) > maxFoldable || !quotationHint.MatchString(input) || forwardPrefix().MatchString(subject) {
 		return input
 	}
 	doc, err := html.Parse(strings.NewReader(input))
@@ -143,7 +155,7 @@ func kindOf(n *html.Node) kind {
 		return cited
 	case id == "divrplyfwdmsg" || id == "appendonsend":
 		return header
-	case n.Data == "div" && outlookBorder.MatchString(attribute(n, "style")) && outlookHeader.MatchString(textOf(n, 200)):
+	case n.Data == "div" && outlookBorder.MatchString(attribute(n, "style")) && outlookHeader().MatchString(textOf(n, 200)):
 		return header
 	}
 	return none
@@ -192,7 +204,7 @@ func findQuotation(doc *html.Node) (first, last *html.Node) {
 		}
 		last = found.Parent.LastChild
 	}
-	if first.Parent != last.Parent || visibleAfter(last) || !visibleBefore(first) || forwardedText.MatchString(textOf(found, 1000)) {
+	if first.Parent != last.Parent || visibleAfter(last) || !visibleBefore(first) || forwardedText().MatchString(textOf(found, 1000)) {
 		return nil, nil
 	}
 	return first, last

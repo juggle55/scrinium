@@ -22,11 +22,11 @@ func TestQuotingWithoutSignature(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", name, got, c[1])
 		}
 	}
-	reply := Reply(&Message{Text: "Hi\n\n-- \nBob"}, false, nil, English)
+	reply := Reply(&Message{Text: "Hi\n\n-- \nBob"}, false, nil, english)
 	if !strings.HasSuffix(reply.Text, "wrote:\n> Hi\n") {
 		t.Errorf("reply %q", reply.Text)
 	}
-	if text := Forward(&Message{Text: "Hi\n\n-- \nBob"}, English).Text; !strings.HasSuffix(text, "Hi\n\n-- \nBob\n") {
+	if text := Forward(&Message{Text: "Hi\n\n-- \nBob"}, english).Text; !strings.HasSuffix(text, "Hi\n\n-- \nBob\n") {
 		t.Errorf("a forward is complete: %q", text)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
@@ -20,17 +21,21 @@ var roleAttrs = map[imap.MailboxAttr]cache.Role{
 	imap.MailboxAttrArchive: cache.Archive,
 }
 
-// roleNames are common folder names in English and German, for servers
-// without SPECIAL-USE.
-var roleNames = map[string]cache.Role{
-	"sent": cache.Sent, "sent items": cache.Sent, "sent messages": cache.Sent, "sent mail": cache.Sent,
-	"gesendet": cache.Sent, "gesendete objekte": cache.Sent, "gesendete elemente": cache.Sent,
-	"drafts": cache.Drafts, "draft": cache.Drafts, "entwürfe": cache.Drafts, "entwurf": cache.Drafts,
-	"trash": cache.Trash, "deleted": cache.Trash, "deleted items": cache.Trash, "deleted messages": cache.Trash,
-	"papierkorb": cache.Trash, "gelöscht": cache.Trash, "gelöschte objekte": cache.Trash, "gelöschte elemente": cache.Trash,
-	"junk": cache.Junk, "junk e-mail": cache.Junk, "junk-e-mail": cache.Junk, "spam": cache.Junk, "spamverdacht": cache.Junk, "bulk mail": cache.Junk,
-	"archive": cache.Archive, "archives": cache.Archive, "archiv": cache.Archive,
-}
+// roleNames are common folder names in all languages, for servers without
+// SPECIAL-USE.
+var roleNames = locale.Cached(func(set *locale.Set) map[string]cache.Role {
+	roles := map[string]cache.Role{}
+	for _, r := range set.Recognize() {
+		for _, role := range []cache.Role{cache.Sent, cache.Drafts, cache.Trash, cache.Junk, cache.Archive} {
+			for _, name := range r.Folders[string(role)] {
+				if name = strings.ToLower(name); roles[name] == "" {
+					roles[name] = role
+				}
+			}
+		}
+	}
+	return roles
+})
 
 func (c *conn) listFolders() ([]cache.Folder, error) {
 	var options *imap.ListOptions
@@ -96,7 +101,7 @@ func toFolders(list []*imap.ListData) []cache.Folder {
 		if f.Delimiter != "" && len(name) > 6 && strings.EqualFold(name[:6], "INBOX"+f.Delimiter) {
 			name = name[6:]
 		}
-		if role := roleNames[strings.ToLower(name)]; role != "" && !taken[role] {
+		if role := roleNames()[strings.ToLower(name)]; role != "" && !taken[role] {
 			f.Role, taken[role] = role, true
 		}
 	}

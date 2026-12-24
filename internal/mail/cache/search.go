@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/juggle55/scrinium/internal/invalid"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/search"
 )
@@ -248,16 +249,15 @@ func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query,
 	return boxes, nil
 }
 
-// folderNames is what the sidebar calls folders with a purpose in languages
-// other than English: see folders in web/src/i18n.
-var folderNames = map[Role][]string{
-	Inbox:   {"posteingang"},
-	Drafts:  {"entwürfe"},
-	Sent:    {"gesendet"},
-	Archive: {"archiv"},
-	Junk:    {"spam"},
-	Trash:   {"papierkorb"},
-}
+// folderNames is what the sidebar calls folders with a purpose, in all
+// languages.
+var folderNames = locale.Cached(func(set *locale.Set) map[Role][]string {
+	names := map[Role][]string{}
+	for _, role := range []Role{Inbox, Drafts, Sent, Archive, Junk, Trash} {
+		names[role] = set.Names(string(role))
+	}
+	return names
+})
 
 // isCalled compares a folder with what the user calls it: its purpose, or its
 // name with "/" between parent folders. As in the sidebar, a leading INBOX may
@@ -271,7 +271,7 @@ func (b Mailbox) isCalled(name string) bool {
 	if len(path) > 6 && strings.EqualFold(path[:6], "INBOX/") {
 		short = path[6:]
 	}
-	if b.Role != "" && strings.EqualFold(string(b.Role), name) || slices.Contains(folderNames[b.Role], strings.ToLower(name)) {
+	if b.Role != "" && strings.EqualFold(string(b.Role), name) || slices.Contains(folderNames()[b.Role], strings.ToLower(name)) {
 		return true
 	}
 	return strings.EqualFold(path, name) || strings.EqualFold(short, name) || strings.EqualFold(b.Name, name)

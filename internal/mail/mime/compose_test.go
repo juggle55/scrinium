@@ -3,6 +3,7 @@ package mime
 import (
 	"bytes"
 	"fmt"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"testing"
 	"time"
 )
+
+var english = locale.In("en")
 
 func TestSubjects(t *testing.T) {
 	for in, want := range map[string][2]string{
@@ -24,7 +27,7 @@ func TestSubjects(t *testing.T) {
 		"Regarding: this": {"Re: Regarding: this", "Fwd: Regarding: this"},
 		"":                {"Re: ", "Fwd: "},
 	} {
-		if got := [2]string{ReplySubject(in), ForwardSubject(in)}; got != want {
+		if got := [2]string{ReplySubject(in, english), ForwardSubject(in, english)}; got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
@@ -73,7 +76,7 @@ func TestReplyRecipients(t *testing.T) {
 		{"to myself", Message{From: []Address{me}, To: []Address{me}}, true, "Me@x.test", ""},
 		{"no address", Message{From: []Address{{Name: "undisclosed"}}}, true, "", ""},
 	} {
-		o := Reply(&c.m, c.all, own, English)
+		o := Reply(&c.m, c.all, own, english)
 		if to, cc := FormatAddresses(o.To), FormatAddresses(o.Cc); to != c.to || cc != c.cc {
 			t.Errorf("%s: to %q cc %q", c.name, to, cc)
 		}
@@ -97,7 +100,7 @@ func TestReferences(t *testing.T) {
 		{Message{References: []string{"a@x"}}, []string{"a@x"}},
 		{Message{MessageID: "z@x", References: ids(50)}, append(append([]string{"0@x"}, ids(50)[32:]...), "z@x")},
 	} {
-		if o := Reply(&c.m, false, nil, English); !slices.Equal(o.References, c.want) || o.InReplyTo != c.m.MessageID {
+		if o := Reply(&c.m, false, nil, english); !slices.Equal(o.References, c.want) || o.InReplyTo != c.m.MessageID {
 			t.Errorf("%+v: %v, in reply to %q", c.m, o.References, o.InReplyTo)
 		}
 	}
@@ -109,13 +112,13 @@ func TestBuildGolden(t *testing.T) {
 		From: Address{"", "alice@example.test"}, To: []Address{{"Müller, Jörg", "j@x.test"}, {"", "bob@x.test"}},
 	}
 	with := func(edit func(*Outgoing)) Outgoing { o := base; edit(&o); return o }
-	reply := Reply(Parse(sample(t, "alternative")), true, []string{"alice@example.test"}, English)
+	reply := Reply(Parse(sample(t, "alternative")), true, []string{"alice@example.test"}, english)
 	reply.MessageID, reply.Date, reply.From = base.MessageID, base.Date, base.From
 	reply.Text = "Answer" + reply.Text
 	formatted := reply
 	formatted.Text = formatted.Rich.Text()
 	reply.Rich = nil // as without the setting
-	forward := Forward(Parse(sample(t, "nested")), English)
+	forward := Forward(Parse(sample(t, "nested")), english)
 	forward.Rich = nil
 	forward.MessageID, forward.Date, forward.From, forward.To = base.MessageID, base.Date, base.From, base.To
 
@@ -176,11 +179,11 @@ func TestBccHeader(t *testing.T) {
 func TestGermanWording(t *testing.T) {
 	m := Message{Subject: "AW: Hallo", Text: "Text", From: []Address{{"Jane", "jane@x.test"}}, To: []Address{{"", "bob@x.test"}},
 		Date: time.Date(2026, 12, 3, 18, 5, 0, 0, time.FixedZone("", 3600))}
-	reply := Reply(&m, false, nil, German)
+	reply := Reply(&m, false, nil, locale.In("de"))
 	if want := "\n\nAm 03.12.2026 um 18:05 +0100 schrieb Jane <jane@x.test>:\n> Text\n"; reply.Text != want || reply.Subject != "Re: Hallo" {
 		t.Errorf("got %q, %q", reply.Subject, reply.Text)
 	}
-	forward := Forward(&m, German).Text
+	forward := Forward(&m, locale.In("de")).Text
 	if want := "\n\n---------- Weitergeleitete Nachricht ----------\nVon: Jane <jane@x.test>\nDatum: 03.12.2026 18:05 +0100\nBetreff: AW: Hallo\nAn: bob@x.test\n\nText\n"; forward != want {
 		t.Errorf("got %q", forward)
 	}
@@ -219,7 +222,7 @@ func TestFormattedMessage(t *testing.T) {
 func TestQuotingFormatted(t *testing.T) {
 	m := Parse([]byte("From: Bob <bob@x.test>\r\nDate: Mon, 02 Mar 2026 10:00:00 +0000\r\nSubject: x\r\nContent-Type: text/html\r\n\r\n" +
 		"<p>I <b>like</b> it <img src=\"https://track.test/a.png\"></p><p>-- <br></p><p>Bob</p><blockquote><p>older</p></blockquote>"))
-	o := Reply(m, false, nil, English)
+	o := Reply(m, false, nil, english)
 	if o.Rich == nil {
 		t.Fatal("not formatted")
 	}
@@ -242,10 +245,10 @@ func TestQuotingFormatted(t *testing.T) {
 	if text, earlier := again.Earlier(); !strings.HasPrefix(text, "Me, too") || !strings.Contains(earlier, "like") {
 		t.Errorf("plain: %q, %q", text, earlier)
 	}
-	if f := Forward(m, English); f.Rich == nil || !strings.Contains(f.Rich.Text(), "Forwarded message ----------\nFrom: Bob") || strings.Contains(f.Rich.Text(), "> I") {
+	if f := Forward(m, english); f.Rich == nil || !strings.Contains(f.Rich.Text(), "Forwarded message ----------\nFrom: Bob") || strings.Contains(f.Rich.Text(), "> I") {
 		t.Errorf("forwarded: %v", f.Rich)
 	}
-	if plain := Reply(Parse([]byte("From: a@x.test\r\n\r\nHi")), false, nil, English); plain.Rich != nil {
+	if plain := Reply(Parse([]byte("From: a@x.test\r\n\r\nHi")), false, nil, english); plain.Rich != nil {
 		t.Error("plain text is formatted")
 	}
 }

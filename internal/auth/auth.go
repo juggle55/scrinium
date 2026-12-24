@@ -239,15 +239,24 @@ const (
 	German    Language = "de"
 )
 
+// ContactOrder is the name that counts when contacts are sorted.
+type ContactOrder string
+
+const (
+	ByLastName  ContactOrder = "last"
+	ByFirstName ContactOrder = "first"
+)
+
 // Preferences are what users can choose for themselves.
 type Preferences struct {
-	MarkSeenOnOpen bool     `json:"markSeenOnOpen"`
-	Language       Language `json:"language"`
+	MarkSeenOnOpen bool         `json:"markSeenOnOpen"`
+	Language       Language     `json:"language"`
+	ContactOrder   ContactOrder `json:"contactOrder"`
 }
 
 // Preferences returns what a user has chosen.
 func (s *Service) Preferences(ctx context.Context, userID int64) (p Preferences, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language)
+	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language, contact_order FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language, &p.ContactOrder)
 	return p, err
 }
 
@@ -258,7 +267,10 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 	default:
 		return invalid.New(phrase.BadRequest.Say())
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ?, language = ? WHERE id = ?`, p.MarkSeenOnOpen, p.Language, userID)
+	if p.ContactOrder != ByLastName && p.ContactOrder != ByFirstName {
+		return invalid.New(phrase.BadRequest.Say())
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ?, language = ?, contact_order = ? WHERE id = ?`, p.MarkSeenOnOpen, p.Language, p.ContactOrder, userID)
 	return err
 }
 

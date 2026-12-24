@@ -40,6 +40,7 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 	s.t.Cleanup(y.Close)
 	s.opts.DAVSync = y
 	s.opts.CalendarEditor = calendar.NewEditor(s.opts.Calendar, y)
+	s.opts.ContactsEditor = contacts.NewEditor(s.opts.Contacts, y)
 	s.h = New(s.opts)
 }
 

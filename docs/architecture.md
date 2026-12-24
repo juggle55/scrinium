@@ -595,7 +595,7 @@ Notes on the two servers:
 
 - **Login:** users are created on the command line (`scrinium user add`) and
   log in with a password (Argon2id, RFC 9106's second recommended option).
-  Passkeys and a reverse proxy's forward-auth header may come later.
+  Passkeys are planned (M9, task 30). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
   cookie whose name starts with `__Host-`, so no other subdomain can set it;
   the database holds only its SHA-256 hash. They end after 30 days without use,
@@ -922,3 +922,6 @@ To add a language:
 | 2026-12-24 | In conversations, the frame of a message has our origin, but no scripts (M8) | Its height cannot be measured otherwise, and each message would have a scroll bar of its own |
 | 2026-12-24 | Plain text stays the default for writing, and the server makes HTML and text from a draft (M8) | It works everywhere, and the browser does not have to be trusted |
 | 2026-12-24 | "This and all following" splits the series: the new one is stored before the old one is shortened (M8) | Many programs ignore `RANGE=THISANDFUTURE`. If the second step fails, events are there twice instead of gone |
+| 2026-12-24 | An import never sends mail and never overwrites without asking (M9) | A file can have hundreds of events with participants, and old versions of what exists already |
+| 2026-12-24 | Drafts stay in SQLite, the mail server gets a copy (M9) | Writing has to work while the server does not answer. In doubt, there are two versions instead of none |
+| 2026-12-24 | Passkeys come in addition to the password (M9) | Losing a device must not lock anyone out, and there is no administrator page to help |

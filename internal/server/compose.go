@@ -7,14 +7,18 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/locale"
+	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/mail/send"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -32,7 +36,7 @@ func (s *server) listDrafts(w http.ResponseWriter, r *http.Request) {
 type newDraft struct {
 	Mode      draftMode `json:"mode"`
 	AccountID int64     `json:"accountId,omitempty"` // for a new message, which comes from its default address
-	MessageID int64     `json:"messageId,omitempty"` // to answer or forward
+	MessageID int64     `json:"messageId,omitempty"` // to answer, forward or go on with
 	// Language is for the line above the quoted message, English by default.
 	Language string `json:"language,omitempty"`
 }
@@ -44,6 +48,8 @@ const (
 	modeReply    draftMode = "reply"
 	modeReplyAll draftMode = "replyAll"
 	modeForward  draftMode = "forward"
+	// modeContinue goes on with a message in a Drafts folder, whoever has written it.
+	modeContinue draftMode = "continue"
 )
 
 // createDraft starts a message: a new one, or one that answers or forwards
@@ -52,6 +58,11 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 	var req newDraft
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
+		return
+	}
+	if req.Mode == modeContinue {
+		d, err := s.continueDraft(r, req.MessageID)
+		respond(w, http.StatusCreated, d, err)
 		return
 	}
 	list, err := s.opts.Accounts.List(r.Context(), userID(r))
@@ -112,6 +123,26 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r), from.ID, o)
 	respond(w, http.StatusCreated, d, err)
+}
+
+// continueDraft makes a draft of a message in a Drafts folder. That needs Write,
+// because the message is replaced when the draft changes.
+func (s *server) continueDraft(r *http.Request, messageID int64) (d send.Draft, err error) {
+	g, err := s.may(r, access.Write, access.Message, messageID)
+	if err != nil {
+		return d, err
+	}
+	l, err := s.opts.Mail.Locate(r.Context(), g.Owner, messageID)
+	if err != nil {
+		return d, err
+	}
+	if l.Role != cache.Drafts {
+		return d, errBadRequest
+	}
+	place := mailsync.DraftPlace{Mailbox: l.Mailbox, UIDValidity: l.UIDValidity, UID: l.UID}
+	return s.opts.Send.Continue(r.Context(), g.Owner, l.AccountID, place, func() ([]byte, error) {
+		return s.opts.Sync.Source(r.Context(), l)
+	})
 }
 
 // convertRequest has a text in one form, for getting it in the other.
@@ -193,6 +224,15 @@ func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusNoContent, nil, err)
 }
 
+// closeDraft is called when the user stops writing.
+func (s *server) closeDraft(w http.ResponseWriter, r *http.Request) {
+	g, err := s.may(r, access.Write, access.Draft, pathID(r))
+	if err == nil {
+		err = s.opts.Send.CloseDraft(r.Context(), g.Owner, pathID(r))
+	}
+	respond(w, http.StatusNoContent, nil, err)
+}
+
 // upload attaches a file to a draft. The form has the field "draftId",
 // followed by the file as "file".
 func (s *server) upload(w http.ResponseWriter, r *http.Request) {
@@ -252,10 +292,14 @@ func (s *server) deleteUpload(w http.ResponseWriter, r *http.Request) {
 
 type sendRequest struct {
 	DraftID int64 `json:"draftId"`
+	// At is when to send it (RFC 3339). Without it, that is now.
+	At string `json:"at,omitempty"`
 }
 
 type sendResponse struct {
 	OutboxID int64 `json:"outboxId"`
+	// UndoSeconds is how long the message waits in the outbox, to be taken back.
+	UndoSeconds int `json:"undoSeconds"`
 }
 
 // sendMessage puts a draft into the outbox. It is sent in the background.
@@ -265,16 +309,38 @@ func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	var id int64
+	var resp sendResponse
 	g, err := s.may(r, access.Write, access.Draft, req.DraftID)
-	if err == nil {
-		id, err = s.opts.Send.Queue(r.Context(), g.Owner, req.DraftID)
+	var when send.When
+	if err == nil && req.At != "" {
+		when.At, err = sendTime(req.At)
+	} else if err == nil {
+		var p auth.Preferences
+		p, err = s.opts.Auth.Preferences(r.Context(), userID(r))
+		resp.UndoSeconds, when.Wait = p.UndoSeconds, time.Duration(p.UndoSeconds)*time.Second
 	}
-	respond(w, http.StatusAccepted, sendResponse{id}, err)
+	if err == nil {
+		resp.OutboxID, err = s.opts.Send.Queue(r.Context(), g.Owner, req.DraftID, when)
+	}
+	respond(w, http.StatusAccepted, resp, err)
+}
+
+func sendTime(at string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return t, errBadRequest
+	}
+	return t, nil
 }
 
 func (s *server) listOutbox(w http.ResponseWriter, r *http.Request) {
 	list, err := s.opts.Send.Outbox(r.Context(), userID(r))
+	for i := range list {
+		item := &list[i]
+		if item.ScheduledAt != "" && item.State == send.Queued && item.Blocked == nil && s.opts.Sync.Status(item.AccountID).State == mailsync.Stopped {
+			item.Blocked = phrase.WaitsForLogin.Say()
+		}
+	}
 	respond(w, http.StatusOK, list, err)
 }
 
@@ -282,6 +348,28 @@ func (s *server) retryOutbox(w http.ResponseWriter, r *http.Request) {
 	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
 	if err == nil {
 		err = s.opts.Send.Retry(r.Context(), g.Owner, pathID(r))
+	}
+	respond(w, http.StatusNoContent, nil, err)
+}
+
+// newTime is when to send a message (RFC 3339).
+type newTime struct {
+	At string `json:"at"`
+}
+
+func (s *server) rescheduleOutbox(w http.ResponseWriter, r *http.Request) {
+	var req newTime
+	if err := readJSON(w, r, &req); err != nil {
+		fail(w, err)
+		return
+	}
+	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	var at time.Time
+	if err == nil {
+		at, err = sendTime(req.At)
+	}
+	if err == nil {
+		err = s.opts.Send.Reschedule(r.Context(), g.Owner, pathID(r), at)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }

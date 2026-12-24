@@ -34,7 +34,9 @@
     "logOutFailed": "Fehlgeschlagen, noch mal abmelden",
     "wrong": "Benutzername oder Passwort ist falsch.",
     "wait": "Zu viele Fehlversuche. Versuche es in {seconds, plural, one {# Sekunde} other {# Sekunden}} noch einmal.",
-    "failed": "Anmeldung fehlgeschlagen: {reason}"
+    "failed": "Anmeldung fehlgeschlagen: {reason}",
+    "passkey": "Mit einem Passkey anmelden",
+    "wrongPasskey": "Dieser Passkey wurde nicht angenommen. Versuche es noch einmal oder nimm dein Passwort."
   },
   "folders": {
     "inbox": "Posteingang",
@@ -96,6 +98,63 @@
     "me": "ich",
     "showMiddle": "{n} weitere Nachrichten zeigen"
   },
+  "later": {
+    "title": "Wann soll die Nachricht raus?",
+    "tomorrow": "Morgen früh",
+    "monday": "Montag früh",
+    "other": "Andere Zeit",
+    "past": "Wähle eine Zeit ab jetzt.",
+    "zone": "Alle Zeiten gelten in der Zeitzone {zone}.",
+    "server": "Deinen Browser kannst du schließen, aber der Computer, auf dem Scrinium läuft, muss dann an sein.",
+    "schedule": "Zu dieser Zeit senden"
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "about": "Melde dich mit Fingerabdruck, Gesicht oder der PIN deines Geräts an statt mit deinem Passwort. Ein Passkey funktioniert nur unter dieser Adresse von Scrinium, niemand kann ihn dir also ablisten.",
+    "add": "Passkey hinzufügen",
+    "go": "Weiter",
+    "name": "Name zum Unterscheiden",
+    "rename": "Umbenennen",
+    "renameOne": "{name} umbenennen",
+    "deleteOne": "{name} löschen",
+    "added": "hinzugefügt: {date}",
+    "used": "zuletzt benutzt: {date}",
+    "neverUsed": "nie benutzt",
+    "elsewhere": "für eine andere Adresse",
+    "moved": "Die Adresse von Scrinium hat sich geändert. Passkeys von vorher funktionieren nicht mehr: Lösche sie und füge neue hinzu.",
+    "reallyDelete": "Diesen Passkey löschen? Du kannst dich dann nicht mehr mit ihm anmelden. Dein Gerät schlägt ihn vielleicht weiter vor, bis du ihn auch dort entfernst.",
+    "passwordStays": "Dein Passwort gilt weiter, ein verlorenes Gerät sperrt dich also nicht aus. Es heißt aber auch: Wer dein Passwort kennt, kommt weiter hinein. Nimm ein langes, das du nirgends sonst benutzt. Passkeys bleiben, wenn du dein Passwort änderst.",
+    "unsupported": "Dieser Browser unterstützt keine Passkeys.",
+    "insecure": "Passkeys brauchen eine sichere Adresse, die mit https:// beginnt. Du hast Scrinium ohne sie geöffnet.",
+    "cancelled": "Das wurde abgebrochen, hat zu lange gedauert, oder auf diesem Gerät gibt es keinen Passkey für Scrinium.",
+    "already": "Auf diesem Gerät gibt es schon einen Passkey für deinen Benutzer.",
+    "wrongAddress": "Dein Browser erlaubt unter dieser Adresse keine Passkeys.",
+    "unknownKind": "Dieses Gerät macht eine Art von Passkey, die dein Browser nicht weitergeben kann.",
+    "copied": "Von diesem Passkey gibt es vielleicht eine Kopie: Sein Zähler ist rückwärts gelaufen. Wenn du dir das nicht erklären kannst, lösche ihn und füge einen neuen hinzu.",
+    "copiedNow": "Von dem Passkey, den du gerade benutzt hast, gibt es vielleicht eine Kopie. Mehr dazu steht in den Einstellungen."
+  },
+  "logins": {
+    "title": "Wo du angemeldet bist",
+    "thisDevice": "dieses Gerät",
+    "unnamed": "Unbekannter Browser",
+    "since": {
+      "password": "angemeldet mit Passwort: {date}",
+      "passkey": "angemeldet mit Passkey: {date}"
+    },
+    "lastUsed": "zuletzt benutzt: {date}",
+    "notified": "bekommt Benachrichtigungen",
+    "mute": "Keine Benachrichtigungen",
+    "muteOne": "Benachrichtigungen für {name} ausschalten",
+    "endOne": "{name} abmelden",
+    "endOthers": "Überall sonst abmelden",
+    "note": "Eine Anmeldung endet, wenn du dich abmeldest, dein Passwort änderst oder Scrinium dort 30 Tage lang nicht geöffnet hast. Meldet sich jemand mit einem neuen Browser an, sagen es dir deine Geräte mit Benachrichtigungen."
+  },
+  "confirm": {
+    "title": "Bist du es?",
+    "text": "Bestätige das, bevor du deine Passkeys änderst.",
+    "passkey": "Passkey benutzen",
+    "go": "Bestätigen"
+  },
   "message": {
     "label": "Nachricht",
     "back": "Zurück zur Liste",
@@ -131,7 +190,8 @@
     "noText": "(Diese Nachricht hat keinen Text.)",
     "reply": "Antworten",
     "replyAll": "Allen antworten",
-    "forward": "Weiterleiten"
+    "forward": "Weiterleiten",
+    "goOn": "Weiterschreiben"
   },
   "compose": {
     "back": "Zurück",
@@ -151,7 +211,20 @@
     "attach": "Dateien anhängen",
     "remove": "{name} entfernen",
     "uploading": "Wird hochgeladen …",
-    "tooLarge": "Die Anhänge einer Nachricht dürfen zusammen höchstens {limit} groß sein, diese haben {total}."
+    "tooLarge": "Die Anhänge einer Nachricht dürfen zusammen höchstens {limit} groß sein, diese haben {total}.",
+    "later": "Später senden …",
+    "sent": "Nachricht gesendet",
+    "scheduled": "Wird gesendet: {time}",
+    "tooLate": "Zu spät: Die Nachricht wurde schon gesendet oder geht gerade raus.",
+    "newerElsewhere": "Dieser Entwurf wurde in einem anderen Programm geändert. Wenn du hier weiterschreibst, bleiben beide Fassungen erhalten.",
+    "showNewer": "Die andere Fassung zeigen",
+    "notices": {
+      "changedElsewhere": "Dieser Entwurf wurde in einem anderen Programm geändert. Du siehst diese Fassung.",
+      "changedTwice": "Dieser Entwurf wurde hier und in einem anderen Programm geändert. Beide Fassungen sind bei deinen Entwürfen.",
+      "notOnServer": "Dieser Entwurf ist nicht mehr auf dem Mailserver: Er wurde in einem anderen Programm gelöscht oder gesendet. Hier bleibt er, bis du ihn verwirfst.",
+      "copyRefused": "Der Mailserver hat keine Kopie dieses Entwurfs angenommen. Andere Programme sehen die neueste Fassung also nicht.",
+      "copyUnknown": "Der Mailserver sagt nicht, wo er Entwürfe ablegt. Andere Programme sehen eine ältere Fassung."
+    }
   },
   "editor": {
     "label": "Formatierung",
@@ -176,7 +249,7 @@
   "outbox": {
     "draftsFailed": "Deine Entwürfe lassen sich nicht laden: {reason}",
     "noDrafts": "Keine Entwürfe.",
-    "draftsStored": "Diese Entwürfe liegen nur in Scrinium. Andere Mailprogramme sehen sie nicht.",
+    "draftsStored": "Scrinium bewahrt deine Entwürfe auf und legt Kopien in den Entwurfsordner des Mailservers. Das kannst du für jedes Konto ausschalten.",
     "noRecipient": "(kein Empfänger)",
     "failed": "Der Postausgang lässt sich nicht laden: {reason}",
     "empty": "Es wartet nichts darauf, gesendet zu werden.",
@@ -189,7 +262,11 @@
     "waiting": "Wartet auf den Versand.",
     "sendAgain": "Noch einmal senden",
     "retry": "Jetzt versuchen",
-    "reallyNoCopy": "Wirklich auf die Kopie verzichten"
+    "reallyNoCopy": "Wirklich auf die Kopie verzichten",
+    "elsewhere": "In einem anderen Programm geschrieben, in {account}",
+    "scheduled": "Wird gesendet: {time}.",
+    "now": "Jetzt senden",
+    "otherTime": "Andere Zeit …"
   },
   "actions": {
     "archived": "{n, plural, =1 {Nachricht} other {# Nachrichten}} archiviert",
@@ -360,7 +437,12 @@
       "paused": "Pausiert"
     },
     "lastSynced": "zuletzt abgeglichen: {time}",
-    "neverSynced": "noch nie abgeglichen"
+    "neverSynced": "noch nie abgeglichen",
+    "undo": "Zurückholen nach dem Senden",
+    "undoOff": "Aus",
+    "undoSeconds": "{n, plural, other {# Sekunden}}",
+    "undoNote": "So lange wartet eine Nachricht, bevor sie rausgeht, auch wenn du das Fenster schließt.",
+    "scheduledStuck": "{n, plural, =1 {Eine geplante Nachricht geht} other {# geplante Nachrichten gehen}} so nicht raus:"
   },
   "app": {
     "title": "App",
@@ -409,12 +491,6 @@
     "remindersNote": "Es gelten die Erinnerungen in deinen Terminen. Wenn der Kalender deines Telefons dieselben Termine zeigt, erinnert er dich wahrscheinlich schon.",
     "badge": "Zahl der ungelesenen Nachrichten am Symbol der App zeigen",
     "badgeNote": "Nicht auf jedem Gerät. Die Zahl kann eine Weile zu hoch sein, wenn du Mails in einem anderen Programm gelesen hast.",
-    "devices": "Geräte mit Benachrichtigungen",
-    "thisDevice": "dieses Gerät",
-    "unnamed": "Unbekannter Browser",
-    "since": "seit {date}",
-    "remove": "Entfernen",
-    "removeDevice": "Benachrichtigungen für {name} ausschalten",
     "note": "Sie enden, wenn du dich abmeldest, dein Passwort änderst oder Scrinium auf dem Gerät 30 Tage lang nicht geöffnet hast."
   },
   "imageSettings": {
@@ -452,7 +528,8 @@
     "rules": {
       "gmail": "Gmail sendet nur von Adressen, die du dort unter „Senden als“ eingerichtet hast. Sonst sollen andere stattdessen deine Gmail-Adresse sehen, ohne dass du davon erfährst.",
       "microsoft": "Microsoft lehnt Adressen ab, die nicht zu deinem Postfach gehören. Bei Microsoft 365 muss ein Administrator das Senden von Aliassen erlauben, und Microsoft sagt nicht, ob das auch für Programme wie Scrinium gilt. Probiere es mit einer Nachricht an dich selbst aus."
-    }
+    },
+    "scheduled": "{n, plural, =1 {Eine geplante Nachricht} other {# geplante Nachrichten}} von dieser Adresse {n, plural, =1 {geht} other {gehen}} dann nicht raus."
   },
   "account": {
     "edit": "{name} bearbeiten",
@@ -488,7 +565,9 @@
     "saveFirst": "Speichere oder verwirf deine Änderungen, bevor du dich anmeldest.",
     "color": "Farbe",
     "colorNamed": "Farbe {color}",
-    "otherColor": "Andere Farbe"
+    "otherColor": "Andere Farbe",
+    "saveDrafts": "Kopien von Entwürfen im Entwurfsordner ablegen",
+    "saveDraftsNote": "Dann kannst du in anderen Programmen weiterschreiben. Wenn du das ausschaltest, löscht Scrinium seine Kopien dort."
   },
   "davLogin": {
     "title": "Kalender und Kontakte",
@@ -1063,6 +1142,13 @@
     "unconfirmed": "Die Verbindung ist abgebrochen, bevor der Server die Nachricht bestätigt hat. Vielleicht wurde sie gesendet.",
     "stoppedWhileSending": "Scrinium wurde beendet, während die Nachricht übergeben wurde.",
     "failedWhileSending": "In Scrinium ist etwas schiefgegangen. Vielleicht wurde die Nachricht gesendet.",
+    "badSendTime": "Wähle eine Zeit ab jetzt, innerhalb des nächsten Jahres.",
+    "tooLateToSend": "Scrinium konnte diese Nachricht nicht zu der Zeit senden, die du gewählt hast, und das ist mehr als einen Tag her. Entscheide, ob sie noch rausgehen soll.",
+    "waitsForAccount": "Das geht nicht raus, solange das Konto pausiert ist.",
+    "waitsForSender": "Das geht nicht raus: Die Adresse, von der es gesendet werden sollte, wurde entfernt. Bearbeite die Nachricht und wähle eine andere.",
+    "waitsForLogin": "Das geht wahrscheinlich nicht raus: Der Mailserver lehnt die Anmeldung ab. Prüfe das Konto in den Einstellungen.",
+    "draftWaiting": "Dieser Entwurf wartet im Postausgang. Dort kannst du ihn bearbeiten.",
+    "draftNotWhole": "Scrinium kann diesen Entwurf nicht vollständig lesen, zum Beispiel weil er verschlüsselt ist. Schreib in dem Programm weiter, mit dem du ihn begonnen hast, damit nichts verloren geht.",
     "invitationChanged": "Inzwischen hat sich etwas geändert. Es wurde nichts gespeichert oder gesendet. Bitte sieh noch einmal hin.",
     "eventAlreadyThere": "Der Kalenderserver hat diesen Termin schon oder merkt sich, dass er gelöscht wurde. Es wurde nichts gesendet. Versuche es gleich noch einmal, oder wähle einen anderen Kalender.",
     "tooManyParticipants": "Ein Termin kann höchstens {n} Teilnehmende haben.",
@@ -1153,7 +1239,17 @@
     "importRefused": "Der Server nimmt diesen Eintrag nicht an (Status {status}).",
     "importChanged": "Dieser Eintrag wurde inzwischen woanders geändert.",
     "importNoAnswer": "Der Server antwortet nicht. Vielleicht wurde dieser Eintrag gespeichert.",
-    "importManyFails": "Beim Server sind viele Einträge nacheinander fehlgeschlagen."
+    "importManyFails": "Beim Server sind viele Einträge nacheinander fehlgeschlagen.",
+    "wrongPassword": "Das ist nicht dein Passwort.",
+    "wrongPasskey": "Der Passkey wurde nicht angenommen. Versuche es noch einmal oder nimm dein Passwort.",
+    "confirmFirst": "Bestätige zuerst, dass du es bist.",
+    "noSuchPasskey": "Diesen Passkey gibt es nicht mehr.",
+    "noSuchLogin": "Diese Anmeldung ist schon beendet.",
+    "passkeyName": "Gib dem Passkey einen Namen mit höchstens {max} Zeichen.",
+    "tooManyPasskeys": "Du kannst höchstens {max} Passkeys haben. Lösche einen, den du nicht mehr brauchst.",
+    "passkeyAddress": "Passkeys funktionieren nur unter {address}. Öffne Scrinium dort.",
+    "passkeyNoIp": "Passkeys brauchen eine Domain wie mail.example.org. Sie funktionieren nicht, solange Scrinium über eine IP-Adresse geöffnet wird.",
+    "passkeyInsecure": "Passkeys brauchen eine sichere Adresse, die mit https:// beginnt."
   },
   "notification": {
     "one": "Neue Nachricht",
@@ -1175,7 +1271,10 @@
     "cancelled": "Hat abgesagt: {title} · {when}",
     "accepted": "Sagt zu: {title} · {when}",
     "tentative": "Sagt mit Vorbehalt zu: {title} · {when}",
-    "declined": "Sagt ab: {title} · {when}"
+    "declined": "Sagt ab: {title} · {when}",
+    "newLogin": "Neue Anmeldung: {device}",
+    "newLoginText": "Warst du das nicht? Melde das Gerät in den Einstellungen ab und ändere dein Passwort.",
+    "unknownBrowser": "ein unbekannter Browser"
   },
   "answer": {
     "accepted": {

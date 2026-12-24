@@ -49,6 +49,8 @@ type Settings struct {
 	// SaveSent stores a copy of sent mail in the Sent folder. Off if the
 	// provider does that itself.
 	SaveSent bool `json:"saveSent"`
+	// SaveDrafts keeps copies of drafts in the Drafts folder.
+	SaveDrafts bool `json:"saveDrafts"`
 }
 
 // Account is a stored account. The password is never part of it.
@@ -105,14 +107,14 @@ func NewStore(db *sql.DB, box *secrets.Box, providers ...*oauth.Provider) *Store
 func (s *Store) HasKey() bool { return s.box != nil }
 
 const columns = `id, display_name, email, COALESCE(color, ''), imap_host, imap_port, imap_security,
-	smtp_host, smtp_port, smtp_security, username, enabled, save_sent, auth_method,
+	smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, auth_method,
 	COALESCE(oauth_provider, ''), auth_server, secret_enc`
 
 type row interface{ Scan(dest ...any) error }
 
 func (s *Store) scan(r row) (a Account, sealed []byte, err error) {
 	err = r.Scan(&a.ID, &a.DisplayName, &a.Email, &a.Color, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
-		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &a.Enabled, &a.SaveSent,
+		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &a.Enabled, &a.SaveSent, &a.SaveDrafts,
 		&a.AuthMethod, &a.Provider, &a.AuthServer, &sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
@@ -182,10 +184,10 @@ func (s *Store) create(ctx context.Context, userID int64, in Settings, sec secre
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-				smtp_host, smtp_port, smtp_security, username, enabled, save_sent)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent)
+			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent, in.SaveDrafts)
 		if err != nil {
 			return err
 		}
@@ -247,22 +249,25 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-				smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, updated_at = ?
+				smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, updated_at = ?
 			WHERE id = ?`,
 			in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent,
+			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent, in.SaveDrafts,
 			db.Timestamp(time.Now()), id); err != nil {
 			return err
 		}
 		if s.mailHost(in.IMAPHost) != s.mailHost(before.IMAPHost) || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
 			// This is another mailbox now. Its UIDs could match cached messages of
 			// the old one, so forget those.
-			for _, table := range []string{"mailboxes", "addresses"} {
+			for _, table := range []string{"mailboxes", "addresses", "draft_copies"} {
 				if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id = ?`, id); err != nil {
 					return err
 				}
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL, auth_server = '' WHERE id = ?`, id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE drafts SET copied = -1, message_id = '' WHERE account_id = ?`, id); err != nil {
 				return err
 			}
 		}

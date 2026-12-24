@@ -15,22 +15,11 @@ import (
 // may have failed after the server got it. The connection is not shared with
 // anything, because uploading can take long.
 func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, messageID string) error {
-	account, err := m.accounts.ForSync(ctx, accountID)
+	c, _, done, err := m.dial(ctx, accountID)
 	if err != nil {
 		return err
 	}
-	dialCtx, cancel := context.WithTimeout(ctx, connectTimeout)
-	defer cancel()
-	client, err := connect.IMAP(dialCtx, account.IMAP, nil)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
-	ctx, cancel = context.WithTimeout(ctx, attemptTimeout)
-	defer cancel()
-	defer context.AfterFunc(ctx, func() { client.Close() })()
-
-	c := &conn{Client: client}
+	defer done()
 	name, err := c.roleFolder(cache.Sent, "Sent")
 	if err != nil {
 		return err
@@ -38,7 +27,7 @@ func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, mes
 	if _, err := c.Select(name, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
 		return err
 	}
-	found, err := searchMessageID(client, messageID)
+	found, err := searchMessageID(c.Client, messageID)
 	if err != nil {
 		return err
 	}
@@ -57,6 +46,27 @@ func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, mes
 	c.Logout() //nolint:errcheck // the message is stored
 	m.Poke(accountID)
 	return nil
+}
+
+// dial opens a connection that is not shared with anything. done closes it.
+func (m *Manager) dial(ctx context.Context, accountID int64) (c *conn, userID int64, done func(), err error) {
+	account, err := m.accounts.ForSync(ctx, accountID)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	dialCtx, cancelDial := context.WithTimeout(ctx, connectTimeout)
+	defer cancelDial()
+	client, err := connect.IMAP(dialCtx, account.IMAP, nil)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	stop := context.AfterFunc(ctx, func() { client.Close() })
+	return &conn{Client: client}, account.UserID, func() {
+		stop()
+		cancel()
+		client.Close()
+	}, nil
 }
 
 // roleFolder returns the folder with a role. If there is none, it creates one.

@@ -1,15 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Account, type NotifyDetail } from "./api";
-import { fullDateTime } from "./format";
 import { t } from "./i18n";
 import { notificationState, turnOn } from "./notifications";
 import { Failure } from "./parts";
-import { notificationsQuery, preferencesQuery } from "./queries";
+import { notificationsQuery, preferencesQuery, reloadLogins } from "./queries";
 import { queryClient } from "./session";
 import { field, primaryButton, secondaryButton } from "./ui";
-
-const reload = () => queryClient.invalidateQueries({ queryKey: notificationsQuery.queryKey });
 
 /** Whether this device shows new mail, and for all devices, which and how much. */
 export default function NotificationSettings({ accounts }: { accounts: Account[] }) {
@@ -19,7 +16,7 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
   const change = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
     onMutate: () => setTested(false),
-    onSettled: reload,
+    onSettled: reloadLogins,
   });
   if (!settings?.publicKey || !preferences) {
     return null; // without a secret key, a warning is at the top of the page
@@ -125,31 +122,6 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
               <p className="pl-5 text-zinc-500">{note}</p>
             </div>
           ))}
-          <h3 className="text-sm font-medium">{t.notifications.devices}</h3>
-          <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
-            {settings.devices.map((d) => {
-              const name = d.name || t.notifications.unnamed;
-              return (
-                <li key={d.id} className="flex items-center gap-2 px-3 py-1.5">
-                  <span className="min-w-0 flex-1 break-words">
-                    {name}
-                    <span className="text-zinc-500">
-                      {d.current && ` · ${t.notifications.thisDevice}`} · {t.notifications.since({ date: fullDateTime(d.createdAt) })}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={t.notifications.removeDevice({ name })}
-                    disabled={change.isPending}
-                    onClick={() => run(() => api.removeDevice(d.id))}
-                    className="px-1 text-zinc-500 underline"
-                  >
-                    {t.notifications.remove}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
           <p className="text-sm text-zinc-500">{t.notifications.note}</p>
         </>
       )}

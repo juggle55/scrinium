@@ -41,7 +41,8 @@ in the same process and its state lives in SQLite.
 internal/config      environment variables
 internal/db          SQLite connection, embedded migrations, helpers for transactions
 internal/server      HTTP routing, API handlers, SPA serving
-internal/auth        login and sessions (M1)
+internal/auth        login, passkeys and sessions (M1/M9)
+internal/webauthn    checking passkeys (M9)
 internal/oauth       signing in at mail providers (M3)
 internal/secrets     encryption of stored credentials (M1)
 internal/accounts    mail accounts of each user (M1)
@@ -185,7 +186,8 @@ that needs them.
 - **Lists** (`?grouped=1`) have the newest message of each conversation in the folder, without a
   table of their own. The unified inbox asks each inbox and merges, which is ten times faster
   than one query. Searches return single messages, and the browser groups them.
-- **What is counted:** the folder of the list and all others except junk, trash and drafts.
+- **What is counted:** the folder of the list and all others except junk, trash and drafts, and
+  nothing with the flag `\Draft` elsewhere (Gmail's "All Mail").
   Copies with the same `Message-ID` count once (Gmail's "All Mail").
 - **Actions** get the ids of the messages in the folder of the list, or those that a search has
   found. So neither the user's own messages in Sent nor what has arrived meanwhile is touched.
@@ -222,8 +224,8 @@ that needs them.
 - **Drafts** and their attachments live in SQLite and are saved two seconds
   after the last change. Recipients are kept as typed and only checked when
   sending. The server prepares replies and forwards, so quoting, prefixes and
-  `References` have one implementation. Drafts are not copied to the IMAP
-  Drafts folder yet.
+  `References` have one implementation. The mail server gets copies, see
+  [Drafts on the mail server](#drafts-on-the-mail-server-m9).
 - **Senders** (M6): the table `senders` holds the addresses of each account with name and
   signature. The first is the account's own; triggers create it and keep it equal to
   `accounts.email`. One is the default for new messages. The list comes with
@@ -256,7 +258,7 @@ that needs them.
   - Nothing that was pasted or quoted ever becomes HTML in the page of Scrinium. Links can only
     be `http`, `https` and `mailto`, checked in the browser and on the server.
 - **Outbox:** sending builds the message and stores it before the first
-  attempt. A goroutine sends what is due, one message per account at a time.
+  attempt. Only what is to go out later is built when it is due. A goroutine sends what is due, one message per account at a time.
   The draft is kept, hidden, until the server accepted the message, so a
   refused one can be edited.
   - Network errors and temporary refusals (4xx) are repeated after one minute,
@@ -280,6 +282,61 @@ that needs them.
   [Contacts](#contacts-m5).
 - An account cannot be deleted while it has messages in the outbox.
 - Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
+
+### Drafts on the mail server (M9)
+
+The draft in SQLite is the one that counts. `send/copies.go` keeps a copy in the Drafts folder,
+unless `accounts.save_drafts` is off, and compares both. `mailsync.DraftFolder` does the IMAP
+part, over a connection of its own. One job per account runs at a time.
+
+- **When:** a minute after the last change, or as soon as the editor is closed. `drafts.version`
+  goes up with every change, and `copied` is the version on the server. Drafts with nothing but
+  a signature are not copied.
+- **What:** the whole message with blind copies, `\Draft` and `\Seen`. The `Message-ID` stays the
+  same for a draft; the message that is sent later gets another one. Recipients that are no
+  addresses yet are written as typed.
+- **Never none:** `draft_copies` gets a row before the server gets the message, then the place of
+  the new version (`APPENDUID`), and only then the old one is deleted. If something breaks, the
+  message is found again by its `Message-ID` and its SHA-256. The rows outlive their draft, so
+  copies of sent and discarded drafts are deleted later, too.
+- **Deleting** uses `UID EXPUNGE`. Without it, and if others are marked as deleted in the folder,
+  the old copy is only marked as well, and tried again with the next version or after an hour.
+- **What is missing is checked on the server by UID,** never by searching: some servers do not find
+  at once what was just stored. The sync only says when to look. It looks at the Drafts folder
+  every five minutes, so that is how long changes from elsewhere can take.
+- **Changed in another program:** the copy is gone, and there is another message with its
+  `Message-ID`. That one becomes a draft of its own. If ours has not changed since the last copy,
+  it is hidden (`superseded_by`) instead of being overwritten, because it may be open in a
+  window. Whoever goes on typing there gets it back, and has two drafts.
+- **Gone without another one:** the draft stays, says so, and is copied again when it changes.
+- **Written in another program:** "Go on writing" makes a draft of the message. Nothing changes on
+  the server until the draft does. What cannot be read completely, such as encrypted drafts,
+  stays where it is. Images from inside the text become attachments. `format=flowed` is joined to
+  paragraphs again.
+- **Turning copies off** deletes them. What another program has written stays if it was only
+  opened here and not changed.
+- **Gmail** keeps a message without a folder in "All Mail", so old versions are moved to the trash.
+  A draft that was changed on its website has another `Message-ID`: ours then says that it is
+  gone, and the other one is listed next to it.
+- **Servers that change the `Message-ID`** (Exchange is said to) are no problem with `UIDPLUS`.
+  Without it, the new message is recognized by its date. If that fails, too, the copy stays as it
+  is and the draft says so; otherwise each version would leave another one behind.
+
+### Sending later and taking back (M9)
+
+- Both are times in the outbox. `send_at` is what the user has chosen, and `next_attempt_at` when
+  it is due. The browser calculates "tomorrow morning" in its time zone and sends a moment, so
+  the server needs no time zones.
+- **Scheduled messages are checked at once and built when they are due,** for the right `Date`. The
+  draft stays hidden behind them and cannot change.
+- **More than a day late,** a scheduled message does not go out by itself any more: it becomes
+  `failed` and asks. That is checked whenever something is due, so it also counts for a computer
+  that slept. Timers run for a minute at most, because they stand still meanwhile.
+- **What will not go out** says so in the outbox and in the settings: the account is paused, its login
+  is refused, or the address was removed. A paused account only holds back what is scheduled.
+- **Taking back:** a message waits for `users.undo_seconds` (10 by default). The server counts, so
+  closing the window changes nothing. Undo and sending take the same lock, so it either comes
+  back or is sent. Answers to invitations and messages to participants do not wait.
 
 ### Search (M2)
 
@@ -623,11 +680,11 @@ Notes on the two servers:
 
 - **Login:** users are created on the command line (`scrinium user add`),
   from M11 also by administrators in the settings, and log in with a password (Argon2id, RFC 9106's second recommended option).
-  Passkeys are planned (M9, task 30). A reverse proxy's forward-auth header may come later.
+  or with a [passkey](#passkeys-and-logins-m9). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
   cookie whose name starts with `__Host-`, so no other subdomain can set it;
   the database holds only its SHA-256 hash. They end after 30 days without use,
-  on logout and when the password changes.
+  on logout, when the user ends them from another browser, and when the password changes.
 - **Every `/api/` route except login needs a session.** The check wraps the
   whole API router, so a new route is protected without doing anything.
 - **Every id from the browser is checked by `internal/access`** before a handler
@@ -712,6 +769,43 @@ Notes on the two servers:
   shown as text and never used.
 - The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
   'none'` on every response.
+
+### Passkeys and logins (M9)
+
+- **Checked with the standard library** (`internal/webauthn`), after sections 7.1 and 7.2 of
+  *Web Authentication Level 3*. No attestation is asked for, and the browser hands out the key as
+  DER, so no CBOR has to be read. ES256, Ed25519 and RS256. Type, challenge, origin, domain, the
+  flags for presence and verification, algorithm and signature all have to fit. The answer never
+  says what did not; the log does, without ids, handles or challenges.
+- **The domain** (RP ID) is the host of `SCRINIUM_PUBLIC_URL`, otherwise that of the page. It is
+  stored with each passkey, because with another domain it is lost. With an IP address or without
+  https there are none, and the settings say why.
+- **Challenges** are in memory for five minutes, work once, and are for one purpose: logging in,
+  adding or confirming, the last two for one user. An address or a user can have 100. After that
+  their own oldest one goes, so a single address cannot push out those of others.
+- **Whose passkey it is** says a random handle (`users.passkey_handle`), so nobody enters a name. A
+  passkey that is known already is refused when adding: otherwise someone could take over one
+  of another user, who would then log in to their account.
+- **The counter** going backwards can mean that there is a copy. The user gets in, because the key
+  is proven, but is told so now and in the settings. The highest number is kept, so a copy that
+  lags behind is noticed each time.
+- **The limiter** counts failures by address only. With the name, strangers could lock people out.
+- **Adding and deleting needs a confirmation** (`sessions.confirmed_at`): the password or a passkey,
+  or a login with a passkey, in the last five minutes. An open window is not enough. Guessing the
+  password there is limited like at the login.
+- **The password stays,** also for getting back in after losing a device. Passkeys survive a new
+  password.
+- **Logging in** offers a button and suggestions in the field for the name (conditional mediation).
+  The page renews the challenge of the suggestions every four minutes.
+- **Ending a login** deletes the session and with it its notifications, and tells the hub, which
+  sends `session.ended` to the open pages of this session and closes their streams. The pages
+  forget what they have loaded. `scrinium user passwd` is another process, so pages notice within
+  25 seconds.
+- **New browsers:** a cookie of its own (`scrinium_browser`, 400 days) outlives the session and gives
+  access to nothing. Only tokens that Scrinium has given out to this user count (table
+  `browsers`), so nobody can pass for a known browser. A login without one is announced on
+  the user's devices with notifications. No IP addresses are stored: behind a proxy or a mobile
+  network they say little.
 
 ## Installed as an app (M7)
 
@@ -854,6 +948,18 @@ Notes on the two servers:
   Google's CalDAV API requires OAuth, and Microsoft offers calendars only
   through the Graph API, not CalDAV.
 
+## Typed routes and queries (M10)
+
+- **Routes** (task 32): every route of the API is one entry in a table in
+  `internal/server/routes.go`, with the type it takes, the type it gives and who
+  may call it. `make types` writes the browser's client from it, as it writes
+  the types today. Paths and JSON do not change; only how they are declared.
+- **Queries** (task 34): SQL lives in `.sql` files, and sqlc generates Go
+  functions from them, checked against the migrations. The generated code needs
+  only `database/sql`; sqlc is a tool, not part of the program. Queries that are
+  put together at runtime stay written by hand. If sqlc cannot read the schema,
+  the task stops and the queries stay as they are.
+
 ## Languages
 
 The interface is in English and German. Users choose one in the settings, or
@@ -918,7 +1024,7 @@ only depends on the browser. The log, the command line and the docs are in Engli
 
 ## Themes (M11)
 
-- **Components name roles, never colours** (task 35, the start of the new
+- **Components name roles, never colours** (task 37, the start of the new
   interface, which lists the roles and their values): `bg-surface`,
   `text-muted`, `border-line`, `bg-accent`, and the colours of the three parts,
   `mail`, `calendar` and `contacts`. Tailwind's `@theme inline` maps them to
@@ -967,7 +1073,7 @@ light and dark. Calendar, contacts and settings follow the same parts.
   writing into a floating button, and the bar of a message to the bottom, in
   reach of the thumb. Junk is under "more" there.
 - **Colours:** each part and each kind of folder has its own, from the icon
-  (task 35 has the values). Unread counts are terracotta; the dot for unread is
+  (task 37 has the values). Unread counts are terracotta; the dot for unread is
   ink, so that it cannot be mistaken for an account.
 
 ## Users and administrators (M10, M11)
@@ -975,7 +1081,7 @@ light and dark. Calendar, contacts and settings follow the same parts.
 Scrinium has had several users since M1, each with their own accounts, calendar
 login and settings, but only the command line could create them.
 
-- **Administrators** (`users.admin`, task 33 on the server, task 37 in the
+- **Administrators** (`users.admin`, task 35 on the server, task 39 in the
   settings) manage users:
   create them, invite them, reset a password (which logs that user out
   everywhere), lock and delete them. The migration makes the oldest user an
@@ -1000,7 +1106,7 @@ login and settings, but only the command line could create them.
 ## Read-only connections (M10)
 
 - The user can connect a **mail account, a calendar or an address book
-  read-only** (task 34), whatever the server would allow. For collections this
+  read-only** (task 36), whatever the server would allow. For collections this
   adds to `dav_collections.read_only`, which says what the server allows.
 - **A read-only mail account** has no SMTP login and so is no sender. Scrinium
   sets no flags there, moves, archives and deletes nothing and creates no
@@ -1018,7 +1124,7 @@ login and settings, but only the command line could create them.
 
 - Users can share **a mail folder, a whole mail account, a calendar or an
   address book** with other users of the same Scrinium, **to read or to write**
-  (tasks 38 to 40).
+  (tasks 40 to 42).
 - **Scrinium enforces shares itself** and works with the owner's connection, so
   sharing works with every mail and calendar server. The calendar server knows
   nothing of it: shared calendars and address books appear in Scrinium, but not
@@ -1029,7 +1135,7 @@ login and settings, but only the command line could create them.
   and permission. Everything is `ON DELETE CASCADE`, so a deleted account,
   folder, collection or user ends its shares. A renamed folder is a new folder
   and loses them, as it loses its cache.
-- **One package decides who may do what: `internal/access`** (task 32, M10,
+- **One package decides who may do what: `internal/access`** (task 33, M10,
   before there are shares). Every handler
   that takes an id from the browser asks it, instead of filtering by
   `user_id` in its query. A test calls every such route as a second user,
@@ -1132,7 +1238,13 @@ login and settings, but only the command line could create them.
 | 2026-12-24 | "This and all following" splits the series: the new one is stored before the old one is shortened (M8) | Many programs ignore `RANGE=THISANDFUTURE`. If the second step fails, events are there twice instead of gone |
 | 2026-12-24 | An import never sends mail and never overwrites without asking (M9) | A file can have hundreds of events with participants, and old versions of what exists already |
 | 2026-12-24 | Drafts stay in SQLite, the mail server gets a copy (M9) | Writing has to work while the server does not answer. In doubt, there are two versions instead of none |
+| 2026-12-24 | A version from another program becomes a draft of its own, and ours is hidden (M9) | Overwriting ours would lose what someone types in a window that is still open |
+| 2026-12-24 | No header of our own in copies of drafts (M9) | Programs that keep unknown headers would make their version look like ours. UID and checksum are enough |
+| 2026-12-24 | Scheduled messages are not sent by themselves more than a day late (M9) | "Good morning" the next evening helps nobody. Everything else is still tried without an end |
 | 2026-12-24 | Passkeys come in addition to the password (M9) | Losing a device must not lock anyone out, and there is no administrator page to help |
+| 2026-12-24 | Passkeys without a package and without attestation (M9) | Browsers give out the key in the ordinary form, so about 250 lines and the standard library are enough. Which device a passkey is on does not matter |
+| 2026-12-24 | A passkey whose counter goes backwards still logs in (M9) | Most passkeys do not count at all, and a counter can be wrong without a copy. The user is told and decides |
+| 2026-12-24 | `SCRINIUM_PUBLIC_URL` can be set without an OAuth provider (M9) | Passkeys belong to the address |
 | 2026-12-24 | Imports use one standard request for each object (M9) | Radicale would take a whole calendar at once, but that replaces it and is not CalDAV. The price is time: minutes for thousands of events |
 | 2026-12-24 | Groundwork without new screens (M10), then a new interface (M11), then sharing (M12) | Languages, access checks, users and read-only connections do not depend on how it looks. The screens of M11 and M12 are built once, on the new interface |
 | 2026-12-24 | One JSON file per language, read by the browser and the server, and nothing of a language in the code (M10) | Contributors can translate without TypeScript, a new language needs no code, and the server has no German of its own any more. Replaces the TypeScript texts; still no translation package |
@@ -1147,3 +1259,5 @@ login and settings, but only the command line could create them.
 | 2026-12-24 | All access checks in `internal/access`, before shares exist (M10) | With shares, `WHERE user_id = ?` in each query is no longer the whole rule, and one forgotten query would show someone else's mail. Moved first, with no change in behaviour, the existing tests prove it |
 | 2026-12-24 | The menu as in Hylki: accounts in a narrow bar, the folders of all accounts together beside it (M11) | The unified inbox comes first, and one click shows a single account. Calendar, contacts and settings sit at the foot of the bar; on phones the parts move to a bar at the bottom and the folders into a drawer |
 | 2026-12-24 | The colours of the icon for the interface, with a colour for each part and each kind of folder (M11) | The app and its icon look like one thing, and folders are found by colour as well as by name. Light and dark were designed together |
+| 2026-12-24 | Routes in one typed table, the browser's client generated from it (M10) | A wrong path, parameter or answer type no longer compiles. It is the same idea as `make types`, needs no package, and the test of all routes in task 33 is built on it. OpenAPI was considered: it would move the truth into a YAML file and add a package; it can be generated from the table later |
+| 2026-12-24 | SQL checked by sqlc, if it can read our schema (M10) | Columns, parameters and `Scan` cannot drift apart, and the SQL stays SQL. The generated code needs only `database/sql`. sqlc's support for SQLite is its weakest, so task 34 tries one package first and stops if it fails. Jet was considered: a builder in Go is harder to read and review, and a package at runtime |

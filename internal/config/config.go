@@ -43,7 +43,8 @@ type Config struct {
 	// (SCRINIUM_MAX_UPLOAD_MB).
 	MaxUpload int64
 	// PublicURL is the address users open, without a slash at the end
-	// (SCRINIUM_PUBLIC_URL). Only needed for signing in at a mail provider.
+	// (SCRINIUM_PUBLIC_URL). Needed for signing in at a mail provider. Passkeys
+	// belong to it.
 	PublicURL string
 	// GoogleClientID and GoogleClientSecret belong to the OAuth client for
 	// Google (SCRINIUM_GOOGLE_CLIENT_ID, SCRINIUM_GOOGLE_CLIENT_SECRET_FILE).
@@ -121,9 +122,6 @@ func (c *Config) loadOAuth() (err error) {
 	}
 	if public == "" {
 		return nil
-	}
-	if c.GoogleClientID == "" && c.MicrosoftClientID == "" {
-		return errors.New("SCRINIUM_PUBLIC_URL is set, but neither SCRINIUM_GOOGLE_CLIENT_ID nor SCRINIUM_MICROSOFT_CLIENT_ID")
 	}
 	u, err := url.Parse(public)
 	if err != nil || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {

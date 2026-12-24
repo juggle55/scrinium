@@ -43,6 +43,110 @@ export type User = {
   name: string;
 };
 
+/** LoginMethod is how someone has logged in. */
+export type LoginMethod =
+  | "password"
+  | "passkey";
+
+/** LoginEntry is a session as shown to its user. */
+export type LoginEntry = {
+  id: number;
+  userAgent: string;
+  createdAt: string;
+  /** to the hour */
+  lastSeenAt: string;
+  method: LoginMethod;
+  /** current is the login of the browser that asks. */
+  current: boolean;
+  /**
+   * deviceId is set if the browser gets notifications, and deviceName is what it has called
+   * itself then.
+   */
+  deviceId?: number;
+  deviceName?: string;
+};
+
+/** Passkey is one as shown to its user. */
+export type Passkey = {
+  id: number;
+  name: string;
+  createdAt: string;
+  /** empty if never */
+  lastUsedAt: string;
+  /** elsewhere means that it belongs to another address of Scrinium, and does not work here. */
+  elsewhere: boolean;
+  /** copied means that its counter once went backwards. There may be a copy. */
+  copied: boolean;
+};
+
+/** PasskeySettings are the passkeys of a user, and why there cannot be any. */
+export type PasskeySettings = {
+  passkeys: Passkey[];
+  problem?: ServerText;
+};
+
+/** PasskeyRequest is what a browser needs to use a passkey. */
+export type PasskeyRequest = {
+  challenge: string;
+  rpId: string;
+  /** allowed are the ids of those that count. Without any, it is every one for this address. */
+  allowed: string[];
+};
+
+/** NewPasskeyRequest is what a browser needs to make a passkey. */
+export type NewPasskeyRequest = {
+  challenge: string;
+  rpId: string;
+  userHandle: string;
+  userName: string;
+  algorithms: number[];
+  /** existing are the ids of those that the user has. A device needs only one. */
+  existing: string[];
+};
+
+/** PasskeyAssertion is what a browser says when a passkey is used. */
+export type PasskeyAssertion = {
+  id: string;
+  clientData: string;
+  authenticatorData: string;
+  signature: string;
+  /** userHandle says whose passkey it is. */
+  userHandle: string;
+};
+
+/** PasskeyRegistration is what a browser says about a new passkey. */
+export type PasskeyRegistration = {
+  id: string;
+  clientData: string;
+  authenticatorData: string;
+  /** publicKey is a DER SubjectpublicKeyInfo. */
+  publicKey: string;
+  algorithm: number;
+};
+
+/** PasskeyLogin is the answer to a login with a passkey. */
+export type PasskeyLogin = {
+  user: User;
+  /** copied means that there may be a copy of the passkey. */
+  copied: boolean;
+};
+
+export type PasskeyName = {
+  name: string;
+};
+
+/** NewPasskey is a passkey that the browser has made. */
+export type NewPasskey = {
+  name: string;
+  passkey: PasskeyRegistration;
+};
+
+/** Confirmation has one of both. */
+export type Confirmation = {
+  password?: string;
+  passkey?: PasskeyAssertion;
+};
+
 /** Locale is a language that users can choose. */
 export type Locale = {
   code: string;
@@ -76,6 +180,8 @@ export type Preferences = {
   reminders: boolean;
   /** unreadBadge shows the number of unread messages on the app's icon. */
   unreadBadge: boolean;
+  /** undoSeconds is how long a message can be taken back after sending: 0, 5, 10, 20 or 30. */
+  undoSeconds: number;
 };
 
 /**
@@ -170,6 +276,8 @@ export type AccountSettings = {
    * itself.
    */
   saveSent: boolean;
+  /** saveDrafts keeps copies of drafts in the Drafts folder. */
+  saveDrafts: boolean;
 };
 
 /** NewAccount is an account and its password. */
@@ -503,6 +611,8 @@ export type MessageDetail = {
   attachments: Attachment[];
   /** damaged, or cut off at a limit */
   incomplete: boolean;
+  /** draft means that it is in a folder for drafts, to go on with it. */
+  draft: boolean;
   /** invitation means that there is more to load, see invitationView. */
   invitation: boolean;
   /** senderCheck says whether the message is really from its sender. */
@@ -584,14 +694,15 @@ export type DraftMode =
   | "new"
   | "reply"
   | "replyAll"
-  | "forward";
+  | "forward"
+  | "continue";
 
 /** DraftRequest is how a message starts. */
 export type DraftRequest = {
   mode: DraftMode;
   /** for a new message, which comes from its default address */
   accountId?: number;
-  /** to answer or forward */
+  /** to answer, forward or go on with */
   messageId?: number;
   /** language is for the line above the quoted message, English by default. */
   language?: string;
@@ -677,6 +788,7 @@ export type Draft = DraftContent & {
   id: number;
   attachments: Upload[];
   updatedAt: string;
+  notice: DraftNotice;
 };
 
 /** DraftSummary is a draft in a list. */
@@ -686,14 +798,35 @@ export type DraftSummary = {
   to: string;
   subject: string;
   updatedAt: string;
+  /**
+   * messageId is the message in the Drafts folder of the mail server, if it was written by
+   * another program. Then there is no ID.
+   */
+  messageId?: number;
+  notice: DraftNotice;
+  /** replaces is the draft that this one is a newer version of. */
+  replaces?: number;
 };
+
+/** DraftNotice is something that the user has to know about a draft. */
+export type DraftNotice =
+  | ""
+  | "changedElsewhere" // this is the version of another program
+  | "changedTwice" // here and in another program, both are kept
+  | "notOnServer" // someone has deleted or sent the copy
+  | "copyRefused" // the server does not want the copy
+  | "copyUnknown"; // the server does not tell where the copy is
 
 export type SendRequest = {
   draftId: number;
+  /** at is when to send it (RFC 3339). Without it, that is now. */
+  at?: string;
 };
 
 export type SendResponse = {
   outboxId: number;
+  /** undoSeconds is how long the message waits in the outbox, to be taken back. */
+  undoSeconds: number;
 };
 
 /** OutboxState of a message in the outbox, see migration 0005. */
@@ -722,11 +855,22 @@ export type OutboxItem = {
    * invitation. They can only be sent or discarded.
    */
   editable: boolean;
+  /** scheduledAt is the time that the user has chosen, or empty. */
+  scheduledAt: string;
+  /** senderId is the address of the draft, 0 if there is none. */
+  senderId: number;
+  /** blocked is why a scheduled message will not go out as things are now. */
+  blocked?: ServerText;
 };
 
 /** EditResponse names the draft that a message became again. */
 export type EditResponse = {
   draftId: number;
+};
+
+/** NewTime is when to send a message (RFC 3339). */
+export type NewTime = {
+  at: string;
 };
 
 export type DAVLogin = {
@@ -1555,11 +1699,14 @@ export type LiveEvent =
   | "mailbox.changed" // with MailboxChanged
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
+  | "drafts.changed" // by another program or window, without data
   | "calendar.changed" // calendars or events, without data
   | "calendar.status" // the state of the sync, without data
   | "contacts.changed" // address books or contacts, without data
   | "contacts.status" // the state of the sync, without data
-  | "import.changed"; // the progress of an import, without data
+  | "import.changed" // the progress of an import, without data
+  | "logins.changed" // logins or passkeys, without data
+  | "session.ended"; // the last one: nobody is logged in here any more
 
 /**
  * MailboxChanged means messages, flags or unread counts of a mailbox changed, or that the

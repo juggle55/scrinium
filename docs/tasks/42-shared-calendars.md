@@ -1,7 +1,7 @@
-# 40 · Shared calendars and address books
+# 42 · Shared calendars and address books
 
 Calendars and address books that others share appear in the grantee's calendar
-and contacts, to read or to write. Needs task 38, and the pages of the calendar
+and contacts, to read or to write. Needs task 40, and the pages of the calendar
 and of contacts in the new interface.
 
 Read "Calendar and contacts", "Invitations" and "Sharing" in

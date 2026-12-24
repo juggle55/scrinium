@@ -55,7 +55,7 @@ func loginCookie(t *testing.T, h http.Handler) *http.Cookie {
 		t.Fatalf("login: %d %s", rec.Code, rec.Body)
 	}
 	cookies := rec.Result().Cookies()
-	if len(cookies) != 1 || strings.HasPrefix(cookies[0].Name, "__Host-") != cookies[0].Secure {
+	if len(cookies) != 2 || cookies[1].Name != strings.Replace(cookies[0].Name, "session", "browser", 1) || cookies[1].MaxAge <= cookies[0].MaxAge || !cookies[1].HttpOnly || strings.HasPrefix(cookies[0].Name, "__Host-") != cookies[0].Secure {
 		t.Fatalf("cookies = %v", cookies)
 	}
 	return cookies[0]

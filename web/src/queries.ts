@@ -38,6 +38,13 @@ export const contactKey = ["contact"];
 export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.contact(id) });
 export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.imageSenders });
 export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.notifications });
+export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.passkeys });
+/** Where the user is logged in. */
+export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.logins });
+/** Everything that depends on a login, also its notifications. */
+export function reloadLogins() {
+  [passkeysQuery.queryKey, loginsQuery.queryKey, notificationsQuery.queryKey].forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
+}
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
 
 export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.currentImport });

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -155,6 +156,14 @@ func (s *Store) SetBookmark(ctx context.Context, mailboxID int64, b Bookmark) er
 	return err
 }
 
+// StartValidity records what the UIDs of a mailbox belong to, if that is not known
+// yet. It has to be there before the first message, because a UID alone does not
+// say which message it is.
+func (s *Store) StartValidity(ctx context.Context, mailboxID int64, validity uint32) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE mailboxes SET uidvalidity = ? WHERE id = ? AND uidvalidity IS NULL`, validity, mailboxID)
+	return err
+}
+
 // LastSynced returns when any folder of an account was last synced, or "".
 func (s *Store) LastSynced(ctx context.Context, accountID int64) (at string, err error) {
 	err = s.db.QueryRowContext(ctx,
@@ -248,7 +257,8 @@ func (s *Store) UpdateFlags(ctx context.Context, mailboxID int64, updates []Flag
 }
 
 // saveAddresses remembers who appears in messages, to suggest them as
-// recipients. Senders of junk mail are of no interest.
+// recipients. Senders of junk mail are of no interest, and in drafts addresses
+// may be half typed.
 func (s *Store) saveAddresses(ctx context.Context, mailboxID int64, messages []Envelope) error {
 	type seen struct {
 		Address
@@ -267,7 +277,7 @@ func (s *Store) saveAddresses(ctx context.Context, mailboxID int64, messages []E
 	_, err := s.each(ctx, len(all), `
 		INSERT INTO addresses (account_id, addr, name, written, last_at)
 		SELECT account_id, ?, ?, ? AND COALESCE(role, '') = 'sent', ? FROM mailboxes
-		WHERE id = ? AND COALESCE(role, '') <> 'junk'
+		WHERE id = ? AND COALESCE(role, '') NOT IN ('junk', 'drafts')
 		ON CONFLICT (account_id, addr) DO UPDATE SET
 			name = iif(name = '' OR (excluded.name <> '' AND excluded.last_at > last_at), excluded.name, name),
 			written = MAX(written, excluded.written), last_at = MAX(last_at, excluded.last_at)
@@ -309,6 +319,20 @@ func (s *Store) Delete(ctx context.Context, mailboxID int64, uids []uint32) erro
 	_, err = s.db.ExecContext(ctx,
 		`DELETE FROM messages WHERE mailbox_id = ? AND uid IN (SELECT value FROM json_each(?))`, mailboxID, string(list))
 	return err
+}
+
+// Forget does the same for a folder by its name, if it is still the one that the
+// UIDs belong to. It returns the id of the folder, or 0.
+func (s *Store) Forget(ctx context.Context, accountID int64, folder string, uidValidity uint32, uids []uint32) (mailboxID int64, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT id FROM mailboxes WHERE account_id = ? AND name = ? AND uidvalidity = ?`,
+		accountID, folder, uidValidity).Scan(&mailboxID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return mailboxID, s.Delete(ctx, mailboxID, uids)
 }
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }

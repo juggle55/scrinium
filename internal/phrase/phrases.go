@@ -15,6 +15,16 @@ var (
 	TooLong         = define("tooLong")
 	TooLongToFormat = define("tooLongToFormat")
 	NoKey           = define("noKey")
+	WrongPassword   = define("wrongPassword")
+	WrongPasskey    = define("wrongPasskey")
+	ConfirmFirst    = define("confirmFirst")
+	NoSuchPasskey   = define("noSuchPasskey")
+	NoSuchLogin     = define("noSuchLogin")
+	PasskeyName     = define("passkeyName")
+	TooManyPasskeys = define("tooManyPasskeys")
+	PasskeyAddress  = define("passkeyAddress")
+	PasskeyNoIP     = define("passkeyNoIp")
+	PasskeyInsecure = define("passkeyInsecure")
 )
 
 // Accounts.
@@ -141,6 +151,13 @@ var (
 	Unconfirmed         = define("unconfirmed")
 	StoppedWhileSending = define("stoppedWhileSending")
 	FailedWhileSending  = define("failedWhileSending")
+	BadSendTime         = define("badSendTime")
+	TooLateToSend       = define("tooLateToSend")
+	WaitsForAccount     = define("waitsForAccount")
+	WaitsForSender      = define("waitsForSender")
+	WaitsForLogin       = define("waitsForLogin")
+	DraftWaiting        = define("draftWaiting")
+	DraftNotWhole       = define("draftNotWhole")
 )
 
 // The calendar.

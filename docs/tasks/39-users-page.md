@@ -1,14 +1,14 @@
-# 37 · Users in the settings
+# 39 · Users in the settings
 
-The pages for what task 33 built: users for administrators, the invitation, and
+The pages for what task 35 built: users for administrators, the invitation, and
 each user's own password. Part of the new interface (M11): it uses the
-components of task 35 and the plan in `docs/ui-plan.md`. Needs tasks 33 and 35.
+components of task 37 and the plan in `docs/ui-plan.md`. Needs tasks 35 and 37.
 
 Read "Users and administrators" in `docs/architecture.md` first.
 
 ## For administrators
 
-- "Users" in the settings, only for administrators: the list of task 33, and
+- "Users" in the settings, only for administrators: the list of task 35, and
   each action from there. Deleting, making an administrator and resetting
   someone else's password ask for the administrator's password, once in five
   minutes.
@@ -34,7 +34,7 @@ were logged out.
 
 ## Out of scope
 
-Everything that is not a page: task 33 did it.
+Everything that is not a page: task 35 did it.
 
 ## New dependencies allowed
 
@@ -43,7 +43,7 @@ None.
 ## Tests
 
 - Users who are not administrators do not see the page, and the server refuses
-  them anyway (task 33).
+  them anyway (task 35).
 - The flows of the page with a fake server: create, invite, reset, lock, delete,
   with and without the password again.
 - The invitation page: valid, expired, used, a broken fragment.

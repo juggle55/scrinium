@@ -24,11 +24,14 @@ const (
 	TypeMailboxChanged  Type = "mailbox.changed"  // with MailboxChanged
 	TypeAccountStatus   Type = "account.status"   // with the Status of package mailsync
 	TypeOutboxChanged   Type = "outbox.changed"   // without data
+	TypeDraftsChanged   Type = "drafts.changed"   // by another program or window, without data
 	TypeCalendarChanged Type = "calendar.changed" // calendars or events, without data
 	TypeCalendarStatus  Type = "calendar.status"  // the state of the sync, without data
 	TypeContactsChanged Type = "contacts.changed" // address books or contacts, without data
 	TypeContactsStatus  Type = "contacts.status"  // the state of the sync, without data
 	TypeImportChanged   Type = "import.changed"   // the progress of an import, without data
+	TypeLoginsChanged   Type = "logins.changed"   // logins or passkeys, without data
+	TypeSessionEnded    Type = "session.ended"    // the last one: nobody is logged in here any more
 )
 
 // bufferSize is how many events may wait for a slow browser.
@@ -38,19 +41,24 @@ const bufferSize = 64
 type Hub struct {
 	mu     sync.Mutex
 	closed bool
-	subs   map[int64]map[chan Event]struct{} // by user id
+	subs   map[int64]map[chan Event]int64 // by user id, with the session or 0
 	pages  map[page]*pageState
 	listen []func(userID int64, e Event)
 }
 
 func NewHub() *Hub {
-	return &Hub{subs: map[int64]map[chan Event]struct{}{}, pages: map[page]*pageState{}}
+	return &Hub{subs: map[int64]map[chan Event]int64{}, pages: map[page]*pageState{}}
 }
 
 // Subscribe returns a channel with the user's events. It is closed by cancel,
 // by Close, and when the reader is too slow. In the last case events are lost,
 // so the reader has to load everything again after subscribing anew.
 func (h *Hub) Subscribe(userID int64) (ch <-chan Event, cancel func()) {
+	return h.SubscribeSession(userID, 0)
+}
+
+// SubscribeSession does the same for a browser, until EndSession.
+func (h *Hub) SubscribeSession(userID, sessionID int64) (ch <-chan Event, cancel func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	c := make(chan Event, bufferSize)
@@ -59,9 +67,9 @@ func (h *Hub) Subscribe(userID int64) (ch <-chan Event, cancel func()) {
 		return c, func() {}
 	}
 	if h.subs[userID] == nil {
-		h.subs[userID] = map[chan Event]struct{}{}
+		h.subs[userID] = map[chan Event]int64{}
 	}
-	h.subs[userID][c] = struct{}{}
+	h.subs[userID][c] = sessionID
 	return c, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -90,6 +98,23 @@ func (h *Hub) Publish(userID int64, e Event) {
 		default:
 			h.drop(userID, c)
 		}
+	}
+}
+
+// EndSession tells the pages of a session that it is over, and ends their
+// subscriptions.
+func (h *Hub) EndSession(userID, sessionID int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c, id := range h.subs[userID] {
+		if id != sessionID || id == 0 {
+			continue
+		}
+		select {
+		case c <- Event{Type: TypeSessionEnded, Data: struct{}{}}:
+		default: // it finds out when it connects again
+		}
+		h.drop(userID, c)
 	}
 }
 

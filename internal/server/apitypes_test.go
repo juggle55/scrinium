@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -36,6 +37,7 @@ import (
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/transfer"
+	"github.com/juggle55/scrinium/internal/webauthn"
 )
 
 var updateTypes = flag.Bool("update-types", false, "write the generated files of the frontend instead of comparing them")
@@ -52,6 +54,18 @@ var apiTypes = []struct {
 	{"Status", statusResponse{}},
 	{"LoginRequest", loginRequest{}},
 	{"User", auth.User{}},
+	{"LoginMethod", auth.Method("")},
+	{"LoginEntry", auth.Login{}},
+	{"Passkey", auth.Passkey{}},
+	{"PasskeySettings", passkeySettings{}},
+	{"PasskeyRequest", auth.PasskeyRequest{}},
+	{"NewPasskeyRequest", auth.NewPasskeyRequest{}},
+	{"PasskeyAssertion", webauthn.Assertion{}},
+	{"PasskeyRegistration", webauthn.Registration{}},
+	{"PasskeyLogin", passkeyLogin{}},
+	{"PasskeyName", passkeyName{}},
+	{"NewPasskey", newPasskey{}},
+	{"Confirmation", confirmation{}},
 	{"Locale", locale.Info{}},
 	{"ContactOrder", auth.ContactOrder("")},
 	{"NotifyDetail", auth.NotifyDetail("")},
@@ -124,11 +138,13 @@ var apiTypes = []struct {
 	{"Upload", send.Upload{}},
 	{"Draft", send.Draft{}},
 	{"DraftSummary", send.Summary{}},
+	{"DraftNotice", send.Notice("")},
 	{"SendRequest", sendRequest{}},
 	{"SendResponse", sendResponse{}},
 	{"OutboxState", send.State("")},
 	{"OutboxItem", send.Item{}},
 	{"EditResponse", editResponse{}},
+	{"NewTime", newTime{}},
 
 	{"DAVLogin", davLoginRequest{}},
 	{"DAVAccount", davstore.Account{}},
@@ -393,6 +409,9 @@ func jsonNames(t reflect.Type) (pairs []string) {
 func (g *generator) name(t reflect.Type) string {
 	if name := g.names[t]; name != "" {
 		return name
+	}
+	if t.Implements(reflect.TypeFor[encoding.TextMarshaler]()) {
+		return "string"
 	}
 	switch t.Kind() {
 	case reflect.Bool:

@@ -110,6 +110,10 @@ func (m *Message) Size() int {
 // Parse reads a message.
 func Parse(raw []byte) *Message {
 	p := parser{msg: &Message{}}
+	return p.parse(raw)
+}
+
+func (p *parser) parse(raw []byte) *Message {
 	header, body := p.split(raw)
 	h := mail.Header{Header: header}
 	p.msg.Subject = headerText(&header, "Subject")
@@ -133,6 +137,8 @@ func Parse(raw []byte) *Message {
 type parser struct {
 	msg   *Message
 	parts int
+	// unflow joins lines that were only broken for reading, see draft.go.
+	unflow bool
 }
 
 // content is what a part contributes to the message text. html has one entry
@@ -186,7 +192,11 @@ func (p *parser) walk(header message.Header, body []byte, id string, depth int) 
 		if mediaType == "text/html" {
 			return content{html: []string{toUTF8(data, params["charset"], true)}}
 		}
-		return content{text: strings.ReplaceAll(toUTF8(data, params["charset"], false), "\r\n", "\n")}
+		text := strings.ReplaceAll(toUTF8(data, params["charset"], false), "\r\n", "\n")
+		if p.unflow && strings.EqualFold(params["format"], "flowed") {
+			text = unflow(text, strings.EqualFold(params["delsp"], "yes"))
+		}
+		return content{text: text}
 	}
 
 	if name == "" {

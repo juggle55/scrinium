@@ -3,11 +3,13 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import Origin from "./Origin";
 import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
+import ConfirmIdentity from "./ConfirmIdentity";
 import CalendarDialog from "./calendar/CalendarDialog";
 import AddressBookDialog from "./contacts/AddressBookDialog";
 import { sortFolders } from "./folders";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
+import SendLater from "./SendLater";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
@@ -97,6 +99,8 @@ export default function Overlays() {
           <Buttons />
         </Modal>
       )}
+      {dialog?.kind === "sendLater" && <SendLater onPick={dialog.onPick} />}
+      {dialog?.kind === "identity" && <ConfirmIdentity run={dialog.run} />}
       {dialog?.kind === "origin" && <Origin message={dialog.message} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
@@ -135,11 +139,11 @@ function ShortcutList({ list }: { list: typeof shortcuts }) {
 function NoticeBox({ notice }: { notice: Notice }) {
   const [held, setHeld] = useState(false); // while the mouse or the focus is on it
   useEffect(() => {
-    if (!held) {
-      const timer = window.setTimeout(closeNotice, noticeTime);
+    if (!held || notice.seconds) {
+      const timer = window.setTimeout(closeNotice, notice.seconds ? notice.seconds * 1000 : noticeTime);
       return () => window.clearTimeout(timer);
     }
-  }, [held]);
+  }, [notice.seconds ? 0 : held]);
   return (
     <div
       onMouseEnter={() => setHeld(true)}

@@ -174,6 +174,9 @@ const newestOnly = ` AND NOT EXISTS (SELECT 1 FROM messages AS n
 // ownMessage tells whether the user has written a message.
 const ownMessage = `(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE))`
 
+// isDraft finds drafts outside of their folder: Gmail's "All Mail" has them, too.
+const isDraft = `(' ' || m.flags || ' ') LIKE '% \Draft %'`
+
 // describe fills in the conversations of a page. With members, they are the
 // messages in the folder of each.
 func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
@@ -203,7 +206,7 @@ func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.id, m.conversation, m.mailbox_id, COALESCE(b.role, ''), COALESCE(m.message_id, ''), m.seen, m.flagged,
-			COALESCE(NULLIF(m.from_name, ''), m.from_addr, ''), `+ownMessage+`
+			COALESCE(NULLIF(m.from_name, ''), m.from_addr, ''), `+ownMessage+`, `+isDraft+`
 		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE m.conversation IN (SELECT value FROM json_each(?)) ORDER BY m.received_at, m.id`, jsonList(ids))
 	if err != nil {
@@ -216,14 +219,15 @@ func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
 		var role Role
 		var messageID string
 		var person Person
-		if err := rows.Scan(&m.ID, &conversation, &mailboxID, &role, &messageID, &m.Seen, &m.Flagged, &person.Name, &person.Me); err != nil {
+		var draft bool
+		if err := rows.Scan(&m.ID, &conversation, &mailboxID, &role, &messageID, &m.Seen, &m.Flagged, &person.Name, &person.Me, &draft); err != nil {
 			return err
 		}
 		for _, e := range byConversation[conversation] {
 			if members && mailboxID == e.mailboxID {
 				e.Members = append(e.Members, m)
 			}
-			if mailboxID != e.mailboxID && !role.belongs() || messageID != "" && e.seen[messageID] {
+			if mailboxID != e.mailboxID && (draft || !role.belongs()) || messageID != "" && e.seen[messageID] {
 				continue
 			}
 			e.seen[messageID] = true
@@ -273,7 +277,7 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+messageColumns+`, b.account_id, COALESCE(m.snippet, ''), COALESCE(m.message_id, ''), COALESCE(b.role, ''), `+ownMessage+`
+		SELECT `+messageColumns+`, b.account_id, COALESCE(m.snippet, ''), COALESCE(m.message_id, ''), COALESCE(b.role, ''), `+ownMessage+`, `+isDraft+`
 		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE m.conversation = (SELECT conversation FROM messages WHERE id = ?1) OR m.id = ?1
 		ORDER BY m.received_at DESC, m.id DESC`, id)
@@ -299,10 +303,11 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		var m ConversationMessage
 		var messageID string
 		var role Role
-		if err := rows.Scan(append(m.fields(), &m.AccountID, &m.Snippet, &messageID, &role, &m.Me)...); err != nil {
+		var draft bool
+		if err := rows.Scan(append(m.fields(), &m.AccountID, &m.Snippet, &messageID, &role, &m.Me, &draft)...); err != nil {
 			return nil, err
 		}
-		if m.MailboxID != l.MailboxID && !role.belongs() {
+		if m.MailboxID != l.MailboxID && (draft || !role.belongs()) {
 			continue
 		}
 		rank := better(m, role)

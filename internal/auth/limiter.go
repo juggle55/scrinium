@@ -43,13 +43,7 @@ func (l *limiter) begin(name string, ip netip.Addr) time.Duration {
 
 	// Refused attempts leave no trace. Otherwise a blocked client could fill the
 	// list with made-up names until its own entry is dropped.
-	wait := time.Duration(0)
-	for _, key := range []string{userKey(name), ipKey(ip)} {
-		if e := l.entries[key]; e != nil && !e.stale(now) {
-			wait = max(wait, e.blockedUntil.Sub(now))
-		}
-	}
-	if wait > 0 {
+	if wait := l.wait(now, userKey(name), ipKey(ip)); wait > 0 {
 		return wait
 	}
 	l.makeRoom(2, now)
@@ -58,12 +52,45 @@ func (l *limiter) begin(name string, ip netip.Addr) time.Duration {
 	return 0
 }
 
+func (l *limiter) wait(now time.Time, keys ...string) (wait time.Duration) {
+	for _, key := range keys {
+		if e := l.entries[key]; e != nil && !e.stale(now) {
+			wait = max(wait, e.blockedUntil.Sub(now))
+		}
+	}
+	return wait
+}
+
+// beginAddress is begin for a login without a name.
+func (l *limiter) beginAddress(ip netip.Addr) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	if wait := l.wait(now, ipKey(ip)); wait > 0 {
+		return wait
+	}
+	l.makeRoom(1, now)
+	l.get(ipKey(ip), now).fail(now, ipMaxDelay)
+	return 0
+}
+
+// succeededAddress takes back an attempt without a name.
+func (l *limiter) succeededAddress(ip netip.Addr) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.takeBack(ip)
+}
+
 // succeeded clears the user's failures. For the address it only takes back
 // this attempt: logging in to one account must not reset guessing at others.
 func (l *limiter) succeeded(name string, ip netip.Addr) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.entries, userKey(name))
+	l.takeBack(ip)
+}
+
+func (l *limiter) takeBack(ip netip.Addr) {
 	if e := l.entries[ipKey(ip)]; e != nil {
 		e.failures = max(0, e.failures-1)
 		e.blockedUntil = time.Time{}

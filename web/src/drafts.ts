@@ -1,10 +1,14 @@
-import { api, type Account, type Address, type Draft, type DraftContent, type NewDraft, type Sender } from "./api";
-import { language } from "./i18n";
+import { notify } from "./actions";
+import { api, ApiError, type Account, type Address, type Draft, type DraftContent, type NewDraft, type Sender } from "./api";
+import { language, t } from "./i18n";
+import { draftsQuery, outboxQuery } from "./queries";
+import type { Range } from "./richText.ts";
 import { navigate } from "./router";
+import { queryClient } from "./session";
 
 let origin = "/";
 
-/** Creates a draft and opens it. */
+/** Creates a draft, or goes on with one from elsewhere, and opens it. */
 export async function compose(what: NewDraft) {
   openDraft((await api.createDraft({ ...what, language })).id);
 }
@@ -48,6 +52,31 @@ export function closeDraft() {
   navigate(origin, { replace: true });
 }
 
+/** Where the cursor was in a text that was just sent: in plain or in formatted text. */
+export type Place = { plain?: [from: number, to: number]; rich?: Range };
+const places = new Map<number, Place>();
+export const rememberPlace = (id: number, place: Place) => places.set(id, place);
+
+/** The place, for the draft that comes back. It is used once. */
+export function takePlace(id: number): Place | undefined {
+  const place = places.get(id);
+  places.delete(id);
+  return place;
+}
+
+/** Makes a draft again of a message that was just sent. */
+export async function takeBack(outboxId: number) {
+  try {
+    openDraft((await api.editOutbox(outboxId)).draftId);
+  } catch (err) {
+    // The server has sent it a moment ago, or does it right now.
+    const tooLate = err instanceof ApiError && (err.status === 404 || err.status === 409);
+    notify(tooLate ? t.compose.tooLate : (err as Error).message, true);
+  }
+  void queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
+  void queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
+}
+
 // What is not stored on the server yet outlives the page that edits it, so
 // that leaving while the server cannot be reached loses nothing.
 const unsaved = new Map<number, DraftContent>();
@@ -81,6 +110,11 @@ export function saveDraft(id: number): Promise<void> {
 /** Loads a draft, with changes that could not be stored. */
 export async function loadDraft(id: number): Promise<Draft> {
   await running;
-  const draft = await api.draft(id);
-  return { ...draft, ...unsaved.get(id) };
+  let draft = await api.draft(id);
+  if (draft.id !== id && unsaved.has(id)) {
+    // Another program has changed it, but there is something here, too. Then there are two.
+    await saveDraft(id);
+    draft = await api.draft(id);
+  }
+  return { ...draft, ...unsaved.get(draft.id) };
 }

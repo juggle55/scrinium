@@ -19,11 +19,13 @@ import (
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
+	"github.com/juggle55/scrinium/internal/webauthn"
 )
 
 // --- reading requests ----------------------------------------------------------
@@ -114,6 +116,7 @@ func explain(err error) (status int, text phrase.Text) {
 	var mailServer *connect.Error
 	var davServer *dav.Error
 	var notTested *push.TestError
+	var elsewhere *otherAddress
 	switch {
 	case errors.As(err, &wrong):
 		return http.StatusBadRequest, wrong.Reason
@@ -125,6 +128,24 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusNotFound, phrase.PushNoDevice.Say()
 	case errors.Is(err, auth.ErrNoSession): // it has just ended
 		return http.StatusUnauthorized, phrase.NotLoggedIn.Say()
+	case errors.Is(err, auth.ErrNoLogin):
+		return http.StatusNotFound, phrase.NoSuchLogin.Say()
+	case errors.Is(err, auth.ErrNoPasskey):
+		return http.StatusNotFound, phrase.NoSuchPasskey.Say()
+	// Not 401: the session is all right.
+	case errors.Is(err, auth.ErrConfirm):
+		return http.StatusForbidden, phrase.ConfirmFirst.Say()
+	case errors.Is(err, auth.ErrPasskey):
+		return http.StatusBadRequest, phrase.WrongPasskey.Say()
+	case errors.Is(err, auth.ErrInvalidLogin):
+		return http.StatusBadRequest, phrase.WrongPassword.Say()
+	case errors.Is(err, webauthn.ErrIPAddress):
+		return http.StatusConflict, phrase.PasskeyNoIP.Say()
+	case errors.Is(err, webauthn.ErrInsecure):
+		return http.StatusConflict, phrase.PasskeyInsecure.Say()
+	case errors.As(err, &elsewhere):
+		return http.StatusConflict, phrase.PasskeyAddress.Say(elsewhere.address)
+
 	case errors.Is(err, secrets.ErrNoKey):
 		return http.StatusConflict, phrase.NoKey.Say()
 
@@ -158,6 +179,11 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusConflict, phrase.BeingSent.Say()
 	case errors.Is(err, send.ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, phrase.AttachmentsTooBig.Say()
+
+	case errors.Is(err, send.ErrWaiting):
+		return http.StatusConflict, phrase.DraftWaiting.Say()
+	case errors.Is(err, mime.ErrNotWhole):
+		return http.StatusConflict, phrase.DraftNotWhole.Say()
 
 	case errors.Is(err, davstore.ErrNotFound):
 		return http.StatusNotFound, phrase.NoEvent.Say()

@@ -27,6 +27,8 @@ export type Texts = {
     passwordInstead: string;
     port: string;
     provider: string;
+    saveDrafts: string;
+    saveDraftsNote: string;
     saveFirst: string;
     saveSent: string;
     server: string;
@@ -160,17 +162,36 @@ export type Texts = {
     chooseSender: string;
     copies: string;
     from: string;
+    later: string;
     newMessage: string;
+    newerElsewhere: string;
     notSaved: string;
+    notices: {
+      changedElsewhere: string;
+      changedTwice: string;
+      copyRefused: string;
+      copyUnknown: string;
+      notOnServer: string;
+    };
     remove: (args: { name: string }) => string;
     saved: string;
+    scheduled: (args: { time: string }) => string;
     send: string;
     sending: string;
+    sent: string;
+    showNewer: string;
     subject: string;
     text: string;
     to: string;
     tooLarge: (args: { limit: string; total: string }) => string;
+    tooLate: string;
     uploading: string;
+  };
+  confirm: {
+    go: string;
+    passkey: string;
+    text: string;
+    title: string;
   };
   contactForm: {
     addAddress: string;
@@ -533,6 +554,16 @@ export type Texts = {
     yourAnswer: string;
   };
   keep: string;
+  later: {
+    monday: string;
+    other: string;
+    past: string;
+    schedule: string;
+    server: string;
+    title: string;
+    tomorrow: string;
+    zone: (args: { zone: string }) => string;
+  };
   list: {
     addAccount: string;
     empty: string;
@@ -568,8 +599,26 @@ export type Texts = {
     logOut: string;
     logOutFailed: string;
     loggingIn: string;
+    passkey: string;
     wait: (args: { seconds: number }) => string;
     wrong: string;
+    wrongPasskey: string;
+  };
+  logins: {
+    endOne: (args: { name: string }) => string;
+    endOthers: string;
+    lastUsed: (args: { date: string }) => string;
+    mute: string;
+    muteOne: (args: { name: string }) => string;
+    note: string;
+    notified: string;
+    since: {
+      passkey: (args: { date: string }) => string;
+      password: (args: { date: string }) => string;
+    };
+    thisDevice: string;
+    title: string;
+    unnamed: string;
   };
   menu: string;
   message: {
@@ -585,6 +634,7 @@ export type Texts = {
     formatted: string;
     forward: string;
     from: string;
+    goOn: string;
     imagesFailed: (args: { n: number }) => string;
     incomplete: string;
     label: string;
@@ -652,15 +702,11 @@ export type Texts = {
       sender: string;
       subject: string;
     };
-    devices: string;
     notAllowed: string;
     note: string;
     paused: string;
     reminders: string;
     remindersNote: string;
-    remove: string;
-    removeDevice: (args: { name: string }) => string;
-    since: (args: { date: string }) => string;
     states: {
       denied: string;
       insecure: string;
@@ -670,16 +716,15 @@ export type Texts = {
     };
     test: string;
     testSent: string;
-    thisDevice: string;
     title: string;
     turnOff: string;
     turnOn: string;
-    unnamed: string;
   };
   openSettings: string;
   outbox: {
     draftsFailed: (args: { reason: string }) => string;
     draftsStored: string;
+    elsewhere: (args: { account: string }) => string;
     empty: string;
     failed: (args: { reason: string }) => string;
     nextTry: (args: { time: string }) => string;
@@ -687,8 +732,11 @@ export type Texts = {
     noDrafts: string;
     noRecipient: string;
     notSent: string;
+    now: string;
+    otherTime: string;
     reallyNoCopy: string;
     retry: string;
+    scheduled: (args: { time: string }) => string;
     sendAgain: string;
     sending: string;
     to: (args: { recipients: string }) => string;
@@ -711,6 +759,31 @@ export type Texts = {
     unified: string;
     unread: (args: { n: number }) => string;
     waiting: (args: { n: number }) => string;
+  };
+  passkeys: {
+    about: string;
+    add: string;
+    added: (args: { date: string }) => string;
+    already: string;
+    cancelled: string;
+    copied: string;
+    copiedNow: string;
+    deleteOne: (args: { name: string }) => string;
+    elsewhere: string;
+    go: string;
+    insecure: string;
+    moved: string;
+    name: string;
+    neverUsed: string;
+    passwordStays: string;
+    reallyDelete: string;
+    rename: string;
+    renameOne: (args: { name: string }) => string;
+    title: string;
+    unknownKind: string;
+    unsupported: string;
+    used: (args: { date: string }) => string;
+    wrongAddress: string;
   };
   password: string;
   passwordUnreadable: string;
@@ -815,6 +888,7 @@ export type Texts = {
       gmail: string;
       microsoft: string;
     };
+    scheduled: (args: { n: number }) => string;
     signature: string;
     title: (args: { account: string }) => string;
     withoutName: string;
@@ -846,6 +920,7 @@ export type Texts = {
     reading: string;
     reallyDelete: string;
     resume: string;
+    scheduledStuck: (args: { n: number }) => string;
     signInAgain: string;
     signInFailed: (args: { reason: string }) => string;
     signedIn: string;
@@ -857,6 +932,10 @@ export type Texts = {
       syncing: string;
     };
     syncStopped: string;
+    undo: string;
+    undoNote: string;
+    undoOff: string;
+    undoSeconds: (args: { n: number }) => string;
     writing: string;
   };
   shortcuts: {

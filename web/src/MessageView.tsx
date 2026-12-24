@@ -14,7 +14,7 @@ import { davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { queryClient } from "./session";
 import { useShortcuts } from "./shortcuts";
-import { errorBox, errorText, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, primaryButton, secondaryButton, warningBox } from "./ui";
 
 type Props = {
   id: number;
@@ -141,9 +141,13 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
             ))}
           </ul>
         )}
-        <Answer id={m.id} several={m.to.length + m.cc.length > 1} active={active}>
-          {actions}
-        </Answer>
+        {m.draft ? (
+          <Continue id={m.id}>{actions}</Continue>
+        ) : (
+          <Answer id={m.id} several={m.to.length + m.cc.length > 1} active={active}>
+            {actions}
+          </Answer>
+        )}
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {[
             ...(m.html !== "" ? [{ label: plain ? t.message.formatted : t.message.plain, run: () => setPlain(!plain) }] : []),
@@ -211,6 +215,24 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
         </pre>
       )}
     </>
+  );
+}
+
+/** For a message in a folder for drafts, whichever program has stored it there. */
+function Continue({ id, children }: { id: number; children: ReactNode }) {
+  const start = useMutation({ mutationFn: compose });
+  return (
+    <div className="flex flex-wrap items-center gap-2 pt-1">
+      <button type="button" disabled={start.isPending} onClick={() => start.mutate({ mode: "continue", messageId: id })} className={`${primaryButton} !py-1`}>
+        {t.message.goOn}
+      </button>
+      {children}
+      {start.isError && (
+        <span role="alert" className={`text-xs ${errorText}`}>
+          {start.error.message}
+        </span>
+      )}
+    </div>
   );
 }
 

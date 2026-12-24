@@ -13,6 +13,10 @@ type Props = {
   label: string;
   /** Puts the caret at the start. */
   autoFocus: boolean;
+  /** Where the caret goes instead. */
+  place?: Range;
+  /** Called whenever the selection moves. */
+  onPlace?: (range: Range) => void;
 };
 
 /** For copying within Scrinium. Other programs get text and HTML. */
@@ -26,7 +30,7 @@ const typingPause = 1000;
  * suggestions and input methods work, and is read from the page afterwards.
  * Everything else changes the structure.
  */
-export default function RichEditor({ value, onChange, label, autoFocus }: Props) {
+export default function RichEditor({ value, onChange, label, autoFocus, place, onPlace }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const state = useRef<State>({ doc: value, range: rich.at(0, 0) });
   const composing = useRef(false);
@@ -40,6 +44,11 @@ export default function RichEditor({ value, onChange, label, autoFocus }: Props)
   const [failed, setFailed] = useState("");
   const latest = useRef(onChange);
   latest.current = onChange;
+  const latestPlace = useRef(onPlace);
+  latestPlace.current = onPlace;
+  useEffect(() => {
+    latestPlace.current?.(range); // in braces: what it returns is no cleanup
+  }, [range]);
 
   /** Shows a state. Nothing of what we do ourselves counts as a change by the browser. */
   function show(next: State, focus = true) {
@@ -129,9 +138,10 @@ export default function RichEditor({ value, onChange, label, autoFocus }: Props)
     // It can report before the event comes, because other listeners run first.
     observer.current = new MutationObserver((records) => records.forEach((r) => touch(page, r.target)));
     observer.current.observe(page, { childList: true, characterData: true, subtree: true, attributes: true });
-    if (autoFocus) {
+    if (autoFocus || place) {
+      const { doc } = state.current;
       page.focus({ preventScroll: true });
-      select(page, rich.at(0, 0));
+      select(page, place ? { from: rich.clamp(doc, place.from), to: rich.clamp(doc, place.to) } : rich.at(0, 0));
     }
 
     // React's own event comes from other ones, and does not say what happens.

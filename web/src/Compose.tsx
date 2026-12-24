@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Draft, type DraftContent, type Upload } from "./api";
-import { closeDraft, forget, isUnsaved, loadDraft, possibleSenders, remember, saveDraft, senderLabel } from "./drafts";
+import { closeDraft, forget, isUnsaved, loadDraft, openDraft, possibleSenders, remember, rememberPlace, saveDraft, senderLabel, takeBack, takePlace } from "./drafts";
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
 import { t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
 import Recipients from "./Recipients";
+import { navigate } from "./router";
 import RichEditor from "./RichEditor";
-import { showDialog } from "./actions";
+import type { Range } from "./richText.ts";
+import { sendTime } from "./SendLater";
+import { notify, showDialog } from "./actions";
 import { exchangeInRich, exchangeSignature } from "./signature";
-import { errorBox, errorText, field, primaryButton, secondaryButton } from "./ui";
+import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
 const saveDelay = 2000;
 
@@ -23,6 +26,12 @@ export default function Compose({ id }: { id: number }) {
     gcTime: 0,
     retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status === 404),
   });
+  const newer = query.data && query.data.id !== id ? query.data.id : undefined;
+  useEffect(() => {
+    if (newer) {
+      navigate(`/compose/${newer}`, { replace: true });
+    }
+  }, [newer]);
   if (query.isError) {
     return (
       <div className="space-y-3 p-6">
@@ -33,14 +42,15 @@ export default function Compose({ id }: { id: number }) {
       </div>
     );
   }
-  return query.data ? <Editor draft={query.data} /> : null;
+  return query.data && !newer ? <Editor draft={query.data} /> : null;
 }
 
-/** Stores the content a moment after the last change. */
+/** Stores the content a moment after the last change. After finish, leaving the page does nothing more. */
 function useAutosave(id: number, content: DraftContent) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<"saved" | "changed" | "failed">("saved");
   const first = useRef(content);
+  const finished = useRef(false);
 
   useEffect(() => {
     if (content === first.current && !isUnsaved(id)) {
@@ -68,8 +78,10 @@ function useAutosave(id: number, content: DraftContent) {
   }, [id, content]);
 
   useEffect(() => {
-    const flush = () =>
+    finished.current = false;
+    const flush = (leaving = false) =>
       void saveDraft(id)
+        .then(() => (leaving && !finished.current ? api.closeDraft(id) : undefined))
         .then(() => queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey }))
         .catch(() => {}); // it stays remembered
     // Switching to another app may be the last thing a phone lets us notice.
@@ -85,11 +97,11 @@ function useAutosave(id: number, content: DraftContent) {
     return () => {
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("beforeunload", warn);
-      flush();
+      flush(true);
     };
   }, [id, queryClient]);
 
-  return state;
+  return { state, finish: () => (finished.current = true) };
 }
 
 function Editor({ draft }: { draft: Draft }) {
@@ -106,7 +118,7 @@ function Editor({ draft }: { draft: Draft }) {
   const [uploadError, setUploadError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const state = useAutosave(draft.id, content);
+  const { state, finish } = useAutosave(draft.id, content);
 
   const change = (patch: Partial<DraftContent>) => setContent((old) => ({ ...old, ...patch }));
 
@@ -142,19 +154,36 @@ function Editor({ draft }: { draft: Draft }) {
     },
   });
 
+  // Another program may change it while it is open here.
+  const drafts = useQuery(draftsQuery).data;
+  const newer = drafts?.find((d) => d.replaces === draft.id);
+  const notice = drafts?.find((d) => d.id === draft.id)?.notice ?? draft.notice;
+
   function done() {
+    finish();
     forget(draft.id);
     queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
     queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
     closeDraft();
   }
   const send = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (at?: string) => {
       await saveDraft(draft.id);
-      await api.send(draft.id);
+      return api.send(draft.id, at);
     },
-    onSuccess: done,
+    onSuccess: ({ outboxId, undoSeconds }, at) => {
+      const field = text.current;
+      rememberPlace(draft.id, field ? { plain: [field.selectionStart, field.selectionEnd] } : { rich: richPlace.current });
+      done();
+      const undo = () => void takeBack(outboxId);
+      if (at) {
+        notify(t.compose.scheduled({ time: sendTime(new Date(at)) }), false, undo);
+      } else if (undoSeconds > 0) {
+        notify(t.compose.sent, false, undo, undefined, undoSeconds);
+      }
+    },
   });
+  const sendLater = () => showDialog({ kind: "sendLater", onPick: (at) => send.mutate(at) });
   const discard = useMutation({ mutationFn: () => api.deleteDraft(draft.id), onSuccess: done });
 
   async function attach(list: FileList | null) {
@@ -191,20 +220,27 @@ function Editor({ draft }: { draft: Draft }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    send.mutate();
+    send.mutate(undefined);
   }
 
   const busy = send.isPending || discard.isPending;
   const text = useRef<HTMLTextAreaElement>(null);
+  const richPlace = useRef<Range>(undefined);
+  const [place] = useState(() => takePlace(draft.id));
   const answering = useRef(draft.to !== "").current;
   useEffect(() => {
+    if (place?.plain) { // taken back
+      text.current?.focus();
+      text.current?.setSelectionRange(...place.plain);
+      return;
+    }
     if (answering) {
       text.current?.focus();
     }
     // Above the signature and the quoted text.
     text.current?.setSelectionRange(0, 0);
     text.current?.scrollTo(0, 0);
-  }, [answering]);
+  }, [answering, place]);
 
   return (
     <form
@@ -212,7 +248,7 @@ function Editor({ draft }: { draft: Draft }) {
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !busy && uploading === 0) {
           e.preventDefault();
-          send.mutate();
+          send.mutate(undefined);
         } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
           e.preventDefault(); // too easy to hit for something that sends
         }
@@ -252,6 +288,9 @@ function Editor({ draft }: { draft: Draft }) {
               {t.discard}
             </button>
           )}
+          <button type="button" onClick={sendLater} disabled={busy || uploading > 0} className={secondaryButton}>
+            {t.compose.later}
+          </button>
           <button type="submit" disabled={busy || uploading > 0} className={primaryButton}>
             {send.isPending ? t.compose.sending : t.compose.send}
           </button>
@@ -259,6 +298,20 @@ function Editor({ draft }: { draft: Draft }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4 md:px-6">
+        {newer ? (
+          <div role="status" className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${warningBox}`}>
+            <span className="min-w-60 flex-1">{t.compose.newerElsewhere}</span>
+            <button type="button" onClick={() => openDraft(newer.id)} className="font-medium underline">
+              {t.compose.showNewer}
+            </button>
+          </div>
+        ) : (
+          notice && (
+            <p role="status" className={warningBox}>
+              {t.compose.notices[notice]}
+            </p>
+          )
+        )}
         {(send.error ?? discard.error ?? format.error) && (
           <p role="alert" className={errorBox}>
             {(send.error ?? discard.error ?? format.error)?.message}
@@ -284,7 +337,7 @@ function Editor({ draft }: { draft: Draft }) {
           )}
         </Line>
         <Line label={t.compose.to}>
-          <Recipients label={t.compose.to} value={content.to} autoFocus={!answering} onChange={(to) => change({ to })} />
+          <Recipients label={t.compose.to} value={content.to} autoFocus={!answering && !place} onChange={(to) => change({ to })} />
           {!showCopies && (
             <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-xs text-zinc-500 underline">
               {t.compose.copies}
@@ -354,7 +407,14 @@ function Editor({ draft }: { draft: Draft }) {
         )}
 
         {content.rich ? (
-          <RichEditor label={t.compose.text} value={content.rich} autoFocus={answering} onChange={(rich) => change({ rich })} />
+          <RichEditor
+            label={t.compose.text}
+            value={content.rich}
+            autoFocus={answering}
+            place={place?.rich}
+            onPlace={(range) => (richPlace.current = range)}
+            onChange={(rich) => change({ rich })}
+          />
         ) : (
           <textarea
             ref={text}

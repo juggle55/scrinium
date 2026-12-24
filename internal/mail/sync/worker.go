@@ -365,6 +365,11 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 		}
 		mark, changed = cache.Bookmark{}, true
 	}
+	if mark.UIDValidity == 0 {
+		if err := w.cache.StartValidity(ctx, box.ID, sel.UIDValidity); err != nil {
+			return nil, err
+		}
+	}
 
 	// 1. New messages, or the newest ones if this is the first time.
 	next := uint32(sel.UIDNext)

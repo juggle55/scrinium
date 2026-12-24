@@ -1,17 +1,17 @@
 # Plan for the new interface (M11)
 
-The interface is planned anew before task 35. This page collects the questions
+The interface is planned anew before task 37. This page collects the questions
 the plan has to answer, and the answers so far. Open questions are marked
 **open**; answer them below each one, in English or German, short is fine.
 
 The designs are on a design canvas of the project's owner (private, ask them for
 access): <https://claude.ai/artifact/X4zFp4jDQdpn1wvGaR3RS7>. Coding agents cannot
 open it, so everything they need is written here, in "The interface" in
-`docs/architecture.md` and in tasks 35 and 36.
+`docs/architecture.md` and in tasks 37 and 38.
 
 What is already decided stays: one app for mail, calendar and contacts, the
 unified inbox, keyboard shortcuts, the installable app, conversations (task 25),
-languages from files (task 31), themes as files with light and dark (task 35).
+languages from files (task 31), themes as files with light and dark (task 37).
 
 ## 1. What is wrong today
 
@@ -71,7 +71,7 @@ look for first in a contact?
 
 - The colours of the icon: ink `#1F3A5F`, parchment `#F4ECD8`, terracotta,
   ochre and sky, as accents on warm light surfaces, or on ink-blue surfaces in
-  dark mode. Each part and each kind of folder has a colour of its own. Task 35
+  dark mode. Each part and each kind of folder has a colour of its own. Task 37
   has the values.
 - Inter for everything. Corners of 8 to 16 px, no shadows except for what floats
   (drawer, floating button).
@@ -91,5 +91,5 @@ most? Whatever the answer: touch targets of 44 px, text at 4.5:1.
 
 ## 9. How far
 
-**Decided:** a new shape, area by area. Mail first (task 36); calendar, contacts
+**Decided:** a new shape, area by area. Mail first (task 38); calendar, contacts
 and settings when their part of this plan is answered.

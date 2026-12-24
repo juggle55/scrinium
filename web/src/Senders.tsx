@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Account, type Sender } from "./api";
 import { t } from "./i18n";
 import { ConfirmRemoval, Failure, Labelled } from "./parts";
 import { senderRules } from "./presets";
-import { reloadAccounts } from "./queries";
+import { outboxQuery, reloadAccounts } from "./queries";
 import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
 /** The addresses that an account can send from, with names and signatures. */
@@ -47,6 +47,7 @@ export default function Senders({ account, onDone }: { account: Account; onDone:
 
 function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: Sender; onEdit: () => void }) {
   const [confirming, setConfirming] = useState(false);
+  const scheduled = useQuery(outboxQuery).data?.filter((i) => i.senderId === s.id && i.scheduledAt).length ?? 0;
   const makeDefault = useMutation({
     mutationFn: () => api.updateSender(account.id, s.id, { default: true }),
     onSettled: () => reloadAccounts(),
@@ -94,6 +95,7 @@ function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: S
       {confirming && (
         <ConfirmRemoval button={t.senders.remove} removal={remove} onKeep={() => setConfirming(false)}>
           {t.senders.reallyRemove}
+          {scheduled > 0 && ` ${t.senders.scheduled({ n: scheduled })}`}
         </ConfirmRemoval>
       )}
     </>

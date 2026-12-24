@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type OutboxItem } from "./api";
-import { openDraft } from "./drafts";
+import { showDialog } from "./actions";
+import { compose, openDraft } from "./drafts";
 import { dateTime } from "./format";
+import { sendTime } from "./SendLater";
 import { say, t } from "./i18n";
-import { draftsQuery, outboxQuery } from "./queries";
+import { accountsQuery, draftsQuery, outboxQuery } from "./queries";
 import { errorBox, errorText, secondaryButton } from "./ui";
 
 export function Drafts() {
   const drafts = useQuery(draftsQuery);
+  const accounts = useQuery(accountsQuery);
+  const goOn = useMutation({ mutationFn: compose });
   if (drafts.isError) {
     return <p className={errorBox}>{t.outbox.draftsFailed({ reason: drafts.error.message })}</p>;
   }
@@ -20,17 +24,29 @@ export function Drafts() {
       <p className="text-sm text-zinc-500">
         {drafts.data.length === 0 ? t.outbox.noDrafts : t.outbox.draftsStored}
       </p>
+      {goOn.isError && (
+        <p role="alert" className={errorBox}>
+          {goOn.error.message}
+        </p>
+      )}
       <ul className="space-y-2">
         {drafts.data.map((d) => (
-          <li key={d.id}>
+          <li key={d.id || `m${d.messageId}`}>
             <button
               type="button"
-              onClick={() => openDraft(d.id)}
+              disabled={goOn.isPending}
+              onClick={() => (d.messageId ? goOn.mutate({ mode: "continue", messageId: d.messageId }) : openDraft(d.id))}
               className="flex w-full items-baseline gap-3 rounded-md border border-zinc-200 p-3 text-left text-sm hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{d.subject || t.noSubject}</span>
                 <span className="block truncate text-zinc-500">{d.to || t.outbox.noRecipient}</span>
+                {d.messageId && (
+                  <span className="block truncate text-xs text-zinc-500">
+                    {t.outbox.elsewhere({ account: accounts.data?.find((a) => a.id === d.accountId)?.displayName ?? "" })}
+                  </span>
+                )}
+                {d.notice && <span className="block text-xs text-amber-800 dark:text-amber-300">{t.compose.notices[d.notice]}</span>}
               </span>
               <time dateTime={d.updatedAt} className="shrink-0 text-xs text-zinc-500">
                 {dateTime(d.updatedAt)}
@@ -74,7 +90,10 @@ function describe(item: OutboxItem): string {
     case "sent":
       return t.outbox.noCopy;
     case "queued":
-      return item.error ? t.outbox.nextTry({ time: dateTime(item.nextAttemptAt) }) : t.outbox.waiting;
+      if (item.error) {
+        return t.outbox.nextTry({ time: dateTime(item.nextAttemptAt) });
+      }
+      return item.scheduledAt ? t.outbox.scheduled({ time: sendTime(new Date(item.scheduledAt)) }) : t.outbox.waiting;
   }
 }
 
@@ -86,14 +105,15 @@ function Item({ item }: { item: OutboxItem }) {
     queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
   };
   const retry = useMutation({ mutationFn: () => api.retryOutbox(item.id), onSettled });
+  const reschedule = useMutation({ mutationFn: (at: string) => api.rescheduleOutbox(item.id, at), onSettled });
   const discard = useMutation({ mutationFn: () => api.discardOutbox(item.id), onSettled });
   const edit = useMutation({
     mutationFn: () => api.editOutbox(item.id),
     onSuccess: ({ draftId }) => openDraft(draftId),
     onSettled,
   });
-  const busy = item.state === "sending" || retry.isPending || discard.isPending || edit.isPending;
-  const error = retry.error ?? discard.error ?? edit.error;
+  const busy = item.state === "sending" || retry.isPending || reschedule.isPending || discard.isPending || edit.isPending;
+  const error = retry.error ?? reschedule.error ?? discard.error ?? edit.error;
   const attention = item.state === "failed" || item.state === "unclear";
 
   return (
@@ -108,6 +128,7 @@ function Item({ item }: { item: OutboxItem }) {
         {t.outbox.to({ recipients: item.to })}
       </p>
       <p className={attention ? errorText : ""}>{describe(item)}</p>
+      {item.blocked && <p className={`break-words ${errorText}`}>{say(item.blocked)}</p>}
       {item.error && <p className="break-words text-zinc-600 dark:text-zinc-400">{say(item.error)}</p>}
       {error && (
         <p role="alert" className={errorText}>
@@ -116,8 +137,18 @@ function Item({ item }: { item: OutboxItem }) {
       )}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={() => retry.mutate()} className={secondaryButton}>
-          {item.state === "unclear" ? t.outbox.sendAgain : t.outbox.retry}
+          {item.state === "unclear" ? t.outbox.sendAgain : item.state === "queued" && !item.error ? t.outbox.now : t.outbox.retry}
         </button>
+        {item.editable && item.state !== "unclear" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => showDialog({ kind: "sendLater", onPick: (at) => reschedule.mutate(at) })}
+            className={secondaryButton}
+          >
+            {item.scheduledAt ? t.outbox.otherTime : t.compose.later}
+          </button>
+        )}
         {item.editable && (
           <button type="button" disabled={busy} onClick={() => edit.mutate()} className={secondaryButton}>
             {t.edit}

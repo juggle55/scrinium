@@ -34,7 +34,9 @@
     "logOutFailed": "Log out failed, retry",
     "wrong": "Wrong user name or password.",
     "wait": "Too many failed attempts. Try again in {seconds, plural, other {# seconds}}.",
-    "failed": "Login failed: {reason}"
+    "failed": "Login failed: {reason}",
+    "passkey": "Log in with a passkey",
+    "wrongPasskey": "This passkey was not accepted. Try again, or use your password."
   },
   "folders": {
     "inbox": "Inbox",
@@ -96,6 +98,63 @@
     "me": "me",
     "showMiddle": "{n, plural, other {Show # more messages}}"
   },
+  "later": {
+    "title": "When should it be sent?",
+    "tomorrow": "Tomorrow morning",
+    "monday": "Monday morning",
+    "other": "Another time",
+    "past": "Choose a time from now on.",
+    "zone": "Times are in the time zone {zone}.",
+    "server": "Your browser can be closed, but the computer that Scrinium runs on has to be on then.",
+    "schedule": "Send at this time"
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "about": "Log in with a fingerprint, your face or the PIN of your device instead of your password. A passkey only works at this address of Scrinium, so nobody can trick you out of it.",
+    "add": "Add a passkey",
+    "go": "Continue",
+    "name": "Name, to tell them apart",
+    "rename": "Rename",
+    "renameOne": "Rename {name}",
+    "deleteOne": "Delete {name}",
+    "added": "added {date}",
+    "used": "last used {date}",
+    "neverUsed": "never used",
+    "elsewhere": "for another address",
+    "moved": "The address of Scrinium has changed. Passkeys from before do not work any more: delete them and add new ones.",
+    "reallyDelete": "Delete this passkey? You can no longer log in with it. Your device may still suggest it until you remove it there, too.",
+    "passwordStays": "Your password keeps working, so losing a device does not lock you out. It also means that whoever knows your password still gets in: keep it long and use it nowhere else. Passkeys stay when you change your password.",
+    "unsupported": "This browser does not support passkeys.",
+    "insecure": "Passkeys need a secure address that starts with https://. You have opened Scrinium without one.",
+    "cancelled": "That was cancelled, took too long, or there is no passkey for Scrinium on this device.",
+    "already": "This device already has a passkey for your user.",
+    "wrongAddress": "Your browser does not allow passkeys at this address.",
+    "unknownKind": "This device makes a kind of passkey that your browser cannot pass on.",
+    "copied": "There may be a copy of this passkey: its counter went backwards. If you cannot explain that, delete it and add a new one.",
+    "copiedNow": "There may be a copy of the passkey you have just used. The settings say more."
+  },
+  "logins": {
+    "title": "Where you are logged in",
+    "thisDevice": "this device",
+    "unnamed": "Unknown browser",
+    "since": {
+      "password": "logged in {date} with a password",
+      "passkey": "logged in {date} with a passkey"
+    },
+    "lastUsed": "last used {date}",
+    "notified": "gets notifications",
+    "mute": "No notifications",
+    "muteOne": "Turn off notifications for {name}",
+    "endOne": "Log out {name}",
+    "endOthers": "Log out everywhere else",
+    "note": "A login ends when you log out, change your password, or have not opened Scrinium there for 30 days. When someone logs in with a new browser, your devices with notifications tell you."
+  },
+  "confirm": {
+    "title": "Is it you?",
+    "text": "Confirm that before you change your passkeys.",
+    "passkey": "Use a passkey",
+    "go": "Confirm"
+  },
   "message": {
     "label": "Message",
     "back": "Back to the list",
@@ -131,7 +190,8 @@
     "noText": "(This message has no text.)",
     "reply": "Reply",
     "replyAll": "Reply all",
-    "forward": "Forward"
+    "forward": "Forward",
+    "goOn": "Go on writing"
   },
   "compose": {
     "back": "Back",
@@ -151,7 +211,20 @@
     "attach": "Attach files",
     "remove": "Remove {name}",
     "uploading": "Uploading…",
-    "tooLarge": "The attachments of a message can have {limit} at most, these have {total}."
+    "tooLarge": "The attachments of a message can have {limit} at most, these have {total}.",
+    "later": "Send later…",
+    "sent": "Message sent",
+    "scheduled": "Will be sent {time}",
+    "tooLate": "Too late: the message has been sent, or is being sent right now.",
+    "newerElsewhere": "This draft was changed in another program. If you go on here, both versions are kept.",
+    "showNewer": "Show the other version",
+    "notices": {
+      "changedElsewhere": "This draft was changed in another program. You see that version.",
+      "changedTwice": "This draft was changed here and in another program. Both versions are in your drafts.",
+      "notOnServer": "This draft is no longer on the mail server: it was deleted or sent from another program. Here it stays until you discard it.",
+      "copyRefused": "The mail server did not accept a copy of this draft, so other programs do not see the latest version.",
+      "copyUnknown": "The mail server does not say where it stores drafts. Other programs see an older version of this one."
+    }
   },
   "editor": {
     "label": "Formatting",
@@ -176,7 +249,7 @@
   "outbox": {
     "draftsFailed": "Can't load your drafts: {reason}",
     "noDrafts": "No drafts.",
-    "draftsStored": "These are stored in Scrinium only. Other mail programs do not see them.",
+    "draftsStored": "Scrinium keeps your drafts and puts copies into the Drafts folder of the mail server. You can turn that off for each account.",
     "noRecipient": "(no recipient)",
     "failed": "Can't load the outbox: {reason}",
     "empty": "Nothing is waiting to be sent.",
@@ -189,7 +262,11 @@
     "waiting": "Waiting to be sent.",
     "sendAgain": "Send again",
     "retry": "Retry now",
-    "reallyNoCopy": "Really give up the copy"
+    "reallyNoCopy": "Really give up the copy",
+    "elsewhere": "Written in another program, in {account}",
+    "scheduled": "Will be sent {time}.",
+    "now": "Send now",
+    "otherTime": "Another time…"
   },
   "actions": {
     "archived": "{n, plural, =1 {Message} other {# messages}} archived",
@@ -360,7 +437,12 @@
       "paused": "Paused"
     },
     "lastSynced": "last synced {time}",
-    "neverSynced": "never synced"
+    "neverSynced": "never synced",
+    "undo": "Taking back after sending",
+    "undoOff": "Off",
+    "undoSeconds": "{n, plural, other {# seconds}}",
+    "undoNote": "A message waits this long before it goes out, even if you close the window.",
+    "scheduledStuck": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} will not go out as things are:"
   },
   "app": {
     "title": "App",
@@ -409,12 +491,6 @@
     "remindersNote": "Uses the reminders in your events. If your phone's calendar shows the same events, it probably reminds you already.",
     "badge": "Show the number of unread messages on the app's icon",
     "badgeNote": "Not on every device. The number can be too high for a while after you have read mail in another program.",
-    "devices": "Devices with notifications",
-    "thisDevice": "this device",
-    "unnamed": "Unknown browser",
-    "since": "since {date}",
-    "remove": "Remove",
-    "removeDevice": "Turn off notifications for {name}",
     "note": "They end when you log out, change your password, or have not opened Scrinium on the device for 30 days."
   },
   "imageSettings": {
@@ -452,7 +528,8 @@
     "rules": {
       "gmail": "Gmail only sends from addresses that you have set up there under “Send mail as”. Otherwise others are said to see your Gmail address instead, without a message about it.",
       "microsoft": "Microsoft refuses addresses that do not belong to your mailbox. In Microsoft 365, an administrator has to allow sending from aliases, and Microsoft does not say whether that includes programs like Scrinium. Try it with a message to yourself."
-    }
+    },
+    "scheduled": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} from this address will not go out."
   },
   "account": {
     "edit": "Edit {name}",
@@ -488,7 +565,9 @@
     "saveFirst": "Save or cancel your changes before signing in.",
     "color": "Colour",
     "colorNamed": "Colour {color}",
-    "otherColor": "Other colour"
+    "otherColor": "Other colour",
+    "saveDrafts": "Keep copies of drafts in the Drafts folder",
+    "saveDraftsNote": "Then other programs can go on with them. If you turn this off, Scrinium deletes its copies there."
   },
   "davLogin": {
     "title": "Calendar and contacts",
@@ -1063,6 +1142,13 @@
     "unconfirmed": "The connection broke before the server confirmed the message. It may have been sent.",
     "stoppedWhileSending": "Scrinium stopped while the message was being handed over.",
     "failedWhileSending": "Something went wrong in Scrinium. The message may have been sent.",
+    "badSendTime": "Choose a time from now on, within the next year.",
+    "tooLateToSend": "Scrinium could not send this message at the time you chose, and that was more than a day ago. Decide whether it should still go out.",
+    "waitsForAccount": "This will not go out while the account is paused.",
+    "waitsForSender": "This will not go out: the address it was to be sent from has been removed. Edit the message and choose another one.",
+    "waitsForLogin": "This will probably not go out: the mail server refuses the login. Check the account in the settings.",
+    "draftWaiting": "This draft is waiting in the outbox. You can edit it there.",
+    "draftNotWhole": "Scrinium cannot read this draft completely, for example because it is encrypted. Go on in the program that you wrote it with, so that nothing gets lost.",
     "invitationChanged": "Something has changed meanwhile. Nothing was stored or sent. Please have another look.",
     "eventAlreadyThere": "The calendar server already has this event, or remembers that it was deleted. Nothing was sent. Try again in a moment, or choose another calendar.",
     "tooManyParticipants": "An event can have at most {n} participants.",
@@ -1153,7 +1239,17 @@
     "importRefused": "The server does not accept this entry (status {status}).",
     "importChanged": "This entry was changed somewhere else meanwhile.",
     "importNoAnswer": "The server does not answer. This entry may have been saved.",
-    "importManyFails": "The server has failed with many entries one after the other."
+    "importManyFails": "The server has failed with many entries one after the other.",
+    "wrongPassword": "That is not your password.",
+    "wrongPasskey": "The passkey was not accepted. Try again, or use your password.",
+    "confirmFirst": "Confirm first that it is you.",
+    "noSuchPasskey": "This passkey does not exist any more.",
+    "noSuchLogin": "This login has ended already.",
+    "passkeyName": "Give the passkey a name with at most {max} characters.",
+    "tooManyPasskeys": "You can have at most {max} passkeys. Delete one that you do not use any more.",
+    "passkeyAddress": "Passkeys only work at {address}. Open Scrinium there.",
+    "passkeyNoIp": "Passkeys need a domain, such as mail.example.org. They do not work while Scrinium is opened with an IP address.",
+    "passkeyInsecure": "Passkeys need a secure address that starts with https://."
   },
   "notification": {
     "one": "New message",
@@ -1175,7 +1271,10 @@
     "cancelled": "Has cancelled: {title} · {when}",
     "accepted": "Accepts: {title} · {when}",
     "tentative": "Accepts tentatively: {title} · {when}",
-    "declined": "Declines: {title} · {when}"
+    "declined": "Declines: {title} · {when}",
+    "newLogin": "New login: {device}",
+    "newLoginText": "Was it not you? Log the device out in the settings, and change your password.",
+    "unknownBrowser": "an unknown browser"
   },
   "answer": {
     "accepted": {

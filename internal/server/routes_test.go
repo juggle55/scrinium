@@ -18,6 +18,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
@@ -28,6 +29,8 @@ import (
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/oauth/oauthtest"
 	"github.com/juggle55/scrinium/internal/transfer"
+	"github.com/juggle55/scrinium/internal/webauthn"
+	"github.com/juggle55/scrinium/internal/webauthn/webauthntest"
 )
 
 // routeCall is a request with ids of someone else.
@@ -69,6 +72,19 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/auth/me":      nil,
 	"POST /api/v1/auth/logout": nil,
 	"GET /api/v1/status":       nil,
+
+	"POST /api/v1/auth/passkey":          nil, // the passkey says who it is
+	"POST /api/v1/auth/passkey/options":  nil,
+	"POST /api/v1/auth/confirm":          nil,
+	"POST /api/v1/auth/confirm/options":  nil,
+	"GET /api/v1/auth/passkeys":          nil,
+	"POST /api/v1/auth/passkeys":         nil,
+	"POST /api/v1/auth/passkeys/options": nil,
+	"PATCH /api/v1/auth/passkeys/{id}":   {{path: "/api/v1/auth/passkeys/$passkey", body: `{"name":"x"}`, code: "noSuchPasskey", writes: true}},
+	"DELETE /api/v1/auth/passkeys/{id}":  {{path: "/api/v1/auth/passkeys/$passkey", code: "noSuchPasskey", writes: true}},
+	"GET /api/v1/auth/sessions":          nil,
+	"DELETE /api/v1/auth/sessions":       nil,
+	"DELETE /api/v1/auth/sessions/{id}":  {{path: "/api/v1/auth/sessions/$login", code: "noSuchLogin", writes: true}},
 
 	"GET /api/v1/accounts":  nil,
 	"POST /api/v1/accounts": nil,
@@ -132,15 +148,18 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/drafts": {
 		{path: "/api/v1/drafts", body: `{"mode":"reply","messageId":$message}`, code: "noMessage", writes: true},
 		{path: "/api/v1/drafts", body: `{"mode":"forward","messageId":$message}`, code: "noMessage", writes: true},
+		{path: "/api/v1/drafts", body: `{"mode":"continue","messageId":$message}`, code: "noMessage", writes: true},
 	}, // for the account, see TestSomeoneElsesSender
 	"GET /api/v1/drafts/{id}":          {{path: "/api/v1/drafts/$draft", code: "noDraft"}},
 	"PUT /api/v1/drafts/{id}":          {{path: "/api/v1/drafts/$draft", body: `{"subject":"x"}`, code: "noDraft", writes: true}}, // for the sender, see TestSomeoneElsesSender
 	"DELETE /api/v1/drafts/{id}":       {{path: "/api/v1/drafts/$draft", code: "noDraft", writes: true}},
+	"POST /api/v1/drafts/{id}/closed":  {{path: "/api/v1/drafts/$draft/closed", code: "noDraft", writes: true}},
 	"POST /api/v1/drafts/convert":      nil,
 	"POST /api/v1/uploads":             {{path: "/api/v1/uploads", body: "--b\r\nContent-Disposition: form-data; name=\"draftId\"\r\n\r\n$draft\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x\"\r\n\r\nx\r\n--b--\r\n", code: "noDraft", writes: true}},
 	"DELETE /api/v1/uploads/{id}":      {{path: "/api/v1/uploads/$upload", code: "noDraft", writes: true}},
 	"GET /api/v1/outbox":               nil,
 	"POST /api/v1/outbox/{id}/retry":   {{path: "/api/v1/outbox/$outgoing/retry", code: "noDraft", writes: true}},
+	"PUT /api/v1/outbox/{id}/time":     {{path: "/api/v1/outbox/$outgoing/time", body: `{"at":"2126-01-01T08:00:00Z"}`, code: "noDraft", writes: true}},
 	"POST /api/v1/outbox/{id}/edit":    {{path: "/api/v1/outbox/$outgoing/edit", code: "noDraft", writes: true}},
 	"DELETE /api/v1/outbox/{id}":       {{path: "/api/v1/outbox/$outgoing", code: "noDraft", writes: true}},
 	"GET /api/v1/addresses":            nil,
@@ -349,6 +368,9 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 			t.Fatal(err)
 		}
 		put("device", device)
+		put("login", decode[[]auth.Login](t, s.call(who, "GET", "/api/v1/auth/sessions", "", 200))[0].ID)
+		s.addPasskey(who, webauthntest.New(t, webauthn.ES256), name+"-secret")
+		put("passkey", decode[passkeySettings](t, s.call(who, "GET", "/api/v1/auth/passkeys", "", 200)).Passkeys[0].ID)
 
 		s.call(who, "PUT", "/api/v1/dav/account", davLogin(name, davPassword), 200)
 		work := s.waitCalendars(who, davstore.Idle, "Work").Calendars[0].ID

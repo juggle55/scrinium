@@ -6,6 +6,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/push"
 )
 
@@ -28,6 +29,9 @@ func (s *server) session(r *http.Request) (id, owner int64, err error) {
 		return 0, 0, err
 	}
 	g, err := s.may(r, access.Write, access.Session, id)
+	if errors.Is(err, auth.ErrNoLogin) {
+		err = auth.ErrNoSession // it is the user's own
+	}
 	return id, g.Owner, err
 }
 

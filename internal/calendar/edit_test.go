@@ -3,7 +3,9 @@ package calendar
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -390,6 +392,59 @@ func TestEditCalendars(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A sync that asked the server before a change must not bring back what was
+// there. The next sync would repair it, so a trigger watches every step.
+func TestEditDuringSync(t *testing.T) {
+	ctx := context.Background()
+	for name, tt := range map[string]struct {
+		method string // the answer that comes late
+		edit   func(b *editBench) error
+		wrong  string // a trigger for what must not happen
+	}{
+		"delete calendar": {"PROPFIND", func(b *editBench) error { return b.editor.DeleteCalendar(ctx, 1, b.calendar, "Edit") },
+			`INSERT ON dav_collections`},
+		"rename calendar": {"PROPFIND", func(b *editBench) error { return b.editor.ChangeCalendar(ctx, 1, b.calendar, ptr("Edit new"), nil) },
+			`UPDATE OF name ON dav_collections WHEN NEW.name = 'Edit'`},
+		"create event": {"REPORT", func(b *editBench) error {
+			_, err := b.editor.Create(ctx, 1, NewEvent{b.calendar, ics.Change{Title: ptr("new"), Times: at("2026-01-05T10:00", "2026-01-05T11:00")}}, time.UTC)
+			return err
+		}, `DELETE ON dav_objects`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sim := davtest.NewSim(t)
+			sim.Set("alice", "e", "Edit")
+			sim.Put("alice", "e", "a", ev("a", 1))
+			b := &editBench{server: davtest.NewProxy(t, sim.AsServer("alice"))}
+			b.bench = newBench(t, b.server.Through)
+			b.Login(1, "alice", davtest.SimPassword)
+			b.waitFor("a")
+			b.Opts.Full = time.Nanosecond // every sync compares everything
+			b.Restart()
+			b.Settle()
+			b.editor = NewEditor(b.store, b.Sync)
+			b.calendar = b.CollectionID("Edit")
+			b.Exec(`CREATE TABLE wrong (x); CREATE TRIGGER watch AFTER ` + tt.wrong + ` BEGIN INSERT INTO wrong VALUES (1); END`)
+
+			var begun atomic.Bool
+			edited := make(chan error, 1)
+			b.server.Late(func(r *http.Request) {
+				if r.Method == tt.method && strings.HasPrefix(r.URL.Path, "/c/alice/") && begun.CompareAndSwap(false, true) {
+					edited <- tt.edit(b)
+				}
+			})
+			b.Now(1)
+			if err := <-edited; err != nil {
+				t.Fatal(err)
+			}
+			b.Settle()
+			if b.Count(`SELECT COUNT(*) FROM wrong`) != 0 {
+				t.Error("the sync has undone the change for a moment")
+			}
+			b.Compare("in the end", b.server.Server)
+		})
+	}
 }
 
 func TestEditRights(t *testing.T) {

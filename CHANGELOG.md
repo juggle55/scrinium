@@ -25,6 +25,8 @@ Contacts and one search for everything (milestone M5).
   independent event. Scrinium now refuses to change such events one by one.
 - Fixed: built with Go 1.26, Scrinium never finished creating or changing events with
   a time zone. The container image was not affected.
+- Fixed: a calendar that you deleted or renamed, or an event that you created, could for
+  a moment go back to how it was before if a sync was running.
 - Fixed: if something changed while a page was loading, the page could show the old
   state until the next change.
 

@@ -333,6 +333,8 @@ therefore never read the raw text.
    full list, which does not say what was deleted.
 5. Run at startup, every two minutes, when the settings are opened, and right after
    Scrinium's own writes.
+6. If the user changes something through Scrinium while a sync is running, that sync
+   stores nothing more and starts again: its answers may be from before the change.
 
 Calendars and contacts each have one goroutine, which works for all users, one after
 the other, and a state of their own: trouble with one does not hold up the other. Only

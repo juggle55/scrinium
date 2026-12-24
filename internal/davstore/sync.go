@@ -64,7 +64,13 @@ type userSync struct {
 	backoff  retry.Backoff
 	homes    []string // nil: look for them
 	lastFull time.Time
+	// edits counts the changes made through Scrinium. A sync that began before
+	// one may have old answers, and must not store them.
+	edits int
 }
+
+// errOvertaken means that the user changed something during the sync.
+var errOvertaken = errors.New("overtaken by a change")
 
 // NewSyncer returns a Syncer that does nothing before Start.
 func NewSyncer(store *Store, hub *events.Hub, opts Options) *Syncer {
@@ -145,6 +151,24 @@ func (y *Syncer) Now(userID int64, kind *Kind) {
 	}
 	y.mu.Unlock()
 	y.look(kind)
+}
+
+// edited makes a running sync start again. It belongs after the request that
+// changes something on the server, and before looking at the result.
+func (y *Syncer) edited(userID int64, kind *Kind) {
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	if u := y.users[userID][kind]; u != nil {
+		u.edits++
+	}
+}
+
+// overtaken reports whether something was edited since edits was read.
+func (y *Syncer) overtaken(userID int64, kind *Kind, edits int) bool {
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	u := y.users[userID][kind]
+	return u != nil && u.edits != edits
 }
 
 // changed tells the browsers of a user to load everything again.
@@ -237,7 +261,7 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	}
 	var homes []string
 	err := contain.Panics(func() (err error) {
-		homes, err = y.sync(ctx, userID, kind, job.homes, full)
+		homes, err = y.sync(ctx, userID, kind, job, full)
 		return err
 	})
 	if ctx.Err() != nil {
@@ -251,6 +275,12 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	}
 	if errors.Is(err, ErrNoLogin) {
 		delete(y.users, userID) // removed without telling, such as with the user
+		y.mu.Unlock()
+		return
+	}
+	if err != nil && u.edits != job.edits {
+		// Also for other errors: a collection may be gone because of the change.
+		u.next = time.Time{}
 		y.mu.Unlock()
 		return
 	}
@@ -315,13 +345,22 @@ func describe(err error) string {
 	return err.Error()
 }
 
-// sync brings one kind of the copy of one user up to date.
-func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, homes []string, full bool) (_ []string, err error) {
+// sync brings one kind of the copy of one user up to date. job is the state
+// from when it began.
+func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, job userSync, full bool) (homes []string, err error) {
 	client, sealed, err := y.store.client(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	if homes == nil {
+	write := func(change func(tx *sql.Tx) error) error {
+		return y.store.write(ctx, userID, sealed, func(tx *sql.Tx) error {
+			if y.overtaken(userID, kind, job.edits) {
+				return errOvertaken
+			}
+			return change(tx)
+		})
+	}
+	if homes = job.homes; homes == nil {
 		if homes, err = client.Homes(ctx, kind.Content); err != nil {
 			return nil, err
 		}
@@ -331,7 +370,7 @@ func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, homes []str
 		return nil, err
 	}
 	changed := false
-	if err := y.store.write(ctx, userID, sealed, func(tx *sql.Tx) (err error) {
+	if err := write(func(tx *sql.Tx) (err error) {
 		changed, err = replaceCollections(ctx, tx, userID, kind, list)
 		return err
 	}); err != nil {
@@ -356,7 +395,7 @@ func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, homes []str
 		if !full && seen != "" && seen == c.seenToken {
 			continue
 		}
-		job := collectionSync{y.store, client, kind, userID, sealed, c, seen, publish}
+		job := collectionSync{y.store, client, kind, write, c, seen, publish}
 		if err := job.run(ctx, full); err != nil {
 			var failed *dav.Error
 			if errors.As(err, &failed) && failed.Kind == dav.Status && ctx.Err() == nil {
@@ -375,8 +414,7 @@ type collectionSync struct {
 	store   *Store
 	client  *dav.Client
 	kind    *Kind
-	userID  int64
-	sealed  []byte
+	write   func(change func(tx *sql.Tx) error) error
 	c       Collection
 	seen    string // the token in the list of collections
 	publish func()
@@ -439,7 +477,7 @@ func (j collectionSync) run(ctx context.Context, full bool) error {
 		if err != nil {
 			return err
 		}
-		if err := j.store.write(ctx, j.userID, j.sealed, func(tx *sql.Tx) error {
+		if err := j.write(func(tx *sql.Tx) error {
 			for _, item := range found {
 				if item.Gone {
 					if err := deleteObject(ctx, tx, j.c.ID, item.Path); err != nil {
@@ -455,7 +493,7 @@ func (j collectionSync) run(ctx context.Context, full bool) error {
 		}
 		j.publish()
 	}
-	if err := j.store.write(ctx, j.userID, j.sealed, func(tx *sql.Tx) error {
+	if err := j.write(func(tx *sql.Tx) error {
 		for _, path := range gone {
 			if err := deleteObject(ctx, tx, j.c.ID, path); err != nil {
 				return err

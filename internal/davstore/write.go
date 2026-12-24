@@ -209,6 +209,7 @@ func (s *Session) put(path, text, ifMatch string) error {
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
 	_, err := s.Client.Put(ctx, path, s.kind.ContentType, []byte(text), ifMatch)
+	s.sync.edited(s.userID, s.kind)
 	if !unclear(err) {
 		return err
 	}
@@ -220,6 +221,7 @@ func (s *Session) remove(path, ifMatch string) error {
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
 	err := s.Client.Delete(ctx, path, ifMatch)
+	s.sync.edited(s.userID, s.kind)
 	switch {
 	case dav.IsGone(err):
 		return nil
@@ -306,6 +308,7 @@ func (d *Editor) changeCollections(ctx context.Context, userID int64, change fun
 		return ErrNoCollection
 	}
 	path, wanted, failed := change(ctx, s, homes)
+	s.sync.edited(s.userID, s.kind)
 	if failed != nil && !unclear(failed) {
 		return failed
 	}

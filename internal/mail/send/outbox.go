@@ -437,7 +437,9 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range list {
-		if _, busy := s.active[list[i].ID]; busy && list[i].State == Queued {
+		// The result can be there before the attempt is over. Nothing can be done
+		// with the message until then, see whileIdle.
+		if _, busy := s.active[list[i].ID]; busy && list[i].State != Sent {
 			list[i].State = Sending
 		}
 	}
@@ -530,10 +532,13 @@ func (s *Service) run(ctx, sending context.Context) {
 	for ctx.Err() == nil {
 		wait, err := s.dispatch(ctx, func(id int64) {
 			attempts.Go(func() {
-				s.attempt(sending, id)
+				userID := s.attempt(sending, id)
 				s.mu.Lock()
 				delete(s.active, id)
 				s.mu.Unlock()
+				if userID != 0 {
+					s.changed(userID) // only now, because until then it is shown as being sent
+				}
 				s.poke()
 			})
 		})
@@ -636,8 +641,9 @@ func (s *Service) load(ctx context.Context, id int64) (m message, err error) {
 	return m, json.Unmarshal([]byte(recipients), &m.recipients)
 }
 
-// attempt sends one message, or stores its copy if it is sent already.
-func (s *Service) attempt(ctx context.Context, id int64) {
+// attempt sends one message, or stores its copy if it is sent already. It returns
+// whose message it is, or 0 if there is none.
+func (s *Service) attempt(ctx context.Context, id int64) (userID int64) {
 	log := slog.With("outbox", id)
 	// The result must be stored even if ctx ends.
 	store := context.WithoutCancel(ctx)
@@ -646,9 +652,9 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 		if !errors.Is(err, ErrNotFound) { // discarded a moment ago
 			log.Error("cannot read a message from the outbox", "err", err)
 		}
-		return
+		return 0
 	}
-	defer s.changed(m.userID)
+	userID = m.userID
 	s.changed(m.userID) // shows it as being sent
 
 	defer s.pokeCopies() // the draft may be gone
@@ -671,12 +677,12 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 		}
 		if err != nil {
 			s.storeFailure(store, ctx, m, err, log)
-			return
+			return userID
 		}
 		log.Info("message sent", "account", m.accountID)
 		if err := s.storeSuccess(store, m, saveSent); err != nil {
 			log.Error("cannot store that a message was sent", "err", err)
-			return
+			return userID
 		}
 		m.attempts = 0
 	}
@@ -684,7 +690,7 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 		if err := s.remove(store, m.userID, m.id); err != nil && !errors.Is(err, ErrNotFound) {
 			log.Error("cannot remove a message from the outbox", "err", err)
 		}
-		return
+		return userID
 	}
 	if err == nil {
 		err = contain.Panics(func() error {
@@ -694,7 +700,7 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 	if err == nil {
 		err = s.remove(store, m.userID, m.id)
 	} else if ctx.Err() != nil {
-		return // the program stops, so it is nobody's fault
+		return userID // the program stops, so it is nobody's fault
 	} else {
 		log.Warn("cannot store a copy of a sent message, will retry", "err", err)
 		err = s.postpone(store, m, Sent, explain(err))
@@ -702,6 +708,7 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 	if err != nil {
 		log.Error("cannot update the outbox", "err", err)
 	}
+	return userID
 }
 
 // storeSuccess removes the draft. The message goes as well, unless its copy

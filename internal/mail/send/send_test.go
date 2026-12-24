@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -470,7 +471,11 @@ func testCopyIsRepeated(t *testing.T, saveErr error) {
 	if e.drafts() != 0 {
 		t.Error("the draft of a sent message is still there")
 	}
-	if _, err := e.service.Edit(context.Background(), userID, e.outbox()[0].ID); !errors.Is(err, ErrNotFound) {
+	id, err := e.outbox()[0].ID, ErrBusy
+	for errors.Is(err, ErrBusy) { // it is just being tried again
+		_, err = e.service.Edit(context.Background(), userID, id)
+	}
+	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("edited a sent message: %v", err)
 	}
 	e.set(func() { e.saveErr = nil })
@@ -635,6 +640,43 @@ func TestRemovedSender(t *testing.T) {
 	e.wait("sent", empty)
 	if e.received[0].from != "shop@x.test" || e.received[1].from != "alice@example.test" {
 		t.Errorf("item %d: received %+v", item, e.received)
+	}
+}
+
+// Whoever sees that a message has failed can change it, and hears of it when that
+// is possible.
+func TestResultIsShownAfterTheAttempt(t *testing.T) {
+	e := newEnv(t)
+	_, id := e.queue("bob@x.test")
+	s := e.service
+	_, err := e.db.Exec(`UPDATE outbox SET state = 'failed'`)
+	e.must(err)
+	s.active[id] = e.account
+	if !in(Sending)(e.outbox()) {
+		t.Errorf("outbox = %+v during the attempt", e.outbox())
+	}
+	delete(s.active, id)
+	if !in(Failed)(e.outbox()) {
+		t.Errorf("outbox = %+v after the attempt", e.outbox())
+	}
+
+	_, err = e.db.Exec(`UPDATE outbox SET state = 'queued'`)
+	e.must(err)
+	e.mail = &smtp.SMTPError{Code: 550, Message: "No"}
+	var last atomic.Int64
+	e.hub.Listen(func(_ int64, ev events.Event) {
+		if ev.Type == events.TypeOutboxChanged {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			last.Store(int64(len(s.active)) + 1)
+		}
+	})
+	e.must(s.Start())
+	e.wait("failed", in(Failed))
+	for deadline := time.Now().Add(5 * time.Second); last.Load() != 1; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the last event came before the attempt was over")
+		}
 	}
 }
 

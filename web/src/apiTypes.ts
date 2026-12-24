@@ -240,6 +240,31 @@ export type SearchRequest = {
   keep: number[];
 };
 
+/** SearchElsewhereRequest is a search for contacts or events. */
+export type SearchElsewhereRequest = {
+  query: string;
+  /** like Europe/Berlin */
+  timeZone: string;
+};
+
+/** FoundContacts are the contacts that a search has found, the best first. */
+export type FoundContacts = {
+  contacts: Contact[];
+  /** there are too many to return all */
+  more: boolean;
+  /** skipped means that the query has filters that only make sense for messages. */
+  skipped: boolean;
+};
+
+/** FoundEvents are the events that a search has found: from today on, and then what is over. */
+export type FoundEvents = {
+  events: CalendarEvent[];
+  /** there are too many to return all */
+  more: boolean;
+  /** see foundContacts */
+  skipped: boolean;
+};
+
 export type TextSearchStopped =
   | "replaced" // by a newer search
   | "limit"; // too many results

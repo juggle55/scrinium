@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/juggle55/scrinium/internal/dav/davtest"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 )
 
@@ -99,5 +101,50 @@ func TestSearchTextsAPI(t *testing.T) {
 	s.opts.Sync.Close()
 	if strings.Contains(log.String(), "secretterm") {
 		t.Errorf("search terms were logged: %s", log.String())
+	}
+}
+
+func TestSearchElsewhere(t *testing.T) {
+	var log bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(previous)
+
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "a", "Work")
+	sim.Put("alice", "a", "e", davtest.Event("e", "20260102T090000Z", "Regatta Kiel"))
+	sim.SetBook("alice", "b", "Friends")
+	sim.Put("alice", "b", "c", davtest.Contact("c", "Regatta Verein"))
+	s := newAccountServer(t, testBox(t))
+	s.withCalendar(testBox(t), sim.URL)
+	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.waitCalendars(s.alice, davstore.Idle, "Work")
+	s.waitAddressBooks(s.alice, davstore.Idle, 1)
+
+	const events, people = "/api/v1/search/calendar", "/api/v1/search/contacts"
+	body := func(q string) string { return fmt.Sprintf(`{"query":%q,"timeZone":"Europe/Berlin"}`, q) }
+	for _, tt := range []struct {
+		query           string
+		events, people  int
+		noDate, skipped bool
+	}{{"regatta", 1, 1, false, false}, {"kiel", 1, 0, false, false}, {"regatta before:2026-02-01", 1, 0, true, false}, {"regatta from:x", 0, 0, true, true}, {"", 0, 0, true, true}} {
+		e := decode[foundEvents](t, s.call(s.alice, "POST", events, body(tt.query), 200))
+		c := decode[foundContacts](t, s.call(s.alice, "POST", people, body(tt.query), 200))
+		if len(e.Events) != tt.events || len(c.Contacts) != tt.people || e.Skipped != tt.skipped || c.Skipped != tt.noDate || e.Events == nil || c.Contacts == nil {
+			t.Errorf("%q: %+v %+v", tt.query, e, c)
+		}
+	}
+	for _, path := range []string{events, people} {
+		if got := s.call(s.bob, "POST", path, body("regatta"), 200).Body.String(); strings.Contains(got, "Kiel") || strings.Contains(got, "Verein") {
+			t.Errorf("bob finds %s", got)
+		}
+		s.call(nil, "POST", path, body("regatta"), 401)
+		s.call(s.alice, "POST", path, body("before:x"), 400)
+		s.call(s.alice, "POST", path, `{"query":"x"}`, 400)
+		s.call(s.alice, "POST", path, body(strings.Repeat("x", 501)), 400)
+		s.call(s.alice, "GET", path+"?query=x", "", 404)
+	}
+	if strings.Contains(strings.ToLower(log.String()), "regatta") {
+		t.Errorf("the log has search terms: %s", log.String())
 	}
 }

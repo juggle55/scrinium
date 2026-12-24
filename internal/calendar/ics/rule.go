@@ -116,8 +116,23 @@ func parseUntil(v string, start moment) (time.Time, bool) {
 	return t, true
 }
 
-func (r *rule) iterator() rrule.Next {
-	set, err := rrule.NewRRule(r.opt)
+func (r *rule) iterator() rrule.Next { return iterate(r.opt) }
+
+// iteratorFrom may leave out what comes before a wall time. A rule for every
+// day or week without a number of times is the same if it starts some whole
+// periods later, so there is no need to calculate all the years before.
+func (r *rule) iteratorFrom(from time.Time) rrule.Next {
+	opt := r.opt
+	period := map[rrule.Frequency]time.Duration{rrule.HOURLY: time.Hour, rrule.DAILY: day, rrule.WEEKLY: 7 * day}[opt.Freq] * time.Duration(max(opt.Interval, 1))
+	// The first period may begin before the start, so one stays.
+	if skip := from.Sub(opt.Dtstart)/max(period, 1) - 1; period > 0 && opt.Count == 0 && skip > 0 {
+		opt.Dtstart = opt.Dtstart.Add(skip * period)
+	}
+	return iterate(opt)
+}
+
+func iterate(opt rrule.ROption) rrule.Next {
+	set, err := rrule.NewRRule(opt)
 	if err != nil {
 		return func() (time.Time, bool) { return time.Time{}, false }
 	}

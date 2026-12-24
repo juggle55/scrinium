@@ -28,7 +28,7 @@ type Occurrence struct {
 	// Incomplete means that Scrinium does not calculate the other occurrences.
 	Incomplete bool `json:"incomplete"`
 
-	start time.Time
+	start, end time.Time
 }
 
 // Period is the answer to what takes place in a period.
@@ -93,7 +93,7 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 
 func toOccurrence(eventID, calendarID int64, o ics.Occurrence, loc *time.Location) Occurrence {
 	out := Occurrence{EventID: eventID, CalendarID: calendarID, Key: o.Key, AllDay: o.AllDay, Title: o.Event.Summary(), Location: o.Event.Location(),
-		Repeats: o.Repeats, Cancelled: o.Event.Cancelled(), Incomplete: o.Incomplete, start: o.Start}
+		Repeats: o.Repeats, Cancelled: o.Event.Cancelled(), Incomplete: o.Incomplete, start: o.Start, end: o.End}
 	format := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 	if o.AllDay {
 		// Midnight may not exist on the day the clocks change; noon does.

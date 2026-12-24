@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
+	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -115,5 +118,64 @@ func (s *server) searchTexts(w http.ResponseWriter, r *http.Request) {
 		lines.Encode(textLine{Stopped: textReplaced}) //nolint:errcheck // the last line
 	case errors.Is(err, mailsync.ErrLimit):
 		lines.Encode(textLine{Stopped: textLimit}) //nolint:errcheck // the last line
+	}
+}
+
+// maxFound is how many contacts or events a search returns.
+const maxFound = 200
+
+// elsewhereRequest is a search for contacts or events.
+type elsewhereRequest struct {
+	Query    string `json:"query"`
+	TimeZone string `json:"timeZone"` // like Europe/Berlin
+}
+
+// readElsewhere reads such a search. It has the same language as readSearch.
+func readElsewhere(w http.ResponseWriter, r *http.Request) (q search.Query, zone *time.Location, err error) {
+	var body elsewhereRequest
+	if err := readJSON(w, r, &body); err != nil {
+		return nil, nil, err
+	}
+	if zone, err = timeZone(body.TimeZone); err == nil {
+		q, err = search.Parse(body.Query, zone)
+	}
+	return q, zone, err
+}
+
+// foundContacts are the contacts that a search has found, the best first.
+type foundContacts struct {
+	Contacts []contacts.Contact `json:"contacts"`
+	More     bool               `json:"more"` // there are too many to return all
+	// Skipped means that the query has filters that only make sense for messages.
+	Skipped bool `json:"skipped"`
+}
+
+func (s *server) searchContacts(w http.ResponseWriter, r *http.Request) {
+	q, _, err := readElsewhere(w, r)
+	out := foundContacts{Skipped: q.Words(false) == nil}
+	if err == nil {
+		out.Contacts, out.More, err = s.opts.Contacts.Search(r.Context(), userID(r), q, maxFound)
+	}
+	if !gone(r) {
+		respond(w, http.StatusOK, out, err)
+	}
+}
+
+// foundEvents are the events that a search has found: from today on, and then
+// what is over.
+type foundEvents struct {
+	Events  []calendar.Occurrence `json:"events"`
+	More    bool                  `json:"more"`    // there are too many to return all
+	Skipped bool                  `json:"skipped"` // see foundContacts
+}
+
+func (s *server) searchCalendar(w http.ResponseWriter, r *http.Request) {
+	q, zone, err := readElsewhere(w, r)
+	out := foundEvents{Skipped: q.Words(true) == nil}
+	if err == nil {
+		out.Events, out.More, err = s.opts.Calendar.Search(r.Context(), userID(r), q, time.Now(), zone, maxFound)
+	}
+	if !gone(r) {
+		respond(w, http.StatusOK, out, err)
 	}
 }

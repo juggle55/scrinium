@@ -107,6 +107,26 @@ func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) 
 	return o, err
 }
 
+// ObjectsByUID returns the ones with this UID that lists show, wherever they
+// are. Those that can be changed come first.
+func (s *Store) ObjectsByUID(ctx context.Context, userID int64, kind *Kind, uid string) (out []Object, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.read_only FROM dav_objects o
+		JOIN `+kind.Table+` i ON i.object_id = o.id JOIN dav_collections c ON c.id = o.collection_id
+		WHERE o.uid = ? AND c.user_id = ? AND c.kind = ? ORDER BY c.read_only, o.id`, uid, userID, kind.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var o Object
+		if err := rows.Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.ReadOnly); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
 type storedObject struct{ path, etag string }
 
 // objects returns the paths and ETags in a collection by dav.PathKey.

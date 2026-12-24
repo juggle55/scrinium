@@ -139,6 +139,10 @@ var (
 
 // The calendar.
 var (
+	InvitationChanged          = define("invitationChanged", "Something has changed meanwhile. Nothing was stored or sent. Please have another look.")
+	EventAlreadyThere          = define("eventAlreadyThere", "The calendar server already has this event, or remembers that it was deleted. Nothing was sent. Try again in a moment, or choose another calendar.")
+	NotInvited                 = define("notInvited", "You are not among the participants of this event.")
+	AnswerNotSent              = define("answerNotSent", "The calendar is up to date, but the answer could not be put into the outbox. The organizer knows nothing of it yet.")
 	NoEvent                    = define("noEvent", "This event does not exist any more.")
 	NoCalendar                 = define("noCalendar", "This calendar does not exist any more.")
 	CalendarNotSetUp           = define("calendarNotSetUp", "Calendar and contacts are not set up. The administrator has to set SCRINIUM_DAV_URL.")

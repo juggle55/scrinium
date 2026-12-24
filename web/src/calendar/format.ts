@@ -52,6 +52,7 @@ export function describe(entry: Entry, timeZone: string): string {
     event.allDay && t.calendar.isAllDay,
     event.title || t.event.noTitle,
     event.cancelled && t.calendar.isCancelled,
+    event.declined && t.calendar.isDeclined,
     calendar.name,
   ]
     .filter(Boolean)

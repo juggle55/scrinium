@@ -118,7 +118,7 @@ function Item({ item }: { item: OutboxItem }) {
         <button type="button" disabled={busy} onClick={() => retry.mutate()} className={secondaryButton}>
           {item.state === "unclear" ? t.outbox.sendAgain : t.outbox.retry}
         </button>
-        {item.state !== "sent" && (
+        {item.editable && (
           <button type="button" disabled={busy} onClick={() => edit.mutate()} className={secondaryButton}>
             {t.edit}
           </button>

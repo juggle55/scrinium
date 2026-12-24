@@ -1,9 +1,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, isNotFound, type Attendee, type Calendar, type CalendarEventDetails } from "../api";
+import { notify } from "../actions";
+import AnswerButtons, { type Answer } from "../AnswerButtons";
 import { fullDateTime } from "../format";
-import { t } from "../i18n";
-import { eventKey } from "../queries";
+import { language, say, t } from "../i18n";
+import { Failure } from "../parts";
+import { eventKey, outboxQuery, reloadCalendar } from "../queries";
+import { queryClient } from "../session";
 import { errorBox, errorText, secondaryButton } from "../ui";
 import { chooseScope, removeEvent } from "./events.ts";
 import { formatDay, formatWhen, longDay } from "./format.ts";
@@ -120,18 +124,7 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
         {e.organizer && <Row label={t.event.organizer}>{person(e.organizer)}</Row>}
         {e.attendees.length > 0 && (
           <Row label={t.event.participants}>
-            <ul className="space-y-1">
-              {e.attendees.map((a, i) => (
-                <li key={i} className="break-words">
-                  {person(a)}
-                  <span className="text-zinc-500">
-                    {" · "}
-                    {t.event.answers[a.status] ?? t.event.noAnswer}
-                    {a.optional && `, ${t.event.optional}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <People list={e.attendees} />
           </Row>
         )}
         {e.reminders.length > 0 && (
@@ -145,11 +138,60 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
           </Row>
         )}
       </dl>
+      {!calendar.readOnly && !e.cancelled && <MyAnswer key={e.etag} event={e} timeZone={timeZone} />}
     </div>
   );
 }
 
-const person = (p: Attendee) => (p.name && p.addr && p.name !== p.addr ? `${p.name} (${p.addr})` : p.name || p.addr || t.event.unknownPerson);
+/** Participants with their answers. */
+export function People({ list }: { list: Attendee[] }) {
+  return (
+    <ul className="space-y-1">
+      {list.map((a, i) => (
+        <li key={i} className="break-words">
+          {person(a)}
+          <span className="text-zinc-500">
+            {" · "}
+            {t.event.answers[a.status] ?? t.event.noAnswer}
+            {a.optional && `, ${t.event.optional}`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Changes the answer to an invitation. */
+function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZone: string }) {
+  const save = useMutation({
+    mutationFn: ({ answer, only }: { answer: Answer; only: boolean }) =>
+      api.answerEvent(e.eventId, { ...answer, etag: e.etag, key: e.key, only, language }, timeZone),
+    onSuccess: ({ warning }, { answer }) => notify(warning ? say(warning) : t.invitation.done[answer.decision], !!warning),
+    onSettled: () => {
+      reloadCalendar();
+      void queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
+    },
+  });
+  if (!e.mine || !e.organizer) {
+    return null;
+  }
+  return (
+    <section aria-label={t.invitation.yourAnswer} className="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+      <h3 className="text-xs font-medium text-zinc-500">{t.invitation.yourAnswer}</h3>
+      <AnswerButtons
+        status={e.mine.status}
+        stored
+        disabled={save.isPending}
+        to={e.organizer.addr}
+        from={t.invitation.from(e.mine.address)}
+        onAnswer={(answer) => chooseScope(t.invitation.answerWhich, e.repeats, (only) => save.mutate({ answer, only }))}
+      />
+      {save.isError && <Failure>{save.error.message}</Failure>}
+    </section>
+  );
+}
+
+export const person = (p: Attendee) => (p.name && p.addr && p.name !== p.addr ? `${p.name} (${p.addr})` : p.name || p.addr || t.event.unknownPerson);
 
 /** The event in its own time zone, if the clock shows something else there. */
 function ownTime(e: CalendarEventDetails, timeZone: string): string {
@@ -174,7 +216,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Text({ text }: { text: string }) {
+/** Plain text with links. */
+export function Text({ text }: { text: string }) {
   return (
     <p className="break-words whitespace-pre-wrap">
       {findLinks(text).map((part, i) =>

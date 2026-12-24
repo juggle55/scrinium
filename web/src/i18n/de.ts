@@ -473,6 +473,7 @@ export const de: Texts = {
     isToday: "heute",
     isAllDay: "ganztags",
     isCancelled: "abgesagt",
+    isDeclined: "von dir abgesagt",
   },
 
   addressBook: {
@@ -600,6 +601,67 @@ export const de: Texts = {
         week: ["Woche", "Wochen"],
       }[unit];
       return `${count(n, one, many)} ${before ? "vorher" : "nach dem Beginn"}`;
+    },
+  },
+
+  invitation: {
+    label: "Einladung",
+    headings: {
+      request: "Einladung",
+      change: "Geänderter Termin",
+      cancel: "Abgesagter Termin",
+      reply: "Antwort auf eine Einladung",
+      other: "Nachricht zu einem Termin",
+    },
+    unreadable: "Diese Nachricht enthält eine Einladung, die Scrinium nicht lesen kann. Du kannst sie als Anhang speichern.",
+    unsupported: "Auf diese Art von Nachricht kann Scrinium nicht antworten.",
+    decisions: { accepted: "Zusagen", tentative: "Vielleicht", declined: "Absagen" },
+    declineWhat: "Du sagst ab. Was soll mit dem Termin geschehen?",
+    declineOut: "Nicht in den Kalender eintragen",
+    declineRemove: "Aus dem Kalender entfernen",
+    declineKeep: "Als abgesagt behalten",
+    addComment: "Kommentar hinzufügen",
+    comment: "Kommentar für den Organisator",
+    commentLabel: "Kommentar",
+    goesTo: (to) => `Deine Antwort geht an ${to}.`,
+    from: (from) => `Sie kommt von ${from}.`,
+    notInvited: "Keine deiner Adressen ist eingeladen. Du kannst trotzdem antworten, aber vielleicht wird das ignoriert.",
+    noOrganizer: "Die Einladung enthält keine Adresse, an die du antworten kannst.",
+    noCalendar: "Zum Antworten brauchst du einen Kalender, den du ändern kannst. Siehe Einstellungen.",
+    readOnly: "Der Termin steht in einem Kalender, den du nicht ändern kannst.",
+    yourAnswer: "Deine Antwort",
+    answerWhich: "Dieser Termin wiederholt sich. Wofür gilt deine Antwort?",
+    update: "Nur den Kalender aktualisieren",
+    remove: "Aus dem Kalender entfernen",
+    once: "Wiederholt sich nicht",
+    before: "vorher:",
+    meanwhile: "Zur selben Zeit",
+    people: (n) => count(n, "Person", "Personen"),
+    newDescription: "Die Beschreibung hat sich geändert.",
+    someOnly: (n) => (n === 1 ? "Hier geht es nur um einen Termin einer Serie." : `Hier geht es nur um ${n} Termine einer Serie.`),
+    dropped: (n) =>
+      n === 1
+        ? "Ein Termin der Serie hatte eine eigene Zeit oder einen eigenen Text. Die neue Fassung erwähnt das nicht, daher geht es verloren."
+        : `${n} Termine der Serie hatten eine eigene Zeit oder einen eigenen Text. Die neue Fassung erwähnt das nicht, daher geht es verloren.`,
+    otherSender: (from) => `Die Nachricht kommt von ${from}, nicht vom Organisator. Bei Kalenderdiensten ist das üblich.`,
+    otherOrganizer: (from, before, now) =>
+      `Vorsicht: Diese Nachricht kommt von ${from}. Den Termin in deinem Kalender hat ${before} organisiert, diese Nachricht nennt ${now}. So etwas kann jeder senden.`,
+    despite: "Ich vertraue dieser Nachricht",
+    inCalendar: "Dieser Termin steht in deinem Kalender.",
+    rescheduled: "Der Termin wurde verschoben. Deine bisherige Antwort gilt daher nicht mehr.",
+    states: {
+      outdated: "Dein Kalender hat eine neuere Fassung dieses Termins. Diese Nachricht ändert nichts.",
+      over: "Dieser Termin ist vorbei.",
+      own: "Du organisierst diesen Termin.",
+      gone: "Der Termin steht nicht in deinem Kalender.",
+      others: "Andere wurden von diesem Termin ausgeladen. In deinem Kalender bleibt er stehen.",
+    },
+    done: {
+      accepted: "Zugesagt. Die Antwort ist unterwegs.",
+      tentative: "Mit „vielleicht“ geantwortet. Die Antwort ist unterwegs.",
+      declined: "Abgesagt. Die Antwort ist unterwegs.",
+      update: "Kalender aktualisiert.",
+      remove: "Aus dem Kalender entfernt.",
     },
   },
 

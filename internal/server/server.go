@@ -91,6 +91,8 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/messages", s.listMessages)
 	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
 	api.HandleFunc("POST /api/v1/messages/{id}/opened", s.messageOpened)
+	api.HandleFunc("GET /api/v1/messages/{id}/invitation", s.getInvitation)
+	api.HandleFunc("POST /api/v1/messages/{id}/invitation", s.answerInvitation)
 	api.HandleFunc("GET /api/v1/messages/{id}/parts/{part}", s.getPart)
 	api.HandleFunc("GET /api/v1/messages/{id}/images/{n}", s.getImage)
 	api.HandleFunc("POST /api/v1/messages/actions", s.messageActions)
@@ -140,6 +142,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/calendar/events/{id}", s.getEvent)
 	api.HandleFunc("PUT /api/v1/calendar/events/{id}", s.updateEvent)
 	api.HandleFunc("DELETE /api/v1/calendar/events/{id}", s.deleteEvent)
+	api.HandleFunc("POST /api/v1/calendar/events/{id}/answer", s.answerEvent)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, phrase.Untranslated("not found"))

@@ -1,0 +1,160 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/phrase"
+)
+
+// openInvitation finds the invitation in the message in the path.
+func (s *server) openInvitation(r *http.Request) (calendar.InvitationMail, error) {
+	l, m, err := s.openMessage(r)
+	if err != nil {
+		return calendar.InvitationMail{}, err
+	}
+	out := calendar.InvitationMail{AccountID: l.AccountID}
+	var ok bool
+	if out.Data, out.Method, ok = m.Invitation(); !ok {
+		return out, cache.ErrNotFound
+	}
+	if len(m.From) > 0 {
+		out.From = m.From[0].Addr
+	}
+	account, err := s.opts.Accounts.Get(r.Context(), userID(r), l.AccountID)
+	out.SenderID = account.SenderFor(m).ID
+	return out, err
+}
+
+// getInvitation compares the invitation in a message with the calendar. Like
+// every GET request, it changes nothing.
+func (s *server) getInvitation(w http.ResponseWriter, r *http.Request) {
+	loc, err := timeZone(r.URL.Query().Get("timeZone"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	mail, err := s.openInvitation(r)
+	if err != nil {
+		messageError(w, err)
+		return
+	}
+	v, err := s.opts.Calendar.Invitation(r.Context(), userID(r), mail, time.Now(), loc)
+	respond(w, http.StatusOK, v, err)
+}
+
+// invitationAnswer is a decision, and the language of the mail.
+type invitationAnswer struct {
+	calendar.InvitationAnswer
+	Language auth.Language `json:"language,omitempty"` // English by default
+}
+
+// answeredInvitation says what has happened.
+type answeredInvitation struct {
+	// Undo brings a removed event back for a short time.
+	Undo string `json:"undo"`
+	// Warning is there if the calendar was changed, but no answer can be sent.
+	Warning phrase.Text `json:"warning,omitempty"`
+}
+
+// answerInvitation changes the calendar first. If that fails, nobody is told
+// something that is not true.
+func (s *server) answerInvitation(w http.ResponseWriter, r *http.Request) {
+	var req invitationAnswer
+	if err := readJSON(w, r, &req); err != nil {
+		fail(w, err)
+		return
+	}
+	loc, err := timeZone(r.URL.Query().Get("timeZone"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	mail, err := s.openInvitation(r)
+	if err != nil {
+		messageError(w, err)
+		return
+	}
+	reply, undo, err := s.opts.CalendarEditor.AnswerInvitation(r.Context(), userID(r), mail, req.InvitationAnswer, time.Now(), loc)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, answeredInvitation{Undo: undo, Warning: s.sendReply(r, reply, req.Language, loc)})
+}
+
+// eventAnswer is the same from the event in the calendar.
+type eventAnswer struct {
+	calendar.EventAnswer
+	Language auth.Language `json:"language,omitempty"`
+}
+
+func (s *server) answerEvent(w http.ResponseWriter, r *http.Request) {
+	changeEvent(w, r, http.StatusOK, func(req eventAnswer, loc *time.Location) (answeredInvitation, error) {
+		reply, err := s.opts.CalendarEditor.Answer(r.Context(), userID(r), pathID(r), req.EventAnswer, time.Now(), loc)
+		if err != nil {
+			return answeredInvitation{}, err
+		}
+		return answeredInvitation{Warning: s.sendReply(r, reply, req.Language, loc)}, nil
+	})
+}
+
+// sendReply puts the answer into the outbox. The calendar has it already, so
+// a failure is only a warning.
+func (s *server) sendReply(r *http.Request, reply *calendar.ReplyMail, language auth.Language, loc *time.Location) phrase.Text {
+	if reply == nil {
+		return nil
+	}
+	words := phrase.EnglishAnswer
+	if language == auth.German {
+		words = phrase.GermanAnswer
+	}
+	start, err := time.Parse(time.RFC3339, reply.Event.Start)
+	if reply.Event.AllDay {
+		start, err = time.Parse(time.DateOnly, reply.Event.Start)
+	}
+	if err == nil {
+		o := mime.Outgoing{To: []mime.Address{{Addr: reply.To}}, Calendar: reply.Calendar, Method: "REPLY"}
+		if !reply.Event.AllDay {
+			start = start.In(loc)
+		}
+		o.Subject, o.Text = words.Mail(string(reply.Decision), s.senderName(r, reply.SenderID), reply.Event.Title, start, reply.Event.AllDay, reply.Comment)
+		err = s.opts.Send.QueueMessage(context.WithoutCancel(r.Context()), userID(r), reply.SenderID, o)
+	}
+	if err != nil {
+		slog.Error("cannot send the answer to an invitation", "err", err)
+		return phrase.AnswerNotSent.Say()
+	}
+	return nil
+}
+
+// senderName is how the user calls themselves in mail.
+func (s *server) senderName(r *http.Request, id int64) string {
+	list, err := s.opts.Accounts.List(r.Context(), userID(r))
+	if err != nil {
+		slog.Error("cannot read the accounts", "err", err)
+	}
+	for _, a := range list {
+		for _, sender := range a.Senders {
+			if sender.ID == id {
+				return strings.TrimSpace(senderText(sender))
+			}
+		}
+	}
+	return ""
+}
+
+func senderText(s accounts.Sender) string {
+	if s.Name == "" {
+		return s.Address
+	}
+	return s.Name + " (" + s.Address + ")"
+}

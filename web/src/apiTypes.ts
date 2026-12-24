@@ -361,6 +361,8 @@ export type MessageDetail = {
   attachments: Attachment[];
   /** damaged, or cut off at a limit */
   incomplete: boolean;
+  /** invitation means that there is more to load, see invitationView. */
+  invitation: boolean;
 };
 
 /** Action is something to do with messages. */
@@ -488,6 +490,11 @@ export type OutboxItem = {
   attempts: number;
   nextAttemptAt: string;
   createdAt: string;
+  /**
+   * editable is false for messages that Scrinium has written, such as the answer to an
+   * invitation. They can only be sent or discarded.
+   */
+  editable: boolean;
 };
 
 /** EditResponse names the draft that a message became again. */
@@ -813,6 +820,8 @@ export type CalendarEvent = {
   location: string;
   repeats: boolean;
   cancelled: boolean;
+  /** declined means that the user does not come. */
+  declined: boolean;
   /** incomplete means that Scrinium does not calculate the other occurrences. */
   incomplete: boolean;
 };
@@ -884,6 +893,8 @@ export type EventTimes = {
 export type CalendarEventDetails = CalendarEvent & EventText & {
   /** etag names the version, see EventChange. */
   etag: string;
+  /** mine is the answer of the user, or null if there is nobody to answer to. */
+  mine: MyAnswer | null;
 };
 
 /** RepeatUnit is how often an event repeats. */
@@ -968,6 +979,141 @@ export type RemovedEvent = {
 export type SavedEvent = {
   event: CalendarEventDetails;
   /** warning is missing if everything worked. */
+  warning?: ServerText;
+};
+
+/** MyAnswer is what the user has answered to someone else's invitation. */
+export type MyAnswer = {
+  /** address is the one that was invited. */
+  address: string;
+  senderId: number;
+  /** see ics.Person */
+  status: string;
+};
+
+/** InvitationKind is what a message wants. */
+export type InvitationKind =
+  | "request" // an invitation or a change
+  | "cancel"
+  | "reply"
+  | "other"; // nothing that Scrinium can do something with
+
+/** InvitationState says what the user can do. */
+export type InvitationState =
+  | "new" // answer
+  | "same" // answer again
+  | "newer" // answer or store, or for a cancellation remove
+  | "outdated" // the calendar has a newer version
+  | "over"
+  | "own" // the user is the organizer
+  | "gone" // cancelled, and not in the calendar
+  | "others" // cancelled for others only
+  | "nothing"; // only to look at
+
+/** InvitationDoubt is a reason not to believe a message. */
+export type InvitationDoubt =
+  | ""
+  | "sender"
+  | "organizer";
+
+/** ChangedField is something that a message changes. */
+export type ChangedField =
+  | "time"
+  | "repeat"
+  | "title"
+  | "location"
+  | "description";
+
+/** Invitation is a message about an event, compared with the calendar. */
+export type Invitation = {
+  kind: InvitationKind;
+  state: InvitationState;
+  /** event is as in the message. It is null if that cannot be read. */
+  event: CalendarEventDetails | null;
+  /** noTime means that neither the message nor the calendar says when it is. */
+  noTime: boolean;
+  /** count is how many occurrences of a series the message is about, or 0 for all of it. */
+  count: number;
+  /** stored is the event in the calendar, or null. */
+  stored: CalendarEventDetails | null;
+  changes: ChangedField[];
+  /** rescheduled means that an earlier answer does not count any more. */
+  rescheduled: boolean;
+  /** dropped counts occurrences that were changed on their own and are lost. */
+  dropped: number;
+  doubt: InvitationDoubt;
+  /** who has sent the message */
+  from: string;
+  /** mine is null if the user was not invited. They can still answer. */
+  mine: MyAnswer | null;
+  /** canAnswer is false if the organizer has no usable address. */
+  canAnswer: boolean;
+  /** proposed for who was not invited */
+  senderId: number;
+  /** in an answer */
+  comment: string;
+  /** calendarId is the one proposed for a new event, 0 if there is none. */
+  calendarId: number;
+  /** readOnly means that the event is in a calendar that cannot be changed. */
+  readOnly: boolean;
+  /** meanwhile is what else takes place at that time. */
+  meanwhile: CalendarEvent[];
+  /** version names the state that the user sees, for the answer. */
+  version: string;
+};
+
+/** InvitationDecision is what the user does with an invitation. */
+export type InvitationDecision =
+  | "accepted"
+  | "tentative"
+  | "declined"
+  | "update" // without an answer
+  | "remove";
+
+/** InvitationChoice is what to do with an invitation. */
+export type InvitationChoice = {
+  decision: InvitationDecision;
+  /** see Invitation */
+  version: string;
+  /** calendarId is for an event that is not in a calendar yet. */
+  calendarId: number;
+  /** keep stores the event also if the user declines. */
+  keep: boolean;
+  /** for the organizer */
+  comment: string;
+  /** senderId is only used if the user was not invited. */
+  senderId: number;
+  /** despite confirms that the user has seen a doubt about the organizer. */
+  despite: boolean;
+};
+
+/** InvitationAnswer is a decision, and the language of the mail. */
+export type InvitationAnswer = InvitationChoice & {
+  /** English by default */
+  language?: Language;
+};
+
+/** EventChoice changes an earlier answer from the event in the calendar. */
+export type EventChoice = {
+  decision: InvitationDecision;
+  etag: string;
+  key: string;
+  /** this one of a series */
+  only: boolean;
+  keep: boolean;
+  comment: string;
+};
+
+/** EventAnswer is the same from the event in the calendar. */
+export type EventAnswer = EventChoice & {
+  language?: Language;
+};
+
+/** AnsweredInvitation says what has happened. */
+export type AnsweredInvitation = {
+  /** undo brings a removed event back for a short time. */
+  undo: string;
+  /** warning is there if the calendar was changed, but no answer can be sent. */
   warning?: ServerText;
 };
 

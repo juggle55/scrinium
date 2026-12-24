@@ -43,6 +43,9 @@ type Item struct {
 	Attempts      int         `json:"attempts"`
 	NextAttemptAt string      `json:"nextAttemptAt"`
 	CreatedAt     string      `json:"createdAt"`
+	// Editable is false for messages that Scrinium has written, such as the
+	// answer to an invitation. They can only be sent or discarded.
+	Editable bool `json:"editable"`
 }
 
 // SentSaver stores a message in the Sent folder of an account. It must not
@@ -173,15 +176,46 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	if from.id == 0 {
 		return 0, invalid.New(phrase.NoSender.Say())
 	}
+	o.References = strings.Fields(refs)
+	if o.Attachments, err = attachments(ctx, tx, draftID); err != nil {
+		return 0, err
+	}
+	return enqueue(ctx, tx, userID, from, o, bcc, all, orNull(draftID))
+}
+
+// QueueMessage puts a message into the outbox that Scrinium has written itself.
+func (s *Service) QueueMessage(ctx context.Context, userID, senderID int64, o mime.Outgoing) error {
+	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		from, err := getSender(ctx, tx, userID, senderID)
+		if err != nil {
+			return err
+		}
+		if from.id == 0 {
+			return invalid.New(phrase.NoSender.Say())
+		}
+		var all []string
+		for _, a := range o.To {
+			all = append(all, a.Addr)
+		}
+		o.Date = time.Now()
+		_, err = enqueue(ctx, tx, userID, from, o, nil, all, sql.NullInt64{})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.changed(userID)
+	s.poke()
+	return nil
+}
+
+// enqueue builds a message and stores it for all recipients.
+func enqueue(ctx context.Context, tx *sql.Tx, userID int64, from sender, o mime.Outgoing, bcc []mime.Address, all []string, draftID sql.NullInt64) (id int64, err error) {
 	o.From = mime.Address{Name: from.name, Addr: from.address}
 	if _, err := parseAddresses(phrase.BadSender, o.From.Addr); err != nil {
 		return 0, err
 	}
-	o.References = strings.Fields(refs)
 	if o.MessageID, err = mime.NewMessageID(o.From.Addr); err != nil {
-		return 0, err
-	}
-	if o.Attachments, err = attachments(ctx, tx, draftID); err != nil {
 		return 0, err
 	}
 	raw, err := o.Build()
@@ -193,7 +227,7 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, next_attempt_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		userID, from.accountID, draftID, o.MessageID, o.From.Addr, string(recipients), d.Subject, mime.BccHeader(bcc), raw, now, now).Scan(&id); err != nil {
+		userID, from.accountID, draftID, o.MessageID, o.From.Addr, string(recipients), o.Subject, mime.BccHeader(bcc), raw, now, now).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, nil
@@ -228,7 +262,7 @@ func parseAddresses(where phrase.Phrase, input string) ([]mime.Address, error) {
 // Outbox lists the user's messages that are not sent yet, oldest first.
 func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, account_id, recipients, subject, state, error, error_text, attempts, next_attempt_at, created_at
+		SELECT id, account_id, recipients, subject, state, error, error_text, attempts, next_attempt_at, created_at, draft_id IS NOT NULL AND state <> 'sent'
 		FROM outbox WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
@@ -238,7 +272,7 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	for rows.Next() {
 		var i Item
 		var recipients, oldError, errorText string
-		if err := rows.Scan(&i.ID, &i.AccountID, &recipients, &i.Subject, &i.State, &oldError, &errorText, &i.Attempts, &i.NextAttemptAt, &i.CreatedAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.AccountID, &recipients, &i.Subject, &i.State, &oldError, &errorText, &i.Attempts, &i.NextAttemptAt, &i.CreatedAt, &i.Editable); err != nil {
 			return nil, err
 		}
 		if errorText != "" {

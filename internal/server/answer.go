@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -164,6 +165,10 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusBadGateway, phrase.CalendarUnclear.Say()
 	case errors.Is(err, davstore.ErrUndoTooLate):
 		return http.StatusConflict, phrase.EventUndoTooLate.Say()
+	case errors.Is(err, calendar.ErrInvitationChanged):
+		return http.StatusConflict, phrase.InvitationChanged.Say()
+	case errors.Is(err, calendar.ErrAlreadyThere):
+		return http.StatusConflict, phrase.EventAlreadyThere.Say()
 	case errors.Is(err, ics.ErrNotEditable):
 		return http.StatusConflict, phrase.EventNotEditable.Say()
 	case errors.Is(err, dav.ErrRefused):

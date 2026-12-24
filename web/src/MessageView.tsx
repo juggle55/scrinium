@@ -4,6 +4,7 @@ import { api, type Address, type Attachment, type MessageDetail } from "./api";
 import { showSender } from "./contacts/edit";
 import { compose } from "./drafts";
 import { dateTime, fileSize } from "./format";
+import Invitation from "./Invitation";
 import { t } from "./i18n";
 import { davAccountQuery, messageQuery } from "./queries";
 import { useShortcuts } from "./shortcuts";
@@ -97,6 +98,7 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
         )}
       </header>
 
+      {m.invitation && <Invitation messageId={m.id} />}
       {m.incomplete && (
         <p className={`m-4 mb-0 shrink-0 ${warningBox}`}>
           {t.message.incomplete}

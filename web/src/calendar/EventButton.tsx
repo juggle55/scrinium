@@ -30,7 +30,8 @@ export default function EventButton({ entry, timeZone, selected, onOpen, filled,
       onClick={() => onOpen(entry)}
       style={{ ...style, ...(filled && colors(entry.event.cancelled ? "#a1a1aa" : entry.calendar.color)) }}
       className={`overflow-hidden text-left text-xs focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-accent ${
-        entry.event.cancelled ? "line-through" : ""
+        entry.event.cancelled || entry.event.declined ? "line-through" : ""
+      } ${entry.event.declined ? "opacity-60" : ""
       } ${active ? "ring-2 ring-brand-accent" : ""} ${filled ? "rounded" : "rounded hover:bg-zinc-100 dark:hover:bg-zinc-800"} ${className}`}
     >
       {children}

@@ -90,7 +90,11 @@ func (d *Editor) Change(ctx context.Context, userID, id int64, c EventChange, lo
 	if err != nil {
 		return Saved{}, d.explain(ctx, err, userID, id, c.Key, c.Only, loc)
 	}
-	text, err := ics.Edit(o.Data, c.Key, c.Only, c.Change, c.DropMisfits, time.Now())
+	own, err := d.store.own(ctx, userID, 0)
+	if err != nil {
+		return Saved{}, err
+	}
+	text, err := ics.Edit(o.Data, c.Key, c.Only, c.Change, c.DropMisfits, time.Now(), own.list())
 	if err != nil {
 		return Saved{}, missing(err)
 	}
@@ -152,7 +156,11 @@ func (d *Editor) Delete(ctx context.Context, userID, id int64, etag, key string,
 	}
 	text := ""
 	if only {
-		if text, err = ics.Remove(o.Data, key, time.Now()); err != nil {
+		own, err := d.store.own(ctx, userID, 0)
+		if err != nil {
+			return "", err
+		}
+		if text, err = ics.Remove(o.Data, key, time.Now(), own.list()); err != nil {
 			return "", missing(err)
 		}
 	}

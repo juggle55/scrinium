@@ -61,7 +61,7 @@ func diff(before, after string) (out []string) {
 
 func edit(t *testing.T, data, key string, c Change) string {
 	t.Helper()
-	out, err := Edit(data, key, key != "", c, false, editTime)
+	out, err := Edit(data, key, key != "", c, false, editTime, nil)
 	if err != nil {
 		t.Fatalf("%v (%#v)", err, err)
 	}
@@ -161,10 +161,10 @@ func TestEditOneOccurrence(t *testing.T) {
 	}
 	same(t, expand(t, parse(t, again), "Europe/Berlin", "2026-04-10", "2026-05-01"), []string{"04-14 14:00/04-14 15:00 Once"})
 
-	if _, err := Edit(data, "20260406T080000Z", true, Change{Title: ptr("x")}, false, editTime); !errors.Is(err, ErrNoOccurrence) {
+	if _, err := Edit(data, "20260406T080000Z", true, Change{Title: ptr("x")}, false, editTime, nil); !errors.Is(err, ErrNoOccurrence) {
 		t.Errorf("deleted occurrence: %v", err)
 	}
-	if _, err := Edit(data, x.Key, true, Change{Repeat: &Repeat{Unit: EveryDay, Interval: 1}}, false, editTime); err == nil {
+	if _, err := Edit(data, x.Key, true, Change{Repeat: &Repeat{Unit: EveryDay, Interval: 1}}, false, editTime, nil); err == nil {
 		t.Error("an occurrence repeats")
 	}
 }
@@ -207,12 +207,12 @@ func TestEditSeries(t *testing.T) {
 			"03-02 13:00/03-02 13:00 a,03-10 13:00/03-10 13:00 a,03-12 13:00/03-12 13:00 a"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Edit(tt.data, "", false, tt.c, false, editTime)
+			_, err := Edit(tt.data, "", false, tt.c, false, editTime, nil)
 			var misfit *MisfitError
 			if errors.As(err, &misfit); (misfit == nil) != (tt.misfits == 0) || (misfit != nil && misfit.Count != tt.misfits) {
 				t.Fatalf("misfits: %v, want %d", err, tt.misfits)
 			}
-			got, err := Edit(tt.data, "", false, tt.c, true, editTime)
+			got, err := Edit(tt.data, "", false, tt.c, true, editTime, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -246,23 +246,23 @@ func TestEditRefuses(t *testing.T) {
 		{"reminder", odd, Change{Reminder: &ReminderChange{ptr(int64(1) << 60)}}},
 	} {
 		var wrong *invalid.Error
-		if _, err := Edit(tt.data, "", false, tt.c, false, editTime); !errors.As(err, &wrong) {
+		if _, err := Edit(tt.data, "", false, tt.c, false, editTime, nil); !errors.As(err, &wrong) {
 			t.Errorf("%s: %v", tt.name, err)
 		}
 	}
-	if _, err := Edit(odd, "", false, Change{Times: ok}, false, editTime); err != nil {
+	if _, err := Edit(odd, "", false, Change{Times: ok}, false, editTime, nil); err != nil {
 		t.Errorf("unusual rule at the same time: %v", err)
 	}
 	two := object("DTSTART:20260302T100000Z\nBEGIN:VALARM\nTRIGGER:-PT5M\nEND:VALARM\nBEGIN:VALARM\nTRIGGER:-PT9M\nEND:VALARM")
-	if _, err := Edit(two, "", false, Change{Reminder: &ReminderChange{}}, false, editTime); !errors.Is(err, ErrNotEditable) {
+	if _, err := Edit(two, "", false, Change{Reminder: &ReminderChange{}}, false, editTime, nil); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("two reminders: %v", err)
 	}
 	noUID := strings.Replace(object("DTSTART:20260101\nRDATE:20260104"), "UID:", "X-UID:", 1)
-	if _, err := Edit(noUID, "20260104", true, Change{Title: ptr("x")}, false, editTime); !errors.Is(err, ErrNotEditable) {
+	if _, err := Edit(noUID, "20260104", true, Change{Title: ptr("x")}, false, editTime, nil); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("an occurrence without UID: %v", err)
 	}
 	for _, data := range []string{"", "x", object("DTSTART:20260101", "DTSTART:20260102"), object("BEGIN:VTODO\nUID:x\nEND:VTODO")} {
-		if _, err := Edit(data, "", false, Change{Title: ptr("x")}, false, editTime); !errors.Is(err, ErrNotEditable) {
+		if _, err := Edit(data, "", false, Change{Title: ptr("x")}, false, editTime, nil); !errors.Is(err, ErrNotEditable) {
 			t.Errorf("%.40q: %v", data, err)
 		}
 	}
@@ -311,7 +311,7 @@ func TestRemove(t *testing.T) {
 	data := crlf(programs[0].data)
 	// One that was changed, then the rest.
 	for _, key := range []string{"20260330T080000Z", "20260323T090000Z", "20260413T080000Z"} {
-		out, err := Remove(data, key, editTime)
+		out, err := Remove(data, key, editTime, nil)
 		if err != nil {
 			t.Fatal(key, err)
 		}
@@ -325,20 +325,20 @@ func TestRemove(t *testing.T) {
 		if _, ok := parse(t, out).Find(key, time.UTC); ok {
 			t.Errorf("%s is still there", key)
 		}
-		if _, err := Remove(out, key, editTime); !errors.Is(err, ErrNoOccurrence) {
+		if _, err := Remove(out, key, editTime, nil); !errors.Is(err, ErrNoOccurrence) {
 			t.Errorf("%s again: %v", key, err)
 		}
 		data = out
 	}
 	single := object("RECURRENCE-ID:20260104T090000Z\nDTSTART:20260104T090000Z", "RECURRENCE-ID:20260105T090000Z\nDTSTART:20260105T090000Z")
-	out, err := Remove(single, "20260104T090000Z", editTime)
+	out, err := Remove(single, "20260104T090000Z", editTime, nil)
 	if err != nil || strings.Count(out, "BEGIN:VEVENT") != 1 {
 		t.Errorf("%v\n%s", err, out)
 	}
-	if out, err = Remove(out, "20260105T090000Z", editTime); out != "" || err != nil {
+	if out, err = Remove(out, "20260105T090000Z", editTime, nil); out != "" || err != nil {
 		t.Errorf("%v\n%s", err, out)
 	}
-	endless, err := Remove(object("DTSTART:20260104T090000Z\nRRULE:FREQ=DAILY"), "20260104T090000Z", editTime)
+	endless, err := Remove(object("DTSTART:20260104T090000Z\nRRULE:FREQ=DAILY"), "20260104T090000Z", editTime, nil)
 	if endless == "" || err != nil {
 		t.Errorf("endless series: %v", err)
 	}
@@ -401,7 +401,7 @@ func FuzzEdit(f *testing.F) {
 			c.Times = &Times{Start: start, End: start, TimeZone: "Europe/Berlin"}
 		}
 		began := time.Now()
-		out, err := Edit(data, key, only, c, true, editTime)
+		out, err := Edit(data, key, only, c, true, editTime, nil)
 		if d := time.Since(began); d > 5*time.Second {
 			t.Errorf("took %s", d)
 		}
@@ -412,6 +412,6 @@ func FuzzEdit(f *testing.F) {
 				t.Errorf("%v: %q became %q", err, data, out)
 			}
 		}
-		Remove(data, key, editTime) //nolint:errcheck
+		Remove(data, key, editTime, nil) //nolint:errcheck
 	})
 }

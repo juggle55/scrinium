@@ -3,7 +3,9 @@ package davstore
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"net"
 	"net/http"
@@ -77,6 +79,9 @@ func (s *Session) changed() {
 	s.sync.Now(s.userID, s.kind)
 }
 
+// Refresh starts a sync, if the copy is known to be behind.
+func (d *Editor) Refresh(userID int64) { d.sync.Now(userID, d.kind) }
+
 // Target returns a collection to write into.
 func (d *Editor) Target(ctx context.Context, userID, id int64) (c Collection, err error) {
 	err = d.store.db.QueryRowContext(ctx, `SELECT id, path, name, read_only FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?`,
@@ -117,7 +122,18 @@ func NewUID() string { return strings.ToLower(rand.Text()) + "@scrinium" }
 
 // Create stores a new object and returns its id.
 func (s *Session) Create(to Collection, text string) (id int64, err error) {
-	path := dav.NewPath(to.Path, s.kind.Ending)
+	return s.createAt(to, dav.NewPath(to.Path, s.kind.Ending), text)
+}
+
+// CreateAgain does the same for an object with a UID from elsewhere, which may
+// have been here before. Its path depends on the UID: RustiCal 0.20.3 remembers
+// deleted objects, and takes their UID only at the same path again.
+func (s *Session) CreateAgain(to Collection, uid, text string) (id int64, err error) {
+	sum := sha256.Sum256([]byte(uid))
+	return s.createAt(to, strings.TrimSuffix(to.Path, "/")+"/"+hex.EncodeToString(sum[:16])+s.kind.Ending, text)
+}
+
+func (s *Session) createAt(to Collection, path, text string) (id int64, err error) {
 	if err := s.put(path, text, ""); err != nil {
 		return 0, err
 	}

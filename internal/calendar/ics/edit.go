@@ -124,12 +124,14 @@ func Create(uid string, c Change, now time.Time) (string, error) {
 
 // Edit changes an event. With only, it changes the occurrence with this key,
 // otherwise the whole series. dropMisfits removes changed occurrences that do
-// not fit any more, instead of returning a MisfitError.
-func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time) (string, error) {
+// not fit any more, instead of returning a MisfitError. own are the addresses of
+// the user.
+func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time, own []string) (string, error) {
 	e, err := newEditor(data, now)
 	if err != nil {
 		return "", err
 	}
+	e.own = own
 	if only {
 		target, event, err := e.occurrence(key)
 		if err != nil {
@@ -159,11 +161,12 @@ func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time
 }
 
 // Remove deletes one occurrence. The result is empty if none is left.
-func Remove(data, key string, now time.Time) (string, error) {
+func Remove(data, key string, now time.Time, own []string) (string, error) {
 	e, err := newEditor(data, now)
 	if err != nil {
 		return "", err
 	}
+	e.own = own
 	event, start, err := e.find(key)
 	if err != nil {
 		return "", err
@@ -218,6 +221,7 @@ type editor struct {
 	series     *contentline.Component // nil if there are only single occurrences
 	event      *Event                 // what series said
 	now        time.Time
+	own        []string // addresses of the user
 }
 
 func newEditor(data string, now time.Time) (*editor, error) {
@@ -432,10 +436,18 @@ func (e *editor) change(target *contentline.Component, event *Event, c Change) e
 
 func stamp(t time.Time) string { return t.UTC().Format(wallFormat) + "Z" }
 
-// touch tells other programs that this version is newer.
+// touch tells other programs that this version is newer. If someone else is the
+// organizer, DTSTAMP and SEQUENCE stay: they number the organizer's versions, and
+// the next change would look outdated.
 func (e *editor) touch(c *contentline.Component) {
+	modified(c, c, e.now)
+	if c.Get(ical.PropOrganizer) != nil {
+		addr, _ := organizer(c)
+		if !slices.ContainsFunc(e.own, func(own string) bool { return strings.EqualFold(own, addr) }) {
+			return
+		}
+	}
 	c.Set(contentline.NewProp(ical.PropDateTimeStamp, stamp(e.now)))
-	c.Set(contentline.NewProp(ical.PropLastModified, stamp(e.now)))
 	n := 0
 	if _, err := fmt.Sscanf(strings.TrimSpace(c.Value(ical.PropSequence)), "%d", &n); err != nil || n < 0 || n > 1<<30 {
 		n = 0

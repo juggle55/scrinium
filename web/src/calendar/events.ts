@@ -49,7 +49,7 @@ const reason = (err: unknown) => (err instanceof Error ? err.message : "");
 export async function removeEvent(e: CalendarEventDetails, only: boolean, timeZone: string): Promise<boolean> {
   try {
     const { undo } = await api.deleteEvent(e.eventId, { etag: e.etag, key: e.key, only }, timeZone);
-    notify(t.form.removed, false, undo ? () => void restore(undo, timeZone) : undefined);
+    notify(t.form.removed, false, undo ? () => void restoreEvent(undo, timeZone) : undefined);
     return true;
   } catch (err) {
     notify(t.form.notRemoved(reason(err)), true);
@@ -59,7 +59,8 @@ export async function removeEvent(e: CalendarEventDetails, only: boolean, timeZo
   }
 }
 
-async function restore(undo: string, timeZone: string) {
+/** Brings a removed event back. */
+export async function restoreEvent(undo: string, timeZone: string) {
   try {
     await api.undoDeleteEvent(undo, timeZone);
     notify(t.form.restored);

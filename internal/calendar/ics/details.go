@@ -124,6 +124,17 @@ func (e *Event) reminder(p *ical.Prop) (Reminder, bool) {
 	return Reminder{}, false
 }
 
+// AnswerOf returns the answer of the participant whose address is meant, or
+// nothing.
+func (e *Event) AnswerOf(is func(addr string) bool) string {
+	for _, p := range e.props.Values(ical.PropAttendee) {
+		if person := toPerson(&p); person.Addr != "" && is(person.Addr) {
+			return person.Status
+		}
+	}
+	return ""
+}
+
 // Text is what a search looks at in one event.
 type Text struct {
 	// Key is the original start of an occurrence that was changed on its own,

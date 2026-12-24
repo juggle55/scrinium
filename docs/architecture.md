@@ -167,6 +167,29 @@ that needs them.
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
   tab uses one, so the reverse proxy should speak HTTP/2.
 
+### Conversations (M8)
+
+- **What belongs together** (`cache/conversations.go`): messages of one account that name each
+  other in `Message-ID`, `In-Reply-To` or the first of `References`. The table
+  `conversation_ids` has every id that was seen or named, so the order of the sync does not
+  matter, and neither does a message in the middle that is missing, as long as the next one
+  names an id that is known. A message that belongs to two conversations joins them. Subjects
+  do not count.
+- Messages from before 0022 are joined at the next start, 100,000 in about a second.
+- **Anyone can name any message,** so a stranger who knows an id can get into a conversation.
+  Nothing depends on belonging to one: images, the check of the sender and notifications look
+  at each message alone.
+- **Lists** (`?grouped=1`) have the newest message of each conversation in the folder, without a
+  table of their own. The unified inbox asks each inbox and merges, which is ten times faster
+  than one query. Searches return single messages, and the browser groups them.
+- **What is counted:** the folder of the list and all others except junk, trash and drafts.
+  Copies with the same `Message-ID` count once (Gmail's "All Mail").
+- **Actions** get the ids of the messages in the folder of the list, or those that a search has
+  found. So neither the user's own messages in Sent nor what has arrived meanwhile is touched.
+- **Reading:** a message is loaded when it comes near the screen, and marked as read when it is
+  there. Up to 1000 messages are shown.
+- With the setting off, lists and reading are as before.
+
 ### Flags, moving and deleting
 
 - One endpoint, `POST /api/v1/messages/actions`, handles any selection:
@@ -588,6 +611,10 @@ Notes on the two servers:
   - The browser shows the result in an `<iframe sandbox>` without scripts and
     without an origin, so it can reach neither the app nor the API.
   - The frame's own CSP allows nothing but inline styles and `data:` images.
+  - In a conversation, the frame has the origin of Scrinium, because its height has to be
+    measured (`MessageFrame.tsx`). It still allows no scripts, no forms and no top-level
+    navigation. If the server, the sandbox and the policy all failed, only the missing origin
+    would have helped. Single messages do not need this and have none.
 - **Images in mail:** browsers do not let a frame without an origin load
   anything from Scrinium, so the app around it fetches them and inserts them as
   `data:` URLs. Remote images are blocked until the user asks for them. The
@@ -862,5 +889,6 @@ To add a language:
 | 2026-12-24 | Reminders are off by default (M7) | The phone's calendar reads the same events and would remind a second time |
 | 2026-12-24 | One time zone per user for reminders (M7) | With one per device, travelling would show the same reminder twice |
 | 2026-12-24 | Conversations follow only what messages say about each other, not the subject (M8) | "Invoice" from two companies does not belong together |
+| 2026-12-24 | In conversations, the frame of a message has our origin, but no scripts (M8) | Its height cannot be measured otherwise, and each message would have a scroll bar of its own |
 | 2026-12-24 | Plain text stays the default for writing, and the server makes HTML and text from a draft (M8) | It works everywhere, and the browser does not have to be trusted |
 | 2026-12-24 | "This and all following" splits the series: the new one is stored before the old one is shortened (M8) | Many programs ignore `RANGE=THISANDFUTURE`. If the second step fails, events are there twice instead of gone |

@@ -391,8 +391,8 @@ sent. Only then update the cache.
   old one. If that fails, it exists twice, which the user is told.
 - **Undo:** deleted events stay in memory for two minutes, five per user. A restart
   forgets them.
-- **Participants** are kept. Scrinium answers invitations, see below, but does not send
-  any yet.
+- **Participants** can be invited by the organiser, see below. Of an event of someone else,
+  the user can only change the reminder, the calendar and the own answer.
 - **Events of someone else** keep their `SEQUENCE` and `DTSTAMP` when the user changes
   them, such as the reminder. These number the versions of the organiser, whose next change
   would look outdated otherwise.
@@ -463,8 +463,6 @@ apply wherever the user is; for both, the browser sends its zone.
 
 ### Invitations (M6)
 
-Answering is done, inviting others comes with task 20.
-
 - **Scrinium sends them itself,** as mail (iMIP, RFC 6047). Radicale 3.9.4 and RustiCal
   0.20.3 have no scheduling: no `calendar-auto-schedule`, no inbox or outbox. For servers
   that do, events are marked with `SCHEDULE-AGENT=CLIENT`; both servers keep it.
@@ -492,6 +490,29 @@ Answering is done, inviting others comes with task 20.
   participant, spelled as in the invitation.
 - **The path of a stored invitation** depends on its `UID`. RustiCal remembers deleted
   events and takes their `UID` only at the same path again.
+- **Inviting** (`calendar/ics/organize.go`, `calendar/organize.go`):
+  - **What everyone knows** is written next to their name in the event:
+    `X-SCRINIUM-SENT` has the `SEQUENCE` and short hashes of time, texts and deleted
+    occurrences as they were told last, or `NO`. `X-SCRINIUM-ANSWERED` has the version of
+    their last answer. The calendar server is the source of truth for events, and the copy in
+    SQLite can be dropped, so there is no better place. Both servers keep the marks.
+  - **Who gets what** follows from comparing these marks with the event (`Notices`), not from
+    what the user has just done. So a change that was saved without sending, or made on a
+    phone, is made up for later, and nobody is uninvited who was never invited. Without
+    marks, another program has invited; then the versions before and after are compared.
+  - **`SEQUENCE`** rises with the time, the repetition, deleted occurrences and removed
+    participants, and is counted across the whole series. `DTSTAMP` also changes with the
+    texts, and neither with what is private. A new time drops the answers.
+  - **The server asks:** a change that participants should hear of is refused with 409 and the
+    list of messages, until the request says `send` or `silent`. Events that are over tell
+    nobody.
+  - **One message per participant,** written before anything is stored and queued together
+    afterwards. The Sent folder gets one copy of each kind, which names the others as `Bcc`.
+    Only what is on a list of public properties goes out.
+  - **Deleted occurrences** are sent as a cancellation with `RECURRENCE-ID`; a changed
+    series is sent with all its changed occurrences.
+  - **Answers** are entered by the user. They only touch the line of one participant, so a
+    conflict is solved by trying again. An answer to an earlier time does not count.
 - "This and all following" (`RANGE=THISANDFUTURE`), counter proposals and the like are only shown.
 
 The cache is disposable: dropping these tables triggers a full resync. With
@@ -724,3 +745,6 @@ To add a language:
 | 2026-12-24 | Signatures are part of the draft, not added when sending | The user sees exactly what goes out, and can change it |
 | 2026-12-24 | A `SENT-BY` counts only if it is in the stored event | Anyone can write it into a forged message |
 | 2026-12-24 | Moving a series drops changed occurrences that the message does not repeat | RFC 5546, 4.4.7, says that they are lost, and a changed time from before may make no sense any more |
+| 2026-12-24 | What participants know is stored in the event (`X-SCRINIUM-…`) | It has to survive a new copy, and another Scrinium with the same calendar needs it, too |
+| 2026-12-24 | The server decides who has to be told, and asks | It compares with what everyone knows. The browser only knows what the user has just changed |
+| 2026-12-24 | Events of others cannot be changed, but for what is private | Their organiser would overwrite it, and the others would never see it |

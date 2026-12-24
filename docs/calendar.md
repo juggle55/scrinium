@@ -67,8 +67,13 @@ too.
   and all following" is not possible yet.
 - **Deleting an event** can be undone for about two minutes. **Deleting a calendar**
   cannot: only a [backup](#backup) brings it back.
-- **Participants** stay in the event, but Scrinium sends no invitations and no
-  updates. Some other servers than Radicale do so on their own.
+- **Participants:** add them in the form. Before a message goes out, Scrinium shows who
+  gets an invitation, a change or a cancellation. If you save without sending, or change
+  the event on your phone, the event says who does not know the current version.
+- **Answers and invitations** arrive as mail. Open the message: a box above the text enters
+  the answer in your calendar, or lets you accept or decline. Nothing happens by itself.
+- **Events that someone else organises** can only be changed where it concerns nobody
+  else: reminder, calendar and your answer.
 - Calendars that you may only read offer none of this.
 
 ## Contacts

@@ -93,8 +93,17 @@ func (s *server) accountStatus(w http.ResponseWriter, r *http.Request) {
 // happened before the stream opened is not repeated, so the browser reloads
 // its data on every (re)connect.
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
-	ch, cancel := s.opts.Events.Subscribe(userID(r))
+	session, owner, err := s.session(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	ch, cancel := s.opts.Events.SubscribeSession(owner, session)
 	defer cancel()
+	if !s.sessionValid(r) { // it has ended in this very moment
+		fail(w, auth.ErrNoSession)
+		return
+	}
 	if page := r.URL.Query().Get("page"); page != "" && len(page) <= maxPageName {
 		defer s.opts.Events.OpenPage(userID(r), page)()
 	}

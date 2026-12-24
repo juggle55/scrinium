@@ -43,6 +43,110 @@ export type User = {
   name: string;
 };
 
+/** LoginMethod is how someone has logged in. */
+export type LoginMethod =
+  | "password"
+  | "passkey";
+
+/** LoginEntry is a session as shown to its user. */
+export type LoginEntry = {
+  id: number;
+  userAgent: string;
+  createdAt: string;
+  /** to the hour */
+  lastSeenAt: string;
+  method: LoginMethod;
+  /** current is the login of the browser that asks. */
+  current: boolean;
+  /**
+   * deviceId is set if the browser gets notifications, and deviceName is what it has called
+   * itself then.
+   */
+  deviceId?: number;
+  deviceName?: string;
+};
+
+/** Passkey is one as shown to its user. */
+export type Passkey = {
+  id: number;
+  name: string;
+  createdAt: string;
+  /** empty if never */
+  lastUsedAt: string;
+  /** elsewhere means that it belongs to another address of Scrinium, and does not work here. */
+  elsewhere: boolean;
+  /** copied means that its counter once went backwards. There may be a copy. */
+  copied: boolean;
+};
+
+/** PasskeySettings are the passkeys of a user, and why there cannot be any. */
+export type PasskeySettings = {
+  passkeys: Passkey[];
+  problem?: ServerText;
+};
+
+/** PasskeyRequest is what a browser needs to use a passkey. */
+export type PasskeyRequest = {
+  challenge: string;
+  rpId: string;
+  /** allowed are the ids of those that count. Without any, it is every one for this address. */
+  allowed: string[];
+};
+
+/** NewPasskeyRequest is what a browser needs to make a passkey. */
+export type NewPasskeyRequest = {
+  challenge: string;
+  rpId: string;
+  userHandle: string;
+  userName: string;
+  algorithms: number[];
+  /** existing are the ids of those that the user has. A device needs only one. */
+  existing: string[];
+};
+
+/** PasskeyAssertion is what a browser says when a passkey is used. */
+export type PasskeyAssertion = {
+  id: string;
+  clientData: string;
+  authenticatorData: string;
+  signature: string;
+  /** userHandle says whose passkey it is. */
+  userHandle: string;
+};
+
+/** PasskeyRegistration is what a browser says about a new passkey. */
+export type PasskeyRegistration = {
+  id: string;
+  clientData: string;
+  authenticatorData: string;
+  /** publicKey is a DER SubjectpublicKeyInfo. */
+  publicKey: string;
+  algorithm: number;
+};
+
+/** PasskeyLogin is the answer to a login with a passkey. */
+export type PasskeyLogin = {
+  user: User;
+  /** copied means that there may be a copy of the passkey. */
+  copied: boolean;
+};
+
+export type PasskeyName = {
+  name: string;
+};
+
+/** NewPasskey is a passkey that the browser has made. */
+export type NewPasskey = {
+  name: string;
+  passkey: PasskeyRegistration;
+};
+
+/** Confirmation has one of both. */
+export type Confirmation = {
+  password?: string;
+  passkey?: PasskeyAssertion;
+};
+
 /** Locale is a language that users can choose. */
 export type Locale = {
   code: string;
@@ -1600,7 +1704,9 @@ export type LiveEvent =
   | "calendar.status" // the state of the sync, without data
   | "contacts.changed" // address books or contacts, without data
   | "contacts.status" // the state of the sync, without data
-  | "import.changed"; // the progress of an import, without data
+  | "import.changed" // the progress of an import, without data
+  | "logins.changed" // logins or passkeys, without data
+  | "session.ended"; // the last one: nobody is logged in here any more
 
 /**
  * MailboxChanged means messages, flags or unread counts of a mailbox changed, or that the

@@ -52,6 +52,14 @@ func (n Notification) Many(count int, senders []string) (title, text string) {
 	return title, strings.Join(names, ", ")
 }
 
+// NewLogin returns title and text about a login with a new browser.
+func (n Notification) NewLogin(device string) (title, text string) {
+	if device == "" {
+		device = n.text("unknownBrowser")
+	}
+	return "Scrinium", n.l.Text("notification.newLogin", locale.Args{"device": device})
+}
+
 // Test returns title and text for trying it out.
 func (n Notification) Test() (title, text string) { return "Scrinium", n.text("test") }
 

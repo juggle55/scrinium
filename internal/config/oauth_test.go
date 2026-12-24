@@ -84,8 +84,8 @@ func TestLoadMicrosoftSettings(t *testing.T) {
 		t.Errorf("both: %+v, %v", cfg, err)
 	}
 	none := map[string]string{"SCRINIUM_MICROSOFT_CLIENT_ID": "", "SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE": ""}
-	if _, err := load(none); err == nil || !strings.HasPrefix(err.Error(), "SCRINIUM_PUBLIC_URL") {
-		t.Errorf("an address without a provider: %v", err)
+	if cfg, err := load(none); err != nil || cfg.PublicURL != "https://mail.example.org" { // passkeys belong to it
+		t.Errorf("an address without a provider: %q, %v", cfg.PublicURL, err)
 	}
 	none["SCRINIUM_MICROSOFT_TENANT"] = "common"
 	if _, err := load(none); err == nil || !strings.HasPrefix(err.Error(), "SCRINIUM_MICROSOFT_CLIENT_ID") {

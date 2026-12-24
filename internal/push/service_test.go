@@ -129,9 +129,9 @@ func (e *env) exec(query string, args ...any) {
 
 func (e *env) login() string {
 	e.t.Helper()
-	token, _, err := e.auth.Login(e.t.Context(), "alice", "correct horse battery", netip.MustParseAddr("1.2.3.4"), "")
+	session, err := e.auth.Login(e.t.Context(), "alice", "correct horse battery", auth.Client{IP: netip.MustParseAddr("1.2.3.4")})
 	e.must(err)
-	return token
+	return session.Token
 }
 
 func (e *env) register(token, path string) error {
@@ -246,12 +246,10 @@ func TestNewMail(t *testing.T) {
 func TestOnlyTheOwnerIsNotified(t *testing.T) {
 	e := newEnv(t)
 	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
-	token, bob, err := e.auth.Login(t.Context(), "bob", "correct horse battery", netip.MustParseAddr("1.2.3.4"), "")
-	e.must(err)
-	session, err := e.auth.SessionID(t.Context(), token)
+	session, err := e.auth.Login(t.Context(), "bob", "correct horse battery", auth.Client{IP: netip.MustParseAddr("1.2.3.4")})
 	e.must(err)
 	key, secret := e.browser.keys()
-	e.must(e.store.Register(t.Context(), bob.ID, session, NewDevice{Subscription{e.remote.URL + "/device/bob", key, secret}, "Firefox", "en", "Europe/Berlin"}, "https://mail.test"))
+	e.must(e.store.Register(t.Context(), session.User.ID, session.ID, NewDevice{Subscription{e.remote.URL + "/device/bob", key, secret}, "Firefox", "en", "Europe/Berlin"}, "https://mail.test"))
 	var asked []string // e.receive holds the lock
 	e.answer = func(_ int, _ http.ResponseWriter, r *http.Request) { asked = append(asked, r.URL.Path) }
 
@@ -266,7 +264,7 @@ func TestOnlyTheOwnerIsNotified(t *testing.T) {
 	e.mu.Unlock()
 
 	// Not even if the ids are mixed up.
-	e.service.Arrived(bob.ID, 5, []mailsync.Arrival{{ID: ids[0]}})
+	e.service.Arrived(session.User.ID, 5, []mailsync.Arrival{{ID: ids[0]}})
 	e.never(want)
 }
 

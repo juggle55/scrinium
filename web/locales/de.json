@@ -1196,7 +1196,17 @@
     "importRefused": "Der Server nimmt diesen Eintrag nicht an (Status {status}).",
     "importChanged": "Dieser Eintrag wurde inzwischen woanders geändert.",
     "importNoAnswer": "Der Server antwortet nicht. Vielleicht wurde dieser Eintrag gespeichert.",
-    "importManyFails": "Beim Server sind viele Einträge nacheinander fehlgeschlagen."
+    "importManyFails": "Beim Server sind viele Einträge nacheinander fehlgeschlagen.",
+    "wrongPassword": "Das ist nicht dein Passwort.",
+    "wrongPasskey": "Der Passkey wurde nicht angenommen. Versuche es noch einmal oder nimm dein Passwort.",
+    "confirmFirst": "Bestätige zuerst, dass du es bist.",
+    "noSuchPasskey": "Diesen Passkey gibt es nicht mehr.",
+    "noSuchLogin": "Diese Anmeldung ist schon beendet.",
+    "passkeyName": "Gib dem Passkey einen Namen mit höchstens {max} Zeichen.",
+    "tooManyPasskeys": "Du kannst höchstens {max} Passkeys haben. Lösche einen, den du nicht mehr brauchst.",
+    "passkeyAddress": "Passkeys funktionieren nur unter {address}. Öffne Scrinium dort.",
+    "passkeyNoIp": "Passkeys brauchen eine Domain wie mail.example.org. Sie funktionieren nicht, solange Scrinium über eine IP-Adresse geöffnet wird.",
+    "passkeyInsecure": "Passkeys brauchen eine sichere Adresse, die mit https:// beginnt."
   },
   "notification": {
     "one": "Neue Nachricht",
@@ -1218,7 +1228,9 @@
     "cancelled": "Hat abgesagt: {title} · {when}",
     "accepted": "Sagt zu: {title} · {when}",
     "tentative": "Sagt mit Vorbehalt zu: {title} · {when}",
-    "declined": "Sagt ab: {title} · {when}"
+    "declined": "Sagt ab: {title} · {when}",
+    "newLogin": "Neue Anmeldung: {device}",
+    "unknownBrowser": "ein unbekannter Browser"
   },
   "answer": {
     "accepted": {

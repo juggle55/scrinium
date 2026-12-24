@@ -1196,7 +1196,17 @@
     "importRefused": "The server does not accept this entry (status {status}).",
     "importChanged": "This entry was changed somewhere else meanwhile.",
     "importNoAnswer": "The server does not answer. This entry may have been saved.",
-    "importManyFails": "The server has failed with many entries one after the other."
+    "importManyFails": "The server has failed with many entries one after the other.",
+    "wrongPassword": "That is not your password.",
+    "wrongPasskey": "The passkey was not accepted. Try again, or use your password.",
+    "confirmFirst": "Confirm first that it is you.",
+    "noSuchPasskey": "This passkey does not exist any more.",
+    "noSuchLogin": "This login has ended already.",
+    "passkeyName": "Give the passkey a name with at most {max} characters.",
+    "tooManyPasskeys": "You can have at most {max} passkeys. Delete one that you do not use any more.",
+    "passkeyAddress": "Passkeys only work at {address}. Open Scrinium there.",
+    "passkeyNoIp": "Passkeys need a domain, such as mail.example.org. They do not work while Scrinium is opened with an IP address.",
+    "passkeyInsecure": "Passkeys need a secure address that starts with https://."
   },
   "notification": {
     "one": "New message",
@@ -1218,7 +1228,9 @@
     "cancelled": "Has cancelled: {title} · {when}",
     "accepted": "Accepts: {title} · {when}",
     "tentative": "Accepts tentatively: {title} · {when}",
-    "declined": "Declines: {title} · {when}"
+    "declined": "Declines: {title} · {when}",
+    "newLogin": "New login: {device}",
+    "unknownBrowser": "an unknown browser"
   },
   "answer": {
     "accepted": {

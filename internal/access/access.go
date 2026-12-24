@@ -77,9 +77,10 @@ var (
 
 	// Device is a browser that gets notifications.
 	Device = Kind{"device", `SELECT id, user_id FROM push_devices WHERE id` + wanted}
-	// Session is a login. Passkeys become a kind of their own next to it, with the
-	// table that task 30 adds.
+	// Session is a login.
 	Session = Kind{"session", `SELECT id, user_id FROM sessions WHERE id` + wanted}
+	// Passkey is a key that its user can log in with.
+	Passkey = Kind{"passkey", `SELECT id, user_id FROM passkeys WHERE id` + wanted}
 )
 
 // Checker answers the questions.

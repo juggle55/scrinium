@@ -41,11 +41,11 @@ func newTestService(t *testing.T) (*Service, *sql.DB, *clock) {
 
 func mustLogin(t *testing.T, s *Service) string {
 	t.Helper()
-	token, _, err := s.Login(context.Background(), "alice", testPassword, testIP, "test agent")
+	session, err := s.Login(context.Background(), "alice", testPassword, Client{IP: testIP, UserAgent: "test agent"})
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
-	return token
+	return session.Token
 }
 
 func TestPasswordHash(t *testing.T) {
@@ -96,7 +96,8 @@ func TestLogin(t *testing.T) {
 	s, database, _ := newTestService(t)
 	ctx := context.Background()
 
-	token, user, err := s.Login(ctx, "alice", testPassword, testIP, "test agent")
+	session, err := s.Login(ctx, "alice", testPassword, Client{IP: testIP, UserAgent: "test agent"})
+	token, user := session.Token, session.User
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +118,7 @@ func TestLogin(t *testing.T) {
 	}
 
 	for _, c := range [][2]string{{"alice", "wrong password"}, {"nobody", testPassword}, {"", ""}, {"alice", strings.Repeat("x", 5000)}} {
-		if _, _, err := s.Login(ctx, c[0], c[1], testIP, ""); err != ErrInvalidLogin {
+		if _, err := s.Login(ctx, c[0], c[1], Client{IP: testIP}); err != ErrInvalidLogin {
 			t.Errorf("login as %q: %v, want ErrInvalidLogin", c[0], err)
 		}
 	}
@@ -190,10 +191,10 @@ func TestSetPasswordEndsSessions(t *testing.T) {
 	if _, _, err := s.Authenticate(ctx, token); !errors.Is(err, ErrNoSession) {
 		t.Errorf("old session: %v, want ErrNoSession", err)
 	}
-	if _, _, err := s.Login(ctx, "alice", testPassword, testIP, ""); err != ErrInvalidLogin {
+	if _, err := s.Login(ctx, "alice", testPassword, Client{IP: testIP}); err != ErrInvalidLogin {
 		t.Errorf("old password: %v, want ErrInvalidLogin", err)
 	}
-	if _, _, err := s.Login(ctx, "alice", "another long password", testIP, ""); err != nil {
+	if _, err := s.Login(ctx, "alice", "another long password", Client{IP: testIP}); err != nil {
 		t.Errorf("new password: %v", err)
 	}
 	if err := s.SetPassword(ctx, "nobody", testPassword); !errors.Is(err, ErrUserNotFound) {
@@ -205,12 +206,12 @@ func TestLoginIsRateLimited(t *testing.T) {
 	s, _, c := newTestService(t)
 	ctx := context.Background()
 	for range freeFailures {
-		if _, _, err := s.Login(ctx, "alice", "wrong password", testIP, ""); err != ErrInvalidLogin {
+		if _, err := s.Login(ctx, "alice", "wrong password", Client{IP: testIP}); err != ErrInvalidLogin {
 			t.Fatalf("got %v, want ErrInvalidLogin", err)
 		}
 	}
 	var limited *RateLimitedError
-	if _, _, err := s.Login(ctx, "alice", testPassword, testIP, ""); !errors.As(err, &limited) {
+	if _, err := s.Login(ctx, "alice", testPassword, Client{IP: testIP}); !errors.As(err, &limited) {
 		t.Fatalf("got %v, want RateLimitedError even for the right password", err)
 	}
 	c.advance(limited.RetryAfter)

@@ -35,7 +35,8 @@ var absent = map[access.Kind]error{
 	access.Contact:     davstore.ErrNotFound,
 
 	access.Device:  push.ErrNoDevice,
-	access.Session: auth.ErrNoSession,
+	access.Session: auth.ErrNoLogin,
+	access.Passkey: auth.ErrNoPasskey,
 }
 
 // may asks whether the user may do something with an id that came from the

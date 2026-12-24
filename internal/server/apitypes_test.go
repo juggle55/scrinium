@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -218,18 +217,6 @@ const generatedNote = "// Generated from the Go code by `make types`. Do not edi
 
 // TestAPITypes keeps the types of the frontend the same as those here.
 func TestAPITypes(t *testing.T) { compareGenerated(t, "apiTypes.ts", typeScript(t)) }
-
-// TestAPIPhrases tells the frontend what the server says, so that a missing
-// translation does not compile.
-func TestAPIPhrases(t *testing.T) {
-	out := generatedNote + "\nexport const serverEnglish = {\n"
-	codes, english := phrase.All()
-	for _, code := range codes {
-		text, _ := json.Marshal(english[code]) // a string in Go could differ
-		out += "  " + code + ": " + string(text) + ",\n"
-	}
-	compareGenerated(t, "i18n/serverEnglish.ts", out+"} as const;\n")
-}
 
 func compareGenerated(t *testing.T, name, want string) {
 	t.Helper()

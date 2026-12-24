@@ -10,6 +10,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // loadTimeout is how long a notification waits for the invitation in it.
@@ -56,7 +57,7 @@ func (e *mailEvent) text(language string, now time.Time) string {
 	if e == nil {
 		return ""
 	}
-	w := eventWords(language)
+	w := phrase.NotificationIn(language)
 	title := shorten(e.Event.Title, maxTitle)
 	when := w.When(e.start, now.In(e.start.Location()), e.Event.AllDay)
 	switch {

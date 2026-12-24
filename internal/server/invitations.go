@@ -10,6 +10,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
@@ -89,7 +90,7 @@ func (s *server) answerInvitation(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, answeredInvitation{Undo: undo, Warning: s.sendReply(r, reply, req.Language, loc)})
+	writeJSON(w, http.StatusOK, answeredInvitation{Undo: undo, Warning: s.sendReply(r, reply, string(req.Language), loc)})
 }
 
 // eventAnswer is the same from the event in the calendar.
@@ -104,24 +105,20 @@ func (s *server) answerEvent(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return answeredInvitation{}, err
 		}
-		return answeredInvitation{Warning: s.sendReply(r, reply, req.Language, loc)}, nil
+		return answeredInvitation{Warning: s.sendReply(r, reply, string(req.Language), loc)}, nil
 	})
 }
 
 // sendReply puts the answer into the outbox. The calendar has it already, so
 // a failure is only a warning.
-func (s *server) sendReply(r *http.Request, reply *calendar.ReplyMail, language auth.Language, loc *time.Location) phrase.Text {
+func (s *server) sendReply(r *http.Request, reply *calendar.ReplyMail, language string, loc *time.Location) phrase.Text {
 	if reply == nil {
 		return nil
-	}
-	words := phrase.EnglishAnswer
-	if language == auth.German {
-		words = phrase.GermanAnswer
 	}
 	start, _, err := reply.Event.Moments(loc)
 	if err == nil {
 		o := mime.Outgoing{To: []mime.Address{{Addr: reply.To}}, Calendar: reply.Calendar, Method: "REPLY"}
-		o.Subject, o.Text = words.Mail(string(reply.Decision), s.senderName(r, reply.SenderID), reply.Event.Title, start, reply.Event.AllDay, reply.Comment)
+		o.Subject, o.Text = phrase.AnswerMail(locale.In(language), string(reply.Decision), s.senderName(r, reply.SenderID), reply.Event.Title, start, reply.Event.AllDay, reply.Comment)
 		err = s.opts.Send.QueueLetters(context.WithoutCancel(r.Context()), userID(r), reply.SenderID, send.Letter{Outgoing: o})
 	}
 	if err != nil {

@@ -1,11 +1,12 @@
-// Package phrase has everything the server says to users. The browser gets the
-// English text together with a code and the details, and translates it: see
-// web/src/i18n/server.de.ts.
+// Package phrase has everything the server says to users. The texts are in
+// web/locales. The browser gets the English one together with a code and the
+// details, and translates it.
 package phrase
 
 import (
-	"regexp"
 	"strings"
+
+	"github.com/juggle55/scrinium/internal/locale"
 )
 
 // Text is what to tell the user: one or more sentences, or nil for nothing.
@@ -41,41 +42,33 @@ func Join(texts ...Text) (all Text) {
 func Untranslated(text string) Text { return Text{{Text: text}} }
 
 // Phrase is a sentence that may have {placeholders}.
-type Phrase struct{ code, english string }
+type Phrase struct{ code string }
 
 var all []Phrase
 
-func define(code, english string) Phrase {
-	p := Phrase{code, english}
+func define(code string) Phrase {
+	p := Phrase{code}
 	all = append(all, p)
 	return p
 }
 
-// All returns the English texts of all phrases by code, in order.
-func All() (codes []string, english map[string]string) {
-	english = map[string]string{}
-	for _, p := range all {
-		codes = append(codes, p.code)
-		english[p.code] = p.english
-	}
-	return codes, english
-}
-
-var placeholder = regexp.MustCompile(`\{(\w+)\}`)
-
-// Say fills in the placeholders, in the order in which they first appear. What
-// comes from other servers has to pass through package quote before.
+// Say fills in the placeholders, in the order in which they first appear in the
+// English text. What comes from other servers has to pass through package quote
+// before.
 func (p Phrase) Say(details ...string) Text {
+	key := "server." + p.code
 	s := Sentence{Code: p.code}
-	s.Text = placeholder.ReplaceAllStringFunc(p.english, func(found string) string {
-		name := strings.Trim(found, "{}")
-		if _, known := s.Values[name]; !known && len(details) > 0 {
-			if s.Values == nil {
-				s.Values = map[string]string{}
+	args := locale.Args{}
+	// Not the order of a corrected text from the data directory.
+	if m := locale.Current().BuiltIn().Message(key); m != nil && len(m.Order) > 0 {
+		s.Values = map[string]string{}
+		for i, name := range m.Order {
+			if i < len(details) {
+				s.Values[name] = details[i]
 			}
-			s.Values[name], details = details[0], details[1:]
+			args[name] = s.Values[name]
 		}
-		return s.Values[name]
-	})
+	}
+	s.Text = locale.In(locale.Source).Text(key, args)
 	return Text{s}
 }

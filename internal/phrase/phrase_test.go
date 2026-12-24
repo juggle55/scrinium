@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/juggle55/scrinium/internal/locale"
 )
 
 func TestSay(t *testing.T) {
@@ -20,8 +22,25 @@ func TestSay(t *testing.T) {
 	if want := `[{"code":"noSuchHost","values":{"host":"a\"b"},"text":"The host \"a\"b\" does not exist."}]`; string(data) != want {
 		t.Errorf("got %s", data)
 	}
-	if codes, english := All(); len(codes) != len(english) {
-		t.Error("two phrases have the same code")
+}
+
+// TestTexts compares the codes with the texts in en.json.
+func TestTexts(t *testing.T) {
+	english := locale.Current().BuiltIn()
+	codes := map[string]bool{}
+	for _, p := range all {
+		if codes[p.code] {
+			t.Errorf("two phrases have the code %s", p.code)
+		}
+		if english.Message("server."+p.code) == nil {
+			t.Errorf("en.json has no text for server.%s", p.code)
+		}
+		codes[p.code] = true
+	}
+	for _, key := range english.Keys() {
+		if code, ok := strings.CutPrefix(key, "server."); ok && !codes[code] {
+			t.Errorf("no phrase uses %s in en.json", key)
+		}
 	}
 }
 
@@ -33,15 +52,13 @@ func TestDetails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, english := All()
+	english := locale.Current().BuiltIn()
 	ast.Inspect(file, func(n ast.Node) bool {
 		if v, ok := n.(*ast.ValueSpec); ok {
 			code := strings.Trim(v.Values[0].(*ast.CallExpr).Args[0].(*ast.BasicLit).Value, `"`)
-			different := map[string]bool{}
-			for _, p := range placeholder.FindAllString(english[code], -1) {
-				different[p] = true
+			if m := english.Message("server." + code); m != nil {
+				names[v.Names[0].Name] = len(m.Order)
 			}
-			names[v.Names[0].Name] = len(different)
 		}
 		return true
 	})

@@ -24,6 +24,10 @@ previous one.
 | 15 | [Contact sync and suggestions](15-contacts-sync.md) | M5 |
 | 16 | [Contacts pages and editing](16-contacts.md) | M5 |
 | 17 | [Search everything](17-search-everything.md) | M5 |
+| 18 | [Sender addresses and signatures](18-senders.md) | M6 |
+| 19 | [Answering invitations](19-invitations.md) | M6 |
+| 20 | [Inviting others](20-inviting.md) | M6 |
+| 21 | [Reading comfortably](21-reading.md) | M6 |
 
 ## How to run a task
 

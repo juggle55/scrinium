@@ -47,7 +47,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 
 ## Quick start (development)
 
-Requirements: Go 1.26+, Node 24+, Podman (for the test servers and image).
+Requirements: Go 1.27+, Node 24+, Podman (for the test servers and image).
 
 ```sh
 make deps        # first time: go mod tidy + npm ci

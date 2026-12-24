@@ -71,7 +71,7 @@ internal/contain     keeps a panic from ending the program
 
 | Layer | Choice | Notes |
 |-------|--------|-------|
-| Backend | Go 1.26+, `net/http` (routing patterns) | Static binary, `CGO_ENABLED=0` |
+| Backend | Go 1.27+, `net/http` (routing patterns) | Static binary, `CGO_ENABLED=0` |
 | Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search |
 | IMAP | `github.com/emersion/go-imap/v2` (`imapclient`) | **Pre-release (beta)**: pin an exact version, test every upgrade against Dovecot |
 | MIME | `github.com/emersion/go-message` | Parsing and building messages; already a dependency of go-imap. Import `go-message/charset` for legacy charsets |

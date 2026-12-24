@@ -13,8 +13,8 @@
 # everything is lost when the container is removed.
 #   IMAP     localhost:31143 (plain)
 #
-# Radicale (calendars, contacts; the default server): users "alice", "bob", "carol" and
-# "dave" with the password "pass", data is kept in the named volume
+# Radicale (calendars, contacts; the default server): users "alice", "bob", "carol",
+# "dave" and "erin" with the password "pass", data is kept in the named volume
 # scrinium-dev-radicale.
 #   CalDAV/CardDAV  http://localhost:5232/
 #
@@ -35,6 +35,7 @@ data:
     bob:pass
     carol:pass
     dave:pass
+    erin:pass
 ---
 apiVersion: v1
 kind: Pod

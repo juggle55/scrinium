@@ -464,6 +464,7 @@ export const en = {
     isToday: "today",
     isAllDay: "all day",
     isCancelled: "cancelled",
+    isDeclined: "declined",
   },
 
   addressBook: {
@@ -583,6 +584,65 @@ export const en = {
     rule: (rule?: Rule) => (rule ? describeRule(rule) : "Repeats"),
     reminder: (n: number, unit: "minute" | "hour" | "day" | "week", before: boolean) =>
       n === 0 ? "At the start" : `${count(n, unit, `${unit}s`)} ${before ? "before" : "after the start"}`,
+  },
+
+  invitation: {
+    label: "Invitation",
+    headings: {
+      request: "Invitation",
+      change: "Changed event",
+      cancel: "Cancelled event",
+      reply: "Answer to an invitation",
+      other: "Message about an event",
+    },
+    unreadable: "This message has an invitation that Scrinium cannot read. You can save it as an attachment.",
+    unsupported: "Scrinium cannot answer this kind of message.",
+    decisions: { accepted: "Accept", tentative: "Maybe", declined: "Decline" },
+    declineWhat: "You decline. What about the event?",
+    declineOut: "Leave it out of the calendar",
+    declineRemove: "Remove it from the calendar",
+    declineKeep: "Keep it as declined",
+    addComment: "Add a comment",
+    comment: "Comment for the organizer",
+    commentLabel: "Comment",
+    goesTo: (to: string) => `Your answer goes to ${to}.`,
+    from: (from: string) => `It comes from ${from}.`,
+    notInvited: "None of your addresses is invited. You can still answer, but the organizer may ignore it.",
+    noOrganizer: "The invitation has no address to answer to.",
+    noCalendar: "To answer, you need a calendar that you can change. See the settings.",
+    readOnly: "The event is in a calendar that you cannot change.",
+    yourAnswer: "Your answer",
+    answerWhich: "This event repeats. What is your answer for?",
+    update: "Only update the calendar",
+    remove: "Remove from calendar",
+    once: "Does not repeat",
+    before: "before:",
+    meanwhile: "At that time",
+    people: (n: number) => count(n, "person", "people"),
+    newDescription: "The description has changed.",
+    someOnly: (n: number) => (n === 1 ? "This is about one event of a series only." : `This is about ${n} events of a series only.`),
+    dropped: (n: number) =>
+      `${count(n, "event", "events")} of the series had a time or text of its own. The new version does not mention that, so it is lost.`,
+    otherSender: (from: string) => `The message comes from ${from}, not from the organizer. That is common with calendar services.`,
+    otherOrganizer: (from: string, before: string, now: string) =>
+      `Be careful: this message comes from ${from}. The event in your calendar was organized by ${before}, this message names ${now}. Anyone can send something like this.`,
+    despite: "I trust this message",
+    inCalendar: "This event is in your calendar.",
+    rescheduled: "The event has moved, so your earlier answer does not count any more.",
+    states: {
+      outdated: "Your calendar has a newer version of this event. This message changes nothing.",
+      over: "This event is over.",
+      own: "You are the organizer.",
+      gone: "The event is not in your calendar.",
+      others: "Others were removed from this event. It stays in your calendar.",
+    },
+    done: {
+      accepted: "Accepted. The answer is on its way.",
+      tentative: "Answered with maybe. The answer is on its way.",
+      declined: "Declined. The answer is on its way.",
+      update: "Calendar updated.",
+      remove: "Removed from calendar.",
+    },
   },
 
   form: {

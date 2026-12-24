@@ -25,6 +25,8 @@ type Occurrence struct {
 	Location  string `json:"location"`
 	Repeats   bool   `json:"repeats"`
 	Cancelled bool   `json:"cancelled"`
+	// Declined means that the user does not come.
+	Declined bool `json:"declined"`
 	// Incomplete means that Scrinium does not calculate the other occurrences.
 	Incomplete bool `json:"incomplete"`
 
@@ -40,6 +42,10 @@ type Period struct {
 
 // Events returns what takes place between from and to, for someone in loc.
 func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, loc *time.Location) (Period, error) {
+	own, err := s.own(ctx, userID, 0)
+	if err != nil {
+		return Period{}, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.data FROM dav_collections c
 		JOIN events e ON e.collection_id = c.id JOIN dav_objects o ON o.id = e.object_id
 		WHERE c.user_id = ? AND c.kind = 'calendar' AND e.first_at < ? AND (e.last_at IS NULL OR e.last_at >= ?) ORDER BY o.id`,
@@ -72,7 +78,9 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 			continue // cannot happen, it was readable before
 		}
 		for _, o := range obj.Expand(from, to, loc, budget) {
-			out.Events = append(out.Events, toOccurrence(stored.id, stored.calendarID, o, loc))
+			event := toOccurrence(stored.id, stored.calendarID, o, loc)
+			event.Declined = own.declined(o)
+			out.Events = append(out.Events, event)
 		}
 	}
 	out.Truncated = budget.Exceeded
@@ -109,6 +117,8 @@ type EventDetails struct {
 	ics.Details
 	// ETag names the version, see EventChange.
 	ETag string `json:"etag"`
+	// Mine is the answer of the user, or null if there is nobody to answer to.
+	Mine *MyAnswer `json:"mine"`
 }
 
 // Event returns one occurrence by its key. Without a key, it returns the event,
@@ -126,5 +136,11 @@ func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *ti
 	if !ok {
 		return EventDetails{}, davstore.ErrNotFound
 	}
-	return EventDetails{toOccurrence(id, stored.CollectionID, o, loc), obj.Details(o), stored.ETag}, nil
+	own, err := s.own(ctx, userID, 0)
+	if err != nil {
+		return EventDetails{}, err
+	}
+	e := EventDetails{Occurrence: toOccurrence(id, stored.CollectionID, o, loc), Details: obj.Details(o), ETag: stored.ETag}
+	e.Declined, e.Mine = own.declined(o), own.answer(e.Details)
+	return e, nil
 }

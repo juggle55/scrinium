@@ -391,8 +391,11 @@ sent. Only then update the cache.
   old one. If that fails, it exists twice, which the user is told.
 - **Undo:** deleted events stay in memory for two minutes, five per user. A restart
   forgets them.
-- **Participants** are kept, but Scrinium sends no invitations. Other
-  CalDAV servers may do so on their own when an event changes.
+- **Participants** are kept. Scrinium answers invitations, see below, but does not send
+  any yet.
+- **Events of someone else** keep their `SEQUENCE` and `DTSTAMP` when the user changes
+  them, such as the reminder. These number the versions of the organiser, whose next change
+  would look outdated otherwise.
 
 **Tables**
 
@@ -458,20 +461,38 @@ apply wherever the user is; for both, the browser sends its zone.
   only the rows on screen. With 5000 contacts that is 1.2 MB in 25 ms, and the filter
   takes at most 6 ms.
 
-### Invitations (planned, M6)
+### Invitations (M6)
+
+Answering is done, inviting others comes with task 20.
 
 - **Scrinium sends them itself,** as mail (iMIP, RFC 6047). Radicale 3.9.4 and RustiCal
   0.20.3 have no scheduling: no `calendar-auto-schedule`, no inbox or outbox. For servers
   that do, events are marked with `SCHEDULE-AGENT=CLIENT`; both servers keep it.
+- **Where:** `calendar/ics/invite.go` reads, compares and writes texts, without knowing who
+  the user is. `calendar/invitation.go` decides what is possible and changes the calendar.
+  `server/invitations.go` sends the answer through the outbox, where it has no draft.
 - **Nothing happens without a click:** no message changes the calendar or sends an answer
-  by being opened.
-- **A change or cancellation** counts only if it comes from the organiser of the stored
-  event and is newer, by `SEQUENCE`, then `DTSTAMP`. Mail can be forged, so the user
-  sees both addresses if they differ.
+  by being opened. The page sends back the ETag it has seen; if something has changed
+  meanwhile, nothing is stored or sent.
+- **Newer** is a higher `SEQUENCE`, or the same with a later `DTSTAMP`. An occurrence without
+  a version of its own is compared with its series.
+- **Whom to believe:** a change or cancellation has to name the organiser of the *stored*
+  event and come from that address, or from the `SENT-BY` that is stored. A `SENT-BY` that is
+  only in the message proves nothing. Otherwise the user sees the addresses and has to confirm.
+- **A cancellation** can also only remove some participants. Without `STATUS:CANCELLED`, it
+  concerns the user only if it names them.
+- **What is stored** is the organiser's text without `METHOD`, which both servers would
+  accept although it is not allowed. The user's answer, reminders, categories, colour and
+  deleted occurrences stay. Of the organiser's reminders, only those that show a text are kept.
+- **A new time or repetition** asks for a new answer. Occurrences that were changed on their
+  own are lost then, unless the message has them (RFC 5546, 4.4.7); the page says how many.
 - **Calendar first, then the mail.** If the calendar cannot be saved, nobody is told
   something that is not true.
-- `METHOD` must not be in stored events. Both servers accept it anyway, so Scrinium has
-  to remove it.
+- **The answer** has only what RFC 5546, 3.2.3, asks for, with title and time, and one
+  participant, spelled as in the invitation.
+- **The path of a stored invitation** depends on its `UID`. RustiCal remembers deleted
+  events and takes their `UID` only at the same path again.
+- "This and all following" (`RANGE=THISANDFUTURE`), counter proposals and the like are only shown.
 
 The cache is disposable: dropping these tables triggers a full resync. With
 mail, events and contacts in the same SQLite file, one page searches all
@@ -701,3 +722,5 @@ To add a language:
 | 2026-12-24 | "Always load images" needs a sender confirmed by the mail server (M6) | Anyone can write any address into a message |
 | 2026-12-24 | The address of an account is also a row in `senders`, kept by triggers | Everything that sends needs only one table, and no code can create an account without a sender |
 | 2026-12-24 | Signatures are part of the draft, not added when sending | The user sees exactly what goes out, and can change it |
+| 2026-12-24 | A `SENT-BY` counts only if it is in the stored event | Anyone can write it into a forged message |
+| 2026-12-24 | Moving a series drops changed occurrences that the message does not repeat | RFC 5546, 4.4.7, says that they are lost, and a changed time from before may make no sense any more |

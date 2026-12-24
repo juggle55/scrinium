@@ -8,11 +8,21 @@
 - **Signatures**, one for each address, in plain text. Quoting a message leaves out the
   signature of the other person.
 - If the server does not accept the address you send from, the outbox says so.
+- **Answering invitations:** a message with an invitation shows the event, what else is on
+  at that time and, for changes, what is different. Accept, decline or answer with maybe,
+  with a comment; the event goes into your calendar and the answer to the organiser. You
+  can change your mind in the message or in the calendar. Changes and cancellations that
+  do not come from the organiser are marked.
+- Fixed: after you had changed something in an event of someone else, such as its
+  reminder, the next change by its organiser could look outdated to other programs.
 
 Known limits:
 
 - Not tested with other addresses at Gmail and Microsoft. Gmail is said to replace those
   that are not set up there without an error.
+- Answers to invitations were not tested with Google Calendar, Outlook and Apple yet.
+- Scrinium cannot invite others yet, and shows answers to your invitations without entering
+  them in the calendar.
 
 ## v0.5.0
 

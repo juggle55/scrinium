@@ -45,7 +45,11 @@ export const eventsKey = ["calendarEvents"];
 export const eventKey = ["calendarEvent"];
 export const foundEventsKey = ["foundEvents"];
 export const foundContactsKey = ["foundContacts"];
-const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsKey];
+const invitationKey = ["invitation"];
+/** The invitation in a message, compared with the calendar. */
+export const invitationQuery = (messageId: number, timeZone: string) =>
+  queryOptions({ queryKey: [...invitationKey, messageId, timeZone], queryFn: () => api.invitation(messageId, timeZone), gcTime: 0 });
+const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsKey, invitationKey];
 
 /** Loads everything again that depends on the accounts, and waits for those. */
 export function reloadAccounts(): Promise<void> {

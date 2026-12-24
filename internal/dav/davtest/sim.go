@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -248,6 +249,8 @@ func (s *Sim) serveObject(w http.ResponseWriter, r *http.Request, body string) {
 		http.Error(w, "no", http.StatusForbidden)
 	case match != "" && (!exists || match != etag), r.Header.Get("If-None-Match") == "*" && exists:
 		http.Error(w, "no", http.StatusPreconditionFailed)
+	case r.Method == "PUT" && c.hasUID(name, body):
+		http.Error(w, "no", http.StatusConflict)
 	case r.Method == "PUT":
 		s.put(c, name, body)
 		w.WriteHeader(http.StatusCreated)
@@ -255,6 +258,20 @@ func (s *Sim) serveObject(w http.ResponseWriter, r *http.Request, body string) {
 		s.put(c, name, "")
 	}
 }
+
+// hasUID reports whether another object has the UID of this one. Servers do not
+// allow that.
+func (c *simCalendar) hasUID(name, body string) bool {
+	uid := uidLine.FindString(body)
+	for other, o := range c.objects {
+		if other != name && uid != "" && uidLine.FindString(o.data) == uid {
+			return true
+		}
+	}
+	return false
+}
+
+var uidLine = regexp.MustCompile(`(?m)^UID:.*$`)
 
 // token is the one in the list of calendars. As with RustiCal, it differs from
 // the one that sync-collection returns.

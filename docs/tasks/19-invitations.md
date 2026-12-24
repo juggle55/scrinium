@@ -58,7 +58,7 @@ Anyone can write any name into an invitation. Therefore:
 - A change or cancellation belongs to an event if `UID` matches, and
   `RECURRENCE-ID` for a single occurrence. It is accepted only if the organiser is
   the same as in the stored event, **and** the message comes from that address or
-  the one in `SENT-BY`. Otherwise show both addresses and warn; the user may still
+  the `SENT-BY` that is stored. One that is only in the message can be forged. Otherwise show both addresses and warn; the user may still
   go on.
 - Newer means a higher `SEQUENCE`, or the same with a later `DTSTAMP`. Everything
   else is outdated and changes nothing.

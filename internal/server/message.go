@@ -30,6 +30,8 @@ type messageResponse struct {
 	RemoteImages int                  `json:"remoteImages"` // how many there are
 	Attachments  []attachmentResponse `json:"attachments"`
 	Incomplete   bool                 `json:"incomplete"` // damaged, or cut off at a limit
+	// Invitation means that there is more to load, see invitationView.
+	Invitation bool `json:"invitation"`
 }
 
 type attachmentResponse struct {
@@ -65,6 +67,7 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 		Text: m.Text, HTML: m.HTML, RemoteImages: len(m.RemoteImages),
 		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete,
 	}
+	_, _, resp.Invitation = m.Invitation()
 	if !m.Date.IsZero() {
 		resp.Date = m.Date.UTC().Format(time.RFC3339)
 	}

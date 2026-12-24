@@ -28,6 +28,9 @@ type Outgoing struct {
 	InReplyTo   string
 	References  []string
 	Attachments []Attachment
+	// Calendar is an iCalendar object that says the same as the text, for
+	// programs. Method is the one inside of it.
+	Calendar, Method string
 }
 
 // Attachment is a file to be sent.
@@ -75,6 +78,30 @@ func (o Outgoing) Build() ([]byte, error) {
 	text := strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n").Replace(o.Text)
 	if !strings.HasSuffix(text, "\r\n") {
 		text += "\r\n"
+	}
+	if o.Calendar != "" {
+		w, err := gomail.CreateInlineWriter(&out, h) // multipart/alternative
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range []struct {
+			mediaType, text string
+			params          map[string]string
+		}{{"text/plain", text, map[string]string{"charset": "utf-8"}}, {"text/calendar", o.Calendar, map[string]string{"charset": "utf-8", "method": o.Method}}} {
+			var ph gomail.InlineHeader
+			ph.SetContentType(p.mediaType, p.params)
+			part, err := w.CreatePart(ph)
+			if err != nil {
+				return nil, err
+			}
+			if err := write(part, []byte(p.text)); err != nil {
+				return nil, err
+			}
+		}
+		if err := w.Close(); err != nil {
+			return nil, err
+		}
+		return out.Bytes(), nil
 	}
 	if len(o.Attachments) == 0 {
 		h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})

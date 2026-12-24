@@ -2,10 +2,10 @@
 
 import type {
   Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
-  AddressBookChange, AddressBookRemoval, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
+  AddressBookChange, AddressBookRemoval, AnsweredInvitation, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
-  DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal,
-  EventRemoval, FoundContacts, FoundEvents, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
+  DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventRefusal,
+  EventRemoval, FoundContacts, FoundEvents, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewEvent, NewSender,
   OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
@@ -131,6 +131,12 @@ export const api = {
   message: (id: number) => request<MessageDetail>("GET", `/api/v1/messages/${id}`),
   /** Marks it as read, unless that is switched off. */
   messageOpened: (id: number) => request<void>("POST", `/api/v1/messages/${id}/opened`),
+  /** What it says, compared with the calendar. This changes nothing. */
+  invitation: (id: number, timeZone: string) =>
+    request<Invitation>("GET", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`),
+  /** Changes the calendar first, then sends the answer. */
+  answerInvitation: (id: number, body: InvitationAnswer, timeZone: string) =>
+    request<AnsweredInvitation, InvitationAnswer>("POST", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`, body),
   partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
   blob: async (path: string) => (await check(await load(path), path)).blob(),
   /** Up to 1000 messages. allowExpunge confirms "othersDeleted". */
@@ -244,6 +250,8 @@ export const api = {
     request<SavedEvent, Partial<EventChange>>("PUT", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone })}`, body),
   deleteEvent: (id: number, body: EventRemoval, timeZone: string) =>
     request<RemovedEvent, EventRemoval>("DELETE", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone })}`, body),
+  answerEvent: (id: number, body: EventAnswer, timeZone: string) =>
+    request<AnsweredInvitation, EventAnswer>("POST", `/api/v1/calendar/events/${id}/answer?${new URLSearchParams({ timeZone })}`, body),
   undoDeleteEvent: (undo: string, timeZone: string) =>
     request<SavedEvent, RemovedEvent>("POST", `/api/v1/calendar/events/undo?${new URLSearchParams({ timeZone })}`, { undo }),
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -11,14 +12,17 @@ import (
 )
 
 // listLocales names the languages that users can choose.
-func listLocales(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-cache")
-	writeJSON(w, http.StatusOK, locale.List())
+func (s *server) listLocales(context.Context, none) ([]locale.Info, error) {
+	return locale.List(), nil
+}
+
+type localeFile struct {
+	File string `path:"file"` // like de.json
 }
 
 // getLocale answers with everything of one language.
-func getLocale(w http.ResponseWriter, r *http.Request) {
-	code, isJSON := strings.CutSuffix(r.PathValue("file"), ".json")
+func (s *server) getLocale(w http.ResponseWriter, r *http.Request, in localeFile) {
+	code, isJSON := strings.CutSuffix(in.File, ".json")
 	if !isJSON || !locale.Known(code) {
 		writeError(w, http.StatusNotFound, phrase.Untranslated("there is no such language"))
 		return

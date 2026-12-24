@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar"
@@ -21,29 +20,28 @@ type eventInvite struct {
 	All bool `json:"all"`
 }
 
-func (s *server) inviteAgain(w http.ResponseWriter, r *http.Request) {
-	changeEvent(w, r, http.StatusOK, func(req eventInvite, loc *time.Location) (answeredInvitation, error) {
-		owner, err := s.eventToChange(r)
+// inviteAgain tells the participants about an event as it is.
+func (s *server) inviteAgain(ctx context.Context, in changeOf[eventInvite]) (answeredInvitation, error) {
+	return changeEvent(in.zoned, func(loc *time.Location) (answeredInvitation, error) {
+		owner, err := s.eventToChange(ctx, in.ID)
 		if err != nil {
 			return answeredInvitation{}, err
 		}
-		letters, err := s.opts.CalendarEditor.Invite(r.Context(), owner, pathID(r), req.ETag, req.All, time.Now(), loc)
+		letters, err := s.opts.CalendarEditor.Invite(ctx, owner, in.ID, in.Body.ETag, in.Body.All, time.Now(), loc)
 		if err != nil {
 			return answeredInvitation{}, err
 		}
-		return answeredInvitation{Warning: s.sendLetters(r, letters, loc)}, nil
+		return answeredInvitation{Warning: s.sendLetters(ctx, letters, loc, in.Language)}, nil
 	})
 }
 
 // sendLetters puts one message for each participant into the outbox. The
-// calendar is up to date already, so a failure is only a warning. The language
-// is a parameter of the request, like the time zone.
-func (s *server) sendLetters(r *http.Request, letters []calendar.Letter, loc *time.Location) phrase.Text {
+// calendar is up to date already, so a failure is only a warning.
+func (s *server) sendLetters(ctx context.Context, letters []calendar.Letter, loc *time.Location, language string) phrase.Text {
 	if len(letters) == 0 {
 		return nil
 	}
-	language := locale.In(r.URL.Query().Get("language"))
-	who := s.senderName(r, letters[0].SenderID)
+	who := s.senderName(ctx, letters[0].SenderID)
 	type sameText struct {
 		kind    ics.NoticeKind
 		removed bool
@@ -61,7 +59,7 @@ func (s *server) sendLetters(r *http.Request, letters []calendar.Letter, loc *ti
 			kind = "removed"
 		}
 		o := send.Letter{Outgoing: mime.Outgoing{To: []mime.Address{l.To}, Calendar: l.Calendar, Method: l.Method}}
-		o.Subject, o.Text = phrase.InviteMail(language, kind, who, phrase.InviteEvent{Title: l.Event.Title, Start: start, End: end, AllDay: l.Event.AllDay,
+		o.Subject, o.Text = phrase.InviteMail(locale.In(language), kind, who, phrase.InviteEvent{Title: l.Event.Title, Start: start, End: end, AllDay: l.Event.AllDay,
 			Repeats: l.Event.Recurrence != "", Place: l.Event.Location, Description: l.Event.Description})
 		same := sameText{l.Kind, l.Removed}
 		if at, ok := first[same]; ok {
@@ -72,7 +70,7 @@ func (s *server) sendLetters(r *http.Request, letters []calendar.Letter, loc *ti
 		}
 		out = append(out, o)
 	}
-	if err := s.opts.Send.QueueLetters(context.WithoutCancel(r.Context()), userID(r), letters[0].SenderID, out...); err != nil {
+	if err := s.opts.Send.QueueLetters(context.WithoutCancel(ctx), userID(ctx), letters[0].SenderID, out...); err != nil {
 		slog.Error("cannot send invitations", "err", err)
 		return phrase.InvitesNotSent.Say()
 	}

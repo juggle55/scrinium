@@ -285,6 +285,11 @@ export type NewAccount = AccountSettings & {
   password: string;
 };
 
+/** AccountChange keeps the stored password if there is none in it. */
+export type AccountChange = AccountSettings & {
+  password?: string;
+};
+
 /**
  * Sender is an address that an account can send from. Whether the server accepts it shows
  * only when sending.

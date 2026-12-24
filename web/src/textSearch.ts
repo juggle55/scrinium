@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, isUnauthorized, type SearchRequest } from "./api";
+import { api, isUnauthorized, requestLines, type SearchRequest, type TextSearchLine } from "./api";
 import { say } from "./i18n";
 import { queryClient, setUser } from "./session";
 
@@ -47,7 +47,7 @@ export function useTextSearch(request: Pick<SearchRequest, "query" | "mailboxId"
     };
     update({});
     try {
-      await api.searchTexts(request, controller.signal, (line) => {
+      await requestLines<TextSearchLine>(api.searchTextsUrl(), request, controller.signal, (line) => {
         if (controller.signal.aborted) {
           return;
         }

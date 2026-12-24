@@ -35,7 +35,7 @@ export default function ContactForm(props: Props) {
   // notices it when saving.
   const contact = useQuery({
     queryKey: ["contactForm", form.edit],
-    queryFn: () => api.contact(form.edit!),
+    queryFn: () => api.getContact(form.edit!),
     enabled: form.edit !== undefined && !restored,
     staleTime: Infinity,
     gcTime: 0,

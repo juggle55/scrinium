@@ -102,7 +102,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
         days,
         query: {
           queryKey: [...eventsKey, from, to, timeZone],
-          queryFn: () => api.calendarEvents(from, to, timeZone),
+          queryFn: () => api.listEvents({ from, to, timeZone }),
           staleTime: eventsStaleTime,
         },
       };

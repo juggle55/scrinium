@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -33,11 +34,7 @@ import (
 var errBadRequest = errors.New("invalid request")
 
 // readJSON decodes a request body of limited size that holds one JSON value.
-func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	return readLargeJSON(w, r, v, 16<<10)
-}
-
-func readLargeJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
+func readJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if d.Decode(v) != nil {
 		return errBadRequest
@@ -46,12 +43,6 @@ func readLargeJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) e
 		return errBadRequest
 	}
 	return nil
-}
-
-// pathID returns the id in the path, or 0, which belongs to nothing.
-func pathID(r *http.Request) int64 {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	return id
 }
 
 // timeZone finds out where the user is. Without it, whole days and local times
@@ -98,9 +89,34 @@ func writeError(w http.ResponseWriter, status int, message phrase.Text) {
 	writeJSON(w, status, errorResponse{Error: message})
 }
 
+// refusal is an error that has its answer with it, for what depends on the route.
+type refusal struct {
+	status int
+	body   any
+}
+
+func (e *refusal) Error() string { return http.StatusText(e.status) }
+
+// refuse returns an error that explain need not know.
+func refuse(status int, text phrase.Text) error {
+	return &refusal{status, errorResponse{Error: text}}
+}
+
 // fail explains an error to the user. What explain does not know is a problem
 // of Scrinium, so it goes to the log.
 func fail(w http.ResponseWriter, err error) {
+	var refused *refusal
+	if errors.As(err, &refused) {
+		writeJSON(w, refused.status, refused.body)
+		return
+	}
+	var limited *auth.RateLimitedError
+	if errors.As(err, &limited) {
+		seconds := int(math.Ceil(limited.RetryAfter.Seconds()))
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: phrase.TooManyAttempts.Say(), RetryAfterSeconds: seconds})
+		return
+	}
 	if status, text := explain(err); status != 0 {
 		writeError(w, status, text)
 		return
@@ -252,7 +268,7 @@ func stream[T any](s *server, w http.ResponseWriter, r *http.Request, contentTyp
 				return false
 			}
 		case <-ticker.C:
-			if !s.sessionValid(r) || !sent(quiet()) {
+			if !s.sessionValid(r.Context()) || !sent(quiet()) {
 				return false
 			}
 		}

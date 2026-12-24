@@ -1,8 +1,8 @@
 package server
 
 import (
+	"context"
 	"errors"
-	"net/http"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
@@ -23,22 +23,20 @@ type notificationSettings struct {
 
 // session returns the id of the session that a request belongs to, and whose it
 // is.
-func (s *server) session(r *http.Request) (id, owner int64, err error) {
-	id, err = s.opts.Auth.SessionID(r.Context(), s.sessionToken(r))
+func (s *server) session(ctx context.Context) (id, owner int64, err error) {
+	id, err = s.opts.Auth.SessionID(ctx, s.sessionToken(ctx))
 	if err != nil {
 		return 0, 0, err
 	}
-	g, err := s.may(r, access.Write, access.Session, id)
+	g, err := s.may(ctx, access.Write, access.Session, id)
 	if errors.Is(err, auth.ErrNoLogin) {
 		err = auth.ErrNoSession // it is the user's own
 	}
 	return id, g.Owner, err
 }
 
-func (s *server) getNotifications(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	var out notificationSettings
-	session, owner, err := s.session(r)
+func (s *server) getNotifications(ctx context.Context, _ none) (out notificationSettings, err error) {
+	session, owner, err := s.session(ctx)
 	if err == nil {
 		out.PublicKey, err = s.opts.Devices.PublicKey(ctx)
 	}
@@ -46,51 +44,48 @@ func (s *server) getNotifications(w http.ResponseWriter, r *http.Request) {
 		out.Devices, err = s.opts.Devices.Devices(ctx, owner, session)
 	}
 	if err == nil {
-		out.Silent, err = s.opts.Devices.Silent(ctx, userID(r))
+		out.Silent, err = s.opts.Devices.Silent(ctx, userID(ctx))
 	}
-	respond(w, http.StatusOK, out, err)
+	return out, err
 }
 
 // registerDevice turns notifications on for the browser that asks.
-func (s *server) registerDevice(w http.ResponseWriter, r *http.Request) {
-	var req push.NewDevice
-	err := readJSON(w, r, &req)
-	var session, owner int64
-	if err == nil {
-		session, owner, err = s.session(r)
+func (s *server) registerDevice(ctx context.Context, in with[push.NewDevice]) error {
+	session, owner, err := s.session(ctx)
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		// Apple wants to know who is sending. The address of the user would be
-		// nobody's business.
-		contact := s.opts.PublicURL
-		if contact == "" {
-			contact = "https://" + r.Host
-		}
-		err = s.opts.Devices.Register(r.Context(), owner, session, req, contact)
+	// Apple wants to know who is sending. The address of the user would be
+	// nobody's business.
+	contact := s.opts.PublicURL
+	if contact == "" {
+		contact = "https://" + requestOf(ctx).Host
 	}
-	if err == nil {
-		s.opts.Push.RemindersChanged(owner) // the time zone may be new
+	if err := s.opts.Devices.Register(ctx, owner, session, in.Body, contact); err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	s.opts.Push.RemindersChanged(owner) // the time zone may be new
+	return nil
 }
 
-func (s *server) removeDevice(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Device, pathID(r))
-	if err == nil {
-		err = s.opts.Devices.Remove(r.Context(), g.Owner, pathID(r))
-	} else if errors.Is(err, push.ErrNoDevice) {
-		err = nil // it is gone already
+func (s *server) removeDevice(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Device, in.ID)
+	if errors.Is(err, push.ErrNoDevice) {
+		return nil // it is gone already
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	if err != nil {
+		return err
+	}
+	return s.opts.Devices.Remove(ctx, g.Owner, in.ID)
 }
 
 // testDevice sends a notification to the browser that asks.
-func (s *server) testDevice(w http.ResponseWriter, r *http.Request) {
-	session, owner, err := s.session(r)
-	if err == nil {
-		err = s.opts.Push.Test(r.Context(), owner, session)
+func (s *server) testDevice(ctx context.Context, _ none) error {
+	session, owner, err := s.session(ctx)
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Push.Test(ctx, owner, session)
 }
 
 // accountNotify is whether an account notifies of new mail.
@@ -98,19 +93,15 @@ type accountNotify struct {
 	Notify bool `json:"notify"`
 }
 
-func (s *server) setAccountNotify(w http.ResponseWriter, r *http.Request) {
-	var req accountNotify
-	var g access.Grant
-	err := readJSON(w, r, &req)
-	if err == nil {
-		g, err = s.may(r, access.Write, access.Account, pathID(r))
+func (s *server) setAccountNotify(ctx context.Context, in byIDWith[accountNotify]) error {
+	g, err := s.may(ctx, access.Write, access.Account, in.ID)
+	if errors.Is(err, accounts.ErrNotFound) {
+		return nil // nothing there that could notify
 	}
-	if err == nil {
-		err = s.opts.Devices.SetNotify(r.Context(), g.Owner, pathID(r), req.Notify)
-	} else if errors.Is(err, accounts.ErrNotFound) {
-		err = nil // nothing there that could notify
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Devices.SetNotify(ctx, g.Owner, in.ID, in.Body.Notify)
 }
 
 // pageVisibility tells whether the user can see a window. While they do,
@@ -124,11 +115,7 @@ type pageVisibility struct {
 
 const maxPageName = 64
 
-func (s *server) setVisibility(w http.ResponseWriter, r *http.Request) {
-	var req pageVisibility
-	err := readJSON(w, r, &req)
-	if err == nil {
-		s.opts.Events.SetVisible(userID(r), req.Page, req.Visible)
-	}
-	respond(w, http.StatusNoContent, nil, err)
+func (s *server) setVisibility(ctx context.Context, in with[pageVisibility]) error {
+	s.opts.Events.SetVisible(userID(ctx), in.Body.Page, in.Body.Visible)
+	return nil
 }

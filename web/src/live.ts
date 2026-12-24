@@ -8,7 +8,7 @@ import {
   outboxQuery, reloadCalendar, reloadContacts, reloadLogins,
 } from "./queries";
 import { reloadQueries } from "./reload";
-import { queryClient, setUser } from "./session";
+import { loadUser, queryClient, setUser } from "./session";
 
 const reconnectDelay = 5000;
 const minReloadInterval = 500;
@@ -24,7 +24,7 @@ export function useLiveUpdates() {
     const tell = () => void api.setVisibility({ page, visible: document.visibilityState === "visible" }).catch(() => {});
 
     function open() {
-      source = new EventSource(`/api/v1/events?page=${page}`);
+      source = new EventSource(api.eventsUrl({ page }));
       source.onopen = () => {
         // Events from before the connection are lost, so load everything.
         reload("all");
@@ -66,7 +66,7 @@ export function useLiveUpdates() {
         // after a logout, or while a proxy cannot reach Scrinium.
         if (source.readyState === EventSource.CLOSED) {
           timer = window.setTimeout(() => {
-            void api.me().then((me) => me === null && setUser(null), () => {}); // the server may be gone
+            void loadUser().then((me) => me === null && setUser(null), () => {}); // the server may be gone
             open();
           }, reconnectDelay);
         }

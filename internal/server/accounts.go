@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
@@ -19,9 +17,8 @@ import (
 
 const connectionTestTimeout = 15 * time.Second
 
-func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Accounts.List(r.Context(), userID(r))
-	respond(w, http.StatusOK, list, err)
+func (s *server) listAccounts(ctx context.Context, _ none) ([]accounts.Account, error) {
+	return s.opts.Accounts.List(ctx, userID(ctx))
 }
 
 // createRequest is an account and its password.
@@ -30,63 +27,55 @@ type createRequest struct {
 	Password string `json:"password"`
 }
 
-func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
-	var req createRequest
-	req.Enabled, req.SaveSent, req.SaveDrafts = true, true, true // unless the request says otherwise
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, err)
-		return
-	}
-	a, err := s.opts.Accounts.Create(r.Context(), userID(r), req.Settings, req.Password)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	s.opts.Sync.Refresh(a.ID)
-	writeJSON(w, http.StatusCreated, a)
+// UnmarshalJSON turns on what the request does not mention.
+func (req *createRequest) UnmarshalJSON(text []byte) error {
+	type fields createRequest
+	var given fields
+	given.Enabled, given.SaveSent, given.SaveDrafts = true, true, true
+	err := json.Unmarshal(text, &given)
+	*req = createRequest(given)
+	return err
 }
 
-// updateAccount changes the fields present in the request and keeps the rest.
-func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
-	id := pathID(r)
-	var body json.RawMessage
-	var req struct {
-		Password *string `json:"password"`
+func (s *server) createAccount(ctx context.Context, in with[createRequest]) (accounts.Account, error) {
+	a, err := s.opts.Accounts.Create(ctx, userID(ctx), in.Body.Settings, in.Body.Password)
+	if err == nil {
+		s.opts.Sync.Refresh(a.ID)
 	}
-	if err := readJSON(w, r, &body); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		fail(w, errBadRequest)
-		return
-	}
+	return a, err
+}
+
+// accountChange keeps the stored password if there is none in it.
+type accountChange struct {
+	accounts.Settings
+	Password *string `json:"password,omitempty"`
+}
+
+// updateAccount changes the fields that are given and keeps the rest.
+func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountChange]]) (a accounts.Account, err error) {
 	edit := func(current *accounts.Settings) error {
-		if err := json.Unmarshal(body, current); err != nil {
-			return errBadRequest
-		}
-		return nil
+		changed := accountChange{Settings: *current}
+		err := in.Body.over(&changed)
+		*current = changed.Settings
+		return err
 	}
-	var a accounts.Account
-	err := s.changeAccount(r, id, func(owner int64) (err error) {
-		a, err = s.opts.Accounts.Update(r.Context(), owner, id, edit, req.Password)
+	err = s.changeAccount(ctx, in.ID, func(owner int64) (err error) {
+		a, err = s.opts.Accounts.Update(ctx, owner, in.ID, edit, in.Body.Given.Password)
 		return err
 	})
-	respond(w, http.StatusOK, a, err)
+	return a, err
 }
 
-func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
-	id := pathID(r)
-	err := s.changeAccount(r, id, func(owner int64) error {
-		return s.opts.Accounts.Delete(r.Context(), owner, id)
+func (s *server) deleteAccount(ctx context.Context, in byID) error {
+	return s.changeAccount(ctx, in.ID, func(owner int64) error {
+		return s.opts.Accounts.Delete(ctx, owner, in.ID)
 	})
-	respond(w, http.StatusNoContent, nil, err)
 }
 
 // changeAccount runs change while the account's sync is stopped. Accounts of
 // other users are refused before touching their sync.
-func (s *server) changeAccount(r *http.Request, id int64, change func(owner int64) error) error {
-	g, err := s.may(r, access.Write, access.Account, id)
+func (s *server) changeAccount(ctx context.Context, id int64, change func(owner int64) error) error {
+	g, err := s.may(ctx, access.Write, access.Account, id)
 	if err != nil {
 		return err
 	}
@@ -99,58 +88,50 @@ func (s *server) changeAccount(r *http.Request, id int64, change func(owner int6
 
 const maxSenderJSON = 64 << 10 // more than a signature itself, because of escaping
 
-func (s *server) addSender(w http.ResponseWriter, r *http.Request) {
-	var req accounts.NewSender
-	if err := readLargeJSON(w, r, &req, maxSenderJSON); err != nil {
-		fail(w, err)
-		return
-	}
-	g, err := s.may(r, access.Write, access.Account, pathID(r))
+func (s *server) addSender(ctx context.Context, in byIDWith[accounts.NewSender]) (sender accounts.Sender, err error) {
+	g, err := s.may(ctx, access.Write, access.Account, in.ID)
 	if err != nil {
-		fail(w, err)
-		return
+		return sender, err
 	}
-	sender, err := s.opts.Accounts.AddSender(r.Context(), g.Owner, pathID(r), req)
-	respond(w, http.StatusCreated, sender, err)
+	return s.opts.Accounts.AddSender(ctx, g.Owner, in.ID, in.Body)
 }
 
-// updateSender changes the fields present in the request.
-func (s *server) updateSender(w http.ResponseWriter, r *http.Request) {
-	var req accounts.SenderChange
-	if err := readLargeJSON(w, r, &req, maxSenderJSON); err != nil {
-		fail(w, err)
-		return
-	}
-	owner, err := s.senderToChange(r)
+type senderOf struct {
+	ID     int64 `path:"id"` // of the account
+	Sender int64 `path:"sender"`
+}
+
+type senderChangeIn struct {
+	senderOf
+	Body accounts.SenderChange
+}
+
+// updateSender changes the fields that are given.
+func (s *server) updateSender(ctx context.Context, in senderChangeIn) (sender accounts.Sender, err error) {
+	owner, err := s.senderToChange(ctx, in.senderOf)
 	if err != nil {
-		fail(w, err)
-		return
+		return sender, err
 	}
-	sender, err := s.opts.Accounts.ChangeSender(r.Context(), owner, pathID(r), senderID(r), req)
-	respond(w, http.StatusOK, sender, err)
+	return s.opts.Accounts.ChangeSender(ctx, owner, in.ID, in.Sender, in.Body)
 }
 
-func (s *server) deleteSender(w http.ResponseWriter, r *http.Request) {
-	owner, err := s.senderToChange(r)
-	if err == nil {
-		err = s.opts.Accounts.RemoveSender(r.Context(), owner, pathID(r), senderID(r))
-		s.opts.Send.AccountChanged(owner, pathID(r))
+func (s *server) deleteSender(ctx context.Context, in senderOf) error {
+	owner, err := s.senderToChange(ctx, in)
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	err = s.opts.Accounts.RemoveSender(ctx, owner, in.ID, in.Sender)
+	s.opts.Send.AccountChanged(owner, in.ID)
+	return err
 }
 
-// senderToChange asks about both ids in the path.
-func (s *server) senderToChange(r *http.Request) (owner int64, err error) {
-	g, err := s.may(r, access.Write, access.Account, pathID(r))
+// senderToChange asks about both ids.
+func (s *server) senderToChange(ctx context.Context, in senderOf) (owner int64, err error) {
+	g, err := s.may(ctx, access.Write, access.Account, in.ID)
 	if err == nil {
-		_, err = s.may(r, access.Write, access.Sender, senderID(r))
+		_, err = s.may(ctx, access.Write, access.Sender, in.Sender)
 	}
 	return g.Owner, err
-}
-
-func senderID(r *http.Request) int64 {
-	id, _ := strconv.ParseInt(r.PathValue("sender"), 10, 64)
-	return id
 }
 
 // --- trying the connection -------------------------------------------------------
@@ -174,29 +155,21 @@ type connectionResult struct {
 }
 
 // testAccount tries to log in without saving anything.
-func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
-	var req accountTest
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, err)
-		return
-	}
-	owner := userID(r)
+func (s *server) testAccount(ctx context.Context, in with[accountTest]) (out accountTestResult, err error) {
+	req, owner := in.Body, userID(ctx)
 	if req.Password == nil { // otherwise the account does not matter
-		g, err := s.may(r, access.Write, access.Account, req.AccountID)
+		g, err := s.may(ctx, access.Write, access.Account, req.AccountID)
 		if err != nil {
-			fail(w, err)
-			return
+			return out, err
 		}
 		owner = g.Owner
 	}
-	imapServer, smtpServer, err := s.opts.Accounts.Servers(r.Context(), owner, req.AccountID, req.Settings, req.Password)
+	imapServer, smtpServer, err := s.opts.Accounts.Servers(ctx, owner, req.AccountID, req.Settings, req.Password)
 	if err != nil {
-		fail(w, err)
-		return
+		return out, err
 	}
-
-	imapErr, smtpErr := tryLogins(r.Context(), imapServer, smtpServer)
-	writeJSON(w, http.StatusOK, accountTestResult{toResult(imapErr), toResult(smtpErr)})
+	imapErr, smtpErr := tryLogins(ctx, imapServer, smtpServer)
+	return accountTestResult{toResult(imapErr), toResult(smtpErr)}, nil
 }
 
 // tryLogins logs in to both servers at once.

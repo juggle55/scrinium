@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import MessageFrame from "./MessageFrame";
-import { api, type Address, type Attachment, type MessageDetail } from "./api";
+import { api, loadBlob, type Address, type Attachment, type MessageDetail } from "./api";
 import { showSender } from "./contacts/edit";
 import { compose } from "./drafts";
 import { dateTime, fileSize, fullDateTime } from "./format";
@@ -71,7 +71,7 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
   const real = m.senderCheck === "real";
   const [remote, setRemote] = useState(m.senderListed && real);
   const always = useMutation({
-    mutationFn: () => api.addImageSender(m.from[0].addr),
+    mutationFn: () => api.addImageSender({ address: m.from[0].addr }),
     onSuccess: () => {
       setRemote(true);
       void queryClient.invalidateQueries({ queryKey: imageSendersQuery.queryKey });
@@ -321,7 +321,7 @@ function AttachmentLink({ messageId, attachment: a }: { messageId: number; attac
   return (
     <li className="max-w-full">
       <a
-        href={api.partUrl(messageId, a.id)}
+        href={api.getPartUrl(messageId, a.id)}
         download={a.name}
         title={`${a.name} (${a.type})`}
         className="flex items-baseline gap-2 rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
@@ -354,7 +354,7 @@ async function loadImages(m: MessageDetail, remote: boolean): Promise<Images> {
     for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
       const [kind, id] = name.split(":");
       try {
-        const blob = await api.blob(kind === "part" ? api.partUrl(m.id, id) : `/api/v1/messages/${m.id}/images/${id}`);
+        const blob = await loadBlob(kind === "part" ? api.getPartUrl(m.id, id) : api.getImageUrl(m.id, id));
         if (!blob.type.startsWith("image/")) {
           throw new Error("not an image");
         }

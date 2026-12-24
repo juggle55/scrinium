@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -51,23 +53,20 @@ type actionResults struct {
 	Results []actionResult `json:"results"`
 }
 
-func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
-	var in actionRequest
-	if err := readJSON(w, r, &in); err != nil || len(in.IDs) == 0 || len(in.IDs) > maxActionIDs {
-		fail(w, errBadRequest)
-		return
+// messageActions changes messages. Each has its own result.
+func (s *server) messageActions(ctx context.Context, in with[actionRequest]) (actionResults, error) {
+	if len(in.Body.IDs) == 0 || len(in.Body.IDs) > maxActionIDs {
+		return actionResults{}, errBadRequest
 	}
-	switch in.Action {
+	switch in.Body.Action {
 	case mailsync.Seen, mailsync.Unseen, mailsync.Flag, mailsync.Unflag,
 		mailsync.Move, mailsync.Archive, mailsync.Trash, mailsync.Delete:
 	default:
-		writeError(w, http.StatusBadRequest, phrase.Untranslated("unknown action"))
-		return
+		return actionResults{}, invalid.New(phrase.Untranslated("unknown action"))
 	}
-	results, err := s.act(r, in)
+	results, err := s.act(ctx, in.Body)
 	if err != nil {
-		fail(w, err)
-		return
+		return actionResults{}, err
 	}
 	out := make([]actionResult, 0, len(results))
 	for _, r := range results {
@@ -77,19 +76,19 @@ func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, a)
 	}
-	writeJSON(w, http.StatusOK, actionResults{out})
+	return actionResults{out}, nil
 }
 
 // act changes the messages for their owners. There is a result for every id.
-func (s *server) act(r *http.Request, in actionRequest) ([]mailsync.Result, error) {
+func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, error) {
 	var target access.Grant
 	if in.Action == mailsync.Move {
 		var err error
-		if target, err = s.may(r, access.Write, access.Mailbox, in.MailboxID); err != nil {
+		if target, err = s.may(ctx, access.Write, access.Mailbox, in.MailboxID); err != nil {
 			return nil, err
 		}
 	}
-	grants, err := s.access.Each(r.Context(), userID(r), access.Message, in.IDs)
+	grants, err := s.access.Each(ctx, userID(ctx), access.Message, in.IDs)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +107,7 @@ func (s *server) act(r *http.Request, in actionRequest) ([]mailsync.Result, erro
 		}
 	}
 	for owner, ids := range byOwner {
-		done, err := s.opts.Sync.Act(r.Context(), mailsync.Request{
+		done, err := s.opts.Sync.Act(ctx, mailsync.Request{
 			UserID: owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge,
 		})
 		if err != nil {
@@ -162,32 +161,24 @@ type archiveFolder struct {
 }
 
 // setArchive picks the folder for archived messages.
-func (s *server) setArchive(w http.ResponseWriter, r *http.Request) {
-	var in archiveFolder
-	if err := readJSON(w, r, &in); err != nil {
-		fail(w, errBadRequest)
-		return
-	}
-	ctx, id := r.Context(), pathID(r)
-	account, err := s.may(r, access.Write, access.Account, id)
+func (s *server) setArchive(ctx context.Context, in byIDWith[archiveFolder]) error {
+	account, err := s.may(ctx, access.Write, access.Account, in.ID)
 	if err != nil {
-		fail(w, err)
-		return
+		return err
 	}
-	if in.MailboxID == 0 {
-		err = s.opts.Sync.CreateArchive(ctx, account.Owner, id)
-	} else if _, err = s.may(r, access.Write, access.Mailbox, in.MailboxID); err == nil {
-		err = s.opts.Sync.SetArchive(ctx, account.Owner, id, in.MailboxID)
+	if in.Body.MailboxID == 0 {
+		err = s.opts.Sync.CreateArchive(ctx, account.Owner, in.ID)
+	} else if _, err = s.may(ctx, access.Write, access.Mailbox, in.Body.MailboxID); err == nil {
+		err = s.opts.Sync.SetArchive(ctx, account.Owner, in.ID, in.Body.MailboxID)
 	}
 	switch {
-	case errors.Is(err, cache.ErrNoFolder), errors.Is(err, mailsync.ErrOtherAccount):
-		writeError(w, http.StatusNotFound, phrase.NoFolder.Say())
+	case errors.Is(err, mailsync.ErrOtherAccount):
+		return cache.ErrNoFolder
 	case errors.Is(err, mailsync.ErrHasRole):
-		writeError(w, http.StatusBadRequest, phrase.FolderHasRole.Say())
-	case err != nil:
+		return invalid.New(phrase.FolderHasRole.Say())
+	case err != nil && !errors.Is(err, cache.ErrNoFolder):
 		text, _ := explainAction(err)
-		writeError(w, http.StatusBadGateway, text)
-	default:
-		w.WriteHeader(http.StatusNoContent)
+		return refuse(http.StatusBadGateway, text)
 	}
+	return err
 }

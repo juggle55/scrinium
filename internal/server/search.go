@@ -35,59 +35,53 @@ type searchRequest struct {
 	Keep      []int64 `json:"keep"` // up to 2000 that are in the results even if they do not match
 }
 
-// readSearch reads a search. Searches are POST requests so that search terms
-// do not end up in the logs of proxies. Never log them here either.
-func readSearch(w http.ResponseWriter, r *http.Request) (body searchRequest, q search.Query, err error) {
-	if err := readLargeJSON(w, r, &body, 64<<10); err != nil {
-		return body, nil, err
-	}
+// maxSearch is the size of a request with a search. Keep is the largest part.
+const maxSearch = 64 << 10
+
+// parse reads the query. Searches are POST requests so that search terms do not
+// end up in the logs of proxies. Never log them here either.
+func (body searchRequest) parse() (search.Query, error) {
 	if body.Limit < 0 || len(body.Keep) > maxKeep {
-		return body, nil, errBadRequest
+		return nil, errBadRequest
 	}
 	zone, err := timeZone(cmp.Or(body.TimeZone, "UTC"))
 	if err != nil {
-		return body, nil, err
+		return nil, err
 	}
-	q, err = search.Parse(body.Query, zone)
-	return body, q, err
+	return search.Parse(body.Query, zone)
 }
 
 // searched returns whose mail to search: that of the user, or the owner's of the
 // folder that they have chosen.
-func (s *server) searched(r *http.Request, mailboxID int64) (owner int64, err error) {
+func (s *server) searched(ctx context.Context, mailboxID int64) (owner int64, err error) {
 	if mailboxID == 0 {
-		return userID(r), nil
+		return userID(ctx), nil
 	}
-	g, err := s.may(r, access.Read, access.Mailbox, mailboxID)
+	g, err := s.may(ctx, access.Read, access.Mailbox, mailboxID)
 	return g.Owner, err
 }
 
-func (s *server) search(w http.ResponseWriter, r *http.Request) {
-	body, query, err := readSearch(w, r)
-	var page cache.Page
-	var owner int64
-	var kept map[int64]access.Grant
-	if err == nil {
-		owner, err = s.searched(r, body.MailboxID)
+// search finds messages in the cache. Status 400 means that the query is wrong, and
+// says why.
+func (s *server) search(ctx context.Context, in with[searchRequest]) (page cache.Page, err error) {
+	query, err := in.Body.parse()
+	if err != nil {
+		return page, err
 	}
-	if err == nil {
-		kept, err = s.access.Each(r.Context(), userID(r), access.Message, body.Keep)
+	owner, err := s.searched(ctx, in.Body.MailboxID)
+	if err != nil {
+		return page, err
 	}
-	if err == nil {
-		if body.Limit == 0 {
-			body.Limit = defaultPageSize
-		}
-		scope := cache.Scope{MailboxID: body.MailboxID, Keep: slices.Collect(maps.Keys(kept))}
-		page, err = s.opts.Mail.Search(r.Context(), owner, query, scope, body.Before, min(body.Limit, maxPageSize))
+	kept, err := s.access.Each(ctx, userID(ctx), access.Message, in.Body.Keep)
+	if err != nil {
+		return page, err
 	}
-	if gone(r) {
-		return
-	}
-	respond(w, http.StatusOK, page, err)
+	scope := cache.Scope{MailboxID: in.Body.MailboxID, Keep: slices.Collect(maps.Keys(kept))}
+	return s.opts.Mail.Search(ctx, owner, query, scope, in.Body.Before, min(cmp.Or(in.Body.Limit, defaultPageSize), maxPageSize))
 }
 
 // gone reports whether nobody waits for the answer, because the user typed on.
-func gone(r *http.Request) bool { return errors.Is(r.Context().Err(), context.Canceled) }
+func gone(ctx context.Context) bool { return errors.Is(ctx.Err(), context.Canceled) }
 
 // textLine is a line in the answer of searchTexts. Only the fields that say
 // something are sent, and lines without any only keep the connection open.
@@ -111,18 +105,18 @@ const (
 
 // searchTexts lets the mail servers search message texts, and streams what they
 // find as one JSON object per line. Closing the request ends the search.
-func (s *server) searchTexts(w http.ResponseWriter, r *http.Request) {
-	body, query, err := readSearch(w, r)
+func (s *server) searchTexts(w http.ResponseWriter, r *http.Request, in with[searchRequest]) {
+	query, err := in.Body.parse()
 	var texts *mailsync.TextSearch
 	var owner int64
 	if err == nil {
-		owner, err = s.searched(r, body.MailboxID)
+		owner, err = s.searched(r.Context(), in.Body.MailboxID)
 	}
 	if err == nil {
-		texts, err = s.opts.Sync.SearchTexts(r.Context(), owner, query, body.MailboxID)
+		texts, err = s.opts.Sync.SearchTexts(r.Context(), owner, query, in.Body.MailboxID)
 	}
 	if err != nil {
-		if !gone(r) {
+		if !gone(r.Context()) {
 			fail(w, err)
 		}
 		return
@@ -155,12 +149,8 @@ type elsewhereRequest struct {
 	TimeZone string `json:"timeZone"` // like Europe/Berlin
 }
 
-// readElsewhere reads such a search. It has the same language as readSearch.
-func readElsewhere(w http.ResponseWriter, r *http.Request) (q search.Query, zone *time.Location, err error) {
-	var body elsewhereRequest
-	if err := readJSON(w, r, &body); err != nil {
-		return nil, nil, err
-	}
+// parse reads the query, which has the same language as that of a searchRequest.
+func (body elsewhereRequest) parse() (q search.Query, zone *time.Location, err error) {
 	if zone, err = timeZone(body.TimeZone); err == nil {
 		q, err = search.Parse(body.Query, zone)
 	}
@@ -175,15 +165,14 @@ type foundContacts struct {
 	Skipped bool `json:"skipped"`
 }
 
-func (s *server) searchContacts(w http.ResponseWriter, r *http.Request) {
-	q, _, err := readElsewhere(w, r)
+// searchContacts finds up to 200 contacts, without those that are hidden.
+func (s *server) searchContacts(ctx context.Context, in with[elsewhereRequest]) (foundContacts, error) {
+	q, _, err := in.Body.parse()
 	out := foundContacts{Skipped: q.Words(false) == nil}
 	if err == nil {
-		out.Contacts, out.More, err = s.opts.Contacts.Search(r.Context(), userID(r), q, maxFound)
+		out.Contacts, out.More, err = s.opts.Contacts.Search(ctx, userID(ctx), q, maxFound)
 	}
-	if !gone(r) {
-		respond(w, http.StatusOK, out, err)
-	}
+	return out, err
 }
 
 // foundEvents are the events that a search has found: from today on, and then
@@ -194,13 +183,12 @@ type foundEvents struct {
 	Skipped bool                  `json:"skipped"` // see foundContacts
 }
 
-func (s *server) searchCalendar(w http.ResponseWriter, r *http.Request) {
-	q, zone, err := readElsewhere(w, r)
+// searchCalendar finds up to 200 events, without those that are hidden.
+func (s *server) searchCalendar(ctx context.Context, in with[elsewhereRequest]) (foundEvents, error) {
+	q, zone, err := in.Body.parse()
 	out := foundEvents{Skipped: q.Words(true) == nil}
 	if err == nil {
-		out.Events, out.More, err = s.opts.Calendar.Search(r.Context(), userID(r), q, time.Now(), zone, maxFound)
+		out.Events, out.More, err = s.opts.Calendar.Search(ctx, userID(ctx), q, time.Now(), zone, maxFound)
 	}
-	if !gone(r) {
-		respond(w, http.StatusOK, out, err)
-	}
+	return out, err
 }

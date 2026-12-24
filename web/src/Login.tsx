@@ -72,7 +72,7 @@ export default function Login() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const login = useMutation({
-    mutationFn: () => api.login(name.trim(), password),
+    mutationFn: () => api.login({ name: name.trim(), password }),
     onSuccess: setUser,
     onError: () => setPassword(""),
   });

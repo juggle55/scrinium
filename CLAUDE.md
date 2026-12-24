@@ -33,14 +33,19 @@ brief in `docs/tasks/` you were asked to carry out.
   body, asks `internal/access` first (`may` in `internal/server/access.go`) and
   goes on with the owner it names, not with the user. A new kind of id gets a
   line there.
+- New routes only through the table in `internal/server/routes.go`, with who may call
+  them. The handler takes a struct and returns its answer and an error; see
+  "Typed routes and queries" in `docs/architecture.md`.
 - Every new route gets an entry in the route test
   (`internal/server/routes_test.go`), with a call for each id that it takes.
+- The browser calls the API only through `web/src/apiClient.ts`, which `make types`
+  writes from that table. Never write a path of the API by hand.
 - Never log passwords, tokens or message contents.
 - Do not copy code from Cypht (LGPL-2.1). Kurrier (MIT) code may be copied
   with its copyright notice.
 - API routes live under `/api/v1/`, return JSON, and use camelCase fields.
-  Run `make types` after changing a type of the API; new ones are listed in
-  `internal/server/apitypes_test.go`.
+  Run `make types` after changing a type or a route of the API; new types are listed
+  in `internal/server/apitypes_test.go`.
 - Nothing of a language in the code, neither to show nor to recognise: it belongs in
   `web/locales`, English in `en.json` and the same in `de.json`, with "du". Run
   `make types` after changing `en.json`. What the server says also needs a code in

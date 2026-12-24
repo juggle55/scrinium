@@ -1,0 +1,567 @@
+// Generated from the Go code by `make types`. Do not edit.
+
+// One function for each route, named like its handler in internal/server. Where the
+// answer is not JSON, it returns the address.
+
+import { request, withQuery } from "./api.ts";
+import type {
+  Account,
+  AccountChange,
+  AccountNotify,
+  AccountStatus,
+  AccountTest,
+  AccountTestResult,
+  ActionRequest,
+  ActionResults,
+  AddressBookChange,
+  AddressBookRemoval,
+  AddressBooks,
+  AnsweredInvitation,
+  ArchiveFolder,
+  AuthServer,
+  CalendarChange,
+  CalendarEventDetails,
+  CalendarPeriod,
+  CalendarRemoval,
+  Calendars,
+  Confirmation,
+  ConfirmedServer,
+  Contact,
+  ContactChange,
+  ContactDetails,
+  ContactRemoval,
+  ConversationMessage,
+  ConvertRequest,
+  ConvertedText,
+  CurrentImport,
+  DAVAccount,
+  DAVLogin,
+  Draft,
+  DraftContent,
+  DraftRequest,
+  DraftSummary,
+  EditResponse,
+  EventAnswer,
+  EventChange,
+  EventInvite,
+  EventRemoval,
+  FoundContacts,
+  FoundEvents,
+  ImageSender,
+  Import,
+  ImportPreview,
+  ImportPreviewRequest,
+  ImportStart,
+  Invitation,
+  InvitationAnswer,
+  Locale,
+  LoginEntry,
+  LoginRequest,
+  Mailbox,
+  MessageDetail,
+  MessagePage,
+  NewAccount,
+  NewAddressBook,
+  NewCalendar,
+  NewContact,
+  NewDevice,
+  NewEvent,
+  NewPasskey,
+  NewPasskeyRequest,
+  NewSender,
+  NewTime,
+  NotificationSettings,
+  OutboxItem,
+  PageVisibility,
+  PasskeyAssertion,
+  PasskeyLogin,
+  PasskeyName,
+  PasskeyRequest,
+  PasskeySettings,
+  Preferences,
+  Provider,
+  RemovedContact,
+  RemovedEvent,
+  SavedContact,
+  SavedEvent,
+  SearchElsewhereRequest,
+  SearchRequest,
+  SendRequest,
+  SendResponse,
+  Sender,
+  SenderChange,
+  SignInRequest,
+  SignInResponse,
+  SignInResult,
+  Status,
+  Suggestion,
+  User,
+} from "./apiTypes.ts";
+
+/** healthz reports whether the process is up and the database answers. */
+export const healthzUrl = () => "/healthz";
+
+/** listLocales names the languages that users can choose. */
+export const listLocales = () =>
+  request<Locale[]>("GET", "/locales/");
+
+/** getLocale answers with everything of one language. */
+export const getLocaleUrl = (file: string) => `/locales/${encodeURIComponent(file)}`;
+
+/** status tells the frontend what this installation can do, and its version. */
+export const status = () =>
+  request<Status>("GET", "/api/v1/status");
+
+/**
+ * events streams changes to the browser as server-sent events. Whatever happened before the
+ * stream opened is not repeated, so the browser reloads its data on every (re)connect.
+ */
+export const eventsUrl = (query: { page?: string } = {}) => withQuery("/api/v1/events", query);
+
+export const setVisibility = (body: PageVisibility) =>
+  request<void>("POST", "/api/v1/visibility", body);
+
+export const login = (body: LoginRequest) =>
+  request<User>("POST", "/api/v1/auth/login", body);
+
+/** askPasskey begins a login with a passkey. */
+export const askPasskey = () =>
+  request<PasskeyRequest>("POST", "/api/v1/auth/passkey/options");
+
+export const loginPasskey = (body: PasskeyAssertion) =>
+  request<PasskeyLogin>("POST", "/api/v1/auth/passkey", body);
+
+export const logout = () =>
+  request<void>("POST", "/api/v1/auth/logout");
+
+/** me returns the logged-in user. */
+export const me = () =>
+  request<User>("GET", "/api/v1/auth/me");
+
+export const listLogins = () =>
+  request<LoginEntry[]>("GET", "/api/v1/auth/sessions");
+
+/** endOtherLogins logs out all browsers but the one that asks. */
+export const endOtherLogins = () =>
+  request<void>("DELETE", "/api/v1/auth/sessions");
+
+export const endLogin = (id: number) =>
+  request<void>("DELETE", `/api/v1/auth/sessions/${id}`);
+
+/** askConfirmation begins a confirmation with a passkey. */
+export const askConfirmation = () =>
+  request<PasskeyRequest>("POST", "/api/v1/auth/confirm/options");
+
+/** confirm proves with a password or a passkey who the user is. It counts for five minutes. */
+export const confirm = (body: Confirmation) =>
+  request<void>("POST", "/api/v1/auth/confirm", body);
+
+export const listPasskeys = () =>
+  request<PasskeySettings>("GET", "/api/v1/auth/passkeys");
+
+/** askNewPasskey begins to add a passkey. Status 403 asks for a confirmation, see confirm. */
+export const askNewPasskey = () =>
+  request<NewPasskeyRequest>("POST", "/api/v1/auth/passkeys/options");
+
+/** addPasskey stores a passkey. Status 403 asks for a confirmation, see confirm. */
+export const addPasskey = (body: NewPasskey) =>
+  request<void>("POST", "/api/v1/auth/passkeys", body);
+
+export const renamePasskey = (id: number, body: PasskeyName) =>
+  request<void>("PATCH", `/api/v1/auth/passkeys/${id}`, body);
+
+/** deletePasskey removes a passkey. Status 403 asks for a confirmation, see confirm. */
+export const deletePasskey = (id: number) =>
+  request<void>("DELETE", `/api/v1/auth/passkeys/${id}`);
+
+export const getPreferences = () =>
+  request<Preferences>("GET", "/api/v1/preferences");
+
+/** updatePreferences changes the fields that are given. */
+export const updatePreferences = (body: Partial<Preferences>) =>
+  request<Preferences>("PATCH", "/api/v1/preferences", body);
+
+export const getNotifications = () =>
+  request<NotificationSettings>("GET", "/api/v1/notifications");
+
+/** registerDevice turns notifications on for the browser that asks. */
+export const registerDevice = (body: NewDevice) =>
+  request<void>("PUT", "/api/v1/notifications/device", body);
+
+/** testDevice sends a notification to the browser that asks. */
+export const testDevice = () =>
+  request<void>("POST", "/api/v1/notifications/test");
+
+export const removeDevice = (id: number) =>
+  request<void>("DELETE", `/api/v1/notifications/devices/${id}`);
+
+export const setAccountNotify = (id: number, body: AccountNotify) =>
+  request<void>("PUT", `/api/v1/notifications/accounts/${id}`, body);
+
+export const listAccounts = () =>
+  request<Account[]>("GET", "/api/v1/accounts");
+
+export const createAccount = (body: NewAccount) =>
+  request<Account>("POST", "/api/v1/accounts", body);
+
+/** testAccount tries to log in without saving anything. */
+export const testAccount = (body: AccountTest) =>
+  request<AccountTestResult>("POST", "/api/v1/accounts/test", body);
+
+/** updateAccount changes the fields that are given and keeps the rest. */
+export const updateAccount = (id: number, body: Partial<AccountChange>) =>
+  request<Account>("PATCH", `/api/v1/accounts/${id}`, body);
+
+export const deleteAccount = (id: number) =>
+  request<void>("DELETE", `/api/v1/accounts/${id}`);
+
+/** accountStatus says how the sync of an account is going. */
+export const accountStatus = (id: number) =>
+  request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`);
+
+/**
+ * getAuthServer finds out from the newest messages how the mail server of an account signs
+ * its checks of senders.
+ */
+export const getAuthServer = (id: number) =>
+  request<AuthServer>("GET", `/api/v1/accounts/${id}/auth-server`);
+
+/**
+ * setAuthServer only takes the name that was found: a wrong one would let anyone pretend to
+ * be someone else.
+ */
+export const setAuthServer = (id: number, body: ConfirmedServer) =>
+  request<void>("PUT", `/api/v1/accounts/${id}/auth-server`, body);
+
+export const addSender = (id: number, body: NewSender) =>
+  request<Sender>("POST", `/api/v1/accounts/${id}/senders`, body);
+
+/** updateSender changes the fields that are given. */
+export const updateSender = (id: number, sender: number, body: SenderChange) =>
+  request<Sender>("PATCH", `/api/v1/accounts/${id}/senders/${sender}`, body);
+
+export const deleteSender = (id: number, sender: number) =>
+  request<void>("DELETE", `/api/v1/accounts/${id}/senders/${sender}`);
+
+/** listImageSenders returns the addresses whose images are loaded without asking. */
+export const listImageSenders = () =>
+  request<string[]>("GET", "/api/v1/image-senders");
+
+export const addImageSender = (body: ImageSender) =>
+  request<void>("POST", "/api/v1/image-senders", body);
+
+export const deleteImageSender = (body: ImageSender) =>
+  request<void>("DELETE", "/api/v1/image-senders", body);
+
+/** oauthProviders are those that this installation is registered with. */
+export const oauthProviders = () =>
+  request<Provider[]>("GET", "/api/v1/oauth/providers");
+
+/**
+ * startSignIn returns the page of the provider where the user agrees. The browser has to go
+ * there.
+ */
+export const startSignIn = (provider: string, body: SignInRequest) =>
+  request<SignInResponse>("POST", `/api/v1/oauth/${encodeURIComponent(provider)}/start`, body);
+
+/** signInResult tells how the last sign-in of this session ended, once. Then it is null. */
+export const signInResult = () =>
+  request<SignInResult | null>("GET", "/api/v1/oauth/result");
+
+/**
+ * finishSignIn is where the provider sends the browser. It always redirects, so that the
+ * code does not stay in the address bar and the history.
+ */
+export const finishSignInUrl = (query: { state?: string; code?: string; error?: string; error_description?: string } = {}) => withQuery("/api/v1/oauth/callback", query);
+
+export const listMailboxes = () =>
+  request<Mailbox[]>("GET", "/api/v1/mailboxes");
+
+/**
+ * listMessages returns a page of a folder, the newest messages first. Grouped lists have one
+ * message of each conversation.
+ */
+export const listMessages = (query: { mailbox: number; before?: string; limit?: number; grouped?: boolean }) =>
+  request<MessagePage>("GET", withQuery("/api/v1/messages", query));
+
+/** unifiedInbox is listMessages for the inboxes of all accounts together. */
+export const unifiedInbox = (query: { before?: string; limit?: number; grouped?: boolean } = {}) =>
+  request<MessagePage>("GET", withQuery("/api/v1/unified-inbox", query));
+
+export const getMessage = (id: number) =>
+  request<MessageDetail>("GET", `/api/v1/messages/${id}`);
+
+/**
+ * messageOpened marks a message as read, unless the user has switched that off or may only
+ * read it. Reading it does not do that, because a GET request must not change anything:
+ * a link on any website can send one.
+ */
+export const messageOpened = (id: number) =>
+  request<void>("POST", `/api/v1/messages/${id}/opened`);
+
+/** getConversation lists the messages that belong together with one. */
+export const getConversation = (id: number) =>
+  request<ConversationMessage[]>("GET", `/api/v1/messages/${id}/conversation`);
+
+/** getSource returns the original of a message as plain text, whatever is in it. */
+export const getSourceUrl = (id: number, query: { download?: boolean } = {}) => withQuery(`/api/v1/messages/${id}/source`, query);
+
+/** getPart sends an attachment, or an image inside of a message. */
+export const getPartUrl = (id: number, part: string) => `/api/v1/messages/${id}/parts/${encodeURIComponent(part)}`;
+
+/**
+ * getImage loads a remote image. Only images of the user's own messages can be named,
+ * so this cannot be used to fetch anything else.
+ */
+export const getImageUrl = (id: number, n: string) => `/api/v1/messages/${id}/images/${encodeURIComponent(n)}`;
+
+/** messageActions changes messages. Each has its own result. */
+export const messageActions = (body: ActionRequest) =>
+  request<ActionResults>("POST", "/api/v1/messages/actions", body);
+
+/** setArchive picks the folder for archived messages. */
+export const setArchive = (id: number, body: ArchiveFolder) =>
+  request<void>("PUT", `/api/v1/accounts/${id}/archive`, body);
+
+/**
+ * search finds messages in the cache. Status 400 means that the query is wrong, and says
+ * why.
+ */
+export const search = (body: SearchRequest, signal?: AbortSignal) =>
+  request<MessagePage>("POST", "/api/v1/search", body, signal);
+
+/**
+ * searchTexts lets the mail servers search message texts, and streams what they find as one
+ * JSON object per line. Closing the request ends the search.
+ */
+export const searchTextsUrl = () => "/api/v1/search/texts";
+
+/** searchContacts finds up to 200 contacts, without those that are hidden. */
+export const searchContacts = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
+  request<FoundContacts>("POST", "/api/v1/search/contacts", body, signal);
+
+/** searchCalendar finds up to 200 events, without those that are hidden. */
+export const searchCalendar = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
+  request<FoundEvents>("POST", "/api/v1/search/calendar", body, signal);
+
+export const listDrafts = () =>
+  request<DraftSummary[]>("GET", "/api/v1/drafts");
+
+/** createDraft starts a message: a new one, or one that answers or forwards another. */
+export const createDraft = (body: DraftRequest) =>
+  request<Draft>("POST", "/api/v1/drafts", body);
+
+export const getDraft = (id: number) =>
+  request<Draft>("GET", `/api/v1/drafts/${id}`);
+
+export const updateDraft = (id: number, body: DraftContent) =>
+  request<void>("PUT", `/api/v1/drafts/${id}`, body);
+
+export const deleteDraft = (id: number) =>
+  request<void>("DELETE", `/api/v1/drafts/${id}`);
+
+/**
+ * closeDraft says that the user has stopped writing, so that the copy on the mail server can
+ * follow at once.
+ */
+export const closeDraft = (id: number) =>
+  request<void>("POST", `/api/v1/drafts/${id}/closed`);
+
+/**
+ * convertText changes between plain and formatted text, or reads HTML that was pasted.
+ * It stores nothing.
+ */
+export const convertText = (body: Partial<ConvertRequest>) =>
+  request<ConvertedText>("POST", "/api/v1/drafts/convert", body);
+
+/**
+ * upload attaches a file to a draft. The form has the field "draftId", followed by the file
+ * as "file". The answer is an Upload.
+ */
+export const uploadUrl = () => "/api/v1/uploads";
+
+export const deleteUpload = (id: number) =>
+  request<void>("DELETE", `/api/v1/uploads/${id}`);
+
+/** sendMessage puts a draft into the outbox. It is sent in the background. */
+export const sendMessage = (body: SendRequest) =>
+  request<SendResponse>("POST", "/api/v1/messages/send", body);
+
+export const listOutbox = () =>
+  request<OutboxItem[]>("GET", "/api/v1/outbox");
+
+/** retryOutbox sends a message now. */
+export const retryOutbox = (id: number) =>
+  request<void>("POST", `/api/v1/outbox/${id}/retry`);
+
+export const rescheduleOutbox = (id: number, body: NewTime) =>
+  request<void>("PUT", `/api/v1/outbox/${id}/time`, body);
+
+/** editOutbox takes a message back and returns the id of its draft. */
+export const editOutbox = (id: number) =>
+  request<EditResponse>("POST", `/api/v1/outbox/${id}/edit`);
+
+export const discardOutbox = (id: number) =>
+  request<void>("DELETE", `/api/v1/outbox/${id}`);
+
+/** suggestAddresses finds contacts and people known from mail. */
+export const suggestAddresses = (query: { q: string }) =>
+  request<Suggestion[]>("GET", withQuery("/api/v1/addresses", query));
+
+/** listCalendars returns the calendars as they were loaded last. */
+export const listCalendars = () =>
+  request<Calendars>("GET", "/api/v1/calendars");
+
+export const createCalendar = (body: NewCalendar) =>
+  request<void>("POST", "/api/v1/calendars", body);
+
+/** refreshCalendars starts a sync and does not wait for it. */
+export const refreshCalendars = () =>
+  request<void>("POST", "/api/v1/calendars/refresh");
+
+/**
+ * updateCalendar hides a calendar or shows it again, which only concerns Scrinium, and
+ * changes its name or colour on the server.
+ */
+export const updateCalendar = (id: number, body: Partial<CalendarChange>) =>
+  request<void>("PATCH", `/api/v1/calendars/${id}`, body);
+
+export const deleteCalendar = (id: number, body: CalendarRemoval) =>
+  request<void>("DELETE", `/api/v1/calendars/${id}`, body);
+
+export const listEvents = (query: { from: string; to: string; timeZone: string }) =>
+  request<CalendarPeriod>("GET", withQuery("/api/v1/calendar/events", query));
+
+/** createEvent stores an event. Status 409 can ask whether to tell the participants. */
+export const createEvent = (body: Partial<NewEvent>, query: { timeZone: string; language?: string }) =>
+  request<SavedEvent>("POST", withQuery("/api/v1/calendar/events", query), body);
+
+export const undoDeleteEvent = (body: RemovedEvent, query: { timeZone: string }) =>
+  request<SavedEvent>("POST", withQuery("/api/v1/calendar/events/undo", query), body);
+
+/**
+ * getEvent returns one occurrence of an event, or with following the series that would begin
+ * with it.
+ */
+export const getEvent = (id: number, query: { key?: string; timeZone: string; following?: boolean }) =>
+  request<CalendarEventDetails>("GET", withQuery(`/api/v1/calendar/events/${id}`, query));
+
+/**
+ * updateEvent changes the fields that are given. Status 409 asks the user to decide,
+ * see EventRefusal.
+ */
+export const updateEvent = (id: number, body: Partial<EventChange>, query: { timeZone: string; language?: string }) =>
+  request<SavedEvent>("PUT", withQuery(`/api/v1/calendar/events/${id}`, query), body);
+
+export const deleteEvent = (id: number, body: EventRemoval, query: { timeZone: string; language?: string }) =>
+  request<RemovedEvent>("DELETE", withQuery(`/api/v1/calendar/events/${id}`, query), body);
+
+/** answerEvent changes an earlier answer from the calendar. */
+export const answerEvent = (id: number, body: EventAnswer, query: { timeZone: string }) =>
+  request<AnsweredInvitation>("POST", withQuery(`/api/v1/calendar/events/${id}/answer`, query), body);
+
+/** inviteAgain tells the participants about an event as it is. */
+export const inviteAgain = (id: number, body: EventInvite, query: { timeZone: string; language?: string }) =>
+  request<AnsweredInvitation>("POST", withQuery(`/api/v1/calendar/events/${id}/invite`, query), body);
+
+/**
+ * getInvitation compares the invitation in a message with the calendar. Like every GET
+ * request, it changes nothing.
+ */
+export const getInvitation = (id: number, query: { timeZone: string }) =>
+  request<Invitation>("GET", withQuery(`/api/v1/messages/${id}/invitation`, query));
+
+/**
+ * answerInvitation changes the calendar first, then it sends the answer. If the first fails,
+ * nobody is told something that is not true.
+ */
+export const answerInvitation = (id: number, body: InvitationAnswer, query: { timeZone: string }) =>
+  request<AnsweredInvitation>("POST", withQuery(`/api/v1/messages/${id}/invitation`, query), body);
+
+export const getDAVAccount = () =>
+  request<DAVAccount>("GET", "/api/v1/dav/account");
+
+/** saveDAVAccount logs in first and stores nothing if that fails. */
+export const saveDAVAccount = (body: DAVLogin) =>
+  request<DAVAccount>("PUT", "/api/v1/dav/account", body);
+
+export const deleteDAVAccount = () =>
+  request<void>("DELETE", "/api/v1/dav/account");
+
+/** listAddressBooks returns the address books as they were loaded last. */
+export const listAddressBooks = () =>
+  request<AddressBooks>("GET", "/api/v1/address-books");
+
+export const createAddressBook = (body: NewAddressBook) =>
+  request<void>("POST", "/api/v1/address-books", body);
+
+/** refreshAddressBooks starts a sync and does not wait for it. */
+export const refreshAddressBooks = () =>
+  request<void>("POST", "/api/v1/address-books/refresh");
+
+/**
+ * updateAddressBook hides an address book or shows it again, which only concerns Scrinium,
+ * and changes its name on the server.
+ */
+export const updateAddressBook = (id: number, body: Partial<AddressBookChange>) =>
+  request<void>("PATCH", `/api/v1/address-books/${id}`, body);
+
+export const deleteAddressBook = (id: number, body: AddressBookRemoval) =>
+  request<void>("DELETE", `/api/v1/address-books/${id}`, body);
+
+/** listContacts returns all contacts of all address books, also of hidden ones. */
+export const listContacts = () =>
+  request<Contact[]>("GET", "/api/v1/contacts");
+
+export const createContact = (body: Partial<NewContact>) =>
+  request<SavedContact>("POST", "/api/v1/contacts", body);
+
+export const undoDeleteContact = (body: RemovedContact) =>
+  request<SavedContact>("POST", "/api/v1/contacts/undo", body);
+
+export const getContact = (id: number) =>
+  request<ContactDetails>("GET", `/api/v1/contacts/${id}`);
+
+/**
+ * updateContact changes the fields that are given. Status 409 asks the user to decide,
+ * see ContactRefusal.
+ */
+export const updateContact = (id: number, body: Partial<ContactChange>) =>
+  request<SavedContact>("PUT", `/api/v1/contacts/${id}`, body);
+
+export const deleteContact = (id: number, body: ContactRemoval) =>
+  request<RemovedContact>("DELETE", `/api/v1/contacts/${id}`, body);
+
+export const getContactPhotoUrl = (id: number) => `/api/v1/contacts/${id}/photo`;
+
+/** exportEverything sends all calendars and address books in one file. */
+export const exportEverythingUrl = () => "/api/v1/export";
+
+/** exportCalendar sends a calendar as a file. */
+export const exportCalendarUrl = (id: number) => `/api/v1/calendars/${id}/export`;
+
+/** exportAddressBook sends an address book as a file. */
+export const exportAddressBookUrl = (id: number) => `/api/v1/address-books/${id}/export`;
+
+export const getImport = () =>
+  request<CurrentImport>("GET", "/api/v1/import");
+
+/**
+ * readImport takes files, each as "file" of a form, and stores nothing yet. The answer is an
+ * Import.
+ */
+export const readImportUrl = () => "/api/v1/import";
+
+/** previewImport says what an import would do. */
+export const previewImport = (id: string, body: ImportPreviewRequest) =>
+  request<ImportPreview[]>("POST", `/api/v1/import/${encodeURIComponent(id)}/preview`, body);
+
+export const startImport = (id: string, body: ImportStart) =>
+  request<Import>("POST", `/api/v1/import/${encodeURIComponent(id)}/start`, body);
+
+export const undoImport = (id: string) =>
+  request<Import>("POST", `/api/v1/import/${encodeURIComponent(id)}/undo`);
+
+/** stopImport ends an import, or forgets one that does not run. */
+export const stopImport = (id: string) =>
+  request<void>("DELETE", `/api/v1/import/${encodeURIComponent(id)}`);

@@ -1,7 +1,19 @@
 import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
-import { isBadRequest, isUnauthorized, type User } from "./api";
+import { api, isBadRequest, isUnauthorized, type User } from "./api";
 
 export const meKey = ["me"];
+
+/** Loads the logged-in user, or null. */
+export async function loadUser(): Promise<User | null> {
+  try {
+    return await api.me();
+  } catch (err) {
+    if (isUnauthorized(err)) {
+      return null;
+    }
+    throw err;
+  }
+}
 
 /** What belongs to nobody: who is logged in, and the languages. */
 const stays = (key: QueryKey) => key[0] === meKey[0] || key[0] === "locales";

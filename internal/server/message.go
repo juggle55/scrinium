@@ -1,12 +1,14 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -54,112 +56,115 @@ type attachmentResponse struct {
 }
 
 // locate finds a message that the user may read.
-func (s *server) locate(r *http.Request, id int64) (access.Grant, cache.Location, error) {
-	g, err := s.may(r, access.Read, access.Message, id)
+func (s *server) locate(ctx context.Context, id int64) (access.Grant, cache.Location, error) {
+	g, err := s.may(ctx, access.Read, access.Message, id)
 	if err != nil {
 		return g, cache.Location{}, err
 	}
-	l, err := s.opts.Mail.Locate(r.Context(), g.Owner, id)
+	l, err := s.opts.Mail.Locate(ctx, g.Owner, id)
 	return g, l, err
 }
 
 // openMessage finds and parses a message. The account in l belongs to owner.
-func (s *server) openMessage(r *http.Request, id int64) (owner int64, l cache.Location, m *mime.Message, err error) {
-	g, l, err := s.locate(r, id)
+func (s *server) openMessage(ctx context.Context, id int64) (owner int64, l cache.Location, m *mime.Message, err error) {
+	g, l, err := s.locate(ctx, id)
 	if err != nil {
 		return 0, l, nil, err
 	}
-	m, err = s.opts.Sync.Open(r.Context(), l)
+	m, err = s.opts.Sync.Open(ctx, l)
 	return g.Owner, l, m, err
 }
 
-func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
-	owner, l, m, err := s.openMessage(r, pathID(r))
+func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, error) {
+	owner, l, m, err := s.openMessage(ctx, in.ID)
 	if err != nil {
-		messageError(w, err)
-		return
+		return messageResponse{}, messageError(err)
 	}
-	resp := messageResponse{
+	out := messageResponse{
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
 		HTML: m.HTML, RemoteImages: len(m.RemoteImages),
 		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts,
 	}
-	resp.Text, resp.EarlierText = m.Earlier()
-	_, _, resp.Invitation = m.Invitation()
-	if err := s.describeSender(r, owner, &resp, m); err != nil {
-		messageError(w, err)
-		return
+	out.Text, out.EarlierText = m.Earlier()
+	_, _, out.Invitation = m.Invitation()
+	if err := s.describeSender(ctx, owner, &out, m); err != nil {
+		return out, messageError(err)
 	}
 	if !m.Date.IsZero() {
-		resp.Date = m.Date.UTC().Format(time.RFC3339)
+		out.Date = m.Date.UTC().Format(time.RFC3339)
 	}
 	for _, p := range m.Parts {
 		if !p.Inline {
-			resp.Attachments = append(resp.Attachments, attachmentResponse{ID: p.ID, Name: p.Name, Type: p.Type, Size: len(p.Data)})
+			out.Attachments = append(out.Attachments, attachmentResponse{ID: p.ID, Name: p.Name, Type: p.Type, Size: len(p.Data)})
 		}
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return out, nil
 }
 
 // messageOpened marks a message as read, unless the user has switched that off or
 // may only read it.
 // Reading it does not do that, because a GET request must not change anything:
 // a link on any website can send one.
-func (s *server) messageOpened(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	g, l, err := s.locate(r, pathID(r))
+func (s *server) messageOpened(ctx context.Context, in byID) error {
+	g, l, err := s.locate(ctx, in.ID)
 	if err != nil {
-		messageError(w, err)
-		return
+		return messageError(err)
 	}
-	p, err := s.opts.Auth.Preferences(ctx, userID(r))
+	p, err := s.opts.Auth.Preferences(ctx, userID(ctx))
+	if err != nil || !p.MarkSeenOnOpen || l.Seen() || g.Level != access.Write {
+		return err
+	}
+	results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: g.Owner, IDs: []int64{l.ID}, Action: mailsync.Seen})
+	if err == nil {
+		err = results[0].Err
+	}
 	if err != nil {
-		fail(w, err)
-		return
+		// Some folders cannot be changed, for example.
+		text, _ := explainAction(err)
+		return refuse(http.StatusBadGateway, text)
 	}
-	if p.MarkSeenOnOpen && !l.Seen() && g.Level == access.Write {
-		results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: g.Owner, IDs: []int64{l.ID}, Action: mailsync.Seen})
-		if err == nil {
-			err = results[0].Err
-		}
-		if err != nil {
-			// Some folders cannot be changed, for example.
-			text, _ := explainAction(err)
-			writeError(w, http.StatusBadGateway, text)
-			return
-		}
-	}
-	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
-func (s *server) getPart(w http.ResponseWriter, r *http.Request) {
-	_, _, m, err := s.openMessage(r, pathID(r))
+type partOf struct {
+	ID   int64  `path:"id"`
+	Part string `path:"part"`
+}
+
+// getPart sends an attachment, or an image inside of a message.
+func (s *server) getPart(w http.ResponseWriter, r *http.Request, in partOf) {
+	_, _, m, err := s.openMessage(r.Context(), in.ID)
 	if err != nil {
-		messageError(w, err)
+		fail(w, messageError(err))
 		return
 	}
 	for _, p := range m.Parts {
-		if p.ID == r.PathValue("part") {
+		if p.ID == in.Part {
 			mediaType, image := mime.TypeOf(p.Data)
 			writeData(w, mediaType, mime.Disposition(image, p.Name), "no-store", p.Data)
 			return
 		}
 	}
-	messageError(w, cache.ErrNotFound)
+	fail(w, cache.ErrNotFound)
+}
+
+type imageOf struct {
+	ID int64  `path:"id"`
+	N  string `path:"n"` // the number in "remote:N"
 }
 
 // getImage loads a remote image. Only images of the user's own messages can
 // be named, so this cannot be used to fetch anything else.
-func (s *server) getImage(w http.ResponseWriter, r *http.Request) {
-	_, _, m, err := s.openMessage(r, pathID(r))
+func (s *server) getImage(w http.ResponseWriter, r *http.Request, in imageOf) {
+	_, _, m, err := s.openMessage(r.Context(), in.ID)
 	if err != nil {
-		messageError(w, err)
+		fail(w, messageError(err))
 		return
 	}
-	n, err := strconv.Atoi(r.PathValue("n"))
+	n, err := strconv.Atoi(in.N)
 	if err != nil || n < 0 || n >= len(m.RemoteImages) {
-		messageError(w, cache.ErrNotFound)
+		fail(w, cache.ErrNotFound)
 		return
 	}
 	data, mediaType, err := s.opts.Images.Load(r.Context(), m.RemoteImages[n])
@@ -185,33 +190,34 @@ func writeData(w http.ResponseWriter, mediaType, disposition, cache string, data
 
 // messageError is for errors from opening a message. Those that explain does
 // not know come from the connection.
-func messageError(w http.ResponseWriter, err error) {
+func messageError(err error) error {
+	if err == nil {
+		return nil
+	}
 	if status, _ := explain(err); status != 0 {
-		fail(w, err)
-		return
+		return err
 	}
 	slog.Warn("cannot open a message", "err", err)
-	writeError(w, http.StatusBadGateway, phrase.MessageUndelivered.Say())
+	return refuse(http.StatusBadGateway, phrase.MessageUndelivered.Say())
 }
 
 // --- preferences -------------------------------------------------------------
 
-func (s *server) getPreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
-	respond(w, http.StatusOK, p, err)
+func (s *server) getPreferences(ctx context.Context, _ none) (auth.Preferences, error) {
+	return s.opts.Auth.Preferences(ctx, userID(ctx))
 }
 
-// updatePreferences changes the fields present in the request.
-func (s *server) updatePreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
+// updatePreferences changes the fields that are given.
+func (s *server) updatePreferences(ctx context.Context, in with[partial[auth.Preferences]]) (auth.Preferences, error) {
+	p, err := s.opts.Auth.Preferences(ctx, userID(ctx))
 	if err == nil {
-		err = readJSON(w, r, &p)
+		err = in.Body.over(&p)
 	}
 	if err == nil {
-		err = s.opts.Auth.SetPreferences(r.Context(), userID(r), p)
+		err = s.opts.Auth.SetPreferences(ctx, userID(ctx), p)
 	}
 	if err == nil {
-		s.opts.Push.RemindersChanged(userID(r))
+		s.opts.Push.RemindersChanged(userID(ctx))
 	}
-	respond(w, http.StatusOK, p, err)
+	return p, err
 }

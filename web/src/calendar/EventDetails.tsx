@@ -39,7 +39,7 @@ function RemindsHere() {
 export default function EventDetails({ id, occurrence, timeZone, calendars, onClose, onEdit }: Props) {
   const event = useQuery({
     queryKey: [...eventKey, id, occurrence, timeZone],
-    queryFn: () => api.calendarEvent(id, occurrence, timeZone),
+    queryFn: () => api.getEvent(id, { key: occurrence, timeZone }),
   });
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -180,7 +180,7 @@ export function People({ list }: { list: Attendee[] }) {
 /** Tells participants what they do not know yet, or everything once more. */
 function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone: string }) {
   const send = useMutation({
-    mutationFn: (all: boolean) => api.invite(e.eventId, { etag: e.etag, all }, timeZone),
+    mutationFn: (all: boolean) => api.inviteAgain(e.eventId, { etag: e.etag, all }, { timeZone, language }),
     onSuccess: ({ warning }) => notify(warning ? say(warning) : t.notices.sent, !!warning),
     onSettled: () => {
       reloadCalendar();
@@ -212,7 +212,7 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
 function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZone: string }) {
   const save = useMutation({
     mutationFn: ({ answer, only }: { answer: Answer; only: boolean }) =>
-      api.answerEvent(e.eventId, { ...answer, etag: e.etag, key: e.key, only, language }, timeZone),
+      api.answerEvent(e.eventId, { ...answer, etag: e.etag, key: e.key, only, language }, { timeZone }),
     onSuccess: ({ warning }, { answer }) => notify(warning ? say(warning) : t.invitation.done[answer.decision], !!warning),
     onSettled: () => {
       reloadCalendar();

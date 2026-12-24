@@ -1,5 +1,5 @@
 import { queryOptions, type DataTag } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, request } from "./api";
 import { addLanguage } from "./i18n";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
@@ -8,46 +8,46 @@ import { queryClient } from "./session";
 // loading it again.
 
 /** The languages of the interface. See session.ts: they outlive the login. */
-export const localesQuery = queryOptions({ queryKey: ["locales"], queryFn: api.locales, staleTime: Infinity });
+export const localesQuery = queryOptions({ queryKey: ["locales"], queryFn: api.listLocales, staleTime: Infinity });
 /** Loads one, and makes it ready for setLanguage. */
 export const localeQuery = (code: string) =>
   queryOptions({
     queryKey: ["locales", code],
     queryFn: async () => {
-      addLanguage(code, await api.locale(code));
+      addLanguage(code, await request("GET", api.getLocaleUrl(`${code}.json`)));
       return code;
     },
     staleTime: Infinity,
   });
 
-export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.accounts });
+export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
 export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.status });
-export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.providers });
-export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.preferences });
-export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.mailboxes });
-export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.drafts });
-export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.outbox });
-export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.calendars });
-export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.addressBooks });
+export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.oauthProviders });
+export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.getPreferences });
+export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
+export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
+export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
+export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.listCalendars });
+export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.listAddressBooks });
 export const contactsQuery = queryOptions({
   queryKey: ["contacts"],
-  queryFn: api.contacts,
+  queryFn: api.listContacts,
   staleTime: 5 * 60_000, // changes are announced, see live.ts
 });
 export const contactKey = ["contact"];
-export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.contact(id) });
-export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.imageSenders });
-export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.notifications });
-export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.passkeys });
+export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
+export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.listImageSenders });
+export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.getNotifications });
+export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.listPasskeys });
 /** Where the user is logged in. */
-export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.logins });
+export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.listLogins });
 /** Everything that depends on a login, also its notifications. */
 export function reloadLogins() {
   [passkeysQuery.queryKey, loginsQuery.queryKey, notificationsQuery.queryKey].forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
-export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
+export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.getDAVAccount });
 
-export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.currentImport });
+export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.getImport });
 /** What an import would do. */
 export const importPreviewKey = ["importPreview"];
 
@@ -59,7 +59,7 @@ export const accountStatusQuery = (id: number) =>
 export const messageQuery = (id: number) =>
   queryOptions({
     queryKey: ["message", id],
-    queryFn: () => api.message(id),
+    queryFn: () => api.getMessage(id),
     staleTime: Infinity, // a message never changes
     gcTime: 0, // and rarely comes back
     retry: false, // the server has already tried twice
@@ -68,7 +68,7 @@ export const messageQuery = (id: number) =>
 export const conversationKey = ["conversation"];
 /** The messages that belong together with one. */
 export const conversationQuery = (id: number) =>
-  queryOptions({ queryKey: [...conversationKey, id], queryFn: () => api.conversation(id), gcTime: 0 });
+  queryOptions({ queryKey: [...conversationKey, id], queryFn: () => api.getConversation(id), gcTime: 0 });
 
 export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
 export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];
@@ -80,7 +80,7 @@ export const foundContactsKey = ["foundContacts"];
 const invitationKey = ["invitation"];
 /** The invitation in a message, compared with the calendar. */
 export const invitationQuery = (messageId: number, timeZone: string) =>
-  queryOptions({ queryKey: [...invitationKey, messageId, timeZone], queryFn: () => api.invitation(messageId, timeZone), gcTime: 0 });
+  queryOptions({ queryKey: [...invitationKey, messageId, timeZone], queryFn: () => api.getInvitation(messageId, { timeZone }), gcTime: 0 });
 const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsKey, invitationKey];
 
 /** Loads everything again that depends on the accounts, and waits for those. */

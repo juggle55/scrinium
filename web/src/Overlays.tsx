@@ -253,7 +253,7 @@ function PickArchive({ messages }: { messages: Target[] }) {
   const { accountId } = messages[0];
   const account = accounts.data?.find((a) => a.id === accountId);
   const pick = useMutation({
-    mutationFn: (mailboxId?: number) => api.setArchive(accountId, mailboxId),
+    mutationFn: (mailboxId?: number) => api.setArchive(accountId, { mailboxId }),
     onSuccess: () => {
       closeDialog();
       void act(messages, "archive");

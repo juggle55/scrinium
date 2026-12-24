@@ -18,14 +18,14 @@ import Overlays from "./Overlays";
 import { accountsQuery, localeQuery, localesQuery, mailboxesQuery, messagesKey, preferencesQuery } from "./queries";
 import { navigate, usePath } from "./router";
 import Search, { openSearch } from "./Search";
-import { meKey } from "./session";
+import { loadUser, meKey } from "./session";
 import Settings from "./Settings";
 import { useShortcuts } from "./shortcuts";
 import Sidebar from "./Sidebar";
 import { errorBox, primaryButton } from "./ui";
 
 export default function App() {
-  const me = useQuery({ queryKey: meKey, queryFn: api.me });
+  const me = useQuery({ queryKey: meKey, queryFn: loadUser });
   const preferences = useQuery({ ...preferencesQuery, enabled: !!me.data });
   const locales = useQuery(localesQuery);
   const loading = me.isPending || (!!me.data && preferences.isPending);
@@ -174,7 +174,7 @@ function UnifiedInbox({ selected }: { selected?: number }) {
       ) : (
         <MessageList
           queryKey={messagesKey("unified")}
-          load={(before, _, grouped) => api.unifiedInbox(before, grouped)}
+          load={(before, _, grouped) => api.unifiedInbox({ before, grouped, limit: 100 })}
           path="/"
           selected={selected}
           emptyText={t.list.empty}
@@ -206,7 +206,7 @@ function Folder({ id, path, selected }: { id: number; path: string; selected?: n
       />
       <MessageList
         queryKey={messagesKey(id)}
-        load={(before, _, grouped) => api.messages(id, before, grouped)}
+        load={(before, _, grouped) => api.listMessages({ mailbox: id, before, grouped, limit: 100 })}
         path={path}
         selected={selected}
         emptyText={t.list.emptyFolder}

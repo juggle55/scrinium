@@ -242,12 +242,11 @@ var routes = map[string][]routeCall{
 	"DELETE /api/v1/import/{id}":    {{path: "/api/v1/import/$import", status: nothingToDo, writes: true}},
 }
 
-// TestEveryRouteIsInTheTable compares the table with the router.
+// TestEveryRouteIsInTheTable compares the table with that of the server.
 func TestEveryRouteIsInTheTable(t *testing.T) {
-	s := newServer(Options{})
-	api := s.api()
 	known := map[string]bool{}
-	for _, pattern := range slices.Concat(api.patterns, s.public(api).patterns) {
+	for _, rt := range newServer(Options{}).routes() {
+		pattern := rt.pattern
 		method, path, _ := strings.Cut(pattern, " ")
 		if !strings.HasPrefix(path, "/api/v1/") {
 			continue

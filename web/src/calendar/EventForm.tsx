@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { notify, showDialog } from "../actions";
 import { api, ApiError, isNotFound, type Calendar, type CalendarEventDetails, type EventRefusal, type SavedEvent } from "../api";
 import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
-import { say, t } from "../i18n";
+import { language, say, t } from "../i18n";
 import { Failure, Labelled } from "../parts";
 import { accountsQuery, outboxQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
@@ -38,7 +38,7 @@ export default function EventForm(props: Props) {
   // notices it when saving.
   const event = useQuery({
     queryKey: ["eventForm", edit?.id, edit?.key, edit?.only, edit?.following],
-    queryFn: () => api.calendarEvent(edit!.id, edit!.only || edit!.following ? edit!.key : "", timeZone, edit!.following),
+    queryFn: () => api.getEvent(edit!.id, { key: edit!.only || edit!.following ? edit!.key : "", timeZone, following: edit!.following }),
     enabled: !!edit && !restored,
     staleTime: Infinity,
     gcTime: 0,
@@ -109,8 +109,8 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
   const save = useMutation({
     mutationFn: ({ etag = first.event?.etag, dropMisfits = false, anew = false, notify = "" }: Attempt): Promise<SavedEvent> =>
       edit && !anew
-        ? api.updateEvent(edit.id, { ...changes(first.before, values), senderId, etag, key: edit.key, only: edit.only, following: !!edit.following, dropMisfits, notify }, timeZone)
-        : api.createEvent({ ...toNewEvent(values), senderId, notify }, timeZone),
+        ? api.updateEvent(edit.id, { ...changes(first.before, values), senderId, etag, key: edit.key, only: edit.only, following: !!edit.following, dropMisfits, notify }, { timeZone, language })
+        : api.createEvent({ ...toNewEvent(values), senderId, notify }, { timeZone, language }),
     onError: (err, attempt) => {
       const notices = err instanceof ApiError ? (err.refusal as EventRefusal | undefined)?.notices : undefined;
       if (notices) {

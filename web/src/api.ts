@@ -3,7 +3,7 @@
 import type {
   Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
   AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
-  CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
+  CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertedText, ConvertRequest, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
   EventRemoval, FoundContacts, FoundEvents, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NotificationSettings,
@@ -192,6 +192,8 @@ export const api = {
   draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),
   /** Replies introduce the quoted text in the given language. */
   createDraft: (body: NewDraft & { language: Language }) => request<Draft, DraftRequest>("POST", "/api/v1/drafts", body),
+  /** Changes between plain and formatted text, or reads HTML that was pasted. Stores nothing. */
+  convertText: (body: Partial<ConvertRequest>) => request<ConvertedText, Partial<ConvertRequest>>("POST", "/api/v1/drafts/convert", body),
   updateDraft: (id: number, body: DraftContent) => request<void, DraftContent>("PUT", `/api/v1/drafts/${id}`, body),
   deleteDraft: (id: number) => request<void>("DELETE", `/api/v1/drafts/${id}`),
   upload: async (draftId: number, file: File): Promise<Upload> => {

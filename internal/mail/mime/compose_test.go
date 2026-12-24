@@ -3,6 +3,7 @@ package mime
 import (
 	"bytes"
 	"fmt"
+	"github.com/juggle55/scrinium/internal/mail/rich"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -111,7 +112,11 @@ func TestBuildGolden(t *testing.T) {
 	reply := Reply(Parse(sample(t, "alternative")), true, []string{"alice@example.test"}, English)
 	reply.MessageID, reply.Date, reply.From = base.MessageID, base.Date, base.From
 	reply.Text = "Answer" + reply.Text
+	formatted := reply
+	formatted.Text = formatted.Rich.Text()
+	reply.Rich = nil // as without the setting
 	forward := Forward(Parse(sample(t, "nested")), English)
+	forward.Rich = nil
 	forward.MessageID, forward.Date, forward.From, forward.To = base.MessageID, base.Date, base.From, base.To
 
 	boundary := regexp.MustCompile(`[0-9a-f]{60}`)
@@ -127,6 +132,7 @@ func TestBuildGolden(t *testing.T) {
 		}),
 		"injection": with(func(o *Outgoing) { o.Subject = "x\r\nBcc: evil@x.test\r\n\r\nbody" }),
 		"reply":     reply,
+		"formatted": formatted,
 		"forward":   forward,
 	} {
 		raw, err := o.Build()
@@ -177,5 +183,69 @@ func TestGermanWording(t *testing.T) {
 	forward := Forward(&m, German).Text
 	if want := "\n\n---------- Weitergeleitete Nachricht ----------\nVon: Jane <jane@x.test>\nDatum: 03.12.2026 18:05 +0100\nBetreff: AW: Hallo\nAn: bob@x.test\n\nText\n"; forward != want {
 		t.Errorf("got %q", forward)
+	}
+}
+
+func TestFormattedMessage(t *testing.T) {
+	d := rich.FromText("Hello\n> old")
+	d[0].Spans[0].Bold = true
+	o := Outgoing{From: Address{Addr: "a@x.test"}, To: []Address{{Addr: "b@x.test"}}, Date: time.Unix(0, 0), MessageID: "m@x.test", Subject: "s", Text: d.Text(), Rich: &d}
+	for _, files := range [][]Attachment{nil, {{Name: "a.txt", Type: "text/plain", Data: []byte("file")}}} {
+		o.Attachments = files
+		raw, err := o.Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, html := bytes.Index(raw, []byte("text/plain")), bytes.Index(raw, []byte("text/html"))
+		if text < 0 || html < text || bytes.Contains(raw, []byte("multipart/mixed")) != (files != nil) || !bytes.Contains(raw, []byte("multipart/alternative")) {
+			t.Errorf("structure:\n%s", raw)
+		}
+		m := Parse(raw)
+		if m.Incomplete || strings.TrimSpace(m.Text) != "*Hello*\n> old" || !strings.Contains(m.HTML, "<strong>Hello</strong>") || len(m.Parts) != len(files) {
+			t.Errorf("read again: %+v", m)
+		}
+	}
+
+	// Without formatting, it is plain text.
+	d = rich.FromText("Hello\n> old")
+	o.Rich, o.Attachments = &d, nil
+	raw, err := o.Build()
+	if err != nil || bytes.Contains(raw, []byte("multipart")) || bytes.Contains(raw, []byte("html")) {
+		t.Errorf("not plain: %s %v", raw, err)
+	}
+}
+
+// What Scrinium quotes is folded when the answer is read.
+func TestQuotingFormatted(t *testing.T) {
+	m := Parse([]byte("From: Bob <bob@x.test>\r\nDate: Mon, 02 Mar 2026 10:00:00 +0000\r\nSubject: x\r\nContent-Type: text/html\r\n\r\n" +
+		"<p>I <b>like</b> it <img src=\"https://track.test/a.png\"></p><p>-- <br></p><p>Bob</p><blockquote><p>older</p></blockquote>"))
+	o := Reply(m, false, nil, English)
+	if o.Rich == nil {
+		t.Fatal("not formatted")
+	}
+	if got, want := o.Rich.Text(), "\n\nOn Mon, 2 Mar 2026 at 10:00 +0000, Bob <bob@x.test> wrote:\n> I *like* it\n>> older"; got != want {
+		t.Errorf("quoted\n%s\nwant\n%s", got, want)
+	}
+	(*o.Rich)[0].Spans = []rich.Span{{Text: "Me, too"}}
+	o.Text, o.From, o.To = o.Rich.Text(), Address{Addr: "a@x.test"}, []Address{{Addr: "bob@x.test"}}
+	raw, err := o.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte("track.test")) {
+		t.Error("the image is in the answer")
+	}
+	again := Parse(raw)
+	if before, _, found := strings.Cut(again.HTML, Folded); !found || !strings.Contains(before, "Me, too") || strings.Contains(before, "like") {
+		t.Errorf("not folded: %s", again.HTML)
+	}
+	if text, earlier := again.Earlier(); !strings.HasPrefix(text, "Me, too") || !strings.Contains(earlier, "like") {
+		t.Errorf("plain: %q, %q", text, earlier)
+	}
+	if f := Forward(m, English); f.Rich == nil || !strings.Contains(f.Rich.Text(), "Forwarded message ----------\nFrom: Bob") || strings.Contains(f.Rich.Text(), "> I") {
+		t.Errorf("forwarded: %v", f.Rich)
+	}
+	if plain := Reply(Parse([]byte("From: a@x.test\r\n\r\nHi")), false, nil, English); plain.Rich != nil {
+		t.Error("plain text is formatted")
 	}
 }

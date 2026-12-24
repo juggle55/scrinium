@@ -1,6 +1,9 @@
 // Signatures in the text of a draft. The server puts the first one there, see
 // internal/mail/mime/signature.go. From then on it is part of the text.
 
+import type { RichText } from "./apiTypes.ts";
+import { paragraph, textOf } from "./richText.ts";
+
 const separator = "-- ";
 
 /** Exchanges the signature after another address was chosen. One that was edited stays. */
@@ -25,6 +28,28 @@ export function exchangeSignature(text: string, old: string, next: string): stri
     return text; // the user has written one
   }
   return `${text.slice(0, at)}\n\n${separator}\n${next}${text.slice(at)}`;
+}
+
+/** The same for a formatted text. Only the lines of the signature change. */
+export function exchangeInRich(doc: RichText, old: string, next: string): RichText {
+  // One line of text for each block, in the form that exchangeSignature knows.
+  const lines = (d: RichText) => d.map((b) => ">".repeat(b.quote ?? 0) + (b.quote ? " " : "") + textOf(b).replaceAll("\n", "\u2028"));
+  const before = lines(doc);
+  const text = before.join("\n");
+  const changed = exchangeSignature(text, old, next);
+  if (changed === text) {
+    return doc;
+  }
+  const after = changed.split("\n");
+  let start = 0;
+  while (start < Math.min(before.length, after.length) && before[start] === after[start]) {
+    start++;
+  }
+  let end = 0;
+  while (end < Math.min(before.length, after.length) - start && before[before.length - 1 - end] === after[after.length - 1 - end]) {
+    end++;
+  }
+  return [...doc.slice(0, start), ...after.slice(start, after.length - end).map((line) => paragraph(line)), ...doc.slice(doc.length - end)];
 }
 
 /** The position of whole lines, or -1. */

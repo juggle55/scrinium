@@ -7,7 +7,9 @@ import { fileSize } from "./format";
 import { t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
 import Recipients from "./Recipients";
-import { exchangeSignature } from "./signature";
+import RichEditor from "./RichEditor";
+import { showDialog } from "./actions";
+import { exchangeInRich, exchangeSignature } from "./signature";
 import { errorBox, errorText, field, primaryButton, secondaryButton } from "./ui";
 
 const saveDelay = 2000;
@@ -95,8 +97,8 @@ function Editor({ draft }: { draft: Draft }) {
   const accounts = useQuery(accountsQuery);
   const status = useQuery(statusQuery);
   const [content, setContent] = useState<DraftContent>(() => {
-    const { accountId, senderId, to, cc, bcc, subject, text } = draft;
-    return { accountId, senderId, to, cc, bcc, subject, text };
+    const { accountId, senderId, to, cc, bcc, subject, text, rich } = draft;
+    return { accountId, senderId, to, cc, bcc, subject, text, rich };
   });
   const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
   const [files, setFiles] = useState<Upload[]>(draft.attachments);
@@ -115,10 +117,30 @@ function Editor({ draft }: { draft: Draft }) {
     const next = senders.find((s) => s.id === id);
     if (next) {
       // Without the old address, its signature is unknown and stays.
-      const text = sender ? exchangeSignature(content.text, sender.signature, next.signature) : content.text;
-      change({ accountId: next.accountId, senderId: id, text });
+      const { text, rich } = content;
+      const signed = sender && {
+        text: exchangeSignature(text, sender.signature, next.signature),
+        rich: rich && exchangeInRich(rich, sender.signature, next.signature),
+      };
+      change({ accountId: next.accountId, senderId: id, ...signed });
     }
   }
+
+  const format = useMutation({
+    mutationFn: async () => {
+      if (!content.rich) {
+        change({ rich: (await api.convertText({ text: content.text })).rich });
+        return;
+      }
+      const { text, plain } = await api.convertText({ rich: content.rich });
+      const turnOff = () => change({ text, rich: null });
+      if (plain) {
+        turnOff();
+      } else {
+        showDialog({ kind: "confirm", title: t.editor.turnOffTitle, text: t.editor.turnOffText, button: t.editor.turnOff, run: turnOff });
+      }
+    },
+  });
 
   function done() {
     forget(draft.id);
@@ -237,9 +259,9 @@ function Editor({ draft }: { draft: Draft }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4 md:px-6">
-        {(send.error ?? discard.error) && (
+        {(send.error ?? discard.error ?? format.error) && (
           <p role="alert" className={errorBox}>
-            {(send.error ?? discard.error)?.message}
+            {(send.error ?? discard.error ?? format.error)?.message}
           </p>
         )}
         <Line label={t.compose.from}>
@@ -302,6 +324,15 @@ function Editor({ draft }: { draft: Draft }) {
           <button type="button" onClick={() => picker.current?.click()} className={`${secondaryButton} !py-1`}>
             {t.compose.attach}
           </button>
+          <button
+            type="button"
+            aria-pressed={!!content.rich}
+            disabled={format.isPending || busy}
+            onClick={() => format.mutate()}
+            className={`${secondaryButton} !py-1 ${content.rich ? "!border-brand bg-brand/15 dark:!border-sky-400 dark:bg-brand/50" : ""}`}
+          >
+            {t.editor.label}
+          </button>
           {files.map((f) => (
             <span
               key={f.id}
@@ -322,13 +353,17 @@ function Editor({ draft }: { draft: Draft }) {
           </p>
         )}
 
-        <textarea
-          ref={text}
-          aria-label={t.compose.text}
-          className={`${field} min-h-60 flex-1 resize-none`}
-          value={content.text}
-          onChange={(e) => change({ text: e.target.value })}
-        />
+        {content.rich ? (
+          <RichEditor label={t.compose.text} value={content.rich} autoFocus={answering} onChange={(rich) => change({ rich })} />
+        ) : (
+          <textarea
+            ref={text}
+            aria-label={t.compose.text}
+            className={`${field} min-h-60 flex-1 resize-none`}
+            value={content.text}
+            onChange={(e) => change({ text: e.target.value })}
+          />
+        )}
       </div>
     </form>
   );

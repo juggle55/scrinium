@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/juggle55/scrinium/internal/mail/rich"
 	"io"
 	"log"
 	"net"
@@ -759,5 +760,60 @@ func TestLetters(t *testing.T) {
 	}
 	if len(e.saved) != 1 || !strings.HasPrefix(e.saved[0], "Bcc: <carol@x.test>\r\n") {
 		t.Errorf("saved %q", e.saved)
+	}
+}
+
+func TestFormattedDraft(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.must(func() error {
+		_, err := e.db.Exec(`UPDATE senders SET signature = 'Ada' WHERE id = ?`, e.sender)
+		return err
+	}())
+	quoted := rich.FromText("\n\nBob wrote:\n> Hi")
+	d, err := e.service.CreateDraft(ctx, userID, e.sender, mime.Outgoing{Text: "ignored", Rich: &quoted, InReplyTo: "a@x"})
+	e.must(err)
+	if d.Rich == nil || d.Text != "\n\n-- \nAda\n\nBob wrote:\n> Hi" || d.Rich.Text() != d.Text {
+		t.Fatalf("draft = %q %v", d.Text, d.Rich)
+	}
+	edited := func() (n int) {
+		e.must(e.db.QueryRow(`SELECT edited FROM drafts WHERE id = ?`, d.ID).Scan(&n))
+		return n
+	}
+	e.must(e.service.UpdateDraft(ctx, userID, d.ID, d.Content))
+	if edited() != 0 {
+		t.Error("changed without a change")
+	}
+	// The same words, but bold. The browser's plain text does not count.
+	c := d.Content
+	b := rich.FromText("Hello <b>")
+	b[0].Spans[0].Bold = true
+	c.Rich, c.Text, c.To = &b, "something else", "bob@x.test"
+	e.must(e.service.UpdateDraft(ctx, userID, d.ID, c))
+	got, err := e.service.Draft(ctx, userID, d.ID)
+	e.must(err)
+	if got.Text != "*Hello <b>*" || got.Rich == nil || !(*got.Rich)[0].Spans[0].Bold || edited() != 1 {
+		t.Errorf("stored %q %v", got.Text, got.Rich)
+	}
+	too := make(rich.Doc, maxBlocks+1)
+	c.Rich = &too
+	if err := e.service.UpdateDraft(ctx, userID, d.ID, c); err == nil {
+		t.Error("too long, but stored")
+	}
+	_, err = e.service.Queue(ctx, userID, d.ID)
+	e.must(err)
+	e.must(e.service.Start())
+	e.wait("sent", empty)
+	m := mime.Parse([]byte(e.received[0].data))
+	if !strings.Contains(m.HTML, "<strong>Hello &lt;b&gt;</strong>") || strings.TrimSpace(m.Text) != "*Hello <b>*" {
+		t.Errorf("sent %q, %q", m.HTML, m.Text)
+	}
+
+	// Back to plain text.
+	id := e.draft("bob@x.test")
+	plain, err := e.service.Draft(ctx, userID, id)
+	e.must(err)
+	if plain.Rich != nil {
+		t.Error("a plain draft is formatted")
 	}
 }

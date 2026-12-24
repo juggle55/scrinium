@@ -147,6 +147,17 @@ function Preferences() {
         {t.settings.conversations}
       </label>
       <p className="pl-5 text-sm text-zinc-500">{t.settings.conversationsNote}</p>
+      <h2 className="pt-4 text-base font-semibold">{t.settings.writing}</h2>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={preferences.data.formatting}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate({ formatting: e.target.checked })}
+        />
+        {t.settings.formatting}
+      </label>
+      <p className="pl-5 text-sm text-zinc-500">{t.settings.formattingNote}</p>
       {save.isError && (
         <Failure>
           {t.thatFailed(save.error.message)}

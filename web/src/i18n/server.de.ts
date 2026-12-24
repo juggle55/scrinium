@@ -11,6 +11,7 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   tooManyAttempts: "Zu viele Fehlversuche.",
   wrongOrigin: "Die Anfrage kommt nicht von der Adresse von Scrinium. Ein Reverse Proxy muss den Host-Header weitergeben.",
   tooLong: "Dieser Text ist zu lang.",
+  tooLongToFormat: "Dieser Text ist zu lang, um ihn zu formatieren.",
   noKey: "Scrinium hat keinen geheimen Schlüssel und kann daher keine Passwörter speichern oder lesen. Setze SCRINIUM_SECRET_KEY_FILE, siehe README.",
   noAccount: "Dieses Konto gibt es nicht.",
   passwordNeeded: "Gib das Passwort noch einmal ein. Das ist nötig, wenn sich Server, Verschlüsselung oder Benutzername ändern oder das gespeicherte nicht lesbar ist.",

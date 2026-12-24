@@ -6,13 +6,17 @@ package send
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -40,6 +44,8 @@ type Content struct {
 	Bcc       string `json:"bcc"`
 	Subject   string `json:"subject"`
 	Text      string `json:"text"`
+	// Rich is the formatted text, or null. Then the plain text is made from it.
+	Rich *rich.Doc `json:"rich"`
 }
 
 // Draft is an unfinished message.
@@ -83,13 +89,26 @@ func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mim
 		if err != nil {
 			return err
 		}
+		text := mime.SignatureBlock(from.signature) + o.Text
+		var formatted sql.NullString
+		if o.Rich != nil {
+			d := *o.Rich
+			if from.signature != "" {
+				if len(d) > 0 && len(d[0].Spans) == 0 {
+					d = d[1:] // the end of the line with the signature
+				}
+				d = append(rich.FromText(mime.SignatureBlock(from.signature)), d...)
+			}
+			if text, formatted, err = store(&d); err != nil {
+				return err
+			}
+		}
 		var id int64
 		err = tx.QueryRowContext(ctx, `
-			INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) RETURNING id`,
+			INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at, rich)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11) RETURNING id`,
 			userID, orNull(from.accountID), orNull(from.id), mime.FormatAddresses(o.To), mime.FormatAddresses(o.Cc), o.Subject,
-			mime.SignatureBlock(from.signature)+o.Text,
-			o.InReplyTo, strings.Join(o.References, " "), now).Scan(&id)
+			text, o.InReplyTo, strings.Join(o.References, " "), now, formatted).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -102,6 +121,17 @@ func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mim
 		return err
 	})
 	return d, err
+}
+
+// maxBlocks is more than the editor starts with, for what is written there.
+const maxBlocks = 4 * rich.MaxBlocks
+
+// store cleans a formatted text and returns what goes into the database: the
+// plain version and the structure.
+func store(d *rich.Doc) (text string, formatted sql.NullString, err error) {
+	*d = rich.Clean(*d)
+	b, err := json.Marshal(*d)
+	return d.Text(), sql.NullString{String: string(b), Valid: true}, err
 }
 
 // sender is who a draft comes from. All fields are empty if there is none.
@@ -134,12 +164,21 @@ func (s *Service) Draft(ctx context.Context, userID, id int64) (Draft, error) {
 
 func getDraft(ctx context.Context, q queryer, userID, id int64) (Draft, error) {
 	d := Draft{ID: id, Attachments: []Upload{}}
+	var formatted sql.NullString
 	err := q.QueryRowContext(ctx, `
-		SELECT COALESCE(account_id, 0), COALESCE(sender_id, 0), to_text, cc_text, bcc_text, subject, body, updated_at
+		SELECT COALESCE(account_id, 0), COALESCE(sender_id, 0), to_text, cc_text, bcc_text, subject, body, updated_at, rich
 		FROM drafts WHERE id = ? AND user_id = ?`+open, id, userID).
-		Scan(&d.AccountID, &d.SenderID, &d.To, &d.Cc, &d.Bcc, &d.Subject, &d.Text, &d.UpdatedAt)
+		Scan(&d.AccountID, &d.SenderID, &d.To, &d.Cc, &d.Bcc, &d.Subject, &d.Text, &d.UpdatedAt, &formatted)
 	if err != nil {
 		return d, notFound(err)
+	}
+	if formatted.Valid {
+		var r rich.Doc
+		if err := json.Unmarshal([]byte(formatted.String), &r); err != nil {
+			return d, fmt.Errorf("formatted draft %d: %w", id, err)
+		}
+		r = rich.Clean(r)
+		d.Rich = &r
 	}
 	rows, err := q.QueryContext(ctx, `SELECT id, name, type, size FROM uploads WHERE draft_id = ? ORDER BY id`, id)
 	if err != nil {
@@ -178,7 +217,17 @@ func (s *Service) Drafts(ctx context.Context, userID int64) ([]Summary, error) {
 
 // UpdateDraft replaces the content of a draft.
 func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) error {
-	if len(c.Text) > maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
+	var formatted sql.NullString
+	if c.Rich != nil {
+		if len(*c.Rich) > maxBlocks {
+			return invalid.New(phrase.TooLong.Say())
+		}
+		var err error
+		if c.Text, formatted, err = store(c.Rich); err != nil {
+			return err
+		}
+	}
+	if len(c.Text) > maxText || len(formatted.String) > 2*maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
 		return invalid.New(phrase.TooLong.Say())
 	}
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
@@ -202,14 +251,15 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 		}
 		// Another address with its signature is not worth keeping, and neither
 		// is a new message with nothing but that.
-		same := old.To == c.To && old.Cc == c.Cc && old.Bcc == c.Bcc && old.Subject == c.Subject && body(old.Text, before) == body(c.Text, from)
+		same := old.To == c.To && old.Cc == c.Cc && old.Bcc == c.Bcc && old.Subject == c.Subject && body(old.Text, before) == body(c.Text, from) &&
+			(old.Rich == nil) == (c.Rich == nil) && (c.Rich == nil || reflect.DeepEqual(*old.Rich, *c.Rich))
 		blank := c.To+c.Cc+c.Bcc+c.Subject+body(c.Text, from) == "" && len(old.Attachments) == 0
 		_, err = tx.ExecContext(ctx, `
 			UPDATE drafts SET account_id = (SELECT id FROM accounts WHERE id = ? AND user_id = drafts.user_id), sender_id = ?,
-				to_text = ?, cc_text = ?, bcc_text = ?, subject = ?, body = ?,
+				to_text = ?, cc_text = ?, bcc_text = ?, subject = ?, body = ?, rich = ?,
 				edited = CASE WHEN ? AND in_reply_to = '' THEN 0 WHEN ? THEN edited ELSE 1 END, updated_at = ?
 			WHERE id = ?`,
-			c.AccountID, orNull(from.id), c.To, c.Cc, c.Bcc, c.Subject, c.Text, blank, same, db.Timestamp(time.Now()), id)
+			c.AccountID, orNull(from.id), c.To, c.Cc, c.Bcc, c.Subject, c.Text, formatted, blank, same, db.Timestamp(time.Now()), id)
 		return err
 	})
 }

@@ -6,11 +6,15 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/mail/send"
+	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 const (
@@ -92,8 +96,62 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
+	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !p.Formatting {
+		o.Rich = nil
+	} else if o.Rich == nil && strings.Count(o.Text, "\n") < rich.MaxBlocks {
+		d := rich.FromText(o.Text)
+		o.Rich = &d
+	}
 	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r), from.ID, o)
 	respond(w, http.StatusCreated, d, err)
+}
+
+// convertRequest has a text in one form, for getting it in the other.
+type convertRequest struct {
+	// Text is plain, and HTML what the user pastes. One of them is given.
+	Text *string `json:"text"`
+	HTML *string `json:"html"`
+	// Rich is what to make plain text of.
+	Rich *rich.Doc `json:"rich"`
+}
+
+// converted has the text in both forms.
+type converted struct {
+	Text string   `json:"text"`
+	Rich rich.Doc `json:"rich"`
+	// Plain means that nothing is lost in plain text.
+	Plain bool `json:"plain"`
+}
+
+// convertText changes between plain and formatted text. It stores nothing.
+func (s *server) convertText(w http.ResponseWriter, r *http.Request) {
+	var req convertRequest
+	if err := readLargeJSON(w, r, &req, maxDraftJSON); err != nil {
+		fail(w, err)
+		return
+	}
+	var d rich.Doc
+	switch {
+	case req.Rich != nil:
+		d = rich.Clean(*req.Rich)
+	case req.HTML != nil:
+		d = rich.FromHTML(*req.HTML)
+	case req.Text != nil:
+		d = rich.FromText(*req.Text)
+	default:
+		fail(w, errBadRequest)
+		return
+	}
+	if len(d) > rich.MaxBlocks && req.Rich == nil {
+		fail(w, invalid.New(phrase.TooLongToFormat.Say()))
+		return
+	}
+	writeJSON(w, http.StatusOK, converted{d.Text(), d, d.IsPlain()})
 }
 
 func (s *server) getDraft(w http.ResponseWriter, r *http.Request) {

@@ -27,6 +27,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
@@ -110,6 +111,12 @@ var apiTypes = []struct {
 
 	{"DraftMode", draftMode("")},
 	{"DraftRequest", newDraft{}},
+	{"RichText", rich.Doc{}},
+	{"RichBlock", rich.Block{}},
+	{"RichKind", rich.Kind("")},
+	{"RichSpan", rich.Span{}},
+	{"ConvertRequest", convertRequest{}},
+	{"ConvertedText", converted{}},
 	{"DraftContent", send.Content{}},
 	{"Upload", send.Upload{}},
 	{"Draft", send.Draft{}},

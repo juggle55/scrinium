@@ -126,7 +126,8 @@ workflow on every push to `main` and on `v*` tags.
 
 ### Reverse proxy
 
-- **TLS is required.** The session cookie is only sent over HTTPS.
+- **TLS is required.** The session cookie is only sent over HTTPS, and browsers install Scrinium
+  as an app only then.
 - **Pass the `Host` header through unchanged.** Scrinium compares it with the
   browser's `Origin` header to block cross-site requests; if they differ,
   logging in fails with status 403. Caddy and Traefik do this by default,

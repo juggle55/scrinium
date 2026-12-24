@@ -220,6 +220,7 @@ internal/mail/cache/ folders and message envelopes in SQLite
 internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
 internal/mail/images/ loading remote images
 internal/mail/mime/  parsing and building messages, sanitizing HTML
+internal/mail/rich/  the structure of formatted text, as HTML and plain text
 internal/mail/send/  drafts, outbox, sending over SMTP
 internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
 internal/oauth/      signing in at mail providers

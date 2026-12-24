@@ -5,6 +5,9 @@
 - **Conversations:** a message and all answers to it are one line in the lists, and you read them
   below each other, with your own. Archiving, deleting and moving concern the messages in the
   folder you are in, never the ones you have sent. You can turn it off in the settings.
+- **Formatted mail:** bold, italics, strikethrough, headings, lists, links, quotations and code.
+  Turn it on with "Formatting" while writing, or for all new messages in the settings. A plain
+  text version always goes along, and without any formatting, only that is sent.
 - The keys `n` and `p` go through the messages of a conversation.
 
 ## v0.7.0

@@ -236,6 +236,22 @@ that needs them.
   browser exchanges them with the address (`web/src/signature.ts`), unless the user has
   edited them. Quoting leaves out the signature of the other person, but keeps what is
   quoted below it. A draft with nothing but a signature is not listed.
+- **Formatted text** (M8) is a structure of our own (`internal/mail/rich`): a flat list of lines
+  with a kind (text, heading, code, item), a depth of quotation and of lists, and pieces that are
+  bold, italic, struck through, code or a link. What does not fit does not exist.
+  - Drafts keep it as JSON in `rich`; `body` then has the plain version, which the server
+    makes. `NULL` is a plain draft. The setting only decides how new messages start.
+  - The server writes both versions: `text/plain`, good to read by itself, and simple HTML
+    without classes. If nothing is formatted, only the first one is sent.
+  - `rich.FromHTML` reads messages to be quoted and what the user pastes. Images are left out and
+    tables become text. More than 5000 lines are quoted as plain text. Writing HTML and
+    reading it back gives the same text, which a fuzz test checks.
+  - **The editor** (`RichEditor.tsx`) needs no package. `richText.ts` changes the structure and
+    knows nothing of the page; `richDom.ts` draws it node by node and reads it back. The
+    browser only does ordinary typing and input methods by itself, and the changed lines are
+    read afterwards. It was tried in Chromium only.
+  - Nothing that was pasted or quoted ever becomes HTML in the page of Scrinium. Links can only
+    be `http`, `https` and `mailto`, checked in the browser and on the server.
 - **Outbox:** sending builds the message and stores it before the first
   attempt. A goroutine sends what is due, one message per account at a time.
   The draft is kept, hidden, until the server accepted the message, so a

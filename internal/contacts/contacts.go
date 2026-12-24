@@ -1,11 +1,12 @@
 // Package contacts knows what the address books and contacts are that package
-// davstore keeps a copy of.
+// davstore keeps a copy of, and changes them.
 package contacts
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
@@ -17,10 +18,13 @@ import (
 
 // Kind describes address books and contacts for the sync.
 var Kind = &davstore.Kind{
-	Name:    "addressbook",
-	Content: dav.AddressBooks,
-	Read:    read,
-	Table:   "contacts",
+	Name:        "addressbook",
+	Content:     dav.AddressBooks,
+	Read:        read,
+	Table:       "contacts",
+	Stamp:       vcard.Stamp,
+	ContentType: "text/vcard; charset=utf-8",
+	Ending:      ".vcf",
 	// Photos make contacts large. With 1 MB each, this many still fit into one
 	// answer. If not, the sync asks for fewer.
 	BatchSize:     20,
@@ -115,4 +119,90 @@ func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, 
 // are still suggested.
 func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
 	return s.dav.SetHidden(ctx, userID, Kind, id, hidden)
+}
+
+// Contact is what the list of all contacts shows, and what its filter looks at.
+type Contact struct {
+	ID            int64    `json:"id"`
+	AddressBookID int64    `json:"addressBookId"`
+	Name          string   `json:"name"`
+	FirstName     string   `json:"firstName"`
+	LastName      string   `json:"lastName"`
+	Nickname      string   `json:"nickname"`
+	Organization  string   `json:"organization"`
+	Emails        []string `json:"emails"` // the preferred one first
+	Phones        []string `json:"phones"`
+	HasPhoto      bool     `json:"hasPhoto"`
+}
+
+// Contacts returns all contacts, also those in hidden address books. It never
+// reads the vCards, because photos make them large.
+func (s *Store) Contacts(ctx context.Context, userID int64) ([]Contact, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT k.object_id, k.collection_id, k.name, k.first_name, k.last_name, k.nickname, k.organization, k.phones, k.has_photo,
+		(SELECT json_group_array(addr) FROM (SELECT addr FROM contact_emails WHERE object_id = k.object_id ORDER BY position))
+		FROM contacts k JOIN dav_collections c ON c.id = k.collection_id WHERE c.user_id = ? ORDER BY k.object_id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Contact{}
+	for rows.Next() {
+		var c Contact
+		var phones, emails []byte
+		if err := rows.Scan(&c.ID, &c.AddressBookID, &c.Name, &c.FirstName, &c.LastName, &c.Nickname, &c.Organization, &phones, &c.HasPhoto, &emails); err != nil {
+			return nil, err
+		}
+		if err := errors.Join(json.Unmarshal(phones, &c.Phones), json.Unmarshal(emails, &c.Emails)); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// Details is everything about one contact that Scrinium understands.
+type Details struct {
+	ID            int64  `json:"id"`
+	AddressBookID int64  `json:"addressBookId"`
+	ETag          string `json:"etag"` // for changing it, may be empty
+	HasPhoto      bool   `json:"hasPhoto"`
+	vcard.Card
+}
+
+// Contact returns one contact, or davstore.ErrNotFound.
+func (s *Store) Contact(ctx context.Context, userID, id int64) (Details, error) {
+	o, err := s.dav.Object(ctx, userID, Kind, id)
+	if err != nil {
+		return Details{}, err
+	}
+	c, err := vcard.Parse(o.Data)
+	if err != nil {
+		return Details{}, err
+	}
+	for _, list := range []*[]vcard.Entry{&c.Emails, &c.Phones, &c.Websites} {
+		if *list == nil {
+			*list = []vcard.Entry{} // [] in JSON
+		}
+	}
+	if c.Addresses == nil {
+		c.Addresses = []vcard.Address{}
+	}
+	return Details{o.ID, o.CollectionID, o.ETag, c.HasPhoto(), *c}, nil
+}
+
+// Photo returns the photo of a contact and its type. Without one, the error is
+// davstore.ErrNotFound.
+func (s *Store) Photo(ctx context.Context, userID, id int64) (contentType string, data []byte, err error) {
+	o, err := s.dav.Object(ctx, userID, Kind, id)
+	if err != nil {
+		return "", nil, err
+	}
+	c, err := vcard.Parse(o.Data)
+	if err != nil {
+		return "", nil, err
+	}
+	if contentType, data = c.Photo(); contentType == "" {
+		return "", nil, davstore.ErrNotFound
+	}
+	return contentType, data, nil
 }

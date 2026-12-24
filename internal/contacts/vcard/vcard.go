@@ -21,26 +21,31 @@ import (
 // Card is a contact. Every text is valid UTF-8 without control characters, and
 // only the note and the streets have more than one line.
 type Card struct {
-	UID string // may be missing
+	UID string `json:"-"` // may be missing
 	// Group means that this is a list of other contacts.
-	Group bool
+	Group bool `json:"-"`
 	// Name is what to show. It is only empty if there is nothing to take one
 	// from.
-	Name        string
-	First, Last string // may be missing
-	// Middle has all other first names. Prefix and Suffix are titles.
-	Middle, Prefix, Suffix string
-	Nickname               string
-	Organization           string
-	// Department is everything behind the organisation.
-	Department string
-	Title      string
-	// The preferred one comes first, the others in the order of the text.
-	Emails, Phones, Websites []Entry
-	Addresses                []Address
+	Name     string `json:"name"`
+	First    string `json:"firstName"`
+	Last     string `json:"lastName"`
+	Middle   string `json:"middleName"` // all other first names
+	Prefix   string `json:"prefix"`     // such as Dr.
+	Suffix   string `json:"suffix"`
+	Nickname string `json:"nickname"`
+	// Organization is the first part, Department everything behind it.
+	Organization string `json:"organization"`
+	Department   string `json:"department"`
+	Title        string `json:"title"`
+	// Emails and the other lists begin with the preferred one. The others are in
+	// the order of the text.
+	Emails    []Entry   `json:"emails"`
+	Phones    []Entry   `json:"phones"`
+	Websites  []Entry   `json:"websites"`
+	Addresses []Address `json:"addresses"`
 	// Birthday is a day like 1990-12-10, or --12-10 without a year.
-	Birthday string
-	Note     string
+	Birthday string `json:"birthday"`
+	Note     string `json:"note"`
 
 	photo string // base64
 }
@@ -52,23 +57,24 @@ func (c *Card) Affiliation() string { return join(", ", c.Organization, c.Depart
 type Entry struct {
 	// ID finds the entry again in the text it was read from. It stays the same
 	// until its line changes.
-	ID    string
-	Value string
+	ID    string `json:"id"`
+	Value string `json:"value"`
 	Label
 }
 
 // Label says what an entry is for.
 type Label struct {
-	Kind Kind
+	Kind Kind `json:"kind"`
 	// Text is a name that the user has chosen instead of a kind.
-	Text      string
-	Preferred bool
+	Text      string `json:"label"`
+	Preferred bool   `json:"preferred"`
 }
 
-// Kind is one of the usual names. It is empty if there is none.
+// Kind is one of the usual names.
 type Kind string
 
 const (
+	NoKind Kind = "" // or a name of its own
 	Home   Kind = "home"
 	Work   Kind = "work"
 	Mobile Kind = "mobile"
@@ -80,8 +86,12 @@ const (
 
 // Address is a postal address.
 type Address struct {
-	ID                                  string // see Entry
-	Street, City, Region, Code, Country string
+	ID      string `json:"id"`     // see Entry
+	Street  string `json:"street"` // can have several lines
+	City    string `json:"city"`
+	Region  string `json:"region"`
+	Code    string `json:"code"`
+	Country string `json:"country"`
 	Label
 }
 

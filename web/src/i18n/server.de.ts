@@ -156,6 +156,9 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   calendarUnclear: "Der Kalenderserver antwortet nicht. Vielleicht wurde die Änderung gespeichert. Prüfe die Kalender, bevor du es noch einmal versuchst.",
   // Contacts
   contactNeedsName: "Gib einen Namen, eine Organisation oder eine E-Mail-Adresse ein.",
-  contactBirthday: "Dieser Geburtstag ist nicht gültig.",
+  contactBirthday: "Dieser Geburtstag ist ungültig.",
   contactTooMany: "Ein Kontakt kann höchstens {count} Einträge einer Art haben.",
+  contactTwice: "Der Kontakt ist im neuen Adressbuch, ließ sich aber nicht aus dem alten entfernen. Es gibt ihn jetzt doppelt.",
+  addressBookName: "Gib dem Adressbuch einen Namen mit höchstens {count} Zeichen.",
+  addressBookNameWrong: "So heißt das Adressbuch nicht.",
 };

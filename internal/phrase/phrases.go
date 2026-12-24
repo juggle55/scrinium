@@ -182,4 +182,7 @@ var (
 	ContactNeedsName = define("contactNeedsName", "Enter a name, an organisation or an email address.")
 	ContactBirthday  = define("contactBirthday", "This birthday is not valid.")
 	ContactTooMany   = define("contactTooMany", "A contact can have at most {count} entries of one sort.")
+	ContactTwice     = define("contactTwice", "The contact is in the new address book, but could not be removed from the old one. It now exists twice.")
+	AddressBookName  = define("addressBookName", "Enter a name for the address book, with at most {count} characters.")
+	AddressBookWrong = define("addressBookNameWrong", "This is not the name of the address book.")
 )

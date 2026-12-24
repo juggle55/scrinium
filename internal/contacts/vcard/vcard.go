@@ -299,7 +299,7 @@ func (r *reader) raw(p *ical.Prop) string {
 	if !hasEncoding(p, "QUOTED-PRINTABLE") {
 		return p.Value // a CHARSET means nothing here: servers send UTF-8
 	}
-	return toUTF8(decodeQuoted(p.Value), p.Params.Get("CHARSET"))
+	return ToUTF8(decodeQuoted(p.Value), p.Params.Get("CHARSET"))
 }
 
 func (r *reader) text(p *ical.Prop) string { return r.unescape(r.raw(p)) }

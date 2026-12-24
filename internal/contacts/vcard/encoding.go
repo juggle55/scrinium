@@ -38,9 +38,9 @@ func hex(c byte) (byte, bool) {
 	return 0, false
 }
 
-// toUTF8 converts a text from the charset it claims to have. Many claim none:
+// ToUTF8 converts a text from the charset it claims to have. Many claim none:
 // what is not UTF-8 then comes from an old Windows.
-func toUTF8(s, name string) string {
+func ToUTF8(s, name string) string {
 	if utf8.ValidString(s) && (name == "" || strings.EqualFold(name, "UTF-8")) {
 		return s
 	}

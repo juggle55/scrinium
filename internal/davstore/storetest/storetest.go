@@ -131,6 +131,7 @@ func (b *Bench) CollectionID(name string) (id int64) {
 // Compare checks that the copy of user 1 is what the server has.
 func (b *Bench) Compare(when string, s davtest.Server) {
 	b.T.Helper()
+	b.CheckIndex(when)
 	ctx := context.Background()
 	client := dav.New(s.URL, s.Username, s.Password)
 	for id, path := range b.strings(`SELECT id, path FROM dav_collections WHERE user_id = 1 AND kind = ? AND name LIKE ? || '%'`, b.Kind.Name, b.Only) {
@@ -157,6 +158,20 @@ func (b *Bench) Compare(when string, s davtest.Server) {
 				b.T.Errorf("%s: %s differs from the server", when, item.Path)
 			}
 		}
+	}
+}
+
+// CheckIndex checks that searches find exactly what the lists show.
+func (b *Bench) CheckIndex(when string) {
+	b.T.Helper()
+	if n := b.Count(`SELECT COUNT(*) FROM ` + b.Kind.Table + ` AS i WHERE NOT EXISTS (` + b.Kind.Indexed + `)`); n != 0 {
+		b.T.Errorf("%s: %d objects are not in the index", when, n)
+	}
+	if n := b.Count(`SELECT (SELECT COUNT(*) FROM contact_search) - (SELECT COUNT(*) FROM contacts) + 1000 * ((SELECT COUNT(*) FROM event_search) - (SELECT COUNT(*) FROM event_texts))`); n != 0 {
+		b.T.Errorf("%s: the index has something else than the tables (%d)", when, n)
+	}
+	for _, index := range []string{"contact_search", "event_search"} {
+		b.Exec(`INSERT INTO ` + index + ` (` + index + `) VALUES ('integrity-check')`)
 	}
 }
 

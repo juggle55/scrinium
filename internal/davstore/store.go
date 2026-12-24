@@ -50,6 +50,9 @@ type Kind struct {
 	Read func(data string) (uid string, index Index, err error)
 	// Table has a row with the object_id of each object that lists show.
 	Table string
+	// Indexed is a query that returns something if the row i of Table is in the
+	// index for searching.
+	Indexed string
 	// Stamp differs between two versions of an object that Scrinium has written.
 	Stamp func(data string) string
 	// ContentType and Ending are those of an object on the server.

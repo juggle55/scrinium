@@ -326,3 +326,26 @@ func TestUnreadableContacts(t *testing.T) {
 type writer func([]byte) (int, error)
 
 func (w writer) Write(p []byte) (int, error) { return w(p) }
+
+// Contacts from before the index are brought into it, without their photos.
+func TestIndexing(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.SetBook("alice", "a", "A")
+	sim.Put("alice", "a", "a", davtest.Contact("a", "Ada", photo(200_000)))
+	sim.Put("alice", "a", "g", davtest.Contact("g", "Group", "KIND:group"))
+	b := newBench(t, sim.URL)
+	b.Login(1, "alice", davtest.SimPassword)
+	b.waitFor("Ada")
+	b.Settle()
+	b.Exec(`DELETE FROM contact_search`)
+	b.Restart()
+	b.Wait("the index", func() bool { return b.Count(`SELECT COUNT(*) FROM contact_search`) == 1 })
+	b.CheckIndex("after a restart")
+	if n := b.Count(`SELECT length(name) + length(other) + length(numbers) FROM contact_search`); n > 100 {
+		t.Errorf("%d characters in the index", n)
+	}
+	if err := b.Store.Delete(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	b.CheckIndex("without a login")
+}

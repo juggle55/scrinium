@@ -22,6 +22,7 @@ var Kind = &davstore.Kind{
 	Content:     dav.AddressBooks,
 	Read:        read,
 	Table:       "contacts",
+	Indexed:     `SELECT 1 FROM contact_search WHERE rowid = i.object_id`,
 	Stamp:       vcard.Stamp,
 	ContentType: "text/vcard; charset=utf-8",
 	Ending:      ".vcf",
@@ -57,6 +58,17 @@ func read(data string) (uid string, index davstore.Index, err error) {
 		}
 		words := strings.Join([]string{c.Name, c.First, c.Last, c.Nickname, c.Affiliation()}, " ")
 		if _, err := tx.ExecContext(ctx, `INSERT INTO contact_words (rowid, words) VALUES (?, ?)`, objectID, words); err != nil {
+			return err
+		}
+		name := strings.Join([]string{c.Name, c.First, c.Middle, c.Last, c.Nickname}, "\n")
+		other := []string{c.Affiliation(), c.Note}
+		for _, list := range [][]vcard.Entry{c.Emails, c.Phones} {
+			for _, e := range list {
+				other = append(other, e.Value)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO contact_search (rowid, name, other, numbers) VALUES (?, ?, ?, ?)`,
+			objectID, name, strings.Join(other, "\n"), digitsOf(numbers)); err != nil {
 			return err
 		}
 		for i, e := range c.Emails {

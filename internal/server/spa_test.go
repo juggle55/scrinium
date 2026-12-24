@@ -12,6 +12,9 @@ func TestSPA(t *testing.T) {
 	dist := fstest.MapFS{
 		"index.html":         {Data: []byte("<html>app</html>")},
 		"assets/app-1a2b.js": {Data: []byte("console.log(1)")},
+		"icon.png":           {Data: []byte("png")},
+		"manifest.json":      {Data: []byte("{}")},
+		"sw.js":              {Data: []byte("worker")},
 	}
 	h := spa(dist)
 
@@ -20,11 +23,19 @@ func TestSPA(t *testing.T) {
 		wantStatus         int
 		wantBody           string
 		wantCache          string
+		wantType           string
 	}{
-		{"root serves index", "GET", "/", 200, "app", ""},
-		{"client route falls back to index", "GET", "/inbox/42", 200, "app", "no-cache"},
-		{"hashed asset is cached forever", "GET", "/assets/app-1a2b.js", 200, "console.log", "public, max-age=31536000, immutable"},
-		{"post is rejected", "POST", "/", 405, "", ""},
+		{"root serves index", "GET", "/", 200, "app", "no-cache", "text/html; charset=utf-8"},
+		{"client route falls back to index", "GET", "/inbox/42", 200, "app", "no-cache", "text/html; charset=utf-8"},
+		{"hashed asset is cached forever", "GET", "/assets/app-1a2b.js", 200, "console.log", "public, max-age=31536000, immutable", "text/javascript; charset=utf-8"},
+		{"index by its name", "GET", "/index.html", 200, "app", "no-cache", "text/html; charset=utf-8"},
+		{"icon", "GET", "/icon.png", 200, "png", "public, max-age=86400", "image/png"},
+		{"manifest", "GET", "/manifest.json", 200, "{}", "no-cache", "application/manifest+json"},
+		{"service worker", "GET", "/sw.js", 200, "worker", "no-cache", "text/javascript; charset=utf-8"},
+		{"missing icon", "GET", "/favicon.ico", 404, "not found", "", ""},
+		{"asset of another version", "GET", "/assets/app-old.js", 404, "not found", "", ""},
+		{"route with a dot further down", "GET", "/calendar/a.b", 200, "app", "no-cache", ""},
+		{"post is rejected", "POST", "/", 405, "", "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -38,6 +49,9 @@ func TestSPA(t *testing.T) {
 			}
 			if tt.wantCache != "" && rec.Header().Get("Cache-Control") != tt.wantCache {
 				t.Errorf("Cache-Control = %q, want %q", rec.Header().Get("Cache-Control"), tt.wantCache)
+			}
+			if got := rec.Header().Get("Content-Type"); tt.wantType != "" && got != tt.wantType {
+				t.Errorf("Content-Type = %q, want %q", got, tt.wantType)
 			}
 		})
 	}

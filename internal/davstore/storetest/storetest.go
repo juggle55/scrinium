@@ -88,9 +88,11 @@ func (b *Bench) Now(userID int64) { b.Sync.Now(userID, b.Kind) }
 
 func (b *Bench) Status(userID int64) *davstore.Status { return b.Sync.Status(userID, b.Kind) }
 
+// Wait gives slow computers a lot of time: the first sync of the test with the
+// most events takes 8 seconds on a fast one, and 16 on a single core.
 func (b *Bench) Wait(what string, ok func() bool) {
 	b.T.Helper()
-	for deadline := time.Now().Add(20 * time.Second); !ok(); time.Sleep(3 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); !ok(); time.Sleep(3 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			b.T.Fatalf("%s: status %+v", what, b.Status(1))
 		}

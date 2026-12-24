@@ -48,7 +48,7 @@ func transitions(loc *time.Location, from, to time.Time) (out []transition) {
 	} else {
 		name, offset := from.In(loc).Zone()
 		out = append(out, transition{time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC), offset, offset, name})
-		if _, at = from.In(loc).ZoneBounds(); at.IsZero() {
+		if at = periodEnd(from, loc); at.IsZero() {
 			return out
 		}
 	}
@@ -59,13 +59,25 @@ func transitions(loc *time.Location, from, to time.Time) (out []transition) {
 		if len(out) == 0 || old != name || before != after {
 			out = append(out, transition{at.UTC().Add(time.Duration(before) * time.Second), before, after, name})
 		}
-		_, end := at.In(loc).ZoneBounds()
+		end := periodEnd(at, loc)
 		if end.IsZero() {
 			break
 		}
 		at = end
 	}
 	return out
+}
+
+// periodEnd returns when the clock changes next after t, or zero for never. It
+// is always later than t, so that loops come to an end: before 1.27, Go takes
+// every year after the end of its tables for 365 days long, and on the last day
+// of a leap year it says that the period ends right then.
+func periodEnd(t time.Time, loc *time.Location) time.Time {
+	_, end := t.In(loc).ZoneBounds()
+	if !end.IsZero() && !end.After(t) {
+		return t.Add(day)
+	}
+	return end
 }
 
 func describeZone(loc *time.Location, changes []transition, last time.Time, rules bool) *contentline.Component {
@@ -181,7 +193,7 @@ func zoneIsRight(c *contentline.Component, loc *time.Location, from, to time.Tim
 	}
 	right := func(t time.Time) bool { return own.toWall(t).Equal(ianaZone{loc}.toWall(t)) }
 	for at := from; at.Before(to); {
-		_, end := at.In(loc).ZoneBounds()
+		end := periodEnd(at, loc)
 		if !right(at) || (!end.IsZero() && !right(end.Add(-time.Second))) {
 			return false
 		}

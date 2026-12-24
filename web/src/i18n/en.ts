@@ -225,11 +225,20 @@ export const en = {
   },
 
   searching: {
-    label: "Search messages",
+    messages: "Messages",
+    showAll: (n: number, more: boolean) => (more ? `More than ${n}` : `All ${n}`),
+    failed: (reason: string) => `This could not be searched: ${reason}`,
+    noLogin: "You are not logged in to a calendar and contacts server.",
+    onlyMessages: "A filter in this search only works for messages, or a word to look for is missing.",
+    nothingFound: "Nothing found.",
+    repeats: "repeats",
+    back: "Back to the results",
+    everywhereFor: (text: string) => `Search everywhere for “${text}”`,
+    label: "Search",
     where: "Where to search",
-    everywhere: "Everywhere",
+    everywhere: "Everything",
     only: (folder: string) => `Only ${folder}`,
-    nothing: "Nothing found in subjects and names.",
+    nothing: "No message has this in its subject or names.",
     nothingYet: "Nothing found yet.",
     nothingAtAll:
       "Nothing found. Some mail servers only find whole words or their beginnings, and need the exact accents.",
@@ -249,8 +258,8 @@ export const en = {
       failed: "The connection to Scrinium was lost, so the search is not complete.",
     },
     help:
-      "Finds subjects and people while you type. Press Enter to search message texts, too. " +
-      "Trash and Junk are left out, unless you name them.",
+      "Finds contacts, events, and subjects and people of messages while you type. Press Enter to search message texts, too. " +
+      "Trash and Junk are left out, unless you name them. Filters are for messages; dates also work for events.",
     examples: [
       ["from:anna", "Sender"],
       ["to:anna", "Recipient, also in copy"],

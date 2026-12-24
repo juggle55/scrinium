@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { act, applyPending, remove, showDialog, useActionState, type Target } from "./actions";
@@ -33,6 +33,8 @@ type Props = {
   showFolders?: boolean;
   /** Messages that appear further up do not move what the user is looking at. */
   keepInPlace?: boolean;
+  /** Scrolls with the messages, above them. */
+  above?: ReactNode;
 };
 
 /**
@@ -50,6 +52,7 @@ export default function MessageList({
   onLeave,
   showFolders = false,
   keepInPlace = false,
+  above,
 }: Props) {
   const accounts = useQuery(accountsQuery);
   const query = useInfiniteQuery({
@@ -67,18 +70,21 @@ export default function MessageList({
   );
 
   const scroller = useRef<HTMLDivElement>(null);
+  const [headRef, head] = useHeight();
   const virtualizer = useVirtualizer({
     count: messages.length,
     getScrollElement: () => scroller.current,
     estimateSize: () => rowHeight,
     getItemKey: (index) => messages[index].id,
     overscan: 10,
+    scrollMargin: head,
   });
   const rows = virtualizer.getVirtualItems();
 
   const remember = useKeepInPlace(scroller, messages, {
     list: listed,
     rowHeight,
+    head,
     active: keepInPlace,
     messageOpen: selected !== undefined,
   });
@@ -183,17 +189,27 @@ export default function MessageList({
     s: () => does.toggleFlag(targets()),
   });
 
+  /** In place of the messages. */
+  const instead = (text: ReactNode) =>
+    above ? (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {above}
+        {text}
+      </div>
+    ) : (
+      text
+    );
   if (query.isPending) {
-    return null;
+    return instead(null);
   }
   if (!query.data) {
     if (isBadRequest(query.error)) {
       return <p className="p-6 text-center text-sm text-zinc-500">{query.error?.message}</p>;
     }
-    return <p className={`m-6 ${errorBox}`}>{t.list.failed(query.error?.message ?? "")}</p>;
+    return instead(<p className={`m-6 ${errorBox}`}>{t.list.failed(query.error?.message ?? "")}</p>);
   }
   if (messages.length === 0 && selected === undefined) {
-    return <p className="p-6 text-center text-sm text-zinc-500">{emptyText}</p>;
+    return instead(<p className="p-6 text-center text-sm text-zinc-500">{emptyText}</p>);
   }
   return (
     <div className="flex min-h-0 flex-1">
@@ -210,6 +226,7 @@ export default function MessageList({
           does={does}
         />
         <div ref={scroller} onScroll={remember} tabIndex={0} aria-label={t.list.messages} role="region" className="min-h-0 flex-1 overflow-y-auto">
+          {above && <div ref={headRef}>{above}</div>}
           <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
             {rows.map((row) => {
               const m = messages[row.index];
@@ -220,7 +237,7 @@ export default function MessageList({
                   aria-posinset={row.index + 1}
                   aria-setsize={hasNextPage ? -1 : messages.length}
                   className="absolute inset-x-0 top-0"
-                  style={{ height: rowHeight, transform: `translateY(${row.start}px)` }}
+                  style={{ height: rowHeight, transform: `translateY(${row.start - head}px)` }}
                 >
                   <MessageRow
                     message={m}
@@ -271,6 +288,23 @@ export default function MessageList({
       )}
     </div>
   );
+}
+
+/** The height of an element, also after it changes. */
+function useHeight(): [ref: (element: HTMLElement | null) => void, height: number] {
+  const [height, setHeight] = useState(0);
+  const observer = useRef<ResizeObserver>(undefined);
+  const ref = useCallback((element: HTMLElement | null) => {
+    observer.current?.disconnect();
+    if (!element) {
+      setHeight(0);
+      return;
+    }
+    setHeight(element.offsetHeight);
+    observer.current = new ResizeObserver(() => setHeight(element.offsetHeight));
+    observer.current.observe(element);
+  }, []);
+  return [ref, height];
 }
 
 function focusedId(): number | undefined {

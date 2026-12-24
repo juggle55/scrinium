@@ -12,12 +12,12 @@ import Avatar from "./Avatar";
 import { addressLines, phoneLink, position, websiteLink } from "./contacts.ts";
 import { removeContact } from "./edit.ts";
 
-type Props = { id: number; addressBooks: AddressBook[]; onClose: () => void; onEdit: () => void };
+type Props = { id: number; addressBooks: AddressBook[]; fromSearch?: boolean; onClose: () => void; onEdit: () => void };
 
 const link = "text-brand underline dark:text-sky-300";
 
 /** Everything about a contact. Texts come from anywhere, so they are never HTML. */
-export default function ContactDetails({ id, addressBooks, onClose, onEdit }: Props) {
+export default function ContactDetails({ id, addressBooks, fromSearch, onClose, onEdit }: Props) {
   const contact = useQuery(contactQuery(id));
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -30,8 +30,8 @@ export default function ContactDetails({ id, addressBooks, onClose, onEdit }: Pr
     <article ref={panel} tabIndex={-1} aria-label={t.contacts.label} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 text-sm outline-none md:p-6">
       <div className="mx-auto max-w-2xl">
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={onClose} className={`${secondaryButton} mr-auto lg:hidden`}>
-            {t.contacts.back}
+          <button type="button" onClick={onClose} className={`${secondaryButton} mr-auto ${fromSearch ? "" : "lg:hidden"}`}>
+            {fromSearch ? t.searching.back : t.contacts.back}
           </button>
           {contact.data && book && !book.readOnly && !gone && (
             <>

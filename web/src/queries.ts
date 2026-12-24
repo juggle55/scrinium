@@ -43,7 +43,9 @@ export const searchKey = (query: string, mailbox?: number) => ["messages", "sear
 
 export const eventsKey = ["calendarEvents"];
 export const eventKey = ["calendarEvent"];
-const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey];
+export const foundEventsKey = ["foundEvents"];
+export const foundContactsKey = ["foundContacts"];
+const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsKey];
 
 /** Loads everything again that depends on the accounts, and waits for those. */
 export function reloadAccounts(): Promise<void> {
@@ -59,7 +61,7 @@ export function reloadCalendar() {
 
 /** Suggestions come from contacts, too. */
 export const suggestionsKey = ["addresses"];
-const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, contactKey, suggestionsKey];
+const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, contactKey, foundContactsKey, suggestionsKey];
 
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));

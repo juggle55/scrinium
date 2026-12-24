@@ -5,9 +5,9 @@ import type {
   AddressBookChange, AddressBookRemoval, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal,
-  EventRemoval, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
+  EventRemoval, FoundContacts, FoundEvents, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewEvent,
-  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchRequest, SendRequest, SendResponse,
+  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
   Upload, User,
 } from "./apiTypes";
@@ -159,6 +159,12 @@ export const api = {
       lines.forEach((line) => onLine(JSON.parse(line) as TextSearchLine));
     }
   },
+
+  // Up to 200, without those that are hidden.
+  searchContacts: (body: SearchElsewhereRequest, signal: AbortSignal) =>
+    request<FoundContacts, SearchElsewhereRequest>("POST", "/api/v1/search/contacts", body, signal),
+  searchCalendar: (body: SearchElsewhereRequest, signal: AbortSignal) =>
+    request<FoundEvents, SearchElsewhereRequest>("POST", "/api/v1/search/calendar", body, signal),
 
   drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
   draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),

@@ -66,6 +66,19 @@ type Part struct {
 	Data   []byte
 
 	contentID string
+	// method and charset are those of a calendar part.
+	method, charset string
+}
+
+// Invitation returns the first calendar object with a method (RFC 6047). Many
+// programs send it twice, as another version of the text and as a file.
+func (m *Message) Invitation() (data, method string, ok bool) {
+	for _, p := range m.Parts {
+		if p.Type == "text/calendar" && p.method != "" {
+			return toUTF8(p.Data, p.charset, false), p.method, true
+		}
+	}
+	return "", "", false
 }
 
 // Snippet returns the start of the text on one line.
@@ -176,6 +189,7 @@ func (p *parser) walk(header message.Header, body []byte, id string, depth int) 
 	p.msg.Parts = append(p.msg.Parts, Part{
 		ID: id, Name: name, Type: mediaType, Data: data,
 		contentID: strings.Trim(strings.TrimSpace(header.Get("Content-Id")), "<>"),
+		method:    params["method"], charset: params["charset"],
 	})
 	return content{}
 }

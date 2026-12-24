@@ -43,7 +43,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   const [despite, setDespite] = useState(false);
   const save = useMutation({
     mutationFn: (answer: Answer & { participant?: string }) =>
-      api.answerInvitation(messageId, { participant: "", ...answer, version: v.version, calendarId, senderId, despite, language }, timeZone),
+      api.answerInvitation(messageId, { participant: "", ...answer, version: v.version, calendarId, senderId, despite, language }, { timeZone }),
     onSuccess: ({ undo, warning }, { decision }) => {
       if (warning) {
         notify(say(warning), true);

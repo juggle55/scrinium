@@ -54,6 +54,25 @@ func (s *server) routes() []route {
 		{"DELETE /api/v1/outbox/{id}", users, does(s.discardOutbox)},
 		{"GET /api/v1/addresses", users, answers(s.suggestAddresses)},
 
+		{"GET /api/v1/calendars", users, answers(s.listCalendars)},
+		{"POST /api/v1/calendars", users, does(s.createCalendar)},
+		{"POST /api/v1/calendars/refresh", users, does(s.refreshCalendars)},
+		{"PATCH /api/v1/calendars/{id}", users, does(s.updateCalendar)},
+		{"DELETE /api/v1/calendars/{id}", users, does(s.deleteCalendar)},
+		{"GET /api/v1/calendar/events", users, answers(s.listEvents)},
+		{"POST /api/v1/calendar/events", users, creates(s.createEvent).upTo(maxEvent)},
+		{"POST /api/v1/calendar/events/undo", users, answers(s.undoDeleteEvent).upTo(maxEvent)},
+		{"GET /api/v1/calendar/events/{id}", users, answers(s.getEvent)},
+		{"PUT /api/v1/calendar/events/{id}", users, answers(s.updateEvent).upTo(maxEvent)},
+		{"DELETE /api/v1/calendar/events/{id}", users, answers(s.deleteEvent).upTo(maxEvent)},
+		{"POST /api/v1/calendar/events/{id}/answer", users, answers(s.answerEvent).upTo(maxEvent)},
+		{"POST /api/v1/calendar/events/{id}/invite", users, answers(s.inviteAgain).upTo(maxEvent)},
+		{"GET /api/v1/messages/{id}/invitation", users, answers(s.getInvitation)},
+		{"POST /api/v1/messages/{id}/invitation", users, answers(s.answerInvitation)},
+		{"GET /api/v1/dav/account", users, answers(s.getDAVAccount)}, // calendars and contacts
+		{"PUT /api/v1/dav/account", users, answers(s.saveDAVAccount)},
+		{"DELETE /api/v1/dav/account", users, does(s.deleteDAVAccount)},
+
 		// Everything else is no route, or a page of the frontend.
 		{"/api/", users, raw(notFound)},
 		{"/", anyone, raw(s.page)},

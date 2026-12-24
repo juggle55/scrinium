@@ -2,7 +2,7 @@
 
 import { notify, showDialog } from "../actions";
 import { api, ApiError, type CalendarEventDetails, type EventRefusal, type Notify } from "../api";
-import { say, t } from "../i18n";
+import { language, say, t } from "../i18n";
 import { outboxQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { createKeeper } from "../unsaved";
@@ -53,7 +53,7 @@ const reason = (err: unknown) => (err instanceof Error ? err.message : "");
 /** Deletes an event or one of a series, and offers to undo it. Calls onGone if it does not exist any more. */
 export async function removeEvent(e: CalendarEventDetails, scope: Scope, timeZone: string, onGone: () => void, tell: Notify = ""): Promise<void> {
   try {
-    const { undo, warning } = await api.deleteEvent(e.eventId, { etag: e.etag, key: e.key, only: scope.only, following: !!scope.following, notify: tell }, timeZone);
+    const { undo, warning } = await api.deleteEvent(e.eventId, { etag: e.etag, key: e.key, only: scope.only, following: !!scope.following, notify: tell }, { timeZone, language });
     onGone();
     const text = warning ? say(warning) : tell === "send" ? (scope.following ? t.notices.sent : t.notices.removed) : t.form.removed;
     notify(text, !!warning, undo ? () => void restoreEvent(undo, timeZone) : undefined);
@@ -77,7 +77,7 @@ export async function removeEvent(e: CalendarEventDetails, scope: Scope, timeZon
 /** Brings a removed event back. */
 export async function restoreEvent(undo: string, timeZone: string) {
   try {
-    await api.undoDeleteEvent(undo, timeZone);
+    await api.undoDeleteEvent({ undo }, { timeZone });
     notify(t.form.restored);
   } catch (err) {
     notify(t.form.notRestored({ reason: reason(err) }), true);

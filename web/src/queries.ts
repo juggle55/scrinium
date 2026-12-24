@@ -27,7 +27,7 @@ export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryF
 export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
-export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.calendars });
+export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.listCalendars });
 export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.addressBooks });
 export const contactsQuery = queryOptions({
   queryKey: ["contacts"],
@@ -45,7 +45,7 @@ export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.log
 export function reloadLogins() {
   [passkeysQuery.queryKey, loginsQuery.queryKey, notificationsQuery.queryKey].forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
-export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
+export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.getDAVAccount });
 
 export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.currentImport });
 /** What an import would do. */
@@ -80,7 +80,7 @@ export const foundContactsKey = ["foundContacts"];
 const invitationKey = ["invitation"];
 /** The invitation in a message, compared with the calendar. */
 export const invitationQuery = (messageId: number, timeZone: string) =>
-  queryOptions({ queryKey: [...invitationKey, messageId, timeZone], queryFn: () => api.invitation(messageId, timeZone), gcTime: 0 });
+  queryOptions({ queryKey: [...invitationKey, messageId, timeZone], queryFn: () => api.getInvitation(messageId, { timeZone }), gcTime: 0 });
 const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsKey, invitationKey];
 
 /** Loads everything again that depends on the accounts, and waits for those. */

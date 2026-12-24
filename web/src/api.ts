@@ -3,19 +3,16 @@
 
 import type {
   Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult,
-  AddressBookChange, AddressBookRemoval, AddressBooks, AnsweredInvitation, AuthServer, CalendarChange,
-  CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, Confirmation, ConfirmedServer,
-  Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, CurrentImport, DAVAccount,
-  DAVLogin, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal, EventRemoval,
-  ImageSender, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation,
-  InvitationAnswer, LoginEntry, LoginRequest, NewAccount, NewAddressBook, NewCalendar, NewContact,
-  NewDevice, NewEvent, NewPasskey, NewPasskeyRequest, NewSender, NotificationSettings,
-  PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings, Preferences, Provider,
-  RemovedContact, RemovedEvent, SavedContact, SavedEvent, Sender, SenderChange, SignInRequest,
-  SignInResponse, SignInResult, User,
+  AddressBookChange, AddressBookRemoval, AddressBooks, AuthServer, Confirmation, ConfirmedServer,
+  Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, CurrentImport,
+  ErrorResponse, EventRefusal, ImageSender, Import, ImportPreview, ImportPreviewRequest, ImportStart,
+  ImportTarget, LoginEntry, LoginRequest, NewAccount, NewAddressBook, NewContact, NewDevice,
+  NewPasskey, NewPasskeyRequest, NewSender, NotificationSettings, PasskeyAssertion, PasskeyLogin,
+  PasskeyName, PasskeyRequest, PasskeySettings, Preferences, Provider, RemovedContact, SavedContact,
+  Sender, SenderChange, SignInRequest, SignInResponse, SignInResult, User,
 } from "./apiTypes.ts";
 import * as client from "./apiClient.ts";
-import { language, say, t } from "./i18n/index.ts";
+import { say, t } from "./i18n/index.ts";
 
 export type * from "./apiTypes.ts";
 
@@ -192,17 +189,6 @@ export const api = {
   testAccount: (body: AccountTest) => request<AccountTestResult, AccountTest>("POST", "/api/v1/accounts/test", body),
   accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),
 
-  /** What it says, compared with the calendar. This changes nothing. */
-  invitation: (id: number, timeZone: string) =>
-    request<Invitation>("GET", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`),
-  /** Changes the calendar first, then sends the answer. */
-  answerInvitation: (id: number, body: InvitationAnswer, timeZone: string) =>
-    request<AnsweredInvitation, InvitationAnswer>("POST", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`, body),
-
-  davAccount: () => request<DAVAccount>("GET", "/api/v1/dav/account"),
-  /** Logs in first, and stores nothing if that fails. */
-  saveDAVAccount: (body: DAVLogin) => request<DAVAccount, DAVLogin>("PUT", "/api/v1/dav/account", body),
-  deleteDAVAccount: () => request<void>("DELETE", "/api/v1/dav/account"),
   /** As they were loaded last. */
   addressBooks: () => request<AddressBooks>("GET", "/api/v1/address-books"),
   /** Starts a sync and does not wait for it. */
@@ -224,39 +210,6 @@ export const api = {
     request<SavedContact, Partial<ContactChange>>("PUT", `/api/v1/contacts/${id}`, body),
   deleteContact: (id: number, etag: string) => request<RemovedContact, ContactRemoval>("DELETE", `/api/v1/contacts/${id}`, { etag }),
   undoDeleteContact: (undo: string) => request<SavedContact, RemovedContact>("POST", "/api/v1/contacts/undo", { undo }),
-
-  calendars: () => request<Calendars>("GET", "/api/v1/calendars"),
-  createCalendar: (body: NewCalendar) => request<void, NewCalendar>("POST", "/api/v1/calendars", body),
-  /** Hiding only concerns Scrinium, the rest is changed on the calendar server. */
-  updateCalendar: (id: number, body: Partial<CalendarChange>) =>
-    request<void, Partial<CalendarChange>>("PATCH", `/api/v1/calendars/${id}`, body),
-  deleteCalendar: (id: number, name: string) => request<void, CalendarRemoval>("DELETE", `/api/v1/calendars/${id}`, { name }),
-  /** Starts a sync and does not wait for it. */
-  refreshCalendars: () => request<void>("POST", "/api/v1/calendars/refresh"),
-  /** from and to are RFC 3339 times, timeZone a name like Europe/Berlin. */
-  calendarEvents: (from: string, to: string, timeZone: string) =>
-    request<CalendarPeriod>(
-      "GET",
-      `/api/v1/calendar/events?${new URLSearchParams({ from, to, timeZone })}`,
-    ),
-  /** With following, the series that would begin with this one. */
-  calendarEvent: (id: number, key: string, timeZone: string, following = false) =>
-    request<CalendarEventDetails>("GET", `/api/v1/calendar/events/${id}?${new URLSearchParams({ key, timeZone, ...(following && { following: "1" }) })}`),
-  // Left out fields stay as they are. timeZone is for the answer, and both for
-  // the mail to participants. Status 409 can ask whether to send it.
-  createEvent: (body: Partial<NewEvent>, timeZone: string) =>
-    request<SavedEvent, Partial<NewEvent>>("POST", `/api/v1/calendar/events?${new URLSearchParams({ timeZone, language })}`, body),
-  updateEvent: (id: number, body: Partial<EventChange>, timeZone: string) =>
-    request<SavedEvent, Partial<EventChange>>("PUT", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone, language })}`, body),
-  deleteEvent: (id: number, body: EventRemoval, timeZone: string) =>
-    request<RemovedEvent, EventRemoval>("DELETE", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone, language })}`, body),
-  answerEvent: (id: number, body: EventAnswer, timeZone: string) =>
-    request<AnsweredInvitation, EventAnswer>("POST", `/api/v1/calendar/events/${id}/answer?${new URLSearchParams({ timeZone })}`, body),
-  /** Tells participants about the event as it is. */
-  invite: (id: number, body: EventInvite, timeZone: string) =>
-    request<AnsweredInvitation, EventInvite>("POST", `/api/v1/calendar/events/${id}/invite?${new URLSearchParams({ timeZone, language })}`, body),
-  undoDeleteEvent: (undo: string, timeZone: string) =>
-    request<SavedEvent, RemovedEvent>("POST", `/api/v1/calendar/events/undo?${new URLSearchParams({ timeZone })}`, { undo }),
 
   // Downloads, which the server writes while they are sent.
   exportUrl: "/api/v1/export",

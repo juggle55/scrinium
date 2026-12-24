@@ -7,24 +7,42 @@ import { request, withQuery } from "./api.ts";
 import type {
   ActionRequest,
   ActionResults,
+  AnsweredInvitation,
   ArchiveFolder,
+  CalendarChange,
+  CalendarEventDetails,
+  CalendarPeriod,
+  CalendarRemoval,
+  Calendars,
   ConversationMessage,
   ConvertRequest,
   ConvertedText,
+  DAVAccount,
+  DAVLogin,
   Draft,
   DraftContent,
   DraftRequest,
   DraftSummary,
   EditResponse,
+  EventAnswer,
+  EventChange,
+  EventInvite,
+  EventRemoval,
   FoundContacts,
   FoundEvents,
+  Invitation,
+  InvitationAnswer,
   Locale,
   Mailbox,
   MessageDetail,
   MessagePage,
+  NewCalendar,
+  NewEvent,
   NewTime,
   OutboxItem,
   PageVisibility,
+  RemovedEvent,
+  SavedEvent,
   SearchElsewhereRequest,
   SearchRequest,
   SendRequest,
@@ -189,3 +207,83 @@ export const discardOutbox = (id: number) =>
 /** suggestAddresses finds contacts and people known from mail. */
 export const suggestAddresses = (query: { q: string }) =>
   request<Suggestion[]>("GET", withQuery("/api/v1/addresses", query));
+
+/** listCalendars returns the calendars as they were loaded last. */
+export const listCalendars = () =>
+  request<Calendars>("GET", "/api/v1/calendars");
+
+export const createCalendar = (body: NewCalendar) =>
+  request<void>("POST", "/api/v1/calendars", body);
+
+/** refreshCalendars starts a sync and does not wait for it. */
+export const refreshCalendars = () =>
+  request<void>("POST", "/api/v1/calendars/refresh");
+
+/**
+ * updateCalendar hides a calendar or shows it again, which only concerns Scrinium, and
+ * changes its name or colour on the server.
+ */
+export const updateCalendar = (id: number, body: Partial<CalendarChange>) =>
+  request<void>("PATCH", `/api/v1/calendars/${id}`, body);
+
+export const deleteCalendar = (id: number, body: CalendarRemoval) =>
+  request<void>("DELETE", `/api/v1/calendars/${id}`, body);
+
+export const listEvents = (query: { from: string; to: string; timeZone: string }) =>
+  request<CalendarPeriod>("GET", withQuery("/api/v1/calendar/events", query));
+
+/** createEvent stores an event. Status 409 can ask whether to tell the participants. */
+export const createEvent = (body: Partial<NewEvent>, query: { timeZone: string; language?: string }) =>
+  request<SavedEvent>("POST", withQuery("/api/v1/calendar/events", query), body);
+
+export const undoDeleteEvent = (body: RemovedEvent, query: { timeZone: string }) =>
+  request<SavedEvent>("POST", withQuery("/api/v1/calendar/events/undo", query), body);
+
+/**
+ * getEvent returns one occurrence of an event, or with following the series that would begin
+ * with it.
+ */
+export const getEvent = (id: number, query: { key?: string; timeZone: string; following?: boolean }) =>
+  request<CalendarEventDetails>("GET", withQuery(`/api/v1/calendar/events/${id}`, query));
+
+/**
+ * updateEvent changes the fields that are given. Status 409 asks the user to decide,
+ * see EventRefusal.
+ */
+export const updateEvent = (id: number, body: Partial<EventChange>, query: { timeZone: string; language?: string }) =>
+  request<SavedEvent>("PUT", withQuery(`/api/v1/calendar/events/${id}`, query), body);
+
+export const deleteEvent = (id: number, body: EventRemoval, query: { timeZone: string; language?: string }) =>
+  request<RemovedEvent>("DELETE", withQuery(`/api/v1/calendar/events/${id}`, query), body);
+
+/** answerEvent changes an earlier answer from the calendar. */
+export const answerEvent = (id: number, body: EventAnswer, query: { timeZone: string }) =>
+  request<AnsweredInvitation>("POST", withQuery(`/api/v1/calendar/events/${id}/answer`, query), body);
+
+/** inviteAgain tells the participants about an event as it is. */
+export const inviteAgain = (id: number, body: EventInvite, query: { timeZone: string; language?: string }) =>
+  request<AnsweredInvitation>("POST", withQuery(`/api/v1/calendar/events/${id}/invite`, query), body);
+
+/**
+ * getInvitation compares the invitation in a message with the calendar. Like every GET
+ * request, it changes nothing.
+ */
+export const getInvitation = (id: number, query: { timeZone: string }) =>
+  request<Invitation>("GET", withQuery(`/api/v1/messages/${id}/invitation`, query));
+
+/**
+ * answerInvitation changes the calendar first, then it sends the answer. If the first fails,
+ * nobody is told something that is not true.
+ */
+export const answerInvitation = (id: number, body: InvitationAnswer, query: { timeZone: string }) =>
+  request<AnsweredInvitation>("POST", withQuery(`/api/v1/messages/${id}/invitation`, query), body);
+
+export const getDAVAccount = () =>
+  request<DAVAccount>("GET", "/api/v1/dav/account");
+
+/** saveDAVAccount logs in first and stores nothing if that fails. */
+export const saveDAVAccount = (body: DAVLogin) =>
+  request<DAVAccount>("PUT", "/api/v1/dav/account", body);
+
+export const deleteDAVAccount = () =>
+  request<void>("DELETE", "/api/v1/dav/account");

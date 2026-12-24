@@ -10,13 +10,14 @@ inbox, with a modern web interface. It runs as a single program with a single
 SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person (or a family) self-hosting on a small server.
 
-> **Status: early (milestone M5).** Mail works: several accounts, a unified
+> **Status: early (milestone M6).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
 > calendar shows, creates and changes events. Contacts can be
 > seen and changed, and are suggested while writing. One search finds messages,
-> events and contacts.
+> events and contacts. Invitations can be sent and answered. You can write from several
+> addresses, each with a name and a signature.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -45,7 +46,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M3** ✅ | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
 | **M4** ✅ | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
 | **M5** ✅ | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
-| **M6** | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
+| **M6** ✅ | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
 
 ## Quick start (development)
 

@@ -78,6 +78,7 @@ internal/contain     keeps a panic from ending the program
 | MIME fallback | `github.com/jhillyerd/enmime` | Only if go-message fails on too much real-world mail: more tolerant, but more dependencies |
 | SMTP | `github.com/emersion/go-smtp`, `go-sasl` | `net/smtp` is frozen. XOAUTH2 is a few lines on top of go-sasl |
 | HTML sanitizing | `github.com/microcosm-cc/bluemonday` | Server side, before mail reaches the browser |
+| HTML parsing | `golang.org/x/net/html` | Finds earlier messages; bluemonday uses it, too. `publicsuffix` from the same module helps to check senders |
 | CalDAV/CardDAV client | Our own, on `net/http` and `encoding/xml` | A handful of request types; see the decision log for why not go-webdav |
 | iCalendar | `github.com/emersion/go-ical` | Parsing; go-ical does not wrap long lines and only knows IANA time zones |
 | vCard | Our own, sharing the text layer of the calendar (M5) | Changes single lines and keeps all others, see the decision log |
@@ -594,6 +595,24 @@ Notes on the two servers:
   message, only public IP addresses (checked when connecting, so DNS and
   redirects cannot get around it), at most 10 MB, and only PNG, JPEG, GIF and
   WebP, judged by the data. The sender still learns that someone loaded them.
+- **Trusted senders** (M6): images of chosen addresses are loaded without asking, but only if
+  the message is really from them. That takes the header `Authentication-Results` (RFC 8601),
+  which anyone can write into a message:
+  - It counts only if it is the topmost one and has the name of the user's mail server.
+    The user has to confirm that name. Scrinium finds it in the newest messages: nearly all
+    of them must have it on top, from several domains. Only a name that was found can be
+    confirmed. Another mailbox starts without one.
+  - Microsoft may leave out the name. A header without one counts only for its accounts.
+  - DMARC has to pass for the domain in `From`, or a DKIM signature of that domain or one
+    above it, but not of a public suffix such as `co.uk`. More than one sender never counts.
+  - What is not clearly right, such as an open comment, counts as nothing.
+- **Earlier messages** are found before the sanitizer removes what identifies them, and
+  marked with a random text that goes through it like any other. Only afterwards does it
+  become `<details>` with an attribute that the sanitizer lets no message have. Folding
+  works without scripts. When in doubt, nothing is folded (`mime/quotation.go`).
+- **Printing** uses a frame of its own with the same HTML and policy. It has the origin of
+  Scrinium, because otherwise the page could not call `print`, but still allows no scripts.
+- **The original** is sent as `text/plain` with `nosniff` and the policy for attachments.
 - **Attachments** are always offered for saving, as `application/octet-stream`.
   Only the four image types above may be displayed. What the message claims is
   shown as text and never used.
@@ -748,3 +767,5 @@ To add a language:
 | 2026-12-24 | What participants know is stored in the event (`X-SCRINIUM-…`) | It has to survive a new copy, and another Scrinium with the same calendar needs it, too |
 | 2026-12-24 | The server decides who has to be told, and asks | It compares with what everyone knows. The browser only knows what the user has just changed |
 | 2026-12-24 | Events of others cannot be changed, but for what is private | Their organiser would overwrite it, and the others would never see it |
+| 2026-12-24 | The user confirms the name of the mail server that checks senders | RFC 8601 wants it so, and the names of many servers have nothing in common with the provider |
+| 2026-12-24 | Only the topmost `Authentication-Results` counts | Servers add theirs on top. Whether they remove forged ones below it is not certain |

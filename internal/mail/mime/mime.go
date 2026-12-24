@@ -36,6 +36,7 @@ type Message struct {
 	From, To, Cc []Address
 	ReplyTo      []Address
 	DeliveredTo  []string  // where the servers on the way have put it
+	ReturnPath   string    // where errors go, as the last server has noted it
 	Date         time.Time // zero if missing or invalid
 	MessageID    string    // like those below without angle brackets
 	InReplyTo    []string
@@ -43,12 +44,15 @@ type Message struct {
 	Text         string // derived from the HTML if there is no plain text
 	// HTML is sanitized, or empty if there is none. Images have the address
 	// "part:ID" if they belong to the message and "remote:N" (an index into
-	// RemoteImages) if they do not; neither means anything to a browser.
+	// RemoteImages) if they do not; neither means anything to a browser. Earlier
+	// messages at the end begin with Folded.
 	HTML         string
 	RemoteImages []string
 	Parts        []Part // attachments and inline images
 	// Incomplete is set if the message is damaged or exceeds the limits.
 	Incomplete bool
+
+	authResults string // the topmost header, see Checks
 }
 
 // Address is a name and an email address, of which one may be empty.
@@ -93,7 +97,7 @@ func (m *Message) Snippet() string {
 
 // Size estimates the memory a message takes.
 func (m *Message) Size() int {
-	n := 1024 + len(m.Text) + len(m.HTML)
+	n := 1024 + len(m.Text) + len(m.HTML) + len(m.authResults)
 	for _, u := range m.RemoteImages {
 		n += len(u)
 	}
@@ -112,6 +116,8 @@ func Parse(raw []byte) *Message {
 	p.msg.From, p.msg.To, p.msg.Cc = addresses(&h, "From"), addresses(&h, "To"), addresses(&h, "Cc")
 	p.msg.ReplyTo = addresses(&h, "Reply-To")
 	p.msg.DeliveredTo = append(deliveredTo(&header, "Delivered-To"), deliveredTo(&header, "X-Original-To")...)
+	p.msg.ReturnPath = strings.Trim(strings.TrimSpace(clean(header.Get("Return-Path"))), "<>")
+	p.msg.authResults = header.Get("Authentication-Results")
 	p.msg.Date, _ = h.Date()
 	if ids := messageIDs(&header, "Message-Id"); len(ids) > 0 {
 		p.msg.MessageID = ids[0]
@@ -254,12 +260,17 @@ func (p *parser) sanitize(pieces []string) {
 	}()
 	s := sanitizer{msg: p.msg}
 	var out strings.Builder
+	var f folder
+	if len(pieces) == 1 { // otherwise, more may follow
+		pieces = []string{f.mark(pieces[0], p.msg.Subject)}
+	}
 	for _, piece := range pieces {
 		out.WriteString(s.sanitize(piece))
 	}
-	p.msg.HTML = out.String()
+	folded, plain := f.fold(out.String())
+	p.msg.HTML = folded
 	if p.msg.Text == "" {
-		p.msg.Text = htmlToText(p.msg.HTML)
+		p.msg.Text = htmlToText(plain)
 	}
 }
 

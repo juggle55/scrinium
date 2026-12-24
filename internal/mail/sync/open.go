@@ -307,3 +307,17 @@ func fetchMessage(c *imapclient.Client, uid imap.UID) ([]byte, error) {
 	}
 	return raw, nil
 }
+
+// Source loads the original of a message. It is not kept.
+func (m *Manager) Source(ctx context.Context, l cache.Location) (raw []byte, err error) {
+	if l.Size > MaxMessageSize {
+		return nil, ErrTooLarge
+	}
+	ctx, cancel := context.WithTimeout(ctx, openTimeout)
+	defer cancel()
+	err = m.opener.account(l.AccountID).do(ctx, l, func(c *imapclient.Client) error {
+		raw, err = fetchMessage(c, imap.UID(l.UID))
+		return err
+	})
+	return raw, err
+}

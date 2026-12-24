@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.6.0
+
+Everyday mail and invitations (milestone M6).
+
 - **Names and several addresses:** mail now goes out with your name, once you have entered
   it in the settings. Each account can have more addresses to send from, and answers come
   from the one the message was sent to. Your provider has to allow the addresses.
@@ -17,6 +21,13 @@
   gets an invitation, a change or a cancellation, and you can also save without sending. The
   event shows who has answered what, and who does not know the current version. Answers are
   entered with a click in the message.
+- **Earlier messages** at the end of a message are folded. If someone has answered between
+  the lines, or if it is not clear, everything stays open.
+- **Images from trusted senders** can be loaded without asking, if your mail server confirms
+  that a message is really from them. Set this up once for each account in the settings.
+- **Original:** see where a message comes from, look at its source or save it as `.eml`.
+- **Printing:** the link in a message or `Ctrl+P` prints all of it, without the rest of the
+  page.
 - Events of someone else can no longer be changed, apart from your reminder, the calendar and
   your answer.
 - Fixed: after you had changed something in an event of someone else, such as its
@@ -29,6 +40,9 @@ Known limits:
 - Invitations and answers were not tested with Google Calendar, Outlook and Apple yet.
 - Participants belong to a whole series, not to a single event of it. Proposals for another
   time are only shown.
+- Images from trusted senders were not tested with real providers, and printing not in
+  Firefox and Safari. The print command in the menu of the browser can cut off long
+  messages; `Ctrl+P` does not.
 
 ## v0.5.0
 

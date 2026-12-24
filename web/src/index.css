@@ -9,3 +9,26 @@ html,
 body {
   @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
 }
+
+/* Printing from the menu of the browser while a message is open. Ctrl+P and the
+   button print a page of its own, see print.ts. */
+@media print {
+  body:has([data-message]) {
+    :is(aside, button, [role="status"], [data-list]) {
+      display: none !important;
+    }
+    * {
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    iframe {
+      height: 95vh !important;
+    }
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}

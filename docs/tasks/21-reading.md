@@ -29,8 +29,7 @@ Read "Mail: data model and sync" and "Security" in `docs/architecture.md` first.
 - **Only if the sender is real:** anyone can use any address. The choice applies only
   to a message whose `Authentication-Results` header says that DMARC has passed, or
   DKIM for the domain of the sender. The header counts only if the user's own mail
-  server has written it: the topmost one, whose name belongs to the account's
-  provider. Everything else asks as before, and says why.
+  server has written it: the topmost one, with the name that the user has confirmed. Everything else asks as before, and says why.
 - If a server writes no such header, the choice is not offered. Find out what common
   servers write, and show in the settings of an account whether it works there.
 - Contacts are not trusted by themselves.

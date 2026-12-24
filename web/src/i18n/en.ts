@@ -115,6 +115,22 @@ export const en = {
     incomplete: "This message is damaged or unusually large. Some of it may be missing.",
     remoteImages: "This message has remote images. Loading them can tell the sender that you opened it.",
     loadThem: "Load them",
+    always: "Always for this sender",
+    alwaysSettings: "Load some senders’ images always…",
+    notReal: {
+      failed: "You always load this sender’s images, but your mail server says that this message may not be from them.",
+      unknown: "You always load this sender’s images, but nobody has confirmed that this message is from them.",
+    },
+    earlier: "Show earlier messages",
+    print: "Print",
+    printNew: "Without earlier messages",
+    printAll: "With earlier messages",
+    date: "Date",
+    original: "Original",
+    source: "Show original",
+    download: "Download",
+    checkedBy: (server: string) => `Checked by your mail server (${server}).`,
+    notChecked: "There is no check of the sender that Scrinium could rely on. You can set that up in the settings, under images.",
     loadingImages: "Loading images…",
     imagesFailed: (n: number) => `${n === 1 ? "One image" : `${n} images`} could not be loaded.`,
     text: "Message text",
@@ -311,6 +327,25 @@ export const en = {
     },
     lastSynced: (time: string) => `last synced ${time}`,
     neverSynced: "never synced",
+  },
+
+  imageSettings: {
+    title: "Images from trusted senders",
+    about:
+      "Scrinium can always load the images of senders you choose, but only if your mail server confirms that a message is really from them. " +
+      "For that, it has to know the name with which the server signs. Senders still learn that you have opened a message.",
+    notTrusted: "Not set up. Scrinium asks before it loads images.",
+    trusted: (server: string) => `Trusts ${server}`,
+    unnamed: "the server without a name",
+    check: "Find the name…",
+    checking: "Looking at your newest messages…",
+    found: (server: string, named: number, all: number) =>
+      `${named} of your ${all} newest messages were checked by ${server}. If that is your provider, you can trust it.`,
+    confirm: "Trust it",
+    notFound: (all: number) =>
+      `Your ${all} newest messages do not clearly show a name. Your mail server may not check senders, or there are too few messages yet.`,
+    stop: "Trust no longer",
+    senders: "Images are always loaded for",
   },
 
   senders: {

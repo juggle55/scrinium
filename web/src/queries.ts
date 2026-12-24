@@ -22,6 +22,7 @@ export const contactsQuery = queryOptions({
 });
 export const contactKey = ["contact"];
 export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.contact(id) });
+export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.imageSenders });
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
 
 export const accountStatusKey = ["accountStatus"];

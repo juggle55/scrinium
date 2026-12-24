@@ -2,7 +2,7 @@
 
 import type {
   Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
-  AddressBookChange, AddressBookRemoval, AnsweredInvitation, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
+  AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
   EventRemoval, FoundContacts, FoundEvents, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
@@ -110,6 +110,13 @@ export const api = {
   updateAccount: (id: number, body: Partial<AccountSettings> & { password?: string }) =>
     request<Account, Partial<NewAccount>>("PATCH", `/api/v1/accounts/${id}`, body),
   deleteAccount: (id: number) => request<void>("DELETE", `/api/v1/accounts/${id}`),
+  /** How the mail server signs its checks of senders, from the newest messages. */
+  findAuthServer: (accountId: number) => request<AuthServer>("GET", `/api/v1/accounts/${accountId}/auth-server`),
+  setAuthServer: (accountId: number, server: string) =>
+    request<void, ConfirmedServer>("PUT", `/api/v1/accounts/${accountId}/auth-server`, { server }),
+  imageSenders: () => request<string[]>("GET", "/api/v1/image-senders"),
+  addImageSender: (address: string) => request<void, ImageSender>("POST", "/api/v1/image-senders", { address }),
+  removeImageSender: (address: string) => request<void, ImageSender>("DELETE", "/api/v1/image-senders", { address }),
   addSender: (accountId: number, body: NewSender) =>
     request<Sender, NewSender>("POST", `/api/v1/accounts/${accountId}/senders`, body),
   updateSender: (accountId: number, id: number, body: SenderChange) =>
@@ -137,6 +144,8 @@ export const api = {
   /** Changes the calendar first, then sends the answer. */
   answerInvitation: (id: number, body: InvitationAnswer, timeZone: string) =>
     request<AnsweredInvitation, InvitationAnswer>("POST", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`, body),
+  /** The original: to look at, or as a file. */
+  sourceUrl: (id: number, download = false) => `/api/v1/messages/${id}/source${download ? "?download=1" : ""}`,
   partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
   blob: async (path: string) => (await check(await load(path), path)).blob(),
   /** Up to 1000 messages. allowExpunge confirms "othersDeleted". */

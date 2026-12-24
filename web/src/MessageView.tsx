@@ -1,12 +1,17 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { showDialog } from "./actions";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
 import { showSender } from "./contacts/edit";
 import { compose } from "./drafts";
-import { dateTime, fileSize } from "./format";
+import { dateTime, fileSize, fullDateTime } from "./format";
+import { fill, hasEarlier, page, placeholder, printEarlier, printPage, printText } from "./frame.ts";
 import Invitation from "./Invitation";
 import { t } from "./i18n";
-import { davAccountQuery, messageQuery } from "./queries";
+import { printFrame } from "./print";
+import { davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
+import { navigate } from "./router";
+import { queryClient } from "./session";
 import { useShortcuts } from "./shortcuts";
 import { errorBox, errorText, secondaryButton, warningBox } from "./ui";
 
@@ -28,7 +33,7 @@ export default function MessageView({ id, onClose, actions }: Props) {
   }, [loaded, id]);
 
   return (
-    <article aria-label={t.message.label} className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">
+    <article data-message aria-label={t.message.label} className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">
       <div className="flex shrink-0 justify-end px-4 pt-3 lg:hidden">
         <button type="button" onClick={onClose} className={secondaryButton}>
           {t.message.back}
@@ -50,7 +55,15 @@ export default function MessageView({ id, onClose, actions }: Props) {
 
 function Content({ message: m, actions }: { message: MessageDetail; actions: ReactNode }) {
   const [plain, setPlain] = useState(false);
-  const [remote, setRemote] = useState(false);
+  const real = m.senderCheck === "real";
+  const [remote, setRemote] = useState(m.senderListed && real);
+  const always = useMutation({
+    mutationFn: () => api.addImageSender(m.from[0].addr),
+    onSuccess: () => {
+      setRemote(true);
+      void queryClient.invalidateQueries({ queryKey: imageSendersQuery.queryKey });
+    },
+  });
   const images = useQuery({
     queryKey: ["messageImages", m.id, remote],
     queryFn: () => loadImages(m, remote),
@@ -62,6 +75,37 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
   const loadingRemote = remote && images.isFetching;
   const failed = remote && !images.isFetching ? (images.data?.failed ?? 0) : 0;
   const showHtml = m.html !== "" && !plain;
+
+  function print() {
+    const run = (earlier: boolean) => () => {
+      const people = (list: Address[]) => list.map(fullAddress).join(", ");
+      const head = {
+        subject: m.subject || t.noSubject,
+        lines: [
+          [t.message.from, people(m.from)],
+          [t.message.to, people(m.to)],
+          [t.message.cc, people(m.cc)],
+          [t.message.date, m.date && fullDateTime(m.date)],
+          [t.message.attachments, m.attachments.map((a) => a.name).join(", ")],
+        ] as [string, string][],
+      };
+      const text = m.text + (earlier && m.earlierText ? `\n\n${m.earlierText}` : "");
+      printFrame(printPage(head, showHtml ? fill(printEarlier(m.html, earlier), images.data?.urls, "") : printText(text || t.message.noText)));
+    };
+    if (showHtml ? hasEarlier(m.html) : m.earlierText) {
+      showDialog({
+        kind: "choose",
+        title: t.message.print,
+        options: [
+          { label: t.message.printNew, run: run(false) },
+          { label: t.message.printAll, run: run(true) },
+        ],
+      });
+    } else {
+      run(false)();
+    }
+  }
+  usePrintKey(print);
 
   return (
     <>
@@ -87,15 +131,17 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
         <Answer id={m.id} several={m.to.length + m.cc.length > 1}>
           {actions}
         </Answer>
-        {m.html !== "" && (
-          <button
-            type="button"
-            onClick={() => setPlain(!plain)}
-            className="text-xs text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100"
-          >
-            {plain ? t.message.formatted : t.message.plain}
-          </button>
-        )}
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {[
+            ...(m.html !== "" ? [{ label: plain ? t.message.formatted : t.message.plain, run: () => setPlain(!plain) }] : []),
+            { label: t.message.print, run: print },
+            { label: t.message.original, run: () => showDialog({ kind: "origin", message: m }) },
+          ].map(({ label, run }) => (
+            <button key={label} type="button" onClick={run} className="text-xs text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100">
+              {label}
+            </button>
+          ))}
+        </div>
       </header>
 
       {m.invitation && <Invitation messageId={m.id} />}
@@ -105,13 +151,27 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
         </p>
       )}
       {showHtml && m.remoteImages > 0 && (!remote || loadingRemote || failed > 0) && (
-        <div role="status" className={`m-4 mb-0 flex shrink-0 items-center justify-between gap-3 ${warningBox}`}>
+        <div role="status" className={`m-4 mb-0 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 ${warningBox}`}>
           {!remote && (
             <>
-              <span>{t.message.remoteImages}</span>
+              <span className="min-w-60 flex-1">
+                {t.message.remoteImages}
+                {m.senderListed && !real && ` ${t.message.notReal[m.senderCheck === "failed" ? "failed" : "unknown"]}`}
+              </span>
               <button type="button" onClick={() => setRemote(true)} className="shrink-0 font-medium underline">
                 {t.message.loadThem}
               </button>
+              {real && !m.senderListed && (
+                <button type="button" disabled={always.isPending} onClick={() => always.mutate()} className="shrink-0 font-medium underline">
+                  {t.message.always}
+                </button>
+              )}
+              {m.senderCheck === "noServer" && (
+                <button type="button" onClick={() => navigate("/settings")} className="shrink-0 text-xs underline">
+                  {t.message.alwaysSettings}
+                </button>
+              )}
+              {always.isError && <span role="alert">{always.error.message}</span>}
             </>
           )}
           {loadingRemote && <span>{t.message.loadingImages}</span>}
@@ -129,12 +189,18 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
           title={t.message.text}
           sandbox="allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
-          srcDoc={frame(m.html, images.data?.urls)}
+          srcDoc={page(fill(m.html, images.data?.urls, t.message.earlier))}
           className="min-h-0 w-full flex-1 bg-white max-md:min-h-[85%]"
         />
       ) : (
         <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto px-4 py-4 font-sans text-sm break-words whitespace-pre-wrap max-md:flex-none max-md:overflow-visible md:px-6">
           {m.text || t.message.noText}
+          {m.earlierText && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-zinc-500">{t.message.earlier}</summary>
+              {m.earlierText}
+            </details>
+          )}
         </pre>
       )}
     </>
@@ -174,6 +240,24 @@ function Answer({ id, several, children }: { id: number; several: boolean; child
   );
 }
 
+const fullAddress = (a: Address) => (a.name && a.addr ? `${a.name} <${a.addr}>` : a.name || a.addr);
+
+/** Ctrl+P prints the message: the browser alone would cut it off, because it is in a frame. */
+function usePrintKey(print: () => void) {
+  const latest = useRef(print);
+  latest.current = print;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p" && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        latest.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}
+
 function Addresses({ label, list }: { label: string; list: Address[] }) {
   const canShow = !!useQuery(davAccountQuery).data?.username;
   if (list.length === 0) {
@@ -185,7 +269,7 @@ function Addresses({ label, list }: { label: string; list: Address[] }) {
       <dd className="max-h-24 min-w-0 overflow-y-auto break-words">
         {/* The address is always visible: anyone can choose any name. */}
         {list.map((a, i) => {
-          const text = a.name && a.addr ? `${a.name} <${a.addr}>` : a.name || a.addr;
+          const text = fullAddress(a);
           return (
             <span key={i}>
               {i > 0 && ", "}
@@ -221,13 +305,6 @@ function AttachmentLink({ messageId, attachment: a }: { messageId: number; attac
 }
 
 // --- the frame ---------------------------------------------------------------
-
-/** Image addresses as the server writes them, see internal/mail/mime. */
-const placeholder = /src="((?:part|remote|missing):[^"]*)"/g;
-
-/** Grey, small unless the message gives a size. */
-const blank =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='100%25' height='100%25' fill='%23e4e4e7'/%3E%3C/svg%3E";
 
 type Images = { urls: Map<string, string>; failed: number };
 
@@ -266,17 +343,4 @@ function dataUrl(blob: Blob): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
-}
-
-/** The page inside the frame. Its policy blocks whatever slips through. */
-function frame(html: string, images?: Map<string, string>): string {
-  const body = html.replace(placeholder, (_, name: string) => `src="${images?.get(name) ?? blank}"`);
-  return `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<base target="_blank">
-<style>
-body { margin: 16px 24px; font: 14px/1.5 system-ui, sans-serif; color: #18181b; background: #fff; overflow-wrap: break-word }
-img { max-width: 100% }
-blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid #d4d4d8 }
-</style></head><body>${body}</body></html>`;
 }

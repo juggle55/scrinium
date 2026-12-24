@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import Origin from "./Origin";
 import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
 import CalendarDialog from "./calendar/CalendarDialog";
@@ -96,6 +97,7 @@ export default function Overlays() {
           <Buttons />
         </Modal>
       )}
+      {dialog?.kind === "origin" && <Origin message={dialog.message} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
       {dialog?.kind === "shortcuts" && (

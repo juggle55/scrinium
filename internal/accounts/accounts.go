@@ -65,6 +65,9 @@ type Account struct {
 	NeedsSignIn bool `json:"needsSignIn"`
 	// Senders are the addresses to send from, the account's own first.
 	Senders []Sender `json:"senders"`
+	// AuthServer is the confirmed name with which the mail server signs its checks
+	// of senders. It is empty without one, and "-" for a server without a name.
+	AuthServer string `json:"authServer"`
 }
 
 // AuthMethod is how an account logs in to its servers.
@@ -103,14 +106,14 @@ func (s *Store) HasKey() bool { return s.box != nil }
 
 const columns = `id, display_name, email, COALESCE(color, ''), imap_host, imap_port, imap_security,
 	smtp_host, smtp_port, smtp_security, username, enabled, save_sent, auth_method,
-	COALESCE(oauth_provider, ''), secret_enc`
+	COALESCE(oauth_provider, ''), auth_server, secret_enc`
 
 type row interface{ Scan(dest ...any) error }
 
 func (s *Store) scan(r row) (a Account, sealed []byte, err error) {
 	err = r.Scan(&a.ID, &a.DisplayName, &a.Email, &a.Color, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
 		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &a.Enabled, &a.SaveSent,
-		&a.AuthMethod, &a.Provider, &sealed)
+		&a.AuthMethod, &a.Provider, &a.AuthServer, &sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -259,7 +262,7 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 					return err
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL WHERE id = ?`, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL, auth_server = '' WHERE id = ?`, id); err != nil {
 				return err
 			}
 		}

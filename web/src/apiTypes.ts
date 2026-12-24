@@ -150,6 +150,11 @@ export type Account = AccountSettings & {
   needsSignIn: boolean;
   /** senders are the addresses to send from, the account's own first. */
   senders: Sender[];
+  /**
+   * authServer is the confirmed name with which the mail server signs its checks of senders.
+   * It is empty without one, and "-" for a server without a name.
+   */
+  authServer: string;
 };
 
 /** AccountTest is what to try. Without a password, the stored one of the account is used. */
@@ -338,6 +343,27 @@ export type Attachment = {
   size: number;
 };
 
+/** SenderCheck says whether a message really comes from its sender. */
+export type SenderCheck =
+  | "real"
+  | "noServer" // the user has not confirmed a server
+  | "noResult" // the server has said nothing about it
+  | "failed"
+  | "unclear"; // no address, or more than one
+
+/** MessageOrigin is what is known about where a message comes from. */
+export type MessageOrigin = {
+  returnPath: string;
+  /**
+   * server is the user's own mail server, whose results these are. Without it, they are empty:
+   * anyone can write them into a message.
+   */
+  server: string;
+  spf: string;
+  dkim: string;
+  dmarc: string;
+};
+
 /** MessageDetail is an opened message. */
 export type MessageDetail = {
   id: number;
@@ -350,10 +376,13 @@ export type MessageDetail = {
   /** RFC 3339 */
   date: string;
   text: string;
+  /** earlierText are earlier messages that were below the text. */
+  earlierText: string;
   /**
    * html is sanitized, and empty if there is none. Images have the address "part:ID",
    * "remote:N" or "missing:image", to be replaced with what the endpoints for parts and images
-   * return. Only show it in a sandboxed frame.
+   * return. Only show it in a sandboxed frame. Earlier messages begin with "<details><summary
+   * data-earlier></summary>".
    */
   html: string;
   /** how many there are */
@@ -363,6 +392,37 @@ export type MessageDetail = {
   incomplete: boolean;
   /** invitation means that there is more to load, see invitationView. */
   invitation: boolean;
+  /** senderCheck says whether the message is really from its sender. */
+  senderCheck: SenderCheck;
+  /**
+   * senderListed means that images of this address are loaded without asking, if the check
+   * says that it is real.
+   */
+  senderListed: boolean;
+  origin: MessageOrigin;
+};
+
+/** AuthServer is how the mail server of an account signs its checks of senders. */
+export type AuthServer = {
+  /**
+   * server is the name, see mime.AuthResults. It is empty if there is none, or if it is not
+   * clear.
+   */
+  server: string;
+  /** that were looked at */
+  messages: number;
+  /** with this name on top */
+  named: number;
+};
+
+/** ConfirmedServer is a name that the user trusts, or empty to end that. */
+export type ConfirmedServer = {
+  server: string;
+};
+
+/** ImageSender is an address. It is never part of a path, which may be logged. */
+export type ImageSender = {
+  address: string;
 };
 
 /** Action is something to do with messages. */

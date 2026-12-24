@@ -1,4 +1,4 @@
-import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Message, type Notice as EventNotice } from "./api";
+import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Message, type MessageDetail, type Notice as EventNotice } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { mailboxesQuery } from "./queries";
@@ -21,6 +21,8 @@ export type Dialog =
   | { kind: "addressBook"; addressBook?: AddressBook }
   /** Asks whether participants should be told. */
   | { kind: "notices"; notices: EventNotice[]; removing: boolean; onSend: () => void; onSilent: () => void }
+  /** Where a message comes from. */
+  | { kind: "origin"; message: MessageDetail }
   | { kind: "shortcuts" };
 
 /** What the server has not confirmed yet, or what the lists do not show yet. */

@@ -83,7 +83,12 @@ var apiTypes = []struct {
 	{"Address", cache.Address{}},
 	{"Address", mime.Address{}}, // looks the same
 	{"Attachment", attachmentResponse{}},
+	{"SenderCheck", mime.SenderCheck("")},
+	{"MessageOrigin", messageOrigin{}},
 	{"MessageDetail", messageResponse{}},
+	{"AuthServer", mailsync.AuthServer{}},
+	{"ConfirmedServer", confirmedServer{}},
+	{"ImageSender", imageSender{}},
 	{"Action", mailsync.Action("")},
 	{"ActionRequest", actionRequest{}},
 	{"ActionCode", actionCode("")},

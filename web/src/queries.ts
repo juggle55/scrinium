@@ -20,10 +20,10 @@ export const localeQuery = (code: string) =>
     staleTime: Infinity,
   });
 
-export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.accounts });
+export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
 export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.status });
-export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.providers });
-export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.preferences });
+export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.oauthProviders });
+export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.getPreferences });
 export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
@@ -36,8 +36,8 @@ export const contactsQuery = queryOptions({
 });
 export const contactKey = ["contact"];
 export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
-export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.imageSenders });
-export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.notifications });
+export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.listImageSenders });
+export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.getNotifications });
 export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.passkeys });
 /** Where the user is logged in. */
 export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.logins });

@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
 const (
@@ -80,10 +81,10 @@ func (s *server) getConversation(ctx context.Context, in byID) (list []cache.Con
 	return list, messageError(err)
 }
 
-func (s *server) accountStatus(w http.ResponseWriter, r *http.Request) {
-	id := pathID(r)
-	_, err := s.may(r.Context(), access.Read, access.Account, id)
-	respond(w, http.StatusOK, s.opts.Sync.Status(id), err)
+// accountStatus says how the sync of an account is going.
+func (s *server) accountStatus(ctx context.Context, in byID) (mailsync.Status, error) {
+	_, err := s.may(ctx, access.Read, access.Account, in.ID)
+	return s.opts.Sync.Status(in.ID), err
 }
 
 type liveEvents struct {

@@ -82,6 +82,7 @@ var apiTypes = []struct {
 	{"AuthMethod", accounts.AuthMethod("")},
 	{"AccountSettings", accounts.Settings{}},
 	{"NewAccount", createRequest{}},
+	{"AccountChange", accountChange{}},
 	{"Sender", accounts.Sender{}},
 	{"NewSender", accounts.NewSender{}},
 	{"SenderChange", accounts.SenderChange{}},

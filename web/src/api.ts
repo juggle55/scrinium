@@ -2,11 +2,9 @@
 // see apiClient.ts.
 
 import type {
-  Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult, AuthServer,
-  Confirmation, ConfirmedServer, ContactRefusal, ErrorResponse, EventRefusal, ImageSender, LoginEntry,
-  LoginRequest, NewAccount, NewDevice, NewPasskey, NewPasskeyRequest, NewSender, NotificationSettings,
-  PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings, Preferences, Provider,
-  Sender, SenderChange, SignInRequest, SignInResponse, SignInResult, User,
+  Confirmation, ContactRefusal, ErrorResponse, EventRefusal, LoginEntry, LoginRequest, NewPasskey,
+  NewPasskeyRequest, PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings,
+  User,
 } from "./apiTypes.ts";
 import * as client from "./apiClient.ts";
 import { say, t } from "./i18n/index.ts";
@@ -158,42 +156,4 @@ export const api = {
   endLogin: (id: number) => request<void>("DELETE", `/api/v1/auth/sessions/${id}`),
   endOtherLogins: () => request<void>("DELETE", "/api/v1/auth/sessions"),
 
-  accounts: () => request<Account[]>("GET", "/api/v1/accounts"),
-  createAccount: (body: AccountSettings & { password?: string }) =>
-    request<Account, Partial<NewAccount>>("POST", "/api/v1/accounts", body),
-  updateAccount: (id: number, body: Partial<AccountSettings> & { password?: string }) =>
-    request<Account, Partial<NewAccount>>("PATCH", `/api/v1/accounts/${id}`, body),
-  deleteAccount: (id: number) => request<void>("DELETE", `/api/v1/accounts/${id}`),
-  /** How the mail server signs its checks of senders, from the newest messages. */
-  findAuthServer: (accountId: number) => request<AuthServer>("GET", `/api/v1/accounts/${accountId}/auth-server`),
-  setAuthServer: (accountId: number, server: string) =>
-    request<void, ConfirmedServer>("PUT", `/api/v1/accounts/${accountId}/auth-server`, { server }),
-  imageSenders: () => request<string[]>("GET", "/api/v1/image-senders"),
-  addImageSender: (address: string) => request<void, ImageSender>("POST", "/api/v1/image-senders", { address }),
-  removeImageSender: (address: string) => request<void, ImageSender>("DELETE", "/api/v1/image-senders", { address }),
-  addSender: (accountId: number, body: NewSender) =>
-    request<Sender, NewSender>("POST", `/api/v1/accounts/${accountId}/senders`, body),
-  updateSender: (accountId: number, id: number, body: SenderChange) =>
-    request<Sender, SenderChange>("PATCH", `/api/v1/accounts/${accountId}/senders/${id}`, body),
-  deleteSender: (accountId: number, id: number) => request<void>("DELETE", `/api/v1/accounts/${accountId}/senders/${id}`),
-  providers: () => request<Provider[]>("GET", "/api/v1/oauth/providers"),
-  /** Returns the provider's page, where the browser has to go. */
-  startSignIn: (provider: string, body: SignInStart) =>
-    request<SignInResponse, SignInRequest>("POST", `/api/v1/oauth/${provider}/start`, body),
-  /** Can be read once, null if there is none. */
-  signInResult: () => request<SignInResult | null>("GET", "/api/v1/oauth/result"),
-  /** Without a password, the stored one of accountId is used. */
-  testAccount: (body: AccountTest) => request<AccountTestResult, AccountTest>("POST", "/api/v1/accounts/test", body),
-  accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),
-
-  notifications: () => request<NotificationSettings>("GET", "/api/v1/notifications"),
-  /** Turns them on for this browser. */
-  registerDevice: (body: NewDevice) => request<void, NewDevice>("PUT", "/api/v1/notifications/device", body),
-  testNotification: () => request<void>("POST", "/api/v1/notifications/test"),
-  removeDevice: (id: number) => request<void>("DELETE", `/api/v1/notifications/devices/${id}`),
-  setAccountNotify: (id: number, notify: boolean) =>
-    request<void, AccountNotify>("PUT", `/api/v1/notifications/accounts/${id}`, { notify }),
-
-  preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
-  updatePreferences: (body: Partial<Preferences>) => request<Preferences, Partial<Preferences>>("PATCH", "/api/v1/preferences", body),
 };

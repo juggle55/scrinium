@@ -21,12 +21,13 @@ import (
 // Users register this address at the provider, so it must not change.
 const oauthCallback = "/api/v1/oauth/callback"
 
-func (s *server) oauthProviders(w http.ResponseWriter, r *http.Request) {
-	list := s.opts.Providers
-	if list == nil {
-		list = []*oauth.Provider{} // not nil: it becomes [] in JSON
+// oauthProviders are those that this installation is registered with.
+func (s *server) oauthProviders(context.Context, none) ([]oauth.Provider, error) {
+	list := []oauth.Provider{} // not nil: it becomes [] in JSON
+	for _, p := range s.opts.Providers {
+		list = append(list, *p)
 	}
-	writeJSON(w, http.StatusOK, list)
+	return list, nil
 }
 
 // signInRequest is for a new account, or for one that signs in again.
@@ -41,45 +42,50 @@ type signInResponse struct {
 	URL string `json:"url"` // where the browser has to go
 }
 
-// startSignIn returns the page of the provider where the user agrees.
-func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
-	var req signInRequest
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, err)
-		return
-	}
-	provider := s.opts.Accounts.Provider(r.PathValue("provider"))
+type signInAt struct {
+	Provider string `path:"provider"`
+	Body     signInRequest
+}
+
+// startSignIn returns the page of the provider where the user agrees. The browser has
+// to go there.
+func (s *server) startSignIn(ctx context.Context, in signInAt) (out signInResponse, err error) {
+	req := in.Body
+	provider := s.opts.Accounts.Provider(in.Provider)
 	if provider == nil {
-		writeError(w, http.StatusNotFound, phrase.NoProvider.Say())
-		return
+		return out, refuse(http.StatusNotFound, phrase.NoProvider.Say())
 	}
 	// The browser comes back to the public address. Elsewhere it has another
 	// session, or none.
-	if u, err := url.Parse(s.opts.PublicURL); err != nil || !sameHost(u, r.Host) {
-		writeError(w, http.StatusConflict, phrase.SignInElsewhere.Say(s.opts.PublicURL))
-		return
+	if u, err := url.Parse(s.opts.PublicURL); err != nil || !sameHost(u, requestOf(ctx).Host) {
+		return out, refuse(http.StatusConflict, phrase.SignInElsewhere.Say(s.opts.PublicURL))
 	}
 	if req.AccountID != 0 {
-		if _, err := s.may(r.Context(), access.Write, access.Account, req.AccountID); err != nil {
-			fail(w, err)
-			return
+		if _, err := s.may(ctx, access.Write, access.Account, req.AccountID); err != nil {
+			return out, err
 		}
 	}
-	pending := oauth.Pending{Provider: provider, UserID: userID(r.Context()),
+	pending := oauth.Pending{Provider: provider, UserID: userID(ctx),
 		AccountID: req.AccountID, Email: req.Email, DisplayName: req.DisplayName, Color: req.Color}
-	if err := s.opts.Accounts.PrepareSignIn(r.Context(), &pending); err != nil {
-		fail(w, err)
-		return
+	if err := s.opts.Accounts.PrepareSignIn(ctx, &pending); err != nil {
+		return out, err
 	}
-	state, verifier := s.signIns.Start(s.sessionToken(r.Context()), pending)
-	writeJSON(w, http.StatusOK, signInResponse{
-		URL: provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email),
-	})
+	state, verifier := s.signIns.Start(s.sessionToken(ctx), pending)
+	out.URL = provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email)
+	return out, nil
+}
+
+// providerAnswer is what the provider adds to the address.
+type providerAnswer struct {
+	State       string `query:"state,omitempty"`
+	Code        string `query:"code,omitempty"`
+	Error       string `query:"error,omitempty"`
+	Description string `query:"error_description,omitempty"`
 }
 
 // finishSignIn is where the provider sends the browser. It always redirects,
 // so that the code does not stay in the address bar and the history.
-func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request) {
+func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request, in providerAnswer) {
 	user, err := s.authenticate(r.Context())
 	if err != nil {
 		if !errors.Is(err, auth.ErrNoSession) {
@@ -88,15 +94,15 @@ func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request) {
 		redirect(w, "/settings") // shows the login
 		return
 	}
-	session, q := s.sessionToken(r.Context()), r.URL.Query()
-	pending, ok := s.signIns.Take(session, q.Get("state"))
+	session := s.sessionToken(r.Context())
+	pending, ok := s.signIns.Take(session, in.State)
 	if !ok || pending.UserID != user.ID {
 		s.signIns.Finish(session, oauth.Result{Error: phrase.SignInUsed.Say()})
 		redirect(w, "/settings?signin")
 		return
 	}
 	result := oauth.Result{AccountID: pending.AccountID}
-	if id, err := s.signIn(r.Context(), pending, q); err != nil {
+	if id, err := s.signIn(r.Context(), pending, in); err != nil {
 		result.Error = signInError(err)
 	} else {
 		result.AccountID = id
@@ -117,15 +123,15 @@ type signInFailure phrase.Text
 func (f signInFailure) Error() string { return phrase.Text(f).String() }
 
 // signIn fetches the tokens, tries them, and only then stores the account.
-func (s *server) signIn(ctx context.Context, p oauth.Pending, q url.Values) (accountID int64, err error) {
-	if code := q.Get("error"); code == "access_denied" && p.Provider.ConsentHint == nil {
+func (s *server) signIn(ctx context.Context, p oauth.Pending, in providerAnswer) (accountID int64, err error) {
+	if code := in.Error; code == "access_denied" && p.Provider.ConsentHint == nil {
 		return 0, signInFailure(phrase.YouDidNotAllow.Say(p.Provider.Name))
 	} else if code == "access_denied" {
-		return 0, signInFailure(phrase.Join(phrase.NotAllowed.Say(p.Provider.Name), p.Provider.Denied(code, q.Get("error_description"))))
+		return 0, signInFailure(phrase.Join(phrase.NotAllowed.Say(p.Provider.Name), p.Provider.Denied(code, in.Description)))
 	} else if code != "" {
-		return 0, signInFailure(p.Provider.Denied(code, q.Get("error_description")))
+		return 0, signInFailure(p.Provider.Denied(code, in.Description))
 	}
-	token, err := p.Provider.Exchange(ctx, s.opts.PublicURL+oauthCallback, q.Get("code"), p.Verifier)
+	token, err := p.Provider.Exchange(ctx, s.opts.PublicURL+oauthCallback, in.Code, p.Verifier)
 	if err != nil {
 		return 0, err
 	}
@@ -190,14 +196,12 @@ func signInError(err error) phrase.Text {
 	return phrase.InternalError.Say()
 }
 
-// signInResult tells how the last sign-in of this session ended, once.
-func (s *server) signInResult(w http.ResponseWriter, r *http.Request) {
-	result, ok := s.signIns.Result(s.sessionToken(r.Context()))
-	if !ok {
-		writeJSON(w, http.StatusOK, nil)
-		return
+// signInResult tells how the last sign-in of this session ended, once. Then it is null.
+func (s *server) signInResult(ctx context.Context, _ none) (*oauth.Result, error) {
+	if result, ok := s.signIns.Result(s.sessionToken(ctx)); ok {
+		return &result, nil
 	}
-	writeJSON(w, http.StatusOK, result)
+	return nil, nil
 }
 
 // sameHost compares hosts, where the usual port may be left out.

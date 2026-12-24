@@ -5,6 +5,12 @@
 
 import { request, withQuery } from "./api.ts";
 import type {
+  Account,
+  AccountChange,
+  AccountNotify,
+  AccountStatus,
+  AccountTest,
+  AccountTestResult,
   ActionRequest,
   ActionResults,
   AddressBookChange,
@@ -12,11 +18,13 @@ import type {
   AddressBooks,
   AnsweredInvitation,
   ArchiveFolder,
+  AuthServer,
   CalendarChange,
   CalendarEventDetails,
   CalendarPeriod,
   CalendarRemoval,
   Calendars,
+  ConfirmedServer,
   Contact,
   ContactChange,
   ContactDetails,
@@ -38,6 +46,7 @@ import type {
   EventRemoval,
   FoundContacts,
   FoundEvents,
+  ImageSender,
   Import,
   ImportPreview,
   ImportPreviewRequest,
@@ -48,13 +57,19 @@ import type {
   Mailbox,
   MessageDetail,
   MessagePage,
+  NewAccount,
   NewAddressBook,
   NewCalendar,
   NewContact,
+  NewDevice,
   NewEvent,
+  NewSender,
   NewTime,
+  NotificationSettings,
   OutboxItem,
   PageVisibility,
+  Preferences,
+  Provider,
   RemovedContact,
   RemovedEvent,
   SavedContact,
@@ -63,6 +78,11 @@ import type {
   SearchRequest,
   SendRequest,
   SendResponse,
+  Sender,
+  SenderChange,
+  SignInRequest,
+  SignInResponse,
+  SignInResult,
   Status,
   Suggestion,
 } from "./apiTypes.ts";
@@ -89,6 +109,106 @@ export const eventsUrl = (query: { page?: string } = {}) => withQuery("/api/v1/e
 
 export const setVisibility = (body: PageVisibility) =>
   request<void>("POST", "/api/v1/visibility", body);
+
+export const getPreferences = () =>
+  request<Preferences>("GET", "/api/v1/preferences");
+
+/** updatePreferences changes the fields that are given. */
+export const updatePreferences = (body: Partial<Preferences>) =>
+  request<Preferences>("PATCH", "/api/v1/preferences", body);
+
+export const getNotifications = () =>
+  request<NotificationSettings>("GET", "/api/v1/notifications");
+
+/** registerDevice turns notifications on for the browser that asks. */
+export const registerDevice = (body: NewDevice) =>
+  request<void>("PUT", "/api/v1/notifications/device", body);
+
+/** testDevice sends a notification to the browser that asks. */
+export const testDevice = () =>
+  request<void>("POST", "/api/v1/notifications/test");
+
+export const removeDevice = (id: number) =>
+  request<void>("DELETE", `/api/v1/notifications/devices/${id}`);
+
+export const setAccountNotify = (id: number, body: AccountNotify) =>
+  request<void>("PUT", `/api/v1/notifications/accounts/${id}`, body);
+
+export const listAccounts = () =>
+  request<Account[]>("GET", "/api/v1/accounts");
+
+export const createAccount = (body: NewAccount) =>
+  request<Account>("POST", "/api/v1/accounts", body);
+
+/** testAccount tries to log in without saving anything. */
+export const testAccount = (body: AccountTest) =>
+  request<AccountTestResult>("POST", "/api/v1/accounts/test", body);
+
+/** updateAccount changes the fields that are given and keeps the rest. */
+export const updateAccount = (id: number, body: Partial<AccountChange>) =>
+  request<Account>("PATCH", `/api/v1/accounts/${id}`, body);
+
+export const deleteAccount = (id: number) =>
+  request<void>("DELETE", `/api/v1/accounts/${id}`);
+
+/** accountStatus says how the sync of an account is going. */
+export const accountStatus = (id: number) =>
+  request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`);
+
+/**
+ * getAuthServer finds out from the newest messages how the mail server of an account signs
+ * its checks of senders.
+ */
+export const getAuthServer = (id: number) =>
+  request<AuthServer>("GET", `/api/v1/accounts/${id}/auth-server`);
+
+/**
+ * setAuthServer only takes the name that was found: a wrong one would let anyone pretend to
+ * be someone else.
+ */
+export const setAuthServer = (id: number, body: ConfirmedServer) =>
+  request<void>("PUT", `/api/v1/accounts/${id}/auth-server`, body);
+
+export const addSender = (id: number, body: NewSender) =>
+  request<Sender>("POST", `/api/v1/accounts/${id}/senders`, body);
+
+/** updateSender changes the fields that are given. */
+export const updateSender = (id: number, sender: number, body: SenderChange) =>
+  request<Sender>("PATCH", `/api/v1/accounts/${id}/senders/${sender}`, body);
+
+export const deleteSender = (id: number, sender: number) =>
+  request<void>("DELETE", `/api/v1/accounts/${id}/senders/${sender}`);
+
+/** listImageSenders returns the addresses whose images are loaded without asking. */
+export const listImageSenders = () =>
+  request<string[]>("GET", "/api/v1/image-senders");
+
+export const addImageSender = (body: ImageSender) =>
+  request<void>("POST", "/api/v1/image-senders", body);
+
+export const deleteImageSender = (body: ImageSender) =>
+  request<void>("DELETE", "/api/v1/image-senders", body);
+
+/** oauthProviders are those that this installation is registered with. */
+export const oauthProviders = () =>
+  request<Provider[]>("GET", "/api/v1/oauth/providers");
+
+/**
+ * startSignIn returns the page of the provider where the user agrees. The browser has to go
+ * there.
+ */
+export const startSignIn = (provider: string, body: SignInRequest) =>
+  request<SignInResponse>("POST", `/api/v1/oauth/${encodeURIComponent(provider)}/start`, body);
+
+/** signInResult tells how the last sign-in of this session ended, once. Then it is null. */
+export const signInResult = () =>
+  request<SignInResult | null>("GET", "/api/v1/oauth/result");
+
+/**
+ * finishSignIn is where the provider sends the browser. It always redirects, so that the
+ * code does not stay in the address bar and the history.
+ */
+export const finishSignInUrl = (query: { state?: string; code?: string; error?: string; error_description?: string } = {}) => withQuery("/api/v1/oauth/callback", query);
 
 export const listMailboxes = () =>
   request<Mailbox[]>("GET", "/api/v1/mailboxes");

@@ -40,7 +40,7 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
           <button
             type="button"
             disabled={change.isPending}
-            onClick={() => run(() => api.testNotification().then(() => setTested(true)))}
+            onClick={() => run(() => api.testDevice().then(() => setTested(true)))}
             className={secondaryButton}
           >
             {t.notifications.test}
@@ -70,7 +70,7 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
                     disabled={change.isPending}
                     onChange={(e) => {
                       const { checked } = e.target;
-                      run(() => api.setAccountNotify(a.id, checked));
+                      run(() => api.setAccountNotify(a.id, { notify: checked }));
                     }}
                   />
                   <span className="min-w-0 break-words">

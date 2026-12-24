@@ -71,7 +71,7 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
   const real = m.senderCheck === "real";
   const [remote, setRemote] = useState(m.senderListed && real);
   const always = useMutation({
-    mutationFn: () => api.addImageSender(m.from[0].addr),
+    mutationFn: () => api.addImageSender({ address: m.from[0].addr }),
     onSuccess: () => {
       setRemote(true);
       void queryClient.invalidateQueries({ queryKey: imageSendersQuery.queryKey });

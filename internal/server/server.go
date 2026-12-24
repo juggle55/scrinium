@@ -129,30 +129,6 @@ func (s *server) api() *router {
 	api.HandleFunc("DELETE /api/v1/auth/passkeys/{id}", s.deletePasskey)
 	api.HandleFunc("POST /api/v1/auth/confirm", s.confirm)
 	api.HandleFunc("POST /api/v1/auth/confirm/options", s.askConfirmation)
-	api.HandleFunc("GET /api/v1/accounts", s.listAccounts)
-	api.HandleFunc("POST /api/v1/accounts", s.createAccount)
-	api.HandleFunc("POST /api/v1/accounts/test", s.testAccount)
-	api.HandleFunc("PATCH /api/v1/accounts/{id}", s.updateAccount)
-	api.HandleFunc("DELETE /api/v1/accounts/{id}", s.deleteAccount)
-	api.HandleFunc("GET /api/v1/accounts/{id}/status", s.accountStatus)
-	api.HandleFunc("GET /api/v1/accounts/{id}/auth-server", s.getAuthServer)
-	api.HandleFunc("PUT /api/v1/accounts/{id}/auth-server", s.setAuthServer)
-	api.HandleFunc("POST /api/v1/accounts/{id}/senders", s.addSender)
-	api.HandleFunc("PATCH /api/v1/accounts/{id}/senders/{sender}", s.updateSender)
-	api.HandleFunc("DELETE /api/v1/accounts/{id}/senders/{sender}", s.deleteSender)
-	api.HandleFunc("GET /api/v1/oauth/providers", s.oauthProviders)
-	api.HandleFunc("POST /api/v1/oauth/{provider}/start", s.startSignIn)
-	api.HandleFunc("GET /api/v1/oauth/result", s.signInResult)
-	api.HandleFunc("GET /api/v1/image-senders", s.listImageSenders)
-	api.HandleFunc("POST /api/v1/image-senders", s.addImageSender)
-	api.HandleFunc("DELETE /api/v1/image-senders", s.deleteImageSender)
-	api.HandleFunc("GET /api/v1/preferences", s.getPreferences)
-	api.HandleFunc("PATCH /api/v1/preferences", s.updatePreferences)
-	api.HandleFunc("GET /api/v1/notifications", s.getNotifications)
-	api.HandleFunc("PUT /api/v1/notifications/device", s.registerDevice)
-	api.HandleFunc("POST /api/v1/notifications/test", s.testDevice)
-	api.HandleFunc("DELETE /api/v1/notifications/devices/{id}", s.removeDevice)
-	api.HandleFunc("PUT /api/v1/notifications/accounts/{id}", s.setAccountNotify)
 	return api
 }
 
@@ -164,7 +140,6 @@ func (s *server) public(api *router) *router {
 	public.HandleFunc("POST /api/v1/auth/login", s.login)
 	public.HandleFunc("POST /api/v1/auth/passkey", s.loginPasskey)
 	public.HandleFunc("POST /api/v1/auth/passkey/options", s.askPasskey)
-	public.HandleFunc("GET "+oauthCallback, s.finishSignIn) // checks the session itself
 	public.mux.Handle("/api/", s.requireSession(api.mux))
 	return public
 }

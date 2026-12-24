@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
+	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -202,22 +203,21 @@ func messageError(err error) error {
 
 // --- preferences -------------------------------------------------------------
 
-func (s *server) getPreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
-	respond(w, http.StatusOK, p, err)
+func (s *server) getPreferences(ctx context.Context, _ none) (auth.Preferences, error) {
+	return s.opts.Auth.Preferences(ctx, userID(ctx))
 }
 
-// updatePreferences changes the fields present in the request.
-func (s *server) updatePreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
+// updatePreferences changes the fields that are given.
+func (s *server) updatePreferences(ctx context.Context, in with[partial[auth.Preferences]]) (auth.Preferences, error) {
+	p, err := s.opts.Auth.Preferences(ctx, userID(ctx))
 	if err == nil {
-		err = readJSON(w, r, &p)
+		err = in.Body.over(&p)
 	}
 	if err == nil {
-		err = s.opts.Auth.SetPreferences(r.Context(), userID(r.Context()), p)
+		err = s.opts.Auth.SetPreferences(ctx, userID(ctx), p)
 	}
 	if err == nil {
-		s.opts.Push.RemindersChanged(userID(r.Context()))
+		s.opts.Push.RemindersChanged(userID(ctx))
 	}
-	respond(w, http.StatusOK, p, err)
+	return p, err
 }

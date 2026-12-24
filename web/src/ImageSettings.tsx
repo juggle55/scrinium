@@ -11,7 +11,7 @@ import { secondaryButton } from "./ui";
 export default function ImageSettings({ accounts }: { accounts: Account[] }) {
   const senders = useQuery(imageSendersQuery).data ?? [];
   const remove = useMutation({
-    mutationFn: api.removeImageSender,
+    mutationFn: (address: string) => api.deleteImageSender({ address }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: imageSendersQuery.queryKey }),
   });
   if (accounts.length === 0) {
@@ -57,9 +57,9 @@ const serverName = (server: string) => (server === "-" ? t.imageSettings.unnamed
 /** Finds the name of an account's mail server. Only the user can say that it is right. */
 function AuthServer({ account }: { account: Account }) {
   const [asked, setAsked] = useState(false);
-  const find = useQuery({ queryKey: ["authServer", account.id], queryFn: () => api.findAuthServer(account.id), enabled: asked, gcTime: 0, retry: false });
+  const find = useQuery({ queryKey: ["authServer", account.id], queryFn: () => api.getAuthServer(account.id), enabled: asked, gcTime: 0, retry: false });
   const set = useMutation({
-    mutationFn: (server: string) => api.setAuthServer(account.id, server),
+    mutationFn: (server: string) => api.setAuthServer(account.id, { server }),
     onSuccess: () => setAsked(false),
     onSettled: () => reloadAccounts(),
   });

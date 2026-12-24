@@ -57,10 +57,8 @@ export default function AccountForm({
     mutationFn: () => api.testAccount({ ...settings, password: password || undefined, accountId: account?.id }),
   });
   const save = useMutation({
-    mutationFn: () => {
-      const body = { ...settings, password: password || undefined };
-      return account ? api.updateAccount(account.id, body) : api.createAccount(body);
-    },
+    mutationFn: () =>
+      account ? api.updateAccount(account.id, { ...settings, password: password || undefined }) : api.createAccount({ ...settings, password }),
     onSuccess: async () => {
       await reloadAccounts();
       onDone();

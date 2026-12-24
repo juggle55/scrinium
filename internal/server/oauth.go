@@ -60,18 +60,18 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.AccountID != 0 {
-		if _, err := s.may(r, access.Write, access.Account, req.AccountID); err != nil {
+		if _, err := s.may(r.Context(), access.Write, access.Account, req.AccountID); err != nil {
 			fail(w, err)
 			return
 		}
 	}
-	pending := oauth.Pending{Provider: provider, UserID: userID(r),
+	pending := oauth.Pending{Provider: provider, UserID: userID(r.Context()),
 		AccountID: req.AccountID, Email: req.Email, DisplayName: req.DisplayName, Color: req.Color}
 	if err := s.opts.Accounts.PrepareSignIn(r.Context(), &pending); err != nil {
 		fail(w, err)
 		return
 	}
-	state, verifier := s.signIns.Start(s.sessionToken(r), pending)
+	state, verifier := s.signIns.Start(s.sessionToken(r.Context()), pending)
 	writeJSON(w, http.StatusOK, signInResponse{
 		URL: provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email),
 	})
@@ -80,7 +80,7 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 // finishSignIn is where the provider sends the browser. It always redirects,
 // so that the code does not stay in the address bar and the history.
 func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request) {
-	user, err := s.authenticate(w, r)
+	user, err := s.authenticate(r.Context())
 	if err != nil {
 		if !errors.Is(err, auth.ErrNoSession) {
 			slog.Error("cannot check the session", "err", err)
@@ -88,7 +88,7 @@ func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request) {
 		redirect(w, "/settings") // shows the login
 		return
 	}
-	session, q := s.sessionToken(r), r.URL.Query()
+	session, q := s.sessionToken(r.Context()), r.URL.Query()
 	pending, ok := s.signIns.Take(session, q.Get("state"))
 	if !ok || pending.UserID != user.ID {
 		s.signIns.Finish(session, oauth.Result{Error: phrase.SignInUsed.Say()})
@@ -192,7 +192,7 @@ func signInError(err error) phrase.Text {
 
 // signInResult tells how the last sign-in of this session ended, once.
 func (s *server) signInResult(w http.ResponseWriter, r *http.Request) {
-	result, ok := s.signIns.Result(s.sessionToken(r))
+	result, ok := s.signIns.Result(s.sessionToken(r.Context()))
 	if !ok {
 		writeJSON(w, http.StatusOK, nil)
 		return

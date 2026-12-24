@@ -28,7 +28,7 @@ const (
 )
 
 func (s *server) listDrafts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Send.Drafts(r.Context(), userID(r))
+	list, err := s.opts.Send.Drafts(r.Context(), userID(r.Context()))
 	respond(w, http.StatusOK, list, err)
 }
 
@@ -65,7 +65,7 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusCreated, d, err)
 		return
 	}
-	list, err := s.opts.Accounts.List(r.Context(), userID(r))
+	list, err := s.opts.Accounts.List(r.Context(), userID(r.Context()))
 	if err != nil {
 		fail(w, err)
 		return
@@ -81,7 +81,7 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 	var from accounts.Sender
 	switch req.Mode {
 	case "", modeNew:
-		id, err := s.orNone(r, access.Write, access.Account, req.AccountID)
+		id, err := s.orNone(r.Context(), access.Write, access.Account, req.AccountID)
 		if err != nil {
 			fail(w, err)
 			return
@@ -110,7 +110,7 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
+	p, err := s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
 	if err != nil {
 		fail(w, err)
 		return
@@ -121,14 +121,14 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		d := rich.FromText(o.Text)
 		o.Rich = &d
 	}
-	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r), from.ID, o)
+	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r.Context()), from.ID, o)
 	respond(w, http.StatusCreated, d, err)
 }
 
 // continueDraft makes a draft of a message in a Drafts folder. That needs Write,
 // because the message is replaced when the draft changes.
 func (s *server) continueDraft(r *http.Request, messageID int64) (d send.Draft, err error) {
-	g, err := s.may(r, access.Write, access.Message, messageID)
+	g, err := s.may(r.Context(), access.Write, access.Message, messageID)
 	if err != nil {
 		return d, err
 	}
@@ -190,7 +190,7 @@ func (s *server) convertText(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) getDraft(w http.ResponseWriter, r *http.Request) {
 	var d send.Draft
-	g, err := s.may(r, access.Read, access.Draft, pathID(r))
+	g, err := s.may(r.Context(), access.Read, access.Draft, pathID(r))
 	if err == nil {
 		d, err = s.opts.Send.Draft(r.Context(), g.Owner, pathID(r))
 	}
@@ -202,13 +202,13 @@ func (s *server) updateDraft(w http.ResponseWriter, r *http.Request) {
 	var g access.Grant
 	err := readLargeJSON(w, r, &c, maxDraftJSON)
 	if err == nil {
-		g, err = s.may(r, access.Write, access.Draft, pathID(r))
+		g, err = s.may(r.Context(), access.Write, access.Draft, pathID(r))
 	}
 	if err == nil {
-		c.AccountID, err = s.orNone(r, access.Read, access.Account, c.AccountID)
+		c.AccountID, err = s.orNone(r.Context(), access.Read, access.Account, c.AccountID)
 	}
 	if err == nil {
-		c.SenderID, err = s.orNone(r, access.Write, access.Sender, c.SenderID)
+		c.SenderID, err = s.orNone(r.Context(), access.Write, access.Sender, c.SenderID)
 	}
 	if err == nil {
 		err = s.opts.Send.UpdateDraft(r.Context(), g.Owner, pathID(r), c)
@@ -217,7 +217,7 @@ func (s *server) updateDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Draft, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Draft, pathID(r))
 	if err == nil {
 		err = s.opts.Send.DeleteDraft(r.Context(), g.Owner, pathID(r))
 	}
@@ -226,7 +226,7 @@ func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request) {
 
 // closeDraft is called when the user stops writing.
 func (s *server) closeDraft(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Draft, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Draft, pathID(r))
 	if err == nil {
 		err = s.opts.Send.CloseDraft(r.Context(), g.Owner, pathID(r))
 	}
@@ -244,7 +244,7 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var u send.Upload
-	g, err := s.may(r, access.Write, access.Draft, draftID)
+	g, err := s.may(r.Context(), access.Write, access.Draft, draftID)
 	if err == nil {
 		u, err = s.opts.Send.AddUpload(r.Context(), g.Owner, draftID, a)
 	}
@@ -283,7 +283,7 @@ func readUpload(r *http.Request, limit int64) (a mime.Attachment, draftID int64,
 }
 
 func (s *server) deleteUpload(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Upload, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Upload, pathID(r))
 	if err == nil {
 		err = s.opts.Send.DeleteUpload(r.Context(), g.Owner, pathID(r))
 	}
@@ -310,13 +310,13 @@ func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var resp sendResponse
-	g, err := s.may(r, access.Write, access.Draft, req.DraftID)
+	g, err := s.may(r.Context(), access.Write, access.Draft, req.DraftID)
 	var when send.When
 	if err == nil && req.At != "" {
 		when.At, err = sendTime(req.At)
 	} else if err == nil {
 		var p auth.Preferences
-		p, err = s.opts.Auth.Preferences(r.Context(), userID(r))
+		p, err = s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
 		resp.UndoSeconds, when.Wait = p.UndoSeconds, time.Duration(p.UndoSeconds)*time.Second
 	}
 	if err == nil {
@@ -334,7 +334,7 @@ func sendTime(at string) (time.Time, error) {
 }
 
 func (s *server) listOutbox(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Send.Outbox(r.Context(), userID(r))
+	list, err := s.opts.Send.Outbox(r.Context(), userID(r.Context()))
 	for i := range list {
 		item := &list[i]
 		if item.ScheduledAt != "" && item.State == send.Queued && item.Blocked == nil && s.opts.Sync.Status(item.AccountID).State == mailsync.Stopped {
@@ -345,7 +345,7 @@ func (s *server) listOutbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) retryOutbox(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
 	if err == nil {
 		err = s.opts.Send.Retry(r.Context(), g.Owner, pathID(r))
 	}
@@ -363,7 +363,7 @@ func (s *server) rescheduleOutbox(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
 	var at time.Time
 	if err == nil {
 		at, err = sendTime(req.At)
@@ -382,7 +382,7 @@ type editResponse struct {
 // editOutbox takes a message back and returns the id of its draft.
 func (s *server) editOutbox(w http.ResponseWriter, r *http.Request) {
 	var id int64
-	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
 	if err == nil {
 		id, err = s.opts.Send.Edit(r.Context(), g.Owner, pathID(r))
 	}
@@ -390,7 +390,7 @@ func (s *server) editOutbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) discardOutbox(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
 	if err == nil {
 		err = s.opts.Send.Discard(r.Context(), g.Owner, pathID(r))
 	}
@@ -399,6 +399,6 @@ func (s *server) discardOutbox(w http.ResponseWriter, r *http.Request) {
 
 // suggestAddresses finds contacts and people known from mail.
 func (s *server) suggestAddresses(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Contacts.Suggest(r.Context(), userID(r), r.URL.Query().Get("q"), suggestions)
+	list, err := s.opts.Contacts.Suggest(r.Context(), userID(r.Context()), r.URL.Query().Get("q"), suggestions)
 	respond(w, http.StatusOK, list, err)
 }

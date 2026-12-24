@@ -72,7 +72,7 @@ func (s *server) sendLetters(r *http.Request, letters []calendar.Letter, loc *ti
 		}
 		out = append(out, o)
 	}
-	if err := s.opts.Send.QueueLetters(context.WithoutCancel(r.Context()), userID(r), letters[0].SenderID, out...); err != nil {
+	if err := s.opts.Send.QueueLetters(context.WithoutCancel(r.Context()), userID(r.Context()), letters[0].SenderID, out...); err != nil {
 		slog.Error("cannot send invitations", "err", err)
 		return phrase.InvitesNotSent.Say()
 	}

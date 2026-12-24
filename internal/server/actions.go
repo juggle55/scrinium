@@ -85,11 +85,11 @@ func (s *server) act(r *http.Request, in actionRequest) ([]mailsync.Result, erro
 	var target access.Grant
 	if in.Action == mailsync.Move {
 		var err error
-		if target, err = s.may(r, access.Write, access.Mailbox, in.MailboxID); err != nil {
+		if target, err = s.may(r.Context(), access.Write, access.Mailbox, in.MailboxID); err != nil {
 			return nil, err
 		}
 	}
-	grants, err := s.access.Each(r.Context(), userID(r), access.Message, in.IDs)
+	grants, err := s.access.Each(r.Context(), userID(r.Context()), access.Message, in.IDs)
 	if err != nil {
 		return nil, err
 	}
@@ -169,14 +169,14 @@ func (s *server) setArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, id := r.Context(), pathID(r)
-	account, err := s.may(r, access.Write, access.Account, id)
+	account, err := s.may(r.Context(), access.Write, access.Account, id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	if in.MailboxID == 0 {
 		err = s.opts.Sync.CreateArchive(ctx, account.Owner, id)
-	} else if _, err = s.may(r, access.Write, access.Mailbox, in.MailboxID); err == nil {
+	} else if _, err = s.may(r.Context(), access.Write, access.Mailbox, in.MailboxID); err == nil {
 		err = s.opts.Sync.SetArchive(ctx, account.Owner, id, in.MailboxID)
 	}
 	switch {

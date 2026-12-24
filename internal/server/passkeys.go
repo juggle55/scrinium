@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 
@@ -72,7 +73,7 @@ func (s *server) askConfirmation(w http.ResponseWriter, r *http.Request) {
 	var req auth.PasskeyRequest
 	party, err := s.party(r)
 	if err == nil {
-		req, err = s.opts.Auth.AskConfirmation(r.Context(), userID(r), party)
+		req, err = s.opts.Auth.AskConfirmation(r.Context(), userID(r.Context()), party)
 	}
 	respond(w, http.StatusOK, req, err)
 }
@@ -88,7 +89,7 @@ func (s *server) confirm(w http.ResponseWriter, r *http.Request) {
 	err := readJSON(w, r, &req)
 	var session, owner int64
 	if err == nil {
-		session, owner, err = s.session(r)
+		session, owner, err = s.session(r.Context())
 	}
 	if err == nil && req.Passkey != nil {
 		err = s.opts.Auth.ConfirmPasskey(r.Context(), owner, session, *req.Passkey)
@@ -103,10 +104,10 @@ func (s *server) confirm(w http.ResponseWriter, r *http.Request) {
 }
 
 // confirmed returns the user, who has to have proven a moment ago who they are.
-func (s *server) confirmed(r *http.Request) (owner int64, err error) {
-	session, owner, err := s.session(r)
+func (s *server) confirmed(ctx context.Context) (owner int64, err error) {
+	session, owner, err := s.session(ctx)
 	if err == nil {
-		err = s.opts.Auth.NeedConfirmed(r.Context(), owner, session)
+		err = s.opts.Auth.NeedConfirmed(ctx, owner, session)
 	}
 	return owner, err
 }
@@ -128,7 +129,7 @@ func (s *server) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		_, out.Problem = explain(err)
 	}
-	out.Passkeys, err = s.opts.Auth.Passkeys(r.Context(), userID(r), party)
+	out.Passkeys, err = s.opts.Auth.Passkeys(r.Context(), userID(r.Context()), party)
 	respond(w, http.StatusOK, out, err)
 }
 
@@ -137,7 +138,7 @@ func (s *server) askNewPasskey(w http.ResponseWriter, r *http.Request) {
 	party, err := s.party(r)
 	var owner int64
 	if err == nil {
-		owner, err = s.confirmed(r)
+		owner, err = s.confirmed(r.Context())
 	}
 	if err == nil {
 		req, err = s.opts.Auth.AskNewPasskey(r.Context(), owner, party)
@@ -156,7 +157,7 @@ func (s *server) addPasskey(w http.ResponseWriter, r *http.Request) {
 	err := readJSON(w, r, &req)
 	var owner int64
 	if err == nil {
-		owner, err = s.confirmed(r)
+		owner, err = s.confirmed(r.Context())
 	}
 	if err == nil {
 		err = s.opts.Auth.AddPasskey(r.Context(), owner, req.Name, req.Passkey)
@@ -176,7 +177,7 @@ func (s *server) renamePasskey(w http.ResponseWriter, r *http.Request) {
 	err := readJSON(w, r, &req)
 	var g access.Grant
 	if err == nil {
-		g, err = s.may(r, access.Write, access.Passkey, pathID(r))
+		g, err = s.may(r.Context(), access.Write, access.Passkey, pathID(r))
 	}
 	if err == nil {
 		err = s.opts.Auth.RenamePasskey(r.Context(), g.Owner, pathID(r), req.Name)
@@ -188,9 +189,9 @@ func (s *server) renamePasskey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deletePasskey(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Passkey, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Passkey, pathID(r))
 	if err == nil {
-		_, err = s.confirmed(r)
+		_, err = s.confirmed(r.Context())
 	}
 	if err == nil {
 		err = s.opts.Auth.DeletePasskey(r.Context(), g.Owner, pathID(r))
@@ -205,7 +206,7 @@ func (s *server) deletePasskey(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) listLogins(w http.ResponseWriter, r *http.Request) {
 	var list []auth.Login
-	session, owner, err := s.session(r)
+	session, owner, err := s.session(r.Context())
 	if err == nil {
 		list, err = s.opts.Auth.Logins(r.Context(), owner, session)
 	}
@@ -213,7 +214,7 @@ func (s *server) listLogins(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) endLogin(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Write, access.Session, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Session, pathID(r))
 	if err == nil {
 		err = s.opts.Auth.EndLogin(r.Context(), g.Owner, pathID(r))
 	}
@@ -225,7 +226,7 @@ func (s *server) endLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) endOtherLogins(w http.ResponseWriter, r *http.Request) {
-	session, owner, err := s.session(r)
+	session, owner, err := s.session(r.Context())
 	var ended []int64
 	if err == nil {
 		ended, err = s.opts.Auth.EndOthers(r.Context(), owner, session)

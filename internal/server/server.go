@@ -25,7 +25,6 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
-	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/transfer"
 )
@@ -87,13 +86,26 @@ func (r *router) HandleFunc(pattern string, handler http.HandlerFunc) {
 	r.mux.HandleFunc(pattern, handler)
 }
 
+// add registers the routes of the table for one kind of caller.
+func (r *router) add(routes []route, who caller) {
+	for _, rt := range routes {
+		if err := rt.check(); err != nil {
+			panic("route " + err.Error())
+		}
+		if rt.who == who {
+			r.patterns = append(r.patterns, rt.pattern)
+			r.mux.Handle(rt.pattern, rt)
+		}
+	}
+}
+
 // New returns the root HTTP handler.
 func New(opts Options) http.Handler {
 	return newServer(opts).handler()
 }
 
 func (s *server) handler() http.Handler {
-	return limitBodyTime(securityHeaders(logRequests(checkOrigin(s.public(s.api()).mux))))
+	return limitBodyTime(securityHeaders(logRequests(checkOrigin(withExchange(s.public(s.api()).mux)))))
 }
 
 func newServer(opts Options) *server {
@@ -104,6 +116,7 @@ func newServer(opts Options) *server {
 // routes_test.go.
 func (s *server) api() *router {
 	api := newRouter()
+	api.add(s.routes(), users)
 	api.HandleFunc("GET /api/v1/auth/me", s.me)
 	api.HandleFunc("POST /api/v1/auth/logout", s.logout)
 	api.HandleFunc("GET /api/v1/auth/sessions", s.listLogins)
@@ -116,7 +129,6 @@ func (s *server) api() *router {
 	api.HandleFunc("DELETE /api/v1/auth/passkeys/{id}", s.deletePasskey)
 	api.HandleFunc("POST /api/v1/auth/confirm", s.confirm)
 	api.HandleFunc("POST /api/v1/auth/confirm/options", s.askConfirmation)
-	api.HandleFunc("GET /api/v1/status", s.status)
 	api.HandleFunc("GET /api/v1/accounts", s.listAccounts)
 	api.HandleFunc("POST /api/v1/accounts", s.createAccount)
 	api.HandleFunc("POST /api/v1/accounts/test", s.testAccount)
@@ -169,7 +181,6 @@ func (s *server) api() *router {
 	api.HandleFunc("POST /api/v1/notifications/test", s.testDevice)
 	api.HandleFunc("DELETE /api/v1/notifications/devices/{id}", s.removeDevice)
 	api.HandleFunc("PUT /api/v1/notifications/accounts/{id}", s.setAccountNotify)
-	api.HandleFunc("POST /api/v1/visibility", s.setVisibility)
 	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
 	api.HandleFunc("POST /api/v1/search", s.search)
 	api.HandleFunc("POST /api/v1/search/texts", s.searchTexts)
@@ -212,10 +223,6 @@ func (s *server) api() *router {
 	api.HandleFunc("POST /api/v1/import/{id}/start", s.startImport)
 	api.HandleFunc("POST /api/v1/import/{id}/undo", s.undoImport)
 	api.HandleFunc("DELETE /api/v1/import/{id}", s.stopImport)
-	api.HandleFunc("GET /api/v1/events", s.events)
-	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, phrase.Untranslated("not found"))
-	})
 	return api
 }
 
@@ -223,20 +230,17 @@ func (s *server) api() *router {
 // for one.
 func (s *server) public(api *router) *router {
 	public := newRouter()
-	public.HandleFunc("GET /healthz", s.healthz)
-	public.HandleFunc("GET /locales/{$}", listLocales) // the login page is translated, too
-	public.HandleFunc("GET /locales/{file}", getLocale)
+	public.add(s.routes(), anyone)
 	public.HandleFunc("POST /api/v1/auth/login", s.login)
 	public.HandleFunc("POST /api/v1/auth/passkey", s.loginPasskey)
 	public.HandleFunc("POST /api/v1/auth/passkey/options", s.askPasskey)
 	public.HandleFunc("GET "+oauthCallback, s.finishSignIn) // checks the session itself
 	public.mux.Handle("/api/", s.requireSession(api.mux))
-	public.mux.Handle("/", spa(s.opts.Frontend))
 	return public
 }
 
 // healthz reports whether the process is up and the database answers.
-func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
+func (s *server) healthz(w http.ResponseWriter, r *http.Request, _ none) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.opts.DB.PingContext(ctx); err != nil {
@@ -259,17 +263,17 @@ type statusResponse struct {
 }
 
 // status tells the frontend what this installation can do, and its version.
-func (s *server) status(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	resp := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), MaxUploadBytes: s.opts.Send.MaxUpload()}
-
+func (s *server) status(ctx context.Context, _ none) (statusResponse, error) {
+	out := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), MaxUploadBytes: s.opts.Send.MaxUpload()}
 	var err error
-	if resp.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err != nil {
-		fail(w, err)
-		return
+	if out.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err == nil {
+		out.Accounts, err = s.opts.Accounts.Count(ctx, userID(ctx))
 	}
-	resp.Accounts, err = s.opts.Accounts.Count(ctx, userID(r))
-	respond(w, http.StatusOK, resp, err)
+	return out, err
+}
+
+func (s *server) page(w http.ResponseWriter, r *http.Request, _ none) {
+	spa(s.opts.Frontend).ServeHTTP(w, r)
 }
 
 // spa serves the built frontend. Unknown paths get index.html so client-side

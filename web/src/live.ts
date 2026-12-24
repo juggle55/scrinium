@@ -24,7 +24,7 @@ export function useLiveUpdates() {
     const tell = () => void api.setVisibility({ page, visible: document.visibilityState === "visible" }).catch(() => {});
 
     function open() {
-      source = new EventSource(`/api/v1/events?page=${page}`);
+      source = new EventSource(api.eventsUrl({ page }));
       source.onopen = () => {
         // Events from before the connection are lost, so load everything.
         reload("all");

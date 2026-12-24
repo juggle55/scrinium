@@ -29,7 +29,7 @@ func (s *server) exportAddressBook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) exportCollection(w http.ResponseWriter, r *http.Request, asked access.Kind, kind *davstore.Kind) {
-	g, err := s.may(r, access.Read, asked, pathID(r))
+	g, err := s.may(r.Context(), access.Read, asked, pathID(r))
 	if err != nil {
 		fail(w, err)
 		return
@@ -39,7 +39,7 @@ func (s *server) exportCollection(w http.ResponseWriter, r *http.Request, asked 
 }
 
 func (s *server) exportEverything(w http.ResponseWriter, r *http.Request) {
-	file, err := s.opts.Transfer.Everything(r.Context(), userID(r), time.Now())
+	file, err := s.opts.Transfer.Everything(r.Context(), userID(r.Context()), time.Now())
 	download(w, r, file, err)
 }
 
@@ -71,7 +71,7 @@ type currentImport struct {
 }
 
 func (s *server) getImport(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusOK, currentImport{s.opts.Transfer.Current(userID(r))}, nil)
+	respond(w, http.StatusOK, currentImport{s.opts.Transfer.Current(userID(r.Context()))}, nil)
 }
 
 // readImport takes files, each as "file" of a form, and stores nothing yet.
@@ -82,7 +82,7 @@ func (s *server) readImport(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	current, err := s.opts.Transfer.Read(userID(r), files)
+	current, err := s.opts.Transfer.Read(userID(r.Context()), files)
 	respond(w, http.StatusCreated, current, err)
 }
 
@@ -120,7 +120,7 @@ const maxImportFiles = 500
 // mayImport asks about the import in the path. It returns ErrNothing if there is
 // none, for example because it has ended by itself.
 func (s *server) mayImport(r *http.Request, need access.Level) (owner int64, err error) {
-	g, err := s.access.AskImport(userID(r), need, r.PathValue("id"))
+	g, err := s.access.AskImport(userID(r.Context()), need, r.PathValue("id"))
 	return g.Owner, err
 }
 
@@ -131,7 +131,7 @@ func (s *server) importInto(r *http.Request, need access.Level, targets []transf
 	}
 	for _, t := range targets {
 		if t.CollectionID != 0 {
-			if _, err := s.may(r, access.Write, access.Collection, t.CollectionID); err != nil {
+			if _, err := s.may(r.Context(), access.Write, access.Collection, t.CollectionID); err != nil {
 				return 0, err
 			}
 		}

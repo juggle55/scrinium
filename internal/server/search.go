@@ -56,9 +56,9 @@ func readSearch(w http.ResponseWriter, r *http.Request) (body searchRequest, q s
 // folder that they have chosen.
 func (s *server) searched(r *http.Request, mailboxID int64) (owner int64, err error) {
 	if mailboxID == 0 {
-		return userID(r), nil
+		return userID(r.Context()), nil
 	}
-	g, err := s.may(r, access.Read, access.Mailbox, mailboxID)
+	g, err := s.may(r.Context(), access.Read, access.Mailbox, mailboxID)
 	return g.Owner, err
 }
 
@@ -71,7 +71,7 @@ func (s *server) search(w http.ResponseWriter, r *http.Request) {
 		owner, err = s.searched(r, body.MailboxID)
 	}
 	if err == nil {
-		kept, err = s.access.Each(r.Context(), userID(r), access.Message, body.Keep)
+		kept, err = s.access.Each(r.Context(), userID(r.Context()), access.Message, body.Keep)
 	}
 	if err == nil {
 		if body.Limit == 0 {
@@ -80,14 +80,14 @@ func (s *server) search(w http.ResponseWriter, r *http.Request) {
 		scope := cache.Scope{MailboxID: body.MailboxID, Keep: slices.Collect(maps.Keys(kept))}
 		page, err = s.opts.Mail.Search(r.Context(), owner, query, scope, body.Before, min(body.Limit, maxPageSize))
 	}
-	if gone(r) {
+	if gone(r.Context()) {
 		return
 	}
 	respond(w, http.StatusOK, page, err)
 }
 
 // gone reports whether nobody waits for the answer, because the user typed on.
-func gone(r *http.Request) bool { return errors.Is(r.Context().Err(), context.Canceled) }
+func gone(ctx context.Context) bool { return errors.Is(ctx.Err(), context.Canceled) }
 
 // textLine is a line in the answer of searchTexts. Only the fields that say
 // something are sent, and lines without any only keep the connection open.
@@ -122,7 +122,7 @@ func (s *server) searchTexts(w http.ResponseWriter, r *http.Request) {
 		texts, err = s.opts.Sync.SearchTexts(r.Context(), owner, query, body.MailboxID)
 	}
 	if err != nil {
-		if !gone(r) {
+		if !gone(r.Context()) {
 			fail(w, err)
 		}
 		return
@@ -179,9 +179,9 @@ func (s *server) searchContacts(w http.ResponseWriter, r *http.Request) {
 	q, _, err := readElsewhere(w, r)
 	out := foundContacts{Skipped: q.Words(false) == nil}
 	if err == nil {
-		out.Contacts, out.More, err = s.opts.Contacts.Search(r.Context(), userID(r), q, maxFound)
+		out.Contacts, out.More, err = s.opts.Contacts.Search(r.Context(), userID(r.Context()), q, maxFound)
 	}
-	if !gone(r) {
+	if !gone(r.Context()) {
 		respond(w, http.StatusOK, out, err)
 	}
 }
@@ -198,9 +198,9 @@ func (s *server) searchCalendar(w http.ResponseWriter, r *http.Request) {
 	q, zone, err := readElsewhere(w, r)
 	out := foundEvents{Skipped: q.Words(true) == nil}
 	if err == nil {
-		out.Events, out.More, err = s.opts.Calendar.Search(r.Context(), userID(r), q, time.Now(), zone, maxFound)
+		out.Events, out.More, err = s.opts.Calendar.Search(r.Context(), userID(r.Context()), q, time.Now(), zone, maxFound)
 	}
-	if !gone(r) {
+	if !gone(r.Context()) {
 		respond(w, http.StatusOK, out, err)
 	}
 }

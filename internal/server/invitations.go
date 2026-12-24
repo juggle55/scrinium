@@ -49,7 +49,7 @@ func (s *server) getInvitation(w http.ResponseWriter, r *http.Request) {
 		messageError(w, err)
 		return
 	}
-	v, err := s.opts.Calendar.Invitation(r.Context(), userID(r), mail, time.Now(), loc)
+	v, err := s.opts.Calendar.Invitation(r.Context(), userID(r.Context()), mail, time.Now(), loc)
 	respond(w, http.StatusOK, v, err)
 }
 
@@ -86,14 +86,14 @@ func (s *server) answerInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Both only matter for some answers.
-	if req.CalendarID, err = s.orNone(r, access.Write, access.Calendar, req.CalendarID); err == nil {
-		req.SenderID, err = s.orNone(r, access.Write, access.Sender, req.SenderID)
+	if req.CalendarID, err = s.orNone(r.Context(), access.Write, access.Calendar, req.CalendarID); err == nil {
+		req.SenderID, err = s.orNone(r.Context(), access.Write, access.Sender, req.SenderID)
 	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	reply, undo, err := s.opts.CalendarEditor.AnswerInvitation(r.Context(), userID(r), mail, req.InvitationAnswer, time.Now(), loc)
+	reply, undo, err := s.opts.CalendarEditor.AnswerInvitation(r.Context(), userID(r.Context()), mail, req.InvitationAnswer, time.Now(), loc)
 	if err != nil {
 		fail(w, err)
 		return
@@ -131,7 +131,7 @@ func (s *server) sendReply(r *http.Request, reply *calendar.ReplyMail, language 
 	if err == nil {
 		o := mime.Outgoing{To: []mime.Address{{Addr: reply.To}}, Calendar: reply.Calendar, Method: "REPLY"}
 		o.Subject, o.Text = phrase.AnswerMail(locale.In(language), string(reply.Decision), s.senderName(r, reply.SenderID), reply.Event.Title, start, reply.Event.AllDay, reply.Comment)
-		err = s.opts.Send.QueueLetters(context.WithoutCancel(r.Context()), userID(r), reply.SenderID, send.Letter{Outgoing: o})
+		err = s.opts.Send.QueueLetters(context.WithoutCancel(r.Context()), userID(r.Context()), reply.SenderID, send.Letter{Outgoing: o})
 	}
 	if err != nil {
 		slog.Error("cannot send the answer to an invitation", "err", err)
@@ -142,7 +142,7 @@ func (s *server) sendReply(r *http.Request, reply *calendar.ReplyMail, language 
 
 // senderName is how the user calls themselves in mail.
 func (s *server) senderName(r *http.Request, id int64) string {
-	list, err := s.opts.Accounts.List(r.Context(), userID(r))
+	list, err := s.opts.Accounts.List(r.Context(), userID(r.Context()))
 	if err != nil {
 		slog.Error("cannot read the accounts", "err", err)
 	}

@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
@@ -42,8 +41,8 @@ var absent = map[access.Kind]error{
 // may asks whether the user may do something with an id that came from the
 // browser. Every handler that takes one has to ask first, and to go on with the
 // owner in the answer, not with the user.
-func (s *server) may(r *http.Request, need access.Level, kind access.Kind, id int64) (access.Grant, error) {
-	return s.mayUser(r.Context(), userID(r), need, kind, id)
+func (s *server) may(ctx context.Context, need access.Level, kind access.Kind, id int64) (access.Grant, error) {
+	return s.mayUser(ctx, userID(ctx), need, kind, id)
 }
 
 func (s *server) mayUser(ctx context.Context, userID int64, need access.Level, kind access.Kind, id int64) (access.Grant, error) {
@@ -56,11 +55,11 @@ func (s *server) mayUser(ctx context.Context, userID int64, need access.Level, k
 
 // orNone is for an id that a request can do without, such as an address that was
 // removed meanwhile. It returns 0 if the user may not do that with it.
-func (s *server) orNone(r *http.Request, need access.Level, kind access.Kind, id int64) (int64, error) {
+func (s *server) orNone(ctx context.Context, need access.Level, kind access.Kind, id int64) (int64, error) {
 	if id == 0 {
 		return 0, nil
 	}
-	_, err := s.access.Ask(r.Context(), userID(r), need, kind, id)
+	_, err := s.access.Ask(ctx, userID(ctx), need, kind, id)
 	if errors.Is(err, access.ErrNothing) || errors.Is(err, access.ErrReadOnly) {
 		return 0, nil
 	}

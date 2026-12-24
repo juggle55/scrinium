@@ -18,7 +18,7 @@ import (
 const calendarTimeout = 20 * time.Second
 
 func (s *server) getDAVAccount(w http.ResponseWriter, r *http.Request) {
-	a, err := s.opts.DAV.Account(r.Context(), userID(r))
+	a, err := s.opts.DAV.Account(r.Context(), userID(r.Context()))
 	respond(w, http.StatusOK, a, err)
 }
 
@@ -36,20 +36,20 @@ func (s *server) saveDAVAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), calendarTimeout)
 	defer cancel()
-	if err := s.opts.DAV.Save(ctx, userID(r), req.Username, req.Password); err != nil {
+	if err := s.opts.DAV.Save(ctx, userID(r.Context()), req.Username, req.Password); err != nil {
 		fail(w, err)
 		return
 	}
-	s.opts.DAVSync.LoginChanged(userID(r))
+	s.opts.DAVSync.LoginChanged(userID(r.Context()))
 	s.getDAVAccount(w, r)
 }
 
 func (s *server) deleteDAVAccount(w http.ResponseWriter, r *http.Request) {
-	if err := s.opts.DAV.Delete(r.Context(), userID(r)); err != nil {
+	if err := s.opts.DAV.Delete(r.Context(), userID(r.Context())); err != nil {
 		fail(w, err)
 		return
 	}
-	s.opts.DAVSync.LoginRemoved(userID(r))
+	s.opts.DAVSync.LoginRemoved(userID(r.Context()))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -61,8 +61,8 @@ type calendarsResponse struct {
 
 // listCalendars returns the calendars as they were loaded last.
 func (s *server) listCalendars(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Calendar.Calendars(r.Context(), userID(r))
-	respond(w, http.StatusOK, calendarsResponse{list, s.opts.DAVSync.Status(userID(r), calendar.Kind)}, err)
+	list, err := s.opts.Calendar.Calendars(r.Context(), userID(r.Context()))
+	respond(w, http.StatusOK, calendarsResponse{list, s.opts.DAVSync.Status(userID(r.Context()), calendar.Kind)}, err)
 }
 
 // createCalendar adds a calendar on the server.
@@ -70,7 +70,7 @@ func (s *server) createCalendar(w http.ResponseWriter, r *http.Request) {
 	var req calendar.NewCalendar
 	err := readJSON(w, r, &req)
 	if err == nil {
-		_, err = s.opts.CalendarEditor.CreateCalendar(r.Context(), userID(r), req)
+		_, err = s.opts.CalendarEditor.CreateCalendar(r.Context(), userID(r.Context()), req)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }
@@ -90,7 +90,7 @@ func (s *server) updateCalendar(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
-	g, err := s.may(r, access.Write, access.Calendar, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Calendar, pathID(r))
 	if err != nil {
 		fail(w, err)
 		return
@@ -122,7 +122,7 @@ func (s *server) deleteCalendar(w http.ResponseWriter, r *http.Request) {
 	var g access.Grant
 	err := readJSON(w, r, &req)
 	if err == nil {
-		g, err = s.may(r, access.Write, access.Calendar, pathID(r))
+		g, err = s.may(r.Context(), access.Write, access.Calendar, pathID(r))
 	}
 	if err == nil {
 		err = s.opts.CalendarEditor.DeleteCalendar(r.Context(), g.Owner, pathID(r), req.Name)
@@ -132,7 +132,7 @@ func (s *server) deleteCalendar(w http.ResponseWriter, r *http.Request) {
 
 // refreshCalendars starts a sync and does not wait for it.
 func (s *server) refreshCalendars(w http.ResponseWriter, r *http.Request) {
-	s.opts.DAVSync.Now(userID(r), calendar.Kind)
+	s.opts.DAVSync.Now(userID(r.Context()), calendar.Kind)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -152,7 +152,7 @@ func (s *server) listEvents(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	period, err := s.opts.Calendar.Events(r.Context(), userID(r), from, to, loc)
+	period, err := s.opts.Calendar.Events(r.Context(), userID(r.Context()), from, to, loc)
 	respond(w, http.StatusOK, period, err)
 }
 
@@ -164,7 +164,7 @@ func (s *server) getEvent(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	g, err := s.may(r, access.Read, access.Event, pathID(r))
+	g, err := s.may(r.Context(), access.Read, access.Event, pathID(r))
 	if err != nil {
 		fail(w, err)
 		return
@@ -231,9 +231,9 @@ const (
 
 func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusCreated, func(req calendar.NewEvent, loc *time.Location) (calendar.Saved, error) {
-		g, err := s.may(r, access.Write, access.Calendar, req.CalendarID)
+		g, err := s.may(r.Context(), access.Write, access.Calendar, req.CalendarID)
 		if err == nil {
-			req.SenderID, err = s.orNone(r, access.Write, access.Sender, req.SenderID)
+			req.SenderID, err = s.orNone(r.Context(), access.Write, access.Sender, req.SenderID)
 		}
 		if err != nil {
 			return calendar.Saved{}, err
@@ -245,7 +245,7 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 // eventToChange asks about the event in the path. One that is not there counts as
 // deleted meanwhile, so that the user can create it again.
 func (s *server) eventToChange(r *http.Request) (owner int64, err error) {
-	g, err := s.may(r, access.Write, access.Event, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Event, pathID(r))
 	if errors.Is(err, davstore.ErrNotFound) {
 		err = &calendar.Conflict{}
 	}
@@ -256,10 +256,10 @@ func (s *server) updateEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusOK, func(req calendar.EventChange, loc *time.Location) (calendar.Saved, error) {
 		owner, err := s.eventToChange(r)
 		if err == nil && req.CalendarID != 0 {
-			_, err = s.may(r, access.Write, access.Calendar, req.CalendarID)
+			_, err = s.may(r.Context(), access.Write, access.Calendar, req.CalendarID)
 		}
 		if err == nil {
-			req.SenderID, err = s.orNone(r, access.Write, access.Sender, req.SenderID)
+			req.SenderID, err = s.orNone(r.Context(), access.Write, access.Sender, req.SenderID)
 		}
 		if err != nil {
 			return calendar.Saved{}, err
@@ -299,6 +299,6 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) undoDeleteEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusOK, func(req removedEvent, loc *time.Location) (calendar.Saved, error) {
-		return s.opts.CalendarEditor.Undo(r.Context(), userID(r), req.Undo, loc)
+		return s.opts.CalendarEditor.Undo(r.Context(), userID(r.Context()), req.Undo, loc)
 	})
 }

@@ -55,7 +55,7 @@ type attachmentResponse struct {
 
 // locate finds a message that the user may read.
 func (s *server) locate(r *http.Request, id int64) (access.Grant, cache.Location, error) {
-	g, err := s.may(r, access.Read, access.Message, id)
+	g, err := s.may(r.Context(), access.Read, access.Message, id)
 	if err != nil {
 		return g, cache.Location{}, err
 	}
@@ -113,7 +113,7 @@ func (s *server) messageOpened(w http.ResponseWriter, r *http.Request) {
 		messageError(w, err)
 		return
 	}
-	p, err := s.opts.Auth.Preferences(ctx, userID(r))
+	p, err := s.opts.Auth.Preferences(ctx, userID(r.Context()))
 	if err != nil {
 		fail(w, err)
 		return
@@ -197,21 +197,21 @@ func messageError(w http.ResponseWriter, err error) {
 // --- preferences -------------------------------------------------------------
 
 func (s *server) getPreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
+	p, err := s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
 	respond(w, http.StatusOK, p, err)
 }
 
 // updatePreferences changes the fields present in the request.
 func (s *server) updatePreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
+	p, err := s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
 	if err == nil {
 		err = readJSON(w, r, &p)
 	}
 	if err == nil {
-		err = s.opts.Auth.SetPreferences(r.Context(), userID(r), p)
+		err = s.opts.Auth.SetPreferences(r.Context(), userID(r.Context()), p)
 	}
 	if err == nil {
-		s.opts.Push.RemindersChanged(userID(r))
+		s.opts.Push.RemindersChanged(userID(r.Context()))
 	}
 	respond(w, http.StatusOK, p, err)
 }

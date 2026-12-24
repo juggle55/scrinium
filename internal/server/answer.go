@@ -98,9 +98,27 @@ func writeError(w http.ResponseWriter, status int, message phrase.Text) {
 	writeJSON(w, status, errorResponse{Error: message})
 }
 
+// refusal is an error that has its answer with it, for what depends on the route.
+type refusal struct {
+	status int
+	body   any
+}
+
+func (e *refusal) Error() string { return http.StatusText(e.status) }
+
+// refuse returns an error that explain need not know.
+func refuse(status int, text phrase.Text) error {
+	return &refusal{status, errorResponse{Error: text}}
+}
+
 // fail explains an error to the user. What explain does not know is a problem
 // of Scrinium, so it goes to the log.
 func fail(w http.ResponseWriter, err error) {
+	var refused *refusal
+	if errors.As(err, &refused) {
+		writeJSON(w, refused.status, refused.body)
+		return
+	}
 	if status, text := explain(err); status != 0 {
 		writeError(w, status, text)
 		return
@@ -252,7 +270,7 @@ func stream[T any](s *server, w http.ResponseWriter, r *http.Request, contentTyp
 				return false
 			}
 		case <-ticker.C:
-			if !s.sessionValid(r) || !sent(quiet()) {
+			if !s.sessionValid(r.Context()) || !sent(quiet()) {
 				return false
 			}
 		}

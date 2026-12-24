@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +23,7 @@ const (
 )
 
 func (s *server) listMailboxes(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Mail.Mailboxes(r.Context(), userID(r))
+	list, err := s.opts.Mail.Mailboxes(r.Context(), userID(r.Context()))
 	respond(w, http.StatusOK, list, err)
 }
 
@@ -36,7 +37,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	var g access.Grant
 	limit, err := pageSize(r)
 	if err == nil {
-		g, err = s.may(r, access.Read, access.Mailbox, mailboxID)
+		g, err = s.may(r.Context(), access.Read, access.Mailbox, mailboxID)
 	}
 	if err == nil {
 		page, err = s.opts.Mail.Messages(r.Context(), g.Owner, mailboxID, isGrouped(r), r.URL.Query().Get("before"), limit)
@@ -48,7 +49,7 @@ func (s *server) unifiedInbox(w http.ResponseWriter, r *http.Request) {
 	var page cache.Page
 	limit, err := pageSize(r)
 	if err == nil {
-		page, err = s.opts.Mail.UnifiedInbox(r.Context(), userID(r), isGrouped(r), r.URL.Query().Get("before"), limit)
+		page, err = s.opts.Mail.UnifiedInbox(r.Context(), userID(r.Context()), isGrouped(r), r.URL.Query().Get("before"), limit)
 	}
 	respond(w, http.StatusOK, page, err)
 }
@@ -58,7 +59,7 @@ func isGrouped(r *http.Request) bool { return r.URL.Query().Get("grouped") == "1
 
 // getConversation lists the messages that belong together with one.
 func (s *server) getConversation(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Read, access.Message, pathID(r))
+	g, err := s.may(r.Context(), access.Read, access.Message, pathID(r))
 	if err != nil {
 		messageError(w, err)
 		return
@@ -85,27 +86,32 @@ func pageSize(r *http.Request) (int, error) {
 
 func (s *server) accountStatus(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
-	_, err := s.may(r, access.Read, access.Account, id)
+	_, err := s.may(r.Context(), access.Read, access.Account, id)
 	respond(w, http.StatusOK, s.opts.Sync.Status(id), err)
+}
+
+type liveEvents struct {
+	// Page is a name that the window gives itself, see pageVisibility.
+	Page string `query:"page,omitempty"`
 }
 
 // events streams changes to the browser as server-sent events. Whatever
 // happened before the stream opened is not repeated, so the browser reloads
 // its data on every (re)connect.
-func (s *server) events(w http.ResponseWriter, r *http.Request) {
-	session, owner, err := s.session(r)
+func (s *server) events(w http.ResponseWriter, r *http.Request, in liveEvents) {
+	session, owner, err := s.session(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	ch, cancel := s.opts.Events.SubscribeSession(owner, session)
 	defer cancel()
-	if !s.sessionValid(r) { // it has ended in this very moment
+	if !s.sessionValid(r.Context()) { // it has ended in this very moment
 		fail(w, auth.ErrNoSession)
 		return
 	}
-	if page := r.URL.Query().Get("page"); page != "" && len(page) <= maxPageName {
-		defer s.opts.Events.OpenPage(userID(r), page)()
+	if in.Page != "" && len(in.Page) <= maxPageName {
+		defer s.opts.Events.OpenPage(userID(r.Context()), in.Page)()
 	}
 	comment := func(text string) func() error {
 		return func() error {
@@ -126,7 +132,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 
 // sessionValid tells whether a long-lived request may go on, since its user
 // may have logged out meanwhile.
-func (s *server) sessionValid(r *http.Request) bool {
-	_, _, err := s.opts.Auth.Authenticate(r.Context(), s.sessionToken(r))
+func (s *server) sessionValid(ctx context.Context) bool {
+	_, _, err := s.opts.Auth.Authenticate(ctx, s.sessionToken(ctx))
 	return !errors.Is(err, auth.ErrNoSession)
 }

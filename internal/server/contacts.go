@@ -55,13 +55,13 @@ type addressBooksResponse struct {
 }
 
 func (s *server) listAddressBooks(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Contacts.AddressBooks(r.Context(), userID(r))
-	respond(w, http.StatusOK, addressBooksResponse{list, s.opts.DAVSync.Status(userID(r), contacts.Kind)}, err)
+	list, err := s.opts.Contacts.AddressBooks(r.Context(), userID(r.Context()))
+	respond(w, http.StatusOK, addressBooksResponse{list, s.opts.DAVSync.Status(userID(r.Context()), contacts.Kind)}, err)
 }
 
 // refreshAddressBooks starts a sync and does not wait for it.
 func (s *server) refreshAddressBooks(w http.ResponseWriter, r *http.Request) {
-	s.opts.DAVSync.Now(userID(r), contacts.Kind)
+	s.opts.DAVSync.Now(userID(r.Context()), contacts.Kind)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -74,7 +74,7 @@ func (s *server) createAddressBook(w http.ResponseWriter, r *http.Request) {
 	var req newAddressBook
 	err := readJSON(w, r, &req)
 	if err == nil {
-		_, err = s.opts.ContactsEditor.CreateAddressBook(r.Context(), userID(r), req.Name)
+		_, err = s.opts.ContactsEditor.CreateAddressBook(r.Context(), userID(r.Context()), req.Name)
 	}
 	respondContact(w, http.StatusNoContent, nil, err)
 }
@@ -93,7 +93,7 @@ func (s *server) updateAddressBook(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
-	g, err := s.may(r, access.Write, access.AddressBook, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.AddressBook, pathID(r))
 	if err != nil {
 		respondContact(w, 0, nil, err)
 		return
@@ -121,7 +121,7 @@ func (s *server) deleteAddressBook(w http.ResponseWriter, r *http.Request) {
 	var g access.Grant
 	err := readJSON(w, r, &req)
 	if err == nil {
-		g, err = s.may(r, access.Write, access.AddressBook, pathID(r))
+		g, err = s.may(r.Context(), access.Write, access.AddressBook, pathID(r))
 	}
 	if err == nil {
 		err = s.opts.ContactsEditor.DeleteAddressBook(r.Context(), g.Owner, pathID(r), req.Name)
@@ -133,13 +133,13 @@ func (s *server) deleteAddressBook(w http.ResponseWriter, r *http.Request) {
 
 // listContacts returns all contacts of all address books.
 func (s *server) listContacts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Contacts.Contacts(r.Context(), userID(r))
+	list, err := s.opts.Contacts.Contacts(r.Context(), userID(r.Context()))
 	respondContact(w, http.StatusOK, list, err)
 }
 
 func (s *server) getContact(w http.ResponseWriter, r *http.Request) {
 	var c contacts.Details
-	g, err := s.may(r, access.Read, access.Contact, pathID(r))
+	g, err := s.may(r.Context(), access.Read, access.Contact, pathID(r))
 	if err == nil {
 		c, err = s.opts.Contacts.Contact(r.Context(), g.Owner, pathID(r))
 	}
@@ -147,7 +147,7 @@ func (s *server) getContact(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) getContactPhoto(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r, access.Read, access.Contact, pathID(r))
+	g, err := s.may(r.Context(), access.Read, access.Contact, pathID(r))
 	if err != nil {
 		respondContact(w, 0, nil, err)
 		return
@@ -195,7 +195,7 @@ type contactRefusal struct {
 
 func (s *server) createContact(w http.ResponseWriter, r *http.Request) {
 	changeContact(w, r, http.StatusCreated, func(req contacts.NewContact) (contacts.Saved, error) {
-		g, err := s.may(r, access.Write, access.AddressBook, req.AddressBookID)
+		g, err := s.may(r.Context(), access.Write, access.AddressBook, req.AddressBookID)
 		if err != nil {
 			return contacts.Saved{}, err
 		}
@@ -206,7 +206,7 @@ func (s *server) createContact(w http.ResponseWriter, r *http.Request) {
 // contactToChange asks about the contact in the path. One that is not there
 // counts as deleted meanwhile, so that the user can create it again.
 func (s *server) contactToChange(r *http.Request) (owner int64, err error) {
-	g, err := s.may(r, access.Write, access.Contact, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Contact, pathID(r))
 	if errors.Is(err, davstore.ErrNotFound) {
 		err = &contacts.Conflict{}
 	}
@@ -217,7 +217,7 @@ func (s *server) updateContact(w http.ResponseWriter, r *http.Request) {
 	changeContact(w, r, http.StatusOK, func(req contacts.ContactChange) (contacts.Saved, error) {
 		owner, err := s.contactToChange(r)
 		if err == nil && req.AddressBookID != 0 {
-			_, err = s.may(r, access.Write, access.AddressBook, req.AddressBookID)
+			_, err = s.may(r.Context(), access.Write, access.AddressBook, req.AddressBookID)
 		}
 		if err != nil {
 			return contacts.Saved{}, err
@@ -249,6 +249,6 @@ func (s *server) deleteContact(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) undoDeleteContact(w http.ResponseWriter, r *http.Request) {
 	changeContact(w, r, http.StatusOK, func(req removedContact) (contacts.Saved, error) {
-		return s.opts.ContactsEditor.Undo(r.Context(), userID(r), req.Undo)
+		return s.opts.ContactsEditor.Undo(r.Context(), userID(r.Context()), req.Undo)
 	})
 }

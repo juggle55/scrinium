@@ -42,17 +42,13 @@ func currentUser(ctx context.Context) auth.User {
 }
 
 // userID is the id of the logged-in user, see currentUser.
-func userID(r *http.Request) int64 { return currentUser(r.Context()).ID }
+func userID(ctx context.Context) int64 { return currentUser(ctx).ID }
 
 // requireSession answers 401 unless the request has a valid session, and puts
 // the user into the request context.
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, err := s.authenticate(w, r)
-		if errors.Is(err, auth.ErrNoSession) {
-			writeError(w, http.StatusUnauthorized, phrase.NotLoggedIn.Say())
-			return
-		}
+		user, err := s.authenticate(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
@@ -66,21 +62,21 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 }
 
 // authenticate returns the user of the session, or auth.ErrNoSession.
-func (s *server) authenticate(w http.ResponseWriter, r *http.Request) (auth.User, error) {
-	token := s.sessionToken(r)
+func (s *server) authenticate(ctx context.Context) (auth.User, error) {
+	token := s.sessionToken(ctx)
 	if token == "" {
 		return auth.User{}, auth.ErrNoSession
 	}
-	user, refreshed, err := s.opts.Auth.Authenticate(r.Context(), token)
+	user, refreshed, err := s.opts.Auth.Authenticate(ctx, token)
 	if err == nil && refreshed {
-		s.setCookie(w, sessionCookie, token, auth.SessionLifetime)
+		s.setCookie(ctx, sessionCookie, token, auth.SessionLifetime)
 	}
 	return user, err
 }
 
 // sessionToken is empty if there is no session cookie.
-func (s *server) sessionToken(r *http.Request) string {
-	cookie, err := r.Cookie(s.cookieName(sessionCookie))
+func (s *server) sessionToken(ctx context.Context) string {
+	cookie, err := requestOf(ctx).Cookie(s.cookieName(sessionCookie))
 	if err != nil {
 		return ""
 	}
@@ -120,8 +116,8 @@ func (s *server) client(r *http.Request) auth.Client {
 // loggedIn sends the cookies of a new session, and tells the user's other devices
 // if the browser is a new one.
 func (s *server) loggedIn(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	s.setCookie(w, sessionCookie, session.Token, auth.SessionLifetime)
-	s.setCookie(w, browserCookie, session.Browser, auth.BrowserLifetime)
+	s.setCookie(r.Context(), sessionCookie, session.Token, auth.SessionLifetime)
+	s.setCookie(r.Context(), browserCookie, session.Browser, auth.BrowserLifetime)
 	if session.New {
 		s.opts.Push.NewLogin(session.User.ID, session.ID, r.UserAgent())
 	}
@@ -153,16 +149,16 @@ func (s *server) failSlowly(w http.ResponseWriter, err error) {
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
-	session, owner, err := s.session(r)
+	session, owner, err := s.session(r.Context())
 	if err == nil {
-		err = s.opts.Auth.Logout(r.Context(), s.sessionToken(r))
+		err = s.opts.Auth.Logout(r.Context(), s.sessionToken(r.Context()))
 	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	s.setCookie(w, sessionCookie, "", -time.Second) // delete it
-	s.opts.Events.EndSession(owner, session)        // other windows of this browser
+	s.setCookie(r.Context(), sessionCookie, "", -time.Second) // delete it
+	s.opts.Events.EndSession(owner, session)                  // other windows of this browser
 	s.loginsChanged(owner)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -171,8 +167,8 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, currentUser(r.Context()))
 }
 
-func (s *server) setCookie(w http.ResponseWriter, name, value string, lifetime time.Duration) {
-	http.SetCookie(w, &http.Cookie{
+func (s *server) setCookie(ctx context.Context, name, value string, lifetime time.Duration) {
+	http.SetCookie(ctx.Value(exchangeKey{}).(exchange).w, &http.Cookie{
 		Name:     s.cookieName(name),
 		Value:    value,
 		Path:     "/",

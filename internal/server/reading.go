@@ -34,7 +34,7 @@ func (s *server) describeSender(r *http.Request, owner int64, resp *messageRespo
 		resp.Origin.Server, resp.Origin.SPF, resp.Origin.DKIM, resp.Origin.DMARC = c.Server, c.SPF, c.DKIM, c.DMARC
 	}
 	if len(m.From) == 1 && len(m.RemoteImages) > 0 {
-		resp.SenderListed, err = s.opts.Accounts.LoadsImages(r.Context(), userID(r), m.From[0].Addr)
+		resp.SenderListed, err = s.opts.Accounts.LoadsImages(r.Context(), userID(r.Context()), m.From[0].Addr)
 	}
 	return err
 }
@@ -62,7 +62,7 @@ func (s *server) getSource(w http.ResponseWriter, r *http.Request) {
 
 // account returns the account in the path, and its owner.
 func (s *server) account(r *http.Request, need access.Level) (a accounts.Account, owner int64, err error) {
-	g, err := s.may(r, need, access.Account, pathID(r))
+	g, err := s.may(r.Context(), need, access.Account, pathID(r))
 	if err == nil {
 		a, err = s.opts.Accounts.Get(r.Context(), g.Owner, pathID(r))
 	}
@@ -124,7 +124,7 @@ type imageSender struct {
 }
 
 func (s *server) listImageSenders(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Accounts.ImageSenders(r.Context(), userID(r))
+	list, err := s.opts.Accounts.ImageSenders(r.Context(), userID(r.Context()))
 	respond(w, http.StatusOK, list, err)
 }
 
@@ -132,7 +132,7 @@ func (s *server) addImageSender(w http.ResponseWriter, r *http.Request) {
 	var req imageSender
 	err := readJSON(w, r, &req)
 	if err == nil {
-		err = s.opts.Accounts.AddImageSender(r.Context(), userID(r), req.Address)
+		err = s.opts.Accounts.AddImageSender(r.Context(), userID(r.Context()), req.Address)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }
@@ -141,7 +141,7 @@ func (s *server) deleteImageSender(w http.ResponseWriter, r *http.Request) {
 	var req imageSender
 	err := readJSON(w, r, &req)
 	if err == nil {
-		err = s.opts.Accounts.RemoveImageSender(r.Context(), userID(r), req.Address)
+		err = s.opts.Accounts.RemoveImageSender(r.Context(), userID(r.Context()), req.Address)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }

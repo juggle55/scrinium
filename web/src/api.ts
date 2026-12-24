@@ -1,20 +1,22 @@
-// Thin typed wrappers around the Go API.
+// How the browser talks to the server. The functions for its routes are generated,
+// see apiClient.ts.
 
 import type {
   Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
   AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertedText, ConvertRequest, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
-  EventRemoval, FoundContacts, FoundEvents, CurrentImport, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation, InvitationAnswer, Locale, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
+  EventRemoval, FoundContacts, FoundEvents, CurrentImport, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation, InvitationAnswer, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NewTime, NotificationSettings,
-  OutboxItem, PageVisibility, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
-  SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
+  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
+  SignInRequest, SignInResponse, SignInResult, Suggestion, TextSearchLine,
   Confirmation, LoginEntry, NewPasskey, NewPasskeyRequest, PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings,
   Upload, User,
-} from "./apiTypes";
-import { language, say, t } from "./i18n";
+} from "./apiTypes.ts";
+import * as client from "./apiClient.ts";
+import { language, say, t } from "./i18n/index.ts";
 
-export type * from "./apiTypes";
+export type * from "./apiTypes.ts";
 
 // Go cannot express that some fields belong together. These say so, and the
 // calls below check them against the types of the server.
@@ -29,15 +31,17 @@ export type NewDraft =
   | { mode: "reply" | "replyAll" | "forward" | "continue"; messageId: number };
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    /** Seconds to wait, only set on 429. */
-    readonly retryAfterSeconds?: number,
-    /** Only set if the user has to decide what happens to an event or a contact. */
-    readonly refusal?: EventRefusal | ContactRefusal,
-  ) {
+  readonly status: number;
+  /** Seconds to wait, only set on 429. */
+  readonly retryAfterSeconds?: number;
+  /** Only set if the user has to decide what happens to an event or a contact. */
+  readonly refusal?: EventRefusal | ContactRefusal;
+
+  constructor(status: number, message: string, retryAfterSeconds?: number, refusal?: EventRefusal | ContactRefusal) {
     super(message);
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.refusal = refusal;
   }
 }
 
@@ -81,8 +85,15 @@ async function check(res: Response, path: string): Promise<Response> {
   return res;
 }
 
+/** The address of a route with parameters, but for those that are left out. */
+export function withQuery(path: string, query: Record<string, string | number | boolean | undefined>): string {
+  const given = Object.entries(query).filter(([, value]) => value !== undefined && value !== false);
+  const text = new URLSearchParams(given.map(([name, value]) => [name, value === true ? "1" : String(value)])).toString();
+  return text ? `${path}?${text}` : path;
+}
+
 /** T is the answer, B the body. */
-async function request<T, B = undefined>(method: string, path: string, body?: B, signal?: AbortSignal): Promise<T> {
+export async function request<T, B = unknown>(method: string, path: string, body?: B, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -98,10 +109,7 @@ async function request<T, B = undefined>(method: string, path: string, body?: B,
 }
 
 export const api = {
-  /** The languages of the interface. These two need no login. */
-  locales: () => request<Locale[]>("GET", "/locales/"),
-  locale: (code: string) => request<unknown>("GET", `/locales/${code}.json`),
-  status: () => request<Status>("GET", "/api/v1/status"),
+  ...client,
   /** The logged-in user, or null. */
   me: () =>
     request<User>("GET", "/api/v1/auth/me").catch((err: unknown) => {
@@ -328,7 +336,6 @@ export const api = {
   removeDevice: (id: number) => request<void>("DELETE", `/api/v1/notifications/devices/${id}`),
   setAccountNotify: (id: number, notify: boolean) =>
     request<void, AccountNotify>("PUT", `/api/v1/notifications/accounts/${id}`, { notify }),
-  setVisibility: (body: PageVisibility) => request<void, PageVisibility>("POST", "/api/v1/visibility", body),
 
   preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
   updatePreferences: (body: Partial<Preferences>) => request<Preferences, Partial<Preferences>>("PATCH", "/api/v1/preferences", body),

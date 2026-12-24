@@ -20,7 +20,7 @@ import (
 const connectionTestTimeout = 15 * time.Second
 
 func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Accounts.List(r.Context(), userID(r))
+	list, err := s.opts.Accounts.List(r.Context(), userID(r.Context()))
 	respond(w, http.StatusOK, list, err)
 }
 
@@ -37,7 +37,7 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	a, err := s.opts.Accounts.Create(r.Context(), userID(r), req.Settings, req.Password)
+	a, err := s.opts.Accounts.Create(r.Context(), userID(r.Context()), req.Settings, req.Password)
 	if err != nil {
 		fail(w, err)
 		return
@@ -86,7 +86,7 @@ func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 // changeAccount runs change while the account's sync is stopped. Accounts of
 // other users are refused before touching their sync.
 func (s *server) changeAccount(r *http.Request, id int64, change func(owner int64) error) error {
-	g, err := s.may(r, access.Write, access.Account, id)
+	g, err := s.may(r.Context(), access.Write, access.Account, id)
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func (s *server) addSender(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	g, err := s.may(r, access.Write, access.Account, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Account, pathID(r))
 	if err != nil {
 		fail(w, err)
 		return
@@ -141,9 +141,9 @@ func (s *server) deleteSender(w http.ResponseWriter, r *http.Request) {
 
 // senderToChange asks about both ids in the path.
 func (s *server) senderToChange(r *http.Request) (owner int64, err error) {
-	g, err := s.may(r, access.Write, access.Account, pathID(r))
+	g, err := s.may(r.Context(), access.Write, access.Account, pathID(r))
 	if err == nil {
-		_, err = s.may(r, access.Write, access.Sender, senderID(r))
+		_, err = s.may(r.Context(), access.Write, access.Sender, senderID(r))
 	}
 	return g.Owner, err
 }
@@ -180,9 +180,9 @@ func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	owner := userID(r)
+	owner := userID(r.Context())
 	if req.Password == nil { // otherwise the account does not matter
-		g, err := s.may(r, access.Write, access.Account, req.AccountID)
+		g, err := s.may(r.Context(), access.Write, access.Account, req.AccountID)
 		if err != nil {
 			fail(w, err)
 			return

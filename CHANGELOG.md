@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Import and export:** bring in calendars and contacts from files (`.ics`, `.vcf`, `.csv`
+  tables of Google and Outlook, and `.zip` files with these). You see first what is new, what
+  exists already and what cannot be read. Nobody gets mail because of it, and you can undo an
+  import for an hour. Save single calendars and address books as files, or everything at once.
+- With RustiCal, an event can be moved back into a calendar that it was in before.
+
 ## v0.8.0
 
 Daily use (milestone M8).

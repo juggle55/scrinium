@@ -214,6 +214,7 @@ internal/contain/    keeps a panic from ending the program
 internal/contentline/ the lines that iCalendar and vCard consist of
 internal/dav/        CalDAV and CardDAV client
 internal/davstore/   login, sync, copy and writing for calendar and contacts
+internal/transfer/   import and export of events and contacts
 internal/db/         SQLite connection, embedded migrations (append-only)
 internal/events/     live updates for the browsers of a user
 internal/invalid/    the error for input that the user has to correct

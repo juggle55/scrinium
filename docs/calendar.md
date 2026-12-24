@@ -93,6 +93,28 @@ sidebar, like calendars.
   when you look at someone.
 - **Hidden address books** are left out of the list, but still suggested while you write.
 
+## Import and export
+
+Under **Import and export** in the settings, choose one or more files: `.ics`, `.vcf`, `.csv`
+tables of contacts from Google or Outlook, or `.zip` files with these, up to 50 MB and 20,000
+entries. Scrinium first shows what is new, what exists already and what it cannot read. You
+choose where it goes, and whether entries that differ are replaced.
+
+- **Nobody gets mail** because of an import, even if events have participants.
+- **Large calendars take time** with Radicale: it stores one event after the other, and gets
+  slower the more a calendar has. 1000 events took about 20 seconds in a test, several
+  thousand can take many minutes. You can leave the page meanwhile.
+- **If it breaks off,** what was stored stays. Go on, or choose the same file again.
+- **Undo** is possible for an hour, unless Scrinium restarts. What has changed since stays.
+- **Not imported:** tasks, and columns of a table that Scrinium does not know. It names both.
+- **Birthdays like 3/4/1990** in a table can mean March or April. If no other row makes it clear,
+  the date goes into the note.
+
+**Saving:** next to each calendar and address book in the settings, and in the window behind
+the pencil, is "Save as a file". "Save everything as a file" makes one `.zip` file. It has what
+Scrinium has loaded last, except entries that are damaged so badly that they would spoil the
+file. This does not replace a [backup](#backup) of the server.
+
 ## Phones and desktop programs
 
 These talk to Radicale directly, through your reverse proxy under `/radicale/`.

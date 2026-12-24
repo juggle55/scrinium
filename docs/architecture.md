@@ -55,6 +55,7 @@ internal/mail/mime   parsing, building, HTML sanitizing (M1)
 internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client (M4/M5)
 internal/davstore    login, sync, copy and writing, shared by calendar and contacts (M4/M5)
+internal/transfer    import and export of events and contacts (M9)
 internal/contentline the lines that iCalendar and vCard consist of (M4/M5)
 internal/calendar    calendars and events (M4)
 internal/calendar/ics reading and changing events: repetitions, time zones (M4)
@@ -591,6 +592,31 @@ Notes on the two servers:
   It stores contacts as they are, even without a name or UID, but refuses empty
   fields. It also offers WebDAV Push, OIDC and group sharing.
 
+### Import and export (M9)
+
+- **An import has three steps:** read the files, compare with the copy (`plan.go`), store in the
+  background (`service.go`). Each user has at most one. Files, results and what an undo needs
+  are only in memory, for an hour.
+- **Files are taken apart by lines** (`contentline.Take`), so that one damaged entry does not cost
+  the others. Events with the same `UID` and the time zones they name become one object. What
+  has no `UID` gets one that follows from its content, so a second import finds it.
+- **"The same"** is decided by a fingerprint without order, case and escaping, because servers
+  rewrite objects, and without the times of writing, because Google exports the time of the
+  export. Contacts without a `UID` are found by name and one address or number.
+- **Nobody is told anything:** notes of Scrinium in `X-SCRINIUM-…` are dropped, so participants
+  count as told by another program. `SCHEDULE-AGENT=CLIENT` keeps servers with scheduling
+  (RFC 6638) from writing to them.
+- **Storing** is one `PUT` at a time: with several at once, neither server was faster. The sync of
+  this kind pauses, because each change would make it start over (`Bulk` in
+  `internal/davstore`), and gets its turn every three minutes. Radicale looks through the
+  calendar for each new event and becomes slower with its size.
+- **The path of an object follows from its `UID`,** for all new ones. RustiCal takes the `UID` of
+  a deleted event only at its old path; if ours is refused, `<UID>.ics` is tried, which most
+  programs use.
+- **An export** reads the copy in small steps and is sent while it is written. If it fails, the
+  connection breaks, so that half a file does not look like a whole one. Time zones with one
+  name and different descriptions get different names, except those that everyone knows.
+
 ## Security
 
 - **Login:** users are created on the command line (`scrinium user add`) and
@@ -925,3 +951,4 @@ To add a language:
 | 2026-12-24 | An import never sends mail and never overwrites without asking (M9) | A file can have hundreds of events with participants, and old versions of what exists already |
 | 2026-12-24 | Drafts stay in SQLite, the mail server gets a copy (M9) | Writing has to work while the server does not answer. In doubt, there are two versions instead of none |
 | 2026-12-24 | Passkeys come in addition to the password (M9) | Losing a device must not lock anyone out, and there is no administrator page to help |
+| 2026-12-24 | Imports use one standard request for each object (M9) | Radicale would take a whole calendar at once, but that replaces it and is not CalDAV. The price is time: minutes for thousands of events |

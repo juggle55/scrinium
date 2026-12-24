@@ -10,15 +10,16 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
 
-// Server is a running server with a user on it. On RustiCal, tests of other
-// packages use the same user at the same time, so the user has more calendars
-// than one test makes.
+// Server is a running server with a user on it, who can have more calendars than
+// one test makes.
 type Server struct {
 	Name     string
 	URL      *url.URL
@@ -46,8 +47,30 @@ func Each(t *testing.T, radicaleUser string, test func(t *testing.T, s Server)) 
 			t.Skip("SCRINIUM_TEST_RUSTICAL is not set")
 		}
 		reachable(t, "localhost:4000", true)
+		alone(t)
 		test(t, Server{"RustiCal", address("http://localhost:4000"), "dev", token, "/caldav/principal/dev/", "/carddav/principal/dev/"})
 	})
+}
+
+// alone waits until no other test uses RustiCal. There is only one user for all
+// packages, which go test runs at the same time, and what one test creates
+// would be in the way of another: an import, for example, looks for contacts in
+// all address books. The lock ends after the test has cleaned up, or crashed.
+func alone(t *testing.T) {
+	t.Helper()
+	f, err := os.OpenFile(filepath.Join(os.TempDir(), "scrinium-test-rustical.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	for {
+		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != syscall.EINTR {
+			break
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func reachable(t *testing.T, addr string, required bool) {

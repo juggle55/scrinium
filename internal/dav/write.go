@@ -16,8 +16,9 @@ func strong(etag string) string { return strings.TrimPrefix(strings.TrimSpace(et
 // for none.
 func SameETag(a, b string) bool { return a != "" && strong(a) == strong(b) }
 
-// NewPath returns an unused address in a collection. RustiCal never gives an
-// address free again, so they are random.
+// NewPath returns an unused address, for a collection or an object without a
+// UID. RustiCal never gives the address of a collection free again, so they are
+// random.
 func NewPath(collection, ending string) string {
 	return strings.TrimSuffix(collection, "/") + "/" + strings.ToLower(rand.Text()) + ending
 }

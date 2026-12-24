@@ -345,7 +345,7 @@ func TestEditCalendars(t *testing.T) {
 		for i, broken := range []string{"", "MKCALENDAR"} {
 			b.server.Break("", broken)
 			name := "Edit <" + string(rune('a'+i)) + "> & ü"
-			if err := b.editor.CreateCalendar(ctx, 1, NewCalendar{" " + name, "#00aa00"}); err != nil {
+			if _, err := b.editor.CreateCalendar(ctx, 1, NewCalendar{" " + name, "#00aa00"}); err != nil {
 				t.Fatal(broken, err)
 			}
 			b.server.Break("", "")
@@ -388,7 +388,7 @@ func TestEditCalendars(t *testing.T) {
 		}
 		var wrong *invalid.Error
 		for _, c := range []NewCalendar{{"", "#00aa00"}, {"a\nb", "#00aa00"}, {strings.Repeat("x", 101), "#00aa00"}, {"a", "red"}} {
-			if err := b.editor.CreateCalendar(ctx, 1, c); !errors.As(err, &wrong) {
+			if _, err := b.editor.CreateCalendar(ctx, 1, c); !errors.As(err, &wrong) {
 				t.Errorf("%.20q: %v", c, err)
 			}
 		}

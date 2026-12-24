@@ -69,7 +69,7 @@ func (s *server) createCalendar(w http.ResponseWriter, r *http.Request) {
 	var req calendar.NewCalendar
 	err := readJSON(w, r, &req)
 	if err == nil {
-		err = s.opts.CalendarEditor.CreateCalendar(r.Context(), userID(r), req)
+		_, err = s.opts.CalendarEditor.CreateCalendar(r.Context(), userID(r), req)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }

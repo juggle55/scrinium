@@ -349,6 +349,37 @@ export const en = {
     load: "Load it",
   },
 
+  notifications: {
+    title: "Notifications",
+    about:
+      "This device can show new mail, also when Scrinium is closed. The messages go through a service of your browser's maker, " +
+      "such as Apple, Google or Mozilla. It cannot read them, but it sees that your server sends something to this device, and when.",
+    turnOn: "Turn on for this device",
+    turnOff: "Turn off for this device",
+    test: "Send a test",
+    testSent: "Sent. It should appear in a moment.",
+    states: {
+      on: "Turned on for this device.",
+      insecure: "This needs a secure address that starts with https://. You have opened Scrinium without one.",
+      install: "On this device, Scrinium has to be installed first. The section “App” above explains how. Then open it with its icon and turn notifications on there.",
+      unsupported: "This browser cannot show notifications from Scrinium.",
+      denied: "Your browser blocks notifications from Scrinium. You can allow them in its settings for this website, or in the settings of your device.",
+    },
+    notAllowed: "Without your permission, this device cannot show notifications.",
+    accounts: "New mail in",
+    paused: "paused",
+    detail: "They show",
+    details: { subject: "Sender and subject", sender: "Only the sender", none: "Only that there is new mail" },
+    detailNote: "Others may be able to read them on a locked screen.",
+    devices: "Devices with notifications",
+    thisDevice: "this device",
+    unnamed: "Unknown browser",
+    since: (date: string) => `since ${date}`,
+    remove: "Remove",
+    removeDevice: (name: string) => `Turn off notifications for ${name}`,
+    note: "They end when you log out, change your password, or have not opened Scrinium on the device for 30 days.",
+  },
+
   imageSettings: {
     title: "Images from trusted senders",
     about:

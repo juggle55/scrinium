@@ -1,13 +1,13 @@
 // Thin typed wrappers around the Go API.
 
 import type {
-  Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
+  Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
   AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
   EventRemoval, FoundContacts, FoundEvents, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
-  NewCalendar, NewContact, NewEvent, NewSender,
-  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
+  NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NotificationSettings,
+  OutboxItem, PageVisibility, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
   Upload, User,
 } from "./apiTypes";
@@ -267,6 +267,15 @@ export const api = {
     request<AnsweredInvitation, EventInvite>("POST", `/api/v1/calendar/events/${id}/invite?${new URLSearchParams({ timeZone, language })}`, body),
   undoDeleteEvent: (undo: string, timeZone: string) =>
     request<SavedEvent, RemovedEvent>("POST", `/api/v1/calendar/events/undo?${new URLSearchParams({ timeZone })}`, { undo }),
+
+  notifications: () => request<NotificationSettings>("GET", "/api/v1/notifications"),
+  /** Turns them on for this browser. */
+  registerDevice: (body: NewDevice) => request<void, NewDevice>("PUT", "/api/v1/notifications/device", body),
+  testNotification: () => request<void>("POST", "/api/v1/notifications/test"),
+  removeDevice: (id: number) => request<void>("DELETE", `/api/v1/notifications/devices/${id}`),
+  setAccountNotify: (id: number, notify: boolean) =>
+    request<void, AccountNotify>("PUT", `/api/v1/notifications/accounts/${id}`, { notify }),
+  setVisibility: (body: PageVisibility) => request<void, PageVisibility>("POST", "/api/v1/visibility", body),
 
   preferences: () => request<Preferences>("GET", "/api/v1/preferences"),
   updatePreferences: (body: Partial<Preferences>) => request<Preferences, Partial<Preferences>>("PATCH", "/api/v1/preferences", body),

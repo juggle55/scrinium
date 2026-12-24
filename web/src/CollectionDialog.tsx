@@ -91,7 +91,7 @@ function Removal({ texts, name, onRemove, onDone }: RemovalProps) {
     mutationFn: () => onRemove(typed),
     onSuccess: () => {
       onDone();
-      notify(texts.removed(name));
+      notify(texts.removed({ name }));
     },
   });
   return (
@@ -103,7 +103,7 @@ function Removal({ texts, name, onRemove, onDone }: RemovalProps) {
           remove.mutate();
         }}
       >
-        <p className="text-sm break-words">{texts.removeText(name)}</p>
+        <p className="text-sm break-words">{texts.removeText({ name })}</p>
         <Labelled label={texts.typeName}>
           <input autoFocus autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} className={field} />
         </Labelled>

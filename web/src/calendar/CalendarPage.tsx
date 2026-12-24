@@ -61,7 +61,7 @@ export default function CalendarPage({ path }: { path: string }) {
       <Frame title={t.calendar.title}>
         <div className="space-y-4 p-6 text-center text-sm">
           {account.isError ? (
-            <p className={errorBox}>{t.calendar.failed(account.error.message)}</p>
+            <p className={errorBox}>{t.calendar.failed({ reason: account.error.message })}</p>
           ) : account.data?.configured ? (
             <>
               <p className="text-zinc-500">{t.calendar.logIn}</p>
@@ -191,7 +191,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
         loading
           ? t.loading
           : [
-              (view === "week" || view === "day") && t.calendar.week(weekNumber(days)),
+              (view === "week" || view === "day") && t.calendar.week({ n: String(weekNumber(days)) }),
               events.data && entries.length === 0 && t.calendar.nothing,
             ]
               .filter(Boolean)
@@ -241,7 +241,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     >
       {(events.isError || calendars.isError) && (
         <p role="alert" className={`${errorBox} m-3`}>
-          {t.calendar.eventsFailed((events.error ?? calendars.error)?.message ?? "")}
+          {t.calendar.eventsFailed({ reason: (events.error ?? calendars.error)?.message ?? "" })}
         </p>
       )}
       {status?.lastError && (

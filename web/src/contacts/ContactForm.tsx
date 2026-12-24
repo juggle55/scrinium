@@ -225,7 +225,7 @@ function Kind({ list, entry, onChange }: KindProps) {
       {entry.label && <option value={own}>{entry.label}</option>}
       {(known.includes(entry.kind) ? known : [...known, entry.kind]).map((kind) => (
         <option key={kind} value={kind}>
-          {t.contactForm.kinds[kind]}
+          {t.contactForm.kinds[kind || "none"]}
         </option>
       ))}
     </select>
@@ -329,8 +329,8 @@ function Group({ title, add, onAdd, children }: { title: string; add: string; on
 const RemoveButton = ({ what, onClick }: { what: string; onClick: () => void }) => (
   <button
     type="button"
-    aria-label={t.contactForm.removeEntry(what)}
-    title={t.contactForm.removeEntry(what)}
+    aria-label={t.contactForm.removeEntry({ what })}
+    title={t.contactForm.removeEntry({ what })}
     onClick={onClick}
     className="mt-1 shrink-0 rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
   >
@@ -416,6 +416,6 @@ function showBirthday(day: string): string {
 }
 
 function withKind(text: string, { kind, label }: { kind: ContactKind; label: string }): string {
-  const name = label || (kind && t.contactForm.kinds[kind]);
+  const name = label || (kind && t.contactForm.kinds[kind || "none"]);
   return text.trim() && name ? `${text.trim()} (${name})` : text.trim();
 }

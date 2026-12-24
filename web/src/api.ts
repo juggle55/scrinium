@@ -5,7 +5,7 @@ import type {
   AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertedText, ConvertRequest, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
-  EventRemoval, FoundContacts, FoundEvents, CurrentImport, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
+  EventRemoval, FoundContacts, FoundEvents, CurrentImport, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation, InvitationAnswer, Locale, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NotificationSettings,
   OutboxItem, PageVisibility, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
@@ -66,7 +66,7 @@ async function check(res: Response, path: string): Promise<Response> {
     const detail: (ErrorResponse & Partial<EventRefusal>) | null = await res.json().catch(() => null);
     throw new ApiError(
       res.status,
-      Array.isArray(detail?.error) ? say(detail.error) : t.badAnswer(path, res.status),
+      Array.isArray(detail?.error) ? say(detail.error) : t.badAnswer({ path, status: String(res.status) }),
       detail?.retryAfterSeconds,
       detail?.reason && (detail as EventRefusal),
     );
@@ -91,6 +91,9 @@ async function request<T, B = undefined>(method: string, path: string, body?: B,
 }
 
 export const api = {
+  /** The languages of the interface. These two need no login. */
+  locales: () => request<Locale[]>("GET", "/locales/"),
+  locale: (code: string) => request<unknown>("GET", `/locales/${code}.json`),
   status: () => request<Status>("GET", "/api/v1/status"),
   /** The logged-in user, or null. */
   me: () =>
@@ -191,7 +194,7 @@ export const api = {
   drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
   draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),
   /** Replies introduce the quoted text in the given language. */
-  createDraft: (body: NewDraft & { language: Language }) => request<Draft, DraftRequest>("POST", "/api/v1/drafts", body),
+  createDraft: (body: NewDraft & { language: string }) => request<Draft, DraftRequest>("POST", "/api/v1/drafts", body),
   /** Changes between plain and formatted text, or reads HTML that was pasted. Stores nothing. */
   convertText: (body: Partial<ConvertRequest>) => request<ConvertedText, Partial<ConvertRequest>>("POST", "/api/v1/drafts/convert", body),
   updateDraft: (id: number, body: DraftContent) => request<void, DraftContent>("PUT", `/api/v1/drafts/${id}`, body),

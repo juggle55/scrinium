@@ -43,11 +43,12 @@ export type User = {
   name: string;
 };
 
-/** Language is one that the interface is translated to. */
-export type Language =
-  | "" // the one of the browser
-  | "en"
-  | "de";
+/** Locale is a language that users can choose. */
+export type Locale = {
+  code: string;
+  /** in the language itself */
+  name: string;
+};
 
 /** ContactOrder is the name that counts when contacts are sorted. */
 export type ContactOrder =
@@ -63,7 +64,8 @@ export type NotifyDetail =
 /** Preferences are what users can choose for themselves. */
 export type Preferences = {
   markSeenOnOpen: boolean;
-  language: Language;
+  /** language is the code of one, or empty for that of the browser. */
+  language: string;
   contactOrder: ContactOrder;
   notifyDetail: NotifyDetail;
   /** formatting is on in new messages. */
@@ -592,7 +594,7 @@ export type DraftRequest = {
   /** to answer or forward */
   messageId?: number;
   /** language is for the line above the quoted message, English by default. */
-  language?: Language;
+  language?: string;
 };
 
 /** RichText is a formatted text. */
@@ -1505,7 +1507,7 @@ export type InvitationChoice = {
 /** InvitationAnswer is a decision, and the language of the mail. */
 export type InvitationAnswer = InvitationChoice & {
   /** English by default */
-  language?: Language;
+  language?: string;
 };
 
 /** EventChoice changes an earlier answer from the event in the calendar. */
@@ -1521,7 +1523,7 @@ export type EventChoice = {
 
 /** EventAnswer is the same from the event in the calendar. */
 export type EventAnswer = EventChoice & {
-  language?: Language;
+  language?: string;
 };
 
 /** AnsweredInvitation says what has happened. */

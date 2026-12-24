@@ -182,6 +182,8 @@ func New(opts Options) http.Handler {
 	// Public routes.
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /locales/{$}", listLocales) // the login page is translated, too
+	mux.HandleFunc("GET /locales/{file}", getLocale)
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET "+oauthCallback, s.finishSignIn) // checks the session itself
 	mux.Handle("/api/", s.requireSession(api))

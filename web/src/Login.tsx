@@ -77,8 +77,8 @@ function explain(err: Error): string {
     case 401:
       return t.login.wrong;
     case 429:
-      return t.login.wait(err.retryAfterSeconds ?? 60);
+      return t.login.wait({ seconds: err.retryAfterSeconds ?? 60 });
     default:
-      return t.login.failed(err.message);
+      return t.login.failed({ reason: err.message });
   }
 }

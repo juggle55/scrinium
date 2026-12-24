@@ -41,7 +41,7 @@ export default function Participants({ people, typed, onTyped, onChange }: Props
               </label>
               <button
                 type="button"
-                aria-label={t.compose.remove(p.name || p.addr)}
+                aria-label={t.compose.remove({ name: p.name || p.addr })}
                 onClick={() => onChange(people.filter((q) => q.addr !== p.addr))}
                 className="shrink-0 px-1"
               >

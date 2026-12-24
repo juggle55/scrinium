@@ -2,17 +2,17 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
 import AppSettings from "./AppSettings";
-import { api, type Account, type AccountStatus, type Language } from "./api";
+import { api, type Account, type AccountStatus } from "./api";
 import DavSettings from "./DavSettings";
 import ImportExport from "./ImportExport";
 import ImageSettings from "./ImageSettings";
 import NotificationSettings from "./NotificationSettings";
 import Senders from "./Senders";
 import { fullDateTime } from "./format";
-import { names, say, t, type Translated } from "./i18n";
+import { say, t } from "./i18n";
 import { ConfirmRemoval, Failure, Marked } from "./parts";
 import { colors, permissionPage } from "./presets";
-import { accountsQuery, accountStatusQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
+import { accountsQuery, accountStatusQuery, localesQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
 import { useSignIn, useSignInResult } from "./signIn";
 import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
@@ -32,7 +32,7 @@ export default function Settings() {
     return null;
   }
   if (accounts.isError) {
-    return <p className={errorBox}>{t.settings.accountsFailed(accounts.error.message)}</p>;
+    return <p className={errorBox}>{t.settings.accountsFailed({ reason: accounts.error.message })}</p>;
   }
 
   const list = accounts.data;
@@ -64,7 +64,7 @@ export default function Settings() {
       )}
       {signedIn?.error && (
         <p role="alert" className={errorBox}>
-          {t.settings.signInFailed(say(signedIn.error))}
+          {t.settings.signInFailed({ reason: say(signedIn.error) })}
         </p>
       )}
       {signedIn && !signedIn.error && (
@@ -104,6 +104,7 @@ export default function Settings() {
 function Preferences() {
   const queryClient = useQueryClient();
   const preferences = useQuery(preferencesQuery);
+  const locales = useQuery(localesQuery);
   const save = useMutation({
     mutationFn: api.updatePreferences,
     onSuccess: (data) => queryClient.setQueryData(preferencesQuery.queryKey, data),
@@ -119,12 +120,12 @@ function Preferences() {
         className={`${field} !mt-0 max-w-60`}
         value={preferences.data.language}
         disabled={save.isPending}
-        onChange={(e) => save.mutate({ language: e.target.value as Language })}
+        onChange={(e) => save.mutate({ language: e.target.value })}
       >
         <option value="">{t.settings.automatic}</option>
-        {(Object.keys(names) as Translated[]).map((l) => (
-          <option key={l} value={l} lang={l}>
-            {names[l]}
+        {locales.data?.map(({ code, name }) => (
+          <option key={code} value={code} lang={code}>
+            {name}
           </option>
         ))}
       </select>
@@ -162,7 +163,7 @@ function Preferences() {
       <p className="pl-5 text-sm text-zinc-500">{t.settings.formattingNote}</p>
       {save.isError && (
         <Failure>
-          {t.thatFailed(save.error.message)}
+          {t.thatFailed({ reason: save.error.message })}
         </Failure>
       )}
     </section>
@@ -191,7 +192,7 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
   });
 
   const signIn = useSignIn();
-  const [beforeLink, link, afterLink] = t.settings.permissionStays;
+  const { before: beforeLink, link, after: afterLink } = t.settings.permissionStays;
   const { provider } = account;
   const providers = useQuery({ ...providersQuery, enabled: !!provider });
   const canSignIn = !!providers.data?.some((p) => p.id === provider);
@@ -238,7 +239,7 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
           </button>
         </div>
       )}
-      {stayNameless.isError && <Failure className="mt-2">{t.thatFailed(stayNameless.error.message)}</Failure>}
+      {stayNameless.isError && <Failure className="mt-2">{t.thatFailed({ reason: stayNameless.error.message })}</Failure>}
       {account.authMethod === "password" && !account.hasPassword && !noKey && (
         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
           {t.passwordUnreadable} {t.settings.passwordAgain}
@@ -262,12 +263,12 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
       )}
       {signIn.isError && (
         <Failure className="mt-2">
-          {t.thatFailed(signIn.error.message)}
+          {t.thatFailed({ reason: signIn.error.message })}
         </Failure>
       )}
       {toggle.isError && (
         <Failure className="mt-2">
-          {t.thatFailed(toggle.error.message)}
+          {t.thatFailed({ reason: toggle.error.message })}
         </Failure>
       )}
       {confirming && (
@@ -290,6 +291,6 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
 }
 
 function describe({ state, lastSuccess }: AccountStatus): string {
-  const last = lastSuccess ? t.settings.lastSynced(fullDateTime(lastSuccess)) : t.settings.neverSynced;
+  const last = lastSuccess ? t.settings.lastSynced({ time: fullDateTime(lastSuccess) }) : t.settings.neverSynced;
   return `${t.settings.states[state]}, ${last}`;
 }

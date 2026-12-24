@@ -14,7 +14,7 @@ export default function Senders({ account, onDone }: { account: Account; onDone:
   const rules = senderRules(account.smtpHost);
   return (
     <div className="space-y-4">
-      <h2 className="text-base font-semibold">{t.senders.title(account.displayName)}</h2>
+      <h2 className="text-base font-semibold">{t.senders.title({ account: account.displayName })}</h2>
       <p className="text-sm text-zinc-500">{t.senders.about}</p>
       <ul className="space-y-2">
         {account.senders.map((s) => (
@@ -74,13 +74,13 @@ function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: S
               {t.senders.makeDefault}
             </button>
           )}
-          <button type="button" aria-label={t.senders.editOne(s.address)} onClick={onEdit} className={secondaryButton}>
+          <button type="button" aria-label={t.senders.editOne({ address: s.address })} onClick={onEdit} className={secondaryButton}>
             {t.edit}
           </button>
           {!s.main && (
             <button
               type="button"
-              aria-label={t.senders.removeOne(s.address)}
+              aria-label={t.senders.removeOne({ address: s.address })}
               disabled={confirming}
               onClick={() => setConfirming(true)}
               className={secondaryButton}
@@ -90,7 +90,7 @@ function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: S
           )}
         </div>
       </div>
-      {makeDefault.isError && <Failure className="mt-2">{t.thatFailed(makeDefault.error.message)}</Failure>}
+      {makeDefault.isError && <Failure className="mt-2">{t.thatFailed({ reason: makeDefault.error.message })}</Failure>}
       {confirming && (
         <ConfirmRemoval button={t.senders.remove} removal={remove} onKeep={() => setConfirming(false)}>
           {t.senders.reallyRemove}

@@ -58,7 +58,7 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
           ✓ {t.notifications.testSent}
         </p>
       )}
-      {change.isError && <Failure>{t.thatFailed(change.error.message)}</Failure>}
+      {change.isError && <Failure>{t.thatFailed({ reason: change.error.message })}</Failure>}
 
       {settings.devices.length > 0 && (
         <>
@@ -134,12 +134,12 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
                   <span className="min-w-0 flex-1 break-words">
                     {name}
                     <span className="text-zinc-500">
-                      {d.current && ` · ${t.notifications.thisDevice}`} · {t.notifications.since(fullDateTime(d.createdAt))}
+                      {d.current && ` · ${t.notifications.thisDevice}`} · {t.notifications.since({ date: fullDateTime(d.createdAt) })}
                     </span>
                   </span>
                   <button
                     type="button"
-                    aria-label={t.notifications.removeDevice(name)}
+                    aria-label={t.notifications.removeDevice({ name })}
                     disabled={change.isPending}
                     onClick={() => run(() => api.removeDevice(d.id))}
                     className="px-1 text-zinc-500 underline"

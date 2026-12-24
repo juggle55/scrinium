@@ -35,7 +35,7 @@ export default function SelectionBar({ chosen, count, loaded, more, onToggleAll,
           onChange={onToggleAll}
         />
         <span className="truncate">
-          {count > 0 ? t.list.selected(count) : more ? t.list.selectLoaded : t.list.selectAll}
+          {count > 0 ? t.list.selected({ n: count }) : more ? t.list.selectLoaded : t.list.selectAll}
         </span>
       </label>
       {chosen.length > 0 && (

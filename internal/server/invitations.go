@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
-	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -56,7 +55,7 @@ func (s *server) getInvitation(w http.ResponseWriter, r *http.Request) {
 // invitationAnswer is a decision, and the language of the mail.
 type invitationAnswer struct {
 	calendar.InvitationAnswer
-	Language auth.Language `json:"language,omitempty"` // English by default
+	Language string `json:"language,omitempty"` // English by default
 }
 
 // answeredInvitation says what has happened.
@@ -90,13 +89,13 @@ func (s *server) answerInvitation(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, answeredInvitation{Undo: undo, Warning: s.sendReply(r, reply, string(req.Language), loc)})
+	writeJSON(w, http.StatusOK, answeredInvitation{Undo: undo, Warning: s.sendReply(r, reply, req.Language, loc)})
 }
 
 // eventAnswer is the same from the event in the calendar.
 type eventAnswer struct {
 	calendar.EventAnswer
-	Language auth.Language `json:"language,omitempty"`
+	Language string `json:"language,omitempty"`
 }
 
 func (s *server) answerEvent(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +104,7 @@ func (s *server) answerEvent(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return answeredInvitation{}, err
 		}
-		return answeredInvitation{Warning: s.sendReply(r, reply, string(req.Language), loc)}, nil
+		return answeredInvitation{Warning: s.sendReply(r, reply, req.Language, loc)}, nil
 	})
 }
 

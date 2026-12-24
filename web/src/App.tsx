@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { newVersion, saveOfflinePage } from "./install";
@@ -8,14 +8,14 @@ import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import { MenuButton } from "./Drawer";
 import { folderLabel } from "./folders";
-import { language, setLanguage, t } from "./i18n";
+import { language, pickLanguage, setLanguage, t } from "./i18n";
 import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import MessageList from "./MessageList";
 import { Drafts, Outbox } from "./Outbox";
 import { useRenewDevice, useUnreadBadge } from "./notifications";
 import Overlays from "./Overlays";
-import { accountsQuery, mailboxesQuery, messagesKey, preferencesQuery } from "./queries";
+import { accountsQuery, localeQuery, localesQuery, mailboxesQuery, messagesKey, preferencesQuery } from "./queries";
 import { navigate, usePath } from "./router";
 import Search, { openSearch } from "./Search";
 import { meKey } from "./session";
@@ -27,17 +27,28 @@ import { errorBox, primaryButton } from "./ui";
 export default function App() {
   const me = useQuery({ queryKey: meKey, queryFn: api.me });
   const preferences = useQuery({ ...preferencesQuery, enabled: !!me.data });
-  // Everything below is rendered again with this component, in the new
-  // language: nothing in between uses memo.
-  setLanguage(preferences.data?.language ?? "", navigator.languages);
+  const locales = useQuery(localesQuery);
+  const loading = me.isPending || (!!me.data && preferences.isPending);
+  const wanted = pickLanguage(preferences.data?.language ?? "", navigator.languages, locales.data ?? []);
+  const texts = useQuery({ ...localeQuery(wanted), enabled: !loading && locales.isSuccess });
+  // Without the server, there is English.
+  const ready = locales.isError || texts.isSuccess || texts.isError;
+  const started = useRef(false);
+  if (ready) {
+    // Everything below is rendered again with this component, in the new
+    // language: nothing in between uses memo.
+    setLanguage(wanted, navigator.languages);
+  }
   useLayoutEffect(() => {
     document.documentElement.lang = language;
     void saveOfflinePage();
   });
 
-  if (me.isPending || (me.data && preferences.isPending)) {
+  // Another language is loaded while the page stays in the one before.
+  if (loading || !(ready || started.current)) {
     return null; // answers within milliseconds, so no loading screen
   }
+  started.current = true;
   if (me.data === undefined) {
     return (
       <main className="flex h-full items-center justify-center p-6">

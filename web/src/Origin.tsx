@@ -27,7 +27,7 @@ export default function Origin({ message: m }: { message: MessageDetail }) {
             </div>
           ))}
       </dl>
-      <p className="text-sm text-zinc-500">{o.server ? t.message.checkedBy(o.server === "-" ? t.imageSettings.unnamed : o.server) : t.message.notChecked}</p>
+      <p className="text-sm text-zinc-500">{o.server ? t.message.checkedBy({ server: o.server === "-" ? t.imageSettings.unnamed : o.server }) : t.message.notChecked}</p>
       <div className="flex flex-wrap gap-2">
         <a href={api.sourceUrl(m.id)} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
           {t.message.source}

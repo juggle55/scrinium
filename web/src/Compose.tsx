@@ -163,7 +163,7 @@ function Editor({ draft }: { draft: Draft }) {
     const limit = status.data?.maxUploadBytes ?? Infinity;
     const total = [...files, ...chosen].reduce((sum, f) => sum + f.size, 0);
     if (total > limit) {
-      setUploadError(t.compose.tooLarge(fileSize(limit), fileSize(total)));
+      setUploadError(t.compose.tooLarge({ limit: fileSize(limit), total: fileSize(total) }));
       return;
     }
     setUploading((n) => n + chosen.length);
@@ -340,7 +340,7 @@ function Editor({ draft }: { draft: Draft }) {
             >
               <span className="truncate">{f.name}</span>
               <span className="shrink-0 text-zinc-500">{fileSize(f.size)}</span>
-              <button type="button" aria-label={t.compose.remove(f.name)} onClick={() => void detach(f)}>
+              <button type="button" aria-label={t.compose.remove({ name: f.name })} onClick={() => void detach(f)}>
                 ×
               </button>
             </span>

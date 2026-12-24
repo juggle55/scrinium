@@ -19,7 +19,7 @@ export default function List({ days, entries, today, timeZone, selected, onOpen,
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
       {filled.length === 0 && !loading && (
-        <p className="p-6 text-center text-sm text-zinc-500">{t.calendar.nothingInDays(days.length)}</p>
+        <p className="p-6 text-center text-sm text-zinc-500">{t.calendar.nothingInDays({ n: days.length })}</p>
       )}
       {filled.map(({ day, list }) => (
         <section key={day} aria-label={formatDay(day, longDay)} className="mx-auto max-w-3xl">
@@ -57,10 +57,10 @@ export default function List({ days, entries, today, timeZone, selected, onOpen,
 
 function time({ event, firstDay, lastDay, long }: Entry, day: string, timeZone: string): string {
   if (long && firstDay !== lastDay) {
-    return t.calendar.dayOf(daysBetween(firstDay, day) + 1, daysBetween(firstDay, lastDay) + 1);
+    return t.calendar.dayOf({ n: String(daysBetween(firstDay, day) + 1), total: String(daysBetween(firstDay, lastDay) + 1) });
   }
   if (event.allDay) {
     return t.calendar.allDay;
   }
-  return firstDay < day ? t.calendar.until(formatTime(event.end, timeZone)) : formatTime(event.start, timeZone);
+  return firstDay < day ? t.calendar.until({ time: formatTime(event.end, timeZone) }) : formatTime(event.start, timeZone);
 }

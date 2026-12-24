@@ -84,7 +84,7 @@ export default function AnswerButtons({ status, stored, disabled, to, from, onAn
         />
       )}
       <p className="text-xs break-words text-zinc-500">
-        {t.invitation.goesTo(to)} {from}
+        {t.invitation.goesTo({ to })} {from}
       </p>
     </div>
   );

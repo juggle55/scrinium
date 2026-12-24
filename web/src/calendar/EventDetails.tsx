@@ -166,11 +166,11 @@ export function People({ list }: { list: Attendee[] }) {
           {person(a)}
           <span className="text-zinc-500">
             {" · "}
-            {t.event.answers[a.status] ?? t.event.noAnswer}
+            {(t.event.answers as Record<string, string>)[a.status] ?? t.event.noAnswer}
             {a.optional && `, ${t.event.optional}`}
             {(a.told === "old" || a.told === "nothing") && `, ${t.notices.told[a.told]}`}
           </span>
-          {a.comment && <span className="block text-zinc-500">{t.notices.quoted(a.comment)}</span>}
+          {a.comment && <span className="block text-zinc-500">{t.notices.quoted({ text: a.comment })}</span>}
         </li>
       ))}
     </ul>
@@ -188,12 +188,12 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
     },
   });
   const again = () =>
-    showDialog({ kind: "confirm", title: t.notices.again, text: t.notices.againText(e.attendees.length - 1), button: t.notices.again, run: () => send.mutate(true) });
+    showDialog({ kind: "confirm", title: t.notices.again, text: t.notices.againText({ n: e.attendees.length - 1 }), button: t.notices.again, run: () => send.mutate(true) });
   return (
     <div className="space-y-2">
       {e.unsent > 0 ? (
         <div className={`space-y-2 ${warningBox}`}>
-          <p>{t.notices.unsent(e.unsent)}</p>
+          <p>{t.notices.unsent({ n: e.unsent })}</p>
           <button type="button" disabled={send.isPending} onClick={() => send.mutate(false)} className={secondaryButton}>
             {t.notices.sendNow}
           </button>
@@ -230,7 +230,7 @@ function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZon
         stored
         disabled={save.isPending}
         to={e.organizer.addr}
-        from={t.invitation.from(e.mine.address)}
+        from={t.invitation.from({ from: e.mine.address })}
         onAnswer={(answer) => chooseScope(t.invitation.answerWhich, { repeats: e.repeats, canFollow: false }, ({ only }) => save.mutate({ answer, only }))}
       />
       {save.isError && <Failure>{save.error.message}</Failure>}

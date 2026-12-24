@@ -137,7 +137,7 @@ function report(messages: Target[], action: Action, options: Options, results: A
     showDialog({
       kind: "confirm",
       title: t.actions.removeOthers,
-      text: t.actions.removeOthersText(say(results.find((r) => r.code === "othersDeleted")?.error)),
+      text: t.actions.removeOthersText({ reason: say(results.find((r) => r.code === "othersDeleted")?.error) }),
       button: t.actions.goOn,
       run: () => void act(others, action, { ...options, allowExpunge: true }),
     });
@@ -151,15 +151,15 @@ function report(messages: Target[], action: Action, options: Options, results: A
   if (count > 0 && effects[action].hidden) { // flags are visible in the list
     const target = mailbox(options.mailboxId);
     const texts: Partial<Record<Action, string>> = {
-      archive: t.actions.archived(count),
-      trash: t.actions.trashed(count),
-      delete: t.actions.deleted(count),
-      move: t.actions.moved(count, target && folderLabel(target)),
+      archive: t.actions.archived({ n: count }),
+      trash: t.actions.trashed({ n: count }),
+      delete: t.actions.deleted({ n: count }),
+      move: target ? t.actions.moved({ n: count, folder: folderLabel(target) }) : t.actions.movedElsewhere({ n: count }),
     };
     parts.push(`${texts[action]}${failed > 0 ? "." : ""}`);
   }
   if (failed > 0) {
-    parts.push(t.actions.notChanged(failed, failure || say(errors[0].error)));
+    parts.push(t.actions.notChanged({ n: failed, reason: failure || say(errors[0].error) }));
   }
   if (parts.length > 0) {
     notify(parts.join(" "), failed > 0, undoable.length > 0 ? () => void undo(undoable) : undefined);
@@ -189,9 +189,9 @@ async function undo(results: ActionResult[]) {
   }
   await reload();
   if (failed > 0) {
-    notify(t.actions.notMovedBack(failed, reason), true);
+    notify(t.actions.notMovedBack({ n: failed, reason }), true);
   } else {
-    notify(t.actions.movedBack(results.length));
+    notify(t.actions.movedBack({ n: results.length }));
   }
 }
 
@@ -203,7 +203,7 @@ export function remove(messages: Target[], onDone: () => void) {
   if (messages.length > 0 && messages.every((m) => roleOf(m) === "trash")) {
     showDialog({
       kind: "confirm",
-      title: t.actions.deleteForGood(messages.length),
+      title: t.actions.deleteForGood({ n: messages.length }),
       text: t.actions.noUndo,
       button: t.delete,
       run: () => {

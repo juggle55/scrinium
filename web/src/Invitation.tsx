@@ -68,7 +68,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   const inCalendar = !!v.version; // also if this occurrence is not
   const hasPlace = inCalendar ? !v.readOnly : usable.length > 0;
   const blocked = save.isPending || (v.doubt === "organizer" && !despite);
-  const from = v.mine ? t.invitation.from(v.mine.address) : "";
+  const from = v.mine ? t.invitation.from({ from: v.mine.address }) : "";
 
   return (
     <>
@@ -76,7 +76,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
         <p className="text-xs font-medium text-zinc-500">{heading(v)}</p>
         {reply && (
           <p className="mb-1 font-medium break-words">
-            {person(reply)}: {t.event.answers[reply.status] ?? t.event.noAnswer}
+            {person(reply)}: {(t.event.answers as Record<string, string>)[reply.status] ?? t.event.noAnswer}
           </p>
         )}
         <h3 className={`text-base font-semibold break-words ${v.kind === "cancel" && v.state !== "others" ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h3>
@@ -113,7 +113,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
           <Line label={t.event.participants}>
             {e.attendees.length > 3 ? (
               <details>
-                <summary className="cursor-pointer">{t.invitation.people(e.attendees.length)}</summary>
+                <summary className="cursor-pointer">{t.invitation.people({ n: e.attendees.length })}</summary>
                 <People list={e.attendees} />
               </details>
             ) : (
@@ -139,13 +139,13 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
         )}
       </dl>
       {v.changes.includes("description") && <p>{t.invitation.newDescription}</p>}
-      {v.count > 0 && v.kind !== "reply" && <p className="text-zinc-500">{t.invitation.someOnly(v.count)}</p>}
-      {v.dropped > 0 && <p className={warningBox}>{t.invitation.dropped(v.dropped)}</p>}
+      {v.count > 0 && v.kind !== "reply" && <p className="text-zinc-500">{t.invitation.someOnly({ n: v.count })}</p>}
+      {v.dropped > 0 && <p className={warningBox}>{t.invitation.dropped({ n: v.dropped })}</p>}
 
-      {v.doubt === "sender" && <p className="text-zinc-500">{reply ? t.invitation.otherAnswerer(v.from, reply.addr) : t.invitation.otherSender(v.from)}</p>}
+      {v.doubt === "sender" && <p className="text-zinc-500">{reply ? t.invitation.otherAnswerer({ from: v.from, named: reply.addr }) : t.invitation.otherSender({ from: v.from })}</p>}
       {v.doubt === "organizer" && (
         <div role="alert" className={`space-y-2 ${warningBox}`}>
-          <p className="break-words">{t.invitation.otherOrganizer(v.from, organizerOf(v.stored), organizerOf(e))}</p>
+          <p className="break-words">{t.invitation.otherOrganizer({ from: v.from, before: organizerOf(v.stored), now: organizerOf(e) })}</p>
           {active && hasPlace && (
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-1" checked={despite} onChange={(x) => setDespite(x.target.checked)} />
@@ -242,7 +242,7 @@ function Enter({ v, disabled, onEnter }: { v: Data; disabled: boolean; onEnter: 
         <label className="flex items-center gap-2">
           <span className="shrink-0 text-zinc-500">{t.invitation.countsFor}</span>
           <select className={`${field} !mt-0`} value={participant} onChange={(x) => setParticipant(x.target.value)}>
-            <option value="">{t.invitation.asNew(v.answerer?.addr ?? "")}</option>
+            <option value="">{t.invitation.asNew({ address: v.answerer?.addr ?? "" })}</option>
             {others.map((a) => (
               <option key={a.addr} value={a.addr}>
                 {person(a)}

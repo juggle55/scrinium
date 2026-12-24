@@ -221,7 +221,7 @@ export default function MessageList({
     if (isBadRequest(query.error)) {
       return <p className="p-6 text-center text-sm text-zinc-500">{query.error?.message}</p>;
     }
-    return instead(<p className={`m-6 ${errorBox}`}>{t.list.failed(query.error?.message ?? "")}</p>);
+    return instead(<p className={`m-6 ${errorBox}`}>{t.list.failed({ reason: query.error?.message ?? "" })}</p>);
   }
   if (messages.length === 0 && selected === undefined) {
     return instead(<p className="p-6 text-center text-sm text-zinc-500">{emptyText}</p>);

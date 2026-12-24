@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.5.0
+
+Contacts and one search for everything (milestone M5).
+
 - **Contacts:** see, create, change, move and delete the contacts on your calendar
   server, and create, rename, hide and delete address books. Only what you changed is
   written, and details from other programs stay. If someone else changed the contact
@@ -11,6 +15,11 @@
   organisation or address.
 - **From a message:** a click on the sender or a recipient opens the contact, or the form
   for a new one.
+- **One search:** `/` now finds contacts and events, too, above the messages. Spaces and signs
+  in phone numbers do not matter, and `0170` also finds `+49 170`. A series shows its next
+  date. After the update, existing events and contacts are brought into the search in the
+  background, which can take a moment.
+- The calendar is faster with many repeating events.
 - Building Scrinium yourself now needs Go 1.27.
 - Fixed: changing one event of a series that has no identifier (`UID`) created a second,
   independent event. Scrinium now refuses to change such events one by one.
@@ -18,6 +27,12 @@
   a time zone. The container image was not affected.
 - Fixed: if something changed while a page was loading, the page could show the old
   state until the next change.
+
+Known limits:
+
+- Photos of contacts can only be changed in other programs, and groups are not shown.
+- Words of one or two letters are only found with the exact accents.
+- Tested with Radicale and RustiCal, not yet with real phones.
 
 ## v0.4.0
 

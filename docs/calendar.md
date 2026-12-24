@@ -81,6 +81,8 @@ sidebar, like calendars.
   change a contact. Photos can only be changed in other programs for now.
 - **Deleting a contact** can be undone for about two minutes. **Deleting an address book**
   cannot: only a [backup](#backup) brings it back.
+- **Search:** the field on the page filters the list. A link below it searches
+  everywhere: contacts, events and messages.
 - **Photos that are only links** are not shown, because loading them would tell their server
   when you look at someone.
 - **Hidden address books** are left out of the list, but still suggested while you write.

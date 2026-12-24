@@ -132,6 +132,7 @@ func run() error {
 	}
 
 	calendars := calendar.NewStore(davStore)
+	contactStore := contacts.NewStore(davStore)
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
@@ -144,10 +145,11 @@ func run() error {
 			Images:          images.NewLoader(),
 			Send:            sender,
 			Calendar:        calendars,
-			Contacts:        contacts.NewStore(davStore),
+			Contacts:        contactStore,
 			DAV:             davStore,
 			DAVSync:         davSync,
 			CalendarEditor:  calendar.NewEditor(calendars, davSync),
+			ContactsEditor:  contacts.NewEditor(contactStore, davSync),
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

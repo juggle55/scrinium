@@ -29,6 +29,14 @@ export const calendarShortcuts: Shortcut[] = [
   ["Esc", "closeEvent"],
 ];
 
+/** Only on the contacts pages. */
+export const contactShortcuts: Shortcut[] = [
+  ["c", "newContact"],
+  ["/", "filterContacts"],
+  ["j / k", "stepContact"],
+  ["Esc", "closeContact"],
+];
+
 const repeatable = "jk";
 /** On some keyboards these need Alt or AltGr. */
 const special = "#?/";

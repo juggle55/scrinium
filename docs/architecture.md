@@ -58,8 +58,8 @@ internal/davstore    login, sync, copy and writing, shared by calendar and conta
 internal/contentline the lines that iCalendar and vCard consist of (M4/M5)
 internal/calendar    calendars and events (M4)
 internal/calendar/ics reading and changing events: repetitions, time zones (M4)
-internal/contacts    address books, contacts, suggestions while writing (M5)
-internal/contacts/vcard reading vCard 2.1, 3.0 and 4.0 (M5)
+internal/contacts    address books and contacts: suggestions, changing them (M5)
+internal/contacts/vcard reading and changing vCards (M5)
 internal/invalid     the error for input that the user has to correct
 internal/phrase      everything the server says to users, for translating it
 internal/retry       when to try again, for both kinds of sync and for sending
@@ -71,7 +71,7 @@ internal/contain     keeps a panic from ending the program
 
 | Layer | Choice | Notes |
 |-------|--------|-------|
-| Backend | Go 1.26+, `net/http` (routing patterns) | Static binary, `CGO_ENABLED=0` |
+| Backend | Go 1.27+, `net/http` (routing patterns) | Static binary, `CGO_ENABLED=0` |
 | Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search |
 | IMAP | `github.com/emersion/go-imap/v2` (`imapclient`) | **Pre-release (beta)**: pin an exact version, test every upgrade against Dovecot |
 | MIME | `github.com/emersion/go-message` | Parsing and building messages; already a dependency of go-imap. Import `go-message/charset` for legacy charsets |
@@ -390,11 +390,32 @@ apply wherever the user is; for both, the browser sends its zone.
 
 - **Reading** accepts vCard 2.1, 3.0 and 4.0 as Apple, Google, Outlook, Thunderbird and
   DAVx5 write them. Groups are kept but are not contacts. A missing `UID` or name does not matter.
-- **Photos** stay in the raw text. Those that are only links are never loaded.
 - **Suggestions** match the beginning of an address, of its domain, or of any part of
   the name, nickname or organisation, regardless of case and accents. "ø" and "ł" are
   letters of their own. They never read the raw text: with 5000 contacts, 500 of them
-  with photos of 1 MB, and 20,000 addresses from mail, they take 4 to 15 ms.
+  with photos of 1 MB, and 20,000 addresses from mail, they take 4 to 15 ms. Contacts in
+  hidden address books are suggested, too.
+- **Changing** works like for events: `vcard/edit.go` replaces single lines of the raw
+  text. The browser only sends what the user has changed. Each email address, number and
+  the like has an ID made of its line, so that a change finds it again even after
+  someone else has changed other parts. If a line goes, those of its group that only
+  describe it (`X-`) go, too.
+- **Versions:** new contacts are 3.0, others keep their version. A contact in version 2.1
+  becomes 3.0 when it is changed; if it would not read the same afterwards, Scrinium
+  refuses. RustiCal does not accept 2.1 at all.
+- **`REV`** is written with each change and always differs from the last one. If no answer
+  arrives, it tells whether the change was stored.
+- **`FN`**, the name to show, follows the name if it was made of it before.
+- **Birthdays without a year** use Apple's `X-APPLE-OMIT-YEAR` in version 3.0, which has no
+  form of its own for them.
+- **Copies of an address** (`LABEL`, `X-ABADR`) are removed when the address changes, because
+  they would contradict it.
+- **Photos** stay in the raw text and have an endpoint of their own. Only JPEG, PNG, GIF
+  and WebP by their content are sent, with the policy for attachments. Links are never
+  loaded. The browser may keep photos, but has to ask each time whether it may show them.
+- **The list** is loaded as a whole, then sorted and filtered in the browser, which draws
+  only the rows on screen. With 5000 contacts that is 1.2 MB in 25 ms, and the filter
+  takes at most 6 ms.
 
 The cache is disposable: dropping these tables triggers a full resync. With
 mail, events and contacts in the same SQLite file, one search can cover all
@@ -614,3 +635,6 @@ To add a language:
 | 2026-12-23 | Our own texts in TypeScript instead of a translation package | Two languages need no loading, no extraction tool and no message format: functions do plurals, and the compiler finds what is missing |
 | 2026-12-23 | Calendar and contacts share login, sync and writing (`davstore`), but sync separately | The rules for tokens, ETags and conflicts are the same and hard to get right twice. One slow or broken part does not stop the other |
 | 2026-12-23 | A change during the first load of a query loads it once more | TanStack Query joins the running request, whose answer may be older than the change (`web/src/reload.ts`) |
+| 2026-12-24 | Contacts are sorted and filtered in the browser | It knows the order of each language, which SQLite does not, and answers at once |
+| 2026-12-24 | Birthdays without a year in the form of Apple | Version 3.0 has none, and most programs that know them at all know this one |
+| 2026-12-24 | Calendars and address books share their components in the browser | The list, the dialog, conflicts and unsaved input behave the same in both |

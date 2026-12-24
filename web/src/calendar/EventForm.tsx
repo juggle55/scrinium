@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { notify, showDialog } from "../actions";
+import { notify } from "../actions";
 import { api, ApiError, isNotFound, type Calendar, type CalendarEventDetails, type EventRefusal, type SavedEvent } from "../api";
+import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
 import { say, t } from "../i18n";
 import { Failure, Labelled } from "../parts";
 import { reloadCalendar } from "../queries";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "../ui";
+import { errorBox, field, primaryButton, secondaryButton } from "../ui";
+import { useUnsaved } from "../unsaved";
 import { isDay, today, weekday } from "./dates.ts";
-import { inputKeeper, unsavedInput, type FormState, type Input } from "./events.ts";
+import { eventKeeper, type FormState, type Input } from "./events.ts";
 import { changes, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type Values } from "./form.ts";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import { describeReminder, describeRule } from "./words.ts";
@@ -26,7 +28,7 @@ type Props = {
 /** Creates or changes an event, next to the calendar. */
 export default function EventForm(props: Props) {
   const { form, timeZone, calendars } = props;
-  const restored = unsavedInput(form.restore);
+  const restored = eventKeeper.get(form.restore);
   const { edit } = form;
   // Loaded once: what changes meanwhile must not change the input. The server
   // notices it when saving.
@@ -86,19 +88,9 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
   // The first values stay, even if the page draws this again with others.
   const [first] = useState(input);
   const [v, setValues] = useState(input.values);
-  const [keep] = useState(inputKeeper);
   const set = (patch: Partial<Values>) => setValues((old) => ({ ...old, ...patch }));
   const { edit } = form;
 
-  const latest = useRef(v);
-  latest.current = v;
-  const left = useRef(false); // on purpose
-  const leave = (event?: CalendarEventDetails) => {
-    left.current = true;
-    onDone(event);
-  };
-
-  type Attempt = { etag?: string; dropMisfits?: boolean; anew?: boolean };
   const save = useMutation({
     mutationFn: ({ etag = first.event?.etag, dropMisfits = false, anew = false }: Attempt): Promise<SavedEvent> =>
       edit && !anew
@@ -109,41 +101,23 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
         lastCalendar = event.calendarId;
       }
       reloadCalendar();
-      leave(event);
+      done(event);
       notify(warning ? say(warning) : edit ? t.form.saved : t.form.created, !!warning);
     },
   });
-  const pending = useRef(false);
-  pending.current = save.isPending;
-
-  // Whatever leads away from the form, the input can be brought back.
-  const restoreRef = useRef(onRestore);
-  restoreRef.current = onRestore;
-  useEffect(() => {
-    left.current = false;
-    const warn = (e: BeforeUnloadEvent) => {
-      if (isDirty(first.before, latest.current)) {
-        e.preventDefault();
-      }
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      if (!left.current && !pending.current && isDirty(first.before, latest.current)) {
-        const id = keep({ ...first, values: latest.current });
-        notify(t.form.discarded, true, () => restoreRef.current(id), t.form.keepEditing);
-      }
-    };
-  }, [first, keep]);
-
-  const cancel = () => {
-    if (!isDirty(first.before, v)) {
-      leave();
-      return;
-    }
-    showDialog({ kind: "confirm", title: t.form.discard, text: t.form.discardText, button: t.form.discardButton, run: () => leave() });
+  const { leave, cancel } = useUnsaved({
+    keeper: eventKeeper,
+    input: { ...first, values: v },
+    dirty: isDirty(first.before, v),
+    saving: save.isPending,
+    texts: t.form,
+    onRestore,
+  });
+  const done = (event?: CalendarEventDetails) => {
+    leave();
+    onDone(event);
   };
-  const refusal = save.error instanceof ApiError ? save.error.refusal : undefined;
+  const refusal = save.error instanceof ApiError ? (save.error.refusal as EventRefusal | undefined) : undefined;
   const people = first.event && (first.event.organizer || first.event.attendees.length > 0);
   const repeatable = !edit?.only;
 
@@ -156,7 +130,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
           return;
         }
         if (edit && !isDirty(first.before, v)) {
-          leave();
+          done();
           return;
         }
         save.mutate({});
@@ -164,7 +138,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
-          cancel();
+          cancel(onDone);
         } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
           e.preventDefault();
           e.currentTarget.requestSubmit();
@@ -239,22 +213,21 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
       {refusal ? (
         <Decision
           refusal={refusal}
-          before={first.before}
-          mine={v}
-          calendars={calendars}
-          timeZone={timeZone}
+          goneText={t.form.goneText}
           busy={save.isPending}
           onKeep={() => {
             reloadCalendar();
-            leave(refusal.current ?? undefined);
+            done(refusal.current ?? undefined);
           }}
           onSave={(attempt) => save.mutate({ ...save.variables, ...attempt })}
-        />
+        >
+          {refusal.current && <Comparison fields={compare({ before: first.before, mine: v, current: refusal.current, calendars, timeZone })} />}
+        </Decision>
       ) : (
         save.isError && <Failure>{save.error.message}</Failure>
       )}
       <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-        <button type="button" onClick={cancel} className={secondaryButton}>
+        <button type="button" onClick={() => cancel(onDone)} className={secondaryButton}>
           {t.cancel}
         </button>
         <button type="submit" disabled={save.isPending || !!refusal} className={primaryButton}>
@@ -439,64 +412,10 @@ function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
   );
 }
 
-type DecisionProps = {
-  refusal: EventRefusal;
-  before: Values;
-  mine: Values;
-  calendars: Calendar[];
-  timeZone: string;
-  busy: boolean;
-  onKeep: () => void;
-  onSave: (attempt: { etag?: string; dropMisfits?: boolean; anew?: boolean }) => void;
-};
-
-/** What to do if the event is no longer as it was when the form was opened. */
-function Decision({ refusal, before, mine, calendars, timeZone, busy, onKeep, onSave }: DecisionProps) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-  }, [refusal]);
-  const { current } = refusal;
-  const button = (label: string, attempt: Parameters<typeof onSave>[0]) => (
-    <button type="button" disabled={busy} onClick={() => onSave(attempt)} className={primaryButton}>
-      {label}
-    </button>
-  );
-  return (
-    <div ref={box} role="alert" className={`${warningBox} scroll-mb-24 space-y-3`}>
-      <p className="font-medium">{say(refusal.error)}</p>
-      {refusal.reason === "misfits" && (
-        <>
-          <p>{t.form.misfits}</p>
-          {button(t.form.saveAnyway, { dropMisfits: true })}
-        </>
-      )}
-      {refusal.reason === "deleted" && (
-        <>
-          <p>{t.form.goneText}</p>
-          {button(t.form.createAgain, { anew: true })}
-        </>
-      )}
-      {refusal.reason === "changed" && current && (
-        <>
-          <p>{t.form.conflict}</p>
-          <Comparison before={before} mine={mine} current={current} calendars={calendars} timeZone={timeZone} />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onKeep} className={secondaryButton}>
-              {t.form.keepOther}
-            </button>
-            {button(t.form.overwrite, { etag: current.etag })}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-type ComparisonProps = Pick<DecisionProps, "before" | "mine" | "calendars" | "timeZone"> & { current: CalendarEventDetails };
+type ComparisonProps = { before: Values; mine: Values; current: CalendarEventDetails; calendars: Calendar[]; timeZone: string };
 
 /** Everything that either side has changed. */
-function Comparison({ before, mine, current, calendars, timeZone }: ComparisonProps) {
+function compare({ before, mine, current, calendars, timeZone }: ComparisonProps): Compared[] {
   const theirs = toValues(current, timeZone);
   const rows: [label: string, show: (v: Values, rule: string) => string][] = [
     [t.form.title, (v) => v.title],
@@ -515,28 +434,10 @@ function Comparison({ before, mine, current, calendars, timeZone }: ComparisonPr
     [t.event.place, (v) => v.location],
     [t.event.description, (v) => v.description.trim()],
   ];
-  return (
-    <dl className="space-y-2">
-      {rows.map(([label, show]) => {
-        const [old, there, own] = [show(before, ""), show(theirs, current.recurrence), show(mine, "")];
-        const after = own !== old ? own : there;
-        if (there === old && after === there) {
-          return null;
-        }
-        return (
-          <div key={label}>
-            <dt className="font-medium">{label}</dt>
-            <dd className="grid grid-cols-[auto_1fr] gap-x-2">
-              <span>{t.form.there}:</span>
-              <span className="min-w-0 break-words whitespace-pre-wrap">{there || t.form.nothing}</span>
-              <span>{t.form.yours}:</span>
-              <span className="min-w-0 break-words whitespace-pre-wrap">{after || t.form.nothing}</span>
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
-  );
+  return rows.map(([label, show]) => {
+    const [old, there, own] = [show(before, ""), show(theirs, current.recurrence), show(mine, "")];
+    return { label, before: old, there, after: own !== old ? own : there };
+  });
 }
 
 function whenText(v: Values): string {

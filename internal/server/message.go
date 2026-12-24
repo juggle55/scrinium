@@ -115,7 +115,7 @@ func (s *server) getPart(w http.ResponseWriter, r *http.Request) {
 	for _, p := range m.Parts {
 		if p.ID == r.PathValue("part") {
 			mediaType, image := mime.TypeOf(p.Data)
-			writeData(w, mediaType, mime.Disposition(image, p.Name), p.Data)
+			writeData(w, mediaType, mime.Disposition(image, p.Name), "no-store", p.Data)
 			return
 		}
 	}
@@ -141,17 +141,17 @@ func (s *server) getImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, phrase.ImageFailed.Say())
 		return
 	}
-	writeData(w, mediaType, mime.Disposition(true, "image"), data)
+	writeData(w, mediaType, mime.Disposition(true, "image"), "no-store", data)
 }
 
 // writeData sends something that came from a stranger. The policy makes it
 // harmless even if a browser were to show it as a page.
-func writeData(w http.ResponseWriter, mediaType, disposition string, data []byte) {
+func writeData(w http.ResponseWriter, mediaType, disposition, cache string, data []byte) {
 	h := w.Header()
 	h.Set("Content-Type", mediaType)
 	h.Set("Content-Disposition", disposition)
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox; frame-ancestors 'none'")
-	h.Set("Cache-Control", "no-store")
+	h.Set("Cache-Control", cache)
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	w.Write(data) //nolint:errcheck
 }

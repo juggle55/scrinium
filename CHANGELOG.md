@@ -2,10 +2,16 @@
 
 ## Unreleased
 
-- **Contacts:** Scrinium reads the address books of your calendar server and suggests
-  your contacts while you write, by name, nickname, organisation or address. An
-  existing login loads them by itself after the update. Pages to see and change
-  contacts come later.
+- **Contacts:** see, create, change, move and delete the contacts on your calendar
+  server, and create, rename, hide and delete address books. Only what you changed is
+  written, and details from other programs stay. If someone else changed the contact
+  meanwhile, you see both versions. Deleting a contact can be undone. An existing login
+  loads the contacts by itself after the update.
+- **Suggestions:** your contacts are suggested while you write, by name, nickname,
+  organisation or address.
+- **From a message:** a click on the sender or a recipient opens the contact, or the form
+  for a new one.
+- Building Scrinium yourself now needs Go 1.27.
 - Fixed: changing one event of a series that has no identifier (`UID`) created a second,
   independent event. Scrinium now refuses to change such events one by one.
 - Fixed: built with Go 1.26, Scrinium never finished creating or changing events with

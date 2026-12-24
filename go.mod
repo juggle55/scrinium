@@ -1,6 +1,6 @@
 module github.com/juggle55/scrinium
 
-go 1.26.0
+go 1.27
 
 require (
 	github.com/emersion/go-ical v0.0.0-20261223184706-a50ced66ec10

@@ -45,6 +45,8 @@ type Options struct {
 	Contacts *contacts.Store
 	// CalendarEditor changes events and calendars.
 	CalendarEditor *calendar.Editor
+	// ContactsEditor changes contacts and address books.
+	ContactsEditor *contacts.Editor
 	Version        string
 	Frontend       fs.FS // built single-page app (web/dist)
 
@@ -111,7 +113,17 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("PUT /api/v1/dav/account", s.saveDAVAccount)
 	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)
 	api.HandleFunc("GET /api/v1/address-books", s.listAddressBooks)
+	api.HandleFunc("POST /api/v1/address-books", s.createAddressBook)
+	api.HandleFunc("PATCH /api/v1/address-books/{id}", s.updateAddressBook)
+	api.HandleFunc("DELETE /api/v1/address-books/{id}", s.deleteAddressBook)
 	api.HandleFunc("POST /api/v1/address-books/refresh", s.refreshAddressBooks)
+	api.HandleFunc("GET /api/v1/contacts", s.listContacts)
+	api.HandleFunc("POST /api/v1/contacts", s.createContact)
+	api.HandleFunc("POST /api/v1/contacts/undo", s.undoDeleteContact)
+	api.HandleFunc("GET /api/v1/contacts/{id}", s.getContact)
+	api.HandleFunc("PUT /api/v1/contacts/{id}", s.updateContact)
+	api.HandleFunc("DELETE /api/v1/contacts/{id}", s.deleteContact)
+	api.HandleFunc("GET /api/v1/contacts/{id}/photo", s.getContactPhoto)
 	api.HandleFunc("GET /api/v1/calendars", s.listCalendars)
 	api.HandleFunc("POST /api/v1/calendars", s.createCalendar)
 	api.HandleFunc("PATCH /api/v1/calendars/{id}", s.updateCalendar)

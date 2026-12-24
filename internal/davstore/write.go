@@ -2,12 +2,15 @@ package davstore
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"net"
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/dav"
 )
@@ -26,6 +29,8 @@ var (
 	ErrUnclear = errors.New("no answer to a change of an object")
 	// ErrCollectionUnclear means the same for a collection.
 	ErrCollectionUnclear = errors.New("no answer to a change of a collection")
+	// ErrWrongName means that the user has not confirmed deleting a collection.
+	ErrWrongName = errors.New("not the name of the collection")
 	// ErrUndoTooLate means that a deleted object cannot be brought back.
 	ErrUndoTooLate = errors.New("too late to undo")
 )
@@ -106,6 +111,9 @@ func (d *Editor) Open(ctx context.Context, userID, id int64, etag string) (*Sess
 	s, err := d.Session(ctx, userID)
 	return s, o, err
 }
+
+// NewUID returns the UID of a new object.
+func NewUID() string { return strings.ToLower(rand.Text()) + "@scrinium" }
 
 // Create stores a new object and returns its id.
 func (s *Session) Create(to Collection, text string) (id int64, err error) {
@@ -280,10 +288,10 @@ func (s *Session) saved(collectionID int64, path, text string) (id int64, err er
 
 // --- collections -------------------------------------------------------------------
 
-// ChangeCollections runs change and loads the list of collections again. If the
+// changeCollections runs change and loads the list of collections again. If the
 // result is unclear, change has worked if the collection at path exists or not,
 // as it says. Without a path, there is no way to know.
-func (d *Editor) ChangeCollections(ctx context.Context, userID int64, change func(context.Context, *Session, []string) (path string, exists bool, err error)) error {
+func (d *Editor) changeCollections(ctx context.Context, userID int64, change func(context.Context, *Session, []string) (path string, exists bool, err error)) error {
 	s, err := d.Session(ctx, userID)
 	if err != nil {
 		return err
@@ -327,5 +335,52 @@ func (d *Editor) ChangeCollections(ctx context.Context, userID int64, change fun
 	return s.store.write(ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
 		_, err := replaceCollections(ctx, tx, s.userID, s.kind, list)
 		return err
+	})
+}
+
+// MaxCollectionName is the longest name in characters.
+const MaxCollectionName = 100
+
+// CleanName returns the name of a new or renamed collection, if it can have it.
+func CleanName(name string) (clean string, ok bool) {
+	clean = strings.TrimSpace(name)
+	return clean, clean != "" && utf8.RuneCountInString(clean) <= MaxCollectionName && utf8.ValidString(clean) && !strings.ContainsFunc(clean, unicode.IsControl)
+}
+
+// CreateCollection runs create with an unused path where the user has theirs.
+func (d *Editor) CreateCollection(ctx context.Context, userID int64, create func(ctx context.Context, client *dav.Client, path string) error) error {
+	return d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, homes []string) (string, bool, error) {
+		path := dav.NewPath(homes[0], "/")
+		return path, true, create(ctx, s.Client, path)
+	})
+}
+
+// ChangeCollection changes the name or the colour. Nil stays as it is.
+func (d *Editor) ChangeCollection(ctx context.Context, userID, id int64, name, color *string) error {
+	t, err := d.Target(ctx, userID, id)
+	if err != nil {
+		return err
+	}
+	return d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, _ []string) (string, bool, error) {
+		return "", false, s.Client.SetLook(ctx, t.Path, name, color)
+	})
+}
+
+// DeleteCollection removes a collection with everything in it. The name has to
+// be right, because this cannot be undone. If not, the error is ErrWrongName.
+func (d *Editor) DeleteCollection(ctx context.Context, userID, id int64, name string) error {
+	t, err := d.Target(ctx, userID, id)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(name) != t.Name {
+		return ErrWrongName
+	}
+	return d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, _ []string) (string, bool, error) {
+		err := s.Client.DeleteCollection(ctx, t.Path)
+		if dav.IsGone(err) {
+			err = nil
+		}
+		return t.Path, false, err
 	})
 }

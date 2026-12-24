@@ -1,4 +1,4 @@
-import { api, type Draft, type DraftContent, type NewDraft } from "./api";
+import { api, type Account, type Address, type Draft, type DraftContent, type NewDraft } from "./api";
 import { language } from "./i18n";
 import { navigate } from "./router";
 
@@ -8,6 +8,24 @@ let origin = "/";
 export async function compose(what: NewDraft) {
   openDraft((await api.createDraft({ ...what, language })).id);
 }
+
+/** Creates a draft to somebody and opens it. */
+export async function composeTo(accountId: number, to: Address) {
+  const { id, cc, bcc, subject, text } = await api.createDraft({ mode: "new", accountId, language });
+  await api.updateDraft(id, { accountId, to: `${formatAddress(to)}, `, cc, bcc, subject, text });
+  openDraft(id);
+}
+
+/** As it is written in a field for recipients. */
+export function formatAddress({ name, addr }: Address): string {
+  if (!name) {
+    return addr;
+  }
+  return /^[\p{L}\p{N}\p{M} '-]*$/u.test(name) ? `${name} <${addr}>` : `"${name.replace(/["\\]/g, "\\$&")}" <${addr}>`;
+}
+
+/** The account to send from if nothing else decides: the first one in use. */
+export const defaultSender = (accounts?: Account[]) => (accounts?.find((a) => a.enabled) ?? accounts?.[0])?.id;
 
 export function openDraft(id: number) {
   if (!window.location.pathname.startsWith("/compose/")) {

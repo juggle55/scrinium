@@ -21,6 +21,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/contacts"
+	"github.com/juggle55/scrinium/internal/contacts/vcard"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -47,6 +48,7 @@ var apiTypes = []struct {
 	{"LoginRequest", loginRequest{}},
 	{"User", auth.User{}},
 	{"Language", auth.Language("")},
+	{"ContactOrder", auth.ContactOrder("")},
 	{"Preferences", auth.Preferences{}},
 
 	{"Security", connect.Security("")},
@@ -98,7 +100,27 @@ var apiTypes = []struct {
 	{"DAVAccount", davstore.Account{}},
 	{"AddressBook", contacts.AddressBook{}},
 	{"AddressBooks", addressBooksResponse{}},
+	{"NewAddressBook", newAddressBook{}},
+	{"AddressBookChange", addressBookChange{}},
+	{"AddressBookRemoval", addressBookRemoval{}},
 	{"Suggestion", contacts.Suggestion{}},
+	{"Contact", contacts.Contact{}},
+	{"ContactKind", vcard.Kind("")},
+	{"ContactLabel", vcard.Label{}},
+	{"ContactEntry", vcard.Entry{}},
+	{"PostalAddress", vcard.Address{}},
+	{"ContactFields", vcard.Card{}},
+	{"ContactDetails", contacts.Details{}},
+	{"ContactLabelChange", vcard.LabelChange{}},
+	{"ContactEntryChange", vcard.EntryChange{}},
+	{"PostalAddressChange", vcard.AddressChange{}},
+	{"ContactFieldsChange", vcard.Change{}},
+	{"NewContact", contacts.NewContact{}},
+	{"ContactChange", contacts.ContactChange{}},
+	{"ContactRemoval", contactRemoval{}},
+	{"RemovedContact", removedContact{}},
+	{"SavedContact", contacts.Saved{}},
+	{"ContactRefusal", contactRefusal{}},
 	{"Calendar", calendar.Calendar{}},
 	{"NewCalendar", calendar.NewCalendar{}},
 	{"CalendarChange", calendarChange{}},

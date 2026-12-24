@@ -5,6 +5,8 @@ import { de } from "./de.ts";
 import { en, type Texts } from "./en.ts";
 import { serverGerman } from "./server.de.ts";
 
+export type { CollectionTexts } from "./en.ts";
+
 export type Translated = Exclude<Language, "">;
 
 const languages: Record<Translated, { texts: Texts; server?: Record<string, string> }> = {

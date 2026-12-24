@@ -49,10 +49,16 @@ export type Language =
   | "en"
   | "de";
 
+/** ContactOrder is the name that counts when contacts are sorted. */
+export type ContactOrder =
+  | "last"
+  | "first";
+
 /** Preferences are what users can choose for themselves. */
 export type Preferences = {
   markSeenOnOpen: boolean;
   language: Language;
+  contactOrder: ContactOrder;
 };
 
 /** Security says how a connection is encrypted. */
@@ -447,6 +453,8 @@ export type AddressBook = {
   id: number;
   name: string;
   readOnly: boolean;
+  /** hidden address books are left out by the browser, not by the API. */
+  hidden: boolean;
   contacts: number;
   /** unreadable counts contacts that Scrinium cannot read and does not show. */
   unreadable: number;
@@ -459,10 +467,215 @@ export type AddressBooks = {
   status: DAVStatus | null;
 };
 
+/** NewAddressBook is an address book to create. */
+export type NewAddressBook = {
+  name: string;
+};
+
+/** AddressBookChange leaves out what stays. */
+export type AddressBookChange = {
+  hidden: boolean | null;
+  name: string | null;
+};
+
+/** AddressBookRemoval repeats the name, because this cannot be undone. */
+export type AddressBookRemoval = {
+  name: string;
+};
+
 /** Suggestion is someone to write to. */
 export type Suggestion = {
   name: string;
   addr: string;
+};
+
+/** Contact is what the list of all contacts shows, and what its filter looks at. */
+export type Contact = {
+  id: number;
+  addressBookId: number;
+  name: string;
+  firstName: string;
+  lastName: string;
+  nickname: string;
+  organization: string;
+  /** the preferred one first */
+  emails: string[];
+  phones: string[];
+  hasPhoto: boolean;
+};
+
+/** ContactKind is one of the usual names. */
+export type ContactKind =
+  | "" // or a name of its own
+  | "home"
+  | "work"
+  | "mobile"
+  | "fax"
+  | "pager"
+  | "main"
+  | "other";
+
+/** ContactLabel says what an entry is for. */
+export type ContactLabel = {
+  kind: ContactKind;
+  /** label is a name that the user has chosen instead of a kind. */
+  label: string;
+  preferred: boolean;
+};
+
+/** ContactEntry is an email address, a phone number or a website. */
+export type ContactEntry = ContactLabel & {
+  /**
+   * id finds the entry again in the text it was read from. It stays the same until its line
+   * changes.
+   */
+  id: string;
+  value: string;
+};
+
+/** PostalAddress is a postal address. */
+export type PostalAddress = ContactLabel & {
+  /** see Entry */
+  id: string;
+  /** can have several lines */
+  street: string;
+  city: string;
+  region: string;
+  code: string;
+  country: string;
+};
+
+/**
+ * ContactFields is a contact. Every text is valid UTF-8 without control characters, and only
+ * the note and the streets have more than one line.
+ */
+export type ContactFields = {
+  /** name is what to show. It is only empty if there is nothing to take one from. */
+  name: string;
+  firstName: string;
+  lastName: string;
+  /** all other first names */
+  middleName: string;
+  /** such as Dr. */
+  prefix: string;
+  suffix: string;
+  nickname: string;
+  /** organization is the first part, Department everything behind it. */
+  organization: string;
+  department: string;
+  title: string;
+  /**
+   * emails and the other lists begin with the preferred one. The others are in the order of
+   * the text.
+   */
+  emails: ContactEntry[];
+  phones: ContactEntry[];
+  websites: ContactEntry[];
+  addresses: PostalAddress[];
+  /** birthday is a day like 1990-12-10, or --12-10 without a year. */
+  birthday: string;
+  note: string;
+};
+
+/** ContactDetails is everything about one contact that Scrinium understands. */
+export type ContactDetails = ContactFields & {
+  id: number;
+  addressBookId: number;
+  /** for changing it, may be empty */
+  etag: string;
+  hasPhoto: boolean;
+};
+
+/**
+ * ContactLabelChange is what an entry is for from now on: one of the usual kinds, or if that
+ * is empty, a name of its own.
+ */
+export type ContactLabelChange = {
+  kind: ContactKind;
+  label: string;
+};
+
+/** ContactEntryChange changes, adds or removes one entry. */
+export type ContactEntryChange = ContactLabelChange & {
+  /**
+   * id is the one of the entry, empty for a new one. If it does not exist any more, a changed
+   * entry is added.
+   */
+  id: string;
+  remove: boolean;
+  value: string;
+};
+
+/** PostalAddressChange is an EntryChange for a postal address. */
+export type PostalAddressChange = ContactLabelChange & {
+  id: string;
+  remove: boolean;
+  street: string;
+  city: string;
+  region: string;
+  code: string;
+  country: string;
+};
+
+/**
+ * ContactFieldsChange is what the user wants to be different. Nil fields stay as they are,
+ * and so do entries that are not in the lists.
+ */
+export type ContactFieldsChange = {
+  firstName: string | null;
+  lastName: string | null;
+  middleName: string | null;
+  prefix: string | null;
+  suffix: string | null;
+  nickname: string | null;
+  organization: string | null;
+  department: string | null;
+  title: string | null;
+  /** 1990-12-10, --12-10 without a year, or empty */
+  birthday: string | null;
+  note: string | null;
+  emails: ContactEntryChange[];
+  phones: ContactEntryChange[];
+  websites: ContactEntryChange[];
+  addresses: PostalAddressChange[];
+};
+
+/** NewContact is a contact to create. */
+export type NewContact = ContactFieldsChange & {
+  addressBookId: number;
+};
+
+/** ContactChange is what the user changed in the form. */
+export type ContactChange = ContactFieldsChange & {
+  /** etag is the one of the contact when the form was opened. */
+  etag: string;
+  /** addressBookId moves the contact to another address book, 0 leaves it. */
+  addressBookId: number;
+};
+
+/** ContactRemoval says which version of a contact to delete. */
+export type ContactRemoval = {
+  etag: string;
+};
+
+/** RemovedContact has the key that brings a contact back for a short time. */
+export type RemovedContact = {
+  undo: string;
+};
+
+/** SavedContact is a contact after a change. */
+export type SavedContact = {
+  contact: ContactDetails;
+  /** warning is missing if everything worked. */
+  warning?: ServerText;
+};
+
+/** ContactRefusal is the answer with status 409 if the user has to decide. */
+export type ContactRefusal = {
+  error: ServerText;
+  reason: EventRefusalReason;
+  /** current is what the contact looks like now, if it was changed. */
+  current: ContactDetails | null;
 };
 
 /** Calendar is a calendar on the server. */

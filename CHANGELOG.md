@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Names and several addresses:** mail now goes out with your name, once you have entered
+  it in the settings. Each account can have more addresses to send from, and answers come
+  from the one the message was sent to. Your provider has to allow the addresses.
+- **Signatures**, one for each address, in plain text. Quoting a message leaves out the
+  signature of the other person.
+- If the server does not accept the address you send from, the outbox says so.
+
+Known limits:
+
+- Not tested with other addresses at Gmail and Microsoft. Gmail is said to replace those
+  that are not set up there without an error.
+
 ## v0.5.0
 
 Contacts and one search for everything (milestone M5).

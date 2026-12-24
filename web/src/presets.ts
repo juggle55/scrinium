@@ -32,6 +32,14 @@ function servers(
   };
 }
 
+/** Providers with rules of their own about the addresses to send from. */
+export function senderRules(smtpHost: string): keyof Texts["senders"]["rules"] | undefined {
+  if (/^smtp\.(gmail|googlemail)\.com$/.test(smtpHost)) {
+    return "gmail";
+  }
+  return /^(smtp-mail\.outlook|smtp\.office365|outlook\.office365)\.com$/.test(smtpHost) ? "microsoft" : undefined;
+}
+
 export const presets: Preset[] = [
   { name: "", servers: servers("", "") },
   {

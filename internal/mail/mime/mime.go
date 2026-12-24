@@ -35,6 +35,7 @@ type Message struct {
 	Subject      string
 	From, To, Cc []Address
 	ReplyTo      []Address
+	DeliveredTo  []string  // where the servers on the way have put it
 	Date         time.Time // zero if missing or invalid
 	MessageID    string    // like those below without angle brackets
 	InReplyTo    []string
@@ -97,6 +98,7 @@ func Parse(raw []byte) *Message {
 	p.msg.Subject = headerText(&header, "Subject")
 	p.msg.From, p.msg.To, p.msg.Cc = addresses(&h, "From"), addresses(&h, "To"), addresses(&h, "Cc")
 	p.msg.ReplyTo = addresses(&h, "Reply-To")
+	p.msg.DeliveredTo = append(deliveredTo(&header, "Delivered-To"), deliveredTo(&header, "X-Original-To")...)
 	p.msg.Date, _ = h.Date()
 	if ids := messageIDs(&header, "Message-Id"); len(ids) > 0 {
 		p.msg.MessageID = ids[0]
@@ -379,6 +381,16 @@ func addresses(h *mail.Header, key string) []Address {
 	out := []Address{}
 	for _, a := range list {
 		out = append(out, Address{Name: FixText(a.Name), Addr: clean(a.Address)})
+	}
+	return out
+}
+
+// deliveredTo reads a header that can be there several times.
+func deliveredTo(h *message.Header, key string) (out []string) {
+	for fields := h.FieldsByKey(key); fields.Next(); {
+		if addr := strings.Trim(strings.TrimSpace(clean(fields.Value())), "<>"); strings.Contains(addr, "@") {
+			out = append(out, addr)
+		}
 	}
 	return out
 }

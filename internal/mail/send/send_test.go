@@ -37,9 +37,11 @@ type env struct {
 	hub     *events.Hub
 	service *Service
 	account int64
+	sender  int64
 
 	mu       sync.Mutex
 	login    error
+	mail     error
 	rcpt     map[string]error
 	data     func() error // called when the message has arrived
 	received []received
@@ -78,7 +80,7 @@ func newEnv(t *testing.T) *env {
 		SMTPHost: "127.0.0.1", SMTPPort: l.Addr().(*net.TCPAddr).Port, SMTPSecurity: connect.None,
 	}, password)
 	e.must(err)
-	e.account = a.ID
+	e.account, e.sender = a.ID, a.Senders[0].ID
 	e.newService()
 	return e
 }
@@ -131,7 +133,12 @@ func (s *session) Auth(string) (sasl.Server, error) {
 		return s.env.login
 	}), nil
 }
-func (s *session) Mail(from string, _ *smtp.MailOptions) error { s.msg.from = from; return nil }
+func (s *session) Mail(from string, _ *smtp.MailOptions) error {
+	s.env.mu.Lock()
+	defer s.env.mu.Unlock()
+	s.msg.from = from
+	return s.env.mail
+}
 func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 	s.env.mu.Lock()
 	defer s.env.mu.Unlock()
@@ -162,9 +169,9 @@ func (s *session) Data(r io.Reader) error {
 func (e *env) draft(to string) int64 {
 	e.t.Helper()
 	ctx := context.Background()
-	d, err := e.service.CreateDraft(ctx, userID, e.account, mime.Outgoing{})
+	d, err := e.service.CreateDraft(ctx, userID, e.sender, mime.Outgoing{})
 	e.must(err)
-	e.must(e.service.UpdateDraft(ctx, userID, d.ID, Content{AccountID: e.account, To: to, Subject: "Hi", Text: "Hello"}))
+	e.must(e.service.UpdateDraft(ctx, userID, d.ID, Content{SenderID: e.sender, To: to, Subject: "Hi", Text: "Hello"}))
 	return d.ID
 }
 
@@ -214,7 +221,7 @@ func TestSend(t *testing.T) {
 	id := e.draft("")
 	_, err := e.service.AddUpload(ctx, userID, id, mime.Attachment{Name: "a.txt", Type: "text/plain", Data: []byte("file")})
 	e.must(err)
-	e.must(e.service.UpdateDraft(ctx, userID, id, Content{AccountID: e.account, To: "Bob <bob@x.test>", Cc: "carol@x.test, BOB@x.test",
+	e.must(e.service.UpdateDraft(ctx, userID, id, Content{SenderID: e.sender, To: "Bob <bob@x.test>", Cc: "carol@x.test, BOB@x.test",
 		Bcc: "secret@x.test", Subject: "Hi", Text: "Hello"}))
 	_, err = e.service.Queue(ctx, userID, id)
 	e.must(err)
@@ -292,7 +299,7 @@ func TestPermanentFailureThenEdit(t *testing.T) {
 	if got != draft || d.Text != "Hello" || len(e.outbox()) != 0 {
 		t.Errorf("draft = %+v", d)
 	}
-	e.must(e.service.UpdateDraft(ctx, userID, got, Content{AccountID: e.account, To: "bob@x.test"}))
+	e.must(e.service.UpdateDraft(ctx, userID, got, Content{SenderID: e.sender, To: "bob@x.test"}))
 	_, err = e.service.Queue(ctx, userID, got)
 	e.must(err)
 	e.wait("sent", empty)
@@ -503,7 +510,7 @@ func TestAccountWithUnsentMessages(t *testing.T) {
 func TestDrafts(t *testing.T) {
 	e := newEnv(t)
 	ctx, s := context.Background(), e.service
-	d, err := s.CreateDraft(ctx, userID, e.account, mime.Outgoing{Subject: "Fwd: x", Attachments: []mime.Attachment{{Name: "../a", Data: nil}}})
+	d, err := s.CreateDraft(ctx, userID, e.sender, mime.Outgoing{Subject: "Fwd: x", Attachments: []mime.Attachment{{Name: "../a", Data: nil}}})
 	e.must(err)
 	if len(d.Attachments) != 1 || d.Attachments[0].Name != "a" || d.AccountID != e.account {
 		t.Errorf("draft = %+v", d)
@@ -535,7 +542,7 @@ func TestDrafts(t *testing.T) {
 			t.Errorf("bob's %s: %v", name, err)
 		}
 	}
-	b, err := s.CreateDraft(ctx, bob, e.account, mime.Outgoing{}) // alice's account
+	b, err := s.CreateDraft(ctx, bob, e.sender, mime.Outgoing{}) // alice's account
 	e.must(err)
 	if b.AccountID != 0 {
 		t.Error("bob can use alice's account")
@@ -550,12 +557,181 @@ func TestDrafts(t *testing.T) {
 	}
 
 	for _, c := range []Content{{To: ""}, {To: "nobody"}, {To: "a@x.test", Cc: "x"}, {To: "a@x.test", Bcc: "ü@x.test"}} {
-		c.AccountID = e.account
+		c.SenderID = e.sender
 		id := e.draft("x")
 		e.must(s.UpdateDraft(ctx, userID, id, c))
 		var wrong *invalid.Error
 		if _, err := s.Queue(ctx, userID, id); !errors.As(err, &wrong) {
 			t.Errorf("%+v: %v", c, err)
 		}
+	}
+}
+
+func (e *env) addSender(in accounts.NewSender) int64 {
+	e.t.Helper()
+	s, err := e.store.AddSender(context.Background(), userID, e.account, in)
+	e.must(err)
+	return s.ID
+}
+
+func TestSendFromAnotherAddress(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	shop := e.addSender(accounts.NewSender{Address: "shop@other.test", Name: "Müller, Jörg", Signature: "Jörg"})
+	d, err := e.service.CreateDraft(ctx, userID, shop, mime.Outgoing{Text: "\n\nBob wrote:\n> Hi\n"})
+	e.must(err)
+	if d.Text != "\n\n-- \nJörg\n\nBob wrote:\n> Hi\n" || d.SenderID != shop || d.AccountID != e.account {
+		t.Errorf("draft = %+v", d)
+	}
+	d.To = "bob@x.test"
+	e.must(e.service.UpdateDraft(ctx, userID, d.ID, d.Content))
+	_, err = e.service.Queue(ctx, userID, d.ID)
+	e.must(err)
+	e.must(e.service.Start())
+	e.wait("sent", empty)
+	m := mime.Parse([]byte(e.received[0].data))
+	if e.received[0].from != "shop@other.test" || m.From[0] != (mime.Address{Name: "Müller, Jörg", Addr: "shop@other.test"}) || !strings.HasSuffix(m.MessageID, "@other.test") {
+		t.Errorf("sent from %s, %+v, id %s", e.received[0].from, m.From, m.MessageID)
+	}
+	if strings.Count(m.Text, "Jörg") != 1 {
+		t.Errorf("text = %q", m.Text)
+	}
+}
+
+func TestRemovedSender(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	shop := e.addSender(accounts.NewSender{Address: "shop@x.test"})
+	waiting, later := e.draft("bob@x.test"), e.draft("bob@x.test")
+	for _, id := range []int64{waiting, later} {
+		e.must(e.service.UpdateDraft(ctx, userID, id, Content{SenderID: shop, To: "bob@x.test"}))
+	}
+	item, err := e.service.Queue(ctx, userID, waiting)
+	e.must(err)
+	e.must(e.store.RemoveSender(ctx, userID, e.account, shop))
+	d, err := e.service.Draft(ctx, userID, later)
+	e.must(err)
+	if d.SenderID != 0 || d.AccountID != e.account {
+		t.Errorf("draft = %+v", d.Content)
+	}
+	e.must(e.service.UpdateDraft(ctx, userID, later, d.Content)) // as the browser does while typing
+	var wrong *invalid.Error
+	if _, err := e.service.Queue(ctx, userID, later); !errors.As(err, &wrong) {
+		t.Errorf("sent from some other address: %v", err)
+	}
+	d.SenderID = e.sender
+	e.must(e.service.UpdateDraft(ctx, userID, later, d.Content))
+	_, err = e.service.Queue(ctx, userID, later)
+	e.must(err)
+
+	// What waits in the outbox goes out as it is.
+	e.must(e.service.Start())
+	e.wait("sent", empty)
+	if e.received[0].from != "shop@x.test" || e.received[1].from != "alice@example.test" {
+		t.Errorf("item %d: received %+v", item, e.received)
+	}
+}
+
+func TestSenderIsRefused(t *testing.T) {
+	enhanced := smtp.EnhancedCode{5, 7, 1}
+	for name, set := range map[string]func(e *env, err error){
+		"MAIL": func(e *env, err error) { e.mail = err },
+		"RCPT": func(e *env, err error) { e.rcpt["bob@x.test"] = err },
+		"DATA": func(e *env, err error) { e.data = func() error { return err } },
+	} {
+		for _, refusal := range []*smtp.SMTPError{
+			{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 7, 60}, Message: "SMTP; Client does not have permissions to send as this sender"},
+			{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 2, 0}, Message: "STOREDRV.Submission.Exception:SendAsDeniedException"},
+			{Code: 553, EnhancedCode: enhanced, Message: "<shop@x.test>: Sender address rejected: not owned by user alice"},
+		} {
+			t.Run(name+" "+refusal.Message[:8], func(t *testing.T) {
+				e := newEnv(t)
+				ctx := context.Background()
+				shop := e.addSender(accounts.NewSender{Address: "shop@x.test"})
+				id := e.draft("bob@x.test")
+				content := Content{SenderID: shop, To: "bob@x.test", Text: "Hello"}
+				e.must(e.service.UpdateDraft(ctx, userID, id, content))
+				_, err := e.service.Queue(ctx, userID, id)
+				e.must(err)
+				set(e, refusal)
+				e.must(e.service.Start())
+				list := e.wait("failed", in(Failed))
+				if list[0].Error[0].Code != "senderRefused" || !strings.Contains(list[0].Error.String(), "shop@x.test") {
+					t.Errorf("error = %s", list[0].Error)
+				}
+				e.set(func() { e.mail, e.data = nil, nil; clear(e.rcpt) })
+				back, err := e.service.Edit(ctx, userID, list[0].ID)
+				e.must(err)
+				content.SenderID = e.sender
+				e.must(e.service.UpdateDraft(ctx, userID, back, content))
+				_, err = e.service.Queue(ctx, userID, back)
+				e.must(err)
+				e.wait("sent", empty)
+				if len(e.received) != 1 || e.received[0].from != "alice@example.test" {
+					t.Errorf("received %+v", e.received)
+				}
+			})
+		}
+	}
+}
+
+// A draft with nothing but a signature is not worth a place in the list.
+func TestOnlyASignature(t *testing.T) {
+	e := newEnv(t)
+	ctx, s := context.Background(), e.service
+	shop := e.addSender(accounts.NewSender{Address: "shop@x.test", Signature: "Shop\nTel. 1"})
+	listed := func() bool {
+		list, err := s.Drafts(ctx, userID)
+		e.must(err)
+		return len(list) > 0
+	}
+	d, err := s.CreateDraft(ctx, userID, shop, mime.Outgoing{})
+	e.must(err)
+	update := func(c Content) { e.t.Helper(); e.must(s.UpdateDraft(ctx, userID, d.ID, c)) }
+	for _, step := range []struct {
+		what string
+		c    Content
+		want bool
+	}{
+		{"another address", Content{SenderID: e.sender}, false},
+		{"and back", Content{SenderID: shop, Text: "\n\n-- \nShop\nTel. 1"}, false},
+		{"a text", Content{SenderID: shop, Text: "x\n\n-- \nShop\nTel. 1"}, true},
+		{"no text again", Content{SenderID: shop, Text: "\n\n-- \nShop\nTel. 1"}, false},
+		{"an edited signature", Content{SenderID: shop, Text: "\n\n-- \nShop\nTel. 2"}, true},
+		{"a subject", Content{SenderID: shop, Subject: "x"}, true},
+	} {
+		if update(step.c); listed() != step.want {
+			t.Errorf("%s: listed %v", step.what, !step.want)
+		}
+	}
+	update(Content{SenderID: shop})
+	_, err = s.AddUpload(ctx, userID, d.ID, mime.Attachment{Name: "a"})
+	e.must(err)
+	if update(Content{SenderID: e.sender}); !listed() {
+		t.Error("a draft with a file is not listed")
+	}
+	e.must(s.DeleteDraft(ctx, userID, d.ID))
+
+	d, err = s.CreateDraft(ctx, userID, shop, mime.Outgoing{To: []mime.Address{{Addr: "bob@x.test"}}, InReplyTo: "a@x", Text: "\n\nBob wrote:\n> Hi\n"})
+	e.must(err)
+	if update(Content{SenderID: e.sender, To: d.To, Text: "\n\nBob wrote:\n> Hi\n"}); listed() {
+		t.Error("an answer with another address counts as edited")
+	}
+	if update(Content{SenderID: e.sender, To: d.To, Text: "Yes\n\nBob wrote:\n> Hi\n"}); !listed() {
+		t.Error("an edited answer is not listed")
+	}
+}
+
+func TestOthersCannotSendFromMyAddress(t *testing.T) {
+	e := newEnv(t)
+	const bob = 2
+	d, err := e.service.CreateDraft(context.Background(), bob, 0, mime.Outgoing{})
+	e.must(err)
+	e.must(e.service.UpdateDraft(context.Background(), bob, d.ID, Content{SenderID: e.sender, AccountID: e.account, To: "x@x.test"}))
+	got, err := e.service.Draft(context.Background(), bob, d.ID)
+	e.must(err)
+	var wrong *invalid.Error
+	if _, err := e.service.Queue(context.Background(), bob, d.ID); !errors.As(err, &wrong) || got.SenderID != 0 || got.AccountID != 0 {
+		t.Errorf("draft %+v, %v", got.Content, err)
 	}
 }

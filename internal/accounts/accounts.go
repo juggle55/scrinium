@@ -63,6 +63,8 @@ type Account struct {
 	// NeedsSignIn means that the permission of the provider has ended, or
 	// cannot be read with the current key.
 	NeedsSignIn bool `json:"needsSignIn"`
+	// Senders are the addresses to send from, the account's own first.
+	Senders []Sender `json:"senders"`
 }
 
 // AuthMethod is how an account logs in to its servers.
@@ -119,15 +121,26 @@ func (s *Store) scan(r row) (a Account, sealed []byte, err error) {
 }
 
 type queryer interface {
+	querier
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 func (s *Store) get(ctx context.Context, q queryer, userID, id int64) (Account, []byte, error) {
-	return s.scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM accounts WHERE id = ? AND user_id = ?`, id, userID))
+	a, sealed, err := s.scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM accounts WHERE id = ? AND user_id = ?`, id, userID))
+	if err != nil {
+		return a, sealed, err
+	}
+	own, err := senders(ctx, q, userID, id)
+	a.Senders = own[id]
+	return a, sealed, err
 }
 
 // List returns the user's accounts in the order they were added.
 func (s *Store) List(ctx context.Context, userID int64) ([]Account, error) {
+	own, err := senders(ctx, s.db, userID, 0)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM accounts WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
@@ -138,6 +151,9 @@ func (s *Store) List(ctx context.Context, userID int64) ([]Account, error) {
 		a, _, err := s.scan(rows)
 		if err != nil {
 			return nil, err
+		}
+		if a.Senders = own[a.ID]; a.Senders == nil {
+			continue // added between the two queries
 		}
 		list = append(list, a)
 	}
@@ -223,6 +239,9 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		}
 
 		in := a.Settings
+		if !strings.EqualFold(in.Email, before.Email) && a.has(in.Email) {
+			return invalid.New(phrase.SenderExists.Say(in.Email))
+		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
 				smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, updated_at = ?
@@ -248,11 +267,9 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 			if sealed, err = s.setSecret(ctx, tx, id, *sec); err != nil {
 				return err
 			}
-			if a, _, err = s.get(ctx, tx, userID, id); err != nil {
-				return err
-			}
 		}
-		return nil
+		a, _, err = s.get(ctx, tx, userID, id)
+		return err
 	})
 	return a, sealed, err
 }

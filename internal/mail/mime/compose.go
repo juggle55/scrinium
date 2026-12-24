@@ -309,7 +309,7 @@ func Reply(m *Message, all bool, own []string, w Wording) Outgoing {
 	}
 
 	isOwn := func(a Address) bool {
-		return slices.ContainsFunc(own, func(s string) bool { return strings.EqualFold(s, a.Addr) })
+		return slices.ContainsFunc(own, func(s string) bool { return BelongsTo(a.Addr, s) })
 	}
 	o.To = withAddr(m.ReplyTo)
 	if len(o.To) == 0 {
@@ -335,7 +335,7 @@ func Reply(m *Message, all bool, own []string, w Wording) Outgoing {
 	if !m.Date.IsZero() {
 		intro = fmt.Sprintf(w.wroteOn, who, m.Date.Format(w.wroteDate))
 	}
-	o.Text = "\n\n" + intro + "\n" + quote(m.Text)
+	o.Text = "\n\n" + intro + "\n" + quote(withoutSignature(m.Text))
 	return o
 }
 

@@ -163,14 +163,17 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	}
 
 	var refs string
-	if err := tx.QueryRowContext(ctx, `
-		SELECT COALESCE((SELECT email FROM accounts WHERE id = drafts.account_id), ''), in_reply_to, refs
-		FROM drafts WHERE id = ?`, draftID).Scan(&o.From.Addr, &o.InReplyTo, &refs); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT in_reply_to, refs FROM drafts WHERE id = ?`, draftID).Scan(&o.InReplyTo, &refs); err != nil {
 		return 0, err
 	}
-	if o.From.Addr == "" {
+	from, err := getSender(ctx, tx, userID, d.SenderID)
+	if err != nil {
+		return 0, err
+	}
+	if from.id == 0 {
 		return 0, invalid.New(phrase.NoSender.Say())
 	}
+	o.From = mime.Address{Name: from.name, Addr: from.address}
 	if _, err := parseAddresses(phrase.BadSender, o.From.Addr); err != nil {
 		return 0, err
 	}
@@ -190,7 +193,7 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, next_attempt_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		userID, d.AccountID, draftID, o.MessageID, o.From.Addr, string(recipients), d.Subject, mime.BccHeader(bcc), raw, now, now).Scan(&id); err != nil {
+		userID, from.accountID, draftID, o.MessageID, o.From.Addr, string(recipients), d.Subject, mime.BccHeader(bcc), raw, now, now).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, nil

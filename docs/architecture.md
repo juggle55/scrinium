@@ -197,6 +197,21 @@ that needs them.
   sending. The server prepares replies and forwards, so quoting, prefixes and
   `References` have one implementation. Drafts are not copied to the IMAP
   Drafts folder yet.
+- **Senders** (M6): the table `senders` holds the addresses of each account with name and
+  signature. The first is the account's own; triggers create it and keep it equal to
+  `accounts.email`. One is the default for new messages. The list comes with
+  `GET /api/v1/accounts`, because the field "From" needs all of them at once.
+  - An answer or a forward comes from the address the message was sent to: `From` (one's
+    own message), `To`, `Cc`, `Delivered-To`, `X-Original-To`. An exact match wins over a
+    plus address. Without a match, it is the default.
+  - Drafts have a `sender_id`. If the address was removed, sending asks for another one.
+  - Scrinium cannot know which addresses a server accepts. A refusal is recognized by
+    Microsoft's code 5.7.60 or by its text, at any step, and explained to the user.
+- **Signatures** are plain text below a line with `-- `. The server puts them into new
+  drafts, and from then on they are part of the text: nothing is added when sending. The
+  browser exchanges them with the address (`web/src/signature.ts`), unless the user has
+  edited them. Quoting leaves out the signature of the other person, but keeps what is
+  quoted below it. A draft with nothing but a signature is not listed.
 - **Outbox:** sending builds the message and stores it before the first
   attempt. A goroutine sends what is due, one message per account at a time.
   The draft is kept, hidden, until the server accepted the message, so a
@@ -684,3 +699,5 @@ To add a language:
 | 2026-12-24 | Everyday mail and invitations come before notifications and an installable app (M6) | Mail, calendar and contacts meet in an invitation, and that was the largest gap in daily use |
 | 2026-12-24 | Sender addresses before invitations (M6) | An answer has to come from the address that was invited |
 | 2026-12-24 | "Always load images" needs a sender confirmed by the mail server (M6) | Anyone can write any address into a message |
+| 2026-12-24 | The address of an account is also a row in `senders`, kept by triggers | Everything that sends needs only one table, and no code can create an account without a sender |
+| 2026-12-24 | Signatures are part of the draft, not added when sending | The user sees exactly what goes out, and can change it |

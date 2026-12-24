@@ -139,7 +139,7 @@ export const de: Texts = {
     copies: "Cc, Bcc",
     subject: "Betreff",
     text: "Text",
-    chooseAccount: "Konto auswählen",
+    chooseSender: "Adresse auswählen",
     attach: "Dateien anhängen",
     remove: (name) => `${name} entfernen`,
     uploading: "Wird hochgeladen …",
@@ -311,6 +311,36 @@ export const de: Texts = {
     },
     lastSynced: (time) => `zuletzt abgeglichen: ${time}`,
     neverSynced: "noch nie abgeglichen",
+  },
+
+  senders: {
+    open: "Adressen und Signaturen",
+    title: (account) => `Adressen und Signaturen von ${account}`,
+    about:
+      "Du kannst von jeder dieser Adressen schreiben. Antworten kommen von der, an die die Nachricht ging. " +
+      "Ob dein Anbieter eine Adresse erlaubt, zeigt sich erst beim Senden.",
+    noName: "Ohne Namen",
+    isDefault: "für neue Nachrichten",
+    makeDefault: "Für neue Nachrichten verwenden",
+    add: "Adresse hinzufügen",
+    editOne: (address) => `${address} bearbeiten`,
+    remove: "Entfernen",
+    removeOne: (address) => `${address} entfernen`,
+    reallyRemove: "Diese Adresse mit ihrer Signatur entfernen? Für Entwürfe mit ihr musst du dann eine andere wählen.",
+    name: "Name, den andere sehen",
+    nameExample: "Zum Beispiel: Ada Lovelace",
+    signature: "Signatur",
+    nameMissing: "Deine Mails gehen ohne Namen hinaus. Andere sehen nur die Adresse.",
+    enterName: "Namen eingeben",
+    withoutName: "Ohne Namen senden",
+    rules: {
+      gmail:
+        "Gmail sendet nur von Adressen, die du dort unter „Senden als“ eingerichtet hast. " +
+        "Sonst sollen andere stattdessen deine Gmail-Adresse sehen, ohne dass du davon erfährst.",
+      microsoft:
+        "Microsoft lehnt Adressen ab, die nicht zu deinem Postfach gehören. Bei Microsoft 365 muss ein Administrator das Senden " +
+        "von Aliassen erlauben, und Microsoft sagt nicht, ob das auch für Programme wie Scrinium gilt. Probiere es mit einer Nachricht an dich selbst aus.",
+    },
   },
 
   account: {

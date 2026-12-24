@@ -138,7 +138,7 @@ export const en = {
     copies: "Cc, Bcc",
     subject: "Subject",
     text: "Text",
-    chooseAccount: "Choose an account",
+    chooseSender: "Choose an address",
     attach: "Attach files",
     remove: (name: string) => `Remove ${name}`,
     uploading: "Uploading…",
@@ -311,6 +311,36 @@ export const en = {
     },
     lastSynced: (time: string) => `last synced ${time}`,
     neverSynced: "never synced",
+  },
+
+  senders: {
+    open: "Addresses and signatures",
+    title: (account: string) => `Addresses and signatures of ${account}`,
+    about:
+      "You can write from each of these addresses. Replies come from the one the message was sent to. " +
+      "Whether your provider allows an address shows only when you send.",
+    noName: "Without a name",
+    isDefault: "for new messages",
+    makeDefault: "Use for new messages",
+    add: "Add address",
+    editOne: (address: string) => `Edit ${address}`,
+    remove: "Remove",
+    removeOne: (address: string) => `Remove ${address}`,
+    reallyRemove: "Remove this address with its signature? You have to choose another one for drafts that use it.",
+    name: "Name that others see",
+    nameExample: "For example: Ada Lovelace",
+    signature: "Signature",
+    nameMissing: "Your mail goes out without a name. Others only see the address.",
+    enterName: "Enter name",
+    withoutName: "Send without a name",
+    rules: {
+      gmail:
+        "Gmail only sends from addresses that you have set up there under “Send mail as”. " +
+        "Otherwise others are said to see your Gmail address instead, without a message about it.",
+      microsoft:
+        "Microsoft refuses addresses that do not belong to your mailbox. In Microsoft 365, an administrator has to allow " +
+        "sending from aliases, and Microsoft does not say whether that includes programs like Scrinium. Try it with a message to yourself.",
+    },
   },
 
   account: {

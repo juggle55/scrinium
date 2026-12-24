@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,7 +72,11 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 	defer context.AfterFunc(ctx, func() { client.Close() })()
 
 	if err := client.Mail(m.sender, &smtp.MailOptions{Size: int64(len(m.raw))}); err != nil {
-		return refusal(server, phrase.MessageRefused.Say(), err)
+		text := phrase.MessageRefused.Say()
+		if refusesSender(err) || isRefusal(err, 550, 553) {
+			text = phrase.SenderRefused.Say(m.sender)
+		}
+		return refusal(server, text, err)
 	}
 	var refused []string
 	var worst error
@@ -80,6 +85,9 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 		var smtpErr *smtp.SMTPError
 		if err != nil && !errors.As(err, &smtpErr) {
 			return err
+		}
+		if refusesSender(err) {
+			return refusal(server, phrase.SenderRefused.Say(m.sender), err)
 		}
 		if err != nil {
 			refused = append(refused, r)
@@ -109,7 +117,9 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 	}
 	if err := data.Close(); err != nil {
 		var smtpErr *smtp.SMTPError
-		if errors.As(err, &smtpErr) {
+		if refusesSender(err) {
+			return refusal(server, phrase.SenderRefused.Say(m.sender), err)
+		} else if errors.As(err, &smtpErr) {
 			return refusal(server, phrase.MessageRefused.Say(), err)
 		}
 		return &failure{Unclear, phrase.Unconfirmed.Say(), err}
@@ -117,6 +127,24 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 	client.CommandTimeout = 5 * time.Second
 	client.Quit() //nolint:errcheck // the message is accepted
 	return nil
+}
+
+func isRefusal(err error, codes ...int) bool {
+	var smtpErr *smtp.SMTPError
+	return errors.As(err, &smtpErr) && slices.Contains(codes, smtpErr.Code)
+}
+
+// refusesSender recognizes servers that do not accept the address to send
+// from. That can happen at any point: Microsoft has a code of its own, and
+// Postfix by default waits for the first recipient.
+func refusesSender(err error) bool {
+	var smtpErr *smtp.SMTPError
+	if !errors.As(err, &smtpErr) || smtpErr.Code < 500 {
+		return false
+	}
+	text := strings.ToLower(smtpErr.Message)
+	return smtpErr.EnhancedCode == smtp.EnhancedCode{5, 7, 60} || strings.Contains(text, "sendasdenied") ||
+		strings.Contains(text, "send as this sender") || strings.Contains(text, "sender address rejected")
 }
 
 func refusal(server connect.Server, text phrase.Text, err error) error {

@@ -118,10 +118,10 @@ func TestAccountLifecycle(t *testing.T) {
 	b := decode[accounts.Account](t, s.call(s.alice, "PATCH", path, `{"displayName":"Work"}`, 200))
 	want := a
 	want.DisplayName = "Work"
-	if b != want {
+	if !reflect.DeepEqual(b, want) {
 		t.Errorf("after PATCH: %+v, want %+v", b, want)
 	}
-	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 1 || list[0] != want {
+	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 1 || !reflect.DeepEqual(list[0], want) {
 		t.Errorf("list = %+v", list)
 	}
 	if st := decode[statusResponse](t, s.call(s.bob, "GET", "/api/v1/status", "", 200)); st.Accounts != 0 || !st.HasSecretKey {
@@ -148,7 +148,7 @@ func TestOtherUsersAccountsAreNotFound(t *testing.T) {
 	for _, id := range []string{"999", "abc", "-1"} {
 		s.call(s.alice, "PATCH", "/api/v1/accounts/"+id, `{}`, 404)
 	}
-	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 1 || list[0] != a {
+	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 1 || !reflect.DeepEqual(list[0], a) {
 		t.Errorf("alice's account changed: %+v", list)
 	}
 }

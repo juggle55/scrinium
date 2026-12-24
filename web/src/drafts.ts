@@ -1,4 +1,4 @@
-import { api, type Account, type Address, type Draft, type DraftContent, type NewDraft } from "./api";
+import { api, type Account, type Address, type Draft, type DraftContent, type NewDraft, type Sender } from "./api";
 import { language } from "./i18n";
 import { navigate } from "./router";
 
@@ -11,8 +11,8 @@ export async function compose(what: NewDraft) {
 
 /** Creates a draft to somebody and opens it. */
 export async function composeTo(accountId: number, to: Address) {
-  const { id, cc, bcc, subject, text } = await api.createDraft({ mode: "new", accountId, language });
-  await api.updateDraft(id, { accountId, to: `${formatAddress(to)}, `, cc, bcc, subject, text });
+  const { id, senderId, cc, bcc, subject, text } = await api.createDraft({ mode: "new", accountId, language });
+  await api.updateDraft(id, { accountId, senderId, to: `${formatAddress(to)}, `, cc, bcc, subject, text });
   openDraft(id);
 }
 
@@ -23,6 +23,15 @@ export function formatAddress({ name, addr }: Address): string {
   }
   return /^[\p{L}\p{N}\p{M} '-]*$/u.test(name) ? `${name} <${addr}>` : `"${name.replace(/["\\]/g, "\\$&")}" <${addr}>`;
 }
+
+/** The addresses to choose from: those of accounts in use, and the one a draft already has. */
+export const possibleSenders = (accounts: Account[] | undefined, current: number): (Sender & { accountId: number })[] =>
+  (accounts ?? []).flatMap((a) =>
+    a.senders.filter((s) => a.enabled || s.id === current).map((s) => ({ ...s, accountId: a.id })),
+  );
+
+/** How the field "From" shows an address. */
+export const senderLabel = ({ name, address }: Sender) => (name ? `${name} <${address}>` : address);
 
 /** The account to send from if nothing else decides: the first one in use. */
 export const defaultSender = (accounts?: Account[]) => (accounts?.find((a) => a.enabled) ?? accounts?.[0])?.id;

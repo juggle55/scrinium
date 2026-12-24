@@ -68,7 +68,7 @@ func TestDraftsAndOutboxAPI(t *testing.T) {
 	s.call(s.alice, "POST", "/api/v1/uploads", `{}`, 400)
 
 	content := func(to string) string {
-		return fmt.Sprintf(`{"accountId":%d,"to":%q,"subject":"Hi","text":"%s"}`, a.ID, to, strings.Repeat("x", 100_000))
+		return fmt.Sprintf(`{"senderId":%d,"to":%q,"subject":"Hi","text":"%s"}`, a.Senders[0].ID, to, strings.Repeat("x", 100_000))
 	}
 	s.call(s.alice, "PUT", path, content("nobody"), 204)
 	send1 := fmt.Sprintf(`{"draftId":%d}`, d.ID)
@@ -113,4 +113,40 @@ func TestDraftsAndOutboxAPI(t *testing.T) {
 	for _, p := range []string{"/api/v1/drafts", "/api/v1/outbox", "/api/v1/addresses?q=a"} {
 		s.call(nil, "GET", p, "", 401)
 	}
+}
+
+func TestSendersAPI(t *testing.T) {
+	s, ids := openServer(t,
+		"From: bob@x.test\nTo: Shop+1 <shop+1@example.test>, alice+x@example.test\nCc: carol@x.test\nSubject: A\n\nHi\n\n-- \nBob",
+		"From: bob@x.test\nTo: list@x.test\nDelivered-To: shop@example.test\nSubject: B\n\nHi")
+	a := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0]
+	senders := fmt.Sprintf("/api/v1/accounts/%d/senders", a.ID)
+	shop := decode[accounts.Sender](t, s.call(s.alice, "POST", senders, `{"address":"shop@example.test","name":"Shop","signature":"Shop\nTel. 1"}`, 201))
+	path := fmt.Sprint(senders, "/", shop.ID)
+	for _, c := range [][3]string{{"POST", senders, `{"address":"x@x.test"}`}, {"PATCH", path, `{"name":"x"}`}, {"DELETE", path, ""}} {
+		s.call(s.bob, c[0], c[1], c[2], 404)
+		s.call(nil, c[0], c[1], c[2], 401)
+	}
+	s.call(s.alice, "POST", senders, `{"address":"SHOP@example.test"}`, 400)
+	s.call(s.alice, "DELETE", fmt.Sprint(senders, "/", a.Senders[0].ID), "", 400)
+
+	draft := func(mode string, id int64) send.Draft {
+		return decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"mode":%q,"messageId":%d,"accountId":%d}`, mode, id, a.ID), 201))
+	}
+	all := draft("replyAll", ids[0])
+	if all.SenderID != shop.ID || all.Cc != "carol@x.test" || !strings.HasPrefix(all.Text, "\n\n-- \nShop\nTel. 1\n\n") || !strings.HasSuffix(all.Text, "wrote:\n> Hi\n") {
+		t.Errorf("reply to all = %+v", all)
+	}
+	if d := draft("forward", ids[1]); d.SenderID != shop.ID {
+		t.Errorf("forward = %+v", d)
+	}
+	if d := draft("new", 0); d.SenderID != a.Senders[0].ID || d.Text != "" {
+		t.Errorf("new = %+v", d)
+	}
+	s.call(s.alice, "PATCH", path, `{"default":true}`, 200)
+	if d := draft("new", 0); d.SenderID != shop.ID || d.Text != "\n\n-- \nShop\nTel. 1" {
+		t.Errorf("new with another default = %+v", d)
+	}
+	s.call(s.alice, "DELETE", path, "", 204)
+	s.call(s.alice, "DELETE", path, "", 404)
 }

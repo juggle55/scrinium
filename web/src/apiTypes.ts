@@ -102,6 +102,39 @@ export type NewAccount = AccountSettings & {
   password: string;
 };
 
+/**
+ * Sender is an address that an account can send from. Whether the server accepts it shows
+ * only when sending.
+ */
+export type Sender = {
+  id: number;
+  address: string;
+  name: string;
+  /** signature is plain text, without the line that separates it. */
+  signature: string;
+  /** the address of the account, which cannot be removed */
+  main: boolean;
+  /** for new messages */
+  default: boolean;
+  /** needsName means that the user has not decided about the name yet. */
+  needsName: boolean;
+};
+
+/** NewSender is an address to add. */
+export type NewSender = {
+  address: string;
+  name: string;
+  signature: string;
+};
+
+/** SenderChange has the fields to change. Nil stays as it is. */
+export type SenderChange = {
+  name?: string;
+  signature?: string;
+  /** only true: another one has to take over */
+  default?: boolean;
+};
+
 /** Account is a stored account. The password is never part of it. */
 export type Account = AccountSettings & {
   id: number;
@@ -115,6 +148,8 @@ export type Account = AccountSettings & {
    * the current key.
    */
   needsSignIn: boolean;
+  /** senders are the addresses to send from, the account's own first. */
+  senders: Sender[];
 };
 
 /** AccountTest is what to try. Without a password, the stored one of the account is used. */
@@ -379,7 +414,7 @@ export type DraftMode =
 /** DraftRequest is how a message starts. */
 export type DraftRequest = {
   mode: DraftMode;
-  /** for a new message */
+  /** for a new message, which comes from its default address */
   accountId?: number;
   /** to answer or forward */
   messageId?: number;
@@ -389,8 +424,10 @@ export type DraftRequest = {
 
 /** DraftContent is what the user edits. Addresses are kept as typed. */
 export type DraftContent = {
-  /** 0 if the account was deleted */
+  /** 0 if the account was deleted; otherwise that of the sender */
   accountId: number;
+  /** 0 if the address was removed */
+  senderId: number;
   to: string;
   cc: string;
   bcc: string;

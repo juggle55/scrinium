@@ -255,3 +255,29 @@ func TestUpgradeToContacts(t *testing.T) {
 		t.Errorf("%q %v", got, err)
 	}
 }
+
+// Accounts, drafts and messages on their way from before 0016.
+func TestUpgradeToSenders(t *testing.T) {
+	path := oldDatabase(t, 15, func(exec func(string)) {
+		exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'me', 'x')`)
+		exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES
+			(3, 1, 'a', 'a@x.test', 'x', 'x', 'a'), (7, 1, 'b', 'b@x.test', 'x', 'x', 'b')`)
+		exec(`INSERT INTO drafts (id, user_id, account_id, created_at, updated_at) VALUES (1, 1, 7, '', ''), (2, 1, NULL, '', ''), (3, 1, 3, '', '')`)
+		exec(`INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at)
+			VALUES (1, 3, 3, 'x', 'a@x.test', '[]', '', 'raw', '', '')`)
+	})
+	database, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var got string
+	if err := database.QueryRow(`SELECT (SELECT group_concat(account_id || ' ' || address || ' ' || (name IS NULL) || main || is_default, ', ') FROM senders) || ' | ' ||
+		(SELECT group_concat(COALESCE((SELECT address FROM senders WHERE id = sender_id), '-'), ' ') FROM (SELECT * FROM drafts ORDER BY id)) || ' | ' ||
+		(SELECT sender || ' ' || message FROM outbox)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "3 a@x.test 111, 7 b@x.test 111 | b@x.test - a@x.test | a@x.test raw"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

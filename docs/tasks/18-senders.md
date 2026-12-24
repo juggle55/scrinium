@@ -37,8 +37,9 @@ to the list, for the providers it knows:
   address, without an error.
 - **Microsoft** refuses unknown senders ("Client does not have permissions to send
   as this sender"). The message stays in the outbox with an explanation of our
-  own and can be edited. Whether aliases work over SMTP is not documented
-  clearly; say that it depends on the organisation.
+  own and can be edited. Sending from aliases is generally available in
+  Exchange Online since October 2026 if an administrator allows it, but Microsoft
+  only names Outlook apps and says nothing about SMTP.
 
 Check both statements again before writing the texts, and put what could not be
 checked under "Not verified".
@@ -57,7 +58,8 @@ checked under "Not verified".
 
 ## API
 
-- `GET`, `POST /api/v1/accounts/{id}/senders`, `PATCH` and `DELETE
+- The list is part of each account in `GET /api/v1/accounts`.
+- `POST /api/v1/accounts/{id}/senders`, `PATCH` and `DELETE
   /api/v1/accounts/{id}/senders/{sender}`.
 - Drafts get a `senderId` next to `accountId`.
 

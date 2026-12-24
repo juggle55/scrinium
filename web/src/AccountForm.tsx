@@ -313,6 +313,7 @@ function pickSettings(a: Account): AccountSettings {
     authMethod: _authMethod,
     provider: _provider,
     needsSignIn: _needsSignIn,
+    senders: _senders,
     ...settings
   } = a;
   return settings;

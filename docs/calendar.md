@@ -63,8 +63,9 @@ plus in the sidebar; the pencil next to a calendar changes its name and colour, 
 deletes it. All changes go to the calendar server at once, so your phone gets them,
 too.
 
-- **Series:** Scrinium asks whether you mean only this event or all of them. "This
-  and all following" is not possible yet.
+- **Series:** Scrinium asks whether you mean only this event, this and all following, or all
+  of them. For "this and all following", the series is divided into two. Other programs show
+  them as two events.
 - **Deleting an event** can be undone for about two minutes. **Deleting a calendar**
   cannot: only a [backup](#backup) brings it back.
 - **Participants:** add them in the form. Before a message goes out, Scrinium shows who

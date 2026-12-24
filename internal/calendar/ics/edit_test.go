@@ -341,6 +341,21 @@ func TestRemove(t *testing.T) {
 }
 
 // Every zone that Go knows, for events of the past and of now.
+// Go before 1.27 names the last day of a leap year as the end of itself.
+func TestPeriodEndMovesOn(t *testing.T) {
+	for _, name := range []string{"Europe/Berlin", "America/New_York", "Australia/Sydney", "Asia/Tokyo", "UTC"} {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for at := time.Date(2036, 1, 1, 0, 0, 0, 0, time.UTC); at.Year() < 2061; at = at.Add(12 * time.Hour) {
+			if end := periodEnd(at, loc); !end.IsZero() && !end.After(at) {
+				t.Fatalf("%s: the period of %v ends at %v", name, at, end)
+			}
+		}
+	}
+}
+
 func TestWriteZone(t *testing.T) {
 	names := map[string]bool{}
 	for _, name := range windowsZones {

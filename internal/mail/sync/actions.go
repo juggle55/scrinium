@@ -330,7 +330,14 @@ func (a *action) remove(ctx context.Context, conn *openConn) error {
 
 // checkExpunge makes sure that expunge removes nothing else.
 func (a *action) checkExpunge(c *imapclient.Client, uids imap.UIDSet) error {
-	if c.Caps().Has(imap.CapUIDPlus) || a.AllowExpunge {
+	if a.AllowExpunge {
+		return nil
+	}
+	return othersDeleted(c, uids)
+}
+
+func othersDeleted(c *imapclient.Client, uids imap.UIDSet) error {
+	if c.Caps().Has(imap.CapUIDPlus) {
 		return nil
 	}
 	deleted, err := searchUIDs(c, &imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}})

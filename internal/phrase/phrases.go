@@ -9,6 +9,7 @@ var (
 	TooManyAttempts = define("tooManyAttempts", "Too many failed attempts.")
 	WrongOrigin     = define("wrongOrigin", "The request does not come from the address of Scrinium. A reverse proxy must pass on the Host header.")
 	TooLong         = define("tooLong", "This text is too long.")
+	TooLongToFormat = define("tooLongToFormat", "This text is too long to be formatted.")
 	NoKey           = define("noKey", "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.")
 )
 

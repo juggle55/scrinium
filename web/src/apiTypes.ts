@@ -66,6 +66,8 @@ export type Preferences = {
   language: Language;
   contactOrder: ContactOrder;
   notifyDetail: NotifyDetail;
+  /** formatting is on in new messages. */
+  formatting: boolean;
   /** conversations are one entry in the lists of messages. */
   conversations: boolean;
   /** reminders of events are shown as notifications. */
@@ -593,6 +595,58 @@ export type DraftRequest = {
   language?: Language;
 };
 
+/** RichText is a formatted text. */
+export type RichText = RichBlock[];
+
+/** RichBlock is a line or a paragraph. */
+export type RichBlock = {
+  kind: RichKind;
+  /** quote is how deep it is quoted, 0 for what the user has written. */
+  quote?: number;
+  /** level is how deep the list is inside of others, only for items. */
+  level?: number;
+  spans: RichSpan[];
+};
+
+/** RichKind is what a block is. */
+export type RichKind =
+  | "text"
+  | "heading"
+  | "code" // a line in a fixed font
+  | "bullet" // an item of a list
+  | "number"; // an item of a numbered list
+
+/**
+ * RichSpan is text that looks the same everywhere. A line feed in it is a new line in the
+ * same block.
+ */
+export type RichSpan = {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  strike?: boolean;
+  code?: boolean;
+  /** link is a web or mail address, or empty. */
+  link?: string;
+};
+
+/** ConvertRequest has a text in one form, for getting it in the other. */
+export type ConvertRequest = {
+  /** text is plain, and HTML what the user pastes. One of them is given. */
+  text: string | null;
+  html: string | null;
+  /** rich is what to make plain text of. */
+  rich: RichText | null;
+};
+
+/** ConvertedText has the text in both forms. */
+export type ConvertedText = {
+  text: string;
+  rich: RichText;
+  /** plain means that nothing is lost in plain text. */
+  plain: boolean;
+};
+
 /** DraftContent is what the user edits. Addresses are kept as typed. */
 export type DraftContent = {
   /** 0 if the account was deleted; otherwise that of the sender */
@@ -604,6 +658,8 @@ export type DraftContent = {
   bcc: string;
   subject: string;
   text: string;
+  /** rich is the formatted text, or null. Then the plain text is made from it. */
+  rich: RichText | null;
 };
 
 /** Upload is a file attached to a draft. */

@@ -14,17 +14,20 @@ import (
 	gomail "github.com/emersion/go-message/mail"
 	"github.com/emersion/go-message/textproto"
 
+	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // Outgoing is a message to be sent. Blind copies are not part of it.
 type Outgoing struct {
-	MessageID   string // without angle brackets
-	Date        time.Time
-	From        Address
-	To, Cc      []Address
-	Subject     string
-	Text        string
+	MessageID string // without angle brackets
+	Date      time.Time
+	From      Address
+	To, Cc    []Address
+	Subject   string
+	Text      string
+	// Rich is the formatted text, or nil. Then Text is its plain version.
+	Rich        *rich.Doc
 	InReplyTo   string
 	References  []string
 	Attachments []Attachment
@@ -79,26 +82,19 @@ func (o Outgoing) Build() ([]byte, error) {
 	if !strings.HasSuffix(text, "\r\n") {
 		text += "\r\n"
 	}
+	// The same in other forms, the best one last.
+	versions := []version{{"text/plain", text, map[string]string{"charset": "utf-8"}}}
 	if o.Calendar != "" {
+		versions = append(versions, version{"text/calendar", o.Calendar, map[string]string{"charset": "utf-8", "method": o.Method}})
+	} else if o.Rich != nil && !o.Rich.IsPlain() {
+		versions = append(versions, version{"text/html", "<!DOCTYPE html>\n<html><body>\n" + o.Rich.HTML() + "\n</body></html>\n", map[string]string{"charset": "utf-8"}})
+	}
+	if len(versions) > 1 && len(o.Attachments) == 0 {
 		w, err := gomail.CreateInlineWriter(&out, h) // multipart/alternative
 		if err != nil {
 			return nil, err
 		}
-		for _, p := range []struct {
-			mediaType, text string
-			params          map[string]string
-		}{{"text/plain", text, map[string]string{"charset": "utf-8"}}, {"text/calendar", o.Calendar, map[string]string{"charset": "utf-8", "method": o.Method}}} {
-			var ph gomail.InlineHeader
-			ph.SetContentType(p.mediaType, p.params)
-			part, err := w.CreatePart(ph)
-			if err != nil {
-				return nil, err
-			}
-			if err := write(part, []byte(p.text)); err != nil {
-				return nil, err
-			}
-		}
-		if err := w.Close(); err != nil {
+		if err := writeVersions(w, versions); err != nil {
 			return nil, err
 		}
 		return out.Bytes(), nil
@@ -119,14 +115,24 @@ func (o Outgoing) Build() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var th gomail.InlineHeader
-	th.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
-	part, err := w.CreateSingleInline(th)
-	if err != nil {
-		return nil, err
-	}
-	if err := write(part, []byte(text)); err != nil {
-		return nil, err
+	if len(versions) > 1 {
+		inline, err := w.CreateInline()
+		if err != nil {
+			return nil, err
+		}
+		if err := writeVersions(inline, versions); err != nil {
+			return nil, err
+		}
+	} else {
+		var th gomail.InlineHeader
+		th.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
+		part, err := w.CreateSingleInline(th)
+		if err != nil {
+			return nil, err
+		}
+		if err := write(part, []byte(text)); err != nil {
+			return nil, err
+		}
 	}
 	for _, a := range o.Attachments {
 		var ah gomail.AttachmentHeader
@@ -149,6 +155,26 @@ func (o Outgoing) Build() ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+type version struct {
+	mediaType, text string
+	params          map[string]string
+}
+
+func writeVersions(w *gomail.InlineWriter, list []version) error {
+	for _, v := range list {
+		var h gomail.InlineHeader
+		h.SetContentType(v.mediaType, v.params)
+		part, err := w.CreatePart(h)
+		if err != nil {
+			return err
+		}
+		if err := write(part, []byte(v.text)); err != nil {
+			return err
+		}
+	}
+	return w.Close()
 }
 
 func write(w io.WriteCloser, data []byte) error {
@@ -363,7 +389,24 @@ func Reply(m *Message, all bool, own []string, w Wording) Outgoing {
 		intro = fmt.Sprintf(w.wroteOn, who, m.Date.Format(w.wroteDate))
 	}
 	o.Text = "\n\n" + intro + "\n" + quote(withoutSignature(m.Text))
+	if quoted := formatted(m); quoted != nil {
+		d := append(rich.FromText("\n\n"+intro), quoted.WithoutSignature().Quoted()...)
+		o.Rich = &d
+	}
 	return o
+}
+
+// formatted returns a message for quoting, or nil if it is plain text or too
+// long for the editor. Images are not part of it.
+func formatted(m *Message) rich.Doc {
+	if m.HTML == "" {
+		return nil
+	}
+	d := rich.FromHTML(m.HTML)
+	if len(d) == 0 || len(d) > rich.MaxBlocks || d.IsPlain() {
+		return nil
+	}
+	return d
 }
 
 func quote(text string) string {
@@ -397,8 +440,13 @@ func Forward(m *Message, w Wording) Outgoing {
 	line(w.subject, m.Subject)
 	line(w.to, display(m.To))
 	line("Cc", display(m.Cc))
+	head := out.String()
 	out.WriteString("\n" + strings.TrimRight(m.Text, " \r\n") + "\n")
 	o.Text = out.String()
+	if passed := formatted(m); passed != nil {
+		d := append(rich.FromText(head), passed...)
+		o.Rich = &d
+	}
 	for _, p := range m.Parts {
 		o.Attachments = append(o.Attachments, Attachment{Name: p.Name, Type: AttachmentType(p.Type), Data: p.Data})
 	}

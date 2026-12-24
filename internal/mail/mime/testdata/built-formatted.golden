@@ -1,0 +1,40 @@
+Content-Type: multipart/alternative;
+ boundary=BOUNDARY
+Date: Wed, 23 Dec 2026 18:00:00 +0100
+From: <alice@example.test>
+To: "Bob Example" <bob@example.test>
+Cc: "Carol, C." <carol@example.test>
+Subject: Re: Alternative
+Message-Id: <id@example.test>
+In-Reply-To: <1@example.test>
+References: <1@example.test>
+Mime-Version: 1.0
+
+--BOUNDARY
+Content-Transfer-Encoding: quoted-printable
+Content-Disposition: inline
+Content-Type: text/plain; charset=utf-8
+
+
+
+On Mon, 21 Dec 2026 at 10:00 +0100, Bob Example <bob@example.test> wrote:
+> html *version*
+
+--BOUNDARY
+Content-Transfer-Encoding: quoted-printable
+Content-Disposition: inline
+Content-Type: text/html; charset=utf-8
+
+<!DOCTYPE html>
+<html><body>
+<p style=3D"margin:0"><br></p>
+<p style=3D"margin:0"><br></p>
+<p style=3D"margin:0">On Mon, 21 Dec 2026 at 10:00 +0100, Bob Example &lt;b=
+ob@example.test&gt; wrote:</p>
+<blockquote type=3D"cite" style=3D"margin:0 0 0 0.8ex;border-left:2px solid=
+ #ccc;padding-left:1ex"><p style=3D"margin:0">html <strong>version</strong>=
+</p>
+</blockquote>
+</body></html>
+
+--BOUNDARY--

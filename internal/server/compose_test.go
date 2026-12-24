@@ -150,3 +150,35 @@ func TestSendersAPI(t *testing.T) {
 	s.call(s.alice, "DELETE", path, "", 204)
 	s.call(s.alice, "DELETE", path, "", 404)
 }
+
+func TestFormatting(t *testing.T) {
+	s, ids := openServer(t, "From: bob@x.test\nSubject: x\nContent-Type: text/html\n\n<p>I <b>like</b> it</p>")
+	create := func(body string) send.Draft {
+		t.Helper()
+		return decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", body, 201))
+	}
+	answer := fmt.Sprintf(`{"mode":"reply","messageId":%d}`, ids[0])
+	if d := create(answer); d.Rich != nil || !strings.Contains(d.Text, "> I like it") {
+		t.Errorf("off by default: %q %v", d.Text, d.Rich)
+	}
+	s.call(s.alice, "PATCH", "/api/v1/preferences", `{"formatting":true}`, 200)
+	if d := create(answer); d.Rich == nil || !strings.Contains(d.Text, "> I *like* it") {
+		t.Errorf("turned on: %q", d.Text)
+	}
+
+	convert := func(body string) converted {
+		t.Helper()
+		return decode[converted](t, s.call(s.alice, "POST", "/api/v1/drafts/convert", body, 200))
+	}
+	if c := convert(`{"text":"a\n> b"}`); !c.Plain || c.Text != "a\n> b" || len(c.Rich) != 2 || c.Rich[1].Quote != 1 {
+		t.Errorf("text: %+v", c)
+	}
+	if c := convert(`{"html":"<p>a <b>b</b><script>x</script></p>"}`); c.Plain || c.Text != "a *b*" {
+		t.Errorf("html: %+v", c)
+	}
+	if c := convert(`{"rich":[{"kind":"heading","spans":[{"text":"a","link":"javascript:x"}]}]}`); c.Plain || c.Text != "a" || c.Rich[0].Spans[0].Link != "" {
+		t.Errorf("rich: %+v", c)
+	}
+	s.call(s.alice, "POST", "/api/v1/drafts/convert", `{}`, 400)
+	s.call(s.alice, "POST", "/api/v1/drafts/convert", `{"text":"`+strings.Repeat(`x\n`, 6000)+`"}`, 400)
+}

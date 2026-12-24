@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exchangeSignature } from "./signature.ts";
+import { exchangeInRich, exchangeSignature } from "./signature.ts";
 
 const quote = "\n\nOn Monday, Bob wrote:\n> Hi\n> -- \n> A\n";
 const forward = "\n\n---------- Weitergeleitete Nachricht ----------\nVon: Bob\n\nHi\n";
@@ -31,4 +31,20 @@ test("there and back again changes nothing", () => {
     assert.ok(other !== text);
     assert.equal(exchangeSignature(other, "C", ""), text);
   }
+});
+
+test("exchanges signatures in formatted text", () => {
+  const doc = [
+    { kind: "heading" as const, spans: [{ text: "Hi" }] },
+    { kind: "text" as const, spans: [] },
+    { kind: "text" as const, spans: [{ text: "-- " }] },
+    { kind: "text" as const, spans: [{ text: "Ada" }] },
+    { kind: "text" as const, spans: [] },
+    { kind: "bullet" as const, quote: 1, spans: [{ text: "old", bold: true }] },
+  ];
+  const next = exchangeInRich(doc, "Ada", "Shop\nBerlin");
+  assert.equal(next.map((b) => b.spans.map((s) => s.text).join("")).join("|"), "Hi||-- |Shop|Berlin||old");
+  assert.ok(next[0] === doc[0] && next[6] === doc[5]);
+  assert.equal(exchangeInRich(next, "Shop\nBerlin", "").length, 3);
+  assert.equal(exchangeInRich(doc, "Someone else", "x"), doc);
 });

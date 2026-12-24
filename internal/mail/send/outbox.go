@@ -144,7 +144,7 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	if err != nil {
 		return 0, err
 	}
-	o := mime.Outgoing{Date: time.Now(), Subject: d.Subject, Text: d.Text}
+	o := mime.Outgoing{Date: time.Now(), Subject: d.Subject, Text: d.Text, Rich: d.Rich}
 	var bcc []mime.Address
 	var all []string
 	for _, f := range []struct {

@@ -110,6 +110,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/drafts/{id}", s.getDraft)
 	api.HandleFunc("PUT /api/v1/drafts/{id}", s.updateDraft)
 	api.HandleFunc("DELETE /api/v1/drafts/{id}", s.deleteDraft)
+	api.HandleFunc("POST /api/v1/drafts/convert", s.convertText)
 	api.HandleFunc("POST /api/v1/uploads", s.upload)
 	api.HandleFunc("DELETE /api/v1/uploads/{id}", s.deleteUpload)
 	api.HandleFunc("GET /api/v1/outbox", s.listOutbox)

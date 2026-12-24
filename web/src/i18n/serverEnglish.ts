@@ -8,6 +8,7 @@ export const serverEnglish = {
   tooManyAttempts: "Too many failed attempts.",
   wrongOrigin: "The request does not come from the address of Scrinium. A reverse proxy must pass on the Host header.",
   tooLong: "This text is too long.",
+  tooLongToFormat: "This text is too long to be formatted.",
   noKey: "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.",
   noAccount: "This account does not exist.",
   passwordNeeded: "Enter the password again. It is needed when the server, encryption or user name changes, or when the stored one cannot be read.",

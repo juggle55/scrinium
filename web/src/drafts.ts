@@ -11,8 +11,8 @@ export async function compose(what: NewDraft) {
 
 /** Creates a draft to somebody and opens it. */
 export async function composeTo(accountId: number, to: Address) {
-  const { id, senderId, cc, bcc, subject, text } = await api.createDraft({ mode: "new", accountId, language });
-  await api.updateDraft(id, { accountId, senderId, to: `${formatAddress(to)}, `, cc, bcc, subject, text });
+  const { id, senderId, cc, bcc, subject, text, rich } = await api.createDraft({ mode: "new", accountId, language });
+  await api.updateDraft(id, { accountId, senderId, to: `${formatAddress(to)}, `, cc, bcc, subject, text, rich });
   openDraft(id);
 }
 

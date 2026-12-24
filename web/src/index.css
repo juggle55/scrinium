@@ -19,6 +19,54 @@ body,
   padding-right: 0;
 }
 
+/* The editor for formatted text. Its lines are flat, see richDom.ts. */
+[data-editor] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  > div {
+    position: relative;
+    margin-left: calc(var(--quote, 0) * 0.9rem);
+    padding-left: var(--inset, 0rem);
+  }
+  > [data-quote]:not([data-quote="0"]) {
+    --inset: 0.6rem;
+    border-left: 2px solid var(--color-zinc-400);
+  }
+  > [data-kind="heading"] {
+    font-size: 1.15em;
+    font-weight: 600;
+  }
+  > [data-kind="code"] {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background-color: color-mix(in srgb, currentColor 7%, transparent);
+    padding-inline: calc(var(--inset, 0rem) + 0.5rem) 0.5rem;
+  }
+  > :is([data-kind="bullet"], [data-kind="number"]) {
+    padding-left: calc(var(--inset, 0rem) + 1.8rem + var(--level, 0) * 1.5rem);
+  }
+  > :is([data-kind="bullet"], [data-kind="number"])::before {
+    content: attr(data-marker);
+    position: absolute;
+    left: calc(var(--inset, 0rem) + var(--level, 0) * 1.5rem);
+    width: 1.5rem;
+    text-align: right;
+  }
+  a {
+    color: var(--color-sky-700);
+    text-decoration: underline;
+    @media (prefers-color-scheme: dark) {
+      color: var(--color-sky-400);
+    }
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+    border-radius: 3px;
+  }
+}
+
 /* Printing from the menu of the browser while a message is open. Ctrl+P and the
    button print a page of its own, see print.ts. */
 @media print {

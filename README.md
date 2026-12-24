@@ -14,8 +14,8 @@ contacts, and is built for one person (or a family) self-hosting on a small serv
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
-> calendar shows, creates and changes events. Contacts are
-> suggested while writing; pages for them are still missing.
+> calendar shows, creates and changes events. Contacts can be
+> seen and changed, and are suggested while writing.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -195,7 +195,7 @@ internal/accounts/   mail accounts of each user
 internal/auth/       users, password hashing, sessions, login limiter
 internal/calendar/   calendars and events: reading and changing them
 internal/config/     environment variables
-internal/contacts/   address books and contacts, suggestions while writing
+internal/contacts/   address books and contacts, reading and changing them, suggestions
 internal/contain/    keeps a panic from ending the program
 internal/contentline/ the lines that iCalendar and vCard consist of
 internal/dav/        CalDAV and CardDAV client

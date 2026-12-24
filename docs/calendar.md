@@ -7,6 +7,7 @@ CardDAV server, which your phone can use directly, too. The units in `deploy/` r
 - [Creating users](#creating-users)
 - [Connecting Scrinium](#connecting-scrinium)
 - [Changing events and calendars](#changing-events-and-calendars)
+- [Contacts](#contacts)
 - [Phones and desktop programs](#phones-and-desktop-programs)
 - [Moving from the single container](#moving-from-the-single-container)
 - [Backup](#backup)
@@ -52,8 +53,8 @@ From then on Scrinium asks the server every two minutes for changes. The setting
 show when that worked last, what went wrong, and how many events and contacts could
 not be read.
 
-**Contacts** from all address books are suggested while you write a message. Pages to
-see and change them come later; until then, use your phone or another program.
+**Contacts** from all address books are suggested while you write a message, see
+[Contacts](#contacts).
 
 ## Changing events and calendars
 
@@ -69,6 +70,20 @@ too.
 - **Participants** stay in the event, but Scrinium sends no invitations and no
   updates. Some other servers than Radicale do so on their own.
 - Calendars that you may only read offer none of this.
+
+## Contacts
+
+Press `c` or use **New contact**. In a message, a click on the sender or a recipient
+opens the contact, or a form for a new one. Address books are created and renamed in the
+sidebar, like calendars.
+
+- **Nothing gets lost:** fields that Scrinium does not know, groups and photos stay when you
+  change a contact. Photos can only be changed in other programs for now.
+- **Deleting a contact** can be undone for about two minutes. **Deleting an address book**
+  cannot: only a [backup](#backup) brings it back.
+- **Photos that are only links** are not shown, because loading them would tell their server
+  when you look at someone.
+- **Hidden address books** are left out of the list, but still suggested while you write.
 
 ## Phones and desktop programs
 

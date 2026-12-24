@@ -66,7 +66,8 @@ type userSync struct {
 	lastFull time.Time
 	// edits counts the changes made through Scrinium. A sync that began before
 	// one may have old answers, and must not store them.
-	edits int
+	edits   int
+	running bool
 }
 
 // errOvertaken means that the user changed something during the sync.
@@ -207,9 +208,11 @@ func (y *Syncer) Status(userID int64, kind *Kind) *Status {
 // Resting reports whether no sync is running or due soon. Tests use it to make
 // sure that none hides a mistake.
 func (y *Syncer) Resting(userID int64, kind *Kind) bool {
-	s := y.Status(userID, kind)
 	_, wait := y.due(kind)
-	return s != nil && s.State == Idle && wait > time.Minute && len(y.poke[kind]) == 0
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	u := y.users[userID][kind]
+	return u != nil && !u.running && u.status.State == Idle && wait > time.Minute && len(y.poke[kind]) == 0
 }
 
 func (y *Syncer) run(ctx context.Context, kind *Kind) {
@@ -253,7 +256,13 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	job := *u
 	// Counts from the start, so that Now during the sync starts another one.
 	u.next = time.Now().Add(y.opts.Poll)
+	u.running = true
 	y.mu.Unlock()
+	defer func() {
+		y.mu.Lock()
+		u.running = false
+		y.mu.Unlock()
+	}()
 
 	full := time.Since(job.lastFull) > y.opts.Full
 	if full {

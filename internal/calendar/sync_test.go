@@ -413,3 +413,26 @@ func TestQuietSync(t *testing.T) {
 		t.Errorf("%d requests, want 1", n)
 	}
 }
+
+// Tests wait for the sync to rest. One that is still running does not, even if
+// the next one is far away.
+func TestRestingWhileSyncing(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "a", "A")
+	proxy := davtest.NewProxy(t, sim.AsServer("alice"))
+	b := newBench(t, proxy.Through)
+	b.Login(1, "alice", davtest.SimPassword)
+	b.Settle()
+	resting := make(chan bool, 1)
+	proxy.Late(func(*http.Request) {
+		select {
+		case resting <- b.Sync.Resting(1, b.Kind):
+		default:
+		}
+	})
+	b.Now(1)
+	if <-resting {
+		t.Error("rests in the middle of a sync")
+	}
+	b.Settle()
+}

@@ -3,7 +3,7 @@
 import type {
   Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
   AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
-  CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
+  CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
   EventRemoval, FoundContacts, FoundEvents, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NotificationSettings,
@@ -133,8 +133,10 @@ export const api = {
   accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),
 
   mailboxes: () => request<Mailbox[]>("GET", "/api/v1/mailboxes"),
-  messages: (mailbox: number, before: string) =>
-    request<MessagePage>("GET", `/api/v1/messages?mailbox=${mailbox}&limit=100&before=${before}`),
+  /** Grouped lists have one message of each conversation. */
+  messages: (mailbox: number, before: string, grouped: boolean) =>
+    request<MessagePage>("GET", `/api/v1/messages?mailbox=${mailbox}&limit=100&grouped=${grouped ? 1 : 0}&before=${before}`),
+  conversation: (id: number) => request<ConversationMessage[]>("GET", `/api/v1/messages/${id}/conversation`),
   message: (id: number) => request<MessageDetail>("GET", `/api/v1/messages/${id}`),
   /** Marks it as read, unless that is switched off. */
   messageOpened: (id: number) => request<void>("POST", `/api/v1/messages/${id}/opened`),
@@ -154,8 +156,8 @@ export const api = {
   /** Without a folder, a new one is created. */
   setArchive: (accountId: number, mailboxId?: number) =>
     request<void, ArchiveFolder>("PUT", `/api/v1/accounts/${accountId}/archive`, { mailboxId }),
-  unifiedInbox: (before: string) =>
-    request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&before=${before}`),
+  unifiedInbox: (before: string, grouped: boolean) =>
+    request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&grouped=${grouped ? 1 : 0}&before=${before}`),
   /** Status 400 means that the query is wrong and why. */
   search: (body: SearchRequest, signal: AbortSignal) => request<MessagePage, SearchRequest>("POST", "/api/v1/search", body, signal),
   /** Lets the mail servers search the texts. Calls onLine for each result until the search ends. */

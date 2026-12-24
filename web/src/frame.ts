@@ -19,6 +19,15 @@ export const hasEarlier = (html: string) => html.includes(folded);
 export const fill = (html: string, images: Map<string, string> | undefined, label: string) =>
   html.replace(placeholder, (_, name: string) => `src="${images?.get(name) ?? blank}"`).replace(folded, () => `<details><summary>${escapeHtml(label)}</summary>`);
 
+/**
+ * Replaces heights that depend on the frame ("100vh") by those of an ordinary
+ * window. In a frame that is as high as its content, they would grow forever.
+ */
+export const fixHeights = (html: string) =>
+  html.replace(/ style="[^"]*"/g, (style) =>
+    style.replace(/(\d*\.?\d+)[sld]?v(?:h|b|min|max)\b/gi, (_, n: string) => `${Math.round(Number(n) * 6)}px`),
+  );
+
 /** The page inside a frame. Its policy blocks whatever slips through. */
 export const page = (body: string, style = "") => `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">

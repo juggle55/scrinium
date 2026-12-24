@@ -114,6 +114,13 @@ func run() error {
 
 	hub := events.NewHub()
 	accountStore, mailStore := accounts.NewStore(database, box, providers...), cache.NewStore(database)
+	// Only after an update, or if Scrinium was stopped in the wrong moment.
+	started := time.Now()
+	if n, err := mailStore.JoinConversations(ctx); err != nil {
+		return fmt.Errorf("find conversations: %w", err)
+	} else if n > 0 {
+		slog.Info("found the conversations of messages", "messages", n, "took", time.Since(started).Round(time.Millisecond))
+	}
 	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind, contacts.Kind)
 	calendars := calendar.NewStore(davStore)
 	devices := push.NewStore(database, box)

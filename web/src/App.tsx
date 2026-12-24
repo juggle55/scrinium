@@ -163,7 +163,7 @@ function UnifiedInbox({ selected }: { selected?: number }) {
       ) : (
         <MessageList
           queryKey={messagesKey("unified")}
-          load={api.unifiedInbox}
+          load={(before, _, grouped) => api.unifiedInbox(before, grouped)}
           path="/"
           selected={selected}
           emptyText={t.list.empty}
@@ -195,7 +195,7 @@ function Folder({ id, path, selected }: { id: number; path: string; selected?: n
       />
       <MessageList
         queryKey={messagesKey(id)}
-        load={(before) => api.messages(id, before)}
+        load={(before, _, grouped) => api.messages(id, before, grouped)}
         path={path}
         selected={selected}
         emptyText={t.list.emptyFolder}

@@ -1,9 +1,10 @@
-import type { Account, Mailbox, Message } from "./api";
+import type { Account, Mailbox } from "./api";
+import { peopleText, type Entry } from "./conversations.ts";
 import { folderLabel } from "./folders";
 import { fullDateTime, shortDate } from "./format";
 import { t } from "./i18n";
 
-/** A message in the list. */
+/** A message or a conversation in the list. */
 export default function MessageRow({
   message: m,
   account,
@@ -13,7 +14,7 @@ export default function MessageRow({
   onOpen,
   onCheck,
 }: {
-  message: Message;
+  message: Entry;
   account?: Account;
   folder?: Mailbox;
   selected: boolean;
@@ -21,6 +22,7 @@ export default function MessageRow({
   onOpen: () => void;
   onCheck: (range: boolean) => void;
 }) {
+  const c = m.conversation;
   const weight = m.seen ? "" : "font-semibold";
   return (
     <div
@@ -50,8 +52,14 @@ export default function MessageRow({
         <div className="flex items-baseline gap-3">
           <span className={`min-w-0 flex-1 truncate ${weight}`} title={m.fromAddr}>
             {!m.seen && <span className="sr-only">{t.list.unread}</span>}
-            {m.fromName || m.fromAddr || t.list.noSender}
+            {(c && c.count > 1 && peopleText(c.people, t.conversation.me)) || m.fromName || m.fromAddr || t.list.noSender}
           </span>
+          {c && c.count > 1 && (
+            <span title={t.conversation.count(c.count)} className="shrink-0 rounded-full bg-zinc-200 px-1.5 text-xs text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
+              <span aria-hidden>{c.count}</span>
+              <span className="sr-only">{t.conversation.count(c.count)}</span>
+            </span>
+          )}
           {m.flagged && (
             <span role="img" aria-label={t.list.flagged} className="text-amber-500">
               ★

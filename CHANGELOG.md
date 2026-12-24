@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Conversations:** a message and all answers to it are one line in the lists, and you read them
+  below each other, with your own. Archiving, deleting and moving concern the messages in the
+  folder you are in, never the ones you have sent. You can turn it off in the settings.
+- The keys `n` and `p` go through the messages of a conversation.
+
 ## v0.7.0
 
 Scrinium on the phone (milestone M7).

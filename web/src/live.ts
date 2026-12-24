@@ -4,7 +4,7 @@ import { checkVersion } from "./install";
 import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
 import {
-  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, draftsQuery, mailboxesQuery,
+  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, mailboxesQuery,
   outboxQuery, reloadCalendar, reloadContacts,
 } from "./queries";
 import { reloadQueries } from "./reload";
@@ -99,6 +99,7 @@ function reloader(client: QueryClient) {
           kind === "messages" &&
           (changed.has("all") || mailbox === "search" || (mailbox === "unified" ? inInbox : changed.has(mailbox as number))),
       });
+      await reloadQueries(client, { queryKey: conversationKey });
       await new Promise((resolve) => setTimeout(resolve, minReloadInterval));
     }
     running = false;

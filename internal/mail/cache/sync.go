@@ -204,7 +204,7 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 	if err := s.saveAddresses(ctx, mailboxID, messages); err != nil {
 		return false, err
 	}
-	return s.each(ctx, len(messages), `
+	changed, err = s.each(ctx, len(messages), `
 		INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
 			to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments)
 		VALUES (?, ?, NULLIF(?, 0), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?)
@@ -221,6 +221,10 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 				addressJSON(m.To), addressJSON(m.Cc), sent, formatTime(m.ReceivedAt), m.Size,
 				m.Flags.String(), m.Flags.has(`\Seen`), m.Flags.has(`\Flagged`), m.HasAttachments}
 		})
+	if err != nil || !changed {
+		return changed, err
+	}
+	return changed, s.joinNew(ctx, mailboxID)
 }
 
 // FlagUpdate is the current flags of a message.

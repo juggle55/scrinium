@@ -271,6 +271,8 @@ type Preferences struct {
 	Language       Language     `json:"language"`
 	ContactOrder   ContactOrder `json:"contactOrder"`
 	NotifyDetail   NotifyDetail `json:"notifyDetail"`
+	// Conversations are one entry in the lists of messages.
+	Conversations bool `json:"conversations"`
 	// Reminders of events are shown as notifications.
 	Reminders bool `json:"reminders"`
 	// UnreadBadge shows the number of unread messages on the app's icon.
@@ -279,7 +281,7 @@ type Preferences struct {
 
 // Preferences returns what a user has chosen.
 func (s *Service) Preferences(ctx context.Context, userID int64) (p Preferences, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language, contact_order, notify_detail, reminders, unread_badge FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language, &p.ContactOrder, &p.NotifyDetail, &p.Reminders, &p.UnreadBadge)
+	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language, contact_order, notify_detail, reminders, unread_badge, conversations FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language, &p.ContactOrder, &p.NotifyDetail, &p.Reminders, &p.UnreadBadge, &p.Conversations)
 	return p, err
 }
 
@@ -298,10 +300,10 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 	if p.ContactOrder != ByLastName && p.ContactOrder != ByFirstName {
 		return invalid.New(phrase.BadRequest.Say())
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ?, language = ?, contact_order = ?, notify_detail = ?, unread_badge = ?,
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ?, language = ?, contact_order = ?, notify_detail = ?, unread_badge = ?, conversations = ?,
 		-- What was due before is not made up for.
 		reminders_since = iif(? AND NOT reminders, ?, reminders_since), reminders = ? WHERE id = ?`,
-		p.MarkSeenOnOpen, p.Language, p.ContactOrder, p.NotifyDetail, p.UnreadBadge, p.Reminders, s.now().Unix(), p.Reminders, userID)
+		p.MarkSeenOnOpen, p.Language, p.ContactOrder, p.NotifyDetail, p.UnreadBadge, p.Conversations, p.Reminders, s.now().Unix(), p.Reminders, userID)
 	return err
 }
 

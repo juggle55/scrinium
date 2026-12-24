@@ -67,10 +67,14 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 		in, folderArg = "m.mailbox_id = ?", folders[0]
 	}
 	args = append(append([]any{folderArg}, args...), jsonList(scope.Keep))
-	return s.page(ctx, before, limit, `
+	p, err := s.page(ctx, before, limit, `
 		SELECT `+messageColumns+`, b.account_id
 		FROM `+from+` CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE `+in+` AND ((`+strings.Join(where, " AND ")+`) OR +m.id IN (SELECT value FROM json_each(?)))`, args...)
+	if err == nil {
+		err = s.describe(ctx, &p, false) // the browser groups what it gets
+	}
+	return p, err
 }
 
 const inIndex = "+m.id IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"

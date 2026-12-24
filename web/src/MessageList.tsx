@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { act, applyPending, remove, showDialog, useActionState, type Target } from "./actions";
-import { isBadRequest, type Message, type MessagePage } from "./api";
+import { isBadRequest, type MessagePage } from "./api";
+import { isIn, summarize, toEntries, type Entry } from "./conversations.ts";
+import ConversationView from "./ConversationView";
 import { t } from "./i18n";
 import MessageRow from "./MessageRow";
 import MessageView from "./MessageView";
-import { accountsQuery, mailboxesQuery, messageQuery } from "./queries";
+import { accountsQuery, conversationQuery, mailboxesQuery, messageQuery, preferencesQuery } from "./queries";
 import { navigate } from "./router";
 import SelectionBar, { sameAccount, type MessageActions } from "./SelectionBar";
 import { useShortcuts } from "./shortcuts";
@@ -19,7 +21,7 @@ const rowHeight = 60;
 type Props = {
   /** Names what is listed. It has to begin with "messages". */
   queryKey: readonly unknown[];
-  load: (before: string, signal: AbortSignal) => Promise<MessagePage>;
+  load: (before: string, signal: AbortSignal, grouped: boolean) => Promise<MessagePage>;
   /** What to show until a new queryKey is loaded. */
   placeholder?: typeof keepPreviousData;
   /** Path of this list. An open message adds /m/{id}. */
@@ -43,7 +45,7 @@ type Props = {
  * another mailbox.
  */
 export default function MessageList({
-  queryKey,
+  queryKey: list,
   load,
   placeholder,
   path,
@@ -55,9 +57,11 @@ export default function MessageList({
   above,
 }: Props) {
   const accounts = useQuery(accountsQuery);
+  const grouped = useQuery(preferencesQuery).data?.conversations ?? true;
+  const queryKey = [...list, grouped];
   const query = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam, signal }) => load(pageParam, signal),
+    queryFn: ({ pageParam, signal }) => load(pageParam, signal, grouped),
     placeholderData: placeholder,
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor || undefined,
@@ -65,8 +69,8 @@ export default function MessageList({
   const listed = JSON.stringify(queryKey);
   const { pending } = useActionState();
   const messages = useMemo(
-    () => applyPending(query.data?.pages.flatMap((p) => p.messages) ?? [], pending),
-    [query.data, pending],
+    () => summarize(toEntries(query.data?.pages.flatMap((p) => p.messages) ?? [], grouped), (members) => applyPending(members, pending)),
+    [query.data, pending, grouped],
   );
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -118,28 +122,28 @@ export default function MessageList({
     ...messageQuery(selected ?? 0),
     enabled: false, // MessageView loads it
   }).data;
-  const current: Target | undefined =
-    messages.find((m) => m.id === selected) ?? (opened && { ...opened, seen: true, flagged: false });
+  const together = useQuery({ ...conversationQuery(selected ?? 0), enabled: false }).data; // the same with ConversationView
+  const place = together?.find((m) => m.id === selected)?.mailboxId;
+  const current: Target[] =
+    messages.find(isIn(selected))?.members ??
+    (grouped ? applyPending(together?.filter((m) => m.mailboxId === place) ?? [], pending) : opened ? [{ ...opened, seen: true, flagged: false }] : []);
 
   /** What a shortcut applies to: the selection, the open or the focused message. */
   function targets(): Target[] {
     if (chosen.length > 0) {
-      return chosen;
+      return all(chosen);
     }
-    if (selected !== undefined) {
-      return current ? [current] : [];
-    }
-    return messages.filter((m) => m.id === focusedId());
+    return selected !== undefined ? current : all(messages.filter((m) => m.id === focusedId()));
   }
 
   /** After messages went away, the next one opens instead of the open one. */
   function leave(gone: Target[]) {
     selection.clear();
-    if (selected === undefined || !gone.some((m) => m.id === selected)) {
+    if (selected === undefined || !gone.some((m) => m.id === selected || current.some((c) => c.id === m.id))) {
       return;
     }
-    const stays = (m: Message) => !gone.some((g) => g.id === m.id);
-    const index = messages.findIndex((m) => m.id === selected);
+    const stays = (e: Entry) => !e.members.every((m) => gone.some((g) => g.id === m.id));
+    const index = messages.findIndex(isIn(selected));
     const next = index < 0 ? undefined : (messages.slice(index).find(stays) ?? messages.slice(0, index).reverse().find(stays));
     if (next) {
       open(next.id);
@@ -166,7 +170,7 @@ export default function MessageList({
   };
 
   function step(by: number) {
-    const index = messages.findIndex((m) => m.id === selected);
+    const index = messages.findIndex(isIn(selected));
     const next = index < 0 ? 0 : index + by;
     if (next >= 0 && next < messages.length) {
       open(messages[next].id);
@@ -178,7 +182,7 @@ export default function MessageList({
     k: () => step(-1),
     Escape: () => (chosen.length > 0 ? selection.clear() : selected !== undefined ? close() : onLeave?.()),
     x: () => {
-      const id = selected ?? focusedId();
+      const id = selected !== undefined ? messages.find(isIn(selected))?.id : focusedId();
       if (id !== undefined && messages.some((m) => m.id === id)) {
         selection.toggle(id);
       }
@@ -188,6 +192,17 @@ export default function MessageList({
     u: () => does.toggleSeen(targets()),
     s: () => does.toggleFlag(targets()),
   });
+
+  const View = grouped ? ConversationView : MessageView;
+  const buttons = current.length > 0 && (
+    <>
+      <TextButton onClick={() => does.archive(current)}>{t.archive}</TextButton>
+      <TextButton onClick={() => does.remove(current)}>{t.delete}</TextButton>
+      <TextButton onClick={() => does.move(current)}>{t.move}</TextButton>
+      <TextButton onClick={() => does.toggleSeen(current)}>{current.some((m) => !m.seen) ? t.list.markRead : t.list.markUnread}</TextButton>
+      <TextButton onClick={() => does.toggleFlag(current)}>{current.some((m) => !m.flagged) ? t.list.flag : t.list.unflag}</TextButton>
+    </>
+  );
 
   /** In place of the messages. */
   const instead = (text: ReactNode) =>
@@ -220,7 +235,8 @@ export default function MessageList({
         }`}
       >
         <SelectionBar
-          chosen={chosen}
+          chosen={all(chosen)}
+          count={chosen.length}
           loaded={messages.length}
           more={hasNextPage}
           onToggleAll={selection.toggleAll}
@@ -244,7 +260,7 @@ export default function MessageList({
                     message={m}
                     folder={showFolders ? mailboxes.data?.find((b) => b.id === m.mailboxId) : undefined}
                     account={accounts.data?.find((a) => a.id === m.accountId)}
-                    selected={m.id === selected}
+                    selected={isIn(selected)(m)}
                     checked={selection.has(m.id)}
                     onOpen={() => open(m.id)}
                     onCheck={(range) => selection.toggle(m.id, range)}
@@ -264,24 +280,7 @@ export default function MessageList({
         </div>
       </div>
       {selected !== undefined ? (
-        <MessageView
-          key={selected}
-          id={selected}
-          onClose={() => close()}
-          actions={
-            current && (
-              <>
-                <TextButton onClick={() => does.archive([current])}>{t.archive}</TextButton>
-                <TextButton onClick={() => does.remove([current])}>{t.delete}</TextButton>
-                <TextButton onClick={() => does.move([current])}>{t.move}</TextButton>
-                <TextButton onClick={() => does.toggleSeen([current])}>
-                  {current.seen ? t.list.markUnread : t.list.markRead}
-                </TextButton>
-                <TextButton onClick={() => does.toggleFlag([current])}>{current.flagged ? t.list.unflag : t.list.flag}</TextButton>
-              </>
-            )
-          }
-        />
+        <View key={selected} id={selected} onClose={() => close()} actions={buttons} />
       ) : (
         <p className="hidden flex-1 items-center justify-center p-6 text-sm text-zinc-500 lg:flex">
           {t.list.pickOne}
@@ -290,6 +289,9 @@ export default function MessageList({
     </div>
   );
 }
+
+/** The messages of several lines. */
+const all = (entries: Entry[]): Target[] => entries.flatMap((e) => e.members);
 
 /** The height of an element, also after it changes. */
 function useHeight(): [ref: (element: HTMLElement | null) => void, height: number] {

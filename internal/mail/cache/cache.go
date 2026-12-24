@@ -4,12 +4,14 @@
 package cache
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -68,6 +70,15 @@ type Message struct {
 	Seen           bool   `json:"seen"`
 	Flagged        bool   `json:"flagged"`
 	HasAttachments bool   `json:"hasAttachments"`
+	// Conversation is missing in lists of single messages.
+	Conversation *Conversation `json:"conversation,omitempty"`
+
+	conversation int64
+}
+
+// fields are where messageColumns go.
+func (m *Message) fields() []any {
+	return []any{&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &m.Seen, &m.Flagged, &m.HasAttachments, &m.conversation}
 }
 
 // Page is a part of a message list, newest first. NextCursor is empty on the
@@ -101,10 +112,10 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 }
 
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
-	COALESCE(m.from_addr, ''), m.received_at, m.seen, m.flagged, m.has_attachments`
+	COALESCE(m.from_addr, ''), m.received_at, m.seen, m.flagged, m.has_attachments, COALESCE(m.conversation, -m.id)`
 
-// Messages lists the messages of one mailbox.
-func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, before string, limit int) (Page, error) {
+// Messages lists the messages of one mailbox, or its conversations.
+func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
 	var ok bool
 	err := s.db.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
@@ -115,18 +126,79 @@ func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, before st
 	if !ok {
 		return Page{}, ErrNoFolder
 	}
-	return s.page(ctx, before, limit, `
-		SELECT `+messageColumns+`, b.account_id
-		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-		WHERE m.mailbox_id = ?`, mailboxID)
+	p, err := s.folder(ctx, mailboxID, grouped, before, limit)
+	if err == nil && grouped {
+		err = s.describe(ctx, &p, true)
+	}
+	return p, err
 }
 
-// UnifiedInbox lists the inbox messages of all enabled accounts of a user.
-func (s *Store) UnifiedInbox(ctx context.Context, userID int64, before string, limit int) (Page, error) {
-	return s.page(ctx, before, limit, `
-		SELECT `+messageColumns+`, m.account_id
-		FROM unified_inbox AS m
-		WHERE m.account_id IN (SELECT id FROM accounts WHERE user_id = ?)`, userID)
+// UnifiedInbox does the same for the inboxes of all enabled accounts of a user.
+func (s *Store) UnifiedInbox(ctx context.Context, userID int64, grouped bool, before string, limit int) (Page, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+		WHERE a.user_id = ? AND a.enabled AND b.role = 'inbox' ORDER BY b.id`, userID)
+	if err != nil {
+		return Page{}, err
+	}
+	defer rows.Close()
+	var inboxes []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return Page{}, err
+		}
+		inboxes = append(inboxes, id)
+	}
+	if err := rows.Err(); err != nil {
+		return Page{}, err
+	}
+	rows.Close()
+
+	// The newest of each, merged. A single query would sort all of them.
+	all := []Message{}
+	for _, id := range inboxes {
+		p, err := s.folder(ctx, id, grouped, before, limit+1)
+		if err != nil {
+			return Page{}, err
+		}
+		all = append(all, p.Messages...)
+	}
+	if before != "" && len(inboxes) == 0 {
+		if _, _, err := parseCursor(before); err != nil {
+			return Page{}, err
+		}
+	}
+	slices.SortFunc(all, func(a, b Message) int {
+		return cmp.Or(cmp.Compare(b.ReceivedAt, a.ReceivedAt), cmp.Compare(b.ID, a.ID))
+	})
+	p := cut(all, limit)
+	if grouped {
+		err = s.describe(ctx, &p, true)
+	}
+	return p, err
+}
+
+// folder lists messages of a mailbox without describing conversations.
+func (s *Store) folder(ctx context.Context, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
+	query := `SELECT ` + messageColumns + `, b.account_id
+		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+		WHERE m.mailbox_id = ?`
+	if grouped {
+		query += newestOnly
+	}
+	return s.page(ctx, before, limit, query, mailboxID)
+}
+
+// cut makes a page of messages, of which the ones after limit only tell that
+// there are more.
+func cut(messages []Message, limit int) Page {
+	p := Page{Messages: messages}
+	if len(messages) > limit {
+		p.Messages = messages[:limit]
+		last := messages[limit-1]
+		p.NextCursor = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s|%d", last.ReceivedAt, last.ID))
+	}
+	return p
 }
 
 func (s *Store) page(ctx context.Context, before string, limit int, query string, args ...any) (Page, error) {
@@ -144,21 +216,15 @@ func (s *Store) page(ctx context.Context, before string, limit int, query string
 		return Page{}, err
 	}
 	defer rows.Close()
-	p := Page{Messages: []Message{}}
+	list := []Message{}
 	for rows.Next() {
 		var m Message
-		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt,
-			&m.Seen, &m.Flagged, &m.HasAttachments, &m.AccountID); err != nil {
+		if err := rows.Scan(append(m.fields(), &m.AccountID)...); err != nil {
 			return Page{}, err
 		}
-		p.Messages = append(p.Messages, m)
+		list = append(list, m)
 	}
-	if len(p.Messages) > limit { // the extra row only tells that there is more
-		p.Messages = p.Messages[:limit]
-		last := p.Messages[limit-1]
-		p.NextCursor = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s|%d", last.ReceivedAt, last.ID))
-	}
-	return p, rows.Err()
+	return cut(list, limit), rows.Err()
 }
 
 func parseCursor(cursor string) (receivedAt string, id int64, err error) {
@@ -208,7 +274,7 @@ func (s *Store) Locate(ctx context.Context, userID, id int64) (Location, error) 
 
 // rowColumns is all of a message except where it is.
 const rowColumns = `modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json,
-	sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet`
+	sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation`
 
 var rowSize = strings.Count(rowColumns, ",") + 1
 

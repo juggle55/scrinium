@@ -66,6 +66,8 @@ export type Preferences = {
   language: Language;
   contactOrder: ContactOrder;
   notifyDetail: NotifyDetail;
+  /** conversations are one entry in the lists of messages. */
+  conversations: boolean;
   /** reminders of events are shown as notifications. */
   reminders: boolean;
   /** unreadBadge shows the number of unread messages on the app's icon. */
@@ -325,6 +327,8 @@ export type Message = {
   seen: boolean;
   flagged: boolean;
   hasAttachments: boolean;
+  /** conversation is missing in lists of single messages. */
+  conversation?: Conversation;
 };
 
 /**
@@ -334,6 +338,42 @@ export type Message = {
 export type MessagePage = {
   messages: Message[];
   nextCursor: string;
+};
+
+/** Conversation is what a list shows of a conversation. */
+export type Conversation = {
+  id: number;
+  /** count has all messages, also those in other folders. Copies count once. */
+  count: number;
+  /** oldest first */
+  people: ConversationPerson[];
+  /**
+   * members are the messages in the folder of the list, which actions concern, newest first.
+   * A search has none.
+   */
+  members: ConversationMember[];
+};
+
+/** ConversationPerson has written something in a conversation. */
+export type ConversationPerson = {
+  /** or the address */
+  name: string;
+  me: boolean;
+};
+
+/** ConversationMember is a message of a conversation. */
+export type ConversationMember = {
+  id: number;
+  seen: boolean;
+  flagged: boolean;
+};
+
+/** ConversationMessage is a message below others. */
+export type ConversationMessage = Message & {
+  /** empty until it was opened once */
+  snippet: string;
+  /** the user has written it */
+  me: boolean;
 };
 
 /** SearchRequest is a search in the cache. Searching texts only needs the first three fields. */

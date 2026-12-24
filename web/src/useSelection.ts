@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { Message } from "./api";
 
 /** Which messages are checked. It starts over with another list. */
-export function useSelection(messages: Message[], list: string) {
+export function useSelection<T extends { id: number }>(messages: T[], list: string) {
   const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
   const last = useRef<number>(undefined);
   const chosen = messages.filter((m) => checked.has(m.id));

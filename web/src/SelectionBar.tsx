@@ -8,7 +8,10 @@ export type MessageActions = Record<"archive" | "remove" | "move" | "toggleSeen"
 export const sameAccount = (list: Target[]) => list.every((m) => m.accountId === list[0].accountId);
 
 type Props = {
+  /** What the actions concern. */
   chosen: Target[];
+  /** How many lines are selected. */
+  count: number;
   /** How many messages are loaded, and whether there are more. */
   loaded: number;
   more: boolean;
@@ -17,22 +20,22 @@ type Props = {
 };
 
 /** Above the list: selects all messages, and changes the selected ones. */
-export default function SelectionBar({ chosen, loaded, more, onToggleAll, does }: Props) {
+export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, does }: Props) {
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 border-b border-zinc-200 pr-2 pl-4 text-sm dark:border-zinc-800">
       <label className="flex min-w-0 flex-1 items-center gap-3 text-zinc-500">
         <input
           type="checkbox"
-          checked={chosen.length > 0 && chosen.length === loaded}
+          checked={count > 0 && count === loaded}
           ref={(box) => {
             if (box) {
-              box.indeterminate = chosen.length > 0 && chosen.length < loaded;
+              box.indeterminate = count > 0 && count < loaded;
             }
           }}
           onChange={onToggleAll}
         />
         <span className="truncate">
-          {chosen.length > 0 ? t.list.selected(chosen.length) : more ? t.list.selectLoaded : t.list.selectAll}
+          {count > 0 ? t.list.selected(count) : more ? t.list.selectLoaded : t.list.selectAll}
         </span>
       </label>
       {chosen.length > 0 && (

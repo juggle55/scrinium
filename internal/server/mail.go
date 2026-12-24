@@ -34,7 +34,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	var page cache.Page
 	limit, err := pageSize(r)
 	if err == nil {
-		page, err = s.opts.Mail.Messages(r.Context(), userID(r), mailboxID, r.URL.Query().Get("before"), limit)
+		page, err = s.opts.Mail.Messages(r.Context(), userID(r), mailboxID, isGrouped(r), r.URL.Query().Get("before"), limit)
 	}
 	respond(w, http.StatusOK, page, err)
 }
@@ -43,9 +43,22 @@ func (s *server) unifiedInbox(w http.ResponseWriter, r *http.Request) {
 	var page cache.Page
 	limit, err := pageSize(r)
 	if err == nil {
-		page, err = s.opts.Mail.UnifiedInbox(r.Context(), userID(r), r.URL.Query().Get("before"), limit)
+		page, err = s.opts.Mail.UnifiedInbox(r.Context(), userID(r), isGrouped(r), r.URL.Query().Get("before"), limit)
 	}
 	respond(w, http.StatusOK, page, err)
+}
+
+// isGrouped tells whether a list should have one entry per conversation.
+func isGrouped(r *http.Request) bool { return r.URL.Query().Get("grouped") == "1" }
+
+// getConversation lists the messages that belong together with one.
+func (s *server) getConversation(w http.ResponseWriter, r *http.Request) {
+	list, err := s.opts.Mail.Conversation(r.Context(), userID(r), pathID(r))
+	if err != nil {
+		messageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func pageSize(r *http.Request) (int, error) {

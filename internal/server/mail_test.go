@@ -173,3 +173,29 @@ func TestEventStream(t *testing.T) {
 		t.Errorf("after Close: %q", got)
 	}
 }
+
+func TestConversationsAPI(t *testing.T) {
+	s := newAccountServer(t, testBox(t))
+	_, inbox := s.addMail(s.alice, "a", 1)
+	list := []cache.Envelope{{UID: 11, MessageID: "x", ThreadKey: "x", Subject: "one", ReceivedAt: time.Unix(9000, 0)},
+		{UID: 12, MessageID: "y", InReplyTo: "x", ThreadKey: "x", Subject: "two", ReceivedAt: time.Unix(9060, 0)}}
+	if _, err := cache.NewStore(s.db).Save(context.Background(), inbox, list); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{fmt.Sprintf("/api/v1/messages?mailbox=%d", inbox), "/api/v1/unified-inbox?limit=9"} {
+		grouped := decode[cache.Page](t, s.call(s.alice, "GET", path+"&grouped=1", "", 200))
+		if len(grouped.Messages) != 2 || grouped.Messages[0].Subject != "two" || grouped.Messages[0].Conversation.Count != 2 || len(grouped.Messages[0].Conversation.Members) != 2 {
+			t.Errorf("%s: %+v", path, grouped)
+		}
+		if single := decode[cache.Page](t, s.call(s.alice, "GET", path, "", 200)); len(single.Messages) != 3 {
+			t.Errorf("%s: %+v", path, single)
+		}
+	}
+	id := decode[cache.Page](t, s.call(s.alice, "GET", "/api/v1/unified-inbox?limit=9", "", 200)).Messages[0].ID
+	path := fmt.Sprintf("/api/v1/messages/%d/conversation", id)
+	if c := decode[[]cache.ConversationMessage](t, s.call(s.alice, "GET", path, "", 200)); len(c) != 2 || c[0].Subject != "one" {
+		t.Errorf("conversation: %+v", c)
+	}
+	s.call(s.bob, "GET", path, "", 404)
+	s.call(s.alice, "PATCH", "/api/v1/preferences", `{"conversations":false}`, 200)
+}

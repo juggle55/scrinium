@@ -97,6 +97,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/messages", s.listMessages)
 	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
 	api.HandleFunc("POST /api/v1/messages/{id}/opened", s.messageOpened)
+	api.HandleFunc("GET /api/v1/messages/{id}/conversation", s.getConversation)
 	api.HandleFunc("GET /api/v1/messages/{id}/source", s.getSource)
 	api.HandleFunc("GET /api/v1/messages/{id}/invitation", s.getInvitation)
 	api.HandleFunc("POST /api/v1/messages/{id}/invitation", s.answerInvitation)

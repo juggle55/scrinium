@@ -8,13 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
-	"syscall"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/publicnet"
 )
 
 const (
@@ -34,34 +33,14 @@ type Loader struct {
 }
 
 // NewLoader returns a Loader that only connects to public addresses.
-func NewLoader() *Loader { return newLoader(isPublic) }
+func NewLoader() *Loader { return newLoader(publicnet.Contains) }
 
 func newLoader(allowed func(netip.Addr) bool) *Loader {
-	dialer := &net.Dialer{
-		Timeout: 10 * time.Second,
-		// Runs after the name was looked up, for every address that is tried,
-		// so neither DNS tricks nor redirects get around it.
-		Control: func(_, address string, _ syscall.RawConn) error {
-			ap, err := netip.ParseAddrPort(address)
-			if err != nil || !allowed(ap.Addr()) {
-				return fmt.Errorf("%w: address not allowed", ErrRefused)
-			}
-			return nil
-		},
-	}
 	return &Loader{
 		slots: make(chan struct{}, maxParallel),
 		client: &http.Client{
-			Timeout: timeout,
-			Transport: &http.Transport{
-				Proxy:                  nil, // a proxy would connect for us, unchecked
-				DialContext:            dialer.DialContext,
-				TLSHandshakeTimeout:    10 * time.Second,
-				MaxResponseHeaderBytes: 64 << 10,
-				ForceAttemptHTTP2:      true,
-				MaxIdleConns:           20,
-				IdleConnTimeout:        30 * time.Second,
-			},
+			Timeout:   timeout,
+			Transport: publicnet.Transport(allowed),
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) > maxRedirects {
 					return fmt.Errorf("%w: too many redirects", ErrRefused)
@@ -100,6 +79,9 @@ func (l *Loader) Load(ctx context.Context, address string) (data []byte, mediaTy
 	req.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif")
 	req.Header.Set("User-Agent", "Mozilla/5.0") // says nothing about Scrinium
 	res, err := l.client.Do(req)
+	if errors.Is(err, publicnet.ErrNotPublic) {
+		return nil, "", fmt.Errorf("%w: %w", ErrRefused, publicnet.ErrNotPublic)
+	}
 	if err != nil {
 		return nil, "", err
 	}
@@ -116,37 +98,4 @@ func (l *Loader) Load(ctx context.Context, address string) (data []byte, mediaTy
 		return nil, "", ErrRefused
 	}
 	return data, mediaType, nil
-}
-
-// Networks that netip has no method for. IPv6 is only allowed in 2000::/3,
-// the part that is in public use, so just its exceptions are listed.
-var special = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("100.64.0.0/10"), // carrier NAT, also used by Tailscale
-	netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("192.0.2.0/24"),
-	netip.MustParsePrefix("192.88.99.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"),
-	netip.MustParsePrefix("198.51.100.0/24"),
-	netip.MustParsePrefix("203.0.113.0/24"),
-	netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("2001::/23"), // Teredo and other special uses
-	netip.MustParsePrefix("2001:db8::/32"),
-	netip.MustParsePrefix("2002::/16"), // 6to4, contains an IPv4 address
-	netip.MustParsePrefix("3fff::/20"),
-}
-
-var globalIPv6 = netip.MustParsePrefix("2000::/3")
-
-func isPublic(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" || ip.Is6() && !globalIPv6.Contains(ip) {
-		return false
-	}
-	for _, p := range special {
-		if p.Contains(ip) {
-			return false
-		}
-	}
-	return true
 }

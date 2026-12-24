@@ -378,7 +378,7 @@ sent. Only then update the cache.
   or to all. If the series moves, its exceptions move along. Events that were
   changed on their own and no longer fit are only removed after the user agreed.
   Rules that the form cannot show are described in words and stay; the time of day
-  can change, the day cannot. "This and all following" is missing on purpose.
+  can change, the day cannot. "This and all following" is planned (M8, task 27).
 - **Conflicts:** the user sees both versions. Overwriting applies only the user's
   changes, to the current version and with its ETag. If the event was deleted
   meanwhile, it can be created again from the form.
@@ -861,3 +861,6 @@ To add a language:
 | 2026-12-24 | Mail is not stored for reading offline (M7) | It would leave a copy on every device, and logging out has to leave nothing behind |
 | 2026-12-24 | Reminders are off by default (M7) | The phone's calendar reads the same events and would remind a second time |
 | 2026-12-24 | One time zone per user for reminders (M7) | With one per device, travelling would show the same reminder twice |
+| 2026-12-24 | Conversations follow only what messages say about each other, not the subject (M8) | "Invoice" from two companies does not belong together |
+| 2026-12-24 | Plain text stays the default for writing, and the server makes HTML and text from a draft (M8) | It works everywhere, and the browser does not have to be trusted |
+| 2026-12-24 | "This and all following" splits the series: the new one is stored before the old one is shortened (M8) | Many programs ignore `RANGE=THISANDFUTURE`. If the second step fails, events are there twice instead of gone |

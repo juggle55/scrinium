@@ -254,10 +254,10 @@ func TestDetails(t *testing.T) {
 	}
 	d := o.Details(Occurrence{Event: e, start: e.start})
 	want := Details{Description: "a\nb; c \\x", TimeZone: berlin, Recurrence: "FREQ=WEEKLY", Organizer: d.Organizer,
-		Attendees: []Person{{"", "bob@example.test", "accepted", true}, {"", "", "needs-action", false}},
+		Attendees: []Person{{"", "bob@example.test", "accepted", true, "", ""}, {"", "", "needs-action", false, "", ""}},
 		Reminders: []Reminder{{900, ""}, {-3600, ""}, {0, "2026-01-01T09:00:00Z"}},
 		Times:     Times{Start: "2026-01-02T09:00", End: "2026-01-02T10:00", TimeZone: berlin}}
-	if fmt.Sprintf("%+v", d) != fmt.Sprintf("%+v", want) || d.Organizer == nil || *d.Organizer != (Person{"Doe, Jane", "jane@example.test", "needs-action", false}) {
+	if fmt.Sprintf("%+v", d) != fmt.Sprintf("%+v", want) || d.Organizer == nil || *d.Organizer != (Person{"Doe, Jane", "jane@example.test", "needs-action", false, "", ""}) {
 		t.Errorf("got  %+v\nwant %+v", d, want)
 	}
 	if d := o.Details(Occurrence{Event: o.changed[0], start: o.changed[0].start}); d.Recurrence != "FREQ=WEEKLY" || d.URL != "https://example.test/x" {

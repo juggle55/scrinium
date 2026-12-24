@@ -63,6 +63,39 @@ export default function Overlays() {
           <Buttons />
         </Modal>
       )}
+      {dialog?.kind === "notices" && (
+        <Modal title={dialog.removing ? t.notices.removeTitle : t.notices.title}>
+          <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
+            {dialog.notices.map((n) => (
+              <li key={n.addr} className="break-words">
+                {n.name || n.addr} <span className="text-zinc-500">· {t.notices.kinds[n.kind]}</span>
+              </li>
+            ))}
+          </ul>
+          {dialog.removing && <p className="mt-3 text-sm text-zinc-500">{t.notices.noUndo}</p>}
+          <div className="mt-4 flex flex-col gap-2">
+            {([
+              [(dialog.removing ? t.notices.removeAndSend : t.notices.send)(dialog.notices.length), dialog.onSend, primaryButton],
+              [dialog.removing ? t.notices.removeSilently : t.notices.silent, dialog.onSilent, secondaryButton],
+            ] as const).map(([label, run, look], i) => (
+              <button
+                key={label}
+                type="button"
+                autoFocus={i === 0}
+                className={look}
+                onClick={() => {
+                  closeDialog();
+                  run();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-zinc-500">{t.notices.silentNote}</p>
+          <Buttons />
+        </Modal>
+      )}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
       {dialog?.kind === "shortcuts" && (

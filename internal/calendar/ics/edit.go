@@ -22,6 +22,16 @@ type Change struct {
 	Times       *Times          `json:"times"`
 	Repeat      *Repeat         `json:"repeat"`
 	Reminder    *ReminderChange `json:"reminder"`
+	// Attendees are all participants but the organizer. They belong to the whole
+	// series.
+	Attendees *[]Participant `json:"attendees"`
+	// Organizer is who invites them, if nobody was invited yet.
+	Organizer *Participant `json:"-"`
+}
+
+// Private reports whether a change is of no interest to participants.
+func (c Change) Private() bool {
+	return c.Title == nil && c.Location == nil && c.Description == nil && c.Times == nil && c.Repeat == nil && c.Attendees == nil
 }
 
 // Times say when an event takes place, in its own time zone.
@@ -118,20 +128,27 @@ func Create(uid string, c Change, now time.Time) (string, error) {
 	if err := e.change(event, nil, c); err != nil {
 		return "", err
 	}
+	if c.Attendees != nil && len(*c.Attendees) > 0 {
+		if err := setPeople(event, *c.Attendees, c.Organizer, false); err != nil {
+			return "", err
+		}
+		if len(*c.Attendees) > MaxAttendees {
+			return "", invalid.New(phrase.TooManyParticipants.Say(fmt.Sprint(MaxAttendees)))
+		}
+	}
+	event.Set(contentline.NewProp(ical.PropLastModified, stamp(now)))
 	event.Set(contentline.NewProp(ical.PropSequence, "0"))
 	return e.result()
 }
 
 // Edit changes an event. With only, it changes the occurrence with this key,
 // otherwise the whole series. dropMisfits removes changed occurrences that do
-// not fit any more, instead of returning a MisfitError. own are the addresses of
-// the user.
-func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time, own []string) (string, error) {
+// not fit any more, instead of returning a MisfitError.
+func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time, own Own) (string, error) {
 	e, err := newEditor(data, now)
 	if err != nil {
 		return "", err
 	}
-	e.own = own
 	if only {
 		target, event, err := e.occurrence(key)
 		if err != nil {
@@ -140,10 +157,13 @@ func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time
 		if c.Repeat != nil {
 			return "", invalid.New(phrase.EventOnlyOne.Say())
 		}
+		if c.Attendees != nil {
+			return "", invalid.New(phrase.EventInviteAll.Say())
+		}
 		if err := e.change(target, event, c); err != nil {
 			return "", err
 		}
-		return e.result()
+		return e.finish(data, own)
 	}
 	target, event := e.series, e.event
 	if target == nil {
@@ -157,16 +177,29 @@ func Edit(data, key string, only bool, c Change, dropMisfits bool, now time.Time
 			return "", err
 		}
 	}
-	return e.result()
+	if c.Attendees != nil {
+		if err := e.setPeople(*c.Attendees, c.Organizer); err != nil {
+			return "", err
+		}
+	}
+	return e.finish(data, own)
+}
+
+// finish writes the result, with new versions for what differs from before.
+func (e *editor) finish(before string, own Own) (string, error) {
+	text, err := e.result()
+	if err != nil {
+		return "", err
+	}
+	return restamp(before, text, e.now, own)
 }
 
 // Remove deletes one occurrence. The result is empty if none is left.
-func Remove(data, key string, now time.Time, own []string) (string, error) {
+func Remove(data, key string, now time.Time, own Own) (string, error) {
 	e, err := newEditor(data, now)
 	if err != nil {
 		return "", err
 	}
-	e.own = own
 	event, start, err := e.find(key)
 	if err != nil {
 		return "", err
@@ -179,14 +212,13 @@ func Remove(data, key string, now time.Time, own []string) (string, error) {
 		if len(e.obj.changed) <= 1 {
 			return "", nil
 		}
-		return e.result()
+		return e.finish(data, own)
 	}
 	if !e.event.repeats() {
 		return "", nil
 	}
 	e.series.Add(e.sameKind(ical.PropExceptionDates, start))
-	e.touch(e.series)
-	text, err := e.result()
+	text, err := e.finish(data, own)
 	if err != nil {
 		return "", err
 	}
@@ -221,7 +253,6 @@ type editor struct {
 	series     *contentline.Component // nil if there are only single occurrences
 	event      *Event                 // what series said
 	now        time.Time
-	own        []string // addresses of the user
 }
 
 func newEditor(data string, now time.Time) (*editor, error) {
@@ -316,6 +347,7 @@ func (e *editor) occurrence(key string) (*contentline.Component, *Event, error) 
 		}
 	}
 	e.cal.Insert(at, contentline.Part{Child: c})
+	keepKnowledge(c, event, &one)
 	return c, &one, nil
 }
 
@@ -430,30 +462,10 @@ func (e *editor) change(target *contentline.Component, event *Event, c Change) e
 			return err
 		}
 	}
-	e.touch(target)
 	return nil
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(wallFormat) + "Z" }
-
-// touch tells other programs that this version is newer. If someone else is the
-// organizer, DTSTAMP and SEQUENCE stay: they number the organizer's versions, and
-// the next change would look outdated.
-func (e *editor) touch(c *contentline.Component) {
-	modified(c, c, e.now)
-	if c.Get(ical.PropOrganizer) != nil {
-		addr, _ := organizer(c)
-		if !slices.ContainsFunc(e.own, func(own string) bool { return strings.EqualFold(own, addr) }) {
-			return
-		}
-	}
-	c.Set(contentline.NewProp(ical.PropDateTimeStamp, stamp(e.now)))
-	n := 0
-	if _, err := fmt.Sscanf(strings.TrimSpace(c.Value(ical.PropSequence)), "%d", &n); err != nil || n < 0 || n > 1<<30 {
-		n = 0
-	}
-	c.Set(contentline.NewProp(ical.PropSequence, fmt.Sprint(n+1)))
-}
 
 // changeTimes writes new times and a new rule. Without times, those of event
 // stay.

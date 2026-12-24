@@ -4,14 +4,14 @@ import type {
   Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
   AddressBookChange, AddressBookRemoval, AnsweredInvitation, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
-  DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventRefusal,
+  DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
   EventRemoval, FoundContacts, FoundEvents, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewEvent, NewSender,
   OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
   Upload, User,
 } from "./apiTypes";
-import { say, t } from "./i18n";
+import { language, say, t } from "./i18n";
 
 export type * from "./apiTypes";
 
@@ -243,15 +243,19 @@ export const api = {
     ),
   calendarEvent: (id: number, key: string, timeZone: string) =>
     request<CalendarEventDetails>("GET", `/api/v1/calendar/events/${id}?${new URLSearchParams({ key, timeZone })}`),
-  // Left out fields stay as they are. timeZone is only for the answer.
+  // Left out fields stay as they are. timeZone is for the answer, and both for
+  // the mail to participants. Status 409 can ask whether to send it.
   createEvent: (body: Partial<NewEvent>, timeZone: string) =>
-    request<SavedEvent, Partial<NewEvent>>("POST", `/api/v1/calendar/events?${new URLSearchParams({ timeZone })}`, body),
+    request<SavedEvent, Partial<NewEvent>>("POST", `/api/v1/calendar/events?${new URLSearchParams({ timeZone, language })}`, body),
   updateEvent: (id: number, body: Partial<EventChange>, timeZone: string) =>
-    request<SavedEvent, Partial<EventChange>>("PUT", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone })}`, body),
+    request<SavedEvent, Partial<EventChange>>("PUT", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone, language })}`, body),
   deleteEvent: (id: number, body: EventRemoval, timeZone: string) =>
-    request<RemovedEvent, EventRemoval>("DELETE", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone })}`, body),
+    request<RemovedEvent, EventRemoval>("DELETE", `/api/v1/calendar/events/${id}?${new URLSearchParams({ timeZone, language })}`, body),
   answerEvent: (id: number, body: EventAnswer, timeZone: string) =>
     request<AnsweredInvitation, EventAnswer>("POST", `/api/v1/calendar/events/${id}/answer?${new URLSearchParams({ timeZone })}`, body),
+  /** Tells participants about the event as it is. */
+  invite: (id: number, body: EventInvite, timeZone: string) =>
+    request<AnsweredInvitation, EventInvite>("POST", `/api/v1/calendar/events/${id}/invite?${new URLSearchParams({ timeZone, language })}`, body),
   undoDeleteEvent: (undo: string, timeZone: string) =>
     request<SavedEvent, RemovedEvent>("POST", `/api/v1/calendar/events/undo?${new URLSearchParams({ timeZone })}`, { undo }),
 

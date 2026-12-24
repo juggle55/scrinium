@@ -143,6 +143,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("PUT /api/v1/calendar/events/{id}", s.updateEvent)
 	api.HandleFunc("DELETE /api/v1/calendar/events/{id}", s.deleteEvent)
 	api.HandleFunc("POST /api/v1/calendar/events/{id}/answer", s.answerEvent)
+	api.HandleFunc("POST /api/v1/calendar/events/{id}/invite", s.inviteAgain)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, phrase.Untranslated("not found"))

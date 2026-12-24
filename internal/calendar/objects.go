@@ -119,6 +119,26 @@ type EventDetails struct {
 	ETag string `json:"etag"`
 	// Mine is the answer of the user, or null if there is nobody to answer to.
 	Mine *MyAnswer `json:"mine"`
+	// SenderID is the address of the user as the organizer, 0 if they are not.
+	SenderID int64 `json:"senderId"`
+	// Unsent counts participants who do not know the event as it is.
+	Unsent int `json:"unsent"`
+}
+
+// Moments returns start and end for someone in loc. For whole days, the end is
+// the last one.
+func (e EventDetails) Moments(loc *time.Location) (start, end time.Time, err error) {
+	layout := time.RFC3339
+	if e.AllDay {
+		layout = time.DateOnly
+	}
+	if start, err = time.Parse(layout, e.Start); err == nil {
+		end, err = time.Parse(layout, e.End)
+	}
+	if e.AllDay {
+		return start, end.AddDate(0, 0, -1), err
+	}
+	return start.In(loc), end.In(loc), err
 }
 
 // Event returns one occurrence by its key. Without a key, it returns the event,
@@ -142,5 +162,8 @@ func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *ti
 	}
 	e := EventDetails{Occurrence: toOccurrence(id, stored.CollectionID, o, loc), Details: obj.Details(o), ETag: stored.ETag}
 	e.Declined, e.Mine = own.declined(o), own.answer(e.Details)
+	if e.SenderID = own.organizes(stored.Data); e.SenderID != 0 {
+		e.Unsent = ics.Unsent(stored.Data, time.Now())
+	}
 	return e, nil
 }

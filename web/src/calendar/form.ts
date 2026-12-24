@@ -1,6 +1,6 @@
 // What the form for events works with, without React.
 
-import type { CalendarEventDetails, EventFields, EventRepeat, EventTimes, MonthlyRepeat, NewEvent, RepeatUnit } from "../api";
+import type { CalendarEventDetails, EventFields, EventRepeat, EventTimes, MonthlyRepeat, NewEvent, Participant, RepeatUnit } from "../api";
 import { addDays, daysBetween, isDay, weekday, type Day } from "./dates.ts";
 import { parseRule, type Rule } from "./words.ts";
 
@@ -29,6 +29,10 @@ export type Values = {
   count: number;
   /** Seconds before the start. "keep" are reminders that the form cannot show. */
   reminder: number | "none" | "keep";
+  /** Everyone but the organizer. */
+  people: Participant[];
+  /** The address to invite from, 0 if nobody has chosen one yet. */
+  senderId: number;
 };
 
 /** The zone of an event that only the event itself describes. */
@@ -65,6 +69,8 @@ export function newValues(day: Day, minutes: number, timeZone: string, calendarI
     description: "",
     ...noRepeat(startDay),
     reminder: "none",
+    people: [],
+    senderId: 0,
   };
 }
 
@@ -87,6 +93,10 @@ export function toValues(e: CalendarEventDetails, userZone: string): Values {
     ...noRepeat(startDay),
     ...(e.repeats && toRepeat(e.recurrence, startDay, allDay || !timeZone || timeZone === ownZone ? userZone : timeZone)),
     reminder: !first ? "none" : e.reminders.length > 1 || first.at ? "keep" : first.secondsBefore,
+    people: e.attendees
+      .filter((a) => a.addr && a.addr.toLowerCase() !== e.organizer?.addr.toLowerCase())
+      .map(({ name, addr, optional }) => ({ name, addr, optional })),
+    senderId: e.senderId,
   };
 }
 
@@ -210,11 +220,14 @@ export const toNewEvent = (v: Values): NewEvent => ({
   times: toTimes(v),
   repeat: toEventRepeat(v),
   reminder: toReminder(v),
+  attendees: v.people,
+  senderId: v.senderId,
+  notify: "",
 });
 
 /** Only what differs, so that everything else of the event stays as it is. */
-export function changes(before: Values, now: Values): Partial<EventFields & { calendarId: number }> {
-  const out: Partial<EventFields & { calendarId: number }> = {};
+export function changes(before: Values, now: Values): Partial<EventFields & { calendarId: number; senderId: number }> {
+  const out: Partial<EventFields & { calendarId: number; senderId: number }> = {};
   for (const key of ["title", "location", "description"] as const) {
     if (before[key].trim() !== now[key].trim()) {
       out[key] = now[key];
@@ -235,8 +248,16 @@ export function changes(before: Values, now: Values): Partial<EventFields & { ca
   if (before.reminder !== now.reminder && now.reminder !== "keep") {
     out.reminder = toReminder(now);
   }
+  if (!same((v) => [v.people, v.people.length > 0 && v.senderId])) {
+    out.attendees = now.people;
+    out.senderId = now.senderId;
+  }
   return out;
 }
+
+/** Whether participants might have to hear of a change. The server knows for sure. */
+export const concernsOthers = (before: Values, now: Values): boolean =>
+  before.people.length + now.people.length > 0 && Object.keys(changes(before, now)).some((key) => key !== "reminder" && key !== "calendarId");
 
 /** Without the fields that have no meaning for the chosen repetition. */
 const visibleRepeat = (v: Values) =>

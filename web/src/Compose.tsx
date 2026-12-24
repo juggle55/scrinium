@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, type Address, type Draft, type DraftContent, type Upload } from "./api";
-import { closeDraft, forget, formatAddress, isUnsaved, loadDraft, possibleSenders, remember, saveDraft, senderLabel } from "./drafts";
+import { api, ApiError, type Draft, type DraftContent, type Upload } from "./api";
+import { closeDraft, forget, isUnsaved, loadDraft, possibleSenders, remember, saveDraft, senderLabel } from "./drafts";
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
 import { t } from "./i18n";
-import { accountsQuery, draftsQuery, outboxQuery, statusQuery, suggestionsKey } from "./queries";
+import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
+import Recipients from "./Recipients";
 import { exchangeSignature } from "./signature";
 import { errorBox, errorText, field, primaryButton, secondaryButton } from "./ui";
 
@@ -340,119 +341,6 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
         {label}
       </span>
       {children}
-    </div>
-  );
-}
-
-/** Where the entry under the cursor starts: after the last comma outside quotes. */
-function lastEntry(value: string): number {
-  let start = 0;
-  let quoted = false;
-  for (let i = 0; i < value.length; i++) {
-    if (value[i] === '"') {
-      quoted = !quoted;
-    } else if (!quoted && (value[i] === "," || value[i] === ";")) {
-      start = i + 1;
-    }
-  }
-  return start;
-}
-
-/** Addresses separated by commas, with suggestions for the last one. */
-function Recipients({
-  label,
-  value,
-  autoFocus,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  autoFocus?: boolean;
-  onChange: (value: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0); // -1: none
-  const start = lastEntry(value);
-  const typed = value.slice(start).trim();
-  const query = useQuery({
-    queryKey: [...suggestionsKey, typed],
-    queryFn: () => api.suggestAddresses(typed),
-    enabled: open && typed !== "",
-    placeholderData: (previous) => previous,
-    retry: false,
-  });
-  const list = open && typed !== "" ? (query.data ?? []) : [];
-  const listId = `suggestions-${label}`;
-
-  function choose(address: Address) {
-    onChange(`${value.slice(0, start)}${start > 0 ? " " : ""}${formatAddress(address)}, `);
-    setOpen(false);
-  }
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (list.length === 0 || e.ctrlKey || e.metaKey) {
-      return;
-    }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const next = e.key === "ArrowDown" ? active + 1 : Math.max(active, 0) + list.length - 1;
-      setActive(next % list.length);
-    } else if ((e.key === "Enter" || e.key === "Tab") && active >= 0) {
-      choose(list[Math.min(active, list.length - 1)]);
-    } else if (e.key === "Escape") {
-      setOpen(false);
-    } else {
-      return;
-    }
-    e.preventDefault();
-  }
-
-  return (
-    <div className="relative min-w-0 flex-1">
-      <input
-        className={`${field} !mt-0`}
-        role="combobox"
-        aria-label={label}
-        aria-expanded={list.length > 0}
-        aria-controls={listId}
-        aria-activedescendant={list.length > 0 && active >= 0 ? `${listId}-${active}` : undefined}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        autoFocus={autoFocus}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setOpen(true);
-          // Never replace what looks like a complete address by accident.
-          setActive(/@[^@\s]+\.[^@\s]+$/.test(e.target.value) ? -1 : 0);
-        }}
-        onKeyDown={onKeyDown}
-        onBlur={() => setOpen(false)}
-      />
-      {list.length > 0 && (
-        <ul
-          id={listId}
-          role="listbox"
-          className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-zinc-300 bg-white text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
-        >
-          {list.map((a, i) => (
-            <li
-              key={a.addr}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              onMouseDown={(e) => {
-                e.preventDefault(); // keeps the focus in the field
-                choose(a);
-              }}
-              className={`cursor-pointer truncate px-3 py-1.5 ${i === active ? "bg-brand/10 dark:bg-brand/30" : ""}`}
-            >
-              {a.name && <span>{a.name} </span>}
-              <span className="text-zinc-500">{a.addr}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

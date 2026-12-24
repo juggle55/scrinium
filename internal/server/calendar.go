@@ -174,11 +174,14 @@ func changeEvent[Request, Answer any](w http.ResponseWriter, r *http.Request, st
 	}
 	var conflict *calendar.Conflict
 	var misfit *ics.MisfitError
+	var notify *calendar.NotifyRequired
 	switch {
 	case errors.As(err, &conflict) && conflict.Current != nil:
 		writeJSON(w, http.StatusConflict, eventRefusal{Error: phrase.EventConflict.Say(), Reason: refusedChanged, Current: conflict.Current})
 	case errors.As(err, &conflict):
 		writeJSON(w, http.StatusConflict, eventRefusal{Error: phrase.EventGone.Say(), Reason: refusedDeleted})
+	case errors.As(err, &notify):
+		writeJSON(w, http.StatusConflict, eventRefusal{Error: phrase.WantsNotices.Say(), Reason: refusedNotify, Notices: notify.Notices})
 	case errors.As(err, &misfit):
 		writeJSON(w, http.StatusConflict, eventRefusal{Error: phrase.EventMisfits.Say(strconv.Itoa(misfit.Count)), Reason: refusedMisfits})
 	default:
@@ -192,6 +195,8 @@ type eventRefusal struct {
 	Reason refusalReason `json:"reason"`
 	// Current is what the event looks like now, if it was changed.
 	Current *calendar.EventDetails `json:"current"`
+	// Notices are the messages that participants would get.
+	Notices []ics.Notice `json:"notices,omitempty"`
 }
 
 type refusalReason string
@@ -200,37 +205,43 @@ const (
 	refusedChanged refusalReason = "changed" // somewhere else
 	refusedDeleted refusalReason = "deleted" // somewhere else
 	refusedMisfits refusalReason = "misfits" // see EventChange.DropMisfits
+	refusedNotify  refusalReason = "notify"  // see EventChange.Notify
 )
 
 func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusCreated, func(req calendar.NewEvent, loc *time.Location) (calendar.Saved, error) {
-		return s.opts.CalendarEditor.Create(r.Context(), userID(r), req, loc)
+		return s.delivered(r, loc)(s.opts.CalendarEditor.Create(r.Context(), userID(r), req, loc))
 	})
 }
 
 func (s *server) updateEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusOK, func(req calendar.EventChange, loc *time.Location) (calendar.Saved, error) {
-		return s.opts.CalendarEditor.Change(r.Context(), userID(r), pathID(r), req, loc)
+		return s.delivered(r, loc)(s.opts.CalendarEditor.Change(r.Context(), userID(r), pathID(r), req, loc))
 	})
 }
 
-// eventRemoval says which event or occurrence to delete, see EventChange.
-type eventRemoval struct {
-	ETag string `json:"etag"`
-	Key  string `json:"key"`
-	Only bool   `json:"only"`
+// delivered sends the letters of a change that is stored.
+func (s *server) delivered(r *http.Request, loc *time.Location) func(calendar.Saved, error) (calendar.Saved, error) {
+	return func(saved calendar.Saved, err error) (calendar.Saved, error) {
+		if warning := s.sendLetters(r, saved.Letters, loc); warning != nil {
+			saved.Warning = phrase.Join(saved.Warning, warning)
+		}
+		return saved, err
+	}
 }
 
 type removedEvent struct {
 	// Undo brings the event back for a short time. It is empty if that is not
 	// possible.
 	Undo string `json:"undo"`
+	// Warning is there if participants could not be told.
+	Warning phrase.Text `json:"warning,omitempty"`
 }
 
 func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
-	changeEvent(w, r, http.StatusOK, func(req eventRemoval, loc *time.Location) (removedEvent, error) {
-		undo, err := s.opts.CalendarEditor.Delete(r.Context(), userID(r), pathID(r), req.ETag, req.Key, req.Only, loc)
-		return removedEvent{undo}, err
+	changeEvent(w, r, http.StatusOK, func(req calendar.EventRemoval, loc *time.Location) (removedEvent, error) {
+		undo, letters, err := s.opts.CalendarEditor.Delete(r.Context(), userID(r), pathID(r), req, loc)
+		return removedEvent{undo, s.sendLetters(r, letters, loc)}, err
 	})
 }
 

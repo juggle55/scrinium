@@ -12,6 +12,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/send"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -117,17 +118,11 @@ func (s *server) sendReply(r *http.Request, reply *calendar.ReplyMail, language 
 	if language == auth.German {
 		words = phrase.GermanAnswer
 	}
-	start, err := time.Parse(time.RFC3339, reply.Event.Start)
-	if reply.Event.AllDay {
-		start, err = time.Parse(time.DateOnly, reply.Event.Start)
-	}
+	start, _, err := reply.Event.Moments(loc)
 	if err == nil {
 		o := mime.Outgoing{To: []mime.Address{{Addr: reply.To}}, Calendar: reply.Calendar, Method: "REPLY"}
-		if !reply.Event.AllDay {
-			start = start.In(loc)
-		}
 		o.Subject, o.Text = words.Mail(string(reply.Decision), s.senderName(r, reply.SenderID), reply.Event.Title, start, reply.Event.AllDay, reply.Comment)
-		err = s.opts.Send.QueueMessage(context.WithoutCancel(r.Context()), userID(r), reply.SenderID, o)
+		err = s.opts.Send.QueueLetters(context.WithoutCancel(r.Context()), userID(r), reply.SenderID, send.Letter{Outgoing: o})
 	}
 	if err != nil {
 		slog.Error("cannot send the answer to an invitation", "err", err)

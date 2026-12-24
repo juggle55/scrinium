@@ -198,7 +198,7 @@ func TestAnswerWithoutTheServer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.change(current, EventChange{Change: title("Edit x")}); err != nil {
+		if _, err := b.change(current, EventChange{Change: ics.Change{Reminder: &ics.ReminderChange{SecondsBefore: ptr(int64(60))}}}); err != nil {
 			t.Fatal(err)
 		}
 		if reply, _, err := b.editor.AnswerInvitation(context.Background(), 1, first, InvitationAnswer{Decision: Decline, Version: v.Version}, inviteNow, time.UTC); !errors.Is(err, ErrInvitationChanged) || reply != nil {

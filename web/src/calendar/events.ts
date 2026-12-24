@@ -1,9 +1,10 @@
 // Changing events, for the form and the details.
 
 import { notify, showDialog } from "../actions";
-import { api, ApiError, type CalendarEventDetails } from "../api";
-import { t } from "../i18n";
-import { reloadCalendar } from "../queries";
+import { api, ApiError, type CalendarEventDetails, type EventRefusal, type Notify } from "../api";
+import { say, t } from "../i18n";
+import { outboxQuery, reloadCalendar } from "../queries";
+import { queryClient } from "../session";
 import { createKeeper } from "../unsaved";
 import type { Day } from "./dates.ts";
 import type { Values } from "./form.ts";
@@ -45,17 +46,27 @@ export function chooseScope(title: string, repeats: boolean, run: (only: boolean
 
 const reason = (err: unknown) => (err instanceof Error ? err.message : "");
 
-/** Deletes an event or one of a series, and offers to undo it. */
-export async function removeEvent(e: CalendarEventDetails, only: boolean, timeZone: string): Promise<boolean> {
+/** Deletes an event or one of a series, and offers to undo it. Calls onGone if it does not exist any more. */
+export async function removeEvent(e: CalendarEventDetails, only: boolean, timeZone: string, onGone: () => void, tell: Notify = ""): Promise<void> {
   try {
-    const { undo } = await api.deleteEvent(e.eventId, { etag: e.etag, key: e.key, only }, timeZone);
-    notify(t.form.removed, false, undo ? () => void restoreEvent(undo, timeZone) : undefined);
-    return true;
+    const { undo, warning } = await api.deleteEvent(e.eventId, { etag: e.etag, key: e.key, only, notify: tell }, timeZone);
+    onGone();
+    const text = warning ? say(warning) : tell === "send" ? t.notices.removed : t.form.removed;
+    notify(text, !!warning, undo ? () => void restoreEvent(undo, timeZone) : undefined);
   } catch (err) {
+    const refusal = err instanceof ApiError ? (err.refusal as EventRefusal | undefined) : undefined;
+    if (refusal?.notices) {
+      const again = (tell: Notify) => () => void removeEvent(e, only, timeZone, onGone, tell);
+      showDialog({ kind: "notices", notices: refusal.notices, removing: true, onSend: again("send"), onSilent: again("silent") });
+      return;
+    }
     notify(t.form.notRemoved(reason(err)), true);
-    return err instanceof ApiError && err.refusal?.reason === "deleted";
+    if (refusal?.reason === "deleted") {
+      onGone();
+    }
   } finally {
     reloadCalendar();
+    void queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
   }
 }
 

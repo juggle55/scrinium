@@ -735,3 +735,29 @@ func TestOthersCannotSendFromMyAddress(t *testing.T) {
 		t.Errorf("draft %+v, %v", got.Content, err)
 	}
 }
+
+// Everyone gets a letter of their own, and the Sent folder one copy.
+func TestLetters(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	to := func(addr string) mime.Outgoing {
+		return mime.Outgoing{To: []mime.Address{{Addr: addr}}, Subject: "Hi", Text: "x", Calendar: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", Method: "REQUEST"}
+	}
+	letters := []Letter{{Outgoing: to("bob@x.test"), Others: []mime.Address{{Addr: "carol@x.test"}}}, {Outgoing: to("carol@x.test"), NoCopy: true}}
+	var wrong *invalid.Error
+	if err := e.service.QueueLetters(ctx, 2, e.sender, letters...); !errors.As(err, &wrong) || len(e.outbox()) != 0 {
+		t.Errorf("bob writes as alice: %v", err)
+	}
+	e.must(e.service.QueueLetters(ctx, userID, e.sender, letters...))
+	if list := e.outbox(); len(list) != 2 || list[0].Editable {
+		t.Errorf("outbox = %+v", list)
+	}
+	e.must(e.service.Start())
+	e.wait("sent", empty)
+	if len(e.received) != 2 || !slices.Equal(e.received[0].to, []string{"bob@x.test"}) || !slices.Equal(e.received[1].to, []string{"carol@x.test"}) || strings.Contains(e.received[0].data, "carol") {
+		t.Errorf("received %+v", e.received)
+	}
+	if len(e.saved) != 1 || !strings.HasPrefix(e.saved[0], "Bcc: <carol@x.test>\r\n") {
+		t.Errorf("saved %q", e.saved)
+	}
+}

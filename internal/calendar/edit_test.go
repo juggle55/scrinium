@@ -67,7 +67,7 @@ func title(s string) ics.Change { return ics.Change{Title: &s} }
 
 func (b *editBench) create(c ics.Change) EventDetails {
 	b.T.Helper()
-	saved, err := b.editor.Create(context.Background(), 1, NewEvent{b.calendar, c}, time.UTC)
+	saved, err := b.editor.Create(context.Background(), 1, NewEvent{CalendarID: b.calendar, Change: c}, time.UTC)
 	if err != nil || len(saved.Warning) > 0 {
 		b.T.Fatal(err, saved.Warning)
 	}
@@ -83,7 +83,8 @@ func (b *editBench) change(e EventDetails, c EventChange) (Saved, error) {
 }
 
 func (b *editBench) remove(e EventDetails, key string) (string, error) {
-	return b.editor.Delete(context.Background(), 1, e.EventID, e.ETag, key, key != "", time.UTC)
+	undo, _, err := b.editor.Delete(context.Background(), 1, e.EventID, EventRemoval{ETag: e.ETag, Key: key, Only: key != ""}, time.UTC)
+	return undo, err
 }
 
 // put stores something on the server behind the back of Scrinium.
@@ -267,7 +268,7 @@ func TestEditWithoutAnswer(t *testing.T) {
 	eachEditor(t, func(b *editBench) {
 		ctx := context.Background()
 		b.server.Break("PUT", "")
-		if _, err := b.editor.Create(ctx, 1, NewEvent{b.calendar, ics.Change{Title: ptr("x"), Times: at("2026-03-01T09:00", "2026-03-01T10:00")}}, time.UTC); err == nil || errors.Is(err, davstore.ErrUnclear) {
+		if _, err := b.editor.Create(ctx, 1, NewEvent{CalendarID: b.calendar, Change: ics.Change{Title: ptr("x"), Times: at("2026-03-01T09:00", "2026-03-01T10:00")}}, time.UTC); err == nil || errors.Is(err, davstore.ErrUnclear) {
 			t.Errorf("not created: %v", err)
 		}
 		b.server.Break("", "PUT")
@@ -408,7 +409,7 @@ func TestEditDuringSync(t *testing.T) {
 		"rename calendar": {"PROPFIND", func(b *editBench) error { return b.editor.ChangeCalendar(ctx, 1, b.calendar, ptr("Edit new"), nil) },
 			`UPDATE OF name ON dav_collections WHEN NEW.name = 'Edit'`},
 		"create event": {"REPORT", func(b *editBench) error {
-			_, err := b.editor.Create(ctx, 1, NewEvent{b.calendar, ics.Change{Title: ptr("new"), Times: at("2026-01-05T10:00", "2026-01-05T11:00")}}, time.UTC)
+			_, err := b.editor.Create(ctx, 1, NewEvent{CalendarID: b.calendar, Change: ics.Change{Title: ptr("new"), Times: at("2026-01-05T10:00", "2026-01-05T11:00")}}, time.UTC)
 			return err
 		}, `DELETE ON dav_objects`},
 	} {
@@ -479,8 +480,14 @@ func TestEditRights(t *testing.T) {
 		want error
 		do   func() error
 	}{
-		{"create, read-only", davstore.ErrReadOnly, func() error { _, err := b.editor.Create(ctx, 1, NewEvent{ids["R"], x}, time.UTC); return err }},
-		{"create, of others", davstore.ErrNoCollection, func() error { _, err := b.editor.Create(ctx, 1, NewEvent{ids["B"], x}, time.UTC); return err }},
+		{"create, read-only", davstore.ErrReadOnly, func() error {
+			_, err := b.editor.Create(ctx, 1, NewEvent{CalendarID: ids["R"], Change: x}, time.UTC)
+			return err
+		}},
+		{"create, of others", davstore.ErrNoCollection, func() error {
+			_, err := b.editor.Create(ctx, 1, NewEvent{CalendarID: ids["B"], Change: x}, time.UTC)
+			return err
+		}},
 		{"change, read-only", davstore.ErrReadOnly, func() error { _, err := b.change(read, EventChange{Change: x}); return err }},
 		{"move, read-only", davstore.ErrReadOnly, func() error { _, err := b.change(own, EventChange{CalendarID: ids["R"]}); return err }},
 		{"move, to others", davstore.ErrNoCollection, func() error { _, err := b.change(own, EventChange{CalendarID: ids["B"]}); return err }},

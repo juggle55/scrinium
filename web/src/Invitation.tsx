@@ -42,8 +42,8 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   const [senderId, setSenderId] = useState(v.senderId);
   const [despite, setDespite] = useState(false);
   const save = useMutation({
-    mutationFn: (answer: Answer) =>
-      api.answerInvitation(messageId, { ...answer, version: v.version, calendarId, senderId, despite, language }, timeZone),
+    mutationFn: (answer: Answer & { participant?: string }) =>
+      api.answerInvitation(messageId, { participant: "", ...answer, version: v.version, calendarId, senderId, despite, language }, timeZone),
     onSuccess: ({ undo, warning }, { decision }) => {
       if (warning) {
         notify(say(warning), true);
@@ -63,6 +63,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   }
   const senders = possibleSenders(accounts, senderId);
   const usable = calendars?.status ? calendars.calendars.filter((c) => !c.readOnly) : [];
+  const reply = v.kind === "reply" ? v.answerer : null;
   const active = v.state === "new" || v.state === "same" || v.state === "newer";
   const inCalendar = !!v.version; // also if this occurrence is not
   const hasPlace = inCalendar ? !v.readOnly : usable.length > 0;
@@ -73,6 +74,11 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
     <>
       <div>
         <p className="text-xs font-medium text-zinc-500">{heading(v)}</p>
+        {reply && (
+          <p className="mb-1 font-medium break-words">
+            {person(reply)}: {t.event.answers[reply.status] ?? t.event.noAnswer}
+          </p>
+        )}
         <h3 className={`text-base font-semibold break-words ${v.kind === "cancel" && v.state !== "others" ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h3>
         {v.changes.includes("title") && v.stored && <Before>{v.stored.title || t.event.noTitle}</Before>}
       </div>
@@ -103,7 +109,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
           </Line>
         )}
         {e.organizer && <Line label={t.event.organizer}>{person(e.organizer)}</Line>}
-        {e.attendees.length > 0 && (
+        {!reply && e.attendees.length > 0 && (
           <Line label={t.event.participants}>
             {e.attendees.length > 3 ? (
               <details>
@@ -136,7 +142,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
       {v.count > 0 && v.kind !== "reply" && <p className="text-zinc-500">{t.invitation.someOnly(v.count)}</p>}
       {v.dropped > 0 && <p className={warningBox}>{t.invitation.dropped(v.dropped)}</p>}
 
-      {v.doubt === "sender" && <p className="text-zinc-500">{t.invitation.otherSender(v.from)}</p>}
+      {v.doubt === "sender" && <p className="text-zinc-500">{reply ? t.invitation.otherAnswerer(v.from, reply.addr) : t.invitation.otherSender(v.from)}</p>}
       {v.doubt === "organizer" && (
         <div role="alert" className={`space-y-2 ${warningBox}`}>
           <p className="break-words">{t.invitation.otherOrganizer(v.from, organizerOf(v.stored), organizerOf(e))}</p>
@@ -149,6 +155,9 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
         </div>
       )}
       <State v={v} />
+      {reply && (v.state === "new" || v.state === "newer") && hasPlace && (
+        <Enter v={v} disabled={save.isPending} onEnter={(participant) => save.mutate({ decision: "enter", keep: true, comment: "", participant })} />
+      )}
 
       {active && !hasPlace && calendars && <p className="text-zinc-500">{inCalendar ? t.invitation.readOnly : t.invitation.noCalendar}</p>}
       {active && hasPlace && v.kind === "request" && (
@@ -220,12 +229,45 @@ function heading(v: Data): string {
   return t.invitation.headings[v.kind];
 }
 
+/** Enters an answer into the event. The user says who it is from if that is not clear. */
+function Enter({ v, disabled, onEnter }: { v: Data; disabled: boolean; onEnter: (participant: string) => void }) {
+  const guest = v.answerer?.participant ?? "";
+  const [participant, setParticipant] = useState(guest);
+  const unclear = guest === "" || guest.toLowerCase() !== v.answerer?.addr.toLowerCase();
+  const others = v.stored?.attendees.filter((a) => a.addr && a.addr !== v.stored?.organizer?.addr) ?? [];
+  return (
+    <div className="space-y-2">
+      {guest === "" && <p>{t.invitation.uninvited}</p>}
+      {unclear && (
+        <label className="flex items-center gap-2">
+          <span className="shrink-0 text-zinc-500">{t.invitation.countsFor}</span>
+          <select className={`${field} !mt-0`} value={participant} onChange={(x) => setParticipant(x.target.value)}>
+            <option value="">{t.invitation.asNew(v.answerer?.addr ?? "")}</option>
+            {others.map((a) => (
+              <option key={a.addr} value={a.addr}>
+                {person(a)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button type="button" disabled={disabled} onClick={() => onEnter(participant)} className={primaryButton}>
+        {participant === "" ? t.invitation.enterNew : t.invitation.enter}
+      </button>
+    </div>
+  );
+}
+
 /** Why there is nothing to do, or what was done already. */
 function State({ v }: { v: Data }) {
-  if (v.kind === "other") {
-    return <p className="text-zinc-500">{t.invitation.unsupported}</p>;
+  if (v.kind === "other" || v.kind === "counter") {
+    return <p className="text-zinc-500">{v.kind === "counter" ? t.invitation.counter : t.invitation.unsupported}</p>;
   }
-  if (v.kind === "reply" || v.state === "new" || v.state === "nothing") {
+  if (v.kind === "reply") {
+    const text = { same: t.invitation.entered, outdated: t.invitation.oldAnswer, gone: t.invitation.states.gone }[v.state as string];
+    return text ? <p className="text-zinc-500">{text}</p> : null;
+  }
+  if (v.state === "new" || v.state === "nothing") {
     return null;
   }
   if (v.state === "same") {

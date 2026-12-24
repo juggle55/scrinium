@@ -183,8 +183,17 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	return enqueue(ctx, tx, userID, from, o, bcc, all, orNull(draftID))
 }
 
-// QueueMessage puts a message into the outbox that Scrinium has written itself.
-func (s *Service) QueueMessage(ctx context.Context, userID, senderID int64, o mime.Outgoing) error {
+// Letter is a message that Scrinium has written itself, to one person.
+type Letter struct {
+	mime.Outgoing
+	// NoCopy leaves the Sent folder alone, if another letter says the same. That
+	// one names the others who got it.
+	NoCopy bool
+	Others []mime.Address
+}
+
+// QueueLetters puts letters into the outbox: all of them or none.
+func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, letters ...Letter) error {
 	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		from, err := getSender(ctx, tx, userID, senderID)
 		if err != nil {
@@ -193,13 +202,23 @@ func (s *Service) QueueMessage(ctx context.Context, userID, senderID int64, o mi
 		if from.id == 0 {
 			return invalid.New(phrase.NoSender.Say())
 		}
-		var all []string
-		for _, a := range o.To {
-			all = append(all, a.Addr)
+		for _, l := range letters {
+			var all []string
+			for _, a := range l.To {
+				all = append(all, a.Addr)
+			}
+			l.Date = time.Now()
+			id, err := enqueue(ctx, tx, userID, from, l.Outgoing, l.Others, all, sql.NullInt64{})
+			if err != nil {
+				return err
+			}
+			if l.NoCopy {
+				if _, err := tx.ExecContext(ctx, `UPDATE outbox SET save_copy = 0 WHERE id = ?`, id); err != nil {
+					return err
+				}
+			}
 		}
-		o.Date = time.Now()
-		_, err = enqueue(ctx, tx, userID, from, o, nil, all, sql.NullInt64{})
-		return err
+		return nil
 	})
 	if err != nil {
 		return err
@@ -438,13 +457,14 @@ type message struct {
 	recipients            []string
 	bccHeader, raw        []byte
 	attempts              int
+	saveCopy              bool
 }
 
 func (s *Service) load(ctx context.Context, id int64) (m message, err error) {
 	var recipients string
 	err = s.db.QueryRowContext(ctx, `
-		SELECT id, user_id, account_id, state, message_id, sender, recipients, bcc_header, message, attempts FROM outbox WHERE id = ?`, id).
-		Scan(&m.id, &m.userID, &m.accountID, &m.state, &m.messageID, &m.sender, &recipients, &m.bccHeader, &m.raw, &m.attempts)
+		SELECT id, user_id, account_id, state, message_id, sender, recipients, bcc_header, message, attempts, save_copy FROM outbox WHERE id = ?`, id).
+		Scan(&m.id, &m.userID, &m.accountID, &m.state, &m.messageID, &m.sender, &recipients, &m.bccHeader, &m.raw, &m.attempts, &m.saveCopy)
 	if err != nil {
 		return m, notFound(err)
 	}
@@ -467,6 +487,7 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 	s.changed(m.userID) // shows it as being sent
 
 	account, err := s.accounts.ForSync(ctx, m.accountID)
+	saveSent := account.SaveSent && m.saveCopy
 	if m.state == Queued {
 		if err == nil {
 			err = contain.Panics(func() error { return s.transmit(ctx, account.SMTP, m) })
@@ -480,13 +501,13 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 			return
 		}
 		log.Info("message sent", "account", m.accountID)
-		if err := s.storeSuccess(store, m, account.SaveSent); err != nil {
+		if err := s.storeSuccess(store, m, saveSent); err != nil {
 			log.Error("cannot store that a message was sent", "err", err)
 			return
 		}
 		m.attempts = 0
 	}
-	if err == nil && !account.SaveSent {
+	if err == nil && !saveSent {
 		if err := s.remove(store, m.userID, m.id); err != nil && !errors.Is(err, ErrNotFound) {
 			log.Error("cannot remove a message from the outbox", "err", err)
 		}

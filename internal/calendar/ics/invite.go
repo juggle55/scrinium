@@ -23,7 +23,8 @@ const (
 	MethodRequest Method = "request" // an invitation or a change
 	MethodCancel  Method = "cancel"
 	MethodReply   Method = "reply"
-	MethodOther   Method = "other" // nothing that Scrinium can do something with
+	MethodCounter Method = "counter" // a participant proposes another time
+	MethodOther   Method = "other"   // nothing that Scrinium can do something with
 )
 
 // ErrNoInvitation means that a text is not a valid message about an event.
@@ -74,7 +75,7 @@ func ReadInvitation(data, method string) (*Invitation, error) {
 		return nil, ErrNoInvitation
 	}
 	switch {
-	case i.Method != MethodRequest && i.Method != MethodCancel && i.Method != MethodReply,
+	case i.Method != MethodRequest && i.Method != MethodCancel && i.Method != MethodReply && i.Method != MethodCounter,
 		i.Method == MethodRequest && i.NoTime:
 		i.Method = MethodOther
 	}
@@ -241,7 +242,7 @@ func (e *editor) counterpart(event *Event) (c *contentline.Component, found *Eve
 		return nil, nil, ""
 	}
 	one := *o.Event
-	one.start, one.rule, one.extra = o.start, nil, nil
+	one.start, one.replaces, one.rule, one.extra = o.start, &o.start, nil, nil
 	return nil, &one, o.Key
 }
 
@@ -299,13 +300,9 @@ func (e *Event) sameTimes(other *Event) bool {
 func ruleOf(c *contentline.Component) string {
 	var out []string
 	for _, p := range c.Parts {
-		if p.Prop == nil || (p.Prop.Name != ical.PropRecurrenceRule && p.Prop.Name != ical.PropRecurrenceDates) {
-			continue
+		if p.Prop != nil && (p.Prop.Name == ical.PropRecurrenceRule || p.Prop.Name == ical.PropRecurrenceDates) {
+			out = append(out, plainRule(p.Prop.Name, p.Prop.Value))
 		}
-		parts := strings.FieldsFunc(strings.ToUpper(p.Prop.Value), func(r rune) bool { return r == ';' || r == ',' || r == ' ' })
-		parts = slices.DeleteFunc(parts, func(s string) bool { return s == "INTERVAL=1" || strings.HasPrefix(s, "WKST=") })
-		slices.Sort(parts)
-		out = append(out, p.Prop.Name+strings.Join(parts, ";"))
 	}
 	slices.Sort(out)
 	return strings.Join(out, "\n")
@@ -529,7 +526,7 @@ func setAnswer(c *contentline.Component, addr, status string) {
 
 // Drop returns the stored event without what the message is about. It is empty
 // if nothing is left.
-func (i *Invitation) Drop(stored string, now time.Time, own []string) (string, error) {
+func (i *Invitation) Drop(stored string, now time.Time, own Own) (string, error) {
 	if i.series != nil {
 		return "", nil
 	}

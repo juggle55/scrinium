@@ -1,10 +1,10 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import type { EventRefusalReason, ServerText } from "./api";
+import type { EventRefusalReason, Notify, ServerText } from "./api";
 import { say, t } from "./i18n";
 import { primaryButton, secondaryButton, warningBox } from "./ui";
 
 /** How to save again after the user has decided. */
-export type Attempt = { etag?: string; dropMisfits?: boolean; anew?: boolean };
+export type Attempt = { etag?: string; dropMisfits?: boolean; anew?: boolean; notify?: Notify };
 
 type Props = {
   refusal: { error: ServerText; reason: EventRefusalReason; current: { etag: string } | null };

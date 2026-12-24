@@ -220,7 +220,7 @@ function Kind({ list, entry, onChange }: KindProps) {
       aria-label={t.contactForm.kind}
       value={entry.label ? own : entry.kind}
       onChange={(e) => e.target.value !== own && onChange(e.target.value as ContactKind)}
-      className={`${narrowField} w-32 shrink-0`}
+      className={`${narrowField} w-32 shrink-0 max-md:w-24 max-md:px-2`}
     >
       {entry.label && <option value={own}>{entry.label}</option>}
       {(known.includes(entry.kind) ? known : [...known, entry.kind]).map((kind) => (
@@ -248,7 +248,7 @@ function Entries({ list, title, one, add, v, set, input }: EntriesProps) {
   return (
     <Group title={title} add={add} onAdd={() => set({ [list]: [...entries, newEntry(list === "phones" ? "mobile" : "")] })}>
       {entries.map((e) => (
-        <div key={e.key} className="flex items-center gap-2">
+        <div key={e.key} className="flex items-center gap-2 max-md:gap-1">
           <Kind list={list} entry={e} onChange={(kind) => change(e.key, { kind, label: "" })} />
           <input
             aria-label={one}
@@ -283,9 +283,10 @@ function Addresses({ list, onChange }: { list: AddressValue[]; onChange: (list: 
           />
         );
         return (
-          <div key={a.key} className="flex items-start gap-2">
+          // On phones, the address needs the whole width.
+          <div key={a.key} className="flex items-start gap-2 max-md:flex-wrap max-md:justify-between">
             <Kind list="addresses" entry={a} onChange={(kind) => change({ kind, label: "" })} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 max-md:order-last max-md:basis-full">
               <textarea
                 rows={2}
                 aria-label={t.contactForm.street}

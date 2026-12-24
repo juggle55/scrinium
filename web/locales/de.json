@@ -1273,6 +1273,7 @@
     "tentative": "Sagt mit Vorbehalt zu: {title} · {when}",
     "declined": "Sagt ab: {title} · {when}",
     "newLogin": "Neue Anmeldung: {device}",
+    "newLoginText": "Warst du das nicht? Melde das Gerät in den Einstellungen ab und ändere dein Passwort.",
     "unknownBrowser": "ein unbekannter Browser"
   },
   "answer": {

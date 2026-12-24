@@ -1273,6 +1273,7 @@
     "tentative": "Accepts tentatively: {title} · {when}",
     "declined": "Declines: {title} · {when}",
     "newLogin": "New login: {device}",
+    "newLoginText": "Was it not you? Log the device out in the settings, and change your password.",
     "unknownBrowser": "an unknown browser"
   },
   "answer": {

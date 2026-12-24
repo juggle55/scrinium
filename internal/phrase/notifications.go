@@ -57,7 +57,7 @@ func (n Notification) NewLogin(device string) (title, text string) {
 	if device == "" {
 		device = n.text("unknownBrowser")
 	}
-	return "Scrinium", n.l.Text("notification.newLogin", locale.Args{"device": device})
+	return n.l.Text("notification.newLogin", locale.Args{"device": device}), n.text("newLoginText")
 }
 
 // Test returns title and text for trying it out.

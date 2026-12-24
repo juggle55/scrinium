@@ -11,15 +11,16 @@ import (
 const firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
 func TestNewLoginIsAnnounced(t *testing.T) {
+	const advice = "Was it not you? Log the device out in the settings, and change your password."
 	e := newEnv(t)
 	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
 	bob, err := e.auth.Login(t.Context(), "bob", "correct horse battery", auth.Client{IP: netip.MustParseAddr("1.2.3.4")})
 	e.must(err)
 	e.service.NewLogin(bob.User.ID, bob.ID, firefox) // has no devices, and it is not alice's business
 	e.service.NewLogin(1, 7, firefox)
-	e.eventually("Scrinium|New login: Firefox, Linux|/settings")
+	e.eventually("New login: Firefox, Linux|" + advice + "|/settings")
 	e.service.NewLogin(1, 8, "<script>")
-	e.eventually("Scrinium|New login: Firefox, Linux|/settings\nScrinium|New login: an unknown browser|/settings")
+	e.eventually("New login: Firefox, Linux|" + advice + "|/settings\nNew login: an unknown browser|" + advice + "|/settings")
 }
 
 // The same as in web/src/deviceName.test.ts, as far as the server can know it.

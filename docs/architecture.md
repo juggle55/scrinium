@@ -619,14 +619,30 @@ Notes on the two servers:
 - The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
   'none'` on every response.
 
+## Installed as an app (M7)
+
+- `web/public/manifest.json` and the icons make Scrinium installable. The settings say how it
+  works on this device (`web/src/install.ts`). Nothing offers it unasked.
+- **The service worker** (`web/public/sw.js`) steps in only when a page is loaded and Scrinium
+  does not answer, or a proxy answers with 502, 503 or 504. It then shows one page, which the
+  app has put into the browser's cache in the user's language. Nothing else is stored, and
+  requests to `/api/` never pass through it.
+- It takes over at once, because nothing depends on an older one. After going back to a
+  Scrinium without it, it stays in the browser and does no harm. To get rid of it for good, a
+  version would have to ship a `sw.js` that unregisters itself.
+- **New versions:** when the event stream connects again, the app compares its own script with
+  the one in the server's `index.html`, and offers to load the new one. It never does so by
+  itself. Forms with something unsaved ask before the page is left.
+- Missing files are answered with 404, not with `index.html`: everything under `assets/`, and
+  names with a dot in the first part of the path. Routes of the frontend must not have one.
+
 ## Notifications (planned, M7)
 
 - **Web Push** (RFC 8030, 8291, 8292) without a dependency: Go's standard library has all of
   it. The push services of Apple, Google and Mozilla pass encrypted messages on. They cannot
   read them, but see when this server sends something to a device. So it is off until the user
   turns it on, per device.
-- **The service worker** shows notifications and a page for when the server cannot be reached.
-  It never caches mail, events, contacts or answers of the API.
+- **The service worker** shows them. It still never stores mail, events or contacts.
 - **Addresses of devices** come from the browser and are treated like those of images: only
   public IP addresses, checked when connecting. They are secrets and are never logged.
 - **Limits of Safari:** only installed apps get notifications, and each push has to show one.

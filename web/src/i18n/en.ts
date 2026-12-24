@@ -329,6 +329,26 @@ export const en = {
     neverSynced: "never synced",
   },
 
+  app: {
+    title: "App",
+    about: "Scrinium can have an icon of its own on this device and open like an app.",
+    install: "Install",
+    ways: {
+      installed: "Scrinium is running as an app on this device.",
+      insecure: "This needs a secure address that starts with https://. You have opened Scrinium without one.",
+      ios: "Tap the Share button of your browser, then “Add to Home Screen”.",
+      macSafari: "In the menu bar, choose File, then “Add to Dock”.",
+      firefox: "Firefox cannot do this on a computer. It works in Chrome, Edge and, on a Mac, Safari.",
+      firefoxAndroid: "Firefox only adds a shortcut that opens in the browser. For the app, open Scrinium in Chrome.",
+      menu: "Look for “Install” or “Add to home screen” in the menu of your browser. If Scrinium is installed already, open it with its icon.",
+    },
+    offlineTitle: "Scrinium can't be reached",
+    offline: "Either this device has no connection, or the server is not running.",
+    tryAgain: "Try again",
+    newVersion: "There is a new version of Scrinium.",
+    load: "Load it",
+  },
+
   imageSettings: {
     title: "Images from trusted senders",
     about:

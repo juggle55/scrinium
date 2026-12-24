@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
+import { checkVersion } from "./install";
 import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, draftsQuery, mailboxesQuery,
@@ -23,6 +24,7 @@ export function useLiveUpdates() {
       source.onopen = () => {
         // Events from before the connection are lost, so load everything.
         reload("all");
+        void checkVersion();
         reloadQueries(queryClient, { queryKey: accountStatusKey });
         reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
         reloadQueries(queryClient, { queryKey: draftsQuery.queryKey });

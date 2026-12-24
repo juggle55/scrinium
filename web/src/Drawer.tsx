@@ -73,7 +73,7 @@ export default function Drawer({ location, children }: { location: string; child
       }}
       className="m-0 h-full max-h-none w-72 max-w-[85vw] bg-zinc-50 p-0 text-zinc-900 shadow-xl backdrop:bg-black/40 dark:bg-zinc-900 dark:text-zinc-100"
     >
-      <div className="flex h-full flex-col">{children}</div>
+      <div data-drawer className="flex h-full flex-col">{children}</div>
     </dialog>
   );
 }

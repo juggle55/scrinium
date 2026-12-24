@@ -215,15 +215,27 @@ func spa(dist fs.FS) http.Handler {
 		}
 
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if name == "" {
-			name = "index.html"
-		}
-		if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() {
-			if strings.HasPrefix(name, "assets/") {
+		isAsset := strings.HasPrefix(name, "assets/")
+		if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() && name != "index.html" {
+			switch {
+			case isAsset:
 				// Vite puts a content hash in every asset file name.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			case name == "sw.js" || name == "manifest.json":
+				w.Header().Set("Cache-Control", "no-cache")
+			default: // icons
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+			}
+			if name == "manifest.json" {
+				w.Header().Set("Content-Type", "application/manifest+json")
 			}
 			files.ServeHTTP(w, r)
+			return
+		}
+		// A page instead of a missing script or icon would only confuse. Our
+		// routes have no dot in the first part.
+		if isAsset || name != "index.html" && !strings.Contains(name, "/") && path.Ext(name) != "" {
+			http.NotFound(w, r)
 			return
 		}
 

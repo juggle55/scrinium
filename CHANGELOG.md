@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Scrinium as an app:** add it to the home screen of your phone or install it on your
+  computer. The settings explain how it works on your device. It needs HTTPS.
+- A new icon.
+- If the server cannot be reached, Scrinium says so instead of the browser. Mail is not
+  stored on the device.
+- After an update, Scrinium offers to load the new version. Nothing unsaved is lost.
+- Missing files are answered with "not found" instead of the start page.
+
 ## v0.6.0
 
 Everyday mail and invitations (milestone M6).

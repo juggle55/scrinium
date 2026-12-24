@@ -185,7 +185,8 @@ that needs them.
 - **Lists** (`?grouped=1`) have the newest message of each conversation in the folder, without a
   table of their own. The unified inbox asks each inbox and merges, which is ten times faster
   than one query. Searches return single messages, and the browser groups them.
-- **What is counted:** the folder of the list and all others except junk, trash and drafts.
+- **What is counted:** the folder of the list and all others except junk, trash and drafts, and
+  nothing with the flag `\Draft` elsewhere (Gmail's "All Mail").
   Copies with the same `Message-ID` count once (Gmail's "All Mail").
 - **Actions** get the ids of the messages in the folder of the list, or those that a search has
   found. So neither the user's own messages in Sent nor what has arrived meanwhile is touched.
@@ -222,8 +223,8 @@ that needs them.
 - **Drafts** and their attachments live in SQLite and are saved two seconds
   after the last change. Recipients are kept as typed and only checked when
   sending. The server prepares replies and forwards, so quoting, prefixes and
-  `References` have one implementation. Drafts are not copied to the IMAP
-  Drafts folder yet.
+  `References` have one implementation. The mail server gets copies, see
+  [Drafts on the mail server](#drafts-on-the-mail-server-m9).
 - **Senders** (M6): the table `senders` holds the addresses of each account with name and
   signature. The first is the account's own; triggers create it and keep it equal to
   `accounts.email`. One is the default for new messages. The list comes with
@@ -256,7 +257,7 @@ that needs them.
   - Nothing that was pasted or quoted ever becomes HTML in the page of Scrinium. Links can only
     be `http`, `https` and `mailto`, checked in the browser and on the server.
 - **Outbox:** sending builds the message and stores it before the first
-  attempt. A goroutine sends what is due, one message per account at a time.
+  attempt. Only what is to go out later is built when it is due. A goroutine sends what is due, one message per account at a time.
   The draft is kept, hidden, until the server accepted the message, so a
   refused one can be edited.
   - Network errors and temporary refusals (4xx) are repeated after one minute,
@@ -280,6 +281,61 @@ that needs them.
   [Contacts](#contacts-m5).
 - An account cannot be deleted while it has messages in the outbox.
 - Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
+
+### Drafts on the mail server (M9)
+
+The draft in SQLite is the one that counts. `send/copies.go` keeps a copy in the Drafts folder,
+unless `accounts.save_drafts` is off, and compares both. `mailsync.DraftFolder` does the IMAP
+part, over a connection of its own. One job per account runs at a time.
+
+- **When:** a minute after the last change, or as soon as the editor is closed. `drafts.version`
+  goes up with every change, and `copied` is the version on the server. Drafts with nothing but
+  a signature are not copied.
+- **What:** the whole message with blind copies, `\Draft` and `\Seen`. The `Message-ID` stays the
+  same for a draft; the message that is sent later gets another one. Recipients that are no
+  addresses yet are written as typed.
+- **Never none:** `draft_copies` gets a row before the server gets the message, then the place of
+  the new version (`APPENDUID`), and only then the old one is deleted. If something breaks, the
+  message is found again by its `Message-ID` and its SHA-256. The rows outlive their draft, so
+  copies of sent and discarded drafts are deleted later, too.
+- **Deleting** uses `UID EXPUNGE`. Without it, and if others are marked as deleted in the folder,
+  the old copy is only marked as well, and tried again with the next version or after an hour.
+- **What is missing is checked on the server by UID,** never by searching: some servers do not find
+  at once what was just stored. The sync only says when to look. It looks at the Drafts folder
+  every five minutes, so that is how long changes from elsewhere can take.
+- **Changed in another program:** the copy is gone, and there is another message with its
+  `Message-ID`. That one becomes a draft of its own. If ours has not changed since the last copy,
+  it is hidden (`superseded_by`) instead of being overwritten, because it may be open in a
+  window. Whoever goes on typing there gets it back, and has two drafts.
+- **Gone without another one:** the draft stays, says so, and is copied again when it changes.
+- **Written in another program:** "Go on writing" makes a draft of the message. Nothing changes on
+  the server until the draft does. What cannot be read completely, such as encrypted drafts,
+  stays where it is. Images from inside the text become attachments. `format=flowed` is joined to
+  paragraphs again.
+- **Turning copies off** deletes them. What another program has written stays if it was only
+  opened here and not changed.
+- **Gmail** keeps a message without a folder in "All Mail", so old versions are moved to the trash.
+  A draft that was changed on its website has another `Message-ID`: ours then says that it is
+  gone, and the other one is listed next to it.
+- **Servers that change the `Message-ID`** (Exchange is said to) are no problem with `UIDPLUS`.
+  Without it, the new message is recognized by its date. If that fails, too, the copy stays as it
+  is and the draft says so; otherwise each version would leave another one behind.
+
+### Sending later and taking back (M9)
+
+- Both are times in the outbox. `send_at` is what the user has chosen, and `next_attempt_at` when
+  it is due. The browser calculates "tomorrow morning" in its time zone and sends a moment, so
+  the server needs no time zones.
+- **Scheduled messages are checked at once and built when they are due,** for the right `Date`. The
+  draft stays hidden behind them and cannot change.
+- **More than a day late,** a scheduled message does not go out by itself any more: it becomes
+  `failed` and asks. That is checked whenever something is due, so it also counts for a computer
+  that slept. Timers run for a minute at most, because they stand still meanwhile.
+- **What will not go out** says so in the outbox and in the settings: the account is paused, its login
+  is refused, or the address was removed. A paused account only holds back what is scheduled.
+- **Taking back:** a message waits for `users.undo_seconds` (10 by default). The server counts, so
+  closing the window changes nothing. Undo and sending take the same lock, so it either comes
+  back or is sent. Answers to invitations and messages to participants do not wait.
 
 ### Search (M2)
 
@@ -1132,6 +1188,9 @@ login and settings, but only the command line could create them.
 | 2026-12-24 | "This and all following" splits the series: the new one is stored before the old one is shortened (M8) | Many programs ignore `RANGE=THISANDFUTURE`. If the second step fails, events are there twice instead of gone |
 | 2026-12-24 | An import never sends mail and never overwrites without asking (M9) | A file can have hundreds of events with participants, and old versions of what exists already |
 | 2026-12-24 | Drafts stay in SQLite, the mail server gets a copy (M9) | Writing has to work while the server does not answer. In doubt, there are two versions instead of none |
+| 2026-12-24 | A version from another program becomes a draft of its own, and ours is hidden (M9) | Overwriting ours would lose what someone types in a window that is still open |
+| 2026-12-24 | No header of our own in copies of drafts (M9) | Programs that keep unknown headers would make their version look like ours. UID and checksum are enough |
+| 2026-12-24 | Scheduled messages are not sent by themselves more than a day late (M9) | "Good morning" the next evening helps nobody. Everything else is still tried without an end |
 | 2026-12-24 | Passkeys come in addition to the password (M9) | Losing a device must not lock anyone out, and there is no administrator page to help |
 | 2026-12-24 | Imports use one standard request for each object (M9) | Radicale would take a whole calendar at once, but that replaces it and is not CalDAV. The price is time: minutes for thousands of events |
 | 2026-12-24 | Groundwork without new screens (M10), then a new interface (M11), then sharing (M12) | Languages, access checks, users and read-only connections do not depend on how it looks. The screens of M11 and M12 are built once, on the new interface |

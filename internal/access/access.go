@@ -70,6 +70,7 @@ var (
 	Event    = Kind{"event", `SELECT e.object_id, c.user_id FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id WHERE e.object_id` + wanted}
 
 	AddressBook = Kind{"address book", `SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id` + wanted}
+	Contact     = Kind{"contact", `SELECT k.object_id, c.user_id FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id WHERE k.object_id` + wanted}
 )
 
 // Checker answers the questions.

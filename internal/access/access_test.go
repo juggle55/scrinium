@@ -55,6 +55,8 @@ var fixtures = []string{
 	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (800 + :n, :user, 'calendar', 'c' || :n, '', '', 0)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (900 + :n, 800 + :n, '', '', '', '')`,
 	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (1000 + :n, :user, 'addressbook', 'b' || :n, '', '', 0)`,
+	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (1100 + :n, 1000 + :n, '', '', '', '')`,
+	`INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo) VALUES (1100 + :n, 1000 + :n, '', '', '', '', '', '[]', 0)`,
 	`INSERT INTO events (object_id, collection_id, first_at) VALUES (900 + :n, 800 + :n, 0)`,
 }
 
@@ -67,7 +69,7 @@ var deletions = []string{
 }
 
 // kinds are all of them with where their ids begin.
-var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700, Calendar: 800, Event: 900, AddressBook: 1000}
+var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700, Calendar: 800, Event: 900, AddressBook: 1000, Contact: 1100}
 
 func TestEachKind(t *testing.T) {
 	c := New(filled(t))

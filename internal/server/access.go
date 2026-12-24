@@ -29,6 +29,7 @@ var absent = map[access.Kind]error{
 	access.Event:    davstore.ErrNotFound,
 
 	access.AddressBook: davstore.ErrNoCollection,
+	access.Contact:     davstore.ErrNotFound,
 }
 
 // may asks whether the user may do something with an id that came from the

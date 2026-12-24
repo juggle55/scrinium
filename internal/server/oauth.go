@@ -159,10 +159,12 @@ func (s *server) signIn(ctx context.Context, p oauth.Pending, q url.Values) (acc
 	if _, err := s.mayUser(ctx, p.UserID, access.Write, access.Account, p.AccountID); err != nil {
 		return 0, err
 	}
-	return p.AccountID, s.opts.Sync.Change(p.AccountID, func() error {
+	err = s.opts.Sync.Change(p.AccountID, func() error {
 		_, err := s.opts.Accounts.SignIn(ctx, p, token)
 		return err
 	})
+	s.opts.Send.AccountChanged(p.UserID, p.AccountID)
+	return p.AccountID, err
 }
 
 func signInError(err error) phrase.Text {

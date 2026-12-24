@@ -27,6 +27,8 @@ export type Texts = {
     passwordInstead: string;
     port: string;
     provider: string;
+    saveDrafts: string;
+    saveDraftsNote: string;
     saveFirst: string;
     saveSent: string;
     server: string;
@@ -160,16 +162,29 @@ export type Texts = {
     chooseSender: string;
     copies: string;
     from: string;
+    later: string;
     newMessage: string;
+    newerElsewhere: string;
     notSaved: string;
+    notices: {
+      changedElsewhere: string;
+      changedTwice: string;
+      copyRefused: string;
+      copyUnknown: string;
+      notOnServer: string;
+    };
     remove: (args: { name: string }) => string;
     saved: string;
+    scheduled: (args: { time: string }) => string;
     send: string;
     sending: string;
+    sent: string;
+    showNewer: string;
     subject: string;
     text: string;
     to: string;
     tooLarge: (args: { limit: string; total: string }) => string;
+    tooLate: string;
     uploading: string;
   };
   contactForm: {
@@ -533,6 +548,16 @@ export type Texts = {
     yourAnswer: string;
   };
   keep: string;
+  later: {
+    monday: string;
+    other: string;
+    past: string;
+    schedule: string;
+    server: string;
+    title: string;
+    tomorrow: string;
+    zone: (args: { zone: string }) => string;
+  };
   list: {
     addAccount: string;
     empty: string;
@@ -585,6 +610,7 @@ export type Texts = {
     formatted: string;
     forward: string;
     from: string;
+    goOn: string;
     imagesFailed: (args: { n: number }) => string;
     incomplete: string;
     label: string;
@@ -680,6 +706,7 @@ export type Texts = {
   outbox: {
     draftsFailed: (args: { reason: string }) => string;
     draftsStored: string;
+    elsewhere: (args: { account: string }) => string;
     empty: string;
     failed: (args: { reason: string }) => string;
     nextTry: (args: { time: string }) => string;
@@ -687,8 +714,11 @@ export type Texts = {
     noDrafts: string;
     noRecipient: string;
     notSent: string;
+    now: string;
+    otherTime: string;
     reallyNoCopy: string;
     retry: string;
+    scheduled: (args: { time: string }) => string;
     sendAgain: string;
     sending: string;
     to: (args: { recipients: string }) => string;
@@ -815,6 +845,7 @@ export type Texts = {
       gmail: string;
       microsoft: string;
     };
+    scheduled: (args: { n: number }) => string;
     signature: string;
     title: (args: { account: string }) => string;
     withoutName: string;
@@ -846,6 +877,7 @@ export type Texts = {
     reading: string;
     reallyDelete: string;
     resume: string;
+    scheduledStuck: (args: { n: number }) => string;
     signInAgain: string;
     signInFailed: (args: { reason: string }) => string;
     signedIn: string;
@@ -857,6 +889,10 @@ export type Texts = {
       syncing: string;
     };
     syncStopped: string;
+    undo: string;
+    undoNote: string;
+    undoOff: string;
+    undoSeconds: (args: { n: number }) => string;
     writing: string;
   };
   shortcuts: {

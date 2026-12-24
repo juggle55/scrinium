@@ -19,6 +19,7 @@ import (
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -158,6 +159,11 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusConflict, phrase.BeingSent.Say()
 	case errors.Is(err, send.ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, phrase.AttachmentsTooBig.Say()
+
+	case errors.Is(err, send.ErrWaiting):
+		return http.StatusConflict, phrase.DraftWaiting.Say()
+	case errors.Is(err, mime.ErrNotWhole):
+		return http.StatusConflict, phrase.DraftNotWhole.Say()
 
 	case errors.Is(err, davstore.ErrNotFound):
 		return http.StatusNotFound, phrase.NoEvent.Say()

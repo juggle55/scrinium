@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -272,11 +273,14 @@ type Preferences struct {
 	Reminders bool `json:"reminders"`
 	// UnreadBadge shows the number of unread messages on the app's icon.
 	UnreadBadge bool `json:"unreadBadge"`
+	// UndoSeconds is how long a message can be taken back after sending: 0, 5, 10,
+	// 20 or 30.
+	UndoSeconds int `json:"undoSeconds"`
 }
 
 // Preferences returns what a user has chosen.
 func (s *Service) Preferences(ctx context.Context, userID int64) (p Preferences, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language, contact_order, notify_detail, reminders, unread_badge, conversations, formatting FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language, &p.ContactOrder, &p.NotifyDetail, &p.Reminders, &p.UnreadBadge, &p.Conversations, &p.Formatting)
+	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language, contact_order, notify_detail, reminders, unread_badge, conversations, formatting, undo_seconds FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language, &p.ContactOrder, &p.NotifyDetail, &p.Reminders, &p.UnreadBadge, &p.Conversations, &p.Formatting, &p.UndoSeconds)
 	return p, err
 }
 
@@ -293,10 +297,13 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 	if p.ContactOrder != ByLastName && p.ContactOrder != ByFirstName {
 		return invalid.New(phrase.BadRequest.Say())
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET mark_seen_on_open = ?, language = ?, contact_order = ?, notify_detail = ?, unread_badge = ?, conversations = ?, formatting = ?,
+	if !slices.Contains([]int{0, 5, 10, 20, 30}, p.UndoSeconds) {
+		return invalid.New(phrase.BadRequest.Say())
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET undo_seconds = ?, mark_seen_on_open = ?, language = ?, contact_order = ?, notify_detail = ?, unread_badge = ?, conversations = ?, formatting = ?,
 		-- What was due before is not made up for.
 		reminders_since = iif(? AND NOT reminders, ?, reminders_since), reminders = ? WHERE id = ?`,
-		p.MarkSeenOnOpen, p.Language, p.ContactOrder, p.NotifyDetail, p.UnreadBadge, p.Conversations, p.Formatting, p.Reminders, s.now().Unix(), p.Reminders, userID)
+		p.UndoSeconds, p.MarkSeenOnOpen, p.Language, p.ContactOrder, p.NotifyDetail, p.UnreadBadge, p.Conversations, p.Formatting, p.Reminders, s.now().Unix(), p.Reminders, userID)
 	return err
 }
 

@@ -124,7 +124,7 @@ func (s *Store) SignIn(ctx context.Context, p oauth.Pending, t oauth.Token) (a A
 	sec := secret{value: t.Refresh, provider: p.Provider.ID}
 	var sealed []byte
 	if p.AccountID == 0 {
-		in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, Enabled: true}
+		in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, Enabled: true, SaveDrafts: true}
 		in.use(p.Provider, p.Email, t.Personal)
 		a, sealed, err = s.create(ctx, p.UserID, in, sec)
 	} else {

@@ -34,6 +34,8 @@ type messageResponse struct {
 	RemoteImages int                  `json:"remoteImages"` // how many there are
 	Attachments  []attachmentResponse `json:"attachments"`
 	Incomplete   bool                 `json:"incomplete"` // damaged, or cut off at a limit
+	// Draft means that it is in a folder for drafts, to go on with it.
+	Draft bool `json:"draft"`
 	// Invitation means that there is more to load, see invitationView.
 	Invitation bool `json:"invitation"`
 	// SenderCheck says whether the message is really from its sender.
@@ -81,7 +83,7 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
 		HTML: m.HTML, RemoteImages: len(m.RemoteImages),
-		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete,
+		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts,
 	}
 	resp.Text, resp.EarlierText = m.Earlier()
 	_, _, resp.Invitation = m.Invitation()

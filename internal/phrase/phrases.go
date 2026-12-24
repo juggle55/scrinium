@@ -141,6 +141,13 @@ var (
 	Unconfirmed         = define("unconfirmed")
 	StoppedWhileSending = define("stoppedWhileSending")
 	FailedWhileSending  = define("failedWhileSending")
+	BadSendTime         = define("badSendTime")
+	TooLateToSend       = define("tooLateToSend")
+	WaitsForAccount     = define("waitsForAccount")
+	WaitsForSender      = define("waitsForSender")
+	WaitsForLogin       = define("waitsForLogin")
+	DraftWaiting        = define("draftWaiting")
+	DraftNotWhole       = define("draftNotWhole")
 )
 
 // The calendar.

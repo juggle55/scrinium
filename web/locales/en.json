@@ -96,6 +96,16 @@
     "me": "me",
     "showMiddle": "{n, plural, other {Show # more messages}}"
   },
+  "later": {
+    "title": "When should it be sent?",
+    "tomorrow": "Tomorrow morning",
+    "monday": "Monday morning",
+    "other": "Another time",
+    "past": "Choose a time from now on.",
+    "zone": "Times are in the time zone {zone}.",
+    "server": "Your browser can be closed, but the computer that Scrinium runs on has to be on then.",
+    "schedule": "Send at this time"
+  },
   "message": {
     "label": "Message",
     "back": "Back to the list",
@@ -131,7 +141,8 @@
     "noText": "(This message has no text.)",
     "reply": "Reply",
     "replyAll": "Reply all",
-    "forward": "Forward"
+    "forward": "Forward",
+    "goOn": "Go on writing"
   },
   "compose": {
     "back": "Back",
@@ -151,7 +162,20 @@
     "attach": "Attach files",
     "remove": "Remove {name}",
     "uploading": "Uploading…",
-    "tooLarge": "The attachments of a message can have {limit} at most, these have {total}."
+    "tooLarge": "The attachments of a message can have {limit} at most, these have {total}.",
+    "later": "Send later…",
+    "sent": "Message sent",
+    "scheduled": "Will be sent {time}",
+    "tooLate": "Too late: the message has been sent, or is being sent right now.",
+    "newerElsewhere": "This draft was changed in another program. If you go on here, both versions are kept.",
+    "showNewer": "Show the other version",
+    "notices": {
+      "changedElsewhere": "This draft was changed in another program. You see that version.",
+      "changedTwice": "This draft was changed here and in another program. Both versions are in your drafts.",
+      "notOnServer": "This draft is no longer on the mail server: it was deleted or sent from another program. Here it stays until you discard it.",
+      "copyRefused": "The mail server did not accept a copy of this draft, so other programs do not see the latest version.",
+      "copyUnknown": "The mail server does not say where it stores drafts. Other programs see an older version of this one."
+    }
   },
   "editor": {
     "label": "Formatting",
@@ -176,7 +200,7 @@
   "outbox": {
     "draftsFailed": "Can't load your drafts: {reason}",
     "noDrafts": "No drafts.",
-    "draftsStored": "These are stored in Scrinium only. Other mail programs do not see them.",
+    "draftsStored": "Scrinium keeps your drafts and puts copies into the Drafts folder of the mail server. You can turn that off for each account.",
     "noRecipient": "(no recipient)",
     "failed": "Can't load the outbox: {reason}",
     "empty": "Nothing is waiting to be sent.",
@@ -189,7 +213,11 @@
     "waiting": "Waiting to be sent.",
     "sendAgain": "Send again",
     "retry": "Retry now",
-    "reallyNoCopy": "Really give up the copy"
+    "reallyNoCopy": "Really give up the copy",
+    "elsewhere": "Written in another program, in {account}",
+    "scheduled": "Will be sent {time}.",
+    "now": "Send now",
+    "otherTime": "Another time…"
   },
   "actions": {
     "archived": "{n, plural, =1 {Message} other {# messages}} archived",
@@ -360,7 +388,12 @@
       "paused": "Paused"
     },
     "lastSynced": "last synced {time}",
-    "neverSynced": "never synced"
+    "neverSynced": "never synced",
+    "undo": "Taking back after sending",
+    "undoOff": "Off",
+    "undoSeconds": "{n, plural, other {# seconds}}",
+    "undoNote": "A message waits this long before it goes out, even if you close the window.",
+    "scheduledStuck": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} will not go out as things are:"
   },
   "app": {
     "title": "App",
@@ -452,7 +485,8 @@
     "rules": {
       "gmail": "Gmail only sends from addresses that you have set up there under “Send mail as”. Otherwise others are said to see your Gmail address instead, without a message about it.",
       "microsoft": "Microsoft refuses addresses that do not belong to your mailbox. In Microsoft 365, an administrator has to allow sending from aliases, and Microsoft does not say whether that includes programs like Scrinium. Try it with a message to yourself."
-    }
+    },
+    "scheduled": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} from this address will not go out."
   },
   "account": {
     "edit": "Edit {name}",
@@ -488,7 +522,9 @@
     "saveFirst": "Save or cancel your changes before signing in.",
     "color": "Colour",
     "colorNamed": "Colour {color}",
-    "otherColor": "Other colour"
+    "otherColor": "Other colour",
+    "saveDrafts": "Keep copies of drafts in the Drafts folder",
+    "saveDraftsNote": "Then other programs can go on with them. If you turn this off, Scrinium deletes its copies there."
   },
   "davLogin": {
     "title": "Calendar and contacts",
@@ -1063,6 +1099,13 @@
     "unconfirmed": "The connection broke before the server confirmed the message. It may have been sent.",
     "stoppedWhileSending": "Scrinium stopped while the message was being handed over.",
     "failedWhileSending": "Something went wrong in Scrinium. The message may have been sent.",
+    "badSendTime": "Choose a time from now on, within the next year.",
+    "tooLateToSend": "Scrinium could not send this message at the time you chose, and that was more than a day ago. Decide whether it should still go out.",
+    "waitsForAccount": "This will not go out while the account is paused.",
+    "waitsForSender": "This will not go out: the address it was to be sent from has been removed. Edit the message and choose another one.",
+    "waitsForLogin": "This will probably not go out: the mail server refuses the login. Check the account in the settings.",
+    "draftWaiting": "This draft is waiting in the outbox. You can edit it there.",
+    "draftNotWhole": "Scrinium cannot read this draft completely, for example because it is encrypted. Go on in the program that you wrote it with, so that nothing gets lost.",
     "invitationChanged": "Something has changed meanwhile. Nothing was stored or sent. Please have another look.",
     "eventAlreadyThere": "The calendar server already has this event, or remembers that it was deleted. Nothing was sent. Try again in a moment, or choose another calendar.",
     "tooManyParticipants": "An event can have at most {n} participants.",

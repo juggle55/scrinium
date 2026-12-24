@@ -182,6 +182,7 @@ func (s *signInServer) send(accountID int64) {
 	s.t.Helper()
 	draft := decode[send.Draft](s.t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d}`, accountID), 201))
 	s.call(s.alice, "PUT", fmt.Sprint("/api/v1/drafts/", draft.ID), fmt.Sprintf(`{"senderId":%d,"to":"bob@example.test","subject":"Hi","text":"x"}`, draft.SenderID), 204)
+	s.call(s.alice, "PATCH", "/api/v1/preferences", `{"undoSeconds":0}`, 200) // sends at once
 	s.call(s.alice, "POST", "/api/v1/messages/send", fmt.Sprintf(`{"draftId":%d}`, draft.ID), 202)
 }
 

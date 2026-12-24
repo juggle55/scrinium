@@ -76,6 +76,8 @@ export type Preferences = {
   reminders: boolean;
   /** unreadBadge shows the number of unread messages on the app's icon. */
   unreadBadge: boolean;
+  /** undoSeconds is how long a message can be taken back after sending: 0, 5, 10, 20 or 30. */
+  undoSeconds: number;
 };
 
 /**
@@ -170,6 +172,8 @@ export type AccountSettings = {
    * itself.
    */
   saveSent: boolean;
+  /** saveDrafts keeps copies of drafts in the Drafts folder. */
+  saveDrafts: boolean;
 };
 
 /** NewAccount is an account and its password. */
@@ -503,6 +507,8 @@ export type MessageDetail = {
   attachments: Attachment[];
   /** damaged, or cut off at a limit */
   incomplete: boolean;
+  /** draft means that it is in a folder for drafts, to go on with it. */
+  draft: boolean;
   /** invitation means that there is more to load, see invitationView. */
   invitation: boolean;
   /** senderCheck says whether the message is really from its sender. */
@@ -584,14 +590,15 @@ export type DraftMode =
   | "new"
   | "reply"
   | "replyAll"
-  | "forward";
+  | "forward"
+  | "continue";
 
 /** DraftRequest is how a message starts. */
 export type DraftRequest = {
   mode: DraftMode;
   /** for a new message, which comes from its default address */
   accountId?: number;
-  /** to answer or forward */
+  /** to answer, forward or go on with */
   messageId?: number;
   /** language is for the line above the quoted message, English by default. */
   language?: string;
@@ -677,6 +684,7 @@ export type Draft = DraftContent & {
   id: number;
   attachments: Upload[];
   updatedAt: string;
+  notice: DraftNotice;
 };
 
 /** DraftSummary is a draft in a list. */
@@ -686,14 +694,35 @@ export type DraftSummary = {
   to: string;
   subject: string;
   updatedAt: string;
+  /**
+   * messageId is the message in the Drafts folder of the mail server, if it was written by
+   * another program. Then there is no ID.
+   */
+  messageId?: number;
+  notice: DraftNotice;
+  /** replaces is the draft that this one is a newer version of. */
+  replaces?: number;
 };
+
+/** DraftNotice is something that the user has to know about a draft. */
+export type DraftNotice =
+  | ""
+  | "changedElsewhere" // this is the version of another program
+  | "changedTwice" // here and in another program, both are kept
+  | "notOnServer" // someone has deleted or sent the copy
+  | "copyRefused" // the server does not want the copy
+  | "copyUnknown"; // the server does not tell where the copy is
 
 export type SendRequest = {
   draftId: number;
+  /** at is when to send it (RFC 3339). Without it, that is now. */
+  at?: string;
 };
 
 export type SendResponse = {
   outboxId: number;
+  /** undoSeconds is how long the message waits in the outbox, to be taken back. */
+  undoSeconds: number;
 };
 
 /** OutboxState of a message in the outbox, see migration 0005. */
@@ -722,11 +751,22 @@ export type OutboxItem = {
    * invitation. They can only be sent or discarded.
    */
   editable: boolean;
+  /** scheduledAt is the time that the user has chosen, or empty. */
+  scheduledAt: string;
+  /** senderId is the address of the draft, 0 if there is none. */
+  senderId: number;
+  /** blocked is why a scheduled message will not go out as things are now. */
+  blocked?: ServerText;
 };
 
 /** EditResponse names the draft that a message became again. */
 export type EditResponse = {
   draftId: number;
+};
+
+/** NewTime is when to send a message (RFC 3339). */
+export type NewTime = {
+  at: string;
 };
 
 export type DAVLogin = {
@@ -1555,6 +1595,7 @@ export type LiveEvent =
   | "mailbox.changed" // with MailboxChanged
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
+  | "drafts.changed" // by another program or window, without data
   | "calendar.changed" // calendars or events, without data
   | "calendar.status" // the state of the sync, without data
   | "contacts.changed" // address books or contacts, without data

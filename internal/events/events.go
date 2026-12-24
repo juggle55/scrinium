@@ -24,6 +24,7 @@ const (
 	TypeMailboxChanged  Type = "mailbox.changed"  // with MailboxChanged
 	TypeAccountStatus   Type = "account.status"   // with the Status of package mailsync
 	TypeOutboxChanged   Type = "outbox.changed"   // without data
+	TypeDraftsChanged   Type = "drafts.changed"   // by another program or window, without data
 	TypeCalendarChanged Type = "calendar.changed" // calendars or events, without data
 	TypeCalendarStatus  Type = "calendar.status"  // the state of the sync, without data
 	TypeContactsChanged Type = "contacts.changed" // address books or contacts, without data

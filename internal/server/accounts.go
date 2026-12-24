@@ -32,7 +32,7 @@ type createRequest struct {
 
 func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
 	var req createRequest
-	req.Enabled, req.SaveSent = true, true // unless the request says otherwise
+	req.Enabled, req.SaveSent, req.SaveDrafts = true, true, true // unless the request says otherwise
 	if err := readJSON(w, r, &req); err != nil {
 		fail(w, err)
 		return
@@ -90,7 +90,9 @@ func (s *server) changeAccount(r *http.Request, id int64, change func(owner int6
 	if err != nil {
 		return err
 	}
-	return s.opts.Sync.Change(id, func() error { return change(g.Owner) })
+	err = s.opts.Sync.Change(id, func() error { return change(g.Owner) })
+	s.opts.Send.AccountChanged(g.Owner, id)
+	return err
 }
 
 // --- addresses to send from ------------------------------------------------------
@@ -132,6 +134,7 @@ func (s *server) deleteSender(w http.ResponseWriter, r *http.Request) {
 	owner, err := s.senderToChange(r)
 	if err == nil {
 		err = s.opts.Accounts.RemoveSender(r.Context(), owner, pathID(r), senderID(r))
+		s.opts.Send.AccountChanged(owner, pathID(r))
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }

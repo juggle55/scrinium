@@ -46,6 +46,12 @@ type Item struct {
 	// Editable is false for messages that Scrinium has written, such as the
 	// answer to an invitation. They can only be sent or discarded.
 	Editable bool `json:"editable"`
+	// ScheduledAt is the time that the user has chosen, or empty.
+	ScheduledAt string `json:"scheduledAt"`
+	// SenderID is the address of the draft, 0 if there is none.
+	SenderID int64 `json:"senderId"`
+	// Blocked is why a scheduled message will not go out as things are now.
+	Blocked phrase.Text `json:"blocked,omitempty"`
 }
 
 // SentSaver stores a message in the Sent folder of an account. It must not
@@ -60,13 +66,14 @@ type Options struct {
 	MinBackoff time.Duration // before the first retry, doubles up to MaxBackoff
 	MaxBackoff time.Duration
 	Grace      time.Duration // for messages being sent when the program stops
+	CopyDelay  time.Duration // from the last change of a draft until it is copied to the server
 }
 
 // Service is the outbox with its worker.
 type Service struct {
 	db       *sql.DB
 	accounts *accounts.Store
-	sent     SentSaver
+	mail     Mail
 	hub      *events.Hub
 	opts     Options
 
@@ -75,11 +82,13 @@ type Service struct {
 	abort  context.CancelFunc // ends running attempts
 	worker sync.WaitGroup
 
+	copies copier
+
 	mu     sync.Mutex
 	active map[int64]int64 // account by outbox id: what is being sent right now
 }
 
-func NewService(db *sql.DB, accounts *accounts.Store, sent SentSaver, hub *events.Hub, opts Options) *Service {
+func NewService(db *sql.DB, accounts *accounts.Store, mail Mail, hub *events.Hub, opts Options) *Service {
 	if opts.MaxUpload == 0 {
 		opts.MaxUpload = 25_000_000
 	}
@@ -92,7 +101,10 @@ func NewService(db *sql.DB, accounts *accounts.Store, sent SentSaver, hub *event
 	if opts.Grace == 0 {
 		opts.Grace = 5 * time.Second
 	}
-	return &Service{db: db, accounts: accounts, sent: sent, hub: hub, opts: opts,
+	if opts.CopyDelay == 0 {
+		opts.CopyDelay = time.Minute
+	}
+	return &Service{db: db, accounts: accounts, mail: mail, copies: newCopier(), hub: hub, opts: opts,
 		wake: make(chan struct{}, 1), active: map[int64]int64{}}
 }
 
@@ -110,6 +122,17 @@ func (s *Service) Start() error {
 	sending, abort := context.WithCancel(context.Background())
 	s.stop, s.abort = stop, abort
 	s.worker.Go(func() { s.run(ctx, sending) })
+	ids, err := s.accounts.IDs(ctx)
+	if err != nil {
+		return err
+	}
+	s.copies.mu.Lock()
+	for _, id := range ids {
+		s.copies.look[id] = true
+	}
+	s.copies.mu.Unlock()
+	s.hub.Listen(s.watchFolders)
+	s.worker.Go(func() { s.runCopies(ctx) })
 	return nil
 }
 
@@ -125,10 +148,49 @@ func (s *Service) Close() {
 	s.abort()
 }
 
-// Queue turns a draft into a message in the outbox.
-func (s *Service) Queue(ctx context.Context, userID, draftID int64) (id int64, err error) {
+// When says when a message goes out. The zero value is now.
+type When struct {
+	At   time.Time     // the time that the user has chosen
+	Wait time.Duration // in which it can be taken back, only without At
+}
+
+const (
+	maxSchedule = 366 * 24 * time.Hour
+	// tooLate is how long after its time a scheduled message still goes out by
+	// itself, for example because Scrinium was not running.
+	tooLate = 24 * time.Hour
+)
+
+func checkTime(at time.Time) error {
+	// A clock may be a little behind, and dialogs take time.
+	if left := time.Until(at); left < -5*time.Minute || left > maxSchedule {
+		return invalid.New(phrase.BadSendTime.Say())
+	}
+	return nil
+}
+
+// Queue turns a draft into a message in the outbox. What would keep it from going
+// out is found now, also for later.
+func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (id int64, err error) {
+	if !when.At.IsZero() {
+		if err := checkTime(when.At); err != nil {
+			return 0, err
+		}
+	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) (err error) {
-		id, err = queue(ctx, tx, userID, draftID)
+		if id, err = queue(ctx, tx, userID, draftID); err != nil {
+			return err
+		}
+		// Whoever sends what they see wants this version, even if there is a newer one.
+		if _, err := tx.ExecContext(ctx, `UPDATE drafts SET superseded_by = 0 WHERE id = ?`, draftID); err != nil {
+			return err
+		}
+		if when.At.IsZero() {
+			_, err = tx.ExecContext(ctx, `UPDATE outbox SET next_attempt_at = ? WHERE id = ?`, db.Timestamp(time.Now().Add(when.Wait)), id)
+			return err
+		}
+		// It is built again when it is due, for the right date.
+		_, err = tx.ExecContext(ctx, `UPDATE outbox SET next_attempt_at = ?1, send_at = ?1, message = x'' WHERE id = ?2`, db.Timestamp(when.At), id)
 		return err
 	})
 	if err != nil {
@@ -144,43 +206,55 @@ func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, er
 	if err != nil {
 		return 0, err
 	}
-	o := mime.Outgoing{Date: time.Now(), Subject: d.Subject, Text: d.Text, Rich: d.Rich}
-	var bcc []mime.Address
-	var all []string
+	l, err := finish(ctx, tx, userID, d)
+	if err != nil {
+		return 0, err
+	}
+	return enqueue(ctx, tx, userID, l, orNull(draftID))
+}
+
+// finished is everything a message is made of.
+type finished struct {
+	mime.Outgoing
+	from sender
+	bcc  []mime.Address
+	all  []string // recipients
+}
+
+// finish checks a draft for sending it.
+func finish(ctx context.Context, tx *sql.Tx, userID int64, d Draft) (l finished, err error) {
+	l.Outgoing = mime.Outgoing{Date: time.Now(), Subject: d.Subject, Text: d.Text, Rich: d.Rich}
 	for _, f := range []struct {
 		name phrase.Phrase
 		in   string
 		out  *[]mime.Address
-	}{{phrase.InTo, d.To, &o.To}, {phrase.InCc, d.Cc, &o.Cc}, {phrase.InBcc, d.Bcc, &bcc}} {
+	}{{phrase.InTo, d.To, &l.To}, {phrase.InCc, d.Cc, &l.Cc}, {phrase.InBcc, d.Bcc, &l.bcc}} {
 		if *f.out, err = parseAddresses(f.name, f.in); err != nil {
-			return 0, err
+			return l, err
 		}
 		for _, a := range *f.out {
-			if !slices.ContainsFunc(all, func(b string) bool { return strings.EqualFold(a.Addr, b) }) {
-				all = append(all, a.Addr)
+			if !slices.ContainsFunc(l.all, func(b string) bool { return strings.EqualFold(a.Addr, b) }) {
+				l.all = append(l.all, a.Addr)
 			}
 		}
 	}
-	if len(all) == 0 {
-		return 0, invalid.New(phrase.NoRecipient.Say())
+	if len(l.all) == 0 {
+		return l, invalid.New(phrase.NoRecipient.Say())
 	}
 
 	var refs string
-	if err := tx.QueryRowContext(ctx, `SELECT in_reply_to, refs FROM drafts WHERE id = ?`, draftID).Scan(&o.InReplyTo, &refs); err != nil {
-		return 0, err
+	if err := tx.QueryRowContext(ctx, `SELECT in_reply_to, refs FROM drafts WHERE id = ?`, d.ID).Scan(&l.InReplyTo, &refs); err != nil {
+		return l, err
 	}
-	from, err := getSender(ctx, tx, userID, d.SenderID)
-	if err != nil {
-		return 0, err
+	if l.from, err = getSender(ctx, tx, userID, d.SenderID); err != nil {
+		return l, err
 	}
-	if from.id == 0 {
-		return 0, invalid.New(phrase.NoSender.Say())
+	if l.from.id == 0 {
+		return l, invalid.New(phrase.NoSender.Say())
 	}
-	o.References = strings.Fields(refs)
-	if o.Attachments, err = attachments(ctx, tx, draftID); err != nil {
-		return 0, err
-	}
-	return enqueue(ctx, tx, userID, from, o, bcc, all, orNull(draftID))
+	l.References = strings.Fields(refs)
+	l.Attachments, err = attachments(ctx, tx, d.ID)
+	return l, err
 }
 
 // Letter is a message that Scrinium has written itself, to one person.
@@ -208,7 +282,7 @@ func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, lett
 				all = append(all, a.Addr)
 			}
 			l.Date = time.Now()
-			id, err := enqueue(ctx, tx, userID, from, l.Outgoing, l.Others, all, sql.NullInt64{})
+			id, err := enqueue(ctx, tx, userID, finished{l.Outgoing, from, l.Others, all}, sql.NullInt64{})
 			if err != nil {
 				return err
 			}
@@ -229,27 +303,57 @@ func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, lett
 }
 
 // enqueue builds a message and stores it for all recipients.
-func enqueue(ctx context.Context, tx *sql.Tx, userID int64, from sender, o mime.Outgoing, bcc []mime.Address, all []string, draftID sql.NullInt64) (id int64, err error) {
-	o.From = mime.Address{Name: from.name, Addr: from.address}
-	if _, err := parseAddresses(phrase.BadSender, o.From.Addr); err != nil {
-		return 0, err
-	}
-	if o.MessageID, err = mime.NewMessageID(o.From.Addr); err != nil {
-		return 0, err
-	}
-	raw, err := o.Build()
+func enqueue(ctx context.Context, tx *sql.Tx, userID int64, l finished, draftID sql.NullInt64) (id int64, err error) {
+	raw, err := l.build()
 	if err != nil {
 		return 0, err
 	}
-	recipients, _ := json.Marshal(all) // cannot fail for strings
+	recipients, _ := json.Marshal(l.all) // cannot fail for strings
 	now := db.Timestamp(time.Now())
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, next_attempt_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		userID, from.accountID, draftID, o.MessageID, o.From.Addr, string(recipients), o.Subject, mime.BccHeader(bcc), raw, now, now).Scan(&id); err != nil {
+		userID, l.from.accountID, draftID, l.MessageID, l.From.Addr, string(recipients), l.Subject, mime.BccHeader(l.bcc), raw, now, now).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id, nil
+}
+
+// build writes the message. It gets an id unless it has one.
+func (l *finished) build() (raw []byte, err error) {
+	l.From = mime.Address{Name: l.from.name, Addr: l.from.address}
+	if _, err := parseAddresses(phrase.BadSender, l.From.Addr); err != nil {
+		return nil, err
+	}
+	if l.MessageID == "" {
+		if l.MessageID, err = mime.NewMessageID(l.From.Addr); err != nil {
+			return nil, err
+		}
+	}
+	return l.Build()
+}
+
+// buildNow makes a message of its draft at the moment of sending.
+func (s *Service) buildNow(ctx context.Context, m *message) error {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		d, err := readDraft(ctx, tx, m.userID, m.draftID, "")
+		if err != nil {
+			return err
+		}
+		l, err := finish(ctx, tx, m.userID, d)
+		if err != nil {
+			return err
+		}
+		l.MessageID = m.messageID
+		if m.raw, err = l.build(); err != nil {
+			return err
+		}
+		m.sender, m.recipients, m.bccHeader = l.From.Addr, l.all, mime.BccHeader(l.bcc)
+		recipients, _ := json.Marshal(l.all)
+		_, err = tx.ExecContext(ctx, `UPDATE outbox SET sender = ?, recipients = ?, bcc_header = ?, message = ? WHERE id = ?`,
+			m.sender, string(recipients), m.bccHeader, m.raw, m.id)
+		return err
+	})
 }
 
 func attachments(ctx context.Context, tx *sql.Tx, draftID int64) (list []mime.Attachment, err error) {
@@ -281,8 +385,10 @@ func parseAddresses(where phrase.Phrase, input string) ([]mime.Address, error) {
 // Outbox lists the user's messages that are not sent yet, oldest first.
 func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, account_id, recipients, subject, state, error, error_text, attempts, next_attempt_at, created_at, draft_id IS NOT NULL AND state <> 'sent'
-		FROM outbox WHERE user_id = ? ORDER BY id`, userID)
+		SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error, o.error_text, o.attempts, o.next_attempt_at, o.created_at,
+			o.draft_id IS NOT NULL AND o.state <> 'sent', o.send_at, COALESCE(d.sender_id, 0), a.enabled
+		FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id LEFT JOIN drafts AS d ON d.id = o.draft_id
+		WHERE o.user_id = ? ORDER BY o.id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +397,8 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	for rows.Next() {
 		var i Item
 		var recipients, oldError, errorText string
-		if err := rows.Scan(&i.ID, &i.AccountID, &recipients, &i.Subject, &i.State, &oldError, &errorText, &i.Attempts, &i.NextAttemptAt, &i.CreatedAt, &i.Editable); err != nil {
+		var enabled bool
+		if err := rows.Scan(&i.ID, &i.AccountID, &recipients, &i.Subject, &i.State, &oldError, &errorText, &i.Attempts, &i.NextAttemptAt, &i.CreatedAt, &i.Editable, &i.ScheduledAt, &i.SenderID, &enabled); err != nil {
 			return nil, err
 		}
 		if errorText != "" {
@@ -306,7 +413,26 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 			return nil, err
 		}
 		i.To = strings.Join(to, ", ")
+		if i.ScheduledAt != "" && i.State == Queued {
+			if !enabled {
+				i.Blocked = phrase.WaitsForAccount.Say()
+			} else if i.SenderID == 0 {
+				i.Blocked = phrase.WaitsForSender.Say()
+			}
+		}
 		list = append(list, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range list {
+		if list[i].ScheduledAt == "" || list[i].State != Queued || list[i].Blocked != nil {
+			continue
+		}
+		if _, err := s.accounts.ForSync(ctx, list[i].AccountID); err != nil {
+			list[i].Blocked = accounts.Explain(err)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -315,13 +441,24 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 			list[i].State = Sending
 		}
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
-// Retry tries again now.
+// Reschedule chooses another time.
+func (s *Service) Reschedule(ctx context.Context, userID, id int64, at time.Time) error {
+	if err := checkTime(at); err != nil {
+		return err
+	}
+	return s.whileIdle(userID, id, func() error {
+		return s.changeOne(ctx, `UPDATE outbox SET state = 'queued', next_attempt_at = ?1, send_at = ?1, message = x'', attempts = 0, error = '', error_text = ''
+			WHERE id = ?2 AND user_id = ?3 AND state <> 'sent' AND draft_id IS NOT NULL`, db.Timestamp(at), id, userID)
+	})
+}
+
+// Retry sends it now.
 func (s *Service) Retry(ctx context.Context, userID, id int64) error {
 	return s.whileIdle(userID, id, func() error {
-		return s.changeOne(ctx, `UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), next_attempt_at = ? WHERE id = ? AND user_id = ?`,
+		return s.changeOne(ctx, `UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), send_at = '', next_attempt_at = ? WHERE id = ? AND user_id = ?`,
 			db.Timestamp(time.Now()), id, userID)
 	})
 }
@@ -360,6 +497,7 @@ func (s *Service) whileIdle(userID, id int64, f func() error) error {
 	}
 	s.changed(userID)
 	s.poke()
+	s.pokeCopies() // a draft may be back, or gone
 	return nil
 }
 
@@ -417,20 +555,23 @@ func (s *Service) dispatch(ctx context.Context, start func(id int64)) (wait time
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, account_id, next_attempt_at FROM outbox WHERE state IN ('queued', 'sent') ORDER BY next_attempt_at, id`)
+		SELECT o.id, o.account_id, o.next_attempt_at, o.send_at <> '' AND o.state = 'queued' FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id
+		WHERE o.state IN ('queued', 'sent') AND (a.enabled OR o.send_at = '') ORDER BY o.next_attempt_at, o.id`)
 	if err != nil {
 		return 0, err
 	}
 	defer rows.Close()
 	wait = time.Hour
 	busy := map[int64]bool{}
+	var missed []int64
 	for _, account := range s.active {
 		busy[account] = true
 	}
 	for rows.Next() {
 		var id, account int64
 		var at string
-		if err := rows.Scan(&id, &account, &at); err != nil {
+		var scheduled bool
+		if err := rows.Scan(&id, &account, &at, &scheduled); err != nil {
 			return 0, err
 		}
 		if busy[account] {
@@ -441,17 +582,41 @@ func (s *Service) dispatch(ctx context.Context, start func(id int64)) (wait time
 			return 0, err
 		}
 		if left := time.Until(due); left > 0 {
-			wait = min(wait, left)
+			// While the computer sleeps, timers stand still.
+			wait = min(wait, left, time.Minute)
 			break // the others are later
+		}
+		if scheduled && time.Since(due) > tooLate {
+			missed = append(missed, id)
+			continue
 		}
 		s.active[id], busy[account] = account, true
 		start(id)
 	}
-	return wait, rows.Err()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	rows.Close()
+	return wait, s.askAgain(ctx, missed)
+}
+
+// askAgain leaves it to the user whether messages still go out that should have
+// long ago.
+func (s *Service) askAgain(ctx context.Context, ids []int64) error {
+	for _, id := range ids {
+		var userID int64
+		if err := s.db.QueryRowContext(ctx, `UPDATE outbox SET state = 'failed', error_text = ? WHERE id = ? RETURNING user_id`,
+			toJSON(phrase.TooLateToSend.Say()), id).Scan(&userID); err != nil {
+			return err
+		}
+		s.changed(userID)
+	}
+	return nil
 }
 
 type message struct {
 	id, userID, accountID int64
+	draftID               int64
 	state                 State
 	messageID, sender     string
 	recipients            []string
@@ -463,8 +628,8 @@ type message struct {
 func (s *Service) load(ctx context.Context, id int64) (m message, err error) {
 	var recipients string
 	err = s.db.QueryRowContext(ctx, `
-		SELECT id, user_id, account_id, state, message_id, sender, recipients, bcc_header, message, attempts, save_copy FROM outbox WHERE id = ?`, id).
-		Scan(&m.id, &m.userID, &m.accountID, &m.state, &m.messageID, &m.sender, &recipients, &m.bccHeader, &m.raw, &m.attempts, &m.saveCopy)
+		SELECT id, user_id, account_id, COALESCE(draft_id, 0), state, message_id, sender, recipients, bcc_header, message, attempts, save_copy FROM outbox WHERE id = ?`, id).
+		Scan(&m.id, &m.userID, &m.accountID, &m.draftID, &m.state, &m.messageID, &m.sender, &recipients, &m.bccHeader, &m.raw, &m.attempts, &m.saveCopy)
 	if err != nil {
 		return m, notFound(err)
 	}
@@ -486,9 +651,17 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 	defer s.changed(m.userID)
 	s.changed(m.userID) // shows it as being sent
 
+	defer s.pokeCopies() // the draft may be gone
 	account, err := s.accounts.ForSync(ctx, m.accountID)
 	saveSent := account.SaveSent && m.saveCopy
 	if m.state == Queued {
+		if err == nil && len(m.raw) == 0 {
+			err = s.buildNow(store, &m)
+			var wrong *invalid.Error
+			if errors.As(err, &wrong) {
+				err = &failure{Failed, wrong.Reason, err}
+			}
+		}
 		if err == nil {
 			err = contain.Panics(func() error { return s.transmit(ctx, account.SMTP, m) })
 			var panicked *contain.PanicError
@@ -515,7 +688,7 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 	}
 	if err == nil {
 		err = contain.Panics(func() error {
-			return s.sent.SaveSent(ctx, m.accountID, append(slices.Clone(m.bccHeader), m.raw...), m.messageID)
+			return s.mail.SaveSent(ctx, m.accountID, append(slices.Clone(m.bccHeader), m.raw...), m.messageID)
 		})
 	}
 	if err == nil {

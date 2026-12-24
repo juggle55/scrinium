@@ -124,11 +124,13 @@ var apiTypes = []struct {
 	{"Upload", send.Upload{}},
 	{"Draft", send.Draft{}},
 	{"DraftSummary", send.Summary{}},
+	{"DraftNotice", send.Notice("")},
 	{"SendRequest", sendRequest{}},
 	{"SendResponse", sendResponse{}},
 	{"OutboxState", send.State("")},
 	{"OutboxItem", send.Item{}},
 	{"EditResponse", editResponse{}},
+	{"NewTime", newTime{}},
 
 	{"DAVLogin", davLoginRequest{}},
 	{"DAVAccount", davstore.Account{}},

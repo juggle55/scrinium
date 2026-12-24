@@ -66,12 +66,16 @@ func (e *env) onServer(mailbox string) string {
 	e.t.Helper()
 	c := e.client(mailbox)
 	defer c.Close()
-	return subjectsIn(e, c)
+	return subjectsIn(e, c, mailbox)
 }
 
-func subjectsIn(e *env, c *imapclient.Client) string {
+// subjectsIn opens a folder and lists it. It does not ask c.Mailbox(), because
+// go-imap updates that only a moment after Select has returned.
+func subjectsIn(e *env, c *imapclient.Client, mailbox string) string {
 	e.t.Helper()
-	if c.Mailbox().NumMessages == 0 {
+	sel, err := c.Select(mailbox, nil).Wait()
+	e.must(err)
+	if sel.NumMessages == 0 {
 		return ""
 	}
 	list, err := c.Fetch(imap.SeqSet{{Start: 1, Stop: 0}}, &imap.FetchOptions{Envelope: true, Flags: true}).Collect()
@@ -353,9 +357,7 @@ func TestActionsOnRealServers(t *testing.T) {
 			e.eventuallyState(Idle)
 			server := func(mailbox, want string) {
 				t.Helper()
-				_, err := c.Select(mailbox, nil).Wait()
-				e.must(err)
-				if got := subjectsIn(e, c); got != want {
+				if got := subjectsIn(e, c, mailbox); got != want {
 					t.Errorf("%s = %q, want %q", mailbox, got, want)
 				}
 			}

@@ -99,6 +99,7 @@ func TestSearchTexts(t *testing.T) {
 	e.write("Archive", "old", "an old invoice", 5)
 	e.write("Trash", "trashed", "invoice", 6)
 	e.write("Junk", "spam", "invoice", 7)
+	e.manager.opts.Poll = time.Hour // so that no sync repairs what is changed below
 	e.start(password)
 	e.eventuallyState(Idle)
 	e.eventuallyList("INBOX", "paid* invoice* plain* Versicherungsnummer*")

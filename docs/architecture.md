@@ -619,6 +619,19 @@ Notes on the two servers:
 - The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
   'none'` on every response.
 
+## Notifications (planned, M7)
+
+- **Web Push** (RFC 8030, 8291, 8292) without a dependency: Go's standard library has all of
+  it. The push services of Apple, Google and Mozilla pass encrypted messages on. They cannot
+  read them, but see when this server sends something to a device. So it is off until the user
+  turns it on, per device.
+- **The service worker** shows notifications and a page for when the server cannot be reached.
+  It never caches mail, events, contacts or answers of the API.
+- **Addresses of devices** come from the browser and are treated like those of images: only
+  public IP addresses, checked when connecting. They are secrets and are never logged.
+- **Limits of Safari:** only installed apps get notifications, and each push has to show one.
+  So a notification stays although the message was read elsewhere.
+
 ## Gmail and Outlook.com (M3): mail only
 
 - Personal Gmail works from M1 with an **app password** over IMAP/SMTP.
@@ -769,3 +782,6 @@ To add a language:
 | 2026-12-24 | Events of others cannot be changed, but for what is private | Their organiser would overwrite it, and the others would never see it |
 | 2026-12-24 | The user confirms the name of the mail server that checks senders | RFC 8601 wants it so, and the names of many servers have nothing in common with the provider |
 | 2026-12-24 | Only the topmost `Authentication-Results` counts | Servers add theirs on top. Whether they remove forged ones below it is not certain |
+| 2026-12-24 | Installable web app instead of apps for Android and iOS (M7) | One code base, no stores and no accounts with Apple or Google. Web Push works on both since iOS 16.4 |
+| 2026-12-24 | Mail is not stored for reading offline (M7) | It would leave a copy on every device, and logging out has to leave nothing behind |
+| 2026-12-24 | Reminders are off by default (M7) | The phone's calendar reads the same events and would remind a second time |

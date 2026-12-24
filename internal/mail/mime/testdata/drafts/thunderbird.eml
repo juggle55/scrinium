@@ -1,0 +1,30 @@
+X-Mozilla-Status: 0001
+X-Mozilla-Draft-Info: internal/draft; vcard=0; receipt=0; DSN=0; uuencode=0;
+ attachmentreminder=0; deliveryformat=0
+Message-ID: <3f0c2f0e-7a3b-4b57-9b8e-1c2d3e4f5a6b@example.test>
+Date: Tue, 1 Dec 2026 10:15:00 +0100
+MIME-Version: 1.0
+User-Agent: Mozilla Thunderbird
+Subject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?=
+Content-Language: de-DE
+To: Bob <bob@example.org>, car
+Bcc: =?UTF-8?Q?J=C3=B6rg?= <joerg@example.org>
+References: <first@example.org> <second@example.org>
+In-Reply-To: <second@example.org>
+From: Alice <alice@example.test>
+X-Identity-Key: id1
+Fcc: imap://alice%40example.test@imap.example.test/Sent
+Content-Type: text/plain; charset=UTF-8; format=flowed
+Content-Transfer-Encoding: 8bit
+
+Hallo Bob, 
+das ist ein langer Absatz, den Thunderbird nach etwa 72 Zeichen umbricht, 
+damit andere ihn lesen können.
+
+> zitiert 
+> und weiter
+>> tiefer
+ From hier an eingerückt
+
+-- 
+Alice

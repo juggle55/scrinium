@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
+import { showSender } from "./contacts/edit";
 import { compose } from "./drafts";
 import { dateTime, fileSize } from "./format";
 import { t } from "./i18n";
-import { messageQuery } from "./queries";
+import { davAccountQuery, messageQuery } from "./queries";
 import { useShortcuts } from "./shortcuts";
 import { errorBox, errorText, secondaryButton, warningBox } from "./ui";
 
@@ -172,6 +173,7 @@ function Answer({ id, several, children }: { id: number; several: boolean; child
 }
 
 function Addresses({ label, list }: { label: string; list: Address[] }) {
+  const canShow = !!useQuery(davAccountQuery).data?.username;
   if (list.length === 0) {
     return null;
   }
@@ -180,7 +182,21 @@ function Addresses({ label, list }: { label: string; list: Address[] }) {
       <dt className="w-10 shrink-0 text-zinc-500">{label}</dt>
       <dd className="max-h-24 min-w-0 overflow-y-auto break-words">
         {/* The address is always visible: anyone can choose any name. */}
-        {list.map((a) => (a.name && a.addr ? `${a.name} <${a.addr}>` : a.name || a.addr)).join(", ")}
+        {list.map((a, i) => {
+          const text = a.name && a.addr ? `${a.name} <${a.addr}>` : a.name || a.addr;
+          return (
+            <span key={i}>
+              {i > 0 && ", "}
+              {canShow && a.addr ? (
+                <button type="button" title={t.contacts.show(a.addr)} onClick={() => void showSender(a)} className="text-left hover:underline">
+                  {text}
+                </button>
+              ) : (
+                text
+              )}
+            </span>
+          );
+        })}
       </dd>
     </div>
   );

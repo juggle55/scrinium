@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Account, type Mailbox, type User } from "./api";
 import CalendarList from "./calendar/CalendarList";
-import { compose } from "./drafts";
+import AddressBookList from "./contacts/AddressBookList";
+import { compose, defaultSender } from "./drafts";
 import Drawer, { drawer } from "./Drawer";
 import { sortFolders } from "./folders";
 import { say, t } from "./i18n";
@@ -31,13 +32,14 @@ export default function Sidebar({ user, path, location }: Props) {
   const write = useMutation({ mutationFn: compose });
   // Send from the account whose folder is open, otherwise from the first one.
   const openBox = mailboxes.data?.find((m) => path === `/mailbox/${m.id}`);
-  const sender = openBox?.accountId ?? accounts.data?.find((a) => a.enabled)?.id ?? accounts.data?.[0]?.id;
+  const sender = openBox?.accountId ?? defaultSender(accounts.data);
   const writeNew = () => {
     if (sender !== undefined && !write.isPending && !window.location.pathname.startsWith("/compose/")) {
       write.mutate({ mode: "new", accountId: sender });
     }
   };
-  useShortcuts(path === "/calendar" ? {} : { c: writeNew }); // there it is a new event
+  // There it is a new event or contact.
+  useShortcuts(path === "/calendar" || path === "/contacts" ? {} : { c: writeNew });
   const stuck = outbox.data?.some((m) => m.state === "failed" || m.state === "unclear");
 
   const enabled = new Set(accounts.data?.filter((a) => a.enabled).map((a) => a.id));
@@ -77,9 +79,10 @@ export default function Sidebar({ user, path, location }: Props) {
           alert={stuck}
         />
         <NavItem label={t.pages.calendar} path="/calendar" current={path} />
-        <NavItem label={t.pages.contacts} current={path} />
+        <NavItem label={t.pages.contacts} path="/contacts" current={path} />
         <NavItem label={t.pages.settings} path="/settings" current={path} />
         {path === "/calendar" && <CalendarList />}
+        {path === "/contacts" && <AddressBookList />}
         {accounts.data?.map((a) => (
           <AccountFolders
             key={a.id}
@@ -156,7 +159,6 @@ function AccountFolders({ account, mailboxes, path }: { account: Account; mailbo
   );
 }
 
-/** Without a path, the page does not exist yet. */
 function NavItem({
   label,
   path,
@@ -168,7 +170,7 @@ function NavItem({
   alert = false,
 }: {
   label: string;
-  path?: string;
+  path: string;
   current: string;
   count?: number;
   depth?: number;
@@ -178,14 +180,6 @@ function NavItem({
   alert?: boolean;
 }) {
   const base = `flex w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm ${small ? "py-1" : "py-2"}`;
-  if (!path) {
-    return (
-      <button type="button" disabled className={`${base} cursor-not-allowed text-zinc-400`}>
-        {label}
-        <span className="text-xs">{t.pages.soon}</span>
-      </button>
-    );
-  }
   const active = path === current;
   return (
     <button

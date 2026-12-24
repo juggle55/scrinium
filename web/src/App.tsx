@@ -4,6 +4,7 @@ import { showDialog } from "./actions";
 import { api, ApiError, type User } from "./api";
 import CalendarPage from "./calendar/CalendarPage";
 import Compose from "./Compose";
+import ContactsPage from "./contacts/ContactsPage";
 import { MenuButton } from "./Drawer";
 import { folderLabel } from "./folders";
 import { language, setLanguage, t } from "./i18n";
@@ -63,20 +64,23 @@ function Shell({ user }: { user: User }) {
   const page = pages[path];
   // "/search", and with an open message "/search/m/7"
   const search = /^\/search(?:\/m\/(\d+))?\/?$/.exec(path);
+  const inContacts = /^\/contacts(\/|$)/.test(path);
   const inCalendar = /^\/calendar(\/|$)/.test(path);
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
-    ...(!search && { "/": () => openSearch(match ? listPath : path, mailboxId) }),
+    ...(!search && !inContacts && { "/": () => openSearch(match ? listPath : path, mailboxId) }),
   });
 
   return (
     <div className="flex h-full">
-      <Sidebar user={user} path={inCalendar ? "/calendar" : page || draftId || search ? path : listPath} location={path} />
+      <Sidebar user={user} path={inCalendar ? "/calendar" : inContacts ? "/contacts" : page || draftId || search ? path : listPath} location={path} />
       <main className="flex min-w-0 flex-1 flex-col">
         {draftId ? (
           <Compose key={draftId} id={draftId} />
         ) : inCalendar ? (
           <CalendarPage path={path} />
+        ) : inContacts ? (
+          <ContactsPage path={path} />
         ) : search ? (
           <Search selected={search[1] ? Number(search[1]) : undefined} />
         ) : page ? (

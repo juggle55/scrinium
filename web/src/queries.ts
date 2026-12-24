@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type DataTag } from "@tanstack/react-query";
 import { api } from "./api";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
@@ -15,6 +15,13 @@ export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.dra
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.outbox });
 export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.calendars });
 export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.addressBooks });
+export const contactsQuery = queryOptions({
+  queryKey: ["contacts"],
+  queryFn: api.contacts,
+  staleTime: 5 * 60_000, // changes are announced, see live.ts
+});
+export const contactKey = ["contact"];
+export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.contact(id) });
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
 
 export const accountStatusKey = ["accountStatus"];
@@ -52,7 +59,7 @@ export function reloadCalendar() {
 
 /** Suggestions come from contacts, too. */
 export const suggestionsKey = ["addresses"];
-const contactKeys = [addressBooksQuery.queryKey, suggestionsKey];
+const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, contactKey, suggestionsKey];
 
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
@@ -61,4 +68,15 @@ export function reloadContacts() {
 /** For another login, which may be that of another user. */
 export function forgetDav() {
   [...calendarKeys, ...contactKeys].forEach((queryKey) => queryClient.removeQueries({ queryKey }));
+}
+
+/** Shows a change before the server has confirmed it, and then what is true. */
+export async function updateNow<T>(queryKey: DataTag<string[], T, Error>, change: (old: T) => T, save: () => Promise<unknown>) {
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<T>(queryKey, (old) => old && change(old));
+  try {
+    await save();
+  } finally {
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }

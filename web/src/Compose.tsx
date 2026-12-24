@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Address, type Draft, type DraftContent, type Upload } from "./api";
-import { closeDraft, forget, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
+import { closeDraft, forget, formatAddress, isUnsaved, loadDraft, remember, saveDraft } from "./drafts";
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
 import { t } from "./i18n";
@@ -343,13 +343,6 @@ function lastEntry(value: string): number {
   return start;
 }
 
-function format({ name, addr }: Address): string {
-  if (!name) {
-    return addr;
-  }
-  return /^[\p{L}\p{N}\p{M} '-]*$/u.test(name) ? `${name} <${addr}>` : `"${name.replace(/["\\]/g, "\\$&")}" <${addr}>`;
-}
-
 /** Addresses separated by commas, with suggestions for the last one. */
 function Recipients({
   label,
@@ -377,7 +370,7 @@ function Recipients({
   const listId = `suggestions-${label}`;
 
   function choose(address: Address) {
-    onChange(`${value.slice(0, start)}${start > 0 ? " " : ""}${format(address)}, `);
+    onChange(`${value.slice(0, start)}${start > 0 ? " " : ""}${formatAddress(address)}, `);
     setOpen(false);
   }
 

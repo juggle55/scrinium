@@ -1,10 +1,10 @@
 // Changing events, for the form and the details.
 
 import { notify, showDialog } from "../actions";
-import { api, ApiError, type CalendarEventDetails, type User } from "../api";
+import { api, ApiError, type CalendarEventDetails } from "../api";
 import { t } from "../i18n";
 import { reloadCalendar } from "../queries";
-import { meKey, queryClient } from "../session";
+import { createKeeper } from "../unsaved";
 import type { Day } from "./dates.ts";
 import type { Values } from "./form.ts";
 
@@ -15,7 +15,7 @@ export type FormState = {
   minutes?: number;
   /** or a change. */
   edit?: { id: number; key: string; only: boolean };
-  /** Input that was not saved when the form was closed, see unsavedInput. */
+  /** Input that was not saved when the form was closed, see eventKeeper. */
   restore?: number;
 };
 
@@ -25,26 +25,7 @@ export type PageState = { event?: { id: number; key: string }; form?: FormState 
 /** What a form was opened with, and what the user made of it. */
 export type Input = { before: Values; values: Values; event?: CalendarEventDetails };
 
-const currentUser = () => queryClient.getQueryData<User | null>(meKey)?.name;
-
-/**
- * The input of the last form that was left without saving, for the notice that
- * offers to go on. It stays in memory because it may be private, and only the
- * same user gets it back, for example after the session has ended.
- */
-let unsaved: { id: number; user?: string; input?: Input } = { id: 0 };
-
-/** Returns a function that keeps the input for the user who is logged in now. */
-export function inputKeeper() {
-  const user = currentUser();
-  return (input: Input): number => {
-    unsaved = { id: unsaved.id + 1, user, input };
-    return unsaved.id;
-  };
-}
-
-export const unsavedInput = (id?: number): Input | undefined =>
-  id === unsaved.id && unsaved.user === currentUser() ? unsaved.input : undefined;
+export const eventKeeper = createKeeper<Input>();
 
 /** Asks which events of a series are meant. */
 export function chooseScope(title: string, repeats: boolean, run: (only: boolean) => void) {

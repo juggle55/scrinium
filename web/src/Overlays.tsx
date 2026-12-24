@@ -3,11 +3,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
 import CalendarDialog from "./calendar/CalendarDialog";
+import AddressBookDialog from "./contacts/AddressBookDialog";
 import { sortFolders } from "./folders";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { accountsQuery, mailboxesQuery } from "./queries";
-import { calendarShortcuts, shortcuts } from "./shortcuts";
+import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
 const noticeTime = 8000;
@@ -63,12 +64,15 @@ export default function Overlays() {
         </Modal>
       )}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
+      {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
       {dialog?.kind === "shortcuts" && (
         <Modal title={t.shortcuts.title}>
           <ShortcutList list={shortcuts} />
           <p className="text-xs text-zinc-500">{t.shortcuts.note}</p>
           <h3 className="text-sm font-semibold">{t.shortcuts.inCalendar}</h3>
           <ShortcutList list={calendarShortcuts} />
+          <h3 className="text-sm font-semibold">{t.shortcuts.inContacts}</h3>
+          <ShortcutList list={contactShortcuts} />
           <Buttons close={t.close} />
         </Modal>
       )}

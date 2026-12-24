@@ -2,10 +2,12 @@
 
 import type {
   Account, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
-  AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, DAVAccount,
+  AddressBookChange, AddressBookRemoval, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
+  CalendarRemoval, Calendars, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventChange, EventRefusal,
-  EventRemoval, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewCalendar, NewEvent,
-  OutboxItem, Preferences, Provider, RemovedEvent, SavedEvent, SearchRequest, SendRequest, SendResponse,
+  EventRemoval, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
+  NewCalendar, NewContact, NewEvent,
+  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchRequest, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
   Upload, User,
 } from "./apiTypes";
@@ -30,8 +32,8 @@ export class ApiError extends Error {
     message: string,
     /** Seconds to wait, only set on 429. */
     readonly retryAfterSeconds?: number,
-    /** Only set if the user has to decide what happens to an event. */
-    readonly refusal?: EventRefusal,
+    /** Only set if the user has to decide what happens to an event or a contact. */
+    readonly refusal?: EventRefusal | ContactRefusal,
   ) {
     super(message);
   }
@@ -190,6 +192,23 @@ export const api = {
   addressBooks: () => request<AddressBooks>("GET", "/api/v1/address-books"),
   /** Starts a sync and does not wait for it. */
   refreshAddressBooks: () => request<void>("POST", "/api/v1/address-books/refresh"),
+
+  createAddressBook: (name: string) => request<void, NewAddressBook>("POST", "/api/v1/address-books", { name }),
+  /** Hiding only concerns Scrinium, the name is changed on the server. */
+  updateAddressBook: (id: number, body: Partial<AddressBookChange>) =>
+    request<void, Partial<AddressBookChange>>("PATCH", `/api/v1/address-books/${id}`, body),
+  deleteAddressBook: (id: number, name: string) => request<void, AddressBookRemoval>("DELETE", `/api/v1/address-books/${id}`, { name }),
+
+  /** All of them, also those in hidden address books. */
+  contacts: () => request<Contact[]>("GET", "/api/v1/contacts"),
+  contact: (id: number) => request<ContactDetails>("GET", `/api/v1/contacts/${id}`),
+  photoUrl: (id: number) => `/api/v1/contacts/${id}/photo`,
+  // Left out fields stay as they are.
+  createContact: (body: Partial<NewContact>) => request<SavedContact, Partial<NewContact>>("POST", "/api/v1/contacts", body),
+  updateContact: (id: number, body: Partial<ContactChange>) =>
+    request<SavedContact, Partial<ContactChange>>("PUT", `/api/v1/contacts/${id}`, body),
+  deleteContact: (id: number, etag: string) => request<RemovedContact, ContactRemoval>("DELETE", `/api/v1/contacts/${id}`, { etag }),
+  undoDeleteContact: (undo: string) => request<SavedContact, RemovedContact>("POST", "/api/v1/contacts/undo", { undo }),
 
   calendars: () => request<Calendars>("GET", "/api/v1/calendars"),
   createCalendar: (body: NewCalendar) => request<void, NewCalendar>("POST", "/api/v1/calendars", body),

@@ -30,6 +30,7 @@ export const en = {
   noSubject: "(no subject)",
   noServer: "Can't reach the Scrinium server.",
   badAnswer: (path: string, status: number) => `${path} answered ${status}`,
+  notSaved: (reason: string) => `Not saved: ${reason}`,
   thatFailed: (reason: string) => `That did not work: ${reason}`,
   removalFailed: (reason: string) => `Failed: ${reason}`,
   passwordUnreadable: "The stored password can't be read with the current key.",
@@ -60,7 +61,6 @@ export const en = {
     calendar: "Calendar",
     contacts: "Contacts",
     settings: "Settings",
-    soon: "soon",
     newMessage: "New message",
     newMessageFailed: "That failed, try again",
     noAccounts: "No accounts connected",
@@ -197,6 +197,7 @@ export const en = {
       "With messages selected, e, #, u and s apply to all of them. After a click into a formatted message, " +
       "click outside of it first.",
     inCalendar: "In the calendar",
+    inContacts: "In the contacts",
     keys: {
       search: "Search",
       step: "Open the next or previous message",
@@ -216,6 +217,10 @@ export const en = {
       views: "Month, week, day or list",
       closeEvent: "Close the event",
       newEvent: "New event at the next full hour",
+      filterContacts: "Filter the contacts",
+      stepContact: "Open the next or previous contact",
+      closeContact: "Close the contact",
+      newContact: "New contact",
     },
   },
 
@@ -392,7 +397,6 @@ export const en = {
     logIn: "Log in to your calendar server to see your events here.",
     failed: (reason: string) => `Can't load the calendar: ${reason}`,
     eventsFailed: (reason: string) => `Can't load the events: ${reason}`,
-    notSaved: (reason: string) => `Not saved: ${reason}`,
     outdated: "You see the events as they were loaded last.",
     truncated: "There are too many events to show all of them here. A shorter period shows more.",
     view: "View",
@@ -421,6 +425,94 @@ export const en = {
     isToday: "today",
     isAllDay: "all day",
     isCancelled: "cancelled",
+  },
+
+  addressBook: {
+    addressBooks: "Address books",
+    create: "New address book",
+    change: "Change address book",
+    changeOne: (name: string) => `Change address book ${name}`,
+    name: "Name",
+    save: "Save",
+    remove: "Delete address book",
+    removeText: (name: string) =>
+      `This deletes “${name}” with all its contacts from the server, and so on all your devices. It cannot be undone.`,
+    typeName: "To confirm, type the name of the address book",
+    removeForGood: "Delete for good",
+    removed: (name: string) => `Address book “${name}” deleted`,
+  },
+
+  contacts: {
+    title: "Contacts",
+    logIn: "Log in to your calendar and contacts server to see your contacts here.",
+    failed: (reason: string) => `Can't load the contacts: ${reason}`,
+    outdated: "You see the contacts as they were loaded last.",
+    filter: "Filter by name, address or number",
+    count: (n: number) => count(n, "contact", "contacts"),
+    found: (n: number, total: number) => `${n} of ${total}`,
+    none: "No contacts yet.",
+    noMatch: "No contact matches.",
+    noAddressBook: "There is no address book you can write to. Create one with the plus in the sidebar.",
+    pickOne: "Pick a contact to see it here.",
+    order: "Sort by",
+    orders: { last: "Last name", first: "First name" },
+    noName: "(no name)",
+    label: "Contact",
+    gone: "This contact does not exist any more.",
+    back: "Back to the list",
+    photoOf: (name: string) => `Photo of ${name}`,
+    writeTo: (address: string) => `Write to ${address}`,
+    writeFailed: (reason: string) => `Can't start a message: ${reason}`,
+    noAccount: "Add a mail account first.",
+    /** A sender or recipient of a message. */
+    show: (address: string) => `Show ${address} in contacts, or add them`,
+  },
+
+  contactForm: {
+    create: "New contact",
+    change: "Change contact",
+    firstName: "First name",
+    lastName: "Last name",
+    middleName: "Middle names",
+    prefix: "Title before the name",
+    suffix: "Addition after the name",
+    nickname: "Nickname",
+    organization: "Organisation",
+    department: "Department",
+    title: "Job title",
+    emails: "Email addresses",
+    phones: "Phone numbers",
+    websites: "Websites",
+    addresses: "Postal addresses",
+    email: "Email address",
+    phone: "Phone number",
+    website: "Website",
+    address: "Postal address",
+    addEmail: "Add email address",
+    addPhone: "Add phone number",
+    addWebsite: "Add website",
+    addAddress: "Add postal address",
+    removeEntry: (what: string) => `Remove ${what}`,
+    kind: "Kind",
+    kinds: { "": "No kind", home: "Private", work: "Work", mobile: "Mobile", fax: "Fax", pager: "Pager", main: "Main", other: "Other" },
+    street: "Street",
+    code: "Postcode",
+    city: "City",
+    region: "Region",
+    country: "Country",
+    birthday: "Birthday",
+    day: "Day",
+    month: "Month",
+    year: "Year (optional)",
+    note: "Note",
+    addressBook: "Address book",
+    created: "Contact created",
+    saved: "Contact saved",
+    removed: "Contact deleted",
+    restored: "Contact restored",
+    discardText: "The contact has not been saved.",
+    discarded: "Contact not saved",
+    goneText: "Your input is still here. You can create the contact again from it, but without the photo and other details.",
   },
 
   event: {
@@ -518,6 +610,12 @@ export const en = {
 };
 
 export type Texts = typeof en;
+
+/** What both calendars and address books need. */
+export type CollectionTexts = Pick<
+  Texts["calendar"],
+  "create" | "change" | "changeOne" | "name" | "save" | "remove" | "removeText" | "typeName" | "removeForGood" | "removed"
+>;
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const months = [

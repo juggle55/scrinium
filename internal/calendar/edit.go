@@ -38,6 +38,8 @@ type EventChange struct {
 	Key  string `json:"key"`
 	// Only changes the occurrence with this key, not the whole series.
 	Only bool `json:"only"`
+	// Following changes this occurrence and all after it.
+	Following bool `json:"following"`
 	// CalendarID moves the event to another calendar, 0 leaves it.
 	CalendarID int64 `json:"calendarId"`
 	// DropMisfits allows to remove occurrences that were changed on their own
@@ -52,10 +54,12 @@ type EventChange struct {
 
 // EventRemoval says which event or occurrence to delete, see EventChange.
 type EventRemoval struct {
-	ETag   string `json:"etag"`
-	Key    string `json:"key"`
-	Only   bool   `json:"only"`
-	Notify Notify `json:"notify"`
+	ETag string `json:"etag"`
+	Key  string `json:"key"`
+	Only bool   `json:"only"`
+	// Following deletes this occurrence and all after it.
+	Following bool   `json:"following"`
+	Notify    Notify `json:"notify"`
 }
 
 // Saved is an event after a change.
@@ -71,11 +75,14 @@ type Saved struct {
 type Editor struct {
 	store *Store
 	dav   *davstore.Editor
+	// SkipReminders is told about an event before it is stored whose reminders
+	// until now were shown already. It can be nil.
+	SkipReminders func(ctx context.Context, userID int64, text string, until time.Time) error
 }
 
 // NewEditor returns an Editor. It starts a sync after each change.
 func NewEditor(store *Store, sync *davstore.Syncer) *Editor {
-	return &Editor{store, davstore.NewEditor(store.dav, sync, Kind)}
+	return &Editor{store: store, dav: davstore.NewEditor(store.dav, sync, Kind)}
 }
 
 // --- events ----------------------------------------------------------------------
@@ -115,8 +122,14 @@ func (d *Editor) Create(ctx context.Context, userID int64, e NewEvent, loc *time
 	return out, err
 }
 
-// Change changes an event, one occurrence of it, or its calendar.
+// Change changes an event, some occurrences of it, or its calendar.
 func (d *Editor) Change(ctx context.Context, userID, id int64, c EventChange, loc *time.Location) (Saved, error) {
+	if c.Following {
+		if c.Only {
+			return Saved{}, invalid.New(phrase.BadRequest.Say())
+		}
+		return d.changeFollowing(ctx, userID, id, c, loc)
+	}
 	s, o, err := d.dav.Open(ctx, userID, id, c.ETag)
 	if err != nil {
 		return Saved{}, d.explain(ctx, err, userID, id, c.Key, c.Only, loc)
@@ -193,7 +206,7 @@ func (d *Editor) explain(ctx context.Context, err error, userID, id int64, key s
 	return &Conflict{&current}
 }
 
-// Delete removes an event or one occurrence. undo brings it back, unless
+// Delete removes an event or some occurrences. undo brings it back, unless
 // participants are told that it is cancelled.
 func (d *Editor) Delete(ctx context.Context, userID, id int64, r EventRemoval, loc *time.Location) (undo string, letters []Letter, err error) {
 	s, o, err := d.dav.Open(ctx, userID, id, r.ETag)
@@ -205,7 +218,11 @@ func (d *Editor) Delete(ctx context.Context, userID, id int64, r EventRemoval, l
 		return "", nil, err
 	}
 	now, text := time.Now(), ""
-	if r.Only {
+	if r.Following && !r.Only {
+		if text, _, err = own.split(o.Data, r.Key, now); err != nil {
+			return "", nil, err
+		}
+	} else if r.Only {
 		if text, err = ics.Remove(o.Data, r.Key, now, own.has); err != nil {
 			return "", nil, missing(err)
 		}

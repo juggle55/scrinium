@@ -254,8 +254,9 @@ export const api = {
       "GET",
       `/api/v1/calendar/events?${new URLSearchParams({ from, to, timeZone })}`,
     ),
-  calendarEvent: (id: number, key: string, timeZone: string) =>
-    request<CalendarEventDetails>("GET", `/api/v1/calendar/events/${id}?${new URLSearchParams({ key, timeZone })}`),
+  /** With following, the series that would begin with this one. */
+  calendarEvent: (id: number, key: string, timeZone: string, following = false) =>
+    request<CalendarEventDetails>("GET", `/api/v1/calendar/events/${id}?${new URLSearchParams({ key, timeZone, ...(following && { following: "1" }) })}`),
   // Left out fields stay as they are. timeZone is for the answer, and both for
   // the mail to participants. Status 409 can ask whether to send it.
   createEvent: (body: Partial<NewEvent>, timeZone: string) =>

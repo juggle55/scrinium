@@ -813,6 +813,8 @@ export const en = {
     editWhich: "This event repeats. What do you want to change?",
     removeWhich: "This event repeats. What do you want to delete?",
     onlyThis: "Only this event",
+    following: "This and all following events",
+    changeFollowing: "Change this and all following events",
     allEvents: "All events",
     title: "Title",
     allDay: "All day",

@@ -181,6 +181,23 @@ func (s *Service) remindUser(known map[int64]*reminders, u remindedUser, now tim
 	return s.store.setChecked(s.ctx, u.id, now)
 }
 
+// SkipReminders notes that the reminders of an event until now were shown, before
+// it is stored. The event is the rest of a series that was divided.
+func (s *Store) SkipReminders(ctx context.Context, userID int64, text string, until time.Time) error {
+	zone, _, err := s.zone(ctx, userID)
+	if err != nil {
+		return err
+	}
+	// Older ones would not come any more, see remindUser. After a pause, they can
+	// be as old as that.
+	for _, r := range calendar.RemindersOf(text, until.AddDate(0, 0, -32), until, zone) {
+		if _, err := s.markShown(ctx, userID, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) sendReminder(u remindedUser, r calendar.Reminder, now time.Time) error {
 	devices, err := s.store.targetIDs(s.ctx, u.id, 0)
 	if err != nil {

@@ -37,15 +37,15 @@ export default function EventForm(props: Props) {
   // Loaded once: what changes meanwhile must not change the input. The server
   // notices it when saving.
   const event = useQuery({
-    queryKey: ["eventForm", edit?.id, edit?.key, edit?.only],
-    queryFn: () => api.calendarEvent(edit!.id, edit!.only ? edit!.key : "", timeZone),
+    queryKey: ["eventForm", edit?.id, edit?.key, edit?.only, edit?.following],
+    queryFn: () => api.calendarEvent(edit!.id, edit!.only || edit!.following ? edit!.key : "", timeZone, edit!.following),
     enabled: !!edit && !restored,
     staleTime: Infinity,
     gcTime: 0,
   });
   const writable = calendars.filter((c) => !c.readOnly);
   const known = restored?.event ?? event.data;
-  const heading = !edit ? t.form.create : !known?.repeats ? t.form.change : edit.only ? t.form.changeOne : t.form.changeAll;
+  const heading = !edit ? t.form.create : !known?.repeats ? t.form.change : edit.only ? t.form.changeOne : edit.following ? t.form.changeFollowing : t.form.changeAll;
 
   let body: ReactNode = null;
   if (writable.length === 0) {
@@ -109,7 +109,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
   const save = useMutation({
     mutationFn: ({ etag = first.event?.etag, dropMisfits = false, anew = false, notify = "" }: Attempt): Promise<SavedEvent> =>
       edit && !anew
-        ? api.updateEvent(edit.id, { ...changes(first.before, values), senderId, etag, key: edit.key, only: edit.only, dropMisfits, notify }, timeZone)
+        ? api.updateEvent(edit.id, { ...changes(first.before, values), senderId, etag, key: edit.key, only: edit.only, following: !!edit.following, dropMisfits, notify }, timeZone)
         : api.createEvent({ ...toNewEvent(values), senderId, notify }, timeZone),
     onError: (err, attempt) => {
       const notices = err instanceof ApiError ? (err.refusal as EventRefusal | undefined)?.notices : undefined;

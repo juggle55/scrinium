@@ -186,6 +186,8 @@ var (
 	EventGone         = define("eventGone", "This event was deleted somewhere else meanwhile.")
 	EventUnclear      = define("eventUnclear", "The calendar server does not answer. The change may have been saved. Check the event before you try again.")
 	EventTwice        = define("eventTwice", "The event is in the new calendar, but could not be removed from the old one. It now exists twice.")
+	EventNotDivisible = define("eventNotDivisible", "Scrinium cannot divide this series here without changing other events. Change only this event, or all of them.")
+	EventSplitTwice   = define("eventSplitTwice", "The new series is stored, but the old one could not be ended. The events from this one on may exist twice. Check both series; participants were not told.")
 	EventNoVersions   = define("eventNoVersions", "The calendar server does not say which version of the event it has, so changing it is not safe.")
 	EventUndoTooLate  = define("eventUndoTooLate", "This can no longer be undone.")
 	CalendarReadOnly  = define("calendarReadOnly", "You can only read this calendar.")

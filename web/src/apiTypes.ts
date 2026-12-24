@@ -1126,6 +1126,8 @@ export type CalendarEventDetails = CalendarEvent & EventText & {
   mine: MyAnswer | null;
   /** senderId is the address of the user as the organizer, 0 if they are not. */
   senderId: number;
+  /** canFollow means that "this and all following" can be changed. */
+  canFollow: boolean;
   /** unsent counts participants who do not know the event as it is. */
   unsent: number;
 };
@@ -1192,6 +1194,8 @@ export type EventChange = EventFields & {
   key: string;
   /** only changes the occurrence with this key, not the whole series. */
   only: boolean;
+  /** following changes this occurrence and all after it. */
+  following: boolean;
   /** calendarId moves the event to another calendar, 0 leaves it. */
   calendarId: number;
   /**
@@ -1212,6 +1216,8 @@ export type EventRemoval = {
   etag: string;
   key: string;
   only: boolean;
+  /** following deletes this occurrence and all after it. */
+  following: boolean;
   notify: Notify;
 };
 

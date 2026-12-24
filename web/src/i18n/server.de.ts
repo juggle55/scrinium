@@ -165,6 +165,8 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   eventGone: "Dieser Termin wurde inzwischen woanders gelöscht.",
   eventUnclear: "Der Kalenderserver antwortet nicht. Vielleicht wurde die Änderung gespeichert. Prüfe den Termin, bevor du es noch einmal versuchst.",
   eventTwice: "Der Termin ist im neuen Kalender, ließ sich aber nicht aus dem alten entfernen. Es gibt ihn jetzt doppelt.",
+  eventNotDivisible: "Scrinium kann diese Serie hier nicht teilen, ohne andere Termine zu verändern. Ändere nur diesen Termin oder alle.",
+  eventSplitTwice: "Die neue Serie ist gespeichert, aber die alte ließ sich nicht beenden. Die Termine ab diesem gibt es vielleicht doppelt. Prüfe beide Serien. Teilnehmer wurden nicht benachrichtigt.",
   eventNoVersions: "Der Kalenderserver sagt nicht, welche Fassung des Termins er hat. Eine Änderung wäre deshalb nicht sicher.",
   eventUndoTooLate: "Das lässt sich nicht mehr rückgängig machen.",
   calendarReadOnly: "Diesen Kalender kannst du nur lesen.",

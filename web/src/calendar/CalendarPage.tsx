@@ -278,7 +278,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
             timeZone={timeZone}
             calendars={list ?? []}
             onClose={close}
-            onEdit={(only) => show({ form: { edit: { ...open, only } } }, true)}
+            onEdit={(scope) => show({ form: { edit: { ...open, ...scope } } }, true)}
           />
         )}
         {form && (

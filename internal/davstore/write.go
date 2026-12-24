@@ -161,14 +161,7 @@ func (s *Session) Remove(o Object) error {
 // Move creates the object in another collection, and then deletes the old one.
 // If something breaks in between, it exists twice instead of nowhere.
 func (s *Session) Move(o Object, to Collection, text string) (id int64, twice bool, err error) {
-	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
-	defer cancel()
-	if _, etag, err := s.Client.Get(ctx, o.Path); dav.IsGone(err) || (err == nil && !dav.SameETag(etag, o.ETag)) {
-		if err := s.reload(o); err != nil {
-			return 0, false, err
-		}
-		return 0, false, ErrStale
-	} else if err != nil {
+	if err := s.isCurrent(o); err != nil {
 		return 0, false, err
 	}
 	path := dav.NewPath(to.Path, s.kind.Ending)
@@ -181,6 +174,59 @@ func (s *Session) Move(o Object, to Collection, text string) (id int64, twice bo
 	}
 	id, err = s.saved(to.ID, path, text)
 	return id, removed != nil, err
+}
+
+// Split stores a new object, and then another version of the old one, from which
+// the new one has a part. Without that version, the old one is deleted. If the
+// second step fails, the new object is deleted again. twice means that this did
+// not work, or that nobody knows whether the second step did: a part exists
+// twice, instead of nowhere.
+func (s *Session) Split(o Object, to Collection, added, left string) (id int64, twice bool, err error) {
+	if err := s.isCurrent(o); err != nil {
+		return 0, false, err
+	}
+	path := dav.NewPath(to.Path, s.kind.Ending)
+	if err := s.put(path, added, ""); err != nil {
+		return 0, false, err
+	}
+	if left == "" {
+		err = s.Remove(o)
+	} else {
+		err = s.Replace(o, left)
+	}
+	if err != nil && !errors.Is(err, ErrUnclear) && s.takeBack(path) == nil {
+		return 0, false, err
+	}
+	id, saved := s.saved(to.ID, path, added)
+	return id, err != nil, saved
+}
+
+// takeBack deletes an object that was stored a moment ago.
+func (s *Session) takeBack(path string) error {
+	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
+	defer cancel()
+	_, etag, err := s.Client.Get(ctx, path)
+	if dav.IsGone(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.remove(path, etag)
+}
+
+// isCurrent returns ErrStale if the server has another version of an object.
+func (s *Session) isCurrent(o Object) error {
+	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
+	defer cancel()
+	_, etag, err := s.Client.Get(ctx, o.Path)
+	if dav.IsGone(err) || err == nil && !dav.SameETag(etag, o.ETag) {
+		if err := s.reload(o); err != nil {
+			return err
+		}
+		return ErrStale
+	}
+	return err
 }
 
 // explain brings the copy up to date after a refused precondition.

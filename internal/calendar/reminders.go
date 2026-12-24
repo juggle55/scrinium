@@ -66,10 +66,26 @@ func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time,
 			if own.declined(d.Occurrence) {
 				continue
 			}
-			mark := sha256.Sum256([]byte(stored.uid + "\x00" + d.Name))
-			out = append(out, Reminder{Occurrence: toOccurrence(stored.id, stored.calendarID, d.Occurrence, loc), At: d.At, Start: d.Start, End: d.End, Mark: mark[:]})
+			out = append(out, Reminder{Occurrence: toOccurrence(stored.id, stored.calendarID, d.Occurrence, loc), At: d.At, Start: d.Start, End: d.End, Mark: mark(stored.uid, d)})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Reminder) int { return a.At.Compare(b.At) })
 	return out, nil
+}
+
+func mark(uid string, d ics.Due) []byte {
+	sum := sha256.Sum256([]byte(uid + "\x00" + d.Name))
+	return sum[:]
+}
+
+// RemindersOf does the same for a single event that is not stored yet.
+func RemindersOf(text string, from, to time.Time, loc *time.Location) (out []Reminder) {
+	obj, err := ics.Parse(text)
+	if err != nil {
+		return nil
+	}
+	for _, d := range obj.Reminders(from, to, loc, ics.RemindBudget()) {
+		out = append(out, Reminder{At: d.At, Start: d.Start, End: d.End, Mark: mark(obj.UID, d)})
+	}
+	return out
 }

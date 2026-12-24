@@ -11,14 +11,15 @@ SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person, a family or a few friends self-hosting on a
 small server.
 
-> **Status: early (milestone M8).** Mail works: several accounts, a unified
+> **Status: early (milestone M9).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
 > calendar shows, creates and changes events. Contacts can be
 > seen and changed, and are suggested while writing. One search finds messages,
 > events and contacts. Invitations can be sent and answered. You can write from several
-> addresses, each with a name and a signature.
+> addresses, each with a name and a signature. Drafts are on the mail server, too, and
+> messages can be sent later or taken back for a few seconds. You can log in with a passkey.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -56,7 +57,7 @@ or tickets, AI features.
 | **M6** ✅ | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
 | **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
 | **M8** ✅ | Daily use: conversations, formatted mail, changing a series from one event on |
-| **M9** | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
+| **M9** ✅ | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
 | **M10** | Groundwork: one file per language, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
 | **M11** | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users in the settings |
 | **M12** | Sharing: mail folders and accounts, calendars and address books, to read or to write |
@@ -179,7 +180,7 @@ All settings are environment variables:
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts stored passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_DAV_URL` | | Address of the calendar and contacts server as Scrinium reaches it, such as `http://localhost:5232`, see [docs/calendar.md](docs/calendar.md). Without it there are no calendar and no contacts |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
-| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Needed for signing in with Google or Microsoft. Push services see it as the sender of notifications; without it, they see the address the browser used |
+| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Needed for signing in with Google or Microsoft. Passkeys belong to its domain: after changing it, they have to be added again. Push services see it as the sender of notifications; without it, they see the address the browser used |
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [docs/oauth.md](docs/oauth.md) |
 | `SCRINIUM_GOOGLE_CLIENT_SECRET_FILE` | | File with the secret of that client |
 | `SCRINIUM_MICROSOFT_CLIENT_ID` | | OAuth client for signing in with Microsoft, see [docs/oauth.md](docs/oauth.md) |

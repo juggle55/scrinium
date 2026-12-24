@@ -1,7 +1,22 @@
 # Changelog
 
-## Unreleased
+## v0.9.0
 
+Settling in (milestone M9).
+
+- **Passkeys:** log in with a fingerprint, your face, the PIN of your device or a security key. Add
+  them in the settings. Your password keeps working. They need HTTPS and a domain, and belong
+  to it: with another address, they have to be added again.
+- **Where you are logged in:** the settings list all browsers. You can log out each of them, or all
+  others at once; what is open there closes immediately. A login with a new browser is
+  announced on your devices with notifications.
+- **Drafts on the mail server:** Scrinium puts copies of your drafts into the Drafts folder, so you
+  can go on in another program, and the other way round. If a draft was changed in both places, you
+  keep both versions. You can turn it off for each account; this deletes the copies.
+- **Sending later:** tomorrow morning, Monday morning, or when you want. The computer that runs
+  Scrinium has to be on then. After more than a day, Scrinium asks before it sends.
+- **Taking back:** for 10 seconds after sending, you can undo it. You can choose another time or turn
+  it off in the settings.
 - **Import and export:** bring in calendars and contacts from files (`.ics`, `.vcf`, `.csv`
   tables of Google and Outlook, and `.zip` files with these). You see first what is new, what
   exists already and what cannot be read. Nobody gets mail because of it, and you can undo an
@@ -9,6 +24,8 @@
 - With RustiCal, an event can be moved back into a calendar that it was in before.
 - **Languages are files:** whoever runs Scrinium can add a language, or change single texts, with
   a file in the data volume and a restart. [docs/translating.md](docs/translating.md) tells how.
+- `SCRINIUM_PUBLIC_URL` can be set without Google or Microsoft.
+- After this update, the first login with each browser counts as new.
 
 ## v0.8.0
 

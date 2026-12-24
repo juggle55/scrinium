@@ -47,9 +47,11 @@ Environment=SCRINIUM_LOG_LEVEL=info
 # Address of the reverse proxy as Scrinium sees it, so that the login limiter
 # can tell clients apart:
 #Environment=SCRINIUM_TRUSTED_PROXIES=10.89.0.0/24
+# Address that users open. Passkeys belong to its domain, and signing in with
+# Google or Microsoft needs it:
+#Environment=SCRINIUM_PUBLIC_URL=https://mail.example.org
 # Signing in with Google, see docs/oauth.md:
 #Secret=scrinium-google
-#Environment=SCRINIUM_PUBLIC_URL=https://mail.example.org
 #Environment=SCRINIUM_GOOGLE_CLIENT_ID=
 #Environment=SCRINIUM_GOOGLE_CLIENT_SECRET_FILE=/run/secrets/scrinium-google
 # Signing in with Microsoft, also needs SCRINIUM_PUBLIC_URL:

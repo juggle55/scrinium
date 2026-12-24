@@ -41,7 +41,8 @@ in the same process and its state lives in SQLite.
 internal/config      environment variables
 internal/db          SQLite connection, embedded migrations, helpers for transactions
 internal/server      HTTP routing, API handlers, SPA serving
-internal/auth        login and sessions (M1)
+internal/auth        login, passkeys and sessions (M1/M9)
+internal/webauthn    checking passkeys (M9)
 internal/oauth       signing in at mail providers (M3)
 internal/secrets     encryption of stored credentials (M1)
 internal/accounts    mail accounts of each user (M1)
@@ -679,11 +680,11 @@ Notes on the two servers:
 
 - **Login:** users are created on the command line (`scrinium user add`),
   from M11 also by administrators in the settings, and log in with a password (Argon2id, RFC 9106's second recommended option).
-  Passkeys are planned (M9, task 30). A reverse proxy's forward-auth header may come later.
+  or with a [passkey](#passkeys-and-logins-m9). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
   cookie whose name starts with `__Host-`, so no other subdomain can set it;
   the database holds only its SHA-256 hash. They end after 30 days without use,
-  on logout and when the password changes.
+  on logout, when the user ends them from another browser, and when the password changes.
 - **Every `/api/` route except login needs a session.** The check wraps the
   whole API router, so a new route is protected without doing anything.
 - **Every id from the browser is checked by `internal/access`** before a handler
@@ -768,6 +769,42 @@ Notes on the two servers:
   shown as text and never used.
 - The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
   'none'` on every response.
+
+### Passkeys and logins (M9)
+
+- **Checked with the standard library** (`internal/webauthn`), after sections 7.1 and 7.2 of
+  *Web Authentication Level 3*. No attestation is asked for, and the browser hands out the key as
+  DER, so no CBOR has to be read. ES256, Ed25519 and RS256. Type, challenge, origin, domain, the
+  flags for presence and verification, algorithm and signature all have to fit. The answer never
+  says what did not; the log does, without ids, handles or challenges.
+- **The domain** (RP ID) is the host of `SCRINIUM_PUBLIC_URL`, otherwise that of the page. It is
+  stored with each passkey, because with another domain it is lost. With an IP address or without
+  https there are none, and the settings say why.
+- **Challenges** are in memory for five minutes, work once, and are for one purpose: logging in,
+  adding or confirming, the last two for one user. An address or a user can have 100. After that
+  their own oldest one goes, so a single address cannot push out those of others.
+- **Whose passkey it is** says a random handle (`users.passkey_handle`), so nobody enters a name. A
+  passkey that is known already is refused when adding: otherwise someone could take over one
+  of another user, who would then log in to their account.
+- **The counter** going backwards can mean that there is a copy. The user gets in, because the key
+  is proven, but is told so now and in the settings.
+- **The limiter** counts failures by address only. With the name, strangers could lock people out.
+- **Adding and deleting needs a confirmation** (`sessions.confirmed_at`): the password or a passkey,
+  or a login with a passkey, in the last five minutes. An open window is not enough. Guessing the
+  password there is limited like at the login.
+- **The password stays,** also for getting back in after losing a device. Passkeys survive a new
+  password.
+- **Logging in** offers a button and suggestions in the field for the name (conditional mediation).
+  The page renews the challenge of the suggestions every four minutes.
+- **Ending a login** deletes the session and with it its notifications, and tells the hub, which
+  sends `session.ended` to the open pages of this session and closes their streams. The pages
+  forget what they have loaded. `scrinium user passwd` is another process, so pages notice within
+  25 seconds.
+- **New browsers:** a cookie of its own (`scrinium_browser`, 400 days) outlives the session and gives
+  access to nothing. Only tokens that Scrinium has given out to this user count (table
+  `browsers`), so nobody can pass for a known browser. A login without one is announced on
+  the user's devices with notifications. No IP addresses are stored: behind a proxy or a mobile
+  network they say little.
 
 ## Installed as an app (M7)
 
@@ -1192,6 +1229,9 @@ login and settings, but only the command line could create them.
 | 2026-12-24 | No header of our own in copies of drafts (M9) | Programs that keep unknown headers would make their version look like ours. UID and checksum are enough |
 | 2026-12-24 | Scheduled messages are not sent by themselves more than a day late (M9) | "Good morning" the next evening helps nobody. Everything else is still tried without an end |
 | 2026-12-24 | Passkeys come in addition to the password (M9) | Losing a device must not lock anyone out, and there is no administrator page to help |
+| 2026-12-24 | Passkeys without a package and without attestation (M9) | Browsers give out the key in the ordinary form, so about 250 lines and the standard library are enough. Which device a passkey is on does not matter |
+| 2026-12-24 | A passkey whose counter goes backwards still logs in (M9) | Most passkeys do not count at all, and a counter can be wrong without a copy. The user is told and decides |
+| 2026-12-24 | `SCRINIUM_PUBLIC_URL` can be set without an OAuth provider (M9) | Passkeys belong to the address |
 | 2026-12-24 | Imports use one standard request for each object (M9) | Radicale would take a whole calendar at once, but that replaces it and is not CalDAV. The price is time: minutes for thousands of events |
 | 2026-12-24 | Groundwork without new screens (M10), then a new interface (M11), then sharing (M12) | Languages, access checks, users and read-only connections do not depend on how it looks. The screens of M11 and M12 are built once, on the new interface |
 | 2026-12-24 | One JSON file per language, read by the browser and the server, and nothing of a language in the code (M10) | Contributors can translate without TypeScript, a new language needs no code, and the server has no German of its own any more. Replaces the TypeScript texts; still no translation package |

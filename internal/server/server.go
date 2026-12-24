@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
@@ -69,6 +70,7 @@ type Options struct {
 
 type server struct {
 	opts    Options
+	access  *access.Checker
 	signIns *oauth.SignIns
 }
 
@@ -92,7 +94,7 @@ func New(opts Options) http.Handler {
 }
 
 func newServer(opts Options) *server {
-	return &server{opts: opts, signIns: oauth.NewSignIns()}
+	return &server{opts: opts, access: access.New(opts.DB), signIns: oauth.NewSignIns()}
 }
 
 // api has the routes that need a session. Add new ones here, and to the table in

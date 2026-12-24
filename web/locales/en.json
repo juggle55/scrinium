@@ -950,6 +950,7 @@
     "notLoggedIn": "You are not logged in.",
     "wrongLogin": "Wrong user name or password.",
     "tooManyAttempts": "Too many failed attempts.",
+    "onlyReading": "You can only read this, not change it.",
     "wrongOrigin": "The request does not come from the address of Scrinium. A reverse proxy must pass on the Host header.",
     "tooLong": "This text is too long.",
     "tooLongToFormat": "This text is too long to be formatted.",

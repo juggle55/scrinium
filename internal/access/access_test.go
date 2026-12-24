@@ -1,0 +1,122 @@
+package access
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"testing"
+
+	"github.com/juggle55/scrinium/internal/db"
+)
+
+const alice, bob = 1, 2
+
+// filled has one of everything for both users, and something more that is
+// deleted again. The ids of each kind are in a range of their own, so that none
+// of them is also one of another kind.
+func filled(t *testing.T) *sql.DB {
+	t.Helper()
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := database.Exec(query, args...); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'alice', ''), (2, 'bob', '')`)
+	for i, user := range []int{alice, bob, alice} {
+		n := i + 1
+		for _, query := range fixtures {
+			exec(query, sql.Named("n", n), sql.Named("user", user))
+		}
+	}
+	for _, query := range deletions {
+		exec(query)
+	}
+	return database
+}
+
+// fixtures store something with the number :n for :user.
+var fixtures = []string{
+	`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (100 + :n, :user, '', 'a@x.test', '', '', '')`,
+	`INSERT INTO mailboxes (id, account_id, name) VALUES (200 + :n, 100 + :n, 'INBOX')`,
+	`INSERT INTO messages (id, mailbox_id, uid, received_at) VALUES (300 + :n, 200 + :n, 1, '')`,
+}
+
+// deletions remove number 3.
+var deletions = []string{
+	`DELETE FROM accounts WHERE id = 103`,
+}
+
+// kinds are all of them with where their ids begin.
+var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300}
+
+func TestEachKind(t *testing.T) {
+	c := New(filled(t))
+	for kind, first := range kinds {
+		t.Run(kind.String(), func(t *testing.T) {
+			ask := func(what string, user, id int64, want error) {
+				t.Helper()
+				for _, need := range []Level{Read, Write} {
+					g, err := c.Ask(t.Context(), user, need, kind, id)
+					if !errors.Is(err, want) {
+						t.Errorf("%s: %v, want %v", what, err, want)
+					}
+					if want == nil && g != (Grant{user, Write}) || want != nil && g != (Grant{}) {
+						t.Errorf("%s: %+v", what, g)
+					}
+				}
+			}
+			ask("own", alice, first+1, nil)
+			ask("bob's own", bob, first+2, nil)
+			ask("someone else's", alice, first+2, ErrNothing)
+			ask("someone else's", bob, first+1, ErrNothing)
+			ask("deleted", alice, first+3, ErrNothing)
+			ask("never existed", alice, 999, ErrNothing)
+			ask("no id", alice, 0, ErrNothing)
+			ask("negative", alice, -1, ErrNothing)
+			ask("nobody", 0, first+1, ErrNothing)
+			for other, begin := range kinds {
+				if other != kind {
+					ask(fmt.Sprintf("id of a %s", other), alice, begin+1, ErrNothing)
+				}
+			}
+			grants, err := c.Each(t.Context(), alice, kind, []int64{first + 1, first + 2, first + 3, 999, first + 1})
+			if err != nil || len(grants) != 1 || grants[first+1] != (Grant{alice, Write}) {
+				t.Errorf("several: %+v, %v", grants, err)
+			}
+		})
+	}
+	if grants, err := c.Each(t.Context(), alice, Message, nil); err != nil || len(grants) != 0 {
+		t.Errorf("none: %+v, %v", grants, err)
+	}
+}
+
+func TestEnough(t *testing.T) {
+	for _, test := range []struct {
+		has, need Level
+		want      error
+	}{
+		{Nothing, Read, ErrNothing}, {Nothing, Write, ErrNothing},
+		{Read, Read, nil}, {Read, Write, ErrReadOnly},
+		{Write, Read, nil}, {Write, Write, nil},
+	} {
+		g, err := Grant{alice, test.has}.enough(test.need)
+		if !errors.Is(err, test.want) || (g == Grant{}) != (err != nil) {
+			t.Errorf("%+v: %+v, %v", test, g, err)
+		}
+	}
+}
+
+func TestDatabaseFailure(t *testing.T) {
+	database := filled(t)
+	database.Close()
+	if _, err := New(database).Ask(t.Context(), alice, Read, Account, 101); err == nil || errors.Is(err, ErrNothing) {
+		t.Errorf("got %v", err)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/mail/connect"
@@ -67,8 +68,8 @@ func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
 		return nil
 	}
 	var a accounts.Account
-	err := s.changeAccount(r, id, func() (err error) {
-		a, err = s.opts.Accounts.Update(r.Context(), userID(r), id, edit, req.Password)
+	err := s.changeAccount(r, id, func(owner int64) (err error) {
+		a, err = s.opts.Accounts.Update(r.Context(), owner, id, edit, req.Password)
 		return err
 	})
 	respond(w, http.StatusOK, a, err)
@@ -76,19 +77,20 @@ func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
-	err := s.changeAccount(r, id, func() error {
-		return s.opts.Accounts.Delete(r.Context(), userID(r), id)
+	err := s.changeAccount(r, id, func(owner int64) error {
+		return s.opts.Accounts.Delete(r.Context(), owner, id)
 	})
 	respond(w, http.StatusNoContent, nil, err)
 }
 
 // changeAccount runs change while the account's sync is stopped. Accounts of
 // other users are refused before touching their sync.
-func (s *server) changeAccount(r *http.Request, id int64, change func() error) error {
-	if _, err := s.opts.Accounts.Get(r.Context(), userID(r), id); err != nil {
+func (s *server) changeAccount(r *http.Request, id int64, change func(owner int64) error) error {
+	g, err := s.may(r, access.Write, access.Account, id)
+	if err != nil {
 		return err
 	}
-	return s.opts.Sync.Change(id, change)
+	return s.opts.Sync.Change(id, func() error { return change(g.Owner) })
 }
 
 // --- addresses to send from ------------------------------------------------------
@@ -153,7 +155,16 @@ func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	imapServer, smtpServer, err := s.opts.Accounts.Servers(r.Context(), userID(r), req.AccountID, req.Settings, req.Password)
+	owner := userID(r)
+	if req.Password == nil { // otherwise the account does not matter
+		g, err := s.may(r, access.Write, access.Account, req.AccountID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		owner = g.Owner
+	}
+	imapServer, smtpServer, err := s.opts.Accounts.Servers(r.Context(), owner, req.AccountID, req.Settings, req.Password)
 	if err != nil {
 		fail(w, err)
 		return

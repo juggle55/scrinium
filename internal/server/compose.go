@@ -71,7 +71,7 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 	case "", modeNew:
 		from = account(req.AccountID).DefaultSender()
 	case modeReply, modeReplyAll, modeForward:
-		l, m, err := s.openMessageID(r, req.MessageID)
+		_, l, m, err := s.openMessage(r, req.MessageID)
 		if err != nil {
 			messageError(w, err)
 			return

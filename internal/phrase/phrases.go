@@ -10,6 +10,7 @@ var (
 	NotLoggedIn     = define("notLoggedIn")
 	WrongLogin      = define("wrongLogin")
 	TooManyAttempts = define("tooManyAttempts")
+	OnlyReading     = define("onlyReading")
 	WrongOrigin     = define("wrongOrigin")
 	TooLong         = define("tooLong")
 	TooLongToFormat = define("tooLongToFormat")

@@ -18,7 +18,7 @@ import (
 
 // openInvitation finds the invitation in the message in the path.
 func (s *server) openInvitation(r *http.Request) (calendar.InvitationMail, error) {
-	l, m, err := s.openMessage(r)
+	owner, l, m, err := s.openMessage(r, pathID(r))
 	if err != nil {
 		return calendar.InvitationMail{}, err
 	}
@@ -30,7 +30,7 @@ func (s *server) openInvitation(r *http.Request) (calendar.InvitationMail, error
 	if len(m.From) > 0 {
 		out.From = m.From[0].Addr
 	}
-	account, err := s.opts.Accounts.Get(r.Context(), userID(r), l.AccountID)
+	account, err := s.opts.Accounts.Get(r.Context(), owner, l.AccountID)
 	out.SenderID = account.SenderFor(m).ID
 	return out, err
 }

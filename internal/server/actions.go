@@ -8,6 +8,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
@@ -63,9 +64,7 @@ func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, phrase.Untranslated("unknown action"))
 		return
 	}
-	results, err := s.opts.Sync.Act(r.Context(), mailsync.Request{
-		UserID: userID(r), IDs: in.IDs, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge,
-	})
+	results, err := s.act(r, in)
 	if err != nil {
 		fail(w, err)
 		return
@@ -81,11 +80,58 @@ func (s *server) messageActions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, actionResults{out})
 }
 
+// act changes the messages for their owners. There is a result for every id.
+func (s *server) act(r *http.Request, in actionRequest) ([]mailsync.Result, error) {
+	var target access.Grant
+	if in.Action == mailsync.Move {
+		var err error
+		if target, err = s.may(r, access.Write, access.Mailbox, in.MailboxID); err != nil {
+			return nil, err
+		}
+	}
+	grants, err := s.access.Each(r.Context(), userID(r), access.Message, in.IDs)
+	if err != nil {
+		return nil, err
+	}
+	results := map[int64]mailsync.Result{}
+	byOwner := map[int64][]int64{}
+	for _, id := range in.IDs {
+		switch g := grants[id]; {
+		case g.Level == access.Nothing:
+			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrGone}
+		case g.Level < access.Write:
+			results[id] = mailsync.Result{ID: id, Err: access.ErrReadOnly}
+		case in.Action == mailsync.Move && g.Owner != target.Owner:
+			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrOtherAccount}
+		default:
+			byOwner[g.Owner] = append(byOwner[g.Owner], id)
+		}
+	}
+	for owner, ids := range byOwner {
+		done, err := s.opts.Sync.Act(r.Context(), mailsync.Request{
+			UserID: owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, result := range done {
+			results[result.ID] = result
+		}
+	}
+	out := make([]mailsync.Result, len(in.IDs))
+	for i, id := range in.IDs {
+		out[i] = results[id]
+	}
+	return out, nil
+}
+
 func explainAction(err error) (text phrase.Text, code actionCode) {
 	var others *mailsync.ErrOthersDeleted
 	var connErr *connect.Error
 	var refused *imap.Error
 	switch {
+	case errors.Is(err, access.ErrReadOnly):
+		return phrase.OnlyReading.Say(), ""
 	case errors.Is(err, mailsync.ErrGone):
 		return phrase.Gone.Say(), ""
 	case errors.Is(err, mailsync.ErrNoArchive):
@@ -123,16 +169,15 @@ func (s *server) setArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, id := r.Context(), pathID(r)
-	user := userID(r)
-	_, err := s.opts.Accounts.Get(ctx, user, id)
+	account, err := s.may(r, access.Write, access.Account, id)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	if in.MailboxID == 0 {
-		err = s.opts.Sync.CreateArchive(ctx, user, id)
-	} else {
-		err = s.opts.Sync.SetArchive(ctx, user, id, in.MailboxID)
+		err = s.opts.Sync.CreateArchive(ctx, account.Owner, id)
+	} else if _, err = s.may(r, access.Write, access.Mailbox, in.MailboxID); err == nil {
+		err = s.opts.Sync.SetArchive(ctx, account.Owner, id, in.MailboxID)
 	}
 	switch {
 	case errors.Is(err, cache.ErrNoFolder), errors.Is(err, mailsync.ErrOtherAccount):

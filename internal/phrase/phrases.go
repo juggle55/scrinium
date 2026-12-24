@@ -176,3 +176,10 @@ var (
 	CalendarKeepsLook = define("calendarKeepsLook", "The calendar server does not accept this name or colour.")
 	CalendarUnclear   = define("calendarUnclear", "The calendar server does not answer. The change may have been saved. Check the calendars before you try again.")
 )
+
+// Contacts.
+var (
+	ContactNeedsName = define("contactNeedsName", "Enter a name, an organisation or an email address.")
+	ContactBirthday  = define("contactBirthday", "This birthday is not valid.")
+	ContactTooMany   = define("contactTooMany", "A contact can have at most {count} entries of one sort.")
+)

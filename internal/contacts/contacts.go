@@ -48,10 +48,10 @@ func read(data string) (uid string, index davstore.Index, err error) {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, objectID, collectionID, c.Name, c.First, c.Last, c.Nickname, c.Organization, string(phones), c.HasPhoto()); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, objectID, collectionID, c.Name, c.First, c.Last, c.Nickname, c.Affiliation(), string(phones), c.HasPhoto()); err != nil {
 			return err
 		}
-		words := strings.Join([]string{c.Name, c.First, c.Last, c.Nickname, c.Organization}, " ")
+		words := strings.Join([]string{c.Name, c.First, c.Last, c.Nickname, c.Affiliation()}, " ")
 		if _, err := tx.ExecContext(ctx, `INSERT INTO contact_words (rowid, words) VALUES (?, ?)`, objectID, words); err != nil {
 			return err
 		}

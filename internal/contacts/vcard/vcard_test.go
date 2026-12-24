@@ -30,6 +30,19 @@ func testPhoto() string {
 	return base64.StdEncoding.EncodeToString(b.Bytes())
 }
 
+// withoutIDs removes what differs between two texts with the same content.
+func withoutIDs(c *Card) *Card {
+	for _, list := range [][]Entry{c.Emails, c.Phones, c.Websites} {
+		for i := range list {
+			list[i].ID = ""
+		}
+	}
+	for i := range c.Addresses {
+		c.Addresses[i].ID = ""
+	}
+	return c
+}
+
 func folded(s string) string {
 	var lines []string
 	for len(s) > 70 {
@@ -38,62 +51,69 @@ func folded(s string) string {
 	return strings.Join(append(lines, s), "\r\n ")
 }
 
-// Contacts after the pattern of the programs that write them.
-func TestPrograms(t *testing.T) {
-	photo := testPhoto()
-	for _, tt := range []struct {
-		name, data string
-		photo      bool
-		want       Card
-	}{
+type program struct {
+	name, data string
+	photo      bool
+	want       Card
+}
+
+// programs returns contacts after the pattern of those that write them.
+func programs(photo string) []program {
+	return []program{
 		{"Apple", card("VERSION:3.0", "PRODID:-//Apple Inc.//iPhone OS 18.1//EN", "N:Muster;Ada;Maria;Dr.;", "FN:Dr. Ada Maria Muster", "NICKNAME:Adi",
 			`ORG:Boote \& Co\, KG;Werft`, "TITLE:Chefin", "EMAIL;type=INTERNET;type=HOME;type=pref:ada@example.org", "item1.EMAIL;type=INTERNET:boot@example.org",
 			"item1.X-ABLabel:Hausboot", "TEL;type=CELL;type=VOICE:+49 170 1", "item2.TEL:+49 170 2", "item2.X-ABLabel:_$!<Main>!$_", "TEL;type=HOME;type=FAX:+49 170 3",
 			`item3.ADR;type=HOME;type=pref:;;Am Hafen 1\nHinterhaus;Kiel;SH;24103;Deutschland`, "item3.X-ABADR:de", "item4.URL;type=pref:https://example.org/?a=1;b",
 			"item4.X-ABLabel:_$!<HomePage>!$_", "BDAY;X-APPLE-OMIT-YEAR=1604:1604-12-10", `NOTE:one\ntwo\; three`,
 			"PHOTO;ENCODING=b;TYPE=PNG:"+folded(photo), "UID:apple-1", "REV:2026-01-01T00:00:00Z"), true,
-			Card{UID: "apple-1", Name: "Dr. Ada Maria Muster", First: "Ada", Last: "Muster", Nickname: "Adi", Organization: `Boote \& Co, KG, Werft`, Title: "Chefin",
-				Emails:    []Entry{{"ada@example.org", Label{Home, "", true}}, {"boot@example.org", Label{"", "Hausboot", false}}},
-				Phones:    []Entry{{"+49 170 1", Label{Kind: Mobile}}, {"+49 170 2", Label{Kind: Main}}, {"+49 170 3", Label{Kind: Fax}}},
-				Websites:  []Entry{{"https://example.org/?a=1;b", Label{Preferred: true}}},
-				Addresses: []Address{{"Am Hafen 1\nHinterhaus", "Kiel", "SH", "24103", "Deutschland", Label{Home, "", true}}},
+			Card{UID: "apple-1", Name: "Dr. Ada Maria Muster", First: "Ada", Last: "Muster", Middle: "Maria", Prefix: "Dr.", Nickname: "Adi", Organization: `Boote \& Co, KG`, Department: "Werft", Title: "Chefin",
+				Emails:    []Entry{{Value: "ada@example.org", Label: Label{Home, "", true}}, {Value: "boot@example.org", Label: Label{"", "Hausboot", false}}},
+				Phones:    []Entry{{Value: "+49 170 1", Label: Label{Kind: Mobile}}, {Value: "+49 170 2", Label: Label{Kind: Main}}, {Value: "+49 170 3", Label: Label{Kind: Fax}}},
+				Websites:  []Entry{{Value: "https://example.org/?a=1;b", Label: Label{Preferred: true}}},
+				Addresses: []Address{{Street: "Am Hafen 1\nHinterhaus", City: "Kiel", Region: "SH", Code: "24103", Country: "Deutschland", Label: Label{Home, "", true}}},
 				Birthday:  "--12-10", Note: "one\ntwo; three"}},
 		{"Google", card("VERSION:3.0", "FN:Bo Beispiel", "N:Beispiel;Bo;;;", "EMAIL;TYPE=INTERNET:bo@example.org", "EMAIL;TYPE=INTERNET;TYPE=WORK:bo@work.example",
 			"TEL;TYPE=CELL:0170 1", "item1.TEL:0170 2", "item1.X-ABLabel:Schiff", "item2.URL:https\\://example.org/bo", "item2.X-ABLabel:_$!<HomePage>!$_",
 			"item3.ORG:Firma", "BDAY:19901210", "NOTE:x", "CATEGORIES:myContacts"), false,
 			Card{Name: "Bo Beispiel", First: "Bo", Last: "Beispiel", Organization: "Firma",
-				Emails:   []Entry{{"bo@example.org", Label{}}, {"bo@work.example", Label{Kind: Work}}},
-				Phones:   []Entry{{"0170 1", Label{Kind: Mobile}}, {"0170 2", Label{Text: "Schiff"}}},
-				Websites: []Entry{{"https://example.org/bo", Label{}}}, Birthday: "1990-12-10", Note: "x"}},
+				Emails:   []Entry{{Value: "bo@example.org", Label: Label{}}, {Value: "bo@work.example", Label: Label{Kind: Work}}},
+				Phones:   []Entry{{Value: "0170 1", Label: Label{Kind: Mobile}}, {Value: "0170 2", Label: Label{Text: "Schiff"}}},
+				Websites: []Entry{{Value: "https://example.org/bo", Label: Label{}}}, Birthday: "1990-12-10", Note: "x"}},
 		{"Outlook 2.1", card("VERSION:2.1", "N;LANGUAGE=de;CHARSET=Windows-1252;QUOTED-PRINTABLE:J=FCrgens;Zo=EB", "FN;ENCODING=QUOTED-PRINTABLE;CHARSET=Windows-1252:Zo=EB J=FCr=", "gens",
 			"ORG:Firma;Einkauf", `NOTE:C:\new\; x`, "TEL;WORK;VOICE:0431 1", "TEL;CELL;VOICE:0170 1", "TEL;PREF;HOME:0431 2",
 			"ADR;WORK;PREF;ENCODING=QUOTED-PRINTABLE:;;Stra=C3=9Fe 1=0D=0AHof;Kiel;;24103;", "EMAIL;PREF;INTERNET:zoe@example.org",
 			"PHOTO;TYPE=PNG;ENCODING=BASE64:", " "+folded(photo), "", "BDAY:19850229", "REV:20260101T000000Z"), true,
-			Card{Name: "Zoë Jürgens", First: "Zoë", Last: "Jürgens", Organization: "Firma, Einkauf", Note: `C:\new; x`,
-				Phones:    []Entry{{"0431 2", Label{Home, "", true}}, {"0431 1", Label{Kind: Work}}, {"0170 1", Label{Kind: Mobile}}},
-				Emails:    []Entry{{"zoe@example.org", Label{Preferred: true}}},
-				Addresses: []Address{{"Straße 1\nHof", "Kiel", "", "24103", "", Label{Work, "", true}}}}},
+			Card{Name: "Zoë Jürgens", First: "Zoë", Last: "Jürgens", Organization: "Firma", Department: "Einkauf", Note: `C:\new; x`,
+				Phones:    []Entry{{Value: "0431 2", Label: Label{Home, "", true}}, {Value: "0431 1", Label: Label{Kind: Work}}, {Value: "0170 1", Label: Label{Kind: Mobile}}},
+				Emails:    []Entry{{Value: "zoe@example.org", Label: Label{Preferred: true}}},
+				Addresses: []Address{{Street: "Straße 1\nHof", City: "Kiel", Region: "", Code: "24103", Country: "", Label: Label{Work, "", true}}}}},
 		{"Android 2.1", card("VERSION:2.1", "N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=96z;=C3=9Cmit;;;", "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=C3=9Cmit =", "  =C3=96z",
 			"TEL;X-Boot:1", "EMAIL;HOME:u@example.org", "PHOTO;ENCODING=BASE64;PNG:"+folded(photo), ""), true,
-			Card{Name: "Ümit Öz", First: "Ümit", Last: "Öz", Phones: []Entry{{"1", Label{Text: "Boot"}}}, Emails: []Entry{{"u@example.org", Label{Kind: Home}}}}},
+			Card{Name: "Ümit Öz", First: "Ümit", Last: "Öz", Phones: []Entry{{Value: "1", Label: Label{Text: "Boot"}}}, Emails: []Entry{{Value: "u@example.org", Label: Label{Kind: Home}}}}},
 		{"Thunderbird 4.0", card("VERSION:4.0", "UID:urn:uuid:1", "N:Vogel;Kim;;;", "FN:Kim Vogel", "EMAIL;PREF=1;TYPE=work:kim@work.example", "EMAIL:kim@example.org",
 			`TEL;VALUE=URI;TYPE="cell,voice":tel:+49-170-1;ext=5`, "TEL;TYPE=pager;VALUE=TEXT:7", "BDAY;VALUE=DATE:--1210", "ORG:Verein", "PHOTO;VALUE=URL:data:image/png;base64,"+photo,
 			"ADR;TYPE=home:;;Weg 1,Hof;Kiel;;1;", "X-MOZILLA-HTML;VALUE=BOOLEAN:TRUE"), true,
 			Card{UID: "urn:uuid:1", Name: "Kim Vogel", First: "Kim", Last: "Vogel", Organization: "Verein", Birthday: "--12-10",
-				Emails:    []Entry{{"kim@work.example", Label{Work, "", true}}, {"kim@example.org", Label{}}},
-				Phones:    []Entry{{"+49-170-1", Label{Kind: Mobile}}, {"7", Label{Kind: Pager}}},
-				Addresses: []Address{{"Weg 1, Hof", "Kiel", "", "1", "", Label{Kind: Home}}}}},
+				Emails:    []Entry{{Value: "kim@work.example", Label: Label{Work, "", true}}, {Value: "kim@example.org", Label: Label{}}},
+				Phones:    []Entry{{Value: "+49-170-1", Label: Label{Kind: Mobile}}, {Value: "7", Label: Label{Kind: Pager}}},
+				Addresses: []Address{{Street: "Weg 1, Hof", City: "Kiel", Region: "", Code: "1", Country: "", Label: Label{Kind: Home}}}}},
 		{"DAVx5", card("VERSION:4.0", "PRODID:DAVx5/4.4 ez-vcard/0.12", "UID:5", "FN:Li Wong", "N:Wong;Li;;;", "group1.TEL:12", "group1.X-ABLABEL:Büro 2", "TEL;TYPE=cell;PREF=2:13",
 			"TEL;TYPE=home;PREF=1:14", "PHOTO:data:image/png;base64,"+photo, "BDAY:20000229"), true,
 			Card{UID: "5", Name: "Li Wong", First: "Li", Last: "Wong", Birthday: "2000-02-29",
-				Phones: []Entry{{"14", Label{Home, "", true}}, {"12", Label{Text: "Büro 2"}}, {"13", Label{Kind: Mobile}}}}},
-	} {
+				Phones: []Entry{{Value: "14", Label: Label{Home, "", true}}, {Value: "12", Label: Label{Text: "Büro 2"}}, {Value: "13", Label: Label{Kind: Mobile}}}}},
+	}
+}
+
+func TestPrograms(t *testing.T) {
+	photo := testPhoto()
+	for _, tt := range programs(photo) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := parse(t, tt.data)
 			if contentType, data := got.Photo(); got.HasPhoto() != tt.photo || tt.photo && (contentType != "image/png" || base64.StdEncoding.EncodeToString(data) != photo) {
 				t.Errorf("photo: %v, %s, %d bytes", got.HasPhoto(), contentType, len(data))
 			}
 			got.photo = ""
+			withoutIDs(got)
 			if !reflect.DeepEqual(*got, tt.want) {
 				t.Errorf("got  %+v\nwant %+v", *got, tt.want)
 			}
@@ -187,7 +207,7 @@ func FuzzParse(f *testing.F) {
 		if c.HasPhoto() {
 			c.Photo()
 		}
-		texts := []string{c.UID, c.Name, c.First, c.Last, c.Nickname, c.Organization, c.Title}
+		texts := []string{c.UID, c.Name, c.First, c.Last, c.Nickname, c.Organization, c.Department, c.Title}
 		for _, list := range [][]Entry{c.Emails, c.Phones, c.Websites} {
 			for i, e := range list {
 				if e.Preferred && i > 0 {

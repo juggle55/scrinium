@@ -154,4 +154,8 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   calendarNameWrong: "So heißt der Kalender nicht.",
   calendarKeepsLook: "Der Kalenderserver nimmt diesen Namen oder diese Farbe nicht an.",
   calendarUnclear: "Der Kalenderserver antwortet nicht. Vielleicht wurde die Änderung gespeichert. Prüfe die Kalender, bevor du es noch einmal versuchst.",
+  // Contacts
+  contactNeedsName: "Gib einen Namen, eine Organisation oder eine E-Mail-Adresse ein.",
+  contactBirthday: "Dieser Geburtstag ist nicht gültig.",
+  contactTooMany: "Ein Kontakt kann höchstens {count} Einträge einer Art haben.",
 };

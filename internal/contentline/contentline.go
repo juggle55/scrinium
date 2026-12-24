@@ -245,7 +245,7 @@ func (c *Component) Set(p *ical.Prop) {
 	}
 	for i, old := range c.Parts {
 		if old.Prop != nil && old.Prop.Name == p.Name {
-			c.Parts[i] = newPart(old.Group, p)
+			c.Parts[i] = GroupPart(old.Group, p)
 		}
 	}
 }
@@ -282,9 +282,10 @@ func Escape(s string) string {
 }
 
 // NewPart writes a property, with its parameters in the order of their names.
-func NewPart(p *ical.Prop) Part { return newPart("", p) }
+func NewPart(p *ical.Prop) Part { return GroupPart("", p) }
 
-func newPart(group string, p *ical.Prop) Part {
+// GroupPart does the same for a property that belongs to a group.
+func GroupPart(group string, p *ical.Prop) Part {
 	var b strings.Builder
 	if group != "" {
 		b.WriteString(group + ".")

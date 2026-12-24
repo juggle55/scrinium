@@ -11,6 +11,8 @@
 
 # frontend
 /web/node_modules/
+# written by make locales
+/web/locales/testdata/
 
 # editors / OS
 .DS_Store

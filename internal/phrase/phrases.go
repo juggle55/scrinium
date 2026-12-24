@@ -26,6 +26,7 @@ var (
 	TooManySenders      = define("tooManySenders", "An account can have at most 100 addresses.")
 	NoSuchSender        = define("noSuchSender", "This address does not exist any more.")
 	MainSenderStays     = define("mainSenderStays", "The address of the account itself cannot be removed.")
+	OtherAuthServer     = define("otherAuthServer", "The newest messages do not say the same about your mail server any more. Please have another look.")
 	BadColor            = define("badColor", "The colour is not valid.")
 	EnterMailUser       = define("enterMailUser", "Enter the user name for the mail server.")
 	EnterMailPassword   = define("enterMailPassword", "Enter the password for the mail server.")

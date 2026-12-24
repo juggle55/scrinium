@@ -24,6 +24,7 @@ export const serverGerman: Record<keyof typeof serverEnglish, string> = {
   tooManySenders: "Ein Konto kann höchstens 100 Adressen haben.",
   noSuchSender: "Diese Adresse gibt es nicht mehr.",
   mainSenderStays: "Die Adresse des Kontos selbst lässt sich nicht entfernen.",
+  otherAuthServer: "Die neuesten Nachrichten sagen über deinen Mailserver nicht mehr dasselbe. Bitte sieh noch einmal hin.",
   badColor: "Die Farbe ist ungültig.",
   enterMailUser: "Gib den Benutzernamen für den Mailserver ein.",
   enterMailPassword: "Gib das Passwort für den Mailserver ein.",

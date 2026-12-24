@@ -214,6 +214,7 @@ export default function MessageList({
   return (
     <div className="flex min-h-0 flex-1">
       <div
+        data-list
         className={`min-h-0 w-full flex-col border-zinc-200 lg:flex lg:w-80 lg:shrink-0 lg:border-r xl:w-96 dark:border-zinc-800 ${
           selected === undefined ? "flex" : "hidden"
         }`}

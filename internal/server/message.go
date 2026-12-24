@@ -23,15 +23,24 @@ type messageResponse struct {
 	Cc        []mime.Address `json:"cc"`
 	Date      string         `json:"date"` // RFC 3339
 	Text      string         `json:"text"`
+	// EarlierText are earlier messages that were below the text.
+	EarlierText string `json:"earlierText"`
 	// HTML is sanitized, and empty if there is none. Images have the address
 	// "part:ID", "remote:N" or "missing:image", to be replaced with what the
 	// endpoints for parts and images return. Only show it in a sandboxed frame.
+	// Earlier messages begin with "<details><summary data-earlier></summary>".
 	HTML         string               `json:"html"`
 	RemoteImages int                  `json:"remoteImages"` // how many there are
 	Attachments  []attachmentResponse `json:"attachments"`
 	Incomplete   bool                 `json:"incomplete"` // damaged, or cut off at a limit
 	// Invitation means that there is more to load, see invitationView.
 	Invitation bool `json:"invitation"`
+	// SenderCheck says whether the message is really from its sender.
+	SenderCheck mime.SenderCheck `json:"senderCheck"`
+	// SenderListed means that images of this address are loaded without asking,
+	// if the check says that it is real.
+	SenderListed bool          `json:"senderListed"`
+	Origin       messageOrigin `json:"origin"`
 }
 
 type attachmentResponse struct {
@@ -64,10 +73,15 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 	resp := messageResponse{
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
-		Text: m.Text, HTML: m.HTML, RemoteImages: len(m.RemoteImages),
+		HTML: m.HTML, RemoteImages: len(m.RemoteImages),
 		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete,
 	}
+	resp.Text, resp.EarlierText = m.Earlier()
 	_, _, resp.Invitation = m.Invitation()
+	if err := s.describeSender(r, &resp, m); err != nil {
+		messageError(w, err)
+		return
+	}
 	if !m.Date.IsZero() {
 		resp.Date = m.Date.UTC().Format(time.RFC3339)
 	}

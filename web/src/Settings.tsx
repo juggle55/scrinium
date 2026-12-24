@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
 import { api, type Account, type AccountStatus, type Language } from "./api";
 import DavSettings from "./DavSettings";
+import ImageSettings from "./ImageSettings";
 import Senders from "./Senders";
 import { fullDateTime } from "./format";
 import { names, say, t, type Translated } from "./i18n";
@@ -87,6 +88,7 @@ export default function Settings() {
         {t.settings.addAccount}
       </button>
       <Preferences />
+      <ImageSettings accounts={list} />
       <DavSettings />
       {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
     </div>

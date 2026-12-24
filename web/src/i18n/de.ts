@@ -116,6 +116,22 @@ export const de: Texts = {
       "Diese Nachricht enthält Bilder aus dem Internet. Wenn du sie lädst, kann der Absender erfahren, " +
       "dass du sie geöffnet hast.",
     loadThem: "Bilder laden",
+    always: "Bei diesem Absender immer",
+    alwaysSettings: "Bilder mancher Absender immer laden …",
+    notReal: {
+      failed: "Du lädst die Bilder dieses Absenders immer, aber laut deinem Mailserver stammt diese Nachricht vielleicht nicht von ihm.",
+      unknown: "Du lädst die Bilder dieses Absenders immer, aber niemand hat bestätigt, dass diese Nachricht von ihm stammt.",
+    },
+    earlier: "Frühere Nachrichten anzeigen",
+    print: "Drucken",
+    printNew: "Ohne frühere Nachrichten",
+    printAll: "Mit früheren Nachrichten",
+    date: "Datum",
+    original: "Original",
+    source: "Original anzeigen",
+    download: "Herunterladen",
+    checkedBy: (server) => `Geprüft von deinem Mailserver (${server}).`,
+    notChecked: "Es gibt keine Prüfung des Absenders, auf die sich Scrinium verlassen kann. Das kannst du in den Einstellungen unter „Bilder“ einrichten.",
     loadingImages: "Bilder werden geladen …",
     imagesFailed: (n) => (n === 1 ? "Ein Bild konnte nicht geladen werden." : `${n} Bilder konnten nicht geladen werden.`),
     text: "Text der Nachricht",
@@ -311,6 +327,25 @@ export const de: Texts = {
     },
     lastSynced: (time) => `zuletzt abgeglichen: ${time}`,
     neverSynced: "noch nie abgeglichen",
+  },
+
+  imageSettings: {
+    title: "Bilder von vertrauten Absendern",
+    about:
+      "Scrinium kann die Bilder ausgewählter Absender immer laden, aber nur, wenn dein Mailserver bestätigt, dass eine Nachricht wirklich von ihnen stammt. " +
+      "Dafür muss es den Namen kennen, mit dem der Server unterschreibt. Die Absender erfahren weiterhin, dass du eine Nachricht geöffnet hast.",
+    notTrusted: "Nicht eingerichtet. Scrinium fragt, bevor es Bilder lädt.",
+    trusted: (server) => `Vertraut ${server}`,
+    unnamed: "dem Server ohne Namen",
+    check: "Namen suchen …",
+    checking: "Deine neuesten Nachrichten werden angesehen …",
+    found: (server, named, all) =>
+      `${named} deiner ${all} neuesten Nachrichten wurden geprüft von: ${server}. Ist das dein Anbieter, dann kannst du dem Namen vertrauen.`,
+    confirm: "Vertrauen",
+    notFound: (all) =>
+      `Deine ${all} neuesten Nachrichten zeigen keinen eindeutigen Namen. Vielleicht prüft dein Mailserver keine Absender, oder es sind noch zu wenige Nachrichten.`,
+    stop: "Nicht mehr vertrauen",
+    senders: "Immer geladen werden Bilder von",
   },
 
   senders: {

@@ -314,6 +314,7 @@ function pickSettings(a: Account): AccountSettings {
     provider: _provider,
     needsSignIn: _needsSignIn,
     senders: _senders,
+    authServer: _authServer,
     ...settings
   } = a;
   return settings;

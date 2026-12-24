@@ -312,3 +312,23 @@ func (s *Store) SetSnippet(ctx context.Context, l Location, snippet string) erro
 	_, err := s.db.ExecContext(ctx, `UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?`, snippet, l.MailboxID, l.UID)
 	return err
 }
+
+// Newest returns the UIDs of the newest messages in the folder with a role, and
+// where they are.
+func (s *Store) Newest(ctx context.Context, accountID int64, role Role, n int) (folder Location, uids []uint32, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.name, COALESCE(b.uidvalidity, 0), m.uid FROM mailboxes AS b JOIN messages AS m ON m.mailbox_id = b.id
+		WHERE b.account_id = ? AND b.role = ? ORDER BY m.received_at DESC, m.id DESC LIMIT ?`, accountID, role, n)
+	if err != nil {
+		return folder, nil, err
+	}
+	defer rows.Close()
+	folder.AccountID = accountID
+	for rows.Next() {
+		var uid uint32
+		if err := rows.Scan(&folder.MailboxID, &folder.Mailbox, &folder.UIDValidity, &uid); err != nil {
+			return folder, nil, err
+		}
+		uids = append(uids, uid)
+	}
+	return folder, uids, rows.Err()
+}

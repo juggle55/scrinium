@@ -21,6 +21,7 @@ export const serverEnglish = {
   tooManySenders: "An account can have at most 100 addresses.",
   noSuchSender: "This address does not exist any more.",
   mainSenderStays: "The address of the account itself cannot be removed.",
+  otherAuthServer: "The newest messages do not say the same about your mail server any more. Please have another look.",
   badColor: "The colour is not valid.",
   enterMailUser: "Enter the user name for the mail server.",
   enterMailPassword: "Enter the password for the mail server.",

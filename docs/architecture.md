@@ -647,6 +647,8 @@ Notes on the two servers:
   `uidvalidity` announce nothing. It has to be unread, less than an hour old and unknown: a
   message whose `Message-ID` is already in another folder was only moved. Copies in Sent do
   not count, nor those in Gmail's "All Mail".
+  Loading older messages leaves everything after the bookmark to the sync. Otherwise mail that
+  arrives in that moment would be stored without being announced.
 - **Sending** waits two seconds for more, and 30 seconds since the last notification of the
   account. While a window of the user is visible, it waits a minute. Only what is still unread
   in the inbox then is announced, and several messages together.

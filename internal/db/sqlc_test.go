@@ -106,6 +106,12 @@ func problems(code string) (found []string) {
 			found = append(found, m[1]+` has a parameter with a number behind sqlc.slice: put the list last, or use only "?"`)
 		}
 	}
+	// SQLite takes a name that is left over for a parameter, too.
+	for _, m := range regexp.MustCompile("(?s)const \\w+ = `-- name: (\\w+) .*?`").FindAllStringSubmatch(code, -1) {
+		if name := regexp.MustCompile(`@\w+`).FindString(m[0]); name != "" {
+			found = append(found, m[1]+" still has "+name+": sqlc has not seen it, for example because of a backslash in quotes before it")
+		}
+	}
 	// sqlc does not know the type of some expressions, and of all parameters if a
 	// query has both "?" and names that it uses twice.
 	for _, m := range regexp.MustCompile(`(?m)^\t(\w+) +any$|^func \(q \*Queries\) (\w+)\(.*\bany\b.*$`).FindAllStringSubmatch(code, -1) {
@@ -120,6 +126,7 @@ func TestProblems(t *testing.T) {
 		"const a = `-- name: A :many\nSELECT id FROM t WHERE a = ?1 AND b IN (/*SLICE:b*/?)\n`\n" +
 			"const b = `-- name: B :many\nSELECT id FROM t WHERE a = ?1\n`": 0,
 		"const a = `-- name: A :many\nSELECT id FROM t WHERE b IN (/*SLICE:b*/?) AND c = ?\n`":    0,
+		"const a = `-- name: A :many\nSELECT id FROM t WHERE a LIKE ?1 ESCAPE '\\' OR b = @b\n`":  1,
 		"type AParams struct {\n\tHandle   any\n\tHandle_2 any\n}":                                2,
 		"type AParams struct {\n\tHandle string\n}":                                               0,
 		"func (q *Queries) A(ctx context.Context, words any) error {":                             1,

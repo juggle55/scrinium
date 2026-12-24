@@ -10,7 +10,7 @@ inbox, with a modern web interface. It runs as a single program with a single
 SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person (or a family) self-hosting on a small server.
 
-> **Status: early (milestone M7).** Mail works: several accounts, a unified
+> **Status: early (milestone M8).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
@@ -48,7 +48,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M5** ✅ | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
 | **M6** ✅ | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
 | **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
-| **M8** | Daily use: conversations, formatted mail, changing a series from one event on |
+| **M8** ✅ | Daily use: conversations, formatted mail, changing a series from one event on |
 
 ## Quick start (development)
 

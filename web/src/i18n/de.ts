@@ -352,7 +352,7 @@ export const de: Texts = {
   notifications: {
     title: "Benachrichtigungen",
     about:
-      "Dieses Gerät kann neue Mails anzeigen, auch wenn Scrinium geschlossen ist. Die Meldungen laufen über einen Dienst des Browserherstellers, " +
+      "Dieses Gerät kann neue Mails anzeigen und dich an Termine erinnern, auch wenn Scrinium geschlossen ist. Die Meldungen laufen über einen Dienst des Browserherstellers, " +
       "zum Beispiel Apple, Google oder Mozilla. Er kann sie nicht lesen, sieht aber, dass und wann dein Server etwas an dieses Gerät schickt.",
     turnOn: "Für dieses Gerät einschalten",
     turnOff: "Für dieses Gerät ausschalten",
@@ -371,6 +371,10 @@ export const de: Texts = {
     detail: "Sie zeigen",
     details: { subject: "Absender und Betreff", sender: "Nur den Absender", none: "Nur, dass es neue Mails gibt" },
     detailNote: "Auf einem gesperrten Bildschirm können vielleicht auch andere sie lesen.",
+    reminders: "An Termine erinnern",
+    remindersNote: "Es gelten die Erinnerungen in deinen Terminen. Wenn der Kalender deines Telefons dieselben Termine zeigt, erinnert er dich wahrscheinlich schon.",
+    badge: "Zahl der ungelesenen Nachrichten am Symbol der App zeigen",
+    badgeNote: "Nicht auf jedem Gerät. Die Zahl kann eine Weile zu hoch sein, wenn du Mails in einem anderen Programm gelesen hast.",
     devices: "Geräte mit Benachrichtigungen",
     thisDevice: "dieses Gerät",
     unnamed: "Unbekannter Browser",
@@ -674,7 +678,8 @@ export const de: Texts = {
     optional: "optional",
     unknownPerson: "Unbekannt",
     reminders: "Erinnerungen",
-    noReminders: "Auf deinem Telefon oder in deinem Kalenderprogramm. Scrinium erinnert dich nicht.",
+    noReminders: "Auf deinem Telefon oder in deinem Kalenderprogramm. Auch Scrinium kann dich erinnern: Das schaltest du in den Einstellungen ein.",
+    reminds: "Scrinium erinnert dich auf deinen Geräten mit Benachrichtigungen.",
     rule: (rule) => (rule ? describeRule(rule) : "Wiederholt sich"),
     reminder: (n, unit, before) => {
       if (n === 0) {

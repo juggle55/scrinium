@@ -200,5 +200,8 @@ func (s *server) updatePreferences(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.opts.Auth.SetPreferences(r.Context(), userID(r), p)
 	}
+	if err == nil {
+		s.opts.Push.RemindersChanged(userID(r))
+	}
 	respond(w, http.StatusOK, p, err)
 }

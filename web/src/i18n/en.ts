@@ -352,7 +352,7 @@ export const en = {
   notifications: {
     title: "Notifications",
     about:
-      "This device can show new mail, also when Scrinium is closed. The messages go through a service of your browser's maker, " +
+      "This device can show new mail and remind you of events, also when Scrinium is closed. The messages go through a service of your browser's maker, " +
       "such as Apple, Google or Mozilla. It cannot read them, but it sees that your server sends something to this device, and when.",
     turnOn: "Turn on for this device",
     turnOff: "Turn off for this device",
@@ -371,6 +371,10 @@ export const en = {
     detail: "They show",
     details: { subject: "Sender and subject", sender: "Only the sender", none: "Only that there is new mail" },
     detailNote: "Others may be able to read them on a locked screen.",
+    reminders: "Remind me of events",
+    remindersNote: "Uses the reminders in your events. If your phone's calendar shows the same events, it probably reminds you already.",
+    badge: "Show the number of unread messages on the app's icon",
+    badgeNote: "Not on every device. The number can be too high for a while after you have read mail in another program.",
     devices: "Devices with notifications",
     thisDevice: "this device",
     unnamed: "Unknown browser",
@@ -665,7 +669,8 @@ export const en = {
     optional: "optional",
     unknownPerson: "Unknown",
     reminders: "Reminders",
-    noReminders: "On your phone or in your calendar program. Scrinium does not remind you.",
+    noReminders: "On your phone or in your calendar program. Scrinium can remind you, too: turn it on in the settings.",
+    reminds: "Scrinium reminds you on your devices with notifications.",
     /** Without a rule, it is too unusual for a sentence. */
     rule: (rule?: Rule) => (rule ? describeRule(rule) : "Repeats"),
     reminder: (n: number, unit: "minute" | "hour" | "day" | "week", before: boolean) =>

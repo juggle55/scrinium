@@ -6,7 +6,7 @@ import AnswerButtons, { type Answer } from "../AnswerButtons";
 import { fullDateTime } from "../format";
 import { language, say, t } from "../i18n";
 import { Failure } from "../parts";
-import { eventKey, outboxQuery, reloadCalendar } from "../queries";
+import { eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { errorBox, errorText, secondaryButton, warningBox } from "../ui";
 import { chooseScope, removeEvent } from "./events.ts";
@@ -24,6 +24,16 @@ type Props = {
   /** Opens the form for the event, or for this one of a series. */
   onEdit: (only: boolean) => void;
 };
+
+/** Whether Scrinium reminds the user, too. */
+function RemindsHere() {
+  const wanted = useQuery(preferencesQuery).data?.reminders;
+  const devices = useQuery(notificationsQuery).data?.devices;
+  if (wanted === undefined || !devices) {
+    return null;
+  }
+  return <span className="text-zinc-500">{wanted && devices.length > 0 ? t.event.reminds : t.event.noReminders}</span>;
+}
 
 /** Everything about an event. Texts come from whoever sent it, so they are never HTML. */
 export default function EventDetails({ id, occurrence, timeZone, calendars, onClose, onEdit }: Props) {
@@ -133,7 +143,7 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
                 <li key={i}>{r.at ? fullDateTime(r.at) : describeReminder(r.secondsBefore)}</li>
               ))}
             </ul>
-            <span className="text-zinc-500">{t.event.noReminders}</span>
+            {!e.cancelled && !e.declined && !calendar.hidden && <RemindsHere />}
           </Row>
         )}
       </dl>

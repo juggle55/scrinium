@@ -17,7 +17,7 @@ func deviceBody(t *testing.T, endpoint string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fmt.Sprintf(`{"subscription":{"endpoint":%q,"p256dh":%q,"auth":"AAAAAAAAAAAAAAAAAAAAAA"},"name":"Firefox, Linux","language":"en"}`,
+	return fmt.Sprintf(`{"subscription":{"endpoint":%q,"p256dh":%q,"auth":"AAAAAAAAAAAAAAAAAAAAAA"},"name":"Firefox, Linux","language":"en","timeZone":"Europe/Berlin"}`,
 		endpoint, base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()))
 }
 
@@ -42,9 +42,9 @@ func TestNotificationSettings(t *testing.T) {
 	if len(n.Devices) != 1 || !n.Devices[0].Current || n.Devices[0].Name != "Firefox, Linux" {
 		t.Fatalf("devices: %+v", n.Devices)
 	}
-	var contact string
-	if err := s.db.QueryRow(`SELECT contact FROM push_devices`).Scan(&contact); err != nil || contact != "https://example.com" {
-		t.Errorf("contact %q %v", contact, err)
+	var contact, zone string
+	if err := s.db.QueryRow(`SELECT contact, time_zone FROM push_devices JOIN users ON users.id = user_id`).Scan(&contact, &zone); err != nil || contact != "https://example.com" || zone != "Europe/Berlin" {
+		t.Errorf("contact %q, zone %q, %v", contact, zone, err)
 	}
 	// It is in the local network, so nothing is sent there.
 	if rec := s.call(s.alice, "POST", "/api/v1/notifications/test", "", 502); !strings.Contains(rec.Body.String(), "pushUnreachable") {

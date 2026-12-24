@@ -19,9 +19,12 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -29,23 +32,26 @@ const patience = 300 * time.Millisecond
 
 // env is a user with one account and a browser, and a push service.
 type env struct {
-	t       *testing.T
-	db      *sql.DB
-	auth    *auth.Service
-	mail    *cache.Store
-	hub     *events.Hub
-	store   *Store
-	service *Service
-	browser browser
-	session string // the token
-	inbox   int64
-	uid     uint32
-	log     *bytes.Buffer
+	t        *testing.T
+	db       *sql.DB
+	auth     *auth.Service
+	mail     *cache.Store
+	hub      *events.Hub
+	store    *Store
+	service  *Service
+	calendar *calendar.Store
+	browser  browser
+	session  string // the token
+	inbox    int64
+	uid      uint32
+	part     []int // where new messages have an invitation
+	log      *bytes.Buffer
 
 	remote *httptest.Server
 	mu     sync.Mutex
 	got    []notification
 	calls  int
+	unread *int                                                   // of the last notification
 	answer func(call int, w http.ResponseWriter, r *http.Request) // before anything is accepted
 }
 
@@ -76,7 +82,8 @@ func newEnv(t *testing.T) *env {
 
 	e.remote = httptest.NewTLSServer(http.HandlerFunc(e.receive))
 	t.Cleanup(e.remote.Close)
-	e.service = NewService(e.store, e.mail, e.hub, e.options())
+	e.calendar = calendar.NewStore(davstore.NewStore(e.db, nil, nil, calendar.Kind))
+	e.service = NewService(e.store, e.mail, e.calendar, e.hub, e.options())
 	t.Cleanup(func() { e.service.Close() })
 	e.session = e.login()
 	e.must(e.register(e.session, "/device/secret-address"))
@@ -96,7 +103,7 @@ func (l *locked) Write(b []byte) (int, error) {
 
 func (e *env) options() Options {
 	return Options{
-		Gather: 20 * time.Millisecond, Interval: 100 * time.Millisecond, Patience: patience,
+		Gather: 20 * time.Millisecond, Interval: 100 * time.Millisecond, Patience: patience, Startup: 10 * time.Millisecond, Settle: 20 * time.Millisecond,
 		Retries: []time.Duration{10 * time.Millisecond, 10 * time.Millisecond},
 		Allowed: func(netip.Addr) bool { return true },
 		Transport: func(tr *http.Transport) {
@@ -132,7 +139,7 @@ func (e *env) register(token, path string) error {
 	id, err := e.auth.SessionID(e.t.Context(), token)
 	e.must(err)
 	key, secret := e.browser.keys()
-	return e.store.Register(e.t.Context(), 1, id, NewDevice{Subscription{e.remote.URL + path, key, secret}, "Firefox", "en"}, "https://mail.test")
+	return e.store.Register(e.t.Context(), 1, id, NewDevice{Subscription{e.remote.URL + path, key, secret}, "Firefox", "en", "Europe/Berlin"}, "https://mail.test")
 }
 
 func (e *env) receive(w http.ResponseWriter, r *http.Request) {
@@ -175,9 +182,15 @@ func (e *env) deliver(senderAndSubject ...string) []int64 {
 	}
 	_, err := e.mail.Save(context.Background(), e.inbox, list)
 	e.must(err)
-	ids, err := e.mail.IDs(context.Background(), e.inbox, list)
+	byUID, err := e.mail.IDs(context.Background(), e.inbox, list)
 	e.must(err)
-	e.service.Arrived(1, 5, ids)
+	var ids []int64
+	var arrived []mailsync.Arrival
+	for _, m := range list {
+		ids = append(ids, byUID[m.UID])
+		arrived = append(arrived, mailsync.Arrival{ID: byUID[m.UID], Invitation: e.part})
+	}
+	e.service.Arrived(1, 5, arrived)
 	return ids
 }
 
@@ -187,6 +200,7 @@ func (e *env) texts() string {
 	var out []string
 	for _, n := range e.got {
 		out = append(out, n.Title+"|"+n.Body+"|"+n.Path)
+		e.unread = n.Unread
 	}
 	return strings.Join(out, "\n")
 }
@@ -365,7 +379,7 @@ func TestNoAnswerAndPrivateAddresses(t *testing.T) {
 	e := newEnv(t)
 	opts := e.options()
 	opts.Allowed = nil // as it really is
-	service := NewService(e.store, e.mail, e.hub, opts)
+	service := NewService(e.store, e.mail, e.calendar, e.hub, opts)
 	defer service.Close()
 	id, err := e.auth.SessionID(t.Context(), e.session)
 	e.must(err)
@@ -449,7 +463,7 @@ func TestLongTexts(t *testing.T) {
 	for _, r := range []string{"<", "ä", "😀", "\u202e", "\x00", "\n"} {
 		long := strings.Repeat(r, 1000)
 		for _, list := range [][]cache.Arrival{{{ID: 1 << 60, Sender: long, Subject: long}}, {{ID: 1 << 60, Sender: long}, {Sender: long + "a"}, {Sender: "b" + long}}} {
-			n := about(list, target{detail: "subject", language: "de"})
+			n := about(list, nil, target{detail: "subject", language: "de"})
 			text, _ := json.Marshal(n)
 			if len(text) > maxText || strings.ContainsAny(n.Title+n.Body, "\x00\n\u202e") {
 				t.Errorf("%q: %d bytes, %q", r, len(text), n.Title)

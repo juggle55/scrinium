@@ -131,7 +131,7 @@ func toEnvelope(m *imapclient.FetchMessageBuffer) cache.Envelope {
 		UID: uint32(m.UID), ModSeq: m.ModSeq, MessageID: m.Envelope.MessageID, Subject: mime.FixText(m.Envelope.Subject),
 		To: toAddresses(m.Envelope.To), Cc: toAddresses(m.Envelope.Cc),
 		SentAt: m.Envelope.Date, ReceivedAt: m.InternalDate, Size: m.RFC822Size,
-		Flags: toFlags(m.Flags), HasAttachments: hasAttachments(m.BodyStructure),
+		Flags: toFlags(m.Flags), HasAttachments: hasAttachments(m.BodyStructure), Invitation: findInvitation(m.BodyStructure),
 	}
 	if from := toAddresses(m.Envelope.From); len(from) > 0 {
 		e.From = from[0]
@@ -195,6 +195,32 @@ func hasAttachments(bs imap.BodyStructure) bool {
 		return !found
 	})
 	return found
+}
+
+// maxInvitation is how large a calendar object may be for a notification.
+const maxInvitation = 1 << 20
+
+// findInvitation returns where the first calendar object with a method is. The
+// place is empty, but not nil, if it is the whole message.
+func findInvitation(bs imap.BodyStructure) (part []int) {
+	if bs == nil {
+		return nil
+	}
+	bs.Walk(func(path []int, b imap.BodyStructure) bool {
+		p, ok := b.(*imap.BodyStructureSinglePart)
+		if ok && part == nil && p.MediaType() == "text/calendar" && p.Size <= maxInvitation && len(path) > 0 {
+			for name := range p.Params {
+				if strings.EqualFold(name, "method") {
+					part = slices.Clone(path)
+					if bs == b {
+						part = []int{}
+					}
+				}
+			}
+		}
+		return part == nil && (!ok || p.MessageRFC822 == nil)
+	})
+	return part
 }
 
 // fetchFlags returns flags that may have changed since mark.

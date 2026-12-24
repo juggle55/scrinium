@@ -11,6 +11,7 @@ import (
 type Arrival struct {
 	ID      int64
 	Sender  string // name or address
+	Address string
 	Subject string
 }
 
@@ -43,8 +44,9 @@ func (s *Store) Unknown(ctx context.Context, accountID, mailboxID int64, message
 	return unknown, nil
 }
 
-// IDs returns the ids of messages in a folder.
-func (s *Store) IDs(ctx context.Context, mailboxID int64, messages []Envelope) (ids []int64, err error) {
+// IDs returns the ids of messages in a folder, by UID.
+func (s *Store) IDs(ctx context.Context, mailboxID int64, messages []Envelope) (ids map[uint32]int64, err error) {
+	ids = map[uint32]int64{}
 	for _, m := range messages {
 		var id int64
 		err := s.db.QueryRowContext(ctx, `SELECT id FROM messages WHERE mailbox_id = ? AND uid = ?`, mailboxID, m.UID).Scan(&id)
@@ -54,7 +56,7 @@ func (s *Store) IDs(ctx context.Context, mailboxID int64, messages []Envelope) (
 		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		ids[m.UID] = id
 	}
 	return ids, nil
 }
@@ -67,7 +69,7 @@ func (s *Store) StillNew(ctx context.Context, accountID int64, ids []int64) (lis
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, ''), COALESCE(m.subject, '')
+		SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, ''), COALESCE(m.from_addr, ''), COALESCE(m.subject, '')
 		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE m.id IN (SELECT value FROM json_each(?)) AND b.account_id = ? AND b.role = 'inbox' AND NOT m.seen
 		ORDER BY m.received_at DESC, m.id DESC`, string(wanted), accountID)
@@ -77,7 +79,7 @@ func (s *Store) StillNew(ctx context.Context, accountID int64, ids []int64) (lis
 	defer rows.Close()
 	for rows.Next() {
 		var a Arrival
-		if err := rows.Scan(&a.ID, &a.Sender, &a.Subject); err != nil {
+		if err := rows.Scan(&a.ID, &a.Sender, &a.Address, &a.Subject); err != nil {
 			return nil, err
 		}
 		list = append(list, a)

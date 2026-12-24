@@ -3,7 +3,7 @@
 
 import { escapeHtml } from "./frame.ts";
 import { language, t } from "./i18n/index.ts";
-import { navigate } from "./router.ts";
+import { followLink, navigate } from "./router.ts";
 import { createStore } from "./store.ts";
 
 /** Chromium's offer to install the page. TypeScript does not know it. */
@@ -17,6 +17,11 @@ export const newVersion = createStore(false);
 
 /** Once, before anything is rendered: browsers make the offer early. */
 export function startApp() {
+  const { pathname, search } = window.location;
+  if (pathname.startsWith("/calendar/") && search) {
+    navigate(pathname, { replace: true, state: {} }); // closing the event leads here
+    followLink(pathname + search);
+  }
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault(); // the button in the settings is enough
     installPrompt.set(e as InstallPrompt);
@@ -27,7 +32,7 @@ export function startApp() {
     // After a click on a notification, while this window is open.
     navigator.serviceWorker.addEventListener("message", (e: MessageEvent<{ open?: string }>) => {
       if (e.data.open?.startsWith("/")) {
-        navigate(e.data.open);
+        followLink(e.data.open);
       }
     });
     navigator.serviceWorker.register("/sw.js").catch((err: unknown) => console.warn("no service worker:", err));

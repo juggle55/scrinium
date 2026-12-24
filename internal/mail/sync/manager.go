@@ -43,7 +43,14 @@ type Options struct {
 	TextTimeout time.Duration // for searching the texts of one folder
 	// Arrived is told about new mail in the inbox, but not about what a first
 	// sync finds. It must not block.
-	Arrived func(userID, accountID int64, messages []int64)
+	Arrived func(userID, accountID int64, messages []Arrival)
+}
+
+// Arrival is a new message.
+type Arrival struct {
+	ID int64
+	// Invitation is the part to load with LoadInvitation, or nil.
+	Invitation []int
 }
 
 // Manager starts and stops the workers.

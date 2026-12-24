@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { newVersion, saveOfflinePage } from "./install";
@@ -13,7 +13,7 @@ import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import MessageList from "./MessageList";
 import { Drafts, Outbox } from "./Outbox";
-import { renewDevice } from "./notifications";
+import { useRenewDevice, useUnreadBadge } from "./notifications";
 import Overlays from "./Overlays";
 import { accountsQuery, mailboxesQuery, messagesKey, preferencesQuery } from "./queries";
 import { navigate, usePath } from "./router";
@@ -52,7 +52,8 @@ export default function App() {
 
 function Shell({ user }: { user: User }) {
   useLiveUpdates();
-  useEffect(() => void renewDevice().catch((err: unknown) => console.warn("notifications:", err)), []);
+  useRenewDevice();
+  useUnreadBadge();
   const path = usePath();
   // "/", "/mailbox/5", and with an open message "/m/7" or "/mailbox/5/m/7"
   const match = /^(\/mailbox\/(\d+))?(?:\/m\/(\d+))?\/?$/.exec(path);

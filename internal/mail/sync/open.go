@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -320,4 +321,39 @@ func (m *Manager) Source(ctx context.Context, l cache.Location) (raw []byte, err
 		return err
 	})
 	return raw, err
+}
+
+// LoadInvitation loads the part of a message that has a calendar object, and
+// nothing else. It is not kept.
+func (m *Manager) LoadInvitation(ctx context.Context, userID, messageID int64, part []int) (data, method string, err error) {
+	l, err := m.cache.Locate(ctx, userID, messageID)
+	if err != nil {
+		return "", "", err
+	}
+	// Its own header says how it is written.
+	head := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierMIME, Part: part, Peek: true}
+	body := &imap.FetchItemBodySection{Part: part, Peek: true}
+	if len(part) == 0 { // the whole message
+		head = &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, HeaderFields: []string{"Content-Type", "Content-Transfer-Encoding"}, Peek: true}
+		body = &imap.FetchItemBodySection{Specifier: imap.PartSpecifierText, Peek: true}
+	}
+	var raw []byte
+	err = m.opener.account(l.AccountID).do(ctx, l, func(c *imapclient.Client) error {
+		list, err := c.Fetch(imap.UIDSetNum(imap.UID(l.UID)), &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{head, body}}).Collect()
+		if err != nil {
+			return err
+		}
+		for _, f := range list {
+			if f.UID == imap.UID(l.UID) {
+				raw = slices.Concat(f.FindBodySection(head), f.FindBodySection(body))
+				return nil
+			}
+		}
+		return ErrGone
+	})
+	if err != nil {
+		return "", "", err
+	}
+	data, method, _ = mime.Parse(raw).Invitation()
+	return data, method, nil
 }

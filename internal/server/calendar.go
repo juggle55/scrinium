@@ -95,6 +95,7 @@ func (s *server) updateCalendar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.opts.Events.Publish(userID(r), events.Event{Type: events.TypeCalendarStatus}) // other windows
+		s.opts.Push.RemindersChanged(userID(r))
 	}
 	if req.Name != nil || req.Color != nil {
 		if err := s.opts.CalendarEditor.ChangeCalendar(r.Context(), userID(r), pathID(r), req.Name, req.Color); err != nil {

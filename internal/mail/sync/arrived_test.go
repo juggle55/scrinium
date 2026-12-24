@@ -29,15 +29,15 @@ func (a *arrivals) String() string {
 
 func recordArrivals(e *env) *arrivals {
 	a := &arrivals{}
-	e.manager.opts.Arrived = func(user, account int64, ids []int64) {
+	e.manager.opts.Arrived = func(user, account int64, list []Arrival) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if user != userID || account != e.account.ID && e.account.ID != 0 {
 			e.t.Errorf("user %d, account %d", user, account)
 		}
-		for _, id := range ids {
+		for _, m := range list {
 			var subject string
-			if err := e.db.QueryRow(`SELECT subject FROM messages WHERE id = ?`, id).Scan(&subject); err != nil {
+			if err := e.db.QueryRow(`SELECT subject FROM messages WHERE id = ?`, m.ID).Scan(&subject); err != nil {
 				e.t.Error(err)
 			}
 			a.list = append(a.list, subject)

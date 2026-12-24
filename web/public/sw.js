@@ -42,9 +42,12 @@ self.addEventListener("push", (event) => {
   } catch {
     // Shows the name only.
   }
-  const { title, body, path, tag, lang } = message;
+  const { title, body, path, tag, lang, unread } = message;
   event.waitUntil(
-    self.registration.showNotification(title || "Scrinium", { body, tag, lang, icon: "/icon-192.png", data: { path } }),
+    Promise.all([
+      self.registration.showNotification(title || "Scrinium", { body, tag, lang, icon: "/icon-192.png", data: { path } }),
+      showUnread(unread),
+    ]),
   );
 });
 
@@ -52,6 +55,17 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(open(event.notification.data?.path ?? "/"));
 });
+
+/** The number on the icon. Not every browser has one, and nothing depends on it. */
+async function showUnread(unread) {
+  if (typeof unread === "number") {
+    try {
+      await self.navigator.setAppBadge?.(unread);
+    } catch {
+      // Not allowed, or not installed.
+    }
+  }
+}
 
 /** Opens a path in a window that is there already, or in a new one. */
 async function open(path) {

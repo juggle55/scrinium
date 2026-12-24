@@ -72,12 +72,33 @@ type server struct {
 	signIns *oauth.SignIns
 }
 
+// router remembers its routes, so that a test can call all of them.
+type router struct {
+	mux      *http.ServeMux
+	patterns []string
+}
+
+func newRouter() *router { return &router{mux: http.NewServeMux()} }
+
+func (r *router) HandleFunc(pattern string, handler http.HandlerFunc) {
+	r.patterns = append(r.patterns, pattern)
+	r.mux.HandleFunc(pattern, handler)
+}
+
 // New returns the root HTTP handler.
 func New(opts Options) http.Handler {
-	s := &server{opts: opts, signIns: oauth.NewSignIns()}
+	s := newServer(opts)
+	return limitBodyTime(securityHeaders(logRequests(checkOrigin(s.public(s.api()).mux))))
+}
 
-	// Everything registered here needs a session. Add new API routes here.
-	api := http.NewServeMux()
+func newServer(opts Options) *server {
+	return &server{opts: opts, signIns: oauth.NewSignIns()}
+}
+
+// api has the routes that need a session. Add new ones here, and to the table in
+// routes_test.go.
+func (s *server) api() *router {
+	api := newRouter()
 	api.HandleFunc("GET /api/v1/auth/me", s.me)
 	api.HandleFunc("POST /api/v1/auth/logout", s.logout)
 	api.HandleFunc("GET /api/v1/status", s.status)
@@ -178,18 +199,21 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, phrase.Untranslated("not found"))
 	})
+	return api
+}
 
-	// Public routes.
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", s.healthz)
-	mux.HandleFunc("GET /locales/{$}", listLocales) // the login page is translated, too
-	mux.HandleFunc("GET /locales/{file}", getLocale)
-	mux.HandleFunc("POST /api/v1/auth/login", s.login)
-	mux.HandleFunc("GET "+oauthCallback, s.finishSignIn) // checks the session itself
-	mux.Handle("/api/", s.requireSession(api))
-	mux.Handle("/", spa(opts.Frontend))
-
-	return limitBodyTime(securityHeaders(logRequests(checkOrigin(mux))))
+// public has the routes that need no session, and those of api behind the check
+// for one.
+func (s *server) public(api *router) *router {
+	public := newRouter()
+	public.HandleFunc("GET /healthz", s.healthz)
+	public.HandleFunc("GET /locales/{$}", listLocales) // the login page is translated, too
+	public.HandleFunc("GET /locales/{file}", getLocale)
+	public.HandleFunc("POST /api/v1/auth/login", s.login)
+	public.HandleFunc("GET "+oauthCallback, s.finishSignIn) // checks the session itself
+	public.mux.Handle("/api/", s.requireSession(api.mux))
+	public.mux.Handle("/", spa(s.opts.Frontend))
+	return public
 }
 
 // healthz reports whether the process is up and the database answers.

@@ -66,6 +66,7 @@ internal/phrase      everything the server says to users, for translating it
 internal/retry       when to try again, for both kinds of sync and for sending
 internal/quote       makes texts from other servers safe to show
 internal/contain     keeps a panic from ending the program
+internal/access      who may read or change what, with shares (M10)
 ```
 
 ## Stack
@@ -619,8 +620,8 @@ Notes on the two servers:
 
 ## Security
 
-- **Login:** users are created on the command line (`scrinium user add`) and
-  log in with a password (Argon2id, RFC 9106's second recommended option).
+- **Login:** users are created on the command line (`scrinium user add`),
+  from M11 also by administrators in the settings, and log in with a password (Argon2id, RFC 9106's second recommended option).
   Passkeys are planned (M9, task 30). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
   cookie whose name starts with `__Host-`, so no other subdomain can set it;
@@ -850,28 +851,194 @@ leave it to the browser, as on the login page. Dates and numbers follow the
 language, but look as in the region of the browser; which day a week starts with
 only depends on the browser. The log, the command line and the docs are in English.
 
-- **The interface:** `web/src/i18n/en.ts` has all texts, `de.ts` the same in
-  German. Texts with a number or a name in them are functions, so each language
-  has its own plurals and word order. How an event repeats is read in
-  `web/src/calendar/words.ts`; each language makes its own sentence of that.
-- **The server** says only what is listed in `internal/phrase/phrases.go`. The API
-  sends the code, the details and the English text, as does the outbox in the
-  database. The browser translates it with `web/src/i18n/server.de.ts` and shows
-  the English text where it does not know the code. What mail servers and
-  providers say is quoted and stays as it is.
-- **Replies and forwards** introduce the quoted text on the server, in the
-  language that the browser asks for: see `Wording` in `internal/mail/mime`.
+**From M10 every language is one file, and nothing of a language is in the code**
+(task 31). Until then the texts are TypeScript in `web/src/i18n`, and the server
+has German of its own, for notifications, answers, quotes and the names of
+folders. Task 31 lists every place.
 
-A missing text does not compile, neither in `de.ts` nor in `server.de.ts`. After
-a change in `phrases.go`, `make types` tells the frontend about it.
+- `web/locales/<code>.json` holds everything a language needs: the interface,
+  what the server says (`server`), notifications, answers to invitations, the
+  lines above quoted messages, the names of folders, and lists for recognising
+  what other programs wrote (`recognize`: prefixes such as "AW:", lines such as
+  "Ursprüngliche Nachricht", folder names). `en.json` is the source. `de.json`
+  is kept complete by the project, with "du".
+- **A new language is a new file.** The files in `web/locales` are built in.
+  Files in `$SCRINIUM_DATA_DIR/locales/` are read at startup as well, and add a
+  language or replace single texts, so whoever runs Scrinium needs no build for
+  it. A broken file there is left out with a warning.
+- **The server has the languages, the browser asks for them:** `GET /locales/`
+  and `GET /locales/<code>.json`, without a session, because the login page is
+  translated. English is also in the bundle, as the fallback. Missing texts are
+  shown in English.
+- The languages in the settings, and what `users.language` accepts, are the files
+  with a `meta.name`. A file without one is no language of the interface, but
+  its lists for recognising count. **Recognising uses the lists of all files,**
+  whatever the user's language.
+- **Message format:** values are ICU MessageFormat, limited to placeholders
+  (`{name}`), `plural` (with `#`, `=0` and the categories of the language) and
+  `select`. The parser is our own, in TypeScript and in Go, and both are tested
+  with one list of cases (`web/locales/testdata.json`). Plural categories come
+  from `Intl.PluralRules` in the browser and `golang.org/x/text/feature/plural`
+  on the server. Lists use `Intl.ListFormat`.
+- How an event repeats is put together from keys under `event.rule`. A rule
+  that a language cannot express with them says only that the event repeats,
+  as unusual rules do today.
+- Text between `backquotes` is shown as code (`<Marked>`). No HTML in
+  translations.
+- **Checks:** `make types` writes `web/src/i18n/keys.ts` from `en.json`, so a
+  wrong key or a missing placeholder value does not compile. `make locales`,
+  part of `make test`, reports for every other file what is missing, what is no
+  longer in English, and placeholders or plural arguments that differ; in
+  `de.json` that fails the test. A test fails on letters outside ASCII in the
+  code. A pseudo-language, in which every text is in brackets, shows on screen
+  what is still in the code.
+- **The server** says only what is listed in `internal/phrase/phrases.go`. The
+  API sends the code, the details and the English text, as does the outbox in
+  the database. The browser translates it with the `server` part of the file
+  and shows the English text where it does not know the code. What mail servers
+  and providers say is quoted and stays as it is.
+- `docs/translating.md` tells contributors and those who run Scrinium how to
+  start a language and check it. Translation platforms such as Weblate read
+  this format, so one can be connected later.
 
-To add a language:
+## Themes (M11)
 
-1. Allow it in `internal/auth` (`Language`).
-2. Run `make types`.
-3. Translate `en.ts` and `server.de.ts` in new files, and list them in `index.ts`.
-4. Add a `Wording` in `internal/mail/mime`, and the names of the folders to
-   `folderNames` in `internal/mail/cache/search.go`.
+- **Components name roles, never colours** (task 35, the start of the new
+  interface, which lists the roles and their values): `bg-surface`,
+  `text-muted`, `border-line`, `bg-accent`, and the colours of the three parts,
+  `mail`, `calendar` and `contacts`. Tailwind's `@theme inline` maps them to
+  CSS variables. A test fails on palette classes such as `zinc-500`, and on
+  colour values, in `web/src`.
+- **A theme is one CSS file**, `web/src/themes/<id>.css`, that sets every token
+  for light and for dark. The app finds them with `import.meta.glob`; adding one
+  needs no other change. Its name comes from `themes.<id>` in the language
+  files, otherwise it is the id.
+- Three come with Scrinium: **Scrinium** with the colours of the icon (ink,
+  parchment, terracotta, ochre, sky), the default; **Neutral**, the grey look of
+  today; **Contrast**, for poor sight.
+- **Light, dark or as the system,** per user, in `users.theme` and
+  `users.color_mode`. The `dark:` variant follows `data-mode` on `<html>`, not
+  the media query.
+- **Before the first paint** `web/public/theme.js` sets `data-theme` and
+  `data-mode` from what was chosen last on this device (`localStorage`). It is a
+  file because the CSP allows no inline scripts. The login page uses the
+  default theme and the system's mode.
+- A test checks every theme: all tokens in both modes, text on its surfaces at
+  least 4.5:1, borders, icons and focus rings at least 3:1 (WCAG 2.2).
+- **Messages are not themed.** The frame of a message looks as today; themes
+  change the app around it. Colours of calendars and address books come from
+  the server, and the text on them is black or white, whichever reads better.
+
+## The interface (M11)
+
+Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone,
+light and dark. Calendar, contacts and settings follow the same parts.
+
+- **A narrow bar on the left** (the rail): refresh at the top, then "All
+  accounts", one round button per account in its colour, and below a line one
+  per share (M12) with the owner's initials and a mark for shared. Calendar,
+  contacts and settings sit at its foot.
+- **Beside it the folders of all accounts together**: inbox, starred, sent,
+  drafts, archive, junk and trash, each with an arrow that opens it per account.
+  "New message" sits above them, with a menu for other kinds. Choosing an
+  account in the rail shows only its folders, its own ones included.
+- **Then the list and the message.** The list has a search field and filters,
+  and two lines and a preview for each message: a dot for unread, the sender,
+  the account's colour, the time, the subject, attachment and star. The
+  message has a bar of icons on top: reply, reply to all, forward, star,
+  archive, junk, delete, more.
+- **On phones** the parts (mail, calendar, contacts) move to a bar at the
+  bottom, the rail and folders into a drawer with the accounts in a row on top,
+  writing into a floating button, and the bar of a message to the bottom, in
+  reach of the thumb. Junk is under "more" there.
+- **Colours:** each part and each kind of folder has its own, from the icon
+  (task 35 has the values). Unread counts are terracotta; the dot for unread is
+  ink, so that it cannot be mistaken for an account.
+
+## Users and administrators (M10, M11)
+
+Scrinium has had several users since M1, each with their own accounts, calendar
+login and settings, but only the command line could create them.
+
+- **Administrators** (`users.admin`, task 33 on the server, task 37 in the
+  settings) manage users:
+  create them, invite them, reset a password (which logs that user out
+  everywhere), lock and delete them. The migration makes the oldest user an
+  administrator; `scrinium user add --admin` makes more.
+- **An invitation** is a link that is valid for seven days and sets the
+  password. Only its hash is stored. It needs `SCRINIUM_PUBLIC_URL`. Nobody can
+  register without one.
+- **Administrators do not see other users' data**: no accounts, mail,
+  calendars, contacts or settings, and they cannot log in as someone else.
+- **Deleting a user** removes everything Scrinium has of them, drafts and outbox
+  included, after the administrator has entered their own password again. Mail
+  stays on the mail servers and collections on the calendar server; Scrinium
+  does not manage the users of the calendar server.
+- There is always one administrator left: nobody can remove or demote the last
+  one, themselves included.
+- Every user can change their own password in the settings, with the old one.
+- Passkeys (task 30) stay when an administrator resets a password, unless the
+  administrator also removes them, for example after a lost device.
+- Settings for the whole server stay in environment variables. The
+  administrator role does not move OAuth secrets into the database.
+
+## Read-only connections (M10)
+
+- The user can connect a **mail account, a calendar or an address book
+  read-only** (task 34), whatever the server would allow. For collections this
+  adds to `dav_collections.read_only`, which says what the server allows.
+- **A read-only mail account** has no SMTP login and so is no sender. Scrinium
+  sets no flags there, moves, archives and deletes nothing and creates no
+  folders. Opening a message does not mark it as read on the server: folders are
+  opened with `EXAMINE` already, and bodies are loaded with `BODY.PEEK`. What the
+  user has read is remembered in a table of its own, so the sync cannot
+  overwrite it.
+- **A read-only calendar or address book** gets no `PUT` and no `DELETE`. It
+  cannot be the calendar for invitations, and answers are not stored in it.
+- The server refuses, not only the browser: every action checks it. The browser
+  only leaves out what cannot be done.
+- **A share never allows more than the connection** (M12).
+
+## Sharing (M12)
+
+- Users can share **a mail folder, a whole mail account, a calendar or an
+  address book** with other users of the same Scrinium, **to read or to write**
+  (tasks 38 to 40).
+- **Scrinium enforces shares itself** and works with the owner's connection, so
+  sharing works with every mail and calendar server. The calendar server knows
+  nothing of it: shared calendars and address books appear in Scrinium, but not
+  in the calendar app of a phone that syncs with Radicale. Radicale's own
+  sharing (since 3.7) was considered; it would reach phones, but only with
+  Radicale.
+- `shares` has owner, kind, target (an account, mailbox or collection), grantee
+  and permission. Everything is `ON DELETE CASCADE`, so a deleted account,
+  folder, collection or user ends its shares. A renamed folder is a new folder
+  and loses them, as it loses its cache.
+- **One package decides who may do what: `internal/access`** (task 32, M10,
+  before there are shares). Every handler
+  that takes an id from the browser asks it, instead of filtering by
+  `user_id` in its query. A test calls every such route as a second user,
+  without a share, with one to read and with one to write.
+- **Write** means flags, moving, archiving and deleting for mail; creating,
+  changing and deleting for events and contacts. **Sending as the owner is not
+  part of it.** It may become a permission of its own later. For the same
+  reason others can only read events with participants: changing them sends
+  messages in the owner's name.
+- **Read changes nothing on the server.** Opening someone else's message does
+  not mark it as read for the owner. With write, it does, as the owner's own
+  mail program would: a folder has one state for everyone.
+- Private events (`CLASS:PRIVATE` or `CONFIDENTIAL`) show others only a busy
+  time.
+- **What others change is recorded** in `share_log`: who, when, which kind of
+  action, in which folder or collection, how many. Never subjects or texts. It is
+  kept for 90 days, and the owner sees it with the share.
+- Shared things carry the owner's name. They are searched, but mail from shares
+  is not in the unified inbox and does not notify, and shared calendars do not
+  remind, unless the grantee turns that on for the share.
+- If the owner's login stops working, the grantee only learns that the owner has
+  to connect it again.
+- Not planned: sharing with people outside Scrinium, links without a login,
+  groups, sending as someone else.
 
 ## Licensing notes
 
@@ -952,3 +1119,16 @@ To add a language:
 | 2026-12-24 | Drafts stay in SQLite, the mail server gets a copy (M9) | Writing has to work while the server does not answer. In doubt, there are two versions instead of none |
 | 2026-12-24 | Passkeys come in addition to the password (M9) | Losing a device must not lock anyone out, and there is no administrator page to help |
 | 2026-12-24 | Imports use one standard request for each object (M9) | Radicale would take a whole calendar at once, but that replaces it and is not CalDAV. The price is time: minutes for thousands of events |
+| 2026-12-24 | Groundwork without new screens (M10), then a new interface (M11), then sharing (M12) | Languages, access checks, users and read-only connections do not depend on how it looks. The screens of M11 and M12 are built once, on the new interface |
+| 2026-12-24 | One JSON file per language, read by the browser and the server, and nothing of a language in the code (M10) | Contributors can translate without TypeScript, a new language needs no code, and the server has no German of its own any more. Replaces the TypeScript texts; still no translation package |
+| 2026-12-24 | Language files also from the data directory (M10) | Whoever runs Scrinium can add or correct a language without building it. The browser therefore gets languages from the server |
+| 2026-12-24 | Recognising uses the lists of all languages (M10) | A German mailbox has to be understood whatever language the user reads |
+| 2026-12-24 | Our own parser for a small part of ICU MessageFormat (M10) | Placeholders, plurals and selections are all that is needed; packages for all of ICU are many times larger. Plural rules come from `Intl` and from `golang.org/x/text`, which is a dependency already |
+| 2026-12-24 | Themes are CSS files of tokens; components have no colours (M11) | A new theme needs no code, and dark mode is decided in one place |
+| 2026-12-24 | Administrators in the browser, without access to the data of others (M11) | A family should not need a terminal to add someone. An administrator who could read everyone's mail would have to be trusted by everyone |
+| 2026-12-24 | Read-only is a choice of the user, on top of what the server allows (M10) | Some accounts should only be watched, for example an old one or someone else's calendar |
+| 2026-12-24 | Shares are enforced by Scrinium, not by the calendar server (M12) | Works with every mail and calendar server. The price: phones that sync with Radicale do not see shared calendars and address books |
+| 2026-12-24 | Write permission does not include sending as the owner (M12) | Sending in someone's name needs more trust than sorting their mail; it can become a permission of its own |
+| 2026-12-24 | All access checks in `internal/access`, before shares exist (M10) | With shares, `WHERE user_id = ?` in each query is no longer the whole rule, and one forgotten query would show someone else's mail. Moved first, with no change in behaviour, the existing tests prove it |
+| 2026-12-24 | The menu as in Hylki: accounts in a narrow bar, the folders of all accounts together beside it (M11) | The unified inbox comes first, and one click shows a single account. Calendar, contacts and settings sit at the foot of the bar; on phones the parts move to a bar at the bottom and the folders into a drawer |
+| 2026-12-24 | The colours of the icon for the interface, with a colour for each part and each kind of folder (M11) | The app and its icon look like one thing, and folders are found by colour as well as by name. Light and dark were designed together |

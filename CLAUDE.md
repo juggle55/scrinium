@@ -35,8 +35,10 @@ brief in `docs/tasks/` you were asked to carry out.
 - API routes live under `/api/v1/`, return JSON, and use camelCase fields.
   Run `make types` after changing a type of the API; new ones are listed in
   `internal/server/apitypes_test.go`.
-- No texts for users in the code: they belong in `web/src/i18n` (English and
-  German, with "du") or, if the server says them, in `internal/phrase`.
+- Nothing of a language in the code, neither to show nor to recognise: it belongs in
+  `web/locales`, English in `en.json` and the same in `de.json`, with "du". Run
+  `make types` after changing `en.json`. What the server says also needs a code in
+  `internal/phrase/phrases.go`. See `docs/translating.md`.
 - Tests use the GreenMail dev server for IMAP behaviour; add Dovecot when
   testing CONDSTORE/QRESYNC.
 - DAV client changes must pass against both Radicale and RustiCal. Use only

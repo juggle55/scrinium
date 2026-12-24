@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "locales": "node scripts/locales.mjs",
+    "test": "node scripts/locales.mjs && node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
     "build": "tsc --noEmit && node scripts/clean-dist.mjs && vite build",
     "preview": "vite preview"
   },

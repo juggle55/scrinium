@@ -66,6 +66,7 @@ internal/phrase      everything the server says to users, for translating it
 internal/retry       when to try again, for both kinds of sync and for sending
 internal/quote       makes texts from other servers safe to show
 internal/contain     keeps a panic from ending the program
+internal/locale      the languages, from web/locales and the data directory
 internal/access      who may read or change what, with shares (M10)
 ```
 
@@ -851,10 +852,8 @@ leave it to the browser, as on the login page. Dates and numbers follow the
 language, but look as in the region of the browser; which day a week starts with
 only depends on the browser. The log, the command line and the docs are in English.
 
-**From M10 every language is one file, and nothing of a language is in the code**
-(task 31). Until then the texts are TypeScript in `web/src/i18n`, and the server
-has German of its own, for notifications, answers, quotes and the names of
-folders. Task 31 lists every place.
+**Every language is one file, and nothing of a language is in the code.**
+`internal/locale` reads the files on the server, `web/src/i18n` in the browser.
 
 - `web/locales/<code>.json` holds everything a language needs: the interface,
   what the server says (`server`), notifications, answers to invitations, the
@@ -879,10 +878,15 @@ folders. Task 31 lists every place.
   `select`. The parser is our own, in TypeScript and in Go, and both are tested
   with one list of cases (`web/locales/testdata.json`). Plural categories come
   from `Intl.PluralRules` in the browser and `golang.org/x/text/feature/plural`
-  on the server. Lists use `Intl.ListFormat`.
-- How an event repeats is put together from keys under `event.rule`. A rule
-  that a language cannot express with them says only that the event repeats,
-  as unusual rules do today.
+  on the server. Numbers are shown as they are, without separators. Lists of days
+  are joined with `listComma` and `listAnd` under `event.rule`, because
+  `Intl.ListFormat` would write "a, b, and c" for some readers of English.
+- **Texts have to fit the English ones:** a placeholder that English does not have,
+  or a plural of what is no number there, is a mistake. The other way round is
+  fine, so English texts pass more than they need where other languages may need it.
+- How an event repeats is put together from keys under `event.rule`, by
+  `sayRule` in `web/src/calendar/words.ts`. Rules that are too unusual only say
+  that the event repeats.
 - Text between `backquotes` is shown as code (`<Marked>`). No HTML in
   translations.
 - **Checks:** `make types` writes `web/src/i18n/keys.ts` from `en.json`, so a
@@ -890,10 +894,12 @@ folders. Task 31 lists every place.
   part of `make test`, reports for every other file what is missing, what is no
   longer in English, and placeholders or plural arguments that differ; in
   `de.json` that fails the test. A test fails on letters outside ASCII in the
-  code. A pseudo-language, in which every text is in brackets, shows on screen
-  what is still in the code.
-- **The server** says only what is listed in `internal/phrase/phrases.go`. The
-  API sends the code, the details and the English text, as does the outbox in
+  code, unless a comment on the line says why (`// letters: …`), and another on a key
+  that the Go code asks for and `en.json` does not have. A pseudo-language, in which
+  every text is in brackets, shows on screen what is still in the code; `make dev-api`
+  offers it.
+- **The server** says only what is listed in `internal/phrase/phrases.go`, by code;
+  the texts are under `server`. The API sends the code, the details and the English text, as does the outbox in
   the database. The browser translates it with the `server` part of the file
   and shows the English text where it does not know the code. What mail servers
   and providers say is quoted and stays as it is.

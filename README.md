@@ -37,7 +37,7 @@ small server.
 - **Share what you want to** (from M12): a mail folder, an account, a calendar or
   an address book, with other users of the same Scrinium, to read or to write.
 - **In your language** (from M10): one file per language that anyone can
-  translate, also without building Scrinium. **And in your colours** (from M11):
+  translate, also without building Scrinium, see [docs/translating.md](docs/translating.md). **And in your colours** (from M11):
   themes for light and dark.
 
 Non-goals: being a mail *server*, help-desk features such as assigning messages
@@ -249,6 +249,7 @@ deploy/              Podman Quadlet units
 dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
 docs/calendar.md     setting up calendar and contacts, phones, backup
 docs/oauth.md        setting up the sign-in with Google and Microsoft
+docs/translating.md  adding or correcting a language, also without building Scrinium
 docs/architecture.md design decisions and the reasoning behind them
 docs/ui-plan.md      the plan for the new interface (M11)
 docs/tasks/          task briefs for the next steps, one pull request each

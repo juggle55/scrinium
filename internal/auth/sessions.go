@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/auth/queries"
 	"github.com/juggle55/scrinium/internal/db"
 )
 
@@ -61,33 +62,31 @@ func newToken() string {
 
 // start creates a session. confirmed means that the user does not have to prove
 // again who they are for a while.
-func (s *Service) start(ctx context.Context, tx *sql.Tx, user User, method Method, confirmed bool, c Client) (Session, error) {
-	out := Session{Token: newToken(), User: user, Browser: c.Browser}
+func (s *Service) start(ctx context.Context, q *queries.Queries, user User, method Method, confirmed bool, c Client) (out Session, err error) {
+	out = Session{Token: newToken(), User: user, Browser: c.Browser}
 	now := s.now().UTC()
 	at := ""
 	if confirmed {
 		at = db.Timestamp(now)
 	}
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, user_agent, method, confirmed_at)
-		VALUES (?1, ?2, ?3, ?3, ?4, ?5, ?6, ?7) RETURNING id`,
-		hashToken(out.Token), user.ID, db.Timestamp(now), db.Timestamp(now.Add(SessionLifetime)), truncate(c.UserAgent, maxUserAgent), method, at).Scan(&out.ID); err != nil {
+	if out.ID, err = q.AddSession(ctx, queries.AddSessionParams{
+		TokenHash: hashToken(out.Token), UserID: user.ID, Now: db.Timestamp(now), ExpiresAt: db.Timestamp(now.Add(SessionLifetime)),
+		UserAgent: truncate(c.UserAgent, maxUserAgent), Method: string(method), ConfirmedAt: at,
+	}); err != nil {
 		return out, err
 	}
 
 	// A token that Scrinium has not given out itself counts for nothing. Several
 	// users of a browser share one.
-	var given bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM browsers WHERE token_hash = ?1),
-		NOT EXISTS (SELECT 1 FROM browsers WHERE token_hash = ?1 AND user_id = ?2)`, hashToken(c.Browser), user.ID).Scan(&given, &out.New); err != nil {
+	browser, err := q.KnowsBrowser(ctx, queries.KnowsBrowserParams{TokenHash: hashToken(c.Browser), UserID: user.ID})
+	if err != nil {
 		return out, err
 	}
-	if !given {
+	out.New = browser.New
+	if !browser.Given {
 		out.Browser = newToken()
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?, ?, ?)
-		ON CONFLICT DO UPDATE SET last_login = excluded.last_login`, user.ID, hashToken(out.Browser), db.Timestamp(now))
-	return out, err
+	return out, q.RememberBrowser(ctx, queries.RememberBrowserParams{UserID: user.ID, TokenHash: hashToken(out.Browser), LastLogin: db.Timestamp(now)})
 }
 
 // Login is a session as shown to its user.
@@ -108,77 +107,54 @@ type Login struct {
 // Logins lists where a user is logged in, the current one first, then the last
 // used.
 func (s *Service) Logins(ctx context.Context, userID, currentID int64) ([]Login, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.user_agent, s.created_at, s.last_seen_at, s.method, s.id = ?1 AS current, COALESCE(d.id, 0), COALESCE(d.name, '')
-		FROM sessions AS s LEFT JOIN push_devices AS d ON d.session_id = s.id
-		WHERE s.user_id = ?2 AND s.expires_at > ?3 ORDER BY current DESC, s.last_seen_at DESC, s.id DESC`,
-		currentID, userID, db.Timestamp(s.now()))
+	found, err := s.q.Logins(ctx, queries.LoginsParams{CurrentID: currentID, UserID: userID, Now: db.Timestamp(s.now())})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	list := []Login{}
-	for rows.Next() {
-		var l Login
-		if err := rows.Scan(&l.ID, &l.UserAgent, &l.CreatedAt, &l.LastSeenAt, &l.Method, &l.Current, &l.DeviceID, &l.DeviceName); err != nil {
-			return nil, err
-		}
-		list = append(list, l)
+	for _, l := range found {
+		list = append(list, Login{
+			ID: l.ID, UserAgent: l.UserAgent, CreatedAt: l.CreatedAt, LastSeenAt: l.LastSeenAt, Method: Method(l.Method),
+			Current: l.Current, DeviceID: l.DeviceID, DeviceName: l.DeviceName,
+		})
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // EndLogin ends one session of a user.
 func (s *Service) EndLogin(ctx context.Context, userID, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE id = ? AND user_id = ?`, id, userID)
-	return expectRow(ErrNoLogin, res, err)
+	n, err := s.q.EndLogin(ctx, queries.EndLoginParams{ID: id, UserID: userID})
+	return expectRow(ErrNoLogin, n, err)
 }
 
 // EndOthers ends all sessions of a user but one, and returns their ids.
-func (s *Service) EndOthers(ctx context.Context, userID, currentID int64) (ids []int64, err error) {
-	rows, err := s.db.QueryContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id <> ? RETURNING id`, userID, currentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+func (s *Service) EndOthers(ctx context.Context, userID, currentID int64) ([]int64, error) {
+	return s.q.EndOthers(ctx, queries.EndOthersParams{UserID: userID, CurrentID: currentID})
 }
 
 // ConfirmPassword notes that the user of a session has just entered their
 // password. Guessing is as slow as at the login.
 func (s *Service) ConfirmPassword(ctx context.Context, userID, sessionID int64, password string, ip netip.Addr) error {
-	var name string
-	if err := s.db.QueryRowContext(ctx, `SELECT name FROM users WHERE id = ?`, userID).Scan(&name); err != nil {
+	name, err := s.q.UserName(ctx, userID)
+	if err != nil {
 		return err
 	}
 	if _, _, err := s.checkPassword(ctx, name, password, ip); err != nil {
 		return err
 	}
 	s.limiter.succeeded(name, ip)
-	return s.confirmed(ctx, s.db, userID, sessionID)
+	return s.confirmed(ctx, s.q, userID, sessionID)
 }
 
-type execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-func (s *Service) confirmed(ctx context.Context, q execer, userID, sessionID int64) error {
-	res, err := q.ExecContext(ctx, `UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?`, db.Timestamp(s.now()), sessionID, userID)
-	return expectRow(ErrNoSession, res, err)
+func (s *Service) confirmed(ctx context.Context, q *queries.Queries, userID, sessionID int64) error {
+	n, err := q.Confirm(ctx, queries.ConfirmParams{ConfirmedAt: db.Timestamp(s.now()), ID: sessionID, UserID: userID})
+	return expectRow(ErrNoSession, n, err)
 }
 
 // NeedConfirmed returns ErrConfirm unless the user of a session has proven a
 // moment ago who they are.
 func (s *Service) NeedConfirmed(ctx context.Context, userID, sessionID int64) error {
-	var at string
-	err := s.db.QueryRowContext(ctx, `SELECT confirmed_at FROM sessions WHERE id = ? AND user_id = ?`, sessionID, userID).Scan(&at)
+	at, err := s.q.ConfirmedAt(ctx, queries.ConfirmedAtParams{ID: sessionID, UserID: userID})
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNoSession
 	}

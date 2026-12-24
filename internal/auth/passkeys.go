@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"strconv"
 
+	"github.com/juggle55/scrinium/internal/auth/queries"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -45,20 +46,15 @@ type Passkey struct {
 // Passkeys lists the passkeys of a user, oldest first. Without a party, none of
 // them works.
 func (s *Service) Passkeys(ctx context.Context, userID int64, party webauthn.Party) ([]Passkey, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, created_at, last_used_at, rp_id <> ?, copied FROM passkeys WHERE user_id = ? ORDER BY id`, party.ID, userID)
+	found, err := s.q.Passkeys(ctx, queries.PasskeysParams{RpID: party.ID, UserID: userID})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	list := []Passkey{}
-	for rows.Next() {
-		var p Passkey
-		if err := rows.Scan(&p.ID, &p.Name, &p.CreatedAt, &p.LastUsedAt, &p.Elsewhere, &p.Copied); err != nil {
-			return nil, err
-		}
-		list = append(list, p)
+	for _, p := range found {
+		list = append(list, Passkey(p))
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // PasskeyRequest is what a browser needs to use a passkey.
@@ -105,30 +101,26 @@ func (s *Service) AskNewPasskey(ctx context.Context, userID int64, party webauth
 	}
 	handle := make([]byte, 32)
 	rand.Read(handle) //nolint:errcheck // never fails, see crypto/rand
-	if err := s.db.QueryRowContext(ctx, `UPDATE users SET passkey_handle = COALESCE(passkey_handle, ?) WHERE id = ? RETURNING passkey_handle, name`, handle, userID).
-		Scan((*[]byte)(&r.UserHandle), &r.UserName); err != nil {
+	user, err := s.q.PasskeyHandle(ctx, queries.PasskeyHandleParams{PasskeyHandle: handle, ID: userID})
+	if err != nil {
 		return r, err
 	}
+	r.UserHandle, r.UserName = user.PasskeyHandle, user.Name
 	r.Challenge = s.challenges.give(forAdding, userID, party, "user:"+strconv.FormatInt(userID, 10))
 	r.RPID, r.Algorithms = party.ID, webauthn.Algorithms
 	return r, nil
 }
 
 func (s *Service) credentialIDs(ctx context.Context, userID int64, party webauthn.Party) ([]webauthn.Bytes, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT credential_id FROM passkeys WHERE user_id = ? AND rp_id = ? ORDER BY id`, userID, party.ID)
+	ids, err := s.q.CredentialIDs(ctx, queries.CredentialIDsParams{UserID: userID, RpID: party.ID})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	list := []webauthn.Bytes{}
-	for rows.Next() {
-		var id []byte
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
+	for _, id := range ids {
 		list = append(list, id)
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 func cleanPasskeyName(name string) (string, error) {
@@ -158,8 +150,9 @@ func (s *Service) AddPasskey(ctx context.Context, userID int64, name string, r w
 		return refused("adding", err)
 	}
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkeys WHERE user_id = ?`, userID).Scan(&count); err != nil {
+		q := s.q.WithTx(tx)
+		count, err := q.CountPasskeys(ctx, userID)
+		if err != nil {
 			return err
 		}
 		if count >= maxPasskeys {
@@ -167,11 +160,11 @@ func (s *Service) AddPasskey(ctx context.Context, userID int64, name string, r w
 		}
 		// One that anyone has already is refused. Otherwise someone could take over the
 		// passkey of another user, who would then log in to their account.
-		res, err := tx.ExecContext(ctx, `
-			INSERT INTO passkeys (user_id, credential_id, public_key, algorithm, rp_id, counter, name, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (credential_id) DO NOTHING`,
-			userID, c.ID, c.PublicKey, c.Algorithm, party.ID, c.Counter, name, db.Timestamp(s.now()))
-		if err := expectRow(ErrPasskey, res, err); errors.Is(err, ErrPasskey) {
+		n, err := q.AddPasskey(ctx, queries.AddPasskeyParams{
+			UserID: userID, CredentialID: c.ID, PublicKey: c.PublicKey, Algorithm: c.Algorithm,
+			RpID: party.ID, Counter: c.Counter, Name: name, CreatedAt: db.Timestamp(s.now()),
+		})
+		if err := expectRow(ErrPasskey, n, err); errors.Is(err, ErrPasskey) {
 			return refused("adding", errors.New("it exists already"))
 		} else if err != nil {
 			return err
@@ -186,14 +179,14 @@ func (s *Service) RenamePasskey(ctx context.Context, userID, id int64, name stri
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE passkeys SET name = ? WHERE id = ? AND user_id = ?`, name, id, userID)
-	return expectRow(ErrNoPasskey, res, err)
+	n, err := s.q.RenamePasskey(ctx, queries.RenamePasskeyParams{Name: name, ID: id, UserID: userID})
+	return expectRow(ErrNoPasskey, n, err)
 }
 
 // DeletePasskey removes a passkey. The user needs to be confirmed.
 func (s *Service) DeletePasskey(ctx context.Context, userID, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM passkeys WHERE id = ? AND user_id = ?`, id, userID)
-	return expectRow(ErrNoPasskey, res, err)
+	n, err := s.q.DeletePasskey(ctx, queries.DeletePasskeyParams{ID: id, UserID: userID})
+	return expectRow(ErrNoPasskey, n, err)
 }
 
 var errChallenge = errors.New("unknown, used or old challenge")
@@ -213,11 +206,12 @@ func (s *Service) LoginPasskey(ctx context.Context, a webauthn.Assertion, c Clie
 		return out, false, &RateLimitedError{RetryAfter: wait}
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
 		var user User
-		if user, copied, err = s.usePasskey(ctx, tx, forLogin, 0, a); err != nil {
+		if user, copied, err = s.usePasskey(ctx, q, forLogin, 0, a); err != nil {
 			return err
 		}
-		out, err = s.start(ctx, tx, user, ByPasskey, true, c)
+		out, err = s.start(ctx, q, user, ByPasskey, true, c)
 		return err
 	})
 	if err == nil {
@@ -229,15 +223,16 @@ func (s *Service) LoginPasskey(ctx context.Context, a webauthn.Assertion, c Clie
 // ConfirmPasskey notes that the user of a session has just used a passkey.
 func (s *Service) ConfirmPasskey(ctx context.Context, userID, sessionID int64, a webauthn.Assertion) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		if _, _, err := s.usePasskey(ctx, tx, forConfirming, userID, a); err != nil {
+		q := s.q.WithTx(tx)
+		if _, _, err := s.usePasskey(ctx, q, forConfirming, userID, a); err != nil {
 			return err
 		}
-		return s.confirmed(ctx, tx, userID, sessionID)
+		return s.confirmed(ctx, q, userID, sessionID)
 	})
 }
 
 // usePasskey checks a passkey and returns whose it is.
-func (s *Service) usePasskey(ctx context.Context, tx *sql.Tx, p purpose, userID int64, a webauthn.Assertion) (user User, copied bool, err error) {
+func (s *Service) usePasskey(ctx context.Context, q *queries.Queries, p purpose, userID int64, a webauthn.Assertion) (user User, copied bool, err error) {
 	at := "login"
 	if p == forConfirming {
 		at = "confirming"
@@ -250,30 +245,23 @@ func (s *Service) usePasskey(ctx context.Context, tx *sql.Tx, p purpose, userID 
 	if !ok {
 		return user, false, refused(at, errChallenge)
 	}
-	var id int64
-	c := webauthn.Credential{ID: a.ID}
-	// Without a handle, nobody knows who it claims to be. A device that was told
-	// which passkeys count may leave it out.
-	err = tx.QueryRowContext(ctx, `
-		SELECT k.id, k.public_key, k.algorithm, k.counter, u.id, u.name FROM passkeys AS k JOIN users AS u ON u.id = k.user_id
-		WHERE k.credential_id = ?1 AND k.rp_id = ?2 AND (u.passkey_handle = ?3 OR ?4 <> 0 AND length(?3) = 0) AND ?4 IN (0, u.id)`,
-		[]byte(a.ID), party.ID, notNil(a.UserHandle), userID).Scan(&id, &c.PublicKey, &c.Algorithm, &c.Counter, &user.ID, &user.Name)
+	found, err := q.FindPasskey(ctx, queries.FindPasskeyParams{CredentialID: a.ID, RpID: party.ID, Handle: notNil(a.UserHandle), UserID: userID})
 	if errors.Is(err, sql.ErrNoRows) {
 		return user, false, refused(at, errors.New("unknown"))
 	}
 	if err != nil {
 		return user, false, err
 	}
+	user = User{ID: found.UserID, Name: found.Name}
+	c := webauthn.Credential{ID: a.ID, PublicKey: found.PublicKey, Algorithm: found.Algorithm, Counter: found.Counter}
 	counter, copied, err := party.Verify(a, c, raw)
 	if err != nil {
 		return user, false, refused(at, err)
 	}
 	if copied {
-		slog.Warn("the counter of a passkey went backwards, there may be a copy", "passkey", id, "user", user.ID)
+		slog.Warn("the counter of a passkey went backwards, there may be a copy", "passkey", found.ID, "user", user.ID)
 	}
-	// The highest one stays, so that a copy that lags behind is noticed each time.
-	if _, err := tx.ExecContext(ctx, `UPDATE passkeys SET counter = max(counter, ?), copied = copied OR ?, last_used_at = ? WHERE id = ?`,
-		counter, copied, db.Timestamp(s.now()), id); err != nil {
+	if err := q.PasskeyUsed(ctx, queries.PasskeyUsedParams{Counter: int64(counter), Copied: copied, LastUsedAt: db.Timestamp(s.now()), ID: found.ID}); err != nil {
 		return user, false, fmt.Errorf("store the use of a passkey: %w", err)
 	}
 	return user, copied, nil

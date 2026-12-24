@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/juggle55/scrinium/internal/auth/queries"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/locale"
@@ -55,6 +56,7 @@ type User struct {
 // Service implements login and sessions on top of the database.
 type Service struct {
 	db      *sql.DB
+	q       *queries.Queries
 	limiter *limiter
 	// challenges are what passkeys were asked to sign.
 	challenges *challenges
@@ -65,6 +67,7 @@ type Service struct {
 func New(db *sql.DB) *Service {
 	return &Service{
 		db:         db,
+		q:          queries.New(db),
 		limiter:    newLimiter(),
 		challenges: newChallenges(),
 		hashing:    make(chan struct{}, maxParallelHashes),
@@ -102,10 +105,8 @@ func (s *Service) AddUser(ctx context.Context, name, password string) error {
 	if err := ValidatePassword(password); err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO users (name, password_hash) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`,
-		name, hashPassword(password))
-	return expectRow(ErrUserExists, res, err)
+	n, err := s.q.AddUser(ctx, queries.AddUserParams{Name: name, PasswordHash: hashPassword(password)})
+	return expectRow(ErrUserExists, n, err)
 }
 
 // SetPassword changes a user's password and ends all their sessions. Passkeys
@@ -117,34 +118,27 @@ func (s *Service) SetPassword(ctx context.Context, name, password string) error 
 	hash := hashPassword(password)
 
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx,
-			`UPDATE users SET password_hash = ?, updated_at = ? WHERE name = ?`,
-			hash, db.Timestamp(s.now()), name)
-		if err := expectRow(ErrUserNotFound, res, err); err != nil {
+		q := s.q.WithTx(tx)
+		n, err := q.SetPassword(ctx, queries.SetPasswordParams{PasswordHash: hash, UpdatedAt: db.Timestamp(s.now()), Name: name})
+		if err := expectRow(ErrUserNotFound, n, err); err != nil {
+			return err
+		}
+		if err := q.EndSessions(ctx, name); err != nil {
 			return err
 		}
 		// Whoever knew the old one may have used a browser that counts as known.
-		for _, table := range []string{"sessions", "browsers"} {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id = (SELECT id FROM users WHERE name = ?)`, name); err != nil {
-				return err
-			}
-		}
-		return nil
+		return q.ForgetBrowsers(ctx, name)
 	})
 }
 
 // UserExists reports whether a user with this name exists.
 func (s *Service) UserExists(ctx context.Context, name string) (bool, error) {
-	var ok bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = ?)`, name).Scan(&ok)
-	return ok, err
+	return s.q.UserExists(ctx, name)
 }
 
 // HasUsers reports whether anyone can log in at all.
 func (s *Service) HasUsers(ctx context.Context) (bool, error) {
-	var ok bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&ok)
-	return ok, err
+	return s.q.HasUsers(ctx)
 }
 
 // unknownUserHash is checked when the user does not exist, so that the answer
@@ -163,9 +157,10 @@ func (s *Service) checkPassword(ctx context.Context, name, password string, ip n
 	}
 
 	hash = unknownUserHash
-	err = s.db.QueryRowContext(ctx,
-		`SELECT id, name, password_hash FROM users WHERE name = ?`, name).Scan(&user.ID, &user.Name, &hash)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	found, err := s.q.UserByName(ctx, name)
+	if err == nil {
+		user, hash = User{ID: found.ID, Name: found.Name}, found.PasswordHash
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return User{}, "", err
 	}
 
@@ -192,15 +187,16 @@ func (s *Service) Login(ctx context.Context, name, password string, c Client) (o
 		return Session{}, err
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
 		// The password may have changed since the check.
-		var same bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`, user.ID, hash).Scan(&same); err != nil {
+		same, err := q.PasswordIsStill(ctx, queries.PasswordIsStillParams{ID: user.ID, PasswordHash: hash})
+		if err != nil {
 			return err
 		}
 		if !same {
 			return ErrInvalidLogin
 		}
-		out, err = s.start(ctx, tx, user, ByPassword, false, c)
+		out, err = s.start(ctx, q, user, ByPassword, false, c)
 		return err
 	})
 	if err != nil {
@@ -216,24 +212,20 @@ func (s *Service) Login(ctx context.Context, name, password string, c Client) (o
 func (s *Service) Authenticate(ctx context.Context, token string) (user User, refreshed bool, err error) {
 	now := s.now().UTC()
 	hash := hashToken(token)
-	var lastSeen string
-	err = s.db.QueryRowContext(ctx, `
-		SELECT u.id, u.name, s.last_seen_at
-		FROM sessions AS s JOIN users AS u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.expires_at > ?`,
-		hash, db.Timestamp(now)).Scan(&user.ID, &user.Name, &lastSeen)
+	found, err := s.q.SessionUser(ctx, queries.SessionUserParams{TokenHash: hash, Now: db.Timestamp(now)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, ErrNoSession
 	}
 	if err != nil {
 		return User{}, false, err
 	}
-	if lastSeen > db.Timestamp(now.Add(-refreshInterval)) {
+	user = User{ID: found.ID, Name: found.Name}
+	if found.LastSeenAt > db.Timestamp(now.Add(-refreshInterval)) {
 		return user, false, nil
 	}
-	_, err = s.db.ExecContext(ctx,
-		`UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?`,
-		db.Timestamp(now), db.Timestamp(now.Add(SessionLifetime)), hash)
+	err = s.q.ExtendSession(ctx, queries.ExtendSessionParams{
+		LastSeenAt: db.Timestamp(now), ExpiresAt: db.Timestamp(now.Add(SessionLifetime)), TokenHash: hash,
+	})
 	if err != nil {
 		return User{}, false, err
 	}
@@ -242,7 +234,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (user User, re
 
 // SessionID returns the id of a session, for what belongs to it.
 func (s *Service) SessionID(ctx context.Context, token string) (id int64, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT id FROM sessions WHERE token_hash = ?`, hashToken(token)).Scan(&id)
+	id, err = s.q.SessionID(ctx, hashToken(token))
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNoSession
 	}
@@ -251,8 +243,7 @@ func (s *Service) SessionID(ctx context.Context, token string) (id int64, err er
 
 // Logout ends the session. An unknown token is not an error.
 func (s *Service) Logout(ctx context.Context, token string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hashToken(token))
-	return err
+	return s.q.Logout(ctx, hashToken(token))
 }
 
 // ContactOrder is the name that counts when contacts are sorted.
@@ -293,9 +284,13 @@ type Preferences struct {
 }
 
 // Preferences returns what a user has chosen.
-func (s *Service) Preferences(ctx context.Context, userID int64) (p Preferences, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT mark_seen_on_open, language, contact_order, notify_detail, reminders, unread_badge, conversations, formatting, undo_seconds FROM users WHERE id = ?`, userID).Scan(&p.MarkSeenOnOpen, &p.Language, &p.ContactOrder, &p.NotifyDetail, &p.Reminders, &p.UnreadBadge, &p.Conversations, &p.Formatting, &p.UndoSeconds)
-	return p, err
+func (s *Service) Preferences(ctx context.Context, userID int64) (Preferences, error) {
+	p, err := s.q.Preferences(ctx, userID)
+	return Preferences{
+		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: ContactOrder(p.ContactOrder),
+		NotifyDetail: NotifyDetail(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
+		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
+	}, err
 }
 
 // SetPreferences replaces what a user has chosen.
@@ -314,21 +309,21 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 	if !slices.Contains([]int{0, 5, 10, 20, 30}, p.UndoSeconds) {
 		return invalid.New(phrase.BadRequest.Say())
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET undo_seconds = ?, mark_seen_on_open = ?, language = ?, contact_order = ?, notify_detail = ?, unread_badge = ?, conversations = ?, formatting = ?,
-		-- What was due before is not made up for.
-		reminders_since = iif(? AND NOT reminders, ?, reminders_since), reminders = ? WHERE id = ?`,
-		p.UndoSeconds, p.MarkSeenOnOpen, p.Language, p.ContactOrder, p.NotifyDetail, p.UnreadBadge, p.Conversations, p.Formatting, p.Reminders, s.now().Unix(), p.Reminders, userID)
-	return err
+	return s.q.SetPreferences(ctx, queries.SetPreferencesParams{
+		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: string(p.ContactOrder),
+		NotifyDetail: string(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
+		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
+		Now: s.now().Unix(), ID: userID,
+	})
 }
 
 // Cleanup deletes expired sessions and forgotten login failures.
 func (s *Service) Cleanup(ctx context.Context) error {
 	s.limiter.prune()
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM browsers WHERE last_login <= ?`, db.Timestamp(s.now().Add(-BrowserLifetime))); err != nil {
+	if err := s.q.DeleteOldBrowsers(ctx, db.Timestamp(s.now().Add(-BrowserLifetime))); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, db.Timestamp(s.now()))
-	return err
+	return s.q.DeleteExpiredSessions(ctx, db.Timestamp(s.now()))
 }
 
 // RunCleanup calls Cleanup now and then once per hour until ctx ends.
@@ -360,9 +355,8 @@ func truncate(s string, n int) string {
 }
 
 // expectRow returns missing if a statement changed nothing.
-func expectRow(missing error, res sql.Result, err error) error {
-	changed, err := db.Changed(res, err)
-	if err == nil && !changed {
+func expectRow(missing error, changed int64, err error) error {
+	if err == nil && changed == 0 {
 		return missing
 	}
 	return err

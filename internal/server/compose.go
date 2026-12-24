@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -27,9 +29,8 @@ const (
 	suggestions  = 8
 )
 
-func (s *server) listDrafts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Send.Drafts(r.Context(), userID(r.Context()))
-	respond(w, http.StatusOK, list, err)
+func (s *server) listDrafts(ctx context.Context, _ none) ([]send.Summary, error) {
+	return s.opts.Send.Drafts(ctx, userID(ctx))
 }
 
 // newDraft is how a message starts.
@@ -54,21 +55,14 @@ const (
 
 // createDraft starts a message: a new one, or one that answers or forwards
 // another.
-func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
-	var req newDraft
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, err)
-		return
-	}
+func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Draft, err error) {
+	req := in.Body
 	if req.Mode == modeContinue {
-		d, err := s.continueDraft(r, req.MessageID)
-		respond(w, http.StatusCreated, d, err)
-		return
+		return s.continueDraft(ctx, req.MessageID)
 	}
-	list, err := s.opts.Accounts.List(r.Context(), userID(r.Context()))
+	list, err := s.opts.Accounts.List(ctx, userID(ctx))
 	if err != nil {
-		fail(w, err)
-		return
+		return d, err
 	}
 	account := func(id int64) accounts.Account {
 		i := slices.IndexFunc(list, func(a accounts.Account) bool { return a.ID == id })
@@ -81,17 +75,15 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 	var from accounts.Sender
 	switch req.Mode {
 	case "", modeNew:
-		id, err := s.orNone(r.Context(), access.Write, access.Account, req.AccountID)
+		id, err := s.orNone(ctx, access.Write, access.Account, req.AccountID)
 		if err != nil {
-			fail(w, err)
-			return
+			return d, err
 		}
 		from = account(id).DefaultSender()
 	case modeReply, modeReplyAll, modeForward:
-		_, l, m, err := s.openMessage(r.Context(), req.MessageID)
+		_, l, m, err := s.openMessage(ctx, req.MessageID)
 		if err != nil {
-			fail(w, messageError(err))
-			return
+			return d, messageError(err)
 		}
 		from = account(l.AccountID).SenderFor(m)
 		language := locale.In(req.Language)
@@ -107,13 +99,11 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		o = mime.Reply(m, req.Mode == modeReplyAll, own, language)
 	default:
-		fail(w, errBadRequest)
-		return
+		return d, errBadRequest
 	}
-	p, err := s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
+	p, err := s.opts.Auth.Preferences(ctx, userID(ctx))
 	if err != nil {
-		fail(w, err)
-		return
+		return d, err
 	}
 	if !p.Formatting {
 		o.Rich = nil
@@ -121,18 +111,17 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		d := rich.FromText(o.Text)
 		o.Rich = &d
 	}
-	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r.Context()), from.ID, o)
-	respond(w, http.StatusCreated, d, err)
+	return s.opts.Send.CreateDraft(ctx, userID(ctx), from.ID, o)
 }
 
 // continueDraft makes a draft of a message in a Drafts folder. That needs Write,
 // because the message is replaced when the draft changes.
-func (s *server) continueDraft(r *http.Request, messageID int64) (d send.Draft, err error) {
-	g, err := s.may(r.Context(), access.Write, access.Message, messageID)
+func (s *server) continueDraft(ctx context.Context, messageID int64) (d send.Draft, err error) {
+	g, err := s.may(ctx, access.Write, access.Message, messageID)
 	if err != nil {
 		return d, err
 	}
-	l, err := s.opts.Mail.Locate(r.Context(), g.Owner, messageID)
+	l, err := s.opts.Mail.Locate(ctx, g.Owner, messageID)
 	if err != nil {
 		return d, err
 	}
@@ -140,8 +129,8 @@ func (s *server) continueDraft(r *http.Request, messageID int64) (d send.Draft, 
 		return d, errBadRequest
 	}
 	place := mailsync.DraftPlace{Mailbox: l.Mailbox, UIDValidity: l.UIDValidity, UID: l.UID}
-	return s.opts.Send.Continue(r.Context(), g.Owner, l.AccountID, place, func() ([]byte, error) {
-		return s.opts.Sync.Source(r.Context(), l)
+	return s.opts.Send.Continue(ctx, g.Owner, l.AccountID, place, func() ([]byte, error) {
+		return s.opts.Sync.Source(ctx, l)
 	})
 }
 
@@ -162,14 +151,11 @@ type converted struct {
 	Plain bool `json:"plain"`
 }
 
-// convertText changes between plain and formatted text. It stores nothing.
-func (s *server) convertText(w http.ResponseWriter, r *http.Request) {
-	var req convertRequest
-	if err := readLargeJSON(w, r, &req, maxDraftJSON); err != nil {
-		fail(w, err)
-		return
-	}
+// convertText changes between plain and formatted text, or reads HTML that was
+// pasted. It stores nothing.
+func (s *server) convertText(_ context.Context, in with[partial[convertRequest]]) (converted, error) {
 	var d rich.Doc
+	req := in.Body.Given
 	switch {
 	case req.Rich != nil:
 		d = rich.Clean(*req.Rich)
@@ -178,64 +164,58 @@ func (s *server) convertText(w http.ResponseWriter, r *http.Request) {
 	case req.Text != nil:
 		d = rich.FromText(*req.Text)
 	default:
-		fail(w, errBadRequest)
-		return
+		return converted{}, errBadRequest
 	}
 	if len(d) > rich.MaxBlocks && req.Rich == nil {
-		fail(w, invalid.New(phrase.TooLongToFormat.Say()))
-		return
+		return converted{}, invalid.New(phrase.TooLongToFormat.Say())
 	}
-	writeJSON(w, http.StatusOK, converted{d.Text(), d, d.IsPlain()})
+	return converted{d.Text(), d, d.IsPlain()}, nil
 }
 
-func (s *server) getDraft(w http.ResponseWriter, r *http.Request) {
-	var d send.Draft
-	g, err := s.may(r.Context(), access.Read, access.Draft, pathID(r))
-	if err == nil {
-		d, err = s.opts.Send.Draft(r.Context(), g.Owner, pathID(r))
+func (s *server) getDraft(ctx context.Context, in byID) (d send.Draft, err error) {
+	g, err := s.may(ctx, access.Read, access.Draft, in.ID)
+	if err != nil {
+		return d, err
 	}
-	respond(w, http.StatusOK, d, err)
+	return s.opts.Send.Draft(ctx, g.Owner, in.ID)
 }
 
-func (s *server) updateDraft(w http.ResponseWriter, r *http.Request) {
-	var c send.Content
-	var g access.Grant
-	err := readLargeJSON(w, r, &c, maxDraftJSON)
+func (s *server) updateDraft(ctx context.Context, in byIDWith[send.Content]) error {
+	c := in.Body
+	g, err := s.may(ctx, access.Write, access.Draft, in.ID)
 	if err == nil {
-		g, err = s.may(r.Context(), access.Write, access.Draft, pathID(r))
+		c.AccountID, err = s.orNone(ctx, access.Read, access.Account, c.AccountID)
 	}
 	if err == nil {
-		c.AccountID, err = s.orNone(r.Context(), access.Read, access.Account, c.AccountID)
+		c.SenderID, err = s.orNone(ctx, access.Write, access.Sender, c.SenderID)
 	}
-	if err == nil {
-		c.SenderID, err = s.orNone(r.Context(), access.Write, access.Sender, c.SenderID)
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		err = s.opts.Send.UpdateDraft(r.Context(), g.Owner, pathID(r), c)
-	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Send.UpdateDraft(ctx, g.Owner, in.ID, c)
 }
 
-func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r.Context(), access.Write, access.Draft, pathID(r))
-	if err == nil {
-		err = s.opts.Send.DeleteDraft(r.Context(), g.Owner, pathID(r))
+func (s *server) deleteDraft(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Draft, in.ID)
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Send.DeleteDraft(ctx, g.Owner, in.ID)
 }
 
-// closeDraft is called when the user stops writing.
-func (s *server) closeDraft(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r.Context(), access.Write, access.Draft, pathID(r))
-	if err == nil {
-		err = s.opts.Send.CloseDraft(r.Context(), g.Owner, pathID(r))
+// closeDraft says that the user has stopped writing, so that the copy on the mail
+// server can follow at once.
+func (s *server) closeDraft(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Draft, in.ID)
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Send.CloseDraft(ctx, g.Owner, in.ID)
 }
 
 // upload attaches a file to a draft. The form has the field "draftId",
-// followed by the file as "file".
-func (s *server) upload(w http.ResponseWriter, r *http.Request) {
+// followed by the file as "file". The answer is an Upload.
+func (s *server) upload(w http.ResponseWriter, r *http.Request, _ none) {
 	limit := s.opts.Send.MaxUpload()
 	r.Body = http.MaxBytesReader(w, r.Body, limit+64<<10)
 	a, draftID, err := readUpload(r, limit)
@@ -282,12 +262,12 @@ func readUpload(r *http.Request, limit int64) (a mime.Attachment, draftID int64,
 	return a, draftID, nil
 }
 
-func (s *server) deleteUpload(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r.Context(), access.Write, access.Upload, pathID(r))
-	if err == nil {
-		err = s.opts.Send.DeleteUpload(r.Context(), g.Owner, pathID(r))
+func (s *server) deleteUpload(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Upload, in.ID)
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Send.DeleteUpload(ctx, g.Owner, in.ID)
 }
 
 type sendRequest struct {
@@ -303,26 +283,23 @@ type sendResponse struct {
 }
 
 // sendMessage puts a draft into the outbox. It is sent in the background.
-func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
-	var req sendRequest
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, err)
-		return
+func (s *server) sendMessage(ctx context.Context, in with[sendRequest]) (out sendResponse, err error) {
+	g, err := s.may(ctx, access.Write, access.Draft, in.Body.DraftID)
+	if err != nil {
+		return out, err
 	}
-	var resp sendResponse
-	g, err := s.may(r.Context(), access.Write, access.Draft, req.DraftID)
 	var when send.When
-	if err == nil && req.At != "" {
-		when.At, err = sendTime(req.At)
-	} else if err == nil {
+	if in.Body.At != "" {
+		when.At, err = sendTime(in.Body.At)
+	} else {
 		var p auth.Preferences
-		p, err = s.opts.Auth.Preferences(r.Context(), userID(r.Context()))
-		resp.UndoSeconds, when.Wait = p.UndoSeconds, time.Duration(p.UndoSeconds)*time.Second
+		p, err = s.opts.Auth.Preferences(ctx, userID(ctx))
+		out.UndoSeconds, when.Wait = p.UndoSeconds, time.Duration(p.UndoSeconds)*time.Second
 	}
 	if err == nil {
-		resp.OutboxID, err = s.opts.Send.Queue(r.Context(), g.Owner, req.DraftID, when)
+		out.OutboxID, err = s.opts.Send.Queue(ctx, g.Owner, in.Body.DraftID, when)
 	}
-	respond(w, http.StatusAccepted, resp, err)
+	return out, err
 }
 
 func sendTime(at string) (time.Time, error) {
@@ -333,23 +310,24 @@ func sendTime(at string) (time.Time, error) {
 	return t, nil
 }
 
-func (s *server) listOutbox(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Send.Outbox(r.Context(), userID(r.Context()))
+func (s *server) listOutbox(ctx context.Context, _ none) ([]send.Item, error) {
+	list, err := s.opts.Send.Outbox(ctx, userID(ctx))
 	for i := range list {
 		item := &list[i]
 		if item.ScheduledAt != "" && item.State == send.Queued && item.Blocked == nil && s.opts.Sync.Status(item.AccountID).State == mailsync.Stopped {
 			item.Blocked = phrase.WaitsForLogin.Say()
 		}
 	}
-	respond(w, http.StatusOK, list, err)
+	return list, err
 }
 
-func (s *server) retryOutbox(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
-	if err == nil {
-		err = s.opts.Send.Retry(r.Context(), g.Owner, pathID(r))
+// retryOutbox sends a message now.
+func (s *server) retryOutbox(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Outgoing, in.ID)
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Send.Retry(ctx, g.Owner, in.ID)
 }
 
 // newTime is when to send a message (RFC 3339).
@@ -357,21 +335,16 @@ type newTime struct {
 	At string `json:"at"`
 }
 
-func (s *server) rescheduleOutbox(w http.ResponseWriter, r *http.Request) {
-	var req newTime
-	if err := readJSON(w, r, &req); err != nil {
-		fail(w, err)
-		return
+func (s *server) rescheduleOutbox(ctx context.Context, in byIDWith[newTime]) error {
+	g, err := s.may(ctx, access.Write, access.Outgoing, in.ID)
+	if err != nil {
+		return err
 	}
-	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
-	var at time.Time
-	if err == nil {
-		at, err = sendTime(req.At)
+	at, err := sendTime(in.Body.At)
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		err = s.opts.Send.Reschedule(r.Context(), g.Owner, pathID(r), at)
-	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Send.Reschedule(ctx, g.Owner, in.ID, at)
 }
 
 // editResponse names the draft that a message became again.
@@ -380,25 +353,27 @@ type editResponse struct {
 }
 
 // editOutbox takes a message back and returns the id of its draft.
-func (s *server) editOutbox(w http.ResponseWriter, r *http.Request) {
-	var id int64
-	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
+func (s *server) editOutbox(ctx context.Context, in byID) (out editResponse, err error) {
+	g, err := s.may(ctx, access.Write, access.Outgoing, in.ID)
 	if err == nil {
-		id, err = s.opts.Send.Edit(r.Context(), g.Owner, pathID(r))
+		out.DraftID, err = s.opts.Send.Edit(ctx, g.Owner, in.ID)
 	}
-	respond(w, http.StatusOK, editResponse{id}, err)
+	return out, err
 }
 
-func (s *server) discardOutbox(w http.ResponseWriter, r *http.Request) {
-	g, err := s.may(r.Context(), access.Write, access.Outgoing, pathID(r))
-	if err == nil {
-		err = s.opts.Send.Discard(r.Context(), g.Owner, pathID(r))
+func (s *server) discardOutbox(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.Outgoing, in.ID)
+	if err != nil {
+		return err
 	}
-	respond(w, http.StatusNoContent, nil, err)
+	return s.opts.Send.Discard(ctx, g.Owner, in.ID)
+}
+
+type typedAddress struct {
+	Q string `query:"q"` // the beginning of a name or an address
 }
 
 // suggestAddresses finds contacts and people known from mail.
-func (s *server) suggestAddresses(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Contacts.Suggest(r.Context(), userID(r.Context()), r.URL.Query().Get("q"), suggestions)
-	respond(w, http.StatusOK, list, err)
+func (s *server) suggestAddresses(ctx context.Context, in typedAddress) ([]contacts.Suggestion, error) {
+	return s.opts.Contacts.Suggest(ctx, userID(ctx), in.Q, suggestions)
 }

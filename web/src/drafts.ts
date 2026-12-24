@@ -1,5 +1,5 @@
 import { notify } from "./actions";
-import { api, ApiError, type Account, type Address, type Draft, type DraftContent, type NewDraft, type Sender } from "./api";
+import { api, ApiError, requestForm, type Account, type Address, type Draft, type DraftContent, type NewDraft, type Sender, type Upload } from "./api";
 import { language, t } from "./i18n";
 import { draftsQuery, outboxQuery } from "./queries";
 import type { Range } from "./richText.ts";
@@ -107,14 +107,22 @@ export function saveDraft(id: number): Promise<void> {
   return next;
 }
 
+/** Attaches a file to a draft. */
+export function attachFile(draftId: number, file: File): Promise<Upload> {
+  const form = new FormData();
+  form.append("draftId", String(draftId)); // the server expects it first
+  form.append("file", file);
+  return requestForm(api.uploadUrl(), form);
+}
+
 /** Loads a draft, with changes that could not be stored. */
 export async function loadDraft(id: number): Promise<Draft> {
   await running;
-  let draft = await api.draft(id);
+  let draft = await api.getDraft(id);
   if (draft.id !== id && unsaved.has(id)) {
     // Another program has changed it, but there is something here, too. Then there are two.
     await saveDraft(id);
-    draft = await api.draft(id);
+    draft = await api.getDraft(id);
   }
   return { ...draft, ...unsaved.get(draft.id) };
 }

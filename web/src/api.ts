@@ -5,16 +5,14 @@ import type {
   Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult,
   AddressBookChange, AddressBookRemoval, AddressBooks, AnsweredInvitation, AuthServer, CalendarChange,
   CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, Confirmation, ConfirmedServer,
-  Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertRequest,
-  ConvertedText, CurrentImport, DAVAccount, DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary,
-  EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal, EventRemoval,
+  Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, CurrentImport, DAVAccount,
+  DAVLogin, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal, EventRemoval,
   ImageSender, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation,
   InvitationAnswer, LoginEntry, LoginRequest, NewAccount, NewAddressBook, NewCalendar, NewContact,
-  NewDevice, NewEvent, NewPasskey, NewPasskeyRequest, NewSender, NewTime, NotificationSettings,
-  OutboxItem, PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings,
-  Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SendRequest,
-  SendResponse, Sender, SenderChange, SignInRequest, SignInResponse, SignInResult, Suggestion, Upload,
-  User,
+  NewDevice, NewEvent, NewPasskey, NewPasskeyRequest, NewSender, NotificationSettings,
+  PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings, Preferences, Provider,
+  RemovedContact, RemovedEvent, SavedContact, SavedEvent, Sender, SenderChange, SignInRequest,
+  SignInResponse, SignInResult, User,
 } from "./apiTypes.ts";
 import * as client from "./apiClient.ts";
 import { language, say, t } from "./i18n/index.ts";
@@ -98,6 +96,11 @@ export function withQuery(path: string, query: Record<string, string | number | 
 /** An image, for example. */
 export async function loadBlob(path: string): Promise<Blob> {
   return (await check(await load(path), path)).blob();
+}
+
+/** Sends files. T is the answer. */
+export async function requestForm<T>(path: string, form: FormData): Promise<T> {
+  return (await check(await load(path, { method: "POST", body: form }), path)).json();
 }
 
 /** For an answer with one JSON object per line. Calls onLine for each, as it comes. */
@@ -195,36 +198,6 @@ export const api = {
   /** Changes the calendar first, then sends the answer. */
   answerInvitation: (id: number, body: InvitationAnswer, timeZone: string) =>
     request<AnsweredInvitation, InvitationAnswer>("POST", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`, body),
-
-  drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
-  draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),
-  /** Replies introduce the quoted text in the given language. */
-  createDraft: (body: NewDraft & { language: string }) => request<Draft, DraftRequest>("POST", "/api/v1/drafts", body),
-  /** Changes between plain and formatted text, or reads HTML that was pasted. Stores nothing. */
-  convertText: (body: Partial<ConvertRequest>) => request<ConvertedText, Partial<ConvertRequest>>("POST", "/api/v1/drafts/convert", body),
-  updateDraft: (id: number, body: DraftContent) => request<void, DraftContent>("PUT", `/api/v1/drafts/${id}`, body),
-  deleteDraft: (id: number) => request<void>("DELETE", `/api/v1/drafts/${id}`),
-  /** Says that the user has stopped writing, so that the copy on the server can follow at once. */
-  closeDraft: (id: number) => request<void>("POST", `/api/v1/drafts/${id}/closed`),
-  upload: async (draftId: number, file: File): Promise<Upload> => {
-    const form = new FormData();
-    form.append("draftId", String(draftId)); // the server expects it first
-    form.append("file", file);
-    const path = "/api/v1/uploads";
-    return (await check(await load(path, { method: "POST", body: form }), path)).json();
-  },
-  deleteUpload: (id: number) => request<void>("DELETE", `/api/v1/uploads/${id}`),
-  /** Moves the draft to the outbox, where it waits until the given time. */
-  send: (draftId: number, at?: string) => request<SendResponse, SendRequest>("POST", "/api/v1/messages/send", { draftId, at }),
-  outbox: () => request<OutboxItem[]>("GET", "/api/v1/outbox"),
-  rescheduleOutbox: (id: number, at: string) => request<void, NewTime>("PUT", `/api/v1/outbox/${id}/time`, { at }),
-  /** Sends it now. */
-  retryOutbox: (id: number) => request<void>("POST", `/api/v1/outbox/${id}/retry`),
-  /** Turns the message into a draft again. */
-  editOutbox: (id: number) => request<EditResponse>("POST", `/api/v1/outbox/${id}/edit`),
-  discardOutbox: (id: number) => request<void>("DELETE", `/api/v1/outbox/${id}`),
-  suggestAddresses: (query: string) =>
-    request<Suggestion[]>("GET", `/api/v1/addresses?q=${encodeURIComponent(query)}`),
 
   davAccount: () => request<DAVAccount>("GET", "/api/v1/dav/account"),
   /** Logs in first, and stores nothing if that fails. */

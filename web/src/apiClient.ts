@@ -9,16 +9,28 @@ import type {
   ActionResults,
   ArchiveFolder,
   ConversationMessage,
+  ConvertRequest,
+  ConvertedText,
+  Draft,
+  DraftContent,
+  DraftRequest,
+  DraftSummary,
+  EditResponse,
   FoundContacts,
   FoundEvents,
   Locale,
   Mailbox,
   MessageDetail,
   MessagePage,
+  NewTime,
+  OutboxItem,
   PageVisibility,
   SearchElsewhereRequest,
   SearchRequest,
+  SendRequest,
+  SendResponse,
   Status,
+  Suggestion,
 } from "./apiTypes.ts";
 
 /** healthz reports whether the process is up and the database answers. */
@@ -113,3 +125,67 @@ export const searchContacts = (body: SearchElsewhereRequest, signal?: AbortSigna
 /** searchCalendar finds up to 200 events, without those that are hidden. */
 export const searchCalendar = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
   request<FoundEvents>("POST", "/api/v1/search/calendar", body, signal);
+
+export const listDrafts = () =>
+  request<DraftSummary[]>("GET", "/api/v1/drafts");
+
+/** createDraft starts a message: a new one, or one that answers or forwards another. */
+export const createDraft = (body: DraftRequest) =>
+  request<Draft>("POST", "/api/v1/drafts", body);
+
+export const getDraft = (id: number) =>
+  request<Draft>("GET", `/api/v1/drafts/${id}`);
+
+export const updateDraft = (id: number, body: DraftContent) =>
+  request<void>("PUT", `/api/v1/drafts/${id}`, body);
+
+export const deleteDraft = (id: number) =>
+  request<void>("DELETE", `/api/v1/drafts/${id}`);
+
+/**
+ * closeDraft says that the user has stopped writing, so that the copy on the mail server can
+ * follow at once.
+ */
+export const closeDraft = (id: number) =>
+  request<void>("POST", `/api/v1/drafts/${id}/closed`);
+
+/**
+ * convertText changes between plain and formatted text, or reads HTML that was pasted.
+ * It stores nothing.
+ */
+export const convertText = (body: Partial<ConvertRequest>) =>
+  request<ConvertedText>("POST", "/api/v1/drafts/convert", body);
+
+/**
+ * upload attaches a file to a draft. The form has the field "draftId", followed by the file
+ * as "file". The answer is an Upload.
+ */
+export const uploadUrl = () => "/api/v1/uploads";
+
+export const deleteUpload = (id: number) =>
+  request<void>("DELETE", `/api/v1/uploads/${id}`);
+
+/** sendMessage puts a draft into the outbox. It is sent in the background. */
+export const sendMessage = (body: SendRequest) =>
+  request<SendResponse>("POST", "/api/v1/messages/send", body);
+
+export const listOutbox = () =>
+  request<OutboxItem[]>("GET", "/api/v1/outbox");
+
+/** retryOutbox sends a message now. */
+export const retryOutbox = (id: number) =>
+  request<void>("POST", `/api/v1/outbox/${id}/retry`);
+
+export const rescheduleOutbox = (id: number, body: NewTime) =>
+  request<void>("PUT", `/api/v1/outbox/${id}/time`, body);
+
+/** editOutbox takes a message back and returns the id of its draft. */
+export const editOutbox = (id: number) =>
+  request<EditResponse>("POST", `/api/v1/outbox/${id}/edit`);
+
+export const discardOutbox = (id: number) =>
+  request<void>("DELETE", `/api/v1/outbox/${id}`);
+
+/** suggestAddresses finds contacts and people known from mail. */
+export const suggestAddresses = (query: { q: string }) =>
+  request<Suggestion[]>("GET", withQuery("/api/v1/addresses", query));

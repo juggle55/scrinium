@@ -105,7 +105,7 @@ function Item({ item }: { item: OutboxItem }) {
     queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
   };
   const retry = useMutation({ mutationFn: () => api.retryOutbox(item.id), onSettled });
-  const reschedule = useMutation({ mutationFn: (at: string) => api.rescheduleOutbox(item.id, at), onSettled });
+  const reschedule = useMutation({ mutationFn: (at: string) => api.rescheduleOutbox(item.id, { at }), onSettled });
   const discard = useMutation({ mutationFn: () => api.discardOutbox(item.id), onSettled });
   const edit = useMutation({
     mutationFn: () => api.editOutbox(item.id),

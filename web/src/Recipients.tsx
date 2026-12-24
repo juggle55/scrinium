@@ -23,7 +23,7 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
   const typed = value.slice(start).trim();
   const query = useQuery({
     queryKey: [...suggestionsKey, typed],
-    queryFn: () => api.suggestAddresses(typed),
+    queryFn: () => api.suggestAddresses({ q: typed }),
     enabled: open && typed !== "",
     placeholderData: (previous) => previous,
     retry: false,

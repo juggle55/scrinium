@@ -37,6 +37,23 @@ func (s *server) routes() []route {
 		{"POST /api/v1/search/contacts", users, answers(s.searchContacts).stoppable()},
 		{"POST /api/v1/search/calendar", users, answers(s.searchCalendar).stoppable()},
 
+		{"GET /api/v1/drafts", users, answers(s.listDrafts)},
+		{"POST /api/v1/drafts", users, creates(s.createDraft)},
+		{"GET /api/v1/drafts/{id}", users, answers(s.getDraft)},
+		{"PUT /api/v1/drafts/{id}", users, does(s.updateDraft).upTo(maxDraftJSON)},
+		{"DELETE /api/v1/drafts/{id}", users, does(s.deleteDraft)},
+		{"POST /api/v1/drafts/{id}/closed", users, does(s.closeDraft)},
+		{"POST /api/v1/drafts/convert", users, answers(s.convertText).upTo(maxDraftJSON)},
+		{"POST /api/v1/uploads", users, raw(s.upload)},
+		{"DELETE /api/v1/uploads/{id}", users, does(s.deleteUpload)},
+		{"POST /api/v1/messages/send", users, accepts(s.sendMessage)},
+		{"GET /api/v1/outbox", users, answers(s.listOutbox)},
+		{"POST /api/v1/outbox/{id}/retry", users, does(s.retryOutbox)},
+		{"PUT /api/v1/outbox/{id}/time", users, does(s.rescheduleOutbox)},
+		{"POST /api/v1/outbox/{id}/edit", users, answers(s.editOutbox)},
+		{"DELETE /api/v1/outbox/{id}", users, does(s.discardOutbox)},
+		{"GET /api/v1/addresses", users, answers(s.suggestAddresses)},
+
 		// Everything else is no route, or a page of the frontend.
 		{"/api/", users, raw(notFound)},
 		{"/", anyone, raw(s.page)},

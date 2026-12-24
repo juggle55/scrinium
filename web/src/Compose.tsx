@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type Draft, type DraftContent, type Upload } from "./api";
-import { closeDraft, forget, isUnsaved, loadDraft, openDraft, possibleSenders, remember, rememberPlace, saveDraft, senderLabel, takeBack, takePlace } from "./drafts";
+import { attachFile, closeDraft, forget, isUnsaved, loadDraft, openDraft, possibleSenders, remember, rememberPlace, saveDraft, senderLabel, takeBack, takePlace } from "./drafts";
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
 import { t } from "./i18n";
@@ -169,7 +169,7 @@ function Editor({ draft }: { draft: Draft }) {
   const send = useMutation({
     mutationFn: async (at?: string) => {
       await saveDraft(draft.id);
-      return api.send(draft.id, at);
+      return api.sendMessage({ draftId: draft.id, at });
     },
     onSuccess: ({ outboxId, undoSeconds }, at) => {
       const field = text.current;
@@ -198,7 +198,7 @@ function Editor({ draft }: { draft: Draft }) {
     setUploading((n) => n + chosen.length);
     for (const file of chosen) {
       try {
-        const upload = await api.upload(draft.id, file);
+        const upload = await attachFile(draft.id, file);
         setFiles((old) => [...old, upload]);
       } catch (err) {
         setUploadError(`${file.name}: ${(err as Error).message}`);

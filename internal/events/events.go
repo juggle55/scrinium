@@ -28,6 +28,7 @@ const (
 	TypeCalendarStatus  Type = "calendar.status"  // the state of the sync, without data
 	TypeContactsChanged Type = "contacts.changed" // address books or contacts, without data
 	TypeContactsStatus  Type = "contacts.status"  // the state of the sync, without data
+	TypeImportChanged   Type = "import.changed"   // the progress of an import, without data
 )
 
 // bufferSize is how many events may wait for a slow browser.

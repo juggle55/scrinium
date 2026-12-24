@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/secrets"
+	"github.com/juggle55/scrinium/internal/transfer"
 )
 
 const davPassword = davtest.SimPassword // call checks that nothing like it comes back
@@ -41,6 +42,8 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 	s.opts.DAVSync = y
 	s.opts.CalendarEditor = calendar.NewEditor(s.opts.Calendar, y)
 	s.opts.ContactsEditor = contacts.NewEditor(s.opts.Contacts, y)
+	s.opts.Transfer = transfer.NewService(s.opts.DAV, y, s.opts.Events, s.opts.CalendarEditor, s.opts.ContactsEditor)
+	s.t.Cleanup(s.opts.Transfer.Close)
 	s.h = New(s.opts)
 }
 

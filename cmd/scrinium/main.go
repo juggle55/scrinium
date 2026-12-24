@@ -30,6 +30,7 @@ import (
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/server"
+	"github.com/juggle55/scrinium/internal/transfer"
 	"github.com/juggle55/scrinium/web"
 )
 
@@ -147,6 +148,9 @@ func run() error {
 	contactStore := contacts.NewStore(davStore)
 	eventEditor := calendar.NewEditor(calendars, davSync)
 	eventEditor.SkipReminders = devices.SkipReminders
+	contactEditor := contacts.NewEditor(contactStore, davSync)
+	transfers := transfer.NewService(davStore, davSync, hub, eventEditor, contactEditor)
+	defer transfers.Close() // before the sync
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Options{
@@ -165,7 +169,8 @@ func run() error {
 			DAV:             davStore,
 			DAVSync:         davSync,
 			CalendarEditor:  eventEditor,
-			ContactsEditor:  contacts.NewEditor(contactStore, davSync),
+			ContactsEditor:  contactEditor,
+			Transfer:        transfers,
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

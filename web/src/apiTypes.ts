@@ -742,6 +742,110 @@ export type DAVAccount = {
   needsPassword: boolean;
 };
 
+/** ImportState says what is going on with an import. */
+export type ImportState =
+  | "ready" // read, waits for the user
+  | "running" // storing
+  | "stopped" // ended before it was complete, can go on
+  | "done"
+  | "undoing"
+  | "undone";
+
+/** ImportSourceKind says what a file has. */
+export type ImportSourceKind =
+  | "events"
+  | "contacts";
+
+/** ImportSource is what goes into one calendar or address book. */
+export type ImportSource = {
+  /** may be empty */
+  name: string;
+  color: string;
+  kind: ImportSourceKind;
+  entries: number;
+  problems: number;
+  /** tasks and the like, which are left out */
+  others: number;
+  /** columns of a table that Scrinium does not know, and leaves out. */
+  columns: string[];
+};
+
+/** ImportProblem is what cannot be taken over from a file. */
+export type ImportProblem = {
+  /** empty if it has none */
+  title: string;
+  /** where it begins, from 1 */
+  line: number;
+  reason: ServerText;
+};
+
+/** Import is what the user sees of one. */
+export type Import = {
+  id: string;
+  state: ImportState;
+  sources: ImportSource[];
+  /** problems are the first ones of all files, problemCount is how many there are. */
+  problems: ImportProblem[];
+  problemCount: number;
+  /** to store, or to undo */
+  total: number;
+  finished: number;
+  added: number;
+  replaced: number;
+  /** refused are the first entries that could not be stored. */
+  refused: ImportProblem[];
+  refusedCount: number;
+  /** kept could not be undone, because they have changed since. */
+  kept: number;
+  /** error is why it ended early. It is missing if the user has stopped it. */
+  error?: ServerText;
+  canUndo: boolean;
+};
+
+/**
+ * ImportTarget is where the entries of one source go: into a collection, into a new one with
+ * a name, or nowhere.
+ */
+export type ImportTarget = {
+  collectionId: number;
+  newName: string;
+  /** #rrggbb, for a new calendar */
+  color: string;
+};
+
+/** ImportPreview says what would happen to the entries of one source. */
+export type ImportPreview = {
+  new: number;
+  /** there already, and the same */
+  same: number;
+  /** different are there already, but not the same. */
+  different: number;
+  /** elsewhere are in another calendar or address book of the user. */
+  elsewhere: number;
+  /** twice are more than once in the files. */
+  twice: number;
+  /** examples are titles of those that differ. */
+  examples: string[];
+};
+
+export type ImportPreviewRequest = {
+  /** in the order of the sources */
+  targets: ImportTarget[];
+};
+
+/** ImportStart is what to import. */
+export type ImportStart = {
+  /** in the order of the sources */
+  targets: ImportTarget[];
+  /** replace is for those that are different from what is there. */
+  replace: boolean;
+};
+
+/** CurrentImport has nothing if the user has not chosen a file, or an hour ago. */
+export type CurrentImport = {
+  import: Import | null;
+};
+
 /** AddressBook is an address book on the server. */
 export type AddressBook = {
   id: number;
@@ -1452,7 +1556,8 @@ export type LiveEvent =
   | "calendar.changed" // calendars or events, without data
   | "calendar.status" // the state of the sync, without data
   | "contacts.changed" // address books or contacts, without data
-  | "contacts.status"; // the state of the sync, without data
+  | "contacts.status" // the state of the sync, without data
+  | "import.changed"; // the progress of an import, without data
 
 /**
  * MailboxChanged means messages, flags or unread counts of a mailbox changed, or that the

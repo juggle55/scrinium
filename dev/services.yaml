@@ -14,7 +14,7 @@
 #   IMAP     localhost:31143 (plain)
 #
 # Radicale (calendars, contacts; the default server): users "alice", "bob", "carol",
-# "dave" and "erin" with the password "pass", data is kept in the named volume
+# "dave", "erin" and "frank" with the password "pass", data is kept in the named volume
 # scrinium-dev-radicale.
 #   CalDAV/CardDAV  http://localhost:5232/
 #
@@ -36,6 +36,7 @@ data:
     carol:pass
     dave:pass
     erin:pass
+    frank:pass
 ---
 apiVersion: v1
 kind: Pod

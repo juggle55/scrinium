@@ -26,6 +26,7 @@ import (
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
+	"github.com/juggle55/scrinium/internal/transfer"
 )
 
 // Options are the dependencies the HTTP layer needs.
@@ -51,6 +52,8 @@ type Options struct {
 	CalendarEditor *calendar.Editor
 	// ContactsEditor changes contacts and address books.
 	ContactsEditor *contacts.Editor
+	// Transfer imports and exports events and contacts.
+	Transfer *transfer.Service
 	Version        string
 	Frontend       fs.FS // built single-page app (web/dist)
 
@@ -162,6 +165,15 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("DELETE /api/v1/calendar/events/{id}", s.deleteEvent)
 	api.HandleFunc("POST /api/v1/calendar/events/{id}/answer", s.answerEvent)
 	api.HandleFunc("POST /api/v1/calendar/events/{id}/invite", s.inviteAgain)
+	api.HandleFunc("GET /api/v1/export", s.exportEverything)
+	api.HandleFunc("GET /api/v1/calendars/{id}/export", s.exportCalendar)
+	api.HandleFunc("GET /api/v1/address-books/{id}/export", s.exportAddressBook)
+	api.HandleFunc("GET /api/v1/import", s.getImport)
+	api.HandleFunc("POST /api/v1/import", s.readImport)
+	api.HandleFunc("POST /api/v1/import/{id}/preview", s.previewImport)
+	api.HandleFunc("POST /api/v1/import/{id}/start", s.startImport)
+	api.HandleFunc("POST /api/v1/import/{id}/undo", s.undoImport)
+	api.HandleFunc("DELETE /api/v1/import/{id}", s.stopImport)
 	api.HandleFunc("GET /api/v1/events", s.events)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, phrase.Untranslated("not found"))

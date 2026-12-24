@@ -116,7 +116,7 @@ func (e *Event) starts(from, to time.Time, b *Budget, yield func(moment) bool) {
 	if e.rule == nil || e.rule.ignored {
 		return
 	}
-	next := e.rule.iterator()
+	next := e.rule.iteratorFrom(from)
 	for range maxSteps {
 		wall, ok := next()
 		if !ok || wall.After(to) {

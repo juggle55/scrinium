@@ -9,8 +9,8 @@ import (
 	"unicode"
 
 	"github.com/juggle55/scrinium/internal/invalid"
-	"github.com/juggle55/scrinium/internal/mail/search"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/search"
 )
 
 // Scope limits a search.
@@ -41,7 +41,7 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 	var args []any
 	var match []string
 	for _, c := range q {
-		if c.IsText() && indexed(c.Text) && !c.Not {
+		if c.IsText() && search.Indexed(c.Text) && !c.Not {
 			match = append(match, matchTerm(c))
 		} else if c.Kind != search.In { // see searchFolders
 			sql, values := condition(c)
@@ -98,7 +98,7 @@ func condition(c search.Condition) (sql string, args []any) {
 	case search.After:
 		return "(m.received_at >= ?)", []any{formatTime(c.Time)}
 	}
-	if indexed(c.Text) {
+	if search.Indexed(c.Text) {
 		return "(" + inIndex + ")", []any{matchTerm(c)}
 	}
 	return like(c)
@@ -273,34 +273,15 @@ func (b Mailbox) isCalled(name string) bool {
 	return strings.EqualFold(path, name) || strings.EqualFold(short, name) || strings.EqualFold(b.Name, name)
 }
 
-// indexed reports whether the index can find a text: it needs three
-// characters, and drops accents that are characters of their own.
-func indexed(text string) bool {
-	n := 0
-	for _, r := range text {
-		if !unicode.Is(unicode.Mn, r) {
-			n++
-		}
-	}
-	return n >= 3
-}
-
-// matchTerm writes a condition in the language of FTS5. Inside quotes, nothing
-// has a special meaning.
+// matchTerm writes a condition in the language of FTS5.
 func matchTerm(c search.Condition) string {
 	column := map[search.Kind]string{search.Subject: "subject : ", search.From: "sender : ", search.To: "recipients : "}[c.Kind]
-	return column + `"` + strings.ReplaceAll(c.Text, `"`, `""`) + `"`
+	return column + search.Term(c.Text)
 }
 
-// like finds short texts without the index. LIKE only ignores the case of
-// ASCII letters, so other ones are tried both ways.
+// like finds short texts without the index.
 func like(c search.Condition) (sql string, args []any) {
-	patterns := []string{c.Text}
-	for _, p := range []string{strings.ToLower(c.Text), strings.ToUpper(c.Text)} {
-		if strings.ContainsFunc(p, func(r rune) bool { return r > unicode.MaxASCII }) && !slices.Contains(patterns, p) {
-			patterns = append(patterns, p)
-		}
-	}
+	patterns := search.Patterns(c.Text)
 	// Looking at the JSON as a whole first is much faster, but it may write
 	// anything except letters and digits in another way.
 	plain := !strings.ContainsFunc(c.Text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
@@ -314,7 +295,6 @@ func like(c search.Condition) (sql string, args []any) {
 	var parts []string
 	for _, column := range columns {
 		for _, p := range patterns {
-			p = "%" + escapeLike(p) + "%"
 			if strings.HasSuffix(column, "_json") {
 				first := p
 				if !plain {
@@ -335,9 +315,4 @@ func jsonList(ids []int64) string {
 	}
 	b, _ := json.Marshal(ids) // cannot fail for numbers
 	return string(b)
-}
-
-// escapeLike makes LIKE ... ESCAPE '\' take a text literally.
-func escapeLike(text string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)
 }

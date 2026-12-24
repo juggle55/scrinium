@@ -41,6 +41,10 @@ export function filterContacts(list: Searchable[], query: string): Contact[] {
     .map(({ contact }) => contact);
 }
 
+/** What stands below the name in lists. */
+export const secondLine = (c: Contact) =>
+  c.organization && c.organization !== c.name ? c.organization : (c.emails.find((e) => e !== c.name) ?? c.phones.find((p) => p !== c.name));
+
 /** One or two letters in place of a photo. */
 export function initials(c: Pick<Contact, "name" | "firstName" | "lastName">): string {
   const words = c.firstName || c.lastName ? [c.firstName, c.lastName] : c.name.split(/\s+/).slice(0, 2);

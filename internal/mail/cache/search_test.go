@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
-	"github.com/juggle55/scrinium/internal/mail/search"
+	"github.com/juggle55/scrinium/internal/search"
 )
 
 type searchEnv struct {

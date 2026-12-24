@@ -19,7 +19,11 @@ export type FormState = {
   /** Input that was not saved when the form was closed, see contactKeeper. */
   restore?: number;
 };
-export type PageState = { form?: FormState };
+export type PageState = {
+  form?: FormState;
+  /** The contact was opened from the search, where closing it leads back to. */
+  back?: boolean;
+};
 
 /** What a form was opened with, and what the user made of it. */
 export type Input = { before: Values; values: Values; contact?: ContactDetails };

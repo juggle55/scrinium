@@ -109,6 +109,8 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/unified-inbox", s.unifiedInbox)
 	api.HandleFunc("POST /api/v1/search", s.search)
 	api.HandleFunc("POST /api/v1/search/texts", s.searchTexts)
+	api.HandleFunc("POST /api/v1/search/calendar", s.searchCalendar)
+	api.HandleFunc("POST /api/v1/search/contacts", s.searchContacts)
 	api.HandleFunc("GET /api/v1/dav/account", s.getDAVAccount)
 	api.HandleFunc("PUT /api/v1/dav/account", s.saveDAVAccount)
 	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)

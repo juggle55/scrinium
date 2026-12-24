@@ -19,6 +19,7 @@ var Kind = &davstore.Kind{
 	Content:       dav.Calendars,
 	Read:          read,
 	Table:         "events",
+	Indexed:       `SELECT 1 FROM event_texts WHERE object_id = i.object_id`,
 	Stamp:         ics.Stamp,
 	ContentType:   "text/calendar; charset=utf-8",
 	Ending:        ".ics",
@@ -40,8 +41,19 @@ func read(data string) (uid string, index davstore.Index, err error) {
 	first, last := obj.Bounds()
 	end := sql.NullInt64{Int64: last.Unix(), Valid: !last.IsZero()}
 	return obj.UID, func(ctx context.Context, tx *sql.Tx, collectionID, objectID int64) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO events (object_id, collection_id, first_at, last_at) VALUES (?, ?, ?, ?)`, objectID, collectionID, first.Unix(), end)
-		return err
+		if _, err := tx.ExecContext(ctx, `INSERT INTO events (object_id, collection_id, first_at, last_at) VALUES (?, ?, ?, ?)`, objectID, collectionID, first.Unix(), end); err != nil {
+			return err
+		}
+		for _, t := range obj.Texts() {
+			var id int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO event_texts (object_id, key, repeats) VALUES (?, ?, ?) RETURNING id`, objectID, t.Key, t.Repeats).Scan(&id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO event_search (rowid, text) VALUES (?, ?)`, id, t.Text); err != nil {
+				return err
+			}
+		}
+		return nil
 	}, nil
 }
 

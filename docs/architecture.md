@@ -48,7 +48,7 @@ internal/accounts    mail accounts of each user (M1)
 internal/events      live updates for the browsers of a user (M1)
 internal/mail/connect  logging in to IMAP and SMTP servers (M1)
 internal/mail/cache  folders and message envelopes in SQLite (M1)
-internal/mail/search reading search queries (M2)
+internal/search      reading search queries, asking the indexes (M2/M5)
 internal/mail/sync   IMAP sync engine, opening messages (M1)
 internal/mail/send   drafts, outbox, SMTP submission (M1)
 internal/mail/mime   parsing, building, HTML sanitizing (M1)
@@ -250,6 +250,28 @@ that needs them.
 - **Search terms** are neither logged nor part of any URL. The browser keeps
   them in its history state, for going back and reloading.
 
+**Contacts and events** (M5) are searched on the same page, with requests of their own
+(`POST /api/v1/search/contacts` and `/calendar`), so that a slow one holds up no other.
+Hidden calendars and address books are left out.
+
+- **Index:** `contact_search` and `event_search` use trigrams, too, but keep their texts,
+  because words of one and two characters need `LIKE`. Go fills them in the transaction
+  that stores an object, and triggers clean up. Objects from before the index are brought
+  in at startup by a goroutine, one per transaction (`davstore/index.go`).
+- **The language** is that of mail (`internal/search`). With a filter that only makes
+  sense for messages, or without a word to look for, contacts and events are left out.
+  `before:` and `after:` also apply to events.
+- **Phone numbers:** neighbouring words of digits and signs are compared as one number,
+  without zeros at the start. `0170 1` finds `+49 170 1…`.
+- **A series is one result** with its next date, or its last one if it is over. If only an
+  occurrence that was changed on its own has the words, the result is this one.
+- **Order:** contacts with the words in their name come first. Events from today on come
+  first, the nearest first, then what is over, the latest first. Only events that may get
+  into the 200 results are read and calculated.
+- **Speed:** at most 9 ms with 5000 contacts and 30 ms with 10,000 events, 1000 of them
+  series without an end. Measure again with
+  `go test ./internal/contacts ./internal/calendar -run '^$' -bench Search -benchtime 10x`.
+
 **Message texts** are searched by the mail servers with `UID SEARCH`, only when
 the user asks for it. They are not indexed in SQLite: that would mean
 downloading all mail once and keeping an index of nearly half the size of the
@@ -364,11 +386,13 @@ sent. Only then update the cache.
 | `events` | first and last moment of the whole series, indexed |
 | `contacts`, `contact_emails` | name, organisation; email addresses with their domain, indexed for suggestions |
 | `contact_words` | FTS5 index of names, nicknames and organisations, without accents |
-| `event_search`, `contact_search` | FTS5 indexes for the search page (planned, M5) |
+| `event_texts`, `event_search` | what searches look at, one row per event and per occurrence that was changed on its own |
+| `contact_search` | the same for contacts, and their phone numbers as digits |
 
 Occurrences of repeating events are not stored but calculated for the requested
 range, together with everything else, from the raw text: 1000 series of ten years
-take 0.08 s for six weeks, 5000 single events 0.03 s. Rules that repeat every
+take 0.02 s for six weeks, 5000 single events 0.03 s. Rules for every day or week skip
+the years before by whole periods. Rules that repeat every
 second or minute are not calculated, because one of them can take 15 s; the answer
 marks these events as `incomplete`. An answer has at most 10,000 occurrences and
 says so if there are more.
@@ -418,7 +442,7 @@ apply wherever the user is; for both, the browser sends its zone.
   takes at most 6 ms.
 
 The cache is disposable: dropping these tables triggers a full resync. With
-mail, events and contacts in the same SQLite file, one search can cover all
+mail, events and contacts in the same SQLite file, one page searches all
 three.
 
 **Server-agnostic by design.** Scrinium only speaks standard CalDAV and
@@ -638,3 +662,5 @@ To add a language:
 | 2026-12-24 | Contacts are sorted and filtered in the browser | It knows the order of each language, which SQLite does not, and answers at once |
 | 2026-12-24 | Birthdays without a year in the form of Apple | Version 3.0 has none, and most programs that know them at all know this one |
 | 2026-12-24 | Calendars and address books share their components in the browser | The list, the dialog, conflicts and unsaved input behave the same in both |
+| 2026-12-24 | The index has a row for each changed occurrence, not one for each object | Otherwise a search could not tell which occurrence has the words |
+| 2026-12-24 | Existing objects are indexed by a goroutine, not by the migration | Only Go can read iCalendar and vCard, and nobody has to wait for it at startup |

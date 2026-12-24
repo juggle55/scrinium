@@ -7,12 +7,13 @@ import { locale, say, t } from "../i18n";
 import { Marked } from "../parts";
 import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow } from "../queries";
 import { navigate, usePageState } from "../router";
+import { openSearch } from "../Search";
 import { useShortcuts } from "../shortcuts";
 import { errorBox, primaryButton, warningBox } from "../ui";
 import Avatar from "./Avatar";
 import ContactDetails from "./ContactDetails";
 import ContactForm from "./ContactForm";
-import { filterContacts, searchable, sortContacts } from "./contacts.ts";
+import { filterContacts, searchable, secondLine, sortContacts } from "./contacts.ts";
 import { contactPath, openForm, type PageState } from "./edit.ts";
 
 /** "/contacts", and with an open contact "/contacts/7". */
@@ -52,7 +53,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
   const order = useQuery(preferencesQuery).data?.contactOrder ?? "last";
   const [filter, setFilter] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const { form } = usePageState<PageState>() ?? {};
+  const { form, back } = usePageState<PageState>() ?? {};
 
   const list = books.data?.addressBooks;
   const sorted = useMemo(() => {
@@ -63,13 +64,15 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
 
   const canWrite = list?.some((b) => !b.readOnly);
   const open = id !== undefined || !!form;
-  const close = () => navigate("/contacts");
+  const close = () => (back ? window.history.back() : navigate("/contacts"));
+  /** Another contact instead of the open one does not change where back leads. */
+  const show = (next: number) => navigate(contactPath(next), { replace: id !== undefined, state: back ? { back } : null });
   const create = () => openForm({});
   const step = (direction: 1 | -1) => {
     const at = found.findIndex((c) => c.id === id);
     const next = found[at < 0 ? 0 : at + direction];
     if (next) {
-      navigate(contactPath(next.id), { replace: id !== undefined });
+      show(next.id);
     }
   };
   useShortcuts({
@@ -106,7 +109,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
               e.currentTarget.blur();
             } else if (e.key === "Enter" && found.length > 0 && !e.nativeEvent.isComposing) {
               e.currentTarget.blur(); // now the shortcuts work
-              navigate(contactPath(found[0].id));
+              show(found[0].id);
             }
           }}
           className={`w-72 min-w-24 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-base max-md:flex-1 md:text-sm dark:border-zinc-700 dark:bg-zinc-900 ${open ? "max-lg:hidden" : ""}`}
@@ -142,8 +145,17 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
       {list && canWrite === false && status?.state === "idle" && <p className="m-3 text-sm text-zinc-500">{t.contacts.noAddressBook}</p>}
       <div className="flex min-h-0 flex-1">
         <div className={`min-h-0 w-full flex-col border-zinc-200 lg:flex lg:w-80 lg:shrink-0 lg:border-r xl:w-96 dark:border-zinc-800 ${open ? "hidden" : "flex"}`}>
+          {filter.trim() && (
+            <button
+              type="button"
+              onClick={() => openSearch("/contacts", undefined, filter.trim())}
+              className="shrink-0 truncate border-b border-zinc-200 px-4 py-2 text-left text-sm text-brand hover:underline dark:border-zinc-800 dark:text-sky-300"
+            >
+              {t.searching.everywhereFor(filter.trim())}
+            </button>
+          )}
           {found.length > 0 ? (
-            <List contacts={found} selected={id} />
+            <List contacts={found} selected={id} onOpen={show} />
           ) : (
             !loading && !error && <p className="p-6 text-center text-sm text-zinc-500">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
           )}
@@ -164,7 +176,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
             onRestore={(restore) => openForm({ ...form, restore })}
           />
         ) : id !== undefined ? (
-          <ContactDetails key={id} id={id} addressBooks={list ?? []} onClose={close} onEdit={() => openForm({ edit: id })} />
+          <ContactDetails key={id} id={id} addressBooks={list ?? []} fromSearch={back} onClose={close} onEdit={() => openForm({ edit: id })} />
         ) : (
           <p className="hidden flex-1 items-center justify-center p-6 text-sm text-zinc-500 lg:flex">{total > 0 && t.contacts.pickOne}</p>
         )}
@@ -217,7 +229,7 @@ function Order({ order, hidden }: { order: ContactOrder; hidden: boolean }) {
 const rowHeight = 56;
 
 /** Draws only the rows on screen. */
-function List({ contacts, selected }: { contacts: Contact[]; selected?: number }) {
+function List({ contacts, selected, onOpen }: { contacts: Contact[]; selected?: number; onOpen: (id: number) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: contacts.length,
@@ -237,7 +249,6 @@ function List({ contacts, selected }: { contacts: Contact[]; selected?: number }
       <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((row) => {
           const c = contacts[row.index];
-          const second = c.organization && c.organization !== c.name ? c.organization : c.emails.find((e) => e !== c.name) ?? c.phones.find((p) => p !== c.name);
           return (
             <li
               key={row.key}
@@ -249,7 +260,7 @@ function List({ contacts, selected }: { contacts: Contact[]; selected?: number }
               <button
                 type="button"
                 aria-current={c.id === selected ? "true" : undefined}
-                onClick={() => navigate(contactPath(c.id), { replace: selected !== undefined })}
+                onClick={() => onOpen(c.id)}
                 className={`flex h-full w-full items-center gap-3 px-4 text-left text-sm ${
                   c.id === selected ? "bg-brand/10 dark:bg-brand/30" : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
                 }`}
@@ -257,7 +268,7 @@ function List({ contacts, selected }: { contacts: Contact[]; selected?: number }
                 <Avatar contact={c} size="h-9 w-9 text-xs" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{c.name || t.contacts.noName}</span>
-                  <span className="block truncate text-xs text-zinc-500">{second}</span>
+                  <span className="block truncate text-xs text-zinc-500">{secondLine(c)}</span>
                 </span>
               </button>
             </li>

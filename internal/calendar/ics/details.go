@@ -2,6 +2,7 @@ package ics
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -121,4 +122,36 @@ func (e *Event) reminder(p *ical.Prop) (Reminder, bool) {
 		return Reminder{At: t.Format(time.RFC3339)}, true
 	}
 	return Reminder{}, false
+}
+
+// Text is what a search looks at in one event.
+type Text struct {
+	// Key is the original start of an occurrence that was changed on its own,
+	// and empty for all others.
+	Key     string
+	Repeats bool // it has to be calculated when it takes place
+	Text    string
+}
+
+// Texts returns the texts of all events: title, place, description and people.
+func (o *Object) Texts() (out []Text) {
+	text := func(e *Event) string {
+		parts := []string{e.Summary(), e.Location(), contentline.Clean(e.text(ical.PropDescription))}
+		people := slices.Clone(e.props.Values(ical.PropAttendee))
+		if p := e.props.Get(ical.PropOrganizer); p != nil {
+			people = append(people, *p)
+		}
+		for _, p := range people {
+			person := toPerson(&p)
+			parts = append(parts, person.Name, person.Addr)
+		}
+		return strings.Join(parts, "\n")
+	}
+	for _, e := range o.events {
+		out = append(out, Text{"", e.repeats(), text(e)})
+	}
+	for _, e := range o.changed {
+		out = append(out, Text{e.replaces.key(), true, text(e)})
+	}
+	return out
 }

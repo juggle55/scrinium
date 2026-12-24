@@ -10,12 +10,13 @@ inbox, with a modern web interface. It runs as a single program with a single
 SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person (or a family) self-hosting on a small server.
 
-> **Status: early (milestone M4).** Mail works: several accounts, a unified
+> **Status: early (milestone M5).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
 > calendar shows, creates and changes events. Contacts can be
-> seen and changed, and are suggested while writing.
+> seen and changed, and are suggested while writing. One search finds messages,
+> events and contacts.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -43,7 +44,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M2** ✅ | Search: subject, people and preview while typing, message texts through the mail servers |
 | **M3** ✅ | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
 | **M4** ✅ | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
-| **M5** | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
+| **M5** ✅ | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
 
 ## Quick start (development)
 
@@ -213,6 +214,7 @@ internal/oauth/      signing in at mail providers
 internal/phrase/     everything the server says to users, for translating it
 internal/quote/      makes texts from other servers safe to show
 internal/retry/      when to try again after a failure
+internal/search/     reading search queries, asking the indexes
 internal/secrets/    encryption of stored passwords and tokens
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go

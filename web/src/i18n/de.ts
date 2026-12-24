@@ -226,11 +226,20 @@ export const de: Texts = {
   },
 
   searching: {
-    label: "Nachrichten durchsuchen",
+    messages: "Nachrichten",
+    showAll: (n, more) => (more ? `Mehr als ${n}` : `Alle ${n}`),
+    failed: (reason) => `Hier ließ sich nicht suchen: ${reason}`,
+    noLogin: "Du bist an keinem Server für Kalender und Kontakte angemeldet.",
+    onlyMessages: "Ein Filter in dieser Suche gilt nur für Nachrichten, oder es fehlt ein Wort zum Suchen.",
+    nothingFound: "Nichts gefunden.",
+    repeats: "wiederholt sich",
+    back: "Zurück zu den Ergebnissen",
+    everywhereFor: (text) => `Überall nach „${text}“ suchen`,
+    label: "Suchen",
     where: "Wo gesucht wird",
-    everywhere: "Überall",
+    everywhere: "Alles",
     only: (folder) => `Nur ${folder}`,
-    nothing: "Nichts in Betreffzeilen und Namen gefunden.",
+    nothing: "Keine Nachricht hat das im Betreff oder in den Namen.",
     nothingYet: "Noch nichts gefunden.",
     nothingAtAll:
       "Nichts gefunden. Manche Mailserver finden nur ganze Wörter oder Wortanfänge und unterscheiden Akzente und Umlaute.",
@@ -249,8 +258,9 @@ export const de: Texts = {
       failed: "Die Verbindung zu Scrinium ist abgebrochen, die Suche ist daher unvollständig.",
     },
     help:
-      "Findet Betreffzeilen und Personen, während du tippst. Mit der Eingabetaste durchsuchst du auch die Texte. " +
-      "Papierkorb und Spam bleiben außen vor, außer du nennst sie.",
+      "Findet beim Tippen Kontakte, Termine sowie Betreffzeilen und Personen von Nachrichten. Mit der Eingabetaste " +
+      "durchsuchst du auch die Texte. Papierkorb und Spam bleiben außen vor, außer du nennst sie. Filter sind für " +
+      "Nachrichten; ein Datum gilt auch für Termine.",
     examples: [
       ["from:anna", "Absender"],
       ["to:anna", "Empfänger, auch in Kopie"],

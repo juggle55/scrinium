@@ -100,6 +100,11 @@ func (y *Syncer) Start() error {
 	}
 	for _, kind := range y.store.kinds {
 		y.done.Go(func() { y.run(ctx, kind) })
+		y.done.Go(func() {
+			if err := y.store.index(ctx, kind); err != nil && ctx.Err() == nil {
+				slog.Error("cannot index everything for searching, will go on after a restart", "kind", kind.Name, "err", err)
+			}
+		})
 	}
 	return nil
 }

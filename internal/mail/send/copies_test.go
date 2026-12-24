@@ -315,21 +315,36 @@ func (b *box) mark(uid imap.UID, expunge bool) {
 	}
 }
 
-// synced waits until the cache has the same drafts as the server.
+// synced waits until the cache has the same drafts as the server, and knows that
+// these are all: messages are there a moment before the sync is over.
 func (b *box) synced() {
 	b.t.Helper()
 	b.manager.Poke(b.account)
 	var got, want string
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		want = fmt.Sprint(b.uids())
+		want = fmt.Sprint(b.uids(), " before ", b.uidNext())
 		var list sql.NullString
-		b.must(b.db.QueryRow(`SELECT group_concat(uid, ' ') FROM (SELECT uid FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-			WHERE b.role = 'drafts' AND flags NOT LIKE '%\Deleted%' ORDER BY uid)`).Scan(&list))
-		if got = "[" + list.String + "]"; got == want {
+		var next uint32
+		b.must(b.db.QueryRow(`SELECT (SELECT group_concat(uid, ' ') FROM (SELECT uid FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+			WHERE b.role = 'drafts' AND flags NOT LIKE '%\Deleted%' ORDER BY uid)),
+			(SELECT COALESCE(MAX(uidnext), 0) FROM mailboxes WHERE role = 'drafts')`).Scan(&list, &next))
+		if got = fmt.Sprint("["+list.String+"]", " before ", next); got == want {
 			return
 		}
 	}
 	b.t.Fatalf("cached drafts %s, want %s", got, want)
+}
+
+// uidNext is 0 if there is no folder.
+func (b *box) uidNext() uint32 {
+	b.t.Helper()
+	c := b.other()
+	defer c.Close()
+	status, err := c.Status(b.folder, &imap.StatusOptions{UIDNext: true}).Wait()
+	if err != nil {
+		return 0
+	}
+	return uint32(status.UIDNext)
 }
 
 func (b *box) uids() (out []imap.UID) {

@@ -45,6 +45,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M3** ✅ | Sign in with Google and Microsoft: OAuth (XOAUTH2) for Gmail, Outlook.com and Microsoft 365 |
 | **M4** ✅ | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
 | **M5** ✅ | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
+| **M6** | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
 
 ## Quick start (development)
 

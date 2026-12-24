@@ -1,6 +1,7 @@
 package davtest
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -15,6 +16,7 @@ type Proxy struct {
 	Through       string // the address of the proxy
 	mu            sync.Mutex
 	before, after string // methods
+	late          func(r *http.Request)
 }
 
 // NewProxy starts a proxy that passes everything on to s.
@@ -27,7 +29,7 @@ func NewProxy(t *testing.T, s Server) *Proxy {
 	pass.Transport = &http.Transport{DisableKeepAlives: true}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
-		before, after := p.before == r.Method || p.before == "*", p.after == r.Method
+		before, after, late := p.before == r.Method || p.before == "*", p.after == r.Method, p.late
 		p.mu.Unlock()
 		if before {
 			panic(http.ErrAbortHandler)
@@ -35,6 +37,15 @@ func NewProxy(t *testing.T, s Server) *Proxy {
 		if after {
 			pass.ServeHTTP(httptest.NewRecorder(), r)
 			panic(http.ErrAbortHandler)
+		}
+		if late != nil {
+			answer := httptest.NewRecorder()
+			pass.ServeHTTP(answer, r)
+			late(r)
+			maps.Copy(w.Header(), answer.Header())
+			w.WriteHeader(answer.Code)
+			w.Write(answer.Body.Bytes()) //nolint:errcheck
+			return
 		}
 		pass.ServeHTTP(w, r)
 	}))
@@ -49,4 +60,12 @@ func (p *Proxy) Break(before, after string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.before, p.after = before, after
+}
+
+// Late runs do for each request after the server has answered, and before
+// Scrinium gets the answer. What do changes is not in it. Nil ends this.
+func (p *Proxy) Late(do func(r *http.Request)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.late = do
 }

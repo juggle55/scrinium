@@ -333,6 +333,8 @@ therefore never read the raw text.
    full list, which does not say what was deleted.
 5. Run at startup, every two minutes, when the settings are opened, and right after
    Scrinium's own writes.
+6. If the user changes something through Scrinium while a sync is running, that sync
+   stores nothing more and starts again: its answers may be from before the change.
 
 Calendars and contacts each have one goroutine, which works for all users, one after
 the other, and a state of their own: trouble with one does not hold up the other. Only
@@ -440,6 +442,21 @@ apply wherever the user is; for both, the browser sends its zone.
 - **The list** is loaded as a whole, then sorted and filtered in the browser, which draws
   only the rows on screen. With 5000 contacts that is 1.2 MB in 25 ms, and the filter
   takes at most 6 ms.
+
+### Invitations (planned, M6)
+
+- **Scrinium sends them itself,** as mail (iMIP, RFC 6047). Radicale 3.9.4 and RustiCal
+  0.20.3 have no scheduling: no `calendar-auto-schedule`, no inbox or outbox. For servers
+  that do, events are marked with `SCHEDULE-AGENT=CLIENT`; both servers keep it.
+- **Nothing happens without a click:** no message changes the calendar or sends an answer
+  by being opened.
+- **A change or cancellation** counts only if it comes from the organiser of the stored
+  event and is newer, by `SEQUENCE`, then `DTSTAMP`. Mail can be forged, so the user
+  sees both addresses if they differ.
+- **Calendar first, then the mail.** If the calendar cannot be saved, nobody is told
+  something that is not true.
+- `METHOD` must not be in stored events. Both servers accept it anyway, so Scrinium has
+  to remove it.
 
 The cache is disposable: dropping these tables triggers a full resync. With
 mail, events and contacts in the same SQLite file, one page searches all
@@ -664,3 +681,6 @@ To add a language:
 | 2026-12-24 | Calendars and address books share their components in the browser | The list, the dialog, conflicts and unsaved input behave the same in both |
 | 2026-12-24 | The index has a row for each changed occurrence, not one for each object | Otherwise a search could not tell which occurrence has the words |
 | 2026-12-24 | Existing objects are indexed by a goroutine, not by the migration | Only Go can read iCalendar and vCard, and nobody has to wait for it at startup |
+| 2026-12-24 | Everyday mail and invitations come before notifications and an installable app (M6) | Mail, calendar and contacts meet in an invitation, and that was the largest gap in daily use |
+| 2026-12-24 | Sender addresses before invitations (M6) | An answer has to come from the address that was invited |
+| 2026-12-24 | "Always load images" needs a sender confirmed by the mail server (M6) | Anyone can write any address into a message |

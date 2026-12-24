@@ -54,8 +54,8 @@ type Options struct {
 	ContactsEditor *contacts.Editor
 	// Transfer imports and exports events and contacts.
 	Transfer *transfer.Service
-	Version        string
-	Frontend       fs.FS // built single-page app (web/dist)
+	Version  string
+	Frontend fs.FS // built single-page app (web/dist)
 
 	// InsecureCookies allows the session cookie over plain HTTP.
 	InsecureCookies bool

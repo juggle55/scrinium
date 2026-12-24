@@ -1,0 +1,84 @@
+-- A draft whose message is in the outbox is not open: nothing may change it, and no
+-- list shows it.
+
+-- name: DeleteUntouchedDrafts :exec
+DELETE FROM drafts WHERE user_id = @user_id AND edited = 0 AND created_at < @before;
+
+-- name: DeleteSupersededDrafts :exec
+DELETE FROM drafts WHERE user_id = @user_id AND superseded_by <> 0 AND superseded_at < @before;
+
+-- name: AddDraft :one
+INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at, rich)
+VALUES (@user_id, @account_id, @sender_id, @to_text, @cc_text, @subject, @body, @in_reply_to, @refs, @now, @now, @rich) RETURNING id;
+
+-- name: Sender :one
+SELECT s.id, s.account_id, s.address, COALESCE(s.name, '') AS name, s.signature
+FROM senders AS s JOIN accounts AS a ON a.id = s.account_id WHERE s.id = ? AND a.user_id = ?;
+
+-- name: SupersededBy :one
+SELECT superseded_by FROM drafts WHERE id = ? AND user_id = ?;
+
+-- name: OpenDraft :one
+SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice
+FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
+
+-- name: AnyDraft :one
+-- The same, also if it is in the outbox.
+SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice
+FROM drafts WHERE id = ? AND user_id = ?;
+
+-- name: Drafts :many
+SELECT id, COALESCE(account_id, 0) AS account_id, to_text, subject, updated_at AS at, 0 AS message_id, notice,
+    CAST(COALESCE((SELECT MAX(o.id) FROM drafts AS o WHERE o.superseded_by = drafts.id), 0) AS INTEGER) AS replaces, '' AS to_json
+FROM drafts WHERE drafts.user_id = @user_id AND edited = 1 AND superseded_by = 0
+    AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
+UNION ALL
+SELECT 0, a.id, '', COALESCE(m.subject, ''), m.received_at, m.id, '', 0, COALESCE(m.to_json, '')
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE a.user_id = @user_id AND a.enabled AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'
+    AND NOT EXISTS (SELECT 1 FROM draft_copies AS c WHERE c.account_id = a.id AND (
+        c.mailbox = b.name AND c.uidvalidity = b.uidvalidity AND c.uid = m.uid
+        OR c.uid = 0 AND c.message_id = m.message_id)) -- it is being stored right now
+ORDER BY at DESC, id DESC;
+
+-- name: UpdateDraft :exec
+UPDATE drafts SET account_id = (SELECT a.id FROM accounts AS a WHERE a.id = @account_id AND a.user_id = drafts.user_id), sender_id = @sender_id,
+    to_text = @to_text, cc_text = @cc_text, bcc_text = @bcc_text, subject = @subject, body = @body, rich = @rich,
+    edited = CASE WHEN CAST(@blank AS BOOLEAN) AND in_reply_to = '' THEN 0 WHEN CAST(@same AS BOOLEAN) THEN edited ELSE 1 END, updated_at = @now
+WHERE drafts.id = @id;
+
+-- name: NoteOnSuperseded :exec
+UPDATE drafts SET notice = ? WHERE superseded_by <> 0 AND id = ?;
+
+-- name: NoteOnNewer :exec
+UPDATE drafts SET notice = ? WHERE drafts.id = (SELECT d.superseded_by FROM drafts AS d WHERE d.id = ?);
+
+-- name: TouchDraft :exec
+UPDATE drafts SET version = version + 1, copy_at = ?, superseded_by = 0 WHERE id = ?;
+
+-- name: CloseDraft :execrows
+UPDATE drafts SET copy_at = '', notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
+WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
+
+-- name: DeleteDraft :execrows
+DELETE FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
+
+-- name: MarkEdited :execrows
+UPDATE drafts SET edited = 1, updated_at = ?
+WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
+
+-- name: Uploads :many
+SELECT id, name, type, size FROM uploads WHERE draft_id = ? ORDER BY id;
+
+-- name: UploadedFiles :many
+SELECT name, type, data FROM uploads WHERE draft_id = ? ORDER BY id;
+
+-- name: UploadedSize :one
+SELECT CAST(COALESCE(SUM(size), 0) AS INTEGER) AS size FROM uploads WHERE draft_id = ?;
+
+-- name: AddUpload :one
+INSERT INTO uploads (draft_id, name, type, size, data) VALUES (?, ?, ?, ?, ?) RETURNING id;
+
+-- name: DeleteUpload :one
+DELETE FROM uploads WHERE uploads.id = ? AND uploads.draft_id IN (SELECT drafts.id FROM drafts WHERE drafts.user_id = ?
+    AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)) RETURNING draft_id;

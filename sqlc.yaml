@@ -46,8 +46,15 @@ sql:
     database: *database
     rules: *rules
     gen: {go: {<<: *go, out: internal/davstore/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/mail/send/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/mail/send/queries}}
 overrides:
   go:
+    rename: {highestmodseq: HighestModSeq, modseq: ModSeq, uidnext: UIDNext, uidvalidity: UIDValidity}
     overrides:
       # SQLite has no booleans.
       - {column: accounts.enabled, go_type: bool}
@@ -58,6 +65,7 @@ overrides:
       - {column: dav_collections.read_only, go_type: bool}
       - {column: dav_objects.unreadable, go_type: bool}
       - {column: event_texts.repeats, go_type: bool}
+      - {column: outbox.save_copy, go_type: bool}
       - {column: passkeys.copied, go_type: bool}
       - {column: senders.is_default, go_type: bool}
       - {column: senders.main, go_type: bool}
@@ -69,6 +77,9 @@ overrides:
       # Numbers that Go keeps in another type.
       - {column: accounts.imap_port, go_type: int}
       - {column: accounts.smtp_port, go_type: int}
+      - {column: draft_copies.uid, go_type: uint32}
+      - {column: draft_copies.uidvalidity, go_type: uint32}
+      - {column: outbox.attempts, go_type: int}
       - {column: passkeys.algorithm, go_type: {import: github.com/juggle55/scrinium/internal/webauthn, type: Algorithm}}
       - {column: passkeys.counter, go_type: uint32}
       - {column: users.undo_seconds, go_type: int}

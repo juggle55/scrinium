@@ -94,7 +94,7 @@ test("the service worker steps in only if a page cannot be loaded", async () => 
 type Window = { focused: boolean; name: string };
 
 /** Runs sw.js, sends it an event, and returns what it did. */
-async function dispatch(name: string, event: object, windows: Window[] = []) {
+async function dispatch(name: string, event: object, windows: Window[] = [], badge: "works" | "refused" = "works") {
   const handlers: Record<string, (event: unknown) => void> = {};
   const did: unknown[] = [];
   const jobs: Promise<unknown>[] = [];
@@ -107,6 +107,7 @@ async function dispatch(name: string, event: object, windows: Window[] = []) {
     self: {
       addEventListener: (name: string, handle: (event: unknown) => void) => (handlers[name] = handle),
       registration: { showNotification: async (title: string, { body, tag, data }: { body?: string; tag?: string; data: { path?: string } }) => did.push([title, body, tag, data.path].join("|")) },
+      navigator: badge && { setAppBadge: async (n: number) => (badge === "refused" ? Promise.reject(new Error()) : did.push(`badge ${n}`)) },
       clients: { matchAll: async () => list, openWindow: async (path: string) => did.push(`new window ${path}`) },
     },
   });
@@ -129,4 +130,12 @@ test("a click opens the message in a window that is there, or in a new one", asy
   assert.equal(await click([]), "new window /m/7");
   assert.equal(await click([{ focused: false, name: "a" }, { focused: true, name: "b" }]), "b opens /m/7, b focused");
   assert.equal(await click([{ focused: false, name: "a" }]), "a opens /m/7, a focused");
+});
+
+test("the number on the icon comes with a notification, if the browser has one", async () => {
+  const push = (unread: unknown, badge?: "refused") => dispatch("push", { data: { json: () => ({ title: "Ada", unread }) } }, [], badge);
+  assert.equal(await push(3), "Ada|||, badge 3");
+  assert.equal(await push(0), "Ada|||, badge 0");
+  assert.equal(await push(undefined), "Ada|||");
+  assert.equal(await push(3, "refused"), "Ada|||");
 });

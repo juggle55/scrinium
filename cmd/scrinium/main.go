@@ -114,10 +114,13 @@ func run() error {
 
 	hub := events.NewHub()
 	accountStore, mailStore := accounts.NewStore(database, box, providers...), cache.NewStore(database)
+	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind, contacts.Kind)
+	calendars := calendar.NewStore(davStore)
 	devices := push.NewStore(database, box)
-	notifier := push.NewService(devices, mailStore, hub, push.Options{})
+	notifier := push.NewService(devices, mailStore, calendars, hub, push.Options{})
 	defer notifier.Close() // after the sync has ended
 	manager := mailsync.NewManager(accountStore, mailStore, hub, mailsync.Options{Arrived: notifier.Arrived})
+	notifier.Start(manager)
 	defer manager.Close() // before the database closes
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("start sync: %w", err)
@@ -128,14 +131,12 @@ func run() error {
 		return fmt.Errorf("start sending: %w", err)
 	}
 
-	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind, contacts.Kind)
 	davSync := davstore.NewSyncer(davStore, hub, davstore.Options{})
 	defer davSync.Close()
 	if err := davSync.Start(); err != nil {
 		return fmt.Errorf("start calendar and contacts sync: %w", err)
 	}
 
-	calendars := calendar.NewStore(davStore)
 	contactStore := contacts.NewStore(davStore)
 	srv := &http.Server{
 		Addr: cfg.Listen,

@@ -30,7 +30,7 @@ func withMail(opts Options) Options {
 		panic(err)
 	}
 	opts.Devices = push.NewStore(opts.DB, box)
-	opts.Push = push.NewService(opts.Devices, opts.Mail, opts.Events, push.Options{})
+	opts.Push = push.NewService(opts.Devices, opts.Mail, nil, opts.Events, push.Options{})
 	return opts
 }
 

@@ -50,6 +50,9 @@ func (s *server) registerDevice(w http.ResponseWriter, r *http.Request) {
 		}
 		err = s.opts.Devices.Register(r.Context(), userID(r), session, req, contact)
 	}
+	if err == nil {
+		s.opts.Push.RemindersChanged(userID(r)) // the time zone may be new
+	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 

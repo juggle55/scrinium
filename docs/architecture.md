@@ -671,6 +671,40 @@ Notes on the two servers:
 - The text is written by the server in the user's language (`internal/phrase`), because the
   service worker has no translations. It still never stores mail, events or contacts.
 
+### Reminders
+
+- **What counts** are the alarms in the events (`ics/remind.go`), except those that send mail or
+  were dismissed in another program (`ACKNOWLEDGED`). Hidden calendars, cancelled events and
+  declined ones do not remind.
+- **One goroutine** (`push/reminders.go`) calculates the next six hours for each user who wants
+  reminders and has a device, and sleeps until the first one. It looks again when the calendar,
+  the settings or the time zone change. There is no table of future reminders, because a series
+  can be endless. After a start it waits 15 seconds, so that the calendar is current.
+- **Exactly once:** before sending, a hash of the event's UID, the times of event and reminder
+  goes into `shown_reminders`. So a reminder comes again only if one of them moves, and neither
+  a restart, a new sync nor another time zone repeats it. A crash at that moment loses it.
+- **Late ones:** up to 15 minutes, because other programs tell the calendar server first. After
+  a pause also older ones, if the event has not begun. Nothing from before they were turned on.
+- **The time zone** is that of the last browser with notifications that was opened. Whole days
+  and times without a zone depend on it.
+- At most 30 an hour per user, in case of a calendar full of nonsense.
+- A push service keeps a reminder only until the event starts, but at least 15 minutes.
+
+### Invitations in notifications
+
+- The sync notes where the calendar object of a new message is (`BODYSTRUCTURE`), up to 1 MB.
+  Right before a notification about a single message, only this part is loaded, for at most
+  five seconds, and not kept.
+- The rules are those of the message view (see "Invitations"). With any doubt about the sender,
+  or for answers from someone who was not invited, the notification has the subject. Nothing in
+  the calendar changes.
+
+### The number on the icon
+
+- Unread messages in the inboxes that notify. The server sends it with every notification, and
+  the app sets it while it is open. Android shows a dot of its own instead. A push must show a
+  notification, so reading elsewhere does not lower the number at once.
+
 ## Gmail and Outlook.com (M3): mail only
 
 - Personal Gmail works from M1 with an **app password** over IMAP/SMTP.
@@ -824,3 +858,4 @@ To add a language:
 | 2026-12-24 | Installable web app instead of apps for Android and iOS (M7) | One code base, no stores and no accounts with Apple or Google. Web Push works on both since iOS 16.4 |
 | 2026-12-24 | Mail is not stored for reading offline (M7) | It would leave a copy on every device, and logging out has to leave nothing behind |
 | 2026-12-24 | Reminders are off by default (M7) | The phone's calendar reads the same events and would remind a second time |
+| 2026-12-24 | One time zone per user for reminders (M7) | With one per device, travelling would show the same reminder twice |

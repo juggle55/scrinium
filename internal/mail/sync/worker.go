@@ -458,10 +458,19 @@ func (w *worker) newMail(ctx context.Context, c *conn, box cache.SyncBox, envelo
 
 func (w *worker) announce(ctx context.Context, box cache.SyncBox, arrived []cache.Envelope) error {
 	ids, err := w.cache.IDs(ctx, box.ID, arrived)
-	if len(ids) > 0 {
-		w.opts.Arrived(w.userID, w.id, ids)
+	if err != nil {
+		return err
 	}
-	return err
+	var list []Arrival
+	for _, e := range arrived {
+		if id := ids[e.UID]; id != 0 { // otherwise it was moved on already
+			list = append(list, Arrival{id, e.Invitation})
+		}
+	}
+	if len(list) > 0 {
+		w.opts.Arrived(w.userID, w.id, list)
+	}
+	return nil
 }
 
 // compareUIDs returns the messages of the open folder that are not cached,

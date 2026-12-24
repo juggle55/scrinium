@@ -10,7 +10,7 @@ inbox, with a modern web interface. It runs as a single program with a single
 SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person (or a family) self-hosting on a small server.
 
-> **Status: early (milestone M6).** Mail works: several accounts, a unified
+> **Status: early (milestone M7).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
@@ -47,7 +47,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M4** ✅ | Calendar: Radicale in the pod, CalDAV client with SQLite cache, month, week, day and list, editing events |
 | **M5** ✅ | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
 | **M6** ✅ | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
-| **M7** | On the phone: installable app, notifications for new mail and invitations, reminders for events |
+| **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
 
 ## Quick start (development)
 
@@ -126,7 +126,7 @@ workflow on every push to `main` and on `v*` tags.
 
 ### Notifications
 
-Phones and computers can show new mail while Scrinium is closed; turn it on in the settings of
+Phones and computers can show new mail and remind you of events while Scrinium is closed; turn it on in the settings of
 each device. Scrinium has to reach the push service of the browser over HTTPS, for example
 `*.push.apple.com`, `fcm.googleapis.com` or `updates.push.services.mozilla.com`. If your server
 may not connect to the internet freely, allow these. They cannot read the notifications.

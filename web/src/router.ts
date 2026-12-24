@@ -20,6 +20,22 @@ export function navigate(path: string, { replace = false, state = null as unknow
   }
 }
 
+/**
+ * Reads an address from outside of the app, such as that of a notification. An
+ * event is in the address there, but in the state of the page here.
+ */
+export function readLink(link: string): { path: string; state: unknown } {
+  const [path, query = ""] = link.split("?");
+  const params = new URLSearchParams(query);
+  const id = Number(params.get("event"));
+  return { path, state: Number.isSafeInteger(id) && id > 0 ? { event: { id, key: params.get("key") ?? "" } } : null };
+}
+
+export function followLink(link: string) {
+  const { path, state } = readLink(link);
+  navigate(path, { state });
+}
+
 function subscribe(callback: () => void) {
   window.addEventListener("popstate", callback);
   window.addEventListener(changed, callback);

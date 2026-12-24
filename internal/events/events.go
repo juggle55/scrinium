@@ -39,6 +39,7 @@ type Hub struct {
 	closed bool
 	subs   map[int64]map[chan Event]struct{} // by user id
 	pages  map[page]*pageState
+	listen []func(userID int64, e Event)
 }
 
 func NewHub() *Hub {
@@ -67,10 +68,21 @@ func (h *Hub) Subscribe(userID int64) (ch <-chan Event, cancel func()) {
 	}
 }
 
+// Listen calls f for every event of all users. f must neither block nor use the
+// hub.
+func (h *Hub) Listen(f func(userID int64, e Event)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.listen = append(h.listen, f)
+}
+
 // Publish sends an event to all browsers of a user. It never blocks.
 func (h *Hub) Publish(userID int64, e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	for _, f := range h.listen {
+		f(userID, e)
+	}
 	for c := range h.subs[userID] {
 		select {
 		case c <- e:

@@ -2,12 +2,21 @@
 
 ## Unreleased
 
+## v0.7.0
+
+Scrinium on the phone (milestone M7).
+
 - **Scrinium as an app:** add it to the home screen of your phone or install it on your
   computer. The settings explain how it works on your device. It needs HTTPS.
 - **Notifications for new mail**, also while Scrinium is closed. Turn them on in the settings
   of each device; on an iPhone, Scrinium has to be installed first. You choose the accounts and
   how much is shown. They go through the push service of your browser's maker, encrypted.
   Logging out ends them.
+- **Reminders for events**, if you turn them on. They use the reminders in your events, whichever
+  program has made them.
+- **Invitations** say in the notification what they are about, and so do changes, cancellations
+  and answers. If the sender is in doubt, you see the subject as usual.
+- The app's icon can show the number of unread messages, where the device supports it.
 - A new icon.
 - If the server cannot be reached, Scrinium says so instead of the browser. Mail is not
   stored on the device.

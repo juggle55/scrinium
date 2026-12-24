@@ -103,6 +103,28 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
             </select>
           </label>
           <p className="text-sm text-zinc-500">{t.notifications.detailNote}</p>
+          {(
+            [
+              ["reminders", t.notifications.reminders, t.notifications.remindersNote],
+              ["unreadBadge", t.notifications.badge, t.notifications.badgeNote],
+            ] as const
+          ).map(([key, label, note]) => (
+            <div key={key} className="text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={preferences[key]}
+                  disabled={change.isPending}
+                  onChange={(e) => {
+                    const { checked } = e.target;
+                    run(async () => queryClient.setQueryData(preferencesQuery.queryKey, await api.updatePreferences({ [key]: checked })));
+                  }}
+                />
+                {label}
+              </label>
+              <p className="pl-5 text-zinc-500">{note}</p>
+            </div>
+          ))}
           <h3 className="text-sm font-medium">{t.notifications.devices}</h3>
           <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
             {settings.devices.map((d) => {

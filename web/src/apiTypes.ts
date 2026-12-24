@@ -66,6 +66,10 @@ export type Preferences = {
   language: Language;
   contactOrder: ContactOrder;
   notifyDetail: NotifyDetail;
+  /** reminders of events are shown as notifications. */
+  reminders: boolean;
+  /** unreadBadge shows the number of unread messages on the app's icon. */
+  unreadBadge: boolean;
 };
 
 /**
@@ -110,6 +114,8 @@ export type NewDevice = {
   name: string;
   /** language is the one the interface has there. */
   language: string;
+  /** timeZone is where the browser is, such as Europe/Berlin. */
+  timeZone: string;
 };
 
 /** AccountNotify is whether an account notifies of new mail. */

@@ -45,6 +45,8 @@ type NewDevice struct {
 	Name         string       `json:"name"`
 	// Language is the one the interface has there.
 	Language string `json:"language"`
+	// TimeZone is where the browser is, such as Europe/Berlin.
+	TimeZone string `json:"timeZone"`
 }
 
 // Device is a browser that gets notifications.
@@ -177,6 +179,10 @@ func (s *Store) Register(ctx context.Context, userID, sessionID int64, d NewDevi
 	if err != nil {
 		return err
 	}
+	zone := d.TimeZone
+	if _, err := time.LoadLocation(zone); err != nil || zone == "Local" {
+		zone = "" // the one from before is better than nothing
+	}
 	name := []rune(quote.Line(d.Name))
 	name = name[:min(len(name), maxName)]
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
@@ -190,6 +196,13 @@ func (s *Store) Register(ctx context.Context, userID, sessionID int64, d NewDevi
 		}
 		if others >= maxDevices {
 			return invalid.New(phrase.PushTooMany.Say(fmt.Sprint(maxDevices)))
+		}
+		// Reminders start with the first device. What was due before is not made
+		// up for.
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET time_zone = COALESCE(NULLIF(?, ''), time_zone),
+			reminders_since = iif(EXISTS (SELECT 1 FROM push_devices WHERE user_id = users.id), reminders_since, ?) WHERE id = ?`,
+			zone, time.Now().Unix(), userID); err != nil {
+			return err
 		}
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at)
@@ -261,6 +274,7 @@ type target struct {
 	contact   string
 	language  string // of the user, otherwise of the browser
 	detail    string
+	unread    int // for the icon, or -1
 }
 
 // targetIDs returns the devices to notify of an account, or of nothing
@@ -298,8 +312,10 @@ func (s *Store) target(ctx context.Context, id int64) (t target, err error) {
 	var hash, sealed []byte
 	err = s.db.QueryRowContext(ctx, `SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
 		(SELECT COALESCE(NULLIF(language, ''), d.language) FROM users WHERE id = d.user_id),
-		(SELECT notify_detail FROM users WHERE id = d.user_id)`+alive+`AND d.id = ?`, db.Timestamp(time.Now()), id).
-		Scan(&userID, &hash, &sealed, &t.contact, &t.language, &t.detail)
+		(SELECT notify_detail FROM users WHERE id = d.user_id),
+		(SELECT iif(unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+			WHERE a.user_id = users.id AND a.enabled AND a.notify AND b.role = 'inbox' AND NOT m.seen), -1) FROM users WHERE id = d.user_id)`+alive+`AND d.id = ?`, db.Timestamp(time.Now()), id).
+		Scan(&userID, &hash, &sealed, &t.contact, &t.language, &t.detail, &t.unread)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNoDevice
 	}

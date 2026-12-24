@@ -50,6 +50,9 @@ type Envelope struct {
 	Size           int64
 	Flags          Flags
 	HasAttachments bool
+	// Invitation is where a calendar object with a method is, as IMAP counts
+	// parts. It is not stored, only used for notifications.
+	Invitation []int
 }
 
 // Flags are the IMAP flags of a message.

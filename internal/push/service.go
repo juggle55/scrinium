@@ -16,9 +16,11 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/publicnet"
 	"github.com/juggle55/scrinium/internal/quote"
@@ -38,6 +40,8 @@ type Options struct {
 	Interval time.Duration   // between two notifications of an account
 	Patience time.Duration   // while the user has Scrinium in front of them
 	Retries  []time.Duration // waits after a failure
+	Settle   time.Duration   // collects changes of the calendar
+	Startup  time.Duration   // for the calendar to be loaded before the first reminders
 	Lifetime time.Duration   // how long a push service keeps a message for a device that is off
 	// Allowed decides where to connect to, for tests.
 	Allowed func(netip.Addr) bool
@@ -45,14 +49,21 @@ type Options struct {
 	Transport func(*http.Transport)
 }
 
-// Service notifies users of new mail.
+// Loader reads the calendar object in a message, see mailsync.Manager.
+type Loader interface {
+	LoadInvitation(ctx context.Context, userID, messageID int64, part []int) (data, method string, err error)
+}
+
+// Service notifies users of new mail and of events.
 type Service struct {
-	store  *Store
-	mail   *cache.Store
-	hub    *events.Hub
-	opts   Options
-	client *http.Client
-	slots  chan struct{}
+	store    *Store
+	mail     *cache.Store
+	calendar *calendar.Store
+	loader   Loader // nil before Start
+	hub      *events.Hub
+	opts     Options
+	client   *http.Client
+	slots    chan struct{}
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -61,19 +72,23 @@ type Service struct {
 	closed   bool
 	running  sync.WaitGroup
 	accounts map[int64]*waiting
+
+	poked     chan struct{} // something about reminders has changed
+	changedMu sync.Mutex
+	changed   map[int64]bool // for these users
 }
 
 // waiting is what is not sent yet about an account.
 type waiting struct {
 	userID   int64
-	messages []int64
+	messages []mailsync.Arrival
 	timer    *time.Timer // nil if nothing waits
 	delayed  bool        // the user had Scrinium in front of them
 	last     time.Time   // the last notification
 }
 
 // NewService returns a Service. It has to be closed.
-func NewService(store *Store, mail *cache.Store, hub *events.Hub, opts Options) *Service {
+func NewService(store *Store, mail *cache.Store, calendars *calendar.Store, hub *events.Hub, opts Options) *Service {
 	set := func(d *time.Duration, standard time.Duration) {
 		if *d == 0 {
 			*d = standard
@@ -82,6 +97,8 @@ func NewService(store *Store, mail *cache.Store, hub *events.Hub, opts Options) 
 	set(&opts.Gather, 2*time.Second)
 	set(&opts.Interval, 30*time.Second)
 	set(&opts.Patience, time.Minute)
+	set(&opts.Settle, time.Second)
+	set(&opts.Startup, 15*time.Second)
 	set(&opts.Lifetime, 24*time.Hour)
 	if opts.Retries == nil {
 		opts.Retries = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
@@ -93,7 +110,8 @@ func NewService(store *Store, mail *cache.Store, hub *events.Hub, opts Options) 
 	if opts.Transport != nil {
 		opts.Transport(transport)
 	}
-	s := &Service{store: store, mail: mail, hub: hub, opts: opts, slots: make(chan struct{}, maxParallel), accounts: map[int64]*waiting{},
+	s := &Service{store: store, mail: mail, calendar: calendars, hub: hub, poked: make(chan struct{}, 1), changed: map[int64]bool{},
+		opts: opts, slots: make(chan struct{}, maxParallel), accounts: map[int64]*waiting{},
 		client: &http.Client{
 			Timeout:       30 * time.Second,
 			Transport:     transport,
@@ -101,6 +119,35 @@ func NewService(store *Store, mail *cache.Store, hub *events.Hub, opts Options) 
 		}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	return s
+}
+
+// Start begins with the reminders. The loader has to work as long as mail
+// arrives.
+func (s *Service) Start(loader Loader) {
+	s.loader = loader
+	s.hub.Listen(func(userID int64, e events.Event) {
+		if e.Type == events.TypeCalendarChanged {
+			s.RemindersChanged(userID)
+		}
+	})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	s.running.Go(func() {
+		// Events may have moved while Scrinium was not running.
+		select {
+		case <-s.ctx.Done():
+		case <-time.After(s.opts.Startup):
+		}
+		// A bug in one event must not end the reminders for good.
+		for s.ctx.Err() == nil {
+			if err := contain.Panics(s.remind); err != nil {
+				s.sleepUntil(time.Now().Add(longestSleep))
+			}
+		}
+	})
 }
 
 // Close stops sending. What was not sent is lost: the mail is still there.
@@ -130,7 +177,7 @@ func (s *Service) start(what string, f func() error) {
 }
 
 // Arrived announces new messages in an inbox. It does not block.
-func (s *Service) Arrived(userID, accountID int64, messages []int64) {
+func (s *Service) Arrived(userID, accountID int64, messages []mailsync.Arrival) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w := s.accounts[accountID]
@@ -164,19 +211,29 @@ func (s *Service) wait(accountID int64, w *waiting, d time.Duration) {
 }
 
 // announce tells all devices about those messages that nobody has read yet.
-func (s *Service) announce(userID, accountID int64, messages []int64) error {
+func (s *Service) announce(userID, accountID int64, messages []mailsync.Arrival) error {
 	devices, err := s.store.targetIDs(s.ctx, userID, accountID)
 	if err != nil || len(devices) == 0 {
 		return err
 	}
-	list, err := s.mail.StillNew(s.ctx, accountID, messages)
+	ids := make([]int64, len(messages))
+	for i, m := range messages {
+		ids[i] = m.ID
+	}
+	list, err := s.mail.StillNew(s.ctx, accountID, ids)
 	if err != nil || len(list) == 0 {
 		return err
+	}
+	var event *mailEvent
+	if len(list) == 1 {
+		event = s.readInvitation(userID, accountID, list[0], messages)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range devices {
-		s.start("sending", func() error { return s.deliver(id, func(t target) notification { return about(list, t) }) })
+		s.start("sending", func() error {
+			return s.deliver(id, time.Time{}, func(t target) notification { return about(list, event, t) })
+		})
 	}
 	return nil
 }
@@ -190,6 +247,8 @@ type notification struct {
 	// twice if a push service got a message twice.
 	Tag      string `json:"tag"`
 	Language string `json:"lang"`
+	// Unread is the number for the icon. It is missing if the user wants none.
+	Unread *int `json:"unread,omitempty"`
 }
 
 func words(language string) phrase.NotificationWords {
@@ -199,7 +258,7 @@ func words(language string) phrase.NotificationWords {
 	return phrase.EnglishNotification
 }
 
-func about(list []cache.Arrival, t target) notification {
+func about(list []cache.Arrival, event *mailEvent, t target) notification {
 	detail := auth.NotifyDetail(t.detail)
 	n := notification{Path: "/", Tag: fmt.Sprintf("mail-%d", list[0].ID), Language: t.language}
 	senders := make([]string, len(list))
@@ -211,6 +270,9 @@ func about(list []cache.Arrival, t target) notification {
 	if len(list) == 1 {
 		n.Path = fmt.Sprintf("/m/%d", list[0].ID)
 		n.Title, n.Body = words(t.language).One(senders[0], shorten(list[0].Subject, maxBody), detail == auth.NotifySubject)
+		if text := event.text(t.language, time.Now()); text != "" && detail == auth.NotifySubject {
+			n.Body = shorten(text, maxBody)
+		}
 	} else {
 		n.Title, n.Body = words(t.language).Many(len(list), senders)
 		n.Body = shorten(n.Body, maxBody)
@@ -239,10 +301,18 @@ func (r result) again() bool {
 	return r.status == http.StatusTooManyRequests || r.status == http.StatusRequestTimeout || r.status >= 500
 }
 
-// deliver sends to a device, and tries again if that may help.
-func (s *Service) deliver(id int64, text func(target) notification) error {
+// deliver sends to a device, and tries again if that may help. After until, the
+// notification is of no use; zero means the usual time.
+func (s *Service) deliver(id int64, until time.Time, text func(target) notification) error {
 	for attempt := 0; ; attempt++ {
-		r, err := s.send(s.ctx, id, text)
+		lifetime := s.opts.Lifetime
+		if !until.IsZero() {
+			lifetime = min(lifetime, time.Until(until))
+		}
+		if lifetime < time.Second {
+			return fmt.Errorf("device %d: too late", id)
+		}
+		r, err := s.send(s.ctx, id, lifetime, text)
 		if errors.Is(err, ErrNoDevice) {
 			return nil
 		}
@@ -267,7 +337,7 @@ func (s *Service) deliver(id int64, text func(target) notification) error {
 }
 
 // send makes one attempt. A device that does not exist any more is forgotten.
-func (s *Service) send(ctx context.Context, id int64, text func(target) notification) (r result, err error) {
+func (s *Service) send(ctx context.Context, id int64, lifetime time.Duration, text func(target) notification) (r result, err error) {
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -282,7 +352,11 @@ func (s *Service) send(ctx context.Context, id int64, text func(target) notifica
 	if err != nil {
 		return r, err
 	}
-	content, err := json.Marshal(text(t))
+	n := text(t)
+	if t.unread >= 0 {
+		n.Unread = &t.unread
+	}
+	content, err := json.Marshal(n)
 	if err != nil {
 		return r, err
 	}
@@ -301,7 +375,7 @@ func (s *Service) send(ctx context.Context, id int64, text func(target) notifica
 	req.Header.Set("Authorization", authorization)
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("Content-Encoding", "aes128gcm")
-	req.Header.Set("TTL", strconv.Itoa(int(s.opts.Lifetime.Seconds())))
+	req.Header.Set("TTL", strconv.Itoa(int(lifetime.Seconds())))
 	// Otherwise phones that lie on the table may wait for hours. Each message
 	// becomes visible, so this is what it is meant for.
 	req.Header.Set("Urgency", "high")
@@ -350,7 +424,7 @@ func (s *Service) Test(ctx context.Context, userID, sessionID int64) error {
 	if err != nil {
 		return err
 	}
-	r, err := s.send(ctx, id, func(t target) notification {
+	r, err := s.send(ctx, id, s.opts.Lifetime, func(t target) notification {
 		n := notification{Path: "/settings", Tag: "test", Language: t.language}
 		n.Title, n.Body = words(t.language).Test()
 		return n

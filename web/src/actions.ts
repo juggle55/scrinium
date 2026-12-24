@@ -25,6 +25,8 @@ export type Dialog =
   | { kind: "origin"; message: MessageDetail }
   /** Asks when to send a message. */
   | { kind: "sendLater"; onPick: (at: string) => void }
+  /** Asks who is there, and then goes on. */
+  | { kind: "identity"; run: () => void }
   | { kind: "shortcuts" };
 
 /** What the server has not confirmed yet, or what the lists do not show yet. */

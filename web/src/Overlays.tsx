@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import Origin from "./Origin";
 import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
+import ConfirmIdentity from "./ConfirmIdentity";
 import CalendarDialog from "./calendar/CalendarDialog";
 import AddressBookDialog from "./contacts/AddressBookDialog";
 import { sortFolders } from "./folders";
@@ -99,6 +100,7 @@ export default function Overlays() {
         </Modal>
       )}
       {dialog?.kind === "sendLater" && <SendLater onPick={dialog.onPick} />}
+      {dialog?.kind === "identity" && <ConfirmIdentity run={dialog.run} />}
       {dialog?.kind === "origin" && <Origin message={dialog.message} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}

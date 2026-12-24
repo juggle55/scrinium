@@ -187,6 +187,12 @@ export type Texts = {
     tooLate: string;
     uploading: string;
   };
+  confirm: {
+    go: string;
+    passkey: string;
+    text: string;
+    title: string;
+  };
   contactForm: {
     addAddress: string;
     addEmail: string;
@@ -593,8 +599,26 @@ export type Texts = {
     logOut: string;
     logOutFailed: string;
     loggingIn: string;
+    passkey: string;
     wait: (args: { seconds: number }) => string;
     wrong: string;
+    wrongPasskey: string;
+  };
+  logins: {
+    endOne: (args: { name: string }) => string;
+    endOthers: string;
+    lastUsed: (args: { date: string }) => string;
+    mute: string;
+    muteOne: (args: { name: string }) => string;
+    note: string;
+    notified: string;
+    since: {
+      passkey: (args: { date: string }) => string;
+      password: (args: { date: string }) => string;
+    };
+    thisDevice: string;
+    title: string;
+    unnamed: string;
   };
   menu: string;
   message: {
@@ -678,15 +702,11 @@ export type Texts = {
       sender: string;
       subject: string;
     };
-    devices: string;
     notAllowed: string;
     note: string;
     paused: string;
     reminders: string;
     remindersNote: string;
-    remove: string;
-    removeDevice: (args: { name: string }) => string;
-    since: (args: { date: string }) => string;
     states: {
       denied: string;
       insecure: string;
@@ -696,11 +716,9 @@ export type Texts = {
     };
     test: string;
     testSent: string;
-    thisDevice: string;
     title: string;
     turnOff: string;
     turnOn: string;
-    unnamed: string;
   };
   openSettings: string;
   outbox: {
@@ -741,6 +759,31 @@ export type Texts = {
     unified: string;
     unread: (args: { n: number }) => string;
     waiting: (args: { n: number }) => string;
+  };
+  passkeys: {
+    about: string;
+    add: string;
+    added: (args: { date: string }) => string;
+    already: string;
+    cancelled: string;
+    copied: string;
+    copiedNow: string;
+    deleteOne: (args: { name: string }) => string;
+    elsewhere: string;
+    go: string;
+    insecure: string;
+    moved: string;
+    name: string;
+    neverUsed: string;
+    passwordStays: string;
+    reallyDelete: string;
+    rename: string;
+    renameOne: (args: { name: string }) => string;
+    title: string;
+    unknownKind: string;
+    unsupported: string;
+    used: (args: { date: string }) => string;
+    wrongAddress: string;
   };
   password: string;
   passwordUnreadable: string;

@@ -5,10 +5,10 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, reloadCalendar, reloadContacts,
+  outboxQuery, reloadCalendar, reloadContacts, reloadLogins,
 } from "./queries";
 import { reloadQueries } from "./reload";
-import { queryClient, meKey } from "./session";
+import { queryClient, setUser } from "./session";
 
 const reconnectDelay = 5000;
 const minReloadInterval = 500;
@@ -36,6 +36,7 @@ export function useLiveUpdates() {
         reloadQueries(queryClient, { queryKey: importQuery.queryKey });
         reloadCalendar();
         reloadContacts();
+        reloadLogins();
       };
       const on = (event: LiveEvent, handle: (data: string) => void) =>
         source.addEventListener(event, (e: MessageEvent<string>) => handle(e.data));
@@ -44,6 +45,9 @@ export function useLiveUpdates() {
       on("contacts.changed", reloadContacts);
       on("contacts.status", () => reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey }));
       on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));
+      on("logins.changed", reloadLogins);
+      // Someone has logged this browser out. Nothing may stay on the screen.
+      on("session.ended", () => setUser(null));
       on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));
       on("outbox.changed", () => reloadQueries(queryClient, { queryKey: outboxQuery.queryKey }));
       on("mailbox.changed", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId));
@@ -62,7 +66,7 @@ export function useLiveUpdates() {
         // after a logout, or while a proxy cannot reach Scrinium.
         if (source.readyState === EventSource.CLOSED) {
           timer = window.setTimeout(() => {
-            queryClient.invalidateQueries({ queryKey: meKey });
+            void api.me().then((me) => me === null && setUser(null), () => {}); // the server may be gone
             open();
           }, reconnectDelay);
         }

@@ -9,6 +9,7 @@ import type {
   NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NewTime, NotificationSettings,
   OutboxItem, PageVisibility, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
+  Confirmation, LoginEntry, NewPasskey, NewPasskeyRequest, PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings,
   Upload, User,
 } from "./apiTypes";
 import { language, say, t } from "./i18n";
@@ -46,6 +47,11 @@ export function isBadRequest(err: unknown): boolean {
 
 export function isNotFound(err: unknown): boolean {
   return err instanceof ApiError && err.status === 404;
+}
+
+/** The user has to confirm first who they are. */
+export function isForbidden(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 403;
 }
 
 export function isUnauthorized(err: unknown): boolean {
@@ -107,6 +113,20 @@ export const api = {
   login: (name: string, password: string) =>
     request<User, LoginRequest>("POST", "/api/v1/auth/login", { name, password }),
   logout: () => request<void>("POST", "/api/v1/auth/logout"),
+  askPasskey: () => request<PasskeyRequest>("POST", "/api/v1/auth/passkey/options"),
+  loginPasskey: (body: PasskeyAssertion) => request<PasskeyLogin, PasskeyAssertion>("POST", "/api/v1/auth/passkey", body),
+  /** With a password or a passkey. It counts for five minutes. */
+  confirm: (body: Confirmation) => request<void, Confirmation>("POST", "/api/v1/auth/confirm", body),
+  askConfirmation: () => request<PasskeyRequest>("POST", "/api/v1/auth/confirm/options"),
+  passkeys: () => request<PasskeySettings>("GET", "/api/v1/auth/passkeys"),
+  // Status 403 asks for a confirmation.
+  askNewPasskey: () => request<NewPasskeyRequest>("POST", "/api/v1/auth/passkeys/options"),
+  addPasskey: (body: NewPasskey) => request<void, NewPasskey>("POST", "/api/v1/auth/passkeys", body),
+  deletePasskey: (id: number) => request<void>("DELETE", `/api/v1/auth/passkeys/${id}`),
+  renamePasskey: (id: number, name: string) => request<void, PasskeyName>("PATCH", `/api/v1/auth/passkeys/${id}`, { name }),
+  logins: () => request<LoginEntry[]>("GET", "/api/v1/auth/sessions"),
+  endLogin: (id: number) => request<void>("DELETE", `/api/v1/auth/sessions/${id}`),
+  endOtherLogins: () => request<void>("DELETE", "/api/v1/auth/sessions"),
 
   accounts: () => request<Account[]>("GET", "/api/v1/accounts"),
   createAccount: (body: AccountSettings & { password?: string }) =>

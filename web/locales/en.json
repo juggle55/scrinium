@@ -34,7 +34,9 @@
     "logOutFailed": "Log out failed, retry",
     "wrong": "Wrong user name or password.",
     "wait": "Too many failed attempts. Try again in {seconds, plural, other {# seconds}}.",
-    "failed": "Login failed: {reason}"
+    "failed": "Login failed: {reason}",
+    "passkey": "Log in with a passkey",
+    "wrongPasskey": "This passkey was not accepted. Try again, or use your password."
   },
   "folders": {
     "inbox": "Inbox",
@@ -105,6 +107,53 @@
     "zone": "Times are in the time zone {zone}.",
     "server": "Your browser can be closed, but the computer that Scrinium runs on has to be on then.",
     "schedule": "Send at this time"
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "about": "Log in with a fingerprint, your face or the PIN of your device instead of your password. A passkey only works at this address of Scrinium, so nobody can trick you out of it.",
+    "add": "Add a passkey",
+    "go": "Continue",
+    "name": "Name, to tell them apart",
+    "rename": "Rename",
+    "renameOne": "Rename {name}",
+    "deleteOne": "Delete {name}",
+    "added": "added {date}",
+    "used": "last used {date}",
+    "neverUsed": "never used",
+    "elsewhere": "for another address",
+    "moved": "The address of Scrinium has changed. Passkeys from before do not work any more: delete them and add new ones.",
+    "reallyDelete": "Delete this passkey? You can no longer log in with it. Your device may still suggest it until you remove it there, too.",
+    "passwordStays": "Your password keeps working, so losing a device does not lock you out. It also means that whoever knows your password still gets in: keep it long and use it nowhere else. Passkeys stay when you change your password.",
+    "unsupported": "This browser does not support passkeys.",
+    "insecure": "Passkeys need a secure address that starts with https://. You have opened Scrinium without one.",
+    "cancelled": "That was cancelled, took too long, or there is no passkey for Scrinium on this device.",
+    "already": "This device already has a passkey for your user.",
+    "wrongAddress": "Your browser does not allow passkeys at this address.",
+    "unknownKind": "This device makes a kind of passkey that your browser cannot pass on.",
+    "copied": "There may be a copy of this passkey: its counter went backwards. If you cannot explain that, delete it and add a new one.",
+    "copiedNow": "There may be a copy of the passkey you have just used. The settings say more."
+  },
+  "logins": {
+    "title": "Where you are logged in",
+    "thisDevice": "this device",
+    "unnamed": "Unknown browser",
+    "since": {
+      "password": "logged in {date} with a password",
+      "passkey": "logged in {date} with a passkey"
+    },
+    "lastUsed": "last used {date}",
+    "notified": "gets notifications",
+    "mute": "No notifications",
+    "muteOne": "Turn off notifications for {name}",
+    "endOne": "Log out {name}",
+    "endOthers": "Log out everywhere else",
+    "note": "A login ends when you log out, change your password, or have not opened Scrinium there for 30 days. When someone logs in with a new browser, your devices with notifications tell you."
+  },
+  "confirm": {
+    "title": "Is it you?",
+    "text": "Confirm that before you change your passkeys.",
+    "passkey": "Use a passkey",
+    "go": "Confirm"
   },
   "message": {
     "label": "Message",
@@ -442,12 +491,6 @@
     "remindersNote": "Uses the reminders in your events. If your phone's calendar shows the same events, it probably reminds you already.",
     "badge": "Show the number of unread messages on the app's icon",
     "badgeNote": "Not on every device. The number can be too high for a while after you have read mail in another program.",
-    "devices": "Devices with notifications",
-    "thisDevice": "this device",
-    "unnamed": "Unknown browser",
-    "since": "since {date}",
-    "remove": "Remove",
-    "removeDevice": "Turn off notifications for {name}",
     "note": "They end when you log out, change your password, or have not opened Scrinium on the device for 30 days."
   },
   "imageSettings": {

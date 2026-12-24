@@ -34,7 +34,9 @@
     "logOutFailed": "Fehlgeschlagen, noch mal abmelden",
     "wrong": "Benutzername oder Passwort ist falsch.",
     "wait": "Zu viele Fehlversuche. Versuche es in {seconds, plural, one {# Sekunde} other {# Sekunden}} noch einmal.",
-    "failed": "Anmeldung fehlgeschlagen: {reason}"
+    "failed": "Anmeldung fehlgeschlagen: {reason}",
+    "passkey": "Mit einem Passkey anmelden",
+    "wrongPasskey": "Dieser Passkey wurde nicht angenommen. Versuche es noch einmal oder nimm dein Passwort."
   },
   "folders": {
     "inbox": "Posteingang",
@@ -105,6 +107,53 @@
     "zone": "Alle Zeiten gelten in der Zeitzone {zone}.",
     "server": "Deinen Browser kannst du schließen, aber der Computer, auf dem Scrinium läuft, muss dann an sein.",
     "schedule": "Zu dieser Zeit senden"
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "about": "Melde dich mit Fingerabdruck, Gesicht oder der PIN deines Geräts an statt mit deinem Passwort. Ein Passkey funktioniert nur unter dieser Adresse von Scrinium, niemand kann ihn dir also ablisten.",
+    "add": "Passkey hinzufügen",
+    "go": "Weiter",
+    "name": "Name zum Unterscheiden",
+    "rename": "Umbenennen",
+    "renameOne": "{name} umbenennen",
+    "deleteOne": "{name} löschen",
+    "added": "hinzugefügt: {date}",
+    "used": "zuletzt benutzt: {date}",
+    "neverUsed": "nie benutzt",
+    "elsewhere": "für eine andere Adresse",
+    "moved": "Die Adresse von Scrinium hat sich geändert. Passkeys von vorher funktionieren nicht mehr: Lösche sie und füge neue hinzu.",
+    "reallyDelete": "Diesen Passkey löschen? Du kannst dich dann nicht mehr mit ihm anmelden. Dein Gerät schlägt ihn vielleicht weiter vor, bis du ihn auch dort entfernst.",
+    "passwordStays": "Dein Passwort gilt weiter, ein verlorenes Gerät sperrt dich also nicht aus. Es heißt aber auch: Wer dein Passwort kennt, kommt weiter hinein. Nimm ein langes, das du nirgends sonst benutzt. Passkeys bleiben, wenn du dein Passwort änderst.",
+    "unsupported": "Dieser Browser unterstützt keine Passkeys.",
+    "insecure": "Passkeys brauchen eine sichere Adresse, die mit https:// beginnt. Du hast Scrinium ohne sie geöffnet.",
+    "cancelled": "Das wurde abgebrochen, hat zu lange gedauert, oder auf diesem Gerät gibt es keinen Passkey für Scrinium.",
+    "already": "Auf diesem Gerät gibt es schon einen Passkey für deinen Benutzer.",
+    "wrongAddress": "Dein Browser erlaubt unter dieser Adresse keine Passkeys.",
+    "unknownKind": "Dieses Gerät macht eine Art von Passkey, die dein Browser nicht weitergeben kann.",
+    "copied": "Von diesem Passkey gibt es vielleicht eine Kopie: Sein Zähler ist rückwärts gelaufen. Wenn du dir das nicht erklären kannst, lösche ihn und füge einen neuen hinzu.",
+    "copiedNow": "Von dem Passkey, den du gerade benutzt hast, gibt es vielleicht eine Kopie. Mehr dazu steht in den Einstellungen."
+  },
+  "logins": {
+    "title": "Wo du angemeldet bist",
+    "thisDevice": "dieses Gerät",
+    "unnamed": "Unbekannter Browser",
+    "since": {
+      "password": "angemeldet mit Passwort: {date}",
+      "passkey": "angemeldet mit Passkey: {date}"
+    },
+    "lastUsed": "zuletzt benutzt: {date}",
+    "notified": "bekommt Benachrichtigungen",
+    "mute": "Keine Benachrichtigungen",
+    "muteOne": "Benachrichtigungen für {name} ausschalten",
+    "endOne": "{name} abmelden",
+    "endOthers": "Überall sonst abmelden",
+    "note": "Eine Anmeldung endet, wenn du dich abmeldest, dein Passwort änderst oder Scrinium dort 30 Tage lang nicht geöffnet hast. Meldet sich jemand mit einem neuen Browser an, sagen es dir deine Geräte mit Benachrichtigungen."
+  },
+  "confirm": {
+    "title": "Bist du es?",
+    "text": "Bestätige das, bevor du deine Passkeys änderst.",
+    "passkey": "Passkey benutzen",
+    "go": "Bestätigen"
   },
   "message": {
     "label": "Nachricht",
@@ -442,12 +491,6 @@
     "remindersNote": "Es gelten die Erinnerungen in deinen Terminen. Wenn der Kalender deines Telefons dieselben Termine zeigt, erinnert er dich wahrscheinlich schon.",
     "badge": "Zahl der ungelesenen Nachrichten am Symbol der App zeigen",
     "badgeNote": "Nicht auf jedem Gerät. Die Zahl kann eine Weile zu hoch sein, wenn du Mails in einem anderen Programm gelesen hast.",
-    "devices": "Geräte mit Benachrichtigungen",
-    "thisDevice": "dieses Gerät",
-    "unnamed": "Unbekannter Browser",
-    "since": "seit {date}",
-    "remove": "Entfernen",
-    "removeDevice": "Benachrichtigungen für {name} ausschalten",
     "note": "Sie enden, wenn du dich abmeldest, dein Passwort änderst oder Scrinium auf dem Gerät 30 Tage lang nicht geöffnet hast."
   },
   "imageSettings": {

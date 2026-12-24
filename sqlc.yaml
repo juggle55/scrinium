@@ -15,24 +15,37 @@ sql:
         out: internal/auth/queries
         sql_package: database/sql
         omit_unused_structs: true
-        initialisms: [id, uid]
+        initialisms: [id, imap, smtp, uid]
   - engine: sqlite
     schema: internal/db/migrations
     queries: internal/access/queries
     database: *database
     rules: *rules
     gen: {go: {<<: *go, out: internal/access/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/accounts/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/accounts/queries}}
 overrides:
   go:
     overrides:
       # SQLite has no booleans.
+      - {column: accounts.enabled, go_type: bool}
+      - {column: accounts.save_drafts, go_type: bool}
+      - {column: accounts.save_sent, go_type: bool}
       - {column: passkeys.copied, go_type: bool}
+      - {column: senders.is_default, go_type: bool}
+      - {column: senders.main, go_type: bool}
       - {column: users.conversations, go_type: bool}
       - {column: users.formatting, go_type: bool}
       - {column: users.mark_seen_on_open, go_type: bool}
       - {column: users.reminders, go_type: bool}
       - {column: users.unread_badge, go_type: bool}
       # Numbers that Go keeps in another type.
+      - {column: accounts.imap_port, go_type: int}
+      - {column: accounts.smtp_port, go_type: int}
       - {column: passkeys.algorithm, go_type: {import: github.com/juggle55/scrinium/internal/webauthn, type: Algorithm}}
       - {column: passkeys.counter, go_type: uint32}
       - {column: users.undo_seconds, go_type: int}

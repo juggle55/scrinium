@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/juggle55/scrinium/internal/accounts/queries"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
@@ -53,31 +54,20 @@ type NewSender struct {
 	Signature string `json:"signature"`
 }
 
-type querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
-
-const senderColumns = `s.id, s.address, COALESCE(s.name, ''), s.signature, s.main, s.is_default, s.name IS NULL`
-
 // senders returns the addresses of one account, or of all of a user, by
 // account. The account's own is the first.
-func senders(ctx context.Context, q querier, userID, accountID int64) (map[int64][]Sender, error) {
-	rows, err := q.QueryContext(ctx, `SELECT s.account_id, `+senderColumns+` FROM senders s JOIN accounts a ON a.id = s.account_id
-		WHERE a.user_id = ?1 AND ?2 IN (0, a.id) ORDER BY s.main DESC, s.id`, userID, accountID)
+func senders(ctx context.Context, q *queries.Queries, userID, accountID int64) (map[int64][]Sender, error) {
+	rows, err := q.Senders(ctx, queries.SendersParams{UserID: userID, AccountID: accountID})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[int64][]Sender{}
-	for rows.Next() {
-		var account int64
-		var s Sender
-		if err := rows.Scan(&account, &s.ID, &s.Address, &s.Name, &s.Signature, &s.Main, &s.Default, &s.NeedsName); err != nil {
-			return nil, err
-		}
-		out[account] = append(out[account], s)
+	for _, r := range rows {
+		out[r.AccountID] = append(out[r.AccountID], Sender{
+			ID: r.ID, Address: r.Address, Name: r.Name, Signature: r.Signature, Main: r.Main, Default: r.IsDefault, NeedsName: r.NeedsName,
+		})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // DefaultSender is the address for new messages.
@@ -131,7 +121,8 @@ func (s *Store) AddSender(ctx context.Context, userID, accountID int64, in NewSe
 		return out, err
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		a, _, err := s.get(ctx, tx, userID, accountID)
+		q := s.q.WithTx(tx)
+		a, _, err := s.get(ctx, q, userID, accountID)
 		if err != nil {
 			return err
 		}
@@ -142,8 +133,8 @@ func (s *Store) AddSender(ctx context.Context, userID, accountID int64, in NewSe
 			return invalid.New(phrase.TooManySenders.Say())
 		}
 		out = Sender{Address: address, Name: in.Name, Signature: in.Signature}
-		return tx.QueryRowContext(ctx, `INSERT INTO senders (account_id, address, name, signature) VALUES (?, ?, ?, ?) RETURNING id`,
-			accountID, address, in.Name, in.Signature).Scan(&out.ID)
+		out.ID, err = q.AddSender(ctx, queries.AddSenderParams{AccountID: accountID, Address: address, Name: text(in.Name), Signature: in.Signature})
+		return err
 	})
 	return out, err
 }
@@ -165,59 +156,66 @@ func (s *Store) ChangeSender(ctx context.Context, userID, accountID, id int64, c
 		}
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := s.sender(ctx, tx, userID, accountID, id); err != nil {
+		q := s.q.WithTx(tx)
+		if _, err := s.sender(ctx, q, userID, accountID, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE senders SET name = COALESCE(?, name), signature = COALESCE(?, signature) WHERE id = ?`,
-			c.Name, c.Signature, id); err != nil {
+		change := queries.ChangeSenderParams{ID: id}
+		if c.Name != nil {
+			change.Name = text(*c.Name)
+		}
+		if c.Signature != nil {
+			change.Signature = text(*c.Signature)
+		}
+		if err := q.ChangeSender(ctx, change); err != nil {
 			return err
 		}
 		if c.Default != nil && *c.Default {
-			if err := setDefault(ctx, tx, accountID, id); err != nil {
+			if err := setDefault(ctx, q, accountID, id); err != nil {
 				return err
 			}
 		}
-		out, err = s.sender(ctx, tx, userID, accountID, id)
+		out, err = s.sender(ctx, q, userID, accountID, id)
 		return err
 	})
 	return out, err
 }
 
 // setDefault takes two steps, because there must not be two at any time.
-func setDefault(ctx context.Context, tx *sql.Tx, accountID, id int64) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE senders SET is_default = 0 WHERE account_id = ? AND is_default = 1`, accountID); err != nil {
+func setDefault(ctx context.Context, q *queries.Queries, accountID, id int64) error {
+	if err := q.ClearDefaultSender(ctx, accountID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE senders SET is_default = 1 WHERE id = ?`, id)
-	return err
+	return q.SetDefaultSender(ctx, id)
 }
 
 // RemoveSender removes an address. Drafts from it need another one before they
 // can be sent; messages in the outbox go out as they are.
 func (s *Store) RemoveSender(ctx context.Context, userID, accountID, id int64) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		a, _, err := s.get(ctx, tx, userID, accountID)
+		q := s.q.WithTx(tx)
+		a, _, err := s.get(ctx, q, userID, accountID)
 		if err != nil {
 			return err
 		}
-		old, err := s.sender(ctx, tx, userID, accountID, id)
+		old, err := s.sender(ctx, q, userID, accountID, id)
 		if err != nil {
 			return err
 		}
 		if old.Main {
 			return invalid.New(phrase.MainSenderStays.Say())
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM senders WHERE id = ?`, id); err != nil {
+		if err := q.DeleteSender(ctx, id); err != nil {
 			return err
 		}
 		if old.Default {
-			return setDefault(ctx, tx, accountID, a.Senders[0].ID)
+			return setDefault(ctx, q, accountID, a.Senders[0].ID)
 		}
 		return nil
 	})
 }
 
-func (s *Store) sender(ctx context.Context, q queryer, userID, accountID, id int64) (Sender, error) {
+func (s *Store) sender(ctx context.Context, q *queries.Queries, userID, accountID, id int64) (Sender, error) {
 	a, _, err := s.get(ctx, q, userID, accountID)
 	if err != nil {
 		return Sender{}, err

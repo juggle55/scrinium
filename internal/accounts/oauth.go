@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/accounts/queries"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
@@ -215,9 +215,7 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 	// Not the refresh token from when the connection was planned: the user may
 	// have signed in again since.
 	signIn := &connect.Error{Kind: connect.SignIn, Message: (&SignInError{p.Name}).explain()}
-	var sealed []byte
-	err = s.db.QueryRowContext(ctx, `SELECT secret_enc FROM accounts WHERE id = ? AND auth_method = 'xoauth2' AND oauth_provider = ?`,
-		id, p.ID).Scan(&sealed)
+	sealed, err := s.q.RefreshToken(ctx, queries.RefreshTokenParams{ID: id, OauthProvider: text(p.ID)})
 	if errors.Is(err, sql.ErrNoRows) || err == nil && len(sealed) == 0 {
 		return "", false, signIn
 	}
@@ -275,6 +273,6 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 // replaceSecret stores next, unless the secret is no longer old. It ignores
 // the end of ctx: what the provider answered must not get lost.
 func (s *Store) replaceSecret(ctx context.Context, id int64, old, next []byte) (replaced bool, err error) {
-	return db.Changed(s.db.ExecContext(context.WithoutCancel(ctx),
-		`UPDATE accounts SET secret_enc = ? WHERE id = ? AND secret_enc = ?`, next, id, old))
+	n, err := s.q.ReplaceSecret(context.WithoutCancel(ctx), queries.ReplaceSecretParams{Next: next, ID: id, Old: old})
+	return n > 0, err
 }

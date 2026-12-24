@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
+import MessageFrame from "./MessageFrame";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
 import { showSender } from "./contacts/edit";
 import { compose } from "./drafts";
 import { dateTime, fileSize, fullDateTime } from "./format";
-import { fill, hasEarlier, page, placeholder, printEarlier, printPage, printText } from "./frame.ts";
+import { fill, fixHeights, hasEarlier, page, placeholder, printEarlier, printPage, printText } from "./frame.ts";
 import Invitation from "./Invitation";
 import { t } from "./i18n";
 import { printFrame } from "./print";
@@ -48,12 +49,24 @@ export default function MessageView({ id, onClose, actions }: Props) {
           </button>
         </div>
       )}
-      {query.data && <Content message={query.data} actions={actions} />}
+      {query.data && <MessageContent message={query.data} actions={actions} />}
     </article>
   );
 }
 
-function Content({ message: m, actions }: { message: MessageDetail; actions: ReactNode }) {
+type ContentProps = {
+  message: MessageDetail;
+  /** Buttons next to those for answering. */
+  actions?: ReactNode;
+  /** Takes as much height as it needs, for several below each other. Otherwise the text scrolls by itself. */
+  whole?: boolean;
+  /** The keyboard concerns this message. */
+  active?: boolean;
+  showSubject?: boolean;
+};
+
+/** A message that is loaded. */
+export function MessageContent({ message: m, actions, whole = false, active = true, showSubject = true }: ContentProps) {
   const [plain, setPlain] = useState(false);
   const real = m.senderCheck === "real";
   const [remote, setRemote] = useState(m.senderListed && real);
@@ -105,12 +118,12 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
       run(false)();
     }
   }
-  usePrintKey(print);
+  usePrintKey(active ? print : undefined);
 
   return (
     <>
-      <header className="shrink-0 space-y-2 border-b border-zinc-200 px-4 py-4 text-sm md:px-6 dark:border-zinc-800">
-        <h2 className="text-lg font-semibold break-words">{m.subject || t.noSubject}</h2>
+      <header className={`shrink-0 space-y-2 px-4 text-sm md:px-6 ${whole ? "pt-1 pb-3" : "border-b border-zinc-200 py-4 dark:border-zinc-800"}`}>
+        {showSubject && <h2 className={`font-semibold break-words ${whole ? "" : "text-lg"}`}>{m.subject || t.noSubject}</h2>}
         <div className="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-1">
           <dl className="min-w-0 space-y-0.5">
             <Addresses label={t.message.from} list={m.from} />
@@ -128,7 +141,7 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
             ))}
           </ul>
         )}
-        <Answer id={m.id} several={m.to.length + m.cc.length > 1}>
+        <Answer id={m.id} several={m.to.length + m.cc.length > 1} active={active}>
           {actions}
         </Answer>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -180,20 +193,14 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
       )}
 
       {showHtml ? (
-        // The sandbox allows no scripts and gives the message no origin, so
-        // it can reach neither the page around it nor the API. A new key
-        // makes a new frame: changing srcDoc would add a step to the history.
-        // On phones the header scrolls away, so that it leaves enough room.
-        <iframe
-          key={images.dataUpdatedAt}
-          title={t.message.text}
-          sandbox="allow-popups allow-popups-to-escape-sandbox"
-          referrerPolicy="no-referrer"
-          srcDoc={page(fill(m.html, images.data?.urls, t.message.earlier))}
-          className="min-h-0 w-full flex-1 bg-white max-md:min-h-[85%]"
-        />
+        // A new key makes a new frame: changing srcDoc would add a step to the
+        // history.
+        <MessageFrame key={images.dataUpdatedAt} whole={whole} srcDoc={page(fill(whole ? fixHeights(m.html) : m.html, images.data?.urls, t.message.earlier), whole ? wholeStyle : "")} />
       ) : (
-        <pre tabIndex={0} className="min-h-0 flex-1 overflow-auto px-4 py-4 font-sans text-sm break-words whitespace-pre-wrap max-md:flex-none max-md:overflow-visible md:px-6">
+        <pre
+          tabIndex={whole ? undefined : 0}
+          className={`px-4 py-4 font-sans text-sm break-words whitespace-pre-wrap md:px-6 ${whole ? "" : "min-h-0 flex-1 overflow-auto max-md:flex-none max-md:overflow-visible"}`}
+        >
           {m.text || t.message.noText}
           {m.earlierText && (
             <details className="mt-4">
@@ -207,14 +214,14 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
   );
 }
 
-function Answer({ id, several, children }: { id: number; several: boolean; children: ReactNode }) {
+function Answer({ id, several, active, children }: { id: number; several: boolean; active: boolean; children: ReactNode }) {
   const start = useMutation({ mutationFn: compose });
   const answer = (mode: "reply" | "replyAll" | "forward") => {
     if (!start.isPending) {
       start.mutate({ mode, messageId: id });
     }
   };
-  useShortcuts({ r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") });
+  useShortcuts(active ? { r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") } : {});
   const button = (mode: "reply" | "replyAll" | "forward", label: string) => (
     <button
       type="button"
@@ -243,12 +250,12 @@ function Answer({ id, several, children }: { id: number; several: boolean; child
 const fullAddress = (a: Address) => (a.name && a.addr ? `${a.name} <${a.addr}>` : a.name || a.addr);
 
 /** Ctrl+P prints the message: the browser alone would cut it off, because it is in a frame. */
-function usePrintKey(print: () => void) {
+function usePrintKey(print: (() => void) | undefined) {
   const latest = useRef(print);
   latest.current = print;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p" && !document.querySelector("dialog[open]")) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p" && latest.current && !document.querySelector("dialog[open]")) {
         e.preventDefault();
         latest.current();
       }
@@ -305,6 +312,9 @@ function AttachmentLink({ messageId, attachment: a }: { messageId: number; attac
 }
 
 // --- the frame ---------------------------------------------------------------
+
+/** The page around it scrolls, except sideways. */
+const wholeStyle = "html { overflow-x: auto; overflow-y: hidden }\n";
 
 type Images = { urls: Map<string, string>; failed: number };
 

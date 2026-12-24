@@ -40,6 +40,11 @@ export const messageQuery = (id: number) =>
     retry: false, // the server has already tried twice
   });
 
+export const conversationKey = ["conversation"];
+/** The messages that belong together with one. */
+export const conversationQuery = (id: number) =>
+  queryOptions({ queryKey: [...conversationKey, id], queryFn: () => api.conversation(id), gcTime: 0 });
+
 export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
 export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];
 

@@ -101,6 +101,14 @@ export const de: Texts = {
     moveOneAccount: "Verschieben (nur innerhalb eines Kontos)",
   },
 
+  conversation: {
+    label: "Unterhaltung",
+    messages: "Nachrichten der Unterhaltung",
+    count: (n) => (n === 1 ? "Eine Nachricht" : `${n} Nachrichten`),
+    me: "ich",
+    showMiddle: (n) => `${n} weitere Nachrichten zeigen`,
+  },
+
   message: {
     label: "Nachricht",
     back: "Zurück zur Liste",
@@ -217,7 +225,8 @@ export const de: Texts = {
     inContacts: "In den Kontakten",
     keys: {
       search: "Suchen",
-      step: "Nächste oder vorige Nachricht öffnen",
+      step: "Nächste oder vorige Nachricht oder Unterhaltung öffnen",
+      stepInside: "Zur nächsten oder vorigen Nachricht einer Unterhaltung gehen",
       escape: "Auswahl aufheben, Nachricht schließen oder Suche verlassen",
       select: "Geöffnete Nachricht auswählen",
       archive: "Archivieren",
@@ -303,6 +312,8 @@ export const de: Texts = {
     addAccount: "Konto hinzufügen",
     reading: "Lesen",
     markSeen: "Nachrichten beim Öffnen als gelesen markieren",
+    conversations: "Nachrichten zu Unterhaltungen zusammenfassen",
+    conversationsNote: "Eine Zeile für eine Nachricht und alle Antworten darauf, auch deine eigenen.",
     language: "Sprache",
     automatic: "Automatisch",
     languageNote: "Automatisch richtet sich nach deinem Browser.",

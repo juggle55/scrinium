@@ -7,6 +7,7 @@ type Shortcut = [keys: string, what: keyof Texts["shortcuts"]["keys"]];
 export const shortcuts: Shortcut[] = [
   ["/", "search"],
   ["j / k", "step"],
+  ["n / p", "stepInside"],
   ["Esc", "escape"],
   ["x", "select"],
   ["e", "archive"],

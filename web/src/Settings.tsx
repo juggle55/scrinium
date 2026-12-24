@@ -137,6 +137,16 @@ function Preferences() {
         />
         {t.settings.markSeen}
       </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={preferences.data.conversations}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate({ conversations: e.target.checked })}
+        />
+        {t.settings.conversations}
+      </label>
+      <p className="pl-5 text-sm text-zinc-500">{t.settings.conversationsNote}</p>
       {save.isError && (
         <Failure>
           {t.thatFailed(save.error.message)}

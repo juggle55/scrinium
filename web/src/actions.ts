@@ -1,7 +1,7 @@
 import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Message, type MessageDetail, type Notice as EventNotice } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
-import { mailboxesQuery } from "./queries";
+import { conversationKey, mailboxesQuery } from "./queries";
 import { queryClient } from "./session";
 import { createStore } from "./store";
 
@@ -47,7 +47,7 @@ export function notify(text: string, failed = false, undo?: () => void, undoLabe
 }
 
 /** The messages as they will be once all pending actions are done. */
-export function applyPending(messages: Message[], pending: Pending[]): Message[] {
+export function applyPending<T extends Target>(messages: T[], pending: Pending[]): T[] {
   if (pending.length === 0) {
     return messages;
   }
@@ -116,6 +116,7 @@ export async function act(messages: Target[], action: Action, options: Options =
 async function reload() {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["messages"] }),
+    queryClient.invalidateQueries({ queryKey: conversationKey }),
     queryClient.invalidateQueries({ queryKey: mailboxesQuery.queryKey }),
   ]).catch(() => {});
 }

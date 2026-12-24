@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import type { Message } from "./api";
 
 type Options = {
   list: string;
@@ -16,7 +15,7 @@ type Options = {
  */
 export function useKeepInPlace(
   scroller: RefObject<HTMLDivElement | null>,
-  messages: Message[],
+  messages: { id: number }[],
   { list, rowHeight, head, active, messageOpen }: Options,
 ): () => void {
   // The offset is the one from the first message, negative above it.

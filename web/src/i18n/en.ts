@@ -102,6 +102,14 @@ export const en = {
     moveOneAccount: "Move (only within one account)",
   },
 
+  conversation: {
+    label: "Conversation",
+    messages: "Messages of the conversation",
+    count: (n: number) => (n === 1 ? "One message" : `${n} messages`),
+    me: "me",
+    showMiddle: (n: number) => `Show ${n} more messages`,
+  },
+
   message: {
     label: "Message",
     back: "Back to the list",
@@ -216,7 +224,8 @@ export const en = {
     inContacts: "In the contacts",
     keys: {
       search: "Search",
-      step: "Open the next or previous message",
+      step: "Open the next or previous message or conversation",
+      stepInside: "Go to the next or previous message of a conversation",
       escape: "Clear the selection, close the message, or leave the search",
       select: "Select the open message",
       archive: "Archive",
@@ -302,6 +311,8 @@ export const en = {
     addAccount: "Add account",
     reading: "Reading",
     markSeen: "Mark messages as read when I open them",
+    conversations: "Group messages into conversations",
+    conversationsNote: "One line for a message and all answers to it, including your own.",
     language: "Language",
     automatic: "Automatic",
     languageNote: "Automatic follows your browser.",

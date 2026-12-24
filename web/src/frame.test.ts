@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { escapeHtml, fill, hasEarlier, page, printEarlier, printPage, printText } from "./frame.ts";
+import { fixHeights, escapeHtml, fill, hasEarlier, page, printEarlier, printPage, printText } from "./frame.ts";
 
 const html = '<p>Hi <img src="part:2"><img src="remote:0"></p><details><summary data-earlier></summary><blockquote>Old</blockquote></details>';
 
@@ -29,4 +29,11 @@ test("prints with or without earlier messages", () => {
   assert.equal(/details|summary/.test(all), false);
   assert.ok(all.endsWith("<div><blockquote>Old</blockquote></div>"));
   assert.equal(printEarlier("<p>x</p>", true), "<p>x</p>");
+});
+
+test("heights do not depend on the frame", () => {
+  assert.equal(
+    fixHeights('<p style="height: 120vh; width:50vw">5vh</p><p style="min-height:calc(100dvh - 2px)">style="1vh"</p>'),
+    '<p style="height: 720px; width:50vw">5vh</p><p style="min-height:calc(600px - 2px)">style="1vh"</p>',
+  );
 });

@@ -97,8 +97,9 @@ func plainRule(name, value string) string {
 // repetition, deleted occurrences, and if someone is removed (RFC 5546, 2.1.4).
 // DTSTAMP also changes with the texts, and neither with what only concerns the
 // user. For events of someone else they never change: they number the versions
-// of the organizer, whose next one would look outdated.
-func restamp(before, text string, now time.Time, own Own) (string, error) {
+// of the organizer, whose next one would look outdated. With sameAnswers, a new
+// repetition does not make the answers outdated.
+func restamp(before, text string, now time.Time, own Own, sameAnswers bool) (string, error) {
 	old, err := newEditor(before, now)
 	if err != nil {
 		return "", err
@@ -128,7 +129,7 @@ func restamp(before, text string, now time.Time, own Own) (string, error) {
 	if e.event != nil && old.event != nil {
 		was, is := old.event.fingerprint(), e.event.fingerprint()
 		moved = was.timing != is.timing
-		if moved && !foreign {
+		if moved && !foreign && !sameAnswers {
 			askAgain(e.series)
 		}
 		if was != is && !foreign {

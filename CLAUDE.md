@@ -29,6 +29,12 @@ brief in `docs/tasks/` you were asked to carry out.
   work runs as goroutines in the same process; no queues or extra services.
 - Migrations in `internal/db/migrations` are append-only: add a new numbered
   file, never edit a released one.
+- Every handler that takes an id from the browser, in the path, the query or the
+  body, asks `internal/access` first (`may` in `internal/server/access.go`) and
+  goes on with the owner it names, not with the user. A new kind of id gets a
+  line there.
+- Every new route gets an entry in the route test
+  (`internal/server/routes_test.go`), with a call for each id that it takes.
 - Never log passwords, tokens or message contents.
 - Do not copy code from Cypht (LGPL-2.1). Kurrier (MIT) code may be copied
   with its copyright notice.

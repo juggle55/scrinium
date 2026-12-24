@@ -23,7 +23,11 @@ type eventInvite struct {
 
 func (s *server) inviteAgain(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusOK, func(req eventInvite, loc *time.Location) (answeredInvitation, error) {
-		letters, err := s.opts.CalendarEditor.Invite(r.Context(), userID(r), pathID(r), req.ETag, req.All, time.Now(), loc)
+		owner, err := s.eventToChange(r)
+		if err != nil {
+			return answeredInvitation{}, err
+		}
+		letters, err := s.opts.CalendarEditor.Invite(r.Context(), owner, pathID(r), req.ETag, req.All, time.Now(), loc)
 		if err != nil {
 			return answeredInvitation{}, err
 		}

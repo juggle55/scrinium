@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
@@ -127,6 +128,8 @@ func explain(err error) (status int, text phrase.Text) {
 	case errors.Is(err, secrets.ErrNoKey):
 		return http.StatusConflict, phrase.NoKey.Say()
 
+	case errors.Is(err, access.ErrReadOnly):
+		return http.StatusForbidden, phrase.OnlyReading.Say()
 	case errors.Is(err, accounts.ErrNotFound):
 		return http.StatusNotFound, phrase.NoAccount.Say()
 	case errors.Is(err, accounts.ErrNoSender):

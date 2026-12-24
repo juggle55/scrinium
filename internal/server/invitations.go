@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/locale"
@@ -18,7 +19,7 @@ import (
 
 // openInvitation finds the invitation in the message in the path.
 func (s *server) openInvitation(r *http.Request) (calendar.InvitationMail, error) {
-	l, m, err := s.openMessage(r)
+	owner, l, m, err := s.openMessage(r, pathID(r))
 	if err != nil {
 		return calendar.InvitationMail{}, err
 	}
@@ -30,7 +31,7 @@ func (s *server) openInvitation(r *http.Request) (calendar.InvitationMail, error
 	if len(m.From) > 0 {
 		out.From = m.From[0].Addr
 	}
-	account, err := s.opts.Accounts.Get(r.Context(), userID(r), l.AccountID)
+	account, err := s.opts.Accounts.Get(r.Context(), owner, l.AccountID)
 	out.SenderID = account.SenderFor(m).ID
 	return out, err
 }
@@ -84,6 +85,14 @@ func (s *server) answerInvitation(w http.ResponseWriter, r *http.Request) {
 		messageError(w, err)
 		return
 	}
+	// Both only matter for some answers.
+	if req.CalendarID, err = s.orNone(r, access.Write, access.Calendar, req.CalendarID); err == nil {
+		req.SenderID, err = s.orNone(r, access.Write, access.Sender, req.SenderID)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	reply, undo, err := s.opts.CalendarEditor.AnswerInvitation(r.Context(), userID(r), mail, req.InvitationAnswer, time.Now(), loc)
 	if err != nil {
 		fail(w, err)
@@ -100,7 +109,11 @@ type eventAnswer struct {
 
 func (s *server) answerEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusOK, func(req eventAnswer, loc *time.Location) (answeredInvitation, error) {
-		reply, err := s.opts.CalendarEditor.Answer(r.Context(), userID(r), pathID(r), req.EventAnswer, time.Now(), loc)
+		owner, err := s.eventToChange(r)
+		if err != nil {
+			return answeredInvitation{}, err
+		}
+		reply, err := s.opts.CalendarEditor.Answer(r.Context(), owner, pathID(r), req.EventAnswer, time.Now(), loc)
 		if err != nil {
 			return answeredInvitation{}, err
 		}

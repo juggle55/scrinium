@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -49,15 +52,33 @@ func readSearch(w http.ResponseWriter, r *http.Request) (body searchRequest, q s
 	return body, q, err
 }
 
+// searched returns whose mail to search: that of the user, or the owner's of the
+// folder that they have chosen.
+func (s *server) searched(r *http.Request, mailboxID int64) (owner int64, err error) {
+	if mailboxID == 0 {
+		return userID(r), nil
+	}
+	g, err := s.may(r, access.Read, access.Mailbox, mailboxID)
+	return g.Owner, err
+}
+
 func (s *server) search(w http.ResponseWriter, r *http.Request) {
 	body, query, err := readSearch(w, r)
 	var page cache.Page
+	var owner int64
+	var kept map[int64]access.Grant
+	if err == nil {
+		owner, err = s.searched(r, body.MailboxID)
+	}
+	if err == nil {
+		kept, err = s.access.Each(r.Context(), userID(r), access.Message, body.Keep)
+	}
 	if err == nil {
 		if body.Limit == 0 {
 			body.Limit = defaultPageSize
 		}
-		scope := cache.Scope{MailboxID: body.MailboxID, Keep: body.Keep}
-		page, err = s.opts.Mail.Search(r.Context(), userID(r), query, scope, body.Before, min(body.Limit, maxPageSize))
+		scope := cache.Scope{MailboxID: body.MailboxID, Keep: slices.Collect(maps.Keys(kept))}
+		page, err = s.opts.Mail.Search(r.Context(), owner, query, scope, body.Before, min(body.Limit, maxPageSize))
 	}
 	if gone(r) {
 		return
@@ -93,8 +114,12 @@ const (
 func (s *server) searchTexts(w http.ResponseWriter, r *http.Request) {
 	body, query, err := readSearch(w, r)
 	var texts *mailsync.TextSearch
+	var owner int64
 	if err == nil {
-		texts, err = s.opts.Sync.SearchTexts(r.Context(), userID(r), query, body.MailboxID)
+		owner, err = s.searched(r, body.MailboxID)
+	}
+	if err == nil {
+		texts, err = s.opts.Sync.SearchTexts(r.Context(), owner, query, body.MailboxID)
 	}
 	if err != nil {
 		if !gone(r) {

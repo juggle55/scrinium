@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -50,22 +51,28 @@ type attachmentResponse struct {
 	Size int    `json:"size"` // bytes
 }
 
-// openMessage finds and parses the message in the path.
-func (s *server) openMessage(r *http.Request) (cache.Location, *mime.Message, error) {
-	return s.openMessageID(r, pathID(r))
+// locate finds a message that the user may read.
+func (s *server) locate(r *http.Request, id int64) (access.Grant, cache.Location, error) {
+	g, err := s.may(r, access.Read, access.Message, id)
+	if err != nil {
+		return g, cache.Location{}, err
+	}
+	l, err := s.opts.Mail.Locate(r.Context(), g.Owner, id)
+	return g, l, err
 }
 
-func (s *server) openMessageID(r *http.Request, id int64) (cache.Location, *mime.Message, error) {
-	l, err := s.opts.Mail.Locate(r.Context(), userID(r), id)
+// openMessage finds and parses a message. The account in l belongs to owner.
+func (s *server) openMessage(r *http.Request, id int64) (owner int64, l cache.Location, m *mime.Message, err error) {
+	g, l, err := s.locate(r, id)
 	if err != nil {
-		return l, nil, err
+		return 0, l, nil, err
 	}
-	m, err := s.opts.Sync.Open(r.Context(), l)
-	return l, m, err
+	m, err = s.opts.Sync.Open(r.Context(), l)
+	return g.Owner, l, m, err
 }
 
 func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
-	l, m, err := s.openMessage(r)
+	owner, l, m, err := s.openMessage(r, pathID(r))
 	if err != nil {
 		messageError(w, err)
 		return
@@ -78,7 +85,7 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.Text, resp.EarlierText = m.Earlier()
 	_, _, resp.Invitation = m.Invitation()
-	if err := s.describeSender(r, &resp, m); err != nil {
+	if err := s.describeSender(r, owner, &resp, m); err != nil {
 		messageError(w, err)
 		return
 	}
@@ -93,12 +100,13 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// messageOpened marks a message as read, unless the user has switched that off.
+// messageOpened marks a message as read, unless the user has switched that off or
+// may only read it.
 // Reading it does not do that, because a GET request must not change anything:
 // a link on any website can send one.
 func (s *server) messageOpened(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	l, err := s.opts.Mail.Locate(ctx, userID(r), pathID(r))
+	g, l, err := s.locate(r, pathID(r))
 	if err != nil {
 		messageError(w, err)
 		return
@@ -108,8 +116,8 @@ func (s *server) messageOpened(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if p.MarkSeenOnOpen && !l.Seen() {
-		results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: userID(r), IDs: []int64{l.ID}, Action: mailsync.Seen})
+	if p.MarkSeenOnOpen && !l.Seen() && g.Level == access.Write {
+		results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: g.Owner, IDs: []int64{l.ID}, Action: mailsync.Seen})
 		if err == nil {
 			err = results[0].Err
 		}
@@ -124,7 +132,7 @@ func (s *server) messageOpened(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) getPart(w http.ResponseWriter, r *http.Request) {
-	_, m, err := s.openMessage(r)
+	_, _, m, err := s.openMessage(r, pathID(r))
 	if err != nil {
 		messageError(w, err)
 		return
@@ -142,7 +150,7 @@ func (s *server) getPart(w http.ResponseWriter, r *http.Request) {
 // getImage loads a remote image. Only images of the user's own messages can
 // be named, so this cannot be used to fetch anything else.
 func (s *server) getImage(w http.ResponseWriter, r *http.Request) {
-	_, m, err := s.openMessage(r)
+	_, _, m, err := s.openMessage(r, pathID(r))
 	if err != nil {
 		messageError(w, err)
 		return

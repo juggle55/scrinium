@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -32,9 +33,13 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var page cache.Page
+	var g access.Grant
 	limit, err := pageSize(r)
 	if err == nil {
-		page, err = s.opts.Mail.Messages(r.Context(), userID(r), mailboxID, isGrouped(r), r.URL.Query().Get("before"), limit)
+		g, err = s.may(r, access.Read, access.Mailbox, mailboxID)
+	}
+	if err == nil {
+		page, err = s.opts.Mail.Messages(r.Context(), g.Owner, mailboxID, isGrouped(r), r.URL.Query().Get("before"), limit)
 	}
 	respond(w, http.StatusOK, page, err)
 }
@@ -53,7 +58,12 @@ func isGrouped(r *http.Request) bool { return r.URL.Query().Get("grouped") == "1
 
 // getConversation lists the messages that belong together with one.
 func (s *server) getConversation(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Mail.Conversation(r.Context(), userID(r), pathID(r))
+	g, err := s.may(r, access.Read, access.Message, pathID(r))
+	if err != nil {
+		messageError(w, err)
+		return
+	}
+	list, err := s.opts.Mail.Conversation(r.Context(), g.Owner, pathID(r))
 	if err != nil {
 		messageError(w, err)
 		return
@@ -75,8 +85,7 @@ func pageSize(r *http.Request) (int, error) {
 
 func (s *server) accountStatus(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
-	// Checks that the account belongs to the user.
-	_, err := s.opts.Accounts.Get(r.Context(), userID(r), id)
+	_, err := s.may(r, access.Read, access.Account, id)
 	respond(w, http.StatusOK, s.opts.Sync.Status(id), err)
 }
 

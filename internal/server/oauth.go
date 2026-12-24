@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/invalid"
@@ -57,6 +58,12 @@ func (s *server) startSignIn(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.Parse(s.opts.PublicURL); err != nil || !sameHost(u, r.Host) {
 		writeError(w, http.StatusConflict, phrase.SignInElsewhere.Say(s.opts.PublicURL))
 		return
+	}
+	if req.AccountID != 0 {
+		if _, err := s.may(r, access.Write, access.Account, req.AccountID); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	pending := oauth.Pending{Provider: provider, UserID: userID(r),
 		AccountID: req.AccountID, Email: req.Email, DisplayName: req.DisplayName, Color: req.Color}
@@ -149,7 +156,7 @@ func (s *server) signIn(ctx context.Context, p oauth.Pending, q url.Values) (acc
 		return a.ID, err
 	}
 	// The account may have been deleted in the meantime.
-	if _, err := s.opts.Accounts.Get(ctx, p.UserID, p.AccountID); err != nil {
+	if _, err := s.mayUser(ctx, p.UserID, access.Write, access.Account, p.AccountID); err != nil {
 		return 0, err
 	}
 	return p.AccountID, s.opts.Sync.Change(p.AccountID, func() error {

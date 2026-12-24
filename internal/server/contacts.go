@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
 	"github.com/juggle55/scrinium/internal/dav"
@@ -92,16 +93,20 @@ func (s *server) updateAddressBook(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
+	g, err := s.may(r, access.Write, access.AddressBook, pathID(r))
+	if err != nil {
+		respondContact(w, 0, nil, err)
+		return
+	}
 	if req.Hidden != nil {
-		if err := s.opts.Contacts.SetHidden(r.Context(), userID(r), pathID(r), *req.Hidden); err != nil {
+		if err := s.opts.Contacts.SetHidden(r.Context(), g.Owner, pathID(r), *req.Hidden); err != nil {
 			respondContact(w, 0, nil, err)
 			return
 		}
-		s.opts.Events.Publish(userID(r), events.Event{Type: events.TypeContactsStatus}) // other windows
+		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeContactsStatus}) // other windows
 	}
-	var err error
 	if req.Name != nil {
-		err = s.opts.ContactsEditor.RenameAddressBook(r.Context(), userID(r), pathID(r), *req.Name)
+		err = s.opts.ContactsEditor.RenameAddressBook(r.Context(), g.Owner, pathID(r), *req.Name)
 	}
 	respondContact(w, http.StatusNoContent, nil, err)
 }
@@ -113,9 +118,13 @@ type addressBookRemoval struct {
 
 func (s *server) deleteAddressBook(w http.ResponseWriter, r *http.Request) {
 	var req addressBookRemoval
+	var g access.Grant
 	err := readJSON(w, r, &req)
 	if err == nil {
-		err = s.opts.ContactsEditor.DeleteAddressBook(r.Context(), userID(r), pathID(r), req.Name)
+		g, err = s.may(r, access.Write, access.AddressBook, pathID(r))
+	}
+	if err == nil {
+		err = s.opts.ContactsEditor.DeleteAddressBook(r.Context(), g.Owner, pathID(r), req.Name)
 	}
 	respondContact(w, http.StatusNoContent, nil, err)
 }
@@ -129,12 +138,21 @@ func (s *server) listContacts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) getContact(w http.ResponseWriter, r *http.Request) {
-	c, err := s.opts.Contacts.Contact(r.Context(), userID(r), pathID(r))
+	var c contacts.Details
+	g, err := s.may(r, access.Read, access.Contact, pathID(r))
+	if err == nil {
+		c, err = s.opts.Contacts.Contact(r.Context(), g.Owner, pathID(r))
+	}
 	respondContact(w, http.StatusOK, c, err)
 }
 
 func (s *server) getContactPhoto(w http.ResponseWriter, r *http.Request) {
-	mediaType, data, err := s.opts.Contacts.Photo(r.Context(), userID(r), pathID(r))
+	g, err := s.may(r, access.Read, access.Contact, pathID(r))
+	if err != nil {
+		respondContact(w, 0, nil, err)
+		return
+	}
+	mediaType, data, err := s.opts.Contacts.Photo(r.Context(), g.Owner, pathID(r))
 	if err != nil {
 		respondContact(w, 0, nil, err)
 		return
@@ -177,13 +195,34 @@ type contactRefusal struct {
 
 func (s *server) createContact(w http.ResponseWriter, r *http.Request) {
 	changeContact(w, r, http.StatusCreated, func(req contacts.NewContact) (contacts.Saved, error) {
-		return s.opts.ContactsEditor.Create(r.Context(), userID(r), req)
+		g, err := s.may(r, access.Write, access.AddressBook, req.AddressBookID)
+		if err != nil {
+			return contacts.Saved{}, err
+		}
+		return s.opts.ContactsEditor.Create(r.Context(), g.Owner, req)
 	})
+}
+
+// contactToChange asks about the contact in the path. One that is not there
+// counts as deleted meanwhile, so that the user can create it again.
+func (s *server) contactToChange(r *http.Request) (owner int64, err error) {
+	g, err := s.may(r, access.Write, access.Contact, pathID(r))
+	if errors.Is(err, davstore.ErrNotFound) {
+		err = &contacts.Conflict{}
+	}
+	return g.Owner, err
 }
 
 func (s *server) updateContact(w http.ResponseWriter, r *http.Request) {
 	changeContact(w, r, http.StatusOK, func(req contacts.ContactChange) (contacts.Saved, error) {
-		return s.opts.ContactsEditor.Change(r.Context(), userID(r), pathID(r), req)
+		owner, err := s.contactToChange(r)
+		if err == nil && req.AddressBookID != 0 {
+			_, err = s.may(r, access.Write, access.AddressBook, req.AddressBookID)
+		}
+		if err != nil {
+			return contacts.Saved{}, err
+		}
+		return s.opts.ContactsEditor.Change(r.Context(), owner, pathID(r), req)
 	})
 }
 
@@ -199,7 +238,11 @@ type removedContact struct {
 
 func (s *server) deleteContact(w http.ResponseWriter, r *http.Request) {
 	changeContact(w, r, http.StatusOK, func(req contactRemoval) (removedContact, error) {
-		undo, err := s.opts.ContactsEditor.Delete(r.Context(), userID(r), pathID(r), req.ETag)
+		owner, err := s.contactToChange(r)
+		if err != nil {
+			return removedContact{}, err
+		}
+		undo, err := s.opts.ContactsEditor.Delete(r.Context(), owner, pathID(r), req.ETag)
 		return removedContact{undo}, err
 	})
 }

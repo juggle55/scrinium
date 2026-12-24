@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -89,16 +90,21 @@ func (s *server) updateCalendar(w http.ResponseWriter, r *http.Request) {
 		fail(w, errBadRequest)
 		return
 	}
+	g, err := s.may(r, access.Write, access.Calendar, pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if req.Hidden != nil {
-		if err := s.opts.Calendar.SetHidden(r.Context(), userID(r), pathID(r), *req.Hidden); err != nil {
+		if err := s.opts.Calendar.SetHidden(r.Context(), g.Owner, pathID(r), *req.Hidden); err != nil {
 			fail(w, err)
 			return
 		}
-		s.opts.Events.Publish(userID(r), events.Event{Type: events.TypeCalendarStatus}) // other windows
-		s.opts.Push.RemindersChanged(userID(r))
+		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeCalendarStatus}) // other windows
+		s.opts.Push.RemindersChanged(g.Owner)
 	}
 	if req.Name != nil || req.Color != nil {
-		if err := s.opts.CalendarEditor.ChangeCalendar(r.Context(), userID(r), pathID(r), req.Name, req.Color); err != nil {
+		if err := s.opts.CalendarEditor.ChangeCalendar(r.Context(), g.Owner, pathID(r), req.Name, req.Color); err != nil {
 			fail(w, err)
 			return
 		}
@@ -113,9 +119,13 @@ type calendarRemoval struct {
 
 func (s *server) deleteCalendar(w http.ResponseWriter, r *http.Request) {
 	var req calendarRemoval
+	var g access.Grant
 	err := readJSON(w, r, &req)
 	if err == nil {
-		err = s.opts.CalendarEditor.DeleteCalendar(r.Context(), userID(r), pathID(r), req.Name)
+		g, err = s.may(r, access.Write, access.Calendar, pathID(r))
+	}
+	if err == nil {
+		err = s.opts.CalendarEditor.DeleteCalendar(r.Context(), g.Owner, pathID(r), req.Name)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }
@@ -154,11 +164,16 @@ func (s *server) getEvent(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	g, err := s.may(r, access.Read, access.Event, pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	load := s.opts.Calendar.Event
 	if r.URL.Query().Get("following") == "1" {
 		load = s.opts.Calendar.Following
 	}
-	event, err := load(r.Context(), userID(r), pathID(r), r.URL.Query().Get("key"), loc)
+	event, err := load(r.Context(), g.Owner, pathID(r), r.URL.Query().Get("key"), loc)
 	respond(w, http.StatusOK, event, err)
 }
 
@@ -216,13 +231,40 @@ const (
 
 func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusCreated, func(req calendar.NewEvent, loc *time.Location) (calendar.Saved, error) {
-		return s.delivered(r, loc)(s.opts.CalendarEditor.Create(r.Context(), userID(r), req, loc))
+		g, err := s.may(r, access.Write, access.Calendar, req.CalendarID)
+		if err == nil {
+			req.SenderID, err = s.orNone(r, access.Write, access.Sender, req.SenderID)
+		}
+		if err != nil {
+			return calendar.Saved{}, err
+		}
+		return s.delivered(r, loc)(s.opts.CalendarEditor.Create(r.Context(), g.Owner, req, loc))
 	})
+}
+
+// eventToChange asks about the event in the path. One that is not there counts as
+// deleted meanwhile, so that the user can create it again.
+func (s *server) eventToChange(r *http.Request) (owner int64, err error) {
+	g, err := s.may(r, access.Write, access.Event, pathID(r))
+	if errors.Is(err, davstore.ErrNotFound) {
+		err = &calendar.Conflict{}
+	}
+	return g.Owner, err
 }
 
 func (s *server) updateEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusOK, func(req calendar.EventChange, loc *time.Location) (calendar.Saved, error) {
-		return s.delivered(r, loc)(s.opts.CalendarEditor.Change(r.Context(), userID(r), pathID(r), req, loc))
+		owner, err := s.eventToChange(r)
+		if err == nil && req.CalendarID != 0 {
+			_, err = s.may(r, access.Write, access.Calendar, req.CalendarID)
+		}
+		if err == nil {
+			req.SenderID, err = s.orNone(r, access.Write, access.Sender, req.SenderID)
+		}
+		if err != nil {
+			return calendar.Saved{}, err
+		}
+		return s.delivered(r, loc)(s.opts.CalendarEditor.Change(r.Context(), owner, pathID(r), req, loc))
 	})
 }
 
@@ -246,7 +288,11 @@ type removedEvent struct {
 
 func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	changeEvent(w, r, http.StatusOK, func(req calendar.EventRemoval, loc *time.Location) (removedEvent, error) {
-		undo, letters, err := s.opts.CalendarEditor.Delete(r.Context(), userID(r), pathID(r), req, loc)
+		owner, err := s.eventToChange(r)
+		if err != nil {
+			return removedEvent{}, err
+		}
+		undo, letters, err := s.opts.CalendarEditor.Delete(r.Context(), owner, pathID(r), req, loc)
 		return removedEvent{undo, s.sendLetters(r, letters, loc)}, err
 	})
 }

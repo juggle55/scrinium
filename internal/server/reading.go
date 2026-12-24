@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 
+	"github.com/juggle55/scrinium/internal/access"
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -18,9 +20,11 @@ type messageOrigin struct {
 	DMARC  string `json:"dmarc"`
 }
 
-// describeSender fills in what depends on the trust in the sender.
-func (s *server) describeSender(r *http.Request, resp *messageResponse, m *mime.Message) error {
-	account, err := s.opts.Accounts.Get(r.Context(), userID(r), resp.AccountID)
+// describeSender fills in what depends on the trust in the sender. The mail server
+// that checks senders is that of the account and its owner, but whose images are
+// loaded is up to the user.
+func (s *server) describeSender(r *http.Request, owner int64, resp *messageResponse, m *mime.Message) error {
+	account, err := s.opts.Accounts.Get(r.Context(), owner, resp.AccountID)
 	if err != nil {
 		return err
 	}
@@ -37,7 +41,7 @@ func (s *server) describeSender(r *http.Request, resp *messageResponse, m *mime.
 
 // getSource returns the original of a message as plain text, whatever is in it.
 func (s *server) getSource(w http.ResponseWriter, r *http.Request) {
-	l, err := s.opts.Mail.Locate(r.Context(), userID(r), pathID(r))
+	_, l, err := s.locate(r, pathID(r))
 	if err != nil {
 		messageError(w, err)
 		return
@@ -56,9 +60,18 @@ func (s *server) getSource(w http.ResponseWriter, r *http.Request) {
 
 // --- the server that checks senders ----------------------------------------------
 
+// account returns the account in the path, and its owner.
+func (s *server) account(r *http.Request, need access.Level) (a accounts.Account, owner int64, err error) {
+	g, err := s.may(r, need, access.Account, pathID(r))
+	if err == nil {
+		a, err = s.opts.Accounts.Get(r.Context(), g.Owner, pathID(r))
+	}
+	return a, g.Owner, err
+}
+
 // getAuthServer finds out how the mail server of an account signs its checks.
 func (s *server) getAuthServer(w http.ResponseWriter, r *http.Request) {
-	a, err := s.opts.Accounts.Get(r.Context(), userID(r), pathID(r))
+	a, _, err := s.account(r, access.Read)
 	if err != nil {
 		fail(w, err)
 		return
@@ -84,7 +97,7 @@ func (s *server) setAuthServer(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	a, err := s.opts.Accounts.Get(r.Context(), userID(r), pathID(r))
+	a, owner, err := s.account(r, access.Write)
 	if err != nil {
 		fail(w, err)
 		return
@@ -100,7 +113,7 @@ func (s *server) setAuthServer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	respond(w, http.StatusNoContent, nil, s.opts.Accounts.SetAuthServer(r.Context(), userID(r), a.ID, req.Server))
+	respond(w, http.StatusNoContent, nil, s.opts.Accounts.SetAuthServer(r.Context(), owner, a.ID, req.Server))
 }
 
 // --- images without asking ----------------------------------------------------------

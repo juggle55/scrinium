@@ -630,6 +630,15 @@ Notes on the two servers:
   on logout and when the password changes.
 - **Every `/api/` route except login needs a session.** The check wraps the
   whole API router, so a new route is protected without doing anything.
+- **Every id from the browser is checked by `internal/access`** before a handler
+  does anything with it. It names the owner, for whom the rest is done. What is
+  not allowed gets the same answer as an id that never existed. That is 404,
+  except where a missing thing has always meant something else: changing an event
+  or a contact answers 409 "deleted meanwhile", so that it can be created again,
+  turning off what is gone succeeds, and an import that has ended is a 400. The
+  route test (`internal/server/routes_test.go`) calls every route of the router
+  as a second user, compares the answers and the whole database, and checks that
+  every handler asks.
 - **CSRF:** requests other than GET and HEAD need an `Origin` (or `Referer`)
   that matches `Host`. Reverse proxies must pass `Host` through. GET requests
   change nothing, because a link on any website can send one: opening a message

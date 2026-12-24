@@ -103,7 +103,12 @@ func (s *server) addSender(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	sender, err := s.opts.Accounts.AddSender(r.Context(), userID(r), pathID(r), req)
+	g, err := s.may(r, access.Write, access.Account, pathID(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sender, err := s.opts.Accounts.AddSender(r.Context(), g.Owner, pathID(r), req)
 	respond(w, http.StatusCreated, sender, err)
 }
 
@@ -114,13 +119,30 @@ func (s *server) updateSender(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	sender, err := s.opts.Accounts.ChangeSender(r.Context(), userID(r), pathID(r), senderID(r), req)
+	owner, err := s.senderToChange(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sender, err := s.opts.Accounts.ChangeSender(r.Context(), owner, pathID(r), senderID(r), req)
 	respond(w, http.StatusOK, sender, err)
 }
 
 func (s *server) deleteSender(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Accounts.RemoveSender(r.Context(), userID(r), pathID(r), senderID(r))
+	owner, err := s.senderToChange(r)
+	if err == nil {
+		err = s.opts.Accounts.RemoveSender(r.Context(), owner, pathID(r), senderID(r))
+	}
 	respond(w, http.StatusNoContent, nil, err)
+}
+
+// senderToChange asks about both ids in the path.
+func (s *server) senderToChange(r *http.Request) (owner int64, err error) {
+	g, err := s.may(r, access.Write, access.Account, pathID(r))
+	if err == nil {
+		_, err = s.may(r, access.Write, access.Sender, senderID(r))
+	}
+	return g.Owner, err
 }
 
 func senderID(r *http.Request) int64 {

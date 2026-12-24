@@ -56,6 +56,14 @@ var (
 	Mailbox = Kind{"mailbox", `SELECT b.id, a.user_id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE b.id` + wanted}
 	Message = Kind{"message", `SELECT m.id, a.user_id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 		JOIN accounts AS a ON a.id = b.account_id WHERE m.id` + wanted}
+	// Sender is an address of an account. Sending from it needs Write.
+	Sender = Kind{"sender", `SELECT s.id, a.user_id FROM senders AS s JOIN accounts AS a ON a.id = s.account_id WHERE s.id` + wanted}
+
+	Draft = Kind{"draft", `SELECT id, user_id FROM drafts WHERE id` + wanted}
+	// Upload is a file that is attached to a draft.
+	Upload = Kind{"upload", `SELECT u.id, d.user_id FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id WHERE u.id` + wanted}
+	// Outgoing is a message in the outbox.
+	Outgoing = Kind{"outgoing message", `SELECT id, user_id FROM outbox WHERE id` + wanted}
 )
 
 // Checker answers the questions.

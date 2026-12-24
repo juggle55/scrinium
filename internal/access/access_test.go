@@ -46,15 +46,22 @@ var fixtures = []string{
 	`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (100 + :n, :user, '', 'a@x.test', '', '', '')`,
 	`INSERT INTO mailboxes (id, account_id, name) VALUES (200 + :n, 100 + :n, 'INBOX')`,
 	`INSERT INTO messages (id, mailbox_id, uid, received_at) VALUES (300 + :n, 200 + :n, 1, '')`,
+	`UPDATE senders SET id = 400 + :n WHERE account_id = 100 + :n`,
+	`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (500 + :n, :user, '', '')`,
+	`INSERT INTO uploads (id, draft_id, name, type, size, data) VALUES (600 + :n, 500 + :n, '', '', 0, '')`,
+	`INSERT INTO outbox (id, user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at)
+		VALUES (700 + :n, :user, 100 + :n, '', '', '[]', '', '', '', '')`,
 }
 
 // deletions remove number 3.
 var deletions = []string{
+	`DELETE FROM outbox WHERE id = 703`,
+	`DELETE FROM drafts WHERE id = 503`,
 	`DELETE FROM accounts WHERE id = 103`,
 }
 
 // kinds are all of them with where their ids begin.
-var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300}
+var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700}
 
 func TestEachKind(t *testing.T) {
 	c := New(filled(t))

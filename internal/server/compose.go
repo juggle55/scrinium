@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/locale"
@@ -69,7 +70,12 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 	var from accounts.Sender
 	switch req.Mode {
 	case "", modeNew:
-		from = account(req.AccountID).DefaultSender()
+		id, err := s.orNone(r, access.Write, access.Account, req.AccountID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		from = account(id).DefaultSender()
 	case modeReply, modeReplyAll, modeForward:
 		_, l, m, err := s.openMessage(r, req.MessageID)
 		if err != nil {
@@ -152,21 +158,38 @@ func (s *server) convertText(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) getDraft(w http.ResponseWriter, r *http.Request) {
-	d, err := s.opts.Send.Draft(r.Context(), userID(r), pathID(r))
+	var d send.Draft
+	g, err := s.may(r, access.Read, access.Draft, pathID(r))
+	if err == nil {
+		d, err = s.opts.Send.Draft(r.Context(), g.Owner, pathID(r))
+	}
 	respond(w, http.StatusOK, d, err)
 }
 
 func (s *server) updateDraft(w http.ResponseWriter, r *http.Request) {
 	var c send.Content
+	var g access.Grant
 	err := readLargeJSON(w, r, &c, maxDraftJSON)
 	if err == nil {
-		err = s.opts.Send.UpdateDraft(r.Context(), userID(r), pathID(r), c)
+		g, err = s.may(r, access.Write, access.Draft, pathID(r))
+	}
+	if err == nil {
+		c.AccountID, err = s.orNone(r, access.Read, access.Account, c.AccountID)
+	}
+	if err == nil {
+		c.SenderID, err = s.orNone(r, access.Write, access.Sender, c.SenderID)
+	}
+	if err == nil {
+		err = s.opts.Send.UpdateDraft(r.Context(), g.Owner, pathID(r), c)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 
 func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.DeleteDraft(r.Context(), userID(r), pathID(r))
+	g, err := s.may(r, access.Write, access.Draft, pathID(r))
+	if err == nil {
+		err = s.opts.Send.DeleteDraft(r.Context(), g.Owner, pathID(r))
+	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 
@@ -180,7 +203,11 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	u, err := s.opts.Send.AddUpload(r.Context(), userID(r), draftID, a)
+	var u send.Upload
+	g, err := s.may(r, access.Write, access.Draft, draftID)
+	if err == nil {
+		u, err = s.opts.Send.AddUpload(r.Context(), g.Owner, draftID, a)
+	}
 	respond(w, http.StatusCreated, u, err)
 }
 
@@ -216,7 +243,10 @@ func readUpload(r *http.Request, limit int64) (a mime.Attachment, draftID int64,
 }
 
 func (s *server) deleteUpload(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.DeleteUpload(r.Context(), userID(r), pathID(r))
+	g, err := s.may(r, access.Write, access.Upload, pathID(r))
+	if err == nil {
+		err = s.opts.Send.DeleteUpload(r.Context(), g.Owner, pathID(r))
+	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 
@@ -235,7 +265,11 @@ func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	id, err := s.opts.Send.Queue(r.Context(), userID(r), req.DraftID)
+	var id int64
+	g, err := s.may(r, access.Write, access.Draft, req.DraftID)
+	if err == nil {
+		id, err = s.opts.Send.Queue(r.Context(), g.Owner, req.DraftID)
+	}
 	respond(w, http.StatusAccepted, sendResponse{id}, err)
 }
 
@@ -245,7 +279,10 @@ func (s *server) listOutbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) retryOutbox(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.Retry(r.Context(), userID(r), pathID(r))
+	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	if err == nil {
+		err = s.opts.Send.Retry(r.Context(), g.Owner, pathID(r))
+	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 
@@ -256,12 +293,19 @@ type editResponse struct {
 
 // editOutbox takes a message back and returns the id of its draft.
 func (s *server) editOutbox(w http.ResponseWriter, r *http.Request) {
-	id, err := s.opts.Send.Edit(r.Context(), userID(r), pathID(r))
+	var id int64
+	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	if err == nil {
+		id, err = s.opts.Send.Edit(r.Context(), g.Owner, pathID(r))
+	}
 	respond(w, http.StatusOK, editResponse{id}, err)
 }
 
 func (s *server) discardOutbox(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.Discard(r.Context(), userID(r), pathID(r))
+	g, err := s.may(r, access.Write, access.Outgoing, pathID(r))
+	if err == nil {
+		err = s.opts.Send.Discard(r.Context(), g.Owner, pathID(r))
+	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 

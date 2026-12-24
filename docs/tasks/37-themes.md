@@ -1,8 +1,8 @@
-# 35 · Themes, tokens and building blocks
+# 37 · Themes, tokens and building blocks
 
 The first task of the new interface (M11): the colours of the designs as tokens, three
 themes with light and dark, each user's choice, and the building blocks that the screens
-of task 36 and later are made of. The screens keep their layout in this task; they only
+of task 38 and later are made of. The screens keep their layout in this task; they only
 change colour. Needs task 31 for the names of the themes.
 
 Read "Themes" and "The interface" in `docs/architecture.md`, and `docs/ui-plan.md`, first.
@@ -122,7 +122,7 @@ taken from the pictures:
 
 ## Out of scope
 
-The new layout of the screens (task 36 and later), the frame of a message, colours chosen
+The new layout of the screens (task 38 and later), the frame of a message, colours chosen
 by the user beyond the themes and the accounts, themes loaded at runtime.
 
 ## New dependencies allowed

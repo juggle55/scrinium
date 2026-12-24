@@ -854,6 +854,18 @@ Notes on the two servers:
   Google's CalDAV API requires OAuth, and Microsoft offers calendars only
   through the Graph API, not CalDAV.
 
+## Typed routes and queries (M10)
+
+- **Routes** (task 32): every route of the API is one entry in a table in
+  `internal/server/routes.go`, with the type it takes, the type it gives and who
+  may call it. `make types` writes the browser's client from it, as it writes
+  the types today. Paths and JSON do not change; only how they are declared.
+- **Queries** (task 34): SQL lives in `.sql` files, and sqlc generates Go
+  functions from them, checked against the migrations. The generated code needs
+  only `database/sql`; sqlc is a tool, not part of the program. Queries that are
+  put together at runtime stay written by hand. If sqlc cannot read the schema,
+  the task stops and the queries stay as they are.
+
 ## Languages
 
 The interface is in English and German. Users choose one in the settings, or
@@ -918,7 +930,7 @@ only depends on the browser. The log, the command line and the docs are in Engli
 
 ## Themes (M11)
 
-- **Components name roles, never colours** (task 35, the start of the new
+- **Components name roles, never colours** (task 37, the start of the new
   interface, which lists the roles and their values): `bg-surface`,
   `text-muted`, `border-line`, `bg-accent`, and the colours of the three parts,
   `mail`, `calendar` and `contacts`. Tailwind's `@theme inline` maps them to
@@ -967,7 +979,7 @@ light and dark. Calendar, contacts and settings follow the same parts.
   writing into a floating button, and the bar of a message to the bottom, in
   reach of the thumb. Junk is under "more" there.
 - **Colours:** each part and each kind of folder has its own, from the icon
-  (task 35 has the values). Unread counts are terracotta; the dot for unread is
+  (task 37 has the values). Unread counts are terracotta; the dot for unread is
   ink, so that it cannot be mistaken for an account.
 
 ## Users and administrators (M10, M11)
@@ -975,7 +987,7 @@ light and dark. Calendar, contacts and settings follow the same parts.
 Scrinium has had several users since M1, each with their own accounts, calendar
 login and settings, but only the command line could create them.
 
-- **Administrators** (`users.admin`, task 33 on the server, task 37 in the
+- **Administrators** (`users.admin`, task 35 on the server, task 39 in the
   settings) manage users:
   create them, invite them, reset a password (which logs that user out
   everywhere), lock and delete them. The migration makes the oldest user an
@@ -1000,7 +1012,7 @@ login and settings, but only the command line could create them.
 ## Read-only connections (M10)
 
 - The user can connect a **mail account, a calendar or an address book
-  read-only** (task 34), whatever the server would allow. For collections this
+  read-only** (task 36), whatever the server would allow. For collections this
   adds to `dav_collections.read_only`, which says what the server allows.
 - **A read-only mail account** has no SMTP login and so is no sender. Scrinium
   sets no flags there, moves, archives and deletes nothing and creates no
@@ -1018,7 +1030,7 @@ login and settings, but only the command line could create them.
 
 - Users can share **a mail folder, a whole mail account, a calendar or an
   address book** with other users of the same Scrinium, **to read or to write**
-  (tasks 38 to 40).
+  (tasks 40 to 42).
 - **Scrinium enforces shares itself** and works with the owner's connection, so
   sharing works with every mail and calendar server. The calendar server knows
   nothing of it: shared calendars and address books appear in Scrinium, but not
@@ -1029,7 +1041,7 @@ login and settings, but only the command line could create them.
   and permission. Everything is `ON DELETE CASCADE`, so a deleted account,
   folder, collection or user ends its shares. A renamed folder is a new folder
   and loses them, as it loses its cache.
-- **One package decides who may do what: `internal/access`** (task 32, M10,
+- **One package decides who may do what: `internal/access`** (task 33, M10,
   before there are shares). Every handler
   that takes an id from the browser asks it, instead of filtering by
   `user_id` in its query. A test calls every such route as a second user,
@@ -1147,3 +1159,5 @@ login and settings, but only the command line could create them.
 | 2026-12-24 | All access checks in `internal/access`, before shares exist (M10) | With shares, `WHERE user_id = ?` in each query is no longer the whole rule, and one forgotten query would show someone else's mail. Moved first, with no change in behaviour, the existing tests prove it |
 | 2026-12-24 | The menu as in Hylki: accounts in a narrow bar, the folders of all accounts together beside it (M11) | The unified inbox comes first, and one click shows a single account. Calendar, contacts and settings sit at the foot of the bar; on phones the parts move to a bar at the bottom and the folders into a drawer |
 | 2026-12-24 | The colours of the icon for the interface, with a colour for each part and each kind of folder (M11) | The app and its icon look like one thing, and folders are found by colour as well as by name. Light and dark were designed together |
+| 2026-12-24 | Routes in one typed table, the browser's client generated from it (M10) | A wrong path, parameter or answer type no longer compiles. It is the same idea as `make types`, needs no package, and the test of all routes in task 33 is built on it. OpenAPI was considered: it would move the truth into a YAML file and add a package; it can be generated from the table later |
+| 2026-12-24 | SQL checked by sqlc, if it can read our schema (M10) | Columns, parameters and `Scan` cannot drift apart, and the SQL stays SQL. The generated code needs only `database/sql`. sqlc's support for SQLite is its weakest, so task 34 tries one package first and stops if it fails. Jet was considered: a builder in Go is harder to read and review, and a package at runtime |

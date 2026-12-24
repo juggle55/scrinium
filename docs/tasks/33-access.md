@@ -1,7 +1,8 @@
-# 32 · Access checks in one place
+# 33 · Access checks in one place
 
 Every check of who may see or change what moves into one package, before there
 are administrators, read-only connections or shares. Nothing changes for users.
+Needs task 32.
 
 Read "Sharing" and "Security" in `docs/architecture.md` first. This task decides
 whether someone can see someone else's mail: when in doubt, stop and ask.
@@ -14,21 +15,21 @@ whether someone can see someone else's mail: when in doubt, stop and ask.
   upload, a sender, a collection, an object (event or contact), a device, a
   passkey and a session, and whatever tasks 28 to 30 added that has an id.
 - It answers with the owner and what is allowed: nothing, read or write. For now
-  everything of one's own is write, everything else nothing. Tasks 34 and 38 add
+  everything of one's own is write, everything else nothing. Tasks 36 and 40 add
   read-only connections and shares, in this package only.
 - Nothing allowed answers 404, as for an id that does not exist. Writing with
   only read will answer 403, with a phrase that says so.
 - Queries that list the user's own things keep their `user_id`.
 - The packages below `internal/server` take the owner from `access`, not from
-  the session, so that tasks 34 and 38 change nothing there.
+  the session, so that tasks 36 and 40 change nothing there.
 
 ## The route test
 
 - A table of every route under `/api/v1/` that takes an id, built from the
-  router, so that a new route without an entry fails the test.
+  route table of task 32, so that a new route without an entry fails the test.
 - Each is called as a second user with ids of the first: every one answers 404,
   and nothing in the database changes.
-- Task 38 adds calls with shares. Build the table so that this needs no
+- Task 40 adds calls with shares. Build the table so that this needs no
   rewrite.
 
 ## How to do it

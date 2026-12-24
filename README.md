@@ -254,7 +254,7 @@ internal/quote/      makes texts from other servers safe to show
 internal/retry/      when to try again after a failure
 internal/search/     reading search queries, asking the indexes
 internal/secrets/    encryption of stored passwords and tokens
-internal/server/     HTTP routes, API, SPA serving, security headers
+internal/server/     HTTP routes (all in routes.go), API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
 deploy/              Podman Quadlet units
 dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script

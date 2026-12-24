@@ -20,10 +20,10 @@ import (
 //
 // What a handler takes is a struct. Its fields say where they come from:
 //
-//	ID       int64       `path:"id"`           // {id} in the path; 0, which belongs to nothing, if it is no number
-//	TimeZone string      `query:"timeZone"`    // ?timeZone=
-//	Limit    *int        `query:"limit,omitempty"` // the browser may leave it out
-//	Body     searchRequest                     // the body as JSON
+//	ID       int64  `path:"id"`               // {id}; what is no number becomes 0, which belongs to nothing
+//	TimeZone string `query:"timeZone"`        // ?timeZone=
+//	Limit    *int   `query:"limit,omitempty"` // the browser may leave it out
+//	Body     searchRequest                    // the body as JSON
 type endpoint struct {
 	in      reflect.Type
 	out     reflect.Type // nil if there is nothing to answer, or if it is raw

@@ -166,6 +166,8 @@ that needs them.
 - **Errors for the user:** packages return their own error values, and `explain`
   in `internal/server/answer.go` is the one place that turns them into a status
   and a text. What it does not know is logged and answered as an internal error.
+  Where the words or the status depend on the route, the handler returns a
+  `refusal`, an error that has its answer with it.
 - **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
@@ -685,15 +687,16 @@ Notes on the two servers:
   cookie whose name starts with `__Host-`, so no other subdomain can set it;
   the database holds only its SHA-256 hash. They end after 30 days without use,
   on logout, when the user ends them from another browser, and when the password changes.
-- **Every `/api/` route except login needs a session.** The check wraps the
-  whole API router, so a new route is protected without doing anything.
+- **Every `/api/` route except login needs a session.** The table of routes says
+  for each who may call it, and nothing else registers routes. A test has the
+  short list of those that anyone may call, so a new one there has to be meant.
 - **Every id from the browser is checked by `internal/access`** before a handler
   does anything with it. It names the owner, for whom the rest is done. What is
   not allowed gets the same answer as an id that never existed. That is 404,
   except where a missing thing has always meant something else: changing an event
   or a contact answers 409 "deleted meanwhile", so that it can be created again,
   turning off what is gone succeeds, and an import that has ended is a 400. The
-  route test (`internal/server/routes_test.go`) calls every route of the router
+  route test (`internal/server/routes_test.go`) calls every route of the table
   as a second user, compares the answers and the whole database, and checks that
   every handler asks.
 - **CSRF:** requests other than GET and HEAD need an `Origin` (or `Referer`)
@@ -950,10 +953,31 @@ Notes on the two servers:
 
 ## Typed routes and queries (M10)
 
-- **Routes** (task 32): every route of the API is one entry in a table in
-  `internal/server/routes.go`, with the type it takes, the type it gives and who
-  may call it. `make types` writes the browser's client from it, as it writes
-  the types today. Paths and JSON do not change; only how they are declared.
+- **Routes:** every route of the server is one entry in the table in
+  `internal/server/routes.go`: method and path, who may call it, and the handler.
+  The types that it takes and gives are in the signature of the handler:
+  `func (s *server) getDraft(ctx context.Context, in byID) (send.Draft, error)`.
+  - **What a handler takes** is a struct whose fields say where they come from:
+    `path:"id"`, `query:"timeZone"`, or a field called `Body` for the JSON.
+    `internal/server/endpoint.go` reads it. An id that is no number becomes 0,
+    which belongs to nothing. `partial[T]` is a body that can leave out fields.
+  - **A `{name}` in the path without a field, or a field without a `{name}`, stops
+    the start**, and a test reads the whole table.
+  - **How it answers** is the word around the handler: `answers` (200), `creates`
+    (201), `accepts` (202), `does` (204, nothing to say) and `raw`, for what is not
+    JSON or reads a form with files. Raw handlers write their answer themselves,
+    but take their parameters in the same way. `upTo` allows a larger body, and
+    `stoppable` is for searches, which the browser ends when the user types on.
+  - Handlers get no request. The few that need more than their input (cookies,
+    the host, the address of the browser) ask `requestOf`.
+- **The browser's functions:** `make types` writes `web/src/apiClient.ts`, with one
+  function for each route, named like its handler. It takes what is in the path,
+  then the body, then the rest of the address, and for a search a signal to stop
+  it. For raw routes it returns the address and is called `...Url`. `request` and
+  its siblings in `web/src/api.ts` are the only ones that call `fetch` for the API,
+  and a test finds paths that were written by hand. `TestAPI` fails if the file is
+  out of date. The answer of the two uploads and of the search in texts is the one
+  thing whose type the browser still names itself.
 - **Queries** (task 34): SQL lives in `.sql` files, and sqlc generates Go
   functions from them, checked against the migrations. The generated code needs
   only `database/sql`; sqlc is a tool, not part of the program. Queries that are
@@ -1260,4 +1284,6 @@ login and settings, but only the command line could create them.
 | 2026-12-24 | The menu as in Hylki: accounts in a narrow bar, the folders of all accounts together beside it (M11) | The unified inbox comes first, and one click shows a single account. Calendar, contacts and settings sit at the foot of the bar; on phones the parts move to a bar at the bottom and the folders into a drawer |
 | 2026-12-24 | The colours of the icon for the interface, with a colour for each part and each kind of folder (M11) | The app and its icon look like one thing, and folders are found by colour as well as by name. Light and dark were designed together |
 | 2026-12-24 | Routes in one typed table, the browser's client generated from it (M10) | A wrong path, parameter or answer type no longer compiles. It is the same idea as `make types`, needs no package, and the test of all routes in task 33 is built on it. OpenAPI was considered: it would move the truth into a YAML file and add a package; it can be generated from the table later |
+| 2026-12-24 | The types of a route are in the signature of its handler, and mistakes in its path stop the start (M10) | Reflection reads them once, so there is no second list and no code generator for Go. The compiler cannot check a path, but nothing with a wrong one ever runs |
+| 2026-12-24 | Raw routes take their parameters like all others (M10) | A typo in `PathValue` gives an empty string there, too. What they answer stays their own business |
 | 2026-12-24 | SQL checked by sqlc, if it can read our schema (M10) | Columns, parameters and `Scan` cannot drift apart, and the SQL stays SQL. The generated code needs only `database/sql`. sqlc's support for SQLite is its weakest, so task 34 tries one package first and stops if it fails. Jet was considered: a builder in Go is harder to read and review, and a package at runtime |

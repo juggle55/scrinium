@@ -27,7 +27,7 @@ export default function ContactsPage({ path }: { path: string }) {
         <Header />
         <div className="space-y-4 p-6 text-center text-sm">
           {account.isError ? (
-            <p className={errorBox}>{t.contacts.failed(account.error.message)}</p>
+            <p className={errorBox}>{t.contacts.failed({ reason: account.error.message })}</p>
           ) : account.data?.configured ? (
             <>
               <p className="text-zinc-500">{t.contacts.logIn}</p>
@@ -89,7 +89,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
   return (
     <>
       <Header
-        detail={contacts.data ? (filter.trim() ? t.contacts.found(found.length, total) : t.contacts.count(total)) : error ? "" : t.loading}
+        detail={contacts.data ? (filter.trim() ? t.contacts.found({ n: String(found.length), total: String(total) }) : t.contacts.count({ n: total })) : error ? "" : t.loading}
       >
         <input
           ref={input}
@@ -129,7 +129,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
       </Header>
       {error && (
         <p role="alert" className={`${errorBox} m-3`}>
-          {t.contacts.failed(error.message)}
+          {t.contacts.failed({ reason: error.message })}
         </p>
       )}
       {status?.lastError && (
@@ -151,7 +151,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
               onClick={() => openSearch("/contacts", undefined, filter.trim())}
               className="shrink-0 truncate border-b border-zinc-200 px-4 py-2 text-left text-sm text-brand hover:underline dark:border-zinc-800 dark:text-sky-300"
             >
-              {t.searching.everywhereFor(filter.trim())}
+              {t.searching.everywhereFor({ text: filter.trim() })}
             </button>
           )}
           {found.length > 0 ? (
@@ -212,7 +212,7 @@ function Order({ order, hidden }: { order: ContactOrder; hidden: boolean }) {
   return (
     <select
       aria-label={t.contacts.order}
-      title={save.isError ? t.notSaved(save.error.message) : t.contacts.order}
+      title={save.isError ? t.notSaved({ reason: save.error.message }) : t.contacts.order}
       value={order}
       onChange={(e) => save.mutate(e.target.value as ContactOrder)}
       className={`rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-base md:text-sm dark:border-zinc-700 dark:bg-zinc-900 ${hidden ? "max-lg:hidden" : ""}`}

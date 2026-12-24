@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setLanguage } from "../i18n/index.ts";
+import { readFileSync } from "node:fs";
+import { addLanguage, setLanguage } from "../i18n/index.ts";
 import { colors, describeReminder, describeRule, findLinks, luminance } from "./words.ts";
+
+addLanguage("de", JSON.parse(readFileSync("locales/de.json", "utf8")));
 
 test("rules in words", () => {
   for (const [rule, want] of [

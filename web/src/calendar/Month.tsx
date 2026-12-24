@@ -66,7 +66,7 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
       }}
     >
       <span
-        aria-label={t.calendar.week(weekNumber(week))}
+        aria-label={t.calendar.week({ n: String(weekNumber(week)) })}
         role="img"
         className="col-start-1 row-start-1 pt-1.5 text-center text-[0.65rem] text-zinc-500"
       >
@@ -88,7 +88,7 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
             />
             <button
               type="button"
-              aria-label={`${formatDay(day, longDay)}${day === today ? `, ${t.calendar.isToday}` : ""}, ${t.calendar.events(total)}`}
+              aria-label={`${formatDay(day, longDay)}${day === today ? `, ${t.calendar.isToday}` : ""}, ${t.calendar.events({ n: total })}`}
               onClick={() => onDay(day)}
               className="relative row-start-1 self-start justify-self-center pt-1 text-xs hover:underline"
               style={{ gridColumn: i + 2 }}
@@ -128,12 +128,12 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
             {more[i] > 0 && (
               <button
                 type="button"
-                aria-label={t.calendar.moreOn(more[i], formatDay(day, longDay))}
+                aria-label={t.calendar.moreOn({ n: more[i], day: formatDay(day, longDay) })}
                 onClick={() => onDay(day)}
                 className="relative truncate px-1 text-left text-xs text-zinc-600 hover:underline dark:text-zinc-400"
                 style={{ gridColumn: i + 2, gridRow: lanes + 1 }}
               >
-                {t.calendar.more(more[i])}
+                {t.calendar.more({ n: more[i] })}
               </button>
             )}
           </div>

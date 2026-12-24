@@ -176,7 +176,7 @@ function NavItem({
   depth?: number;
   small?: boolean;
   /** The count for screen readers. */
-  describe?: (count: number) => string;
+  describe?: (args: { n: number }) => string;
   alert?: boolean;
 }) {
   const base = `flex w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm ${small ? "py-1" : "py-2"}`;
@@ -198,7 +198,7 @@ function NavItem({
       </span>
       {count > 0 && (
         <span
-          aria-label={describe(count)}
+          aria-label={describe({ n: count })}
           className={`shrink-0 text-xs font-medium tabular-nums ${alert ? errorText : ""}`}
         >
           {count}

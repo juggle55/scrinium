@@ -1,7 +1,7 @@
 import type { Mailbox } from "./api";
 import { t } from "./i18n";
 
-const order = Object.keys(t.folders); // the same in every language
+const order = ["inbox", "drafts", "sent", "archive", "junk", "trash"];
 
 export type Folder = { mailbox: Mailbox; label: string; depth: number };
 

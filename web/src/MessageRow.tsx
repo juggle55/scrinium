@@ -38,7 +38,7 @@ export default function MessageRow({
       <label className="flex h-full shrink-0 cursor-pointer items-center pr-3 pl-3">
         <input
           type="checkbox"
-          aria-label={t.list.select(m.subject || t.noSubject)}
+          aria-label={t.list.select({ subject: m.subject || t.noSubject })}
           checked={checked}
           onChange={(e) => onCheck((e.nativeEvent as MouseEvent).shiftKey)}
         />
@@ -55,9 +55,9 @@ export default function MessageRow({
             {(c && c.count > 1 && peopleText(c.people, t.conversation.me)) || m.fromName || m.fromAddr || t.list.noSender}
           </span>
           {c && c.count > 1 && (
-            <span title={t.conversation.count(c.count)} className="shrink-0 rounded-full bg-zinc-200 px-1.5 text-xs text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
+            <span title={t.conversation.count({ n: c.count })} className="shrink-0 rounded-full bg-zinc-200 px-1.5 text-xs text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
               <span aria-hidden>{c.count}</span>
-              <span className="sr-only">{t.conversation.count(c.count)}</span>
+              <span className="sr-only">{t.conversation.count({ n: c.count })}</span>
             </span>
           )}
           {m.flagged && (

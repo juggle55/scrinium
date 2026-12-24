@@ -262,7 +262,7 @@ export default function RichEditor({ value, onChange, label, autoFocus }: Props)
       const { rich: doc } = await api.convertText({ html });
       apply((s) => rich.insertDoc(s, doc));
     } catch (err) {
-      setFailed(t.editor.pastedPlain((err as Error).message));
+      setFailed(t.editor.pastedPlain({ reason: (err as Error).message }));
       asText();
     }
   }

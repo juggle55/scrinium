@@ -59,7 +59,7 @@ export function ConfirmRemoval({ button, removal, onKeep, children }: ConfirmPro
     <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
       <span className="flex-1 max-md:basis-full">
         {children}
-        {removal.error && ` ${t.removalFailed(removal.error.message)}`}
+        {removal.error && ` ${t.removalFailed({ reason: removal.error.message })}`}
       </span>
       <button
         type="button"

@@ -141,7 +141,7 @@ export default function Search({ selected }: { selected?: number }) {
         >
           <option value="">{t.searching.everywhere}</option>
           <option value="mail">{t.searching.messages}</option>
-          {mailbox && <option value="here">{t.searching.only(folderLabel(mailbox))}</option>}
+          {mailbox && <option value="here">{t.searching.only({ folder: folderLabel(mailbox) })}</option>}
           <option value="contacts">{t.pages.contacts}</option>
           <option value="calendar">{t.pages.calendar}</option>
         </select>
@@ -197,10 +197,10 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
       <div className="flex min-h-7 items-center gap-3">
         <p role="status" className="min-w-0 flex-1 text-zinc-500">
           {state === "off" && t.searching.withoutTexts}
-          {running && t.searching.running(searching.map(name))}
-          {running && found > 0 && ` ${t.searching.soFar(found)}`}
-          {state === "cancelled" && t.searching.cancelled(found)}
-          {state === "done" && t.searching.done(found)}
+          {running && (searching.length > 0 ? t.searching.runningIn({ accounts: searching.map(name).join(", ") }) : t.searching.running)}
+          {running && found > 0 && ` ${t.searching.soFar({ n: found })}`}
+          {state === "cancelled" && t.searching.cancelled({ n: found })}
+          {state === "done" && t.searching.done({ n: found })}
         </p>
         <button
           type="button"
@@ -226,9 +226,9 @@ function Help() {
     <section className="mx-auto w-full max-w-md overflow-y-auto p-6 text-sm">
       <p className="text-zinc-500">{t.searching.help}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-        {t.searching.examples.map(([example, meaning]) => (
-          <div key={example} className="contents">
-            <dt className="font-mono text-xs leading-5">{example}</dt>
+        {Object.values(t.searching.examples).map(({ query, meaning }) => (
+          <div key={query} className="contents">
+            <dt className="font-mono text-xs leading-5">{query}</dt>
             <dd className="text-zinc-600 dark:text-zinc-400">{meaning}</dd>
           </div>
         ))}

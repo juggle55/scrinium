@@ -219,15 +219,8 @@ func (s *Service) sendReminder(u remindedUser, r calendar.Reminder, now time.Tim
 	return nil
 }
 
-func eventWords(language string) phrase.EventWords {
-	if auth.Language(language) == auth.German {
-		return phrase.GermanEvent
-	}
-	return phrase.EnglishEvent
-}
-
 func aboutEvent(r calendar.Reminder, t target, zone *time.Location, now time.Time) notification {
-	w, start := eventWords(t.language), r.Start.In(zone)
+	w, start := phrase.NotificationIn(t.language), r.Start.In(zone)
 	n := notification{Tag: fmt.Sprintf("event-%x", r.Mark[:8]), Language: t.language, Title: w.Reminder(), Body: w.When(start, now.In(zone), r.AllDay)}
 	day := start.Format(time.DateOnly)
 	if r.AllDay {

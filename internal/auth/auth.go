@@ -18,6 +18,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -239,15 +240,6 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return err
 }
 
-// Language is one that the interface is translated to.
-type Language string
-
-const (
-	Automatic Language = "" // the one of the browser
-	English   Language = "en"
-	German    Language = "de"
-)
-
 // ContactOrder is the name that counts when contacts are sorted.
 type ContactOrder string
 
@@ -267,10 +259,11 @@ const (
 
 // Preferences are what users can choose for themselves.
 type Preferences struct {
-	MarkSeenOnOpen bool         `json:"markSeenOnOpen"`
-	Language       Language     `json:"language"`
-	ContactOrder   ContactOrder `json:"contactOrder"`
-	NotifyDetail   NotifyDetail `json:"notifyDetail"`
+	MarkSeenOnOpen bool `json:"markSeenOnOpen"`
+	// Language is the code of one, or empty for that of the browser.
+	Language     string       `json:"language"`
+	ContactOrder ContactOrder `json:"contactOrder"`
+	NotifyDetail NotifyDetail `json:"notifyDetail"`
 	// Formatting is on in new messages.
 	Formatting bool `json:"formatting"`
 	// Conversations are one entry in the lists of messages.
@@ -289,9 +282,7 @@ func (s *Service) Preferences(ctx context.Context, userID int64) (p Preferences,
 
 // SetPreferences replaces what a user has chosen.
 func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preferences) error {
-	switch p.Language {
-	case Automatic, English, German:
-	default:
+	if p.Language != "" && !locale.Known(p.Language) {
 		return invalid.New(phrase.BadRequest.Say())
 	}
 	switch p.NotifyDetail {

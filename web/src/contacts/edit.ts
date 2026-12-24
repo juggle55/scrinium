@@ -52,7 +52,7 @@ export async function showSender({ name, addr }: Address) {
       openForm({ prefill: { ...splitName(name.toLowerCase() === addr.toLowerCase() ? "" : name), email: addr } });
     }
   } catch (err) {
-    notify(t.contacts.failed(reason(err)), true);
+    notify(t.contacts.failed({ reason: reason(err) }), true);
   }
 }
 
@@ -65,7 +65,7 @@ export async function removeContact(c: ContactDetails): Promise<boolean> {
     notify(t.contactForm.removed, false, () => void restore(undo));
     return true;
   } catch (err) {
-    notify(t.form.notRemoved(reason(err)), true);
+    notify(t.form.notRemoved({ reason: reason(err) }), true);
     return err instanceof ApiError && err.refusal?.reason === "deleted";
   } finally {
     reloadContacts();
@@ -77,7 +77,7 @@ async function restore(undo: string) {
     changed((await api.undoDeleteContact(undo)).contact);
     notify(t.contactForm.restored);
   } catch (err) {
-    notify(t.form.notRestored(reason(err)), true);
+    notify(t.form.notRestored({ reason: reason(err) }), true);
     reloadContacts();
   }
 }

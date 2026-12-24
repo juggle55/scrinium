@@ -104,7 +104,7 @@ export default function AccountForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <h2 className="text-base font-semibold">{account ? t.account.edit(account.displayName) : t.account.add}</h2>
+      <h2 className="text-base font-semibold">{account ? t.account.edit({ name: account.displayName }) : t.account.add}</h2>
 
       {!account && (
         <Labelled label={t.account.provider}>
@@ -128,7 +128,7 @@ export default function AccountForm({
       )}
       {hint && <p className={warningBox}>{t.account.hints[hint]}</p>}
       {!account && preset !== microsoft && isOutlookAddress(settings.email) && (
-        <p className={warningBox}>{t.account.chooseMicrosoft(presets[microsoft].name)}</p>
+        <p className={warningBox}>{t.account.chooseMicrosoft({ name: presets[microsoft].name })}</p>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -251,7 +251,7 @@ export default function AccountForm({
       <div className="flex flex-wrap gap-2">
         {/* First in the form, so Enter saves. */}
         <button type="submit" value="save" disabled={busy} className={primaryButton}>
-          {newWithoutPassword ? t.account.signInWith(provider?.name ?? "") : save.isPending ? t.saving : t.save}
+          {newWithoutPassword ? t.account.signInWith({ provider: provider?.name ?? "" }) : save.isPending ? t.saving : t.save}
         </button>
         {!newWithoutPassword && (
           <button type="submit" value="test" disabled={busy} className={secondaryButton}>
@@ -291,7 +291,7 @@ function SignInChoice(props: SignInChoiceProps) {
           onClick={() => props.onSignIn(account.id)}
           className={secondaryButton}
         >
-          {signedIn ? t.settings.signInAgain : t.account.signInWith(provider.name)}
+          {signedIn ? t.settings.signInAgain : t.account.signInWith({ provider: provider.name })}
         </button>
       )}
       {account && unsaved && !signedIn && (
@@ -299,7 +299,7 @@ function SignInChoice(props: SignInChoiceProps) {
       )}
       {(!account || signedIn) && props.passwordPossible && (
         <button type="button" onClick={props.onSwitch} className="underline">
-          {withoutPassword ? t.account.passwordInstead : t.account.signInInstead(provider.name)}
+          {withoutPassword ? t.account.passwordInstead : t.account.signInInstead({ provider: provider.name })}
         </button>
       )}
     </div>
@@ -327,7 +327,7 @@ function sameSettings(settings: AccountSettings, account: Account): boolean {
 function Result({ name, result }: { name: string; result: ConnectionResult }) {
   return (
     <li className={result.ok ? "text-green-700 dark:text-green-400" : errorText}>
-      {result.ok ? `✓ ${t.account.loginWorks(name)}` : `✗ ${name}: ${say(result.error)}`}
+      {result.ok ? `✓ ${t.account.loginWorks({ protocol: name })}` : `✗ ${name}: ${say(result.error)}`}
     </li>
   );
 }

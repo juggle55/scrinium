@@ -16,7 +16,7 @@ import { eventKeeper, type FormState, type Input } from "./events.ts";
 import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type Values } from "./form.ts";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import Participants from "./Participants";
-import { describeReminder, describeRule } from "./words.ts";
+import { describeReminder, describeRule, nthWeekday, sayRule } from "./words.ts";
 
 type Props = {
   form: FormState;
@@ -172,7 +172,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
         }
       }}
     >
-      {foreign && <p className={warningBox}>{t.form.foreign(first.event?.organizer?.addr ?? "")}</p>}
+      {foreign && <p className={warningBox}>{t.form.foreign({ organizer: first.event?.organizer?.addr ?? "" })}</p>}
       <fieldset disabled={foreign} hidden={foreign} className="space-y-4">
         <Labelled label={t.form.title}>
           <input autoFocus maxLength={250} value={v.title} onChange={(e) => set({ title: e.target.value })} className={field} />
@@ -205,10 +205,10 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
         ) : (
           <>
             <Participants people={v.people} typed={typed} onTyped={setTyped} onChange={(people) => set({ people })} />
-            {tried && left.rest && <Failure>{t.form.notAnAddress(left.rest)}</Failure>}
+            {tried && left.rest && <Failure>{t.form.notAnAddress({ text: left.rest })}</Failure>}
             {values.people.length > 0 &&
               (known || senders.length < 2 ? (
-                <p className="break-words text-zinc-500">{t.form.invitesFrom(first.event?.organizer?.addr || senders.find((s) => s.id === senderId)?.address || "")}</p>
+                <p className="break-words text-zinc-500">{t.form.invitesFrom({ address: first.event?.organizer?.addr || senders.find((s) => s.id === senderId)?.address || "" })}</p>
               ) : (
                 <Labelled label={t.form.inviteFrom}>
                   <select value={senderId} onChange={(e) => set({ senderId: Number(e.target.value) })} className={field}>
@@ -377,10 +377,10 @@ function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
     <fieldset className="space-y-3">
       <Labelled label={t.form.repeat}>
         <select value={v.unit} onChange={(e) => set({ unit: e.target.value as Values["unit"] })} className={field}>
-          {keep && <option value="keep">{t.form.keepRepeat(describeRule(rule, timeZone, (d) => formatDay(d, longDay)))}</option>}
+          {keep && <option value="keep">{t.form.keepRepeat({ rule: describeRule(rule, timeZone, (d) => formatDay(d, longDay)) })}</option>}
           {(["", "day", "week", "month", "year"] as const).map((unit) => (
             <option key={unit} value={unit}>
-              {t.form.units[unit]}
+              {t.form.units[unit || "none"]}
             </option>
           ))}
         </select>
@@ -431,8 +431,8 @@ function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
               {monthlyChoices(v.startDay).map((choice) => (
                 <option key={choice} value={choice}>
                   {choice === "date"
-                    ? t.form.sameDate(Number(v.startDay.slice(8)))
-                    : t.form.sameWeekday(choice === "lastWeekday" ? -1 : (position(v.startDay) as 1 | 2 | 3 | 4), day)}
+                    ? t.form.sameDate({ day: String(Number(v.startDay.slice(8))) })
+                    : t.form.sameWeekday({ weekday: nthWeekday(choice === "lastWeekday" ? -1 : (position(v.startDay) as 1 | 2 | 3 | 4), day) })}
                 </option>
               ))}
             </select>
@@ -458,7 +458,7 @@ function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
               className={field}
             />
           )}
-          <p className="text-zinc-500">{t.event.rule(toRule(v, (d) => formatDay(d, longDay)))}</p>
+          <p className="text-zinc-500">{sayRule(toRule(v, (d) => formatDay(d, longDay)))}</p>
         </div>
       )}
     </fieldset>
@@ -477,10 +477,10 @@ function compare({ before, mine, current, calendars, timeZone }: ComparisonProps
       t.event.repeats,
       (v, rule) =>
         v.unit === ""
-          ? t.form.units[""]
+          ? t.form.units.none
           : v.unit === "keep"
             ? describeRule(rule, timeZone, (d) => formatDay(d, longDay))
-            : t.event.rule(toRule(v, (d) => formatDay(d, longDay))),
+            : sayRule(toRule(v, (d) => formatDay(d, longDay))),
     ],
     [t.form.reminder, (v) => (v.reminder === "none" ? t.form.noReminder : v.reminder === "keep" ? t.form.keepReminder : describeReminder(v.reminder))],
     [t.event.calendar, (v) => calendars.find((c) => c.id === v.calendarId)?.name ?? ""],

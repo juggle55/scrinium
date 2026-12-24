@@ -94,7 +94,7 @@ export default function ConversationView({ id, onClose, actions }: Props) {
               <h2 className="text-lg font-semibold break-words">{list[0].subject || t.noSubject}</h2>
               <div className="flex flex-wrap items-center gap-2">
                 {actions}
-                {list.length > 1 && <span className="text-xs text-zinc-500">{t.conversation.count(list.length)}</span>}
+                {list.length > 1 && <span className="text-xs text-zinc-500">{t.conversation.count({ n: list.length })}</span>}
               </div>
             </header>
             <ol aria-label={t.conversation.messages}>
@@ -122,7 +122,7 @@ export default function ConversationView({ id, onClose, actions }: Props) {
                 return (
                   <li key="hidden" className="border-t border-zinc-200 dark:border-zinc-800">
                     <button type="button" onClick={() => setAll(true)} className="w-full px-4 py-2 text-left text-sm text-zinc-500 underline md:px-6">
-                      {t.conversation.showMiddle(hidden.size)}
+                      {t.conversation.showMiddle({ n: hidden.size })}
                     </button>
                   </li>
                 );

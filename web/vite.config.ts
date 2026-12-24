@@ -13,6 +13,7 @@ export default defineConfig({
       // Vite's short form rewrites the Host header; the API compares it with
       // Origin to stop cross-site requests, so keep the browser's value.
       "/api": { target: "http://localhost:8080", changeOrigin: false },
+      "/locales": "http://localhost:8080",
       "/healthz": "http://localhost:8080",
     },
   },

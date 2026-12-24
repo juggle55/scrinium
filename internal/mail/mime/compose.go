@@ -3,7 +3,6 @@ package mime
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"net/mail"
 	"regexp"
@@ -14,6 +13,7 @@ import (
 	gomail "github.com/emersion/go-message/mail"
 	"github.com/emersion/go-message/textproto"
 
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -309,48 +309,38 @@ func FormatAddresses(list []Address) string {
 
 // --- replying and forwarding -------------------------------------------------
 
+// prefix matches what programs put in front of a subject, once or several times.
+func prefix(set *locale.Set, list func(locale.Recognize) []string, counter string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)^\s*(` + set.Alternatives(list) + counter + `\s*:\s*)+`)
+}
+
 var (
-	replyPrefix   = regexp.MustCompile(`(?i)^\s*((re|aw|antw|sv)(\[\d+\])?\s*:\s*)+`)
-	forwardPrefix = regexp.MustCompile(`(?i)^\s*((fwd?|wg)\s*:\s*)+`)
+	replyPrefix = locale.Cached(func(s *locale.Set) *regexp.Regexp {
+		return prefix(s, func(r locale.Recognize) []string { return r.ReplyPrefixes }, `(\[\d+\])?`)
+	})
+	forwardPrefix = locale.Cached(func(s *locale.Set) *regexp.Regexp {
+		return prefix(s, func(r locale.Recognize) []string { return r.ForwardPrefixes }, "")
+	})
 )
 
 // ReplySubject adds "Re:" once, replacing what other languages use.
-func ReplySubject(subject string) string {
-	return "Re: " + strings.TrimSpace(replyPrefix.ReplaceAllString(subject, ""))
+func ReplySubject(subject string, l *locale.Language) string {
+	return l.Text("quote.reply", locale.Args{"subject": strings.TrimSpace(replyPrefix().ReplaceAllString(subject, ""))})
 }
 
 // ForwardSubject adds "Fwd:" once.
-func ForwardSubject(subject string) string {
-	return "Fwd: " + strings.TrimSpace(forwardPrefix.ReplaceAllString(subject, ""))
+func ForwardSubject(subject string, l *locale.Language) string {
+	return l.Text("quote.forward", locale.Args{"subject": strings.TrimSpace(forwardPrefix().ReplaceAllString(subject, ""))})
 }
 
 // maxReferences limits the header in endless conversations. The first one
 // identifies the conversation, the last ones the place in it.
 const maxReferences = 20
 
-// Wording is a language for what stands above a quoted message.
-type Wording struct {
-	// Layouts of package time.
-	date, wroteDate string
-	wroteOn         string // who, date
-	wrote           string // who
-	someone         string
-	forwarded       string
-
-	from, sent, subject, to string
-}
-
-var (
-	English = Wording{date: "Mon, 2 Jan 2006 15:04 -0700", wroteDate: "Mon, 2 Jan 2006 at 15:04 -0700", wroteOn: "On %[2]s, %[1]s wrote:", wrote: "%s wrote:", someone: "someone",
-		forwarded: "Forwarded message", from: "From", sent: "Date", subject: "Subject", to: "To"}
-	German = Wording{date: "02.01.2006 15:04 -0700", wroteDate: "02.01.2006 um 15:04 -0700", wroteOn: "Am %[2]s schrieb %[1]s:", wrote: "%s schrieb:", someone: "jemand",
-		forwarded: "Weitergeleitete Nachricht", from: "Von", sent: "Datum", subject: "Betreff", to: "An"}
-)
-
 // Reply prepares an answer to m. own are the user's addresses, which get no
-// copy of a reply to all.
-func Reply(m *Message, all bool, own []string, w Wording) Outgoing {
-	o := Outgoing{Subject: ReplySubject(m.Subject), InReplyTo: m.MessageID, References: m.References}
+// copy of a reply to all. The language is that of the line above the quotation.
+func Reply(m *Message, all bool, own []string, l *locale.Language) Outgoing {
+	o := Outgoing{Subject: ReplySubject(m.Subject, l), InReplyTo: m.MessageID, References: m.References}
 	if len(o.References) == 0 && len(m.InReplyTo) == 1 {
 		o.References = slices.Clone(m.InReplyTo)
 	}
@@ -380,13 +370,13 @@ func Reply(m *Message, all bool, own []string, w Wording) Outgoing {
 		}
 	}
 
-	who := w.someone
+	who := l.Text("quote.someone", nil)
 	if len(m.From) > 0 {
 		who = display(m.From[:1])
 	}
-	intro := fmt.Sprintf(w.wrote, who)
+	intro := l.Text("quote.wrote", locale.Args{"who": who})
 	if !m.Date.IsZero() {
-		intro = fmt.Sprintf(w.wroteOn, who, m.Date.Format(w.wroteDate))
+		intro = l.Text("quote.wroteOn", locale.Args{"who": who, "date": m.Date.Format(l.Text("quote.wroteDate", nil))})
 	}
 	o.Text = "\n\n" + intro + "\n" + quote(withoutSignature(m.Text))
 	if quoted := formatted(m); quoted != nil {
@@ -424,22 +414,22 @@ func quote(text string) string {
 
 // Forward prepares passing m on, with everything that is attached to it.
 // Images from inside the text become attachments as well.
-func Forward(m *Message, w Wording) Outgoing {
-	o := Outgoing{Subject: ForwardSubject(m.Subject)}
+func Forward(m *Message, l *locale.Language) Outgoing {
+	o := Outgoing{Subject: ForwardSubject(m.Subject, l)}
 	var out strings.Builder
-	out.WriteString("\n\n---------- " + w.forwarded + " ----------\n")
-	line := func(name, value string) {
+	out.WriteString("\n\n---------- " + l.Text("quote.forwarded", nil) + " ----------\n")
+	line := func(key, value string) {
 		if value != "" {
-			out.WriteString(name + ": " + value + "\n")
+			out.WriteString(l.Text("quote."+key, nil) + ": " + value + "\n")
 		}
 	}
-	line(w.from, display(m.From))
+	line("from", display(m.From))
 	if !m.Date.IsZero() {
-		line(w.sent, m.Date.Format(w.date))
+		line("sent", m.Date.Format(l.Text("quote.date", nil)))
 	}
-	line(w.subject, m.Subject)
-	line(w.to, display(m.To))
-	line("Cc", display(m.Cc))
+	line("subject", m.Subject)
+	line("to", display(m.To))
+	line("cc", display(m.Cc))
 	head := out.String()
 	out.WriteString("\n" + strings.TrimRight(m.Text, " \r\n") + "\n")
 	o.Text = out.String()

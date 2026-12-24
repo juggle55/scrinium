@@ -70,11 +70,11 @@ function Section({ title, count, more, error, onAll, children }: SectionProps) {
         <h2 className="font-medium">{title}</h2>
         {count > best && (
           <button type="button" onClick={onAll} className="font-medium text-brand hover:underline dark:text-sky-300">
-            {t.searching.showAll(count, !!more)}
+            {(more ? t.searching.showMore : t.searching.showAll)({ n: count })}
           </button>
         )}
       </div>
-      {failed ? <p className={`px-4 py-2 text-sm ${errorText}`}>{t.searching.failed(error.message)}</p> : children}
+      {failed ? <p className={`px-4 py-2 text-sm ${errorText}`}>{t.searching.failed({ reason: error.message })}</p> : children}
     </section>
   );
 }
@@ -94,7 +94,7 @@ export function AllFound({ only, found }: { only: Elsewhere; found: Results }) {
     return text(t.searching.noLogin);
   }
   if (error) {
-    return <p className={`p-6 text-center text-sm ${errorText}`}>{isBadRequest(error) ? error.message : t.searching.failed(error.message)}</p>;
+    return <p className={`p-6 text-center text-sm ${errorText}`}>{isBadRequest(error) ? error.message : t.searching.failed({ reason: error.message })}</p>;
   }
   if (isPending || !data) {
     return null;

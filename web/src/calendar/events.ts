@@ -64,7 +64,7 @@ export async function removeEvent(e: CalendarEventDetails, scope: Scope, timeZon
       showDialog({ kind: "notices", notices: refusal.notices, removing: true, onSend: again("send"), onSilent: again("silent") });
       return;
     }
-    notify(t.form.notRemoved(reason(err)), true);
+    notify(t.form.notRemoved({ reason: reason(err) }), true);
     if (refusal?.reason === "deleted") {
       onGone();
     }
@@ -80,7 +80,7 @@ export async function restoreEvent(undo: string, timeZone: string) {
     await api.undoDeleteEvent(undo, timeZone);
     notify(t.form.restored);
   } catch (err) {
-    notify(t.form.notRestored(reason(err)), true);
+    notify(t.form.notRestored({ reason: reason(err) }), true);
   }
   reloadCalendar();
 }

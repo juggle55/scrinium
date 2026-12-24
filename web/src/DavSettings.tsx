@@ -14,7 +14,7 @@ export default function DavSettings() {
 
   let content;
   if (account.isError) {
-    content = <p className={errorBox}>{t.davLogin.failed(account.error.message)}</p>;
+    content = <p className={errorBox}>{t.davLogin.failed({ reason: account.error.message })}</p>;
   } else if (!account.data) {
     return null;
   } else if (account.data.configured && (editing || !account.data.username)) {
@@ -159,7 +159,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
       )}
       <Collections
         title={t.calendar.calendars}
-        failed={calendars.isError && t.davLogin.calendarsFailed(calendars.error.message)}
+        failed={calendars.isError && t.davLogin.calendarsFailed({ reason: calendars.error.message })}
         status={usable ? calendars.data?.status : null}
         loading={t.davLogin.loadingCalendars}
         none={t.davLogin.noCalendars}
@@ -171,13 +171,13 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
             exportUrl={api.exportCalendarUrl(c.id)}
             color={c.color}
             readOnly={c.readOnly}
-            unreadable={c.unreadable > 0 && t.davLogin.unreadableEvents(c.unreadable)}
+            unreadable={c.unreadable > 0 && t.davLogin.unreadableEvents({ n: c.unreadable })}
           />
         ))}
       </Collections>
       <Collections
         title={t.davLogin.addressBooks}
-        failed={books.isError && t.davLogin.addressBooksFailed(books.error.message)}
+        failed={books.isError && t.davLogin.addressBooksFailed({ reason: books.error.message })}
         // A refused login stops both. Once is enough to say so.
         status={usable && books.data?.status?.state !== "stopped" ? books.data?.status : null}
         loading={t.davLogin.loadingContacts}
@@ -188,9 +188,9 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
             key={b.id}
             name={b.name}
             exportUrl={api.exportAddressBookUrl(b.id)}
-            content={t.davLogin.contacts(b.contacts)}
+            content={t.davLogin.contacts({ n: b.contacts })}
             readOnly={b.readOnly}
-            unreadable={b.unreadable > 0 && t.davLogin.unreadableContacts(b.unreadable)}
+            unreadable={b.unreadable > 0 && t.davLogin.unreadableContacts({ n: b.unreadable })}
           />
         ))}
       </Collections>
@@ -264,7 +264,7 @@ function Collection({
       <a
         href={exportUrl}
         download
-        aria-label={t.transfer.saveNamed(name)}
+        aria-label={t.transfer.saveNamed({ name })}
         title={t.transfer.saveOne}
         className="ml-auto shrink-0 rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
       >
@@ -275,7 +275,7 @@ function Collection({
 }
 
 function SyncStatus({ status, loading }: { status: DAVStatus; loading: string }) {
-  const last = status.lastSuccess && t.davLogin.lastSynced(fullDateTime(status.lastSuccess));
+  const last = status.lastSuccess && t.davLogin.lastSynced({ time: fullDateTime(status.lastSuccess) });
   if (status.lastError) {
     return (
       <Failure className="mt-1">

@@ -68,13 +68,13 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
       }
       return composeTo(sender, { name: c.name === addr ? "" : c.name, addr });
     },
-    onError: (err) => notify(t.contacts.writeFailed(err.message), true),
+    onError: (err) => notify(t.contacts.writeFailed({ reason: err.message }), true),
   });
   const subtitle = position(c);
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-4 max-md:mt-4">
-        <Avatar contact={c} size="h-20 w-20 text-2xl" version={c.etag} label={t.contacts.photoOf(c.name)} />
+        <Avatar contact={c} size="h-20 w-20 text-2xl" version={c.etag} label={t.contacts.photoOf({ name: c.name })} />
         <div className="min-w-0">
           <h2 className="text-lg font-semibold break-words">{c.name || t.contacts.noName}</h2>
           {subtitle && subtitle !== c.name && <p className="break-words">{subtitle}</p>}
@@ -83,7 +83,7 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
       <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-2">
         {c.emails.map((e) => (
           <Row key={e.id} label={kindOf(e, t.contactForm.email)}>
-            <button type="button" disabled={write.isPending} title={t.contacts.writeTo(e.value)} onClick={() => write.mutate(e.value)} className={`${link} text-left break-all`}>
+            <button type="button" disabled={write.isPending} title={t.contacts.writeTo({ address: e.value })} onClick={() => write.mutate(e.value)} className={`${link} text-left break-all`}>
               {e.value}
             </button>
           </Row>

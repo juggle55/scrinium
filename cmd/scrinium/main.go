@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/send"
@@ -89,6 +91,10 @@ func run() error {
 
 	if cfg.DAVUnencrypted() {
 		slog.Warn("SCRINIUM_DAV_URL uses http:// for another machine: calendar passwords are sent without encryption")
+	}
+
+	if err := locale.Load(filepath.Join(cfg.DataDir, "locales")); err != nil {
+		return fmt.Errorf("read the languages: %w", err)
 	}
 
 	database, err := db.Open(ctx, cfg.DatabasePath())

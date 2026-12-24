@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { installWay, offlinePage, scriptOf } from "./install.ts";
-import { setLanguage } from "./i18n/index.ts";
+import { addLanguage, setLanguage } from "./i18n/index.ts";
 
 const agents = {
   iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1",
@@ -34,6 +34,7 @@ test("every device gets its own way to install", () => {
 });
 
 test("the page for being offline is in the language of the user", () => {
+  addLanguage("de", JSON.parse(readFileSync("locales/de.json", "utf8")));
   setLanguage("de", []);
   assert.match(offlinePage(), /<html lang="de">[\s\S]*nicht erreichbar[\s\S]*<a href="">/);
   setLanguage("en", []);

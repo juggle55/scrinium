@@ -7,6 +7,8 @@
   exists already and what cannot be read. Nobody gets mail because of it, and you can undo an
   import for an hour. Save single calendars and address books as files, or everything at once.
 - With RustiCal, an event can be moved back into a calendar that it was in before.
+- **Languages are files:** whoever runs Scrinium can add a language, or change single texts, with
+  a file in the data volume and a restart. [docs/translating.md](docs/translating.md) tells how.
 
 ## v0.8.0
 

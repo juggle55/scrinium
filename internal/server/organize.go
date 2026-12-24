@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -38,10 +38,7 @@ func (s *server) sendLetters(r *http.Request, letters []calendar.Letter, loc *ti
 	if len(letters) == 0 {
 		return nil
 	}
-	words := phrase.EnglishInvite
-	if auth.Language(r.URL.Query().Get("language")) == auth.German {
-		words = phrase.GermanInvite
-	}
+	language := locale.In(r.URL.Query().Get("language"))
 	who := s.senderName(r, letters[0].SenderID)
 	type sameText struct {
 		kind    ics.NoticeKind
@@ -60,7 +57,7 @@ func (s *server) sendLetters(r *http.Request, letters []calendar.Letter, loc *ti
 			kind = "removed"
 		}
 		o := send.Letter{Outgoing: mime.Outgoing{To: []mime.Address{l.To}, Calendar: l.Calendar, Method: l.Method}}
-		o.Subject, o.Text = words.Mail(kind, who, phrase.InviteEvent{Title: l.Event.Title, Start: start, End: end, AllDay: l.Event.AllDay,
+		o.Subject, o.Text = phrase.InviteMail(language, kind, who, phrase.InviteEvent{Title: l.Event.Title, Start: start, End: end, AllDay: l.Event.AllDay,
 			Repeats: l.Event.Recurrence != "", Place: l.Event.Location, Description: l.Event.Description})
 		same := sameText{l.Kind, l.Removed}
 		if at, ok := first[same]; ok {

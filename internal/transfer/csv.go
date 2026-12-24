@@ -11,12 +11,13 @@ import (
 
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
 	"github.com/juggle55/scrinium/internal/contentline"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
 // The columns of the tables that Google and Outlook write. Outlook translates
-// them, so the German ones are here as well. What is not here is named before
-// anything is stored.
+// them, so their names are in web/locales, under "recognize". What is not there is
+// named before anything is stored.
 
 type field int
 
@@ -36,46 +37,10 @@ const (
 	ignored // says nothing about a contact
 )
 
-var columnFields = map[string]field{
-	"first name": first, "given name": first, "vorname": first,
-	"middle name": middle, "additional name": middle, "weitere vornamen": middle, "2. vorname": middle, "zweiter vorname": middle,
-	"last name": last, "family name": last, "nachname": last,
-	"name prefix": prefix, "title": prefix, "anrede": prefix,
-	"name suffix": suffix, "suffix": suffix,
-	"nickname": nickname, "spitzname": nickname,
-	"name": shownName, "file as": ignored, "display name": shownName, "anzeigename": shownName,
-	"organization name": company, "organization 1 - name": company, "company": company, "firma": company,
-	"organization department": department, "organization 1 - department": department, "department": department, "abteilung": department,
-	"organization title": title, "organization 1 - title": title, "job title": title, "position": title,
-	"birthday": birthday, "geburtstag": birthday,
-	"notes": note, "notizen": note,
-	"labels": ignored, "group membership": ignored, "photo": ignored, "priority": ignored, "priorität": ignored, "private": ignored,
-	"privat": ignored, "sensitivity": ignored, "vertraulichkeit": ignored, "gender": ignored, "geschlecht": ignored, "initials": ignored, "initialen": ignored,
-	"e-mail type": ignored, "e-mail-typ": ignored, "e-mail 2 type": ignored, "e-mail 3 type": ignored, "e-mail 2: typ": ignored, "e-mail 3: typ": ignored,
-	"e-mail display name": ignored, "e-mail 2 display name": ignored, "e-mail 3 display name": ignored,
-	"e-mail: angezeigter name": ignored, "e-mail 2: angezeigter name": ignored, "e-mail 3: angezeigter name": ignored,
-}
-
 type phoneColumn struct {
 	kind vcard.Kind
 	text string
 }
-
-var columnPhones = map[string]phoneColumn{
-	"home phone": {kind: vcard.Home}, "home phone 2": {kind: vcard.Home}, "telefon privat": {kind: vcard.Home}, "telefon (privat)": {kind: vcard.Home}, "telefon (privat 2)": {kind: vcard.Home}, "telefon privat 2": {kind: vcard.Home},
-	"business phone": {kind: vcard.Work}, "business phone 2": {kind: vcard.Work}, "telefon geschäftlich": {kind: vcard.Work}, "telefon geschäftlich 2": {kind: vcard.Work}, "telefon (geschäftlich)": {kind: vcard.Work},
-	"company main phone": {kind: vcard.Work}, "telefon firma": {kind: vcard.Work},
-	"mobile phone": {kind: vcard.Mobile}, "mobiltelefon": {kind: vcard.Mobile}, "mobiltelefon 2": {kind: vcard.Mobile},
-	"primary phone": {}, "haupttelefon": {}, "other phone": {}, "weiteres telefon": {}, "car phone": {text: "Car"}, "autotelefon": {text: "Auto"},
-	"home fax": {kind: vcard.Fax}, "business fax": {kind: vcard.Fax}, "other fax": {kind: vcard.Fax}, "fax privat": {kind: vcard.Fax}, "fax geschäftlich": {kind: vcard.Fax}, "weiteres fax": {kind: vcard.Fax},
-}
-
-var columnMails = map[string]bool{
-	"e-mail address": true, "e-mail 2 address": true, "e-mail 3 address": true,
-	"e-mail-adresse": true, "e-mail 2: adresse": true, "e-mail 3: adresse": true, "email": true, "e-mail": true,
-}
-
-var columnSites = map[string]bool{"web page": true, "personal web page": true, "webseite": true, "website": true}
 
 // addressColumn is a part of a postal address. Those with the same place belong
 // together.
@@ -92,21 +57,60 @@ const (
 	country
 )
 
-var columnAddresses = map[string]addressColumn{}
+// columnNames are the names in all languages, in lower case.
+type columnNames struct {
+	fields       map[string]field
+	phones       map[string]phoneColumn
+	mails, sites map[string]bool
+	addresses    map[string]addressColumn
+	labels       map[string]vcard.Kind // what Google calls the kind of an entry
+}
 
-func init() {
-	for place, names := range map[string][5][]string{
-		"home":  {{"home street", "home address", "straße privat"}, {"home city", "ort privat"}, {"home state", "bundesland/kanton privat", "region privat"}, {"home postal code", "postleitzahl privat"}, {"home country/region", "home country", "land/region privat"}},
-		"work":  {{"business street", "business address", "straße geschäftlich"}, {"business city", "ort geschäftlich"}, {"business state", "region geschäftlich", "bundesland/kanton geschäftlich"}, {"business postal code", "postleitzahl geschäftlich"}, {"business country/region", "business country", "land/region geschäftlich"}},
-		"other": {{"other street", "other address", "weitere straße"}, {"other city", "weiterer ort"}, {"other state", "weitere/r bundesland/kanton"}, {"other postal code", "weitere postleitzahl"}, {"other country/region", "other country", "weitere/s land/region"}},
-	} {
-		for part, list := range names {
-			for _, name := range list {
-				columnAddresses[name] = addressColumn{place, part}
+var knownColumns = locale.Cached(func(set *locale.Set) columnNames {
+	c := columnNames{map[string]field{}, map[string]phoneColumn{}, map[string]bool{}, map[string]bool{}, map[string]addressColumn{}, map[string]vcard.Kind{}}
+	for _, r := range set.Recognize() {
+		names := func(meaning string) (list []string) {
+			for _, name := range r.Contacts[meaning] {
+				list = append(list, strings.ToLower(name))
+			}
+			return list
+		}
+		for meaning, f := range map[string]field{"firstName": first, "middleName": middle, "lastName": last, "prefix": prefix, "suffix": suffix, "nickname": nickname, "shownName": shownName,
+			"company": company, "department": department, "jobTitle": title, "birthday": birthday, "note": note, "ignored": ignored} {
+			for _, name := range names(meaning) {
+				c.fields[name] = f
+			}
+		}
+		phones := map[string]phoneColumn{"homePhone": {kind: vcard.Home}, "workPhone": {kind: vcard.Work}, "mobilePhone": {kind: vcard.Mobile}, "fax": {kind: vcard.Fax}, "otherPhone": {}, "carPhone": {}}
+		if label := r.Contacts["carPhoneLabel"]; len(label) > 0 {
+			phones["carPhone"] = phoneColumn{text: label[0]}
+		}
+		for meaning, phone := range phones {
+			for _, name := range names(meaning) {
+				c.phones[name] = phone
+			}
+		}
+		for _, name := range names("emails") {
+			c.mails[name] = true
+		}
+		for _, name := range names("websites") {
+			c.sites[name] = true
+		}
+		for _, place := range []string{"home", "work", "other"} {
+			for part, meaning := range []string{"Street", "City", "Region", "Code", "Country"} {
+				for _, name := range names(place + meaning) {
+					c.addresses[name] = addressColumn{place, part}
+				}
+			}
+		}
+		for meaning, kind := range map[string]vcard.Kind{"homeLabel": vcard.Home, "workLabel": vcard.Work, "mobileLabel": vcard.Mobile, "otherLabel": vcard.NoKind} {
+			for _, name := range names(meaning) {
+				c.labels[name] = kind
 			}
 		}
 	}
-}
+	return c
+})
 
 // numbered are Google's columns, such as "E-mail 2 - Value".
 var numbered = regexp.MustCompile(`^(e-mail|phone|address|website) (\d{1,2}) - (type|label|value|formatted|street|city|region|postal code|country|po box|extended address)$`)
@@ -205,11 +209,12 @@ func readCSV(text string, now time.Time) (out contentline.Contents, unknown []st
 func toColumn(name string) column {
 	c := column{name: contentline.Line(name)}
 	key := strings.ToLower(c.name)
-	c.field, c.mail, c.site = columnFields[key], columnMails[key], columnSites[key]
-	if p, ok := columnPhones[key]; ok {
+	known := knownColumns()
+	c.field, c.mail, c.site = known.fields[key], known.mails[key], known.sites[key]
+	if p, ok := known.phones[key]; ok {
 		c.phone = &p
 	}
-	if a, ok := columnAddresses[key]; ok {
+	if a, ok := known.addresses[key]; ok {
 		c.address = &a
 	}
 	if m := numbered.FindStringSubmatch(key); m != nil {
@@ -312,15 +317,8 @@ func (t *table) nameOf(f field) string {
 func addGroup(c *vcard.Change, sort string, cells map[string]string) {
 	text := strings.TrimSpace(strings.TrimPrefix(cells["label"]+cells["type"], "* ")) // the star marks the preferred one
 	label := vcard.LabelChange{Text: cut(text, 50)}
-	switch strings.ToLower(text) {
-	case "home", "privat":
-		label = vcard.LabelChange{Kind: vcard.Home}
-	case "work", "arbeit", "geschäftlich":
-		label = vcard.LabelChange{Kind: vcard.Work}
-	case "mobile", "mobil":
-		label = vcard.LabelChange{Kind: vcard.Mobile}
-	case "other", "sonstige", "sonstiges", "andere":
-		label = vcard.LabelChange{}
+	if kind, known := knownColumns().labels[strings.ToLower(text)]; known {
+		label = vcard.LabelChange{Kind: kind}
 	}
 	if sort == "address" {
 		if len(cells) == 1 && cells["label"]+cells["type"] != "" {

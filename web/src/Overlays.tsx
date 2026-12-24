@@ -76,7 +76,7 @@ export default function Overlays() {
           {dialog.removing && <p className="mt-3 text-sm text-zinc-500">{t.notices.noUndo}</p>}
           <div className="mt-4 flex flex-col gap-2">
             {([
-              [(dialog.removing ? t.notices.removeAndSend : t.notices.send)(dialog.notices.length), dialog.onSend, primaryButton],
+              [(dialog.removing ? t.notices.removeAndSend : t.notices.send)({ n: dialog.notices.length }), dialog.onSend, primaryButton],
               [dialog.removing ? t.notices.removeSilently : t.notices.silent, dialog.onSilent, secondaryButton],
             ] as const).map(([label, run, look], i) => (
               <button
@@ -230,7 +230,7 @@ function matches(label: string, name: string, filter: string): boolean {
 
 function Move({ messages, onDone }: { messages: Target[]; onDone: () => void }) {
   return (
-    <Modal title={t.actions.moveTo(messages.length)}>
+    <Modal title={t.actions.moveTo({ n: messages.length })}>
       <Folders
         messages={messages}
         onPick={(mailboxId) => {
@@ -257,7 +257,7 @@ function PickArchive({ messages }: { messages: Target[] }) {
   });
   return (
     <Modal title={t.actions.whereArchive}>
-      <p className="text-sm">{t.actions.noArchive(account?.displayName)}</p>
+      <p className="text-sm">{account ? t.actions.noArchive({ account: account.displayName }) : t.actions.noArchiveHere}</p>
       <Folders ordinary messages={messages} disabled={pick.isPending} onPick={(id) => pick.mutate(id)} />
       {pick.isError && (
         <p role="alert" className={errorBox}>

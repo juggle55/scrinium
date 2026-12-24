@@ -3,7 +3,8 @@ import { isBadRequest, isUnauthorized, type User } from "./api";
 
 export const meKey = ["me"];
 
-const isMe = (key: QueryKey) => key[0] === meKey[0];
+/** What belongs to nobody: who is logged in, and the languages. */
+const stays = (key: QueryKey) => key[0] === meKey[0] || key[0] === "locales";
 
 /**
  * Records who is logged in and forgets everything loaded for anyone else.
@@ -12,7 +13,7 @@ const isMe = (key: QueryKey) => key[0] === meKey[0];
  */
 export function setUser(user: User | null) {
   queryClient.setQueryData(meKey, user);
-  queryClient.removeQueries({ predicate: (query) => !isMe(query.queryKey) });
+  queryClient.removeQueries({ predicate: (query) => !stays(query.queryKey) });
 }
 
 // Any 401 means the session is gone, whichever request noticed it.

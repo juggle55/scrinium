@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/juggle55/scrinium/internal/accounts"
-	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/invalid"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/mail/send"
@@ -33,7 +33,7 @@ type newDraft struct {
 	AccountID int64     `json:"accountId,omitempty"` // for a new message, which comes from its default address
 	MessageID int64     `json:"messageId,omitempty"` // to answer or forward
 	// Language is for the line above the quoted message, English by default.
-	Language auth.Language `json:"language,omitempty"`
+	Language string `json:"language,omitempty"`
 }
 
 type draftMode string
@@ -77,12 +77,9 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		from = account(l.AccountID).SenderFor(m)
-		words := mime.English
-		if req.Language == auth.German {
-			words = mime.German
-		}
+		language := locale.In(req.Language)
 		if req.Mode == modeForward {
-			o = mime.Forward(m, words)
+			o = mime.Forward(m, language)
 			break
 		}
 		var own []string
@@ -91,7 +88,7 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 				own = append(own, sender.Address)
 			}
 		}
-		o = mime.Reply(m, req.Mode == modeReplyAll, own, words)
+		o = mime.Reply(m, req.Mode == modeReplyAll, own, language)
 	default:
 		fail(w, errBadRequest)
 		return

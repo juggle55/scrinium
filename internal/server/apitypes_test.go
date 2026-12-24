@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -12,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +25,7 @@ import (
 	"github.com/juggle55/scrinium/internal/contentline"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
@@ -51,7 +52,7 @@ var apiTypes = []struct {
 	{"Status", statusResponse{}},
 	{"LoginRequest", loginRequest{}},
 	{"User", auth.User{}},
-	{"Language", auth.Language("")},
+	{"Locale", locale.Info{}},
 	{"ContactOrder", auth.ContactOrder("")},
 	{"NotifyDetail", auth.NotifyDetail("")},
 	{"Preferences", auth.Preferences{}},
@@ -219,16 +220,46 @@ const generatedNote = "// Generated from the Go code by `make types`. Do not edi
 // TestAPITypes keeps the types of the frontend the same as those here.
 func TestAPITypes(t *testing.T) { compareGenerated(t, "apiTypes.ts", typeScript(t)) }
 
-// TestAPIPhrases tells the frontend what the server says, so that a missing
-// translation does not compile.
-func TestAPIPhrases(t *testing.T) {
-	out := generatedNote + "\nexport const serverEnglish = {\n"
-	codes, english := phrase.All()
-	for _, code := range codes {
-		text, _ := json.Marshal(english[code]) // a string in Go could differ
-		out += "  " + code + ": " + string(text) + ",\n"
+// serverAreas are the parts of a language that only the server reads.
+var serverAreas = []string{"server", "notification", "answer", "invite", "quote"}
+
+// TestAPITexts tells the frontend which texts there are, and what each needs, so
+// that a wrong key or a missing value does not compile.
+func TestAPITexts(t *testing.T) {
+	english := locale.Current().BuiltIn()
+	out := generatedNote + "\nexport type Texts = {\n"
+	var open []string // the objects we are in
+	for _, key := range english.Keys() {
+		path := strings.Split(key, ".")
+		if slices.Contains(serverAreas, path[0]) {
+			continue
+		}
+		area, name := path[:len(path)-1], path[len(path)-1]
+		same := 0
+		for same < min(len(open), len(area)) && open[same] == area[same] {
+			same++
+		}
+		for i := len(open); i > same; i-- {
+			out += strings.Repeat("  ", i) + "};\n"
+		}
+		for i := same; i < len(area); i++ {
+			out += strings.Repeat("  ", i+1) + area[i] + ": {\n"
+		}
+		open = area
+		value := "string"
+		if m := english.Message(key); len(m.Order) > 0 {
+			var args []string
+			for _, arg := range m.Order {
+				args = append(args, arg+": "+map[bool]string{true: "number", false: "string"}[m.Args[arg] == locale.PluralArg])
+			}
+			value = "(args: { " + strings.Join(args, "; ") + " }) => string"
+		}
+		out += strings.Repeat("  ", len(area)+1) + name + ": " + value + ";\n"
 	}
-	compareGenerated(t, "i18n/serverEnglish.ts", out+"} as const;\n")
+	for i := len(open); i > 0; i-- {
+		out += strings.Repeat("  ", i) + "};\n"
+	}
+	compareGenerated(t, "i18n/keys.ts", out+"};\n")
 }
 
 func compareGenerated(t *testing.T, name, want string) {

@@ -8,7 +8,8 @@ the imperial chancery's offices for correspondence and records were called
 (IMAP/SMTP, later Gmail and Outlook via OAuth) and shows them in one unified
 inbox, with a modern web interface. It runs as a single program with a single
 SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
-contacts, and is built for one person (or a family) self-hosting on a small server.
+contacts, and is built for one person, a family or a few friends self-hosting on a
+small server.
 
 > **Status: early (milestone M8).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
@@ -33,8 +34,14 @@ contacts, and is built for one person (or a family) self-hosting on a small serv
   running next to Scrinium in the same pod. Phones sync with Radicale
   directly over CalDAV/CardDAV; Scrinium gives you the web interface and
   fast search.
+- **Share what you want to** (from M12): a mail folder, an account, a calendar or
+  an address book, with other users of the same Scrinium, to read or to write.
+- **In your language** (from M10): one file per language that anyone can
+  translate, also without building Scrinium, see [docs/translating.md](docs/translating.md). **And in your colours** (from M11):
+  themes for light and dark.
 
-Non-goals: being a mail *server*, team/shared inboxes, AI features.
+Non-goals: being a mail *server*, help-desk features such as assigning messages
+or tickets, AI features.
 
 ## Roadmap
 
@@ -50,6 +57,9 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
 | **M8** ✅ | Daily use: conversations, formatted mail, changing a series from one event on |
 | **M9** | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
+| **M10** | Groundwork: one file per language, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
+| **M11** | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users in the settings |
+| **M12** | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 
 ## Quick start (development)
 
@@ -239,7 +249,9 @@ deploy/              Podman Quadlet units
 dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
 docs/calendar.md     setting up calendar and contacts, phones, backup
 docs/oauth.md        setting up the sign-in with Google and Microsoft
+docs/translating.md  adding or correcting a language, also without building Scrinium
 docs/architecture.md design decisions and the reasoning behind them
+docs/ui-plan.md      the plan for the new interface (M11)
 docs/tasks/          task briefs for the next steps, one pull request each
 ```
 

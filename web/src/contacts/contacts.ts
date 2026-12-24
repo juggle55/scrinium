@@ -14,8 +14,12 @@ export function sortContacts(list: Contact[], order: ContactOrder, locale: strin
     .map(([, c]) => c);
 }
 
-/** Without case and accents. "ø" and "ł" are letters of their own, as in the suggestions. */
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("ß", "ss");
+/**
+ * Without case and accents. Upper case writes some letters as two, so both ways
+ * of writing them are the same. Letters with a stroke are letters of their own, as
+ * in the suggestions.
+ */
+const plain = (s: string) => s.toLowerCase().toUpperCase().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const digits = (s: string) => s.replace(/\D/g, "");
 
 /** A contact with what the filter compares. */

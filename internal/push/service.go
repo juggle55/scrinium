@@ -251,13 +251,6 @@ type notification struct {
 	Unread *int `json:"unread,omitempty"`
 }
 
-func words(language string) phrase.NotificationWords {
-	if auth.Language(language) == auth.German {
-		return phrase.GermanNotification
-	}
-	return phrase.EnglishNotification
-}
-
 func about(list []cache.Arrival, event *mailEvent, t target) notification {
 	detail := auth.NotifyDetail(t.detail)
 	n := notification{Path: "/", Tag: fmt.Sprintf("mail-%d", list[0].ID), Language: t.language}
@@ -269,12 +262,12 @@ func about(list []cache.Arrival, event *mailEvent, t target) notification {
 	}
 	if len(list) == 1 {
 		n.Path = fmt.Sprintf("/m/%d", list[0].ID)
-		n.Title, n.Body = words(t.language).One(senders[0], shorten(list[0].Subject, maxBody), detail == auth.NotifySubject)
+		n.Title, n.Body = phrase.NotificationIn(t.language).One(senders[0], shorten(list[0].Subject, maxBody), detail == auth.NotifySubject)
 		if text := event.text(t.language, time.Now()); text != "" && detail == auth.NotifySubject {
 			n.Body = shorten(text, maxBody)
 		}
 	} else {
-		n.Title, n.Body = words(t.language).Many(len(list), senders)
+		n.Title, n.Body = phrase.NotificationIn(t.language).Many(len(list), senders)
 		n.Body = shorten(n.Body, maxBody)
 	}
 	return n
@@ -426,7 +419,7 @@ func (s *Service) Test(ctx context.Context, userID, sessionID int64) error {
 	}
 	r, err := s.send(ctx, id, s.opts.Lifetime, func(t target) notification {
 		n := notification{Path: "/settings", Tag: "test", Language: t.language}
-		n.Title, n.Body = words(t.language).Test()
+		n.Title, n.Body = phrase.NotificationIn(t.language).Test()
 		return n
 	})
 	switch {

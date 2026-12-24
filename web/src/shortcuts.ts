@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Texts } from "./i18n/en";
+import type { Texts } from "./i18n";
 
 type Shortcut = [keys: string, what: keyof Texts["shortcuts"]["keys"]];
 

@@ -8,7 +8,7 @@ DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types test container services-up services-down rustical-user seed pod-up pod-down clean
+.PHONY: help deps web build run dev-api dev-web types locales test container services-up services-down rustical-user seed pod-up pod-down clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -32,14 +32,20 @@ $(DATA)/secret.key:
 run: build $(DATA)/secret.key ## Build and run locally on :8080 with data in ./.data
 	$(DEV_ENV) ./bin/scrinium
 
-dev-api: $(DATA)/secret.key ## Run the Go server on :8080 (terminal 1)
+# qps is the code for a language that is none. It shows texts that are still in
+# the code: everything else is in brackets.
+dev-api: $(DATA)/secret.key locales ## Run the Go server on :8080 (terminal 1)
+	mkdir -p $(DATA)/locales && cp web/locales/testdata/pseudo.json $(DATA)/locales/qps.json
 	$(DEV_ENV) go run ./cmd/scrinium
 
 dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
 	cd web && npm run dev
 
-types: ## Update what the frontend knows about the API from the Go code
+types: ## Update what the frontend knows about the API and the texts
 	go test ./internal/server -run TestAPI -count=1 -update-types
+
+locales: ## Compare the languages with English, and write the pseudo-language
+	cd web && npm run --silent locales
 
 test: ## Run the Go and TypeScript tests and type checks
 	go vet ./...

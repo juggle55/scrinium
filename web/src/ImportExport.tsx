@@ -89,7 +89,7 @@ function Plan({ current }: { current: Import }) {
           return (
             <li key={i} className="space-y-1">
               <p className="font-medium break-words">
-                {s.name || t.transfer.unnamed} <span className="font-normal text-zinc-500">· {(s.kind === "events" ? t.transfer.events : t.transfer.contacts)(s.entries)}</span>
+                {s.name || t.transfer.unnamed} <span className="font-normal text-zinc-500">· {(s.kind === "events" ? t.transfer.events : t.transfer.contacts)({ n: s.entries })}</span>
               </p>
               {s.entries > 0 && (
                 <label className="block">
@@ -105,7 +105,7 @@ function Plan({ current }: { current: Import }) {
                       </option>
                     ))}
                     {newTarget(s, places(s), i, t.transfer.unnamed) && (
-                      <option value="new">{(s.kind === "events" ? t.transfer.newCalendar : t.transfer.newAddressBook)(s.name || t.transfer.unnamed)}</option>
+                      <option value="new">{(s.kind === "events" ? t.transfer.newCalendar : t.transfer.newAddressBook)({ name: s.name || t.transfer.unnamed })}</option>
                     )}
                     <option value="none">{t.transfer.leaveOut}</option>
                   </select>
@@ -114,28 +114,28 @@ function Plan({ current }: { current: Import }) {
               {p && (target.collectionId || target.newName) && (
                 <p>
                   {[
-                    p.new > 0 && t.transfer.isNew(p.new),
-                    p.same > 0 && t.transfer.isSame(p.same),
-                    p.different > 0 && t.transfer.isDifferent(p.different),
-                    p.elsewhere > 0 && (s.kind === "events" ? t.transfer.isInOtherCalendar : t.transfer.isInOtherBook)(p.elsewhere),
-                    p.twice > 0 && t.transfer.isTwice(p.twice),
+                    p.new > 0 && t.transfer.isNew({ n: p.new }),
+                    p.same > 0 && t.transfer.isSame({ n: p.same }),
+                    p.different > 0 && t.transfer.isDifferent({ n: p.different }),
+                    p.elsewhere > 0 && (s.kind === "events" ? t.transfer.isInOtherCalendar : t.transfer.isInOtherBook)({ n: p.elsewhere }),
+                    p.twice > 0 && t.transfer.isTwice({ n: p.twice }),
                   ]
                     .filter(Boolean)
                     .join(", ")}
                 </p>
               )}
-              {p && p.examples.length > 0 && <p className="break-words text-zinc-500">{t.transfer.differentOnes(p.examples, p.different > p.examples.length)}</p>}
-              {s.others > 0 && <p className="text-zinc-500">{t.transfer.others(s.others)}</p>}
-              {s.columns.length > 0 && <p className="break-words text-amber-800 dark:text-amber-300">{t.transfer.columns(s.columns)}</p>}
+              {p && p.examples.length > 0 && <p className="break-words text-zinc-500">{t.transfer.differentOnes({ titles: p.examples.join(", ") + (p.different > p.examples.length ? ", …" : "") })}</p>}
+              {s.others > 0 && <p className="text-zinc-500">{t.transfer.others({ n: s.others })}</p>}
+              {s.columns.length > 0 && <p className="break-words text-amber-800 dark:text-amber-300">{t.transfer.columns({ names: s.columns.join(", ") })}</p>}
             </li>
           );
         })}
       </ul>
-      <Problems title={t.transfer.problems(current.problemCount)} list={current.problems} count={current.problemCount} />
+      <Problems title={t.transfer.problems({ n: current.problemCount })} list={current.problems} count={current.problemCount} />
       {different > 0 && (
         <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-1" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
-          <span>{t.transfer.replace(different)}</span>
+          <span>{t.transfer.replace({ n: different })}</span>
         </label>
       )}
       {current.sources.some((s) => s.kind === "events" && s.entries > 0) && <p className="text-zinc-500">{t.transfer.noMail}</p>}
@@ -143,7 +143,7 @@ function Plan({ current }: { current: Import }) {
       {start.isError && <Failure>{start.error.message}</Failure>}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={total === 0 || start.isPending || preview.isPlaceholderData} onClick={() => start.mutate()} className={primaryButton}>
-          {previews && total === 0 ? t.transfer.nothing : t.transfer.start(total)}
+          {previews && total === 0 ? t.transfer.nothing : t.transfer.start({ n: total })}
         </button>
         {current.canUndo && <Undo current={current} />}
         <Forget current={current} label={t.transfer.discard} />
@@ -158,7 +158,7 @@ function Progress({ current }: { current: Import }) {
   return (
     <>
       <p role="status">
-        {label} {current.total > 0 && t.transfer.progress(current.finished, current.total)}
+        {label} {current.total > 0 && t.transfer.progress({ n: String(current.finished), total: String(current.total) })}
       </p>
       <progress aria-label={label} className="block h-2 w-full" max={current.total || 1} value={current.total ? current.finished : undefined} />
       <p className="text-zinc-500">{t.transfer.mayLeave}</p>
@@ -171,16 +171,16 @@ function Progress({ current }: { current: Import }) {
 }
 
 const stored = (current: Import) =>
-  [t.transfer.added(current.added), current.replaced > 0 && t.transfer.replaced(current.replaced)].filter(Boolean).join(", ");
+  [t.transfer.added({ n: current.added }), current.replaced > 0 && t.transfer.replaced({ n: current.replaced })].filter(Boolean).join(", ");
 
 function Stopped({ current }: { current: Import }) {
   return (
     <div className="space-y-1">
-      {current.error ? <Failure>{t.transfer.brokeOff(say(current.error))}</Failure> : <p>{t.transfer.stopped}</p>}
+      {current.error ? <Failure>{t.transfer.brokeOff({ reason: say(current.error) })}</Failure> : <p>{t.transfer.stopped}</p>}
       <p>
         {stored(current)}. {t.transfer.goOn}
       </p>
-      <Problems title={t.transfer.refused(current.refusedCount)} list={current.refused} count={current.refusedCount} />
+      <Problems title={t.transfer.refused({ n: current.refusedCount })} list={current.refused} count={current.refusedCount} />
     </div>
   );
 }
@@ -189,9 +189,9 @@ function Result({ current }: { current: Import }) {
   return (
     <>
       <p role="status">{current.state === "undone" ? t.transfer.undone : `✓ ${stored(current)}`}</p>
-      {current.kept > 0 && <p>{t.transfer.kept(current.kept)}</p>}
+      {current.kept > 0 && <p>{t.transfer.kept({ n: current.kept })}</p>}
       {current.error && <Failure>{say(current.error)}</Failure>}
-      <Problems title={t.transfer.refused(current.refusedCount)} list={current.refused} count={current.refusedCount} />
+      <Problems title={t.transfer.refused({ n: current.refusedCount })} list={current.refused} count={current.refusedCount} />
       <div className="flex flex-wrap gap-2">
         <Forget current={current} label={t.transfer.close} />
         {current.canUndo && <Undo current={current} />}
@@ -236,10 +236,10 @@ function Problems({ title, list, count }: { title: string; list: ImportProblem[]
         {list.map((p, i) => (
           <li key={i} className="break-words">
             {p.title || t.transfer.untitled}
-            {p.line > 0 && <span className="text-zinc-500"> ({t.transfer.line(p.line)})</span>}: {say(p.reason)}
+            {p.line > 0 && <span className="text-zinc-500"> ({t.transfer.line({ n: String(p.line) })})</span>}: {say(p.reason)}
           </li>
         ))}
-        {count > list.length && <li className="text-zinc-500">{t.transfer.more(count - list.length)}</li>}
+        {count > list.length && <li className="text-zinc-500">{t.transfer.more({ n: count - list.length })}</li>}
       </ul>
     </details>
   );

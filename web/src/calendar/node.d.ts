@@ -8,15 +8,16 @@ declare module "node:assert/strict" {
     equal(actual: unknown, expected: unknown, message?: string): void;
     deepEqual(actual: unknown, expected: unknown, message?: string): void;
     ok(value: unknown, message?: string): void;
+    throws(run: () => unknown, message?: string): void;
     match(actual: string, expected: RegExp, message?: string): void;
     doesNotMatch(actual: string, expected: RegExp, message?: string): void;
   };
   export default assert;
 }
 declare module "node:fs" {
-  export function existsSync(path: URL): boolean;
-  export function readFileSync(path: URL): { readUInt32BE(offset: number): number };
-  export function readFileSync(path: URL, encoding: "utf8"): string;
+  export function existsSync(path: URL | string): boolean;
+  export function readFileSync(path: URL | string): { readUInt32BE(offset: number): number };
+  export function readFileSync(path: URL | string, encoding: "utf8"): string;
 }
 declare module "node:vm" {
   const vm: { runInNewContext(code: string, globals: object): unknown };

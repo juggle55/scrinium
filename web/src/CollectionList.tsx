@@ -42,7 +42,7 @@ export default function CollectionList<T extends Item>({ title, texts, items, co
           {!item.readOnly && (
             <button
               type="button"
-              aria-label={texts.changeOne(item.name)}
+              aria-label={texts.changeOne({ name: item.name })}
               title={texts.change}
               onClick={() => onChange(item)}
               className={iconButton}
@@ -54,7 +54,7 @@ export default function CollectionList<T extends Item>({ title, texts, items, co
       ))}
       {hide.isError && (
         <p role="alert" className={`px-3 py-1 text-xs ${errorText}`}>
-          {t.notSaved(hide.error.message)}
+          {t.notSaved({ reason: hide.error.message })}
         </p>
       )}
     </section>

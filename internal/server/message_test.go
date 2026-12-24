@@ -184,7 +184,7 @@ func TestPreferences(t *testing.T) {
 	}
 	s.call(s.alice, "PATCH", prefs, `{"language":"xx"}`, 400)
 	s.call(s.alice, "PATCH", prefs, `{"language":"de"}`, 200)
-	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); p.MarkSeenOnOpen || p.Language != auth.German {
+	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); p.MarkSeenOnOpen || p.Language != "de" {
 		t.Errorf("preferences = %+v", p)
 	}
 	path := fmt.Sprint("/api/v1/messages/", ids[0], "/opened")

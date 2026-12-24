@@ -30,7 +30,46 @@ const between = (from: number, to: number) => (n: number) => Number.isInteger(n)
  * that the event repeats, because a wrong sentence would be worse.
  */
 export const describeRule = (rule: string, zone: string, formatDay: (day: string) => string): string =>
-  t.event.rule(parseRule(rule, zone, formatDay));
+  sayRule(parseRule(rule, zone, formatDay));
+
+const weekdayKeys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const positionKeys: Record<Position, string> = { 1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", [-1]: "last", [-2]: "secondToLast" };
+
+/** For example "the last Friday". */
+export const nthWeekday = (position: Position, day: number) =>
+  t.event.rule.nthWeekday({ position: positionKeys[position], weekday: weekdayKeys[day] });
+
+/** Puts the sentence together from the texts under event.rule. */
+export function sayRule(rule: Rule | undefined): string {
+  const words = t.event.rule;
+  if (!rule) {
+    return words.unusual;
+  }
+  const { unit, interval, weekdays: days, dates, months, count: times, until } = rule;
+  const list = (items: string[]) =>
+    items.reduce((first, last, i) => (i < items.length - 1 ? words.listComma : words.listAnd)({ first, last }));
+  let text = words.every({ interval, unit });
+  if (days === "workdays") {
+    text = words.workdays({ interval, every: text });
+  } else if (days?.length === 1 && !days[0].position) {
+    text = words.onWeekday({ interval, unit, every: text, day: words.weekday({ weekday: weekdayKeys[days[0].day] }) });
+  } else if (days) {
+    const names = days.map((d) => (d.position ? nthWeekday(d.position, d.day) : words.weekday({ weekday: weekdayKeys[d.day] })));
+    text = words.onDays({ every: text, days: list(names) });
+  }
+  if (dates) {
+    text = words.onDays({ every: text, days: list(dates.map((d) => (d === -1 ? words.lastDate : words.date({ date: String(d) })))) });
+  }
+  if (months) {
+    // "24 December" in one language is "day 24 of December" in another.
+    const after = dates && dates.at(-1) !== -1 && months.length === 1 ? "date" : days || dates ? "days" : "nothing";
+    text = words.inMonths({ every: text, after, months: list(months.map((m) => words.month({ month: String(m) }))) });
+  }
+  if (times) {
+    text = words.times({ every: text, n: times });
+  }
+  return until ? words.until({ every: text, day: until }) : text;
+}
 
 export function parseRule(text: string, zone: string, formatDay: (day: string) => string): Rule | undefined {
   const parts = new Map<string, string>();
@@ -124,7 +163,7 @@ const sizes = [[10080, "week"], [1440, "day"], [60, "hour"], [1, "minute"]] as c
 export function describeReminder(secondsBefore: number): string {
   const minutes = Math.round(Math.abs(secondsBefore) / 60);
   const [size, unit] = sizes.find(([size]) => minutes % size === 0)!;
-  return t.event.reminder(minutes / size, unit, secondsBefore > 0);
+  return t.event.reminder({ n: minutes / size, unit, when: secondsBefore > 0 ? "before" : "after" });
 }
 
 // --- links -----------------------------------------------------------------------

@@ -1,10 +1,24 @@
 import { queryOptions, type DataTag } from "@tanstack/react-query";
 import { api } from "./api";
+import { addLanguage } from "./i18n";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
 
 // Everything that several components load, for useQuery. The keys are for
 // loading it again.
+
+/** The languages of the interface. See session.ts: they outlive the login. */
+export const localesQuery = queryOptions({ queryKey: ["locales"], queryFn: api.locales, staleTime: Infinity });
+/** Loads one, and makes it ready for setLanguage. */
+export const localeQuery = (code: string) =>
+  queryOptions({
+    queryKey: ["locales", code],
+    queryFn: async () => {
+      addLanguage(code, await api.locale(code));
+      return code;
+    },
+    staleTime: Infinity,
+  });
 
 export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.accounts });
 export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.status });

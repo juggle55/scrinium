@@ -188,7 +188,7 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
             </>
           )}
           {loadingRemote && <span>{t.message.loadingImages}</span>}
-          {failed > 0 && <span>{t.message.imagesFailed(failed)}</span>}
+          {failed > 0 && <span>{t.message.imagesFailed({ n: failed })}</span>}
         </div>
       )}
 
@@ -281,7 +281,7 @@ function Addresses({ label, list }: { label: string; list: Address[] }) {
             <span key={i}>
               {i > 0 && ", "}
               {canShow && a.addr ? (
-                <button type="button" title={t.contacts.show(a.addr)} onClick={() => void showSender(a)} className="text-left hover:underline">
+                <button type="button" title={t.contacts.show({ address: a.addr })} onClick={() => void showSender(a)} className="text-left hover:underline">
                   {text}
                 </button>
               ) : (

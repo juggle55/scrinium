@@ -10,7 +10,7 @@ export default function ColorPicker({ value, onChange }: { value: string; onChan
           <button
             key={color}
             type="button"
-            aria-label={t.account.colorNamed(color)}
+            aria-label={t.account.colorNamed({ color })}
             aria-pressed={value === color}
             onClick={() => onChange(color)}
             style={{ backgroundColor: color }}

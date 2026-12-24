@@ -35,7 +35,7 @@ export default function ImageSettings({ accounts }: { accounts: Account[] }) {
                 <span className="min-w-0 flex-1 break-words">{address}</span>
                 <button
                   type="button"
-                  aria-label={t.compose.remove(address)}
+                  aria-label={t.compose.remove({ name: address })}
                   disabled={remove.isPending}
                   onClick={() => remove.mutate(address)}
                   className="px-1 text-zinc-500 underline"
@@ -47,7 +47,7 @@ export default function ImageSettings({ accounts }: { accounts: Account[] }) {
           </ul>
         </>
       )}
-      {remove.isError && <Failure>{t.thatFailed(remove.error.message)}</Failure>}
+      {remove.isError && <Failure>{t.thatFailed({ reason: remove.error.message })}</Failure>}
     </section>
   );
 }
@@ -70,7 +70,7 @@ function AuthServer({ account }: { account: Account }) {
         <span className="min-w-0 flex-1 max-md:basis-full">
           <span className="font-medium">{account.displayName}</span>
           <span className="block break-words text-zinc-500">
-            {account.authServer ? t.imageSettings.trusted(serverName(account.authServer)) : t.imageSettings.notTrusted}
+            {account.authServer ? t.imageSettings.trusted({ server: serverName(account.authServer) }) : t.imageSettings.notTrusted}
           </span>
         </span>
         {account.authServer ? (
@@ -86,12 +86,12 @@ function AuthServer({ account }: { account: Account }) {
         )}
       </div>
       {asked && find.isFetching && <p className="text-zinc-500">{t.imageSettings.checking}</p>}
-      {asked && find.isError && <Failure>{t.thatFailed(find.error.message)}</Failure>}
+      {asked && find.isError && <Failure>{t.thatFailed({ reason: find.error.message })}</Failure>}
       {asked && found && !find.isFetching && (
         <div className="space-y-2">
           {found.server ? (
             <>
-              <p className="break-words">{t.imageSettings.found(serverName(found.server), found.named, found.messages)}</p>
+              <p className="break-words">{t.imageSettings.found({ server: serverName(found.server), named: found.named, all: found.messages })}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={set.isPending} onClick={() => set.mutate(found.server)} className={secondaryButton}>
                   {t.imageSettings.confirm}
@@ -102,11 +102,11 @@ function AuthServer({ account }: { account: Account }) {
               </div>
             </>
           ) : (
-            <p>{t.imageSettings.notFound(found.messages)}</p>
+            <p>{t.imageSettings.notFound({ all: found.messages })}</p>
           )}
         </div>
       )}
-      {set.isError && <Failure>{t.thatFailed(set.error.message)}</Failure>}
+      {set.isError && <Failure>{t.thatFailed({ reason: set.error.message })}</Failure>}
     </li>
   );
 }

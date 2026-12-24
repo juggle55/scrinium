@@ -10,7 +10,7 @@ import { errorBox, errorText, secondaryButton } from "./ui";
 export function Drafts() {
   const drafts = useQuery(draftsQuery);
   if (drafts.isError) {
-    return <p className={errorBox}>{t.outbox.draftsFailed(drafts.error.message)}</p>;
+    return <p className={errorBox}>{t.outbox.draftsFailed({ reason: drafts.error.message })}</p>;
   }
   if (!drafts.data) {
     return null;
@@ -46,7 +46,7 @@ export function Drafts() {
 export function Outbox() {
   const outbox = useQuery(outboxQuery);
   if (outbox.isError) {
-    return <p className={errorBox}>{t.outbox.failed(outbox.error.message)}</p>;
+    return <p className={errorBox}>{t.outbox.failed({ reason: outbox.error.message })}</p>;
   }
   if (!outbox.data) {
     return null;
@@ -74,7 +74,7 @@ function describe(item: OutboxItem): string {
     case "sent":
       return t.outbox.noCopy;
     case "queued":
-      return item.error ? t.outbox.nextTry(dateTime(item.nextAttemptAt)) : t.outbox.waiting;
+      return item.error ? t.outbox.nextTry({ time: dateTime(item.nextAttemptAt) }) : t.outbox.waiting;
   }
 }
 
@@ -105,7 +105,7 @@ function Item({ item }: { item: OutboxItem }) {
         </time>
       </div>
       <p className="truncate text-zinc-500" title={item.to}>
-        {t.outbox.to(item.to)}
+        {t.outbox.to({ recipients: item.to })}
       </p>
       <p className={attention ? errorText : ""}>{describe(item)}</p>
       {item.error && <p className="break-words text-zinc-600 dark:text-zinc-400">{say(item.error)}</p>}

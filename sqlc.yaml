@@ -52,12 +52,19 @@ sql:
     database: *database
     rules: *rules
     gen: {go: {<<: *go, out: internal/mail/send/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/push/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/push/queries}}
 overrides:
   go:
     rename: {highestmodseq: HighestModSeq, modseq: ModSeq, uidnext: UIDNext, uidvalidity: UIDValidity}
     overrides:
       # SQLite has no booleans.
       - {column: accounts.enabled, go_type: bool}
+      - {column: accounts.notify, go_type: bool}
       - {column: accounts.save_drafts, go_type: bool}
       - {column: accounts.save_sent, go_type: bool}
       - {column: contacts.has_photo, go_type: bool}

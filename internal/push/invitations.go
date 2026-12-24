@@ -78,8 +78,8 @@ func (e *mailEvent) text(language string, now time.Time) string {
 
 // zone is where the user is, if a browser has said it.
 func (s *Store) zone(ctx context.Context, userID int64) (loc *time.Location, known bool, err error) {
-	var name string
-	if err := s.db.QueryRowContext(ctx, `SELECT time_zone FROM users WHERE id = ?`, userID).Scan(&name); err != nil {
+	name, err := s.q.TimeZone(ctx, userID)
+	if err != nil {
 		return nil, false, err
 	}
 	loc, err = time.LoadLocation(name)

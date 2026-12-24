@@ -22,6 +22,9 @@ func NewProxy(t *testing.T, s Server) *Proxy {
 	t.Helper()
 	p := &Proxy{Server: s}
 	pass := httputil.NewSingleHostReverseProxy(s.URL)
+	// A server may close an idle connection at the moment the next request goes
+	// out on it, and Go does not repeat a PROPFIND.
+	pass.Transport = &http.Transport{DisableKeepAlives: true}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		before, after := p.before == r.Method || p.before == "*", p.after == r.Method

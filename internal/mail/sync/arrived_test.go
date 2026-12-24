@@ -2,6 +2,7 @@ package mailsync
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -178,4 +179,103 @@ func TestUnknownWithAllMail(t *testing.T) {
 			t.Errorf("everything %v: %d unknown, %v", everything, len(unknown), err)
 		}
 	}
+}
+
+// testBurst delivers many messages while the sync is busy with the first ones.
+// Each has to be announced exactly once, whichever connection sees it first.
+func testBurst(t *testing.T, e *env, c *imapclient.Client, user, password string) {
+	got := recordArrivals(e)
+	e.startAs(user, password)
+	e.eventuallyState(Idle)
+	const n = 60
+	var want []string
+	for i := range n {
+		subject := fmt.Sprintf("b%02d", i)
+		want = append(want, subject)
+		send(e, c, "INBOX", subject, time.Now())
+		e.manager.Poke(e.account.ID) // the other connection looks, too
+	}
+	e.eventually("announced", func() string {
+		list := strings.Fields(got.String())
+		slices.Sort(list)
+		return strings.Join(list, " ")
+	}, strings.Join(want, " "))
+}
+
+func TestBurst(t *testing.T) {
+	e := newEnv(t)
+	testBurst(t, e, e.client("INBOX"), username, password)
+}
+
+func TestBurstOnRealServers(t *testing.T) {
+	for _, s := range []struct {
+		env, password string
+		port          int
+	}{{"SCRINIUM_TEST_GREENMAIL", "x", 3143}, {"SCRINIUM_TEST_DOVECOT", "pass", 31143}} {
+		t.Run(s.env, func(t *testing.T) {
+			if os.Getenv(s.env) == "" {
+				t.Skip("not running")
+			}
+			e := newEnv(t)
+			user := fmt.Sprint("burst", time.Now().UnixNano())
+			c, err := imapclient.DialInsecure(fmt.Sprintf("localhost:%d", s.port), nil)
+			e.must(err)
+			defer c.Close()
+			e.must(c.Login(user, s.password).Wait())
+			e.addr.Port = s.port
+			testBurst(t, e, c, user, s.password)
+		})
+	}
+}
+
+// Mail can arrive while older messages are loaded, or while the inbox is synced.
+// Whoever finds it first must not hide that it is new.
+func TestArrivalsBetweenTwoSteps(t *testing.T) {
+	e := newEnv(t)
+	got := recordArrivals(e)
+	c := e.client("INBOX")
+	send(e, c, "INBOX", "old", time.Now())
+	e.start(password)
+	e.eventuallyState(Idle)
+	e.manager.Close() // from here on, step by step
+
+	account, err := e.store.ForSync(t.Context(), e.account.ID)
+	e.must(err)
+	w := &worker{id: e.account.ID, userID: userID, server: account.IMAP, cache: e.cache, opts: e.manager.opts, log: slog.Default(),
+		publish: e.hub.Publish, report: func(int64, Status) {}}
+	conn, err := w.connect(t.Context())
+	e.must(err)
+	defer conn.Close()
+	inbox, _, err := w.syncFolders(t.Context(), conn)
+	e.must(err)
+	e.must(w.syncInbox(t.Context(), conn, inbox))
+
+	// While loading older messages.
+	send(e, c, "INBOX", "one", time.Now())
+	_, err = w.backfill(t.Context(), conn, inbox, &w.inboxMu, time.Now().Add(time.Minute))
+	e.must(err)
+	e.must(w.syncInbox(t.Context(), conn, inbox))
+	if got.String() != "one" {
+		t.Errorf("announced %q", got)
+	}
+
+	// While syncing: one is gone, so all are compared, and just then two more come.
+	e.must(c.Store(imap.UIDSetNum(1), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
+	e.must(c.Expunge().Close())
+	other := e.client("INBOX")
+	var once sync.Once
+	e.onSearch = func(*imap.SearchCriteria) {
+		once.Do(func() {
+			send(e, other, "INBOX", "two", time.Now())
+			send(e, other, "INBOX", "three", time.Now())
+		})
+	}
+	e.must(w.syncInbox(t.Context(), conn, inbox))
+	_, err = w.backfill(t.Context(), conn, inbox, &w.inboxMu, time.Now().Add(time.Minute))
+	e.must(err)
+	e.must(w.syncInbox(t.Context(), conn, inbox))
+	if list := strings.Fields(got.String()); len(list) != 3 || !slices.Contains(list, "two") || !slices.Contains(list, "three") {
+		t.Errorf("announced %q", got)
+	}
+	e.eventuallyList("INBOX", "three* two* one*")
 }

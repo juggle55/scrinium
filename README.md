@@ -48,6 +48,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M5** ✅ | Contacts: CardDAV client with SQLite cache, suggestions while writing, contacts pages and editing; one search for mail, events and contacts |
 | **M6** ✅ | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
 | **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
+| **M8** | Daily use: conversations, formatted mail, changing a series from one event on |
 
 ## Quick start (development)
 

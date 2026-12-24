@@ -376,29 +376,13 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 		set = imap.UIDSet{{Start: imap.UID(mark.UIDNext), Stop: 0}}
 	}
 	if set != nil {
-		envelopes, err := c.fetchEnvelopes(set)
+		saved, after, err := w.loadNew(ctx, c, box, set, !first)
 		if err != nil {
-			return nil, err
-		}
-		var arrived []cache.Envelope
-		if !first && box.Role == cache.Inbox {
-			if arrived, err = w.newMail(ctx, c, box, envelopes); err != nil {
-				return nil, err
-			}
-		}
-		saved, err := w.cache.Save(ctx, box.ID, envelopes)
-		if err != nil {
-			return nil, err
-		}
-		if err := w.announce(ctx, box, arrived); err != nil {
 			return nil, err
 		}
 		changed = changed || saved
 		if sel.UIDNext == 0 { // rare: the server does not tell
-			next = mark.UIDNext
-			for _, e := range envelopes {
-				next = max(next, e.UID+1)
-			}
+			next = max(mark.UIDNext, after)
 		}
 	}
 
@@ -433,6 +417,17 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 			}
 			changed = true
 		}
+		// Some may have arrived since the folder was opened. They are new, not
+		// older ones that nobody has loaded yet.
+		var late []imap.UID
+		late, missing = splitUIDs(missing, next)
+		for batch := range slices.Chunk(late, batchSize) {
+			saved, after, err := w.loadNew(ctx, c, box, imap.UIDSetNum(batch...), !first)
+			if err != nil {
+				return nil, err
+			}
+			changed, next = changed || saved, max(next, after)
+		}
 	}
 
 	err = w.cache.SetBookmark(ctx, box.ID, cache.Bookmark{
@@ -442,6 +437,41 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 		w.mailboxChanged(box.ID)
 	}
 	return missing, err
+}
+
+// splitUIDs separates new messages from older ones. next is where the new ones
+// begin. Both stay in order.
+func splitUIDs(uids []imap.UID, next uint32) (late, older []imap.UID) {
+	for _, uid := range uids {
+		if next != 0 && uint32(uid) >= next {
+			late = append(late, uid)
+		} else {
+			older = append(older, uid)
+		}
+	}
+	return late, older
+}
+
+// loadNew stores messages, and announces those in the inbox unless this is the
+// first sync. after is the UID behind the last one, or 0.
+func (w *worker) loadNew(ctx context.Context, c *conn, box cache.SyncBox, set imap.NumSet, announce bool) (changed bool, after uint32, err error) {
+	envelopes, err := c.fetchEnvelopes(set)
+	if err != nil {
+		return false, 0, err
+	}
+	var arrived []cache.Envelope
+	if announce && box.Role == cache.Inbox {
+		if arrived, err = w.newMail(ctx, c, box, envelopes); err != nil {
+			return false, 0, err
+		}
+	}
+	if changed, err = w.cache.Save(ctx, box.ID, envelopes); err != nil {
+		return false, 0, err
+	}
+	for _, e := range envelopes {
+		after = max(after, e.UID+1)
+	}
+	return changed, after, w.announce(ctx, box, arrived)
 }
 
 // newMail returns what the user may want to be notified of. After a long pause,
@@ -517,6 +547,9 @@ func (w *worker) backfill(ctx context.Context, c *conn, box cache.SyncBox, mu sy
 	if err != nil {
 		return false, err
 	}
+	// What has arrived since the last sync is left to the next one, which also
+	// announces it.
+	_, missing = splitUIDs(missing, mark.UIDNext)
 	for batch := range slices.Chunk(missing, batchSize) {
 		if time.Now().After(deadline) {
 			return false, nil

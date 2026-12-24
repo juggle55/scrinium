@@ -9,6 +9,7 @@ brief in `docs/tasks/` you were asked to carry out.
 
 - `make deps` once (go mod tidy, npm ci)
 - `make test` before every commit (go vet, go test, tsc)
+- `make sqlc` after changing a query or a migration
 - `make dev-api` + `make dev-web` for local development
 - `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP), Dovecot (IMAP),
   Radicale and RustiCal (CalDAV/CardDAV); `make rustical-user` once for a
@@ -29,6 +30,10 @@ brief in `docs/tasks/` you were asked to carry out.
   work runs as goroutines in the same process; no queues or extra services.
 - Migrations in `internal/db/migrations` are append-only: add a new numbered
   file, never edit a released one.
+- New queries go into the `.sql` files in the folder `queries` of their package, for
+  sqlc, unless they are put together at runtime: those need a comment that says why.
+  Never edit the generated code. What sqlc gets wrong is in "Typed routes and
+  queries" in `docs/architecture.md`.
 - Every handler that takes an id from the browser, in the path, the query or the
   body, asks `internal/access` first (`may` in `internal/server/access.go`) and
   goes on with the owner it names, not with the user. A new kind of id gets a

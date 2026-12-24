@@ -70,6 +70,9 @@ func protect(path string) error {
 	return nil
 }
 
+// The queries here are not in a .sql file for sqlc: the table with the versions is
+// what the migrations need to be there before them, so it is in none of them.
+
 // SchemaVersion returns the highest applied migration number.
 func SchemaVersion(ctx context.Context, db *sql.DB) (int, error) {
 	var v sql.NullInt64

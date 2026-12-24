@@ -70,7 +70,9 @@ func TestGoingOnWithAMessageInDrafts(t *testing.T) {
 	if !strings.Contains(s.call(s.alice, "GET", fmt.Sprint("/api/v1/messages/", ids[0]), "", 200).Body.String(), `"draft":true`) {
 		t.Error("a message in the drafts is none")
 	}
-	list := func() []send.Summary { return decode[[]send.Summary](t, s.call(s.alice, "GET", "/api/v1/drafts", "", 200)) }
+	list := func() []send.Summary {
+		return decode[[]send.Summary](t, s.call(s.alice, "GET", "/api/v1/drafts", "", 200))
+	}
 	if l := list(); len(l) != 1 || l[0].MessageID != ids[0] || l[0].ID != 0 || l[0].To != "bob@x.test" {
 		t.Fatalf("list = %+v", l)
 	}

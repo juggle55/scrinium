@@ -372,6 +372,7 @@ func (b *box) list() (out []string) {
 
 func (b *box) expectList(want ...string) {
 	b.t.Helper()
+	slices.Sort(want)
 	if got := b.list(); !slices.Equal(got, want) {
 		b.t.Errorf("drafts = %q, want %q", got, want)
 	}
@@ -847,17 +848,45 @@ func TestNotWholeDraftsStayWhereTheyAre(t *testing.T) {
 	}
 	b.expectList("encrypted elsewhere")
 
-	// The same in place of our copy: ours goes on under another id.
+	// The same in place of our copy: it stays, and ours goes on under another id.
+	for name, theirs := range map[string]string{
+		"locked":    "Content-Type: application/pkcs7-mime\n\nxxxx\n",
+		"too large": "\n" + strings.Repeat("x", 100) + "\n",
+	} {
+		b := newBox(t, imap.CapUIDPlus)
+		b.service.opts.MaxUpload = 50
+		id := b.write("ours")
+		b.mustRun()
+		copied := b.onServer()[0]
+		if name == "too large" {
+			theirs = "Content-Type: application/pdf; name=x.pdf\n" + theirs
+		}
+		b.put("Message-ID: <" + copied.MessageID + ">\nSubject: " + name + "\n" + theirs)
+		b.mark(copied.uid, true)
+		b.synced()
+		b.mustRun()
+		b.expect(name + ", ours")
+		b.synced()
+		b.expectList(name+" elsewhere", "ours changedTwice")
+		b.change(id, "ours, later")
+		b.mustRun()
+		b.expect(name + ", ours, later")
+	}
+}
+
+// Several versions of others: each becomes a draft.
+func TestSeveralVersionsElsewhere(t *testing.T) {
+	b := newBox(t, imap.CapUIDPlus)
 	b.write("ours")
 	b.mustRun()
-	copied := b.onServer()[1]
-	b.put(strings.Replace(foreignVersion(copied.MessageID, "too large"), "elsewhere", strings.Repeat("x", 10), 1) +
-		"\n") // fits
-	b.mark(copied.uid, true)
+	copied := b.onServer()[0]
+	b.put(foreignVersion(copied.MessageID, "first"))
 	b.put(foreignVersion(copied.MessageID, "second"))
+	b.mark(copied.uid, true)
 	b.synced()
 	b.mustRun()
-	b.expectList("encrypted elsewhere", "second changedElsewhere", "too large changedElsewhere")
+	b.expectList("first changedElsewhere", "second changedElsewhere")
+	b.expect("first, second")
 }
 
 func TestCopyOfASentMessageIsDeleted(t *testing.T) {

@@ -1,6 +1,7 @@
 import { useLayoutEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
+import { newVersion, saveOfflinePage } from "./install";
 import { api, ApiError, type User } from "./api";
 import CalendarPage from "./calendar/CalendarPage";
 import Compose from "./Compose";
@@ -30,6 +31,7 @@ export default function App() {
   setLanguage(preferences.data?.language ?? "", navigator.languages);
   useLayoutEffect(() => {
     document.documentElement.lang = language;
+    void saveOfflinePage();
   });
 
   if (me.isPending || (me.data && preferences.isPending)) {
@@ -75,6 +77,7 @@ function Shell({ user }: { user: User }) {
     <div className="flex h-full">
       <Sidebar user={user} path={inCalendar ? "/calendar" : inContacts ? "/contacts" : page || draftId || search ? path : listPath} location={path} />
       <main className="flex min-w-0 flex-1 flex-col">
+        <NewVersion />
         {draftId ? (
           <Compose key={draftId} id={draftId} />
         ) : inCalendar ? (
@@ -100,6 +103,21 @@ function Shell({ user }: { user: User }) {
       </main>
       <Overlays />
     </div>
+  );
+}
+
+/** Offers to load the new version. Pages with something unsaved ask before they are left. */
+function NewVersion() {
+  if (!newVersion.use()) {
+    return null;
+  }
+  return (
+    <p role="status" className="flex shrink-0 items-center justify-center gap-3 bg-brand px-4 py-2 text-sm text-white">
+      {t.app.newVersion}
+      <button type="button" onClick={() => window.location.reload()} className="font-semibold underline">
+        {t.app.load}
+      </button>
+    </p>
   );
 }
 

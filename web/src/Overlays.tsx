@@ -20,7 +20,7 @@ export default function Overlays() {
   const dialog = dialogs[0];
   return (
     <>
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4">
+      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4">
         {notice && <NoticeBox key={notice.key} notice={notice} />}
       </div>
       {dialog?.kind === "move" && <Move messages={dialog.messages} onDone={dialog.onDone} />}

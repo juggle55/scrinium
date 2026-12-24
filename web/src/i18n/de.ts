@@ -329,6 +329,26 @@ export const de: Texts = {
     neverSynced: "noch nie abgeglichen",
   },
 
+  app: {
+    title: "App",
+    about: "Scrinium kann auf diesem Gerät ein eigenes Symbol haben und sich wie eine App öffnen.",
+    install: "Installieren",
+    ways: {
+      installed: "Scrinium läuft auf diesem Gerät als App.",
+      insecure: "Dafür braucht es eine sichere Adresse, die mit https:// beginnt. Du hast Scrinium ohne sie geöffnet.",
+      ios: "Tippe in deinem Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.",
+      macSafari: "Wähle in der Menüleiste „Ablage“ und dann „Zum Dock hinzufügen“.",
+      firefox: "Firefox kann das am Computer nicht. Es geht mit Chrome, Edge und auf dem Mac mit Safari.",
+      firefoxAndroid: "Firefox legt nur eine Verknüpfung an, die sich im Browser öffnet. Für die App öffne Scrinium in Chrome.",
+      menu: "Suche im Menü deines Browsers nach „Installieren“ oder „Zum Startbildschirm hinzufügen“. Ist Scrinium schon installiert, öffne es über sein Symbol.",
+    },
+    offlineTitle: "Scrinium ist nicht erreichbar",
+    offline: "Entweder hat dieses Gerät keine Verbindung, oder der Server läuft nicht.",
+    tryAgain: "Noch einmal versuchen",
+    newVersion: "Es gibt eine neue Version von Scrinium.",
+    load: "Laden",
+  },
+
   imageSettings: {
     title: "Bilder von vertrauten Absendern",
     about:

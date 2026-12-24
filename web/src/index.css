@@ -10,6 +10,15 @@ body {
   @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
 }
 
+/* Phones with a notch and a bar at the bottom. The dialogs are outside of body. */
+body,
+[data-drawer] {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+[data-drawer] {
+  padding-right: 0;
+}
+
 /* Printing from the menu of the browser while a message is open. Ctrl+P and the
    button print a page of its own, see print.ts. */
 @media print {

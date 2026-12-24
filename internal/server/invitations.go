@@ -19,7 +19,7 @@ import (
 
 // openInvitation finds the invitation in the message in the path.
 func (s *server) openInvitation(r *http.Request) (calendar.InvitationMail, error) {
-	owner, l, m, err := s.openMessage(r, pathID(r))
+	owner, l, m, err := s.openMessage(r.Context(), pathID(r))
 	if err != nil {
 		return calendar.InvitationMail{}, err
 	}
@@ -46,7 +46,7 @@ func (s *server) getInvitation(w http.ResponseWriter, r *http.Request) {
 	}
 	mail, err := s.openInvitation(r)
 	if err != nil {
-		messageError(w, err)
+		fail(w, messageError(err))
 		return
 	}
 	v, err := s.opts.Calendar.Invitation(r.Context(), userID(r.Context()), mail, time.Now(), loc)
@@ -82,7 +82,7 @@ func (s *server) answerInvitation(w http.ResponseWriter, r *http.Request) {
 	}
 	mail, err := s.openInvitation(r)
 	if err != nil {
-		messageError(w, err)
+		fail(w, messageError(err))
 		return
 	}
 	// Both only matter for some answers.

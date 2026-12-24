@@ -88,9 +88,9 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		from = account(id).DefaultSender()
 	case modeReply, modeReplyAll, modeForward:
-		_, l, m, err := s.openMessage(r, req.MessageID)
+		_, l, m, err := s.openMessage(r.Context(), req.MessageID)
 		if err != nil {
-			messageError(w, err)
+			fail(w, messageError(err))
 			return
 		}
 		from = account(l.AccountID).SenderFor(m)

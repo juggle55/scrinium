@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/juggle55/scrinium/internal/access"
@@ -23,8 +24,8 @@ type messageOrigin struct {
 // describeSender fills in what depends on the trust in the sender. The mail server
 // that checks senders is that of the account and its owner, but whose images are
 // loaded is up to the user.
-func (s *server) describeSender(r *http.Request, owner int64, resp *messageResponse, m *mime.Message) error {
-	account, err := s.opts.Accounts.Get(r.Context(), owner, resp.AccountID)
+func (s *server) describeSender(ctx context.Context, owner int64, resp *messageResponse, m *mime.Message) error {
+	account, err := s.opts.Accounts.Get(ctx, owner, resp.AccountID)
 	if err != nil {
 		return err
 	}
@@ -34,25 +35,29 @@ func (s *server) describeSender(r *http.Request, owner int64, resp *messageRespo
 		resp.Origin.Server, resp.Origin.SPF, resp.Origin.DKIM, resp.Origin.DMARC = c.Server, c.SPF, c.DKIM, c.DMARC
 	}
 	if len(m.From) == 1 && len(m.RemoteImages) > 0 {
-		resp.SenderListed, err = s.opts.Accounts.LoadsImages(r.Context(), userID(r.Context()), m.From[0].Addr)
+		resp.SenderListed, err = s.opts.Accounts.LoadsImages(ctx, userID(ctx), m.From[0].Addr)
 	}
 	return err
 }
 
+type sourceOf struct {
+	ID       int64 `path:"id"`
+	Download bool  `query:"download,omitempty"` // as a file, instead of something to look at
+}
+
 // getSource returns the original of a message as plain text, whatever is in it.
-func (s *server) getSource(w http.ResponseWriter, r *http.Request) {
-	_, l, err := s.locate(r, pathID(r))
-	if err != nil {
-		messageError(w, err)
-		return
+func (s *server) getSource(w http.ResponseWriter, r *http.Request, in sourceOf) {
+	var raw []byte
+	_, l, err := s.locate(r.Context(), in.ID)
+	if err == nil {
+		raw, err = s.opts.Sync.Source(r.Context(), l)
 	}
-	raw, err := s.opts.Sync.Source(r.Context(), l)
 	if err != nil {
-		messageError(w, err)
+		fail(w, messageError(err))
 		return
 	}
 	mediaType, inline := "text/plain; charset=utf-8", true
-	if r.URL.Query().Get("download") == "1" {
+	if in.Download {
 		mediaType, inline = "application/octet-stream", false
 	}
 	writeData(w, mediaType, mime.Disposition(inline, "message.eml"), "no-store", raw)
@@ -78,7 +83,7 @@ func (s *server) getAuthServer(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := s.opts.Sync.FindAuthServer(r.Context(), a.ID, a.UnnamedAuthServer())
 	if err != nil {
-		messageError(w, err)
+		fail(w, messageError(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, found)
@@ -105,7 +110,7 @@ func (s *server) setAuthServer(w http.ResponseWriter, r *http.Request) {
 	if req.Server != "" {
 		found, err := s.opts.Sync.FindAuthServer(r.Context(), a.ID, a.UnnamedAuthServer())
 		if err != nil {
-			messageError(w, err)
+			fail(w, messageError(err))
 			return
 		}
 		if found.Server != req.Server {

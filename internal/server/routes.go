@@ -21,6 +21,22 @@ func (s *server) routes() []route {
 		{"GET /api/v1/events", users, raw(s.events)},
 		{"POST /api/v1/visibility", users, does(s.setVisibility)},
 
+		{"GET /api/v1/mailboxes", users, answers(s.listMailboxes)},
+		{"GET /api/v1/messages", users, answers(s.listMessages)},
+		{"GET /api/v1/unified-inbox", users, answers(s.unifiedInbox)},
+		{"GET /api/v1/messages/{id}", users, answers(s.getMessage)},
+		{"POST /api/v1/messages/{id}/opened", users, does(s.messageOpened)},
+		{"GET /api/v1/messages/{id}/conversation", users, answers(s.getConversation)},
+		{"GET /api/v1/messages/{id}/source", users, raw(s.getSource)},
+		{"GET /api/v1/messages/{id}/parts/{part}", users, raw(s.getPart)},
+		{"GET /api/v1/messages/{id}/images/{n}", users, raw(s.getImage)},
+		{"POST /api/v1/messages/actions", users, answers(s.messageActions)},
+		{"PUT /api/v1/accounts/{id}/archive", users, does(s.setArchive)},
+		{"POST /api/v1/search", users, answers(s.search).upTo(maxSearch).stoppable()},
+		{"POST /api/v1/search/texts", users, raw(s.searchTexts).upTo(maxSearch)},
+		{"POST /api/v1/search/contacts", users, answers(s.searchContacts).stoppable()},
+		{"POST /api/v1/search/calendar", users, answers(s.searchCalendar).stoppable()},
+
 		// Everything else is no route, or a page of the frontend.
 		{"/api/", users, raw(notFound)},
 		{"/", anyone, raw(s.page)},

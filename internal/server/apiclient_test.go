@@ -5,6 +5,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -64,7 +66,7 @@ func handlers() (map[string]handler, error) {
 			ast.Inspect(entry.Elts[2], func(n ast.Node) bool {
 				if call, ok := n.(*ast.CallExpr); ok {
 					// The innermost call has the handler, those around it are upTo and the like.
-					if of, ok := call.Fun.(*ast.Ident); ok && len(call.Args) == 1 && of.Obj == nil {
+					if _, ok := call.Fun.(*ast.Ident); ok && len(call.Args) == 1 {
 						switch f := call.Args[0].(type) {
 						case *ast.SelectorExpr:
 							names[route] = f.Sel.Name
@@ -196,4 +198,30 @@ import type {
   ` + strings.Join(slices.Compact(types), ",\n  ") + `,
 } from "./apiTypes.ts";
 ` + functions, nil
+}
+
+// TestNoPathsByHand makes sure that the frontend calls the API only through
+// apiClient.ts. The tests there may have paths.
+func TestNoPathsByHand(t *testing.T) {
+	root := os.DirFS("../../web/src")
+	files := 0
+	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path == "apiClient.ts" || path == "api.ts" || strings.HasSuffix(path, ".test.ts") {
+			return err
+		}
+		if filepath.Ext(path) != ".ts" && filepath.Ext(path) != ".tsx" {
+			return nil
+		}
+		text, err := fs.ReadFile(root, path)
+		files++
+		for i, line := range strings.Split(string(text), "\n") {
+			if strings.Contains(line, "/api/v1") {
+				t.Errorf("web/src/%s:%d has a path of the API. Use the function in apiClient.ts", path, i+1)
+			}
+		}
+		return err
+	})
+	if err != nil || files < 50 {
+		t.Errorf("read %d files: %v", files, err)
+	}
 }

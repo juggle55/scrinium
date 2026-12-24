@@ -103,7 +103,7 @@ export async function act(messages: Target[], action: Action, options: Options =
   try {
     for (let i = 0; i < messages.length; i += maxIds) {
       const ids = messages.slice(i, i + maxIds).map((m) => m.id);
-      results.push(...(await api.act({ ids, action, ...options })));
+      results.push(...(await api.messageActions({ ids, action, ...options })).results);
     }
   } catch (err) {
     failure = (err as Error).message;
@@ -179,7 +179,7 @@ async function undo(results: ActionResult[]) {
     for (let i = 0; i < ids.length; i += maxIds) {
       const part = ids.slice(i, i + maxIds);
       try {
-        for (const r of await api.act({ ids: part, action: "move", mailboxId })) {
+        for (const r of (await api.messageActions({ ids: part, action: "move", mailboxId })).results) {
           if (!r.ok) {
             failed++;
             reason = say(r.error);

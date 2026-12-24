@@ -5,8 +5,19 @@
 
 import { request, withQuery } from "./api.ts";
 import type {
+  ActionRequest,
+  ActionResults,
+  ArchiveFolder,
+  ConversationMessage,
+  FoundContacts,
+  FoundEvents,
   Locale,
+  Mailbox,
+  MessageDetail,
+  MessagePage,
   PageVisibility,
+  SearchElsewhereRequest,
+  SearchRequest,
   Status,
 } from "./apiTypes.ts";
 
@@ -32,3 +43,73 @@ export const eventsUrl = (query: { page?: string } = {}) => withQuery("/api/v1/e
 
 export const setVisibility = (body: PageVisibility) =>
   request<void>("POST", "/api/v1/visibility", body);
+
+export const listMailboxes = () =>
+  request<Mailbox[]>("GET", "/api/v1/mailboxes");
+
+/**
+ * listMessages returns a page of a folder, the newest messages first. Grouped lists have one
+ * message of each conversation.
+ */
+export const listMessages = (query: { mailbox: number; before?: string; limit?: number; grouped?: boolean }) =>
+  request<MessagePage>("GET", withQuery("/api/v1/messages", query));
+
+/** unifiedInbox is listMessages for the inboxes of all accounts together. */
+export const unifiedInbox = (query: { before?: string; limit?: number; grouped?: boolean } = {}) =>
+  request<MessagePage>("GET", withQuery("/api/v1/unified-inbox", query));
+
+export const getMessage = (id: number) =>
+  request<MessageDetail>("GET", `/api/v1/messages/${id}`);
+
+/**
+ * messageOpened marks a message as read, unless the user has switched that off or may only
+ * read it. Reading it does not do that, because a GET request must not change anything:
+ * a link on any website can send one.
+ */
+export const messageOpened = (id: number) =>
+  request<void>("POST", `/api/v1/messages/${id}/opened`);
+
+/** getConversation lists the messages that belong together with one. */
+export const getConversation = (id: number) =>
+  request<ConversationMessage[]>("GET", `/api/v1/messages/${id}/conversation`);
+
+/** getSource returns the original of a message as plain text, whatever is in it. */
+export const getSourceUrl = (id: number, query: { download?: boolean } = {}) => withQuery(`/api/v1/messages/${id}/source`, query);
+
+/** getPart sends an attachment, or an image inside of a message. */
+export const getPartUrl = (id: number, part: string) => `/api/v1/messages/${id}/parts/${encodeURIComponent(part)}`;
+
+/**
+ * getImage loads a remote image. Only images of the user's own messages can be named,
+ * so this cannot be used to fetch anything else.
+ */
+export const getImageUrl = (id: number, n: string) => `/api/v1/messages/${id}/images/${encodeURIComponent(n)}`;
+
+/** messageActions changes messages. Each has its own result. */
+export const messageActions = (body: ActionRequest) =>
+  request<ActionResults>("POST", "/api/v1/messages/actions", body);
+
+/** setArchive picks the folder for archived messages. */
+export const setArchive = (id: number, body: ArchiveFolder) =>
+  request<void>("PUT", `/api/v1/accounts/${id}/archive`, body);
+
+/**
+ * search finds messages in the cache. Status 400 means that the query is wrong, and says
+ * why.
+ */
+export const search = (body: SearchRequest, signal?: AbortSignal) =>
+  request<MessagePage>("POST", "/api/v1/search", body, signal);
+
+/**
+ * searchTexts lets the mail servers search message texts, and streams what they find as one
+ * JSON object per line. Closing the request ends the search.
+ */
+export const searchTextsUrl = () => "/api/v1/search/texts";
+
+/** searchContacts finds up to 200 contacts, without those that are hidden. */
+export const searchContacts = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
+  request<FoundContacts>("POST", "/api/v1/search/contacts", body, signal);
+
+/** searchCalendar finds up to 200 events, without those that are hidden. */
+export const searchCalendar = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
+  request<FoundEvents>("POST", "/api/v1/search/calendar", body, signal);

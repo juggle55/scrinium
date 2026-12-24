@@ -2,16 +2,19 @@
 // see apiClient.ts.
 
 import type {
-  Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult, ActionRequest, ActionResults,
-  AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
-  CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertedText, ConvertRequest, DAVAccount,
-  DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
-  EventRemoval, FoundContacts, FoundEvents, CurrentImport, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation, InvitationAnswer, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
-  NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NewTime, NotificationSettings,
-  OutboxItem, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
-  SignInRequest, SignInResponse, SignInResult, Suggestion, TextSearchLine,
-  Confirmation, LoginEntry, NewPasskey, NewPasskeyRequest, PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings,
-  Upload, User,
+  Account, AccountNotify, AccountSettings, AccountStatus, AccountTest, AccountTestResult,
+  AddressBookChange, AddressBookRemoval, AddressBooks, AnsweredInvitation, AuthServer, CalendarChange,
+  CalendarEventDetails, CalendarPeriod, CalendarRemoval, Calendars, Confirmation, ConfirmedServer,
+  Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertRequest,
+  ConvertedText, CurrentImport, DAVAccount, DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary,
+  EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal, EventRemoval,
+  ImageSender, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation,
+  InvitationAnswer, LoginEntry, LoginRequest, NewAccount, NewAddressBook, NewCalendar, NewContact,
+  NewDevice, NewEvent, NewPasskey, NewPasskeyRequest, NewSender, NewTime, NotificationSettings,
+  OutboxItem, PasskeyAssertion, PasskeyLogin, PasskeyName, PasskeyRequest, PasskeySettings,
+  Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SendRequest,
+  SendResponse, Sender, SenderChange, SignInRequest, SignInResponse, SignInResult, Suggestion, Upload,
+  User,
 } from "./apiTypes.ts";
 import * as client from "./apiClient.ts";
 import { language, say, t } from "./i18n/index.ts";
@@ -92,6 +95,28 @@ export function withQuery(path: string, query: Record<string, string | number | 
   return text ? `${path}?${text}` : path;
 }
 
+/** An image, for example. */
+export async function loadBlob(path: string): Promise<Blob> {
+  return (await check(await load(path), path)).blob();
+}
+
+/** For an answer with one JSON object per line. Calls onLine for each, as it comes. */
+export async function requestLines<T>(path: string, body: unknown, signal: AbortSignal, onLine: (line: T) => void): Promise<void> {
+  const headers = { "Content-Type": "application/json" };
+  const res = await check(await load(path, { method: "POST", headers, body: JSON.stringify(body), signal }), path);
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return;
+    }
+    const lines = (rest + value).split("\n");
+    rest = lines.pop()!;
+    lines.forEach((line) => onLine(JSON.parse(line) as T));
+  }
+}
+
 /** T is the answer, B the body. */
 export async function request<T, B = unknown>(method: string, path: string, body?: B, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -164,61 +189,12 @@ export const api = {
   testAccount: (body: AccountTest) => request<AccountTestResult, AccountTest>("POST", "/api/v1/accounts/test", body),
   accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),
 
-  mailboxes: () => request<Mailbox[]>("GET", "/api/v1/mailboxes"),
-  /** Grouped lists have one message of each conversation. */
-  messages: (mailbox: number, before: string, grouped: boolean) =>
-    request<MessagePage>("GET", `/api/v1/messages?mailbox=${mailbox}&limit=100&grouped=${grouped ? 1 : 0}&before=${before}`),
-  conversation: (id: number) => request<ConversationMessage[]>("GET", `/api/v1/messages/${id}/conversation`),
-  message: (id: number) => request<MessageDetail>("GET", `/api/v1/messages/${id}`),
-  /** Marks it as read, unless that is switched off. */
-  messageOpened: (id: number) => request<void>("POST", `/api/v1/messages/${id}/opened`),
   /** What it says, compared with the calendar. This changes nothing. */
   invitation: (id: number, timeZone: string) =>
     request<Invitation>("GET", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`),
   /** Changes the calendar first, then sends the answer. */
   answerInvitation: (id: number, body: InvitationAnswer, timeZone: string) =>
     request<AnsweredInvitation, InvitationAnswer>("POST", `/api/v1/messages/${id}/invitation?${new URLSearchParams({ timeZone })}`, body),
-  /** The original: to look at, or as a file. */
-  sourceUrl: (id: number, download = false) => `/api/v1/messages/${id}/source${download ? "?download=1" : ""}`,
-  partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
-  blob: async (path: string) => (await check(await load(path), path)).blob(),
-  /** Up to 1000 messages. allowExpunge confirms "othersDeleted". */
-  act: (body: ActionRequest) =>
-    request<ActionResults, ActionRequest>("POST", "/api/v1/messages/actions", body).then((r) => r.results),
-  /** Without a folder, a new one is created. */
-  setArchive: (accountId: number, mailboxId?: number) =>
-    request<void, ArchiveFolder>("PUT", `/api/v1/accounts/${accountId}/archive`, { mailboxId }),
-  unifiedInbox: (before: string, grouped: boolean) =>
-    request<MessagePage>("GET", `/api/v1/unified-inbox?limit=100&grouped=${grouped ? 1 : 0}&before=${before}`),
-  /** Status 400 means that the query is wrong and why. */
-  search: (body: SearchRequest, signal: AbortSignal) => request<MessagePage, SearchRequest>("POST", "/api/v1/search", body, signal),
-  /** Lets the mail servers search the texts. Calls onLine for each result until the search ends. */
-  searchTexts: async (
-    body: Pick<SearchRequest, "query" | "mailboxId" | "timeZone">,
-    signal: AbortSignal,
-    onLine: (line: TextSearchLine) => void,
-  ) => {
-    const path = "/api/v1/search/texts";
-    const headers = { "Content-Type": "application/json" };
-    const res = await check(await load(path, { method: "POST", headers, body: JSON.stringify(body), signal }), path);
-    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-    let rest = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        return;
-      }
-      const lines = (rest + value).split("\n");
-      rest = lines.pop()!;
-      lines.forEach((line) => onLine(JSON.parse(line) as TextSearchLine));
-    }
-  },
-
-  // Up to 200, without those that are hidden.
-  searchContacts: (body: SearchElsewhereRequest, signal: AbortSignal) =>
-    request<FoundContacts, SearchElsewhereRequest>("POST", "/api/v1/search/contacts", body, signal),
-  searchCalendar: (body: SearchElsewhereRequest, signal: AbortSignal) =>
-    request<FoundEvents, SearchElsewhereRequest>("POST", "/api/v1/search/calendar", body, signal),
 
   drafts: () => request<DraftSummary[]>("GET", "/api/v1/drafts"),
   draft: (id: number) => request<Draft>("GET", `/api/v1/drafts/${id}`),

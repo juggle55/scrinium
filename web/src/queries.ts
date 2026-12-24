@@ -24,7 +24,7 @@ export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api
 export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.status });
 export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.providers });
 export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.preferences });
-export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.mailboxes });
+export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.drafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.outbox });
 export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.calendars });
@@ -59,7 +59,7 @@ export const accountStatusQuery = (id: number) =>
 export const messageQuery = (id: number) =>
   queryOptions({
     queryKey: ["message", id],
-    queryFn: () => api.message(id),
+    queryFn: () => api.getMessage(id),
     staleTime: Infinity, // a message never changes
     gcTime: 0, // and rarely comes back
     retry: false, // the server has already tried twice
@@ -68,7 +68,7 @@ export const messageQuery = (id: number) =>
 export const conversationKey = ["conversation"];
 /** The messages that belong together with one. */
 export const conversationQuery = (id: number) =>
-  queryOptions({ queryKey: [...conversationKey, id], queryFn: () => api.conversation(id), gcTime: 0 });
+  queryOptions({ queryKey: [...conversationKey, id], queryFn: () => api.getConversation(id), gcTime: 0 });
 
 export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
 export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];

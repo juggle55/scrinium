@@ -40,7 +40,7 @@ export default function Sidebar({ user, path, location }: Props) {
   };
   // There it is a new event or contact.
   useShortcuts(path === "/calendar" || path === "/contacts" ? {} : { c: writeNew });
-  const stuck = outbox.data?.some((m) => m.state === "failed" || m.state === "unclear");
+  const stuck = outbox.data?.some((m) => m.state === "failed" || m.state === "unclear" || m.blocked);
 
   const enabled = new Set(accounts.data?.filter((a) => a.enabled).map((a) => a.id));
   const unread = (mailboxes.data ?? [])

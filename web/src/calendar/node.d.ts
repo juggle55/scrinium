@@ -23,3 +23,7 @@ declare module "node:vm" {
   const vm: { runInNewContext(code: string, globals: object): unknown };
   export default vm;
 }
+declare module "node:process" {
+  const process: { env: Record<string, string> };
+  export default process;
+}

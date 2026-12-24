@@ -12,7 +12,7 @@ import { fullDateTime } from "./format";
 import { say, t } from "./i18n";
 import { ConfirmRemoval, Failure, Marked } from "./parts";
 import { colors, permissionPage } from "./presets";
-import { accountsQuery, accountStatusQuery, localesQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
+import { accountsQuery, accountStatusQuery, localesQuery, outboxQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
 import { useSignIn, useSignInResult } from "./signIn";
 import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
@@ -161,6 +161,22 @@ function Preferences() {
         {t.settings.formatting}
       </label>
       <p className="pl-5 text-sm text-zinc-500">{t.settings.formattingNote}</p>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        {t.settings.undo}
+        <select
+          className={`${field} !mt-0 !w-auto`}
+          value={preferences.data.undoSeconds}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate({ undoSeconds: Number(e.target.value) })}
+        >
+          {[0, 5, 10, 20, 30].map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? t.settings.undoOff : t.settings.undoSeconds({ n })}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-sm text-zinc-500">{t.settings.undoNote}</p>
       {save.isError && (
         <Failure>
           {t.thatFailed({ reason: save.error.message })}
@@ -190,6 +206,8 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
     mutationFn: (id: number) => api.updateSender(account.id, id, { name: "" }),
     onSettled: () => void reloadAccounts(),
   });
+
+  const stuck = useQuery(outboxQuery).data?.filter((i) => i.accountId === account.id && i.blocked) ?? [];
 
   const signIn = useSignIn();
   const { before: beforeLink, link, after: afterLink } = t.settings.permissionStays;
@@ -260,6 +278,11 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
         >
           {t.settings.signInAgain}
         </button>
+      )}
+      {stuck.length > 0 && (
+        <p role="status" className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+          {t.settings.scheduledStuck({ n: stuck.length })} {stuck.map((i) => i.subject || t.noSubject).join(", ")}
+        </p>
       )}
       {signIn.isError && (
         <Failure className="mt-2">

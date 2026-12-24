@@ -6,7 +6,7 @@ import type {
   CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertedText, ConvertRequest, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
   EventRemoval, FoundContacts, FoundEvents, CurrentImport, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation, InvitationAnswer, Locale, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
-  NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NotificationSettings,
+  NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NewTime, NotificationSettings,
   OutboxItem, PageVisibility, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
   Upload, User,
@@ -24,7 +24,8 @@ export type SignInStart =
 
 export type NewDraft =
   | { mode: "new"; accountId: number }
-  | { mode: "reply" | "replyAll" | "forward"; messageId: number };
+  /** The last one goes on with a message in a folder for drafts. */
+  | { mode: "reply" | "replyAll" | "forward" | "continue"; messageId: number };
 
 export class ApiError extends Error {
   constructor(
@@ -199,6 +200,8 @@ export const api = {
   convertText: (body: Partial<ConvertRequest>) => request<ConvertedText, Partial<ConvertRequest>>("POST", "/api/v1/drafts/convert", body),
   updateDraft: (id: number, body: DraftContent) => request<void, DraftContent>("PUT", `/api/v1/drafts/${id}`, body),
   deleteDraft: (id: number) => request<void>("DELETE", `/api/v1/drafts/${id}`),
+  /** Says that the user has stopped writing, so that the copy on the server can follow at once. */
+  closeDraft: (id: number) => request<void>("POST", `/api/v1/drafts/${id}/closed`),
   upload: async (draftId: number, file: File): Promise<Upload> => {
     const form = new FormData();
     form.append("draftId", String(draftId)); // the server expects it first
@@ -207,9 +210,11 @@ export const api = {
     return (await check(await load(path, { method: "POST", body: form }), path)).json();
   },
   deleteUpload: (id: number) => request<void>("DELETE", `/api/v1/uploads/${id}`),
-  /** Moves the draft to the outbox. */
-  send: (draftId: number) => request<SendResponse, SendRequest>("POST", "/api/v1/messages/send", { draftId }),
+  /** Moves the draft to the outbox, where it waits until the given time. */
+  send: (draftId: number, at?: string) => request<SendResponse, SendRequest>("POST", "/api/v1/messages/send", { draftId, at }),
   outbox: () => request<OutboxItem[]>("GET", "/api/v1/outbox"),
+  rescheduleOutbox: (id: number, at: string) => request<void, NewTime>("PUT", `/api/v1/outbox/${id}/time`, { at }),
+  /** Sends it now. */
   retryOutbox: (id: number) => request<void>("POST", `/api/v1/outbox/${id}/retry`),
   /** Turns the message into a draft again. */
   editOutbox: (id: number) => request<EditResponse>("POST", `/api/v1/outbox/${id}/edit`),

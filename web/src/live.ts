@@ -44,11 +44,14 @@ export function useLiveUpdates() {
       on("contacts.changed", reloadContacts);
       on("contacts.status", () => reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey }));
       on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));
+      on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));
       on("outbox.changed", () => reloadQueries(queryClient, { queryKey: outboxQuery.queryKey }));
       on("mailbox.changed", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId));
       on("account.status", (data) => {
         const status = JSON.parse(data) as AccountStatus;
         queryClient.setQueryData(accountStatusQuery(status.accountId).queryKey, status);
+        // Whether scheduled messages can go out depends on it.
+        reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
         if (status.state === "stopped") {
           // The account may need a new sign-in now.
           reloadQueries(queryClient, { queryKey: accountsQuery.queryKey });
@@ -92,6 +95,10 @@ function reloader(client: QueryClient) {
       pending.clear();
       await reloadQueries(client, { queryKey: mailboxesQuery.queryKey });
       const boxes = client.getQueryData(mailboxesQuery.queryKey);
+      // Other programs store drafts there.
+      if ([...changed].some((id) => boxes?.find((b) => b.id === id)?.role === "drafts")) {
+        await reloadQueries(client, { queryKey: draftsQuery.queryKey });
+      }
       const inInbox = [...changed].some((id) => {
         const box = boxes?.find((b) => b.id === id);
         return !box || box.role === "inbox";

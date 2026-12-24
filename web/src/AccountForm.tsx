@@ -34,7 +34,7 @@ export default function AccountForm({
   const [settings, setSettings] = useState<AccountSettings>(() =>
     account
       ? pickSettings(account)
-      : { displayName: "", email: "", color: nextColor, username: "", enabled: true, ...presets[0].servers },
+      : { displayName: "", email: "", color: nextColor, username: "", enabled: true, ...presets[0].servers, saveDrafts: true },
   );
   const [password, setPassword] = useState("");
   // Prefer signing in over an app password where Scrinium is set up for it.
@@ -234,6 +234,16 @@ export default function AccountForm({
             <p className={warningBox}>{t.account.unencrypted}</p>
           )}
         </>
+      )}
+
+      {!newWithoutPassword && (
+        <div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={settings.saveDrafts} onChange={(e) => change({ saveDrafts: e.target.checked })} />
+            {t.account.saveDrafts}
+          </label>
+          <p className="pl-5 text-sm text-zinc-500">{t.account.saveDraftsNote}</p>
+        </div>
       )}
 
       {test.data && (

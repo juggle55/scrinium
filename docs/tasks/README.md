@@ -34,6 +34,9 @@ previous one.
 | 25 | [Conversations](25-conversations.md) | M8 |
 | 26 | [Formatted mail](26-formatted-mail.md) | M8 |
 | 27 | [Changing a series from one event on](27-this-and-following.md) | M8 |
+| 28 | [Import and export](28-import-export.md) | M9 |
+| 29 | [Drafts everywhere, and sending later](29-drafts-sending.md) | M9 |
+| 30 | [Passkeys and devices](30-passkeys.md) | M9 |
 
 ## How to run a task
 

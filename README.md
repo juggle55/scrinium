@@ -49,6 +49,7 @@ Non-goals: being a mail *server*, team/shared inboxes, AI features.
 | **M6** ✅ | Everyday mail: several sender addresses with names and signatures, answering invitations and inviting others, folded quotations, images from trusted senders, printing |
 | **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
 | **M8** ✅ | Daily use: conversations, formatted mail, changing a series from one event on |
+| **M9** | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
 
 ## Quick start (development)
 

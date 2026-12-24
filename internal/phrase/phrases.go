@@ -141,6 +141,11 @@ var (
 var (
 	InvitationChanged          = define("invitationChanged", "Something has changed meanwhile. Nothing was stored or sent. Please have another look.")
 	EventAlreadyThere          = define("eventAlreadyThere", "The calendar server already has this event, or remembers that it was deleted. Nothing was sent. Try again in a moment, or choose another calendar.")
+	TooManyParticipants        = define("tooManyParticipants", "An event can have at most {n} participants.")
+	EventInviteAll             = define("eventInviteAll", "Participants belong to the whole series, not to a single event of it.")
+	NotYourEvent               = define("notYourEvent", "Only the organizer can change this event. If that is you, add the address of the organizer to your addresses in the settings.")
+	InvitesNotSent             = define("invitesNotSent", "The calendar is up to date, but the messages to the participants could not be put into the outbox. Send them again from the event.")
+	WantsNotices               = define("wantsNotices", "Participants would have to be told about this.")
 	NotInvited                 = define("notInvited", "You are not among the participants of this event.")
 	AnswerNotSent              = define("answerNotSent", "The calendar is up to date, but the answer could not be put into the outbox. The organizer knows nothing of it yet.")
 	NoEvent                    = define("noEvent", "This event does not exist any more.")

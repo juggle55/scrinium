@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CalendarEventDetails } from "../api";
-import { changes, isDirty, monthlyChoices, moveStart, newValues, toNewEvent, toRepeat, toRule, toValues } from "./form.ts";
+import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, toNewEvent, toRepeat, toRule, toValues } from "./form.ts";
 
 const zone = "Europe/Berlin";
 
 const event = (patch: Partial<CalendarEventDetails>): CalendarEventDetails => ({
-  eventId: 1, calendarId: 2, key: "", start: "", end: "", allDay: false, title: "Lunch", location: "", repeats: false, cancelled: false, declined: false, mine: null,
+  eventId: 1, calendarId: 2, key: "", start: "", end: "", allDay: false, title: "Lunch", location: "", repeats: false, cancelled: false, declined: false, mine: null, senderId: 0, unsent: 0,
   incomplete: false, description: "", url: "", timeZone: zone, recurrence: "", organizer: null, attendees: [], reminders: [], etag: '"1"',
   times: { allDay: false, start: "2026-03-27T12:00", end: "2026-03-27T13:00", timeZone: zone }, ...patch,
 });
@@ -17,7 +17,7 @@ test("new events", () => {
     calendarId: 3, title: "x", location: "", description: "",
     times: { allDay: false, start: "2026-12-31T23:30", end: "2027-01-01T00:30", timeZone: zone },
     repeat: { unit: "", interval: 1, weekdays: [3], monthly: "date", count: 0, until: "" },
-    reminder: { secondsBefore: null },
+    reminder: { secondsBefore: null }, attendees: [], senderId: 0, notify: "",
   });
   // The next full hour can be tomorrow.
   assert.equal(newValues("2026-12-31", 24 * 60, zone, 3).startDay, "2027-01-01");
@@ -98,4 +98,18 @@ test("moving the start", () => {
   assert.deepEqual([later.endDay, later.endTime], ["2026-04-01", "00:45"]);
   assert.equal(moveStart(v, "", "23:45"), v);
   assert.equal(moveStart({ ...v, monthly: "lastWeekday" }, "2026-03-02", "10:00").monthly, "date");
+});
+
+test("participants", () => {
+  const person = (addr: string, optional = false) => ({ name: "", addr, status: "accepted", optional, comment: "", told: "current" as const });
+  const before = toValues(event({ organizer: person("me@x.test"), attendees: [person("ME@x.test"), person("bob@x.test", true)], senderId: 3 }), zone);
+  assert.deepEqual(before.people, [{ name: "", addr: "bob@x.test", optional: true }]);
+  assert.equal(isDirty(before, { ...before, senderId: 4, people: [...before.people] }), true);
+  assert.deepEqual(changes(before, { ...before, people: [] }), { attendees: [], senderId: 3 });
+  assert.equal(concernsOthers(before, { ...before, title: "x" }), true);
+  assert.equal(concernsOthers(before, { ...before, reminder: 60, calendarId: 9 }), false);
+  const alone = toValues(event({}), zone);
+  assert.equal(isDirty(alone, { ...alone, senderId: 4 }), false);
+  assert.equal(concernsOthers(alone, { ...alone, title: "x" }), false);
+  assert.equal(concernsOthers(alone, { ...alone, people: before.people }), true);
 });

@@ -70,7 +70,7 @@ func TestReadInvitation(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	for method, want := range map[string]Method{"REQUEST": MethodRequest, "CANCEL": MethodCancel, "REPLY": MethodReply, "COUNTER": MethodOther, "PUBLISH": MethodOther, "ADD": MethodOther} {
+	for method, want := range map[string]Method{"REQUEST": MethodRequest, "CANCEL": MethodCancel, "REPLY": MethodReply, "COUNTER": MethodCounter, "PUBLISH": MethodOther, "ADD": MethodOther} {
 		if i := readInvite(t, invite(method, single)); i.Method != want {
 			t.Errorf("%s is %s", method, i.Method)
 		}
@@ -143,14 +143,14 @@ func TestMerge(t *testing.T) {
 	}
 
 	// The user adds things of their own. The organizer's next version keeps them.
-	own, err := Edit(stored, "", false, Change{Reminder: &ReminderChange{SecondsBefore: ptr(int64(3600))}}, false, editTime, []string{me})
+	own, err := Edit(stored, "", false, Change{Reminder: &ReminderChange{SecondsBefore: ptr(int64(3600))}}, false, editTime, ownAddress(me))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(own, "SEQUENCE:2\r\n") || !strings.Contains(own, "DTSTAMP:20260105T000000Z") {
 		t.Errorf("a reminder makes a new version:\n%s", own)
 	}
-	mine, err := Edit(stored, "", false, Change{Title: ptr("x")}, false, editTime, []string{"BOSS@example.test"})
+	mine, err := Edit(stored, "", false, Change{Times: &Times{Start: "2026-03-05T10:00", End: "2026-03-05T11:00", TimeZone: "Europe/Berlin"}}, false, editTime, ownAddress("BOSS@example.test"))
 	if err != nil || !strings.Contains(mine, "SEQUENCE:3\r\n") {
 		t.Errorf("the organizer's own change is no new version: %v\n%s", err, mine)
 	}
@@ -199,7 +199,7 @@ func TestMergeSeries(t *testing.T) {
 	}
 	// The user has left one out. That stays, as well as the moved one, if the
 	// organizer only changes the title.
-	less, err := Remove(one, "20260316T090000Z", editTime, []string{me})
+	less, err := Remove(one, "20260316T090000Z", editTime, ownAddress(me))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,3 +372,5 @@ func FuzzInvitation(f *testing.F) {
 }
 
 func unfold(s string) string { return strings.ReplaceAll(s, "\r\n ", "") }
+
+func ownAddress(addr string) Own { return func(a string) bool { return strings.EqualFold(a, addr) } }

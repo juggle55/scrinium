@@ -13,6 +13,12 @@
   with a comment; the event goes into your calendar and the answer to the organiser. You
   can change your mind in the message or in the calendar. Changes and cancellations that
   do not come from the organiser are marked.
+- **Inviting others:** add participants to an event. Before anything goes out, you see who
+  gets an invitation, a change or a cancellation, and you can also save without sending. The
+  event shows who has answered what, and who does not know the current version. Answers are
+  entered with a click in the message.
+- Events of someone else can no longer be changed, apart from your reminder, the calendar and
+  your answer.
 - Fixed: after you had changed something in an event of someone else, such as its
   reminder, the next change by its organiser could look outdated to other programs.
 
@@ -20,9 +26,9 @@ Known limits:
 
 - Not tested with other addresses at Gmail and Microsoft. Gmail is said to replace those
   that are not set up there without an error.
-- Answers to invitations were not tested with Google Calendar, Outlook and Apple yet.
-- Scrinium cannot invite others yet, and shows answers to your invitations without entering
-  them in the calendar.
+- Invitations and answers were not tested with Google Calendar, Outlook and Apple yet.
+- Participants belong to a whole series, not to a single event of it. Proposals for another
+  time are only shown.
 
 ## v0.5.0
 

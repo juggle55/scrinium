@@ -843,6 +843,10 @@ export type Attendee = {
   status: string;
   /** optional participants need not come. */
   optional: boolean;
+  /** comment is what they have said with their answer. */
+  comment: string;
+  /** told says whether they know the event as it is. */
+  told: Told;
 };
 
 /** Reminder is either relative to the start or at a fixed time. */
@@ -895,6 +899,10 @@ export type CalendarEventDetails = CalendarEvent & EventText & {
   etag: string;
   /** mine is the answer of the user, or null if there is nobody to answer to. */
   mine: MyAnswer | null;
+  /** senderId is the address of the user as the organizer, 0 if they are not. */
+  senderId: number;
+  /** unsent counts participants who do not know the event as it is. */
+  unsent: number;
 };
 
 /** RepeatUnit is how often an event repeats. */
@@ -940,11 +948,16 @@ export type EventFields = {
   times: EventTimes | null;
   repeat: EventRepeat | null;
   reminder: EventReminder | null;
+  /** attendees are all participants but the organizer. They belong to the whole series. */
+  attendees: Participant[] | null;
 };
 
 /** NewEvent is an event to create. */
 export type NewEvent = EventFields & {
   calendarId: number;
+  /** senderId is the address to invite participants from. */
+  senderId: number;
+  notify: Notify;
 };
 
 /** EventChange is what the user changed in the form. */
@@ -961,6 +974,12 @@ export type EventChange = EventFields & {
    * into the changed series.
    */
   dropMisfits: boolean;
+  /**
+   * senderId is the address to invite from. It cannot change any more once someone was
+   * invited.
+   */
+  senderId: number;
+  notify: Notify;
 };
 
 /** EventRemoval says which event or occurrence to delete, see EventChange. */
@@ -968,11 +987,14 @@ export type EventRemoval = {
   etag: string;
   key: string;
   only: boolean;
+  notify: Notify;
 };
 
 export type RemovedEvent = {
   /** undo brings the event back for a short time. It is empty if that is not possible. */
   undo: string;
+  /** warning is there if participants could not be told. */
+  warning?: ServerText;
 };
 
 /** SavedEvent is an event after a change. */
@@ -991,11 +1013,61 @@ export type MyAnswer = {
   status: string;
 };
 
+/** Notify says what to do if participants should hear of a change. */
+export type Notify =
+  | "" // changes nothing, see NotifyRequired
+  | "send"
+  | "silent";
+
+/** NoticeKind is what a participant is told. */
+export type NoticeKind =
+  | "invite"
+  | "update"
+  | "cancel";
+
+/** Notice is a message that a participant should get. */
+export type Notice = {
+  name: string;
+  addr: string;
+  kind: NoticeKind;
+};
+
+/** Participant is someone to invite, as the form has them. */
+export type Participant = {
+  name: string;
+  addr: string;
+  optional: boolean;
+};
+
+/** Told is what a participant knows about an event of the user. */
+export type Told =
+  | "" // another program has invited them
+  | "current" // the event as it is
+  | "old" // an earlier version
+  | "nothing"; // they were not invited yet
+
+/** Answerer is who has answered an invitation of the user. */
+export type Answerer = Attendee & {
+  /**
+   * participant is the address of the participant that the answer counts for. It is empty if
+   * nobody with this address was invited.
+   */
+  participant: string;
+};
+
+/** EventInvite asks to tell the participants about an event as it is. */
+export type EventInvite = {
+  etag: string;
+  /** all also includes who knows it already. */
+  all: boolean;
+};
+
 /** InvitationKind is what a message wants. */
 export type InvitationKind =
   | "request" // an invitation or a change
   | "cancel"
   | "reply"
+  | "counter" // a participant proposes another time
   | "other"; // nothing that Scrinium can do something with
 
 /** InvitationState says what the user can do. */
@@ -1060,6 +1132,8 @@ export type Invitation = {
   meanwhile: CalendarEvent[];
   /** version names the state that the user sees, for the answer. */
   version: string;
+  /** answerer is who has answered, for an answer to an invitation of the user. */
+  answerer: Answerer | null;
 };
 
 /** InvitationDecision is what the user does with an invitation. */
@@ -1068,7 +1142,8 @@ export type InvitationDecision =
   | "tentative"
   | "declined"
   | "update" // without an answer
-  | "remove";
+  | "remove"
+  | "enter"; // that of a participant
 
 /** InvitationChoice is what to do with an invitation. */
 export type InvitationChoice = {
@@ -1085,6 +1160,11 @@ export type InvitationChoice = {
   senderId: number;
   /** despite confirms that the user has seen a doubt about the organizer. */
   despite: boolean;
+  /**
+   * participant is who an answer counts for, see Answerer. Without one, who has answered is
+   * added to the event.
+   */
+  participant: string;
 };
 
 /** InvitationAnswer is a decision, and the language of the mail. */
@@ -1120,7 +1200,8 @@ export type AnsweredInvitation = {
 export type EventRefusalReason =
   | "changed" // somewhere else
   | "deleted" // somewhere else
-  | "misfits"; // see EventChange.DropMisfits
+  | "misfits" // see EventChange.DropMisfits
+  | "notify"; // see EventChange.Notify
 
 /** EventRefusal is the answer with status 409 if the user has to decide. */
 export type EventRefusal = {
@@ -1128,6 +1209,8 @@ export type EventRefusal = {
   reason: EventRefusalReason;
   /** current is what the event looks like now, if it was changed. */
   current: CalendarEventDetails | null;
+  /** notices are the messages that participants would get. */
+  notices?: Notice[];
 };
 
 /** LiveEvent says what changed. */

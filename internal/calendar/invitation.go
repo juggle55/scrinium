@@ -103,6 +103,8 @@ type Invitation struct {
 	Meanwhile []Occurrence `json:"meanwhile"`
 	// Version names the state that the user sees, for the answer.
 	Version string `json:"version"`
+	// Answerer is who has answered, for an answer to an invitation of the user.
+	Answerer *Answerer `json:"answerer"`
 
 	message *ics.Invitation
 	object  *davstore.Object
@@ -168,7 +170,9 @@ func (s *Store) Invitation(ctx context.Context, userID int64, mail InvitationMai
 	from := func(addr string) bool { return addr != "" && strings.EqualFold(addr, mail.From) }
 	_, last := obj.Bounds()
 	switch {
-	case message.Method == ics.MethodReply || message.Method == ics.MethodOther:
+	case message.Method == ics.MethodReply:
+		return v, v.answer(own)
+	case message.Method == ics.MethodOther || message.Method == ics.MethodCounter:
 		return v, nil
 	case own.has(organizer):
 		v.State = InvitationOwn
@@ -279,6 +283,7 @@ const (
 	Decline     Decision = "declined"
 	StoreChange Decision = "update" // without an answer
 	RemoveEvent Decision = "remove"
+	EnterAnswer Decision = "enter" // that of a participant
 )
 
 func (d Decision) isAnswer() bool { return d == Accept || d == Maybe || d == Decline }
@@ -296,6 +301,9 @@ type InvitationAnswer struct {
 	SenderID int64 `json:"senderId"`
 	// Despite confirms that the user has seen a doubt about the organizer.
 	Despite bool `json:"despite"`
+	// Participant is who an answer counts for, see Answerer. Without one, who
+	// has answered is added to the event.
+	Participant string `json:"participant"`
 }
 
 // EventAnswer changes an earlier answer from the event in the calendar.
@@ -331,6 +339,9 @@ func cleanComment(comment string) (string, error) {
 // AnswerInvitation stores what the user has decided. Only if that has worked,
 // the result is what to send. undo brings a removed event back.
 func (d *Editor) AnswerInvitation(ctx context.Context, userID int64, mail InvitationMail, a InvitationAnswer, now time.Time, loc *time.Location) (reply *ReplyMail, undo string, err error) {
+	if a.Decision == EnterAnswer {
+		return nil, "", d.enter(ctx, userID, mail, a.Participant, now, loc)
+	}
 	v, err := d.store.Invitation(ctx, userID, mail, now, loc)
 	if err != nil {
 		return nil, "", err

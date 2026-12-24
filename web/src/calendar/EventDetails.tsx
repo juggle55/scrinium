@@ -1,14 +1,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, isNotFound, type Attendee, type Calendar, type CalendarEventDetails } from "../api";
-import { notify } from "../actions";
+import { notify, showDialog } from "../actions";
 import AnswerButtons, { type Answer } from "../AnswerButtons";
 import { fullDateTime } from "../format";
 import { language, say, t } from "../i18n";
 import { Failure } from "../parts";
 import { eventKey, outboxQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
-import { errorBox, errorText, secondaryButton } from "../ui";
+import { errorBox, errorText, secondaryButton, warningBox } from "../ui";
 import { chooseScope, removeEvent } from "./events.ts";
 import { formatDay, formatWhen, longDay } from "./format.ts";
 import { toEntry } from "./layout.ts";
@@ -36,8 +36,7 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
     panel.current?.focus({ preventScroll: true });
   }, []);
   const remove = useMutation({
-    mutationFn: ({ event, only }: { event: CalendarEventDetails; only: boolean }) => removeEvent(event, only, timeZone),
-    onSuccess: (gone) => gone && onClose(),
+    mutationFn: ({ event, only }: { event: CalendarEventDetails; only: boolean }) => removeEvent(event, only, timeZone, onClose),
   });
   const calendar = calendars.find((c) => c.id === event.data?.calendarId);
   const gone = isNotFound(event.error);
@@ -138,26 +137,64 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
           </Row>
         )}
       </dl>
+      {!calendar.readOnly && !!e.senderId && e.attendees.length > 1 && <Invites key={`${e.etag} invites`} event={e} timeZone={timeZone} />}
       {!calendar.readOnly && !e.cancelled && <MyAnswer key={e.etag} event={e} timeZone={timeZone} />}
     </div>
   );
 }
 
-/** Participants with their answers. */
+const answerOrder = ["accepted", "tentative", "delegated", "needs-action", "declined"];
+
+/** Participants with their answers: first who comes. */
 export function People({ list }: { list: Attendee[] }) {
+  const place = (a: Attendee) => (answerOrder.indexOf(a.status) + answerOrder.length) % answerOrder.length;
+  const sorted = [...list].sort((a, b) => place(a) - place(b));
   return (
     <ul className="space-y-1">
-      {list.map((a, i) => (
+      {sorted.map((a, i) => (
         <li key={i} className="break-words">
           {person(a)}
           <span className="text-zinc-500">
             {" · "}
             {t.event.answers[a.status] ?? t.event.noAnswer}
             {a.optional && `, ${t.event.optional}`}
+            {(a.told === "old" || a.told === "nothing") && `, ${t.notices.told[a.told]}`}
           </span>
+          {a.comment && <span className="block text-zinc-500">{t.notices.quoted(a.comment)}</span>}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Tells participants what they do not know yet, or everything once more. */
+function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone: string }) {
+  const send = useMutation({
+    mutationFn: (all: boolean) => api.invite(e.eventId, { etag: e.etag, all }, timeZone),
+    onSuccess: ({ warning }) => notify(warning ? say(warning) : t.notices.sent, !!warning),
+    onSettled: () => {
+      reloadCalendar();
+      void queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
+    },
+  });
+  const again = () =>
+    showDialog({ kind: "confirm", title: t.notices.again, text: t.notices.againText(e.attendees.length - 1), button: t.notices.again, run: () => send.mutate(true) });
+  return (
+    <div className="space-y-2">
+      {e.unsent > 0 ? (
+        <div className={`space-y-2 ${warningBox}`}>
+          <p>{t.notices.unsent(e.unsent)}</p>
+          <button type="button" disabled={send.isPending} onClick={() => send.mutate(false)} className={secondaryButton}>
+            {t.notices.sendNow}
+          </button>
+        </div>
+      ) : (
+        <button type="button" disabled={send.isPending} onClick={again} className="text-xs text-zinc-500 underline">
+          {t.notices.again}
+        </button>
+      )}
+      {send.isError && <Failure>{send.error.message}</Failure>}
+    </div>
   );
 }
 

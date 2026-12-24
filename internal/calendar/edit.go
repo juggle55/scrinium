@@ -26,6 +26,9 @@ func (*Conflict) Error() string { return "the event was changed elsewhere" }
 type NewEvent struct {
 	CalendarID int64 `json:"calendarId"`
 	ics.Change
+	// SenderID is the address to invite participants from.
+	SenderID int64  `json:"senderId"`
+	Notify   Notify `json:"notify"`
 }
 
 // EventChange is what the user changed in the form.
@@ -41,6 +44,18 @@ type EventChange struct {
 	// and do not fit into the changed series.
 	DropMisfits bool `json:"dropMisfits"`
 	ics.Change
+	// SenderID is the address to invite from. It cannot change any more once
+	// someone was invited.
+	SenderID int64  `json:"senderId"`
+	Notify   Notify `json:"notify"`
+}
+
+// EventRemoval says which event or occurrence to delete, see EventChange.
+type EventRemoval struct {
+	ETag   string `json:"etag"`
+	Key    string `json:"key"`
+	Only   bool   `json:"only"`
+	Notify Notify `json:"notify"`
 }
 
 // Saved is an event after a change.
@@ -48,6 +63,8 @@ type Saved struct {
 	Event EventDetails `json:"event"`
 	// Warning is missing if everything worked.
 	Warning phrase.Text `json:"warning,omitempty"`
+	// Letters are for the participants, now that the calendar is up to date.
+	Letters []Letter `json:"-"`
 }
 
 // Editor changes events and calendars: first on the server, then in the copy.
@@ -73,7 +90,19 @@ func (d *Editor) Create(ctx context.Context, userID int64, e NewEvent, loc *time
 	if err != nil {
 		return Saved{}, err
 	}
-	text, err := ics.Create(davstore.NewUID(), e.Change, time.Now())
+	now := time.Now()
+	own, err := d.store.own(ctx, userID, 0)
+	if err != nil {
+		return Saved{}, err
+	}
+	if err := own.people(&e.Change, e.SenderID); err != nil {
+		return Saved{}, err
+	}
+	text, err := ics.Create(davstore.NewUID(), e.Change, now)
+	if err != nil {
+		return Saved{}, err
+	}
+	text, letters, err := own.notices("", text, e.Notify, now, loc)
 	if err != nil {
 		return Saved{}, err
 	}
@@ -81,7 +110,9 @@ func (d *Editor) Create(ctx context.Context, userID int64, e NewEvent, loc *time
 	if err != nil {
 		return Saved{}, err
 	}
-	return d.saved(s.Ctx, userID, id, "", loc)
+	out, err := d.saved(s.Ctx, userID, id, "", loc)
+	out.Letters = letters
+	return out, err
 }
 
 // Change changes an event, one occurrence of it, or its calendar.
@@ -94,9 +125,20 @@ func (d *Editor) Change(ctx context.Context, userID, id int64, c EventChange, lo
 	if err != nil {
 		return Saved{}, err
 	}
-	text, err := ics.Edit(o.Data, c.Key, c.Only, c.Change, c.DropMisfits, time.Now(), own.list())
+	now := time.Now()
+	if by, _ := ics.OrganizerOf(o.Data); by != "" && !own.has(by) && !c.Private() {
+		return Saved{}, invalid.New(phrase.NotYourEvent.Say())
+	}
+	if err := own.people(&c.Change, c.SenderID); err != nil {
+		return Saved{}, err
+	}
+	text, err := ics.Edit(o.Data, c.Key, c.Only, c.Change, c.DropMisfits, now, own.has)
 	if err != nil {
 		return Saved{}, missing(err)
+	}
+	text, letters, err := own.notices(o.Data, text, c.Notify, now, loc)
+	if err != nil {
+		return Saved{}, err
 	}
 	if c.CalendarID != 0 && c.CalendarID != o.CollectionID {
 		if c.Only {
@@ -111,6 +153,7 @@ func (d *Editor) Change(ctx context.Context, userID, id int64, c EventChange, lo
 			return Saved{}, d.explain(s.Ctx, err, userID, id, "", false, loc)
 		}
 		out, err := d.saved(s.Ctx, userID, moved, c.Key, loc)
+		out.Letters = letters
 		if twice {
 			out.Warning = phrase.EventTwice.Say()
 		}
@@ -119,7 +162,9 @@ func (d *Editor) Change(ctx context.Context, userID, id int64, c EventChange, lo
 	if err := s.Replace(o, text); err != nil {
 		return Saved{}, d.explain(s.Ctx, err, userID, id, c.Key, c.Only, loc)
 	}
-	return d.saved(s.Ctx, userID, id, c.Key, loc)
+	out, err := d.saved(s.Ctx, userID, id, c.Key, loc)
+	out.Letters = letters
+	return out, err
 }
 
 func missing(err error) error {
@@ -148,36 +193,43 @@ func (d *Editor) explain(ctx context.Context, err error, userID, id int64, key s
 	return &Conflict{&current}
 }
 
-// Delete removes an event or one occurrence. The result is for Undo.
-func (d *Editor) Delete(ctx context.Context, userID, id int64, etag, key string, only bool, loc *time.Location) (undo string, err error) {
-	s, o, err := d.dav.Open(ctx, userID, id, etag)
+// Delete removes an event or one occurrence. undo brings it back, unless
+// participants are told that it is cancelled.
+func (d *Editor) Delete(ctx context.Context, userID, id int64, r EventRemoval, loc *time.Location) (undo string, letters []Letter, err error) {
+	s, o, err := d.dav.Open(ctx, userID, id, r.ETag)
 	if err != nil {
-		return "", d.explain(ctx, err, userID, id, key, only, loc)
+		return "", nil, d.explain(ctx, err, userID, id, r.Key, r.Only, loc)
 	}
-	text := ""
-	if only {
-		own, err := d.store.own(ctx, userID, 0)
-		if err != nil {
-			return "", err
+	own, err := d.store.own(ctx, userID, 0)
+	if err != nil {
+		return "", nil, err
+	}
+	now, text := time.Now(), ""
+	if r.Only {
+		if text, err = ics.Remove(o.Data, r.Key, now, own.has); err != nil {
+			return "", nil, missing(err)
 		}
-		if text, err = ics.Remove(o.Data, key, time.Now(), own.list()); err != nil {
-			return "", missing(err)
-		}
+	}
+	if text, letters, err = own.notices(o.Data, text, r.Notify, now, loc); err != nil {
+		return "", nil, err
 	}
 	if text == "" {
 		if err := s.Remove(o); err != nil {
-			return "", d.explain(s.Ctx, err, userID, id, key, only, loc)
+			return "", nil, d.explain(s.Ctx, err, userID, id, r.Key, r.Only, loc)
 		}
-		return d.dav.Keep(userID, o, ""), nil
+		if len(letters) > 0 {
+			return "", letters, nil
+		}
+		return d.dav.Keep(userID, o, ""), nil, nil
 	}
 	if err := s.Replace(o, text); err != nil {
-		return "", d.explain(s.Ctx, err, userID, id, key, only, loc)
+		return "", nil, d.explain(s.Ctx, err, userID, id, r.Key, r.Only, loc)
 	}
 	left, err := d.saved(s.Ctx, userID, id, "", loc)
-	if err != nil || left.Event.ETag == "" {
-		return "", err // it is deleted, but cannot be brought back safely
+	if err != nil || left.Event.ETag == "" || len(letters) > 0 {
+		return "", letters, err // it is deleted, but cannot be brought back safely
 	}
-	return d.dav.Keep(userID, o, left.Event.ETag), nil
+	return d.dav.Keep(userID, o, left.Event.ETag), nil, nil
 }
 
 // Undo stores what was deleted again.

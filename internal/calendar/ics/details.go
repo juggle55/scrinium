@@ -37,7 +37,21 @@ type Person struct {
 	Status string `json:"status"`
 	// Optional participants need not come.
 	Optional bool `json:"optional"`
+	// Comment is what they have said with their answer.
+	Comment string `json:"comment"`
+	// Told says whether they know the event as it is.
+	Told Told `json:"told"`
 }
+
+// Told is what a participant knows about an event of the user.
+type Told string
+
+const (
+	ToldUnknown Told = ""        // another program has invited them
+	ToldCurrent Told = "current" // the event as it is
+	ToldOld     Told = "old"     // an earlier version
+	ToldNothing Told = "nothing" // they were not invited yet
+)
 
 // Reminder is either relative to the start or at a fixed time.
 type Reminder struct {
@@ -86,7 +100,16 @@ func (o *Object) Details(x Occurrence) Details {
 		d.Organizer = &person
 	}
 	for _, p := range e.props.Values(ical.PropAttendee) {
-		d.Attendees = append(d.Attendees, toPerson(&p))
+		person := toPerson(&p)
+		switch k := readKnowledge(&p); {
+		case k.state == never:
+			person.Told = ToldNothing
+		case k.state == told && k.fingerprint == e.fingerprint():
+			person.Told = ToldCurrent
+		case k.state == told:
+			person.Told = ToldOld
+		}
+		d.Attendees = append(d.Attendees, person)
 	}
 	for _, a := range e.alarms {
 		if r, ok := e.reminder(a.Props.Get(ical.PropTrigger)); ok {
@@ -98,7 +121,7 @@ func (o *Object) Details(x Occurrence) Details {
 
 func toPerson(p *ical.Prop) Person {
 	out := Person{Name: contentline.Line(p.Params.Get(ical.ParamCommonName)), Status: strings.ToLower(contentline.Line(p.Params.Get(ical.ParamParticipationStatus))),
-		Optional: strings.EqualFold(p.Params.Get(ical.ParamRole), "OPT-PARTICIPANT")}
+		Optional: strings.EqualFold(p.Params.Get(ical.ParamRole), "OPT-PARTICIPANT"), Comment: contentline.Line(p.Params.Get(paramComment))}
 	if out.Status == "" {
 		out.Status = "needs-action"
 	}

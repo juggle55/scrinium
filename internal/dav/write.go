@@ -30,10 +30,19 @@ func (c *Client) MakeCalendar(ctx context.Context, path, name, color string) err
 	return err
 }
 
+// MakeAddressBook creates an address book (RFC 5689 and 6352).
+func (c *Client) MakeAddressBook(ctx context.Context, path, name string) error {
+	body := xmlHeader + `<D:mkcol ` + namespaces + `><D:set><D:prop><D:resourcetype><D:collection/><R:addressbook/></D:resourcetype>` + look(&name, nil) +
+		`</D:prop></D:set></D:mkcol>`
+	_, err := c.do(ctx, "MKCOL", path, http.Header{"Content-Type": {"application/xml; charset=utf-8"}}, []byte(body))
+	return err
+}
+
 // ErrRefused means that a server does not store the new name or colour.
 var ErrRefused = errors.New("the server refuses the properties")
 
-// SetLook changes the name and the colour of a calendar. Nil stays as it is.
+// SetLook changes the name and the colour of a calendar, or the name of an
+// address book. Nil stays as it is.
 func (c *Client) SetLook(ctx context.Context, path string, name, color *string) error {
 	found, _, err := c.multistatus(ctx, "PROPPATCH", path, 0,
 		xmlHeader+`<D:propertyupdate `+namespaces+`><D:set><D:prop>`+look(name, color)+`</D:prop></D:set></D:propertyupdate>`)
@@ -48,7 +57,7 @@ func (c *Client) SetLook(ctx context.Context, path string, name, color *string) 
 	return ErrRefused
 }
 
-// DeleteCollection removes a calendar with everything in it.
+// DeleteCollection removes a calendar or an address book with everything in it.
 func (c *Client) DeleteCollection(ctx context.Context, path string) error {
 	_, err := c.do(ctx, "DELETE", path, nil, nil)
 	return err

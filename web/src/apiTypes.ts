@@ -447,6 +447,8 @@ export type AddressBook = {
   id: number;
   name: string;
   readOnly: boolean;
+  /** hidden address books are left out by the browser, not by the API. */
+  hidden: boolean;
   contacts: number;
   /** unreadable counts contacts that Scrinium cannot read and does not show. */
   unreadable: number;

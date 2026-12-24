@@ -9,7 +9,6 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
-	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -89,10 +88,5 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 
 // SetHidden stores whether the user wants to see a calendar.
 func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
-	found, err := db.Changed(s.db.ExecContext(ctx,
-		`UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = 'calendar'`, hidden, id, userID))
-	if err == nil && !found {
-		return davstore.ErrNoCollection
-	}
-	return err
+	return s.dav.SetHidden(ctx, userID, Kind, id, hidden)
 }

@@ -2,14 +2,10 @@ package calendar
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav"
@@ -77,7 +73,7 @@ func (d *Editor) Create(ctx context.Context, userID int64, e NewEvent, loc *time
 	if err != nil {
 		return Saved{}, err
 	}
-	text, err := ics.Create(newUID(), e.Change, time.Now())
+	text, err := ics.Create(davstore.NewUID(), e.Change, time.Now())
 	if err != nil {
 		return Saved{}, err
 	}
@@ -87,8 +83,6 @@ func (d *Editor) Create(ctx context.Context, userID int64, e NewEvent, loc *time
 	}
 	return d.saved(s.Ctx, userID, id, "", loc)
 }
-
-func newUID() string { return strings.ToLower(rand.Text()) + "@scrinium" }
 
 // Change changes an event, one occurrence of it, or its calendar.
 func (d *Editor) Change(ctx context.Context, userID, id int64, c EventChange, loc *time.Location) (Saved, error) {
@@ -204,16 +198,15 @@ type NewCalendar struct {
 	Color string `json:"color"` // #rrggbb
 }
 
-const maxCalendarName = 100
-
 var validColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func checkLook(name, color *string) error {
 	if name != nil {
-		*name = strings.TrimSpace(*name)
-		if *name == "" || utf8.RuneCountInString(*name) > maxCalendarName || !utf8.ValidString(*name) || strings.ContainsFunc(*name, unicode.IsControl) {
-			return invalid.New(phrase.CalendarName.Say(strconv.Itoa(maxCalendarName)))
+		clean, ok := davstore.CleanName(*name)
+		if !ok {
+			return invalid.New(phrase.CalendarName.Say(strconv.Itoa(davstore.MaxCollectionName)))
 		}
+		*name = clean
 	}
 	if color != nil && !validColor.MatchString(*color) {
 		return invalid.New(phrase.BadColor.Say())
@@ -226,9 +219,8 @@ func (d *Editor) CreateCalendar(ctx context.Context, userID int64, c NewCalendar
 	if err := checkLook(&c.Name, &c.Color); err != nil {
 		return err
 	}
-	return d.dav.ChangeCollections(ctx, userID, func(ctx context.Context, s *davstore.Session, homes []string) (string, bool, error) {
-		path := dav.NewPath(homes[0], "/")
-		return path, true, s.Client.MakeCalendar(ctx, path, c.Name, c.Color)
+	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
+		return client.MakeCalendar(ctx, path, c.Name, c.Color)
 	})
 }
 
@@ -237,30 +229,15 @@ func (d *Editor) ChangeCalendar(ctx context.Context, userID, id int64, name, col
 	if err := checkLook(name, color); err != nil {
 		return err
 	}
-	t, err := d.dav.Target(ctx, userID, id)
-	if err != nil {
-		return err
-	}
-	return d.dav.ChangeCollections(ctx, userID, func(ctx context.Context, s *davstore.Session, _ []string) (string, bool, error) {
-		return "", false, s.Client.SetLook(ctx, t.Path, name, color)
-	})
+	return d.dav.ChangeCollection(ctx, userID, id, name, color)
 }
 
 // DeleteCalendar removes a calendar with all its events. The name has to be
 // right, because this cannot be undone.
 func (d *Editor) DeleteCalendar(ctx context.Context, userID, id int64, name string) error {
-	t, err := d.dav.Target(ctx, userID, id)
-	if err != nil {
-		return err
+	err := d.dav.DeleteCollection(ctx, userID, id, name)
+	if errors.Is(err, davstore.ErrWrongName) {
+		err = invalid.New(phrase.CalendarNameWrong.Say())
 	}
-	if strings.TrimSpace(name) != t.Name {
-		return invalid.New(phrase.CalendarNameWrong.Say())
-	}
-	return d.dav.ChangeCollections(ctx, userID, func(ctx context.Context, s *davstore.Session, _ []string) (string, bool, error) {
-		err := s.Client.DeleteCollection(ctx, t.Path)
-		if dav.IsGone(err) {
-			err = nil
-		}
-		return t.Path, false, err
-	})
+	return err
 }

@@ -74,20 +74,25 @@ type AddressBook struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	ReadOnly bool   `json:"readOnly"`
-	Contacts int    `json:"contacts"`
+	// Hidden address books are left out by the browser, not by the API.
+	Hidden   bool `json:"hidden"`
+	Contacts int  `json:"contacts"`
 	// Unreadable counts contacts that Scrinium cannot read and does not show.
 	Unreadable int `json:"unreadable"`
 }
 
 // Store reads address books and contacts. Every method is limited to one user.
-type Store struct{ db *sql.DB }
+type Store struct {
+	dav *davstore.Store
+	db  *sql.DB
+}
 
 // NewStore returns a Store for the contacts in the copy.
-func NewStore(copy *davstore.Store) *Store { return &Store{copy.DB()} }
+func NewStore(copy *davstore.Store) *Store { return &Store{copy, copy.DB()} }
 
 // AddressBooks returns the address books as they were loaded last.
 func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, read_only,
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, read_only, hidden,
 		(SELECT COUNT(*) FROM contacts WHERE collection_id = c.id),
 		(SELECT COUNT(*) FROM dav_objects WHERE collection_id = c.id AND unreadable)
 		FROM dav_collections c WHERE user_id = ? AND kind = ? ORDER BY name COLLATE NOCASE, id`, userID, Kind.Name)
@@ -98,10 +103,16 @@ func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, 
 	out := []AddressBook{}
 	for rows.Next() {
 		var b AddressBook
-		if err := rows.Scan(&b.ID, &b.Name, &b.ReadOnly, &b.Contacts, &b.Unreadable); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.ReadOnly, &b.Hidden, &b.Contacts, &b.Unreadable); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
 	}
 	return out, rows.Err()
+}
+
+// SetHidden stores whether the user wants to see an address book. Its contacts
+// are still suggested.
+func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
+	return s.dav.SetHidden(ctx, userID, Kind, id, hidden)
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 // Collection is a stored calendar or address book.
@@ -75,6 +76,17 @@ func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kin
 		}
 	}
 	return changed, nil
+}
+
+// SetHidden stores whether the user wants to see a collection. Only Scrinium
+// knows this, not the server.
+func (s *Store) SetHidden(ctx context.Context, userID int64, kind *Kind, id int64, hidden bool) error {
+	found, err := db.Changed(s.db.ExecContext(ctx,
+		`UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = ?`, hidden, id, userID, kind.Name))
+	if err == nil && !found {
+		return ErrNoCollection
+	}
+	return err
 }
 
 // Object is a stored object with everything that a change needs.

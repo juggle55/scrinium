@@ -125,3 +125,40 @@ func TestRealAddressBooks(t *testing.T) {
 		}
 	})
 }
+
+func TestChangeRealAddressBooks(t *testing.T) {
+	davtest.Each(t, "alice", func(t *testing.T, s davtest.Server) {
+		ctx := context.Background()
+		c := New(s.URL, s.Username, s.Password)
+		homes, err := c.Homes(ctx, AddressBooks)
+		if err != nil || len(homes) == 0 {
+			t.Fatal(homes, err)
+		}
+		path := NewPath(homes[0], "/")
+		find := func() (name string) {
+			list, err := c.Collections(ctx, AddressBooks, homes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, found := range list {
+				if same(found.Path, path) {
+					return found.Name
+				}
+			}
+			return ""
+		}
+		if err := c.MakeAddressBook(ctx, path, "Friends & <ü>"); err != nil {
+			t.Fatal(err)
+		}
+		if got := find(); got != "Friends & <ü>" {
+			t.Errorf("created %q", got)
+		}
+		name := "Family"
+		if err := c.SetLook(ctx, path, &name, nil); err != nil || find() != name {
+			t.Errorf("renamed %q %v", find(), err)
+		}
+		if err := c.DeleteCollection(ctx, path); err != nil || find() != "" {
+			t.Errorf("deleted %q %v", find(), err)
+		}
+	})
+}

@@ -5,7 +5,7 @@ import type {
   AddressBookChange, AddressBookRemoval, AnsweredInvitation, AuthServer, ConfirmedServer, ImageSender, AddressBooks, ArchiveFolder, CalendarChange, CalendarEventDetails, CalendarPeriod,
   CalendarRemoval, Calendars, ConversationMessage, Contact, ContactChange, ContactDetails, ContactRefusal, ContactRemoval, ConvertedText, ConvertRequest, DAVAccount,
   DAVLogin, Draft, DraftContent, DraftRequest, DraftSummary, EditResponse, ErrorResponse, EventAnswer, EventChange, EventInvite, EventRefusal,
-  EventRemoval, FoundContacts, FoundEvents, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
+  EventRemoval, FoundContacts, FoundEvents, CurrentImport, Import, ImportPreview, ImportPreviewRequest, ImportStart, ImportTarget, Invitation, InvitationAnswer, Language, LoginRequest, Mailbox, MessageDetail, MessagePage, NewAccount, NewAddressBook,
   NewCalendar, NewContact, NewDevice, NewEvent, NewSender, NotificationSettings,
   OutboxItem, PageVisibility, Preferences, Provider, RemovedContact, RemovedEvent, SavedContact, SavedEvent, SearchElsewhereRequest, SearchRequest, Sender, SenderChange, SendRequest, SendResponse,
   SignInRequest, SignInResponse, SignInResult, Status, Suggestion, TextSearchLine,
@@ -272,6 +272,26 @@ export const api = {
     request<AnsweredInvitation, EventInvite>("POST", `/api/v1/calendar/events/${id}/invite?${new URLSearchParams({ timeZone, language })}`, body),
   undoDeleteEvent: (undo: string, timeZone: string) =>
     request<SavedEvent, RemovedEvent>("POST", `/api/v1/calendar/events/undo?${new URLSearchParams({ timeZone })}`, { undo }),
+
+  // Downloads, which the server writes while they are sent.
+  exportUrl: "/api/v1/export",
+  exportCalendarUrl: (id: number) => `/api/v1/calendars/${id}/export`,
+  exportAddressBookUrl: (id: number) => `/api/v1/address-books/${id}/export`,
+  /** The last import, for an hour. */
+  currentImport: () => request<CurrentImport>("GET", "/api/v1/import"),
+  /** Takes files apart. Nothing is stored before startImport. */
+  readImport: async (files: File[]): Promise<Import> => {
+    const form = new FormData();
+    files.forEach((file) => form.append("file", file));
+    const path = "/api/v1/import";
+    return (await check(await load(path, { method: "POST", body: form }), path)).json();
+  },
+  previewImport: (id: string, targets: ImportTarget[]) =>
+    request<ImportPreview[], ImportPreviewRequest>("POST", `/api/v1/import/${id}/preview`, { targets }),
+  startImport: (id: string, body: ImportStart) => request<Import, ImportStart>("POST", `/api/v1/import/${id}/start`, body),
+  undoImport: (id: string) => request<Import>("POST", `/api/v1/import/${id}/undo`),
+  /** Stops an import, or forgets one that does not run. */
+  stopImport: (id: string) => request<void>("DELETE", `/api/v1/import/${id}`),
 
   notifications: () => request<NotificationSettings>("GET", "/api/v1/notifications"),
   /** Turns them on for this browser. */

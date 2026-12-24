@@ -4,6 +4,7 @@ import AccountForm from "./AccountForm";
 import AppSettings from "./AppSettings";
 import { api, type Account, type AccountStatus, type Language } from "./api";
 import DavSettings from "./DavSettings";
+import ImportExport from "./ImportExport";
 import ImageSettings from "./ImageSettings";
 import NotificationSettings from "./NotificationSettings";
 import Senders from "./Senders";
@@ -92,6 +93,7 @@ export default function Settings() {
       <Preferences />
       <ImageSettings accounts={list} />
       <DavSettings />
+      <ImportExport />
       <AppSettings />
       <NotificationSettings accounts={list} />
       {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}

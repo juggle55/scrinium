@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type DAVStatus, type DAVAccount } from "./api";
 import { fullDateTime } from "./format";
 import { say, t } from "./i18n";
-import { ConfirmRemoval, Failure, Labelled, Marked } from "./parts";
+import { ConfirmRemoval, Failure, Icon, Labelled, Marked } from "./parts";
 import { addressBooksQuery, calendarsQuery, davAccountQuery, forgetDav } from "./queries";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
 
@@ -168,6 +168,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
           <Collection
             key={c.id}
             name={c.name}
+            exportUrl={api.exportCalendarUrl(c.id)}
             color={c.color}
             readOnly={c.readOnly}
             unreadable={c.unreadable > 0 && t.davLogin.unreadableEvents(c.unreadable)}
@@ -186,6 +187,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
           <Collection
             key={b.id}
             name={b.name}
+            exportUrl={api.exportAddressBookUrl(b.id)}
             content={t.davLogin.contacts(b.contacts)}
             readOnly={b.readOnly}
             unreadable={b.unreadable > 0 && t.davLogin.unreadableContacts(b.unreadable)}
@@ -234,12 +236,14 @@ function Collections({
 
 function Collection({
   name,
+  exportUrl,
   color,
   content,
   readOnly,
   unreadable,
 }: {
   name: string;
+  exportUrl: string;
   color?: string;
   content?: string;
   readOnly: boolean;
@@ -257,6 +261,15 @@ function Collection({
       {content && <span className="shrink-0 text-xs text-zinc-500">{content}</span>}
       {readOnly && <span className="shrink-0 text-xs text-zinc-500">{t.davLogin.readOnly}</span>}
       {unreadable && <span className="shrink-0 text-xs text-amber-800 dark:text-amber-300">{unreadable}</span>}
+      <a
+        href={exportUrl}
+        download
+        aria-label={t.transfer.saveNamed(name)}
+        title={t.transfer.saveOne}
+        className="ml-auto shrink-0 rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+      >
+        <Icon path="M12 4v11M7 10l5 5 5-5M5 20h14" className="h-4 w-4" />
+      </a>
     </li>
   );
 }

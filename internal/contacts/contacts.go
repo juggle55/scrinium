@@ -150,9 +150,14 @@ type Contact struct {
 // Contacts returns all contacts, also those in hidden address books. It never
 // reads the vCards, because photos make them large.
 func (s *Store) Contacts(ctx context.Context, userID int64) ([]Contact, error) {
+	return s.contacts(ctx, ` ORDER BY k.object_id`, userID)
+}
+
+// contacts loads those of a user. rest is the end of the query.
+func (s *Store) contacts(ctx context.Context, rest string, userID int64, args ...any) ([]Contact, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT k.object_id, k.collection_id, k.name, k.first_name, k.last_name, k.nickname, k.organization, k.phones, k.has_photo,
 		(SELECT json_group_array(addr) FROM (SELECT addr FROM contact_emails WHERE object_id = k.object_id ORDER BY position))
-		FROM contacts k JOIN dav_collections c ON c.id = k.collection_id WHERE c.user_id = ? ORDER BY k.object_id`, userID)
+		FROM contacts k JOIN dav_collections c ON c.id = k.collection_id WHERE c.user_id = ?`+rest, append([]any{userID}, args...)...)
 	if err != nil {
 		return nil, err
 	}

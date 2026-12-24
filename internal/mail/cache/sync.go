@@ -156,6 +156,14 @@ func (s *Store) SetBookmark(ctx context.Context, mailboxID int64, b Bookmark) er
 	return err
 }
 
+// StartValidity records what the UIDs of a mailbox belong to, if that is not known
+// yet. It has to be there before the first message, because a UID alone does not
+// say which message it is.
+func (s *Store) StartValidity(ctx context.Context, mailboxID int64, validity uint32) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE mailboxes SET uidvalidity = ? WHERE id = ? AND uidvalidity IS NULL`, validity, mailboxID)
+	return err
+}
+
 // LastSynced returns when any folder of an account was last synced, or "".
 func (s *Store) LastSynced(ctx context.Context, accountID int64) (at string, err error) {
 	err = s.db.QueryRowContext(ctx,

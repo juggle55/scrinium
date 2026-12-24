@@ -359,8 +359,7 @@ func (s *Store) SetArchive(ctx context.Context, t Target) error {
 // already: it may have removed the message, or stored it again with a new id.
 func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidValidity uint32, uids map[int64]uint32) error {
 	// Only matters if the folder was never synced. Otherwise it is the same.
-	if _, err := s.db.ExecContext(ctx, `UPDATE mailboxes SET uidvalidity = ? WHERE id = ? AND uidvalidity IS NULL`,
-		uidValidity, to.ID); err != nil {
+	if err := s.StartValidity(ctx, to.ID, uidValidity); err != nil {
 		return err
 	}
 	// Replaces the message by its id, and a copy by its UID.

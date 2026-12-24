@@ -717,6 +717,25 @@ func TestDraftsFolder(t *testing.T) {
 	b.expect("three")
 }
 
+// The list compares places, so a message in the cache needs all of its place from
+// the beginning. Otherwise a copy is shown next to its draft for a moment.
+func TestFirstSyncKnowsPlaces(t *testing.T) {
+	b := newBox(t, imap.CapUIDPlus)
+	_, err := b.db.Exec(`CREATE TABLE early (uid INTEGER);
+		CREATE TRIGGER too_early AFTER INSERT ON messages WHEN (SELECT uidvalidity FROM mailboxes WHERE id = NEW.mailbox_id) IS NULL
+		BEGIN INSERT INTO early VALUES (NEW.uid); END`)
+	b.must(err)
+	b.write("one")
+	b.mustRun()
+	b.synced()
+	b.expectList("one")
+	var early int
+	b.must(b.db.QueryRow(`SELECT COUNT(*) FROM early`).Scan(&early))
+	if early != 0 {
+		t.Errorf("%d messages were stored before the validity of their folder", early)
+	}
+}
+
 func TestTurningCopiesOff(t *testing.T) {
 	b := newBox(t, imap.CapUIDPlus)
 	ctx := context.Background()

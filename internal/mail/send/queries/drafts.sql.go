@@ -222,7 +222,7 @@ type DraftsRow struct {
 	MessageID int64
 	Notice    string
 	Replaces  int64
-	ToJson    string
+	ToJSON    string
 }
 
 func (q *Queries) Drafts(ctx context.Context, userID int64) ([]DraftsRow, error) {
@@ -243,7 +243,7 @@ func (q *Queries) Drafts(ctx context.Context, userID int64) ([]DraftsRow, error)
 			&i.MessageID,
 			&i.Notice,
 			&i.Replaces,
-			&i.ToJson,
+			&i.ToJSON,
 		); err != nil {
 			return nil, err
 		}

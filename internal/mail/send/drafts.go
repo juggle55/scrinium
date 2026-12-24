@@ -236,9 +236,9 @@ func (s *Service) Drafts(ctx context.Context, userID int64) ([]Summary, error) {
 			ID: r.ID, AccountID: r.AccountID, To: r.ToText, Subject: r.Subject, UpdatedAt: r.At,
 			MessageID: r.MessageID, Notice: Notice(r.Notice), Replaces: r.Replaces,
 		}
-		if r.ToJson != "" {
+		if r.ToJSON != "" {
 			var people []mime.Address
-			if err := json.Unmarshal([]byte(r.ToJson), &people); err != nil {
+			if err := json.Unmarshal([]byte(r.ToJSON), &people); err != nil {
 				return nil, err
 			}
 			d.To = mime.FormatAddresses(people)

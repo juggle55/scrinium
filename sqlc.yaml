@@ -58,9 +58,15 @@ sql:
     database: *database
     rules: *rules
     gen: {go: {<<: *go, out: internal/push/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/mail/cache/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/mail/cache/queries}}
 overrides:
   go:
-    rename: {highestmodseq: HighestModSeq, modseq: ModSeq, uidnext: UIDNext, uidvalidity: UIDValidity}
+    rename: {cc_json: CcJSON, highestmodseq: HighestModSeq, ids: IDs, modseq: ModSeq, to_json: ToJSON, uidnext: UIDNext, uids: UIDs, uidvalidity: UIDValidity}
     overrides:
       # SQLite has no booleans.
       - {column: accounts.enabled, go_type: bool}
@@ -72,6 +78,9 @@ overrides:
       - {column: dav_collections.read_only, go_type: bool}
       - {column: dav_objects.unreadable, go_type: bool}
       - {column: event_texts.repeats, go_type: bool}
+      - {column: messages.flagged, go_type: bool}
+      - {column: messages.has_attachments, go_type: bool}
+      - {column: messages.seen, go_type: bool}
       - {column: outbox.save_copy, go_type: bool}
       - {column: passkeys.copied, go_type: bool}
       - {column: senders.is_default, go_type: bool}
@@ -86,6 +95,7 @@ overrides:
       - {column: accounts.smtp_port, go_type: int}
       - {column: draft_copies.uid, go_type: uint32}
       - {column: draft_copies.uidvalidity, go_type: uint32}
+      - {column: messages.uid, go_type: uint32}
       - {column: outbox.attempts, go_type: int}
       - {column: passkeys.algorithm, go_type: {import: github.com/juggle55/scrinium/internal/webauthn, type: Algorithm}}
       - {column: passkeys.counter, go_type: uint32}

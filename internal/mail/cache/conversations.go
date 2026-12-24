@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/mail/cache/queries"
 )
 
 // --- what belongs together ---------------------------------------------------------
@@ -17,9 +18,7 @@ import (
 func (s *Store) JoinConversations(ctx context.Context) (n int, err error) {
 	const batch = 5000
 	for {
-		var accountID int64
-		err := s.db.QueryRowContext(ctx, `SELECT b.account_id FROM mailboxes AS b
-			WHERE EXISTS (SELECT 1 FROM messages WHERE mailbox_id = b.id AND conversation IS NULL) ORDER BY b.account_id LIMIT 1`).Scan(&accountID)
+		accountID, err := s.q.AccountToJoin(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
 			return n, nil
 		}
@@ -27,9 +26,20 @@ func (s *Store) JoinConversations(ctx context.Context) (n int, err error) {
 			return n, err
 		}
 		err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-			done, err := join(ctx, tx, accountID, `mailbox_id IN (SELECT id FROM mailboxes WHERE account_id = ?) LIMIT ?`, accountID, batch)
-			n += done
-			return err
+			q := queries.New(db.Prepare(tx))
+			list, err := q.AccountMessagesToJoin(ctx, queries.AccountMessagesToJoinParams{AccountID: accountID, Max: batch})
+			if err != nil {
+				return err
+			}
+			var messages []queries.MailboxMessagesToJoinRow
+			for _, m := range list {
+				messages = append(messages, queries.MailboxMessagesToJoinRow(m))
+			}
+			if err := join(ctx, q, accountID, messages); err != nil {
+				return err
+			}
+			n += len(messages)
+			return nil
 		})
 		if err != nil {
 			return n, err
@@ -39,66 +49,30 @@ func (s *Store) JoinConversations(ctx context.Context) (n int, err error) {
 
 // join puts messages without a conversation into one. Two conversations become
 // one if a message belongs to both.
-func join(ctx context.Context, tx *sql.Tx, accountID int64, where string, args ...any) (n int, err error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(message_id, ''), COALESCE(in_reply_to, ''), COALESCE(thread_key, '')
-		FROM messages WHERE conversation IS NULL AND `+where, args...)
+func join(ctx context.Context, q *queries.Queries, accountID int64, list []queries.MailboxMessagesToJoinRow) error {
+	if len(list) == 0 {
+		return nil
+	}
+	last, err := q.LastConversation(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	defer rows.Close()
-	type message struct {
-		id    int64
-		names []string // its own id and those it names
-	}
-	var list []message
-	for rows.Next() {
-		m := message{names: make([]string, 3)}
-		if err := rows.Scan(&m.id, &m.names[0], &m.names[1], &m.names[2]); err != nil {
-			return 0, err
-		}
-		slices.Sort(m.names)
-		m.names = slices.DeleteFunc(slices.Compact(m.names), func(name string) bool { return name == "" })
-		list = append(list, m)
-	}
-	if err := rows.Err(); err != nil || len(list) == 0 {
-		return 0, err
-	}
-	rows.Close()
-
-	find, err := tx.PrepareContext(ctx, `SELECT conversation FROM conversation_ids WHERE account_id = ? AND message_id = ?`)
-	if err != nil {
-		return 0, err
-	}
-	defer find.Close()
-	name, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO conversation_ids (account_id, message_id, conversation) VALUES (?, ?, ?)`)
-	if err != nil {
-		return 0, err
-	}
-	defer name.Close()
-	set, err := tx.PrepareContext(ctx, `UPDATE messages SET conversation = ? WHERE id = ?`)
-	if err != nil {
-		return 0, err
-	}
-	defer set.Close()
-	var last int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(conversation), 0) FROM conversation_ids`).Scan(&last); err != nil {
-		return 0, err
-	}
-
 	for _, m := range list {
-		if len(m.names) == 0 {
-			if _, err := set.ExecContext(ctx, -m.id, m.id); err != nil {
-				return 0, err
+		names := []string{m.MessageID, m.InReplyTo, m.ThreadKey} // its own id and those it names
+		slices.Sort(names)
+		names = slices.DeleteFunc(slices.Compact(names), func(name string) bool { return name == "" })
+		if len(names) == 0 {
+			if err := q.SetConversation(ctx, queries.SetConversationParams{Conversation: number(-m.ID), ID: m.ID}); err != nil {
+				return err
 			}
 			continue
 		}
 		var known []int64
-		for _, n := range m.names {
-			var c int64
-			if err := find.QueryRowContext(ctx, accountID, n).Scan(&c); err == nil {
+		for _, n := range names {
+			if c, err := q.ConversationOf(ctx, queries.ConversationOfParams{AccountID: accountID, MessageID: n}); err == nil {
 				known = append(known, c)
 			} else if !errors.Is(err, sql.ErrNoRows) {
-				return 0, err
+				return err
 			}
 		}
 		slices.Sort(known)
@@ -108,36 +82,41 @@ func join(ctx context.Context, tx *sql.Tx, accountID int64, where string, args .
 			known = []int64{last}
 		}
 		for _, other := range known[1:] {
-			for _, table := range []string{"messages", "conversation_ids"} {
-				if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET conversation = ? WHERE conversation = ?`, known[0], other); err != nil {
-					return 0, err
-				}
+			if err := q.MergeMessages(ctx, queries.MergeMessagesParams{Into: number(known[0]), Other: number(other)}); err != nil {
+				return err
+			}
+			if err := q.MergeConversationIDs(ctx, queries.MergeConversationIDsParams{Into: known[0], Other: other}); err != nil {
+				return err
 			}
 		}
-		for _, n := range m.names {
-			if _, err := name.ExecContext(ctx, accountID, n, known[0]); err != nil {
-				return 0, err
+		for _, n := range names {
+			if err := q.AddConversationID(ctx, queries.AddConversationIDParams{AccountID: accountID, MessageID: n, Conversation: known[0]}); err != nil {
+				return err
 			}
 		}
-		if _, err := set.ExecContext(ctx, known[0], m.id); err != nil {
-			return 0, err
+		if err := q.SetConversation(ctx, queries.SetConversationParams{Conversation: number(known[0]), ID: m.ID}); err != nil {
+			return err
 		}
 	}
-	return len(list), nil
+	return nil
 }
 
 // joinNew does this for the messages that were just saved.
 func (s *Store) joinNew(ctx context.Context, mailboxID int64) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		var accountID int64
-		if err := tx.QueryRowContext(ctx, `SELECT account_id FROM mailboxes WHERE id = ?`, mailboxID).Scan(&accountID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil // the folder is gone meanwhile
-			}
+		q := queries.New(db.Prepare(tx))
+		accountID, err := q.MailboxAccount(ctx, mailboxID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil // the folder is gone meanwhile
+		}
+		if err != nil {
 			return err
 		}
-		_, err := join(ctx, tx, accountID, `mailbox_id = ?`, mailboxID)
-		return err
+		list, err := q.MailboxMessagesToJoin(ctx, mailboxID)
+		if err != nil {
+			return err
+		}
+		return join(ctx, q, accountID, list)
 	})
 }
 
@@ -171,12 +150,6 @@ type Member struct {
 const newestOnly = ` AND NOT EXISTS (SELECT 1 FROM messages AS n
 	WHERE n.conversation = m.conversation AND n.mailbox_id = m.mailbox_id AND (n.received_at, n.id) > (m.received_at, m.id))`
 
-// ownMessage tells whether the user has written a message.
-const ownMessage = `(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE))`
-
-// isDraft finds drafts outside of their folder: Gmail's "All Mail" has them, too.
-const isDraft = `(' ' || m.flags || ' ') LIKE '% \Draft %'`
-
 // describe fills in the conversations of a page. With members, they are the
 // messages in the folder of each.
 func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
@@ -204,35 +177,21 @@ func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
 		}
 		m.Conversation = known[j].Conversation
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT m.id, m.conversation, m.mailbox_id, COALESCE(b.role, ''), COALESCE(m.message_id, ''), m.seen, m.flagged,
-			COALESCE(NULLIF(m.from_name, ''), m.from_addr, ''), `+ownMessage+`, `+isDraft+`
-		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-		WHERE m.conversation IN (SELECT value FROM json_each(?)) ORDER BY m.received_at, m.id`, jsonList(ids))
+	rows, err := s.q.Members(ctx, jsonList(ids))
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var m Member
-		var conversation, mailboxID int64
-		var role Role
-		var messageID string
-		var person Person
-		var draft bool
-		if err := rows.Scan(&m.ID, &conversation, &mailboxID, &role, &messageID, &m.Seen, &m.Flagged, &person.Name, &person.Me, &draft); err != nil {
-			return err
-		}
-		for _, e := range byConversation[conversation] {
-			if members && mailboxID == e.mailboxID {
-				e.Members = append(e.Members, m)
+	for _, m := range rows {
+		for _, e := range byConversation[m.Conversation.Int64] {
+			if members && m.MailboxID == e.mailboxID {
+				e.Members = append(e.Members, Member{ID: m.ID, Seen: m.Seen, Flagged: m.Flagged})
 			}
-			if mailboxID != e.mailboxID && (draft || !role.belongs()) || messageID != "" && e.seen[messageID] {
+			if m.MailboxID != e.mailboxID && (m.Draft || !Role(m.Role).belongs()) || m.MessageID != "" && e.seen[m.MessageID] {
 				continue
 			}
-			e.seen[messageID] = true
+			e.seen[m.MessageID] = true
 			e.Count++
-			e.add(person)
+			e.add(Person{Name: m.Sender, Me: m.Me})
 		}
 	}
 	for _, list := range byConversation {
@@ -240,7 +199,7 @@ func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
 			slices.Reverse(e.Members)
 		}
 	}
-	return rows.Err()
+	return nil
 }
 
 func (c *Conversation) add(p Person) {
@@ -276,15 +235,10 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+messageColumns+`, b.account_id, COALESCE(m.snippet, ''), COALESCE(m.message_id, ''), COALESCE(b.role, ''), `+ownMessage+`, `+isDraft+`
-		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-		WHERE m.conversation = (SELECT conversation FROM messages WHERE id = ?1) OR m.id = ?1
-		ORDER BY m.received_at DESC, m.id DESC`, id)
+	rows, err := s.q.Conversation(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []ConversationMessage{}
 	copies := map[string]int{} // where a message is in out
 	better := func(m ConversationMessage, role Role) int {
@@ -299,15 +253,16 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		return 0
 	}
 	ranks := map[string]int{}
-	for rows.Next() {
-		var m ConversationMessage
-		var messageID string
-		var role Role
-		var draft bool
-		if err := rows.Scan(append(m.fields(), &m.AccountID, &m.Snippet, &messageID, &role, &m.Me, &draft)...); err != nil {
-			return nil, err
+	for _, r := range rows {
+		m := ConversationMessage{
+			Message: Message{
+				ID: r.ID, MailboxID: r.MailboxID, AccountID: r.AccountID, Subject: r.Subject, FromName: r.FromName, FromAddr: r.FromAddr,
+				ReceivedAt: r.ReceivedAt, Seen: r.Seen, Flagged: r.Flagged, HasAttachments: r.HasAttachments, conversation: r.Conversation,
+			},
+			Snippet: r.Snippet, Me: r.Me,
 		}
-		if m.MailboxID != l.MailboxID && (draft || !role.belongs()) {
+		messageID, role := r.MessageID, Role(r.Role)
+		if m.MailboxID != l.MailboxID && (r.Draft || !role.belongs()) {
 			continue
 		}
 		rank := better(m, role)
@@ -324,5 +279,5 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		out = append(out, m)
 	}
 	slices.Reverse(out)
-	return out, rows.Err()
+	return out, nil
 }

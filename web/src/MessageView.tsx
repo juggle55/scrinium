@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type Address, type Attachment, type MessageDetail } from "./api";
 import { compose } from "./drafts";
+import { dateTime, fileSize } from "./format";
+import { messageQuery } from "./queries";
 import { useShortcuts } from "./shortcuts";
-import { errorBox, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, secondaryButton, warningBox } from "./ui";
 
 type Props = {
   id: number;
@@ -14,13 +16,13 @@ type Props = {
 
 /** One opened message. Remount it to switch to another. */
 export default function MessageView({ id, onClose, actions }: Props) {
-  const query = useQuery({
-    queryKey: ["message", id],
-    queryFn: () => api.message(id),
-    staleTime: Infinity, // a message never changes
-    gcTime: 0, // and rarely comes back
-    retry: false, // the server has already tried twice
-  });
+  const query = useQuery(messageQuery(id));
+  const loaded = query.isSuccess;
+  useEffect(() => {
+    if (loaded) {
+      api.messageOpened(id).catch(() => {}); // it can still be read
+    }
+  }, [loaded, id]);
 
   return (
     <article aria-label="Message" className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">
@@ -69,7 +71,7 @@ function Content({ message: m, actions }: { message: MessageDetail; actions: Rea
             <Addresses label="Cc" list={m.cc} />
           </dl>
           <time dateTime={m.date} className="shrink-0 text-xs text-zinc-500">
-            {new Date(m.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+            {dateTime(m.date)}
           </time>
         </div>
         {m.attachments.length > 0 && (
@@ -162,7 +164,7 @@ function Answer({ id, several, children }: { id: number; several: boolean; child
       {button("forward", "Forward")}
       {children}
       {start.isError && (
-        <span role="alert" className="text-xs text-red-700 dark:text-red-300">
+        <span role="alert" className={`text-xs ${errorText}`}>
           {start.error.message}
         </span>
       )}
@@ -199,15 +201,6 @@ function AttachmentLink({ messageId, attachment: a }: { messageId: number; attac
       </a>
     </li>
   );
-}
-
-export function fileSize(bytes: number): string {
-  if (bytes < 1000) {
-    return `${bytes} B`;
-  }
-  const units = ["kB", "MB"];
-  const large = bytes >= 999_500;
-  return `${(bytes / (large ? 1e6 : 1e3)).toLocaleString(undefined, { maximumFractionDigits: large ? 1 : 0 })} ${units[Number(large)]}`;
 }
 
 // --- the frame ---------------------------------------------------------------

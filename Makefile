@@ -38,10 +38,10 @@ dev-api: $(DATA)/secret.key ## Run the Go server on :8080 (terminal 1)
 dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
 	cd web && npm run dev
 
-test: ## Run Go tests and the TypeScript type check
+test: ## Run the Go and TypeScript tests and type checks
 	go vet ./...
 	go test ./...
-	cd web && npm run typecheck
+	cd web && npm run typecheck && npm test
 
 container: ## Build the container image $(IMAGE)
 	podman build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

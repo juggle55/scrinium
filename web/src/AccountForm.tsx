@@ -1,10 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Account, type AccountSettings, type ConnectionResult, type Security } from "./api";
-import { mailboxesKey, messagesKey } from "./live";
-import { colors, isOutlookAddress, microsoft, oauthProvider, presets } from "./presets";
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api, type Account, type AccountSettings, type ConnectionResult, type Provider } from "./api";
+import ColorPicker from "./ColorPicker";
+import { Labelled } from "./parts";
+import { isOutlookAddress, microsoft, oauthProvider, presets } from "./presets";
+import { providersQuery, reloadAccounts } from "./queries";
+import ServerFields from "./ServerFields";
 import { useSignIn } from "./signIn";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
 const connectionFields = [
   "imapHost",
@@ -26,7 +29,6 @@ export default function AccountForm({
   nextColor: string;
   onDone: () => void;
 }) {
-  const queryClient = useQueryClient();
   const [preset, setPreset] = useState(0);
   const [settings, setSettings] = useState<AccountSettings>(() =>
     account
@@ -36,7 +38,7 @@ export default function AccountForm({
   const [password, setPassword] = useState("");
   // Prefer signing in over an app password where Scrinium is set up for it.
   const [usePassword, setUsePassword] = useState(account?.authMethod === "password");
-  const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers });
+  const providers = useQuery(providersQuery);
   const provider = providers.data?.find((p) => p.id === (account?.provider ?? oauthProvider(settings.imapHost)));
   const signIn = useSignIn();
   /** An account that has no password and fixed servers. */
@@ -59,11 +61,7 @@ export default function AccountForm({
       return account ? api.updateAccount(account.id, body) : api.createAccount(body);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["status"] });
-      queryClient.invalidateQueries({ queryKey: ["accountStatus"] });
-      queryClient.invalidateQueries({ queryKey: mailboxesKey });
-      queryClient.invalidateQueries({ queryKey: messagesKey("unified") });
+      await reloadAccounts();
       onDone();
     },
   });
@@ -185,34 +183,20 @@ export default function AccountForm({
         )}
       </div>
       {provider && (account || !oauthOnly) && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          {account && (!signedIn || withoutPassword) && (
-            <button
-              type="button"
-              disabled={busy || unsaved}
-              onClick={() => signIn.mutate({ provider: provider.id, body: { accountId: account.id } })}
-              className={secondaryButton}
-            >
-              {signedIn ? "Sign in again" : `Sign in with ${provider.name}`}
-            </button>
-          )}
-          {account && unsaved && !signedIn && (
-            <span className="text-zinc-500">Save or cancel your changes before signing in.</span>
-          )}
-          {(!account || signedIn) && !oauthOnly && (
-            <button
-              type="button"
-              onClick={() => {
-                setUsePassword(withoutPassword);
-                setPassword("");
-                resetResults();
-              }}
-              className="underline"
-            >
-              {withoutPassword ? "Use an app password instead" : `Sign in with ${provider.name} instead`}
-            </button>
-          )}
-        </div>
+        <SignInChoice
+          account={account}
+          provider={provider}
+          withoutPassword={withoutPassword}
+          passwordPossible={!oauthOnly}
+          unsaved={unsaved}
+          busy={busy}
+          onSignIn={(accountId) => signIn.mutate({ provider: provider.id, body: { accountId } })}
+          onSwitch={() => {
+            setUsePassword(withoutPassword);
+            setPassword("");
+            resetResults();
+          }}
+        />
       )}
       {account?.hasPassword && connectionChanged && (
         <p className="text-sm text-zinc-500">
@@ -220,29 +204,7 @@ export default function AccountForm({
         </p>
       )}
 
-      <fieldset>
-        <legend className="text-sm font-medium">Colour</legend>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {colors.map((color) => (
-            <button
-              key={color}
-              type="button"
-              aria-label={`Colour ${color}`}
-              aria-pressed={settings.color === color}
-              onClick={() => change({ color })}
-              style={{ backgroundColor: color }}
-              className="h-7 w-7 rounded-full ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-zinc-500 dark:ring-offset-zinc-950"
-            />
-          ))}
-          <input
-            type="color"
-            aria-label="Other colour"
-            value={settings.color}
-            onChange={(e) => change({ color: e.target.value })}
-            className="h-7 w-10"
-          />
-        </div>
-      </fieldset>
+      <ColorPicker value={settings.color} onChange={(color) => change({ color })} />
 
       {!withoutPassword && (
         <>
@@ -309,6 +271,46 @@ export default function AccountForm({
   );
 }
 
+type SignInChoiceProps = {
+  account?: Account;
+  provider: Provider;
+  withoutPassword: boolean;
+  /** The provider accepts passwords, too. */
+  passwordPossible: boolean;
+  unsaved: boolean;
+  busy: boolean;
+  onSignIn: (accountId: number) => void;
+  onSwitch: () => void;
+};
+
+/** Signs in to an existing account, or switches between that and a password. */
+function SignInChoice(props: SignInChoiceProps) {
+  const { account, provider, withoutPassword, unsaved } = props;
+  const signedIn = account?.authMethod === "xoauth2";
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      {account && (!signedIn || withoutPassword) && (
+        <button
+          type="button"
+          disabled={props.busy || unsaved}
+          onClick={() => props.onSignIn(account.id)}
+          className={secondaryButton}
+        >
+          {signedIn ? "Sign in again" : `Sign in with ${provider.name}`}
+        </button>
+      )}
+      {account && unsaved && !signedIn && (
+        <span className="text-zinc-500">Save or cancel your changes before signing in.</span>
+      )}
+      {(!account || signedIn) && props.passwordPossible && (
+        <button type="button" onClick={props.onSwitch} className="underline">
+          {withoutPassword ? "Use an app password instead" : `Sign in with ${provider.name} instead`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function pickSettings(a: Account): AccountSettings {
   const {
     id: _id,
@@ -325,76 +327,9 @@ function sameSettings(settings: AccountSettings, account: Account): boolean {
   return (Object.keys(settings) as (keyof AccountSettings)[]).every((key) => settings[key] === account[key]);
 }
 
-function Labelled({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block text-sm font-medium">
-      {label}
-      {children}
-    </label>
-  );
-}
-
-type ServerValue = { host: string; port: number; security: Security };
-
-function ServerFields({
-  title,
-  ports,
-  onChange,
-  ...value
-}: ServerValue & {
-  title: string;
-  ports: Record<Security, number>;
-  onChange: (value: ServerValue) => void;
-}) {
-  function changeSecurity(security: Security) {
-    // Move to the usual port, unless someone chose an unusual one.
-    const usual = Object.values(ports).includes(value.port);
-    onChange({ ...value, security, port: usual ? ports[security] : value.port });
-  }
-
-  return (
-    <fieldset>
-      <legend className="text-sm font-medium">{title}</legend>
-      <div className="mt-1 grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
-        <Labelled label="Server">
-          <input
-            className={field}
-            required
-            autoCapitalize="none"
-            value={value.host}
-            onChange={(e) => onChange({ ...value, host: e.target.value })}
-          />
-        </Labelled>
-        <Labelled label="Port">
-          <input
-            className={field}
-            type="number"
-            required
-            min={1}
-            max={65535}
-            value={value.port || ""}
-            onChange={(e) => onChange({ ...value, port: Number(e.target.value) })}
-          />
-        </Labelled>
-        <Labelled label="Encryption">
-          <select
-            className={field}
-            value={value.security}
-            onChange={(e) => changeSecurity(e.target.value as Security)}
-          >
-            <option value="tls">TLS</option>
-            <option value="starttls">STARTTLS</option>
-            <option value="none">None</option>
-          </select>
-        </Labelled>
-      </div>
-    </fieldset>
-  );
-}
-
 function Result({ name, result }: { name: string; result: ConnectionResult }) {
   return (
-    <li className={result.ok ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-300"}>
+    <li className={result.ok ? "text-green-700 dark:text-green-400" : errorText}>
       {result.ok ? `✓ ${name} login works.` : `✗ ${name}: ${result.error}`}
     </li>
   );

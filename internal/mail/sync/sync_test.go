@@ -8,8 +8,10 @@ import (
 	"log"
 	"net"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,6 +49,9 @@ type env struct {
 	// onSearch runs before the server searches, if set.
 	onSearch func(*imap.SearchCriteria)
 
+	// badSearch replaces what the server answers to searches, if set.
+	badSearch atomic.Pointer[string]
+
 	connMu sync.Mutex
 	conns  []net.Conn // accepted by the server, oldest first
 }
@@ -63,8 +68,24 @@ func (r recorder) Accept() (net.Conn, error) {
 		r.env.connMu.Lock()
 		r.env.conns = append(r.env.conns, c)
 		r.env.connMu.Unlock()
+		c = badConn{c, r.env}
 	}
 	return c, err
+}
+
+type badConn struct {
+	net.Conn
+	env *env
+}
+
+var searchAnswer = regexp.MustCompile(`\* SEARCH[^\r]*`)
+
+func (c badConn) Write(b []byte) (int, error) {
+	if bad := c.env.badSearch.Load(); bad != nil {
+		_, err := c.Conn.Write(searchAnswer.ReplaceAllLiteral(b, []byte(*bad)))
+		return len(b), err
+	}
+	return c.Conn.Write(b)
 }
 
 func newEnv(t *testing.T) *env {

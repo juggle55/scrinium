@@ -108,6 +108,40 @@ func TestLimiterForgetsAndStaysBounded(t *testing.T) {
 	}
 }
 
+// A blocked client must not be able to push its own block out of the list.
+func TestBlockedClientsCannotFillTheLimiter(t *testing.T) {
+	l, _ := newTestLimiter()
+	for range freeFailures {
+		l.begin("alice", testIP)
+	}
+	before := len(l.entries)
+	for i := range maxKeys + 500 {
+		if l.begin(fmt.Sprint("user", i), testIP) == 0 {
+			t.Fatalf("attempt %d was allowed", i)
+		}
+	}
+	if len(l.entries) != before {
+		t.Errorf("%d entries, want %d", len(l.entries), before)
+	}
+}
+
+func TestLimiterKeepsBlocksWhenFull(t *testing.T) {
+	l, c := newTestLimiter()
+	for range freeFailures + 3 { // the last ones wait
+		c.advance(l.begin("alice", testIP))
+		l.begin("alice", testIP)
+	}
+	for i := range maxKeys { // from many addresses
+		l.begin(fmt.Sprint("user", i), addr(i))
+	}
+	if l.begin("alice", addr(maxKeys)) == 0 || l.begin("bob", testIP) == 0 {
+		t.Error("the blocks were dropped")
+	}
+	if len(l.entries) > maxKeys {
+		t.Errorf("%d entries", len(l.entries))
+	}
+}
+
 func TestIPKeyGroupsIPv6Networks(t *testing.T) {
 	key := func(s string) string { return ipKey(netip.MustParseAddr(s)) }
 	if key("2001:db8::1") != key("2001:db8::ffff:1") {

@@ -41,12 +41,20 @@ func (l *limiter) begin(name string, ip netip.Addr) time.Duration {
 	defer l.mu.Unlock()
 	now := l.now()
 
-	user, addr := l.get(userKey(name), now), l.get(ipKey(ip), now)
-	if wait := max(user.blockedUntil.Sub(now), addr.blockedUntil.Sub(now)); wait > 0 {
+	// Refused attempts leave no trace. Otherwise a blocked client could fill the
+	// list with made-up names until its own entry is dropped.
+	wait := time.Duration(0)
+	for _, key := range []string{userKey(name), ipKey(ip)} {
+		if e := l.entries[key]; e != nil && !e.stale(now) {
+			wait = max(wait, e.blockedUntil.Sub(now))
+		}
+	}
+	if wait > 0 {
 		return wait
 	}
-	user.fail(now, userMaxDelay)
-	addr.fail(now, ipMaxDelay)
+	l.makeRoom(2, now)
+	l.get(userKey(name), now).fail(now, userMaxDelay)
+	l.get(ipKey(ip), now).fail(now, ipMaxDelay)
 	return 0
 }
 
@@ -78,21 +86,31 @@ func (l *limiter) pruneLocked(now time.Time) {
 }
 
 func (l *limiter) get(key string, now time.Time) *limitEntry {
-	if e := l.entries[key]; e != nil && !e.stale(now) {
-		return e
+	e := l.entries[key]
+	if e == nil || e.stale(now) {
+		e = &limitEntry{last: now}
+		l.entries[key] = e
 	}
-	if len(l.entries) >= maxKeys {
-		l.pruneLocked(now)
-		for k := range l.entries { // still full: drop arbitrary entries
-			if len(l.entries) < maxKeys {
-				break
-			}
-			delete(l.entries, k)
-		}
-	}
-	e := &limitEntry{last: now}
-	l.entries[key] = e
 	return e
+}
+
+// makeRoom drops the entries with the fewest failures until n more fit, and
+// the oldest of those first. Blocked ones therefore go last.
+func (l *limiter) makeRoom(n int, now time.Time) {
+	if len(l.entries)+n <= maxKeys {
+		return
+	}
+	l.pruneLocked(now)
+	for len(l.entries)+n > maxKeys {
+		var key string
+		var least *limitEntry
+		for k, e := range l.entries {
+			if least == nil || e.failures < least.failures || e.failures == least.failures && e.last.Before(least.last) {
+				key, least = k, e
+			}
+		}
+		delete(l.entries, key)
+	}
 }
 
 func (e *limitEntry) stale(now time.Time) bool {

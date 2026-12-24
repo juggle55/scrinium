@@ -13,8 +13,8 @@ is built for one person (or a family) self-hosting on a small server.
 > **Status: early (milestone M3).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
-> servers. Google and Microsoft accounts can sign in without a password. Calendar
-> and contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
+> servers. Google and Microsoft accounts can sign in without a password. The
+> calendar shows events, but cannot change them yet; contacts are still missing. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
 
@@ -193,9 +193,11 @@ internal/accounts/   mail accounts of each user
 internal/auth/       users, password hashing, sessions, login limiter
 internal/calendar/   login to the calendar server, copy of all events, reading them
 internal/config/     environment variables
+internal/contain/    keeps a panic from ending the program
 internal/dav/        CalDAV client
 internal/db/         SQLite connection, embedded migrations (append-only)
 internal/events/     live updates for the browsers of a user
+internal/invalid/    the error for input that the user has to correct
 internal/mail/cache/ folders and message envelopes in SQLite
 internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
 internal/mail/images/ loading remote images without exposing the network
@@ -203,6 +205,8 @@ internal/mail/mime/  parsing and building messages, sanitizing HTML
 internal/mail/send/  drafts, outbox, sending over SMTP
 internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
 internal/oauth/      signing in at mail providers
+internal/quote/      makes texts from other servers safe to show
+internal/retry/      when to try again after a failure
 internal/secrets/    encryption of stored passwords and tokens
 internal/server/     HTTP routes, API, SPA serving, security headers
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go

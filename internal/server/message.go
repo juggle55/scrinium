@@ -1,16 +1,12 @@
 package server
 
 import (
-	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
-	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/mail/cache"
-	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
@@ -46,7 +42,7 @@ func (s *server) openMessage(r *http.Request) (cache.Location, *mime.Message, er
 }
 
 func (s *server) openMessageID(r *http.Request, id int64) (cache.Location, *mime.Message, error) {
-	l, err := s.opts.Mail.Locate(r.Context(), currentUser(r.Context()).ID, id)
+	l, err := s.opts.Mail.Locate(r.Context(), userID(r), id)
 	if err != nil {
 		return l, nil, err
 	}
@@ -60,11 +56,6 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 		messageError(w, err)
 		return
 	}
-	if err := s.markSeen(r.Context(), l); err != nil {
-		// Still worth showing. Some folders cannot be changed, for example.
-		slog.Warn("cannot mark a message as read", "account", l.AccountID, "err", err)
-	}
-
 	resp := messageResponse{
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
@@ -82,15 +73,34 @@ func (s *server) getMessage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func (s *server) markSeen(ctx context.Context, l cache.Location) error {
-	if l.Seen() {
-		return nil
+// messageOpened marks a message as read, unless the user has switched that off.
+// Reading it does not do that, because a GET request must not change anything:
+// a link on any website can send one.
+func (s *server) messageOpened(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	l, err := s.opts.Mail.Locate(ctx, userID(r), pathID(r))
+	if err != nil {
+		messageError(w, err)
+		return
 	}
-	p, err := s.loadPreferences(ctx)
-	if err != nil || !p.MarkSeenOnOpen {
-		return err
+	p, err := s.opts.Auth.Preferences(ctx, userID(r))
+	if err != nil {
+		fail(w, err)
+		return
 	}
-	return s.opts.Sync.MarkSeen(ctx, currentUser(ctx).ID, l)
+	if p.MarkSeenOnOpen && !l.Seen() {
+		results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: userID(r), IDs: []int64{l.ID}, Action: mailsync.Seen})
+		if err == nil {
+			err = results[0].Err
+		}
+		if err != nil {
+			// Some folders cannot be changed, for example.
+			text, _ := explainAction(err)
+			writeError(w, http.StatusBadGateway, text)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) getPart(w http.ResponseWriter, r *http.Request) {
@@ -143,60 +153,32 @@ func writeData(w http.ResponseWriter, mediaType, disposition string, data []byte
 	w.Write(data) //nolint:errcheck
 }
 
+// messageError is for errors from opening a message. Those that explain does
+// not know come from the connection.
 func messageError(w http.ResponseWriter, err error) {
-	var connErr *connect.Error
-	switch {
-	case errors.Is(err, cache.ErrNotFound):
-		writeError(w, http.StatusNotFound, "This message does not exist.")
-	case errors.Is(err, mailsync.ErrGone):
-		writeError(w, http.StatusNotFound, "This message is no longer on the server. It may have been moved or deleted.")
-	case errors.Is(err, mailsync.ErrTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "This message is larger than 50 MB, which is more than Scrinium can open.")
-	case errors.As(err, &connErr):
-		writeError(w, http.StatusBadGateway, connErr.Message)
-	case accounts.Explain(err) != "", errors.Is(err, accounts.ErrNotFound):
-		accountError(w, err)
-	default:
-		slog.Warn("cannot open a message", "err", err)
-		writeError(w, http.StatusBadGateway, "The mail server did not deliver the message.")
+	if status, _ := explain(err); status != 0 {
+		fail(w, err)
+		return
 	}
+	slog.Warn("cannot open a message", "err", err)
+	writeError(w, http.StatusBadGateway, "The mail server did not deliver the message.")
 }
 
 // --- preferences -------------------------------------------------------------
 
-type preferences struct {
-	MarkSeenOnOpen bool `json:"markSeenOnOpen"`
-}
-
-func (s *server) loadPreferences(ctx context.Context) (p preferences, err error) {
-	err = s.opts.DB.QueryRowContext(ctx, `SELECT mark_seen_on_open FROM users WHERE id = ?`, currentUser(ctx).ID).Scan(&p.MarkSeenOnOpen)
-	return p, err
-}
-
 func (s *server) getPreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.loadPreferences(r.Context())
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
+	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
+	respond(w, http.StatusOK, p, err)
 }
 
 // updatePreferences changes the fields present in the request.
 func (s *server) updatePreferences(w http.ResponseWriter, r *http.Request) {
-	p, err := s.loadPreferences(r.Context())
-	if err != nil {
-		internalError(w, err)
-		return
+	p, err := s.opts.Auth.Preferences(r.Context(), userID(r))
+	if err == nil {
+		err = readJSON(w, r, &p)
 	}
-	if err := readJSON(w, r, &p); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
-		return
+	if err == nil {
+		err = s.opts.Auth.SetPreferences(r.Context(), userID(r), p)
 	}
-	if _, err := s.opts.DB.ExecContext(r.Context(), `UPDATE users SET mark_seen_on_open = ? WHERE id = ?`,
-		p.MarkSeenOnOpen, currentUser(r.Context()).ID); err != nil {
-		internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
+	respond(w, http.StatusOK, p, err)
 }

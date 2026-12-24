@@ -3,29 +3,20 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/mail/connect"
-	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 const connectionTestTimeout = 15 * time.Second
 
-var errBadRequest = errors.New("invalid request")
-
 func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Accounts.List(r.Context(), currentUser(r.Context()).ID)
-	if err != nil {
-		accountError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, list)
+	list, err := s.opts.Accounts.List(r.Context(), userID(r))
+	respond(w, http.StatusOK, list, err)
 }
 
 func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
@@ -35,12 +26,12 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Enabled, req.SaveSent = true, true // unless the request says otherwise
 	if err := readJSON(w, r, &req); err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
-	a, err := s.opts.Accounts.Create(r.Context(), currentUser(r.Context()).ID, req.Settings, req.Password)
+	a, err := s.opts.Accounts.Create(r.Context(), userID(r), req.Settings, req.Password)
 	if err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
 	s.opts.Sync.Refresh(a.ID)
@@ -49,21 +40,17 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
 
 // updateAccount changes the fields present in the request and keeps the rest.
 func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
-	id, err := accountID(r)
-	if err != nil {
-		accountError(w, err)
-		return
-	}
+	id := pathID(r)
 	var body json.RawMessage
 	var req struct {
 		Password *string `json:"password"`
 	}
 	if err := readJSON(w, r, &body); err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
-		accountError(w, errBadRequest)
+		fail(w, errBadRequest)
 		return
 	}
 	edit := func(current *accounts.Settings) error {
@@ -73,39 +60,28 @@ func (s *server) updateAccount(w http.ResponseWriter, r *http.Request) {
 		return nil
 	}
 	var a accounts.Account
-	err = s.changeAccount(r, id, func(userID int64) (err error) {
-		a, err = s.opts.Accounts.Update(r.Context(), userID, id, edit, req.Password)
+	err := s.changeAccount(r, id, func() (err error) {
+		a, err = s.opts.Accounts.Update(r.Context(), userID(r), id, edit, req.Password)
 		return err
 	})
-	if err != nil {
-		accountError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, a)
+	respond(w, http.StatusOK, a, err)
 }
 
 func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
-	id, err := accountID(r)
-	if err == nil {
-		err = s.changeAccount(r, id, func(userID int64) error {
-			return s.opts.Accounts.Delete(r.Context(), userID, id)
-		})
-	}
-	if err != nil {
-		accountError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	id := pathID(r)
+	err := s.changeAccount(r, id, func() error {
+		return s.opts.Accounts.Delete(r.Context(), userID(r), id)
+	})
+	respond(w, http.StatusNoContent, nil, err)
 }
 
 // changeAccount runs change while the account's sync is stopped. Accounts of
 // other users are refused before touching their sync.
-func (s *server) changeAccount(r *http.Request, id int64, change func(userID int64) error) error {
-	userID := currentUser(r.Context()).ID
-	if _, err := s.opts.Accounts.Get(r.Context(), userID, id); err != nil {
+func (s *server) changeAccount(r *http.Request, id int64, change func() error) error {
+	if _, err := s.opts.Accounts.Get(r.Context(), userID(r), id); err != nil {
 		return err
 	}
-	return s.opts.Sync.Change(id, func() error { return change(userID) })
+	return s.opts.Sync.Change(id, change)
 }
 
 type connectionResult struct {
@@ -122,12 +98,12 @@ func (s *server) testAccount(w http.ResponseWriter, r *http.Request) {
 		AccountID int64   `json:"accountId"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
-	imapServer, smtpServer, err := s.opts.Accounts.Servers(r.Context(), currentUser(r.Context()).ID, req.AccountID, req.Settings, req.Password)
+	imapServer, smtpServer, err := s.opts.Accounts.Servers(r.Context(), userID(r), req.AccountID, req.Settings, req.Password)
 	if err != nil {
-		accountError(w, err)
+		fail(w, err)
 		return
 	}
 
@@ -144,18 +120,22 @@ func tryLogins(ctx context.Context, imapServer, smtpServer connect.Server) (imap
 	defer cancel()
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		client, err := connect.IMAP(ctx, imapServer, nil)
-		if err == nil {
-			client.Close() //nolint:errcheck
-		}
-		imapErr = err
+		imapErr = contain.Panics(func() error {
+			client, err := connect.IMAP(ctx, imapServer, nil)
+			if err == nil {
+				client.Close() //nolint:errcheck
+			}
+			return err
+		})
 	})
 	wg.Go(func() {
-		client, err := connect.SMTP(ctx, smtpServer)
-		if err == nil {
-			client.Close() //nolint:errcheck
-		}
-		smtpErr = err
+		smtpErr = contain.Panics(func() error {
+			client, err := connect.SMTP(ctx, smtpServer)
+			if err == nil {
+				client.Close() //nolint:errcheck
+			}
+			return err
+		})
 	})
 	wg.Wait()
 	return imapErr, smtpErr
@@ -166,50 +146,4 @@ func toResult(err error) connectionResult {
 		return connectionResult{Error: err.Error()}
 	}
 	return connectionResult{OK: true}
-}
-
-func accountID(r *http.Request) (int64, error) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		return 0, accounts.ErrNotFound
-	}
-	return id, nil
-}
-
-// readJSON decodes a request body of limited size that holds one JSON value.
-func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	return readLargeJSON(w, r, v, 16<<10)
-}
-
-func readLargeJSON(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	if d.Decode(v) != nil {
-		return errBadRequest
-	}
-	if _, err := d.Token(); err != io.EOF {
-		return errBadRequest
-	}
-	return nil
-}
-
-func accountError(w http.ResponseWriter, err error) {
-	var invalid *accounts.InvalidError
-	switch {
-	case errors.Is(err, accounts.ErrNotFound):
-		writeError(w, http.StatusNotFound, "This account does not exist.")
-	case errors.As(err, &invalid):
-		writeError(w, http.StatusBadRequest, invalid.Reason)
-	case errors.Is(err, accounts.ErrPasswordNeeded):
-		writeError(w, http.StatusBadRequest, "Enter the password again. It is needed when the server, encryption or user name changes, or when the stored one cannot be read.")
-	case errors.Is(err, accounts.ErrUnsent):
-		writeError(w, http.StatusConflict, "This account still has messages in the outbox. Send or discard them first.")
-	case errors.Is(err, secrets.ErrNoKey):
-		writeError(w, http.StatusConflict, "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.")
-	case errors.Is(err, errBadRequest):
-		writeError(w, http.StatusBadRequest, "invalid request")
-	case accounts.Explain(err) != "":
-		writeError(w, http.StatusConflict, accounts.Explain(err))
-	default:
-		internalError(w, err)
-	}
 }

@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/juggle55/scrinium/internal/invalid"
 )
 
 // Kind is what a condition looks at.
@@ -47,11 +49,6 @@ func (q Query) NeedsTexts() bool {
 	return slices.ContainsFunc(q, func(c Condition) bool { return c.Kind == Any && !c.Not })
 }
 
-// InvalidError explains to the user what is wrong with a query.
-type InvalidError struct{ Reason string }
-
-func (e *InvalidError) Error() string { return e.Reason }
-
 const maxLength = 500
 
 var textFilters = map[string]Kind{"from": From, "to": To, "subject": Subject, "in": In}
@@ -60,7 +57,7 @@ var textFilters = map[string]Kind{"from": From, "to": To, "subject": Subject, "i
 // are ignored, because the user is probably still typing.
 func Parse(input string, loc *time.Location) (Query, error) {
 	if utf8.RuneCountInString(input) > maxLength {
-		return nil, &InvalidError{fmt.Sprintf("The search is too long. Use at most %d characters.", maxLength)}
+		return nil, invalid.New(fmt.Sprintf("The search is too long. Use at most %d characters.", maxLength))
 	}
 	rest := []rune(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -140,17 +137,17 @@ func (c *Condition) set(filter, value string, loc *time.Location) error {
 		case "flagged":
 			c.Kind = Flagged
 		default:
-			return &InvalidError{"After is: use unread, read or flagged."}
+			return invalid.New("After is: use unread, read or flagged.")
 		}
 	case "has":
 		if !strings.EqualFold(value, "attachment") {
-			return &InvalidError{"After has: use attachment."}
+			return invalid.New("After has: use attachment.")
 		}
 		c.Kind = Attachment
 	case "before", "after":
 		t, err := time.ParseInLocation(time.DateOnly, value, loc)
 		if err != nil {
-			return &InvalidError{"After " + filter + ": use a date like 2026-12-31."}
+			return invalid.New("After " + filter + ": use a date like 2026-12-31.")
 		}
 		c.Kind, c.Time = After, t
 		if filter == "before" {

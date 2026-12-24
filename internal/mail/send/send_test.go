@@ -20,6 +20,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -98,9 +99,14 @@ func (e *env) must(err error) {
 
 func (e *env) set(f func()) { e.mu.Lock(); defer e.mu.Unlock(); f() }
 
+var errPanics = errors.New("panics")
+
 func (e *env) SaveSent(_ context.Context, _ int64, raw []byte, _ string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.saveErr == errPanics {
+		panic(e.saveErr)
+	}
 	if e.saveErr == nil {
 		e.saved = append(e.saved, string(raw))
 	}
@@ -430,8 +436,14 @@ func TestStoppingDoesNotCountAsFailure(t *testing.T) {
 }
 
 func TestOnlyTheCopyIsRepeated(t *testing.T) {
+	for _, saveErr := range []error{errors.New("no"), errPanics} {
+		t.Run(saveErr.Error(), func(t *testing.T) { testCopyIsRepeated(t, saveErr) })
+	}
+}
+
+func testCopyIsRepeated(t *testing.T, saveErr error) {
 	e := newEnv(t)
-	e.saveErr = errors.New("no")
+	e.saveErr = saveErr
 	e.queue("bob@x.test")
 	e.must(e.service.Start())
 	e.wait("copy failed twice", func(l []Item) bool { return in(Sent)(l) && l[0].Attempts > 1 })
@@ -475,8 +487,8 @@ func TestAccountWithUnsentMessages(t *testing.T) {
 	if d.AccountID != 0 || d.To != "carol@x.test" {
 		t.Errorf("draft = %+v", d)
 	}
-	var invalid *InvalidError
-	if _, err := e.service.Queue(ctx, userID, other); !errors.As(err, &invalid) {
+	var wrong *invalid.Error
+	if _, err := e.service.Queue(ctx, userID, other); !errors.As(err, &wrong) {
 		t.Errorf("sent without an account: %v", err)
 	}
 }
@@ -534,8 +546,8 @@ func TestDrafts(t *testing.T) {
 		c.AccountID = e.account
 		id := e.draft("x")
 		e.must(s.UpdateDraft(ctx, userID, id, c))
-		var invalid *InvalidError
-		if _, err := s.Queue(ctx, userID, id); !errors.As(err, &invalid) {
+		var wrong *invalid.Error
+		if _, err := s.Queue(ctx, userID, id); !errors.As(err, &wrong) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}

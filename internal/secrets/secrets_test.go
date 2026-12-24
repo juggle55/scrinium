@@ -113,3 +113,19 @@ func TestLoad(t *testing.T) {
 		t.Errorf("missing file: %v", err)
 	}
 }
+
+func TestExposed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key")
+	for mode, want := range map[os.FileMode]bool{0o600: false, 0o400: false, 0o640: true, 0o644: true} {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		if got := Exposed(path); got != want {
+			t.Errorf("%v: %v", mode, got)
+		}
+		os.Remove(path)
+	}
+}

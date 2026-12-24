@@ -17,6 +17,16 @@ import (
 
 const sessionCookie = "scrinium_session"
 
+// cookieName adds a prefix with which browsers only accept the cookie from this
+// very host over HTTPS. Otherwise another subdomain could set it, and log
+// someone in as a different user.
+func (s *server) cookieName() string {
+	if s.opts.InsecureCookies {
+		return sessionCookie
+	}
+	return "__Host-" + sessionCookie
+}
+
 type userKey struct{}
 
 // currentUser returns the logged-in user. It may only be called from
@@ -24,6 +34,9 @@ type userKey struct{}
 func currentUser(ctx context.Context) auth.User {
 	return ctx.Value(userKey{}).(auth.User)
 }
+
+// userID is the id of the logged-in user, see currentUser.
+func userID(r *http.Request) int64 { return currentUser(r.Context()).ID }
 
 // requireSession answers 401 unless the request has a valid session, and puts
 // the user into the request context.
@@ -35,16 +48,20 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if err != nil {
-			internalError(w, err)
+			fail(w, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
+		r = r.WithContext(context.WithValue(r.Context(), userKey{}, user))
+		if r.ContentLength != 0 {
+			r.Body = patientBody{r.Body, http.NewResponseController(w)}
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
 // authenticate returns the user of the session, or auth.ErrNoSession.
 func (s *server) authenticate(w http.ResponseWriter, r *http.Request) (auth.User, error) {
-	token := sessionToken(r)
+	token := s.sessionToken(r)
 	if token == "" {
 		return auth.User{}, auth.ErrNoSession
 	}
@@ -56,8 +73,8 @@ func (s *server) authenticate(w http.ResponseWriter, r *http.Request) (auth.User
 }
 
 // sessionToken is empty if there is no session cookie.
-func sessionToken(r *http.Request) string {
-	cookie, err := r.Cookie(sessionCookie)
+func (s *server) sessionToken(r *http.Request) string {
+	cookie, err := r.Cookie(s.cookieName())
 	if err != nil {
 		return ""
 	}
@@ -70,7 +87,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		fail(w, errBadRequest)
 		return
 	}
 
@@ -89,7 +106,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("failed login", "ip", ip)
 		writeError(w, http.StatusUnauthorized, "wrong user name or password")
 	case err != nil:
-		internalError(w, err)
+		fail(w, err)
 	default:
 		s.setSessionCookie(w, token, auth.SessionLifetime)
 		writeJSON(w, http.StatusOK, user)
@@ -97,11 +114,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie(sessionCookie); err == nil {
-		if err := s.opts.Auth.Logout(r.Context(), cookie.Value); err != nil {
-			internalError(w, err)
-			return
-		}
+	if err := s.opts.Auth.Logout(r.Context(), s.sessionToken(r)); err != nil {
+		fail(w, err)
+		return
 	}
 	s.setSessionCookie(w, "", -time.Second) // delete it
 	w.WriteHeader(http.StatusNoContent)
@@ -113,7 +128,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) setSessionCookie(w http.ResponseWriter, value string, lifetime time.Duration) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
+		Name:     s.cookieName(),
 		Value:    value,
 		Path:     "/",
 		MaxAge:   int(lifetime.Seconds()),

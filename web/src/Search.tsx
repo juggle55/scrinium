@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, type MessagePage } from "./api";
+import { MenuButton } from "./Drawer";
 import { folderLabel } from "./folders";
-import { mailboxesKey, searchKey } from "./live";
 import MessageList from "./MessageList";
+import { accountsQuery, mailboxesQuery, searchKey } from "./queries";
 import { navigate, usePageState } from "./router";
 import { useShortcuts } from "./shortcuts";
-import { MenuButton } from "./Sidebar";
 import { useTextSearch, type TextSearch } from "./textSearch";
+import { errorText } from "./ui";
 
 const typingDelay = 200;
 const maxOpened = 1000; // the server allows as many again for hits in texts
@@ -44,7 +45,7 @@ const examples = [
 export default function Search({ selected }: { selected?: number }) {
   const state: SearchState = { query: "", from: "/", ...usePageState<SearchState>() };
   const { query, from, here } = state;
-  const mailbox = useQuery({ queryKey: mailboxesKey, queryFn: api.mailboxes }).data?.find((m) => m.id === state.mailbox);
+  const mailbox = useQuery(mailboxesQuery).data?.find((m) => m.id === state.mailbox);
   const mailboxId = here ? state.mailbox : undefined;
 
   const input = useRef<HTMLInputElement>(null);
@@ -189,7 +190,7 @@ function emptyText({ state }: TextSearch): string {
 
 /** Offers to search message texts and tells how that is going. */
 function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () => void; onCancel: () => void }) {
-  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts }).data;
+  const accounts = useQuery(accountsQuery).data;
   const name = (id: number) => accounts?.find((a) => a.id === id)?.displayName ?? "an account";
   const { state, searching, errors, incomplete, found, stopped } = search;
   const running = state === "running";
@@ -213,7 +214,7 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
         </button>
       </div>
       {errors.map((e) => (
-        <p key={e.accountId} role="alert" className="mt-1 text-red-700 dark:text-red-300">
+        <p key={e.accountId} role="alert" className={`mt-1 ${errorText}`}>
           {name(e.accountId)}: {e.text}
         </p>
       ))}

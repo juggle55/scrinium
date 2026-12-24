@@ -1,15 +1,8 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
+import type { AccountStatus } from "./api";
+import { accountsQuery, accountStatusKey, accountStatusQuery, calendarsQuery, draftsQuery, mailboxesQuery, outboxQuery, reloadCalendar } from "./queries";
 import { queryClient, meKey } from "./session";
-import type { AccountStatus, Mailbox } from "./api";
-
-export const mailboxesKey = ["mailboxes"];
-export const statusKey = (accountId: number) => ["accountStatus", accountId];
-export const outboxKey = ["outbox"];
-export const draftsKey = ["drafts"];
-export const calendarsKey = ["calendars"];
-export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
-export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];
 
 const reconnectDelay = 5000;
 const minReloadInterval = 500;
@@ -26,21 +19,21 @@ export function useLiveUpdates() {
       source.onopen = () => {
         // Events from before the connection are lost, so load everything.
         reload("all");
-        queryClient.invalidateQueries({ queryKey: ["accountStatus"] });
-        queryClient.invalidateQueries({ queryKey: outboxKey });
-        queryClient.invalidateQueries({ queryKey: draftsKey });
-        queryClient.invalidateQueries({ queryKey: calendarsKey });
+        queryClient.invalidateQueries({ queryKey: accountStatusKey });
+        queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
+        queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
+        reloadCalendar();
       };
-      source.addEventListener("calendar.changed", () => queryClient.invalidateQueries({ queryKey: calendarsKey }));
-      source.addEventListener("calendar.status", () => queryClient.invalidateQueries({ queryKey: calendarsKey }));
-      source.addEventListener("outbox.changed", () => queryClient.invalidateQueries({ queryKey: outboxKey }));
+      source.addEventListener("calendar.changed", reloadCalendar);
+      source.addEventListener("calendar.status", () => queryClient.invalidateQueries({ queryKey: calendarsQuery.queryKey }));
+      source.addEventListener("outbox.changed", () => queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey }));
       source.addEventListener("mailbox.changed", (e) => reload(JSON.parse(e.data).mailboxId as number));
       source.addEventListener("account.status", (e) => {
         const status = JSON.parse(e.data) as AccountStatus;
-        queryClient.setQueryData(statusKey(status.accountId), status);
+        queryClient.setQueryData(accountStatusQuery(status.accountId).queryKey, status);
         if (status.state === "stopped") {
           // The account may need a new sign-in now.
-          queryClient.invalidateQueries({ queryKey: ["accounts"] });
+          queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
         }
       });
       source.onerror = () => {
@@ -77,8 +70,8 @@ function reloader(client: QueryClient) {
     while (pending.size > 0) {
       const changed = new Set(pending);
       pending.clear();
-      await client.invalidateQueries({ queryKey: mailboxesKey });
-      const boxes = client.getQueryData<Mailbox[]>(mailboxesKey);
+      await client.invalidateQueries({ queryKey: mailboxesQuery.queryKey });
+      const boxes = client.getQueryData(mailboxesQuery.queryKey);
       const inInbox = [...changed].some((id) => {
         const box = boxes?.find((b) => b.id === id);
         return !box || box.role === "inbox";

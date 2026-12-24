@@ -16,6 +16,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/search"
 )
@@ -98,6 +99,7 @@ func TestSearchTexts(t *testing.T) {
 	e.write("Archive", "old", "an old invoice", 5)
 	e.write("Trash", "trashed", "invoice", 6)
 	e.write("Junk", "spam", "invoice", 7)
+	e.manager.opts.Poll = time.Hour // so that no sync repairs what is changed below
 	e.start(password)
 	e.eventuallyState(Idle)
 	e.eventuallyList("INBOX", "paid* invoice* plain* Versicherungsnummer*")
@@ -132,8 +134,8 @@ func TestSearchTexts(t *testing.T) {
 		}
 	}
 	q, _ := search.Parse("x in:nowhere", time.UTC)
-	var invalid *search.InvalidError
-	if _, err := e.manager.SearchTexts(context.Background(), userID, q, 0); !errors.As(err, &invalid) {
+	var wrong *invalid.Error
+	if _, err := e.manager.SearchTexts(context.Background(), userID, q, 0); !errors.As(err, &wrong) {
 		t.Errorf("unknown folder: %v", err)
 	}
 

@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Account, type AccountStatus } from "./api";
 import AccountForm from "./AccountForm";
+import { api, type Account, type AccountStatus } from "./api";
 import CalendarSettings from "./CalendarSettings";
-import { mailboxesKey, messagesKey, statusKey } from "./live";
+import { ConfirmRemoval, Failure } from "./parts";
 import { colors, permissionPage } from "./presets";
+import { accountsQuery, accountStatusQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
 import { useSignIn, useSignInResult } from "./signIn";
-import { errorBox, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, primaryButton, secondaryButton, warningBox } from "./ui";
 
 export default function Settings() {
-  const accounts = useQuery({ queryKey: ["accounts"], queryFn: api.accounts });
-  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const accounts = useQuery(accountsQuery);
+  const status = useQuery(statusQuery);
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const { result: signedIn, dismiss } = useSignInResult();
 
@@ -77,10 +78,10 @@ export default function Settings() {
 
 function Reading() {
   const queryClient = useQueryClient();
-  const preferences = useQuery({ queryKey: ["preferences"], queryFn: api.preferences });
+  const preferences = useQuery(preferencesQuery);
   const save = useMutation({
     mutationFn: api.updatePreferences,
-    onSuccess: (data) => queryClient.setQueryData(["preferences"], data),
+    onSuccess: (data) => queryClient.setQueryData(preferencesQuery.queryKey, data),
   });
   if (!preferences.data) {
     return null;
@@ -98,39 +99,30 @@ function Reading() {
         Mark messages as read when I open them
       </label>
       {save.isError && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <Failure>
           That did not work: {save.error.message}
-        </p>
+        </Failure>
       )}
     </section>
   );
 }
 
 function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boolean; onEdit: () => void }) {
-  const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
     mutationFn: () => api.deleteAccount(account.id),
     // Also after an error: the account may already be gone.
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["status"] });
-      queryClient.invalidateQueries({ queryKey: mailboxesKey });
-      queryClient.invalidateQueries({ queryKey: messagesKey("unified") });
-    },
+    onSettled: () => void reloadAccounts(),
   });
-  const sync = useQuery({ queryKey: statusKey(account.id), queryFn: () => api.accountStatus(account.id) }).data;
+  const sync = useQuery(accountStatusQuery(account.id)).data;
   const toggle = useMutation({
     mutationFn: () => api.updateAccount(account.id, { enabled: !account.enabled }),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: messagesKey("unified") });
-    },
+    onSettled: () => void reloadAccounts(),
   });
 
   const signIn = useSignIn();
   const { provider } = account;
-  const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers, enabled: !!provider });
+  const providers = useQuery({ ...providersQuery, enabled: !!provider });
   const canSignIn = !!providers.data?.some((p) => p.id === provider);
 
   return (
@@ -162,7 +154,7 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
         </p>
       )}
       {(account.hasPassword || provider) && sync?.lastError && (
-        <p className="mt-2 text-sm text-red-700 dark:text-red-300">
+        <p className={`mt-2 text-sm ${errorText}`}>
           {sync.lastError}
           {sync.state === "stopped" && !provider && " Syncing has stopped; edit the account to try again."}
         </p>
@@ -178,43 +170,29 @@ function AccountRow({ account, noKey, onEdit }: { account: Account; noKey: boole
         </button>
       )}
       {signIn.isError && (
-        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+        <Failure className="mt-2">
           That did not work: {signIn.error.message}
-        </p>
+        </Failure>
       )}
       {toggle.isError && (
-        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+        <Failure className="mt-2">
           That did not work: {toggle.error.message}
-        </p>
+        </Failure>
       )}
       {confirming && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex-1 max-md:basis-full">
-            Remove this account from Scrinium? Your mail stays on the server.
-            {permissionPage(account) && (
-              <>
-                {" "}
-                Scrinium forgets its access, but the permission itself stays until you{" "}
-                <a href={permissionPage(account)} target="_blank" rel="noreferrer" className="underline">
-                  remove it at the provider
-                </a>
-                .
-              </>
-            )}
-            {remove.isError && ` Failed: ${remove.error.message}`}
-          </span>
-          <button
-            type="button"
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
-            className="rounded-md bg-red-700 px-3 py-2 font-medium text-white disabled:opacity-60"
-          >
-            Delete account
-          </button>
-          <button type="button" onClick={() => setConfirming(false)} className={secondaryButton}>
-            Keep
-          </button>
-        </div>
+        <ConfirmRemoval button="Delete account" removal={remove} onKeep={() => setConfirming(false)}>
+          Remove this account from Scrinium? Your mail stays on the server.
+          {permissionPage(account) && (
+            <>
+              {" "}
+              Scrinium forgets its access, but the permission itself stays until you{" "}
+              <a href={permissionPage(account)} target="_blank" rel="noreferrer" className="underline">
+                remove it at the provider
+              </a>
+              .
+            </>
+          )}
+        </ConfirmRemoval>
       )}
     </li>
   );

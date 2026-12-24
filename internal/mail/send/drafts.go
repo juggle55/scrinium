@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
@@ -27,11 +29,6 @@ var (
 	// ErrBusy means that a message is being sent at this moment.
 	ErrBusy = errors.New("the message is being sent right now")
 )
-
-// InvalidError reports input the user has to correct.
-type InvalidError struct{ Reason string }
-
-func (e *InvalidError) Error() string { return e.Reason }
 
 // Content is what the user edits. Addresses are kept as typed.
 type Content struct {
@@ -72,36 +69,31 @@ type Upload struct {
 const open = ` AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id)`
 
 // CreateDraft stores a new draft. It is listed once the user changes it.
-func (s *Service) CreateDraft(ctx context.Context, userID, accountID int64, o mime.Outgoing) (Draft, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Draft{}, err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE user_id = ? AND edited = 0 AND created_at < ?`,
-		userID, stamp(time.Now().Add(-untouchedAge))); err != nil {
-		return Draft{}, err
-	}
-	now := stamp(time.Now())
-	var id int64
-	err = tx.QueryRowContext(ctx, `
-		INSERT INTO drafts (user_id, account_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at)
-		VALUES (?1, (SELECT id FROM accounts WHERE id = ?2 AND user_id = ?1), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9) RETURNING id`,
-		userID, accountID, mime.FormatAddresses(o.To), mime.FormatAddresses(o.Cc), o.Subject, o.Text,
-		o.InReplyTo, strings.Join(o.References, " "), now).Scan(&id)
-	if err != nil {
-		return Draft{}, err
-	}
-	for _, a := range o.Attachments {
-		if _, err := s.addUpload(ctx, tx, id, a); err != nil {
-			return Draft{}, err
+func (s *Service) CreateDraft(ctx context.Context, userID, accountID int64, o mime.Outgoing) (d Draft, err error) {
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE user_id = ? AND edited = 0 AND created_at < ?`,
+			userID, db.Timestamp(time.Now().Add(-untouchedAge))); err != nil {
+			return err
 		}
-	}
-	d, err := getDraft(ctx, tx, userID, id)
-	if err != nil {
-		return Draft{}, err
-	}
-	return d, tx.Commit()
+		now := db.Timestamp(time.Now())
+		var id int64
+		err = tx.QueryRowContext(ctx, `
+			INSERT INTO drafts (user_id, account_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at)
+			VALUES (?1, (SELECT id FROM accounts WHERE id = ?2 AND user_id = ?1), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9) RETURNING id`,
+			userID, accountID, mime.FormatAddresses(o.To), mime.FormatAddresses(o.Cc), o.Subject, o.Text,
+			o.InReplyTo, strings.Join(o.References, " "), now).Scan(&id)
+		if err != nil {
+			return err
+		}
+		for _, a := range o.Attachments {
+			if _, err := s.addUpload(ctx, tx, id, a); err != nil {
+				return err
+			}
+		}
+		d, err = getDraft(ctx, tx, userID, id)
+		return err
+	})
+	return d, err
 }
 
 type queryer interface {
@@ -161,13 +153,13 @@ func (s *Service) Drafts(ctx context.Context, userID int64) ([]Summary, error) {
 // UpdateDraft replaces the content of a draft.
 func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) error {
 	if len(c.Text) > maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
-		return &InvalidError{"This text is too long."}
+		return invalid.New("This text is too long.")
 	}
 	return s.changeOne(ctx, `
 		UPDATE drafts SET account_id = (SELECT id FROM accounts WHERE id = ? AND user_id = drafts.user_id),
 			to_text = ?, cc_text = ?, bcc_text = ?, subject = ?, body = ?, edited = 1, updated_at = ?
 		WHERE id = ? AND user_id = ?`+open,
-		c.AccountID, c.To, c.Cc, c.Bcc, c.Subject, c.Text, stamp(time.Now()), id, userID)
+		c.AccountID, c.To, c.Cc, c.Bcc, c.Subject, c.Text, db.Timestamp(time.Now()), id, userID)
 }
 
 // DeleteDraft removes a draft and its attachments.
@@ -176,22 +168,17 @@ func (s *Service) DeleteDraft(ctx context.Context, userID, id int64) error {
 }
 
 // AddUpload attaches a file to a draft.
-func (s *Service) AddUpload(ctx context.Context, userID, draftID int64, a mime.Attachment) (Upload, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Upload{}, err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	res, err := tx.ExecContext(ctx, `UPDATE drafts SET edited = 1, updated_at = ? WHERE id = ? AND user_id = ?`+open,
-		stamp(time.Now()), draftID, userID)
-	if err := one(res, err); err != nil {
-		return Upload{}, err
-	}
-	u, err := s.addUpload(ctx, tx, draftID, a)
-	if err != nil {
-		return Upload{}, err
-	}
-	return u, tx.Commit()
+func (s *Service) AddUpload(ctx context.Context, userID, draftID int64, a mime.Attachment) (u Upload, err error) {
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE drafts SET edited = 1, updated_at = ? WHERE id = ? AND user_id = ?`+open,
+			db.Timestamp(time.Now()), draftID, userID)
+		if err := one(res, err); err != nil {
+			return err
+		}
+		u, err = s.addUpload(ctx, tx, draftID, a)
+		return err
+	})
+	return u, err
 }
 
 func (s *Service) addUpload(ctx context.Context, tx *sql.Tx, draftID int64, a mime.Attachment) (Upload, error) {
@@ -222,15 +209,11 @@ func (s *Service) changeOne(ctx context.Context, query string, args ...any) erro
 }
 
 func one(res sql.Result, err error) error {
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
+	changed, err := db.Changed(res, err)
+	if err == nil && !changed {
 		return ErrNotFound
 	}
-	return nil
+	return err
 }
 
 func notFound(err error) error {
@@ -239,6 +222,3 @@ func notFound(err error) error {
 	}
 	return err
 }
-
-// stamp formats a time so that text order is time order.
-func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }

@@ -16,7 +16,7 @@ const (
 )
 
 func (s *server) listDrafts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Send.Drafts(r.Context(), currentUser(r.Context()).ID)
+	list, err := s.opts.Send.Drafts(r.Context(), userID(r))
 	respond(w, http.StatusOK, list, err)
 }
 
@@ -29,10 +29,9 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		MessageID int64  `json:"messageId"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
-		sendError(w, err)
+		fail(w, err)
 		return
 	}
-	userID := currentUser(r.Context()).ID
 	var o mime.Outgoing
 	switch req.Mode {
 	case "", "new":
@@ -47,9 +46,9 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 			o = mime.Forward(m)
 			break
 		}
-		accounts, err := s.opts.Accounts.List(r.Context(), userID)
+		accounts, err := s.opts.Accounts.List(r.Context(), userID(r))
 		if err != nil {
-			internalError(w, err)
+			fail(w, err)
 			return
 		}
 		var own []string
@@ -58,15 +57,15 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		o = mime.Reply(m, req.Mode == "replyAll", own)
 	default:
-		sendError(w, errBadRequest)
+		fail(w, errBadRequest)
 		return
 	}
-	d, err := s.opts.Send.CreateDraft(r.Context(), userID, req.AccountID, o)
+	d, err := s.opts.Send.CreateDraft(r.Context(), userID(r), req.AccountID, o)
 	respond(w, http.StatusCreated, d, err)
 }
 
 func (s *server) getDraft(w http.ResponseWriter, r *http.Request) {
-	d, err := s.opts.Send.Draft(r.Context(), currentUser(r.Context()).ID, pathID(r))
+	d, err := s.opts.Send.Draft(r.Context(), userID(r), pathID(r))
 	respond(w, http.StatusOK, d, err)
 }
 
@@ -74,13 +73,13 @@ func (s *server) updateDraft(w http.ResponseWriter, r *http.Request) {
 	var c send.Content
 	err := readLargeJSON(w, r, &c, maxDraftJSON)
 	if err == nil {
-		err = s.opts.Send.UpdateDraft(r.Context(), currentUser(r.Context()).ID, pathID(r), c)
+		err = s.opts.Send.UpdateDraft(r.Context(), userID(r), pathID(r), c)
 	}
 	respond(w, http.StatusNoContent, nil, err)
 }
 
 func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.DeleteDraft(r.Context(), currentUser(r.Context()).ID, pathID(r))
+	err := s.opts.Send.DeleteDraft(r.Context(), userID(r), pathID(r))
 	respond(w, http.StatusNoContent, nil, err)
 }
 
@@ -91,10 +90,10 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, limit+64<<10)
 	a, draftID, err := readUpload(r, limit)
 	if err != nil {
-		sendError(w, err)
+		fail(w, err)
 		return
 	}
-	u, err := s.opts.Send.AddUpload(r.Context(), currentUser(r.Context()).ID, draftID, a)
+	u, err := s.opts.Send.AddUpload(r.Context(), userID(r), draftID, a)
 	respond(w, http.StatusCreated, u, err)
 }
 
@@ -130,7 +129,7 @@ func readUpload(r *http.Request, limit int64) (a mime.Attachment, draftID int64,
 }
 
 func (s *server) deleteUpload(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.DeleteUpload(r.Context(), currentUser(r.Context()).ID, pathID(r))
+	err := s.opts.Send.DeleteUpload(r.Context(), userID(r), pathID(r))
 	respond(w, http.StatusNoContent, nil, err)
 }
 
@@ -140,70 +139,35 @@ func (s *server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		DraftID int64 `json:"draftId"`
 	}
 	if err := readJSON(w, r, &req); err != nil {
-		sendError(w, err)
+		fail(w, err)
 		return
 	}
-	id, err := s.opts.Send.Queue(r.Context(), currentUser(r.Context()).ID, req.DraftID)
+	id, err := s.opts.Send.Queue(r.Context(), userID(r), req.DraftID)
 	respond(w, http.StatusAccepted, map[string]int64{"outboxId": id}, err)
 }
 
 func (s *server) listOutbox(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Send.Outbox(r.Context(), currentUser(r.Context()).ID)
+	list, err := s.opts.Send.Outbox(r.Context(), userID(r))
 	respond(w, http.StatusOK, list, err)
 }
 
 func (s *server) retryOutbox(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.Retry(r.Context(), currentUser(r.Context()).ID, pathID(r))
+	err := s.opts.Send.Retry(r.Context(), userID(r), pathID(r))
 	respond(w, http.StatusNoContent, nil, err)
 }
 
 // editOutbox takes a message back and returns the id of its draft.
 func (s *server) editOutbox(w http.ResponseWriter, r *http.Request) {
-	id, err := s.opts.Send.Edit(r.Context(), currentUser(r.Context()).ID, pathID(r))
+	id, err := s.opts.Send.Edit(r.Context(), userID(r), pathID(r))
 	respond(w, http.StatusOK, map[string]int64{"draftId": id}, err)
 }
 
 func (s *server) discardOutbox(w http.ResponseWriter, r *http.Request) {
-	err := s.opts.Send.Discard(r.Context(), currentUser(r.Context()).ID, pathID(r))
+	err := s.opts.Send.Discard(r.Context(), userID(r), pathID(r))
 	respond(w, http.StatusNoContent, nil, err)
 }
 
 func (s *server) suggestAddresses(w http.ResponseWriter, r *http.Request) {
-	list, err := s.opts.Mail.Suggest(r.Context(), currentUser(r.Context()).ID, r.URL.Query().Get("q"), suggestions)
+	list, err := s.opts.Mail.Suggest(r.Context(), userID(r), r.URL.Query().Get("q"), suggestions)
 	respond(w, http.StatusOK, list, err)
-}
-
-// pathID returns the id in the path, or 0, which belongs to nothing.
-func pathID(r *http.Request) int64 {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	return id
-}
-
-func respond(w http.ResponseWriter, status int, v any, err error) {
-	switch {
-	case err != nil:
-		sendError(w, err)
-	case status == http.StatusNoContent:
-		w.WriteHeader(status)
-	default:
-		writeJSON(w, status, v)
-	}
-}
-
-func sendError(w http.ResponseWriter, err error) {
-	var invalid *send.InvalidError
-	switch {
-	case errors.Is(err, send.ErrNotFound):
-		writeError(w, http.StatusNotFound, "This message does not exist any more. It may have been sent or discarded.")
-	case errors.Is(err, send.ErrBusy):
-		writeError(w, http.StatusConflict, "This message is being sent right now.")
-	case errors.Is(err, send.ErrTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "The attachments of this message are too large.")
-	case errors.As(err, &invalid):
-		writeError(w, http.StatusBadRequest, invalid.Reason)
-	case errors.Is(err, errBadRequest):
-		writeError(w, http.StatusBadRequest, "invalid request")
-	default:
-		internalError(w, err)
-	}
 }

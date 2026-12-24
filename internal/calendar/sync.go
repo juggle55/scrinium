@@ -6,13 +6,14 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/retry"
 )
 
 // State is what the sync of a user is doing.
@@ -36,13 +37,11 @@ type Status struct {
 type Options struct {
 	Poll       time.Duration // between two syncs of a user
 	Full       time.Duration // between two comparisons of everything
-	MinBackoff time.Duration // before the first retry, doubles up to maxBackoff
+	MinBackoff time.Duration // before the first retry, see package retry
 }
 
 const (
-	maxBackoff  = 15 * time.Minute
-	maxRefusals = 3 // of a login that worked before
-	batchSize   = 100
+	batchSize = 100
 )
 
 // Syncer keeps the copy of all calendars in step with the server. One goroutine
@@ -62,9 +61,7 @@ type Syncer struct {
 type userSync struct {
 	status   Status
 	next     time.Time
-	backoff  time.Duration
-	refusals int
-	worked   bool
+	backoff  retry.Backoff
 	homes    []string // empty: look for them
 	lastFull time.Time
 }
@@ -91,22 +88,16 @@ func (y *Syncer) Start() error {
 		close(y.done)
 		return nil
 	}
-	rows, err := y.store.db.QueryContext(ctx, `SELECT user_id FROM dav_accounts`)
+	ids, err := y.store.users(ctx)
 	if err != nil {
 		close(y.done)
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			close(y.done)
-			return err
-		}
+	for _, id := range ids {
 		y.LoginChanged(id)
 	}
 	go y.run(ctx)
-	return rows.Err()
+	return nil
 }
 
 // Close stops the sync and waits for it.
@@ -120,7 +111,7 @@ func (y *Syncer) Close() {
 // LoginChanged starts over with a new login.
 func (y *Syncer) LoginChanged(userID int64) {
 	y.mu.Lock()
-	y.users[userID] = &userSync{status: Status{State: Syncing}, backoff: y.opts.MinBackoff}
+	y.users[userID] = &userSync{status: Status{State: Syncing}, backoff: retry.Backoff{Shortest: y.opts.MinBackoff}}
 	y.mu.Unlock()
 	y.wake(userID)
 }
@@ -140,15 +131,18 @@ func (y *Syncer) Now(userID int64) {
 		u.next = time.Time{}
 	}
 	y.mu.Unlock()
-	select {
-	case y.poke <- struct{}{}:
-	default:
-	}
+	y.look()
 }
 
+// wake shows a new or removed login everywhere.
 func (y *Syncer) wake(userID int64) {
 	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarStatus})
 	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarChanged})
+	y.look()
+}
+
+// look makes run check who is due.
+func (y *Syncer) look() {
 	select {
 	case y.poke <- struct{}{}:
 	default:
@@ -214,7 +208,11 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64) {
 	if full {
 		job.homes = nil
 	}
-	homes, err := y.sync(ctx, userID, job.homes, full)
+	var homes []string
+	err := contain.Panics(func() (err error) {
+		homes, err = y.sync(ctx, userID, job.homes, full)
+		return err
+	})
 	if ctx.Err() != nil {
 		return
 	}
@@ -229,40 +227,46 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64) {
 		y.mu.Unlock()
 		return
 	}
-	log := slog.With("user", userID)
 	if err == nil {
-		u.homes, u.worked, u.refusals, u.backoff = homes, true, 0, y.opts.MinBackoff
-		if full {
-			u.lastFull = time.Now()
-		}
-		u.status = Status{State: Idle, LastSuccess: time.Now().UTC().Format(time.RFC3339)}
+		u.succeeded(homes, full)
 	} else {
-		u.homes = nil // they may have moved
-		message := "The calendars could not be loaded. The log of Scrinium has the details."
-		var failed *dav.Error
-		refused := errors.Is(err, ErrPasswordNeeded)
-		if refused {
-			message = "The stored password can't be read with the current key."
-		} else if errors.As(err, &failed) {
-			message = failed.Message
-			if failed.Kind == dav.Login {
-				u.refusals++
-				refused = !u.worked || u.refusals >= maxRefusals
-			}
-		}
-		u.status.LastError = message
-		if refused {
-			u.status.State = Stopped
-			log.Warn("calendar sync stopped, the server refuses the login")
-		} else {
-			u.status.State = Retrying
-			wait := u.backoff/2 + rand.N(u.backoff/2+1)
-			u.next, u.backoff = time.Now().Add(wait), min(u.backoff*2, maxBackoff)
-			log.Warn("calendar sync failed, will retry", "err", describe(err), "wait", wait.Round(time.Second))
-		}
+		u.failed(err, slog.With("user", userID))
 	}
 	y.mu.Unlock()
 	y.hub.Publish(userID, events.Event{Type: events.TypeCalendarStatus})
+}
+
+func (u *userSync) succeeded(homes []string, full bool) {
+	u.homes = homes
+	u.backoff.Worked()
+	if full {
+		u.lastFull = time.Now()
+	}
+	u.status = Status{State: Idle, LastSuccess: time.Now().UTC().Format(time.RFC3339)}
+}
+
+// failed decides whether to try again.
+func (u *userSync) failed(err error, log *slog.Logger) {
+	u.homes = nil // they may have moved
+	message := "The calendars could not be loaded. The log of Scrinium has the details."
+	var failed *dav.Error
+	giveUp := errors.Is(err, ErrPasswordNeeded)
+	if giveUp {
+		message = "The stored password can't be read with the current key."
+	} else if errors.As(err, &failed) {
+		message = failed.Message
+		giveUp = failed.Kind == dav.Login && u.backoff.Refused()
+	}
+	u.status.LastError = message
+	if giveUp {
+		u.status.State = Stopped
+		log.Warn("calendar sync stopped, the server refuses the login")
+		return
+	}
+	u.status.State = Retrying
+	wait := u.backoff.Next()
+	u.next = time.Now().Add(wait)
+	log.Warn("calendar sync failed, will retry", "err", describe(err), "wait", wait.Round(time.Second))
 }
 
 // describe adds the cause for the log. It contains addresses, never contents.

@@ -4,7 +4,6 @@ package server
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -78,6 +77,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("GET /api/v1/mailboxes", s.listMailboxes)
 	api.HandleFunc("GET /api/v1/messages", s.listMessages)
 	api.HandleFunc("GET /api/v1/messages/{id}", s.getMessage)
+	api.HandleFunc("POST /api/v1/messages/{id}/opened", s.messageOpened)
 	api.HandleFunc("GET /api/v1/messages/{id}/parts/{part}", s.getPart)
 	api.HandleFunc("GET /api/v1/messages/{id}/images/{n}", s.getImage)
 	api.HandleFunc("POST /api/v1/messages/actions", s.messageActions)
@@ -103,6 +103,7 @@ func New(opts Options) http.Handler {
 	api.HandleFunc("PUT /api/v1/dav/account", s.saveDAVAccount)
 	api.HandleFunc("DELETE /api/v1/dav/account", s.deleteDAVAccount)
 	api.HandleFunc("GET /api/v1/calendars", s.listCalendars)
+	api.HandleFunc("PATCH /api/v1/calendars/{id}", s.updateCalendar)
 	api.HandleFunc("POST /api/v1/calendars/refresh", s.refreshCalendars)
 	api.HandleFunc("GET /api/v1/calendar/events", s.listEvents)
 	api.HandleFunc("GET /api/v1/calendar/events/{id}", s.getEvent)
@@ -119,7 +120,7 @@ func New(opts Options) http.Handler {
 	mux.Handle("/api/", s.requireSession(api))
 	mux.Handle("/", spa(opts.Frontend))
 
-	return securityHeaders(logRequests(checkOrigin(mux)))
+	return limitBodyTime(securityHeaders(logRequests(checkOrigin(mux))))
 }
 
 // healthz reports whether the process is up and the database answers.
@@ -144,22 +145,18 @@ type statusResponse struct {
 	MaxUploadBytes int64 `json:"maxUploadBytes"`
 }
 
-// status is the first API endpoint; the frontend uses it to show that the
-// backend is reachable and which version is running.
+// status tells the frontend what this installation can do, and its version.
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	resp := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), MaxUploadBytes: s.opts.Send.MaxUpload()}
 
 	var err error
 	if resp.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err != nil {
-		internalError(w, err)
+		fail(w, err)
 		return
 	}
-	if err := s.opts.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE user_id = ?`, currentUser(ctx).ID).Scan(&resp.Accounts); err != nil {
-		internalError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, resp)
+	resp.Accounts, err = s.opts.Accounts.Count(ctx, userID(r))
+	respond(w, http.StatusOK, resp, err)
 }
 
 // spa serves the built frontend. Unknown paths get index.html so client-side
@@ -197,8 +194,8 @@ func spa(dist fs.FS) http.Handler {
 	})
 }
 
-// securityHeaders sets a strict baseline. Mail bodies will later be rendered
-// in a sandboxed iframe with their own, stricter policy.
+// securityHeaders sets a strict baseline. Mail is shown in a sandboxed iframe
+// with its own, stricter policy.
 func securityHeaders(next http.Handler) http.Handler {
 	const csp = "default-src 'self'; " +
 		"img-src 'self' data: blob:; " +
@@ -241,22 +238,4 @@ func logRequests(next http.Handler) http.Handler {
 		slog.Debug("http", "method", r.Method, "path", r.URL.Path,
 			"status", rec.status, "duration", time.Since(start).Round(time.Microsecond))
 	})
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		slog.Warn("write json", "err", err)
-	}
-}
-
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
-}
-
-func internalError(w http.ResponseWriter, err error) {
-	slog.Error("request failed", "err", err)
-	writeError(w, http.StatusInternalServerError, "internal error")
 }

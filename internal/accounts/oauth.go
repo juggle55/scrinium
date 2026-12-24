@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -74,7 +76,7 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 			return err
 		}
 		if !p.Provider.Hosts(a.IMAPHost) {
-			return &InvalidError{"This account does not belong to " + p.Provider.Name + "."}
+			return invalid.New("This account does not belong to " + p.Provider.Name + ".")
 		}
 		p.Email = a.Email
 		if a.AuthMethod == XOAuth2 {
@@ -268,10 +270,6 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 // replaceSecret stores next, unless the secret is no longer old. It ignores
 // the end of ctx: what the provider answered must not get lost.
 func (s *Store) replaceSecret(ctx context.Context, id int64, old, next []byte) (replaced bool, err error) {
-	res, err := s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE accounts SET secret_enc = ? WHERE id = ? AND secret_enc = ?`, next, id, old)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	return db.Changed(s.db.ExecContext(context.WithoutCancel(ctx),
+		`UPDATE accounts SET secret_enc = ? WHERE id = ? AND secret_enc = ?`, next, id, old))
 }

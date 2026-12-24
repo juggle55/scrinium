@@ -12,6 +12,8 @@ import (
 	"unicode"
 
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -25,11 +27,6 @@ var (
 	// ErrChanged means that the login was changed or removed meanwhile.
 	ErrChanged = errors.New("the login has changed")
 )
-
-// InvalidError reports input the user has to correct.
-type InvalidError struct{ Reason string }
-
-func (e *InvalidError) Error() string { return e.Reason }
 
 // Account is a user's login. The password is never part of it.
 type Account struct {
@@ -46,6 +43,8 @@ type Calendar struct {
 	Name     string `json:"name"`
 	Color    string `json:"color"` // #rrggbb or #rrggbbaa, empty if the server has none
 	ReadOnly bool   `json:"readOnly"`
+	// Hidden calendars are left out by the browser, not by the API.
+	Hidden bool `json:"hidden"`
 	// Unreadable counts events that Scrinium cannot read and does not show.
 	Unreadable int `json:"unreadable"`
 }
@@ -108,7 +107,7 @@ func (s *Store) Save(ctx context.Context, userID int64, username, password strin
 	if err != nil {
 		return err
 	}
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		// Another user on the server has other calendars, even at the same path.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM dav_accounts WHERE user_id = ? AND username <> ?`, userID, username); err != nil {
 			return err
@@ -126,14 +125,14 @@ func validate(username, password string) error {
 	control := func(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
 	switch {
 	case username == "" || password == "":
-		return &InvalidError{"Enter the user name and password."}
+		return invalid.New("Enter the user name and password.")
 	case len(username) > 255 || len(password) > 1024:
-		return &InvalidError{"The user name or password is too long."}
+		return invalid.New("The user name or password is too long.")
 	case control(username) || control(password):
-		return &InvalidError{"The user name or password contains characters that are not allowed."}
+		return invalid.New("The user name or password contains characters that are not allowed.")
 	case strings.Contains(username, ":"):
 		// HTTP separates user name and password with it.
-		return &InvalidError{"The user name must not contain a colon."}
+		return invalid.New("The user name must not contain a colon.")
 	}
 	return nil
 }
@@ -145,9 +144,26 @@ func (s *Store) Delete(ctx context.Context, userID int64) error {
 	return err
 }
 
+// users returns everyone with a login.
+func (s *Store) users(ctx context.Context) (ids []int64, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id FROM dav_accounts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // Calendars returns the calendars as they were loaded last.
 func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, color, read_only,
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, color, read_only, hidden,
 		(SELECT COUNT(*) FROM dav_objects o WHERE o.collection_id = dav_collections.id AND o.unreadable) FROM dav_collections
 		WHERE user_id = ? AND kind = 'calendar' ORDER BY name COLLATE NOCASE, id`, userID)
 	if err != nil {
@@ -157,12 +173,22 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 	out := []Calendar{}
 	for rows.Next() {
 		var c Calendar
-		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.ReadOnly, &c.Unreadable); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.ReadOnly, &c.Hidden, &c.Unreadable); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// SetHidden stores whether the user wants to see a calendar.
+func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
+	found, err := db.Changed(s.db.ExecContext(ctx,
+		`UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = 'calendar'`, hidden, id, userID))
+	if err == nil && !found {
+		return ErrNoCalendar
+	}
+	return err
 }
 
 // client returns a client with the user's login. sealed identifies the login,
@@ -188,7 +214,7 @@ func (s *Store) client(ctx context.Context, userID int64) (c *dav.Client, sealed
 // write stores what was loaded with a login, unless the user has changed or
 // removed that meanwhile.
 func (s *Store) write(ctx context.Context, userID int64, sealed []byte, change func(tx *sql.Tx) error) error {
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		var same bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE user_id = ? AND password_enc = ?)`,
 			userID, sealed).Scan(&same); err != nil {
@@ -199,18 +225,6 @@ func (s *Store) write(ctx context.Context, userID int64, sealed []byte, change f
 		}
 		return change(tx)
 	})
-}
-
-func (s *Store) transaction(ctx context.Context, change func(tx *sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	if err := change(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // replaceCalendars makes the stored calendars equal to list. Those that stay

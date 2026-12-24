@@ -7,6 +7,8 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"log/slog"
+	"os"
 	"path"
 	"sort"
 	"strconv"
@@ -19,14 +21,17 @@ var migrationFS embed.FS
 
 // Open opens (or creates) the database at path and brings the schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	if err := protect(path); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open(driverName, dsn(path))
 	if err != nil {
 		return nil, err
 	}
 
-	// SQLite allows one writer at a time. A single connection keeps M0 simple
-	// and avoids SQLITE_BUSY; split into a writer and a reader pool once the
-	// sync engine runs long transactions (see docs/architecture.md).
+	// SQLite allows one writer at a time, so a single connection for everything
+	// avoids SQLITE_BUSY. That is fast enough while transactions stay short, see
+	// docs/architecture.md.
 	db.SetMaxOpenConns(1)
 	db.SetConnMaxIdleTime(0)
 
@@ -42,6 +47,27 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// protect creates the database, which contains mail and drafts, so that only
+// its owner can read it, and takes the rights of others away from one that
+// exists. SQLite gives the files next to it the same rights.
+func protect(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	for _, name := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(name)
+		if err != nil || info.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		if err := os.Chmod(name, info.Mode().Perm()&0o700); err != nil {
+			slog.Warn("other users of this computer may be able to read the database", "err", err)
+		}
+	}
+	return nil
 }
 
 // SchemaVersion returns the highest applied migration number.
@@ -111,18 +137,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 }
 
 func applyMigration(ctx context.Context, db *sql.DB, version int, name, body string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
+	return Transaction(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, body); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, version, name)
 		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-
-	if _, err := tx.ExecContext(ctx, body); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, version, name); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }

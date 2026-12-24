@@ -173,7 +173,7 @@ func TestSearch(t *testing.T) {
 	e.expect(1, "nummer", Scope{MailboxID: e.boxes["1/INBOX"]}, first)
 	e.expect(1, "nummer", Scope{MailboxID: e.boxes["1/Trash"]}, "Nummer im Trash")
 	e.expect(2, "nummer", Scope{}, "Nummer von Bob")
-	if _, err := e.search(1, "nummer", Scope{MailboxID: e.boxes["3/INBOX"]}); !errors.Is(err, ErrNotFound) {
+	if _, err := e.search(1, "nummer", Scope{MailboxID: e.boxes["3/INBOX"]}); !errors.Is(err, ErrNoFolder) {
 		t.Errorf("another user's folder: %v", err)
 	}
 

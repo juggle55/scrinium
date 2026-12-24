@@ -12,6 +12,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 )
@@ -105,7 +106,7 @@ func (m *Manager) Act(ctx context.Context, r Request) ([]Result, error) {
 		wg.Go(func() {
 			for _, group := range folders { // they share a connection
 				a := action{manager: m, Request: r, target: target, messages: group, results: map[int64]Result{}}
-				err := a.run(ctx)
+				err := contain.Panics(func() error { return a.run(ctx) })
 				mu.Lock()
 				for _, l := range group {
 					result, ok := a.results[l.ID]
@@ -153,7 +154,7 @@ func (a *action) run(ctx context.Context) error {
 		return a.remove(ctx, conn)
 	case Archive:
 		var err error
-		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, roleArchive); errors.Is(err, cache.ErrNotFound) {
+		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, roleArchive); errors.Is(err, cache.ErrNoFolder) {
 			return ErrNoArchive
 		} else if err != nil {
 			return err
@@ -176,7 +177,7 @@ func (a *action) run(ctx context.Context) error {
 // roleTarget returns the folder with a role, and creates it if necessary.
 func (m *Manager) roleTarget(ctx context.Context, accountID int64, role, name string) (cache.Target, error) {
 	target, err := m.cache.RoleTarget(ctx, accountID, role)
-	if !errors.Is(err, cache.ErrNotFound) {
+	if !errors.Is(err, cache.ErrNoFolder) {
 		return target, err
 	}
 	err = m.opener.account(accountID).do(ctx, cache.Location{}, func(client *imapclient.Client) error {
@@ -244,12 +245,14 @@ func (a *action) existing(ctx context.Context, c *imapclient.Client) ([]cache.Lo
 	for _, l := range a.messages {
 		all.AddNum(imap.UID(l.UID))
 	}
-	data, err := c.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{all}}, nil).Wait()
+	uids, err := searchUIDs(c, &imap.SearchCriteria{UID: []imap.UIDSet{all}})
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, uid := range data.AllUIDs() {
-		found.AddNum(uid)
+	for _, uid := range uids {
+		if all.Contains(uid) { // never touch what nobody asked for
+			found.AddNum(uid)
+		}
 	}
 	var messages []cache.Location
 	var gone []uint32
@@ -330,12 +333,12 @@ func (a *action) checkExpunge(c *imapclient.Client, uids imap.UIDSet) error {
 	if c.Caps().Has(imap.CapUIDPlus) || a.AllowExpunge {
 		return nil
 	}
-	deleted, err := c.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}}, nil).Wait()
+	deleted, err := searchUIDs(c, &imap.SearchCriteria{Flag: []imap.Flag{imap.FlagDeleted}})
 	if err != nil {
 		return err
 	}
 	others := 0
-	for _, uid := range deleted.AllUIDs() {
+	for _, uid := range deleted {
 		if !uids.Contains(uid) {
 			others++
 		}
@@ -415,12 +418,10 @@ func (a *action) move(ctx context.Context, conn *openConn) error {
 // destUIDs returns the new UIDs in the order of the old ones, or nil if the
 // server did not name them all.
 func destUIDs(source, dest imap.NumSet, sent imap.UIDSet) []imap.UID {
-	s, _ := source.(imap.UIDSet)
-	d, _ := dest.(imap.UIDSet)
-	from, ok1 := s.Nums()
-	to, ok2 := d.Nums()
-	want, _ := sent.Nums()
-	if !ok1 || !ok2 || !slices.Equal(from, want) || len(to) != len(want) {
+	from, err1 := listUIDs(source)
+	to, err2 := listUIDs(dest)
+	want, err3 := listUIDs(sent)
+	if err1 != nil || err2 != nil || err3 != nil || !slices.Equal(from, want) || len(to) != len(want) {
 		return nil
 	}
 	return to
@@ -506,14 +507,12 @@ func lookup(conn *openConn, folder string, messages []cache.Location, dest []ima
 		if l.MessageID == "" {
 			continue
 		}
-		found, err := c.UIDSearch(&imap.SearchCriteria{
-			Header: []imap.SearchCriteriaHeaderField{{Key: "Message-Id", Value: l.MessageID}},
-		}, nil).Wait()
+		found, err := searchMessageID(c, l.MessageID)
 		if err != nil {
 			return 0, uids, err
 		}
-		if all := found.AllUIDs(); len(all) == 1 {
-			uids[l.ID] = uint32(all[0])
+		if len(found) == 1 {
+			uids[l.ID] = uint32(found[0])
 		}
 	}
 	return sel.UIDValidity, uids, nil

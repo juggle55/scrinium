@@ -39,7 +39,7 @@ in the same process and its state lives in SQLite.
 
 ```
 internal/config      environment variables
-internal/db          SQLite connection, embedded migrations
+internal/db          SQLite connection, embedded migrations, helpers for transactions
 internal/server      HTTP routing, API handlers, SPA serving
 internal/auth        login and sessions (M1)
 internal/oauth       signing in at mail providers (M3)
@@ -56,6 +56,10 @@ internal/mail/images loading remote images (M1)
 internal/dav         CalDAV/CardDAV client (M4/M5)
 internal/calendar    calendar login, sync and cache (M4)
 internal/calendar/ics reading events: repetitions, time zones (M4)
+internal/invalid     the error for input that the user has to correct
+internal/retry       when to try again, for both kinds of sync and for sending
+internal/quote       makes texts from other servers safe to show
+internal/contain     keeps a panic from ending the program
 ```
 
 ## Stack
@@ -145,8 +149,12 @@ that needs them.
   - Writes from the UI go to IMAP first, see "Flags, moving and deleting".
 - **SQLite connection:** one is enough so far. During a first sync of 20,000
   messages (1.6 s from a local server, before the search index) the slowest
-  list request took 25 ms.
+  list request took 25 ms. While something else writes all the time, listing
+  100 messages takes 7 ms instead of 0.3 ms (median; 77 ms at worst).
   Split into a writer and a small reader pool if that ever changes.
+- **Errors for the user:** packages return their own error values, and `explain`
+  in `internal/server/answer.go` is the one place that turns them into a status
+  and a text. What it does not know is logged and answered as an internal error.
 - **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
@@ -308,7 +316,7 @@ sent. Only then update the cache.
 
 | Table | Content |
 |-------|---------|
-| `dav_collections` | calendars and address books: path, name, colour, both sync tokens |
+| `dav_collections` | calendars and address books: path, name, colour, both sync tokens, whether the user hides it |
 | `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
 | `events` | first and last moment of the whole series, indexed |
 | `contacts`, `contact_emails` | name, organisation; email addresses indexed for autocomplete (planned, M5) |
@@ -320,6 +328,12 @@ take 0.08 s for six weeks, 5000 single events 0.03 s. Rules that repeat every
 second or minute are not calculated, because one of them can take 15 s; the answer
 marks these events as `incomplete`. An answer has at most 10,000 occurrences and
 says so if there are more.
+
+**In the browser** (`web/src/calendar`), days are texts such as `2026-12-23` and
+moments are milliseconds, and they only meet in `dates.ts`. That file, the layout of
+overlapping events (`layout.ts`) and the wording (`words.ts`) know nothing of React
+and are tested with Node's own test runner. The hours follow the clock on the wall:
+on the day it is set back, the hour that happens twice is drawn once.
 
 **Time zones.** Repetitions are calculated in the local time of the event and
 converted afterwards, so nine o'clock stays nine o'clock. A zone is looked up by its
@@ -352,17 +366,30 @@ Notes on the two servers:
   log in with a password (Argon2id, RFC 9106's second recommended option).
   Passkeys and a reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
-  cookie; the database holds only its SHA-256 hash. They end after 30 days
-  without use, on logout and when the password changes.
+  cookie whose name starts with `__Host-`, so no other subdomain can set it;
+  the database holds only its SHA-256 hash. They end after 30 days without use,
+  on logout and when the password changes.
 - **Every `/api/` route except login needs a session.** The check wraps the
   whole API router, so a new route is protected without doing anything.
 - **CSRF:** requests other than GET and HEAD need an `Origin` (or `Referer`)
-  that matches `Host`. Reverse proxies must pass `Host` through.
+  that matches `Host`. Reverse proxies must pass `Host` through. GET requests
+  change nothing, because a link on any website can send one: opening a message
+  and marking it as read are two requests.
 - **Login limiter:** in memory, per user name and per client address (IPv6 per
   /64). After five failures the wait doubles from one second, up to one minute
   per user name, so nobody can lock a user out for long, and up to 15 minutes
   per address. `X-Forwarded-For` counts only from `SCRINIUM_TRUSTED_PROXIES`.
-  At most two passwords are checked at once, because each needs 64 MiB.
+  At most two passwords are checked at once, because each needs 64 MiB. The
+  list of failures is limited. Refused attempts do not count, and the longest
+  blocks are the last to be dropped, so nobody can push out their own.
+- **Slow clients:** a request without a session has 30 seconds to arrive. With a
+  session, 30 seconds without any data end it, so slow uploads work. Unused
+  connections close after 3 minutes.
+- **Files:** only the owner can read the database. Scrinium warns if others can
+  read the secret key, except below `/run`, where containers get their secrets.
+- **Other servers may send nonsense.** Lists of message numbers are checked
+  before they are expanded, and a panic while talking to a server only ends
+  that session, action or attempt (`internal/contain`), not Scrinium.
 - **Stored secrets** (IMAP/SMTP passwords, later OAuth refresh tokens and
   Radicale credentials) are encrypted with AES-256-GCM. The key is *not* in
   the database: `SCRINIUM_SECRET_KEY_FILE` (Podman secret). Each value starts
@@ -489,4 +516,6 @@ Notes on the two servers:
 | 2026-12-23 | Our own DAV client instead of go-webdav | go-webdav 0.8.1 drops the original text of events, hides status codes such as 412 in an internal type, and reports an error after a successful `PUT` with a weak ETag. What we need is small, and M5 uses it, too |
 | 2026-12-23 | Occurrences of repeating events are calculated, not stored | Fast enough, and saves a table, a daily job and a limit of two years |
 | 2026-12-23 | Title and place of events are not stored a second time | Reading them from the raw text takes about 0.01 ms per event, and there is nothing that could get out of step. Search (M5) needs its own table anyway |
+| 2026-12-23 | Hidden calendars are filtered in the browser | Showing them again takes no request, and the API stays simple |
+| 2026-12-23 | Frontend tests run with Node's own test runner | No package needed. The few type declarations it lacks are in `web/src/calendar/node.d.ts` |
 | 2026-12-23 | Calendar search comes with contacts in M5 | One search page for mail, events and contacts is designed once |

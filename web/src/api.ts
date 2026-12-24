@@ -147,6 +147,8 @@ export type Calendar = {
   /** #rrggbb or #rrggbbaa, empty if the server has none. */
   color: string;
   readOnly: boolean;
+  /** The user does not want to see its events. */
+  hidden: boolean;
   /** How many events Scrinium cannot read and does not show. */
   unreadable: number;
 };
@@ -300,6 +302,10 @@ export function isBadRequest(err: unknown): boolean {
   return err instanceof ApiError && err.status === 400;
 }
 
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
 export function isUnauthorized(err: unknown): boolean {
   return err instanceof ApiError && err.status === 401;
 }
@@ -352,13 +358,13 @@ export const api = {
   updateAccount: (id: number, body: Partial<AccountSettings> & { password?: string }) =>
     request<Account>("PATCH", `/api/v1/accounts/${id}`, body),
   deleteAccount: (id: number) => request<void>("DELETE", `/api/v1/accounts/${id}`),
-  /** Without a password, the stored one of accountId is used. */
   providers: () => request<Provider[]>("GET", "/api/v1/oauth/providers"),
   /** Returns the provider's page, where the browser has to go. */
   startSignIn: (provider: string, body: SignInStart) =>
     request<{ url: string }>("POST", `/api/v1/oauth/${provider}/start`, body),
   /** Can be read once, null if there is none. */
   signInResult: () => request<SignInResult | null>("GET", "/api/v1/oauth/result"),
+  /** Without a password, the stored one of accountId is used. */
   testAccount: (body: AccountSettings & { password?: string; accountId?: number }) =>
     request<{ imap: ConnectionResult; smtp: ConnectionResult }>("POST", "/api/v1/accounts/test", body),
   accountStatus: (id: number) => request<AccountStatus>("GET", `/api/v1/accounts/${id}/status`),
@@ -366,8 +372,9 @@ export const api = {
   mailboxes: () => request<Mailbox[]>("GET", "/api/v1/mailboxes"),
   messages: (mailbox: number, before: string) =>
     request<MessagePage>("GET", `/api/v1/messages?mailbox=${mailbox}&limit=100&before=${before}`),
-  /** Also marks it as read, unless that is switched off. */
   message: (id: number) => request<MessageDetail>("GET", `/api/v1/messages/${id}`),
+  /** Marks it as read, unless that is switched off. */
+  messageOpened: (id: number) => request<void>("POST", `/api/v1/messages/${id}/opened`),
   partUrl: (id: number, part: string) => `/api/v1/messages/${id}/parts/${part}`,
   blob: async (path: string) => (await check(await fetch(path), path)).blob(),
   /** Up to 1000 messages. allowExpunge confirms "othersDeleted". */
@@ -433,6 +440,7 @@ export const api = {
   /** As they were loaded last. */
   calendars: () =>
     request<{ calendars: Calendar[]; status: CalendarStatus | null }>("GET", "/api/v1/calendars"),
+  hideCalendar: (id: number, hidden: boolean) => request<void>("PATCH", `/api/v1/calendars/${id}`, { hidden }),
   /** Starts a sync and does not wait for it. */
   refreshCalendars: () => request<void>("POST", "/api/v1/calendars/refresh"),
   /** from and to are RFC 3339 times, timeZone a name like Europe/Berlin. */

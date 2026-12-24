@@ -17,6 +17,14 @@ export const shortcuts: [keys: string, what: string][] = [
   ["?", "Show this overview"],
 ];
 
+/** Only on the calendar pages. */
+export const calendarShortcuts: [keys: string, what: string][] = [
+  ["t", "Go to today"],
+  ["j / k", "Next or previous period"],
+  ["m / w / d / l", "Month, week, day or list"],
+  ["Esc", "Close the event"],
+];
+
 const repeatable = "jk";
 /** On some keyboards these need Alt or AltGr. */
 const special = "#?/";

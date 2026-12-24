@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -195,5 +196,30 @@ func TestUpgradeToCompose(t *testing.T) {
 	}
 	if want := "0 1 | bob@x.test Bob 1 2026-01-02, c@x.test C 1 2026-01-02, d@x.test  0 2026-01-01"; got != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestOnlyTheOwnerCanRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	for _, existing := range []bool{false, true} {
+		if existing { // as an earlier version left it
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		database, err := Open(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := filepath.Glob(path + "*")
+		if err != nil || len(files) != 3 {
+			t.Errorf("files = %v, %v", files, err)
+		}
+		for _, name := range files {
+			if info, err := os.Stat(name); err != nil || info.Mode().Perm() != 0o600 {
+				t.Errorf("existing %v: %s has mode %v, %v", existing, filepath.Base(name), info.Mode(), err)
+			}
+		}
+		database.Close()
 	}
 }

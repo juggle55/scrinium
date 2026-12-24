@@ -1,0 +1,54 @@
+import { queryOptions } from "@tanstack/react-query";
+import { api } from "./api";
+import { queryClient } from "./session";
+
+// Everything that several components load, for useQuery. The keys are for
+// loading it again.
+
+export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.accounts });
+export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.status });
+export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.providers });
+export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.preferences });
+export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.mailboxes });
+export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.drafts });
+export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.outbox });
+export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.calendars });
+export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.davAccount });
+
+export const accountStatusKey = ["accountStatus"];
+export const accountStatusQuery = (id: number) =>
+  queryOptions({ queryKey: [...accountStatusKey, id], queryFn: () => api.accountStatus(id) });
+
+/** An opened message. */
+export const messageQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["message", id],
+    queryFn: () => api.message(id),
+    staleTime: Infinity, // a message never changes
+    gcTime: 0, // and rarely comes back
+    retry: false, // the server has already tried twice
+  });
+
+export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
+export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];
+
+export const eventsKey = ["calendarEvents"];
+export const eventKey = ["calendarEvent"];
+const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey];
+
+/** Loads everything again that depends on the accounts, and waits for those. */
+export function reloadAccounts(): Promise<void> {
+  for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, messagesKey("unified")]) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+  return queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
+}
+
+export function reloadCalendar() {
+  calendarKeys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
+}
+
+/** For another login, which may be that of another user. */
+export function forgetCalendar() {
+  calendarKeys.forEach((queryKey) => queryClient.removeQueries({ queryKey }));
+}

@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarStatus, type DAVAccount } from "./api";
-import { calendarsKey } from "./live";
+import { ConfirmRemoval, Failure, Labelled } from "./parts";
+import { calendarsQuery, davAccountQuery, forgetCalendar } from "./queries";
 import { errorBox, field, primaryButton, secondaryButton } from "./ui";
-
-const accountKey = ["davAccount"];
 
 /** The login to the calendar server, and the calendars found there. */
 export default function CalendarSettings() {
-  const account = useQuery({ queryKey: accountKey, queryFn: api.davAccount });
+  const account = useQuery(davAccountQuery);
   const [editing, setEditing] = useState(false);
 
   let content;
@@ -60,8 +59,8 @@ function LoginForm({
   const save = useMutation({
     mutationFn: () => api.saveDAVAccount({ username, password }),
     onSuccess: (data) => {
-      queryClient.removeQueries({ queryKey: calendarsKey }); // maybe those of another user
-      queryClient.setQueryData(accountKey, data);
+      forgetCalendar();
+      queryClient.setQueryData(davAccountQuery.queryKey, data);
       onDone();
     },
   });
@@ -78,8 +77,7 @@ function LoginForm({
         Log in to your calendar server. This is not your Scrinium password. Some servers, such as RustiCal, need an app
         token instead of a password.
       </p>
-      <label className="block text-sm font-medium">
-        User name
+      <Labelled label="User name">
         <input
           required
           autoComplete="off"
@@ -89,9 +87,8 @@ function LoginForm({
           onChange={(e) => setUsername(e.target.value)}
           className={field}
         />
-      </label>
-      <label className="block text-sm font-medium">
-        Password
+      </Labelled>
+      <Labelled label="Password">
         <input
           required
           type="password"
@@ -100,7 +97,7 @@ function LoginForm({
           onChange={(e) => setPassword(e.target.value)}
           className={field}
         />
-      </label>
+      </Labelled>
       {save.isError && (
         <p role="alert" className={errorBox}>
           {save.error.message}
@@ -124,7 +121,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const usable = account.configured && !account.needsPassword;
-  const calendars = useQuery({ queryKey: calendarsKey, queryFn: api.calendars });
+  const calendars = useQuery(calendarsQuery);
   // Each visit asks the server; what was loaded before is shown meanwhile.
   useEffect(() => {
     if (usable) {
@@ -134,8 +131,8 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   const remove = useMutation({
     mutationFn: api.deleteDAVAccount,
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: calendarsKey });
-      return queryClient.invalidateQueries({ queryKey: accountKey });
+      forgetCalendar();
+      return queryClient.invalidateQueries({ queryKey: davAccountQuery.queryKey });
     },
   });
   const list = calendars.data?.calendars ?? [];
@@ -162,9 +159,9 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
         </p>
       )}
       {calendars.isError && (
-        <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+        <Failure className="mt-2">
           Can't load the calendars: {calendars.error.message}
-        </p>
+        </Failure>
       )}
       {usable && status && <SyncStatus status={status} />}
       {list.length > 0 && (
@@ -190,23 +187,9 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
         <p className="mt-3 text-sm text-zinc-500">There are no calendars on the server yet.</p>
       )}
       {confirming && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex-1 max-md:basis-full">
-            Remove this login from Scrinium? Your calendars stay on the server.
-            {remove.isError && ` Failed: ${remove.error.message}`}
-          </span>
-          <button
-            type="button"
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
-            className="rounded-md bg-red-700 px-3 py-2 font-medium text-white disabled:opacity-60"
-          >
-            Remove login
-          </button>
-          <button type="button" onClick={() => setConfirming(false)} className={secondaryButton}>
-            Keep
-          </button>
-        </div>
+        <ConfirmRemoval button="Remove login" removal={remove} onKeep={() => setConfirming(false)}>
+          Remove this login from Scrinium? Your calendars stay on the server.
+        </ConfirmRemoval>
       )}
     </div>
   );
@@ -216,10 +199,10 @@ function SyncStatus({ status }: { status: CalendarStatus }) {
   const last = status.lastSuccess && `Last synced ${new Date(status.lastSuccess).toLocaleString()}.`;
   if (status.lastError) {
     return (
-      <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">
+      <Failure className="mt-2">
         {status.lastError} {status.state === "stopped" ? "Change the login to continue." : "Scrinium will try again."}{" "}
         {last}
-      </p>
+      </Failure>
     );
   }
   return <p className="mt-2 text-sm text-zinc-500">{last || "Loading the calendars…"}</p>;

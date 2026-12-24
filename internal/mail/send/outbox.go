@@ -12,8 +12,12 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/contain"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/retry"
 )
 
 // State of a message in the outbox, see migration 0005.
@@ -119,12 +123,19 @@ func (s *Service) Close() {
 
 // Queue turns a draft into a message in the outbox.
 func (s *Service) Queue(ctx context.Context, userID, draftID int64) (id int64, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) (err error) {
+		id, err = queue(ctx, tx, userID, draftID)
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	s.changed(userID)
+	s.poke()
+	return id, nil
+}
 
+func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, err error) {
 	d, err := getDraft(ctx, tx, userID, draftID)
 	if err != nil {
 		return 0, err
@@ -138,7 +149,7 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64) (id int64, e
 		out  *[]mime.Address
 	}{{"To", d.To, &o.To}, {"Cc", d.Cc, &o.Cc}, {"Bcc", d.Bcc, &bcc}} {
 		if *f.out, err = mime.ParseAddresses(f.in); err != nil {
-			return 0, &InvalidError{f.name + ": " + err.Error()}
+			return 0, invalid.New(f.name + ": " + err.Error())
 		}
 		for _, a := range *f.out {
 			if !slices.ContainsFunc(all, func(b string) bool { return strings.EqualFold(a.Addr, b) }) {
@@ -147,7 +158,7 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64) (id int64, e
 		}
 	}
 	if len(all) == 0 {
-		return 0, &InvalidError{"Enter at least one recipient."}
+		return 0, invalid.New("Enter at least one recipient.")
 	}
 
 	var refs string
@@ -157,10 +168,10 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64) (id int64, e
 		return 0, err
 	}
 	if o.From.Addr == "" {
-		return 0, &InvalidError{"Choose the account to send from."}
+		return 0, invalid.New("Choose the account to send from.")
 	}
 	if _, err := mime.ParseAddresses(o.From.Addr); err != nil {
-		return 0, &InvalidError{"The address of the account cannot be used: " + err.Error()}
+		return 0, invalid.New("The address of the account cannot be used: " + err.Error())
 	}
 	o.References = strings.Fields(refs)
 	if o.MessageID, err = mime.NewMessageID(o.From.Addr); err != nil {
@@ -174,18 +185,13 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64) (id int64, e
 		return 0, err
 	}
 	recipients, _ := json.Marshal(all) // cannot fail for strings
-	now := stamp(time.Now())
+	now := db.Timestamp(time.Now())
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, next_attempt_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		userID, d.AccountID, draftID, o.MessageID, o.From.Addr, string(recipients), d.Subject, mime.BccHeader(bcc), raw, now, now).Scan(&id); err != nil {
 		return 0, err
 	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
-	s.changed(userID)
-	s.poke()
 	return id, nil
 }
 
@@ -242,7 +248,7 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 func (s *Service) Retry(ctx context.Context, userID, id int64) error {
 	return s.whileIdle(userID, id, func() error {
 		return s.changeOne(ctx, `UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), next_attempt_at = ? WHERE id = ? AND user_id = ?`,
-			stamp(time.Now()), id, userID)
+			db.Timestamp(time.Now()), id, userID)
 	})
 }
 
@@ -285,18 +291,12 @@ func (s *Service) whileIdle(userID, id int64, f func() error) error {
 
 // remove deletes a message together with its draft.
 func (s *Service) remove(ctx context.Context, userID, id int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = (SELECT draft_id FROM outbox WHERE id = ? AND user_id = ?)`, id, userID); err != nil {
-		return err
-	}
-	if err := one(tx.ExecContext(ctx, `DELETE FROM outbox WHERE id = ? AND user_id = ?`, id, userID)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = (SELECT draft_id FROM outbox WHERE id = ? AND user_id = ?)`, id, userID); err != nil {
+			return err
+		}
+		return one(tx.ExecContext(ctx, `DELETE FROM outbox WHERE id = ? AND user_id = ?`, id, userID))
+	})
 }
 
 func (s *Service) changed(userID int64) {
@@ -414,7 +414,11 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 	account, err := s.accounts.ForSync(ctx, m.accountID)
 	if m.state == Queued {
 		if err == nil {
-			err = s.transmit(ctx, account.SMTP, m)
+			err = contain.Panics(func() error { return s.transmit(ctx, account.SMTP, m) })
+			var panicked *contain.PanicError
+			if errors.As(err, &panicked) {
+				err = &failure{Unclear, "Something went wrong in Scrinium. The message may have been sent.", err}
+			}
 		}
 		if err != nil {
 			s.storeFailure(store, ctx, m, err, log)
@@ -434,7 +438,9 @@ func (s *Service) attempt(ctx context.Context, id int64) {
 		return
 	}
 	if err == nil {
-		err = s.sent.SaveSent(ctx, m.accountID, append(slices.Clone(m.bccHeader), m.raw...), m.messageID)
+		err = contain.Panics(func() error {
+			return s.sent.SaveSent(ctx, m.accountID, append(slices.Clone(m.bccHeader), m.raw...), m.messageID)
+		})
 	}
 	if err == nil {
 		err = s.remove(store, m.userID, m.id)
@@ -455,18 +461,13 @@ func (s *Service) storeSuccess(ctx context.Context, m message, saveSent bool) er
 	if !saveSent {
 		return s.remove(ctx, m.userID, m.id)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = (SELECT draft_id FROM outbox WHERE id = ?)`, m.id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE outbox SET state = 'sent', error = '', attempts = 0 WHERE id = ?`, m.id)
 		return err
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op after Commit
-	if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = (SELECT draft_id FROM outbox WHERE id = ?)`, m.id); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE outbox SET state = 'sent', error = '', attempts = 0 WHERE id = ?`, m.id); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 func (s *Service) storeFailure(store, ctx context.Context, m message, cause error, log *slog.Logger) {
@@ -493,11 +494,8 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 }
 
 func (s *Service) postpone(ctx context.Context, m message, state State, reason string) error {
-	wait := s.opts.MaxBackoff
-	if m.attempts < 20 { // otherwise it would overflow
-		wait = min(wait, s.opts.MinBackoff<<m.attempts)
-	}
+	wait := retry.Delay(s.opts.MinBackoff, s.opts.MaxBackoff, m.attempts)
 	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = ?, error = ?, attempts = attempts + 1, next_attempt_at = ? WHERE id = ?`,
-		state, reason, stamp(time.Now().Add(wait)), m.id)
+		state, reason, db.Timestamp(time.Now().Add(wait)), m.id)
 	return err
 }

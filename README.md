@@ -39,8 +39,8 @@ small server.
 - **Share what you want to** (from M12): a mail folder, an account, a calendar or
   an address book, with other users of the same Scrinium, to read or to write.
 - **In your language** (from M10): one file per language that anyone can
-  translate, also without building Scrinium, see [docs/translating.md](docs/translating.md). **And in your colours** (from M11):
-  themes for light and dark.
+  translate, also without building Scrinium, see [docs/translating.md](docs/translating.md). **And in your colours:**
+  three themes, each light and dark, one of them for poor sight.
 
 Non-goals: being a mail *server*, help-desk features such as assigning messages
 or tickets, AI features.

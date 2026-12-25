@@ -49,6 +49,11 @@ brief in `docs/tasks/` you were asked to carry out.
   (`internal/server/routes_test.go`), with a call for each id that it takes.
 - The browser calls the API only through `web/src/apiClient.ts`, which `make types`
   writes from that table. Never write a path of the API by hand.
+- No colours in components, only the tokens of `web/src/themes/tokens.ts` (`bg-surface-side`,
+  `text-muted`). Colours of accounts and calendars go through `web/src/themes/data.ts`. What is
+  shown on what belongs into the list in `web/src/themes/themes.test.ts`.
+- Use the building blocks of `web/src/ui` before writing new markup, and show a new one
+  with its states on `/dev/ui` (`make dev-web`).
 - Never log passwords, tokens or message contents.
 - Do not copy code from Cypht (LGPL-2.1). Kurrier (MIT) code may be copied
   with its copyright notice.

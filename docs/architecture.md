@@ -1082,31 +1082,69 @@ only depends on the browser. The log, the command line and the docs are in Engli
 
 ## Themes (M11)
 
-- **Components name roles, never colours** (task 37, the start of the new
-  interface, which lists the roles and their values): `bg-surface`,
-  `text-muted`, `border-line`, `bg-accent`, and the colours of the three parts,
-  `mail`, `calendar` and `contacts`. Tailwind's `@theme inline` maps them to
-  CSS variables. A test fails on palette classes such as `zinc-500`, and on
-  colour values, in `web/src`.
+- **Components name roles, never colours:** `bg-surface-side`, `text-muted`, `border-line`,
+  `bg-accent`, and the colours of the three parts, `mail`, `calendar` and `contacts`.
+  `web/src/themes/tokens.ts` lists all of them with what they are for, and Tailwind's
+  `@theme inline` in `index.css` makes classes of them. Tailwind's own colours, sizes,
+  corners and shadows are switched off. A test fails on palette classes such as `zinc-500`,
+  and on colour values, in `web/src` outside of `web/src/themes`.
 - **A theme is one CSS file**, `web/src/themes/<id>.css`, that sets every token
   for light and for dark. The app finds them with `import.meta.glob`; adding one
   needs no other change. Its name comes from `themes.<id>` in the language
   files, otherwise it is the id.
 - Three come with Scrinium: **Scrinium** with the colours of the icon (ink,
   parchment, terracotta, ochre, sky), the default; **Neutral**, the grey look of
-  today; **Contrast**, for poor sight.
+  before; **Contrast**, for poor sight. The default also counts for a theme that is
+  gone: its rules match without any theme, and with no weight, so that all others win.
 - **Light, dark or as the system,** per user, in `users.theme` and
-  `users.color_mode`. The `dark:` variant follows `data-mode` on `<html>`, not
-  the media query.
+  `users.color_mode`. The server does not know which themes there are. The `dark:` variant
+  follows `data-mode` on `<html>`, not the media query; nothing needs it so far. A change
+  reaches the other windows of the user as `preferences.changed`.
 - **Before the first paint** `web/public/theme.js` sets `data-theme` and
   `data-mode` from what was chosen last on this device (`localStorage`). It is a
-  file because the CSP allows no inline scripts. The login page uses the
-  default theme and the system's mode.
-- A test checks every theme: all tokens in both modes, text on its surfaces at
-  least 4.5:1, borders, icons and focus rings at least 3:1 (WCAG 2.2).
-- **Messages are not themed.** The frame of a message looks as today; themes
-  change the app around it. Colours of calendars and address books come from
+  file because the CSP allows no inline scripts, and the only place that reads and writes
+  that entry. The app calls it when the server's choice is known (`web/src/look.ts`) and
+  after logging out, which removes the entry. The login page uses the default theme and the
+  system's mode. The colour of the browser's bar is `surface-side`.
+- **The page for being offline** has the colours of the theme written into it, and no
+  script: it is saved again whenever the theme, the mode or the language changes. The font
+  comes from what the browser still has.
+- **Accounts have a colour of their own,** which no theme can know. `web/src/themes/data.ts`
+  calculates what is shown: the colour itself behind white initials, and for dots, tags and
+  text the closest shade of it that can be seen on every surface of the theme. Nothing
+  calculated is stored. New accounts and calendars take the next one of six colours; those
+  that exist keep theirs.
+- `themes.test.ts` has the list of what is shown on what, with a reason for each pair, and
+  checks every theme: all tokens in both modes, text at least 4.5:1, borders, icons and focus
+  rings at least 3:1 (WCAG 2.2), and 7:1 and 4.5:1 in Contrast. A new use of a colour
+  belongs into that list. `line`, `line-soft` and `line-short` are not in it, because
+  they are decoration: they never show alone where something is.
+- **Messages are not themed.** The frame of a message looks as before (`themes/paper.ts`);
+  themes change the app around it. Colours of calendars and address books come from
   the server, and the text on them is black or white, whichever reads better.
+- **Type:** Inter for everything, from Scrinium itself (`web/src/fonts`), without optical
+  sizing, as in the designs. Sizes are named by their pixels (`text-14`), in `rem`, so that
+  they follow the settings of the browser.
+
+### Building blocks
+
+`web/src/ui/` has what screens are made of: buttons, chips, counts, dots, avatars, tags,
+entries of the rail, rows for folders and messages, the toolbar, menus, the search field,
+attachments, and for phones the bar at the bottom, the drawer and the floating button. They were
+measured from `docs/ui/`. They know neither the API nor the router: what they show and do is
+passed to them.
+
+- Targets are at least 40 px on computers and 48 px on phones. What looks smaller, such as the
+  chips, takes the space around it.
+- The arrow keys move within a toolbar and a menu, with `moveFocus` in `ui/focus.ts`.
+- Icons are drawn with lines and have names (`ui/icons.ts`); the first ones are those of
+  `docs/ui/icons.json`, and a test compares them. There is no icon package.
+- `ui/classes.ts` has the buttons and fields of the pages that still have their layout from
+  before M11. It goes away with the last of them.
+- **`/dev/ui`** shows every block with its states in each theme and mode, and with
+  `?scene=desktop` (or `phone-list`, `phone-menu`, `phone-message`) a picture of `docs/ui/` put
+  together from them. It exists only with `make dev-web`, needs neither the server nor a login,
+  and is not in a release; a test looks for that.
 
 ## The interface (M11)
 
@@ -1297,6 +1335,10 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
   notice in the copied files or in a NOTICE file.
 - **Cypht** is LGPL-2.1: use it as a design reference only. Do not copy or
   port its code into this repository.
+- **Inter** is under the SIL Open Font License 1.1. `web/src/fonts` has
+  `InterVariable.woff2` unchanged from release 4.1 of `rsms/inter`, with its licence next to it. The
+  licence is also in the font file itself, so it goes along in the binary. Whoever changes the
+  file, for example to leave out scripts, has to keep the licence with it.
 
 ## Decision log
 
@@ -1403,3 +1445,7 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | A message that the server counts as read cannot be marked as unread in a read-only account (M10) | The table only knows what was read here. A second state would hide what other programs do in the mailbox |
 | 2026-12-25 | Messages in the outbox do not keep an account from becoming read-only, but they wait for the user afterwards (M10) | Someone who turns it on wants it to count now. Sending something weeks later, when it is turned off again, would be a surprise |
 | 2026-12-25 | One generated column for what the server and the user say about a collection (M10) | No query can forget one of the two |
+| 2026-12-25 | Borders of fields and buttons are darker than in the designs (M11) | They are all that shows where a field is, so they need 3:1. The designs had about 1.5:1. Lines that only divide stay as faint as they were drawn |
+| 2026-12-25 | The whole Inter file instead of one cut down to Latin (M11) | 350 KB, loaded once. It is the released file, checked by whoever compares it, and names in Greek and Cyrillic have the same letters as the rest. Cutting would need a tool for fonts in the build |
+| 2026-12-25 | The page for being offline has the colours in it instead of `theme.js` (M11) | Without a connection, a script may not load either |
+| 2026-12-25 | Shades for accounts are calculated in TypeScript, not with CSS (M11) | Relative colours in CSS cannot promise a contrast. The tests check the same code that runs |

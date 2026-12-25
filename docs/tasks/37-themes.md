@@ -47,7 +47,7 @@ contrast test (below) and correct a shade that fails, keeping its hue.
   terracotta `#B5473A`, sky `#3F6E9E`, ochre `#8A5F0E`, plum `#7A4E86`, sage `#4E7A4A`, teal
   `#2E7470`. Round buttons use it as their background with white initials. Dots, and text in
   it, use a shade that has at least 3:1 (dots) or 4.5:1 (text) on the surface; in dark mode
-  that is a lighter one. Compute it, do not store it. The tag of an account (`Privat` above
+  that is a lighter one. Compute it, do not store it. The tag of an account (`Personal` above
   a message) has the colour at about 15 % as its background.
 - List the tokens once, with a comment for each, in `web/src/themes/tokens.ts`. The tests
   and `index.css` follow that list. `@theme inline` maps them to Tailwind, so that

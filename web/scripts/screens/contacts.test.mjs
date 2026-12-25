@@ -54,7 +54,7 @@ for (const [width, want] of Object.entries({
     await until(page, `${latest}.length === 5`);
     const open = { ...want, panel: true, list: besides, ...(!besides && { menu: false }), ...(onPhone && { bottom: false, floating: false }) };
     assert.deepEqual(await ask(page, see), open);
-    assert.equal(await ask(page, "heading()"), "Anna Berger");
+    assert.equal(await ask(page, "heading()"), "Anna Bennett");
     assert.equal(await ask(page, alone), "1,1,true");
     assert.equal(await ask(page, `${panel}.tagName`), "MAIN");
     assert.equal(await ask(page, "!!button('Zurück zur Liste')"), !besides);
@@ -94,18 +94,18 @@ for (const width of [320, 390, 768, 1024, 1200, 1440]) {
 inBrowser("a contact: addresses and numbers first, then the messages, then the rest", "/contacts/1", wide, async (page) => {
   await until(page, `${latest}.length === 5`);
   const text = await ask(page, `${panel}.innerText`);
-  const order = ["Anna Berger", "Architektin, Büro Nord", "anna.berger@example.org", "+49 30 1234567", "Letzte Nachrichten", "Weihnachten bei Oma", "Alle Nachrichten mit anna.berger@example.org", "Lindenstraße 4", "https://buero-nord.example", "Anni", "14. März 1986", "Rosenkohl", "Adressbuch"];
+  const order = ["Anna Bennett", "Architect, Studio North", "anna.bennett@example.org", "+1 202 555 0123", "Letzte Nachrichten", "Christmas with Grandma", "Alle Nachrichten mit anna.bennett@example.org", "4 Linden Street", "https://studio-north.example", "Annie", "14. März 1986", "Brussels sprouts", "Adressbuch"];
   const places = order.map((what) => text.indexOf(what));
   assert.ok(places.every((at, i) => at >= 0 && (i === 0 || at > places[i - 1])), JSON.stringify(places));
   // Whether it came or went, the subject, the account and the date. Nothing from the trash.
   assert.deepEqual(await ask(page, `${latest}.map((b) => [...b.querySelectorAll("[role=img]")].map((i) => i.getAttribute("aria-label")).join() + ": " + b.innerText.replace(/\\s+/g, " ").trim())`), [
-    "Empfangen,Privat: Weihnachten bei Oma: wer bringt was mit? 08:15",
-    "Gesendet,Privat: Fotos vom Sommerfest Di",
-    "Empfangen,Privat: Wer kommt mit zum Adventsmarkt? 15. Dez.",
-    "Gesendet,Arbeit: Pläne für den Umbau 12. Dez.",
-    "Empfangen,Privat: Rezept für den Apfelkuchen 23. Nov.",
+    "Empfangen,Personal: Christmas with Grandma: who is bringing what? 08:15",
+    "Gesendet,Personal: Photos from the summer party Di",
+    "Empfangen,Personal: Who is coming to the winter market? 15. Dez.",
+    "Gesendet,Work: Plans for the renovation 12. Dez.",
+    "Empfangen,Personal: Recipe for the apple pie 23. Nov.",
   ]);
-  assert.deepEqual(await ask(page, "all('[data-panel] a').map((a) => a.getAttribute('href'))"), ["tel:+491701234567", "tel:+49301234567", "https://buero-nord.example", "https://example.org/bilder"]);
+  assert.deepEqual(await ask(page, "all('[data-panel] a').map((a) => a.getAttribute('href'))"), ["tel:+12025550147", "tel:+12025550123", "https://studio-north.example", "https://example.org/photos"]);
 });
 
 inBrowser("contacts without addresses or without messages", "/contacts/6", phone, async (page) => {
@@ -120,7 +120,7 @@ inBrowser("contacts without addresses or without messages", "/contacts/6", phone
   assert.deepEqual(await ask(page, see), [false, false, false]);
   await go(7, "Karim Aydın"); // an address, but no messages
   assert.deepEqual(await ask(page, see), [true, false, false]);
-  await go(9, "Zahnarztpraxis Dr. Vogel"); // a company
+  await go(9, "Yew Tree Dental Practice"); // a company
   assert.deepEqual(await ask(page, see), [false, true, false]);
 });
 
@@ -129,19 +129,19 @@ inBrowser("without a mail account there are no messages", "/contacts/1", wide, a
   await until(page, "document.fonts.status === 'loaded'");
   assert.equal(api.asked.includes("GET /contacts/1/messages"), true);
   assert.equal(await ask(page, "document.body.innerText.includes('Letzte Nachrichten')"), false);
-  await click(page, "anna.berger@example.org");
+  await click(page, "anna.bennett@example.org");
   await until(page, `${status}.includes("Füge zuerst ein Mailkonto hinzu")`);
 }, { accounts: 0 });
 
 for (const [name, size, back] of [["on a computer", wide, (page) => page.press("Escape")], ["on a phone", phone, (page) => click(page, "Zurück zum Kontakt")], ["with the browser", wide, (page) => page.run("history.back()")]]) {
   inBrowser(`back from a message leads to the contact, and from there to the search, ${name}`, "/search", size, async (page) => {
     await until(page, "document.activeElement.type === 'search'");
-    await page.type("berger");
-    await until(page, "button('Anna Berger') && button('Hilde Berger')");
-    await click(page, "Anna Berger");
+    await page.type("bennett");
+    await until(page, "button('Anna Bennett') && button('Hilda Bennett')");
+    await click(page, "Anna Bennett");
     await until(page, `location.pathname === "/contacts/1" && ${latest}.length === 5`);
     await ask(page, `${latest}[1].click()`);
-    await until(page, "/^\\/mailbox\\/102\\/m\\//.test(location.pathname) && heading() === 'Fotos vom Sommerfest'");
+    await until(page, "/^\\/mailbox\\/102\\/m\\//.test(location.pathname) && heading() === 'Photos from the summer party'");
     if (name === "on a computer") {
       // Reading others there does not change where back leads.
       await until(page, "subjects().length > 0");
@@ -151,15 +151,15 @@ for (const [name, size, back] of [["on a computer", wide, (page) => page.press("
     await back(page);
     await until(page, `location.pathname === "/contacts/1" && ${latest}.length === 5`);
     await click(page, "Zurück zu den Ergebnissen");
-    await until(page, "location.pathname === '/search' && document.querySelector('input[type=search]').value === 'berger' && button('Hilde Berger')");
+    await until(page, "location.pathname === '/search' && document.querySelector('input[type=search]').value === 'bennett' && button('Hilda Bennett')");
   });
 }
 
 inBrowser("all messages with an address, and back", "/contacts/1", wide, async (page) => {
-  await click(page, "Alle Nachrichten mit anna.berger@example.org");
-  await until(page, "location.pathname === '/search' && document.querySelector('input[type=search]').value === 'anna.berger@example.org' && subjects().includes('Herbstferien') && subjects().includes('Fotos vom Sommerfest')");
+  await click(page, "Alle Nachrichten mit anna.bennett@example.org");
+  await until(page, "location.pathname === '/search' && document.querySelector('input[type=search]').value === 'anna.bennett@example.org' && subjects().includes('Autumn break') && subjects().includes('Photos from the summer party')");
   await page.press("Escape");
-  await until(page, "location.pathname === '/contacts/1' && heading() === 'Anna Berger'");
+  await until(page, "location.pathname === '/contacts/1' && heading() === 'Anna Bennett'");
 });
 
 inBrowser("new mail reloads the messages, and so does a new address", "/contacts/1", wide, async (page, api) => {
@@ -168,37 +168,37 @@ inBrowser("new mail reloads the messages, and so does a new address", "/contacts
   api.messages.push({ ...api.messages[0], id: 5000, subject: "Gerade eben", receivedAt: "2026-12-24T08:00:01.000Z" });
   api.publish("mailbox.changed", { accountId: 1, mailboxId: 100 });
   await until(page, `${first} === "Gerade eben"`);
-  api.contacts[0].emails = [{ ...api.contacts[0].emails[0], value: "tom.weber@example.org" }];
+  api.contacts[0].emails = [{ ...api.contacts[0].emails[0], value: "tom.webb@example.org" }];
   api.publish("contacts.changed", {});
-  await until(page, `${first} === "Re: Planung Januar"`);
+  await until(page, `${first} === "Re: January planning"`);
 });
 
 for (const [name, before] of [["with a clipboard", "Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; } } });"], ["without HTTPS", "Object.defineProperty(navigator, 'clipboard', { value: undefined }); document.addEventListener('copy', () => { window.copied = document.activeElement.value; });"]]) {
   inBrowser(`copying an address, ${name}`, "/contacts/1", { ...wide, before }, async (page) => {
-    await click(page, "berger@buero-nord.example kopieren");
-    await until(page, `window.copied === "berger@buero-nord.example" && ${status}.includes("Kopiert: berger@buero-nord.example")`);
-    await ask(page, "button('+49 30 1234567 kopieren').focus()");
-    await click(page, "+49 30 1234567 kopieren");
-    await until(page, `window.copied === "+49 30 1234567" && ${status}.includes("+49 30 1234567")`);
+    await click(page, "bennett@studio-north.example kopieren");
+    await until(page, `window.copied === "bennett@studio-north.example" && ${status}.includes("Kopiert: bennett@studio-north.example")`);
+    await ask(page, "button('+1 202 555 0123 kopieren').focus()");
+    await click(page, "+1 202 555 0123 kopieren");
+    await until(page, `window.copied === "+1 202 555 0123" && ${status}.includes("+1 202 555 0123")`);
     // The keyboard goes on from there, and nothing is left behind.
-    assert.deepEqual(await ask(page, "[document.activeElement.ariaLabel, document.querySelectorAll('textarea').length]"), ["+49 30 1234567 kopieren", 0]);
+    assert.deepEqual(await ask(page, "[document.activeElement.ariaLabel, document.querySelectorAll('textarea').length]"), ["+1 202 555 0123 kopieren", 0]);
   });
 }
 
 inBrowser("writing to an address, and back to the contact", "/contacts/1", wide, async (page, api) => {
-  await click(page, "berger@buero-nord.example");
-  await until(page, "location.pathname.startsWith('/compose/')");
-  assert.equal(sent(api, "PUT /drafts/1 ")[0].to, "Anna Berger <berger@buero-nord.example>, ");
+  await click(page, "bennett@studio-north.example");
+  await until(page, "/^\\/contacts\\/\\d+\\/compose\\//.test(location.pathname)");
+  assert.equal(sent(api, "PUT /drafts/1 ")[0].to, "Anna Bennett <bennett@studio-north.example>, ");
   await click(page, "Schließen");
-  await until(page, `location.pathname === "/contacts/1" && heading() === "Anna Berger"`);
+  await until(page, `location.pathname === "/contacts/1" && heading() === "Anna Bennett"`);
 });
 
 inBrowser("the two buttons on a phone write to the first address and call the first number", "/contacts/1", phone, async (page, api) => {
   await loaded(page);
-  assert.equal(await ask(page, "button('Anrufen').getAttribute('href')"), "tel:+491701234567");
+  assert.equal(await ask(page, "button('Anrufen').getAttribute('href')"), "tel:+12025550147");
   await click(page, "Schreiben");
-  await until(page, "location.pathname.startsWith('/compose/')");
-  assert.equal(sent(api, "PUT /drafts/1 ")[0].to, "Anna Berger <anna.berger@example.org>, ");
+  await until(page, "/^\\/contacts\\/\\d+\\/compose\\//.test(location.pathname)");
+  assert.equal(sent(api, "PUT /drafts/1 ")[0].to, "Anna Bennett <anna.bennett@example.org>, ");
 });
 
 inBrowser("shortcuts of the contacts", "/contacts", wide, async (page) => {
@@ -216,8 +216,8 @@ inBrowser("shortcuts of the contacts", "/contacts", wide, async (page) => {
   await at("/contacts");
   await page.press("/");
   await until(page, "document.activeElement.type === 'search'");
-  await page.type("berg");
-  await until(page, `${names}.join() === "Anna Berger,Hilde Berger" && document.querySelector("[data-list]").innerText.includes("2 von 11")`);
+  await page.type("benn");
+  await until(page, `${names}.join() === "Anna Bennett,Hilda Bennett" && document.querySelector("[data-list]").innerText.includes("2 von 11")`);
   await page.press("Enter"); // opens the first one, and the shortcuts work again
   await at("/contacts/1");
   await page.press("j");
@@ -231,7 +231,7 @@ inBrowser("shortcuts of the contacts", "/contacts", wide, async (page) => {
   await until(page, `heading() === "Neuer Kontakt" && document.activeElement === ${field("Vorname")}`);
   await page.press("Escape");
   await at("/contacts/6");
-  await until(page, "heading() === 'Hilde Berger'");
+  await until(page, "heading() === 'Hilda Bennett'");
   await page.press("?");
   await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Kontakte filtern')");
   await page.press("Escape");
@@ -242,12 +242,12 @@ inBrowser("the filter leads to the search for everything, and back", "/contacts/
   await until(page, rows);
   assert.equal(await ask(page, "!!button('Überall nach')"), false);
   await page.press("/");
-  await page.type("berger");
-  await click(page, "Überall nach „berger“ suchen");
-  await until(page, "location.pathname === '/search' && document.querySelector('input[type=search]').value === 'berger'");
+  await page.type("bennett");
+  await click(page, "Überall nach „bennett“ suchen");
+  await until(page, "location.pathname === '/search' && document.querySelector('input[type=search]').value === 'bennett'");
   await until(page, "subjects().length > 0");
   await page.press("Escape");
-  await until(page, "location.pathname === '/contacts/6' && heading() === 'Hilde Berger'");
+  await until(page, "location.pathname === '/contacts/6' && heading() === 'Hilda Bennett'");
 });
 
 inBrowser("the order by first or last name", "/contacts", wide, async (page, api) => {
@@ -255,7 +255,7 @@ inBrowser("the order by first or last name", "/contacts", wide, async (page, api
   assert.equal(await ask(page, `${names}[0]`), "Karim Aydın");
   assert.deepEqual(await ask(page, "[button('Nachname').ariaPressed, button('Vorname').ariaPressed]"), ["true", "false"]);
   await click(page, "Vorname");
-  await until(page, `${names}[0] === "Anna Berger" && button("Vorname").ariaPressed === "true"`);
+  await until(page, `${names}[0] === "Anna Bennett" && button("Vorname").ariaPressed === "true"`);
   assert.deepEqual(sent(api, "PATCH /preferences "), [{ contactOrder: "first" }]);
 });
 
@@ -307,13 +307,13 @@ inBrowser("where a contact takes the place of the list, the list follows it", "/
 }, { manyContacts: 100 });
 
 inBrowser("address books: hidden ones, the lock and the dialog", "/contacts", wide, async (page, api) => {
-  await until(page, `${names}.includes("Petra Lang")`);
+  await until(page, `${names}.includes("Petra Lane")`);
   const column = "all('nav').find((n) => n.getAttribute('aria-label') === 'Adressbücher')";
   assert.equal(await ask(page, `[...${column}.querySelectorAll("[aria-label='nur lesen']")].length`), 1);
-  await ask(page, `[...${column}.querySelectorAll("label")].find((l) => l.innerText.trim() === "Verein").click()`);
-  await until(page, `!${names}.includes("Petra Lang") && document.querySelector("[data-list]").innerText.includes("9 Kontakte")`);
+  await ask(page, `[...${column}.querySelectorAll("label")].find((l) => l.innerText.trim() === "Club").click()`);
+  await until(page, `!${names}.includes("Petra Lane") && document.querySelector("[data-list]").innerText.includes("9 Kontakte")`);
   assert.equal(api.addressBooks[1].hidden, true);
-  await click(page, "Adressbuch Verein ändern");
+  await click(page, "Adressbuch Club ändern");
   await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Dieses Adressbuch nur lesen')");
   await page.press("Escape");
   await until(page, "!document.querySelector('dialog[open]')");
@@ -336,13 +336,13 @@ inBrowser("nothing new where all address books are read-only", "/contacts", { wi
 
 inBrowser("without a login, the page says what to do", "/contacts", wide, async (page) => {
   await click(page, "Einstellungen öffnen");
-  await until(page, "location.pathname === '/settings'");
+  await until(page, "location.pathname === '/settings/calendar' && heading() === 'Kalender und Kontakte'");
 }, { login: false });
 
 inBrowser("the drawer with the address books", "/contacts", { width: 1024 }, async (page) => {
   await until(page, rows);
   await press(page, "all('h1 [data-menu]')[0]"); // the title opens it
-  await until(page, `${drawer}?.innerText.includes("Verein")`);
+  await until(page, `${drawer}?.innerText.includes("Club")`);
   await ask(page, `[...${drawer}.querySelectorAll("button")].find((b) => b.innerText.trim() === "Neuer Kontakt").click()`);
   await until(page, "!document.querySelector('dialog[open]') && heading() === 'Neuer Kontakt'");
   await page.run("history.back()");
@@ -371,26 +371,26 @@ inBrowser("a new contact, deleting it and undo", "/contacts", phone, async (page
 
 inBrowser("the form only sends what has changed, also another address book", "/contacts/1", wide, async (page, api) => {
   await click(page, "Kontakt ändern");
-  await fill(page, "Position", "Bauleiterin");
+  await fill(page, "Position", "Site manager");
   await click(page, "Speichern");
-  await until(page, `heading() === "Anna Berger" && ${panel}.innerText.includes("Bauleiterin, Büro Nord")`);
-  assert.deepEqual(sent(api, "PUT /contacts/1 "), [{ title: "Bauleiterin", etag: "1" }]);
+  await until(page, `heading() === "Anna Bennett" && ${panel}.innerText.includes("Site manager, Studio North")`);
+  assert.deepEqual(sent(api, "PUT /contacts/1 "), [{ title: "Site manager", etag: "1" }]);
   await click(page, "Kontakt ändern");
   await until(page, field("Adressbuch"));
   await pick(page, "Adressbuch", "2");
   await click(page, "Speichern");
   // There it has another address, and back leads to the list.
-  await until(page, "location.pathname === '/contacts/501' && heading() === 'Anna Berger'");
+  await until(page, "location.pathname === '/contacts/501' && heading() === 'Anna Bennett'");
 }, { readOnlyBooks: [] });
 
 inBrowser("someone else has changed the contact, or deleted it", "/contacts/1", wide, async (page, api) => {
   await click(page, "Kontakt ändern");
-  await fill(page, "Position", "Bauleiterin");
-  Object.assign(api.contacts[0], { etag: "7", nickname: "Annika" });
+  await fill(page, "Position", "Site manager");
+  Object.assign(api.contacts[0], { etag: "7", nickname: "Nana" });
   await click(page, "Speichern");
-  await until(page, `${panel}.querySelector("[role=alert]")?.innerText.includes("Annika")`);
+  await until(page, `${panel}.querySelector("[role=alert]")?.innerText.includes("Nana")`);
   await click(page, "Überschreiben");
-  await until(page, `heading() === "Anna Berger" && ${panel}.innerText.includes("Bauleiterin") && ${panel}.innerText.includes("Annika")`);
+  await until(page, `heading() === "Anna Bennett" && ${panel}.innerText.includes("Site manager") && ${panel}.innerText.includes("Nana")`);
   await click(page, "Kontakt ändern");
   await fill(page, "Position", "Chefin");
   api.contacts.splice(0, 1);
@@ -400,27 +400,27 @@ inBrowser("someone else has changed the contact, or deleted it", "/contacts/1", 
 
 inBrowser("input that is not saved can come back", "/contacts/1", wide, async (page) => {
   await click(page, "Kontakt ändern");
-  await fill(page, "Position", "Bauleiterin");
+  await fill(page, "Position", "Site manager");
   await click(page, "Schließen"); // the cross asks, as Escape does
   await until(page, "document.querySelector('dialog[open]')");
   await page.press("Escape");
   await until(page, "!document.querySelector('dialog[open]')");
   await ask(page, `${row(6)}.click()`);
-  await until(page, "heading() === 'Hilde Berger'");
+  await until(page, "heading() === 'Hilda Bennett'");
   await click(page, "Weiter bearbeiten");
-  await until(page, `heading() === "Kontakt ändern" && ${field("Position")}.value === "Bauleiterin"`);
+  await until(page, `heading() === "Kontakt ändern" && ${field("Position")}.value === "Site manager"`);
 });
 
 inBrowser("photos in the list and in a contact", "/contacts/1", wide, async (page) => {
   await loaded(page);
-  await until(page, `${row(1)}.querySelector("img")?.naturalWidth > 0 && ${panel}.querySelector("img[alt='Foto von Anna Berger']")?.naturalWidth > 0`);
+  await until(page, `${row(1)}.querySelector("img")?.naturalWidth > 0 && ${panel}.querySelector("img[alt='Foto von Anna Bennett']")?.naturalWidth > 0`);
   assert.equal(await ask(page, `!!${panel}.querySelector("img").closest("[aria-hidden=true]")`), false);
 }, { photos: [1] });
 
 inBrowser("the sender of a message leads to the contact", "/m/1001", wide, async (page) => {
-  await until(page, "document.body.innerText.includes('Hallo zusammen')");
-  await ask(page, "all('main button').find((b) => b.innerText.startsWith('Anna Berger')).click()");
-  await until(page, "location.pathname === '/contacts/1' && heading() === 'Anna Berger'");
+  await until(page, "document.body.innerText.includes('Hi everyone')");
+  await ask(page, "all('main button').find((b) => b.innerText.startsWith('Anna Bennett')).click()");
+  await until(page, "location.pathname === '/contacts/1' && heading() === 'Anna Bennett'");
   await page.run("history.back()");
   await until(page, "location.pathname === '/m/1001'");
 });

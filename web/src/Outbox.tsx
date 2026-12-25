@@ -8,7 +8,8 @@ import { dateTime } from "./format";
 import { sendTime } from "./SendLater";
 import { say, t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery } from "./queries";
-import { errorBox, errorText, secondaryButton } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { errorBox, errorText } from "./ui/classes";
 
 export function Drafts() {
   const drafts = useQuery(draftsQuery);
@@ -37,7 +38,7 @@ export function Drafts() {
               type="button"
               disabled={goOn.isPending}
               onClick={() => (d.messageId ? goOn.mutate({ mode: "continue", messageId: d.messageId }) : openDraft(d.id))}
-              className="flex w-full items-baseline gap-3 rounded-control border border-line p-3 text-left text-14 hover:bg-selected/50"
+              className="flex w-full items-baseline gap-3 rounded-control border border-line-strong bg-surface-raised p-3 text-left text-14 hover:bg-selected/50"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{d.subject || t.noSubject}</span>
@@ -120,7 +121,7 @@ function Item({ item }: { item: OutboxItem }) {
   const stays = isReadOnly(item, useQuery(accountsQuery).data);
 
   return (
-    <li className="space-y-2 rounded-control border border-line p-3 text-14">
+    <li className="space-y-2 rounded-control border border-line-strong bg-surface-raised p-3 text-14">
       <div className="flex items-baseline gap-3">
         <p className="min-w-0 flex-1 truncate font-medium">{item.subject || t.noSubject}</p>
         <time dateTime={item.createdAt} className="shrink-0 text-12 text-muted">
@@ -140,38 +141,27 @@ function Item({ item }: { item: OutboxItem }) {
       )}
       <div className="flex flex-wrap gap-2">
         {!stays && (
-          <button type="button" disabled={busy} onClick={() => retry.mutate()} className={secondaryButton}>
+          <Button disabled={busy} onClick={() => retry.mutate()}>
             {item.state === "unclear" ? t.outbox.sendAgain : item.state === "queued" && !item.error ? t.outbox.now : t.outbox.retry}
-          </button>
+          </Button>
         )}
         {!stays && item.editable && item.state !== "unclear" && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => showDialog({ kind: "sendLater", onPick: (at) => reschedule.mutate(at) })}
-            className={secondaryButton}
-          >
+          <Button disabled={busy} onClick={() => showDialog({ kind: "sendLater", onPick: (at) => reschedule.mutate(at) })}>
             {item.scheduledAt ? t.outbox.otherTime : t.compose.later}
-          </button>
+          </Button>
         )}
         {item.editable && (
-          <button type="button" disabled={busy} onClick={() => edit.mutate()} className={secondaryButton}>
-            {t.edit}
-          </button>
+          <Button disabled={busy} onClick={() => edit.mutate()}>{t.edit}</Button>
         )}
         {confirming ? (
           <>
-            <button type="button" disabled={busy} onClick={() => discard.mutate()} className={secondaryButton}>
+            <Button disabled={busy} onClick={() => discard.mutate()}>
               {item.state === "sent" ? t.outbox.reallyNoCopy : t.reallyDiscard}
-            </button>
-            <button type="button" onClick={() => setConfirming(false)} className={secondaryButton}>
-              {t.keep}
-            </button>
+            </Button>
+            <Button onClick={() => setConfirming(false)}>{t.keep}</Button>
           </>
         ) : (
-          <button type="button" disabled={busy} onClick={() => setConfirming(true)} className={secondaryButton}>
-            {t.discard}
-          </button>
+          <Button disabled={busy} onClick={() => setConfirming(true)}>{t.discard}</Button>
         )}
       </div>
     </li>

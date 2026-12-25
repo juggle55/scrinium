@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { api, requestForm, type Import, type ImportProblem, type ImportSource, type ImportTarget } from "./api";
-import { say, t } from "./i18n";
-import { newTarget, targetFor, type Choice, type Place } from "./importTargets.ts";
-import { Failure } from "./parts";
-import { addressBooksQuery, calendarsQuery, davAccountQuery, importPreviewKey, importQuery } from "./queries";
-import { queryClient } from "./session";
-import { field, primaryButton, secondaryButton } from "./ui/classes";
+import { api, requestForm, type Import, type ImportProblem, type ImportSource, type ImportTarget } from "../api";
+import { say, t } from "../i18n";
+import { newTarget, targetFor, type Choice, type Place } from "../importTargets.ts";
+import { Failure } from "../parts";
+import { addressBooksQuery, calendarsQuery, davAccountQuery, importPreviewKey, importQuery } from "../queries";
+import { queryClient } from "../session";
+import { Button, LinkButton } from "../ui/Button";
+import { Check, Field, Select } from "../ui/Field";
+import { card, Section } from "./Section";
 
 const show = (current: Import | null) => queryClient.setQueryData(importQuery.queryKey, { import: current });
 
@@ -28,9 +30,7 @@ export default function ImportExport() {
   }
   const busy = current?.state === "running" || current?.state === "undoing";
   return (
-    <section className="space-y-3 pt-6">
-      <h2 className="text-16 font-semibold">{t.transfer.title}</h2>
-      <p className="text-14 text-muted">{t.transfer.about}</p>
+    <Section title={t.transfer.title} about={t.transfer.about}>
       <div className="flex flex-wrap gap-2">
         <input
           ref={picker}
@@ -46,20 +46,20 @@ export default function ImportExport() {
             }
           }}
         />
-        <button type="button" disabled={busy || read.isPending} onClick={() => picker.current?.click()} className={secondaryButton}>
+        <Button disabled={busy || read.isPending} onClick={() => picker.current?.click()}>
           {read.isPending ? t.transfer.reading : t.transfer.choose}
-        </button>
-        <a href={api.exportEverythingUrl()} download className={secondaryButton}>
+        </Button>
+        <LinkButton icon="download" href={api.exportEverythingUrl()} download>
           {t.transfer.saveAll}
-        </a>
+        </LinkButton>
       </div>
       {read.isError && <Failure>{read.error.message}</Failure>}
       {current && !read.isPending && (
-        <div className="space-y-3 rounded-control border border-line p-3 text-14">
+        <div className={`space-y-3 ${card}`}>
           {busy ? <Progress current={current} /> : current.state === "ready" || current.state === "stopped" ? <Plan key={current.id} current={current} /> : <Result current={current} />}
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -99,10 +99,8 @@ function Plan({ current }: { current: Import }) {
                 {s.name || t.transfer.unnamed} <span className="font-normal text-muted">· {(s.kind === "events" ? t.transfer.events : t.transfer.contacts)({ n: s.entries })}</span>
               </p>
               {s.entries > 0 && (
-                <label className="block">
-                  <span className="text-muted">{t.transfer.into}</span>
-                  <select
-                    className={field}
+                <Field label={t.transfer.into}>
+                  <Select
                     value={target.collectionId ? String(target.collectionId) : target.newName ? "new" : "none"}
                     onChange={(e) => setChoices({ ...choices, [i]: e.target.value === "new" || e.target.value === "none" ? e.target.value : Number(e.target.value) })}
                   >
@@ -115,8 +113,8 @@ function Plan({ current }: { current: Import }) {
                       <option value="new">{(s.kind === "events" ? t.transfer.newCalendar : t.transfer.newAddressBook)({ name: s.name || t.transfer.unnamed })}</option>
                     )}
                     <option value="none">{t.transfer.leaveOut}</option>
-                  </select>
-                </label>
+                  </Select>
+                </Field>
               )}
               {p && (target.collectionId || target.newName) && (
                 <p>
@@ -140,18 +138,17 @@ function Plan({ current }: { current: Import }) {
       </ul>
       <Problems title={t.transfer.problems({ n: current.problemCount })} list={current.problems} count={current.problemCount} />
       {different > 0 && (
-        <label className="flex items-start gap-2">
-          <input type="checkbox" className="mt-1" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
-          <span>{t.transfer.replace({ n: different })}</span>
-        </label>
+        <Check checked={replace} onChange={(e) => setReplace(e.target.checked)}>
+          {t.transfer.replace({ n: different })}
+        </Check>
       )}
       {current.sources.some((s) => s.kind === "events" && s.entries > 0) && <p className="text-muted">{t.transfer.noMail}</p>}
       {preview.isError && somewhere && <Failure>{preview.error.message}</Failure>}
       {start.isError && <Failure>{start.error.message}</Failure>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={total === 0 || start.isPending || preview.isPlaceholderData} onClick={() => start.mutate()} className={primaryButton}>
+        <Button kind="main" disabled={total === 0 || start.isPending || preview.isPlaceholderData} onClick={() => start.mutate()}>
           {previews && total === 0 ? t.transfer.nothing : t.transfer.start({ n: total })}
-        </button>
+        </Button>
         {current.canUndo && <Undo current={current} />}
         <Forget current={current} label={t.transfer.discard} />
       </div>
@@ -170,9 +167,9 @@ function Progress({ current }: { current: Import }) {
       <progress aria-label={label} className="block h-2 w-full" max={current.total || 1} value={current.total ? current.finished : undefined} />
       <p className="text-muted">{t.transfer.mayLeave}</p>
       {stop.isError && <Failure>{stop.error.message}</Failure>}
-      <button type="button" disabled={stop.isPending || stop.isSuccess} onClick={() => stop.mutate()} className={secondaryButton}>
+      <Button disabled={stop.isPending || stop.isSuccess} onClick={() => stop.mutate()}>
         {t.transfer.stop}
-      </button>
+      </Button>
     </>
   );
 }
@@ -212,9 +209,9 @@ function Undo({ current }: { current: Import }) {
   const undo = useMutation({ mutationFn: () => api.undoImport(current.id), onSuccess: show });
   return (
     <>
-      <button type="button" disabled={undo.isPending} onClick={() => undo.mutate()} className={secondaryButton}>
+      <Button disabled={undo.isPending} onClick={() => undo.mutate()}>
         {t.transfer.undo}
-      </button>
+      </Button>
       {undo.isError && <Failure>{undo.error.message}</Failure>}
     </>
   );
@@ -224,9 +221,9 @@ function Forget({ current, label }: { current: Import; label: string }) {
   const forget = useMutation({ mutationFn: () => api.stopImport(current.id), onSuccess: () => show(null) });
   return (
     <>
-      <button type="button" disabled={forget.isPending} onClick={() => forget.mutate()} className={secondaryButton}>
+      <Button disabled={forget.isPending} onClick={() => forget.mutate()}>
         {label}
-      </button>
+      </Button>
       {forget.isError && <Failure>{forget.error.message}</Failure>}
     </>
   );
@@ -238,7 +235,7 @@ function Problems({ title, list, count }: { title: string; list: ImportProblem[]
   }
   return (
     <details>
-      <summary className="cursor-pointer text-warning">{title}</summary>
+      <summary className="min-h-11 cursor-pointer content-center text-warning">{title}</summary>
       <ul className="mt-1 max-h-60 space-y-1 overflow-y-auto">
         {list.map((p, i) => (
           <li key={i} className="break-words">

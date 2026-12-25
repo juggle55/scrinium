@@ -6,7 +6,8 @@ import { t } from "./i18n";
 import { Failure } from "./parts";
 import { explainPasskeyError, loginWithPasskey, passkeysSupported, suggestPasskeys } from "./passkeys";
 import { setUser } from "./session";
-import { field, primaryButton, secondaryButton } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { Field, Input } from "./ui/Field";
 
 /** Less than the server remembers a challenge. */
 const renewal = 4 * 60_000;
@@ -90,10 +91,8 @@ export default function Login() {
           <img src="/favicon.svg" alt="" className="h-8 w-8" />
           <h1 className="text-18 font-semibold tracking-tight">Scrinium</h1>
         </div>
-        <label className="block text-14 font-medium">
-          {t.userName}
-          <input
-            className={field}
+        <Field label={t.userName}>
+          <Input
             name="username"
             autoComplete="username webauthn"
             autoCapitalize="none"
@@ -102,11 +101,9 @@ export default function Login() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-        </label>
-        <label className="block text-14 font-medium">
-          {t.password}
-          <input
-            className={field}
+        </Field>
+        <Field label={t.password}>
+          <Input
             name="password"
             type="password"
             autoComplete="current-password"
@@ -114,31 +111,26 @@ export default function Login() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-        </label>
+        </Field>
         {(passkey.error ?? login.error) && (
           <Failure>
             {passkey.error ? explainPasskey(passkey.error) : explain(login.error!)}
           </Failure>
         )}
-        <button
-          type="submit"
-          disabled={login.isPending}
-          className={`w-full ${primaryButton}`}
-        >
+        <Button kind="main" type="submit" disabled={login.isPending} className="w-full">
           {login.isPending ? t.login.loggingIn : t.login.logIn}
-        </button>
+        </Button>
         {passkey.possible && (
-          <button
-            type="button"
+          <Button
             disabled={passkey.pending || login.isPending}
             onClick={() => {
               login.reset();
               passkey.start();
             }}
-            className={`w-full ${secondaryButton}`}
+            className="w-full"
           >
             {t.login.passkey}
-          </button>
+          </Button>
         )}
       </form>
     </main>

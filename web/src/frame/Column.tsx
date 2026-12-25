@@ -1,18 +1,19 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { possibleSenders, senderLabel } from "../accounts.ts";
 import { showDialog } from "../actions";
-import { api, type User } from "../api";
+import type { User } from "../api";
 import { JumpMonth, NewEventButton } from "../calendar/CalendarColumn";
 import CalendarList from "../calendar/CalendarList";
 import AddressBookList from "../contacts/AddressBookList";
 import { NewContactButton } from "../contacts/NewContactButton";
 import { t } from "../i18n";
+import { useLogout } from "../logout";
 import type { Place } from "../place.ts";
 import { accountsQuery } from "../queries";
 import { navigate } from "../router";
 import { useScreen } from "../screen";
-import { setUser } from "../session";
+import { AreaColumn } from "../settings/AreaList";
 import { Dot } from "../ui/Dot";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
@@ -20,14 +21,14 @@ import { SplitButton } from "../ui/SplitButton";
 import { useWrite } from "../write";
 import { AccountFolders, AllFolders } from "./Folders";
 
-type Props = { place: Place; /** The account chosen in the rail, or 0. */ chosen: number };
+type Props = { user: User; place: Place; /** The account chosen in the rail, or 0. */ chosen: number };
 
 /** What the column is about, as its title and for screen readers. */
-export const columnTitle = ({ part }: Place) => (part === "calendar" || part === "contacts" ? t.pages[part] : "Scrinium");
-export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calendar.calendars : part === "contacts" ? t.addressBook.addressBooks : t.frame.folders);
+export const columnTitle = ({ part }: Place) => (part === "mail" ? "Scrinium" : t.pages[part]);
+export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calendar.calendars : part === "contacts" ? t.addressBook.addressBooks : part === "settings" ? t.pages.settings : t.frame.folders);
 
 /** The folders, or what the other parts have in their place. */
-export function ColumnContent({ place, chosen }: Props) {
+export function ColumnContent({ user, place, chosen }: Props) {
   const accounts = useQuery(accountsQuery).data;
   const phone = useScreen() === "phone";
   if (place.part === "calendar") {
@@ -42,6 +43,9 @@ export function ColumnContent({ place, chosen }: Props) {
   if (place.part === "contacts") {
     return <AddressBookList />;
   }
+  if (place.part === "settings") {
+    return <AreaColumn user={user} place={place} />;
+  }
   if (accounts?.length === 0) {
     return <p className="px-2.5 py-2 text-14 text-muted">{t.pages.noAccounts}</p>;
   }
@@ -50,7 +54,7 @@ export function ColumnContent({ place, chosen }: Props) {
 }
 
 /** Beside the rail, where there is room. */
-export function Column({ place, chosen, user }: Props & { user: User }) {
+export function Column({ place, chosen, user }: Props) {
   return (
     <nav aria-label={columnLabel(place)} className="flex w-68 shrink-0 flex-col border-r border-line bg-surface-side">
       <div className="flex shrink-0 items-center px-3 pt-3 pb-1.5">
@@ -59,14 +63,14 @@ export function Column({ place, chosen, user }: Props & { user: User }) {
       </div>
       <CreateButton place={place} chosen={chosen} className="mx-3 mb-3.5 shrink-0" />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        <ColumnContent place={place} chosen={chosen} />
+        <ColumnContent user={user} place={place} chosen={chosen} />
       </div>
     </nav>
   );
 }
 
 /** What the part is for: a new message, event or contact. */
-export function CreateButton({ place, chosen, className }: Props & { className?: string }): ReactNode {
+export function CreateButton({ place, chosen, className }: Omit<Props, "user"> & { className?: string }): ReactNode {
   switch (place.part) {
     case "mail":
       return <WriteButton chosen={chosen} className={className} />;
@@ -111,14 +115,14 @@ function WriteButton({ chosen, className }: { chosen: number; className?: string
 }
 
 function AppMenu({ user }: { user: User }) {
-  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => setUser(null) });
+  const logout = useLogout();
   return (
     <Menu
       label={t.menu}
       items={[
         { label: t.shortcuts.title, shortcut: "?", onSelect: () => showDialog({ kind: "shortcuts" }) },
         { label: t.pages.settings, icon: "settings", onSelect: () => navigate("/settings") },
-        { label: logout.isError ? t.login.logOutFailed : t.frame.logOut({ name: user.name }), disabled: logout.isPending, onSelect: () => logout.mutate(), group: true },
+        { label: logout.isError ? t.login.logOutFailed : t.frame.logOut({ name: user.name }), disabled: logout.isPending, onSelect: logout.logOut, group: true },
       ]}
     >
       {(trigger) => <IconButton icon="menu" label={t.menu} {...trigger} />}

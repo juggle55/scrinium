@@ -50,6 +50,9 @@ export function notify(text: string, failed = false, undo?: () => void, undoLabe
   update({ notice: { key: ++lastKey, text, failed, undo, undoLabel, seconds } });
 }
 
+/** Whether a notice offers to take something back that is about to be done. No other one should take its place. */
+export const canTakeBack = () => !!store.get().notice?.seconds;
+
 /** The messages as they will be once all pending actions are done. */
 export function applyPending<T extends Target>(messages: T[], pending: Pending[]): T[] {
   if (pending.length === 0) {

@@ -4,8 +4,9 @@ import { closeDialog, notify } from "./actions";
 import ColorPicker from "./ColorPicker";
 import { t, type CollectionTexts } from "./i18n";
 import { Buttons, Modal } from "./Modal";
-import { Failure, Labelled } from "./parts";
-import { field, primaryButton } from "./ui/classes";
+import { Failure } from "./parts";
+import { Button } from "./ui/Button";
+import { Check, Field, Input } from "./ui/Field";
 
 type Look = { name: string; color?: string; readOnly: boolean };
 
@@ -58,19 +59,17 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
           }
         }}
       >
-        <Labelled label={texts.name}>
-          <input autoFocus required maxLength={100} disabled={fixed} value={name} onChange={(e) => setName(e.target.value)} className={`${field} disabled:opacity-60`} />
-        </Labelled>
+        <Field label={texts.name}>
+          <Input autoFocus required maxLength={100} disabled={fixed} value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
         {color !== undefined && !fixed && <ColorPicker value={color} onChange={setColor} />}
         {onRemove && (
           <div>
-            <label className="flex items-center gap-2 text-14">
-              <input type="checkbox" checked={readOnly} disabled={serverReadOnly} onChange={(e) => setReadOnly(e.target.checked)} />
+            <Check checked={readOnly} disabled={serverReadOnly} note={serverReadOnly ? texts.serverReadOnly : texts.readOnlyNote} onChange={(e) => setReadOnly(e.target.checked)}>
               {texts.readOnly}
-            </label>
-            <p className="pl-5 text-14 text-muted">{serverReadOnly ? texts.serverReadOnly : texts.readOnlyNote}</p>
+            </Check>
             {readOnly && !before.readOnly && readOnlyEnds && (
-              <p role="status" className="pl-5 text-14 text-warning">
+              <p role="status" className="pl-6.5 text-13 text-warning">
                 {readOnlyEnds}
               </p>
             )}
@@ -94,9 +93,9 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
           </button>
         )}
         <Buttons>
-          <button type="submit" disabled={save.isPending} className={primaryButton}>
+          <Button kind="main" type="submit" disabled={save.isPending}>
             {onRemove ? texts.save : texts.create}
-          </button>
+          </Button>
         </Buttons>
       </form>
     </Modal>
@@ -125,18 +124,14 @@ function Removal({ texts, name, onRemove, onDone }: RemovalProps) {
         }}
       >
         <p className="text-14 break-words">{texts.removeText({ name })}</p>
-        <Labelled label={texts.typeName}>
-          <input autoFocus autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} className={field} />
-        </Labelled>
+        <Field label={texts.typeName}>
+          <Input autoFocus autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </Field>
         {remove.isError && <Failure>{remove.error.message}</Failure>}
         <Buttons>
-          <button
-            type="submit"
-            disabled={remove.isPending || typed.trim() !== name}
-            className="rounded-control bg-danger px-3 py-2 text-14 font-medium text-on-danger disabled:opacity-60"
-          >
+          <Button kind="danger" type="submit" disabled={remove.isPending || typed.trim() !== name}>
             {texts.removeForGood}
-          </button>
+          </Button>
         </Buttons>
       </form>
     </Modal>

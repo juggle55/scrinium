@@ -45,12 +45,12 @@ Environment=SCRINIUM_DAV_URL=http://localhost:5232
 ```
 
 It is the address as Scrinium reaches the server, not the one your phone uses.
-Only you as the administrator can set it. Then each user opens the settings in
-Scrinium and logs in under **Calendar and contacts** with their Radicale user name and password.
+Only you as the administrator can set it. Then each user opens **Calendar and contacts**
+in the settings of Scrinium and logs in with their Radicale user name and password.
 Scrinium stores the password encrypted, with the same key as mail passwords.
 
-From then on Scrinium asks the server every two minutes for changes. The settings
-show when that worked last, what went wrong, and how many events and contacts could
+From then on Scrinium asks the server every two minutes for changes. The same page
+shows when that worked last, what went wrong, and how many events and contacts could
 not be read.
 
 **Contacts** from all address books are suggested while you write a message, see
@@ -96,7 +96,7 @@ sidebar, like calendars.
 
 ## Import and export
 
-Under **Import and export** in the settings, choose one or more files: `.ics`, `.vcf`, `.csv`
+In the settings, under **Calendar and contacts**, is **Import and export**. Choose one or more files: `.ics`, `.vcf`, `.csv`
 tables of contacts from Google or Outlook, or `.zip` files with these, up to 50 MB and 20,000
 entries. Scrinium first shows what is new, what exists already and what it cannot read. You
 choose where it goes, and whether entries that differ are replaced.
@@ -111,8 +111,8 @@ choose where it goes, and whether entries that differ are replaced.
 - **Birthdays like 3/4/1990** in a table can mean March or April. If no other row makes it clear,
   the date goes into the note.
 
-**Saving:** next to each calendar and address book in the settings, and in the window behind
-the pencil, is "Save as a file". "Save everything as a file" makes one `.zip` file. It has what
+**Saving:** next to each calendar and address book on that page, and in the window behind
+the pencil in the calendar and the contacts, is "Save as a file". "Save everything as a file" makes one `.zip` file. It has what
 Scrinium has loaded last, except entries that are damaged so badly that they would spoil the
 file. This does not replace a [backup](#backup) of the server.
 

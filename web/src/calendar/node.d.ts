@@ -1,7 +1,12 @@
 // The part of Node that the tests use. The package with all types would be
 // another dependency.
 declare module "node:test" {
-  export default function test(name: string, run: () => void | Promise<void>): void;
+  function test(name: string, run: () => void | Promise<void>): void;
+  namespace test {
+    function afterEach(run: () => void): void;
+  }
+  export default test;
+  export const mock: { timers: { enable(options: { apis: string[] }): void; tick(ms: number): void; reset(): void } };
 }
 declare module "node:assert/strict" {
   const assert: {
@@ -9,6 +14,8 @@ declare module "node:assert/strict" {
     deepEqual(actual: unknown, expected: unknown, message?: string): void;
     ok(value: unknown, message?: string): void;
     throws(run: () => unknown, message?: string): void;
+    rejects(promise: Promise<unknown>): Promise<void>;
+    fail(message: string): never;
     match(actual: string, expected: RegExp, message?: string): void;
     doesNotMatch(actual: string, expected: RegExp, message?: string): void;
   };

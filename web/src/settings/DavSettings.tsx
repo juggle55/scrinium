@@ -1,12 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type DAVStatus, type DAVAccount } from "./api";
-import { fullDateTime } from "./format";
-import { say, t } from "./i18n";
-import { ConfirmRemoval, Failure, Labelled, Marked } from "./parts";
-import { addressBooksQuery, calendarsQuery, davAccountQuery, forgetDav } from "./queries";
-import { errorBox, field, primaryButton, secondaryButton } from "./ui/classes";
-import { Icon } from "./ui/Icon";
+import { api, type DAVStatus, type DAVAccount } from "../api";
+import { fullDateTime } from "../format";
+import { say, t } from "../i18n";
+import { ConfirmRemoval, Failure, Marked } from "../parts";
+import { leave } from "../router";
+import { addressBooksQuery, calendarsQuery, davAccountQuery, forgetDav } from "../queries";
+import { Button } from "../ui/Button";
+import { errorBox } from "../ui/classes";
+import { Dot } from "../ui/Dot";
+import { Field, Input } from "../ui/Field";
+import { Icon } from "../ui/Icon";
+import { useAskFirst } from "../unsaved";
+import { card, Section } from "./Section";
 
 /** The login to the calendar and contacts server, and what is there. */
 export default function DavSettings() {
@@ -23,14 +29,14 @@ export default function DavSettings() {
       <LoginForm
         account={account.data}
         onDone={() => setEditing(false)}
-        onCancel={account.data.username ? () => setEditing(false) : undefined}
+        onCancel={account.data.username ? () => leave(() => setEditing(false)) : undefined}
       />
     );
   } else {
     content = (
       <>
         {!account.data.configured && (
-          <p className="text-14 text-muted">
+          <p className="text-muted">
             <Marked text={t.davLogin.notSetUp} />
           </p>
         )}
@@ -39,10 +45,7 @@ export default function DavSettings() {
     );
   }
   return (
-    <section className="space-y-2 pt-6">
-      <h2 className="text-16 font-semibold">{t.davLogin.title}</h2>
-      {content}
-    </section>
+    <Section title={t.davLogin.title}>{content}</Section>
   );
 }
 
@@ -58,9 +61,11 @@ function LoginForm({
   const queryClient = useQueryClient();
   const [username, setUsername] = useState(account.username);
   const [password, setPassword] = useState("");
+  const saved = useAskFirst(username !== account.username || password !== "", t.davLogin.discardText);
   const save = useMutation({
     mutationFn: () => api.saveDAVAccount({ username, password }),
     onSuccess: (data) => {
+      saved();
       forgetDav();
       queryClient.setQueryData(davAccountQuery.queryKey, data);
       onDone();
@@ -69,48 +74,31 @@ function LoginForm({
 
   return (
     <form
-      className="space-y-3"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
     >
-      <p className="text-14 text-muted">{t.davLogin.note}</p>
-      <Labelled label={t.userName}>
-        <input
-          required
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          className={field}
-        />
-      </Labelled>
-      <Labelled label={t.password}>
-        <input
-          required
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className={field}
-        />
-      </Labelled>
+      <p className="text-muted">{t.davLogin.note}</p>
+      <div className="grid gap-4 @lg:grid-cols-2">
+        <Field label={t.userName}>
+          <Input required autoComplete="off" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} />
+        </Field>
+        <Field label={t.password}>
+          <Input required type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+      </div>
       {save.isError && (
         <p role="alert" className={errorBox}>
           {save.error.message}
         </p>
       )}
-      <div className="flex gap-2">
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
+      <div className="flex justify-end gap-2">
+        {onCancel && <Button onClick={onCancel}>{t.cancel}</Button>}
+        <Button kind="main" type="submit" disabled={save.isPending}>
           {save.isPending ? t.login.loggingIn : t.login.logIn}
-        </button>
-        {onCancel && (
-          <button type="button" onClick={onCancel} className={secondaryButton}>
-            {t.cancel}
-          </button>
-        )}
+        </Button>
       </div>
     </form>
   );
@@ -139,22 +127,18 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   });
 
   return (
-    <div className="rounded-control border border-line p-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 truncate text-14 max-md:basis-full">
-          {t.davLogin.loggedInAs} <span className="font-medium">{account.username}</span>
+    <div className={card}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 truncate @max-lg:basis-full">
+          {t.davLogin.loggedInAs} <span className="font-semibold">{account.username}</span>
         </p>
-        {account.configured && (
-          <button type="button" onClick={onEdit} className={secondaryButton}>
-            {t.davLogin.change}
-          </button>
-        )}
-        <button type="button" onClick={() => setConfirming(true)} disabled={confirming} className={secondaryButton}>
+        {account.configured && <Button onClick={onEdit}>{t.davLogin.change}</Button>}
+        <Button onClick={() => setConfirming(true)} disabled={confirming}>
           {t.davLogin.remove}
-        </button>
+        </Button>
       </div>
       {account.needsPassword && account.configured && (
-        <p className="mt-2 text-14 text-warning">
+        <p className="mt-3 text-warning">
           {t.passwordUnreadable} {t.davLogin.passwordAgain}
         </p>
       )}
@@ -226,10 +210,10 @@ function Collections({
   }
   return (
     <section aria-label={title} className="mt-4">
-      <h3 className="text-14 font-medium">{title}</h3>
+      <h3 className="font-semibold">{title}</h3>
       {failed && <Failure className="mt-1">{failed}</Failure>}
-      {!empty && <ul className="mt-1 space-y-1">{children}</ul>}
-      {empty && status?.state === "idle" && <p className="mt-1 text-14 text-muted">{none}</p>}
+      {!empty && <ul className="mt-1">{children}</ul>}
+      {empty && status?.state === "idle" && <p className="mt-1 text-13 text-muted">{none}</p>}
       {status && <SyncStatus status={status} loading={loading} />}
     </section>
   );
@@ -251,13 +235,8 @@ function Collection({
   unreadable: string | false;
 }) {
   return (
-    <li className="flex items-center gap-2 text-14">
-      {color !== undefined && (
-        <span
-          className="h-3 w-3 shrink-0 rounded-full border border-line-strong"
-          style={{ backgroundColor: color || undefined }}
-        />
-      )}
+    <li className="flex min-h-11 items-center gap-2.5 max-md:min-h-12">
+      {color !== undefined && <Dot color={color} size={10} />}
       <span className="min-w-0 truncate">{name}</span>
       {content && <span className="shrink-0 text-12 text-muted">{content}</span>}
       {readOnly && <span className="shrink-0 text-12 text-muted">{t.davLogin.readOnly}</span>}
@@ -267,9 +246,9 @@ function Collection({
         download
         aria-label={t.transfer.saveNamed({ name })}
         title={t.transfer.saveOne}
-        className="ml-auto shrink-0 rounded-control p-1.5 text-muted hover:bg-selected/50 hover:text-text"
+        className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-control text-icon hover:bg-selected/50 max-md:size-12"
       >
-        <Icon name="download" size={16} />
+        <Icon name="download" size={18} />
       </a>
     </li>
   );
@@ -285,5 +264,5 @@ function SyncStatus({ status, loading }: { status: DAVStatus; loading: string })
       </Failure>
     );
   }
-  return <p className="mt-1 text-14 text-muted">{last || loading}</p>;
+  return <p className="mt-1 text-13 text-muted">{last || loading}</p>;
 }

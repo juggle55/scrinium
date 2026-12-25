@@ -11,6 +11,9 @@ const names = [process.env.CHROME, "chromium", "google-chrome", "chromium-browse
 /** The browser to use, if there is one. */
 export const findChrome = () => names.find((name) => name && spawnSync(name, ["--version"], { stdio: "ignore" }).status === 0);
 
+/** How long something may take before a test gives up. Computers in CI can be slow. */
+const patience = Number(process.env.PATIENCE ?? 30_000);
+
 export class Chrome {
   #process;
   #socket;
@@ -19,6 +22,9 @@ export class Chrome {
   #waiting = new Map();
   /** What the pages have complained about, by their session. */
   complaints = new Map();
+  /** What the browser has asked in its own words, such as "beforeunload", by their session, and which of them get a no. */
+  questions = new Map();
+  refusing = new Set();
 
   constructor(process, socket, dir) {
     this.#process = process;
@@ -30,10 +36,13 @@ export class Chrome {
         const waiting = this.#waiting.get(id);
         this.#waiting.delete(id);
         if (error) {
-          waiting?.reject(new Error(error.message));
+          waiting?.reject(new Error(`${waiting.method}: ${error.message}`));
         } else {
           waiting?.resolve(result ?? {});
         }
+      } else if (method === "Page.javascriptDialogOpening") {
+        this.questions.set(sessionId, [...(this.questions.get(sessionId) ?? []), params.type]);
+        this.send("Page.handleJavaScriptDialog", { accept: !this.refusing.has(sessionId) }, sessionId).catch(() => {});
       } else if (method === "Runtime.exceptionThrown") {
         this.#complain(sessionId, JSON.stringify(params.exceptionDetails.exception?.description ?? params));
       } else if (method === "Runtime.consoleAPICalled" && params?.type === "error") {
@@ -51,6 +60,12 @@ export class Chrome {
     const child = spawn(path, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4", "--force-color-profile=srgb", "about:blank"], {
       stdio: ["ignore", "ignore", "pipe"],
     });
+    // Tests that are interrupted leave no browser behind.
+    const end = () => child.kill("SIGKILL");
+    process.once("exit", end);
+    for (const signal of ["SIGINT", "SIGTERM"]) {
+      process.once(signal, () => process.exit(1));
+    }
     const address = await new Promise((resolve, reject) => {
       let said = "";
       child.stderr.on("data", (part) => {
@@ -74,7 +89,16 @@ export class Chrome {
   send(method, params = {}, sessionId = undefined) {
     const id = ++this.#last;
     return new Promise((resolve, reject) => {
-      this.#waiting.set(id, { resolve, reject });
+      // Without an answer, a test would never end and not say why.
+      const timer = setTimeout(() => {
+        this.#waiting.delete(id);
+        reject(new Error(`the browser has not answered: ${method} ${JSON.stringify(params).slice(0, 300)}`));
+      }, 2 * patience);
+      const over = (then) => (value) => {
+        clearTimeout(timer);
+        then(value);
+      };
+      this.#waiting.set(id, { method: `${method} ${JSON.stringify(params).slice(0, 200)}`, resolve: over(resolve), reject: over(reject) });
       this.#socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
   }
@@ -90,16 +114,14 @@ export class Chrome {
   }
 
   async close() {
-    const gone = new Promise((resolve) => this.#process.once("exit", resolve));
+    // It may have crashed. Waiting for it to stop would never end then.
+    const gone = this.#process.exitCode ?? this.#process.signalCode ?? new Promise((resolve) => this.#process.once("exit", resolve));
     await this.send("Browser.close").catch(() => {});
     await gone;
     this.#socket.close();
     rmSync(this.#dir, { recursive: true, force: true, maxRetries: 5 });
   }
 }
-
-/** How long something may take before a test gives up. Computers in CI can be slow. */
-const patience = Number(process.env.PATIENCE ?? 30_000);
 
 export class Page {
   #chrome;
@@ -177,15 +199,52 @@ export class Page {
 
   async reload() {
     await this.run("window.beforeReload = true");
-    await this.#send("Page.reload");
+    await this.#send("Page.reload").catch(() => {}); // if the browser asks first, the answer is lost on the way
     await this.until("!window.beforeReload && document.readyState === 'complete'");
   }
 
+  /** What the browser has asked in its own words. */
+  questions() {
+    return this.#chrome.questions.get(this.#session) ?? [];
+  }
+
+  /** Tries to load the page again, and says no when the browser asks. */
+  async reloadAndStay() {
+    const before = this.questions().length;
+    this.#chrome.refusing.add(this.#session);
+    this.#send("Page.reload").catch(() => {});
+    const end = Date.now() + patience;
+    while (this.questions().length === before) {
+      if (Date.now() > end) {
+        throw new Error("the browser has not asked");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    this.#chrome.refusing.delete(this.#session);
+  }
+
+  /** Closes the window as its user does, and says yes or no if the browser asks. */
+  async closeWindow({ stay = false } = {}) {
+    if (stay) {
+      this.#chrome.refusing.add(this.#session);
+    }
+    // There is no answer if the window goes at once.
+    this.#send("Page.close").catch(() => {});
+  }
+
+  /** Drags files over an element, and drops them there: "over" and "drop" are for each part. */
+  async dragFiles(files, x, y, what) {
+    const data = { items: [], files, dragOperationsMask: 1 };
+    for (const type of what === "over" ? ["dragEnter", "dragOver"] : ["drop"]) {
+      await this.#send("Input.dispatchDragEvent", { type, x, y, data });
+    }
+  }
+
   /** Presses a key with the codes that a keyboard sends: "Escape", "Tab", "e". */
-  async press(key, { shift = false } = {}) {
+  async press(key, { shift = false, ctrl = false } = {}) {
     const codes = { Escape: 27, Tab: 9, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
-    const text = key.length === 1 ? key : key === "Enter" ? "\r" : undefined;
-    const event = { key, windowsVirtualKeyCode: codes[key] ?? key.toUpperCase().charCodeAt(0), modifiers: shift ? 8 : 0 };
+    const text = ctrl ? undefined : key.length === 1 ? key : key === "Enter" ? "\r" : undefined;
+    const event = { key, windowsVirtualKeyCode: codes[key] ?? key.toUpperCase().charCodeAt(0), modifiers: (shift ? 8 : 0) + (ctrl ? 2 : 0) };
     await this.#send("Input.dispatchKeyEvent", { ...event, type: text ? "keyDown" : "rawKeyDown", text });
     await this.#send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
   }

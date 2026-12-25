@@ -3,9 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountStatus, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CurrentImport, DAVAccount, Draft,
-  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewEvent, NotificationSettings, OutboxItem, PasskeySettings,
-  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, SavedEvent, SearchRequest, Status, User, View, ViewSummary,
+  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CurrentImport, DAVAccount, DAVLogin, Draft, DraftContent,
+  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewSender, NotificationSettings, OutboxItem, PasskeySettings,
+  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, SignInResult, Status, Upload, User, View, ViewSummary,
 } from "../apiTypes.ts";
 import { startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
@@ -17,6 +17,8 @@ type Response = {
   setHeader: (name: string, value: string) => void;
   writeHead: (status: number, headers?: Record<string, string>) => Response;
   write: (text: string) => void;
+  /** Ends the connection without an answer. */
+  destroy: () => void;
   end: (text?: string) => void;
   on: (event: "close", listener: () => void) => void;
 };
@@ -60,6 +62,9 @@ const more = read("./madeUp.json") as {
     reminders?: number[]; organizer?: [string, string]; attendees?: [string, string, string][]; mine?: string;
   }[];
   waiting: { to: string; subject: string };
+  signature: string;
+  moreAddresses: string[];
+  passkeys: string[];
 };
 
 /** An answer that is an error. */
@@ -72,6 +77,9 @@ class Refused {
   }
 }
 const refused = (status: number, body: unknown) => new Refused(status, body);
+
+/** An answer that says "null". Without an answer, there is a status for it. */
+const asNull = Symbol();
 
 /** The day of the pictures in docs/ui. The browser gets the same clock, see the tests. */
 export const now = Date.parse("2026-12-24T09:00:00+01:00");
@@ -90,9 +98,31 @@ export type Options = {
   paused?: number[];
   readOnly?: number[];
   stopped?: number[];
+  /** Accounts whose password the server cannot read. */
+  withoutPassword?: number[];
+  /** Accounts whose user has not said yet which name others see. */
+  nameless?: number[];
+  /** The accounts that are signed in at Google. */
+  google?: number[];
+  /** The server has a key for passwords and notifications. */
+  secretKey?: boolean;
+  /** How the sign-in ended that the browser comes back from. */
+  signedIn?: "well" | "badly";
+  /** Whose images are loaded without asking. */
+  imageSenders?: string[];
+  /** Passkeys are changed only after a confirmation. */
+  confirmFirst?: boolean;
+  /** One of the passkeys may have a copy. */
+  copiedPasskey?: boolean;
+  /** Requests that fail, such as "PATCH /preferences". */
+  failing?: string[];
+  /** Messages in HTML have images from elsewhere. */
+  remoteImages?: boolean;
   /** Very long names, addresses and subjects. */
   long?: boolean;
   conversations?: boolean;
+  /** New messages start with formatted text. */
+  formatting?: boolean;
   /** This browser gets notifications. */
   notified?: boolean;
   /** Without one, there are no calendars and no contacts. */
@@ -112,13 +142,17 @@ export type Options = {
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
     enabled: !paused.includes(i + 1), imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
-    readOnly: readOnly.includes(i + 1), hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "",
-    senders: [{ id: (i + 1) * 10, address: a.address, name: more.me, signature: "", main: true, default: true, needsName: false }],
+    readOnly: readOnly.includes(i + 1), hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "",
+    ...(google.includes(i + 1) ? { authMethod: "xoauth2", provider: "google" } : { authMethod: "password" }),
+    senders: [
+      { id: (i + 1) * 10, address: a.address, name: nameless.includes(i + 1) ? "" : more.me, signature: i === 0 ? more.signature : "", main: true, default: true, needsName: nameless.includes(i + 1) },
+      ...(i === 0 ? more.moreAddresses.map((address, n) => ({ id: 11 + n, address, name: more.me, signature: "", main: false, default: false, needsName: false })) : []),
+    ],
   }));
   const roles: Role[] = ["inbox", "drafts", "sent", "archive", "junk", "trash"];
   const names: Record<string, string> = { inbox: "INBOX", drafts: "Drafts", sent: "Sent", archive: "Archive", junk: "Junk", trash: "Trash" };
@@ -165,9 +199,17 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   }
 
   const settings: Preferences = {
-    markSeenOnOpen: true, language, contactOrder: "last", notifyDetail: "sender", formatting: false, conversations, reminders: true, unreadBadge: true, undoSeconds: 10, theme, colorMode: dark ? "dark" : "light",
+    markSeenOnOpen: true, language, contactOrder: "last", notifyDetail: "sender", formatting, conversations, reminders: true, unreadBadge: true, undoSeconds: 10, theme, colorMode: dark ? "dark" : "light",
   };
-  const drafts: Draft[] = [];
+  const drafts: (Draft & { /** Someone has written something. Otherwise no list has it. */ edited?: boolean; replaces?: number })[] = [];
+  /** Drafts whose message is in the outbox, by its number there. */
+  const queued = new Map<number, Draft>();
+  /** Drafts that another program has changed, with the id of the newer version. */
+  const superseded = new Map<number, number>();
+  /** The server cannot be reached. */
+  let down = false;
+  /** Requests that begin like this wait. */
+  let slow: { what: string; until: Promise<void> } | undefined;
   let outbox: OutboxItem[] = [];
   let refreshes = 0;
   const streams = new Set<Response>();
@@ -233,8 +275,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       id: m.id, mailboxId: m.mailboxId, accountId: m.accountId, subject: m.subject, from: [{ name: m.fromName, addr: m.fromAddr }],
       to: first ? people(more.to) : [{ name: more.me, addr: accounts[m.accountId - 1].email }], cc: first ? people(more.cc) : [], date: m.receivedAt,
       text: first ? sample.body.join("\n\n") : `${m.snippet}\n\n${more.greeting}\n${m.fromName}`, earlierText: "", html: m.id === 1002 ? more.html + more.htmlLine.repeat(30) : "",
-      remoteImages: 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
-      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && !accounts[m.accountId - 1].readOnly, invitation: false, senderCheck: "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
+      remoteImages: remoteImages && m.id === 1002 ? 2 : 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
+      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && !accounts[m.accountId - 1].readOnly, invitation: false, senderCheck: remoteImages ? "noServer" : "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
     };
   }
 
@@ -271,7 +313,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   }
 
   const status = (id: number): AccountStatus => ({
-    accountId: id, state: stopped.includes(id) ? "stopped" : accounts[id - 1].enabled ? "idle" : "paused", lastSuccess: new Date(now).toISOString(),
+    accountId: id, state: stopped.includes(id) ? "stopped" : accounts.find((a) => a.id === id)?.enabled ? "idle" : "paused", lastSuccess: new Date(now).toISOString(),
     ...(stopped.includes(id) && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }),
   });
 
@@ -351,6 +393,13 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       };
     });
   });
+  const passkeys = more.passkeys.map((name, i) => ({ id: i + 1, name, createdAt: new Date(now - 30 * day).toISOString(), lastUsedAt: i === 0 ? new Date(now - day).toISOString() : "", elsewhere: false, copied: copiedPasskey && i === 0 }));
+  const silent: number[] = [];
+  const logins = [{ id: 2, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile Safari/604.1", createdAt: new Date(now - 9 * day).toISOString(), lastSeenAt: new Date(now - day).toISOString(), method: "passkey", current: false }] satisfies LoginEntry[];
+  let user = login ? "robin" : "";
+  let lastId = 100;
+  const text = (code: ServerText[number]["code"], text: string) => [{ code, text }] as ServerText;
+  let result: SignInResult | null = signedIn ? { accountId: 1, ...(signedIn === "badly" && { error: text("signInUsed", "This sign-in has ended.") }) } : null;
   let removed: CalendarEventDetails[] = [];
   const found = (id: number, key: string | null) => events.find((e) => e.eventId === id && (!key || e.key === key));
   /** Takes over what the form has sent. */
@@ -362,18 +411,71 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     publish("calendar.changed", {});
     return { event: e } satisfies SavedEvent;
   }
+  let loggedOut = false;
+  let lastDraft = 0;
+  /** Takes a draft away, and tells the other windows. */
+  function remove(id: number): Draft | undefined {
+    const at = drafts.findIndex((d) => d.id === id);
+    const [d] = at < 0 ? [] : drafts.splice(at, 1);
+    if (d) {
+      lastDraft = Math.max(lastDraft, id);
+      publish("drafts.changed", {});
+    }
+    return d;
+  }
+  const toRich = (plain: string): RichText => plain.split("\n").map((line) => ({ kind: "text", spans: line ? [{ text: line }] : [] }));
   /** The answer of a route, or undefined if there is none. */
   function answer(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
     const one = /^\/(\w[\w-]*)\/(\d+)(?:\/(\w+))?$/.exec(path);
     const id = Number(one?.[2]);
     const message = one?.[1] === "messages" ? messages.find((m) => m.id === id) : undefined;
     const grouped = query.get("grouped") === "1";
+    if (failing.includes(`${method} ${path}`)) {
+      return refused(500, { error: text("internalError", "Something went wrong on the server.") });
+    }
+    if (loggedOut && !path.startsWith("/auth/")) {
+      return refused(401, { error: text("notLoggedIn", "Not logged in.") });
+    }
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
-      case "GET /auth/me": return { id: 1, name: "robin", admin: true } satisfies User;
+      case "GET /auth/me": return loggedOut ? refused(401, { error: text("notLoggedIn", "Not logged in.") }) : { id: 1, name: "robin", admin: true } satisfies User;
       case "GET /preferences": return settings;
       case "PATCH /preferences": return Object.assign(settings, body);
-      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: count, hasSecretKey: true, maxUploadBytes: 25_000_000 } satisfies Status;
+      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, maxUploadBytes: 25_000_000 } satisfies Status;
       case "GET /accounts": return accounts;
+      case "POST /accounts": {
+        const { password: _, ...fields } = body as NewAccount;
+        const a: Account = { ...fields, displayName: fields.displayName || fields.email, id: ++lastId, hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "", senders: [{ id: ++lastId, address: fields.email, name: "", signature: "", main: true, default: true, needsName: true }] };
+        accounts.push(a);
+        return a;
+      }
+      case "PATCH /accounts/#": {
+        const { password, ...fields } = body as Partial<AccountChange>;
+        const a = accounts.find((a) => a.id === id);
+        return a && Object.assign(a, fields, password && { hasPassword: true });
+      }
+      case "DELETE /accounts/#": accounts.splice(accounts.findIndex((a) => a.id === id), 1); return null;
+      case "POST /accounts/test": return { imap: { ok: true }, smtp: { ok: false, error: text("loginRefused", "The server refused the login.") } } satisfies AccountTestResult;
+      case "GET /accounts/#/auth-server": return { server: "mx.example.org", messages: 20, named: 18 } satisfies AuthServer;
+      case "PUT /accounts/#/auth-server": accounts.find((a) => a.id === Number(path.split("/")[2]))!.authServer = (body as { server: string }).server; return null;
+      case "POST /accounts/#/senders": {
+        const s: Sender = { ...(body as NewSender), id: ++lastId, main: false, default: false, needsName: false };
+        accounts.find((a) => a.id === id)!.senders.push(s);
+        return s;
+      }
+      case "PATCH /accounts/#/senders/#": {
+        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!;
+        const s = senders.find((s) => s.id === Number(path.split("/").at(-1)))!;
+        const change = body as SenderChange;
+        if (change.default) {
+          senders.forEach((other) => (other.default = false));
+        }
+        return Object.assign(s, change, change.name !== undefined && { needsName: false });
+      }
+      case "DELETE /accounts/#/senders/#": {
+        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!;
+        senders.splice(senders.findIndex((s) => s.id === Number(path.split("/").at(-1))), 1);
+        return null;
+      }
       case "GET /accounts/#/status": return status(id);
       case "POST /accounts/refresh":
         refreshes++;
@@ -395,7 +497,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "POST /search/contacts": return { contacts: contacts.filter((c) => c.name.toLowerCase().includes((body as SearchRequest).query.toLowerCase())).map(listed), more: false, skipped: false } satisfies FoundContacts;
       case "POST /search/calendar": return { events: [], more: false, skipped: false } satisfies FoundEvents;
       case "GET /drafts": return [
-        ...drafts.map(({ id, accountId, to, subject, updatedAt }) => ({ id, accountId, to, subject, updatedAt, notice: "" as const })),
+        ...drafts.filter((d) => d.edited && !superseded.has(d.id)).map(({ id, accountId, to, subject, updatedAt, notice, replaces }) => ({ id, accountId, to, subject, updatedAt, notice, ...(replaces && { replaces }) })),
         ...messages.filter((m) => m.id === foreign && !accounts[0].readOnly).map((m) => ({ id: 0, accountId: 1, to: more.waiting.to, subject: m.subject, updatedAt: m.receivedAt, messageId: m.id, notice: "" as const })),
       ] satisfies DraftSummary[];
       case "POST /drafts": {
@@ -403,23 +505,94 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         const answered = messages.find((m) => m.id === from.messageId);
         const accountId = from.accountId ?? answered?.accountId ?? 1;
         const d: Draft = {
-          id: drafts.length + 1, accountId, senderId: from.senderId ?? accountId * 10, to: answered && from.mode !== "forward" ? `${answered.fromName} <${answered.fromAddr}>` : "", cc: "", bcc: "", rich: null,
-          subject: answered ? `Re: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "",
+          id: ++lastDraft, accountId, senderId: from.senderId ?? accountId * 10, to: answered && from.mode !== "forward" ? `${answered.fromName} <${answered.fromAddr}>` : "", cc: "", bcc: "", rich: null,
+          subject: answered ? `${from.mode === "forward" ? "Fwd" : "Re"}: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "",
         };
+        if (settings.formatting) {
+          d.rich = toRich(d.text);
+        }
         drafts.push(d);
         return d;
       }
-      case "GET /drafts/#": return drafts.find((d) => d.id === id);
-      case "PUT /drafts/#": Object.assign(drafts.find((d) => d.id === id)!, body); return null;
-      case "DELETE /drafts/#": drafts.splice(drafts.findIndex((d) => d.id === id), 1); return null;
+      case "GET /drafts/#": return drafts.find((d) => d.id === (superseded.get(id) ?? id));
+      case "PUT /drafts/#": {
+        const d = drafts.find((d) => d.id === id);
+        if (!d) {
+          return undefined;
+        }
+        if ((body as DraftContent).subject.length > 1000) {
+          return refused(400, { error: text("tooLong", "The message is too long.") });
+        }
+        superseded.delete(id); // then there are two
+        Object.assign(d, body, { edited: true, updatedAt: new Date(now).toISOString() });
+        return null;
+      }
+      case "POST /drafts/#/closed": return drafts.some((d) => d.id === id) ? null : undefined;
+      case "DELETE /drafts/#": return remove(id) ? null : undefined;
+      case "POST /drafts/convert": {
+        const { text: plain, rich } = body as { text?: string; rich?: RichText };
+        return plain !== undefined
+          ? { text: plain, rich: toRich(plain), plain: true }
+          : { text: rich!.map((b) => b.spans.map((s) => s.text).join("")).join("\n"), rich, plain: rich!.every((b) => b.kind === "text" && b.spans.every((s) => Object.keys(s).length === 1)) };
+      }
+      case "DELETE /uploads/#": drafts.forEach((d) => (d.attachments = d.attachments.filter((f) => f.id !== id))); return null;
+      case "POST /messages/send": {
+        const { draftId, at } = body as SendRequest;
+        const d = remove(draftId);
+        if (!d) {
+          return undefined;
+        }
+        if (!d.to.includes("@")) {
+          drafts.push(d);
+          return refused(400, { error: text("noRecipient", "Enter at least one recipient.") });
+        }
+        const outboxId = ++lastId;
+        queued.set(outboxId, d);
+        if (at) {
+          outbox.push({ id: outboxId, accountId: d.accountId, to: d.to, subject: d.subject, state: "queued", attempts: 0, nextAttemptAt: at, createdAt: new Date(now).toISOString(), editable: true, scheduledAt: at, senderId: d.senderId });
+        }
+        publish("outbox.changed", {});
+        return { outboxId, undoSeconds: settings.undoSeconds } satisfies SendResponse;
+      }
+      case "POST /outbox/#/edit": {
+        const d = queued.get(id);
+        if (!d) {
+          return undefined;
+        }
+        queued.delete(id);
+        outbox = outbox.filter((o) => o.id !== id);
+        drafts.push(d);
+        return { draftId: d.id };
+      }
       case "GET /outbox": return outbox;
-      case "GET /addresses": return [];
-      case "GET /image-senders": return [];
-      case "GET /notifications": return { publicKey: "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent: [] } satisfies NotificationSettings;
-      case "GET /oauth/providers": return [];
-      case "GET /auth/passkeys": return { passkeys: [] } satisfies PasskeySettings;
-      case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }] as LoginEntry[];
-      case "GET /dav/account": return { configured: true, username: login ? "robin" : "", needsPassword: false } satisfies DAVAccount;
+      case "GET /addresses": return contacts.filter((c) => c.name.toLowerCase().includes(query.get("q")!.toLowerCase())).flatMap((c) => c.emails.map((e) => ({ name: c.name, addr: e.value })));
+      case "POST /auth/logout": loggedOut = true; return null;
+      case "POST /auth/login": loggedOut = false; return { id: 1, name: "robin", admin: true } satisfies User;
+      case "GET /image-senders": return imageSenders;
+      case "DELETE /image-senders": imageSenders = imageSenders.filter((a) => a !== (body as { address: string }).address); return null;
+      case "GET /notifications": return { publicKey: secretKey ? "made-up" : "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent } satisfies NotificationSettings;
+      case "PUT /notifications/accounts/#": silent.splice(0, silent.length, ...silent.filter((a) => a !== Number(path.split("/").at(-1))), ...((body as { notify: boolean }).notify ? [] : [Number(path.split("/").at(-1))])); return null;
+      case "GET /oauth/providers": return google.length > 0 ? [{ id: "google", name: "Google" }] : [];
+      case "POST /oauth/google/start": return { url: "/settings/accounts?signin" };
+      case "GET /oauth/result": {
+        const told = result;
+        result = null; // only once
+        return told ? told : { [asNull]: true };
+      }
+      case "POST /auth/confirm": confirmFirst = false; return null;
+      case "GET /auth/passkeys": return { passkeys } satisfies PasskeySettings;
+      case "PATCH /auth/passkeys/#": Object.assign(passkeys.find((p) => p.id === Number(path.split("/").at(-1)))!, body); return null;
+      case "DELETE /auth/passkeys/#":
+        if (confirmFirst) {
+          return refused(403, { error: text("confirmFirst", "Confirm first who you are.") });
+        }
+        passkeys.splice(passkeys.findIndex((p) => p.id === Number(path.split("/").at(-1))), 1);
+        return null;
+      case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }, ...logins] as LoginEntry[];
+      case "DELETE /auth/sessions": logins.length = 0; return null;
+      case "GET /dav/account": return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
+      case "PUT /dav/account": user = (body as DAVLogin).username; return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
+      case "DELETE /dav/account": user = ""; return null;
       case "GET /calendars": return { calendars: login ? calendars : [], status: login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null } satisfies Calendars;
       case "PATCH /calendars/#": Object.assign(calendars.find((c) => c.id === id)!, body); return null;
       case "GET /calendar/events": {
@@ -497,8 +670,52 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     messages,
     events,
     calendars,
+    accounts,
+    /** The names of all preferences. */
+    preferences: Object.keys(settings),
     contacts,
     addressBooks,
+    drafts,
+    /** What waits to be sent, by its number. */
+    queued,
+    /** Takes a draft away, as another window that sends or discards it. */
+    remove,
+    /** Another window takes a message back. */
+    putBack(d: Draft) {
+      drafts.push(d);
+      publish("drafts.changed", {});
+    },
+    /** Another program changes a draft. */
+    changeElsewhere(id: number, change: Partial<Draft>) {
+      const newer = { ...drafts.find((d) => d.id === id)!, ...change, id: (lastDraft = Math.max(lastDraft, id) + 1), edited: true, notice: "changedElsewhere" as const, replaces: id };
+      drafts.push(newer);
+      superseded.set(id, newer.id);
+      publish("drafts.changed", {});
+      return newer.id;
+    },
+    /** From now on, the server cannot be reached, or it is there again. */
+    setDown(is: boolean) {
+      down = is;
+      if (down) {
+        streams.forEach((s) => s.destroy());
+      }
+    },
+    /** Drafts and files, or other requests, are only answered after the function that this returns is called. */
+    slowDown(what = ""): () => void {
+      let go = () => {};
+      slow = { what, until: new Promise((resolve) => (go = resolve)) };
+      return () => {
+        slow = undefined;
+        go();
+      };
+    },
+    /** Someone logs this browser out from elsewhere. */
+    endSession({ silently = false } = {}) {
+      loggedOut = true;
+      if (!silently) {
+        publish("session.ended", {});
+      }
+    },
     refreshes: () => refreshes,
     /** Something that waits to be sent, and needs the user. */
     fillOutbox() {
@@ -524,6 +741,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return false;
       }
       const path = url.pathname.slice("/api/v1".length);
+      if (down) {
+        res.destroy();
+        return true;
+      }
       if (/^\/contacts\/\d+\/photo$/.test(path)) {
         res.writeHead(302, { Location: "/icon-192.png" }).end();
         return true;
@@ -538,7 +759,29 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       let text = "";
       req.on("data", (part) => (text += part.toString()));
       req.on("end", () => {
+        if (path === "/uploads") {
+          const draftId = Number(/name="draftId"\r\n\r\n(\d+)/.exec(text)?.[1]);
+          const [, name, content] = /filename="([^"]+)"[^]*?\r\n\r\n([^]*)\r\n--/.exec(text) ?? [];
+          asked.push(`POST /uploads ${name}`);
+          void (slow?.until ?? Promise.resolve()).then(() => {
+            const d = drafts.find((d) => d.id === draftId);
+            const upload: Upload = { id: ++lastId, name, type: "text/plain", size: content.length };
+            if (d) {
+              d.edited = true;
+              d.attachments = [...d.attachments, upload];
+            }
+            res.writeHead(d ? 201 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(d ? upload : { error: [{ code: "notFound", text: "no such draft" }] }));
+          });
+          return;
+        }
         asked.push(`${req.method} ${path}${text ? ` ${text}` : ""}`);
+        if (slow && `${req.method} ${path}`.startsWith(slow.what || "PUT /drafts/")) {
+          void slow.until.then(finish);
+        } else {
+          finish();
+        }
+      });
+      const finish = () => {
         const result = answer(req.method ?? "GET", path, url.searchParams, text ? (JSON.parse(text) as unknown) : undefined);
         if (result === undefined) {
           res.writeHead(404, { "Content-Type": "application/json" });
@@ -546,13 +789,16 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         } else if (result instanceof Refused) {
           res.writeHead(result.status, { "Content-Type": "application/json" });
           res.end(JSON.stringify(result.body));
+        } else if (typeof result === "object" && result !== null && asNull in result) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end("null");
         } else if (result === null) {
           res.writeHead(204).end();
         } else {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify(result));
         }
-      });
+      };
       return true;
     },
   };

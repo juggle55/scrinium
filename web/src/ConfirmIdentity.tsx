@@ -4,10 +4,11 @@ import { closeDialog } from "./actions";
 import { api } from "./api";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
-import { Failure, Labelled } from "./parts";
+import { Failure } from "./parts";
 import { confirmWithPasskey, explainPasskeyError, passkeysSupported } from "./passkeys";
 import { passkeysQuery } from "./queries";
-import { field, primaryButton, secondaryButton } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { Field, Input } from "./ui/Field";
 
 /** Asks who is there, before something that would let someone else in for good. */
 export default function ConfirmIdentity({ run }: { run: () => void }) {
@@ -33,13 +34,12 @@ export default function ConfirmIdentity({ run }: { run: () => void }) {
       >
         <p className="text-14">{t.confirm.text}</p>
         {withPasskey && (
-          <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate(confirmWithPasskey)} className={`w-full ${secondaryButton}`}>
+          <Button disabled={confirm.isPending} onClick={() => confirm.mutate(confirmWithPasskey)} className="w-full">
             {t.confirm.passkey}
-          </button>
+          </Button>
         )}
-        <Labelled label={t.password}>
-          <input
-            className={field}
+        <Field label={t.password}>
+          <Input
             type="password"
             autoComplete="current-password"
             autoFocus
@@ -47,12 +47,12 @@ export default function ConfirmIdentity({ run }: { run: () => void }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-        </Labelled>
+        </Field>
         {confirm.isError && <Failure>{explainPasskeyError(confirm.error)}</Failure>}
         <Buttons>
-          <button type="submit" disabled={confirm.isPending} className={primaryButton}>
+          <Button kind="main" type="submit" disabled={confirm.isPending}>
             {t.confirm.go}
-          </button>
+          </Button>
         </Buttons>
       </form>
     </Modal>

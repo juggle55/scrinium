@@ -8,7 +8,7 @@ import { forgetToday } from "./calendar/todayHidden";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import type { PageState as ContactState } from "./contacts/edit";
-import { writtenFrom } from "./drafts";
+import type { PageState as WritingState } from "./drafts";
 import fontUrl from "./fonts/InterVariable.woff2";
 import Frame from "./frame/Frame";
 import { MenuButton } from "./frame/MenuButton";
@@ -21,12 +21,13 @@ import MailPage from "./MailPage";
 import { useRenewDevice, useUnreadBadge } from "./notifications";
 import { Drafts, Outbox } from "./Outbox";
 import Overlays from "./Overlays";
-import { chosenAccount, readPlace, type Open } from "./place.ts";
+import { besideForm, chosenAccount, readPlace, type Open } from "./place.ts";
 import { localeQuery, localesQuery, mailboxesQuery, preferencesQuery } from "./queries";
 import { usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
 import { loadUser, meKey } from "./session";
-import Settings from "./Settings";
+import { areasOf } from "./settings/areas.ts";
+import SettingsPage from "./settings/SettingsPage";
 import { useShortcuts } from "./shortcuts";
 import { colorsOf, useShown } from "./themes";
 import { errorBox } from "./ui/classes";
@@ -91,12 +92,11 @@ function Shell({ user }: { user: User }) {
   useRenewDevice();
   useUnreadBadge();
   const path = usePath();
-  const place = readPlace(path);
+  const place = readPlace(path, areasOf(user));
   const searching = /^\/search\/?$/.test(place.path);
-  const draftId = Number(/^\/compose\/(\d+)$/.exec(path)?.[1]);
-  // The folders stay as they were while searching and writing.
+  // The folders stay as they were while searching.
   const state = usePageState<unknown>();
-  const from = searching ? readPlace(searchedFrom(state)) : draftId ? readPlace(writtenFrom()) : place;
+  const from = searching ? readPlace(searchedFrom(state)) : place;
   const context = from.part === place.part ? from : place;
   const chosen = chosenAccount(context.list, useQuery(mailboxesQuery).data);
   const { write } = useWrite(chosen);
@@ -104,35 +104,37 @@ function Shell({ user }: { user: User }) {
   const inCalendar = part === "calendar" ? (state as CalendarState | null) : null;
   const inContacts = part === "contacts" ? (state as ContactState | null) : null;
   const opened: Open | undefined =
-    draftId || inCalendar?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.contact !== undefined ? "contact" : place.message !== undefined ? "message" : undefined;
+    place.draft || inCalendar?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.contact !== undefined ? "contact" : place.area ? "area" : place.message !== undefined ? "message" : undefined;
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
-    ...(!searching && part !== "contacts" && { "/": () => openSearch(list ? place.path : path, list && "mailbox" in list ? list.mailbox : undefined) }),
+    ...(!searching && part !== "contacts" && { "/": () => openSearch(list ? place.path : besideForm(path), list && "mailbox" in list ? list.mailbox : undefined) }),
     // There it is a new event or contact.
     ...(part !== "calendar" && part !== "contacts" && { c: () => write() }),
   });
 
   const pages: Record<string, { title: string; page: ReactNode }> = {
-    "/settings": { title: t.pages.settings, page: <Settings user={user} /> },
     "/drafts": { title: t.pages.drafts, page: <Drafts /> },
     "/outbox": { title: t.pages.outbox, page: <Outbox /> },
   };
   const page = pages[place.path];
+  // The form takes the place of what is open, next to the same list. That is what was open before.
+  const form = place.draft && <Compose key={place.draft} id={place.draft} aside={part === "calendar"} alone={!!page || part === "settings"} />;
+  const behind = place.draft ? readPlace((state as WritingState | null)?.writing?.path ?? "/").message : undefined;
   return (
     <>
       <Frame user={user} place={place} opened={opened} context={context} chosen={chosen}>
-        {draftId ? (
+        {part === "calendar" ? (
           <Main>
-            <Compose key={draftId} id={draftId} />
-          </Main>
-        ) : part === "calendar" ? (
-          <Main>
-            <CalendarPage />
+            <CalendarPage writing={form} />
           </Main>
         ) : part === "contacts" ? (
-          <ContactsPage id={place.contact} />
+          <ContactsPage id={place.contact} writing={form} />
+        ) : form && (part === "settings" || page) ? (
+          form
+        ) : part === "settings" ? (
+          <SettingsPage user={user} place={place} />
         ) : searching ? (
-          <Search selected={place.message} />
+          <Search selected={place.message ?? behind} writing={form} />
         ) : page ? (
           <Main>
             <header data-bar className="box-content flex h-15 shrink-0 items-center gap-2 border-b border-line bg-surface-side px-3.5 md:px-6">
@@ -144,7 +146,7 @@ function Shell({ user }: { user: User }) {
             </section>
           </Main>
         ) : (
-          <MailPage key={place.path} place={place} list={list ?? { view: "inbox", account: 0 }} />
+          <MailPage key={place.path} place={place} list={list ?? { view: "inbox", account: 0 }} selected={place.message ?? behind} writing={form} />
         )}
       </Frame>
       <Overlays />

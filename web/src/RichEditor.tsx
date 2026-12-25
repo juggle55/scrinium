@@ -1,16 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, type RichText } from "./api";
 import { t } from "./i18n";
 import { isTidy, order, pointAt, read, redraw, render, select, selection, touch } from "./richDom.ts";
 import * as rich from "./richText.ts";
 import type { Looks, Mark, Range, State } from "./richText.ts";
-import { errorText, field, secondaryButton } from "./ui/classes";
-import { Icon } from "./ui/Icon";
+import { Button } from "./ui/Button";
+import { errorText } from "./ui/classes";
+import { Input } from "./ui/Field";
+import { moveFocus } from "./ui/focus.ts";
+import { IconButton } from "./ui/IconButton";
+import type { IconName } from "./ui/icons.ts";
 
 type Props = {
   value: RichText;
   onChange: (doc: RichText) => void;
   label: string;
+  /** Where its buttons go: a bar that stays in view while the text scrolls. */
+  bar: HTMLElement | null;
   /** Puts the caret at the start. */
   autoFocus: boolean;
   /** Where the caret goes instead. */
@@ -30,7 +37,7 @@ const typingPause = 1000;
  * suggestions and input methods work, and is read from the page afterwards.
  * Everything else changes the structure.
  */
-export default function RichEditor({ value, onChange, label, autoFocus, place, onPlace }: Props) {
+export default function RichEditor({ value, onChange, label, bar, autoFocus, place, onPlace }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const state = useRef<State>({ doc: value, range: rich.at(0, 0) });
   const composing = useRef(false);
@@ -363,79 +370,75 @@ export default function RichEditor({ value, onChange, label, autoFocus, place, o
   const lines = doc.slice(safe.from.block, safe.to.block + 1);
   const marked = (m: Mark) => (looks.current ? !!looks.current[m] : rich.hasMark(doc, safe, m));
   const is = (kind: RichText[number]["kind"]) => lines.every((b) => b.kind === kind);
-  const buttons: { label: string; on: boolean; show: ReactNode; run: () => void }[] = [
-    { label: `${t.editor.bold} (Ctrl+B)`, on: marked("bold"), show: <b>B</b>, run: () => mark("bold") },
-    { label: `${t.editor.italic} (Ctrl+I)`, on: marked("italic"), show: <i>I</i>, run: () => mark("italic") },
-    { label: t.editor.strike, on: marked("strike"), show: <s>S</s>, run: () => mark("strike") },
-    { label: `${t.editor.link} (Ctrl+K)`, on: rich.linkAt(doc, safe) !== "", show: <Icon name="link" size={16} />, run: openLink },
-    { label: t.editor.heading, on: is("heading"), show: "H", run: () => apply((s) => rich.toggleKind(s, "heading")) },
-    { label: t.editor.bullets, on: is("bullet"), show: "•", run: () => apply((s) => rich.toggleKind(s, "bullet")) },
-    { label: t.editor.numbers, on: is("number"), show: "1.", run: () => apply((s) => rich.toggleKind(s, "number")) },
-    { label: t.editor.quote, on: lines.every((b) => b.quote), show: "❝", run: () => apply(rich.toggleQuote) },
-    { label: t.editor.code, on: is("code"), show: "<>", run: () => apply((s) => rich.toggleKind(s, "code")) },
+  const buttons: { label: string; on: boolean; icon: IconName; run: () => void }[] = [
+    { label: `${t.editor.bold} (Ctrl+B)`, on: marked("bold"), icon: "bold", run: () => mark("bold") },
+    { label: `${t.editor.italic} (Ctrl+I)`, on: marked("italic"), icon: "italic", run: () => mark("italic") },
+    { label: t.editor.strike, on: marked("strike"), icon: "strike", run: () => mark("strike") },
+    { label: `${t.editor.link} (Ctrl+K)`, on: rich.linkAt(doc, safe) !== "", icon: "link", run: openLink },
+    { label: t.editor.heading, on: is("heading"), icon: "heading", run: () => apply((s) => rich.toggleKind(s, "heading")) },
+    { label: t.editor.bullets, on: is("bullet"), icon: "bullets", run: () => apply((s) => rich.toggleKind(s, "bullet")) },
+    { label: t.editor.numbers, on: is("number"), icon: "numbers", run: () => apply((s) => rich.toggleKind(s, "number")) },
+    { label: t.editor.quote, on: lines.every((b) => b.quote), icon: "quote", run: () => apply(rich.toggleQuote) },
+    { label: t.editor.code, on: is("code"), icon: "code", run: () => apply((s) => rich.toggleKind(s, "code")) },
   ];
   return (
-    <div className="flex min-h-72 flex-1 flex-col gap-1">
-      <div role="toolbar" aria-label={t.editor.label} className="flex flex-wrap gap-1">
-        {buttons.map((b) => (
-          <button
-            key={b.label}
-            type="button"
-            aria-label={b.label}
-            title={b.label}
-            aria-pressed={b.on}
-            onPointerDown={(e) => e.preventDefault()} // keeps the selection
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={b.run}
-            className={`h-9 min-w-9 rounded-control border px-2 text-14 md:h-8 md:min-w-8 ${
-              b.on ? "border-accent bg-selected" : "border-line-strong hover:bg-selected/50"
-            }`}
-          >
-            {b.show}
-          </button>
-        ))}
-      </div>
-      {link && (
-        <div
-          className="flex flex-wrap items-center gap-2 text-14"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
-              e.preventDefault();
-              e.stopPropagation();
-              finishLink(link.text);
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              setLink(undefined);
-              root.current!.focus();
-              select(root.current!, link.range);
-            }
-          }}
-        >
-          <input
-            autoFocus
-            type="text"
-            inputMode="url"
-            autoCapitalize="none"
-            aria-label={t.editor.address}
-            placeholder={t.editor.address}
-            aria-invalid={link.bad}
-            className={`${field} !mt-0 min-w-40 flex-1`}
-            value={link.text}
-            onChange={(e) => setLink({ ...link, text: e.target.value, bad: false })}
-          />
-          <button type="button" onClick={() => finishLink(link.text)} className={secondaryButton}>
-            {t.editor.apply}
-          </button>
-          <button type="button" onClick={() => finishLink("")} className={secondaryButton}>
-            {t.editor.noLink}
-          </button>
-          {link.bad && (
-            <span role="alert" className={errorText}>
-              {t.editor.badAddress}
-            </span>
-          )}
-        </div>
-      )}
+    <div className="flex min-h-40 flex-1 flex-col gap-2">
+      {bar &&
+        createPortal(
+          <>
+            {link && (
+              <div
+                className="flex flex-wrap items-center gap-2 px-1 py-2 text-14"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    finishLink(link.text);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setLink(undefined);
+                    root.current!.focus();
+                    select(root.current!, link.range);
+                  }
+                }}
+              >
+                <Input
+                  autoFocus
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  aria-label={t.editor.address}
+                  placeholder={t.editor.address}
+                  aria-invalid={link.bad}
+                  className="!w-auto min-w-40 flex-1"
+                  value={link.text}
+                  onChange={(e) => setLink({ ...link, text: e.target.value, bad: false })}
+                />
+                <Button onClick={() => finishLink(link.text)}>{t.editor.apply}</Button>
+                <Button onClick={() => finishLink("")}>{t.editor.noLink}</Button>
+                {link.bad && (
+                  <span role="alert" className={errorText}>
+                    {t.editor.badAddress}
+                  </span>
+                )}
+              </div>
+            )}
+            <div role="toolbar" aria-label={t.editor.label} onKeyDown={moveFocus} className="flex overflow-x-auto [scrollbar-width:none]">
+              {buttons.map((b) => (
+                <IconButton
+                  key={b.label}
+                  icon={b.icon}
+                  label={b.label}
+                  pressed={b.on}
+                  onPointerDown={(e) => e.preventDefault()} // keeps the selection
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={b.run}
+                />
+              ))}
+            </div>
+          </>,
+          bar,
+        )}
       {failed && (
         <p role="alert" className={`text-14 ${errorText}`}>
           {failed}
@@ -454,7 +457,7 @@ export default function RichEditor({ value, onChange, label, autoFocus, place, o
         onPaste={(e) => void paste(e)}
         onCopy={(e) => copy(e, false)}
         onCut={(e) => copy(e, true)}
-        className={`${field} min-h-60 flex-1 overflow-y-auto`}
+        className="flex-1 rounded-control border border-line-strong bg-surface-raised px-3 py-2.5 text-16 text-text md:text-14"
       />
     </div>
   );

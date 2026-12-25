@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { notify, showDialog } from "./actions";
 import type { User } from "./api";
 import { t } from "./i18n";
+import { holdPage } from "./router.ts";
 import { meKey, queryClient } from "./session";
 
 const currentUser = () => queryClient.getQueryData<User | null>(meKey)?.name;
@@ -86,4 +87,25 @@ export function useUnsaved<Input>(options: Options<Input>) {
       showDialog({ kind: "confirm", title: t.form.discard, text, button: t.form.discardButton, run: go });
     },
   };
+}
+
+/**
+ * Asks before a form with changes is left, whatever leads away from it: a link, the back
+ * button, or the browser itself. Returns a function that ends this, for after saving. What
+ * closes the form without leaving its page goes through leave of router.ts.
+ */
+export function useAskFirst(dirty: boolean, text: string): () => void {
+  const release = useRef<() => void>(undefined);
+  useEffect(() => {
+    if (dirty) {
+      release.current = holdPage((run) => {
+        // Going back once more while it asks changes nothing.
+        if (!document.querySelector("dialog[open]")) {
+          showDialog({ kind: "confirm", title: t.form.discard, text, button: t.form.discardButton, run });
+        }
+      });
+      return release.current;
+    }
+  }, [dirty, text]);
+  return () => release.current?.();
 }

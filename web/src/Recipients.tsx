@@ -4,7 +4,7 @@ import { api, type Address } from "./api";
 import { formatAddress } from "./drafts";
 import { lastEntry } from "./people.ts";
 import { suggestionsKey } from "./queries";
-import { field } from "./ui/classes";
+import { fieldClass } from "./ui/Field";
 
 type Props = {
   label: string;
@@ -13,12 +13,10 @@ type Props = {
   placeholder?: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
-  /** The look of the field, if not that of the pages from before M11. */
-  className?: string;
 };
 
 /** Addresses separated by commas, with suggestions for the last one. */
-export default function Recipients({ label, value, autoFocus, placeholder, onChange, onBlur, className = `${field} !mt-0` }: Props) {
+export default function Recipients({ label, value, autoFocus, placeholder, onChange, onBlur }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0); // -1: none
   const start = lastEntry(value);
@@ -58,7 +56,7 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
   return (
     <div className="relative min-w-0 flex-1">
       <input
-        className={className}
+        className={fieldClass}
         role="combobox"
         aria-label={label}
         aria-expanded={list.length > 0}
@@ -98,10 +96,10 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
                 e.preventDefault(); // keeps the focus in the field
                 choose(a);
               }}
-              className={`cursor-pointer truncate px-3 py-1.5 ${i === active ? "bg-selected" : ""}`}
+              className={`flex min-h-11 cursor-pointer items-center gap-1.5 px-3 max-md:min-h-13 max-md:flex-col max-md:items-start max-md:justify-center max-md:gap-0 max-md:text-15 ${i === active ? "bg-selected" : ""}`}
             >
-              {a.name && <span>{a.name} </span>}
-              <span className="text-muted">{a.addr}</span>
+              {a.name && <span className="max-w-[60%] shrink-0 truncate max-md:max-w-full">{a.name} </span>}
+              <span className="max-w-full min-w-0 truncate text-muted max-md:text-13">{a.addr}</span>
             </li>
           ))}
         </ul>

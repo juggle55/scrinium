@@ -100,8 +100,8 @@ func (e endpoint) upTo(maxBody int64) endpoint {
 	return e
 }
 
-// stoppable is for searches: the browser ends the request when the user types on,
-// and then nobody waits for an answer.
+// stoppable is for requests that the browser may end, and then nobody waits for an
+// answer: searches when the user types on, and drafts that take too long to store.
 func (e endpoint) stoppable() endpoint {
 	e.mayStop = true
 	return e

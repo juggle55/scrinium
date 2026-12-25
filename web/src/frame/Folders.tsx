@@ -6,6 +6,7 @@ import { Lock } from "../parts";
 import { mailboxPath, viewPath, views, type Place } from "../place.ts";
 import { accountsQuery, draftsQuery, mailboxesQuery, outboxQuery, viewsQuery } from "../queries";
 import { navigate } from "../router";
+import { accountPath } from "../settings/areas.ts";
 import { createStore } from "../store";
 import { Dot } from "../ui/Dot";
 import { FolderRow } from "../ui/FolderRow";
@@ -145,7 +146,7 @@ function Problem({ account, named = false }: { account: Account; named?: boolean
     return null;
   }
   return (
-    <button type="button" onClick={() => navigate("/settings")} className="block min-h-11 w-full rounded-row px-2.5 py-1.5 text-left text-12 break-words text-danger hover:underline">
+    <button type="button" onClick={() => navigate(accountPath(account.id))} className="block min-h-11 w-full rounded-row px-2.5 py-1.5 text-left text-12 break-words text-danger hover:underline">
       {named && (
         <span className="mb-0.5 flex items-center gap-2 font-semibold">
           <Dot color={account.color} />

@@ -36,7 +36,7 @@ export default function Frame({ user, place, opened, context, chosen, children }
     }
   }, [open, drawer]);
   return (
-    <div data-page={screen === "phone" && (bottom || opened === "message") ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
+    <div data-page={screen === "phone" && (bottom || opened === "message" || place.draft) ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
       <NewVersion />
       <div className="flex min-h-0 flex-1">
         {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} />}
@@ -45,7 +45,7 @@ export default function Frame({ user, place, opened, context, chosen, children }
         {today && <TodayColumn />}
       </div>
       {bottom && <Parts place={place} />}
-      {open && drawer && <FrameDrawer place={place} context={context} chosen={chosen} phone={screen === "phone"} />}
+      {open && drawer && <FrameDrawer user={user} place={place} context={context} chosen={chosen} phone={screen === "phone"} />}
     </div>
   );
 }
@@ -66,7 +66,7 @@ function Parts({ place }: { place: Place }) {
 }
 
 /** The folders where they have no column of their own. On phones, it also has what is in the rail otherwise. */
-function FrameDrawer({ place, context, chosen, phone }: { place: Place; context: Place; chosen: number; phone: boolean }) {
+function FrameDrawer({ user, place, context, chosen, phone }: { user: User; place: Place; context: Place; chosen: number; phone: boolean }) {
   useEffect(
     () => () => {
       // The button that had the focus is gone if another page was opened. The dialog
@@ -79,20 +79,23 @@ function FrameDrawer({ place, context, chosen, phone }: { place: Place; context:
     },
     [],
   );
-  const mail = place.part === "mail" || place.part === "settings";
+  // The page of the settings has the areas itself, so the drawer leads back to the mail.
+  const settings = place.part === "settings";
+  const shown: Place = settings ? { part: "mail", path: place.path } : context;
+  const mail = place.part === "mail" || settings;
   return (
     <Drawer label={t.menu} onClose={closeDrawer} className={phone ? undefined : "ml-16 w-76"}>
       {/* What is open already closes the drawer, too. */}
       <div className="contents" onClick={(e) => (e.target as HTMLElement).closest("[aria-current=page]") && closeDrawer()}>
         <DrawerContent
-          title={columnTitle(place)}
-          label={columnLabel(place)}
+          title={columnTitle(shown)}
+          label={columnLabel(shown)}
           onClose={closeDrawer}
           accounts={phone && mail ? <Accounts inRow chosen={place.part === "mail" ? chosen : undefined} /> : undefined}
-          foot={phone ? <FolderRow name={t.pages.settings} icon="settings" tone="plain" current={place.part === "settings"} onSelect={() => navigate("/settings")} /> : undefined}
+          foot={phone ? <FolderRow name={t.pages.settings} icon="settings" tone="plain" current={settings} onSelect={() => navigate("/settings")} /> : undefined}
         >
-          {!phone && <CreateButton place={context} chosen={chosen} className="mb-3 w-full" />}
-          <ColumnContent place={context} chosen={chosen} />
+          {!phone && <CreateButton place={shown} chosen={chosen} className="mb-3 w-full" />}
+          <ColumnContent user={user} place={shown} chosen={chosen} />
         </DrawerContent>
       </div>
     </Drawer>

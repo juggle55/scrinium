@@ -1,15 +1,15 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { closeDialog } from "./actions";
 import { t } from "./i18n";
-import { secondaryButton } from "./ui/classes";
+import { Button } from "./ui/Button";
 
 /** A window on top of the page. Escape and a click next to it close it. */
 export function Modal({ title, children }: { title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!ref.current?.open) {
-      ref.current?.showModal();
-    }
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close(); // gives the focus back to where it was
   }, []);
   return (
     <dialog
@@ -32,10 +32,8 @@ export function Modal({ title, children }: { title: string; children: ReactNode 
 
 export function Buttons({ close = t.cancel, children }: { close?: string; children?: ReactNode }) {
   return (
-    <div className="flex justify-end gap-2">
-      <button type="button" onClick={closeDialog} className={secondaryButton}>
-        {close}
-      </button>
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button onClick={closeDialog}>{close}</Button>
       {children}
     </div>
   );

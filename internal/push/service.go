@@ -418,7 +418,7 @@ func (s *Service) Test(ctx context.Context, userID, sessionID int64) error {
 		return err
 	}
 	r, err := s.send(ctx, id, s.opts.Lifetime, func(t target) notification {
-		n := notification{Path: "/settings", Tag: "test", Language: t.language}
+		n := notification{Path: "/settings/notifications", Tag: "test", Language: t.language}
 		n.Title, n.Body = phrase.NotificationIn(t.language).Test()
 		return n
 	})

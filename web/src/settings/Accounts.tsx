@@ -1,0 +1,154 @@
+import { useId, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api, type Account, type AccountStatus } from "../api";
+import { fullDateTime } from "../format";
+import { say, t } from "../i18n";
+import { ConfirmRemoval, Failure, Lock, Marked } from "../parts";
+import { accountsQuery, accountStatusQuery, outboxQuery, reloadAccounts, statusQuery } from "../queries";
+import { useSignInResult } from "../signIn";
+import { Avatar } from "../ui/Avatar";
+import { Button } from "../ui/Button";
+import { errorBox, warningBox } from "../ui/classes";
+import { IconButton } from "../ui/IconButton";
+import { AccountTrouble } from "./AccountTrouble";
+import { accountPath, sendersPath } from "./areas.ts";
+import { nameless } from "./attention";
+import { openBelow } from "./leave";
+import { permissionPage } from "../presets";
+import { card } from "./Section";
+
+/** All mail accounts with their state. Their forms and addresses are pages of their own. */
+export default function Accounts() {
+  const accounts = useQuery(accountsQuery);
+  const noKey = useQuery(statusQuery).data?.hasSecretKey === false;
+  const signedIn = useSignInResult();
+  if (accounts.isError) {
+    return <p className={errorBox}>{t.settings.accountsFailed({ reason: accounts.error.message })}</p>;
+  }
+  if (!accounts.data) {
+    return null;
+  }
+  return (
+    <div className="space-y-4">
+      {noKey && (
+        <p className={warningBox}>
+          <Marked text={t.settings.noKey} />
+        </p>
+      )}
+      {signedIn?.error && (
+        <p role="alert" className={errorBox}>
+          {t.settings.signInFailed({ reason: say(signedIn.error) })}
+        </p>
+      )}
+      {signedIn && !signedIn.error && (
+        <p role="status" className="text-success">
+          ✓ {t.settings.signedIn}
+        </p>
+      )}
+      {accounts.data.length === 0 && <p className="text-muted">{t.settings.noAccounts}</p>}
+      <ul className="space-y-3">
+        {accounts.data.map((a) => (
+          <Entry key={a.id} account={a} />
+        ))}
+      </ul>
+      <Button kind="main" icon="add" data-entry={accountPath("new")} disabled={noKey} onClick={() => openBelow(accountPath("new"))}>
+        {t.settings.addAccount}
+      </Button>
+    </div>
+  );
+}
+
+/** Everything that can be done with an account. */
+function Entry({ account }: { account: Account }) {
+  const name = useId();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api.deleteAccount(account.id),
+    // Also after an error: the account may already be gone.
+    onSettled: () => void reloadAccounts(),
+  });
+  const sync = useQuery(accountStatusQuery(account.id)).data;
+  const toggle = useMutation({
+    mutationFn: () => api.updateAccount(account.id, { enabled: !account.enabled }),
+    onSettled: () => void reloadAccounts(),
+  });
+  const unnamed = nameless(account);
+  const stayNameless = useMutation({
+    mutationFn: (id: number) => api.updateSender(account.id, id, { name: "" }),
+    onSettled: () => void reloadAccounts(),
+  });
+  const stuck = useQuery(outboxQuery).data?.filter((i) => i.accountId === account.id && i.blocked) ?? [];
+  const { before: beforeLink, link, after: afterLink } = t.settings.permissionStays;
+  const failed = toggle.error ?? stayNameless.error;
+
+  return (
+    <li aria-labelledby={name} className={`space-y-3 ${card}`}>
+      <div className="flex items-center gap-3.5">
+        {/* As in the rail. */}
+        <Avatar initials={/[\p{L}\p{N}]/u.exec(account.displayName)?.[0].toUpperCase() ?? "?"} color={account.color} size={40} className={account.enabled ? "" : "opacity-50"} />
+        <div className="min-w-0 flex-1">
+          <h2 id={name} className="flex items-center gap-2 text-15 font-semibold">
+            <span className="min-w-0 truncate">{account.displayName}</span>
+            {account.readOnly && <Lock label={t.account.isReadOnly} />}
+          </h2>
+          <p className="truncate text-13 text-muted">
+            {account.email} · {account.imapHost}
+          </p>
+          {sync && <p className="text-13 text-muted">{describe(sync)}</p>}
+        </div>
+      </div>
+      <AccountTrouble account={account} />
+      {unnamed && (
+        <div className="space-y-2">
+          <p className="text-warning">{t.senders.nameMissing}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => openBelow(sendersPath(account.id))}>{t.senders.enterName}</Button>
+            <Button disabled={stayNameless.isPending} onClick={() => stayNameless.mutate(unnamed.id)}>
+              {t.senders.withoutName}
+            </Button>
+          </div>
+        </div>
+      )}
+      {stuck.length > 0 && (
+        <p role="status" className="break-words text-warning">
+          {t.settings.scheduledStuck({ n: stuck.length })} {stuck.map((i) => i.subject || t.noSubject).join(", ")}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button data-entry={accountPath(account.id)} aria-label={t.account.edit({ name: account.displayName })} onClick={() => openBelow(accountPath(account.id))}>
+          {t.edit}
+        </Button>
+        <Button disabled={toggle.isPending} onClick={() => toggle.mutate()}>
+          {account.enabled ? t.settings.pause : t.settings.resume}
+        </Button>
+        {!account.readOnly && (
+          <Button data-entry={sendersPath(account.id)} onClick={() => openBelow(sendersPath(account.id))}>
+            {t.senders.open}
+          </Button>
+        )}
+        <IconButton icon="trash" tone="danger" label={t.settings.deleteAccount} disabled={confirming} onClick={() => setConfirming(true)} className="ml-auto" />
+      </div>
+      {failed && <Failure>{t.thatFailed({ reason: failed.message })}</Failure>}
+      {confirming && (
+        <ConfirmRemoval button={t.settings.deleteAccount} removal={remove} onKeep={() => setConfirming(false)}>
+          {t.settings.reallyDelete}
+          {permissionPage(account) && (
+            <>
+              {" "}
+              {beforeLink}
+              <a href={permissionPage(account)} target="_blank" rel="noreferrer" className="underline">
+                {link}
+              </a>
+              {afterLink}
+            </>
+          )}
+        </ConfirmRemoval>
+      )}
+    </li>
+  );
+}
+
+function describe({ state, lastSuccess }: AccountStatus): string {
+  const last = lastSuccess ? t.settings.lastSynced({ time: fullDateTime(lastSuccess) }) : t.settings.neverSynced;
+  return `${t.settings.states[state]}, ${last}`;
+}

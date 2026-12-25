@@ -51,13 +51,13 @@ of this. Outlook.com and Microsoft 365 accept no passwords.
 
    Then run `systemctl --user daemon-reload` and restart Scrinium. If a setting
    is missing or wrong, it does not start, and its log says why.
-6. In the settings, add an account and choose Gmail, or edit an existing Gmail
-   account. Both offer **Sign in with Google**. An account that already uses its
+6. In the settings, under **Mail accounts**, add an account and choose Gmail, or edit an
+   existing Gmail account. Both offer **Sign in with Google**. An account that already uses its
    full address as user name keeps its loaded mail.
 
 ### When access ends
 
-Scrinium then shows **Sign in again** in the settings. Messages in the outbox
+Scrinium then shows **Sign in again** in the settings, under **Mail accounts**. Messages in the outbox
 stay there; press "Retry" after signing in. Access ends when
 
 - you change your Google password,
@@ -128,7 +128,7 @@ This covers Outlook.com (also Hotmail, Live and MSN) and Microsoft 365.
    Then run `systemctl --user daemon-reload` and restart Scrinium.
 6. In Outlook.com, switch on IMAP: **Settings > Mail > Forwarding and IMAP**,
    "Let devices and apps use IMAP".
-7. In Scrinium's settings, add an account and choose Outlook.com / Microsoft 365.
+7. In Scrinium's settings, under **Mail accounts**, add an account and choose Outlook.com / Microsoft 365.
 
 With a work or school account, the administrator may have to approve Scrinium,
 and to allow IMAP and "Authenticated SMTP" for the mailbox.
@@ -151,7 +151,8 @@ So it ends if an account is paused, or Scrinium is not running, for 90 days. You
 can end it yourself in the
 [apps with access](https://account.microsoft.com/privacy/app-access) of a personal
 account, or in [My Apps](https://myapps.microsoft.com/) or through the
-administrator for a work account. Then press **Sign in again** in the settings.
+administrator for a work account. Then press **Sign in again** in the settings,
+under **Mail accounts**.
 
 ### If signing in with Microsoft fails
 

@@ -164,7 +164,8 @@
     "wrongAddress": "Your browser does not allow passkeys at this address.",
     "unknownKind": "This device makes a kind of passkey that your browser cannot pass on.",
     "copied": "There may be a copy of this passkey: its counter went backwards. If you cannot explain that, delete it and add a new one.",
-    "copiedNow": "There may be a copy of the passkey you have just used. The settings say more."
+    "copiedNow": "There may be a copy of the passkey you have just used. The settings say more, under “Security”.",
+    "discardText": "The name has not been saved."
   },
   "logins": {
     "title": "Where you are logged in",
@@ -216,7 +217,7 @@
     "source": "Show original",
     "download": "Download",
     "checkedBy": "Checked by your mail server ({server}).",
-    "notChecked": "There is no check of the sender that Scrinium could rely on. You can set that up in the settings, under images.",
+    "notChecked": "There is no check of the sender that Scrinium could rely on. You can set that up in the settings, under “Reading and writing”.",
     "loadingImages": "Loading images…",
     "imagesFailed": "{n, plural, =1 {One image} other {# images}} could not be loaded.",
     "text": "Message text",
@@ -237,6 +238,8 @@
     "newMessage": "New message",
     "saved": "Saved",
     "notSaved": "Not saved, trying again…",
+    "saving": "Saving…",
+    "notSavedShort": "Not saved",
     "send": "Send",
     "sending": "Sending…",
     "from": "From",
@@ -257,6 +260,27 @@
     "tooLate": "Too late: the message has been sent, or is being sent right now.",
     "newerElsewhere": "This draft was changed in another program. If you go on here, both versions are kept.",
     "showNewer": "Show the other version",
+    "form": "Write a message",
+    "actions": "Message actions",
+    "otherWays": "Other ways to send",
+    "stored": "Draft saved",
+    "goOn": "Go on writing",
+    "keptHere": "Not saved yet: your text is only in this window, and Scrinium keeps trying.",
+    "stays": "Your message is not saved yet, so it stays open. {reason}",
+    "leaveAnyway": "Leave anyway",
+    "leaveNote": "If you leave anyway, the text stays in this window until the server can be reached.",
+    "gone": "This draft is no longer there: it was sent or discarded in another window.",
+    "goneText": "What you have changed since then is only here.",
+    "goneFiles": "Files have to be attached again.",
+    "keepAsNew": "Keep as a new draft",
+    "missing": "This draft is no longer there. It was sent or discarded.",
+    "notSent": "“{subject}” was not sent. {reason}",
+    "stillUnsaved": "You are still logged in, because a draft is not saved yet. {reason}",
+    "stillUploading": "Files are still being uploaded. Log out after that.",
+    "attachments": "Attachments",
+    "drop": "Drop files here to attach them",
+    "discardTitle": "Discard this draft?",
+    "discardText": "The text and its attachments are deleted. This cannot be undone.",
     "notices": {
       "changedElsewhere": "This draft was changed in another program. You see that version.",
       "changedTwice": "This draft was changed here and in another program. Both versions are in your drafts.",
@@ -281,6 +305,7 @@
     "noLink": "No link",
     "badAddress": "Enter a web or email address.",
     "pastedPlain": "Inserted without formatting: {reason}",
+    "turnOn": "Format the text",
     "turnOffTitle": "Write in plain text?",
     "turnOffText": "The formatting of this message gets lost. This cannot be undone.",
     "turnOff": "Remove formatting"
@@ -443,9 +468,38 @@
       }
     }
   },
+  "areas": {
+    "accounts": {
+      "title": "Mail accounts",
+      "about": "Accounts, addresses, signatures"
+    },
+    "mail": {
+      "title": "Reading and writing",
+      "about": "Conversations, formatting, images"
+    },
+    "calendar": {
+      "title": "Calendar and contacts",
+      "about": "The login to the server, import and export"
+    },
+    "appearance": {
+      "title": "Appearance",
+      "about": "Theme, light or dark, language"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "about": "New mail and reminders"
+    },
+    "security": {
+      "title": "Security",
+      "about": "Passkeys, and where you are logged in"
+    },
+    "app": {
+      "title": "App",
+      "about": "Installing Scrinium, version"
+    }
+  },
   "settings": {
     "accountsFailed": "Can't load your accounts: {reason}",
-    "accounts": "Mail accounts",
     "noKey": "Scrinium has no secret key, so it cannot store or read mail passwords. Create one with `scrinium keygen` and set `SCRINIUM_SECRET_KEY_FILE`; the README explains how.",
     "signInFailed": "Signing in did not work. {reason}",
     "signedIn": "You are signed in.",
@@ -464,6 +518,7 @@
     "pause": "Pause",
     "resume": "Resume",
     "passwordAgain": "Edit the account and enter it again.",
+    "passwordHere": "Enter it here again.",
     "syncStopped": "Syncing has stopped; edit the account to try again.",
     "signInAgain": "Sign in again",
     "deleteAccount": "Delete account",
@@ -486,10 +541,14 @@
     "undoOff": "Off",
     "undoSeconds": "{n, plural, other {# seconds}}",
     "undoNote": "A message waits this long before it goes out, even if you close the window.",
-    "scheduledStuck": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} will not go out as things are:"
+    "scheduledStuck": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} will not go out as things are:",
+    "back": "Back to the settings",
+    "backToAccounts": "Back to the accounts",
+    "attention": "needs your attention",
+    "noSuchAccount": "This account does not exist, or not any more.",
+    "languageOf": "Language of Scrinium"
   },
   "appearance": {
-    "title": "Appearance",
     "theme": "Theme",
     "mode": "Light or dark",
     "modes": {
@@ -511,7 +570,6 @@
     "remove": "Remove {name}"
   },
   "app": {
-    "title": "App",
     "about": "Scrinium can have an icon of its own on this device and open like an app.",
     "install": "Install",
     "ways": {
@@ -527,10 +585,11 @@
     "offline": "Either this device has no connection, or the server is not running.",
     "tryAgain": "Try again",
     "newVersion": "There is a new version of Scrinium.",
-    "load": "Load it"
+    "load": "Load it",
+    "installing": "Install on this device",
+    "version": "Version"
   },
   "notifications": {
-    "title": "Notifications",
     "about": "This device can show new mail and remind you of events, also when Scrinium is closed. The messages go through a service of your browser's maker, such as Apple, Google or Mozilla. It cannot read them, but it sees that your server sends something to this device, and when.",
     "turnOn": "Turn on for this device",
     "turnOff": "Turn off for this device",
@@ -539,14 +598,14 @@
     "states": {
       "on": "Turned on for this device.",
       "insecure": "This needs a secure address that starts with https://. You have opened Scrinium without one.",
-      "install": "On this device, Scrinium has to be installed first. The section “App” above explains how. Then open it with its icon and turn notifications on there.",
+      "install": "On this device, Scrinium has to be installed first. Then open it with its icon and turn notifications on there.",
       "unsupported": "This browser cannot show notifications from Scrinium.",
       "denied": "Your browser blocks notifications from Scrinium. You can allow them in its settings for this website, or in the settings of your device."
     },
     "notAllowed": "Without your permission, this device cannot show notifications.",
     "accounts": "New mail in",
     "paused": "paused",
-    "detail": "They show",
+    "detail": "Notifications show",
     "details": {
       "subject": "Sender and subject",
       "sender": "Only the sender",
@@ -557,7 +616,11 @@
     "remindersNote": "Uses the reminders in your events. If your phone's calendar shows the same events, it probably reminds you already.",
     "badge": "Show the number of unread messages on the app's icon",
     "badgeNote": "Not on every device. The number can be too high for a while after you have read mail in another program.",
-    "note": "They end when you log out, change your password, or have not opened Scrinium on the device for 30 days."
+    "note": "A device gets no more notifications when you log out there, change your password, or have not opened Scrinium on it for 30 days.",
+    "thisDevice": "This device",
+    "allDevices": "On all your devices",
+    "howToInstall": "How to install it",
+    "noKey": "Scrinium has no secret key, so it cannot send notifications. Create one with `scrinium keygen` and set `SCRINIUM_SECRET_KEY_FILE`; the README explains how."
   },
   "imageSettings": {
     "title": "Images from trusted senders",
@@ -595,7 +658,9 @@
       "gmail": "Gmail only sends from addresses that you have set up there under “Send mail as”. Otherwise others are said to see your Gmail address instead, without a message about it.",
       "microsoft": "Microsoft refuses addresses that do not belong to your mailbox. In Microsoft 365, an administrator has to allow sending from aliases, and Microsoft does not say whether that includes programs like Scrinium. Try it with a message to yourself."
     },
-    "scheduled": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} from this address will not go out."
+    "scheduled": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} from this address will not go out.",
+    "discardText": "The address has not been saved.",
+    "readOnly": "This account is read-only, so nothing is sent from it, and there are no addresses to change."
   },
   "account": {
     "edit": "Edit {name}",
@@ -636,10 +701,11 @@
     "readOnlyNote": "Scrinium then changes nothing in the mailbox and sends nothing from it. Only Scrinium remembers what you have read. Other programs can still change the mailbox.",
     "isReadOnly": "Read-only",
     "saveDrafts": "Keep copies of drafts in the Drafts folder",
-    "saveDraftsNote": "Then other programs can go on with them. If you turn this off, Scrinium deletes its copies there."
+    "saveDraftsNote": "Then other programs can go on with them. If you turn this off, Scrinium deletes its copies there.",
+    "discardText": "The account has not been saved."
   },
   "davLogin": {
-    "title": "Calendar and contacts",
+    "title": "Login to the server",
     "failed": "Can't load the settings for calendar and contacts: {reason}",
     "notSetUp": "Calendar and contacts are not set up. The administrator has to connect a server with `SCRINIUM_DAV_URL`; the README explains how.",
     "note": "Log in to your calendar and contacts server. This is not your Scrinium password. Some servers, such as RustiCal, need an app token instead of a password.",
@@ -662,7 +728,8 @@
     "loadingContacts": "Loading the contacts…",
     "changeToContinue": "Change the login to continue.",
     "willRetry": "Scrinium will try again.",
-    "lastSynced": "Last synced {time}."
+    "lastSynced": "Last synced {time}.",
+    "discardText": "The login has not been saved."
   },
   "transfer": {
     "title": "Import and export",
@@ -913,7 +980,7 @@
     "optional": "optional",
     "unknownPerson": "Unknown",
     "reminders": "Reminders",
-    "noReminders": "On your phone or in your calendar program. Scrinium can remind you, too: turn it on in the settings.",
+    "noReminders": "On your phone or in your calendar program. Scrinium can remind you, too: turn it on in the settings, under “Notifications”.",
     "reminds": "Scrinium reminds you on your devices with notifications.",
     "rule": {
       "every": "{interval, plural, =1 {Every {unit, select, hour {hour} day {day} week {week} month {month} other {year}}} other {Every # {unit, select, hour {hours} day {days} week {weeks} month {months} other {years}}}}",

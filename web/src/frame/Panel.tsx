@@ -33,6 +33,7 @@ export function Panel({ ref, label, main = false, back, onClose, exit = "cross",
   const phone = useScreen() === "phone";
   const Name = (phone || main) && heads ? "h1" : "h2";
   const Region = main ? "main" : "aside";
+  const bare = exit === "none" && !actions;
   const arrow = <IconButton icon="back" label={back} shortcut={shortcut} onClick={onClose} />;
   return (
     <Region
@@ -46,13 +47,19 @@ export function Panel({ ref, label, main = false, back, onClose, exit = "cross",
       {phone ? (
         <header data-bar className="box-content flex h-15 shrink-0 items-center border-b border-line bg-surface-side px-1.5">
           {arrow}
-          <Name className="ml-1 min-w-0 flex-1 truncate text-15 font-semibold">{label}</Name>
+          <Name tabIndex={-1} className="ml-1 min-w-0 flex-1 truncate text-15 font-semibold outline-none">{label}</Name>
           {actions}
+        </header>
+      ) : bare ? (
+        <header data-bar className="box-content flex h-15 shrink-0 items-center border-b border-line px-6 wide:px-10">
+          <Name tabIndex={-1} className="min-w-0 truncate text-20 font-bold outline-none">
+            {label}
+          </Name>
         </header>
       ) : (
         <Toolbar label={label}>
           {exit === "arrow" && <ToolbarGroup>{arrow}</ToolbarGroup>}
-          {named && <Name className="min-w-0 truncate pl-2.5 text-16 font-bold wide:pl-1">{label}</Name>}
+          {named && <Name tabIndex={-1} className="min-w-0 truncate pl-2.5 text-16 font-bold outline-none wide:pl-1">{label}</Name>}
           {actions && <ToolbarGroup>{actions}</ToolbarGroup>}
           {exit === "cross" && <IconButton icon="close" label={t.close} shortcut={shortcut} onClick={onClose} className="ml-auto" />}
         </Toolbar>

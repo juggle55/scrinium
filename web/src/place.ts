@@ -1,6 +1,7 @@
 // What an address shows, and what has its place where. This file needs nothing of the browser.
 
 import type { Mailbox, Role, View } from "./apiTypes.ts";
+import { areaPath, areas, type Area, type AreaId } from "./settings/areas.ts";
 
 /** The parts of Scrinium. */
 export type Part = "mail" | "calendar" | "contacts" | "settings";
@@ -26,6 +27,14 @@ export type Place = {
   message?: number;
   /** The open contact. */
   contact?: number;
+  /** The open area of the settings. */
+  area?: AreaId;
+  /** The account that is open there, or a new one. 0 is one that cannot exist. */
+  account?: number | "new";
+  /** Its addresses are open, and not its form. */
+  senders?: boolean;
+  /** The draft that is being written, in the place of what is open otherwise. */
+  draft?: number;
 };
 
 export const viewPath = (view: View, account = 0) => (view === "inbox" && !account ? "/" : `/all/${view}${account ? `/${account}` : ""}`);
@@ -33,10 +42,32 @@ export const mailboxPath = (id: number) => `/mailbox/${id}`;
 
 const id = (text: string | undefined) => (text ? Number(text) : undefined);
 /** Pages of the mail without a list of messages, or with one of their own. */
-const pages = /^\/(search|drafts|outbox|compose)(\/|$)/;
+const pages = /^\/(search|drafts|outbox)(\/|$)/;
 
-export function readPlace(address: string): Place {
+const written = /\/compose\/(\d+)\/?$/;
+/** The address of the page that a form for writing is on: "/mailbox/5" for "/mailbox/5/compose/7". */
+export const besideForm = (address: string) => address.replace(written, "") || "/";
+/** The address for writing a draft on a page. An open message makes room for it. */
+export const draftPath = (address: string, draft: number) => `${besideForm(address).replace(/\/m\/\d+\/?$/, "").replace(/\/$/, "")}/compose/${draft}`;
+
+/** The areas are those that the user sees. */
+export function readPlace(address: string, seen = areas): Place {
+  const draft = id(written.exec(address)?.[1]);
+  return draft ? { ...readPage(besideForm(address), seen), draft } : readPage(address, seen);
+}
+
+function readPage(address: string, seen: Area[]): Place {
   const part = /^\/(calendar|contacts|settings)(\/|$)/.exec(address)?.[1] as Part | undefined;
+  if (part === "settings") {
+    const [, name, account, senders] = /^\/settings\/([\w-]+)(?:\/([\w-]+)(\/senders)?)?\/?$/.exec(address) ?? [];
+    const area = seen.find((a) => a.id === name)?.id;
+    return {
+      part,
+      path: area ? areaPath(area) : "/settings",
+      ...(area && { area }),
+      ...(area === "accounts" && account && { account: account === "new" ? account : Number(account) || 0, senders: !!senders }),
+    };
+  }
   if (part) {
     const contact = id(/^\/contacts\/(\d+)\/?$/.exec(address)?.[1]);
     return { part, path: `/${part}`, ...(contact && { contact }) };
@@ -87,12 +118,12 @@ export type Screen = "phone" | "medium" | "large" | "wide" | "widest";
 export const breakpoints = { medium: 48, large: 64, wide: 75, widest: 100 };
 
 /** What is open on a page and needs all of a phone. */
-export type Open = "message" | "event" | "contact" | "form";
+export type Open = "message" | "event" | "contact" | "form" | "area";
 
 export type Layout = {
   /** The narrow bar on the left. */
   rail: boolean;
-  /** The folders, calendars or address books beside it. */
+  /** The folders, calendars, address books or areas of the settings beside it. */
   column: boolean;
   /** Whether these can be opened over the page instead. */
   drawer: boolean;
@@ -100,7 +131,7 @@ export type Layout = {
   both: boolean;
   /** An open event is next to the calendar, and an open contact next to the list, as are their forms. Otherwise they take its place. */
   beside: boolean;
-  /** Today's events are next to the open message. */
+  /** Today's events are next to the open message, or to the one that is being written. */
   today: boolean;
   /** The parts at the bottom. */
   bottom: boolean;
@@ -110,15 +141,15 @@ export type Layout = {
 export function layoutOf(screen: Screen, part: Part, open?: Open): Layout {
   const phone = screen === "phone";
   const roomy = screen === "wide" || screen === "widest";
-  // The settings have no column yet.
-  const column = part !== "settings";
+  // The areas of the settings are few, and there is nothing beside the open one.
+  const areas = part === "settings";
   return {
     rail: !phone,
-    column: column && roomy,
-    drawer: phone || (column && !roomy),
+    column: roomy || (areas && !phone),
+    drawer: phone || (!areas && !roomy),
     both: !phone,
     beside: roomy || screen === "large",
-    today: screen === "widest" && part === "mail" && open === "message",
+    today: screen === "widest" && part === "mail" && (open === "message" || open === "form"),
     bottom: phone && !open,
   };
 }

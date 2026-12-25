@@ -1,0 +1,35 @@
+// The areas of the settings, in their order. This file needs nothing of the browser.
+//
+// A new one is an entry here, its page in SettingsPage.tsx, and its texts under "areas" in
+// web/locales. The compiler asks for the last two.
+
+import type { User } from "../apiTypes.ts";
+import type { IconName } from "../ui/icons.ts";
+
+export type AreaId = "accounts" | "mail" | "calendar" | "appearance" | "notifications" | "security" | "app";
+
+export type Area = {
+  /** Also the last part of its address. */
+  id: AreaId;
+  icon: IconName;
+  /** Who sees it, if not everyone. */
+  sees?: (user: User) => boolean;
+};
+
+export const areas: Area[] = [
+  { id: "accounts", icon: "envelope" },
+  { id: "mail", icon: "compose" },
+  { id: "calendar", icon: "calendar" },
+  { id: "appearance", icon: "appearance" },
+  { id: "notifications", icon: "bell" },
+  { id: "security", icon: "security" },
+  { id: "app", icon: "device" },
+];
+
+/** Those that a user sees. */
+export const areasOf = (user: User, all = areas) => all.filter(({ sees }) => sees?.(user) ?? true);
+
+export const areaPath = (id: AreaId) => `/settings/${id}`;
+/** Its entry with the form, or that for a new one. */
+export const accountPath = (id: number | "new") => `${areaPath("accounts")}/${id}`;
+export const sendersPath = (id: number) => `${accountPath(id)}/senders`;

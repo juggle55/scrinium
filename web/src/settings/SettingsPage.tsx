@@ -1,0 +1,71 @@
+import { useEffect, useRef, type ComponentType } from "react";
+import type { User } from "../api";
+import { Panel } from "../frame/Panel";
+import { t } from "../i18n";
+import type { Place } from "../place.ts";
+import { useScreen } from "../screen";
+import AccountPage from "./AccountPage";
+import Accounts from "./Accounts";
+import AppArea from "./AppArea";
+import AppearanceArea from "./AppearanceArea";
+import { AreaPage } from "./AreaList";
+import { areasOf, type AreaId } from "./areas.ts";
+import CalendarArea from "./CalendarArea";
+import { useUp } from "./leave";
+import MailArea from "./MailArea";
+import NotificationArea from "./NotificationArea";
+import { Content } from "./Section";
+import SecurityArea from "./SecurityArea";
+
+const pages: Record<AreaId, ComponentType> = {
+  accounts: Accounts,
+  mail: MailArea,
+  calendar: CalendarArea,
+  appearance: AppearanceArea,
+  notifications: NotificationArea,
+  security: SecurityArea,
+  app: AppArea,
+};
+
+/** One area. Without a chosen one, phones have the list, and computers the first area. */
+export default function SettingsPage({ user, place }: { user: User; place: Place }) {
+  const phone = useScreen() === "phone";
+  useFocus(place);
+  const up = useUp("/settings");
+  if (phone && !place.area) {
+    return <AreaPage user={user} />;
+  }
+  if (place.account !== undefined) {
+    return <AccountPage key={`${place.account} ${place.senders}`} id={place.account} senders={place.senders} />;
+  }
+  const area = place.area ?? areasOf(user)[0].id;
+  const Area = pages[area];
+  return (
+    <Panel key={area} main label={t.areas[area].title} named heads exit="none" back={t.settings.back} onClose={up}>
+      <Content>
+        <Area />
+      </Content>
+    </Panel>
+  );
+}
+
+/** Whoever chooses an area gets to its heading, and back in a list to the entry they came from. */
+function useFocus({ path: area, account, senders }: Place) {
+  // Not from usePath, which can know of another page before this one shows it.
+  const path = account === undefined ? area : senders ? `${area}/${account}/senders` : `${area}/${account}`;
+  const before = useRef<string>(undefined);
+  useEffect(() => {
+    const from = before.current;
+    before.current = path;
+    if (from === path || (from === undefined && path === "/settings")) {
+      return;
+    }
+    const entry = from?.startsWith(`${path}/`) && [...document.querySelectorAll<HTMLElement>("[data-entry]")].find((e) => e.dataset.entry === from);
+    const main = document.querySelector("main");
+    if (entry) {
+      entry.focus();
+    } else if (!main?.contains(document.activeElement)) {
+      main?.querySelector("h1")?.focus({ preventScroll: true });
+    }
+  }, [path]);
+}

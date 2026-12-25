@@ -23,12 +23,12 @@ language is a new file. Nothing else has to change.
    time: delete what is not translated yet, and Scrinium shows it in English.
 4. Run `make locales`. It says what is missing and what cannot work, such as a
    placeholder with a wrong name.
-5. Start Scrinium, and choose the language in the settings.
+5. Start Scrinium, and choose the language in the settings, under "Appearance".
 6. Open a pull request.
 
 Text between `` `backquotes` `` is shown as code. HTML does not work. Texts that are
 hard to understand on their own are easier to find with the **pseudo-language**: `make
-dev-api` offers "⟦Pseudo⟧" in the settings, which shows every text in brackets.
+dev-api` offers "⟦Pseudo⟧" among the languages, which shows every text in brackets.
 
 ## Without building Scrinium
 

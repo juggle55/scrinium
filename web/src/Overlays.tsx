@@ -12,7 +12,9 @@ import { Buttons, Modal } from "./Modal";
 import SendLater from "./SendLater";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { errorBox, warningBox } from "./ui/classes";
+import { Input } from "./ui/Field";
 
 const noticeTime = 8000;
 
@@ -31,17 +33,16 @@ export default function Overlays() {
         <Modal title={dialog.title}>
           <p className="text-14">{dialog.text}</p>
           <Buttons>
-            <button
-              type="button"
+            <Button
+              kind="main"
               autoFocus
-              className={primaryButton}
               onClick={() => {
                 closeDialog();
                 dialog.run();
               }}
             >
               {dialog.button}
-            </button>
+            </Button>
           </Buttons>
         </Modal>
       )}
@@ -49,18 +50,16 @@ export default function Overlays() {
         <Modal title={dialog.title}>
           <div className="flex flex-col gap-2">
             {dialog.options.map(({ label, run }, i) => (
-              <button
+              <Button
                 key={label}
-                type="button"
                 autoFocus={i === 0}
-                className={secondaryButton}
                 onClick={() => {
                   closeDialog();
                   run();
                 }}
               >
                 {label}
-              </button>
+              </Button>
             ))}
           </div>
           <Buttons />
@@ -82,23 +81,22 @@ export default function Overlays() {
           )}
           <div className="mt-4 flex flex-col gap-2">
             {([
-              [(dialog.removing ? t.notices.removeAndSend : t.notices.send)({ n: dialog.notices.length }), dialog.onSend, primaryButton],
-              [dialog.removing ? t.notices.removeSilently : t.notices.silent, dialog.onSilent, secondaryButton],
+              [(dialog.removing ? t.notices.removeAndSend : t.notices.send)({ n: dialog.notices.length }), dialog.onSend, "main"],
+              [dialog.removing ? t.notices.removeSilently : t.notices.silent, dialog.onSilent, "plain"],
             ] as const).map(
-              ([label, run, look], i) =>
+              ([label, run, kind], i) =>
                 run && (
-                  <button
+                  <Button
                     key={label}
-                    type="button"
+                    kind={kind}
                     autoFocus={i === 0 || !dialog.onSend}
-                    className={look}
                     onClick={() => {
                       closeDialog();
                       run();
                     }}
                   >
                     {label}
-                  </button>
+                  </Button>
                 ),
             )}
           </div>
@@ -206,11 +204,10 @@ function Folders({ messages, ordinary, disabled, onPick }: FoldersProps) {
         }
       }}
     >
-      <input
+      <Input
         aria-label={t.actions.findFolder}
         placeholder={t.actions.findFolder}
         autoFocus
-        className={field}
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
@@ -222,7 +219,7 @@ function Folders({ messages, ordinary, disabled, onPick }: FoldersProps) {
               disabled={disabled}
               onClick={() => onPick(mailbox.id)}
               style={{ paddingLeft: `${0.75 + depth * 0.75}rem` }}
-              className="w-full truncate rounded-control py-1.5 pr-3 text-left text-14 hover:bg-selected/50"
+              className="min-h-11 w-full truncate rounded-control pr-3 text-left text-14 hover:bg-selected/50 max-md:min-h-12"
             >
               {label}
             </button>
@@ -276,9 +273,9 @@ function PickArchive({ messages }: { messages: Target[] }) {
         </p>
       )}
       <Buttons>
-        <button type="button" disabled={pick.isPending} onClick={() => pick.mutate(undefined)} className={primaryButton}>
+        <Button kind="main" disabled={pick.isPending} onClick={() => pick.mutate(undefined)}>
           {t.actions.createArchive}
-        </button>
+        </Button>
       </Buttons>
     </Modal>
   );

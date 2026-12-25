@@ -6,7 +6,10 @@ import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "./browser.mjs";
 // In the same process, so that there is one browser and one server for all pages.
 import "./screens/calendar.test.mjs";
+import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
+import "./screens/settings.test.mjs";
+import "./screens/writing.test.mjs";
 
 const rows = "document.querySelectorAll('[data-list] li[data-message]').length > 0";
 
@@ -32,10 +35,10 @@ for (const [width, want] of Object.entries({
 
     // With a message open, a phone shows nothing else.
     await ask(page, "all('[data-list] li[data-message] button')[0].click()");
-    await until(page, "document.body.innerText.includes('Hallo zusammen')");
+    await until(page, "document.body.innerText.includes('Hi everyone')");
     const open = width === "390" ? { ...shown, list: false, main: true, bottom: false, menu: false } : shown;
     assert.deepEqual(await ask(page, see), open);
-    assert.equal(await ask(page, "heading()"), "Weihnachten bei Oma: wer bringt was mit?");
+    assert.equal(await ask(page, "heading()"), "Christmas with Grandma: who is bringing what?");
     assert.equal(await ask(page, "document.documentElement.scrollWidth <= innerWidth"), true);
     assert.equal(await ask(page, "all('main, [role=main]').length"), 1);
     // The bar is at the bottom of a phone, in reach of the thumb, and without "junk".
@@ -53,7 +56,7 @@ for (const width of [320, 390, 768, 1024, 1200, 1440]) {
     };
     await fits("list");
     await ask(page, "all('[data-list] li[data-message] button')[0].click()");
-    await until(page, "document.body.innerText.includes('Hallo zusammen')");
+    await until(page, "document.body.innerText.includes('Hi everyone')");
     await click(page, "an Robin");
     await fits("message");
     await ask(page, "history.back()");
@@ -70,11 +73,11 @@ inBrowser("an account in the rail shows its own folders, also after a reload", "
   await until(page, rows);
   assert.equal(await ask(page, "current(rail())"), "Alle Konten");
   assert.equal(await ask(page, "current(folders())"), "Posteingänge");
-  await click(page, "Privat, robin@example.org");
+  await click(page, "Personal, robin@example.org");
   const own = async () => {
-    await until(page, "current(rail()) === 'Privat' && current(folders()) === 'Posteingang'");
+    await until(page, "current(rail()) === 'Personal' && current(folders()) === 'Posteingang'");
     const names = await ask(page, "[...folders().querySelectorAll('span[title]')].map((s) => s.title)");
-    assert.deepEqual(names.slice(1), ["Posteingang", "Entwürfe", "Gesendet", "Archiv", "Spam", "Papierkorb", "Rechnungen", "2025", "2026", "Reisen"]);
+    assert.deepEqual(names.slice(1), ["Posteingang", "Entwürfe", "Gesendet", "Archiv", "Spam", "Papierkorb", "Bills", "2025", "2026", "Travel"]);
   };
   await own();
   assert.equal(await ask(page, "location.pathname"), "/mailbox/100");
@@ -82,7 +85,7 @@ inBrowser("an account in the rail shows its own folders, also after a reload", "
   await own();
 
   await ask(page, "folders().querySelector('span[title=\"2026\"]').closest('button').click()");
-  await until(page, "heading() === 'Rechnungen / 2026' && current(rail()) === 'Privat'");
+  await until(page, "heading() === 'Bills / 2026' && current(rail()) === 'Personal'");
   await ask(page, "history.back()");
   await own();
 
@@ -100,12 +103,12 @@ inBrowser("the arrow of a kind opens it per account", "/", wide, async (page) =>
   await ask(page, `${arrow("Archiv")}.click()`);
   await until(page, `${arrow("Archiv")}.ariaExpanded === "true"`);
   // The third account has no archive.
-  assert.equal(await ask(page, `${arrow("Archiv")}.closest("div").parentElement.innerText.replace(/\\s+/g, " ").trim()`), "Archiv Privat Arbeit");
+  assert.equal(await ask(page, `${arrow("Archiv")}.closest("div").parentElement.innerText.replace(/\\s+/g, " ").trim()`), "Archiv Personal Work");
   await ask(page, `${arrow("Archiv")}.closest("div").nextElementSibling.nextElementSibling.querySelector("button").click()`);
   const archive = async () => {
-    await until(page, "location.pathname === '/all/archive/2' && subjects().join() === 'Protokoll vom November'");
+    await until(page, "location.pathname === '/all/archive/2' && subjects().join() === 'Minutes from November'");
     assert.equal(await ask(page, "current(rail())"), "Alle Konten");
-    assert.equal(await ask(page, "current(folders())"), "Arbeit");
+    assert.equal(await ask(page, "current(folders())"), "Work");
     assert.equal(await ask(page, "heading()"), "Archiv");
   };
   await archive();
@@ -113,20 +116,20 @@ inBrowser("the arrow of a kind opens it per account", "/", wide, async (page) =>
   await archive(); // and the arrow has stayed open
   await click(page, "Markiert");
   await until(page, "subjects().length === 3");
-  assert.deepEqual(await ask(page, "subjects()"), ["Weihnachten bei Oma: wer bringt was mit?", "Ihre Buchung: Lissabon, 14. bis 18. März", "Heizungswartung"]);
+  assert.deepEqual(await ask(page, "subjects()"), ["Christmas with Grandma: who is bringing what?", "Your booking: Lisbon, March 14 to 18", "Heating maintenance"]);
 });
 
 inBrowser("paused accounts and kinds that no account has are left out", "/", wide, async (page) => {
   await until(page, rows);
   const text = await ask(page, "folders().innerText");
   assert.ok(!text.includes("Archiv") && text.includes("Papierkorb"), text);
-  assert.ok(await ask(page, "!!button('Arbeit, robin@firma.example, pausiert')"));
+  assert.ok(await ask(page, "!!button('Work, robin@company.example, pausiert')"));
 }, { paused: [1, 2] });
 
 const closing = {
   "choosing a folder": async (page) => {
     await ask(page, `[...${drawer}.querySelectorAll("nav button")].find((b) => b.innerText.trim() === "Gesendet").click()`);
-    await until(page, "location.pathname === '/all/sent' && subjects().includes('Fotos vom Sommerfest')");
+    await until(page, "location.pathname === '/all/sent' && subjects().includes('Photos from the summer party')");
   },
   "choosing the folder that is open": (page) => ask(page, `${drawer}.querySelector("nav [aria-current=page]").click()`),
   "the dimmed list": (page) => page.clickAt(380, 400),
@@ -136,7 +139,9 @@ const closing = {
 };
 for (const [how, close] of Object.entries(closing)) {
   inBrowser(`the drawer closes with ${how}`, "/settings", phone, async (page) => {
-    await click(page, "Mail");
+    const mail = `all("nav").find((n) => n.getAttribute("aria-label") === "Seiten")?.querySelector("button")`;
+    await until(page, mail);
+    await ask(page, `${mail}.click()`);
     await until(page, rows);
     await ask(page, "all('[data-menu]')[0].click()");
     await until(page, drawer);
@@ -156,8 +161,8 @@ inBrowser("an account in the drawer shows its folders there", "/", phone, async 
   await until(page, rows);
   await ask(page, "all('[data-menu]')[0].click()");
   await until(page, drawer);
-  await ask(page, `${drawer}.querySelector("button[aria-label^=Privat]").click()`);
-  await until(page, `${drawer}?.innerText.includes("Rechnungen")`);
+  await ask(page, `${drawer}.querySelector("button[aria-label^=Personal]").click()`);
+  await until(page, `${drawer}?.innerText.includes("Bills")`);
   await page.press("Escape");
   await until(page, "!document.querySelector('dialog[open]') && heading() === 'Posteingang' && location.pathname === '/mailbox/100'");
 });
@@ -165,18 +170,18 @@ inBrowser("an account in the drawer shows its folders there", "/", phone, async 
 inBrowser("filters", "/", wide, async (page, api) => {
   await until(page, rows);
   await click(page, "Ungelesen");
-  await until(page, "button('Ungelesen').ariaPressed === 'true' && subjects().length === 12 && !subjects().includes('Re: Planung Januar')");
+  await until(page, "button('Ungelesen').ariaPressed === 'true' && subjects().length === 12 && !subjects().includes('Re: January planning')");
   // Reading a message does not take it out of the list.
   await ask(page, "all('[data-list] li[data-message] button')[0].click()");
-  await until(page, "document.body.innerText.includes('Hallo zusammen') && folders().innerText.includes('11')");
-  assert.equal(await ask(page, "subjects()[0]"), "Weihnachten bei Oma: wer bringt was mit?");
+  await until(page, "document.body.innerText.includes('Hi everyone') && folders().innerText.includes('11')");
+  assert.equal(await ask(page, "subjects()[0]"), "Christmas with Grandma: who is bringing what?");
   assert.equal(api.messages.find((m) => m.id === 1001).seen, true);
   await page.reload();
   await until(page, "button('Ungelesen').ariaPressed === 'true' && subjects().length === 12");
   await click(page, "Mit Anhang");
-  await until(page, "subjects().includes('Folien für die Präsentation') && !subjects().includes('Kassenprüfung am 10. Januar')");
+  await until(page, "subjects().includes('Slides for the presentation') && !subjects().includes('Audit on January 10')");
   await click(page, "Alle");
-  await until(page, "subjects().includes('Re: Planung Januar')");
+  await until(page, "subjects().includes('Re: January planning')");
 });
 
 inBrowser("shortcuts", "/", wide, async (page, api) => {
@@ -196,7 +201,7 @@ inBrowser("shortcuts", "/", wide, async (page, api) => {
   await page.press("s");
   await until(page, "button('Markieren')");
   assert.equal(message(1001).flagged, false);
-  await until(page, "document.body.innerText.includes('Hallo zusammen')");
+  await until(page, "document.body.innerText.includes('Hi everyone')");
   await until(page, "!document.querySelector('li[data-message=\"1001\"]').innerText.includes('Ungelesen')");
   await page.press("u");
   await until(page, "document.querySelector('li[data-message=\"1001\"]').innerText.includes('Ungelesen')");
@@ -209,7 +214,7 @@ inBrowser("shortcuts", "/", wide, async (page, api) => {
   assert.deepEqual([1001, 1002, 1003].map(role), ["archive", "trash", "junk"]);
   assert.deepEqual(actions().map((a) => a.action), ["unflag", "unseen", "archive", "trash", "junk"]);
   await click(page, "Rückgängig");
-  await until(page, "subjects().includes('Kassenprüfung am 10. Januar')");
+  await until(page, "subjects().includes('Audit on January 10')");
   assert.equal(role(1003), "inbox");
 
   await page.press("x");
@@ -224,8 +229,8 @@ inBrowser("shortcuts", "/", wide, async (page, api) => {
   await until(page, "!document.querySelector('dialog[open]')");
   await page.press("/");
   await until(page, "document.activeElement.type === 'search'");
-  await page.type("planung");
-  await until(page, "subjects().join() === 'Re: Planung Januar,Planung Januar'");
+  await page.type("planning");
+  await until(page, "subjects().join() === 'Re: January planning,January planning'");
   await page.press("Escape");
   await until(page, "location.pathname === '/'");
 
@@ -260,13 +265,13 @@ inBrowser("selecting several, and taking it back", "/", wide, async (page, api) 
   await ask(page, "[1001, 1003].forEach((id) => document.querySelector(`li[data-message='${id}'] input`).click())");
   await until(page, "document.querySelector('[data-list]').innerText.includes('2 ausgewählt')");
   await ask(page, "document.querySelector('[data-list] [role=toolbar] button[aria-keyshortcuts=e]').click()");
-  await until(page, "!subjects().includes('Kassenprüfung am 10. Januar') || document.querySelector('dialog[open]')");
+  await until(page, "!subjects().includes('Audit on January 10') || document.querySelector('dialog[open]')");
   // The third account has no archive, so it asks. The other message has gone there.
-  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Verein')");
+  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Club')");
   await page.press("Escape");
   assert.equal(api.messages.find((m) => m.id === 1001).mailboxId, 103);
   await click(page, "Rückgängig");
-  await until(page, "subjects()[0].startsWith('Weihnachten')");
+  await until(page, "subjects()[0].startsWith('Christmas')");
   assert.equal(api.messages.find((m) => m.id === 1001).mailboxId, 100);
 });
 
@@ -317,7 +322,7 @@ inBrowser("the keyboard: rail, folders, list, message", "/m/1002", wide, async (
 
   await ask(page, "rail().querySelector('[aria-current]').focus()");
   await page.press("ArrowDown");
-  assert.equal(await ask(page, "document.activeElement.ariaLabel"), "Privat, robin@example.org");
+  assert.equal(await ask(page, "document.activeElement.ariaLabel"), "Personal, robin@example.org");
   await page.press("ArrowUp");
   await page.press("ArrowUp");
   assert.equal(await ask(page, "document.activeElement.ariaLabel"), "Aktualisieren");
@@ -348,7 +353,7 @@ inBrowser("the refresh button turns while accounts are syncing", "/", wide, asyn
 
 inBrowser("what needs attention shows without a column", "/", { width: 1024 }, async (page, api) => {
   await until(page, rows);
-  await until(page, "button('Arbeit, robin@firma.example, Der Server')");
+  await until(page, "button('Work, robin@company.example, Der Server')");
   api.fillOutbox();
   await ask(page, "all('[data-menu]')[0].click()");
   await until(page, `${drawer}?.innerText.includes("Postausgang")`);
@@ -356,7 +361,7 @@ inBrowser("what needs attention shows without a column", "/", { width: 1024 }, a
 }, { stopped: [2] });
 
 inBrowser("what a read-only account does not allow is not offered", "/m/1001", wide, async (page) => {
-  await until(page, "document.body.innerText.includes('Hallo zusammen')");
+  await until(page, "document.body.innerText.includes('Hi everyone')");
   assert.deepEqual(await ask(page, "['Antworten', 'Archivieren', 'Löschen', 'In den Spam', 'Markierung entfernen'].map((name) => !!button(name))"), [true, false, false, false, false]);
   await page.press("!");
   await until(page, "document.querySelector('[role=status]').innerText.includes('nur zum Lesen') || document.querySelector('[role=status]').innerText.includes('nur gelesen') || document.querySelector('[role=status]').innerText.length > 5");
@@ -401,9 +406,9 @@ inBrowser("the number on the icon follows the inboxes", "/", { ...wide, before: 
 }, { notified: true });
 
 inBrowser("without conversations, each message is a line of its own", "/", wide, async (page) => {
-  await until(page, `${rows} && subjects().filter((s) => s.endsWith("Angebot Druckerei")).length === 2`);
+  await until(page, `${rows} && subjects().filter((s) => s.endsWith("Print shop quote")).length === 2`);
   await ask(page, "document.querySelector('li[data-message=\"1139\"] button').click()");
-  await until(page, "heading() === 'Re: Angebot Druckerei' && document.querySelector('[data-open]').innerText.includes('Dann bestelle ich morgen.') && !button('Antworten').disabled");
+  await until(page, "heading() === 'Re: Print shop quote' && document.querySelector('[data-open]').innerText.includes('Then I will order tomorrow.') && !button('Antworten').disabled");
   assert.equal(await ask(page, "document.querySelectorAll('[data-item]').length"), 0);
   // Its frame has no origin, so nothing in it could reach Scrinium. It scrolls by itself.
   await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");
@@ -415,8 +420,8 @@ inBrowser("without conversations, each message is a line of its own", "/", wide,
 inBrowser("a new message from another address", "/", wide, async (page, api) => {
   await until(page, rows);
   await click(page, "Neue Nachricht von");
-  await until(page, "document.querySelector('[role=menu]')?.innerText.includes('kasse@verein.example')");
-  await ask(page, "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.innerText.includes('kasse@')).click()");
+  await until(page, "document.querySelector('[role=menu]')?.innerText.includes('treasurer@club.example')");
+  await ask(page, "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.innerText.includes('treasurer@')).click()");
   await until(page, "location.pathname.startsWith('/compose/')");
   assert.ok(api.asked.some((a) => a.includes('"accountId":3,"senderId":30')));
   // The folders stay as they were, also with an account.
@@ -429,8 +434,8 @@ for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48
     const small = tooSmall(least);
     assert.deepEqual(await ask(page, small), [], "list");
     await ask(page, "all('[data-list] li[data-message] button')[0].click()");
-    await until(page, "document.body.innerText.includes('Hallo zusammen')");
-    assert.deepEqual((await ask(page, small)).filter((s) => !/^(Anna Berger|an Robin)/.test(s)), [], "message");
+    await until(page, "document.body.innerText.includes('Hi everyone')");
+    assert.deepEqual((await ask(page, small)).filter((s) => !/^(Anna Bennett|an Robin)/.test(s)), [], "message");
     if (least === 48) {
       await ask(page, "history.back()");
       await until(page, "all('[data-menu]').length === 1");

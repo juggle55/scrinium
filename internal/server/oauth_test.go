@@ -99,7 +99,7 @@ func (s *signInServer) signIn(body, choose string) oauth.Result {
 func (s *signInServer) comeBack(who *http.Cookie, address string) oauth.Result {
 	s.t.Helper()
 	rec := s.call(who, "GET", strings.TrimPrefix(address, "https://example.com"), "", 303)
-	if to := rec.Header().Get("Location"); to != "/settings?signin" {
+	if to := rec.Header().Get("Location"); to != "/settings/accounts?signin" {
 		s.t.Errorf("redirected to %s", to)
 	}
 	return decode[oauth.Result](s.t, s.call(who, "GET", "/api/v1/oauth/result", "", 200))
@@ -245,7 +245,7 @@ func testCallbackBelongsToTheSession(t *testing.T, provider string) {
 		t.Errorf("another user's session: %+v", r)
 	}
 	rec := do(s.h, "GET", strings.TrimPrefix(back, "https://example.com"), "", nil)
-	if rec.Code != 303 || rec.Header().Get("Location") != "/settings" {
+	if rec.Code != 303 || rec.Header().Get("Location") != "/settings/accounts" {
 		t.Errorf("without a session: %d, %s", rec.Code, rec.Header().Get("Location"))
 	}
 	if r := s.comeBack(s.alice, back); r.Error != nil {

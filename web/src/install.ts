@@ -17,9 +17,15 @@ export const installPrompt = createStore<InstallPrompt | null>(null);
 /** Whether the server has a newer frontend than the one that is running. */
 export const newVersion = createStore(false);
 
+/** Whether a provider has just sent the browser back. Without the accounts, the sign-in was started before the areas had addresses. */
+export const isReturn = ({ pathname, search }: { pathname: string; search: string }) => /^\/settings(\/accounts)?\/?$/.test(pathname) && search === "?signin";
+
 /** Once, before anything is rendered: browsers make the offer early. */
 export function startApp() {
   const { pathname, search } = window.location;
+  if (isReturn(window.location)) {
+    navigate("/settings/accounts", { replace: true, state: {} }); // what is after the "?" goes away, too
+  }
   if (pathname.startsWith("/calendar/") && search) {
     navigate(pathname, { replace: true, state: {} }); // closing the event leads here
     followLink(pathname + search);

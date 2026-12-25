@@ -1,180 +1,215 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { possibleSenders, senderLabel } from "./accounts.ts";
-import { api, ApiError, type Draft, type DraftContent, type Upload } from "./api";
-import { attachFile, closeDraft, forget, isUnsaved, loadDraft, openDraft, remember, rememberPlace, saveDraft, takeBack, takePlace } from "./drafts";
-import { MenuButton } from "./frame/MenuButton";
+import { canTakeBack, notify, showDialog } from "./actions";
+import { api, isNotFound, type Draft, type DraftContent } from "./api";
+import { showCaret } from "./caret.ts";
+import { attachFiles, changeFiles, closeDraft, contentOf, draftKey, keepAsNew, loadDraft, openDraft, rememberPlace, storeInTime, storing, takeBack, takePlace, uploads, type Place } from "./drafts";
+import { useDrop } from "./dropFiles";
 import { fileSize } from "./format";
+import { MenuButton } from "./frame/MenuButton";
 import { t } from "./i18n";
+import { PlainText } from "./PlainText";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
 import Recipients from "./Recipients";
-import { navigate } from "./router";
 import RichEditor from "./RichEditor";
 import type { Range } from "./richText.ts";
+import { useKeyboard, useScreen } from "./screen";
 import { sendTime } from "./SendLater";
-import { notify, showDialog } from "./actions";
+import { meKey } from "./session";
 import { exchangeInRich, exchangeSignature } from "./signature";
-import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
+import { useStoreFirst } from "./storeFirst";
+import { Attachment } from "./ui/Attachment";
+import { Button } from "./ui/Button";
+import { errorBox, warningBox } from "./ui/classes";
+import { Dot } from "./ui/Dot";
+import { Input, Select } from "./ui/Field";
+import { Icon } from "./ui/Icon";
+import { IconButton } from "./ui/IconButton";
+import { Menu, type MenuItem } from "./ui/Menu";
+import { SplitButton } from "./ui/SplitButton";
+import { Toolbar, ToolbarGroup } from "./ui/Toolbar";
 
-const saveDelay = 2000;
+type Props = {
+  id: number;
+  /** It is next to the calendar, as an event is, and not what the page is about. */
+  aside?: boolean;
+  /** There is no list next to it whose title opens the folders. */
+  alone?: boolean;
+};
 
-/** Writes a message. Remount it to switch to another draft. */
-export default function Compose({ id }: { id: number }) {
+/** Writes a message, in the place of what is open otherwise. Remount it to switch to another draft. */
+export default function Compose({ id, aside = false, alone = false }: Props) {
   const query = useQuery({
-    queryKey: ["draft", id],
+    queryKey: draftKey(id),
     queryFn: () => loadDraft(id),
     staleTime: Infinity, // while it is open, only this page changes it
     gcTime: 0,
-    retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status === 404),
+    retry: (count, err) => count < 2 && !isNotFound(err),
   });
+  const covered = useKeyboard();
   const newer = query.data && query.data.id !== id ? query.data.id : undefined;
   useEffect(() => {
     if (newer) {
-      navigate(`/compose/${newer}`, { replace: true });
+      openDraft(newer);
     }
   }, [newer]);
-  if (query.isError) {
-    return (
-      <div className="space-y-3 p-6">
-        <p className={errorBox}>{query.error.message}</p>
-        <button type="button" onClick={closeDraft} className={secondaryButton}>
-          {t.compose.back}
-        </button>
-      </div>
-    );
-  }
-  return query.data && !newer ? <Editor draft={query.data} /> : null;
+  const Region = aside ? "section" : "main";
+  return (
+    <Region
+      data-compose
+      style={{ paddingBottom: covered || undefined }}
+      className={`flex min-h-0 w-full min-w-0 flex-col bg-surface-read ${aside ? "lg:box-border lg:w-[clamp(26.5rem,40%,32rem)] lg:shrink-0 lg:border-l lg:border-line" : "flex-1"}`}
+    >
+      {query.isError && (
+        <div className="space-y-3 p-6">
+          <h1 className="sr-only">{t.compose.form}</h1>
+          <p role="alert" className={errorBox}>
+            {isNotFound(query.error) ? t.compose.missing : query.error.message}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {!isNotFound(query.error) && <Button onClick={() => void query.refetch()}>{t.message.tryAgain}</Button>}
+            <Button onClick={closeDraft}>{t.compose.back}</Button>
+          </div>
+        </div>
+      )}
+      {query.data && !newer && <Editor draft={query.data} covered={covered} aside={aside} alone={alone} />}
+    </Region>
+  );
 }
 
-/** Stores the content a moment after the last change. After finish, leaving the page does nothing more. */
-function useAutosave(id: number, content: DraftContent) {
+type EditorProps = Required<Omit<Props, "id">> & { draft: Draft; /** By the keyboard, in pixels. */ covered: number };
+
+/** The form for one draft. */
+function Editor({ draft, covered, aside, alone }: EditorProps) {
+  const { id, attachments: files } = draft;
   const queryClient = useQueryClient();
-  const [state, setState] = useState<"saved" | "changed" | "failed">("saved");
-  const first = useRef(content);
-  const finished = useRef(false);
-
-  useEffect(() => {
-    if (content === first.current && !isUnsaved(id)) {
-      return;
-    }
-    let current = true;
-    let timer: number;
-    remember(id, content);
-    setState((old) => (old === "failed" ? old : "changed"));
-    const attempt = () =>
-      saveDraft(id).then(
-        () => current && setState("saved"),
-        () => {
-          if (current) {
-            setState("failed");
-            timer = window.setTimeout(attempt, 2 * saveDelay);
-          }
-        },
-      );
-    timer = window.setTimeout(attempt, saveDelay);
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [id, content]);
-
-  useEffect(() => {
-    finished.current = false;
-    const flush = (leaving = false) =>
-      void saveDraft(id)
-        .then(() => (leaving && !finished.current ? api.closeDraft(id) : undefined))
-        .then(() => queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey }))
-        .catch(() => {}); // it stays remembered
-    // Switching to another app may be the last thing a phone lets us notice.
-    const hidden = () => document.visibilityState === "hidden" && flush();
-    const warn = (event: BeforeUnloadEvent) => {
-      if (isUnsaved(id)) {
-        flush();
-        event.preventDefault();
-      }
-    };
-    document.addEventListener("visibilitychange", hidden);
-    window.addEventListener("beforeunload", warn);
-    return () => {
-      document.removeEventListener("visibilitychange", hidden);
-      window.removeEventListener("beforeunload", warn);
-      flush(true);
-    };
-  }, [id, queryClient]);
-
-  return { state, finish: () => (finished.current = true) };
-}
-
-function Editor({ draft }: { draft: Draft }) {
-  const queryClient = useQueryClient();
+  const screen = useScreen();
+  const phone = screen === "phone";
   const accounts = useQuery(accountsQuery);
-  const status = useQuery(statusQuery);
-  const [content, setContent] = useState<DraftContent>(() => {
-    const { accountId, senderId, to, cc, bcc, subject, text, rich } = draft;
-    return { accountId, senderId, to, cc, bcc, subject, text, rich };
-  });
+  const limit = useQuery(statusQuery).data?.maxUploadBytes ?? Infinity;
+  const [content, setContent] = useState<DraftContent>(() => contentOf(draft));
   const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
-  const [files, setFiles] = useState<Upload[]>(draft.attachments);
-  const [uploading, setUploading] = useState(0);
+  const uploading = uploads.use().filter((u) => u.draftId === id);
   const [uploadError, setUploadError] = useState("");
-  const [confirming, setConfirming] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
-  const { state, finish } = useAutosave(draft.id, content);
+  const status = storing.useStatus(id);
+  const unsaved = storing.isUnsaved(id);
+  const { waiting, stuck, release, hold } = useStoreFirst(id, unsaved);
 
-  const change = (patch: Partial<DraftContent>) => setContent((old) => ({ ...old, ...patch }));
-
-  const senders = possibleSenders(accounts.data, content.senderId);
-  const sender = senders.find((s) => s.id === content.senderId);
-
-  function sendFrom(id: number) {
-    const next = senders.find((s) => s.id === id);
-    if (next) {
-      // Without the old address, its signature is unknown and stays.
-      const { text, rich } = content;
-      const signed = sender && {
-        text: exchangeSignature(text, sender.signature, next.signature),
-        rich: rich && exchangeInRich(rich, sender.signature, next.signature),
-      };
-      change({ accountId: next.accountId, senderId: id, ...signed });
-    }
+  /** What the server gets. It is remembered at once, and not only when the page is drawn again. */
+  const latest = useRef(content);
+  function change(patch: Partial<DraftContent>) {
+    latest.current = { ...latest.current, ...patch };
+    storing.remember(id, { ...draft, ...latest.current });
+    hold();
+    setContent(latest.current);
   }
 
-  const format = useMutation({
-    mutationFn: async () => {
-      if (!content.rich) {
-        change({ rich: (await api.convertText({ text: content.text })).rich });
+  // --- leaving -----------------------------------------------------------------------
+
+  const open = useRef(true);
+  /** Sent or discarded, or on the way: there is nothing to store or to say when the form goes. */
+  const finished = useRef(false);
+  /** The user has closed it with its button. */
+  const closing = useRef(false);
+  const filesNow = useRef(files);
+  filesNow.current = files;
+  useEffect(() => {
+    const before = whatCounts(latest.current, filesNow.current);
+    open.current = true;
+    storing.opened(id);
+    return () => {
+      open.current = false;
+      if (finished.current) {
         return;
       }
-      const { text, plain } = await api.convertText({ rich: content.rich });
-      const turnOff = () => change({ text, rich: null });
-      if (plain) {
-        turnOff();
-      } else {
-        showDialog({ kind: "confirm", title: t.editor.turnOffTitle, text: t.editor.turnOffText, button: t.editor.turnOff, run: turnOff });
+      const stored = storing.closed(id);
+      const changed = whatCounts(latest.current, filesNow.current) !== before;
+      const { state } = storing.status(id);
+      if ((state === "failed" || (changed && !closing.current)) && state !== "gone" && queryClient.getQueryData(meKey)) {
+        const say = (failed: boolean) => {
+          if (failed || !canTakeBack()) {
+            notify(failed ? t.compose.keptHere : t.compose.stored, failed, () => openDraft(id), t.compose.goOn);
+          }
+        };
+        if (state === "failed") {
+          say(true);
+        } else if (storing.isUnsaved(id)) {
+          stored.then(() => say(false), () => say(true));
+        } else {
+          say(false);
+        }
       }
-    },
-  });
-
-  // Another program may change it while it is open here.
-  const drafts = useQuery(draftsQuery).data;
-  const newer = drafts?.find((d) => d.replaces === draft.id);
-  const notice = drafts?.find((d) => d.id === draft.id)?.notice ?? draft.notice;
-
-  function done() {
-    finish();
-    forget(draft.id);
-    queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
-    queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
+      stored.catch(() => {}); // it is tried again
+    };
+  }, [id]);
+  function close() {
+    closing.current = true;
     closeDraft();
   }
+  useEffect(() => {
+    if (stuck) {
+      closing.current = false;
+    }
+  }, [stuck]);
+
+  function done() {
+    finished.current = true;
+    storing.forget(id);
+    void queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
+    void queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
+    if (open.current) {
+      release();
+      closeDraft();
+    }
+  }
+
+  // --- what other windows and programs do --------------------------------------------
+
+  const drafts = useQuery(draftsQuery).data;
+  const newer = drafts?.find((d) => d.replaces === id);
+  const listed = drafts?.find((d) => d.id === id);
+  const notice = listed?.notice ?? draft.notice;
+  const wasListed = useRef(false);
+  useEffect(() => {
+    if (listed) {
+      wasListed.current = true;
+      storing.find(id);
+    } else if (drafts && !newer && wasListed.current && !finished.current) {
+      // A draft without any text is not listed either, so ask for it.
+      api.getDraft(id).catch((err) => isNotFound(err) && open.current && !finished.current && storing.lose(id));
+    }
+  }, [id, drafts, listed, newer]);
+  const gone = status.state === "gone";
+  const keep = useMutation({ mutationFn: () => keepAsNew({ ...draft, ...latest.current }), onMutate: release, onError: hold });
+
+  // --- sending and discarding --------------------------------------------------------
+
+  const text = useRef<HTMLTextAreaElement>(null);
+  const richPlace = useRef<Range>(undefined);
+  const lastFocus = useRef<Element>(null);
+  /** For when the draft is opened again. */
+  const placeNow = (): Place => (text.current ? { plain: [text.current.selectionStart, text.current.selectionEnd] } : { rich: richPlace.current });
+  useLayoutEffect(
+    () => () => {
+      const now = placeNow();
+      const { from } = now.rich ?? {};
+      if (!finished.current && (now.plain?.[1] || from?.block || from?.offset)) {
+        rememberPlace(id, now);
+      }
+    },
+    [id],
+  );
+  const sending = useRef(false);
   const send = useMutation({
     mutationFn: async (at?: string) => {
-      await saveDraft(draft.id);
-      return api.sendMessage({ draftId: draft.id, at });
+      lastFocus.current = document.activeElement;
+      rememberPlace(id, placeNow());
+      await storing.store(id);
+      finished.current = true;
+      return api.sendMessage({ draftId: id, at });
     },
     onSuccess: ({ outboxId, undoSeconds }, at) => {
-      const field = text.current;
-      rememberPlace(draft.id, field ? { plain: [field.selectionStart, field.selectionEnd] } : { rich: richPlace.current });
       done();
       const undo = () => void takeBack(outboxId);
       if (at) {
@@ -183,164 +218,261 @@ function Editor({ draft }: { draft: Draft }) {
         notify(t.compose.sent, false, undo, undefined, undoSeconds);
       }
     },
-  });
-  const sendLater = () => showDialog({ kind: "sendLater", onPick: (at) => send.mutate(at) });
-  const discard = useMutation({ mutationFn: () => api.deleteDraft(draft.id), onSuccess: done });
-
-  async function attach(list: FileList | null) {
-    setUploadError("");
-    const chosen = [...(list ?? [])];
-    const limit = status.data?.maxUploadBytes ?? Infinity;
-    const total = [...files, ...chosen].reduce((sum, f) => sum + f.size, 0);
-    if (total > limit) {
-      setUploadError(t.compose.tooLarge({ limit: fileSize(limit), total: fileSize(total) }));
-      return;
-    }
-    setUploading((n) => n + chosen.length);
-    for (const file of chosen) {
-      try {
-        const upload = await attachFile(draft.id, file);
-        setFiles((old) => [...old, upload]);
-      } catch (err) {
-        setUploadError(`${file.name}: ${(err as Error).message}`);
+    onError: (err) => {
+      sending.current = finished.current = false;
+      if (!open.current) {
+        // Whoever has gone on to something else has to hear of it.
+        notify(t.compose.notSent({ subject: latest.current.subject || t.noSubject, reason: err.message }), true, () => openDraft(id), t.compose.goOn);
+        void storing.closed(id).catch(() => {});
       }
-      setUploading((n) => n - 1);
+    },
+  });
+  /** Once, however often someone presses it before the page shows that. */
+  function sendAt(at?: string) {
+    if (ready && !sending.current) {
+      sending.current = true;
+      send.mutate(at);
     }
-    queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
+  }
+  const discard = useMutation({
+    onMutate: () => {
+      finished.current = true;
+      release();
+    },
+    mutationFn: () => (gone ? Promise.resolve() : api.deleteDraft(id).catch((err) => (isNotFound(err) ? undefined : Promise.reject(err)))),
+    onSuccess: done,
+    onError: () => {
+      finished.current = false;
+      hold();
+    },
+  });
+  const busy = send.isPending || discard.isPending || keep.isPending;
+  const ready = !busy && uploading.length === 0 && !gone;
+  const sendLater = () => showDialog({ kind: "sendLater", onPick: sendAt });
+  const askToDiscard = () => showDialog({ kind: "confirm", title: t.compose.discardTitle, text: t.compose.discardText, button: t.discard, run: () => discard.mutate() });
+  // Nothing can be typed while it is being sent. If that fails, the user goes on where they were.
+  useEffect(() => {
+    if (!busy) {
+      if (document.activeElement === document.body && lastFocus.current instanceof HTMLElement) {
+        lastFocus.current.focus({ preventScroll: true });
+      }
+      lastFocus.current = null;
+    }
+  }, [busy]);
+
+  // --- the text ----------------------------------------------------------------------
+
+  const senders = possibleSenders(accounts.data, content.senderId);
+  const sender = senders.find((s) => s.id === content.senderId);
+  function sendFrom(senderId: number) {
+    const next = senders.find((s) => s.id === senderId);
+    if (next) {
+      // Without the old address, its signature is unknown and stays.
+      const { text, rich } = latest.current;
+      const signed = sender && {
+        text: exchangeSignature(text, sender.signature, next.signature),
+        rich: rich && exchangeInRich(rich, sender.signature, next.signature),
+      };
+      change({ accountId: next.accountId, senderId, ...signed });
+    }
   }
 
-  async function detach(file: Upload) {
+  const format = useMutation({
+    mutationFn: async () => {
+      const { text, rich } = latest.current;
+      if (!rich) {
+        const converted = (await api.convertText({ text })).rich;
+        if (latest.current.text === text) {
+          change({ rich: converted });
+        }
+        return;
+      }
+      const converted = await api.convertText({ rich });
+      const turnOff = () => change({ text: converted.text, rich: null });
+      if (latest.current.rich !== rich) {
+        return; // something was typed meanwhile
+      }
+      if (converted.plain) {
+        turnOff();
+      } else {
+        showDialog({ kind: "confirm", title: t.editor.turnOffTitle, text: t.editor.turnOffText, button: t.editor.turnOff, run: turnOff });
+      }
+    },
+  });
+
+  const [place] = useState(() => takePlace(id));
+  const answering = useRef(draft.to !== "").current;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (place?.plain) { // taken back
+      text.current?.focus({ preventScroll: true });
+      text.current?.setSelectionRange(...place.plain);
+      showCaret(box.current!);
+      return;
+    }
+    if (answering) {
+      text.current?.focus({ preventScroll: true });
+    }
+    // Above the signature and the quoted text.
+    text.current?.setSelectionRange(0, 0);
+  }, [answering, place]);
+  useLayoutEffect(() => showCaret(box.current!), [content.text, content.rich, covered]);
+
+  // --- files -------------------------------------------------------------------------
+
+  const picker = useRef<HTMLInputElement>(null);
+  const attach = useCallback(
+    (chosen: File[]) => {
+      setUploadError("");
+      const total = [...filesNow.current, ...uploads.get().filter((u) => u.draftId === id), ...chosen].reduce((sum, f) => sum + f.size, 0);
+      if (total > limit) {
+        setUploadError(t.compose.tooLarge({ limit: fileSize(limit), total: fileSize(total) }));
+      } else if (chosen.length > 0) {
+        void attachFiles(id, chosen, (error) => (open.current ? setUploadError(error) : notify(error, true)));
+      }
+    },
+    [id, limit],
+  );
+  async function detach(file: number) {
     setUploadError("");
     try {
-      await api.deleteUpload(file.id);
-      setFiles((old) => old.filter((f) => f.id !== file.id));
+      await api.deleteUpload(file);
+      changeFiles(id, (old) => old.filter((f) => f.id !== file));
     } catch (err) {
       setUploadError((err as Error).message);
     }
   }
+  const drop = useDrop(ready || uploading.length > 0 ? attach : undefined);
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    send.mutate(undefined);
+  // --- how it looks ------------------------------------------------------------------
+
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const formatting: MenuItem = { label: t.editor.label, icon: "formatting", disabled: format.isPending || busy, onSelect: () => format.mutate() };
+  const later: MenuItem = { label: t.compose.later, icon: "outbox", disabled: !ready, onSelect: sendLater };
+  const say = send.isPending ? t.compose.sending : t.compose.send;
+  const attachButton = <IconButton icon="attachment" label={t.compose.attach} disabled={busy || gone} onClick={() => picker.current?.click()} />;
+  const closeButton = <IconButton icon="close" label={t.close} disabled={busy} onClick={close} />;
+  const state = <State status={status.state} waiting={waiting} />;
+  const error = send.error ?? discard.error ?? format.error ?? keep.error;
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      sendAt();
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      e.preventDefault(); // too easy to hit for something that sends
+    }
   }
-
-  const busy = send.isPending || discard.isPending;
-  const text = useRef<HTMLTextAreaElement>(null);
-  const richPlace = useRef<Range>(undefined);
-  const [place] = useState(() => takePlace(draft.id));
-  const answering = useRef(draft.to !== "").current;
-  useEffect(() => {
-    if (place?.plain) { // taken back
-      text.current?.focus();
-      text.current?.setSelectionRange(...place.plain);
-      return;
-    }
-    if (answering) {
-      text.current?.focus();
-    }
-    // Above the signature and the quoted text.
-    text.current?.setSelectionRange(0, 0);
-    text.current?.scrollTo(0, 0);
-  }, [answering, place]);
-
   return (
-    <form
-      onSubmit={submit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !busy && uploading === 0) {
-          e.preventDefault();
-          send.mutate(undefined);
-        } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
-          e.preventDefault(); // too easy to hit for something that sends
-        }
-      }}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        if (e.dataTransfer.files.length > 0) {
-          e.preventDefault();
-          void attach(e.dataTransfer.files);
-        }
-      }}
-      className="flex min-h-0 flex-1 flex-col"
-    >
-      <header className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-side px-4 text-14 max-md:flex-wrap max-md:py-2 md:h-14 md:px-6">
-        <MenuButton />
-        <h1 className="min-w-0 flex-1 truncate font-semibold">{content.subject || t.compose.newMessage}</h1>
-        <span role="status" className="text-12 text-muted">
-          {state === "changed" && t.saving}
-          {state === "saved" && t.compose.saved}
-          {state === "failed" && <span className={errorText}>{t.compose.notSaved}</span>}
-        </span>
-        <div className="contents max-md:flex max-md:w-full max-md:flex-wrap max-md:justify-end max-md:gap-2">
-          <button type="button" onClick={closeDraft} disabled={busy} className={secondaryButton}>
-            {t.close}
-          </button>
-          {confirming ? (
-            <>
-              <button type="button" onClick={() => discard.mutate()} disabled={busy} className={secondaryButton}>
-                {t.reallyDiscard}
-              </button>
-              <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={secondaryButton}>
-                {t.keep}
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirming(true)} disabled={busy} className={secondaryButton}>
-              {t.discard}
-            </button>
-          )}
-          <button type="button" onClick={sendLater} disabled={busy || uploading > 0} className={secondaryButton}>
-            {t.compose.later}
-          </button>
-          <button type="submit" disabled={busy || uploading > 0} className={primaryButton}>
-            {send.isPending ? t.compose.sending : t.compose.send}
-          </button>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-surface-read px-4 py-4 md:px-6">
-        {newer ? (
-          <div role="status" className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${warningBox}`}>
-            <span className="min-w-60 flex-1">{t.compose.newerElsewhere}</span>
-            <button type="button" onClick={() => openDraft(newer.id)} className="font-medium underline">
-              {t.compose.showNewer}
-            </button>
+    <form aria-label={t.compose.form} onSubmit={(e) => e.preventDefault()} onKeyDown={onKeyDown} {...drop.handlers} className="relative flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only">{content.subject || t.compose.newMessage}</h1>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          attach([...(e.target.files ?? [])]);
+          e.target.value = ""; // so that the same file can be chosen again
+        }}
+      />
+      {phone ? (
+        <header data-bar className="box-content flex h-15 shrink-0 items-center gap-1 border-b border-line bg-surface-side px-1.5">
+          {closeButton}
+          {state}
+          <Button kind="main" disabled={!ready} aria-keyshortcuts="Control+Enter" onClick={() => sendAt()}>
+            {say}
+          </Button>
+          <Menu
+            label={t.blocks.more}
+            items={[
+              later,
+              { ...formatting, label: content.rich ? t.editor.turnOff : t.editor.turnOn },
+              { label: t.discard, icon: "trash", tone: "danger", disabled: busy, onSelect: askToDiscard, group: true },
+            ]}
+          >
+            {(trigger) => <IconButton icon="more" label={t.blocks.more} disabled={busy} {...trigger} />}
+          </Menu>
+        </header>
+      ) : (
+        // Where there is little room, the state needs that of the lines between the groups.
+        <Toolbar label={t.compose.actions} className={aside || (screen === "medium" && !alone) ? "*:before:!hidden" : ""}>
+          {alone && <MenuButton />}
+          <SplitButton align="left" shortcut="Control+Enter" disabled={!ready} onClick={() => sendAt()} menuLabel={t.compose.otherWays} items={[later]} className="mr-1 ml-1 shrink-0 wide:ml-0">
+            {say}
+          </SplitButton>
+          <ToolbarGroup>
+            {attachButton}
+            <IconButton icon="formatting" label={t.editor.label} pressed={!!content.rich} disabled={formatting.disabled} onClick={formatting.onSelect} />
+          </ToolbarGroup>
+          {state}
+          <ToolbarGroup>
+            <IconButton icon="trash" tone="danger" label={t.discard} disabled={busy} onClick={askToDiscard} />
+            {closeButton}
+          </ToolbarGroup>
+        </Toolbar>
+      )}
+      {!phone && content.rich && <div ref={setBar} inert={busy} className="shrink-0 border-b border-line px-1.5 wide:px-4" />}
+      {stuck && (
+        <div role="alert" className={`m-3 mb-0 max-h-1/2 shrink-0 overflow-y-auto md:mx-4 ${errorBox}`}>
+          <p>{gone ? `${t.compose.gone} ${t.compose.goneText}` : t.compose.stays({ reason: stuck.reason })}</p>
+          {status.state === "failed" && <p className="mt-1">{t.compose.leaveNote}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {gone && <Button onClick={() => keep.mutate()}>{t.compose.keepAsNew}</Button>}
+            {gone && <Button onClick={() => discard.mutate()}>{t.discard}</Button>}
+            {!gone && <Button onClick={() => void storeInTime(id).then(stuck.go, () => {})}>{t.message.tryAgain}</Button>}
+            {status.state === "failed" && <Button onClick={stuck.go}>{t.compose.leaveAnyway}</Button>}
           </div>
-        ) : (
-          notice && (
-            <p role="status" className={warningBox}>
-              {t.compose.notices[notice]}
-            </p>
+        </div>
+      )}
+      <div ref={box} inert={busy} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4 max-md:px-3.5 max-md:py-3 wide:px-6">
+        {gone ? (
+          !stuck && (
+            <Notice button={unsaved ? t.compose.keepAsNew : undefined} onClick={() => keep.mutate()}>
+              {t.compose.gone} {unsaved && t.compose.goneText} {unsaved && files.length > 0 && t.compose.goneFiles}
+            </Notice>
           )
+        ) : newer ? (
+          <Notice button={t.compose.showNewer} onClick={() => openDraft(newer.id)}>
+            {t.compose.newerElsewhere}
+          </Notice>
+        ) : (
+          notice && <Notice>{t.compose.notices[notice]}</Notice>
         )}
-        {(send.error ?? discard.error ?? format.error) && (
+        {status.state === "refused" && !stuck && (
           <p role="alert" className={errorBox}>
-            {(send.error ?? discard.error ?? format.error)?.message}
+            {t.notSaved({ reason: status.reason ?? "" })}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className={errorBox}>
+            {error.message}
           </p>
         )}
         <Line label={t.compose.from}>
           {sender && senders.length === 1 ? (
-            <span className="min-w-0 py-2 text-16 break-words md:text-14">{senderLabel(sender)}</span>
+            <span className="flex min-h-11 min-w-0 items-center gap-2.5 px-3 text-16 break-words max-md:min-h-12 md:text-14">
+              <Dot color={accounts.data?.find((a) => a.id === sender.accountId)?.color} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{senderLabel(sender)}</span>
+            </span>
           ) : (
-            <select
-              aria-label={t.compose.from}
-              className={`${field} !mt-0`}
-              value={content.senderId}
-              onChange={(e) => sendFrom(Number(e.target.value))}
-            >
-              {!sender && <option value={content.senderId}>{accounts.data ? t.compose.chooseSender : ""}</option>}
-              {senders.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {senderLabel(s)}
-                </option>
-              ))}
-            </select>
+            <span className="relative min-w-0 flex-1">
+              {sender && <Dot color={accounts.data?.find((a) => a.id === sender.accountId)?.color} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2" />}
+              <Select aria-label={t.compose.from} className={sender ? "pl-8" : ""} value={content.senderId} onChange={(e) => sendFrom(Number(e.target.value))}>
+                {!sender && <option value={content.senderId}>{accounts.data ? t.compose.chooseSender : ""}</option>}
+                {senders.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {senderLabel(s)}
+                  </option>
+                ))}
+              </Select>
+            </span>
           )}
         </Line>
         <Line label={t.compose.to}>
           <Recipients label={t.compose.to} value={content.to} autoFocus={!answering && !place} onChange={(to) => change({ to })} />
           {!showCopies && (
-            <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-12 text-muted underline">
+            <button type="button" onClick={() => setShowCopies(true)} className="min-h-11 shrink-0 px-1 text-13 text-muted underline max-md:min-h-12">
               {t.compose.copies}
             </button>
           )}
@@ -356,83 +488,98 @@ function Editor({ draft }: { draft: Draft }) {
           </>
         )}
         <Line label={t.compose.subject}>
-          <input
-            aria-label={t.compose.subject}
-            className={`${field} !mt-0`}
-            value={content.subject}
-            onChange={(e) => change({ subject: e.target.value })}
-          />
+          <Input aria-label={t.compose.subject} value={content.subject} onChange={(e) => change({ subject: e.target.value })} />
         </Line>
-
-        <div className="flex flex-wrap items-center gap-2 text-12">
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              void attach(e.target.files);
-              e.target.value = ""; // so that the same file can be chosen again
-            }}
-          />
-          <button type="button" onClick={() => picker.current?.click()} className={`${secondaryButton} !py-1`}>
-            {t.compose.attach}
-          </button>
-          <button
-            type="button"
-            aria-pressed={!!content.rich}
-            disabled={format.isPending || busy}
-            onClick={() => format.mutate()}
-            className={`${secondaryButton} !py-1 ${content.rich ? "!border-accent bg-selected" : ""}`}
-          >
-            {t.editor.label}
-          </button>
-          {files.map((f) => (
-            <span
-              key={f.id}
-              className="flex max-w-full items-baseline gap-2 rounded-control border border-line-strong px-2 py-1"
-            >
-              <span className="truncate">{f.name}</span>
-              <span className="shrink-0 text-muted">{fileSize(f.size)}</span>
-              <button type="button" aria-label={t.compose.remove({ name: f.name })} onClick={() => void detach(f)}>
-                ×
-              </button>
-            </span>
-          ))}
-          {uploading > 0 && <span role="status">{t.compose.uploading}</span>}
-        </div>
         {uploadError && (
           <p role="alert" className={errorBox}>
             {uploadError}
           </p>
         )}
-
+        {files.length + uploading.length > 0 && (
+          <ul aria-label={t.compose.attachments} className="flex flex-wrap gap-2">
+            {files.map((f) => (
+              <li key={f.id} className={fileWidth}>
+                <Attachment name={f.name} size={fileSize(f.size)} onRemove={gone ? undefined : () => void detach(f.id)} />
+              </li>
+            ))}
+            {uploading.map((u) => (
+              <li key={`u${u.key}`} className={fileWidth}>
+                <Attachment name={u.name} size={fileSize(u.size)} progress={Math.min(u.progress, 0.99)} onRemove={u.cancel} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <p role="status" className="sr-only">
+          {uploading.length > 0 && t.compose.uploading}
+        </p>
         {content.rich ? (
-          <RichEditor
-            label={t.compose.text}
-            value={content.rich}
-            autoFocus={answering}
-            place={place?.rich}
-            onPlace={(range) => (richPlace.current = range)}
-            onChange={(rich) => change({ rich })}
-          />
+          <RichEditor label={t.compose.text} bar={bar} value={content.rich} autoFocus={answering} place={place?.rich} onPlace={(range) => (richPlace.current = range)} onChange={(rich) => change({ rich })} />
         ) : (
-          <textarea
-            ref={text}
-            aria-label={t.compose.text}
-            className={`${field} min-h-60 flex-1 resize-none`}
-            value={content.text}
-            onChange={(e) => change({ text: e.target.value })}
-          />
+          <PlainText ref={text} label={t.compose.text} value={content.text} onChange={(text) => change({ text })} />
         )}
       </div>
+      {phone && (
+        <div inert={busy} className={`flex shrink-0 items-end gap-1 border-t border-line bg-surface-side px-1.5 py-1 ${covered ? "" : "pb-[calc(0.25rem+env(safe-area-inset-bottom))]"}`} data-tools>
+          {attachButton}
+          {content.rich && <div ref={setBar} className="relative min-w-0 flex-1 pl-1 before:absolute before:bottom-2.5 before:left-0 before:h-7 before:w-px before:bg-line-short" />}
+        </div>
+      )}
+      {drop.over && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-accent bg-surface-read/95 p-6 text-center text-16 font-semibold" data-drop>
+          <Icon name="attachment" size={32} />
+          {t.compose.drop}
+        </div>
+      )}
     </form>
+  );
+}
+
+const fileWidth = "max-w-full max-md:w-full md:max-w-80 md:min-w-52.5";
+
+/** To find out whether anything was changed. */
+const whatCounts = (content: DraftContent, files: { id: number }[]) => JSON.stringify([content, files.map((f) => f.id)]);
+
+/** The state of the draft. Not every time it is stored is worth telling, only the first one, and when it fails. */
+function State({ status, waiting }: { status: "saved" | "changed" | "failed" | "refused" | "gone"; waiting: boolean }) {
+  const failed = status === "failed" || status === "refused" || status === "gone";
+  const [said, setSaid] = useState("");
+  const changed = useRef(false);
+  useEffect(() => {
+    if (status === "changed") {
+      changed.current = true;
+    } else if (failed) {
+      setSaid(status === "failed" ? t.compose.notSaved : t.compose.notSavedShort);
+      changed.current = true;
+    } else if (changed.current) {
+      setSaid(t.compose.saved);
+    }
+  }, [status, failed]);
+  const text = failed && !waiting ? t.compose.notSavedShort : status === "saved" ? t.compose.saved : t.compose.saving;
+  return (
+    <span className="min-w-0 flex-1 px-1 text-right text-12 max-md:text-left max-md:text-13 wide:px-1.5">
+      <span aria-hidden title={status === "failed" ? t.compose.notSaved : text} data-state={status} className={`line-clamp-2 ${failed && !waiting ? "font-semibold text-danger" : "text-muted"}`}>
+        {text}
+      </span>
+      <span role="status" className="sr-only">
+        {said}
+      </span>
+    </span>
+  );
+}
+
+/** What the user has to know about the draft. */
+function Notice({ button, onClick, children }: { button?: string; onClick?: () => void; children: ReactNode }) {
+  return (
+    <div role="status" className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${warningBox}`}>
+      <span className="min-w-48 flex-1">{children}</span>
+      {button && <Button onClick={onClick}>{button}</Button>}
+    </div>
   );
 }
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 max-md:gap-2">
       <span aria-hidden className="w-14 shrink-0 text-14 text-muted">
         {label}
       </span>

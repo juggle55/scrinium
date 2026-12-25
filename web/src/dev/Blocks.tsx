@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { visibleDays } from "../calendar/dates.ts";
 import { ShownTheme, themes, type Shown } from "../themes";
 import { tokens, tokenNames } from "../themes/tokens.ts";
@@ -8,6 +8,7 @@ import { Button, LinkButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Count } from "../ui/Count";
 import { Dot } from "../ui/Dot";
+import { EntryRow } from "../ui/EntryRow";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
 import { FolderRow } from "../ui/FolderRow";
 import { Icon } from "../ui/Icon";
@@ -86,6 +87,7 @@ function Month() {
 const line = "flex flex-wrap items-center gap-3";
 
 function Gallery() {
+  const look = useId();
   const rail = { inRow: true, onClick: none };
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -124,7 +126,7 @@ function Gallery() {
           <Chip pressed={false} disabled>{folders.own}</Chip>
         </div>
         <SearchField label={sample.search} />
-        <SearchField label={sample.search} defaultValue="Lissabon" />
+        <SearchField label={sample.search} defaultValue="Lisbon" />
       </Part>
       <Part title="Count, Dot, Tag" className="space-y-3">
         <div className={line}>
@@ -134,6 +136,7 @@ function Gallery() {
           <Count kind="strong" label={sample.unread}>{8}</Count>
           <Count kind="quiet" label={sample.unread}>{1}</Count>
           <Dot />
+          <Dot alert size={10} label={actions.delete} />
           {accounts.map((a) => <Dot key={a.name} color={a.color} size={10} />)}
         </div>
         <div className={line}>{accounts.map((a) => <Tag key={a.name} color={a.color}>{a.name}</Tag>)}</div>
@@ -152,8 +155,8 @@ function Gallery() {
               <Avatar initials={a.name[0]} color={a.color} />
             </RailItem>
           ))}
-          <RailItem {...rail} label="Anna Berger">
-            <Avatar initials="AB" name="Anna Berger" shared />
+          <RailItem {...rail} label="Anna Bennett">
+            <Avatar initials="AB" name="Anna Bennett" shared />
           </RailItem>
           <Avatar initials="TW" name="Tom Weber" size={32} />
           <Avatar initials="AB" photo="/icon-192.png" size={48} />
@@ -185,6 +188,10 @@ function Gallery() {
           />
         ))}
       </Part>
+      <Part title="EntryRow" className="!px-0">
+        <EntryRow icon="envelope" name={parts.mail} detail={sample.messages[1].preview} alert={actions.delete} />
+        <EntryRow icon="calendar" name={parts.calendar} />
+      </Part>
       <Part title="PersonRow" className="space-y-0.5">
         {accounts.map((a, i) => (
           <PersonRow key={a.name} name={a.name} detail={i < 2 ? a.address : undefined} current={i === 1} onOpen={none}>
@@ -208,6 +215,14 @@ function Gallery() {
           <Check>{folders.junk}</Check>
           <Check disabled>{folders.own}</Check>
         </div>
+        <Check defaultChecked note={sample.messages[1].preview}>{folders.archive}</Check>
+        <div className="flex gap-6">
+          <Check type="radio" name={look} defaultChecked>{folders.archive}</Check>
+          <Check type="radio" name={look}>{folders.junk}</Check>
+        </div>
+        <Field label={sample.from} note={sample.messages[1].preview}>
+          <Input />
+        </Field>
       </Part>
       <Part title="SmallMonth" on="bg-surface-side">
         <Month />

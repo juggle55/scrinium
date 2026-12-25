@@ -2,9 +2,10 @@ import { useState } from "react";
 import { closeDialog } from "./actions";
 import { locale, t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
-import { Labelled } from "./parts";
 import { fromField, mondayMorning, toField, tomorrowMorning } from "./sendLater.ts";
-import { errorText, field, primaryButton, secondaryButton } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { errorText } from "./ui/classes";
+import { Field, Input } from "./ui/Field";
 
 /** With the day of the week, because that is what people think of. */
 export const sendTime = (date: Date) =>
@@ -26,10 +27,10 @@ export default function SendLater({ onPick }: { onPick: (at: string) => void }) 
     <Modal title={t.later.title}>
       <div className="flex flex-col gap-2">
         {presets.map(({ label, date }, i) => (
-          <button key={label} type="button" autoFocus={i === 0} onClick={() => pick(date)} className={`${secondaryButton} flex flex-wrap justify-between gap-x-3`}>
+          <Button key={label} autoFocus={i === 0} onClick={() => pick(date)} className="flex-wrap !justify-between">
             <span>{label}</span>
             <span className="font-normal text-muted">{sendTime(date)}</span>
-          </button>
+          </Button>
         ))}
       </div>
       <form
@@ -44,10 +45,9 @@ export default function SendLater({ onPick }: { onPick: (at: string) => void }) 
           }
         }}
       >
-        <Labelled label={t.later.other}>
-          <input
+        <Field label={t.later.other}>
+          <Input
             type="datetime-local"
-            className={field}
             value={value}
             min={toField(now)}
             onChange={(e) => {
@@ -55,7 +55,7 @@ export default function SendLater({ onPick }: { onPick: (at: string) => void }) 
               setWrong(false);
             }}
           />
-        </Labelled>
+        </Field>
         {wrong && (
           <p role="alert" className={`text-14 ${errorText}`}>
             {t.later.past}
@@ -65,9 +65,9 @@ export default function SendLater({ onPick }: { onPick: (at: string) => void }) 
           {t.later.zone({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone })} {t.later.server}
         </p>
         <Buttons>
-          <button type="submit" className={primaryButton}>
+          <Button kind="main" type="submit">
             {t.later.schedule}
-          </button>
+          </Button>
         </Buttons>
       </form>
     </Modal>

@@ -18,9 +18,9 @@ func TestNewLoginIsAnnounced(t *testing.T) {
 	e.must(err)
 	e.service.NewLogin(bob.User.ID, bob.ID, firefox) // has no devices, and it is not alice's business
 	e.service.NewLogin(1, 7, firefox)
-	e.eventually("New login: Firefox, Linux|" + advice + "|/settings")
+	e.eventually("New login: Firefox, Linux|" + advice + "|/settings/security")
 	e.service.NewLogin(1, 8, "<script>")
-	e.eventually("New login: Firefox, Linux|" + advice + "|/settings\nNew login: an unknown browser|" + advice + "|/settings")
+	e.eventually("New login: Firefox, Linux|" + advice + "|/settings/security\nNew login: an unknown browser|" + advice + "|/settings/security")
 }
 
 // The same as in web/src/deviceName.test.ts, as far as the server can know it.

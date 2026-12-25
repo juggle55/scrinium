@@ -36,7 +36,22 @@ The new interface (milestone M11).
   all your accounts. A click opens one, and closing it leads back to the contact. "All messages with …"
   searches for the rest.
 - On the phone, going back to a list right after scrolling no longer shows it empty.
-- Settings and the form for writing work as before. They get their new shape next.
+- **Settings in the new shape:** seven areas instead of one long page, each with an address of its own: mail accounts,
+  reading and writing, calendar and contacts, appearance, notifications, security, and the app. On the computer they are
+  in the column on the left; on the phone they are a list, and logging out is at its end. A dot marks the area where
+  something needs you, such as an account that has stopped, and messages about it lead right there.
+- An account and its addresses open on pages of their own, so a reload or the back button no longer loses the
+  place. Forms in the settings ask before you leave them with changes.
+- A notification about a new login opens "Security".
+- **Writing next to your mail:** on the computer, a new message or an answer takes the place of the open message, and
+  the folders and the list stay. Afterwards, the message you have answered is open again. On the phone, the form fills the
+  screen, with the buttons for files and formatting right above the keyboard.
+- **You can leave a message at any time,** with the back button, a click on another message or by logging out: it is stored
+  first, and "Go on writing" leads back to the same place in the text. If your server cannot be reached, the message
+  stays open and says so. The text also survives a reload then.
+- Drop files anywhere on the message to attach them. Each one shows how far it is, and can be stopped.
+- While you write, keys such as `e`, `#` or `j` no longer change the messages in the list, wherever the focus is.
+- If you send or discard a draft in another window, the open one says so and offers to keep what you have added.
 - **New colours, light and dark:** Scrinium now has the colours of its icon, ink and parchment. In the
   settings, under "Appearance", you can choose between three themes: Scrinium, Neutral, which is grey
   as before, and High contrast for poor sight. Each of them is light, dark, or as your device.

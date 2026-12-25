@@ -4,6 +4,7 @@ import { notify } from "./actions";
 import { compose } from "./drafts";
 import { t } from "./i18n";
 import { accountsQuery } from "./queries";
+import { leave } from "./router";
 
 /**
  * Starts a new message: from the account that is chosen, otherwise from the first one.
@@ -11,14 +12,15 @@ import { accountsQuery } from "./queries";
  */
 export function useWrite(chosen: number) {
   const accounts = useQuery(accountsQuery).data;
-  const start = useMutation({ mutationFn: compose });
+  const start = useMutation({ mutationFn: compose, onError: (err) => notify(err.message, true) });
   const sender = chosen && !isReadOnly({ accountId: chosen }, accounts) ? chosen : defaultSender(accounts);
   function write(from: { accountId: number; senderId?: number } | undefined = sender === undefined ? undefined : { accountId: sender }) {
     if (!from && accounts?.length) {
       notify(t.actions.allReadOnly, true);
     }
-    if (from && !start.isPending && !window.location.pathname.startsWith("/compose/")) {
-      start.mutate({ mode: "new", ...from });
+    if (from && !start.isPending) {
+      // What is being written is stored first.
+      leave(() => start.mutate({ mode: "new", ...from }));
     }
   }
   return { sender, write, isPending: start.isPending, isError: start.isError };

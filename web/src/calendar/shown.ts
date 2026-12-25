@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
+import { besideForm } from "../place.ts";
 import { navigate, usePageState, usePath } from "../router";
 import { useScreen } from "../screen";
 import { addDays, calendarPath, dayForNew, readCalendar, startOfDay, today, visibleDays, wall, weekStart, type Day } from "./dates.ts";
@@ -56,7 +57,7 @@ export function useCalendarPlace(now: number) {
   const narrow = useScreen() === "phone";
   const timeZone = currentZone();
   const present = today(now, timeZone);
-  const { view, day, complete } = readCalendar(path, present, narrow);
+  const { view, day, complete } = readCalendar(besideForm(path), present, narrow);
   const days = useMemo(() => visibleDays(view, day, firstWeekday, narrow), [view, day, narrow]);
   return { view, day, days, complete, narrow, timeZone, present };
 }

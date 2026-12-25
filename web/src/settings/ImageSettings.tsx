@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, type Account } from "./api";
-import { t } from "./i18n";
-import { Failure } from "./parts";
-import { imageSendersQuery, reloadAccounts } from "./queries";
-import { queryClient } from "./session";
-import { secondaryButton } from "./ui/classes";
+import { api, type Account } from "../api";
+import { t } from "../i18n";
+import { Failure } from "../parts";
+import { accountsQuery, imageSendersQuery, reloadAccounts } from "../queries";
+import { queryClient } from "../session";
+import { Button } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
+import { card, Section } from "./Section";
 
 /** Whose images are loaded without asking, and which mail servers say who a sender really is. */
-export default function ImageSettings({ accounts }: { accounts: Account[] }) {
+export default function ImageSettings() {
+  const accounts = useQuery(accountsQuery).data ?? [];
   const senders = useQuery(imageSendersQuery).data ?? [];
   const remove = useMutation({
     mutationFn: (address: string) => api.deleteImageSender({ address }),
@@ -18,37 +21,27 @@ export default function ImageSettings({ accounts }: { accounts: Account[] }) {
     return null;
   }
   return (
-    <section className="space-y-3 pt-6">
-      <h2 className="text-16 font-semibold">{t.imageSettings.title}</h2>
-      <p className="text-14 text-muted">{t.imageSettings.about}</p>
-      <ul className="space-y-2">
+    <Section title={t.imageSettings.title} about={t.imageSettings.about}>
+      <ul className="space-y-3">
         {accounts.map((a) => (
           <AuthServer key={a.id} account={a} />
         ))}
       </ul>
       {senders.length > 0 && (
         <>
-          <h3 className="text-14 font-medium">{t.imageSettings.senders}</h3>
-          <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-control border border-line text-14">
+          <h3 className="pt-1 font-medium">{t.imageSettings.senders}</h3>
+          <ul className="max-h-72 divide-y divide-line-soft overflow-y-auto rounded-card border border-line">
             {senders.map((address) => (
-              <li key={address} className="flex items-center gap-2 px-3 py-1.5">
+              <li key={address} className="flex items-center gap-2 pl-4">
                 <span className="min-w-0 flex-1 break-words">{address}</span>
-                <button
-                  type="button"
-                  aria-label={t.compose.remove({ name: address })}
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate(address)}
-                  className="px-1 text-muted underline"
-                >
-                  {t.senders.remove}
-                </button>
+                <IconButton icon="close" iconSize={18} tone="plain" label={t.compose.remove({ name: address })} disabled={remove.isPending} onClick={() => remove.mutate(address)} />
               </li>
             ))}
           </ul>
         </>
       )}
       {remove.isError && <Failure>{t.thatFailed({ reason: remove.error.message })}</Failure>}
-    </section>
+    </Section>
   );
 }
 
@@ -65,40 +58,36 @@ function AuthServer({ account }: { account: Account }) {
   });
   const found = find.data;
   return (
-    <li className="space-y-2 rounded-control border border-line p-3 text-14">
+    <li className={`space-y-3 ${card}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="min-w-0 flex-1 max-md:basis-full">
-          <span className="font-medium">{account.displayName}</span>
+        <span className="min-w-0 flex-1 @max-lg:basis-full">
+          <span className="font-semibold">{account.displayName}</span>
           <span className="block break-words text-muted">
             {account.authServer ? t.imageSettings.trusted({ server: serverName(account.authServer) }) : t.imageSettings.notTrusted}
           </span>
         </span>
         {account.authServer ? (
-          <button type="button" disabled={set.isPending} onClick={() => set.mutate("")} className={secondaryButton}>
+          <Button disabled={set.isPending} onClick={() => set.mutate("")}>
             {t.imageSettings.stop}
-          </button>
+          </Button>
         ) : (
           !asked && (
-            <button type="button" onClick={() => setAsked(true)} className={secondaryButton}>
-              {t.imageSettings.check}
-            </button>
+            <Button onClick={() => setAsked(true)}>{t.imageSettings.check}</Button>
           )
         )}
       </div>
       {asked && find.isFetching && <p className="text-muted">{t.imageSettings.checking}</p>}
       {asked && find.isError && <Failure>{t.thatFailed({ reason: find.error.message })}</Failure>}
       {asked && found && !find.isFetching && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {found.server ? (
             <>
               <p className="break-words">{t.imageSettings.found({ server: serverName(found.server), named: found.named, all: found.messages })}</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={set.isPending} onClick={() => set.mutate(found.server)} className={secondaryButton}>
+                <Button disabled={set.isPending} onClick={() => set.mutate(found.server)}>
                   {t.imageSettings.confirm}
-                </button>
-                <button type="button" onClick={() => setAsked(false)} className={secondaryButton}>
-                  {t.cancel}
-                </button>
+                </Button>
+                <Button onClick={() => setAsked(false)}>{t.cancel}</Button>
               </div>
             </>
           ) : (

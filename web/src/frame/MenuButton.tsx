@@ -8,5 +8,5 @@ import { IconButton } from "../ui/IconButton";
 export function MenuButton() {
   const open = useDrawer();
   const { drawer } = layoutOf(useScreen(), readPlace(usePath()).part);
-  return drawer ? <IconButton icon="menu" label={t.menu} data-menu aria-haspopup="dialog" aria-expanded={open} onClick={openDrawer} className="-ml-2" /> : null;
+  return drawer ? <IconButton icon="menu" label={t.menu} data-menu aria-haspopup="dialog" aria-expanded={open} onClick={openDrawer} className="shrink-0 not-in-[[role=toolbar]]:-ml-2" /> : null;
 }

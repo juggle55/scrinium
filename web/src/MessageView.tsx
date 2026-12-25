@@ -17,6 +17,7 @@ import { printFrame } from "./print";
 import { accountsQuery, davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { useScreen } from "./screen";
+import { areaPath } from "./settings/areas.ts";
 import { queryClient } from "./session";
 import { useShortcuts } from "./shortcuts";
 import { Attachment } from "./ui/Attachment";
@@ -215,7 +216,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
                 </button>
               )}
               {m.senderCheck === "noServer" && (
-                <button type="button" onClick={() => navigate("/settings")} className="shrink-0 text-12 underline">
+                <button type="button" onClick={() => navigate(areaPath("mail"))} className="shrink-0 text-12 underline">
                   {t.message.alwaysSettings}
                 </button>
               )}

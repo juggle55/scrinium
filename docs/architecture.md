@@ -273,7 +273,7 @@ Lists show the start of each text. The sync loads it after the message itself
 ### Writing and sending
 
 - **Drafts** and their attachments live in SQLite and are saved two seconds
-  after the last change. Recipients are kept as typed and only checked when
+  after the last change, and before the form is left (see [The interface](#the-interface-m11)). Recipients are kept as typed and only checked when
   sending. The server prepares replies and forwards, so quoting, prefixes and
   `References` have one implementation. The mail server gets copies, see
   [Drafts on the mail server](#drafts-on-the-mail-server-m9).
@@ -1197,7 +1197,7 @@ only depends on the browser. The log, the command line and the docs are in Engli
 
 `web/src/ui/` has what screens are made of: buttons, chips, counts, dots, avatars, tags,
 entries of the rail, rows for folders and messages, the toolbar, menus, fields, the search
-field, a small month, attachments, and for phones the bar at the bottom, the drawer and the floating button. They were
+field, a small month, attachments, and for phones entries that lead to a page of their own, the bar at the bottom, the drawer and the floating button. They were
 measured from `docs/ui/`. They know neither the API nor the router: what they show and do is
 passed to them.
 
@@ -1206,8 +1206,8 @@ passed to them.
 - The arrow keys move within a toolbar and a menu, with `moveFocus` in `ui/focus.ts`.
 - Icons are drawn with lines and have names (`ui/icons.ts`); the first ones are those of
   `docs/ui/icons.json`, and a test compares them. There is no icon package.
-- `ui/classes.ts` has the buttons and fields of the pages that still have their layout from
-  before M11. It goes away with the last of them.
+- `ui/classes.ts` has the boxes for errors and warnings, which most pages share.
+- What a field or a box says below itself (`note`) belongs to the control for screen readers, too.
 - **`/dev/ui`** shows every block with its states in each theme and mode, and with
   `?scene=desktop` (or `phone-list`, `phone-menu`, `phone-message`) a picture of `docs/ui/` put
   together from them. It exists only with `make dev-web`, needs neither the server nor a login,
@@ -1216,8 +1216,7 @@ passed to them.
 ## The interface (M11)
 
 Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
-dark. The mail, the calendar and the contacts are built. The settings and the form for writing stand
-inside the new frame, with their layout from before (tasks 45 and 46).
+dark. The mail, the calendar, the contacts, the settings and the form for writing are built.
 
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
   accounts", one round button per account in its colour, and below a line one
@@ -1253,12 +1252,16 @@ inside the new frame, with their layout from before (tasks 45 and 46).
   history, as the search is.
 - **`web/src/frame/`** is around every page: `Rail`, `Column` with the `Folders`, and for phones
   the parts at the bottom and the drawer. A page brings its `main`. What the column shows
-  depends on the part (`ColumnContent`); the settings have none yet. `MenuButton` belongs at the
-  start of the bar on top of a page and shows only where there is a drawer. While searching and
-  writing, the folders stay as they were.
+  depends on the part (`ColumnContent`). `MenuButton` belongs at the
+  start of the bar on top of a page and shows only where there is a drawer. While searching, the folders stay as they were.
 - **The drawer is an entry in the history** (`web/src/router.ts`), so the back button and the
   back gesture close it. What is chosen in it takes the place of that entry. An account that is
   chosen there shows its folders, so the drawer stays open.
+- **Leaving a page that would lose something** asks first: `useAskFirst` in `unsaved.ts`, over
+  `holdPage` and `leave` in the router. Nothing can stop the back button, so the router goes to the page
+  again and then asks. For that, every entry of the history has a number (`at` in its state), which
+  says how far someone went. `usePageState` and `pageState` leave it out. The forms for events and contacts
+  do it the other way round: they can be left, and a notice brings the input back.
 - **`Reader.tsx`** has the bars of a message. What only the open message knows, such as whether it
   has plain text, reaches them through `CommandsContext`. In a conversation that is the active
   message, and every message has the same as a menu.
@@ -1311,11 +1314,71 @@ inside the new frame, with their layout from before (tasks 45 and 46).
 - **Copying** (`copy.ts`) also works without HTTPS, where browsers have no clipboard.
 - The avatar has the same colour as in a message, because both take it from the address.
 
+**The form for writing**
+
+- **It takes the place of what is open** (`Compose.tsx`): of the message, the contact or the event, next to the same
+  list, and on all of a phone. Pages without a list, such as the drafts, have it in their place. There is one form at a time.
+- **Its address is that of the page** with `/compose/7` at the end (`draftPath`, `besideForm` in `place.ts`): `/mailbox/5/compose/7`,
+  `/search/compose/7`, `/contacts/3/compose/7`. `/compose/7` alone has the inbox beside it. What was open before is in the
+  state of the history (`writing`), next to the state of the page, so filters and a search stay.
+- **Closing goes back to the entry it was opened from** and gives it the state as it is now. So there is one step back for
+  each page that was seen. Another message from the list takes the place of the form and of the message below it (`over` of
+  `navigate`), as one message does with another.
+- **Nothing that is written is lost.** `storing.ts` keeps every change until the server has it, apart from any page and
+  without React, and `drafts.ts` connects it with the API. It stores two seconds after the last change and tries again after an
+  error, also when the form is closed. `useStoreFirst` holds the page (`holdPage` in the router) while something is not
+  stored: whatever leads away first stores the text and then goes on. That never asks. If it does not work, the form stays
+  and says why. Whoever leaves all the same keeps the text in the window.
+
+  | What leads away | With the server | Without it |
+  |---|---|---|
+  | Another message, folder, part, search or new message; closing; back and forward | stored, then it goes on; a notice leads back | the form stays and says why |
+  | Logging out, loading a new version | stored first | the user stays logged in, the page stays |
+  | A reload | the browser asks; the text is there afterwards | the same, once the server is back |
+  | Closing the window | the browser asks; the request outlives the page (`keepalive`, up to 60 KB) | the browser asks |
+  | Being logged out elsewhere | the text waits in memory for the same user | |
+  | Switching to another app on a phone | stored | kept over a reload |
+
+  What could not be stored is in `sessionStorage`, only until it is stored, and only while someone is logged in. It is read
+  and stored before the draft is loaded, because an older text would be shown otherwise, and overwrite it.
+- **Files on their way** go on when the form is left. The browser asks before the window is closed, and nobody can log out before they have arrived.
+- **Sent or discarded in another window** while it is open here: the draft is gone from the list, and a question to the
+  server confirms it. The form says so. What was written since then can be kept as a new draft, without its files and
+  without the reference to the answered message.
+- **Shortcuts** for messages, contacts and the calendar do nothing while the form is open. `/`, `c` and `?` still work: they store the text.
+- **The text grows and all of the form scrolls.** The buttons for formatting are in a bar outside of that: below the one on top,
+  and on phones above the keyboard. `caret.ts` keeps the line with the cursor in view; for plain text a hidden copy of
+  the text says where that is.
+- **Today's events** stay next to the form from 1600 px on, as next to a message, so that nothing moves when an answer begins.
+- **The state** ("saved") is announced the first time, when storing fails, and when it works again.
+
+**The settings**
+
+- **The areas** are the table in `web/src/settings/areas.ts`: address, icon, and who sees it. A new one
+  is an entry there, its page in `SettingsPage.tsx`, and its title and line under `areas` in the
+  language files; the compiler asks for what is missing. An area that the user does not see is like one that does
+  not exist: the settings begin at their start.
+- **Addresses:** `/settings/<area>`, `/settings/accounts/new`, `/settings/accounts/3` and
+  `/settings/accounts/3/senders`. `/settings` alone is the list on a phone and the first area on a computer,
+  without another address, so the width of the window can change. Links from elsewhere lead to the area
+  where something can be solved, those about a mail account to its form.
+- **On a computer** the areas have the column at every width, because nothing is beside the open one, and there
+  is no drawer. **On a phone** the list is a page with the parts at the bottom, and an area fills the
+  screen. The drawer still has the accounts and folders there.
+- **One level up** (`useUp`) is a step back in the history if the page was opened from there, and otherwise takes the
+  place of the entry. So neither a form that was saved nor an area opened from elsewhere comes up again.
+- **The focus** goes to the heading of an area, and on the way back to the entry that was open (`data-entry`).
+- **What needs the user** (`attention.ts`) has a dot at its area: an account that has stopped, or without a
+  password that can be read, a sign-in or a name for others, the login to the calendar server, and a passkey that
+  may have a copy. An account that is tried again by itself has none.
+- **Each preference is stored at once** and shows at once (`usePreferences`). If that fails, it goes back and says why.
+- **Pausing an account is not part of its form,** so saving does not undo what another window did.
+
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
-for a time, only for something to happen. The calendar and the contacts have their tests in `screens/`,
-which run in the same process, with the same browser. Without a browser it is skipped, unless
+for a time, only for something to happen. The calendar, the contacts, the settings and the form for writing have their tests in
+`screens/`, which run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 ## Users and administrators (M10, M11)
@@ -1606,4 +1669,10 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | The days of the small month are smaller than 44 px (M11) | Seven of them share 248 px. They are above the 24 px of WCAG 2.2, and arrow keys, the arrows of the view and the list lead to the same days |
 | 2026-12-25 | The latest messages with a contact compare whole addresses, after the index has found candidates (M11) | The index knows only parts of words. A table with the people of every message would answer faster, but would grow with all mail, and the slowest case takes 0.1 s |
 | 2026-12-25 | A message from a contact opens in its folder, and closing it leads back to the contact (M11) | Everything that can be done with a message is there. The way back is in the history, as for contacts from the search |
+| 2026-12-25 | The forms in the settings ask before they are left, instead of offering their input afterwards (M11) | They have passwords, which should not wait in memory for someone to come back. The forms for events and contacts stay as they are |
+| 2026-12-25 | Entries of the history have numbers (M11) | After the back button, a page has to be shown again, and the browser does not say in which direction someone went. The Navigation API would know, but older phones do not have it |
+| 2026-12-25 | `/settings` stays the address of the first area on a computer, instead of leading to it (M11) | A window can become narrower, and then it is the list. Notifications that are on a device keep this address |
 | 2026-12-25 | The order of the contacts is two chips instead of a select (M11) | They look like the filters of the mail in the same place, and take one click |
+| 2026-12-25 | Leaving the form for writing waits until the text is stored, instead of storing it afterwards (M11) | Only then can the form stay if it does not work. With a server that answers, nobody notices. The router can hold a page already |
+| 2026-12-25 | What could not be stored is kept in `sessionStorage`, not in `localStorage` (M11) | It outlives a reload and a tab that a phone has thrown away, but not the window. Text of messages should not stay on a device that others use |
+| 2026-12-25 | The form stays next to the calendar in the place of an event (M11) | Whoever takes a message back there often writes about a date. It is a little wider than an event, for its bar |

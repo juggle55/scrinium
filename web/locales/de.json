@@ -167,6 +167,19 @@
     "copiedNow": "Von dem Passkey, den du gerade benutzt hast, gibt es vielleicht eine Kopie. Mehr dazu steht in den Einstellungen unter „Sicherheit“.",
     "discardText": "Der Name ist noch nicht gespeichert."
   },
+  "ownPassword": {
+    "about": "Wenn du es änderst, wirst du überall sonst abgemeldet.",
+    "change": "Passwort ändern",
+    "old": "Altes Passwort",
+    "new": "Neues Passwort",
+    "again": "Neues Passwort noch einmal",
+    "changed": "Dein Passwort ist geändert. Deine anderen Geräte wurden abgemeldet.",
+    "discardText": "Das neue Passwort ist noch nicht gespeichert."
+  },
+  "newPassword": {
+    "note": "Mindestens {n} Zeichen. Nimm es nirgends sonst.",
+    "different": "Die beiden Passwörter sind nicht gleich."
+  },
   "logins": {
     "title": "Wo du angemeldet bist",
     "thisDevice": "dieses Gerät",
@@ -185,7 +198,7 @@
   },
   "confirm": {
     "title": "Bist du es?",
-    "text": "Bestätige das, bevor du deine Passkeys änderst.",
+    "text": "Bestätige das, bevor es weitergeht. Danach fragt Scrinium fünf Minuten lang nicht noch einmal.",
     "passkey": "Passkey benutzen",
     "go": "Bestätigen"
   },
@@ -491,7 +504,7 @@
     },
     "security": {
       "title": "Sicherheit",
-      "about": "Passkeys, und wo du angemeldet bist"
+      "about": "Passwort, Passkeys, und wo du angemeldet bist"
     },
     "app": {
       "title": "App",

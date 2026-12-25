@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import type {
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CurrentImport, DAVAccount, DAVLogin, Draft, DraftContent,
-  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewSender, NotificationSettings, OutboxItem, PasskeySettings,
+  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewSender, NotificationSettings, OutboxItem, PasskeySettings, PasswordChange,
   PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, SignInResult, Status, Upload, User, View, ViewSummary,
 } from "../apiTypes.ts";
 import { startOfDay, wall } from "../calendar/dates.ts";
@@ -114,6 +114,8 @@ export type Options = {
   confirmFirst?: boolean;
   /** One of the passkeys may have a copy. */
   copiedPasskey?: boolean;
+  /** Whoever tries a password or an invitation has to wait. */
+  tooManyAttempts?: boolean;
   /** Requests that fail, such as "PATCH /preferences". */
   failing?: string[];
   /** Messages in HTML have images from elsewhere. */
@@ -142,7 +144,7 @@ export type Options = {
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, tooManyAttempts = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -412,6 +414,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     return { event: e } satisfies SavedEvent;
   }
   let loggedOut = false;
+  /** Of the user who is logged in. */
+  const password = "geheim";
+  const wait = () => refused(429, { error: text("tooManyAttempts", "Too many failed attempts."), retryAfterSeconds: 30 });
   let lastDraft = 0;
   /** Takes a draft away, and tells the other windows. */
   function remove(id: number): Draft | undefined {
@@ -580,6 +585,15 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return told ? told : { [asNull]: true };
       }
       case "POST /auth/confirm": confirmFirst = false; return null;
+      case "POST /password":
+        if (tooManyAttempts) {
+          return wait();
+        }
+        if ((body as PasswordChange).old !== password) {
+          return refused(400, { error: text("wrongPassword", "That is not your password.") });
+        }
+        logins.length = 0;
+        return null;
       case "GET /auth/passkeys": return { passkeys } satisfies PasskeySettings;
       case "PATCH /auth/passkeys/#": Object.assign(passkeys.find((p) => p.id === Number(path.split("/").at(-1)))!, body); return null;
       case "DELETE /auth/passkeys/#":

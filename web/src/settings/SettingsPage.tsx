@@ -17,7 +17,7 @@ import NotificationArea from "./NotificationArea";
 import { Content } from "./Section";
 import SecurityArea from "./SecurityArea";
 
-const pages: Record<AreaId, ComponentType> = {
+const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   accounts: Accounts,
   mail: MailArea,
   calendar: CalendarArea,
@@ -43,7 +43,7 @@ export default function SettingsPage({ user, place }: { user: User; place: Place
   return (
     <Panel key={area} main label={t.areas[area].title} named heads exit="none" back={t.settings.back} onClose={up}>
       <Content>
-        <Area />
+        <Area user={user} />
       </Content>
     </Panel>
   );

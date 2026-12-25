@@ -167,6 +167,19 @@
     "copiedNow": "There may be a copy of the passkey you have just used. The settings say more, under “Security”.",
     "discardText": "The name has not been saved."
   },
+  "ownPassword": {
+    "about": "Changing it logs you out everywhere else.",
+    "change": "Change password",
+    "old": "Old password",
+    "new": "New password",
+    "again": "New password again",
+    "changed": "Your password has been changed. Your other devices were logged out.",
+    "discardText": "The new password has not been saved."
+  },
+  "newPassword": {
+    "note": "At least {n} characters. Use it nowhere else.",
+    "different": "The two passwords are not the same."
+  },
   "logins": {
     "title": "Where you are logged in",
     "thisDevice": "this device",
@@ -185,7 +198,7 @@
   },
   "confirm": {
     "title": "Is it you?",
-    "text": "Confirm that before you change your passkeys.",
+    "text": "Confirm that before you go on. Scrinium then does not ask again for five minutes.",
     "passkey": "Use a passkey",
     "go": "Confirm"
   },
@@ -491,7 +504,7 @@
     },
     "security": {
       "title": "Security",
-      "about": "Passkeys, and where you are logged in"
+      "about": "Password, passkeys, and where you are logged in"
     },
     "app": {
       "title": "App",

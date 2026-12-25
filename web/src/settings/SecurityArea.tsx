@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { showDialog } from "../actions";
-import { api, needsConfirmation, type LoginEntry, type Passkey } from "../api";
+import { api, type LoginEntry, type Passkey, type User } from "../api";
 import { deviceName } from "../deviceName";
 import { dateTime } from "../format";
 import { say, t } from "../i18n";
@@ -12,29 +11,18 @@ import { leave } from "../router";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Field";
 import { useAskFirst } from "../unsaved";
+import { useConfirmed } from "./confirmed";
+import { OwnPassword } from "./OwnPassword";
 import { card, Section } from "./Section";
 
-const thisBrowser = () => deviceName(navigator.userAgent, navigator.maxTouchPoints);
+/** What a passkey or a login of this browser is called. */
+export const thisBrowser = () => deviceName(navigator.userAgent, navigator.maxTouchPoints);
 
-/** Does something that needs a confirmation. If there is none, it asks and tries again. */
-function useConfirmed<Args>(action: (args: Args) => Promise<unknown>, onSuccess?: () => void) {
-  const mutation = useMutation({
-    mutationFn: action,
-    onSuccess,
-    onError: (err, args) => {
-      if (needsConfirmation(err)) {
-        showDialog({ kind: "identity", run: () => mutation.mutate(args) });
-      }
-    },
-    onSettled: reloadLogins,
-  });
-  return { ...mutation, error: needsConfirmation(mutation.error) ? null : mutation.error };
-}
-
-/** Passkeys, and where the user is logged in. */
-export default function SecurityArea() {
+/** The password, passkeys, and where the user is logged in. */
+export default function SecurityArea({ user }: { user: User }) {
   return (
     <>
+      <OwnPassword user={user} />
       <Passkeys />
       <Logins />
     </>
@@ -44,7 +32,7 @@ export default function SecurityArea() {
 function Passkeys() {
   const settings = useQuery(passkeysQuery).data;
   const [name, setName] = useState<string>();
-  const add = useConfirmed(addPasskey, () => setName(undefined));
+  const add = useConfirmed(addPasskey, { onSuccess: () => setName(undefined) });
   if (!settings) {
     return null;
   }

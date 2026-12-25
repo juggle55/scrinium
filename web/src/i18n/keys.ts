@@ -795,6 +795,10 @@ export type Texts = {
     tryAgain: string;
   };
   move: string;
+  newPassword: {
+    different: string;
+    note: (args: { n: string }) => string;
+  };
   noServer: string;
   noSubject: string;
   notCopied: string;
@@ -882,6 +886,15 @@ export type Texts = {
     to: (args: { recipients: string }) => string;
     unclear: string;
     waiting: string;
+  };
+  ownPassword: {
+    about: string;
+    again: string;
+    change: string;
+    changed: string;
+    discardText: string;
+    new: string;
+    old: string;
   };
   pages: {
     calendar: string;

@@ -60,11 +60,11 @@ folder column) was close second.
 
 **Decided (25 December): the form for writing** (task 26). On a computer it takes the place
 of the open message, so the folders and the list stay in view. On a phone it fills the
-whole screen. Not part of task 38, where it opens as today; it gets a brief of its own.
+whole screen. Task 46; in task 38 it still opens as today.
 
 ## 5. Calendar and contacts
 
-**Decided (25 December):**
+**Decided (25 December), tasks 43 and 44:**
 
 - **Calendar:** the week first on a computer, the list on a phone, as today. Month, week,
   day and list all stay.
@@ -98,11 +98,10 @@ most? Whatever the answer: touch targets of 44 px, text at 4.5:1.
 
 ## 9. How far
 
-**Decided:** a new shape, area by area. Mail first (task 38), then calendar, contacts
-(section 5) and settings (section 10), and the form for writing (section 4). Their briefs
-are still to be written.
+**Decided:** a new shape, area by area: mail (task 38), calendar (43), contacts (44),
+settings (45), the form for writing (46), then the users in the settings (39).
 
 ## 10. Settings
 
 **Decided (25 December):** separate areas instead of one long page, such as accounts,
-appearance, notifications, and users for administrators (task 39).
+appearance, notifications, and users for administrators (task 39). Task 45 has the list.

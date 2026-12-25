@@ -2,13 +2,13 @@
 
 The pages for what task 35 built: users for administrators, the invitation, and
 each user's own password. Part of the new interface (M11): it uses the
-components of task 37 and the plan in `docs/ui-plan.md`. Needs tasks 35 and 37.
+components of task 37 and the areas of task 45. Needs tasks 35, 37 and 45.
 
 Read "Users and administrators" in `docs/architecture.md` first.
 
 ## For administrators
 
-- "Users" in the settings, only for administrators: the list of task 35, and
+- An area "Users" in the settings, only for administrators: the list of task 35, and
   each action from there. Deleting, making an administrator and resetting
   someone else's password ask for the administrator's password, once in five
   minutes.
@@ -29,7 +29,7 @@ Read "Users and administrators" in `docs/architecture.md` first.
 
 ## One's own password
 
-In the settings, with the old one. Afterwards the page says that other devices
+In the area "Security", with the old one. Afterwards the page says that other devices
 were logged out.
 
 ## Out of scope

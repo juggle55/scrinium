@@ -15,6 +15,7 @@ import CalendarArea from "./CalendarArea";
 import { useUp } from "./leave";
 import MailArea from "./MailArea";
 import NotificationArea from "./NotificationArea";
+import Received from "./Received";
 import { Content } from "./Section";
 import SecurityArea from "./SecurityArea";
 import UserPage from "./UserPage";
@@ -26,6 +27,7 @@ const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   calendar: CalendarArea,
   appearance: AppearanceArea,
   notifications: NotificationArea,
+  shared: Received,
   security: SecurityArea,
   users: Users,
   app: AppArea,

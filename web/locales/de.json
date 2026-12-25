@@ -280,6 +280,75 @@
     "reallyDelete": "{name} löschen? Das lässt sich nicht rückgängig machen.",
     "deleted": "{name} ist gelöscht."
   },
+  "sharing": {
+    "share": "Teilen",
+    "shareOne": "{name} teilen",
+    "title": "{name} teilen",
+    "means": {
+      "account": "Andere sehen dieses Konto in Scrinium: alle Ordner, auch die, die du später anlegst. Scrinium benutzt dafür deine Anmeldung. In deinem Namen senden kann niemand.",
+      "mailbox": "Andere sehen diesen Ordner in Scrinium, und keinen anderen. Scrinium benutzt dafür deine Anmeldung. In deinem Namen senden kann niemand.",
+      "calendar": "Andere sehen diesen Kalender in Scrinium, aber nicht in der Kalender-App ihres Handys. Scrinium benutzt dafür deine Anmeldung. Private Termine bleiben verborgen, und Termine mit Teilnehmenden kannst nur du ändern: In deinem Namen senden kann niemand.",
+      "addressbook": "Andere sehen dieses Adressbuch in Scrinium, aber nicht in den Kontakten ihres Handys. Scrinium benutzt dafür deine Anmeldung."
+    },
+    "write": {
+      "account": "Mit „Lesen und ändern“ können sie auch Nachrichten markieren, verschieben und löschen, wie du selbst.",
+      "mailbox": "Mit „Lesen und ändern“ können sie auch Nachrichten markieren, verschieben und löschen, wie du selbst.",
+      "calendar": "Mit „Lesen und ändern“ können sie auch Termine anlegen, ändern und löschen.",
+      "addressbook": "Mit „Lesen und ändern“ können sie auch Kontakte anlegen, ändern und löschen."
+    },
+    "onlyRead": "Scrinium liest das selbst nur. Auch andere können es nur lesen, egal was hier gewählt ist, bis du das änderst.",
+    "withWhom": "Geteilt mit",
+    "nobodyYet": "Noch mit niemandem geteilt.",
+    "noOthers": "In diesem Scrinium gibt es noch niemand anderen. Ein Administrator kann in den Einstellungen Benutzer hinzufügen.",
+    "allHave": "Alle anderen haben es schon.",
+    "person": "Person",
+    "choose": "Auswählen …",
+    "permission": "Was erlaubt ist",
+    "permissionOf": "Was {name} darf",
+    "permissions": {
+      "read": "Nur lesen",
+      "write": "Lesen und ändern"
+    },
+    "end": "Nicht mehr teilen",
+    "endOne": "Nicht mehr mit {name} teilen",
+    "locked": "gesperrt",
+    "log": "Was andere geändert haben",
+    "logEmpty": "Nichts in den letzten 90 Tagen.",
+    "logNote": "Bleibt 90 Tage, ohne Betreff und Text.",
+    "actions": {
+      "create": "angelegt",
+      "change": "geändert",
+      "delete": "gelöscht",
+      "restore": "zurückgeholt",
+      "seen": "als gelesen markiert",
+      "unseen": "als ungelesen markiert",
+      "flag": "mit Stern",
+      "unflag": "ohne Stern",
+      "move": "verschoben",
+      "archive": "archiviert",
+      "junk": "in den Spam verschoben",
+      "trash": "in den Papierkorb gelegt"
+    },
+    "messages": "{n, plural, one {# Nachricht} other {# Nachrichten}}",
+    "events": "{n, plural, one {# Termin} other {# Termine}}",
+    "contacts": "{n, plural, one {# Kontakt} other {# Kontakte}}",
+    "entry": "{who}: {what} {action}",
+    "entryIn": "{who}: {what} {action}, in {folder}"
+  },
+  "received": {
+    "none": "Noch teilt niemand etwas mit dir.",
+    "failed": "Was mit dir geteilt ist, lässt sich nicht laden: {reason}",
+    "kinds": {
+      "account": "Mailkonto",
+      "mailbox": "Ordner in {account}",
+      "calendar": "Kalender",
+      "addressbook": "Adressbuch"
+    },
+    "fromOwner": "Geteilt von {owner}",
+    "show": "Anzeigen",
+    "showOne": "{name} von {owner} anzeigen",
+    "note": "Was du ausblendest, bleibt mit dir geteilt. Den Unterschied siehst nur du."
+  },
   "confirm": {
     "title": "Bist du es?",
     "text": "Bestätige das, bevor es weitergeht. Danach fragt Scrinium fünf Minuten lang nicht noch einmal.",
@@ -585,6 +654,10 @@
     "notifications": {
       "title": "Benachrichtigungen",
       "about": "Neue Mails und Erinnerungen"
+    },
+    "shared": {
+      "title": "Mit dir geteilt",
+      "about": "Was andere dich sehen oder ändern lassen"
     },
     "security": {
       "title": "Sicherheit",

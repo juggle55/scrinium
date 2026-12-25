@@ -10,6 +10,7 @@ import { sortFolders } from "./folders";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import SendLater from "./SendLater";
+import ShareDialog from "./ShareDialog";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
@@ -105,6 +106,7 @@ export default function Overlays() {
         </Modal>
       )}
       {dialog?.kind === "sendLater" && <SendLater onPick={dialog.onPick} />}
+      {dialog?.kind === "share" && <ShareDialog target={dialog.target} />}
       {dialog?.kind === "identity" && <ConfirmIdentity run={dialog.run} />}
       {dialog?.kind === "origin" && <Origin message={dialog.message} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}

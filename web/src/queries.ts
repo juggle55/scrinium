@@ -1,5 +1,5 @@
 import { queryOptions, type DataTag } from "@tanstack/react-query";
-import { api, request, type SearchRequest, type View } from "./api";
+import { api, request, type SearchRequest, type ShareKind, type View } from "./api";
 import { addLanguage } from "./i18n";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
@@ -57,6 +57,14 @@ export function reloadLogins() {
  */
 export const usersQuery = queryOptions({ queryKey: ["users"], queryFn: api.listUsers, refetchInterval: 30_000 });
 export const reloadUsers = () => void reloadQueries(queryClient, { queryKey: usersQuery.queryKey });
+/** Everyone else, for choosing whom to share with. */
+export const othersQuery = queryOptions({ queryKey: ["others"], queryFn: api.listOthers });
+const sharesKey = ["shares"];
+/** With whom something of the user is shared. */
+export const sharesQuery = (kind: ShareKind, id: number) => queryOptions({ queryKey: [...sharesKey, kind, id], queryFn: () => api.getShares(kind, id) });
+/** What others share with the user. */
+export const receivedQuery = queryOptions({ queryKey: ["received"], queryFn: api.listReceived });
+export const reloadShares = () => [sharesKey, receivedQuery.queryKey].forEach((queryKey) => void reloadQueries(queryClient, { queryKey }));
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.getDAVAccount });
 
 export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.getImport });

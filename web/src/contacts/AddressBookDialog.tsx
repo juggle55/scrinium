@@ -17,6 +17,7 @@ export default function AddressBookDialog({ addressBook }: { addressBook?: Addre
           : api.createAddressBook({ name })
       }
       onRemove={addressBook && ((name) => api.deleteAddressBook(addressBook.id, { name }))}
+      share={addressBook && { kind: "addressbook", id: addressBook.id, name: addressBook.name }}
       exportUrl={addressBook && api.exportAddressBookUrl(addressBook.id)}
       onChanged={reloadContacts}
     />

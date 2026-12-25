@@ -280,6 +280,75 @@
     "reallyDelete": "Delete {name}? That cannot be undone.",
     "deleted": "{name} has been deleted."
   },
+  "sharing": {
+    "share": "Share",
+    "shareOne": "Share {name}",
+    "title": "Share {name}",
+    "means": {
+      "account": "Others see this account in Scrinium: all folders, also those that you add later. Scrinium uses your login for that. Nobody can send in your name.",
+      "mailbox": "Others see this folder in Scrinium, and no other one. Scrinium uses your login for that. Nobody can send in your name.",
+      "calendar": "Others see this calendar in Scrinium, but not in the calendar app of their phone. Scrinium uses your login for that. Private events stay hidden, and only you can change events with participants: nobody can send in your name.",
+      "addressbook": "Others see this address book in Scrinium, but not in the contacts of their phone. Scrinium uses your login for that."
+    },
+    "write": {
+      "account": "With “Read and change”, they can also mark, move and delete messages, as you would.",
+      "mailbox": "With “Read and change”, they can also mark, move and delete messages, as you would.",
+      "calendar": "With “Read and change”, they can also create, change and delete events.",
+      "addressbook": "With “Read and change”, they can also create, change and delete contacts."
+    },
+    "onlyRead": "Scrinium only reads this itself. Others can only read it, too, whatever is chosen here, until you change that.",
+    "withWhom": "Shared with",
+    "nobodyYet": "Not shared with anyone yet.",
+    "noOthers": "There is nobody else in this Scrinium yet. An administrator can add users in the settings.",
+    "allHave": "Everybody else has it already.",
+    "person": "Person",
+    "choose": "Choose …",
+    "permission": "What they can do",
+    "permissionOf": "What {name} can do",
+    "permissions": {
+      "read": "Only read",
+      "write": "Read and change"
+    },
+    "end": "Stop sharing",
+    "endOne": "Stop sharing with {name}",
+    "locked": "locked",
+    "log": "What others have changed",
+    "logEmpty": "Nothing in the last 90 days.",
+    "logNote": "Kept for 90 days, without subjects or texts.",
+    "actions": {
+      "create": "created",
+      "change": "changed",
+      "delete": "deleted",
+      "restore": "restored",
+      "seen": "marked as read",
+      "unseen": "marked as unread",
+      "flag": "starred",
+      "unflag": "unstarred",
+      "move": "moved",
+      "archive": "archived",
+      "junk": "moved to junk",
+      "trash": "moved to the trash"
+    },
+    "messages": "{n, plural, one {# message} other {# messages}}",
+    "events": "{n, plural, one {# event} other {# events}}",
+    "contacts": "{n, plural, one {# contact} other {# contacts}}",
+    "entry": "{who}: {what} {action}",
+    "entryIn": "{who}: {what} {action}, in {folder}"
+  },
+  "received": {
+    "none": "Nobody shares anything with you yet.",
+    "failed": "Can't load what is shared with you: {reason}",
+    "kinds": {
+      "account": "Mail account",
+      "mailbox": "Folder in {account}",
+      "calendar": "Calendar",
+      "addressbook": "Address book"
+    },
+    "fromOwner": "Shared by {owner}",
+    "show": "Show",
+    "showOne": "Show {name} from {owner}",
+    "note": "What you hide stays shared with you, and only you see the difference."
+  },
   "confirm": {
     "title": "Is it you?",
     "text": "Confirm that before you go on. Scrinium then does not ask again for five minutes.",
@@ -585,6 +654,10 @@
     "notifications": {
       "title": "Notifications",
       "about": "New mail and reminders"
+    },
+    "shared": {
+      "title": "Shared with you",
+      "about": "What others let you see or change"
     },
     "security": {
       "title": "Security",

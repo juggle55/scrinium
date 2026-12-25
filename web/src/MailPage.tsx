@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { showDialog } from "./actions";
 import { api, type MessagePage } from "./api";
 import { filterQueries, knownFilter, type Filter, type FilterState } from "./filters.ts";
 import { folderLabel } from "./folders";
@@ -71,13 +72,17 @@ export default function MailPage({ place, list, selected, writing }: Props) {
       detail={[where, unread > 0 && t.pages.unread({ n: unread })].filter(Boolean).join(" · ")}
       below={selected !== undefined || !!writing}
       actions={
-        phone ? (
-          <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />
-        ) : (
-          // Where the folders have a column, "New message" is there.
-          !layoutOf(screen, "mail").column &&
-          sender !== undefined && <IconButton icon="compose" label={t.pages.newMessage} shortcut="c" disabled={isPending} onClick={() => write()} />
-        )
+        <>
+          {/* A folder of one account. A view of several has no owner of its own. */}
+          {mailbox && <IconButton icon="shared" label={t.sharing.shareOne({ name })} onClick={() => showDialog({ kind: "share", target: { kind: "mailbox", id: mailbox.id, name } })} />}
+          {phone ? (
+            <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />
+          ) : (
+            // Where the folders have a column, "New message" is there.
+            !layoutOf(screen, "mail").column &&
+            sender !== undefined && <IconButton icon="compose" label={t.pages.newMessage} shortcut="c" disabled={isPending} onClick={() => write()} />
+          )}
+        </>
       }
     >
       <SearchButton label={t.list.searchAll} onClick={search} className="mx-4.5 w-[calc(100%-2.25rem)]" />

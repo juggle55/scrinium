@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 import type {
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
-  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
-  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
+  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
+  PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
 } from "../apiTypes.ts";
 import { startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
@@ -122,6 +122,12 @@ export type Options = {
   users?: Record<string, "" | "locked" | "invited">;
   /** The server knows its address, so there can be invitations. */
   publicUrl?: boolean;
+  /** What others share with Robin. */
+  received?: ReceivedShare[];
+  /** Who has something of Robin already, by "kind/id". */
+  shares?: Record<string, Share[]>;
+  /** What others have changed, everywhere. */
+  shareLog?: ShareLogEntry[];
   /** Nobody is logged in at first. */
   loggedOut?: boolean;
   /** Whoever tries a password or an invitation has to wait. */
@@ -154,7 +160,7 @@ export type Options = {
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, received = [{ id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", hidden: false }], shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -426,6 +432,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     return { event: e } satisfies SavedEvent;
   }
   let loggedOut = out;
+  const shares = new Map(Object.entries(given));
   const people = ["robin", ...Object.keys(others)].map((name, i) => ({
     id: i + 1, name, admin: admins.includes(name), locked: others[name] === "locked",
     lastSeenAt: ["locked", "invited"].includes(others[name]) ? "" : new Date(now - i * 5 * hour).toISOString(),
@@ -536,9 +543,30 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     if (path.startsWith("/admin/")) {
       return manage(method, path, body);
     }
+    // The kind in it is no number.
+    const [, kind, target, whom] = /^\/shares\/(\w+)\/(\d+)(?:\/(\d+))?$/.exec(path) ?? [];
+    if (kind) {
+      const key = `${kind}/${target}`;
+      const list = shares.get(key) ?? [];
+      const onlyRead = kind === "account" ? readOnly.includes(Number(target)) : kind === "addressbook" && readOnlyBooks.includes(Number(target));
+      if (method === "GET") {
+        return { shares: list, onlyRead, log: shareLog } satisfies Sharing;
+      }
+      const rest = list.filter((s) => s.id !== Number(whom));
+      const { permission } = (body ?? {}) as ShareChange;
+      if (onlyRead && permission === "write") {
+        return refused(403, { error: text("onlySharedToRead", "Scrinium only reads this itself, so others can only get it to read.") });
+      }
+      const u = people.find((p) => p.id === Number(whom))!;
+      shares.set(key, [...rest, ...(method === "PUT" ? [{ id: u.id, name: u.name, permission, locked: u.locked }] : [])].sort((a, b) => a.name.localeCompare(b.name)));
+      return null;
+    }
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
       case "GET /auth/me": return loggedOut ? refused(401, { error: text("notLoggedIn", "Not logged in.") }) : whoAmI();
       case "GET /preferences": return settings;
+      case "GET /users": return people.filter((u) => u.id !== mine && !u.locked).map(({ id, name }): OtherUser => ({ id, name }));
+      case "GET /shared": return received;
+      case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); return null;
       case "PATCH /preferences": return Object.assign(settings, body);
       case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, maxUploadBytes: 25_000_000 } satisfies Status;
       case "GET /accounts": return accounts;
@@ -851,6 +879,12 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     /** How many pages are connected for live updates. */
     connected: () => streams.size,
     people,
+    shares,
+    /** Something changes with what others share. */
+    share(now: ReceivedShare[]) {
+      received = now;
+      publish("shares.changed", {});
+    },
     /** Makes a link as an administrator does elsewhere, and returns its token. An earlier one is over. */
     invite: (name: string) => inviteUser(people.find((u) => u.name === name)!.id).link.split("#")[1],
     addresses,

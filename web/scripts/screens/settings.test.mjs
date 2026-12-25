@@ -133,6 +133,7 @@ const settings = [
   ["Benachrichtigungen zeigen", "notifications", "notifyDetail"],
   ["An Termine erinnern", "notifications", "reminders"],
   ["Zahl der ungelesenen Nachrichten am Symbol der App zeigen", "notifications", "unreadBadge"],
+  ["Anzeigen", "shared"],
   ["Passwort ändern", "security"],
   ["Passkey hinzufügen", "security"],
   ["Chrome, Linux umbenennen", "security"],

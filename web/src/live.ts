@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, preferencesQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadUsers, viewsQuery,
+  outboxQuery, preferencesQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShares, reloadUsers, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -40,6 +40,7 @@ export function useLiveUpdates() {
         reloadContacts();
         reloadLogins();
         reloadUsers();
+        reloadShares();
       };
       const on = (event: LiveEvent, handle: (data: string) => void) =>
         source.addEventListener(event, (e: MessageEvent<string>) => handle(e.data));
@@ -49,6 +50,7 @@ export function useLiveUpdates() {
       on("contacts.status", () => reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey }));
       on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));
       on("logins.changed", reloadLogins);
+      on("shares.changed", reloadShares);
       on("preferences.changed", () => reloadQueries(queryClient, { queryKey: preferencesQuery.queryKey }));
       // Someone has logged this browser out. Nothing may stay on the screen.
       on("session.ended", () => setUser(null));

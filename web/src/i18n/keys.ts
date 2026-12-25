@@ -145,6 +145,10 @@ export type Texts = {
       about: string;
       title: string;
     };
+    shared: {
+      about: string;
+      title: string;
+    };
     users: {
       about: string;
       title: string;
@@ -967,6 +971,20 @@ export type Texts = {
   password: string;
   passwordUnreadable: string;
   reallyDiscard: string;
+  received: {
+    failed: (args: { reason: string }) => string;
+    fromOwner: (args: { owner: string }) => string;
+    kinds: {
+      account: string;
+      addressbook: string;
+      calendar: string;
+      mailbox: (args: { account: string }) => string;
+    };
+    none: string;
+    note: string;
+    show: string;
+    showOne: (args: { name: string; owner: string }) => string;
+  };
   removalFailed: (args: { reason: string }) => string;
   save: string;
   saving: string;
@@ -1123,6 +1141,61 @@ export type Texts = {
     undoOff: string;
     undoSeconds: (args: { n: number }) => string;
     writing: string;
+  };
+  sharing: {
+    actions: {
+      archive: string;
+      change: string;
+      create: string;
+      delete: string;
+      flag: string;
+      junk: string;
+      move: string;
+      restore: string;
+      seen: string;
+      trash: string;
+      unflag: string;
+      unseen: string;
+    };
+    allHave: string;
+    choose: string;
+    contacts: (args: { n: number }) => string;
+    end: string;
+    endOne: (args: { name: string }) => string;
+    entry: (args: { who: string; what: string; action: string }) => string;
+    entryIn: (args: { who: string; what: string; action: string; folder: string }) => string;
+    events: (args: { n: number }) => string;
+    locked: string;
+    log: string;
+    logEmpty: string;
+    logNote: string;
+    means: {
+      account: string;
+      addressbook: string;
+      calendar: string;
+      mailbox: string;
+    };
+    messages: (args: { n: number }) => string;
+    noOthers: string;
+    nobodyYet: string;
+    onlyRead: string;
+    permission: string;
+    permissionOf: (args: { name: string }) => string;
+    permissions: {
+      read: string;
+      write: string;
+    };
+    person: string;
+    share: string;
+    shareOne: (args: { name: string }) => string;
+    title: (args: { name: string }) => string;
+    withWhom: string;
+    write: {
+      account: string;
+      addressbook: string;
+      calendar: string;
+      mailbox: string;
+    };
   };
   shortcuts: {
     inCalendar: string;

@@ -39,7 +39,8 @@ export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, hi
   // saying so. If someone has scrolled right before, the rows on screen would be missing.
   useLayoutEffect(() => {
     if (!hidden) {
-      scroller.current?.dispatchEvent(new Event("scroll"));
+      // Not right now: the virtualizer draws at once, which React does not allow here.
+      queueMicrotask(() => scroller.current?.dispatchEvent(new Event("scroll")));
     }
   }, [hidden]);
 

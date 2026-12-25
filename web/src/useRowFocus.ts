@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { Virtualizer } from "@tanstack/react-virtual";
+import { step } from "./ui/focus.ts";
+
+type Options = {
+  virtualizer: Virtualizer<HTMLDivElement, Element>;
+  scroller: RefObject<HTMLDivElement | null>;
+  /** What the rows are: each has its id in data-message or data-contact. */
+  kind: "message" | "contact";
+  /** The ids of all rows, also of those that are not drawn. */
+  ids: number[];
+  /** The row of what is open. */
+  open?: number;
+  /** Something is open, which may not be in the list. */
+  isOpen: boolean;
+};
+
+/** The id of the row that has the focus. */
+export function focusedRow(kind: Options["kind"]): number | undefined {
+  const row = document.activeElement?.closest<HTMLElement>(`[data-${kind}]`);
+  return row ? Number(row.dataset[kind]) : undefined;
+}
+
+/**
+ * The keyboard in a list that draws only the rows on screen: Tab leads to one row, and the
+ * arrow keys to the others. The one with the focus may be out of sight, and then nothing
+ * is left of it but its number.
+ */
+export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen }: Options) {
+  const rows = virtualizer.getVirtualItems();
+  const [focused, setFocused] = useState<number>();
+  const inSight = (id: number | undefined) => rows.find((r) => ids[r.index] === id)?.index;
+  const scrolled = virtualizer.scrollOffset ?? 0;
+  const tabStop = inSight(focused) ?? inSight(open) ?? rows.find((r) => r.start >= scrolled)?.index ?? rows[0]?.index;
+
+  const wanted = useRef<number>(undefined);
+  // Whoever closes something goes on where it is in the list.
+  const lastOpen = useRef(open);
+  useEffect(() => {
+    if (isOpen) {
+      lastOpen.current = open;
+    } else if (lastOpen.current !== undefined) {
+      if (!document.activeElement || document.activeElement === document.body) {
+        wanted.current = lastOpen.current;
+        setFocused(lastOpen.current);
+      }
+      lastOpen.current = undefined;
+    }
+  }, [isOpen, open]);
+  useEffect(() => {
+    const row = wanted.current !== undefined && scroller.current?.querySelector<HTMLElement>(`[data-${kind}="${wanted.current}"] button`);
+    if (row) {
+      wanted.current = undefined;
+      row.focus({ preventScroll: true });
+    }
+  });
+
+  function onKeyDown(e: KeyboardEvent) {
+    const at = ids.indexOf(focusedRow(kind) ?? -1);
+    const next = e.altKey || e.ctrlKey || e.metaKey || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ? undefined : step(e.key, at, ids.length);
+    if (next !== undefined && at >= 0) {
+      e.preventDefault();
+      const around = (e.key === "ArrowDown" && next < at) || (e.key === "ArrowUp" && next > at);
+      if (!around) {
+        wanted.current = ids[next];
+        setFocused(ids[next]);
+        virtualizer.scrollToIndex(next);
+      }
+    }
+  }
+  return { tabStop, onKeyDown, onFocus: setFocused };
+}

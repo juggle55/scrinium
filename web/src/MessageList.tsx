@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { obstacle } from "./accounts.ts";
@@ -19,9 +19,9 @@ import { useShortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { errorBox } from "./ui/classes";
-import { step as stepTo } from "./ui/focus.ts";
 import { MessageRow, rowHeight as rowHeights } from "./ui/MessageRow";
 import { useKeepInPlace } from "./useKeepInPlace";
+import { focusedRow, useRowFocus } from "./useRowFocus";
 import { useSelection } from "./useSelection";
 
 type Props = {
@@ -165,7 +165,7 @@ export default function MessageList({
     if (chosen.length > 0) {
       return all(chosen);
     }
-    return selected !== undefined ? current : all(messages.filter((m) => m.id === focusedId()));
+    return selected !== undefined ? current : all(messages.filter((m) => m.id === focusedRow("message")));
   }
 
   /** After messages went away, the next one opens instead of the open one. */
@@ -236,7 +236,7 @@ export default function MessageList({
     k: () => step(-1),
     Escape: () => (selecting ? endSelection() : selected !== undefined ? close() : onLeave?.()),
     x: () => {
-      const id = selected !== undefined ? messages.find(isIn(selected))?.id : focusedId();
+      const id = selected !== undefined ? messages.find(isIn(selected))?.id : focusedRow("message");
       if (id !== undefined && messages.some((m) => m.id === id)) {
         selection.toggle(id);
       }
@@ -248,43 +248,14 @@ export default function MessageList({
     s: () => ifPossible(does.toggleFlag),
   });
 
-  // Tab leads to one row, and the arrow keys to the others. The one with the focus may be
-  // out of sight, and then nothing is left of it but its number.
-  const [focused, setFocused] = useState<number>();
-  const inSight = (id: number | undefined) => rows.find((r) => messages[r.index]?.id === id)?.index;
-  const scrolled = virtualizer.scrollOffset ?? 0;
-  const tabStop = inSight(focused) ?? inSight(messages.find(isIn(selected))?.id) ?? rows.find((r) => r.start >= scrolled)?.index ?? rows[0]?.index;
-  const wanted = useRef<number>(undefined);
-  useEffect(() => {
-    const row = wanted.current !== undefined && scroller.current?.querySelector<HTMLElement>(`[data-message="${wanted.current}"] button`);
-    if (row) {
-      wanted.current = undefined;
-      row.focus({ preventScroll: true });
-    }
+  const { tabStop, onKeyDown, onFocus } = useRowFocus({
+    virtualizer,
+    scroller,
+    kind: "message",
+    ids: messages.map((m) => m.id),
+    open: messages.find(isIn(selected))?.id,
+    isOpen: selected !== undefined,
   });
-  function onArrow(e: KeyboardEvent) {
-    const at = messages.findIndex((m) => m.id === focusedId());
-    const next = e.altKey || e.ctrlKey || e.metaKey || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key) ? undefined : stepTo(e.key, at, messages.length);
-    if (next !== undefined && at >= 0) {
-      e.preventDefault();
-      const around = (e.key === "ArrowDown" && next < at) || (e.key === "ArrowUp" && next > at);
-      if (!around) {
-        wanted.current = messages[next].id;
-        setFocused(messages[next].id);
-        virtualizer.scrollToIndex(next);
-      }
-    }
-  }
-  // Whoever closes a message goes on where it is in the list.
-  const lastOpen = useRef(selected);
-  useEffect(() => {
-    if (selected === undefined && lastOpen.current !== undefined && (!document.activeElement || document.activeElement === document.body)) {
-      const id = messages.find(isIn(lastOpen.current))?.id;
-      wanted.current = id;
-      setFocused(id);
-    }
-    lastOpen.current = selected;
-  }, [selected]);
 
   const text = (what: ReactNode) => <p className="p-6 text-center text-14 text-muted">{what}</p>;
   /** In place of the messages. */
@@ -335,7 +306,7 @@ export default function MessageList({
         <div ref={scroller} onScroll={remember} className={`min-h-0 flex-1 overflow-y-auto ${floating && !selecting ? "pb-20" : ""}`}>
           {above && <div ref={headRef}>{above}</div>}
           {instead ?? (
-            <ul aria-label={t.list.messages} onKeyDown={onArrow} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>
+            <ul aria-label={t.list.messages} onKeyDown={onKeyDown} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>
               {rows.map((row) => {
                 const m = messages[row.index];
                 const { conversation: c } = m;
@@ -347,7 +318,7 @@ export default function MessageList({
                     data-message={m.id}
                     aria-posinset={row.index + 1}
                     aria-setsize={hasNextPage ? -1 : messages.length}
-                    onFocus={() => setFocused(m.id)}
+                    onFocus={() => onFocus(m.id)}
                     className="absolute inset-x-0 top-0"
                     style={{ height: rowHeight, transform: `translateY(${row.start - head}px)` }}
                   >
@@ -433,9 +404,4 @@ function useHeight(): [ref: (element: HTMLElement | null) => void, height: numbe
     observer.current.observe(element);
   }, []);
   return [ref, height];
-}
-
-function focusedId(): number | undefined {
-  const row = document.activeElement?.closest<HTMLElement>("[data-message]");
-  return row ? Number(row.dataset.message) : undefined;
 }

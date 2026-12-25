@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
+import Appearance from "./Appearance";
 import AppSettings from "./AppSettings";
 import { api, type Account, type AccountStatus } from "./api";
 import DavSettings from "./DavSettings";
@@ -93,6 +94,7 @@ export default function Settings() {
       <button type="button" disabled={noKey} onClick={() => edit("new")} className={primaryButton}>
         {t.settings.addAccount}
       </button>
+      <Appearance />
       <Preferences />
       <ImageSettings accounts={list} />
       <DavSettings />

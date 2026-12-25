@@ -103,6 +103,16 @@ export type Texts = {
       menu: string;
     };
   };
+  appearance: {
+    mode: string;
+    modes: {
+      dark: string;
+      light: string;
+      system: string;
+    };
+    theme: string;
+    title: string;
+  };
   archive: string;
   badAnswer: (args: { path: string; status: string }) => string;
   calendar: {
@@ -985,6 +995,11 @@ export type Texts = {
     title: string;
   };
   thatFailed: (args: { reason: string }) => string;
+  themes: {
+    contrast: string;
+    neutral: string;
+    scrinium: string;
+  };
   transfer: {
     about: string;
     added: (args: { n: number }) => string;

@@ -206,7 +206,8 @@ func TestNoPathsByHand(t *testing.T) {
 	root := os.DirFS("../../web/src")
 	files := 0
 	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || path == "apiClient.ts" || path == "api.ts" || strings.HasSuffix(path, ".test.ts") {
+		if err != nil || d.IsDir() || path == "apiClient.ts" || path == "api.ts" || strings.HasSuffix(path, ".test.ts") ||
+			path == "dev/fakeApi.ts" { // it plays the server
 			return err
 		}
 		if filepath.Ext(path) != ".ts" && filepath.Ext(path) != ".tsx" {

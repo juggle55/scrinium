@@ -1,0 +1,190 @@
+{
+  "word": "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnung",
+  "me": "Robin Taylor",
+  "newsletter": {
+    "from": "Rundbrief",
+    "subject": "Ausgabe",
+    "snippet": "Neues aus der Nachbarschaft, kurz zusammengefasst."
+  },
+  "ownFolders": [
+    "Rechnungen",
+    "Rechnungen/2025",
+    "Rechnungen/2026",
+    "Reisen"
+  ],
+  "more": [
+    {
+      "account": 1,
+      "folder": "sent",
+      "days": 2,
+      "fromName": "Robin Taylor",
+      "subject": "Fotos vom Sommerfest",
+      "snippet": "Hier sind die Fotos, wie versprochen.",
+      "hasAttachments": true
+    },
+    {
+      "account": 2,
+      "folder": "sent",
+      "days": 2.5,
+      "fromName": "Robin Taylor",
+      "subject": "Planung Januar",
+      "snippet": "Hallo Tom, passt dir der 8. Januar?"
+    },
+    {
+      "account": 1,
+      "folder": "archive",
+      "days": 30,
+      "fromName": "Hausverwaltung Nord",
+      "subject": "Heizungswartung",
+      "snippet": "Am 4. Dezember kommt der Techniker.",
+      "flagged": true
+    },
+    {
+      "account": 2,
+      "folder": "archive",
+      "days": 40,
+      "fromName": "Lena Fischer",
+      "subject": "Protokoll vom November",
+      "snippet": "Das Protokoll liegt im Ordner."
+    },
+    {
+      "account": 1,
+      "folder": "junk",
+      "days": 1.5,
+      "fromName": "Gewinnspiel",
+      "subject": "Sie haben gewonnen!",
+      "snippet": "Klicken Sie hier.",
+      "seen": false,
+      "flagged": true
+    },
+    {
+      "account": 1,
+      "folder": "trash",
+      "days": 6,
+      "fromName": "Kino am Markt",
+      "subject": "Programm im Dezember",
+      "snippet": "Diese Woche neu."
+    },
+    {
+      "account": 1,
+      "folder": "drafts",
+      "days": 1,
+      "fromName": "Robin Taylor",
+      "subject": "Rückfrage zum Vertrag",
+      "snippet": "Guten Tag,"
+    },
+    {
+      "account": 1,
+      "folder": "Rechnungen/2026",
+      "days": 8,
+      "fromName": "Stadtwerke Musterstadt",
+      "subject": "Abschlag Januar",
+      "snippet": "Ihr neuer Abschlag.",
+      "seen": false,
+      "hasAttachments": true
+    },
+    {
+      "account": 2,
+      "folder": "inbox",
+      "days": 6,
+      "fromName": "Mia Vogel",
+      "subject": "Angebot Druckerei",
+      "snippet": "Anbei das Angebot.",
+      "together": true
+    },
+    {
+      "account": 2,
+      "folder": "sent",
+      "days": 5.9,
+      "fromName": "Robin Taylor",
+      "subject": "Re: Angebot Druckerei",
+      "snippet": "Danke, sieht gut aus.",
+      "together": true
+    },
+    {
+      "account": 2,
+      "folder": "inbox",
+      "days": 5.8,
+      "fromName": "Mia Vogel",
+      "subject": "Re: Angebot Druckerei",
+      "snippet": "Dann bestelle ich morgen.",
+      "together": true
+    }
+  ],
+  "to": [
+    [
+      "Robin Taylor",
+      "robin@example.org"
+    ],
+    [
+      "Lea Berger",
+      "lea@example.org"
+    ]
+  ],
+  "cc": [
+    [
+      "Max Berger",
+      "max@example.org"
+    ]
+  ],
+  "greeting": "Viele Grüße",
+  "html": "<h2>Ihre Jahresabrechnung</h2><p>Guten Tag,</p><p>anbei erhalten Sie Ihre Jahresabrechnung für 2026.</p><table><tr><td>Strom</td><td>412,80 €</td></tr></table>",
+  "htmlLine": "<p>Wir danken für Ihr Vertrauen.</p>",
+  "quoted": "\n\nAnna Berger schrieb:\n> Hallo zusammen,\n",
+  "contacts": [
+    [
+      "Anna",
+      "Berger"
+    ],
+    [
+      "Lena",
+      "Fischer"
+    ],
+    [
+      "Petra",
+      "Lang"
+    ],
+    [
+      "Mia",
+      "Vogel"
+    ],
+    [
+      "Tom",
+      "Weber"
+    ]
+  ],
+  "company": "Musterfirma",
+  "calendars": [
+    "Familie",
+    "Arbeit",
+    "Feiertage"
+  ],
+  "addressBook": "Kontakte",
+  "events": [
+    {
+      "eventId": 1,
+      "calendarId": 1,
+      "start": "2026-12-24T16:00:00Z",
+      "end": "2026-12-24T20:00:00Z",
+      "title": "Weihnachten bei Oma"
+    },
+    {
+      "eventId": 2,
+      "calendarId": 2,
+      "start": "2026-12-22T09:00:00Z",
+      "end": "2026-12-22T10:30:00Z",
+      "title": "Teamrunde"
+    },
+    {
+      "eventId": 3,
+      "calendarId": 3,
+      "start": "2026-12-25",
+      "end": "2026-12-27",
+      "title": "Weihnachten"
+    }
+  ],
+  "waiting": {
+    "to": "vertrag@example.org",
+    "subject": "Kündigung"
+  }
+}

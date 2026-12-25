@@ -1,0 +1,210 @@
+// Drives a Chromium or Chrome that is installed, over its DevTools protocol, for tests
+// that need a real browser. Nothing here waits for a time, only for something to happen.
+
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const names = [process.env.CHROME, "chromium", "google-chrome", "chromium-browser", "google-chrome-stable"];
+
+/** The browser to use, if there is one. */
+export const findChrome = () => names.find((name) => name && spawnSync(name, ["--version"], { stdio: "ignore" }).status === 0);
+
+export class Chrome {
+  #process;
+  #socket;
+  #dir;
+  #last = 0;
+  #waiting = new Map();
+  /** What the pages have complained about, by their session. */
+  complaints = new Map();
+
+  constructor(process, socket, dir) {
+    this.#process = process;
+    this.#socket = socket;
+    this.#dir = dir;
+    socket.addEventListener("message", ({ data }) => {
+      const { id, result, error, method, params, sessionId } = JSON.parse(data);
+      if (id !== undefined) {
+        const waiting = this.#waiting.get(id);
+        this.#waiting.delete(id);
+        if (error) {
+          waiting?.reject(new Error(error.message));
+        } else {
+          waiting?.resolve(result ?? {});
+        }
+      } else if (method === "Runtime.exceptionThrown") {
+        this.#complain(sessionId, JSON.stringify(params.exceptionDetails.exception?.description ?? params));
+      } else if (method === "Runtime.consoleAPICalled" && params?.type === "error") {
+        this.#complain(sessionId, JSON.stringify(params.args.map((a) => a.value ?? a.description)));
+      }
+    });
+  }
+
+  #complain(session, what) {
+    this.complaints.set(session, [...(this.complaints.get(session) ?? []), what]);
+  }
+
+  static async start(path) {
+    const dir = mkdtempSync(join(tmpdir(), "scrinium-chrome-"));
+    const child = spawn(path, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4", "--force-color-profile=srgb", "about:blank"], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const address = await new Promise((resolve, reject) => {
+      let said = "";
+      child.stderr.on("data", (part) => {
+        said += part.toString();
+        const found = /DevTools listening on (ws:\S+)/.exec(said);
+        if (found) {
+          resolve(found[1]);
+        }
+      });
+      child.on("exit", () => reject(new Error(`the browser has stopped: ${said}`)));
+      child.on("error", reject);
+    });
+    const socket = new WebSocket(address);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve);
+      socket.addEventListener("error", reject);
+    });
+    return new Chrome(child, socket, dir);
+  }
+
+  send(method, params = {}, sessionId = undefined) {
+    const id = ++this.#last;
+    return new Promise((resolve, reject) => {
+      this.#waiting.set(id, { resolve, reject });
+      this.#socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  }
+
+  /** A window with a history and a storage of its own. */
+  async open(options) {
+    const { browserContextId } = await this.send("Target.createBrowserContext");
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank", browserContextId });
+    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
+    const page = new Page(this, String(sessionId), String(browserContextId));
+    await page.prepare(options);
+    return page;
+  }
+
+  async close() {
+    const gone = new Promise((resolve) => this.#process.once("exit", resolve));
+    await this.send("Browser.close").catch(() => {});
+    await gone;
+    this.#socket.close();
+    rmSync(this.#dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+/** How long something may take before a test gives up. Computers in CI can be slow. */
+const patience = Number(process.env.PATIENCE ?? 30_000);
+
+export class Page {
+  #chrome;
+  #session;
+  #context;
+
+  constructor(chrome, session, context) {
+    this.#chrome = chrome;
+    this.#session = session;
+    this.#context = context;
+  }
+
+  complaints() {
+    return this.#chrome.complaints.get(this.#session) ?? [];
+  }
+
+  #send(method, params = {}) {
+    return this.#chrome.send(method, params, this.#session);
+  }
+
+  async prepare({ before, ...size }) {
+    await this.#send("Page.enable");
+    await this.#send("Runtime.enable");
+    await this.#send("Emulation.setTimezoneOverride", { timezoneId: "Europe/Berlin" });
+    await this.#send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    if (before) {
+      await this.#send("Page.addScriptToEvaluateOnNewDocument", { source: before });
+    }
+    await this.resize(size);
+  }
+
+  /** Below 768 px, it is a phone: without a mouse, with a finger. scale is how many pixels of the screen there are for one of the page. */
+  async resize({ width, height = 900, dark = false, scale = 1 }) {
+    const phone = width < 768;
+    await this.#send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: phone });
+    await this.#send("Emulation.setTouchEmulationEnabled", { enabled: phone });
+    await this.#send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-color-scheme", value: dark ? "dark" : "light" },
+        { name: "prefers-reduced-motion", value: "reduce" },
+      ],
+    });
+  }
+
+  /** Evaluates an expression, and waits for a promise. */
+  async run(expression) {
+    const { result, exceptionDetails } = await this.#send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (exceptionDetails) {
+      throw new Error(`${expression}: ${exceptionDetails.exception?.description}`);
+    }
+    return result.value;
+  }
+
+  /** Waits until an expression is true. */
+  async until(expression) {
+    const end = Date.now() + patience;
+    for (;;) {
+      // A page that is being loaded has no context to ask.
+      if (await this.run(`!!(${expression})`).catch(() => false)) {
+        return;
+      }
+      if (Date.now() > end) {
+        throw new Error(`still not true: ${expression}\nat ${await this.run("location.href")}: ${await this.run("document.body.innerText.slice(0, 500)")}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  async goto(url) {
+    await this.#send("Page.navigate", { url });
+  }
+
+  async reload() {
+    await this.run("window.beforeReload = true");
+    await this.#send("Page.reload");
+    await this.until("!window.beforeReload && document.readyState === 'complete'");
+  }
+
+  /** Presses a key with the codes that a keyboard sends: "Escape", "Tab", "e". */
+  async press(key, { shift = false } = {}) {
+    const codes = { Escape: 27, Tab: 9, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35 };
+    const text = key.length === 1 ? key : key === "Enter" ? "\r" : undefined;
+    const event = { key, windowsVirtualKeyCode: codes[key] ?? key.toUpperCase().charCodeAt(0), modifiers: shift ? 8 : 0 };
+    await this.#send("Input.dispatchKeyEvent", { ...event, type: text ? "keyDown" : "rawKeyDown", text });
+    await this.#send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+  }
+
+  async type(text) {
+    await this.#send("Input.insertText", { text });
+  }
+
+  /** Clicks a place on the page, with whatever is there. */
+  async clickAt(x, y) {
+    await this.#send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await this.#send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await this.#send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+
+  /** A picture as PNG. */
+  async picture() {
+    const { data } = await this.#send("Page.captureScreenshot", { format: "png" });
+    return Buffer.from(data, "base64");
+  }
+
+  async close() {
+    await this.#chrome.send("Target.disposeBrowserContext", { browserContextId: this.#context });
+  }
+}

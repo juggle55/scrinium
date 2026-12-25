@@ -28,3 +28,12 @@ test("no colours outside of the themes", () => {
   });
   assert.deepEqual(found, []);
 });
+
+test("no sizes, corners and shadows that Tailwind has, but index.css does not", () => {
+  // They would do nothing, and nobody would notice.
+  const gone = /(?<![\w-])(?:text|rounded(?:-[a-z]{1,2})?|shadow)-(?:xs|sm|md|base|lg|[2-9]?xl)(?![\w-])/g;
+  assert.deepEqual("text-sm md:text-base rounded-l-md shadow-xl rounded-2xl text-14 rounded-row".match(gone), ["text-sm", "text-base", "rounded-l-md", "shadow-xl", "rounded-2xl"]);
+  const src = new URL("../", import.meta.url);
+  const files = readdirSync(src, { recursive: true }).filter((name) => /\.tsx?$/.test(name) && !/\.test\.ts$/.test(name));
+  assert.deepEqual(files.flatMap((name) => (readFileSync(new URL(name, src), "utf8").match(gone) ?? []).map((found) => `${name}: ${found}`)), []);
+});

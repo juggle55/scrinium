@@ -52,7 +52,10 @@ export default function App() {
   const { theme } = useShown();
   useLayoutEffect(() => {
     document.documentElement.lang = language;
-    void saveOfflinePage({ mode: look?.mode ?? "system", light: colorsOf({ theme, mode: "light" }), dark: colorsOf({ theme, mode: "dark" }), font: fontUrl });
+    // Not while loading, when neither the language nor the look is known.
+    if (started.current) {
+      void saveOfflinePage({ mode: look?.mode ?? "system", light: colorsOf({ theme, mode: "light" }), dark: colorsOf({ theme, mode: "dark" }), font: fontUrl });
+    }
   });
 
   // Another language is loaded while the page stays in the one before.

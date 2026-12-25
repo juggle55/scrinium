@@ -132,7 +132,7 @@ function ShortcutList({ list }: { list: typeof shortcuts }) {
       {list.map(([keys, what]) => (
         <div key={keys} className="contents">
           <dt>
-            <kbd className="rounded-row border border-line-strong px-1.5 py-0.5 font-mono text-12">
+            <kbd className="rounded-[5px] border border-line-strong px-1.5 py-0.5 font-mono text-12">
               {keys}
             </kbd>
           </dt>

@@ -32,7 +32,7 @@ type Props = {
 export function FolderRow({ name, icon, tone = "folder", color, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, open = false, onToggle, depth = 0, children }: Props) {
   return (
     <div
-      className={`flex items-center rounded-row ${depth > 0 ? "h-9" : "h-10"} max-md:h-12 ${
+      className={`flex h-10 items-center rounded-row max-md:h-12 ${
         current ? "bg-selected font-semibold text-accent-text" : `${tone === "plain" ? "text-icon" : "text-text"} hover:bg-selected/50`
       }`}
     >

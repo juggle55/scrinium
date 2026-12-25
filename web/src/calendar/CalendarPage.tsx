@@ -230,7 +230,7 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
                 aria-current={v === view ? "page" : undefined}
                 aria-keyshortcuts={v[0]}
                 onClick={() => go(v, day)}
-                className={`px-2.5 py-1 first:rounded-l-md last:rounded-r-md ${
+                className={`px-2.5 py-1 first:rounded-l-[9px] last:rounded-r-[9px] ${
                   v === view ? "bg-accent text-on-accent" : "hover:bg-selected/50"
                 }`}
               >

@@ -16,7 +16,7 @@ type Props = {
 export default function Avatar({ contact, size, version = "", label = "" }: Props) {
   const src = api.getContactPhotoUrl(contact.id) + (version && `#${encodeURIComponent(version)}`);
   const [failed, setFailed] = useState("");
-  const shape = `${size} shrink-0 rounded-full bg-selected`;
+  const shape = `${size} shrink-0 rounded-full bg-text/10`;
   return contact.hasPhoto && failed !== src ? (
     <img key={src} src={src} alt={label} decoding="async" onError={() => setFailed(src)} className={`${shape} object-cover`} />
   ) : (

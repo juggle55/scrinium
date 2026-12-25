@@ -17,15 +17,20 @@ type Props = Omit<ComponentProps<"button">, "children"> & {
   inRow?: boolean;
   count?: number;
   countLabel?: string;
+  /** While it does what it is for: the icon turns. */
+  busy?: boolean;
+  /** Something is wrong with it. Part of what screen readers say, and shown on hover. */
+  alert?: string;
 };
 
 /** An entry of the narrow bar on the left, or of the accounts on top of the drawer. */
-export function RailItem({ label, icon, tone = "plain", children, current = false, inRow = false, count = 0, countLabel = "", className = "", ...rest }: Props) {
+export function RailItem({ label, icon, tone = "plain", children, current = false, inRow = false, count = 0, countLabel = "", busy = false, alert, className = "", ...rest }: Props) {
   return (
     <button
       type="button"
-      aria-label={count > 0 ? `${label}, ${countLabel}` : label}
-      title={label}
+      aria-label={[label, count > 0 && countLabel, alert].filter(Boolean).join(", ")}
+      title={alert ? `${label}\n${alert}` : label}
+      aria-busy={busy || undefined}
       aria-current={current ? "page" : undefined}
       className={`group relative flex shrink-0 items-center justify-center ${inRow ? "size-12" : "h-11 w-full"} ${className}`}
       {...rest}
@@ -36,12 +41,17 @@ export function RailItem({ label, icon, tone = "plain", children, current = fals
           current && !children ? "bg-accent text-on-accent" : `${tones[tone]} group-hover:bg-selected group-disabled:opacity-40`
         } ${current && children && inRow ? "ring-2 ring-accent" : ""}`}
       >
-        {children ?? (icon && <Icon name={icon} />)}
+        {children ?? (icon && <Icon name={icon} className={busy ? "animate-spin motion-reduce:animate-pulse" : ""} />)}
         {count > 0 && (
           <span className="absolute -top-1 -right-1.5">
             <Count small label="">
               {count}
             </Count>
+          </span>
+        )}
+        {alert && (
+          <span aria-hidden className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-(--around,var(--surface-rail)) bg-danger text-11 leading-none font-bold text-on-danger">
+            !
           </span>
         )}
       </span>

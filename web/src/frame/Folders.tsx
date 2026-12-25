@@ -1,0 +1,196 @@
+import { useQuery } from "@tanstack/react-query";
+import type { Account, Role, View } from "../api";
+import { sortFolders } from "../folders";
+import { say, t } from "../i18n";
+import { Lock } from "../parts";
+import { mailboxPath, viewPath, views, type Place } from "../place.ts";
+import { accountsQuery, draftsQuery, mailboxesQuery, outboxQuery, viewsQuery } from "../queries";
+import { navigate } from "../router";
+import { createStore } from "../store";
+import { Dot } from "../ui/Dot";
+import { FolderRow } from "../ui/FolderRow";
+import { hasProblem, useStatuses } from "./Rail";
+
+const storageKey = "scrinium.openFolders";
+
+/** Which kinds of folders show their accounts. It stays on this device. */
+const opened = createStore<View[]>(load());
+
+function load(): View[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+    return Array.isArray(stored) ? views.filter((v) => stored.includes(v)) : ["inbox"];
+  } catch {
+    return ["inbox"]; // no storage, as in some private windows
+  }
+}
+
+function toggle(view: View) {
+  const now = opened.get();
+  opened.set(now.includes(view) ? now.filter((v) => v !== view) : [...now, view]);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(opened.get()));
+  } catch {
+    // Only until the page is loaded again.
+  }
+}
+
+/** Every kind of folder, of all accounts together, with an arrow that opens it per account. */
+export function AllFolders({ place }: { place: Place }) {
+  const accounts = useQuery(accountsQuery).data ?? [];
+  const summaries = useQuery(viewsQuery).data ?? [];
+  const drafts = useQuery(draftsQuery).data?.length ?? 0;
+  const open = opened.use();
+  const several = accounts.filter((a) => a.enabled).length > 1;
+  const list = place.list && "view" in place.list ? place.list : undefined;
+
+  const shown = views.filter((v) => summaries.some((s) => s.view === v) || v === "inbox" || (v === "drafts" && (drafts > 0 || place.path === "/drafts")));
+  return (
+    <>
+      {shown.map((view) => {
+        const summary = summaries.find((s) => s.view === view);
+        // Those written here are not in any folder until they are copied there, so the
+        // page with all of them opens, and not the folders. See "Drafts on the mail server".
+        const path = view === "drafts" ? "/drafts" : viewPath(view);
+        const count = view === "drafts" ? drafts : (summary?.unread ?? 0);
+        const parts = several ? (summary?.accounts ?? []) : [];
+        const isOpen = open.includes(view) && parts.length > 0;
+        return (
+          <div key={view}>
+            <FolderRow
+              name={t.views[view]}
+              icon={view}
+              tone={view}
+              count={count}
+              countKind={view === "inbox" ? "badge" : "quiet"}
+              countLabel={view === "drafts" ? t.pages.draftCount({ n: count }) : t.pages.unread({ n: count })}
+              current={place.path === path || (!isOpen && list?.view === view)}
+              onSelect={() => navigate(path)}
+              open={isOpen}
+              onToggle={parts.length > 0 ? () => toggle(view) : undefined}
+            />
+            {isOpen &&
+              parts.map((p) => {
+                const account = accounts.find((a) => a.id === p.accountId);
+                return (
+                  account && (
+                    <FolderRow
+                      key={p.accountId}
+                      name={account.displayName}
+                      color={account.color}
+                      count={p.unread}
+                      countLabel={t.pages.unread({ n: p.unread })}
+                      countKind={view === "inbox" ? "strong" : "quiet"}
+                      depth={1}
+                      current={place.path === viewPath(view, p.accountId)}
+                      onSelect={() => navigate(viewPath(view, p.accountId))}
+                    >
+                      {account.readOnly && <Lock label={t.account.isReadOnly} />}
+                    </FolderRow>
+                  )
+                );
+              })}
+          </div>
+        );
+      })}
+      <OutboxRow current={place.path === "/outbox"} />
+      <Problems accounts={accounts} />
+    </>
+  );
+}
+
+/** Only there while something waits to be sent. */
+function OutboxRow({ current }: { current: boolean }) {
+  const outbox = useQuery(outboxQuery).data ?? [];
+  if (outbox.length === 0 && !current) {
+    return null;
+  }
+  const stuck = outbox.some((m) => m.state === "failed" || m.state === "unclear" || m.blocked);
+  return (
+    <FolderRow
+      name={t.pages.outbox}
+      icon="outbox"
+      tone={stuck ? "danger" : "sent"}
+      count={outbox.length}
+      countKind={stuck ? "badge" : "quiet"}
+      countLabel={(stuck ? t.pages.stuck : t.pages.waiting)({ n: outbox.length })}
+      current={current}
+      onSelect={() => navigate("/outbox")}
+    />
+  );
+}
+
+/** What keeps accounts from being synced. */
+function Problems({ accounts }: { accounts: Account[] }) {
+  const statuses = useStatuses();
+  const list = accounts.filter((a) => hasProblem(statuses.get(a.id)));
+  if (list.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="mt-3 border-t border-line pt-2">
+      {list.map((a) => (
+        <li key={a.id}>
+          <Problem account={a} named />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Leads to where it can be solved. */
+function Problem({ account, named = false }: { account: Account; named?: boolean }) {
+  const status = useStatuses().get(account.id);
+  if (!hasProblem(status)) {
+    return null;
+  }
+  return (
+    <button type="button" onClick={() => navigate("/settings")} className="block min-h-11 w-full rounded-row px-2.5 py-1.5 text-left text-12 break-words text-danger hover:underline">
+      {named && (
+        <span className="mb-0.5 flex items-center gap-2 font-semibold">
+          <Dot color={account.color} />
+          <span className="truncate">{account.displayName}</span>
+        </span>
+      )}
+      {say(status?.lastError)}
+    </button>
+  );
+}
+
+const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive"> = {
+  inbox: "inbox", sent: "sent", drafts: "drafts", trash: "trash", junk: "junk", archive: "archive",
+};
+
+/** The folders of one account, its own ones as a tree. */
+export function AccountFolders({ account, place }: { account: Account; place: Place }) {
+  const mailboxes = useQuery(mailboxesQuery).data ?? [];
+  const status = useStatuses().get(account.id);
+  return (
+    <section aria-label={account.displayName}>
+      <h2 className="flex min-h-8 items-center gap-2 px-2.5 pb-1 text-12 font-semibold text-muted">
+        <Dot color={account.color} />
+        <span className="min-w-0 flex-1 truncate" title={account.email}>
+          {account.displayName}
+        </span>
+        {account.readOnly && <Lock label={t.account.isReadOnly} />}
+        {status?.state === "syncing" && <span className="font-normal">{t.pages.syncing}</span>}
+        {status?.state === "paused" && <span className="font-normal">{t.pages.paused}</span>}
+      </h2>
+      <Problem account={account} />
+      {sortFolders(mailboxes.filter((m) => m.accountId === account.id)).map(({ mailbox, label, depth }) => (
+        <FolderRow
+          key={mailbox.id}
+          name={label}
+          icon={mailbox.role ? icons[mailbox.role] : "folder"}
+          tone={mailbox.role || "folder"}
+          depth={depth}
+          count={mailbox.unread}
+          countLabel={t.pages.unread({ n: mailbox.unread })}
+          countKind={mailbox.role === "inbox" ? "badge" : "strong"}
+          current={place.path === mailboxPath(mailbox.id)}
+          onSelect={() => navigate(mailboxPath(mailbox.id))}
+        />
+      ))}
+    </section>
+  );
+}

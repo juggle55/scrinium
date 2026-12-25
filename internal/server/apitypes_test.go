@@ -115,6 +115,9 @@ var apiTypes = []struct {
 
 	{"Role", cache.Role("")},
 	{"Mailbox", cache.Mailbox{}},
+	{"View", cache.View("")},
+	{"ViewSummary", cache.ViewSummary{}},
+	{"ViewAccount", cache.ViewAccount{}},
 	{"Message", cache.Message{}},
 	{"MessagePage", cache.Page{}},
 	{"Conversation", cache.Conversation{}},

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { ViewProps } from "./CalendarPage";
 import { wall } from "./dates.ts";
 import EventButton, { eventTitle } from "./EventButton";
@@ -21,12 +21,12 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
   const bars = useMemo(() => layoutRow(entries.filter((e) => e.long), days), [entries, days]);
   const boxes = useMemo(() => days.map((day) => layoutDay(entries, day)), [entries, days]);
   const lanes = bars.reduce((most, b) => Math.max(most, b.lane + 1), 0);
-  const columns = { gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))` };
+  const columns = { gridTemplateColumns: `3.75rem repeat(${days.length}, minmax(0, 1fr))` };
   const common = { timeZone, selected, onOpen };
 
   return (
     // Without the anchor, all-day events that load later do not move the hours away.
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable]">
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable] max-md:pb-22">
       <div className="sticky top-0 z-20 border-b border-line bg-surface-list">
         <div className="grid" style={columns}>
           <span />
@@ -36,11 +36,11 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
               type="button"
               aria-label={formatDay(day, longDay) + (day === today ? `, ${t.calendar.isToday}` : "")}
               onClick={() => onDay(day)}
-              className="py-1.5 text-center text-12 hover:underline"
+              className="flex min-h-11 items-center justify-center gap-1.5 text-12 focus-visible:-outline-offset-2 hover:underline max-md:min-h-12"
             >
-              <span className="text-muted">{formatDay(day, { weekday: "short" })}</span>{" "}
+              <span className="text-muted">{formatDay(day, { weekday: "short" })}</span>
               <span
-                className={`inline-block min-w-6 rounded-full px-1 py-0.5 font-semibold ${day === today ? "bg-accent text-on-accent" : ""}`}
+                className={`flex h-6.5 min-w-6.5 items-center justify-center rounded-full px-1 text-14 font-semibold ${day === today ? "bg-accent text-on-accent" : ""}`}
               >
                 {Number(day.slice(8))}
               </span>
@@ -92,6 +92,13 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
               }
             }}
           >
+            {day === today && (
+              // Behind the events: across a title, it would look like one that was cancelled. The dot stays in front.
+              <div aria-hidden data-now className="pointer-events-none" style={{ "--now": `${(wall(now, timeZone).minutes / dayMinutes) * 24 * hourHeight}px` } as CSSProperties}>
+                <span className="absolute inset-x-0 top-(--now) h-0.5 bg-danger" />
+                <span className="absolute top-(--now) -left-1 z-10 -mt-1 h-2.5 w-2.5 rounded-full bg-danger" />
+              </div>
+            )}
             {boxes[i].map((b) => (
               <EventButton
                 key={b.entry.key}
@@ -99,7 +106,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
                 {...common}
                 filled
                 // Room for the sticky header when the Tab key scrolls here.
-                className="absolute flex scroll-mt-48 scroll-mb-8 flex-col border border-surface-list px-1 leading-4"
+                className="absolute flex scroll-mt-48 scroll-mb-8 flex-col border border-surface-list px-1.5 py-0.5 leading-4"
                 style={{
                   top: pixels(b.from),
                   height: pixels(b.to - b.from),
@@ -116,13 +123,6 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
                 )}
               </EventButton>
             ))}
-            {day === today && (
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-danger before:absolute before:-top-1 before:-left-1 before:h-2.5 before:w-2.5 before:rounded-full before:bg-danger"
-                style={{ top: (wall(now, timeZone).minutes / dayMinutes) * 24 * hourHeight }}
-              />
-            )}
           </div>
         ))}
       </div>

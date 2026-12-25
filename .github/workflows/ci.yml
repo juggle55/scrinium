@@ -36,6 +36,8 @@ jobs:
           npm ci
           npm run build
           npm test
+        env:
+          SCRINIUM_TEST_BROWSER: 1 # fail instead of skipping without Chrome, which the image has
 
       - uses: actions/setup-go@v5
         with:

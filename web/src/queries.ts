@@ -1,5 +1,5 @@
 import { queryOptions, type DataTag } from "@tanstack/react-query";
-import { api, request } from "./api";
+import { api, request, type SearchRequest, type View } from "./api";
 import { addLanguage } from "./i18n";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
@@ -25,6 +25,8 @@ export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.sta
 export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.oauthProviders });
 export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.getPreferences });
 export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
+/** What is unread in the views across accounts, for the menu. */
+export const viewsQuery = queryOptions({ queryKey: ["views"], queryFn: api.listViews });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
 export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.listCalendars });
@@ -70,8 +72,11 @@ export const conversationKey = ["conversation"];
 export const conversationQuery = (id: number) =>
   queryOptions({ queryKey: [...conversationKey, id], queryFn: () => api.getConversation(id), gcTime: 0 });
 
-export const messagesKey = (mailbox: number | "unified") => ["messages", mailbox];
-export const searchKey = (query: string, mailbox?: number) => ["messages", "search", query, mailbox];
+export const messagesKey = (mailbox: number) => ["messages", mailbox];
+/** A view across accounts, or only what one account has there. */
+export const viewKey = (view: View, account: number) => ["messages", "view", view, account];
+export const searchKey = (query: string, scope: SearchScope) => ["messages", "search", query, scope];
+export type SearchScope = Pick<SearchRequest, "mailboxId" | "view" | "accountId">;
 
 export const eventsKey = ["calendarEvents"];
 export const eventKey = ["calendarEvent"];
@@ -85,7 +90,7 @@ const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsK
 
 /** Loads everything again that depends on the accounts, and waits for those. */
 export function reloadAccounts(): Promise<void> {
-  for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, messagesKey("unified")]) {
+  for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages", "view"]]) {
     queryClient.invalidateQueries({ queryKey });
   }
   return queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });

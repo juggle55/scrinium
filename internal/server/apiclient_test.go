@@ -123,7 +123,7 @@ func apiClient(routes []route) (string, error) {
 			v := rt.in.FieldByIndex(f.index)
 			switch f.from {
 			case fromPath:
-				params = append(params, f.name+": "+g.name(v.Type))
+				params = append(params, f.name+": "+typeName(v.Type))
 				value := "${" + f.name + "}"
 				if v.Type.Kind() == reflect.String {
 					value = "${encodeURIComponent(" + f.name + ")}"
@@ -206,7 +206,8 @@ func TestNoPathsByHand(t *testing.T) {
 	root := os.DirFS("../../web/src")
 	files := 0
 	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || path == "apiClient.ts" || path == "api.ts" || strings.HasSuffix(path, ".test.ts") {
+		if err != nil || d.IsDir() || path == "apiClient.ts" || path == "api.ts" || strings.HasSuffix(path, ".test.ts") ||
+			path == "dev/fakeApi.ts" { // it plays the server
 			return err
 		}
 		if filepath.Ext(path) != ".ts" && filepath.Ext(path) != ".tsx" {

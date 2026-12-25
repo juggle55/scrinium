@@ -3,6 +3,8 @@ import type { Participant } from "../api";
 import { t } from "../i18n";
 import { addPeople, takePeople } from "../people.ts";
 import Recipients from "../Recipients";
+import { Check, fieldClass } from "../ui/Field";
+import { IconButton } from "../ui/IconButton";
 
 type Props = {
   people: Participant[];
@@ -22,31 +24,23 @@ export default function Participants({ people, typed, onTyped, onChange }: Props
   }
   const change = (addr: string, optional: boolean) => onChange(people.map((p) => (p.addr === addr ? { ...p, optional } : p)));
   return (
-    <div className="space-y-2">
-      <span className="block font-medium" aria-hidden>
+    <div>
+      <span className="mb-1 block text-14 font-medium" aria-hidden>
         {t.event.participants}
       </span>
-      <Recipients label={t.form.addPeople} placeholder={t.form.addPeople} value={typed} onChange={(text) => take(text, false)} onBlur={() => take(typed, true)} />
+      <Recipients label={t.form.addPeople} placeholder={t.form.addPeople} className={fieldClass} value={typed} onChange={(text) => take(text, false)} onBlur={() => take(typed, true)} />
       {people.length > 0 && (
-        <ul className="space-y-2">
+        <ul className="mt-2 space-y-2">
           {people.map((p) => (
-            <li key={p.addr} className="flex items-start gap-2 rounded-control border border-line px-2 py-1.5">
-              <span className="min-w-0 flex-1 break-words">
+            <li key={p.addr} className="flex items-center gap-2 rounded-control border border-line pl-3">
+              <span className="min-w-0 flex-1 py-1.5 break-words">
                 {p.name || p.addr}
                 {p.name && <span className="block text-12 text-muted">{p.addr}</span>}
               </span>
-              <label className="flex shrink-0 items-center gap-1.5 text-12 text-muted">
-                <input type="checkbox" checked={p.optional} onChange={(e) => change(p.addr, e.target.checked)} />
+              <Check checked={p.optional} onChange={(e) => change(p.addr, e.target.checked)} className="shrink-0 text-muted">
                 {t.event.optional}
-              </label>
-              <button
-                type="button"
-                aria-label={t.compose.remove({ name: p.name || p.addr })}
-                onClick={() => onChange(people.filter((q) => q.addr !== p.addr))}
-                className="shrink-0 px-1"
-              >
-                ×
-              </button>
+              </Check>
+              <IconButton icon="close" iconSize={16} tone="plain" label={t.compose.remove({ name: p.name || p.addr })} onClick={() => onChange(people.filter((q) => q.addr !== p.addr))} />
             </li>
           ))}
         </ul>

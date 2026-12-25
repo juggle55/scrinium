@@ -63,13 +63,46 @@ func (s *server) listMessages(ctx context.Context, in messagesOf) (page cache.Pa
 	return s.opts.Mail.Messages(ctx, g.Owner, in.Mailbox, in.Grouped, in.Before, limit)
 }
 
-// unifiedInbox is listMessages for the inboxes of all accounts together.
-func (s *server) unifiedInbox(ctx context.Context, in pageOfMessages) (page cache.Page, err error) {
+// listViews counts what is unread in each view across accounts. Those that no account
+// has are missing.
+func (s *server) listViews(ctx context.Context, _ none) ([]cache.ViewSummary, error) {
+	return s.opts.Mail.Views(ctx, userID(ctx))
+}
+
+type messagesInView struct {
+	View cache.View `path:"view"`
+	// Account limits the view to one account. 0 stands for all that are in use.
+	Account int64 `query:"account"`
+	pageOfMessages
+}
+
+// viewMessages is listMessages for a view across accounts, such as all inboxes.
+func (s *server) viewMessages(ctx context.Context, in messagesInView) (page cache.Page, err error) {
 	limit, err := in.limit()
 	if err != nil {
 		return page, err
 	}
-	return s.opts.Mail.UnifiedInbox(ctx, userID(ctx), in.Grouped, in.Before, limit)
+	owner, err := s.viewOwner(ctx, in.Account)
+	if err != nil {
+		return page, err
+	}
+	return s.opts.Mail.View(ctx, owner, in.Account, in.View, in.Grouped, in.Before, limit)
+}
+
+// viewOwner returns whose mail a view shows: that of the user, or the owner's of the
+// account that they have chosen.
+func (s *server) viewOwner(ctx context.Context, accountID int64) (owner int64, err error) {
+	if accountID == 0 {
+		return userID(ctx), nil
+	}
+	g, err := s.may(ctx, access.Read, access.Mail, accountID)
+	return g.Owner, err
+}
+
+// refreshAccounts looks for changes in all accounts now, and does not wait for it.
+func (s *server) refreshAccounts(ctx context.Context, _ none) error {
+	s.opts.Sync.SyncNow(userID(ctx))
+	return nil
 }
 
 // getConversation lists the messages that belong together with one.

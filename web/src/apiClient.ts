@@ -109,6 +109,8 @@ import type {
   UserList,
   UserLock,
   UserRole,
+  View,
+  ViewSummary,
 } from "./apiTypes.ts";
 
 /** healthz reports whether the process is up and the database answers. */
@@ -279,6 +281,10 @@ export const createAccount = (body: NewAccount) =>
 export const testAccount = (body: AccountTest) =>
   request<AccountTestResult>("POST", "/api/v1/accounts/test", body);
 
+/** refreshAccounts looks for changes in all accounts now, and does not wait for it. */
+export const refreshAccounts = () =>
+  request<void>("POST", "/api/v1/accounts/refresh");
+
 /** updateAccount changes the fields that are given and keeps the rest. */
 export const updateAccount = (id: number, body: Partial<AccountChange>) =>
   request<Account>("PATCH", `/api/v1/accounts/${id}`, body);
@@ -355,9 +361,16 @@ export const listMailboxes = () =>
 export const listMessages = (query: { mailbox: number; before?: string; limit?: number; grouped?: boolean }) =>
   request<MessagePage>("GET", withQuery("/api/v1/messages", query));
 
-/** unifiedInbox is listMessages for the inboxes of all accounts together. */
-export const unifiedInbox = (query: { before?: string; limit?: number; grouped?: boolean } = {}) =>
-  request<MessagePage>("GET", withQuery("/api/v1/unified-inbox", query));
+/**
+ * listViews counts what is unread in each view across accounts. Those that no account has
+ * are missing.
+ */
+export const listViews = () =>
+  request<ViewSummary[]>("GET", "/api/v1/views");
+
+/** viewMessages is listMessages for a view across accounts, such as all inboxes. */
+export const viewMessages = (view: View, query: { account: number; before?: string; limit?: number; grouped?: boolean }) =>
+  request<MessagePage>("GET", withQuery(`/api/v1/views/${encodeURIComponent(view)}`, query));
 
 export const getMessage = (id: number) =>
   request<MessageDetail>("GET", `/api/v1/messages/${id}`);

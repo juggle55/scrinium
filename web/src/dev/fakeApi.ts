@@ -1,0 +1,455 @@
+// An API with made-up data, for tests and pictures of the pages in a real browser. It
+// remembers what is done with messages, and knows only as much as the pages ask for.
+
+import { readFileSync } from "node:fs";
+import type {
+  Account, AccountStatus, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ConversationMessage, CurrentImport, DAVAccount, Draft,
+  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewEvent, NotificationSettings, OutboxItem, PasskeySettings,
+  Preferences, RemovedEvent, Role, SavedEvent, SearchRequest, Status, User, View, ViewSummary,
+} from "../apiTypes.ts";
+import { startOfDay, wall } from "../calendar/dates.ts";
+import { views } from "../place.ts";
+import { palette } from "../themes/data.ts";
+
+// Of node:http, only what is needed: there are no types for Node here.
+type Request = { method?: string; url?: string; on: (event: "data" | "end", listener: (part: { toString(): string }) => void) => void };
+type Response = {
+  setHeader: (name: string, value: string) => void;
+  writeHead: (status: number, headers?: Record<string, string>) => Response;
+  write: (text: string) => void;
+  end: (text?: string) => void;
+  on: (event: "close", listener: () => void) => void;
+};
+
+const read = (path: string): unknown => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const sample = read("./sample.json") as {
+  accounts: { name: string; address: string; color: number }[];
+  messages: { from: string; subject: string; preview: string; account: number; unread?: boolean; starred?: boolean; attachment?: boolean }[];
+  folders: Record<string, string>;
+  body: string[];
+  address: string;
+  file: string;
+};
+
+const more = read("./madeUp.json") as {
+  word: string;
+  me: string;
+  newsletter: { from: string; subject: string; snippet: string };
+  ownFolders: string[];
+  more: { account: number; folder: string; days: number; fromName: string; subject: string; snippet: string; seen?: boolean; flagged?: boolean; hasAttachments?: boolean; together?: boolean }[];
+  to: [string, string][];
+  cc: [string, string][];
+  greeting: string;
+  html: string;
+  htmlLine: string;
+  quoted: string;
+  contacts: [string, string][];
+  company: string;
+  calendars: string[];
+  addressBook: string;
+  events: {
+    eventId: number; calendarId: number; start: string; end: string; title: string; location?: string; description?: string; cancelled?: boolean;
+    /** How many weeks it repeats, before and after. */
+    weeks?: number;
+    /** In seconds before the start. */
+    reminders?: number[]; organizer?: [string, string]; attendees?: [string, string, string][]; mine?: string;
+  }[];
+  waiting: { to: string; subject: string };
+};
+
+/** The day of the pictures in docs/ui. The browser gets the same clock, see the tests. */
+export const now = Date.parse("2026-12-24T09:00:00+01:00");
+const hour = 3_600_000;
+const day = 24 * hour;
+
+type Stored = Message & { html?: string; people?: string[] };
+
+export type Options = {
+  language?: string;
+  theme?: string;
+  dark?: boolean;
+  /** How many accounts there are, up to 3. */
+  accounts?: number;
+  /** Accounts by their id. */
+  paused?: number[];
+  readOnly?: number[];
+  stopped?: number[];
+  /** Very long names, addresses and subjects. */
+  long?: boolean;
+  conversations?: boolean;
+  /** This browser gets notifications. */
+  notified?: boolean;
+  /** Without one, there are no calendars and no contacts. */
+  login?: boolean;
+  /** Only the events with these ids. */
+  events?: number[];
+  hiddenCalendars?: number[];
+  /** The calendar server refuses the login that worked before. */
+  calendarStopped?: boolean;
+};
+
+export type FakeApi = ReturnType<typeof fakeApi>;
+
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false }: Options = {}) {
+  const word = long ? more.word : "";
+  const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
+    id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
+    enabled: !paused.includes(i + 1), imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
+    readOnly: readOnly.includes(i + 1), hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "",
+    senders: [{ id: (i + 1) * 10, address: a.address, name: more.me, signature: "", main: true, default: true, needsName: false }],
+  }));
+  const roles: Role[] = ["inbox", "drafts", "sent", "archive", "junk", "trash"];
+  const names: Record<string, string> = { inbox: "INBOX", drafts: "Drafts", sent: "Sent", archive: "Archive", junk: "Junk", trash: "Trash" };
+  const mailboxes: Mailbox[] = accounts.flatMap((a) => [
+    // The third account has no archive.
+    ...roles.filter((role) => a.id < 3 || role !== "archive").map((role, i) => ({ id: a.id * 100 + i, accountId: a.id, name: names[role], delimiter: "/", role, unread: 0 })),
+    ...(a.id === 1 ? more.ownFolders.map((name, i) => ({ id: 150 + i, accountId: 1, name, delimiter: "/", role: "" as Role, unread: 0 })) : []),
+  ]);
+  const box = (account: number, role: Role) => mailboxes.find((m) => m.accountId === account && m.role === role)!.id;
+
+  let last = 1000;
+  const messages: Stored[] = [];
+  const add = (account: number, role: Role | number, at: number, change: Partial<Stored> & { fromName: string; subject: string }) => {
+    const id = ++last;
+    if (account <= count) {
+      const fromAddr = change.fromAddr ?? `${change.fromName.toLowerCase().normalize("NFD").replace(/[^a-z ]/g, "").trim().replace(/ +/g, ".")}@example.org`;
+      messages.push({ id, mailboxId: typeof role === "number" ? role : box(account, role), accountId: account, receivedAt: new Date(at).toISOString(), seen: true, flagged: false, hasAttachments: false, snippet: "", ...change, fromAddr });
+    }
+    return id;
+  };
+  const times = [now - 0.75 * hour, now - 1.97 * hour, now - 15 * hour, now - 17 * hour, now - 3 * day, now - 3.2 * day, now - 4 * day, now - 5 * day];
+  sample.messages.forEach((m, i) => {
+    add(m.account + 1, "inbox", times[i], {
+      fromName: long && i === 0 ? `${m.from} ${word}` : m.from, subject: long && i === 0 ? `${m.subject} ${word}` : m.subject, snippet: m.preview, seen: !m.unread, flagged: !!m.starred, hasAttachments: !!m.attachment,
+      ...(i === 0 && { fromAddr: long ? `anna.${word.toLowerCase()}@example.org` : sample.address }),
+    });
+  });
+  for (let i = 0; i < 120; i++) {
+    const { from, subject, snippet } = more.newsletter;
+    add(1 + (i % 3), "inbox", now - (20 + i) * day, { fromName: `${from} ${i + 1}`, subject: `${subject} ${120 - i}`, snippet, seen: !(i % 3 === 0 && i < 15) && !(i % 3 === 1 && i < 12) });
+  }
+  /** The messages of the one conversation, and the draft of another program. */
+  const together: number[] = [];
+  let foreign = 0;
+  for (const { account, folder, days, together: joined, ...m } of more.more) {
+    const own = mailboxes.find((b) => b.accountId === account && b.name === folder);
+    const id = add(account, own?.id ?? (folder as Role), now - days * day, m);
+    if (joined) {
+      together.push(id);
+    }
+    if (folder === "drafts") {
+      foreign = id;
+    }
+  }
+
+  const settings: Preferences = {
+    markSeenOnOpen: true, language, contactOrder: "last", notifyDetail: "sender", formatting: false, conversations, reminders: true, unreadBadge: true, undoSeconds: 10, theme, colorMode: dark ? "dark" : "light",
+  };
+  const drafts: Draft[] = [];
+  let outbox: OutboxItem[] = [];
+  let refreshes = 0;
+  const streams = new Set<Response>();
+  /** Requests that the test wants to know about, such as "POST /api/v1/accounts/refresh". */
+  const asked: string[] = [];
+
+  const enabled = (m: { accountId: number }) => accounts.some((a) => a.id === m.accountId && a.enabled);
+  const roleOf = (mailboxId: number) => mailboxes.find((b) => b.id === mailboxId)!.role;
+  const inView = (view: View, account: number) => (m: Message) =>
+    (account ? m.accountId === account : enabled(m)) && (view === "starred" ? m.flagged && !["junk", "trash"].includes(roleOf(m.mailboxId)) : roleOf(m.mailboxId) === view);
+  const newest = (list: Stored[]) => [...list].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt) || b.id - a.id);
+  const conversationOf = (id: number) => (together.includes(id) ? messages.filter((m) => together.includes(m.id)) : messages.filter((m) => m.id === id));
+
+  function page(list: Stored[], query: URLSearchParams | { before?: string; limit?: number }, grouped: boolean, members: boolean): MessagePage {
+    const before = query instanceof URLSearchParams ? query.get("before") : query.before;
+    const limit = Number(query instanceof URLSearchParams ? query.get("limit") : query.limit) || 50;
+    const sorted = newest(list).filter((m, i, all) => !grouped || !members || !together.includes(m.id) || i === all.findIndex((x) => together.includes(x.id) && x.mailboxId === m.mailboxId));
+    const start = before ? sorted.findIndex((m) => String(m.id) === before) + 1 : 0;
+    const part = sorted.slice(start, start + limit);
+    return {
+      messages: part.map((m) => {
+        const all = conversationOf(m.id);
+        return grouped
+          ? {
+              ...m,
+              conversation: {
+                id: together.includes(m.id) ? 1 : -m.id, count: all.length, people: all.length > 1 ? [{ name: all[0].fromName, me: false }, { name: more.me, me: true }] : [{ name: m.fromName, me: false }],
+                members: members ? newest(all).filter((x) => x.mailboxId === m.mailboxId).map(({ id, seen, flagged }) => ({ id, seen, flagged })) : [],
+              },
+            }
+          : m;
+      }),
+      nextCursor: start + limit < sorted.length ? String(part.at(-1)!.id) : "",
+    };
+  }
+
+  function counted(): Mailbox[] {
+    return mailboxes.map((b) => ({ ...b, unread: messages.filter((m) => m.mailboxId === b.id && !m.seen).length }));
+  }
+
+  function summaries(): ViewSummary[] {
+    return views.flatMap((view) => {
+      const parts = accounts
+        .filter((a) => a.enabled && mailboxes.some((b) => b.accountId === a.id && (view === "starred" || b.role === view)))
+        .map((a) => ({ accountId: a.id, unread: messages.filter(inView(view, a.id)).filter((m) => !m.seen).length }));
+      return parts.length > 0 ? [{ view, unread: parts.reduce((sum, p) => sum + p.unread, 0), accounts: parts }] : [];
+    });
+  }
+
+  function search({ query, view, accountId = 0, mailboxId, keep = [], ...rest }: SearchRequest): MessagePage {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const fits = (m: Stored) =>
+      keep.includes(m.id) ||
+      words.every((w) => (w === "is:unread" ? !m.seen : w === "is:flagged" ? m.flagged : w === "has:attachment" ? m.hasAttachments : `${m.subject} ${m.fromName} ${m.snippet}`.toLowerCase().includes(w)));
+    const where = view ? inView(view, accountId) : mailboxId ? (m: Stored) => m.mailboxId === mailboxId : (m: Stored) => enabled(m) && !["junk", "trash"].includes(roleOf(m.mailboxId));
+    return page(messages.filter((m) => where(m) && fits(m)), rest, true, false);
+  }
+
+  function detail(m: Stored): MessageDetail {
+    const first = m.id === 1001;
+    const people = (list: [string, string][]) => list.map(([name, addr]) => ({ name, addr }));
+    return {
+      id: m.id, mailboxId: m.mailboxId, accountId: m.accountId, subject: m.subject, from: [{ name: m.fromName, addr: m.fromAddr }],
+      to: first ? people(more.to) : [{ name: more.me, addr: accounts[m.accountId - 1].email }], cc: first ? people(more.cc) : [], date: m.receivedAt,
+      text: first ? sample.body.join("\n\n") : `${m.snippet}\n\n${more.greeting}\n${m.fromName}`, earlierText: "", html: m.id === 1002 ? more.html + more.htmlLine.repeat(30) : "",
+      remoteImages: 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
+      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && !accounts[m.accountId - 1].readOnly, invitation: false, senderCheck: "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
+    };
+  }
+
+  function act({ ids, action, mailboxId }: ActionRequest): ActionResults {
+    const changed = new Set<number>();
+    const results = ids.map((id) => {
+      const m = messages.find((x) => x.id === id);
+      if (!m) {
+        return { id, ok: false };
+      }
+      const from = m.mailboxId;
+      changed.add(from);
+      switch (action) {
+        case "seen": case "unseen": m.seen = action === "seen"; return { id, ok: true };
+        case "flag": case "unflag": m.flagged = action === "flag"; return { id, ok: true };
+        case "delete": messages.splice(messages.indexOf(m), 1); return { id, ok: true };
+        default: {
+          const to = action === "move" ? mailboxId : mailboxes.find((b) => b.accountId === m.accountId && b.role === action)?.id;
+          if (!to) {
+            return { id, ok: false, code: "noArchive" as const };
+          }
+          m.mailboxId = to;
+          changed.add(to);
+          return { id, ok: true, movedFrom: from };
+        }
+      }
+    });
+    changed.forEach((id) => publish("mailbox.changed", { accountId: 1, mailboxId: id }));
+    return { results };
+  }
+
+  function publish(event: string, data: unknown) {
+    streams.forEach((s) => s.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+  }
+
+  const status = (id: number): AccountStatus => ({
+    accountId: id, state: stopped.includes(id) ? "stopped" : accounts[id - 1].enabled ? "idle" : "paused", lastSuccess: new Date(now).toISOString(),
+    ...(stopped.includes(id) && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }),
+  });
+
+  const contacts: Contact[] = more.contacts.map(([firstName, lastName], i) => ({
+    id: i + 1, addressBookId: 1, name: `${firstName} ${lastName}`, firstName, lastName, nickname: "", organization: i % 2 ? more.company : "", emails: [`${firstName}.${lastName}@example.org`.toLowerCase()], phones: ["+49 30 1234567"], hasPhoto: false,
+  }));
+  const calendars: Calendar[] = more.calendars.map((name, i) => ({
+    id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: i === 2, serverReadOnly: i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
+  }));
+  const zone = "Europe/Berlin";
+  /** What a clock on the wall says there, such as 2026-12-24T17:00. */
+  const local = (iso: string) => {
+    const { day, minutes } = wall(Date.parse(iso), zone);
+    return `${day}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  };
+  const moment = (text: string, zone: string) => new Date(startOfDay(text.slice(0, 10), zone) + (Number(text.slice(11, 13)) * 60 + Number(text.slice(14, 16))) * 60_000).toISOString();
+  const events: CalendarEventDetails[] = more.events.filter((e) => some?.includes(e.eventId) ?? true).flatMap(({ weeks = 0, reminders = [], organizer, attendees = [], mine, ...e }) => {
+    const allDay = !e.start.includes("T");
+    const person = (name: string, addr: string, status: string) => ({ name, addr, status, optional: false, comment: "", told: "" as const });
+    return Array.from({ length: 2 * weeks + 1 }, (_, i): CalendarEventDetails => {
+      const at = (iso: string) => (allDay ? iso : new Date(Date.parse(iso) + (i - weeks) * 7 * day).toISOString());
+      const [start, end] = [at(e.start), at(e.end)];
+      return {
+        location: "", description: "", cancelled: false, ...e, title: long && e.eventId === 1 ? `${e.title} ${word}` : e.title, start, end, key: weeks ? start : "", allDay, repeats: weeks > 0, declined: false, incomplete: false,
+        url: "", timeZone: allDay ? "" : zone, recurrence: weeks ? "FREQ=WEEKLY" : "", organizer: organizer ? person(...organizer, "") : null, attendees: attendees.map((a) => person(...a)),
+        reminders: reminders.map((secondsBefore) => ({ secondsBefore })), times: { allDay, start: allDay ? start : local(start), end: allDay ? end : local(end), timeZone: allDay ? "" : zone },
+        etag: "1", mine: mine ? { address: accounts[0].email, senderId: 10, status: mine } : null, senderId: 0, canFollow: weeks > 0 && i > 0, unsent: 0,
+      };
+    });
+  });
+  let removed: CalendarEventDetails[] = [];
+  const found = (id: number, key: string | null) => events.find((e) => e.eventId === id && (!key || e.key === key));
+  /** Takes over what the form has sent. */
+  function change(e: CalendarEventDetails, { title, location, description, times, reminder, calendarId }: Partial<NewEvent>) {
+    Object.assign(e, title != null && { title }, location != null && { location }, description != null && { description }, calendarId && { calendarId }, reminder && { reminders: reminder.secondsBefore === null ? [] : [{ secondsBefore: reminder.secondsBefore }] });
+    if (times) {
+      Object.assign(e, { times, allDay: times.allDay, timeZone: times.timeZone, start: times.allDay ? times.start : moment(times.start, times.timeZone), end: times.allDay ? times.end : moment(times.end, times.timeZone) });
+    }
+    publish("calendar.changed", {});
+    return { event: e } satisfies SavedEvent;
+  }
+  /** The answer of a route, or undefined if there is none. */
+  function answer(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
+    const one = /^\/(\w[\w-]*)\/(\d+)(?:\/(\w+))?$/.exec(path);
+    const id = Number(one?.[2]);
+    const message = one?.[1] === "messages" ? messages.find((m) => m.id === id) : undefined;
+    const grouped = query.get("grouped") === "1";
+    switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
+      case "GET /auth/me": return { id: 1, name: "robin", admin: true } satisfies User;
+      case "GET /preferences": return settings;
+      case "PATCH /preferences": return Object.assign(settings, body);
+      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: count, hasSecretKey: true, maxUploadBytes: 25_000_000 } satisfies Status;
+      case "GET /accounts": return accounts;
+      case "GET /accounts/#/status": return status(id);
+      case "POST /accounts/refresh":
+        refreshes++;
+        accounts.filter((a) => a.enabled).forEach((a) => publish("account.status", { ...status(a.id), state: "syncing" }));
+        return null;
+      case "GET /mailboxes": return counted();
+      case "GET /views": return summaries();
+      case "GET /messages": return page(messages.filter((m) => m.mailboxId === Number(query.get("mailbox"))), query, grouped, true);
+      case "POST /messages/actions": return act(body as ActionRequest);
+      case "GET /messages/#": return message && detail(message);
+      case "GET /messages/#/conversation": return message && conversationOf(id).map((m): ConversationMessage => ({ ...m, me: roleOf(m.mailboxId) === "sent" }));
+      case "POST /messages/#/opened":
+        if (message && !message.seen) {
+          message.seen = true;
+          publish("mailbox.changed", { accountId: message.accountId, mailboxId: message.mailboxId });
+        }
+        return null;
+      case "POST /search": return search(body as SearchRequest);
+      case "POST /search/contacts": return { contacts: contacts.filter((c) => c.name.toLowerCase().includes((body as SearchRequest).query.toLowerCase())), more: false, skipped: false } satisfies FoundContacts;
+      case "POST /search/calendar": return { events: [], more: false, skipped: false } satisfies FoundEvents;
+      case "GET /drafts": return [
+        ...drafts.map(({ id, accountId, to, subject, updatedAt }) => ({ id, accountId, to, subject, updatedAt, notice: "" as const })),
+        ...messages.filter((m) => m.id === foreign && !accounts[0].readOnly).map((m) => ({ id: 0, accountId: 1, to: more.waiting.to, subject: m.subject, updatedAt: m.receivedAt, messageId: m.id, notice: "" as const })),
+      ] satisfies DraftSummary[];
+      case "POST /drafts": {
+        const from = body as { mode: string; accountId?: number; senderId?: number; messageId?: number };
+        const answered = messages.find((m) => m.id === from.messageId);
+        const accountId = from.accountId ?? answered?.accountId ?? 1;
+        const d: Draft = {
+          id: drafts.length + 1, accountId, senderId: from.senderId ?? accountId * 10, to: answered && from.mode !== "forward" ? `${answered.fromName} <${answered.fromAddr}>` : "", cc: "", bcc: "", rich: null,
+          subject: answered ? `Re: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "",
+        };
+        drafts.push(d);
+        return d;
+      }
+      case "GET /drafts/#": return drafts.find((d) => d.id === id);
+      case "PUT /drafts/#": Object.assign(drafts.find((d) => d.id === id)!, body); return null;
+      case "DELETE /drafts/#": drafts.splice(drafts.findIndex((d) => d.id === id), 1); return null;
+      case "GET /outbox": return outbox;
+      case "GET /addresses": return [];
+      case "GET /image-senders": return [];
+      case "GET /notifications": return { publicKey: "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent: [] } satisfies NotificationSettings;
+      case "GET /oauth/providers": return [];
+      case "GET /auth/passkeys": return { passkeys: [] } satisfies PasskeySettings;
+      case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }] as LoginEntry[];
+      case "GET /dav/account": return { configured: true, username: login ? "robin" : "", needsPassword: false } satisfies DAVAccount;
+      case "GET /calendars": return { calendars: login ? calendars : [], status: login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null } satisfies Calendars;
+      case "PATCH /calendars/#": Object.assign(calendars.find((c) => c.id === id)!, body); return null;
+      case "GET /calendar/events": {
+        const [from, to] = [query.get("from")!, query.get("to")!].map((t) => Date.parse(t));
+        const asked = query.get("timeZone")!;
+        const inside = (e: CalendarEventDetails) => (e.allDay ? startOfDay(e.start, asked) < to && startOfDay(e.end, asked) > from : Date.parse(e.start) < to && Date.parse(e.end) > from);
+        return { events: events.filter(inside), truncated: false } satisfies CalendarPeriod;
+      }
+      case "POST /calendar/events": {
+        const e: CalendarEventDetails = { ...events[0], eventId: 1000 + events.length, key: "", repeats: false, recurrence: "", organizer: null, attendees: [], mine: null, url: "", cancelled: false, canFollow: false };
+        events.push(e);
+        return change(e, body as NewEvent);
+      }
+      case "GET /calendar/events/#": return found(Number(path.split("/").at(-1)), query.get("key"));
+      case "PUT /calendar/events/#": return change(found(Number(path.split("/").at(-1)), (body as EventChange).key)!, body as EventChange);
+      case "DELETE /calendar/events/#": {
+        const { key, only } = body as EventRemoval;
+        removed = events.filter((e) => e.eventId === Number(path.split("/").at(-1)) && (!only || e.key === key));
+        removed.forEach((e) => events.splice(events.indexOf(e), 1));
+        publish("calendar.changed", {});
+        return { undo: "1" } satisfies RemovedEvent;
+      }
+      case "POST /calendar/events/undo": events.push(...removed); return { event: removed[0] } satisfies SavedEvent;
+      case "POST /calendar/events/#/answer": {
+        const e = events.find((x) => x.eventId === Number(path.split("/")[3]))!;
+        Object.assign(e, { mine: { ...e.mine!, status: (body as EventAnswer).decision } });
+        publish("calendar.changed", {});
+        return { undo: "" } satisfies AnsweredInvitation;
+      }
+      case "GET /address-books": return { addressBooks: [{ id: 1, name: more.addressBook, readOnly: false, serverReadOnly: false, hidden: false, contacts: contacts.length, unreadable: 0 }], status: { state: "idle", lastSuccess: new Date(now).toISOString() } } satisfies AddressBooks;
+      case "GET /contacts": return contacts;
+      case "GET /contacts/#": {
+        const c = contacts.find((x) => x.id === id);
+        return c && ({
+          id, addressBookId: 1, etag: "1", hasPhoto: false, name: c.name, firstName: c.firstName, lastName: c.lastName, prefix: "", middleName: "", suffix: "", nickname: "", organization: c.organization, department: "", title: "", birthday: "", note: "", websites: [], addresses: [],
+          emails: c.emails.map((value) => ({ id: "e", kind: "home", label: "", value })), phones: c.phones.map((value) => ({ id: "p", kind: "cell", label: "", value })),
+        });
+      }
+      case "GET /import": return { import: null } satisfies CurrentImport;
+    }
+    const view = /^\/views\/(\w+)$/.exec(path)?.[1] as View | undefined;
+    if (method === "GET" && view) {
+      return page(messages.filter(inView(view, Number(query.get("account")))), query, grouped, view !== "starred");
+    }
+    return method === "GET" ? undefined : null;
+  }
+
+  return {
+    asked,
+    publish,
+    messages,
+    events,
+    calendars,
+    refreshes: () => refreshes,
+    /** Something that waits to be sent, and needs the user. */
+    fillOutbox() {
+      outbox = [{ id: 1, accountId: 1, ...more.waiting, state: "failed", attempts: 3, nextAttemptAt: "", createdAt: new Date(now - hour).toISOString(), editable: true, scheduledAt: "", senderId: 10 }];
+      publish("outbox.changed", {});
+    },
+    /** For the server of Vite. Returns false if a request is none for the API. */
+    handle(req: Request, res: Response): boolean {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      if (url.pathname === "/locales/") {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify([{ code: "en", name: "English" }, { code: "de", name: "Deutsch" }] satisfies Locale[]));
+        return true;
+      }
+      const language = /^\/locales\/(\w+)\.json$/.exec(url.pathname)?.[1];
+      // Without a query, it is no import of a module.
+      if (language && !url.search) {
+        res.setHeader("Content-Type", "application/json");
+        res.end(readFileSync(new URL(`../../locales/${language}.json`, import.meta.url), "utf8"));
+        return true;
+      }
+      if (!url.pathname.startsWith("/api/v1/")) {
+        return false;
+      }
+      const path = url.pathname.slice("/api/v1".length);
+      if (path === "/events") {
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+        res.write(": connected\n\n");
+        streams.add(res);
+        res.on("close", () => streams.delete(res));
+        return true;
+      }
+      let text = "";
+      req.on("data", (part) => (text += part.toString()));
+      req.on("end", () => {
+        asked.push(`${req.method} ${path}${text ? ` ${text}` : ""}`);
+        const result = answer(req.method ?? "GET", path, url.searchParams, text ? (JSON.parse(text) as unknown) : undefined);
+        if (result === undefined) {
+          res.writeHead(404, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: [{ code: "notFound", text: `no ${req.method} ${path}` }] }));
+        } else if (result === null) {
+          res.writeHead(204).end();
+        } else {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(result));
+        }
+      });
+      return true;
+    },
+  };
+}

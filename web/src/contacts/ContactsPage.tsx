@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { api, type Contact, type ContactOrder } from "../api";
-import { MenuButton } from "../Drawer";
+import { MenuButton } from "../frame/MenuButton";
 import { locale, say, t } from "../i18n";
 import { Marked } from "../parts";
 import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow } from "../queries";

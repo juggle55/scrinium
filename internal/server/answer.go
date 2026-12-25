@@ -136,7 +136,7 @@ func explain(err error) (status int, text phrase.Text) {
 	switch {
 	case errors.As(err, &wrong):
 		return http.StatusBadRequest, wrong.Reason
-	case errors.Is(err, errBadRequest), errors.Is(err, cache.ErrBadCursor):
+	case errors.Is(err, errBadRequest), errors.Is(err, cache.ErrBadCursor), errors.Is(err, cache.ErrNoView):
 		return http.StatusBadRequest, phrase.BadRequest.Say()
 	case errors.As(err, &notTested):
 		return http.StatusBadGateway, notTested.Reason

@@ -61,6 +61,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/accounts", users, answers(s.listAccounts)},
 		{"POST /api/v1/accounts", users, creates(s.createAccount)},
 		{"POST /api/v1/accounts/test", users, answers(s.testAccount)},
+		{"POST /api/v1/accounts/refresh", users, does(s.refreshAccounts)},
 		{"PATCH /api/v1/accounts/{id}", users, answers(s.updateAccount)},
 		{"DELETE /api/v1/accounts/{id}", users, does(s.deleteAccount)},
 		{"GET /api/v1/accounts/{id}/status", users, answers(s.accountStatus)},
@@ -79,7 +80,8 @@ func (s *server) routes() []route {
 
 		{"GET /api/v1/mailboxes", users, answers(s.listMailboxes)},
 		{"GET /api/v1/messages", users, answers(s.listMessages)},
-		{"GET /api/v1/unified-inbox", users, answers(s.unifiedInbox)},
+		{"GET /api/v1/views", users, answers(s.listViews)},
+		{"GET /api/v1/views/{view}", users, answers(s.viewMessages)},
 		{"GET /api/v1/messages/{id}", users, answers(s.getMessage)},
 		{"POST /api/v1/messages/{id}/opened", users, does(s.messageOpened)},
 		{"GET /api/v1/messages/{id}/conversation", users, answers(s.getConversation)},

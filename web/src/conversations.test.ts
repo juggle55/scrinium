@@ -4,7 +4,7 @@ import type { ConversationMessage, Message } from "./api.ts";
 import { isIn, middle, peopleText, startAt, summarize, toEntries } from "./conversations.ts";
 
 const message = (id: number, conversation?: number, members?: number[], mailboxId = 1): Message => ({
-  id, mailboxId, accountId: 1, subject: `S${id}`, fromName: "Ada", fromAddr: "ada@x.test", receivedAt: "", seen: id % 2 === 0, flagged: false, hasAttachments: false,
+  id, mailboxId, accountId: 1, subject: `S${id}`, fromName: "Ada", fromAddr: "ada@x.test", receivedAt: "", seen: id % 2 === 0, flagged: false, hasAttachments: false, snippet: "",
   ...(conversation && { conversation: { id: conversation, count: 9, people: [], members: (members ?? []).map((m) => ({ id: m, seen: m % 2 === 0, flagged: m === 3 })) } }),
 });
 const show = (list: ReturnType<typeof toEntries>) => list.map((e) => `${e.id}:${e.members.map((m) => m.id)}`).join(" ");

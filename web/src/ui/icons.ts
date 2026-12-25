@@ -32,6 +32,7 @@ export const icons = {
 
   add: "M12 5v14M5 12h14",
   envelope: "M3 6h18v12H3zM3 7l9 7 9-7",
+  outbox: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7.5V12l3 2",
   link: "M9.5 14.5l5-5M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16M11 8l2.5-2.5a3.5 3.5 0 0 1 5 5L16 13",
   lock: "M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
   move: "M3 19V5h6l2 3h10v11zM9 13.5h6M13 11l2.5 2.5L13 16",

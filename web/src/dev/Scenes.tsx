@@ -55,7 +55,7 @@ function Accounts({ inRow = false }: { inRow?: boolean }) {
 export function Folders() {
   const [open, setOpen] = useState(true);
   return (
-    <div className="space-y-1 max-md:space-y-0">
+    <div>
       <FolderRow name={folders.inbox} icon="inbox" tone="inbox" count={12} countKind="badge" countLabel={sample.unread} current open={open} onToggle={() => setOpen(!open)} onSelect={none} />
       {open && (
         <div>
@@ -204,6 +204,7 @@ function PhoneList({ menu = false }: { menu?: boolean }) {
           <Drawer label={actions.menu} onClose={() => setOpen(false)}>
             <DrawerContent
               title="Scrinium"
+              label={sample.allAccounts}
               onClose={() => setOpen(false)}
               accounts={<Accounts inRow />}
               foot={<FolderRow name={parts.settings} icon="settings" tone="plain" onSelect={none} />}

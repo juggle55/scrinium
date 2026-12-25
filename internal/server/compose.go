@@ -39,6 +39,9 @@ type newDraft struct {
 	// AccountID is for a new message, which comes from its default address. If the
 	// account is read-only, that of another one is proposed.
 	AccountID int64 `json:"accountId,omitempty"`
+	// SenderID starts a new message from one of the user's addresses instead. One that
+	// was removed meanwhile does not count.
+	SenderID  int64 `json:"senderId,omitempty"`
 	MessageID int64 `json:"messageId,omitempty"` // to answer, forward or go on with
 	// Language is for the line above the quoted message, English by default.
 	Language string `json:"language,omitempty"`
@@ -83,6 +86,15 @@ func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Dra
 		}
 		if from = account(id).DefaultSender(); id == 0 && account(req.AccountID).ReadOnly {
 			from = accounts.DefaultSender(list) // nothing can be sent from there
+		}
+		chosen, err := s.orNone(ctx, access.Write, access.Sender, req.SenderID)
+		if err != nil {
+			return d, err
+		}
+		for _, a := range list {
+			if i := slices.IndexFunc(a.Senders, func(x accounts.Sender) bool { return x.ID == chosen }); i >= 0 {
+				from = a.Senders[i]
+			}
 		}
 	case modeReply, modeReplyAll, modeForward:
 		_, l, m, err := s.openMessage(ctx, req.MessageID)

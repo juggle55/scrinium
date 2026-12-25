@@ -15,7 +15,8 @@ export type SignInStart =
   | { email: string; displayName: string; color: string; readOnly: boolean };
 
 export type NewDraft =
-  | { mode: "new"; accountId: number }
+  /** From the default address of the account, unless it is from another one. */
+  | { mode: "new"; accountId: number; senderId?: number }
   /** The last one goes on with a message in a folder for drafts. */
   | { mode: "reply" | "replyAll" | "forward" | "continue"; messageId: number };
 

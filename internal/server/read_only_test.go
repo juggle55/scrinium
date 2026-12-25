@@ -74,6 +74,7 @@ var whenReadOnly = map[string][]string{
 	// The settings of the account can change, also that it is read-only.
 	"POST /api/v1/accounts":                         {takesNothing},
 	"POST /api/v1/accounts/test":                    {needsServer},
+	"POST /api/v1/accounts/refresh":                 {takesNothing},
 	"PATCH /api/v1/accounts/{id}":                   {onlyHere},
 	"DELETE /api/v1/accounts/{id}":                  {onlyHere}, // but not while it has messages to send
 	"PUT /api/v1/accounts/{id}/auth-server":         {onlyHere},

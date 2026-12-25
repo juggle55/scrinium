@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { possibleSenders, senderLabel } from "./accounts.ts";
 import type { Account, InvitationDecision } from "./api";
 import { t } from "./i18n";
-import { field, primaryButton, secondaryButton } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { Select, TextArea } from "./ui/Field";
 
 export type Answer = { decision: InvitationDecision; keep: boolean; comment: string };
 
@@ -26,14 +27,14 @@ export function AnswerFrom({ reason, accounts, value, onChange }: { reason: stri
       <p className="break-words">{reason}</p>
       <label className="flex items-center gap-2">
         <span className="shrink-0 text-muted">{t.compose.from}</span>
-        <select className={`${field} !mt-0`} value={value} onChange={(x) => onChange(Number(x.target.value))}>
+        <Select value={value} onChange={(x) => onChange(Number(x.target.value))}>
           {!senders.some((s) => s.id === value) && <option value={value}>{accounts ? t.compose.chooseSender : ""}</option>}
           {senders.map((s) => (
             <option key={s.id} value={s.id}>
               {senderLabel(s)}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
     </div>
   );
@@ -50,14 +51,14 @@ export default function AnswerButtons({ status, stored, disabled, to, from, onAn
     onAnswer({ decision, keep, comment: comment ?? "" });
   };
   const leaveOut = (
-    <button key="out" type="button" disabled={disabled} onClick={() => answer("declined", false)} className={stored ? secondaryButton : primaryButton}>
+    <Button key="out" kind={stored ? "plain" : "main"} disabled={disabled} onClick={() => answer("declined", false)}>
       {stored ? t.invitation.declineRemove : t.invitation.declineOut}
-    </button>
+    </Button>
   );
   const keep = (
-    <button key="keep" type="button" disabled={disabled} onClick={() => answer("declined")} className={stored ? primaryButton : secondaryButton}>
+    <Button key="keep" kind={stored ? "main" : "plain"} disabled={disabled} onClick={() => answer("declined")}>
       {t.invitation.declineKeep}
-    </button>
+    </Button>
   );
   return (
     <div className="space-y-2">
@@ -66,41 +67,37 @@ export default function AnswerButtons({ status, stored, disabled, to, from, onAn
           <p>{t.invitation.declineWhat}</p>
           <div className="flex flex-wrap gap-2">
             {stored ? [keep, leaveOut] : [leaveOut, keep]}
-            <button type="button" onClick={() => setDeclining(false)} className={secondaryButton}>
-              {t.cancel}
-            </button>
+            <Button onClick={() => setDeclining(false)}>{t.cancel}</Button>
           </div>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           {decisions.map((d) => (
-            <button
+            <Button
               key={d}
-              type="button"
+              kind={status === d ? "main" : "plain"}
               aria-pressed={status === d}
               disabled={disabled}
               onClick={() => (d === "declined" ? setDeclining(true) : answer(d))}
-              className={status === d ? primaryButton : secondaryButton}
             >
               {status === d ? "✓ " : ""}
               {t.invitation.decisions[d]}
-            </button>
+            </Button>
           ))}
           {comment === undefined && (
-            <button type="button" onClick={() => setComment("")} className="px-1 text-12 text-muted underline">
+            <button type="button" onClick={() => setComment("")} className="min-h-11 px-1 text-13 text-muted underline max-md:min-h-12">
               {t.invitation.addComment}
             </button>
           )}
         </div>
       )}
       {comment !== undefined && (
-        <textarea
+        <TextArea
           aria-label={t.invitation.comment}
           placeholder={t.invitation.comment}
           autoFocus
           maxLength={2000}
           rows={2}
-          className={`${field} !mt-0`}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />

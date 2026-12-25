@@ -24,23 +24,32 @@ type Props = {
   folder?: string;
   current?: boolean;
   onOpen: () => void;
-  /** For selecting several. The box takes the place of the dot when the mouse is there, or always once some are selected. */
+  /**
+   * For selecting several. The box takes the place of the dot when the mouse is there, or always once some are selected.
+   * Then all of the row selects on phones, and more of its beginning on computers.
+   */
   check?: { checked: boolean; always: boolean; label: string; onChange: (range: boolean) => void };
+  /** In a list, Tab leads to one row only, and the arrow keys to the others. */
+  tabStop?: boolean;
 };
 
+/** The height of a row with the space below it, in rem. */
+export const rowHeight = { computer: 4.75, phone: 5.1875 };
+
 /** A message or a conversation in the list: 74 px high on computers, 83 on phones. */
-export function MessageRow({ from, address, subject, preview, time, fullTime, dateTime, unread = false, starred = false, attachment = false, messages = 1, account, folder, current = false, onOpen, check }: Props) {
+export function MessageRow({ from, address, subject, preview, time, fullTime, dateTime, unread = false, starred = false, attachment = false, messages = 1, account, folder, current = false, onOpen, check, tabStop = true }: Props) {
   const weight = unread ? "font-bold" : "";
   const boxShown = check && (check.checked || check.always);
   return (
     <div
-      className={`group relative flex h-18.5 rounded-row max-md:h-[83px] max-md:rounded-none max-md:border-b max-md:border-line-soft ${
+      className={`group relative flex h-18.5 rounded-row max-md:h-[5.1875rem] max-md:rounded-none max-md:border-b max-md:border-line-soft ${
         current ? "bg-selected/80" : check?.checked ? "bg-selected/50" : "hover:bg-selected/40"
       }`}
     >
       <button
         type="button"
         aria-current={current ? "true" : undefined}
+        tabIndex={tabStop ? undefined : -1}
         onClick={onOpen}
         className="flex min-w-0 flex-1 flex-col justify-center rounded-row pr-2.5 pl-6.5 text-left focus-visible:-outline-offset-2 max-md:pr-4 max-md:pl-7.5"
       >
@@ -74,14 +83,15 @@ export function MessageRow({ from, address, subject, preview, time, fullTime, da
       {unread && <Dot className={`pointer-events-none absolute top-[17px] left-2 max-md:top-[19px] max-md:left-3 ${check ? (boxShown ? "hidden" : "group-hover:hidden group-has-[input:focus-visible]:hidden") : ""}`} />}
       {check && (
         <label
-          className={`absolute inset-y-0 left-0 flex w-6.5 cursor-pointer items-start justify-center pt-3.5 max-md:w-7.5 ${
-            boxShown ? "" : "opacity-0 group-hover:opacity-100 has-focus-visible:opacity-100"
-          }`}
+          className={`absolute inset-y-0 left-0 flex cursor-pointer items-start pt-3.5 pl-1.25 max-md:pl-1.75 ${
+            check.always ? "w-11 max-md:w-full" : "w-6.5 max-md:w-7.5"
+          } ${boxShown ? "" : "opacity-0 group-hover:opacity-100 has-focus-visible:opacity-100"}`}
         >
           <input
             type="checkbox"
             aria-label={check.label}
             checked={check.checked}
+            tabIndex={tabStop ? undefined : -1}
             onChange={(e) => check.onChange((e.nativeEvent as MouseEvent).shiftKey)}
             className="size-4"
           />

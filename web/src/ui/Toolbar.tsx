@@ -25,7 +25,7 @@ export function Toolbar({ label, children, more = [], bottom = false, className 
       onKeyDown={moveFocus}
       data-bottom={bottom || undefined}
       className={`flex shrink-0 items-center border-line ${
-        bottom ? "box-content h-17 justify-around border-t bg-surface-side px-2 *:contents" : "box-content h-15 border-b px-4"
+        bottom ? "box-content h-17 justify-around border-t bg-surface-side px-2 pb-[env(safe-area-inset-bottom)] *:contents" : "box-content h-15 border-b px-1.5 wide:px-4"
       } ${className}`}
     >
       {children}
@@ -40,7 +40,7 @@ export function Toolbar({ label, children, more = [], bottom = false, className 
 
 /** Buttons that belong together. There is a line between two groups. */
 export const ToolbarGroup = ({ children }: { children: ReactNode }) => (
-  <div className="flex shrink-0 items-center gap-1 not-first:before:mr-1.5 not-first:before:ml-2.5 not-first:before:h-7 not-first:before:w-px not-first:before:bg-line-short in-data-bottom:before:!hidden">
+  <div className="flex shrink-0 items-center gap-1 not-first:before:mx-1 wide:not-first:before:mr-1.5 wide:not-first:before:ml-2.5 not-first:before:h-7 not-first:before:w-px not-first:before:bg-line-short in-data-bottom:before:!hidden">
     {children}
   </div>
 );

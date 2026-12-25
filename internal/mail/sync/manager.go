@@ -85,6 +85,7 @@ type handle struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	poke   chan struct{} // look at all folders now
+	look   chan struct{} // look at the inbox now
 }
 
 func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, opts Options) *Manager {
@@ -176,6 +177,36 @@ func (m *Manager) Poke(accountID int64) {
 		select {
 		case h.poke <- struct{}{}:
 		default:
+		}
+	}
+}
+
+// SyncNow makes the workers of all accounts of a user look for changes now, in the
+// inbox, too. Until they have, their state is Syncing. One that waits after an error
+// tries again. One that was refused by the server stays stopped: more attempts with
+// the same password could lock the account.
+func (m *Manager) SyncNow(userID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, h := range m.workers {
+		if h.userID != userID {
+			continue
+		}
+		switch s := m.Status(id); s.State {
+		case Retrying:
+			m.halt(id)
+			m.resume(id)
+		case Idle:
+			s.State = Syncing // before the worker can finish
+			m.setStatus(userID, s)
+			fallthrough
+		default:
+			for _, c := range []chan struct{}{h.look, h.poke} {
+				select {
+				case c <- struct{}{}:
+				default: // it is about to look anyway
+				}
+			}
 		}
 	}
 }
@@ -273,13 +304,13 @@ func (m *Manager) start(accountID int64) {
 	}
 
 	ctx, cancel := context.WithCancel(m.ctx)
-	h := &handle{userID: account.UserID, cancel: cancel, done: make(chan struct{}), poke: make(chan struct{}, 1)}
+	h := &handle{userID: account.UserID, cancel: cancel, done: make(chan struct{}), poke: make(chan struct{}, 1), look: make(chan struct{}, 1)}
 	m.workers[accountID] = h
 	w := &worker{
 		id: accountID, userID: account.UserID, server: account.IMAP,
 		cache: m.cache, opts: m.opts, log: slog.With("account", accountID),
 		status:  Status{AccountID: accountID, State: Syncing, LastSuccess: last},
-		publish: m.hub.Publish, report: m.setStatus, poke: h.poke,
+		publish: m.hub.Publish, report: m.setStatus, poke: h.poke, look: h.look,
 	}
 	go func() {
 		defer close(h.done)

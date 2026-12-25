@@ -11,7 +11,7 @@ SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person, a family or a few friends self-hosting on a
 small server.
 
-> **Status: early (milestone M10).** Mail works: several accounts, a unified
+> **Status: early (milestone M11).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
@@ -20,7 +20,8 @@ small server.
 > events and contacts. Invitations can be sent and answered. You can write from several
 > addresses, each with a name and a signature. Drafts are on the mail server, too, and
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
-> Accounts, calendars and address books can be connected read-only.
+> Accounts, calendars and address books can be connected read-only. The new interface is there
+> for mail and the calendar; contacts and settings follow.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -86,6 +87,7 @@ and user name, any password, server `localhost`, IMAP port 3143, SMTP port
 For calendar and contacts, `make dev-api` uses Radicale at `localhost:5232`: log in with
 `alice`, `bob`, `carol`, `dave` or `erin` and the password `pass`.
 
+`make test` also opens the pages in Chrome or Chromium, if one is installed.
 Tests that need a server are skipped while it is not running. Those for RustiCal
 also need `SCRINIUM_TEST_RUSTICAL`, which `make rustical-user` prints.
 

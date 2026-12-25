@@ -46,6 +46,7 @@ type worker struct {
 	publish func(userID int64, e events.Event)
 	report  func(userID int64, s Status)
 	poke    <-chan struct{} // look at all folders now
+	look    <-chan struct{} // the same for the inbox, which has its own connection
 
 	statusMu sync.Mutex
 	status   Status
@@ -186,7 +187,7 @@ func (w *worker) watchInbox(ctx context.Context, c *conn, inbox cache.SyncBox) e
 		interval = min(interval, noIdlePoll)
 	}
 	for {
-		if err := waitForChange(ctx, c, idle, interval); err != nil {
+		if err := waitForChange(ctx, c, w.look, idle, interval); err != nil {
 			return err
 		}
 		if err := w.syncInbox(ctx, c, inbox); err != nil {
@@ -195,7 +196,7 @@ func (w *worker) watchInbox(ctx context.Context, c *conn, inbox cache.SyncBox) e
 	}
 }
 
-func waitForChange(ctx context.Context, c *conn, idle bool, interval time.Duration) error {
+func waitForChange(ctx context.Context, c *conn, look <-chan struct{}, idle bool, interval time.Duration) error {
 	timer := time.NewTimer(interval)
 	defer timer.Stop()
 	var cmd *imapclient.IdleCommand
@@ -211,6 +212,7 @@ func waitForChange(ctx context.Context, c *conn, idle bool, interval time.Durati
 	case <-c.Closed():
 		return errClosed
 	case <-timer.C:
+	case <-look:
 	case <-c.changed:
 		select {
 		case <-ctx.Done():

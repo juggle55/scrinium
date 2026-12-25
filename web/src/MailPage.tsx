@@ -1,0 +1,173 @@
+import { useEffect, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, type MessagePage } from "./api";
+import { filterQueries, knownFilter, type Filter, type FilterState } from "./filters.ts";
+import { folderLabel } from "./folders";
+import { useStatuses } from "./frame/Rail";
+import { say, t } from "./i18n";
+import { ListHead } from "./ListHead";
+import MessageList from "./MessageList";
+import { accountPath, chosenAccount, layoutOf, type List, type Place } from "./place.ts";
+import { accountsQuery, mailboxesQuery, messagesKey, searchKey, viewKey, viewsQuery, type SearchScope } from "./queries";
+import { navigate, pageState, usePageState } from "./router";
+import { useScreen } from "./screen";
+import { openSearch } from "./Search";
+import { Button } from "./ui/Button";
+import { Chip } from "./ui/Chip";
+import { FloatingButton } from "./ui/FloatingButton";
+import { IconButton } from "./ui/IconButton";
+import { SearchButton } from "./ui/SearchField";
+import { useKept } from "./useKept";
+import { useWrite } from "./write";
+
+const pageSize = 100;
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A folder, or one kind of folder of all accounts, with the open message. Remount it to switch to another. */
+export default function MailPage({ place, list }: { place: Place; list: List }) {
+  const accounts = useQuery(accountsQuery).data;
+  const mailboxes = useQuery(mailboxesQuery).data;
+  const views = useQuery(viewsQuery).data;
+  const screen = useScreen();
+  const phone = screen === "phone";
+  const filter = knownFilter(usePageState<FilterState>());
+  const { message: selected, path } = place;
+
+  const view = "view" in list ? list : undefined;
+  const mailbox = "mailbox" in list ? mailboxes?.find((m) => m.id === list.mailbox) : undefined;
+  const accountId = view ? view.account : chosenAccount(list, mailboxes);
+  const account = accounts?.find((a) => a.id === accountId);
+  const summary = views?.find((v) => v.view === view?.view);
+  const unread = mailbox?.unread ?? (accountId ? summary?.accounts.find((a) => a.accountId === accountId)?.unread : summary?.unread) ?? 0;
+
+  const query = filter && filterQueries[filter];
+  const scope: SearchScope = view ? { view: view.view, accountId: view.account } : { mailboxId: "mailbox" in list ? list.mailbox : 0 };
+  const kept = useKept(JSON.stringify([query, scope]), selected);
+  function load(before: string, signal: AbortSignal, grouped: boolean): Promise<MessagePage> {
+    if (query) {
+      return api.search({ query, ...scope, timeZone, before, limit: pageSize, keep: kept.ids() }, signal);
+    }
+    const page = { before, grouped, limit: pageSize };
+    return view ? api.viewMessages(view.view, { account: view.account, ...page }) : api.listMessages({ mailbox: scope.mailboxId ?? 0, ...page });
+  }
+
+  const { write, sender, isPending } = useWrite(accountId);
+  const search = () => openSearch(path, "mailbox" in list ? list.mailbox : undefined);
+  const title = view ? (view.account && view.view === "inbox" ? t.folders.inbox : t.views[view.view]) : mailbox ? folderLabel(mailbox) : "";
+  const where = account?.displayName ?? (phone && view ? t.frame.allAccounts : "");
+  const head = (name: string) => (
+    <ListHead
+      title={name}
+      detail={[where, unread > 0 && t.pages.unread({ n: unread })].filter(Boolean).join(" · ")}
+      below={selected !== undefined}
+      actions={
+        phone ? (
+          <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />
+        ) : (
+          // Where the folders have a column, "New message" is there.
+          !layoutOf(screen, "mail").column &&
+          sender !== undefined && <IconButton icon="compose" label={t.pages.newMessage} shortcut="c" disabled={isPending} onClick={() => write()} />
+        )
+      }
+    >
+      <SearchButton label={t.list.searchAll} onClick={search} className="mx-4.5 w-[calc(100%-2.25rem)]" />
+    </ListHead>
+  );
+
+  if (accounts?.length === 0) {
+    return (
+      <Alone head={head(title)}>
+        <p className="text-muted">{t.list.addAccount}</p>
+        <Button kind="main" onClick={() => navigate("/settings")}>
+          {t.openSettings}
+        </Button>
+      </Alone>
+    );
+  }
+  if ("waiting" in list) {
+    return <Waiting account={list.waiting} />;
+  }
+  if (mailboxes && !view && !mailbox) {
+    return (
+      <Alone head={head(t.list.noFolder)}>
+        <p className="text-muted">{t.list.noFolderText}</p>
+      </Alone>
+    );
+  }
+  return (
+    <MessageList
+      queryKey={query ? searchKey(query, scope) : view ? viewKey(view.view, view.account) : messagesKey(scope.mailboxId ?? 0)}
+      load={load}
+      path={path}
+      selected={selected}
+      title={title}
+      head={head(title)}
+      tools={<Filters filter={filter} without={view?.view === "starred" ? "starred" : undefined} />}
+      // Without a second account, the dots would all be the same.
+      showAccounts={!!view && !view.account && (accounts?.length ?? 0) > 1}
+      showFolders={view?.view === "starred"}
+      emptyText={filter ? t.list.noMatch : view ? t.list.empty : t.list.emptyFolder}
+      floating={
+        phone &&
+        sender !== undefined && (
+          <FloatingButton icon="compose" data-floating disabled={isPending} onClick={() => write()}>
+            {t.frame.write}
+          </FloatingButton>
+        )
+      }
+    />
+  );
+}
+
+function Filters({ filter, without }: { filter?: Filter; without?: Filter }) {
+  const show = (next?: Filter) => {
+    if (next !== filter) {
+      const { filter: _, ...state } = (pageState() ?? {}) as FilterState;
+      navigate(window.location.pathname, { replace: true, state: next ? { ...state, filter: next } : state });
+    }
+  };
+  return (
+    <>
+      <Chip pressed={!filter} onClick={() => show()}>
+        {t.list.filters.all}
+      </Chip>
+      {(Object.keys(filterQueries) as Filter[])
+        .filter((f) => f !== without)
+        .map((f) => (
+          <Chip key={f} pressed={f === filter} onClick={() => show(f)}>
+            {t.list.filters[f]}
+          </Chip>
+        ))}
+    </>
+  );
+}
+
+/** A page of the mail without a list. */
+function Alone({ head, children }: { head: ReactNode; children: ReactNode }) {
+  return (
+    <main className="flex min-w-0 flex-1 flex-col bg-surface-list">
+      {head}
+      <div className="space-y-4 p-6 text-center text-14">{children}</div>
+    </main>
+  );
+}
+
+/** Until an account has an inbox. */
+function Waiting({ account }: { account: number }) {
+  const mailboxes = useQuery(mailboxesQuery).data;
+  const found = useQuery(accountsQuery).data?.find((a) => a.id === account);
+  const status = useStatuses().get(account);
+  const path = accountPath(account, mailboxes);
+  const there = mailboxes && !path.startsWith("/account/");
+  useEffect(() => {
+    if (there) {
+      navigate(path, { replace: true });
+    }
+  }, [there, path]);
+  return (
+    <Alone head={<ListHead title={found?.displayName ?? t.list.noFolder} />}>
+      <p className="text-muted">{found ? t.list.waiting : t.list.noFolderText}</p>
+      {status?.lastError && <p className="text-danger">{say(status.lastError)}</p>}
+    </Alone>
+  );
+}

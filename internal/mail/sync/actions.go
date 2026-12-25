@@ -27,6 +27,7 @@ const (
 	Unflag  Action = "unflag"
 	Move    Action = "move"
 	Archive Action = "archive"
+	Junk    Action = "junk"
 	Trash   Action = "trash"
 	Delete  Action = "delete" // for good, only in the trash
 )
@@ -205,6 +206,10 @@ func (a *action) run(ctx context.Context) error {
 		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, cache.Archive); errors.Is(err, cache.ErrNoFolder) {
 			return ErrNoArchive
 		} else if err != nil {
+			return err
+		}
+	case Junk:
+		if a.target, err = a.manager.roleTarget(ctx, from.AccountID, cache.Junk, "Junk"); err != nil {
 			return err
 		}
 	case Trash:

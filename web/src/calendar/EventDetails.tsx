@@ -6,13 +6,18 @@ import { notify, showDialog } from "../actions";
 import AnswerButtons, { AnswerFrom, type Answer } from "../AnswerButtons";
 import { fullDateTime } from "../format";
 import { language, say, t } from "../i18n";
-import { Failure } from "../parts";
+import { Failure, Lock } from "../parts";
 import { accountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
-import { errorBox, errorText, secondaryButton, warningBox } from "../ui/classes";
+import { useScreen } from "../screen";
+import { Button } from "../ui/Button";
+import { errorBox, errorText, warningBox } from "../ui/classes";
+import { Dot } from "../ui/Dot";
+import { IconButton } from "../ui/IconButton";
 import { chooseScope, removeEvent, type Scope } from "./events.ts";
 import { formatDay, formatWhen, longDay } from "./format.ts";
 import { toEntry } from "./layout.ts";
+import { Panel } from "./Panel";
 import { describeReminder, describeRule, findLinks } from "./words.ts";
 import { filled } from "../themes/data.ts";
 
@@ -53,50 +58,52 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
   const calendar = calendars.find((c) => c.id === event.data?.calendarId);
   const gone = isNotFound(event.error);
   return (
-    <aside
+    <Panel
       ref={panel}
-      tabIndex={-1}
-      aria-label={t.event.label}
-      className="min-h-0 w-full overflow-y-auto border-line bg-surface-read p-4 text-14 outline-none lg:w-96 lg:shrink-0 lg:border-l"
-    >
-      <div className="flex justify-end gap-2">
-        {event.data && calendar && !calendar.readOnly && !gone && (
+      label={t.event.label}
+      shortcut="Escape"
+      onClose={onClose}
+      heads={!event.data || !calendar || gone}
+      actions={
+        event.data &&
+        calendar &&
+        !calendar.readOnly &&
+        !gone && (
           <>
-            <button
-              type="button"
+            <IconButton icon="drafts" label={t.form.change} onClick={() => chooseScope(t.form.editWhich, event.data, onEdit)} />
+            <IconButton
+              icon="trash"
+              tone="danger"
+              label={t.form.remove}
               disabled={remove.isPending}
               onClick={() => chooseScope(t.form.removeWhich, event.data, (scope) => remove.mutate({ event: event.data, scope }))}
-              className={secondaryButton}
-            >
-              {t.form.remove}
-            </button>
-            <button type="button" onClick={() => chooseScope(t.form.editWhich, event.data, onEdit)} className={secondaryButton}>
-              {t.form.edit}
-            </button>
+            />
           </>
-        )}
-        <button type="button" aria-keyshortcuts="Escape" onClick={onClose} className={secondaryButton}>
-          {t.close}
-        </button>
+        )
+      }
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+        {gone ? (
+          <p className="p-6 text-center text-muted">{t.event.gone}</p>
+        ) : event.data && calendar ? (
+          <Content event={event.data} calendar={calendar} timeZone={timeZone} />
+        ) : event.isError ? (
+          <p role="alert" className={errorBox}>
+            {event.error.message}
+          </p>
+        ) : null}
       </div>
-      {gone ? (
-        <p className="p-6 text-center text-muted">{t.event.gone}</p>
-      ) : event.data && calendar ? (
-        <Content event={event.data} calendar={calendar} timeZone={timeZone} />
-      ) : event.isError ? (
-        <p role="alert" className={`${errorBox} mt-4`}>
-          {event.error.message}
-        </p>
-      ) : null}
-    </aside>
+    </Panel>
   );
 }
 
 function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails; calendar: Calendar; timeZone: string }) {
   const own = ownTime(e, timeZone);
+  // Phones show nothing else, so it is the heading of the page there.
+  const Title = useScreen() === "phone" ? "h1" : "h2";
   return (
     <div className="space-y-4">
-      <h2 className={`text-18 font-semibold break-words ${e.cancelled ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h2>
+      <Title className={`text-20 font-bold break-words max-md:text-22 ${e.cancelled ? "line-through" : ""}`}>{e.title || t.event.noTitle}</Title>
       {e.cancelled && <p className={`font-medium ${errorText}`}>{t.event.cancelled}</p>}
       <dl className="space-y-3">
         <Row label={t.event.when}>
@@ -113,8 +120,9 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
         )}
         <Row label={t.event.calendar}>
           <span className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: filled(calendar.color).backgroundColor }} />
+            <Dot color={filled(calendar.color).backgroundColor} size={10} />
             <span className="min-w-0 break-words">{calendar.name}</span>
+            {calendar.readOnly && <Lock label={t.davLogin.readOnly} />}
           </span>
         </Row>
         {e.location && (
@@ -204,12 +212,12 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
       {e.unsent > 0 ? (
         <div className={`space-y-2 ${warningBox}`}>
           <p>{t.notices.unsent({ n: e.unsent })}</p>
-          <button type="button" disabled={send.isPending} onClick={() => send.mutate(false)} className={secondaryButton}>
+          <Button disabled={send.isPending} onClick={() => send.mutate(false)}>
             {t.notices.sendNow}
-          </button>
+          </Button>
         </div>
       ) : (
-        <button type="button" disabled={send.isPending} onClick={again} className="text-12 text-muted underline">
+        <button type="button" disabled={send.isPending} onClick={again} className="min-h-11 text-13 text-muted underline max-md:min-h-12">
           {t.notices.again}
         </button>
       )}

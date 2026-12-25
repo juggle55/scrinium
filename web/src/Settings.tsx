@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
 import Appearance from "./Appearance";
 import AppSettings from "./AppSettings";
-import { api, type Account, type AccountStatus } from "./api";
+import { api, type Account, type AccountStatus, type User } from "./api";
 import DavSettings from "./DavSettings";
 import ImportExport from "./ImportExport";
 import ImageSettings from "./ImageSettings";
@@ -15,12 +15,14 @@ import { say, t } from "./i18n";
 import { ConfirmRemoval, Failure, Lock, Marked } from "./parts";
 import { permissionPage } from "./presets";
 import { accountsQuery, accountStatusQuery, localesQuery, outboxQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
+import { setUser } from "./session";
+import { Button } from "./ui/Button";
 import { Dot } from "./ui/Dot";
 import { nextColor as pickColor } from "./themes/data.ts";
 import { useSignIn, useSignInResult } from "./signIn";
 import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
-export default function Settings() {
+export default function Settings({ user }: { user: User }) {
   const accounts = useQuery(accountsQuery);
   const status = useQuery(statusQuery);
   const [editing, setEditing] = useState<number | "new" | null>(null);
@@ -102,8 +104,23 @@ export default function Settings() {
       <AppSettings />
       <NotificationSettings accounts={list} />
       <LoginSettings />
+      <LogOut user={user} />
       {status.data && <p className="pt-4 text-12 text-muted">Scrinium {status.data.version}</p>}
     </div>
+  );
+}
+
+/** Also in the menu above the folders, which phones do not have. */
+function LogOut({ user }: { user: User }) {
+  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => setUser(null) });
+  return (
+    <section className="space-y-3 pt-6 text-14">
+      <p>{t.frame.loggedIn({ name: user.name })}</p>
+      <Button disabled={logout.isPending} onClick={() => logout.mutate()}>
+        {t.login.logOut}
+      </Button>
+      {logout.isError && <Failure>{t.thatFailed({ reason: logout.error.message })}</Failure>}
+    </section>
   );
 }
 

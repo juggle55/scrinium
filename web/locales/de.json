@@ -46,8 +46,28 @@
     "junk": "Spam",
     "trash": "Papierkorb"
   },
+  "views": {
+    "inbox": "Posteingänge",
+    "starred": "Markiert",
+    "sent": "Gesendet",
+    "drafts": "Entwürfe",
+    "archive": "Archiv",
+    "junk": "Spam",
+    "trash": "Papierkorb"
+  },
+  "frame": {
+    "rail": "Konten und Seiten",
+    "folders": "Ordner",
+    "parts": "Seiten",
+    "allAccounts": "Alle Konten",
+    "refresh": "Aktualisieren",
+    "mail": "Mail",
+    "write": "Schreiben",
+    "writeFrom": "Neue Nachricht von",
+    "loggedIn": "Du bist angemeldet als {name}.",
+    "logOut": "{name} abmelden"
+  },
   "pages": {
-    "unified": "Alle Posteingänge",
     "drafts": "Entwürfe",
     "outbox": "Postausgang",
     "calendar": "Kalender",
@@ -74,8 +94,6 @@
     "retry": "Noch einmal",
     "messages": "Nachrichten",
     "pickOne": "Wähle eine Nachricht aus oder öffne mit j die erste.",
-    "markUnread": "Als ungelesen markieren",
-    "markRead": "Als gelesen markieren",
     "flag": "Markieren",
     "unflag": "Markierung entfernen",
     "select": "Auswählen: {subject}",
@@ -84,6 +102,18 @@
     "flagged": "Markiert",
     "hasAttachments": "Mit Anhängen",
     "selected": "{n} ausgewählt",
+    "choose": "Auswählen",
+    "endSelection": "Auswahl beenden",
+    "searchAll": "Alles durchsuchen",
+    "filter": "Filter",
+    "filters": {
+      "all": "Alle",
+      "unread": "Ungelesen",
+      "starred": "Markiert",
+      "attachments": "Mit Anhang"
+    },
+    "noMatch": "Keine Nachricht passt zu diesem Filter.",
+    "waiting": "Die Ordner dieses Kontos sind noch nicht geladen.",
     "selectAll": "Alle auswählen",
     "selectLoaded": "Alle geladenen auswählen",
     "selectedMessages": "Ausgewählte Nachrichten",
@@ -191,7 +221,13 @@
     "reply": "Antworten",
     "replyAll": "Allen antworten",
     "forward": "Weiterleiten",
-    "goOn": "Weiterschreiben"
+    "goOn": "Weiterschreiben",
+    "actions": "Aktionen für diese Nachricht",
+    "actionsOf": "Aktionen für die Nachricht von {name}",
+    "junk": "In den Spam-Ordner",
+    "toPeople": "an {people}",
+    "others": "{n, plural, one {# weitere} other {# weitere}}",
+    "details": "Alle Adressen zeigen"
   },
   "compose": {
     "back": "Zurück",
@@ -270,6 +306,7 @@
   },
   "actions": {
     "archived": "{n, plural, =1 {Nachricht} other {# Nachrichten}} archiviert",
+    "junked": "{n, plural, =1 {Nachricht} other {# Nachrichten}} in den Spam-Ordner verschoben",
     "trashed": "{n, plural, =1 {Nachricht} other {# Nachrichten}} in den Papierkorb verschoben",
     "deleted": "{n, plural, =1 {Nachricht} other {# Nachrichten}} gelöscht",
     "moved": "{n, plural, =1 {Nachricht} other {# Nachrichten}} nach „{folder}“ verschoben",
@@ -296,7 +333,7 @@
   },
   "shortcuts": {
     "title": "Tastenkürzel",
-    "note": "Sind Nachrichten ausgewählt, gelten e, #, u und s für alle davon. Hast du in eine formatierte Nachricht geklickt, klicke zuerst wieder daneben.",
+    "note": "Sind Nachrichten ausgewählt, gelten e, !, #, u und s für alle davon. Hast du in eine formatierte Nachricht geklickt, klicke zuerst wieder daneben.",
     "inCalendar": "Im Kalender",
     "inContacts": "In den Kontakten",
     "keys": {
@@ -306,6 +343,7 @@
       "escape": "Auswahl aufheben, Nachricht schließen oder Suche verlassen",
       "select": "Geöffnete Nachricht auswählen",
       "archive": "Archivieren",
+      "junk": "In den Spam-Ordner verschieben",
       "delete": "Löschen",
       "seen": "Als ungelesen oder gelesen markieren",
       "flag": "Markieren oder Markierung entfernen",
@@ -719,6 +757,8 @@
     },
     "today": "Heute",
     "goTo": "Zu einem Datum",
+    "month": "Monat zum Blättern",
+    "back": "Zurück zum Kalender",
     "week": "KW {n}",
     "nothing": "Nichts geplant",
     "nothingInDays": "In diesen {n} Tagen ist nichts geplant.",
@@ -731,7 +771,12 @@
     "isToday": "heute",
     "isAllDay": "ganztags",
     "isCancelled": "abgesagt",
-    "isDeclined": "von dir abgesagt"
+    "isDeclined": "von dir abgesagt",
+    "hideToday": "Heutige Termine ausblenden",
+    "showToday": "Heutige Termine zeigen",
+    "todayEvents": "Heutige Termine",
+    "nothingLeft": "Heute steht nichts mehr an.",
+    "tomorrow": "Morgen"
   },
   "addressBook": {
     "addressBooks": "Adressbücher",

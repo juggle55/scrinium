@@ -3,10 +3,12 @@ import { api, ApiError, requestForm, type Address, type Draft, type DraftContent
 import { language, t } from "./i18n";
 import { draftsQuery, outboxQuery } from "./queries";
 import type { Range } from "./richText.ts";
-import { navigate } from "./router";
+import { navigate, pageState } from "./router";
 import { queryClient } from "./session";
 
-let origin = "/";
+/** Where the user started to write, and how that page was. */
+let origin: { path: string; state: unknown } = { path: "/", state: null };
+export const writtenFrom = () => origin.path;
 
 /** Creates a draft, or goes on with one from elsewhere, and opens it. */
 export async function compose(what: NewDraft) {
@@ -30,14 +32,14 @@ export function formatAddress({ name, addr }: Address): string {
 
 export function openDraft(id: number) {
   if (!window.location.pathname.startsWith("/compose/")) {
-    origin = window.location.pathname;
+    origin = { path: window.location.pathname, state: pageState() };
   }
   navigate(`/compose/${id}`);
 }
 
 /** Goes back to where the user started to write. */
 export function closeDraft() {
-  navigate(origin, { replace: true });
+  navigate(origin.path, { replace: true, state: origin.state });
 }
 
 /** Where the cursor was in a text that was just sent: in plain or in formatted text. */

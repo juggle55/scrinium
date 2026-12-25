@@ -1,30 +1,35 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { showDialog } from "./actions";
-import MessageFrame from "./MessageFrame";
-import { api, loadBlob, type Address, type Attachment, type MessageDetail } from "./api";
+import { notify, showDialog } from "./actions";
+import { api, loadBlob, type Address, type MessageDetail } from "./api";
+import { answerItems, CommandsContext, viewItems, type Commands } from "./commands.ts";
+import { initials, splitName } from "./contacts/contacts.ts";
 import { showSender } from "./contacts/edit";
+import { usePhoto } from "./contacts/known";
+import { shortName } from "./conversations.ts";
 import { compose } from "./drafts";
-import { dateTime, fileSize, fullDateTime } from "./format";
+import { fileSize, fullDateTime, longDate, nameList, shortDate } from "./format";
 import { fill, fixHeights, hasEarlier, page, placeholder, printEarlier, printPage, printText } from "./frame.ts";
-import Invitation from "./Invitation";
 import { t } from "./i18n";
+import Invitation from "./Invitation";
+import MessageFrame from "./MessageFrame";
 import { printFrame } from "./print";
-import { davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
+import { accountsQuery, davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
+import { useScreen } from "./screen";
 import { queryClient } from "./session";
 import { useShortcuts } from "./shortcuts";
-import { errorBox, errorText, primaryButton, secondaryButton, warningBox } from "./ui/classes";
-
-type Props = {
-  id: number;
-  onClose: () => void;
-  /** Buttons next to those for answering. */
-  actions: ReactNode;
-};
+import { Attachment } from "./ui/Attachment";
+import { Avatar } from "./ui/Avatar";
+import { Button } from "./ui/Button";
+import { errorBox, warningBox } from "./ui/classes";
+import { Icon } from "./ui/Icon";
+import { IconButton } from "./ui/IconButton";
+import { Menu } from "./ui/Menu";
+import { Tag } from "./ui/Tag";
 
 /** One opened message. Remount it to switch to another. */
-export default function MessageView({ id, onClose, actions }: Props) {
+export default function MessageView({ id }: { id: number }) {
   const query = useQuery(messageQuery(id));
   const loaded = query.isSuccess;
   useEffect(() => {
@@ -34,39 +39,40 @@ export default function MessageView({ id, onClose, actions }: Props) {
   }, [loaded, id]);
 
   return (
-    <article data-message aria-label={t.message.label} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-read max-md:overflow-y-auto">
-      <div className="flex shrink-0 justify-end px-4 pt-3 lg:hidden">
-        <button type="button" onClick={onClose} className={secondaryButton}>
-          {t.message.back}
-        </button>
-      </div>
-      {query.isPending && <p className="p-6 text-14 text-muted">{t.loading}</p>}
-      {query.isError && (
-        <div className="space-y-3 p-6">
-          <p className={errorBox}>{query.error.message}</p>
-          <button type="button" onClick={() => query.refetch()} className={secondaryButton}>
-            {t.message.tryAgain}
-          </button>
-        </div>
-      )}
-      {query.data && <MessageContent message={query.data} actions={actions} />}
+    <article data-open className="flex min-h-0 flex-1 flex-col overflow-y-auto *:shrink-0">
+      {query.isPending && <Loading />}
+      {query.isError && <LoadFailed error={query.error} onRetry={() => query.refetch()} />}
+      {query.data && <MessageContent message={query.data} active whole={false} />}
     </article>
   );
 }
 
+/** While a message is loading. It has the heading of the page. */
+export const Loading = () => <h1 className="px-5 py-7 text-14 text-muted md:px-6 wide:px-10">{t.loading}</h1>;
+
+export const LoadFailed = ({ error, onRetry }: { error: Error; onRetry: () => void }) => (
+  <div className="space-y-3 px-5 py-6 md:px-6 wide:px-10">
+    <h1 className="sr-only">{t.message.label}</h1>
+    <p className={errorBox}>{error.message}</p>
+    <Button onClick={onRetry}>{t.message.tryAgain}</Button>
+  </div>
+);
+
 type ContentProps = {
   message: MessageDetail;
-  /** Buttons next to those for answering. */
-  actions?: ReactNode;
-  /** Takes as much height as it needs, for several below each other. Otherwise the text scrolls by itself. */
-  whole?: boolean;
-  /** The keyboard concerns this message. */
-  active?: boolean;
+  /** The bars and the keyboard concern this message. */
+  active: boolean;
+  /** The frame of its text is as high as the text. Otherwise it fills the room there is, and scrolls by itself. */
+  whole: boolean;
+  /** One of several below each other, which have their sender above and need no heading. */
+  among?: boolean;
+  /** Its own subject, if it is another than that of the conversation. */
   showSubject?: boolean;
 };
 
 /** A message that is loaded. */
-export function MessageContent({ message: m, actions, whole = false, active = true, showSubject = true }: ContentProps) {
+export function MessageContent({ message: m, active, whole, among = false, showSubject = true }: ContentProps) {
+  const phone = useScreen() === "phone";
   const [plain, setPlain] = useState(false);
   const real = m.senderCheck === "real";
   const [remote, setRemote] = useState(m.senderListed && real);
@@ -120,55 +126,80 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
   }
   usePrintKey(active ? print : undefined);
 
+  const start = useMutation({ mutationFn: compose, onError: (err) => notify(err.message, true) });
+  const answer = (mode: "reply" | "replyAll" | "forward" | "continue") => {
+    if (!start.isPending) {
+      start.mutate({ mode, messageId: m.id });
+    }
+  };
+  useShortcuts(active && !m.draft ? { r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") } : {});
+  const latest = useRef<Commands["run"]>(undefined);
+  latest.current = (what) => {
+    switch (what) {
+      case "goOn":
+        return answer("continue");
+      case "plain":
+        return setPlain(!plain);
+      case "print":
+        return print();
+      case "original":
+        return showDialog({ kind: "origin", message: m });
+      default:
+        return answer(what);
+    }
+  };
+  const commands = useMemo<Commands>(
+    () => ({ draft: m.draft, several: m.to.length + m.cc.length > 1, busy: start.isPending, plain: m.html === "" ? undefined : plain, run: (what) => latest.current?.(what) }),
+    [m, plain, start.isPending],
+  );
+  const publish = useContext(CommandsContext);
+  useEffect(() => {
+    if (active) {
+      publish(commands);
+      return () => publish(undefined);
+    }
+  }, [active, commands, publish]);
+
+  const from = m.from[0];
   return (
     <>
-      <header className={`shrink-0 space-y-2 px-4 text-14 md:px-6 ${whole ? "pt-1 pb-3" : "border-b border-line py-4"}`}>
-        {showSubject && <h2 className={`font-semibold break-words ${whole ? "" : "text-18"}`}>{m.subject || t.noSubject}</h2>}
-        <div className="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-1">
-          <dl className="min-w-0 space-y-0.5">
-            <Addresses label={t.message.from} list={m.from} />
-            <Addresses label={t.message.to} list={m.to} />
-            <Addresses label={t.message.cc} list={m.cc} />
-          </dl>
-          <time dateTime={m.date} className="shrink-0 text-12 text-muted">
-            {dateTime(m.date)}
-          </time>
-        </div>
-        {m.attachments.length > 0 && (
-          <ul aria-label={t.message.attachments} className="flex max-h-28 flex-wrap gap-2 overflow-y-auto pt-1">
-            {m.attachments.map((a) => (
-              <AttachmentLink key={a.id} messageId={m.id} attachment={a} />
-            ))}
-          </ul>
-        )}
-        {m.draft ? (
-          <Continue id={m.id}>{actions}</Continue>
+      <header className={`px-5 text-14 md:px-6 wide:px-10 ${among ? "pb-2" : "pt-4.5 pb-4 md:pt-7 md:pb-5"}`}>
+        {showSubject &&
+          (among ? <h2 className="pb-1 font-semibold break-words">{m.subject || t.noSubject}</h2> : <h1 className="mb-4.5 text-22 font-bold break-words md:mb-5.5 wide:text-26">{m.subject || t.noSubject}</h1>)}
+        {among ? (
+          <div className="flex items-start gap-2">
+            <Recipients message={m} />
+            <div className="-mt-2.5 -mr-2 ml-auto shrink-0">
+              <Menu items={[...answerItems(commands), ...viewItems(commands)]} label={t.message.actionsOf({ name: from?.name || from?.addr || t.list.noSender })}>
+                {(trigger) => <IconButton icon="more" label={t.message.actionsOf({ name: from?.name || from?.addr || t.list.noSender })} {...trigger} />}
+              </Menu>
+            </div>
+          </div>
         ) : (
-          <Answer id={m.id} several={m.to.length + m.cc.length > 1} active={active}>
-            {actions}
-          </Answer>
+          <div className="flex gap-3">
+            <SenderAvatar from={from} size={phone ? 40 : 42} />
+            <div className="min-w-0 flex-1">
+              <Sender from={from} />
+              <Recipients message={m} />
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <time dateTime={m.date} title={m.date && fullDateTime(m.date)} className="text-13 text-muted max-md:text-12">
+                {m.date && (phone ? shortDate(m.date) : longDate(m.date))}
+              </time>
+              {!phone && <AccountTag id={m.accountId} />}
+            </div>
+          </div>
         )}
-        <div className="flex flex-wrap gap-x-4 gap-y-1">
-          {[
-            ...(m.html !== "" ? [{ label: plain ? t.message.formatted : t.message.plain, run: () => setPlain(!plain) }] : []),
-            { label: t.message.print, run: print },
-            { label: t.message.original, run: () => showDialog({ kind: "origin", message: m }) },
-          ].map(({ label, run }) => (
-            <button key={label} type="button" onClick={run} className="text-12 text-muted underline hover:text-text">
-              {label}
-            </button>
-          ))}
-        </div>
       </header>
 
       {m.invitation && <Invitation messageId={m.id} />}
       {m.incomplete && (
-        <p className={`m-4 mb-0 shrink-0 ${warningBox}`}>
+        <p className={`mx-5 mb-4 md:mx-6 wide:mx-10 ${warningBox}`}>
           {t.message.incomplete}
         </p>
       )}
       {showHtml && m.remoteImages > 0 && (!remote || loadingRemote || failed > 0) && (
-        <div role="status" className={`m-4 mb-0 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 ${warningBox}`}>
+        <div role="status" className={`mx-5 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 md:mx-6 wide:mx-10 ${warningBox}`}>
           {!remote && (
             <>
               <span className="min-w-60 flex-1">
@@ -199,71 +230,115 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
       {showHtml ? (
         // A new key makes a new frame: changing srcDoc would add a step to the
         // history.
-        <MessageFrame key={images.dataUpdatedAt} whole={whole} srcDoc={page(fill(whole ? fixHeights(m.html) : m.html, images.data?.urls, t.message.earlier), whole ? wholeStyle : "")} />
+        <div className={`wide:px-4 ${whole ? "" : "flex min-h-[max(16rem,50%)] flex-1 flex-col max-md:min-h-[85%]"}`}>
+          <MessageFrame key={images.dataUpdatedAt} whole={whole} srcDoc={page(fill(whole ? fixHeights(m.html) : m.html, images.data?.urls, t.message.earlier), whole ? wholeStyle : "")} />
+        </div>
       ) : (
-        <pre
-          tabIndex={whole ? undefined : 0}
-          className={`px-4 py-4 font-sans text-14 break-words whitespace-pre-wrap md:px-6 ${whole ? "" : "min-h-0 flex-1 overflow-auto max-md:flex-none max-md:overflow-visible"}`}
-        >
-          {m.text || t.message.noText}
+        <div className="px-5 pb-4 text-reading break-words max-md:leading-[1.5625rem] md:px-6 wide:px-10">
+          <Paragraphs text={m.text || t.message.noText} />
           {m.earlierText && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-muted">{t.message.earlier}</summary>
-              {m.earlierText}
+              <summary className="cursor-pointer text-14 text-muted">{t.message.earlier}</summary>
+              <Paragraphs text={m.earlierText} />
             </details>
           )}
-        </pre>
+        </div>
+      )}
+      {m.attachments.length > 0 && (
+        <ul aria-label={t.message.attachments} className="flex flex-wrap gap-2 px-5 pt-1.5 pb-6 md:px-6 wide:px-10">
+          {m.attachments.map((a) => (
+            <li key={a.id} className="max-w-full min-w-52.5 max-md:w-full md:max-w-80">
+              <Attachment name={a.name} size={fileSize(a.size)} href={api.getPartUrl(m.id, a.id)} />
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );
 }
 
-/** For a message in a folder for drafts, whichever program has stored it there. */
-function Continue({ id, children }: { id: number; children: ReactNode }) {
-  const start = useMutation({ mutationFn: compose });
-  return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
-      <button type="button" disabled={start.isPending} onClick={() => start.mutate({ mode: "continue", messageId: id })} className={`${primaryButton} !py-1`}>
-        {t.message.goOn}
-      </button>
-      {children}
-      {start.isError && (
-        <span role="alert" className={`text-12 ${errorText}`}>
-          {start.error.message}
+/** Plain text. The first empty line between two paragraphs is less high than a line, further ones stay as they are. */
+const Paragraphs = ({ text }: { text: string }) =>
+  text.split(/\r?\n[ \t]*\r?\n/).map((part, i) => (
+    <p key={i} className={`whitespace-pre-wrap ${i > 0 ? "mt-3.5 max-md:mt-3" : ""}`}>
+      {part}
+    </p>
+  ));
+
+/** The photo of the contact, otherwise the initials. */
+export function SenderAvatar({ from, size }: { from?: Address; size: number }) {
+  const photo = usePhoto(from?.addr ?? "");
+  const name = from?.name || from?.addr || "";
+  return <Avatar initials={initials({ name, ...splitName(name) })} name={from?.addr.toLowerCase() || name} photo={photo} size={size} />;
+}
+
+export function AccountTag({ id }: { id: number }) {
+  const accounts = useQuery(accountsQuery).data;
+  const account = accounts?.find((a) => a.id === id);
+  return account && <Tag color={account.color}>{account.displayName}</Tag>;
+}
+
+/** The address is always visible: anyone can choose any name. */
+function Sender({ from }: { from?: Address }) {
+  const canShow = !!useQuery(davAccountQuery).data?.username;
+  if (!from) {
+    return <p className="font-bold">{t.list.noSender}</p>;
+  }
+  const text = (
+    <>
+      <span className="font-bold max-md:block max-md:text-15">{from.name || from.addr}</span>{" "}
+      {from.name && from.addr && (
+        <span className="text-muted max-md:block max-md:text-13">
+          <span className="max-md:hidden">&lt;</span>
+          {from.addr}
+          <span className="max-md:hidden">&gt;</span>
         </span>
       )}
-    </div>
+    </>
+  );
+  const look = "block max-w-full text-left leading-[1.1875rem] break-words [overflow-wrap:anywhere]";
+  return canShow && from.addr ? (
+    <button type="button" data-print title={t.contacts.show({ address: from.addr })} onClick={() => void showSender(from)} className={`${look} hover:underline`}>
+      {text}
+    </button>
+  ) : (
+    <p className={look}>{text}</p>
   );
 }
 
-function Answer({ id, several, active, children }: { id: number; several: boolean; active: boolean; children: ReactNode }) {
-  const start = useMutation({ mutationFn: compose });
-  const answer = (mode: "reply" | "replyAll" | "forward") => {
-    if (!start.isPending) {
-      start.mutate({ mode, messageId: id });
-    }
-  };
-  useShortcuts(active ? { r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") } : {});
-  const button = (mode: "reply" | "replyAll" | "forward", label: string) => (
-    <button
-      type="button"
-      disabled={start.isPending}
-      onClick={() => answer(mode)}
-      className={`${secondaryButton} !py-1`}
-    >
-      {label}
-    </button>
-  );
+const mostNames = 4;
+
+/** To whom it went, in a few words, and all addresses behind that. */
+function Recipients({ message: m }: { message: MessageDetail }) {
+  const [open, setOpen] = useState(false);
+  const all = [...m.to, ...m.cc];
+  const names = all.slice(0, all.length > mostNames ? mostNames - 1 : mostNames).map((a) => (a.name ? shortName(a.name) : a.addr));
+  const left = all.length - names.length;
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
-      {button("reply", t.message.reply)}
-      {several && button("replyAll", t.message.replyAll)}
-      {button("forward", t.message.forward)}
-      {children}
-      {start.isError && (
-        <span role="alert" className={`text-12 ${errorText}`}>
-          {start.error.message}
-        </span>
+    <div className="min-w-0 text-13 text-muted">
+      <button
+        type="button"
+        data-print
+        aria-expanded={open}
+        title={t.message.details}
+        onClick={() => setOpen(!open)}
+        className="relative inline-flex max-w-full items-center gap-1 text-left before:absolute before:-inset-x-1 before:-top-1 before:-bottom-4 hover:underline"
+      >
+        <span className="min-w-0 truncate">{all.length > 0 ? t.message.toPeople({ people: nameList([...names, ...(left > 0 ? [t.message.others({ n: left })] : [])]) }) : t.message.details}</span>
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+      </button>
+      {open && (
+        <dl className="relative mt-2 space-y-1 text-text">
+          <Addresses label={t.message.from} list={m.from} />
+          <Addresses label={t.message.to} list={m.to} />
+          <Addresses label={t.message.cc} list={m.cc} />
+          {m.date && (
+            <div className="flex gap-2">
+              <dt className="w-12 shrink-0 text-muted">{t.message.date}</dt>
+              <dd>{fullDateTime(m.date)}</dd>
+            </div>
+          )}
+        </dl>
       )}
     </div>
   );
@@ -294,16 +369,15 @@ function Addresses({ label, list }: { label: string; list: Address[] }) {
   }
   return (
     <div className="flex gap-2">
-      <dt className="w-10 shrink-0 text-muted">{label}</dt>
-      <dd className="max-h-24 min-w-0 overflow-y-auto break-words">
-        {/* The address is always visible: anyone can choose any name. */}
+      <dt className="w-12 shrink-0 text-muted">{label}</dt>
+      <dd className="max-h-40 min-w-0 overflow-y-auto [overflow-wrap:anywhere]">
         {list.map((a, i) => {
           const text = fullAddress(a);
           return (
             <span key={i}>
               {i > 0 && ", "}
               {canShow && a.addr ? (
-                <button type="button" title={t.contacts.show({ address: a.addr })} onClick={() => void showSender(a)} className="text-left hover:underline">
+                <button type="button" data-print title={t.contacts.show({ address: a.addr })} onClick={() => void showSender(a)} className="text-left hover:underline">
                   {text}
                 </button>
               ) : (
@@ -314,22 +388,6 @@ function Addresses({ label, list }: { label: string; list: Address[] }) {
         })}
       </dd>
     </div>
-  );
-}
-
-function AttachmentLink({ messageId, attachment: a }: { messageId: number; attachment: Attachment }) {
-  return (
-    <li className="max-w-full">
-      <a
-        href={api.getPartUrl(messageId, a.id)}
-        download={a.name}
-        title={`${a.name} (${a.type})`}
-        className="flex items-baseline gap-2 rounded-control border border-line-strong px-2 py-1 text-12 hover:bg-selected/50"
-      >
-        <span className="truncate">{a.name}</span>
-        <span className="shrink-0 text-muted">{fileSize(a.size)}</span>
-      </a>
-    </li>
   );
 }
 

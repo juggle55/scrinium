@@ -4,14 +4,12 @@
 package cache
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -78,6 +76,8 @@ type Message struct {
 	SeenOnServer   bool `json:"seenOnServer,omitempty"`
 	Flagged        bool `json:"flagged"`
 	HasAttachments bool `json:"hasAttachments"`
+	// Snippet is the start of the text. It is empty until the message was opened once.
+	Snippet string `json:"snippet"`
 	// Conversation is missing in lists of single messages.
 	Conversation *Conversation `json:"conversation,omitempty"`
 
@@ -110,7 +110,7 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 
 // messageColumns have the user as their parameter.
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
-	COALESCE(m.from_addr, ''), m.received_at, m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.conversation, -m.id)`
+	COALESCE(m.from_addr, ''), m.received_at, m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), COALESCE(m.conversation, -m.id)`
 
 // Messages lists the messages of one mailbox, or its conversations.
 func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
@@ -123,37 +123,6 @@ func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped b
 	}
 	p, err := s.folder(ctx, userID, mailboxID, grouped, before, limit)
 	if err == nil && grouped {
-		err = s.describe(ctx, userID, &p, true)
-	}
-	return p, err
-}
-
-// UnifiedInbox does the same for the inboxes of all enabled accounts of a user.
-func (s *Store) UnifiedInbox(ctx context.Context, userID int64, grouped bool, before string, limit int) (Page, error) {
-	inboxes, err := s.q.Inboxes(ctx, userID)
-	if err != nil {
-		return Page{}, err
-	}
-
-	// The newest of each, merged. A single query would sort all of them.
-	all := []Message{}
-	for _, id := range inboxes {
-		p, err := s.folder(ctx, userID, id, grouped, before, limit+1)
-		if err != nil {
-			return Page{}, err
-		}
-		all = append(all, p.Messages...)
-	}
-	if before != "" && len(inboxes) == 0 {
-		if _, _, err := parseCursor(before); err != nil {
-			return Page{}, err
-		}
-	}
-	slices.SortFunc(all, func(a, b Message) int {
-		return cmp.Or(cmp.Compare(b.ReceivedAt, a.ReceivedAt), cmp.Compare(b.ID, a.ID))
-	})
-	p := cut(all, limit)
-	if grouped {
 		err = s.describe(ctx, userID, &p, true)
 	}
 	return p, err
@@ -205,7 +174,7 @@ func (s *Store) page(ctx context.Context, before string, limit int, query string
 		var m Message
 		var server, here bool
 		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &server, &here, &m.Flagged,
-			&m.HasAttachments, &m.conversation, &m.AccountID); err != nil {
+			&m.HasAttachments, &m.Snippet, &m.conversation, &m.AccountID); err != nil {
 			return Page{}, err
 		}
 		m.Seen, m.SeenOnServer = server || here, server

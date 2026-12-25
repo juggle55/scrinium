@@ -11,6 +11,7 @@ export const shortcuts: Shortcut[] = [
   ["Esc", "escape"],
   ["x", "select"],
   ["e", "archive"],
+  ["!", "junk"],
   ["#", "delete"],
   ["u", "seen"],
   ["s", "flag"],
@@ -40,7 +41,7 @@ export const contactShortcuts: Shortcut[] = [
 
 const repeatable = "jk";
 /** On some keyboards these need Alt or AltGr. */
-const special = "#?/";
+const special = "#?/!";
 
 /** Calls a function when its key is pressed, except while typing. */
 export function useShortcuts(actions: Record<string, () => void>) {

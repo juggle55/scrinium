@@ -4,6 +4,30 @@
 
 The new interface (milestone M11).
 
+- **A new shape for mail:** a narrow bar on the left has all your accounts, the calendar, the contacts
+  and the settings. Beside it are the folders of all accounts together: inboxes, starred, sent, drafts,
+  archive, junk and trash. The arrow next to each shows it per account. Click an account in the bar to
+  see only its own folders. Then come the list and the message, whose actions are icons now; the rest is
+  behind the three dots.
+- **On the phone,** mail, calendar and contacts are at the bottom, and so are the actions for a message.
+  The folders slide in from the left, and the back gesture closes them again.
+- **Starred messages** of all folders in one list, and **filters** above every list: unread, starred,
+  with attachments.
+- **Junk:** a button and the key `!` move a message to the junk folder.
+- **Refresh:** the button at the top of the bar looks for new mail at once.
+- Lists show the start of each text, once a message was opened. Dates say "Yesterday" and the day of
+  the week.
+- A new message can start from any of your addresses, with the arrow next to "New message".
+- To select several messages, move the mouse over a row, or press `x`. On the phone, tap "Select" after
+  the filters.
+- **The calendar in the new shape:** a small month next to the view shows which days have events, and
+  a click leads there. Month, week, day and list are above the view, and an event or its form opens
+  next to it. On the phone, "New event" is a button in reach of the thumb, an event fills the screen,
+  and a finger leads sideways through the days.
+- **Today's events next to an open message,** on very wide screens (from 1600 pixels on), with the first
+  one of tomorrow when nothing is left today. You can hide them; the three dots of the message bring
+  them back.
+- Contacts, settings and the form for writing work as before. They get their new shape next.
 - **New colours, light and dark:** Scrinium now has the colours of its icon, ink and parchment. In the
   settings, under "Appearance", you can choose between three themes: Scrinium, Neutral, which is grey
   as before, and High contrast for poor sight. Each of them is light, dark, or as your device.

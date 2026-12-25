@@ -20,6 +20,10 @@ type Scope struct {
 	// MailboxID is the folder to search, or 0 for all folders of the enabled
 	// accounts, except trash and junk.
 	MailboxID int64
+	// View limits the search to what a view across accounts shows, and AccountID to
+	// one account in it. See Store.View.
+	View      View
+	AccountID int64
 	// Keep lists messages that are included even if they do not match: those
 	// the user has just opened, and those whose text matches.
 	Keep []int64
@@ -27,13 +31,23 @@ type Scope struct {
 
 // Search finds messages of a user, newest first.
 func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope Scope, before string, limit int) (Page, error) {
-	boxes, err := s.searchFolders(ctx, userID, q, scope.MailboxID)
-	if err != nil {
-		return Page{}, err
-	}
-	folders := make([]int64, len(boxes))
-	for i, b := range boxes {
-		folders[i] = b.ID
+	var folders []int64
+	if scope.View != "" {
+		var err error
+		if folders, err = s.viewFolders(ctx, userID, scope.AccountID, scope.View); err != nil {
+			return Page{}, err
+		}
+		if scope.View == Starred {
+			q = append(slices.Clone(q), search.Condition{Kind: search.Flagged})
+		}
+	} else {
+		boxes, err := s.searchFolders(ctx, userID, q, scope.MailboxID)
+		if err != nil {
+			return Page{}, err
+		}
+		for _, b := range boxes {
+			folders = append(folders, b.ID)
+		}
 	}
 	if len(q) == 0 || len(folders) == 0 {
 		return Page{Messages: []Message{}}, nil

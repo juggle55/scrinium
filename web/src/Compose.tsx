@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { possibleSenders, senderLabel } from "./accounts.ts";
 import { api, ApiError, type Draft, type DraftContent, type Upload } from "./api";
 import { attachFile, closeDraft, forget, isUnsaved, loadDraft, openDraft, remember, rememberPlace, saveDraft, takeBack, takePlace } from "./drafts";
-import { MenuButton } from "./Drawer";
+import { MenuButton } from "./frame/MenuButton";
 import { fileSize } from "./format";
 import { t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";

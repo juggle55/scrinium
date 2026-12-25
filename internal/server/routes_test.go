@@ -107,8 +107,9 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/accounts/test", body: `{"accountId":$account,"email":"alice@example.test","username":"alice","imapHost":"imap.example.test","imapPort":993,"imapSecurity":"tls",
 			"smtpHost":"smtp.example.test","smtpPort":587,"smtpSecurity":"starttls"}`, code: "noAccount", writes: true}, // it uses the password
 	},
-	"PATCH /api/v1/accounts/{id}":  {{path: "/api/v1/accounts/$account", body: `{"displayName":"x"}`, code: "noAccount", writes: true}},
-	"DELETE /api/v1/accounts/{id}": {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},
+	"POST /api/v1/accounts/refresh": nil, // all of the user
+	"PATCH /api/v1/accounts/{id}":   {{path: "/api/v1/accounts/$account", body: `{"displayName":"x"}`, code: "noAccount", writes: true}},
+	"DELETE /api/v1/accounts/{id}":  {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},
 	"GET /api/v1/accounts/{id}/status": {
 		{path: "/api/v1/accounts/$account/status", code: "noAccount"},
 	},
@@ -151,10 +152,12 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"move","mailboxId":$ownMailbox}`, code: "gone", status: oneByOne, writes: true},
 		{path: "/api/v1/messages/actions", body: `{"ids":[$ownMessage],"action":"move","mailboxId":$mailbox}`, code: "noFolder", writes: true},
 	},
-	"GET /api/v1/unified-inbox": nil,
+	"GET /api/v1/views":        nil,
+	"GET /api/v1/views/{view}": {{path: "/api/v1/views/inbox?account=$account", code: "noAccount"}},
 	"POST /api/v1/search": {
 		{path: "/api/v1/search", body: `{"query":"x","mailboxId":$mailbox}`, code: "noFolder"},
 		{path: "/api/v1/search", body: `{"query":"nothing","keep":[$message]}`, status: oneByOne},
+		{path: "/api/v1/search", body: `{"query":"x","view":"inbox","accountId":$account}`, code: "noAccount"},
 	},
 	"POST /api/v1/search/texts": {{path: "/api/v1/search/texts", body: `{"query":"secret","mailboxId":$mailbox}`, code: "noFolder"}},
 
@@ -616,6 +619,10 @@ func TestSomeoneElsesSender(t *testing.T) {
 	d := decode[send.Draft](t, s.call(s.bob, "POST", "/api/v1/drafts", ids.fill(`{"accountId":$account}`), 201))
 	if d.AccountID != 0 || d.SenderID != 0 {
 		t.Errorf("new draft: %+v", d)
+	}
+	d = decode[send.Draft](t, s.call(s.bob, "POST", "/api/v1/drafts", ids.fill(`{"accountId":$ownAccount,"senderId":$sender}`), 201))
+	if d.AccountID == 0 || fmt.Sprint(d.SenderID) == ids.fill("$sender") {
+		t.Errorf("new draft from an address of someone else: %+v", d)
 	}
 	path := ids.fill("/api/v1/drafts/$ownDraft")
 	s.call(s.bob, "PUT", path, ids.fill(`{"senderId":$sender,"accountId":$account,"to":"x@x.test"}`), 204)

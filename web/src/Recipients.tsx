@@ -13,10 +13,12 @@ type Props = {
   placeholder?: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
+  /** The look of the field, if not that of the pages from before M11. */
+  className?: string;
 };
 
 /** Addresses separated by commas, with suggestions for the last one. */
-export default function Recipients({ label, value, autoFocus, placeholder, onChange, onBlur }: Props) {
+export default function Recipients({ label, value, autoFocus, placeholder, onChange, onBlur, className = `${field} !mt-0` }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0); // -1: none
   const start = lastEntry(value);
@@ -56,7 +58,7 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
   return (
     <div className="relative min-w-0 flex-1">
       <input
-        className={`${field} !mt-0`}
+        className={className}
         role="combobox"
         aria-label={label}
         aria-expanded={list.length > 0}

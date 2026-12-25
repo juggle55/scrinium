@@ -187,7 +187,7 @@ for (const [name, before] of [["with a clipboard", "Object.defineProperty(naviga
 
 inBrowser("writing to an address, and back to the contact", "/contacts/1", wide, async (page, api) => {
   await click(page, "bennett@studio-north.example");
-  await until(page, "location.pathname.startsWith('/compose/')");
+  await until(page, "/^\\/contacts\\/\\d+\\/compose\\//.test(location.pathname)");
   assert.equal(sent(api, "PUT /drafts/1 ")[0].to, "Anna Bennett <bennett@studio-north.example>, ");
   await click(page, "Schließen");
   await until(page, `location.pathname === "/contacts/1" && heading() === "Anna Bennett"`);
@@ -197,7 +197,7 @@ inBrowser("the two buttons on a phone write to the first address and call the fi
   await loaded(page);
   assert.equal(await ask(page, "button('Anrufen').getAttribute('href')"), "tel:+12025550147");
   await click(page, "Schreiben");
-  await until(page, "location.pathname.startsWith('/compose/')");
+  await until(page, "/^\\/contacts\\/\\d+\\/compose\\//.test(location.pathname)");
   assert.equal(sent(api, "PUT /drafts/1 ")[0].to, "Anna Bennett <anna.bennett@example.org>, ");
 });
 

@@ -525,7 +525,7 @@ inBrowser("in the order of the day, and a click opens one in the calendar", "/al
   await until(page, `location.pathname === "/all/inbox/1/m/1001" && heading() === "Christmas with Grandma: who is bringing what?" && ${today}`);
 });
 
-inBrowser("only from 1600 px on, and only next to an open message", "/", huge, async (page) => {
+inBrowser("only from 1600 px on, and only next to a message", "/", huge, async (page) => {
   await until(page, "document.querySelector('[data-list] li[data-message]')");
   assert.equal(await ask(page, `!!${today}`), false);
   await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");
@@ -535,7 +535,8 @@ inBrowser("only from 1600 px on, and only next to an open message", "/", huge, a
   await page.resize(huge);
   await until(page, today);
   await page.press("r");
-  await until(page, `location.pathname.startsWith("/compose/") && !${today}`);
+  // They stay next to the answer, so that nothing moves.
+  await until(page, `location.pathname.startsWith("/compose/") && document.activeElement.matches("textarea") && ${today}`);
 });
 
 inBrowser("nothing left: the first event of tomorrow", "/m/1001", huge, async (page) => {

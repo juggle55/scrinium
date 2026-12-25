@@ -868,6 +868,11 @@ export type DraftRequest = {
    * read-only, that of another one is proposed.
    */
   accountId?: number;
+  /**
+   * senderId starts a new message from one of the user's addresses instead. One that was
+   * removed meanwhile does not count.
+   */
+  senderId?: number;
   /** to answer, forward or go on with */
   messageId?: number;
   /** language is for the line above the quoted message, English by default. */

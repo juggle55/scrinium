@@ -149,6 +149,21 @@ func TestSendersAPI(t *testing.T) {
 	}
 	s.call(s.alice, "DELETE", path, "", 204)
 	s.call(s.alice, "DELETE", path, "", 404)
+
+	// A new message comes from the address that was asked for. One that is gone does not count.
+	from := func(id int64) int64 {
+		return decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d,"senderId":%d}`, a.ID, id), 201)).SenderID
+	}
+	s.call(s.alice, "POST", senders, `{"address":"club@example.test"}`, 201)
+	addresses := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].Senders
+	for _, sender := range addresses {
+		if got := from(sender.ID); got != sender.ID || len(addresses) < 2 {
+			t.Errorf("from %+v: %d", sender, got)
+		}
+	}
+	if got, usual := from(999), from(0); got != usual || usual == 0 {
+		t.Errorf("from an address that is gone: %d, usually %d", got, usual)
+	}
 }
 
 func TestFormatting(t *testing.T) {

@@ -620,6 +620,10 @@ func TestSomeoneElsesSender(t *testing.T) {
 	if d.AccountID != 0 || d.SenderID != 0 {
 		t.Errorf("new draft: %+v", d)
 	}
+	d = decode[send.Draft](t, s.call(s.bob, "POST", "/api/v1/drafts", ids.fill(`{"accountId":$ownAccount,"senderId":$sender}`), 201))
+	if d.AccountID == 0 || fmt.Sprint(d.SenderID) == ids.fill("$sender") {
+		t.Errorf("new draft from an address of someone else: %+v", d)
+	}
 	path := ids.fill("/api/v1/drafts/$ownDraft")
 	s.call(s.bob, "PUT", path, ids.fill(`{"senderId":$sender,"accountId":$account,"to":"x@x.test"}`), 204)
 	if d := decode[send.Draft](t, s.call(s.bob, "GET", path, "", 200)); d.AccountID != 0 || d.SenderID != 0 || d.To != "x@x.test" {

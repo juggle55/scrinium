@@ -24,7 +24,7 @@ func (s *Service) NewLogin(userID, sessionID int64, userAgent string) {
 		for _, id := range devices {
 			s.start("sending", func() error {
 				return s.deliver(id, time.Time{}, func(t target) notification {
-					n := notification{Path: "/settings", Tag: fmt.Sprintf("login-%d", sessionID), Language: t.language}
+					n := notification{Path: "/settings/security", Tag: fmt.Sprintf("login-%d", sessionID), Language: t.language}
 					n.Title, n.Body = phrase.NotificationIn(t.language).NewLogin(deviceName(userAgent))
 					return n
 				})

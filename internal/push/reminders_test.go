@@ -279,7 +279,7 @@ func TestUnreadBadge(t *testing.T) {
 	id, err := e.auth.SessionID(t.Context(), e.session)
 	e.must(err)
 	e.must(e.service.Test(t.Context(), 1, id))
-	e.eventually("3 new messages|Cy, Bob, Ada|/\nScrinium|Notifications work on this device.|/settings")
+	e.eventually("3 new messages|Cy, Bob, Ada|/\nScrinium|Notifications work on this device.|/settings/notifications")
 	if e.unread != nil {
 		t.Errorf("unread %v although it is off", *e.unread)
 	}

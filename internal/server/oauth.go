@@ -76,6 +76,10 @@ func (s *server) startSignIn(ctx context.Context, in signInAt) (out signInRespon
 	return out, nil
 }
 
+// accountSettings is where the browser shows the mail accounts, and how the sign-in ended if
+// "?signin" follows. See web/src/settings/areas.ts.
+const accountSettings = "/settings/accounts"
+
 // providerAnswer is what the provider adds to the address.
 type providerAnswer struct {
 	State       string `query:"state,omitempty"`
@@ -92,14 +96,14 @@ func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request, in provide
 		if !errors.Is(err, auth.ErrNoSession) {
 			slog.Error("cannot check the session", "err", err)
 		}
-		redirect(w, "/settings") // shows the login
+		redirect(w, accountSettings) // shows the login
 		return
 	}
 	session := s.sessionToken(r.Context())
 	pending, ok := s.signIns.Take(session, in.State)
 	if !ok || pending.UserID != user.ID {
 		s.signIns.Finish(session, oauth.Result{Error: phrase.SignInUsed.Say()})
-		redirect(w, "/settings?signin")
+		redirect(w, accountSettings+"?signin")
 		return
 	}
 	result := oauth.Result{AccountID: pending.AccountID}
@@ -109,7 +113,7 @@ func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request, in provide
 		result.AccountID = id
 	}
 	s.signIns.Finish(session, result)
-	redirect(w, "/settings?signin")
+	redirect(w, accountSettings+"?signin")
 }
 
 func redirect(w http.ResponseWriter, path string) {

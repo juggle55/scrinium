@@ -437,7 +437,7 @@ func TestNoAnswerAndPrivateAddresses(t *testing.T) {
 		t.Errorf("the local network was reached: %v", err)
 	}
 	e.must(e.service.Test(t.Context(), 1, id))
-	e.eventually("Scrinium|Notifications work on this device.|/settings")
+	e.eventually("Scrinium|Notifications work on this device.|/settings/notifications")
 	e.remote.Close()
 	if err := e.service.Test(t.Context(), 1, id); err == nil {
 		t.Error("no error without a push service")

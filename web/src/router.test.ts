@@ -108,3 +108,56 @@ test("a page that would lose something asks before it is left", () => {
   assert.ok(!asks(() => navigate("/elsewhere")));
   assert.equal(path(), "/elsewhere");
 });
+
+test("a page can take the place of entries below its own", () => {
+  const browser = fakeWindow("/");
+  navigate("/m/9");
+  navigate("/compose/7");
+  navigate("/m/9", { replace: true, over: 1 });
+  assert.deepEqual(browser.entries.map((e) => e.path), ["/", "/m/9", "/compose/7"]); // the last one is ahead
+  assert.equal(browser.now().path, "/m/9");
+  browser.history.back();
+  assert.equal(browser.now().path, "/");
+});
+
+test("the drawer opens and closes over a page that asks", () => {
+  const browser = fakeWindow("/");
+  navigate("/form", { state: { filter: "unread" } });
+  let asked = 0;
+  let go: (() => void) | undefined;
+  holdPage((then) => {
+    asked++;
+    go = then;
+  });
+  openDrawer();
+  assert.deepEqual(browser.now(), { path: "/form", state: { filter: "unread", drawer: true } });
+  closeDrawer();
+  assert.deepEqual(browser.now(), { path: "/form", state: { filter: "unread" } });
+  // What changes on the page does not leave it.
+  navigate("/form", { replace: true, state: { filter: "starred" } });
+  assert.deepEqual(browser.now(), { path: "/form", state: { filter: "starred" } });
+  assert.equal(asked, 0);
+  openDrawer();
+  navigate("/elsewhere");
+  assert.equal(asked, 1);
+  assert.equal(browser.now().path, "/form");
+  go!();
+  assert.equal(browser.now().path, "/elsewhere");
+  browser.history.back();
+  assert.deepEqual(browser.now(), { path: "/form", state: { filter: "starred" } });
+});
+
+test("a page that stops asking while the browser is on its way still lets it go", () => {
+  const browser = fakeWindow("/");
+  navigate("/form");
+  const release = holdPage(() => assert.fail("nothing would be lost any more"));
+  // As if everything had been stored right after the back button.
+  const { go } = browser.history;
+  browser.history.go = function (by: number) {
+    browser.history.go = go;
+    release();
+    go.call(this, by);
+  };
+  go.call(browser.history, -1);
+  assert.equal(browser.now().path, "/");
+});

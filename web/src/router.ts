@@ -6,21 +6,51 @@ import { useSyncExternalStore } from "react";
 const changed = "scrinium:navigate";
 
 /**
- * With replace, the back button skips the page we come from. The state belongs
- * to the entry in the history and must be plain JSON. See usePageState.
+ * With replace, the back button skips the page we come from, and with over so many
+ * entries below it, too. The state belongs to the entry in the history and must be
+ * plain JSON. See usePageState.
  */
-export function navigate(path: string, { replace = false, state = null as unknown } = {}) {
-  if (path !== window.location.pathname || state !== null) {
-    leave(() => {
-      // What is chosen in the drawer takes the place of its entry.
-      if (replace || drawerOpen()) {
-        window.history.replaceState(numbered(state, at()), "", path);
-      } else {
-        window.history.pushState(numbered(state, at() + 1), "", path);
-      }
-      window.dispatchEvent(new Event(changed));
-    });
+export function navigate(path: string, { replace = false, over = 0, state = null as unknown } = {}) {
+  if (path === window.location.pathname && state === null) {
+    return;
   }
+  const go = (replace: boolean) => {
+    arrive?.();
+    // What is chosen in the drawer takes the place of its entry.
+    if (replace || drawerOpen()) {
+      window.history.replaceState(numbered(state, at()), "", path);
+    } else {
+      window.history.pushState(numbered(state, at() + 1), "", path);
+    }
+    if (kept) {
+      kept.state = window.history.state;
+    }
+    window.dispatchEvent(new Event(changed));
+  };
+  if (over > 0) {
+    leave(() => stepBack(over, () => go(true)));
+  } else if (replace && path === window.location.pathname) {
+    go(true); // still the same page
+  } else {
+    leave(() => go(replace));
+  }
+}
+
+/** Ends the way back that is under way. Until then, nobody hears of the entry it leads to. */
+let arrive: (() => void) | undefined;
+
+/** Goes back by some entries, and then on from there. */
+function stepBack(by: number, then: () => void) {
+  const arrived = () => {
+    arrive?.();
+    then();
+  };
+  arrive = () => {
+    arrive = undefined;
+    window.removeEventListener("popstate", arrived);
+  };
+  window.addEventListener("popstate", arrived);
+  window.history.go(-by);
 }
 
 // Every entry knows its number, because the browser does not say whether someone went back
@@ -56,7 +86,7 @@ export function holdPage(ask: Ask): () => void {
   asking.add(ask);
   return () => {
     asking.delete(ask);
-    if (asking.size === 0) {
+    if (asking.size === 0 && wanted === undefined) {
       letGo();
     }
   };
@@ -91,7 +121,16 @@ function moved() {
   if (by === 0 && wanted !== undefined) {
     const steps = wanted;
     wanted = undefined;
+    if (asking.size === 0) {
+      letGo(); // nothing would be lost any more
+    }
     leave(() => window.history.go(steps));
+    return;
+  }
+  // The drawer opens and closes over the page.
+  if (wanted === undefined && window.location.pathname === kept!.path && (by === 0 || (by === 1 && drawerOpen()))) {
+    kept!.state = window.history.state;
+    window.dispatchEvent(new Event(changed));
     return;
   }
   wanted = by || -1; // entries from before an update have no number
@@ -103,13 +142,16 @@ function moved() {
 
 type DrawerState = { drawer?: true };
 
-const drawerOpen = () => (window.history.state as DrawerState | null)?.drawer === true;
+export const drawerOpen = () => (window.history.state as DrawerState | null)?.drawer === true;
 
 export const useDrawer = () => usePageState<DrawerState>()?.drawer === true;
 
 export function openDrawer() {
   if (!drawerOpen()) {
     window.history.pushState({ ...window.history.state, drawer: true, at: at() + 1 } satisfies DrawerState & Numbered, "");
+    if (kept) {
+      kept.state = window.history.state;
+    }
     window.dispatchEvent(new Event(changed));
   }
 }
@@ -145,12 +187,12 @@ export function followLink(link: string) {
 
 function subscribe(changedPage: () => void) {
   // While a page asks, the browser comes back to it. It does not matter who hears of that first.
-  const callback = () => !kept && changedPage();
+  const callback = () => !kept && !arrive && changedPage();
   window.addEventListener("popstate", callback);
-  window.addEventListener(changed, callback);
+  window.addEventListener(changed, changedPage);
   return () => {
     window.removeEventListener("popstate", callback);
-    window.removeEventListener(changed, callback);
+    window.removeEventListener(changed, changedPage);
   };
 }
 

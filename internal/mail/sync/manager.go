@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/retry"
 )
 
 // State is what a worker is doing.
@@ -42,6 +43,8 @@ type Options struct {
 	Poll        time.Duration // between checks of folders without IDLE
 	MinBackoff  time.Duration // before the first retry, see package retry
 	TextTimeout time.Duration // for searching the texts of one folder
+	// PreviewTimeout is for one batch of them, see previews.go.
+	PreviewTimeout time.Duration
 	// Arrived is told about new mail in the inbox, but not about what a first
 	// sync finds. It must not block.
 	Arrived func(userID, accountID int64, messages []Arrival)
@@ -75,6 +78,7 @@ type Manager struct {
 
 	statusMu sync.Mutex
 	statuses map[int64]Status
+	previews map[int64]*previewQueue // of running workers, by account
 }
 
 // watchDeleted is how often to look for accounts that do not exist any more.
@@ -98,8 +102,11 @@ func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, o
 	if opts.TextTimeout == 0 {
 		opts.TextTimeout = time.Minute
 	}
+	if opts.PreviewTimeout == 0 {
+		opts.PreviewTimeout = time.Minute
+	}
 	return &Manager{accounts: accounts, cache: cache, hub: hub, opts: opts, opener: newOpener(accounts),
-		workers: map[int64]*handle{}, texts: map[int64]*TextSearch{}, statuses: map[int64]Status{}}
+		workers: map[int64]*handle{}, texts: map[int64]*TextSearch{}, statuses: map[int64]Status{}, previews: map[int64]*previewQueue{}}
 }
 
 // Start starts a worker for every enabled account.
@@ -257,6 +264,9 @@ func (m *Manager) halt(accountID int64) {
 		h.cancel()
 		<-h.done
 		delete(m.workers, accountID)
+		m.statusMu.Lock()
+		delete(m.previews, accountID)
+		m.statusMu.Unlock()
 	}
 	// Before the change, so that nobody waits for a connection that is no longer
 	// wanted. After it, resume does the same.
@@ -311,7 +321,11 @@ func (m *Manager) start(accountID int64) {
 		cache: m.cache, opts: m.opts, log: slog.With("account", accountID),
 		status:  Status{AccountID: accountID, State: Syncing, LastSuccess: last},
 		publish: m.hub.Publish, report: m.setStatus, poke: h.poke, look: h.look,
+		wanted: previewQueue{wake: make(chan struct{}, 1)}, previewBackoff: retry.Backoff{Shortest: m.opts.MinBackoff}, failedPreviews: map[int64]bool{},
 	}
+	m.statusMu.Lock()
+	m.previews[accountID] = &w.wanted
+	m.statusMu.Unlock()
 	go func() {
 		defer close(h.done)
 		defer cancel()

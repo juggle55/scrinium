@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Contact } from "../apiTypes.ts";
-import { addressLines, filterContacts, findByAddress, initials, phoneLink, searchable, sortContacts, splitName, websiteLink } from "./contacts.ts";
+import type { Contact, ContactEntry } from "../apiTypes.ts";
+import { addressLines, asWord, filterContacts, findByAddress, initials, mailAddresses, phoneLink, searchable, sortContacts, splitName, websiteLink } from "./contacts.ts";
 
 let id = 0;
 const contact = (firstName: string, lastName: string, rest: Partial<Contact> = {}): Contact => ({
@@ -27,6 +27,12 @@ test("filters by words and phone numbers", () => {
   ]) {
     assert.equal(names(filterContacts(list, query)), want, query);
   }
+});
+
+test("addresses to write to and to search for", () => {
+  const emails = (...values: string[]): { emails: ContactEntry[] } => ({ emails: values.map((value) => ({ id: "", kind: "", label: "", preferred: false, value })) });
+  assert.deepEqual(mailAddresses(emails("a@", "Ann <ann@x.test>", "@x.test", "no address", "ann@x.test", "-b@y.test")), ["ann@x.test", "-b@y.test"]);
+  assert.deepEqual([asWord("ann@x.test"), asWord("-b@y.test")], ["ann@x.test", '"-b@y.test"']);
 });
 
 test("small things", () => {

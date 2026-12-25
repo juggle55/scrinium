@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, preferencesQuery, reloadCalendar, reloadContacts, reloadLogins, viewsQuery,
+  outboxQuery, preferencesQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -123,6 +123,9 @@ function reloader(client: QueryClient) {
           (changed.has("all") || list === "search" || (list === "view" ? showsChange(view as View, roles) : changed.has(list as number))),
       });
       await reloadQueries(client, { queryKey: conversationKey });
+      if (more) {
+        await reloadContactMessages();
+      }
       await new Promise((resolve) => setTimeout(resolve, minReloadInterval));
     }
     running = false;

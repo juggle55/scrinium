@@ -11,7 +11,7 @@ import MessageView from "./MessageView";
 import { folderLabel } from "./folders";
 import { fullDateTime, shortDate } from "./format";
 import { accountsQuery, conversationQuery, mailboxesQuery, messageQuery, preferencesQuery } from "./queries";
-import { navigate } from "./router";
+import { navigate, usePageState } from "./router";
 import Reader from "./Reader";
 import { pixels, useScreen, useTouch } from "./screen";
 import SelectionBar, { sameAccount, type MessageActions, type Offered } from "./SelectionBar";
@@ -54,6 +54,9 @@ type Props = {
   /** Scrolls with the messages, above them. */
   above?: ReactNode;
 };
+
+/** What a page of the mail remembers of where its message was opened. */
+export type OpenedFrom = { fromContact?: true };
 
 /**
  * The messages of a folder, of a view across accounts or of a search, with the open one
@@ -131,7 +134,15 @@ export default function MessageList({
     // leads to the list and not through everything that was read.
     navigate(`${path === "/" ? "" : path}/m/${id}`, { replace: selected !== undefined, state: window.history.state });
   }
-  const close = (replace = false) => navigate(path, { replace, state: window.history.state });
+  // A message that was opened from a contact leads back there, also after others were read.
+  const fromContact = usePageState<OpenedFrom>()?.fromContact;
+  function close(gone = false) {
+    if (fromContact && !gone) {
+      window.history.back();
+    } else {
+      navigate(path, { replace: gone, state: fromContact ? null : window.history.state });
+    }
+  }
 
   const mailboxes = useQuery(mailboxesQuery);
   const selection = useSelection(messages, listed);
@@ -369,6 +380,7 @@ export default function MessageList({
           title={title}
           messages={current}
           account={accounts.data?.find((a) => a.id === (current[0] ?? opened ?? together?.[0])?.accountId)}
+          back={fromContact ? t.contacts.backToContact : t.message.back}
           onClose={() => close()}
           does={does}
           {...offered(current)}

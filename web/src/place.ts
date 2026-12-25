@@ -24,6 +24,8 @@ export type Place = {
   path: string;
   /** The open message. */
   message?: number;
+  /** The open contact. */
+  contact?: number;
 };
 
 export const viewPath = (view: View, account = 0) => (view === "inbox" && !account ? "/" : `/all/${view}${account ? `/${account}` : ""}`);
@@ -36,7 +38,8 @@ const pages = /^\/(search|drafts|outbox|compose)(\/|$)/;
 export function readPlace(address: string): Place {
   const part = /^\/(calendar|contacts|settings)(\/|$)/.exec(address)?.[1] as Part | undefined;
   if (part) {
-    return { part, path: `/${part}` };
+    const contact = id(/^\/contacts\/(\d+)\/?$/.exec(address)?.[1]);
+    return { part, path: `/${part}`, ...(contact && { contact }) };
   }
   const [, before, opened] = /^(.*?)(?:\/m\/(\d+))?\/?$/.exec(address)!;
   const message = id(opened);
@@ -84,7 +87,7 @@ export type Screen = "phone" | "medium" | "large" | "wide" | "widest";
 export const breakpoints = { medium: 48, large: 64, wide: 75, widest: 100 };
 
 /** What is open on a page and needs all of a phone. */
-export type Open = "message" | "event" | "form";
+export type Open = "message" | "event" | "contact" | "form";
 
 export type Layout = {
   /** The narrow bar on the left. */
@@ -95,7 +98,7 @@ export type Layout = {
   drawer: boolean;
   /** List and message are next to each other. Otherwise there is one of them. */
   both: boolean;
-  /** An open event or its form is next to the calendar. Otherwise it takes its place. */
+  /** An open event is next to the calendar, and an open contact next to the list, as are their forms. Otherwise they take its place. */
   beside: boolean;
   /** Today's events are next to the open message. */
   today: boolean;

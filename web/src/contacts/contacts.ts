@@ -83,5 +83,11 @@ export function splitName(name: string): { firstName: string; lastName: string }
 export const findByAddress = (list: Contact[], addr: string) =>
   list.find((c) => c.emails.some((e) => e.toLowerCase() === addr.toLowerCase()));
 
+/** The addresses that someone can write to, as the server sees it, the preferred one first. */
+export const mailAddresses = (c: Pick<ContactDetails, "emails">) => c.emails.map((e) => e.value).filter((addr) => /^[^\s<>,;]+@[^\s<>,;@]+$/.test(addr));
+
+/** An address for the search, where a sign at the start would leave out what has it. */
+export const asWord = (addr: string) => (addr.startsWith("-") ? `"${addr}"` : addr);
+
 /** What stands below the name in the details. */
 export const position = (c: ContactDetails) => [c.title, c.department, c.organization].filter(Boolean).join(", ");

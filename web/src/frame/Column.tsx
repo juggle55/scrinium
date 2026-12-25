@@ -6,6 +6,7 @@ import { api, type User } from "../api";
 import { JumpMonth, NewEventButton } from "../calendar/CalendarColumn";
 import CalendarList from "../calendar/CalendarList";
 import AddressBookList from "../contacts/AddressBookList";
+import { NewContactButton } from "../contacts/NewContactButton";
 import { t } from "../i18n";
 import type { Place } from "../place.ts";
 import { accountsQuery } from "../queries";
@@ -64,9 +65,18 @@ export function Column({ place, chosen, user }: Props & { user: User }) {
   );
 }
 
-/** What the part is for: a new message or event. */
+/** What the part is for: a new message, event or contact. */
 export function CreateButton({ place, chosen, className }: Props & { className?: string }): ReactNode {
-  return place.part === "mail" ? <WriteButton chosen={chosen} className={className} /> : place.part === "calendar" ? <NewEventButton className={className} /> : null;
+  switch (place.part) {
+    case "mail":
+      return <WriteButton chosen={chosen} className={className} />;
+    case "calendar":
+      return <NewEventButton className={className} />;
+    case "contacts":
+      return <NewContactButton className={className} />;
+    case "settings":
+      return null;
+  }
 }
 
 /** A new message, from the usual address or another one. Missing if there is nothing to send from. */

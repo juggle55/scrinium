@@ -21,7 +21,8 @@ small server.
 > addresses, each with a name and a signature. Drafts are on the mail server, too, and
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
 > Accounts, calendars and address books can be connected read-only. The new interface is there
-> for mail, the calendar and contacts, which show the latest messages with a person; settings follow.
+> for mail, the calendar, contacts, which show the latest messages with a person, and the settings; the form for
+> writing follows.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -80,7 +81,7 @@ make dev-api     # terminal 1: Go server on http://localhost:8080
 make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 ```
 
-Then add the GreenMail account in the settings: `alice@example.test` as address
+Then add the GreenMail account in the settings, under "Mail accounts": `alice@example.test` as address
 and user name, any password, server `localhost`, IMAP port 3143, SMTP port
 3025, encryption "None". Run `make seed` again to see mail arrive live.
 
@@ -140,7 +141,7 @@ the oldest user. These commands manage the others, also while Scrinium runs:
 |-------------------|---|
 | `add [--admin] <name>` | Creates a user, and asks for the password |
 | `invite <name>` | Prints a link with which the user chooses a password. It works once, for seven days, and needs `SCRINIUM_PUBLIC_URL`. The page behind it is not there yet: it comes with M11 |
-| `passwd <name>` | Changes a password and logs that user out everywhere. Passkeys stay; the user can delete them in the settings |
+| `passwd <name>` | Changes a password and logs that user out everywhere. Passkeys stay; the user can delete them in the settings, under "Security" |
 | `list` | Shows all users: administrators, who is locked, when they were last here, open invitations |
 | `admin <name> on` or `off` | Makes someone an administrator, or takes it back |
 | `lock <name>`, `unlock <name>` | A locked user is logged out everywhere and cannot log in. Nothing is deleted, and their mail is still loaded |
@@ -156,15 +157,15 @@ workflow on every push to `main` and on `v*` tags.
 
 ### Notifications
 
-Phones and computers can show new mail and remind you of events while Scrinium is closed; turn it on in the settings of
-each device. Scrinium has to reach the push service of the browser over HTTPS, for example
+Phones and computers can show new mail and remind you of events while Scrinium is closed; turn it on on
+each device, in the settings under "Notifications". Scrinium has to reach the push service of the browser over HTTPS, for example
 `*.push.apple.com`, `fcm.googleapis.com` or `updates.push.services.mozilla.com`. If your server
 may not connect to the internet freely, allow these. They cannot read the notifications.
 
 ### Passkeys
 
-Everyone can add passkeys in the settings and then log in with a fingerprint, a face, a PIN or a
-security key. The password keeps working. Passkeys need HTTPS and a domain; IP addresses do not work.
+Everyone can add passkeys in the settings, under "Security", and then log in with a fingerprint, a face, a
+PIN or a security key. The password keeps working. Passkeys need HTTPS and a domain; IP addresses do not work.
 
 **They belong to the domain for good.** If you move Scrinium to another one, everyone has to log in
 with the password and add new ones. If Scrinium can be reached at several addresses, set

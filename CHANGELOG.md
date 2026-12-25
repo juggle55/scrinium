@@ -36,7 +36,14 @@ The new interface (milestone M11).
   all your accounts. A click opens one, and closing it leads back to the contact. "All messages with …"
   searches for the rest.
 - On the phone, going back to a list right after scrolling no longer shows it empty.
-- Settings and the form for writing work as before. They get their new shape next.
+- **Settings in the new shape:** seven areas instead of one long page, each with an address of its own: mail accounts,
+  reading and writing, calendar and contacts, appearance, notifications, security, and the app. On the computer they are
+  in the column on the left; on the phone they are a list, and logging out is at its end. A dot marks the area where
+  something needs you, such as an account that has stopped, and messages about it lead right there.
+- An account and its addresses open on pages of their own, so a reload or the back button no longer loses the
+  place. Forms in the settings ask before you leave them with changes.
+- A notification about a new login opens "Security".
+- The form for writing works as before. It gets its new shape next.
 - **New colours, light and dark:** Scrinium now has the colours of its icon, ink and parchment. In the
   settings, under "Appearance", you can choose between three themes: Scrinium, Neutral, which is grey
   as before, and High contrast for poor sight. Each of them is light, dark, or as your device.

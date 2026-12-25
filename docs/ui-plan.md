@@ -26,8 +26,7 @@ languages from files (task 31), themes as files with light and dark (task 37).
 
 ## 3. The shape
 
-**Built for the mail** (task 38), the calendar (task 43) and the contacts (task 44). The settings have
-the frame, their pages follow.
+**Built for the mail** (task 38), the calendar (task 43), the contacts (task 44) and the settings (task 45).
 
 **Decided (24 December), after comparing Hylki and Bulwark:** the menu as in
 Hylki.
@@ -111,6 +110,8 @@ most? Whatever the answer: touch targets of 44 px, text at 4.5:1.
 settings (45), the form for writing (46), then the users in the settings (39).
 
 ## 10. Settings
+
+**Built** (task 45). "The interface" in `docs/architecture.md` says how. The users follow with task 39.
 
 **Decided (25 December):** separate areas instead of one long page, such as accounts,
 appearance, notifications, and users for administrators (task 39). Task 45 has the list.

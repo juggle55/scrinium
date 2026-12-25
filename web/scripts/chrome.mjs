@@ -183,7 +183,7 @@ export class Page {
 
   /** Presses a key with the codes that a keyboard sends: "Escape", "Tab", "e". */
   async press(key, { shift = false } = {}) {
-    const codes = { Escape: 27, Tab: 9, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35 };
+    const codes = { Escape: 27, Tab: 9, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
     const text = key.length === 1 ? key : key === "Enter" ? "\r" : undefined;
     const event = { key, windowsVirtualKeyCode: codes[key] ?? key.toUpperCase().charCodeAt(0), modifiers: shift ? 8 : 0 };
     await this.#send("Input.dispatchKeyEvent", { ...event, type: text ? "keyDown" : "rawKeyDown", text });
@@ -199,6 +199,16 @@ export class Page {
     await this.#send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     await this.#send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
     await this.#send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+
+  /** Moves a finger from one place to another, as [x, y]. */
+  async swipe(from, to) {
+    const at = (share) => [{ x: from[0] + (to[0] - from[0]) * share, y: from[1] + (to[1] - from[1]) * share }];
+    await this.#send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (const share of [0.25, 0.5, 0.75, 1]) {
+      await this.#send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(share) });
+    }
+    await this.#send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
 
   /** A picture as PNG. */

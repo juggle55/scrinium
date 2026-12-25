@@ -132,7 +132,8 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
     ...(open && { Escape: close }),
   });
   // The month and the list are too long to swipe through them by mistake.
-  const swipe = useSwipe(narrow && (view === "day" || view === "week") ? step : undefined);
+  const surface = useRef<HTMLDivElement>(null);
+  useSwipe(surface, narrow && (view === "day" || view === "week") ? step : undefined);
 
   const status = calendars.data?.status;
   const loading = !events.data ? !events.isError : status?.state === "syncing";
@@ -220,7 +221,7 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
         )}
       </div>
       <div className="flex min-h-0 flex-1">
-        <div data-view={view} {...swipe} className={`relative min-h-0 min-w-0 flex-1 flex-col bg-surface-list ${opened && !beside ? "hidden" : "flex"}`}>
+        <div ref={surface} data-view={view} className={`relative min-h-0 min-w-0 flex-1 flex-col bg-surface-list ${opened && !beside ? "hidden" : "flex"}`}>
           {view === "month" ? (
             // On phones, days are too small to hit a free place.
             <Month {...props} onNew={narrow ? undefined : props.onNew} month={day.slice(0, 7)} />

@@ -122,7 +122,8 @@ export function CalendarBar({ view, day, days, note, onStep, onToday, onView, on
             {step(1)}
           </div>
           <h1 className="min-w-0 truncate text-20 font-bold">{heading}</h1>
-          <span className="min-w-0 truncate pt-1 text-13 text-muted">{line([week, note])}</span>
+          {/* Gives way before the heading does. */}
+          <span className="min-w-0 shrink-[999] truncate pt-1 text-13 text-muted">{line([week, note])}</span>
           {!column && onNew && <IconButton icon="add" label={t.form.create} shortcut="c" onClick={onNew} className="-mr-2 ml-auto @min-[53rem]:mr-1" />}
         </div>
         {/* Without the room, below the title, as the filters in the mail. */}

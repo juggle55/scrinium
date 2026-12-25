@@ -84,11 +84,13 @@ export type Options = {
   /** Only the events with these ids. */
   events?: number[];
   hiddenCalendars?: number[];
+  /** The calendar server refuses the login that worked before. */
+  calendarStopped?: boolean;
 };
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -347,7 +349,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /auth/passkeys": return { passkeys: [] } satisfies PasskeySettings;
       case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }] as LoginEntry[];
       case "GET /dav/account": return { configured: true, username: login ? "robin" : "", needsPassword: false } satisfies DAVAccount;
-      case "GET /calendars": return { calendars: login ? calendars : [], status: login ? { state: "idle", lastSuccess: new Date(now).toISOString() } : null } satisfies Calendars;
+      case "GET /calendars": return { calendars: login ? calendars : [], status: login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null } satisfies Calendars;
       case "PATCH /calendars/#": Object.assign(calendars.find((c) => c.id === id)!, body); return null;
       case "GET /calendar/events": {
         const [from, to] = [query.get("from")!, query.get("to")!].map((t) => Date.parse(t));

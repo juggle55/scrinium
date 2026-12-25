@@ -1,0 +1,582 @@
+// The pages of the calendar, and today's events next to the mail. screens.test.mjs runs them.
+
+import assert from "node:assert/strict";
+import { describe } from "node:test";
+import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "./browser.mjs";
+
+const oma = "1:";
+const event = (key) => `document.querySelector('[data-view] [data-event="${key}"]')`;
+const panel = "document.querySelector('[data-panel]')";
+const title = "all('[data-panel] h1, [data-panel] h2').at(-1)?.innerText";
+const small = "document.querySelector('[role=grid]')";
+const said = "document.querySelector('[data-bar] ~ [role=status], [data-bar] [role=status]').textContent";
+const events = "[...document.querySelectorAll('[data-view] [data-event]')].filter(visible)";
+const week = "/calendar/week/2026-12-24";
+const loaded = async (page) => until(page, `${events}.length > 0`);
+const openEvent = async (page, key) => {
+  await until(page, event(key));
+  await page.run(`${event(key)}.click()`);
+  await until(page, `visible(document.querySelector('[data-panel] dl'))`);
+};
+
+/**
+ * A clock that the test moves. goTo lets the time pass, with everything that waits for it.
+ * sleepUntil is a computer that slept: nothing has run meanwhile.
+ */
+const ownClock = `{
+  let skipped = 0;
+  const Before = Date;
+  window.Date = class extends Before {
+    constructor(...args) { super(...(args.length ? args : [Before.now() + skipped])); }
+    static now() { return Before.now() + skipped; }
+  };
+  const waiting = new Map();
+  const [set, clear] = [window.setTimeout, window.clearTimeout];
+  let last = 1e9;
+  window.setTimeout = (run, ms = 0, ...args) => {
+    if (ms < 1000) return set(run, ms, ...args);
+    waiting.set(++last, { run: () => run(...args), at: Date.now() + ms });
+    return last;
+  };
+  window.clearTimeout = (id) => { waiting.delete(id); clear(id); };
+  window.sleepUntil = (moment) => { skipped += Before.parse(moment) - Date.now(); };
+  window.goTo = (moment) => {
+    const end = Before.parse(moment);
+    for (;;) {
+      const [id, next] = [...waiting].filter(([, w]) => w.at <= end).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+      if (!next) break;
+      waiting.delete(id);
+      skipped += Math.max(0, next.at - Date.now());
+      next.run();
+    }
+    skipped += end - Date.now();
+  };
+}`;
+
+describe("the pages of the calendar", { concurrency: 4 }, () => {
+for (const [width, want] of Object.entries({
+  390: { rail: false, column: false, bottom: true, menu: true, month: false, date: true, floating: true, view: true, panel: false },
+  768: { rail: true, column: false, bottom: false, menu: true, month: false, date: false, floating: false, view: true, panel: false },
+  1024: { rail: true, column: false, bottom: false, menu: true, month: false, date: false, floating: false, view: true, panel: false },
+  1280: { rail: true, column: true, bottom: false, menu: false, month: true, date: false, floating: false, view: true, panel: false },
+  1600: { rail: true, column: true, bottom: false, menu: false, month: true, date: false, floating: false, view: true, panel: false },
+})) {
+  const see = `({
+    rail: !!rail(), column: all("nav").some((n) => n.getAttribute("aria-label") === "Kalender"), bottom: all("nav").some((n) => n.getAttribute("aria-label") === "Seiten"),
+    menu: all("[data-menu]").length === 1, month: visible(${small}), date: all("header input[type=date], header ~ div > input[type=date]").length === 1,
+    floating: all("[data-floating]").length === 1, view: all("[data-view]").length === 1, panel: all("[data-panel]").length === 1,
+  })`;
+  const alone = "[all('main').length, all('h1').length, document.documentElement.scrollWidth <= innerWidth].join()";
+  const name = Number(width) < 768 ? "24. Dez. – 22. Jan." : "21.–27. Dezember 2026";
+  inBrowser(`what shows where at ${width} px`, "/calendar", { width: Number(width), height: 844 }, async (page) => {
+    await loaded(page);
+    assert.equal(await ask(page, "location.pathname"), Number(width) < 768 ? "/calendar/list/2026-12-24" : week);
+    assert.deepEqual(await ask(page, see), want);
+    assert.equal(await ask(page, "heading()"), name);
+    assert.ok(await ask(page, "!!button('Neuer Termin')"));
+    assert.equal(await ask(page, "all('button[aria-pressed]').map((b) => b.innerText).join()"), "Monat,Woche,Tag,Liste");
+    assert.equal(await ask(page, alone), "1,1,true");
+
+    // Next to the view, in its place, or on all of a phone.
+    const besides = Number(width) >= 1024;
+    const open = { ...want, panel: true, view: besides, ...(width === "390" && { menu: false, bottom: false, date: false, floating: false }) };
+    await openEvent(page, oma);
+    assert.deepEqual(await ask(page, see), open);
+    assert.equal(await ask(page, "heading()"), width === "390" ? "Weihnachten bei Oma" : name);
+    assert.equal(await ask(page, alone), "1,1,true");
+    const wideness = await ask(page, `Math.round(${panel}.getBoundingClientRect().width)`);
+    assert.equal(wideness, besides ? 400 : Number(width) - (width === "390" ? 0 : 65));
+
+    await click(page, "Termin ändern");
+    await until(page, `${panel}.querySelector('form input')?.value === 'Weihnachten bei Oma' || document.querySelector('[data-panel] form select')`);
+    assert.deepEqual(await ask(page, see), open);
+    assert.equal(await ask(page, alone), "1,1,true");
+    const save = `all("[data-buttons] button").at(-1).getBoundingClientRect()`;
+    assert.ok(await ask(page, `${save}.bottom <= innerHeight && ${save}.height >= 44`));
+  });
+}
+
+for (const width of [320, 390, 768, 1024, 1200, 1440]) {
+  inBrowser(`long names and titles do not scroll sideways in the calendar at ${width} px`, "/calendar/week/2026-12-30", { width, height: 700 }, async (page) => {
+    await loaded(page);
+    const fits = async (what) => {
+      const out = await ask(page, `[document.documentElement.scrollWidth - innerWidth, ...all("main, [data-view], [data-panel], [data-panel] > div, header").filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.outerHTML.slice(0, 120))]`);
+      assert.deepEqual(out, [0], what);
+      // The heading is never cut, whatever the period.
+      assert.deepEqual(await ask(page, "all('header h1, header h1 span').filter((h) => h.scrollWidth > h.clientWidth + 1).map((h) => h.innerText)"), [], what);
+    };
+    for (const path of ["week/2026-12-30", "week/2026-12-24", "month/2026-09-01", "list/2026-12-24", "day/2026-09-24"]) {
+      await ask(page, `(history.pushState(null, "", "/calendar/${path}"), dispatchEvent(new Event("popstate")))`);
+      await until(page, `document.querySelector('[data-view]').dataset.view === "${path.split("/")[0]}"`);
+      await fits(path);
+    }
+    await ask(page, `(history.pushState(null, "", "/calendar/list/2026-12-24"), dispatchEvent(new Event("popstate")))`);
+    await openEvent(page, oma);
+    await fits("event");
+    if (width < 1200 && width >= 768) {
+      await ask(page, "all('[data-menu]')[0].click()");
+      await until(page, drawer);
+      assert.equal(await ask(page, `${drawer}.scrollWidth <= ${drawer}.clientWidth + 1`), true, "drawer");
+    }
+  }, { long: true });
+}
+
+const days = `[...${small}.querySelectorAll('[data-day]')]`;
+const month = `${small}.parentElement.querySelector('h2').innerText`;
+inBrowser("the small month", week, wide, async (page) => {
+  await until(page, `${small}?.querySelector('[data-day="2026-12-22"] .bg-calendar')`);
+  // Weeks begin on Monday here.
+  assert.equal(await ask(page, `[${days}.length, ${days}[0].dataset.day, ${small}.querySelector('[role=columnheader]').ariaLabel].join()`), "42,2026-11-30,Montag");
+  assert.equal(await ask(page, `[...${small}.querySelectorAll('[aria-selected=true] [data-day]')].map((b) => Number(b.dataset.day.slice(8))).join()`), "21,22,23,24,25,26,27");
+  assert.equal(await ask(page, `${small}.querySelector('[aria-current=date]').ariaLabel`), "Donnerstag, 24. Dezember 2026, heute, 4 Termine");
+  assert.equal(await ask(page, `${small}.querySelector('[data-day="2026-12-20"]').ariaLabel`), "Sonntag, 20. Dezember 2026, 0 Termine");
+  // On both days of an event that takes two of them.
+  assert.equal(await ask(page, `${small}.querySelector('[data-day="2026-12-25"]').ariaLabel`), "Freitag, 25. Dezember 2026, 1 Termin");
+  assert.equal(await ask(page, `${small}.querySelector('[data-day="2026-12-26"]').ariaLabel`), "Samstag, 26. Dezember 2026, 2 Termine");
+
+  // Its own arrows leave the view alone.
+  await ask(page, `${small}.parentElement.querySelector('button[aria-label="Nächster Monat"]').click()`);
+  await until(page, `${month} === "Januar 2027" && ${small}.querySelector('[data-day="2027-01-08"] .bg-calendar')`);
+  assert.equal(await ask(page, "location.pathname + heading()"), `${week}21.–27. Dezember 2026`);
+  await ask(page, `${small}.querySelector('[data-day="2027-01-08"]').click()`);
+  await until(page, "location.pathname === '/calendar/week/2027-01-08' && heading() === '4.–10. Januar 2027'");
+
+  // It follows the view, and keeps the view that is open.
+  await page.press("m");
+  await until(page, "location.pathname === '/calendar/month/2027-01-08'");
+  assert.equal(await ask(page, `${small}.querySelectorAll('[aria-selected=true]').length`), 31);
+  await page.press("k");
+  await until(page, `${month} === "Dezember 2026"`);
+  await ask(page, `${small}.querySelector('[data-day="2026-12-03"]').click()`);
+  await until(page, "location.pathname === '/calendar/month/2026-12-03'");
+
+  // Hidden calendars do not count.
+  await ask(page, `[...document.querySelectorAll('nav label')].find((l) => l.innerText.trim() === "Arbeit").click()`);
+  await until(page, `!${small}.querySelector('[data-day="2026-12-22"] .bg-calendar') && ${small}.querySelector('[data-day="2026-12-21"] .bg-calendar')`);
+});
+
+inBrowser("weeks that begin on Sunday", week, { ...wide, language: "en-US" }, async (page) => {
+  await loaded(page);
+  assert.equal(await ask(page, `[${days}[0].dataset.day, ${days}[6].dataset.day, ${small}.querySelectorAll('[role=columnheader]')[0].ariaLabel].join()`), "2026-11-29,2026-12-05,Sonntag");
+  assert.equal(await ask(page, `[...${small}.querySelectorAll('[aria-selected=true] [data-day]')].map((b) => Number(b.dataset.day.slice(8))).join()`), "20,21,22,23,24,25,26");
+});
+
+inBrowser("the arrow keys in the small month, into the next year", week, wide, async (page) => {
+  await loaded(page);
+  assert.equal(await ask(page, `${days}.filter((b) => b.tabIndex === 0).map((b) => b.dataset.day).join()`), "2026-12-24");
+  await ask(page, `${small}.querySelector('[data-day="2026-12-24"]').focus()`);
+  const at = (day) => until(page, `document.activeElement.dataset.day === "${day}" && ${days}.filter((b) => b.tabIndex === 0).length === 1`);
+  for (const [key, day] of [["ArrowDown", "2026-12-31"], ["ArrowRight", "2027-01-01"], ["ArrowLeft", "2026-12-31"], ["PageDown", "2027-01-31"], ["PageUp", "2026-12-31"], ["Home", "2026-12-28"], ["End", "2027-01-03"], ["ArrowUp", "2026-12-27"]]) {
+    await page.press(key);
+    await at(day);
+  }
+  assert.equal(await ask(page, "location.pathname"), week); // nothing was chosen yet
+  await page.press("Enter");
+  await until(page, "location.pathname === '/calendar/week/2026-12-27'");
+});
+
+inBrowser("the drawer with the small month", week, { width: 1024 }, async (page) => {
+  await loaded(page);
+  for (const [day, path] of [["2026-12-30", "/calendar/week/2026-12-30"], ["2026-12-30", "/calendar/week/2026-12-30"]]) {
+    await press(page, "all('h1 [data-menu]')[0]"); // the title opens it
+    await until(page, `${drawer}?.querySelector('[data-day="${day}"]')`);
+    await ask(page, `${drawer}.querySelector('[data-day="${day}"]').click()`);
+    await until(page, `!document.querySelector('dialog[open]') && !history.state?.drawer && location.pathname === "${path}"`);
+  }
+  await page.run("history.back()");
+  await until(page, `location.pathname === "${week}"`);
+  assert.equal(await ask(page, "!!document.querySelector('dialog[open]')"), false);
+  await ask(page, "all('[data-menu]')[0].click()");
+  await until(page, drawer);
+  await ask(page, `[...${drawer}.querySelectorAll("button")].find((b) => b.innerText.trim() === "Neuer Termin").click()`);
+  await until(page, `!document.querySelector('dialog[open]') && visible(${panel}) && ${panel}.ariaLabel === "Neuer Termin"`);
+});
+
+inBrowser("the drawer on phones has the calendars, and the settings", "/calendar", phone, async (page) => {
+  await loaded(page);
+  await ask(page, "all('[data-menu]')[0].click()");
+  await until(page, `${drawer}?.innerText.includes("Feiertage")`);
+  assert.deepEqual(await ask(page, `[${drawer}.innerText.includes("Einstellungen"), !!${drawer}.querySelector("[role=grid]"), !!${drawer}.querySelector("[aria-label='nur lesen']")]`), [true, false, true]);
+});
+
+inBrowser("shortcuts of the calendar", week, wide, async (page) => {
+  await loaded(page);
+  const goes = async (key, path) => {
+    await page.press(key);
+    await until(page, `location.pathname === "/calendar/${path}"`);
+  };
+  await goes("j", "week/2026-12-31");
+  // Moving is announced, with the whole period.
+  await until(page, `${said}.startsWith("28. Dez. 2026 – 3. Jan. 2027 · KW 53")`);
+  await goes("k", "week/2026-12-24");
+  await goes("k", "week/2026-12-17");
+  await goes("t", "week/2026-12-24");
+  await goes("m", "month/2026-12-24");
+  await until(page, `${said}.startsWith("Dezember 2026")`);
+  await goes("d", "day/2026-12-24");
+  await goes("j", "day/2026-12-25");
+  await goes("l", "list/2026-12-25");
+  await goes("w", "week/2026-12-25");
+  await page.press("c");
+  await until(page, `${panel}?.ariaLabel === "Neuer Termin" && document.activeElement.tagName === "INPUT"`);
+  // Today is in view: at the next full hour.
+  assert.deepEqual(await ask(page, `[${panel}.querySelector("input[type=date]").value, ${panel}.querySelector("input[type=time]").value]`), ["2026-12-24", "10:00"]);
+  await page.press("Escape");
+  await until(page, `!${panel}`);
+  await openEvent(page, oma);
+  await page.press("Escape");
+  // The focus is on the event again.
+  await until(page, `!${panel} && document.activeElement.dataset.event === "${oma}"`);
+  await page.press("?");
+  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Im Kalender')");
+  await page.press("Escape");
+  await until(page, "!document.querySelector('dialog[open]')");
+  await page.press("/");
+  await until(page, "location.pathname === '/search'");
+});
+
+inBrowser("the view stays where it is next to an event", week, { width: 1280, height: 700 }, async (page) => {
+  await until(page, event("9:2026-12-21T17:00:00.000Z"));
+  const top = `[document.querySelector('[data-view] > div').scrollTop, document.querySelector('[data-view] > div').getBoundingClientRect().top].join()`;
+  await ask(page, "document.querySelector('[data-view] > div').scrollTop = 500");
+  const before = await ask(page, top);
+  assert.ok(before.startsWith("500,"), before);
+  await openEvent(page, oma);
+  assert.equal(await ask(page, top), before);
+  assert.equal(await ask(page, "heading()"), "21.–27. Dezember 2026");
+  await click(page, "Schließen");
+  await until(page, `!${panel}`);
+  assert.equal(await ask(page, top), before);
+});
+
+inBrowser("back from an event on a phone leads to the same place in the list", "/calendar", { width: 390, height: 600 }, async (page) => {
+  await until(page, event("11:"));
+  const scroller = "document.querySelector('[data-view] > div')";
+  await ask(page, `${scroller}.scrollTop = 420`);
+  const before = await ask(page, `${scroller}.scrollTop`);
+  assert.ok(before > 300, before);
+  await openEvent(page, "11:");
+  assert.equal(await ask(page, title), "Silvester bei Mia");
+  await click(page, "Zurück zum Kalender");
+  await until(page, `!${panel} && visible(${scroller})`);
+  assert.equal(await ask(page, `${scroller}.scrollTop`), before);
+});
+
+inBrowser("a click on a free time creates an event there, and undo brings it back", week, wide, async (page, api) => {
+  await loaded(page);
+  const [x, y] = await ask(page, `(() => {
+    const [hours] = [...document.querySelectorAll("[data-view] .relative.border-l")].slice(4);
+    const r = hours.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + 13.6 * 48];
+  })()`);
+  await page.clickAt(x, y);
+  await until(page, `${panel}?.querySelector("input[type=time]")`);
+  assert.deepEqual(await ask(page, `[${panel}.querySelector("input[type=date]").value, ${panel}.querySelector("input[type=time]").value]`), ["2026-12-25", "13:30"]);
+  await until(page, "document.activeElement.maxLength === 250");
+  await page.type("Spaziergang");
+  await click(page, "Speichern");
+  await until(page, `${title} === "Spaziergang" && [...document.querySelectorAll('[data-view] [data-event]')].some((e) => e.innerText.startsWith("Spaziergang"))`);
+  assert.equal(api.events.at(-1).start, "2026-12-25T12:30:00.000Z");
+  await click(page, "Löschen");
+  await until(page, `!${panel} && button("Rückgängig")`);
+  assert.equal(api.events.some((e) => e.title === "Spaziergang"), false);
+  await click(page, "Rückgängig");
+  await until(page, `[...document.querySelectorAll('[data-view] [data-event]')].some((e) => e.innerText.startsWith("Spaziergang"))`);
+});
+
+inBrowser("one event of a series, or all of them", week, wide, async (page, api) => {
+  const key = "2:2026-12-22T09:00:00.000Z";
+  await openEvent(page, key);
+  await click(page, "Termin ändern");
+  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Alle Termine')");
+  await click(page, "Nur diesen Termin");
+  await until(page, `${panel}?.ariaLabel === "Nur diesen Termin ändern" && ${panel}.querySelector("form")`);
+  await click(page, "Abbrechen");
+  await until(page, `${panel}?.ariaLabel === "Termin"`);
+  await click(page, "Löschen");
+  await click(page, "Nur diesen Termin");
+  await until(page, `!${panel} && !${event(key)}`);
+  assert.equal(api.events.filter((e) => e.eventId === 2).length, 12);
+  const { only } = JSON.parse(api.asked.findLast((a) => a.startsWith("DELETE /calendar/events/2 ")).slice("DELETE /calendar/events/2 ".length));
+  assert.equal(only, true);
+});
+
+inBrowser("answering an invitation", week, wide, async (page, api) => {
+  await openEvent(page, oma);
+  assert.ok(await ask(page, `${panel}.innerText.includes("Lea Berger") && ${panel}.innerText.includes("vielleicht")`));
+  await click(page, "Zusagen");
+  await until(page, `button("✓ Zusagen")?.ariaPressed === "true"`);
+  assert.equal(api.events.find((e) => e.eventId === 1).mine.status, "accepted");
+});
+
+inBrowser("the form asks before it throws something away", "/calendar", phone, async (page) => {
+  await loaded(page);
+  await press(page, "all('[data-floating]')[0]");
+  await until(page, `heading() === "Neuer Termin" && document.activeElement.maxLength === 250`);
+  await page.type("Halb fertig");
+  await click(page, "Zurück zum Kalender");
+  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('verwerfen')");
+  await click(page, "Verwerfen");
+  await until(page, `!${panel} && visible(document.querySelector('[data-view]'))`);
+  // Whatever else leads away, the input can be brought back.
+  await press(page, "all('[data-floating]')[0]");
+  await until(page, "document.activeElement.maxLength === 250");
+  await page.type("Noch da");
+  await page.run("history.back()");
+  await click(page, "Weiter bearbeiten");
+  await until(page, `${panel}?.querySelector("input").value === "Noch da"`);
+});
+
+inBrowser("events of read-only calendars can be opened, but not changed", week, wide, async (page) => {
+  await openEvent(page, "3:");
+  assert.deepEqual(await ask(page, `[${title}, !!button("Termin ändern"), !!button("Löschen"), !!${panel}.querySelector("[aria-label='nur lesen']")]`), ["Weihnachten", false, false, true]);
+  // Its dialog says why.
+  await click(page, "Kalender Feiertage ändern");
+  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('lässt dich diesen Kalender nicht ändern')");
+});
+
+inBrowser("a login that no longer works", week, wide, async (page) => {
+  await loaded(page); // what was loaded before still shows
+  await until(page, "document.querySelector('main').innerText.includes('Der Server hat die Anmeldung abgelehnt.')");
+  await click(page, "Einstellungen öffnen");
+  await until(page, "location.pathname === '/settings'");
+}, { calendarStopped: true });
+
+inBrowser("without a login, the calendar only says so", "/calendar", wide, async (page) => {
+  await until(page, "button('Einstellungen öffnen')");
+  assert.deepEqual(await ask(page, `[heading(), !!${small}, !!button("Neuer Termin")]`), ["Kalender", false, false]);
+}, { login: false });
+
+const pushes = `{
+  const push = history.pushState;
+  window.pushed = [];
+  history.pushState = function (state, title, path) { pushed.push(path); push.call(this, state, title, path); };
+}`;
+inBrowser("a finger leads through the days on a phone", week, { ...phone, before: pushes }, async (page) => {
+  await loaded(page);
+  await page.swipe([300, 600], [90, 610]);
+  await until(page, "location.pathname === '/calendar/week/2026-12-27'");
+  await page.swipe([90, 600], [300, 590]);
+  await until(page, `location.pathname === "${week}"`);
+  await page.press("d");
+  await until(page, "location.pathname === '/calendar/day/2026-12-24'");
+  await page.swipe([300, 600], [90, 600]);
+  await until(page, "location.pathname === '/calendar/day/2026-12-25'");
+  // Up and down scrolls, and the list has its buttons.
+  await page.swipe([200, 700], [180, 400]);
+  await page.press("l");
+  await until(page, "location.pathname === '/calendar/list/2026-12-25'");
+  await page.swipe([300, 600], [90, 600]);
+  await click(page, "Nächste 30 Tage");
+  await until(page, "location.pathname === '/calendar/list/2027-01-24'");
+  await page.press("d");
+  await until(page, "location.pathname === '/calendar/day/2027-01-24'");
+  // Each finger was one step, and the browser did not go back as well.
+  const steps = ["week/2026-12-27", "week/2026-12-24", "day/2026-12-24", "day/2026-12-25", "list/2026-12-25", "list/2027-01-24", "day/2027-01-24"];
+  assert.deepEqual(await page.run("pushed"), steps.map((s) => `/calendar/${s}`));
+  assert.equal(await page.run("history.length"), steps.length + 2); // with the first page, and an empty one before it
+  // At the edge, going back is up to the browser. The calendar does nothing there.
+  await page.swipe([4, 600], [250, 600]);
+  await page.press("m");
+  await until(page, "location.pathname === '/calendar/month/2027-01-24'");
+  assert.deepEqual(await page.run("pushed.slice(7)"), ["/calendar/month/2027-01-24"]);
+});
+
+inBrowser("a new event on a phone is on the day in view", "/calendar/day/2027-01-15", phone, async (page) => {
+  await until(page, "all('[data-floating]').length === 1");
+  await press(page, "all('[data-floating]')[0]");
+  await until(page, `${panel}?.querySelector("input[type=date]")?.value === "2027-01-15"`);
+});
+
+inBrowser("the date field and the chips on a phone", "/calendar", phone, async (page) => {
+  await loaded(page);
+  await ask(page, `(() => {
+    const field = all("input[type=date]")[0];
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "2027-03-14");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await until(page, "location.pathname === '/calendar/list/2027-03-14'");
+  await click(page, "Tag");
+  await until(page, "location.pathname === '/calendar/day/2027-03-14' && button('Tag').ariaPressed === 'true'");
+  await click(page, "Heute");
+  await until(page, "location.pathname === '/calendar/day/2026-12-24'");
+});
+
+// There is no keyboard in a test, so the page is told that one covers it, as in Safari.
+const keyboard = `{
+  const view = Object.assign(new EventTarget(), { height: 0, offsetTop: 0, scale: 1, width: 390 });
+  Object.defineProperty(window, "visualViewport", { value: view });
+  addEventListener("DOMContentLoaded", () => { view.height = innerHeight; });
+  window.keyboard = (high, up = 0) => { view.height = innerHeight - high; view.offsetTop = up; view.dispatchEvent(new Event("resize")); };
+}`;
+inBrowser("the buttons of the form stay above the keyboard", "/calendar/day/2026-12-24", { ...phone, before: keyboard }, async (page) => {
+  await loaded(page);
+  await press(page, "all('[data-floating]')[0]");
+  await until(page, "document.activeElement.maxLength === 250");
+  const bottom = "Math.round(all('[data-buttons]')[0].getBoundingClientRect().bottom)";
+  assert.equal(await ask(page, bottom), 844);
+  await page.run("keyboard(320)");
+  await until(page, `${bottom} === 524`);
+  await page.run("keyboard(320, 100)"); // Safari has moved the page up
+  await until(page, `${bottom} === 624`);
+  // What is being typed can be seen.
+  assert.ok(await ask(page, "document.activeElement.getBoundingClientRect().bottom < 524"));
+  await page.run("keyboard(0)");
+  await until(page, `${bottom} === 844`);
+});
+
+for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48]]) {
+  inBrowser(`every target of the calendar is large enough on ${name}`, "/calendar/week/2026-12-24", size, async (page) => {
+    await loaded(page);
+    // Events are as high as they are long, and the days of a month share the room there is.
+    const exempt = "[data-event], [data-view=month] button, [data-day]";
+    const check = tooSmall(least).replace('all("button, a[href], select")', `all("button, a[href], select, input:not([type=checkbox])").filter((b) => !b.matches("${exempt}"))`);
+    assert.deepEqual(await ask(page, check), [], "week");
+    await page.press("l");
+    await until(page, "document.querySelector('[data-view=list] [data-event]')");
+    assert.deepEqual(await ask(page, check.replace("[data-event], ", "")), [], "list");
+    await openEvent(page, oma);
+    // The link in the description is in a sentence.
+    const wanted = check.replace("a[href], ", "");
+    assert.deepEqual(await ask(page, wanted), [], "event");
+    await ask(page, "[...document.querySelectorAll('[data-panel] button')].at(-1).scrollIntoView({ block: 'center' })");
+    assert.deepEqual(await ask(page, wanted), [], "answer");
+    await click(page, least === 48 ? "Zurück zum Kalender" : "Schließen");
+    await until(page, `!${panel}`);
+    await page.press("c");
+    await until(page, `${panel}?.querySelector("form")`);
+    assert.deepEqual(await ask(page, wanted), [], "form");
+    await ask(page, "[...document.querySelectorAll('[data-panel] textarea')].at(-1).scrollIntoView({ block: 'end' })");
+    assert.deepEqual(await ask(page, wanted), [], "form below");
+  });
+}
+});
+
+const today = "document.querySelector('[data-today]')";
+const rows = `[...${today}.querySelectorAll('[data-event]')].map((b) => b.innerText.replace(/\\n/g, " | ") + (b.dataset.over ? " (over)" : ""))`;
+const huge = { width: 1600 };
+
+describe("today's events next to the mail", { concurrency: 4 }, () => {
+inBrowser("in the order of the day, and a click opens one in the calendar", "/all/inbox/1/m/1001", huge, async (page) => {
+  await until(page, `${today}?.querySelector("[data-event]")`);
+  assert.deepEqual(await ask(page, rows), ["Heiligabend | Ganztägig", "Frühstück mit Lea | 07:30 · Café am Markt (over)", "Geschenke einpacken | 08:45", "Weihnachten bei Oma | 17:00 · Lindenstraße 4, Musterstadt"]);
+  assert.equal(await ask(page, `${today}.querySelector("h2").innerText`), "Donnerstag, 24. Dezember");
+  assert.equal(await ask(page, `Math.round(${today}.getBoundingClientRect().width)`), 280);
+  assert.ok(await ask(page, `${today}.getBoundingClientRect().left >= document.querySelector("main").getBoundingClientRect().right - 1`));
+  assert.equal(await ask(page, "[all('main').length, all('h1').length, document.documentElement.scrollWidth <= innerWidth].join()"), "1,1,true");
+  await ask(page, `${today}.querySelector('[data-event="${oma}"]').click()`);
+  await until(page, `location.pathname === "${week}" && ${title} === "Weihnachten bei Oma"`);
+  await page.run("history.back()");
+  await until(page, `location.pathname === "/all/inbox/1/m/1001" && heading() === "Weihnachten bei Oma: wer bringt was mit?" && ${today}`);
+});
+
+inBrowser("only from 1600 px on, and only next to an open message", "/", huge, async (page) => {
+  await until(page, "document.querySelector('[data-list] li[data-message]')");
+  assert.equal(await ask(page, `!!${today}`), false);
+  await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");
+  await until(page, today);
+  await page.resize({ width: 1599 });
+  await until(page, `!${today}`);
+  await page.resize(huge);
+  await until(page, today);
+  await page.press("r");
+  await until(page, `location.pathname.startsWith("/compose/") && !${today}`);
+});
+
+inBrowser("nothing left: the first event of tomorrow", "/m/1001", huge, async (page) => {
+  await until(page, `${today}?.querySelector("section")`);
+  assert.deepEqual(await ask(page, rows), ["Frühstück mit Lea | 07:30 · Café am Markt (over)", "Weihnachten | Tag 1 von 2"]);
+  const text = await ask(page, `${today}.innerText.replace(/\\s+/g, " ")`);
+  assert.match(text, /Heute steht nichts mehr an\. Morgen Weihnachten/);
+}, { events: [5, 3] });
+
+inBrowser("nothing today and nothing tomorrow", "/m/1001", huge, async (page) => {
+  await until(page, `${today}?.innerText.includes("Heute steht nichts mehr an.")`);
+  assert.equal(await ask(page, `${today}.innerText.includes("Morgen")`), false);
+}, { events: [2] });
+
+inBrowser("without the events of hidden calendars", "/m/1001", huge, async (page, api) => {
+  await until(page, `${today}?.querySelector("[data-event]")`);
+  assert.deepEqual(await ask(page, rows), ["Heiligabend | Ganztägig"]);
+  // Another window has shown the calendar again.
+  api.calendars[0].hidden = false;
+  api.publish("calendar.changed", {});
+  await until(page, `${today}.querySelectorAll("[data-event]").length === 4`);
+}, { hiddenCalendars: [1] });
+
+inBrowser("without a login there is no column, and no offer of one", "/m/1001", { ...huge, before: "try { localStorage.setItem('scrinium.hideToday', '1'); } catch {}" }, async (page) => {
+  await until(page, "document.body.innerText.includes('Hallo zusammen')");
+  await click(page, "Mehr");
+  await until(page, "document.querySelector('[role=menu]')?.innerText.includes('Drucken')");
+  assert.deepEqual(await ask(page, `[!!${today}, document.querySelector("[role=menu]").innerText.includes("Heutige Termine")]`), [false, false]);
+}, { login: false });
+
+inBrowser("at midnight, while the page is open", "/m/1001", { ...huge, before: ownClock }, async (page) => {
+  await until(page, `${today}?.querySelector("[data-event]")`);
+  await page.run("goTo('2026-12-24T19:59:30Z')");
+  await until(page, `${rows}.filter((r) => r.endsWith("(over)")).length === 2 && !${today}.innerText.includes("Morgen")`);
+  await page.run("goTo('2026-12-24T22:59:50Z')");
+  assert.equal(await ask(page, `${today}.querySelector("h2").innerText`), "Donnerstag, 24. Dezember");
+  await page.run("goTo('2026-12-24T23:00:30Z')");
+  await until(page, `${today}.querySelector("h2").innerText === "Freitag, 25. Dezember" && ${rows}.join() === "Weihnachten | Tag 1 von 2"`);
+});
+
+inBrowser("after the computer slept", "/m/1001", { ...huge, before: ownClock }, async (page) => {
+  await until(page, `${today}?.querySelector("[data-event]")`);
+  await page.run("sleepUntil('2026-12-26T08:00:00Z')");
+  await page.run("dispatchEvent(new Event('focus'))");
+  await until(page, `${today}.querySelector("h2").innerText === "Samstag, 26. Dezember" && ${rows}.join() === "Weihnachten | Tag 2 von 2,Essen bei Tom | 12:00 · Gartenweg 12"`);
+});
+
+const hide = async (page) => {
+  await until(page, today);
+  await click(page, "Heutige Termine ausblenden");
+  await until(page, `!${today}`);
+};
+const showAgain = async (page) => {
+  await until(page, "document.body.innerText.includes('Hallo zusammen')");
+  await click(page, "Mehr");
+  await until(page, "document.querySelector('[role=menu]')?.innerText.includes('Heutige Termine zeigen')");
+  await ask(page, "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.innerText.includes('Heutige Termine zeigen')).click()");
+  await until(page, today);
+};
+inBrowser("hidden, it stays so after a reload, until the menu brings it back", "/m/1001", huge, async (page) => {
+  await hide(page);
+  await page.reload();
+  await until(page, "document.body.innerText.includes('Hallo zusammen')");
+  await until(page, "document.querySelector('[data-open]')");
+  assert.equal(await ask(page, `!!${today}`), false);
+  await showAgain(page);
+  await page.reload();
+  await until(page, today);
+  // Nobody finds it hidden who logs in after someone else.
+  await hide(page);
+  await page.press("?"); // the menu of the app needs no focus
+  await page.press("Escape");
+  await click(page, "Menü");
+  await click(page, "robin abmelden");
+  await until(page, "document.querySelector('input[type=password]') && localStorage.getItem('scrinium.hideToday') === null");
+});
+
+inBrowser("hidden without storage, as in some private windows", "/m/1001", { ...huge, before: "Object.defineProperty(window, 'localStorage', { get() { throw new Error('forbidden'); } });" }, async (page) => {
+  await hide(page);
+  // It lasts as long as the page, also on other pages.
+  await click(page, "Kalender");
+  await until(page, "location.pathname.startsWith('/calendar/')");
+  await page.run("history.back()");
+  await until(page, "document.body.innerText.includes('Hallo zusammen')");
+  assert.equal(await ask(page, `!!${today}`), false);
+  await showAgain(page);
+});
+
+inBrowser("titles from anywhere are text, and long ones are cut", "/m/1001", huge, async (page, api) => {
+  await until(page, `${today}?.querySelector("[data-event]")`);
+  Object.assign(api.events.find((e) => e.eventId === 6), { title: "<img src=x onerror='window.hacked = 1'>", location: "<b>hier</b>" });
+  api.publish("calendar.changed", {});
+  await until(page, `${rows}.some((r) => r.startsWith("<img src=x") && r.endsWith("<b>hier</b>"))`);
+  assert.deepEqual(await ask(page, `[${today}.querySelector("img, b"), window.hacked ?? null]`), [null, null]);
+  assert.ok(await ask(page, `${today}.scrollWidth <= ${today}.clientWidth + 1`));
+  assert.ok(await ask(page, `${today}.querySelector('[data-event="${oma}"]').getBoundingClientRect().height < 80`));
+  assert.deepEqual(await ask(page, tooSmall(44).replace('all("button, a[href], select")', '[...document.querySelectorAll("[data-today] button")]')), []);
+}, { long: true });
+});

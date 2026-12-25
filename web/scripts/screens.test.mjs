@@ -2,69 +2,12 @@
 // Chrome or Chromium, unless SCRINIUM_TEST_BROWSER is set.
 
 import assert from "node:assert/strict";
-import { after, before, describe, test } from "node:test";
-import { Chrome, findChrome } from "./chrome.mjs";
-import { serve } from "./screens.mjs";
+import { describe } from "node:test";
+import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "./browser.mjs";
+// In the same process, so that there is one browser and one server for all pages.
+import "./calendar.screens.mjs";
 
-const path = findChrome();
-const skip = path || process.env.SCRINIUM_TEST_BROWSER ? false : "there is no Chrome or Chromium";
-let chrome, server;
-before(async () => {
-  if (!skip) {
-    [chrome, server] = await Promise.all([Chrome.start(path), serve()]);
-  }
-});
-after(async () => {
-  await Promise.all([chrome?.close(), server?.close()]);
-});
-
-const phone = { width: 390, height: 844 };
-const wide = { width: 1440 };
 const rows = "document.querySelectorAll('[data-list] li[data-message]').length > 0";
-
-/** A test with a page of its own. */
-function inBrowser(name, at, size, run, options) {
-  test(name, { skip }, async () => {
-    const { page, api } = await server.open(chrome, at, size, options);
-    try {
-      await run(page, api);
-      assert.deepEqual(page.complaints(), []);
-    } finally {
-      await page.close();
-    }
-  });
-}
-
-/** Helpers that run on the page. A thing is visible if it takes up room and nothing hides it. */
-const helpers = `
-  window.visible = (el) => !!el && el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 1;
-  window.all = (selector) => [...document.querySelectorAll(selector)].filter(visible);
-  window.button = (name) => all("button, a[href]").find((b) => (b.getAttribute("aria-label") ?? b.innerText).split("\\n").some((line) => line.trim().startsWith(name)));
-  window.rail = () => all("nav").find((n) => n.getAttribute("aria-label") === "Konten und Seiten");
-  window.folders = () => all("nav").find((n) => n.getAttribute("aria-label") === "Ordner");
-  window.current = (nav) => [...(nav?.querySelectorAll("[aria-current=page]") ?? [])].map((b) => (b.getAttribute("aria-label") ?? b.querySelector("span[title]")?.title ?? b.innerText).split(",")[0]).join("|");
-  window.subjects = () => all("[data-list] li[data-message]").map((li) => li.querySelector("button > span:nth-child(2)").innerText);
-  window.heading = () => all("h1").map((h) => h.innerText).join("|");
-  true`;
-/** Asks the page, which may have been loaded again. */
-const ask = async (page, expression) => {
-  await page.run("window.visible || (" + `(() => { ${helpers.replace(/true$/, "")} })()` + ", true)");
-  return page.run(expression);
-};
-const until = async (page, expression) => {
-  await ask(page, "true");
-  await page.until(expression);
-};
-const click = async (page, name) => {
-  await until(page, `button(${JSON.stringify(name)})`);
-  await page.run(`button(${JSON.stringify(name)}).click()`);
-};
-/** Clicks as a mouse or a finger does, in the middle of something. */
-const press = async (page, element) => {
-  const [x, y] = await ask(page, `(() => { const r = (${element}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-  await page.clickAt(x, y);
-};
-const drawer = "document.querySelector('dialog[open] [data-drawer]')";
 
 describe("the pages of the mail", { concurrency: 4 }, () => {
 for (const [width, want] of Object.entries({
@@ -443,18 +386,7 @@ inBrowser("a new message from another address", "/", wide, async (page, api) => 
 for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48]]) {
   inBrowser(`every target is large enough on ${name}`, "/", size, async (page) => {
     await until(page, rows);
-    // Links in a sentence, and what is next to a larger target that does the same, do not count.
-    const small = `all("button, a[href], select").filter((b) => {
-      const r = b.getBoundingClientRect();
-      const box = b.closest("[data-list] ul, [data-list] [role=group]")?.getBoundingClientRect();
-      if (b.disabled || r.bottom > innerHeight - 1 || r.top < 1 || r.right > innerWidth - 1 || (box && r.right > box.right)) return false;
-      const reach = ${least} / 2 - 1;
-      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
-      return [[0, -reach], [0, reach], ...(r.width < ${least} ? [[-reach, 0], [reach, 0]] : [])].some(([dx, dy]) => {
-        const hit = document.elementFromPoint(x + dx, y + dy);
-        return hit && !b.contains(hit) && !(hit.closest("[data-floating]"));
-      });
-    }).map((b) => (b.ariaLabel ?? b.innerText).trim().slice(0, 40) + " " + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height))`;
+    const small = tooSmall(least);
     assert.deepEqual(await ask(page, small), [], "list");
     await ask(page, "all('[data-list] li[data-message] button')[0].click()");
     await until(page, "document.body.innerText.includes('Hallo zusammen')");

@@ -56,7 +56,7 @@ type CheckProps = Omit<ComponentProps<"input">, "children"> & {
 export function Check({ children, type = "checkbox", note, className = "", ...rest }: CheckProps) {
   const id = useId();
   const check = (
-    <label className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-14 max-md:min-h-12 max-md:text-15 ${className}`}>
+    <label className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 py-2 text-14 max-md:min-h-12 max-md:text-15 ${className}`}>
       <input type={type} className="size-4 shrink-0" aria-describedby={note ? id : undefined} {...rest} />
       {children}
     </label>

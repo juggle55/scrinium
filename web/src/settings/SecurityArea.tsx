@@ -133,7 +133,7 @@ function PasskeyRow({ passkey: p }: { passkey: Passkey }) {
         <NameForm name={p.name} button={t.save} busy={rename.isPending} onSave={(name) => rename.mutate(name)} onCancel={() => leave(() => setState(undefined))} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1 max-md:basis-full">
+          <div className="min-w-0 flex-1 @max-lg:basis-full">
             <p className="font-semibold break-words">{p.name}</p>
             <p className="text-13 text-muted">
               {t.passkeys.added({ date: dateTime(p.createdAt) })} · {p.lastUsedAt ? t.passkeys.used({ date: dateTime(p.lastUsedAt) }) : t.passkeys.neverUsed}
@@ -191,7 +191,7 @@ function LoginRow({ login: l, busy, onChange }: { login: LoginEntry; busy: boole
   const name = (l.current ? thisBrowser() : l.deviceName || deviceName(l.userAgent, 0)) || t.logins.unnamed;
   return (
     <li className="flex flex-wrap items-center gap-x-4 px-4 py-2.5">
-      <div className="min-w-0 flex-1 max-md:basis-full">
+      <div className="min-w-0 flex-1 @max-lg:basis-full">
         <p className="font-semibold break-words">
           {name}
           {l.current && <span className="font-normal text-muted"> · {t.logins.thisDevice}</span>}

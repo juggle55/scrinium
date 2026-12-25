@@ -190,16 +190,16 @@ inBrowser("every setting is in exactly one area, and changes what it is for", "/
   const values = { undoSeconds: "20", notifyDetail: "none", language: "en" };
   for (const [name, area, key] of preferences.toSorted(([, , a]) => (a === "language" ? 1 : -1))) {
     await click(page, areas[area]);
-    await until(page, `${open(area)} && ${name === "Hoher Kontrast" ? "button" : ""}`.replace(/ && $/, ""));
+    await until(page, `${open(area)} && document.querySelector("main label")`);
     if (key in values) {
       await until(page, field(name));
       await pick(page, name, values[key]);
     } else {
       await ask(page, `[...document.querySelectorAll("main label")].find((l) => l.innerText.includes(${JSON.stringify(name)})).querySelector("input").click()`);
     }
-    for (let i = 0; !sent(api, "PATCH /preferences").some((change) => Object.keys(change).join() === key); i++) {
-      assert.ok(i < 1000, key);
-      await ask(page, "new Promise(requestAnimationFrame)");
+    for (const end = Date.now() + 30_000; !sent(api, "PATCH /preferences").some((change) => Object.keys(change).join() === key); ) {
+      assert.ok(Date.now() < end, key);
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
   assert.deepEqual(Object.assign({}, ...sent(api, "PATCH /preferences")), {

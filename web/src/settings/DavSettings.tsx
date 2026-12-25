@@ -129,7 +129,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   return (
     <div className={card}>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 truncate max-md:basis-full">
+        <p className="min-w-0 flex-1 truncate @max-lg:basis-full">
           {t.davLogin.loggedInAs} <span className="font-semibold">{account.username}</span>
         </p>
         {account.configured && <Button onClick={onEdit}>{t.davLogin.change}</Button>}

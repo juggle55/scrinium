@@ -60,7 +60,7 @@ function AuthServer({ account }: { account: Account }) {
   return (
     <li className={`space-y-3 ${card}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="min-w-0 flex-1 max-md:basis-full">
+        <span className="min-w-0 flex-1 @max-lg:basis-full">
           <span className="font-semibold">{account.displayName}</span>
           <span className="block break-words text-muted">
             {account.authServer ? t.imageSettings.trusted({ server: serverName(account.authServer) }) : t.imageSettings.notTrusted}

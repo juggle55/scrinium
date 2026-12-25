@@ -1116,7 +1116,8 @@ only depends on the browser. The log, the command line and the docs are in Engli
   that exist keep theirs.
 - `themes.test.ts` has the list of what is shown on what, with a reason for each pair, and
   checks every theme: all tokens in both modes, text at least 4.5:1, borders, icons and focus
-  rings at least 3:1 (WCAG 2.2), and 7:1 and 4.5:1 in Contrast. A new use of a colour
+  rings at least 3:1 (WCAG 2.2), and 7:1 and 4.5:1 in Contrast. Only the borders of fields in
+  Scrinium are fainter, by choice (`chosen` in the test). A new use of a colour
   belongs into that list. `line`, `line-soft` and `line-short` are not in it, because
   they are decoration: they never show alone where something is.
 - **Messages are not themed.** The frame of a message looks as before (`themes/paper.ts`);
@@ -1445,7 +1446,7 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | A message that the server counts as read cannot be marked as unread in a read-only account (M10) | The table only knows what was read here. A second state would hide what other programs do in the mailbox |
 | 2026-12-25 | Messages in the outbox do not keep an account from becoming read-only, but they wait for the user afterwards (M10) | Someone who turns it on wants it to count now. Sending something weeks later, when it is turned off again, would be a surprise |
 | 2026-12-25 | One generated column for what the server and the user say about a collection (M10) | No query can forget one of the two |
-| 2026-12-25 | Borders of fields and buttons are darker than in the designs (M11) | They are all that shows where a field is, so they need 3:1. The designs had about 1.5:1. Lines that only divide stay as faint as they were drawn |
+| 2026-12-25 | Borders of fields and buttons are as faint as in the designs, in the theme Scrinium only (M11) | They have about 1.5:1, less than the 3:1 of WCAG 2.2, and look calmer. The owner has compared both and chosen this. Neutral keeps 3:1 and Contrast 4.5:1, for poor sight and bright light |
 | 2026-12-25 | The whole Inter file instead of one cut down to Latin (M11) | 350 KB, loaded once. It is the released file, checked by whoever compares it, and names in Greek and Cyrillic have the same letters as the rest. Cutting would need a tool for fonts in the build |
 | 2026-12-25 | The page for being offline has the colours in it instead of `theme.js` (M11) | Without a connection, a script may not load either |
 | 2026-12-25 | Shades for accounts are calculated in TypeScript, not with CSS (M11) | Relative colours in CSS cannot promise a contrast. The tests check the same code that runs |

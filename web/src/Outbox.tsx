@@ -8,7 +8,7 @@ import { dateTime } from "./format";
 import { sendTime } from "./SendLater";
 import { say, t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery } from "./queries";
-import { errorBox, errorText, secondaryButton } from "./ui";
+import { errorBox, errorText, secondaryButton } from "./ui/classes";
 
 export function Drafts() {
   const drafts = useQuery(draftsQuery);
@@ -22,7 +22,7 @@ export function Drafts() {
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm text-zinc-500">
+      <p className="text-14 text-muted">
         {drafts.data.length === 0 ? t.outbox.noDrafts : t.outbox.draftsStored}
       </p>
       {goOn.isError && (
@@ -37,19 +37,19 @@ export function Drafts() {
               type="button"
               disabled={goOn.isPending}
               onClick={() => (d.messageId ? goOn.mutate({ mode: "continue", messageId: d.messageId }) : openDraft(d.id))}
-              className="flex w-full items-baseline gap-3 rounded-md border border-zinc-200 p-3 text-left text-sm hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
+              className="flex w-full items-baseline gap-3 rounded-control border border-line p-3 text-left text-14 hover:bg-selected/50"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{d.subject || t.noSubject}</span>
-                <span className="block truncate text-zinc-500">{d.to || t.outbox.noRecipient}</span>
+                <span className="block truncate text-muted">{d.to || t.outbox.noRecipient}</span>
                 {d.messageId && (
-                  <span className="block truncate text-xs text-zinc-500">
+                  <span className="block truncate text-12 text-muted">
                     {t.outbox.elsewhere({ account: accounts.data?.find((a) => a.id === d.accountId)?.displayName ?? "" })}
                   </span>
                 )}
-                {d.notice && <span className="block text-xs text-amber-800 dark:text-amber-300">{t.compose.notices[d.notice]}</span>}
+                {d.notice && <span className="block text-12 text-warning">{t.compose.notices[d.notice]}</span>}
               </span>
-              <time dateTime={d.updatedAt} className="shrink-0 text-xs text-zinc-500">
+              <time dateTime={d.updatedAt} className="shrink-0 text-12 text-muted">
                 {dateTime(d.updatedAt)}
               </time>
             </button>
@@ -69,7 +69,7 @@ export function Outbox() {
     return null;
   }
   if (outbox.data.length === 0) {
-    return <p className="text-sm text-zinc-500">{t.outbox.empty}</p>;
+    return <p className="text-14 text-muted">{t.outbox.empty}</p>;
   }
   return (
     <ul className="space-y-2">
@@ -120,19 +120,19 @@ function Item({ item }: { item: OutboxItem }) {
   const stays = isReadOnly(item, useQuery(accountsQuery).data);
 
   return (
-    <li className="space-y-2 rounded-md border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+    <li className="space-y-2 rounded-control border border-line p-3 text-14">
       <div className="flex items-baseline gap-3">
         <p className="min-w-0 flex-1 truncate font-medium">{item.subject || t.noSubject}</p>
-        <time dateTime={item.createdAt} className="shrink-0 text-xs text-zinc-500">
+        <time dateTime={item.createdAt} className="shrink-0 text-12 text-muted">
           {dateTime(item.createdAt)}
         </time>
       </div>
-      <p className="truncate text-zinc-500" title={item.to}>
+      <p className="truncate text-muted" title={item.to}>
         {t.outbox.to({ recipients: item.to })}
       </p>
       <p className={attention ? errorText : ""}>{describe(item)}</p>
       {item.blocked && <p className={`break-words ${errorText}`}>{say(item.blocked)}</p>}
-      {item.error && <p className="break-words text-zinc-600 dark:text-zinc-400">{say(item.error)}</p>}
+      {item.error && <p className="break-words text-muted">{say(item.error)}</p>}
       {error && (
         <p role="alert" className={errorText}>
           {error.message}

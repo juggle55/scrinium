@@ -12,7 +12,7 @@ import { Buttons, Modal } from "./Modal";
 import SendLater from "./SendLater";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 const noticeTime = 8000;
 
@@ -29,7 +29,7 @@ export default function Overlays() {
       {dialog?.kind === "archive" && <PickArchive messages={dialog.messages} />}
       {dialog?.kind === "confirm" && (
         <Modal title={dialog.title}>
-          <p className="text-sm">{dialog.text}</p>
+          <p className="text-14">{dialog.text}</p>
           <Buttons>
             <button
               type="button"
@@ -68,15 +68,15 @@ export default function Overlays() {
       )}
       {dialog?.kind === "notices" && (
         <Modal title={dialog.removing && dialog.notices.some((n) => n.kind === "cancel") ? t.notices.removeTitle : t.notices.title}>
-          <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
+          <ul className="max-h-60 space-y-1 overflow-y-auto text-14">
             {dialog.notices.map((n) => (
               <li key={`${n.addr} ${n.kind}`} className="break-words">
-                {n.name || n.addr} <span className="text-zinc-500">· {t.notices.kinds[n.kind]}</span>
+                {n.name || n.addr} <span className="text-muted">· {t.notices.kinds[n.kind]}</span>
               </li>
             ))}
           </ul>
           {dialog.onSend ? (
-            dialog.removing && <p className="mt-3 text-sm text-zinc-500">{t.notices.noUndo}</p>
+            dialog.removing && <p className="mt-3 text-14 text-muted">{t.notices.noUndo}</p>
           ) : (
             <p className={`mt-3 ${warningBox}`}>{t.notices.onlySilent}</p>
           )}
@@ -102,7 +102,7 @@ export default function Overlays() {
                 ),
             )}
           </div>
-          <p className="mt-2 text-xs text-zinc-500">{t.notices.silentNote}</p>
+          <p className="mt-2 text-12 text-muted">{t.notices.silentNote}</p>
           <Buttons />
         </Modal>
       )}
@@ -114,10 +114,10 @@ export default function Overlays() {
       {dialog?.kind === "shortcuts" && (
         <Modal title={t.shortcuts.title}>
           <ShortcutList list={shortcuts} />
-          <p className="text-xs text-zinc-500">{t.shortcuts.note}</p>
-          <h3 className="text-sm font-semibold">{t.shortcuts.inCalendar}</h3>
+          <p className="text-12 text-muted">{t.shortcuts.note}</p>
+          <h3 className="text-14 font-semibold">{t.shortcuts.inCalendar}</h3>
           <ShortcutList list={calendarShortcuts} />
-          <h3 className="text-sm font-semibold">{t.shortcuts.inContacts}</h3>
+          <h3 className="text-14 font-semibold">{t.shortcuts.inContacts}</h3>
           <ShortcutList list={contactShortcuts} />
           <Buttons close={t.close} />
         </Modal>
@@ -128,11 +128,11 @@ export default function Overlays() {
 
 function ShortcutList({ list }: { list: typeof shortcuts }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-14">
       {list.map(([keys, what]) => (
         <div key={keys} className="contents">
           <dt>
-            <kbd className="rounded border border-zinc-300 px-1.5 py-0.5 font-mono text-xs dark:border-zinc-700">
+            <kbd className="rounded-row border border-line-strong px-1.5 py-0.5 font-mono text-12">
               {keys}
             </kbd>
           </dt>
@@ -157,8 +157,8 @@ function NoticeBox({ notice }: { notice: Notice }) {
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
-      className={`pointer-events-auto flex max-w-xl items-center gap-4 rounded-md px-4 py-3 text-sm text-white shadow-lg ${
-        notice.failed ? "bg-red-800" : "bg-zinc-800 dark:bg-zinc-700"
+      className={`pointer-events-auto flex max-w-xl items-center gap-4 rounded-control px-4 py-3 text-14 shadow-float ${
+        notice.failed ? "bg-danger text-on-danger" : "bg-accent text-on-accent"
       }`}
     >
       <span className="min-w-0 break-words">{notice.text}</span>
@@ -169,7 +169,7 @@ function NoticeBox({ notice }: { notice: Notice }) {
             closeNotice();
             notice.undo?.();
           }}
-          className="shrink-0 font-semibold text-brand-accent"
+          className="shrink-0 font-semibold underline"
         >
           {notice.undoLabel ?? t.actions.undo}
         </button>
@@ -222,13 +222,13 @@ function Folders({ messages, ordinary, disabled, onPick }: FoldersProps) {
               disabled={disabled}
               onClick={() => onPick(mailbox.id)}
               style={{ paddingLeft: `${0.75 + depth * 0.75}rem` }}
-              className="w-full truncate rounded-md py-1.5 pr-3 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className="w-full truncate rounded-control py-1.5 pr-3 text-left text-14 hover:bg-selected/50"
             >
               {label}
             </button>
           </li>
         ))}
-        {folders.length === 0 && <li className="px-3 py-1.5 text-sm text-zinc-500">{t.actions.noOtherFolder}</li>}
+        {folders.length === 0 && <li className="px-3 py-1.5 text-14 text-muted">{t.actions.noOtherFolder}</li>}
       </ul>
     </form>
   );
@@ -268,7 +268,7 @@ function PickArchive({ messages }: { messages: Target[] }) {
   });
   return (
     <Modal title={t.actions.whereArchive}>
-      <p className="text-sm">{account ? t.actions.noArchive({ account: account.displayName }) : t.actions.noArchiveHere}</p>
+      <p className="text-14">{account ? t.actions.noArchive({ account: account.displayName }) : t.actions.noArchiveHere}</p>
       <Folders ordinary messages={messages} disabled={pick.isPending} onPick={(id) => pick.mutate(id)} />
       {pick.isError && (
         <p role="alert" className={errorBox}>

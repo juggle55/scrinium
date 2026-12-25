@@ -6,7 +6,7 @@ import { t } from "./i18n";
 import { Failure } from "./parts";
 import { explainPasskeyError, loginWithPasskey, passkeysSupported, suggestPasskeys } from "./passkeys";
 import { setUser } from "./session";
-import { field, primaryButton, secondaryButton } from "./ui";
+import { field, primaryButton, secondaryButton } from "./ui/classes";
 
 /** Less than the server remembers a challenge. */
 const renewal = 4 * 60_000;
@@ -88,9 +88,9 @@ export default function Login() {
       <form onSubmit={submit} className="w-full max-w-xs space-y-4">
         <div className="flex items-center gap-2">
           <img src="/favicon.svg" alt="" className="h-8 w-8" />
-          <h1 className="text-lg font-semibold tracking-tight">Scrinium</h1>
+          <h1 className="text-18 font-semibold tracking-tight">Scrinium</h1>
         </div>
-        <label className="block text-sm font-medium">
+        <label className="block text-14 font-medium">
           {t.userName}
           <input
             className={field}
@@ -103,7 +103,7 @@ export default function Login() {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label className="block text-sm font-medium">
+        <label className="block text-14 font-medium">
           {t.password}
           <input
             className={field}

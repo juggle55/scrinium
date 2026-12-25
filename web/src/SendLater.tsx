@@ -4,7 +4,7 @@ import { locale, t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { Labelled } from "./parts";
 import { fromField, mondayMorning, toField, tomorrowMorning } from "./sendLater.ts";
-import { errorText, field, primaryButton, secondaryButton } from "./ui";
+import { errorText, field, primaryButton, secondaryButton } from "./ui/classes";
 
 /** With the day of the week, because that is what people think of. */
 export const sendTime = (date: Date) =>
@@ -28,7 +28,7 @@ export default function SendLater({ onPick }: { onPick: (at: string) => void }) 
         {presets.map(({ label, date }, i) => (
           <button key={label} type="button" autoFocus={i === 0} onClick={() => pick(date)} className={`${secondaryButton} flex flex-wrap justify-between gap-x-3`}>
             <span>{label}</span>
-            <span className="font-normal text-zinc-500">{sendTime(date)}</span>
+            <span className="font-normal text-muted">{sendTime(date)}</span>
           </button>
         ))}
       </div>
@@ -57,11 +57,11 @@ export default function SendLater({ onPick }: { onPick: (at: string) => void }) 
           />
         </Labelled>
         {wrong && (
-          <p role="alert" className={`text-sm ${errorText}`}>
+          <p role="alert" className={`text-14 ${errorText}`}>
             {t.later.past}
           </p>
         )}
-        <p className="text-xs text-zinc-500">
+        <p className="text-12 text-muted">
           {t.later.zone({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone })} {t.later.server}
         </p>
         <Buttons>

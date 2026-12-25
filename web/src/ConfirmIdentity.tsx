@@ -7,7 +7,7 @@ import { Buttons, Modal } from "./Modal";
 import { Failure, Labelled } from "./parts";
 import { confirmWithPasskey, explainPasskeyError, passkeysSupported } from "./passkeys";
 import { passkeysQuery } from "./queries";
-import { field, primaryButton, secondaryButton } from "./ui";
+import { field, primaryButton, secondaryButton } from "./ui/classes";
 
 /** Asks who is there, before something that would let someone else in for good. */
 export default function ConfirmIdentity({ run }: { run: () => void }) {
@@ -31,7 +31,7 @@ export default function ConfirmIdentity({ run }: { run: () => void }) {
           confirm.mutate(() => api.confirm({ password }));
         }}
       >
-        <p className="text-sm">{t.confirm.text}</p>
+        <p className="text-14">{t.confirm.text}</p>
         {withPasskey && (
           <button type="button" disabled={confirm.isPending} onClick={() => confirm.mutate(confirmWithPasskey)} className={`w-full ${secondaryButton}`}>
             {t.confirm.passkey}

@@ -8,9 +8,11 @@ import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import { MenuButton } from "./Drawer";
 import { folderLabel } from "./folders";
+import fontUrl from "./fonts/InterVariable.woff2";
 import { language, pickLanguage, setLanguage, t } from "./i18n";
 import { useLiveUpdates } from "./live";
 import Login from "./Login";
+import { lookOf } from "./look.ts";
 import MessageList from "./MessageList";
 import { Drafts, Outbox } from "./Outbox";
 import { useRenewDevice, useUnreadBadge } from "./notifications";
@@ -22,7 +24,8 @@ import { loadUser, meKey } from "./session";
 import Settings from "./Settings";
 import { useShortcuts } from "./shortcuts";
 import Sidebar from "./Sidebar";
-import { errorBox, primaryButton } from "./ui";
+import { colorsOf, useShown } from "./themes";
+import { errorBox, primaryButton } from "./ui/classes";
 
 export default function App() {
   const me = useQuery({ queryKey: meKey, queryFn: loadUser });
@@ -39,9 +42,17 @@ export default function App() {
     // language: nothing in between uses memo.
     setLanguage(wanted, navigator.languages);
   }
+  // The choice on the server counts, whatever this device remembers.
+  const look = lookOf(me.data, preferences.data);
+  useLayoutEffect(() => {
+    if (look !== undefined) {
+      window.scriniumLook?.(look);
+    }
+  }, [look === undefined, look?.theme, look?.mode]);
+  const { theme } = useShown();
   useLayoutEffect(() => {
     document.documentElement.lang = language;
-    void saveOfflinePage();
+    void saveOfflinePage({ mode: look?.mode ?? "system", light: colorsOf({ theme, mode: "light" }), dark: colorsOf({ theme, mode: "dark" }), font: fontUrl });
   });
 
   // Another language is loaded while the page stays in the one before.
@@ -103,7 +114,7 @@ function Shell({ user }: { user: User }) {
         ) : page ? (
           <>
             <Header title={page.title} />
-            <section className="flex-1 overflow-y-auto p-4 md:p-6">
+            <section className="flex-1 overflow-y-auto bg-surface-read p-4 md:p-6">
               <div className="mx-auto max-w-2xl">
                 {page.page}
               </div>
@@ -126,7 +137,7 @@ function NewVersion() {
     return null;
   }
   return (
-    <p role="status" className="flex shrink-0 items-center justify-center gap-3 bg-brand px-4 py-2 text-sm text-white">
+    <p role="status" className="flex shrink-0 items-center justify-center gap-3 bg-accent px-4 py-2 text-14 text-on-accent">
       {t.app.newVersion}
       <button type="button" onClick={() => window.location.reload()} className="font-semibold underline">
         {t.app.load}
@@ -138,19 +149,19 @@ function NewVersion() {
 /** With onSearch, there is a button that looks like a search field. */
 function Header({ title, detail, onSearch }: { title: string; detail?: string; onSearch?: () => void }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 text-sm md:px-6 dark:border-zinc-800">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface-side px-4 text-14 md:px-6">
       <MenuButton />
       <h1 className="font-semibold max-md:truncate">{title}</h1>
-      {detail && <span className="truncate text-zinc-500 max-md:min-w-14">{detail}</span>}
+      {detail && <span className="truncate text-muted max-md:min-w-14">{detail}</span>}
       {onSearch && (
         <button
           type="button"
           onClick={onSearch}
           aria-keyshortcuts="/"
-          className="ml-auto flex w-56 min-w-20 items-center justify-between rounded-md border border-zinc-300 px-3 py-1.5 text-zinc-500 max-md:w-20 max-md:shrink-0 dark:border-zinc-700"
+          className="ml-auto flex w-56 min-w-20 items-center justify-between rounded-control border border-line-strong px-3 py-1.5 text-muted max-md:w-20 max-md:shrink-0"
         >
           {t.search}
-          <kbd aria-hidden className="font-mono text-xs max-md:hidden">
+          <kbd aria-hidden className="font-mono text-12 max-md:hidden">
             /
           </kbd>
         </button>
@@ -166,7 +177,7 @@ function UnifiedInbox({ selected }: { selected?: number }) {
       <Header title={t.pages.unified} onSearch={() => openSearch("/")} />
       {accounts.data?.length === 0 ? (
         <div className="space-y-4 p-6 text-center">
-          <p className="text-sm text-zinc-500">{t.list.addAccount}</p>
+          <p className="text-14 text-muted">{t.list.addAccount}</p>
           <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
             {t.openSettings}
           </button>
@@ -193,7 +204,7 @@ function Folder({ id, path, selected }: { id: number; path: string; selected?: n
     return (
       <>
         <Header title={t.list.noFolder} />
-        <p className="p-6 text-center text-sm text-zinc-500">{t.list.noFolderText}</p>
+        <p className="p-6 text-center text-14 text-muted">{t.list.noFolderText}</p>
       </>
     );
   }

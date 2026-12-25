@@ -10,7 +10,7 @@ import { accountsQuery, mailboxesQuery, searchKey } from "./queries";
 import { navigate, usePageState } from "./router";
 import { useShortcuts } from "./shortcuts";
 import { useTextSearch, type TextSearch } from "./textSearch";
-import { errorText } from "./ui";
+import { errorText } from "./ui/classes";
 
 const typingDelay = 200;
 const maxOpened = 1000; // the server allows as many again for hits in texts
@@ -101,7 +101,7 @@ export default function Search({ selected }: { selected?: number }) {
 
   return (
     <>
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-2 text-sm dark:border-zinc-800">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface-side px-4 py-2 text-14">
         <h1 className="sr-only">{t.search}</h1>
         <MenuButton />
         <input
@@ -131,13 +131,13 @@ export default function Search({ selected }: { selected?: number }) {
             }
           }}
           // On phones the choice below goes to a second line.
-          className="min-w-24 flex-1 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-base max-md:basis-[calc(100%-3rem)] md:text-sm dark:border-zinc-700 dark:bg-zinc-900"
+          className="min-w-24 flex-1 rounded-control border border-line-strong bg-surface-raised px-3 py-1.5 text-16 max-md:basis-[calc(100%-3rem)] md:text-14"
         />
         <select
           aria-label={t.searching.where}
           value={only ?? ""}
           onChange={(e) => change({ only: (e.target.value || undefined) as Only | undefined })}
-          className="max-w-40 rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-base max-md:max-w-60 md:text-sm dark:border-zinc-700 dark:bg-zinc-900"
+          className="max-w-40 rounded-control border border-line-strong bg-surface-raised px-2 py-1.5 text-16 max-md:max-w-60 md:text-14"
         >
           <option value="">{t.searching.everywhere}</option>
           <option value="mail">{t.searching.messages}</option>
@@ -145,7 +145,7 @@ export default function Search({ selected }: { selected?: number }) {
           <option value="contacts">{t.pages.contacts}</option>
           <option value="calendar">{t.pages.calendar}</option>
         </select>
-        <button type="button" onClick={leave} className="rounded-md px-2 py-1.5 text-zinc-500 hover:underline max-md:ml-auto">
+        <button type="button" onClick={leave} className="rounded-control px-2 py-1.5 text-muted hover:underline max-md:ml-auto">
           {t.close}
         </button>
       </header>
@@ -193,9 +193,9 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
   const { state, searching, errors, incomplete, found, stopped } = search;
   const running = state === "running";
   return (
-    <div className="shrink-0 border-b border-zinc-200 px-4 py-2 text-sm dark:border-zinc-800">
+    <div className="shrink-0 border-b border-line px-4 py-2 text-14">
       <div className="flex min-h-7 items-center gap-3">
-        <p role="status" className="min-w-0 flex-1 text-zinc-500">
+        <p role="status" className="min-w-0 flex-1 text-muted">
           {state === "off" && t.searching.withoutTexts}
           {running && (searching.length > 0 ? t.searching.runningIn({ accounts: searching.map(name).join(", ") }) : t.searching.running)}
           {running && found > 0 && ` ${t.searching.soFar({ n: found })}`}
@@ -205,7 +205,7 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
         <button
           type="button"
           onClick={running ? onCancel : onStart}
-          className="shrink-0 rounded-md border border-zinc-300 px-3 py-1 font-medium dark:border-zinc-700"
+          className="shrink-0 rounded-control border border-line-strong px-3 py-1 font-medium"
         >
           {running ? t.cancel : state === "off" ? t.searching.start : t.searching.again}
         </button>
@@ -215,21 +215,21 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
           {name(e.accountId)}: {e.text}
         </p>
       ))}
-      {incomplete && <p className="mt-1 text-zinc-500">{t.searching.incomplete}</p>}
-      {stopped && <p className="mt-1 text-zinc-500">{t.searching.stopped[stopped]}</p>}
+      {incomplete && <p className="mt-1 text-muted">{t.searching.incomplete}</p>}
+      {stopped && <p className="mt-1 text-muted">{t.searching.stopped[stopped]}</p>}
     </div>
   );
 }
 
 function Help() {
   return (
-    <section className="mx-auto w-full max-w-md overflow-y-auto p-6 text-sm">
-      <p className="text-zinc-500">{t.searching.help}</p>
+    <section className="mx-auto w-full max-w-md overflow-y-auto p-6 text-14">
+      <p className="text-muted">{t.searching.help}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
         {Object.values(t.searching.examples).map(({ query, meaning }) => (
           <div key={query} className="contents">
-            <dt className="font-mono text-xs leading-5">{query}</dt>
-            <dd className="text-zinc-600 dark:text-zinc-400">{meaning}</dd>
+            <dt className="font-mono text-12 leading-5">{query}</dt>
+            <dd className="text-muted">{meaning}</dd>
           </div>
         ))}
       </dl>

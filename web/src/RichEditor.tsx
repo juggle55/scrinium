@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, type RichText } from "./api";
 import { t } from "./i18n";
-import { Icon } from "./parts";
 import { isTidy, order, pointAt, read, redraw, render, select, selection, touch } from "./richDom.ts";
 import * as rich from "./richText.ts";
 import type { Looks, Mark, Range, State } from "./richText.ts";
-import { errorText, field, secondaryButton } from "./ui";
+import { errorText, field, secondaryButton } from "./ui/classes";
+import { Icon } from "./ui/Icon";
 
 type Props = {
   value: RichText;
@@ -367,7 +367,7 @@ export default function RichEditor({ value, onChange, label, autoFocus, place, o
     { label: `${t.editor.bold} (Ctrl+B)`, on: marked("bold"), show: <b>B</b>, run: () => mark("bold") },
     { label: `${t.editor.italic} (Ctrl+I)`, on: marked("italic"), show: <i>I</i>, run: () => mark("italic") },
     { label: t.editor.strike, on: marked("strike"), show: <s>S</s>, run: () => mark("strike") },
-    { label: `${t.editor.link} (Ctrl+K)`, on: rich.linkAt(doc, safe) !== "", show: <Icon path="M9.5 14.5l5-5M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16M11 8l2.5-2.5a3.5 3.5 0 0 1 5 5L16 13" className="h-4 w-4" />, run: openLink },
+    { label: `${t.editor.link} (Ctrl+K)`, on: rich.linkAt(doc, safe) !== "", show: <Icon name="link" size={16} />, run: openLink },
     { label: t.editor.heading, on: is("heading"), show: "H", run: () => apply((s) => rich.toggleKind(s, "heading")) },
     { label: t.editor.bullets, on: is("bullet"), show: "•", run: () => apply((s) => rich.toggleKind(s, "bullet")) },
     { label: t.editor.numbers, on: is("number"), show: "1.", run: () => apply((s) => rich.toggleKind(s, "number")) },
@@ -387,8 +387,8 @@ export default function RichEditor({ value, onChange, label, autoFocus, place, o
             onPointerDown={(e) => e.preventDefault()} // keeps the selection
             onMouseDown={(e) => e.preventDefault()}
             onClick={b.run}
-            className={`h-9 min-w-9 rounded-md border px-2 text-sm md:h-8 md:min-w-8 ${
-              b.on ? "border-brand bg-brand/15 dark:border-sky-400 dark:bg-brand/50" : "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            className={`h-9 min-w-9 rounded-control border px-2 text-14 md:h-8 md:min-w-8 ${
+              b.on ? "border-accent bg-selected" : "border-line-strong hover:bg-selected/50"
             }`}
           >
             {b.show}
@@ -397,7 +397,7 @@ export default function RichEditor({ value, onChange, label, autoFocus, place, o
       </div>
       {link && (
         <div
-          className="flex flex-wrap items-center gap-2 text-sm"
+          className="flex flex-wrap items-center gap-2 text-14"
           onKeyDown={(e) => {
             if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
               e.preventDefault();
@@ -437,7 +437,7 @@ export default function RichEditor({ value, onChange, label, autoFocus, place, o
         </div>
       )}
       {failed && (
-        <p role="alert" className={`text-sm ${errorText}`}>
+        <p role="alert" className={`text-14 ${errorText}`}>
           {failed}
         </p>
       )}

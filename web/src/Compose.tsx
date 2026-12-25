@@ -14,7 +14,7 @@ import type { Range } from "./richText.ts";
 import { sendTime } from "./SendLater";
 import { notify, showDialog } from "./actions";
 import { exchangeInRich, exchangeSignature } from "./signature";
-import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 const saveDelay = 2000;
 
@@ -263,10 +263,10 @@ function Editor({ draft }: { draft: Draft }) {
       }}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-4 text-sm max-md:flex-wrap max-md:py-2 md:h-14 md:px-6 dark:border-zinc-800">
+      <header className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-side px-4 text-14 max-md:flex-wrap max-md:py-2 md:h-14 md:px-6">
         <MenuButton />
         <h1 className="min-w-0 flex-1 truncate font-semibold">{content.subject || t.compose.newMessage}</h1>
-        <span role="status" className="text-xs text-zinc-500">
+        <span role="status" className="text-12 text-muted">
           {state === "changed" && t.saving}
           {state === "saved" && t.compose.saved}
           {state === "failed" && <span className={errorText}>{t.compose.notSaved}</span>}
@@ -298,7 +298,7 @@ function Editor({ draft }: { draft: Draft }) {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4 md:px-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-surface-read px-4 py-4 md:px-6">
         {newer ? (
           <div role="status" className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${warningBox}`}>
             <span className="min-w-60 flex-1">{t.compose.newerElsewhere}</span>
@@ -320,7 +320,7 @@ function Editor({ draft }: { draft: Draft }) {
         )}
         <Line label={t.compose.from}>
           {sender && senders.length === 1 ? (
-            <span className="min-w-0 py-2 text-base break-words md:text-sm">{senderLabel(sender)}</span>
+            <span className="min-w-0 py-2 text-16 break-words md:text-14">{senderLabel(sender)}</span>
           ) : (
             <select
               aria-label={t.compose.from}
@@ -340,7 +340,7 @@ function Editor({ draft }: { draft: Draft }) {
         <Line label={t.compose.to}>
           <Recipients label={t.compose.to} value={content.to} autoFocus={!answering && !place} onChange={(to) => change({ to })} />
           {!showCopies && (
-            <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-xs text-zinc-500 underline">
+            <button type="button" onClick={() => setShowCopies(true)} className="shrink-0 text-12 text-muted underline">
               {t.compose.copies}
             </button>
           )}
@@ -364,7 +364,7 @@ function Editor({ draft }: { draft: Draft }) {
           />
         </Line>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-12">
           <input
             ref={picker}
             type="file"
@@ -383,17 +383,17 @@ function Editor({ draft }: { draft: Draft }) {
             aria-pressed={!!content.rich}
             disabled={format.isPending || busy}
             onClick={() => format.mutate()}
-            className={`${secondaryButton} !py-1 ${content.rich ? "!border-brand bg-brand/15 dark:!border-sky-400 dark:bg-brand/50" : ""}`}
+            className={`${secondaryButton} !py-1 ${content.rich ? "!border-accent bg-selected" : ""}`}
           >
             {t.editor.label}
           </button>
           {files.map((f) => (
             <span
               key={f.id}
-              className="flex max-w-full items-baseline gap-2 rounded-md border border-zinc-300 px-2 py-1 dark:border-zinc-700"
+              className="flex max-w-full items-baseline gap-2 rounded-control border border-line-strong px-2 py-1"
             >
               <span className="truncate">{f.name}</span>
-              <span className="shrink-0 text-zinc-500">{fileSize(f.size)}</span>
+              <span className="shrink-0 text-muted">{fileSize(f.size)}</span>
               <button type="button" aria-label={t.compose.remove({ name: f.name })} onClick={() => void detach(f)}>
                 ×
               </button>
@@ -433,7 +433,7 @@ function Editor({ draft }: { draft: Draft }) {
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span aria-hidden className="w-14 shrink-0 text-sm text-zinc-500">
+      <span aria-hidden className="w-14 shrink-0 text-14 text-muted">
         {label}
       </span>
       {children}

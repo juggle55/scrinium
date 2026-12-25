@@ -3,14 +3,14 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, isBadRequest, type CalendarEvent, type Contact } from "./api";
 import { formatWhen } from "./calendar/format.ts";
 import { toEntry } from "./calendar/layout.ts";
-import { colors } from "./calendar/words.ts";
+import { filled } from "./themes/data.ts";
 import Avatar from "./contacts/Avatar";
 import { secondLine } from "./contacts/contacts.ts";
 import { contactPath } from "./contacts/edit";
 import { t } from "./i18n";
 import { addressBooksQuery, calendarsQuery, davAccountQuery, foundContactsKey, foundEventsKey } from "./queries";
 import { navigate } from "./router";
-import { errorText } from "./ui";
+import { errorText } from "./ui/classes";
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const best = 3; // how many the page with everything shows
@@ -51,7 +51,7 @@ export function Best({ found, onAll }: { found: Results; onAll: (only: Elsewhere
       <Section title={t.pages.calendar} count={events.length} more={found.events.data?.more} error={found.events.error} onAll={() => onAll("calendar")}>
         <Events list={events.slice(0, best)} />
       </Section>
-      {contacts.length + events.length > 0 && <h2 className="px-4 pt-2 pb-1 text-xs font-medium text-zinc-500">{t.searching.messages}</h2>}
+      {contacts.length + events.length > 0 && <h2 className="px-4 pt-2 pb-1 text-12 font-medium text-muted">{t.searching.messages}</h2>}
     </>
   );
 }
@@ -65,16 +65,16 @@ function Section({ title, count, more, error, onAll, children }: SectionProps) {
     return null;
   }
   return (
-    <section aria-label={title} className="border-b border-zinc-200 pb-1 dark:border-zinc-800">
-      <div className="flex items-baseline justify-between px-4 pt-2 text-xs text-zinc-500">
+    <section aria-label={title} className="border-b border-line pb-1">
+      <div className="flex items-baseline justify-between px-4 pt-2 text-12 text-muted">
         <h2 className="font-medium">{title}</h2>
         {count > best && (
-          <button type="button" onClick={onAll} className="font-medium text-brand hover:underline dark:text-sky-300">
+          <button type="button" onClick={onAll} className="font-medium text-accent hover:underline">
             {(more ? t.searching.showMore : t.searching.showAll)({ n: count })}
           </button>
         )}
       </div>
-      {failed ? <p className={`px-4 py-2 text-sm ${errorText}`}>{t.searching.failed({ reason: error.message })}</p> : children}
+      {failed ? <p className={`px-4 py-2 text-14 ${errorText}`}>{t.searching.failed({ reason: error.message })}</p> : children}
     </section>
   );
 }
@@ -89,12 +89,12 @@ export function AllFound({ only, found }: { only: Elsewhere; found: Results }) {
       list.current?.scrollTo(0, (window.history.state as { scroll?: number } | null)?.scroll ?? 0);
     }
   }, [loaded]);
-  const text = (s: string) => <p className="p-6 text-center text-sm text-zinc-500">{s}</p>;
+  const text = (s: string) => <p className="p-6 text-center text-14 text-muted">{s}</p>;
   if (!found.login) {
     return text(t.searching.noLogin);
   }
   if (error) {
-    return <p className={`p-6 text-center text-sm ${errorText}`}>{isBadRequest(error) ? error.message : t.searching.failed({ reason: error.message })}</p>;
+    return <p className={`p-6 text-center text-14 ${errorText}`}>{isBadRequest(error) ? error.message : t.searching.failed({ reason: error.message })}</p>;
   }
   if (isPending || !data) {
     return null;
@@ -113,7 +113,7 @@ export function AllFound({ only, found }: { only: Elsewhere; found: Results }) {
   );
 }
 
-const row = "flex min-h-14 w-full items-center gap-3 px-4 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-900";
+const row = "flex min-h-14 w-full items-center gap-3 px-4 py-1.5 text-left text-14 hover:bg-selected/50";
 
 /** Going back leads to the same place in the results. */
 function leaveTo(path: string, state: unknown) {
@@ -129,10 +129,10 @@ function Contacts({ list }: { list: Contact[] }) {
       {list.map((c) => (
         <li key={c.id}>
           <button type="button" onClick={() => leaveTo(contactPath(c.id), { back: true })} className={row}>
-            <Avatar contact={c} size="h-9 w-9 text-xs" />
+            <Avatar contact={c} size="h-9 w-9 text-12" />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{c.name || t.contacts.noName}</span>
-              <span className="block truncate text-xs text-zinc-500">
+              <span className="block truncate text-12 text-muted">
                 {[secondLine(c), books && books.length > 1 && books.find((b) => b.id === c.addressBookId)?.name].filter(Boolean).join(" · ")}
               </span>
             </span>
@@ -158,10 +158,10 @@ function Events({ list }: { list: CalendarEvent[] }) {
               onClick={() => entry && leaveTo(`/calendar/week/${entry.start.day}`, { event: { id: e.eventId, key: e.key } })}
               className={row}
             >
-              <span className="h-9 w-1 shrink-0 rounded-full" style={{ backgroundColor: calendar && colors(calendar.color).backgroundColor }} />
+              <span className="h-9 w-1 shrink-0 rounded-full" style={{ backgroundColor: calendar && filled(calendar.color).backgroundColor }} />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate font-medium ${e.cancelled ? "line-through" : ""}`}>{e.title || t.event.noTitle}</span>
-                <span className="block truncate text-xs text-zinc-500">
+                <span className="block truncate text-12 text-muted">
                   {entry && [formatWhen(entry, timeZone), e.repeats && t.searching.repeats, e.location].filter(Boolean).join(" · ")}
                 </span>
               </span>

@@ -8,7 +8,7 @@ import { say, t } from "./i18n";
 import { ConfirmRemoval, Failure, Labelled } from "./parts";
 import { addPasskey, explainPasskeyError, passkeysSupported } from "./passkeys";
 import { loginsQuery, passkeysQuery, reloadLogins } from "./queries";
-import { errorText, field, primaryButton, secondaryButton } from "./ui";
+import { errorText, field, primaryButton, secondaryButton } from "./ui/classes";
 
 const thisBrowser = () => deviceName(navigator.userAgent, navigator.maxTouchPoints);
 
@@ -53,11 +53,11 @@ function Passkeys() {
         : t.passkeys.insecure;
   return (
     <section className="space-y-3 pt-6">
-      <h2 className="text-base font-semibold">{t.passkeys.title}</h2>
-      <p className="text-sm text-zinc-500">{t.passkeys.about}</p>
-      {problem && <p className="text-sm">{problem}</p>}
+      <h2 className="text-16 font-semibold">{t.passkeys.title}</h2>
+      <p className="text-14 text-muted">{t.passkeys.about}</p>
+      {problem && <p className="text-14">{problem}</p>}
       {settings.passkeys.some((p) => p.elsewhere) && !settings.problem && (
-        <p className="text-sm text-amber-800 dark:text-amber-300">{t.passkeys.moved}</p>
+        <p className="text-14 text-warning">{t.passkeys.moved}</p>
       )}
       {settings.passkeys.length > 0 && (
         <ul className="space-y-2">
@@ -84,7 +84,7 @@ function Passkeys() {
           />
         ))}
       {add.error && <Failure>{explainPasskeyError(add.error)}</Failure>}
-      <p className="text-sm text-zinc-500">{t.passkeys.passwordStays}</p>
+      <p className="text-14 text-muted">{t.passkeys.passwordStays}</p>
     </section>
   );
 }
@@ -125,14 +125,14 @@ function PasskeyRow({ passkey: p }: { passkey: Passkey }) {
   });
   const remove = useConfirmed(() => api.deletePasskey(p.id));
   return (
-    <li className="rounded-md border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+    <li className="rounded-control border border-line p-3 text-14">
       {state === "renaming" ? (
         <NameForm name={p.name} button={t.save} busy={rename.isPending} onSave={(name) => rename.mutate(name)} onCancel={() => setState(undefined)} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 max-md:basis-full">
             <p className="font-medium break-words">{p.name}</p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-12 text-muted">
               {t.passkeys.added({ date: dateTime(p.createdAt) })} · {p.lastUsedAt ? t.passkeys.used({ date: dateTime(p.lastUsedAt) }) : t.passkeys.neverUsed}
               {p.elsewhere && ` · ${t.passkeys.elsewhere}`}
             </p>
@@ -174,8 +174,8 @@ function Logins() {
   }
   return (
     <section className="space-y-3 pt-6">
-      <h2 className="text-base font-semibold">{t.logins.title}</h2>
-      <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+      <h2 className="text-16 font-semibold">{t.logins.title}</h2>
+      <ul className="divide-y divide-line rounded-control border border-line text-14">
         {list.map((l) => (
           <LoginRow key={l.id} login={l} busy={change.isPending} onChange={change.mutate} />
         ))}
@@ -186,7 +186,7 @@ function Logins() {
         </button>
       )}
       {change.isError && <Failure>{t.thatFailed({ reason: change.error.message })}</Failure>}
-      <p className="text-sm text-zinc-500">{t.logins.note}</p>
+      <p className="text-14 text-muted">{t.logins.note}</p>
     </section>
   );
 }
@@ -198,20 +198,20 @@ function LoginRow({ login: l, busy, onChange }: { login: LoginEntry; busy: boole
       <div className="min-w-0 flex-1 max-md:basis-full">
         <p className="break-words">
           {name}
-          {l.current && <span className="text-zinc-500"> · {t.logins.thisDevice}</span>}
+          {l.current && <span className="text-muted"> · {t.logins.thisDevice}</span>}
         </p>
-        <p className="text-xs text-zinc-500">
+        <p className="text-12 text-muted">
           {t.logins.since[l.method]({ date: dateTime(l.createdAt) })} · {t.logins.lastUsed({ date: dateTime(l.lastSeenAt) })}
           {l.deviceId && ` · ${t.logins.notified}`}
         </p>
       </div>
       {l.deviceId && (
-        <button type="button" disabled={busy} aria-label={t.logins.muteOne({ name })} onClick={() => onChange(() => api.removeDevice(l.deviceId!))} className="text-zinc-500 underline">
+        <button type="button" disabled={busy} aria-label={t.logins.muteOne({ name })} onClick={() => onChange(() => api.removeDevice(l.deviceId!))} className="text-muted underline">
           {t.logins.mute}
         </button>
       )}
       {!l.current && (
-        <button type="button" disabled={busy} aria-label={t.logins.endOne({ name })} onClick={() => onChange(() => api.endLogin(l.id))} className="text-zinc-500 underline">
+        <button type="button" disabled={busy} aria-label={t.logins.endOne({ name })} onClick={() => onChange(() => api.endLogin(l.id))} className="text-muted underline">
           {t.login.logOut}
         </button>
       )}

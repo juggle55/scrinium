@@ -1,7 +1,7 @@
 import type { Security } from "./api";
 import { t } from "./i18n";
 import { Labelled } from "./parts";
-import { field } from "./ui";
+import { field } from "./ui/classes";
 
 type ServerValue = { host: string; port: number; security: Security };
 
@@ -24,7 +24,7 @@ export default function ServerFields({
 
   return (
     <fieldset>
-      <legend className="text-sm font-medium">{title}</legend>
+      <legend className="text-14 font-medium">{title}</legend>
       <div className="mt-1 grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
         <Labelled label={t.account.server}>
           <input

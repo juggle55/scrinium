@@ -16,6 +16,7 @@ declare module "node:assert/strict" {
 }
 declare module "node:fs" {
   export function existsSync(path: URL | string): boolean;
+  export function readdirSync(path: URL | string, options?: { recursive: boolean }): string[];
   export function readFileSync(path: URL | string): { readUInt32BE(offset: number): number };
   export function readFileSync(path: URL | string, encoding: "utf8"): string;
 }

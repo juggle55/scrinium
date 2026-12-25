@@ -8,14 +8,14 @@ import { findLinks } from "../calendar/words.ts";
 import { composeTo } from "../drafts";
 import { t } from "../i18n";
 import { accountsQuery, contactQuery } from "../queries";
-import { errorBox, secondaryButton } from "../ui";
+import { errorBox, secondaryButton } from "../ui/classes";
 import Avatar from "./Avatar";
 import { addressLines, phoneLink, position, websiteLink } from "./contacts.ts";
 import { removeContact } from "./edit.ts";
 
 type Props = { id: number; addressBooks: AddressBook[]; fromSearch?: boolean; onClose: () => void; onEdit: () => void };
 
-const link = "text-brand underline dark:text-sky-300";
+const link = "text-accent underline";
 
 /** Everything about a contact. Texts come from anywhere, so they are never HTML. */
 export default function ContactDetails({ id, addressBooks, fromSearch, onClose, onEdit }: Props) {
@@ -28,7 +28,7 @@ export default function ContactDetails({ id, addressBooks, fromSearch, onClose, 
   const book = addressBooks.find((b) => b.id === contact.data?.addressBookId);
   const gone = isNotFound(contact.error);
   return (
-    <article ref={panel} tabIndex={-1} aria-label={t.contacts.label} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 text-sm outline-none md:p-6">
+    <article ref={panel} tabIndex={-1} aria-label={t.contacts.label} className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface-read p-4 text-14 outline-none md:p-6">
       <div className="mx-auto max-w-2xl">
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onClose} className={`${secondaryButton} mr-auto ${fromSearch ? "" : "lg:hidden"}`}>
@@ -46,7 +46,7 @@ export default function ContactDetails({ id, addressBooks, fromSearch, onClose, 
           )}
         </div>
         {gone ? (
-          <p className="p-6 text-center text-zinc-500">{t.contacts.gone}</p>
+          <p className="p-6 text-center text-muted">{t.contacts.gone}</p>
         ) : contact.data ? (
           <Content contact={contact.data} addressBook={book} />
         ) : contact.isError ? (
@@ -75,9 +75,9 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-4 max-md:mt-4">
-        <Avatar contact={c} size="h-20 w-20 text-2xl" version={c.etag} label={t.contacts.photoOf({ name: c.name })} />
+        <Avatar contact={c} size="h-20 w-20 text-22" version={c.etag} label={t.contacts.photoOf({ name: c.name })} />
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold break-words">{c.name || t.contacts.noName}</h2>
+          <h2 className="text-18 font-semibold break-words">{c.name || t.contacts.noName}</h2>
           {subtitle && subtitle !== c.name && <p className="break-words">{subtitle}</p>}
         </div>
       </div>
@@ -148,7 +148,7 @@ export function birthday(day: string): string {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="contents">
-      <dt className="max-w-40 break-words text-zinc-500">{label}</dt>
+      <dt className="max-w-40 break-words text-muted">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );

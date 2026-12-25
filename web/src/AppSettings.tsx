@@ -1,6 +1,6 @@
 import { installPrompt, installWay, thisDevice } from "./install";
 import { t } from "./i18n";
-import { primaryButton } from "./ui";
+import { primaryButton } from "./ui/classes";
 
 /** Installing Scrinium on this device. */
 export default function AppSettings() {
@@ -8,8 +8,8 @@ export default function AppSettings() {
   const way = installWay(thisDevice(!!offer));
   return (
     <section className="space-y-2 pt-6">
-      <h2 className="text-base font-semibold">{t.app.title}</h2>
-      {way !== "installed" && <p className="text-sm text-zinc-500">{t.app.about}</p>}
+      <h2 className="text-16 font-semibold">{t.app.title}</h2>
+      {way !== "installed" && <p className="text-14 text-muted">{t.app.about}</p>}
       {way === "button" ? (
         <button
           type="button"
@@ -22,7 +22,7 @@ export default function AppSettings() {
           {t.app.install}
         </button>
       ) : (
-        <p className="text-sm">{t.app.ways[way]}</p>
+        <p className="text-14">{t.app.ways[way]}</p>
       )}
     </section>
   );

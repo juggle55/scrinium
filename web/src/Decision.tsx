@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { EventRefusalReason, Notify, ServerText } from "./api";
 import { say, t } from "./i18n";
-import { primaryButton, secondaryButton, warningBox } from "./ui";
+import { primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 /** How to save again after the user has decided. */
 export type Attempt = { etag?: string; dropMisfits?: boolean; anew?: boolean; notify?: Notify };

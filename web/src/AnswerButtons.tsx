@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { possibleSenders, senderLabel } from "./accounts.ts";
 import type { Account, InvitationDecision } from "./api";
 import { t } from "./i18n";
-import { field, primaryButton, secondaryButton } from "./ui";
+import { field, primaryButton, secondaryButton } from "./ui/classes";
 
 export type Answer = { decision: InvitationDecision; keep: boolean; comment: string };
 
@@ -25,7 +25,7 @@ export function AnswerFrom({ reason, accounts, value, onChange }: { reason: stri
     <div className="space-y-2">
       <p className="break-words">{reason}</p>
       <label className="flex items-center gap-2">
-        <span className="shrink-0 text-zinc-500">{t.compose.from}</span>
+        <span className="shrink-0 text-muted">{t.compose.from}</span>
         <select className={`${field} !mt-0`} value={value} onChange={(x) => onChange(Number(x.target.value))}>
           {!senders.some((s) => s.id === value) && <option value={value}>{accounts ? t.compose.chooseSender : ""}</option>}
           {senders.map((s) => (
@@ -87,7 +87,7 @@ export default function AnswerButtons({ status, stored, disabled, to, from, onAn
             </button>
           ))}
           {comment === undefined && (
-            <button type="button" onClick={() => setComment("")} className="px-1 text-xs text-zinc-500 underline">
+            <button type="button" onClick={() => setComment("")} className="px-1 text-12 text-muted underline">
               {t.invitation.addComment}
             </button>
           )}
@@ -105,7 +105,7 @@ export default function AnswerButtons({ status, stored, disabled, to, from, onAn
           onChange={(e) => setComment(e.target.value)}
         />
       )}
-      <p className="text-xs break-words text-zinc-500">
+      <p className="text-12 break-words text-muted">
         {t.invitation.goesTo({ to })} {from}
       </p>
     </div>

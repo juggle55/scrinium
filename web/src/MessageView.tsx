@@ -14,7 +14,7 @@ import { davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { queryClient } from "./session";
 import { useShortcuts } from "./shortcuts";
-import { errorBox, errorText, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 type Props = {
   id: number;
@@ -34,13 +34,13 @@ export default function MessageView({ id, onClose, actions }: Props) {
   }, [loaded, id]);
 
   return (
-    <article data-message aria-label={t.message.label} className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto">
+    <article data-message aria-label={t.message.label} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-read max-md:overflow-y-auto">
       <div className="flex shrink-0 justify-end px-4 pt-3 lg:hidden">
         <button type="button" onClick={onClose} className={secondaryButton}>
           {t.message.back}
         </button>
       </div>
-      {query.isPending && <p className="p-6 text-sm text-zinc-500">{t.loading}</p>}
+      {query.isPending && <p className="p-6 text-14 text-muted">{t.loading}</p>}
       {query.isError && (
         <div className="space-y-3 p-6">
           <p className={errorBox}>{query.error.message}</p>
@@ -122,15 +122,15 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
 
   return (
     <>
-      <header className={`shrink-0 space-y-2 px-4 text-sm md:px-6 ${whole ? "pt-1 pb-3" : "border-b border-zinc-200 py-4 dark:border-zinc-800"}`}>
-        {showSubject && <h2 className={`font-semibold break-words ${whole ? "" : "text-lg"}`}>{m.subject || t.noSubject}</h2>}
+      <header className={`shrink-0 space-y-2 px-4 text-14 md:px-6 ${whole ? "pt-1 pb-3" : "border-b border-line py-4"}`}>
+        {showSubject && <h2 className={`font-semibold break-words ${whole ? "" : "text-18"}`}>{m.subject || t.noSubject}</h2>}
         <div className="flex items-start justify-between gap-4 max-md:flex-col max-md:items-stretch max-md:gap-1">
           <dl className="min-w-0 space-y-0.5">
             <Addresses label={t.message.from} list={m.from} />
             <Addresses label={t.message.to} list={m.to} />
             <Addresses label={t.message.cc} list={m.cc} />
           </dl>
-          <time dateTime={m.date} className="shrink-0 text-xs text-zinc-500">
+          <time dateTime={m.date} className="shrink-0 text-12 text-muted">
             {dateTime(m.date)}
           </time>
         </div>
@@ -154,7 +154,7 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
             { label: t.message.print, run: print },
             { label: t.message.original, run: () => showDialog({ kind: "origin", message: m }) },
           ].map(({ label, run }) => (
-            <button key={label} type="button" onClick={run} className="text-xs text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100">
+            <button key={label} type="button" onClick={run} className="text-12 text-muted underline hover:text-text">
               {label}
             </button>
           ))}
@@ -184,7 +184,7 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
                 </button>
               )}
               {m.senderCheck === "noServer" && (
-                <button type="button" onClick={() => navigate("/settings")} className="shrink-0 text-xs underline">
+                <button type="button" onClick={() => navigate("/settings")} className="shrink-0 text-12 underline">
                   {t.message.alwaysSettings}
                 </button>
               )}
@@ -203,12 +203,12 @@ export function MessageContent({ message: m, actions, whole = false, active = tr
       ) : (
         <pre
           tabIndex={whole ? undefined : 0}
-          className={`px-4 py-4 font-sans text-sm break-words whitespace-pre-wrap md:px-6 ${whole ? "" : "min-h-0 flex-1 overflow-auto max-md:flex-none max-md:overflow-visible"}`}
+          className={`px-4 py-4 font-sans text-14 break-words whitespace-pre-wrap md:px-6 ${whole ? "" : "min-h-0 flex-1 overflow-auto max-md:flex-none max-md:overflow-visible"}`}
         >
           {m.text || t.message.noText}
           {m.earlierText && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-zinc-500">{t.message.earlier}</summary>
+              <summary className="cursor-pointer text-muted">{t.message.earlier}</summary>
               {m.earlierText}
             </details>
           )}
@@ -228,7 +228,7 @@ function Continue({ id, children }: { id: number; children: ReactNode }) {
       </button>
       {children}
       {start.isError && (
-        <span role="alert" className={`text-xs ${errorText}`}>
+        <span role="alert" className={`text-12 ${errorText}`}>
           {start.error.message}
         </span>
       )}
@@ -261,7 +261,7 @@ function Answer({ id, several, active, children }: { id: number; several: boolea
       {button("forward", t.message.forward)}
       {children}
       {start.isError && (
-        <span role="alert" className={`text-xs ${errorText}`}>
+        <span role="alert" className={`text-12 ${errorText}`}>
           {start.error.message}
         </span>
       )}
@@ -294,7 +294,7 @@ function Addresses({ label, list }: { label: string; list: Address[] }) {
   }
   return (
     <div className="flex gap-2">
-      <dt className="w-10 shrink-0 text-zinc-500">{label}</dt>
+      <dt className="w-10 shrink-0 text-muted">{label}</dt>
       <dd className="max-h-24 min-w-0 overflow-y-auto break-words">
         {/* The address is always visible: anyone can choose any name. */}
         {list.map((a, i) => {
@@ -324,10 +324,10 @@ function AttachmentLink({ messageId, attachment: a }: { messageId: number; attac
         href={api.getPartUrl(messageId, a.id)}
         download={a.name}
         title={`${a.name} (${a.type})`}
-        className="flex items-baseline gap-2 rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+        className="flex items-baseline gap-2 rounded-control border border-line-strong px-2 py-1 text-12 hover:bg-selected/50"
       >
         <span className="truncate">{a.name}</span>
-        <span className="shrink-0 text-zinc-500">{fileSize(a.size)}</span>
+        <span className="shrink-0 text-muted">{fileSize(a.size)}</span>
       </a>
     </li>
   );

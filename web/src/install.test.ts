@@ -34,12 +34,15 @@ test("every device gets its own way to install", () => {
 });
 
 test("the page for being offline is in the language of the user", () => {
+  const look = { mode: "system" as const, light: (token: string) => `light-${token}`, dark: (token: string) => `dark-${token}`, font: "/assets/font.woff2" };
   addLanguage("de", JSON.parse(readFileSync("locales/de.json", "utf8")));
   setLanguage("de", []);
-  assert.match(offlinePage(), /<html lang="de">[\s\S]*nicht erreichbar[\s\S]*<a href="">/);
+  assert.match(offlinePage(look), /<html lang="de">[\s\S]*nicht erreichbar[\s\S]*<a href="">/);
   setLanguage("en", []);
-  assert.match(offlinePage(), /<html lang="en">[\s\S]*be reached/);
-  assert.doesNotMatch(offlinePage(), /<script/);
+  assert.match(offlinePage(look), /<html lang="en">[\s\S]*be reached/);
+  assert.doesNotMatch(offlinePage(look), /<script/);
+  assert.match(offlinePage(look), /color-scheme: light dark[\s\S]*background: light-dark\(light-surface-list, dark-surface-list\)/);
+  assert.match(offlinePage({ ...look, mode: "dark" }), /color-scheme: dark }/);
 });
 
 test("a version is recognised by its script", () => {

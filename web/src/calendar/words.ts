@@ -202,27 +202,3 @@ export function findLinks(text: string): TextPart[] {
 }
 
 const count = (text: string, char: string) => text.split(char).length - 1;
-
-// --- colours -----------------------------------------------------------------------
-
-/** For calendars without a colour. */
-const defaultColor = "#1f4e79";
-
-/**
- * The colour of a calendar and the better readable of black and white on it.
- * Transparency is dropped, because it would make the contrast depend on what
- * is behind.
- */
-export function colors(color: string): { backgroundColor: string; color: string } {
-  const backgroundColor = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color) ? color.slice(0, 7) : defaultColor;
-  return { backgroundColor, color: luminance(backgroundColor) > 0.179 ? "#000000" : "#ffffff" };
-}
-
-/** As WCAG defines it. */
-export function luminance(color: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(color.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}

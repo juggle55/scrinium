@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "./i18n";
-import { Icon } from "./parts";
 import { createStore } from "./store";
+import { Icon } from "./ui/Icon";
 
 /** Where Tailwind's "md" begins and the sidebar has its place next to the page. */
 const wide = "(width >= 48rem)";
@@ -20,9 +20,9 @@ export function MenuButton() {
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={() => drawer.set(true)}
-      className="-ml-2 shrink-0 rounded-md p-2 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+      className="-ml-2 shrink-0 rounded-control p-2 hover:bg-selected/50 md:hidden"
     >
-      <Icon path="M4 6h16M4 12h16M4 18h16" />
+      <Icon name="menu" />
     </button>
   );
 }
@@ -71,7 +71,7 @@ export default function Drawer({ location, children }: { location: string; child
           drawer.set(false);
         }
       }}
-      className="m-0 h-full max-h-none w-72 max-w-[85vw] bg-zinc-50 p-0 text-zinc-900 shadow-xl backdrop:bg-black/40 dark:bg-zinc-900 dark:text-zinc-100"
+      className="m-0 h-full max-h-none w-72 max-w-[85vw] bg-surface-side p-0 text-text shadow-float backdrop:bg-shade/45"
     >
       <div data-drawer className="flex h-full flex-col">{children}</div>
     </dialog>

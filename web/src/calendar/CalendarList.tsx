@@ -4,7 +4,7 @@ import { api } from "../api";
 import CollectionList from "../CollectionList";
 import { t } from "../i18n";
 import { calendarsQuery, updateNow } from "../queries";
-import { colors } from "./words.ts";
+import { filled } from "../themes/data.ts";
 
 /** The calendars in the sidebar. */
 export default function CalendarList() {
@@ -17,7 +17,7 @@ export default function CalendarList() {
       title={t.calendar.calendars}
       texts={t.calendar}
       items={data.calendars}
-      color={(c) => colors(c.color).backgroundColor}
+      color={(c) => filled(c.color).backgroundColor}
       onHide={({ id }, hidden) =>
         updateNow(
           calendarsQuery.queryKey,

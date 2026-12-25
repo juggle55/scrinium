@@ -27,7 +27,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
   return (
     // Without the anchor, all-day events that load later do not move the hours away.
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable]">
-      <div className="sticky top-0 z-20 border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="sticky top-0 z-20 border-b border-line bg-surface-list">
         <div className="grid" style={columns}>
           <span />
           {days.map((day) => (
@@ -36,11 +36,11 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
               type="button"
               aria-label={formatDay(day, longDay) + (day === today ? `, ${t.calendar.isToday}` : "")}
               onClick={() => onDay(day)}
-              className="py-1.5 text-center text-xs hover:underline"
+              className="py-1.5 text-center text-12 hover:underline"
             >
-              <span className="text-zinc-500">{formatDay(day, { weekday: "short" })}</span>{" "}
+              <span className="text-muted">{formatDay(day, { weekday: "short" })}</span>{" "}
               <span
-                className={`inline-block min-w-6 rounded-full px-1 py-0.5 font-semibold ${day === today ? "bg-brand text-white" : ""}`}
+                className={`inline-block min-w-6 rounded-full px-1 py-0.5 font-semibold ${day === today ? "bg-accent text-on-accent" : ""}`}
               >
                 {Number(day.slice(8))}
               </span>
@@ -50,7 +50,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
         {lanes > 0 && (
           <div className="max-h-36 overflow-y-auto">
             <div className="grid gap-y-0.5 pb-1" style={{ ...columns, gridAutoRows: laneHeight - 2 }}>
-              <span className="pr-2 text-right text-[0.65rem] leading-5 text-zinc-500">{t.calendar.isAllDay}</span>
+              <span className="pr-2 text-right text-11 leading-5 text-muted">{t.calendar.isAllDay}</span>
               {bars.map((b) => (
                 <EventButton
                   key={b.entry.key}
@@ -72,7 +72,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
           {Array.from({ length: 23 }, (_, i) => (
             <span
               key={i}
-              className="absolute right-2 -translate-y-1/2 text-[0.65rem] whitespace-nowrap text-zinc-500"
+              className="absolute right-2 -translate-y-1/2 text-11 whitespace-nowrap text-muted"
               style={{ top: (i + 1) * hourHeight }}
             >
               {formatHour(i + 1)}
@@ -82,7 +82,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
         {days.map((day, i) => (
           <div
             key={day}
-            className="relative border-l border-zinc-200 bg-[linear-gradient(to_bottom,var(--color-zinc-200)_1px,transparent_1px)] dark:border-zinc-800 dark:bg-[linear-gradient(to_bottom,var(--color-zinc-800)_1px,transparent_1px)]"
+            className="relative border-l border-line bg-[linear-gradient(to_bottom,var(--line)_1px,transparent_1px)]"
             style={{ backgroundSize: `100% ${hourHeight}px` }}
             // The button and "c" do the same for the keyboard.
             onClick={(e) => {
@@ -99,7 +99,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
                 {...common}
                 filled
                 // Room for the sticky header when the Tab key scrolls here.
-                className="absolute flex scroll-mt-48 scroll-mb-8 flex-col border border-white px-1 leading-4 dark:border-zinc-950"
+                className="absolute flex scroll-mt-48 scroll-mb-8 flex-col border border-surface-list px-1 leading-4"
                 style={{
                   top: pixels(b.from),
                   height: pixels(b.to - b.from),
@@ -119,7 +119,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
             {day === today && (
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-red-600 before:absolute before:-top-1 before:-left-1 before:h-2.5 before:w-2.5 before:rounded-full before:bg-red-600"
+                className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-danger before:absolute before:-top-1 before:-left-1 before:h-2.5 before:w-2.5 before:rounded-full before:bg-danger"
                 style={{ top: (wall(now, timeZone).minutes / dayMinutes) * 24 * hourHeight }}
               />
             )}

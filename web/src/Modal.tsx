@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { closeDialog } from "./actions";
 import { t } from "./i18n";
-import { secondaryButton } from "./ui";
+import { secondaryButton } from "./ui/classes";
 
 /** A window on top of the page. Escape and a click next to it close it. */
 export function Modal({ title, children }: { title: string; children: ReactNode }) {
@@ -20,7 +20,7 @@ export function Modal({ title, children }: { title: string; children: ReactNode 
         closeDialog();
       }}
       onClick={(e) => e.target === ref.current && closeDialog()}
-      className="m-auto w-full max-w-[min(28rem,calc(100%-2rem))] rounded-lg bg-white p-0 text-zinc-900 shadow-xl backdrop:bg-black/40 dark:bg-zinc-900 dark:text-zinc-100"
+      className="m-auto w-full max-w-[min(28rem,calc(100%-2rem))] rounded-card bg-surface-raised p-0 text-text shadow-float backdrop:bg-shade/45"
     >
       <div className="space-y-4 p-5">
         <h2 className="font-semibold">{title}</h2>

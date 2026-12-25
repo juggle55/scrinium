@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { Failure } from "./parts";
 import { imageSendersQuery, reloadAccounts } from "./queries";
 import { queryClient } from "./session";
-import { secondaryButton } from "./ui";
+import { secondaryButton } from "./ui/classes";
 
 /** Whose images are loaded without asking, and which mail servers say who a sender really is. */
 export default function ImageSettings({ accounts }: { accounts: Account[] }) {
@@ -19,8 +19,8 @@ export default function ImageSettings({ accounts }: { accounts: Account[] }) {
   }
   return (
     <section className="space-y-3 pt-6">
-      <h2 className="text-base font-semibold">{t.imageSettings.title}</h2>
-      <p className="text-sm text-zinc-500">{t.imageSettings.about}</p>
+      <h2 className="text-16 font-semibold">{t.imageSettings.title}</h2>
+      <p className="text-14 text-muted">{t.imageSettings.about}</p>
       <ul className="space-y-2">
         {accounts.map((a) => (
           <AuthServer key={a.id} account={a} />
@@ -28,8 +28,8 @@ export default function ImageSettings({ accounts }: { accounts: Account[] }) {
       </ul>
       {senders.length > 0 && (
         <>
-          <h3 className="text-sm font-medium">{t.imageSettings.senders}</h3>
-          <ul className="max-h-60 divide-y divide-zinc-200 overflow-y-auto rounded-md border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+          <h3 className="text-14 font-medium">{t.imageSettings.senders}</h3>
+          <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-control border border-line text-14">
             {senders.map((address) => (
               <li key={address} className="flex items-center gap-2 px-3 py-1.5">
                 <span className="min-w-0 flex-1 break-words">{address}</span>
@@ -38,7 +38,7 @@ export default function ImageSettings({ accounts }: { accounts: Account[] }) {
                   aria-label={t.compose.remove({ name: address })}
                   disabled={remove.isPending}
                   onClick={() => remove.mutate(address)}
-                  className="px-1 text-zinc-500 underline"
+                  className="px-1 text-muted underline"
                 >
                   {t.senders.remove}
                 </button>
@@ -65,11 +65,11 @@ function AuthServer({ account }: { account: Account }) {
   });
   const found = find.data;
   return (
-    <li className="space-y-2 rounded-md border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+    <li className="space-y-2 rounded-control border border-line p-3 text-14">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="min-w-0 flex-1 max-md:basis-full">
           <span className="font-medium">{account.displayName}</span>
-          <span className="block break-words text-zinc-500">
+          <span className="block break-words text-muted">
             {account.authServer ? t.imageSettings.trusted({ server: serverName(account.authServer) }) : t.imageSettings.notTrusted}
           </span>
         </span>
@@ -85,7 +85,7 @@ function AuthServer({ account }: { account: Account }) {
           )
         )}
       </div>
-      {asked && find.isFetching && <p className="text-zinc-500">{t.imageSettings.checking}</p>}
+      {asked && find.isFetching && <p className="text-muted">{t.imageSettings.checking}</p>}
       {asked && find.isError && <Failure>{t.thatFailed({ reason: find.error.message })}</Failure>}
       {asked && found && !find.isFetching && (
         <div className="space-y-2">

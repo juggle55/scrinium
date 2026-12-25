@@ -9,11 +9,12 @@ import { language, say, t } from "../i18n";
 import { Failure } from "../parts";
 import { accountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
-import { errorBox, errorText, secondaryButton, warningBox } from "../ui";
+import { errorBox, errorText, secondaryButton, warningBox } from "../ui/classes";
 import { chooseScope, removeEvent, type Scope } from "./events.ts";
 import { formatDay, formatWhen, longDay } from "./format.ts";
 import { toEntry } from "./layout.ts";
-import { colors, describeReminder, describeRule, findLinks } from "./words.ts";
+import { describeReminder, describeRule, findLinks } from "./words.ts";
+import { filled } from "../themes/data.ts";
 
 type Props = {
   id: number;
@@ -33,7 +34,7 @@ function RemindsHere() {
   if (wanted === undefined || !devices) {
     return null;
   }
-  return <span className="text-zinc-500">{wanted && devices.length > 0 ? t.event.reminds : t.event.noReminders}</span>;
+  return <span className="text-muted">{wanted && devices.length > 0 ? t.event.reminds : t.event.noReminders}</span>;
 }
 
 /** Everything about an event. Texts come from whoever sent it, so they are never HTML. */
@@ -56,7 +57,7 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
       ref={panel}
       tabIndex={-1}
       aria-label={t.event.label}
-      className="min-h-0 w-full overflow-y-auto border-zinc-200 p-4 text-sm outline-none lg:w-96 lg:shrink-0 lg:border-l dark:border-zinc-800"
+      className="min-h-0 w-full overflow-y-auto border-line bg-surface-read p-4 text-14 outline-none lg:w-96 lg:shrink-0 lg:border-l"
     >
       <div className="flex justify-end gap-2">
         {event.data && calendar && !calendar.readOnly && !gone && (
@@ -79,7 +80,7 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
         </button>
       </div>
       {gone ? (
-        <p className="p-6 text-center text-zinc-500">{t.event.gone}</p>
+        <p className="p-6 text-center text-muted">{t.event.gone}</p>
       ) : event.data && calendar ? (
         <Content event={event.data} calendar={calendar} timeZone={timeZone} />
       ) : event.isError ? (
@@ -95,24 +96,24 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
   const own = ownTime(e, timeZone);
   return (
     <div className="space-y-4">
-      <h2 className={`text-lg font-semibold break-words ${e.cancelled ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h2>
+      <h2 className={`text-18 font-semibold break-words ${e.cancelled ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h2>
       {e.cancelled && <p className={`font-medium ${errorText}`}>{t.event.cancelled}</p>}
       <dl className="space-y-3">
         <Row label={t.event.when}>
           {formatWhen(toEntry(e, calendar, timeZone), timeZone)}
-          {own && <span className="block text-zinc-500">{own}</span>}
+          {own && <span className="block text-muted">{own}</span>}
         </Row>
         {e.repeats && (
           <Row label={t.event.repeats}>
             {describeRule(e.recurrence, timeZone, (day) => formatDay(day, longDay))}
             {e.incomplete && (
-              <span className="block text-zinc-500">{t.event.incomplete}</span>
+              <span className="block text-muted">{t.event.incomplete}</span>
             )}
           </Row>
         )}
         <Row label={t.event.calendar}>
           <span className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors(calendar.color).backgroundColor }} />
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: filled(calendar.color).backgroundColor }} />
             <span className="min-w-0 break-words">{calendar.name}</span>
           </span>
         </Row>
@@ -165,13 +166,13 @@ export function People({ list }: { list: Attendee[] }) {
       {sorted.map((a, i) => (
         <li key={i} className="break-words">
           {person(a)}
-          <span className="text-zinc-500">
+          <span className="text-muted">
             {" · "}
             {(t.event.answers as Record<string, string>)[a.status] ?? t.event.noAnswer}
             {a.optional && `, ${t.event.optional}`}
             {(a.told === "old" || a.told === "nothing") && `, ${t.notices.told[a.told]}`}
           </span>
-          {a.comment && <span className="block text-zinc-500">{t.notices.quoted({ text: a.comment })}</span>}
+          {a.comment && <span className="block text-muted">{t.notices.quoted({ text: a.comment })}</span>}
         </li>
       ))}
     </ul>
@@ -208,7 +209,7 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
           </button>
         </div>
       ) : (
-        <button type="button" disabled={send.isPending} onClick={again} className="text-xs text-zinc-500 underline">
+        <button type="button" disabled={send.isPending} onClick={again} className="text-12 text-muted underline">
           {t.notices.again}
         </button>
       )}
@@ -236,8 +237,8 @@ function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZon
     return null;
   }
   return (
-    <section aria-label={t.invitation.yourAnswer} className="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-      <h3 className="text-xs font-medium text-zinc-500">{t.invitation.yourAnswer}</h3>
+    <section aria-label={t.invitation.yourAnswer} className="space-y-2 border-t border-line pt-4">
+      <h3 className="text-12 font-medium text-muted">{t.invitation.yourAnswer}</h3>
       {!e.mine.senderId && <AnswerFrom reason={t.invitation.cannotSend({ address: e.mine.address })} accounts={accounts} value={senderId} onChange={setChosen} />}
       <AnswerButtons
         status={e.mine.status}
@@ -271,7 +272,7 @@ function ownTime(e: CalendarEventDetails, timeZone: string): string {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-xs font-medium text-zinc-500">{label}</dt>
+      <dt className="text-12 font-medium text-muted">{label}</dt>
       <dd>{children}</dd>
     </div>
   );
@@ -288,7 +289,7 @@ export function Text({ text }: { text: string }) {
             href={part.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-brand underline dark:text-sky-300"
+            className="text-accent underline"
           >
             {part.text}
           </a>

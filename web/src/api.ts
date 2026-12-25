@@ -24,12 +24,15 @@ export class ApiError extends Error {
   readonly status: number;
   /** Seconds to wait, only set on 429. */
   readonly retryAfterSeconds?: number;
+  /** What the server says, for when that decides what happens next. */
+  readonly code?: string;
   /** Only set if the user has to decide what happens to an event or a contact. */
   readonly refusal?: EventRefusal | ContactRefusal;
 
-  constructor(status: number, message: string, retryAfterSeconds?: number, refusal?: EventRefusal | ContactRefusal) {
+  constructor(status: number, message: string, { code, retryAfterSeconds, refusal }: Pick<ApiError, "code" | "retryAfterSeconds" | "refusal"> = {}) {
     super(message);
     this.status = status;
+    this.code = code;
     this.retryAfterSeconds = retryAfterSeconds;
     this.refusal = refusal;
   }
@@ -44,8 +47,8 @@ export function isNotFound(err: unknown): boolean {
 }
 
 /** The user has to confirm first who they are. */
-export function isForbidden(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 403;
+export function needsConfirmation(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "confirmFirst";
 }
 
 export function isUnauthorized(err: unknown): boolean {
@@ -65,12 +68,12 @@ async function check(res: Response, path: string): Promise<Response> {
   if (!res.ok) {
     // Unless a proxy answered instead of us.
     const detail: (ErrorResponse & Partial<EventRefusal>) | null = await res.json().catch(() => null);
-    throw new ApiError(
-      res.status,
-      Array.isArray(detail?.error) ? say(detail.error) : t.badAnswer({ path, status: String(res.status) }),
-      detail?.retryAfterSeconds,
-      detail?.reason && (detail as EventRefusal),
-    );
+    const said = Array.isArray(detail?.error) ? detail.error : undefined;
+    throw new ApiError(res.status, said ? say(said) : t.badAnswer({ path, status: String(res.status) }), {
+      code: said?.[0]?.code,
+      retryAfterSeconds: detail?.retryAfterSeconds,
+      refusal: detail?.reason && (detail as EventRefusal),
+    });
   }
   return res;
 }

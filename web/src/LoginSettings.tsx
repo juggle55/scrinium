@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
-import { api, isForbidden, type LoginEntry, type Passkey } from "./api";
+import { api, needsConfirmation, type LoginEntry, type Passkey } from "./api";
 import { deviceName } from "./deviceName";
 import { dateTime } from "./format";
 import { say, t } from "./i18n";
@@ -18,13 +18,13 @@ function useConfirmed<Args>(action: (args: Args) => Promise<unknown>, onSuccess?
     mutationFn: action,
     onSuccess,
     onError: (err, args) => {
-      if (isForbidden(err)) {
+      if (needsConfirmation(err)) {
         showDialog({ kind: "identity", run: () => mutation.mutate(args) });
       }
     },
     onSettled: reloadLogins,
   });
-  return { ...mutation, error: isForbidden(mutation.error) ? null : mutation.error };
+  return { ...mutation, error: needsConfirmation(mutation.error) ? null : mutation.error };
 }
 
 /** Passkeys, and where the user is logged in. */

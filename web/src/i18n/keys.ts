@@ -224,17 +224,34 @@ export type Texts = {
   cancel: string;
   close: string;
   compose: {
+    actions: string;
     attach: string;
+    attachments: string;
     back: string;
     bcc: string;
     cc: string;
     chooseSender: string;
     copies: string;
+    discardText: string;
+    discardTitle: string;
+    drop: string;
+    form: string;
     from: string;
+    goOn: string;
+    gone: string;
+    goneFiles: string;
+    goneText: string;
+    keepAsNew: string;
+    keptHere: string;
     later: string;
+    leaveAnyway: string;
+    leaveNote: string;
+    missing: string;
     newMessage: string;
     newerElsewhere: string;
     notSaved: string;
+    notSavedShort: string;
+    notSent: (args: { subject: string; reason: string }) => string;
     notices: {
       changedElsewhere: string;
       changedTwice: string;
@@ -242,13 +259,19 @@ export type Texts = {
       copyUnknown: string;
       notOnServer: string;
     };
+    otherWays: string;
     remove: (args: { name: string }) => string;
     saved: string;
+    saving: string;
     scheduled: (args: { time: string }) => string;
     send: string;
     sending: string;
     sent: string;
     showNewer: string;
+    stays: (args: { reason: string }) => string;
+    stillUnsaved: (args: { reason: string }) => string;
+    stillUploading: string;
+    stored: string;
     subject: string;
     text: string;
     to: string;
@@ -412,6 +435,7 @@ export type Texts = {
     turnOff: string;
     turnOffText: string;
     turnOffTitle: string;
+    turnOn: string;
   };
   event: {
     answers: {

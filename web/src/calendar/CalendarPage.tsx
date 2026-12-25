@@ -39,20 +39,22 @@ export type ViewProps = {
   onNew?: (day: Day, minutes: number) => void;
 };
 
-export default function CalendarPage() {
+type Props = { /** The form for a message, in the place of an event. */ writing?: ReactNode };
+
+export default function CalendarPage({ writing }: Props) {
   const now = useNow();
   const place = useCalendarPlace(now);
   const { view, day, complete } = place;
   useEffect(() => {
-    if (!complete) {
+    if (!complete && !writing) {
       navigate(calendarPath(view, day), { replace: true });
     }
-  }, [complete, view, day]);
+  }, [complete, !writing, view, day]);
 
   const account = useQuery(davAccountQuery);
   const usable = account.data?.configured && account.data.username;
   if (account.isError || (account.data && !usable)) {
-    return (
+    return writing || (
       <Alone>
         {account.isError ? (
           <p className={errorBox}>{t.calendar.failed({ reason: account.error.message })}</p>
@@ -71,7 +73,7 @@ export default function CalendarPage() {
       </Alone>
     );
   }
-  return <Calendar place={place} now={now} />;
+  return <Calendar place={place} now={now} writing={writing} />;
 }
 
 /** The page without a calendar. */
@@ -85,7 +87,7 @@ const Alone = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; now: number }) {
+function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof useCalendarPlace>; now: number }) {
   const { view, day, days, narrow, timeZone, present } = place;
   const queryClient = useQueryClient();
   const { beside } = layoutOf(useScreen(), "calendar");
@@ -101,7 +103,7 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
 
   const list = calendars.data?.calendars;
   const { event: open, form } = usePageState<PageState>() ?? {};
-  const opened = !!(open || form);
+  const opened = !!(open || form || writing);
   const selected = open && `${open.id}:${open.key}`;
   const close = () => {
     if (open) {
@@ -121,7 +123,7 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
   const show = (state: PageState, replace = false, at: Day = day) => navigate(calendarPath(view, at), { replace, state });
   const go = (nextView: View, nextDay: Day) => navigate(calendarPath(nextView, nextDay));
   const step = (direction: 1 | -1) => go(view, move(view, day, direction, narrow));
-  useShortcuts({
+  const shortcuts = {
     t: () => go(view, present),
     j: () => step(1),
     k: () => step(-1),
@@ -131,7 +133,9 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
     l: () => go("list", day),
     ...(createNext && !form && { c: createNext }),
     ...(open && { Escape: close }),
-  });
+  };
+  // While someone writes, a key next to a field must not close anything.
+  useShortcuts(writing ? {} : shortcuts);
   // The month and the list are too long to swipe through them by mistake.
   const surface = useRef<HTMLDivElement>(null);
   useSwipe(surface, narrow && (view === "day" || view === "week") ? step : undefined);
@@ -154,7 +158,7 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
     onDay: (d) => go("day", d),
     onNew: createAt,
   };
-  const panel = open ? (
+  const panel = writing || (open ? (
     <EventDetails
       key={selected}
       id={open.id}
@@ -185,7 +189,7 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
         onRestore={(restore) => show({ form: { ...form, restore } })}
       />
     )
-  );
+  ));
   // On phones, what is open has a bar of its own and takes the whole page.
   const covered = opened && narrow;
   return (

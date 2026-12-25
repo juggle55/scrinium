@@ -24,15 +24,24 @@ import { useWrite } from "./write";
 const pageSize = 100;
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+type Props = {
+  place: Place;
+  list: List;
+  /** The open message, or the one that the form for writing was opened from. */
+  selected?: number;
+  /** That form, in the place of the message. */
+  writing?: ReactNode;
+};
+
 /** A folder, or one kind of folder of all accounts, with the open message. Remount it to switch to another. */
-export default function MailPage({ place, list }: { place: Place; list: List }) {
+export default function MailPage({ place, list, selected, writing }: Props) {
   const accounts = useQuery(accountsQuery).data;
   const mailboxes = useQuery(mailboxesQuery).data;
   const views = useQuery(viewsQuery).data;
   const screen = useScreen();
   const phone = screen === "phone";
   const filter = knownFilter(usePageState<FilterState>());
-  const { message: selected, path } = place;
+  const { path } = place;
 
   const view = "view" in list ? list : undefined;
   const mailbox = "mailbox" in list ? mailboxes?.find((m) => m.id === list.mailbox) : undefined;
@@ -60,7 +69,7 @@ export default function MailPage({ place, list }: { place: Place; list: List }) 
     <ListHead
       title={name}
       detail={[where, unread > 0 && t.pages.unread({ n: unread })].filter(Boolean).join(" · ")}
-      below={selected !== undefined}
+      below={selected !== undefined || !!writing}
       actions={
         phone ? (
           <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />
@@ -75,6 +84,9 @@ export default function MailPage({ place, list }: { place: Place; list: List }) 
     </ListHead>
   );
 
+  if (writing && (accounts?.length === 0 || "waiting" in list || (mailboxes && !view && !mailbox))) {
+    return writing;
+  }
   if (accounts?.length === 0) {
     return (
       <Alone head={head(title)}>
@@ -101,6 +113,7 @@ export default function MailPage({ place, list }: { place: Place; list: List }) 
       load={load}
       path={path}
       selected={selected}
+      writing={writing}
       title={title}
       head={head(title)}
       tools={<Filters filter={filter} without={view?.view === "starred" ? "starred" : undefined} />}

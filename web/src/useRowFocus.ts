@@ -13,6 +13,8 @@ type Options = {
   open?: number;
   /** Something is open, which may not be in the list. */
   isOpen: boolean;
+  /** It is the form for writing, which was opened from that row. */
+  writing?: boolean;
   /** What is open takes the place of the list. */
   hidden: boolean;
 };
@@ -28,7 +30,7 @@ export function focusedRow(kind: Options["kind"]): number | undefined {
  * arrow keys to the others. The one with the focus may be out of sight, and then nothing
  * is left of it but its number.
  */
-export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, hidden }: Options) {
+export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, writing = false, hidden }: Options) {
   const rows = virtualizer.getVirtualItems();
   const [focused, setFocused] = useState<number>();
   const inSight = (id: number | undefined) => rows.find((r) => ids[r.index] === id)?.index;
@@ -58,6 +60,20 @@ export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, hi
       lastOpen.current = undefined;
     }
   }, [isOpen, open]);
+  // After writing, the message is open again, and the focus is on its row. Without one, it is on
+  // the list, where no key changes anything yet.
+  const wrote = useRef(writing);
+  useEffect(() => {
+    if (wrote.current && !writing && !hidden && (!document.activeElement || document.activeElement === document.body)) {
+      if (isOpen && open !== undefined) {
+        wanted.current = open;
+        setFocused(open);
+      } else {
+        scroller.current?.closest<HTMLElement>("[data-list]")?.focus({ preventScroll: true });
+      }
+    }
+    wrote.current = writing;
+  }, [writing, isOpen, open, hidden]);
   useEffect(() => {
     const row = wanted.current !== undefined && scroller.current?.querySelector<HTMLElement>(`[data-${kind}="${wanted.current}"] button`);
     if (row) {

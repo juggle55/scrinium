@@ -3,7 +3,7 @@ import type { Participant } from "../api";
 import { t } from "../i18n";
 import { addPeople, takePeople } from "../people.ts";
 import Recipients from "../Recipients";
-import { Check, fieldClass } from "../ui/Field";
+import { Check } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
 
 type Props = {
@@ -28,7 +28,7 @@ export default function Participants({ people, typed, onTyped, onChange }: Props
       <span className="mb-1 block text-14 font-medium" aria-hidden>
         {t.event.participants}
       </span>
-      <Recipients label={t.form.addPeople} placeholder={t.form.addPeople} className={fieldClass} value={typed} onChange={(text) => take(text, false)} onBlur={() => take(typed, true)} />
+      <Recipients label={t.form.addPeople} placeholder={t.form.addPeople} value={typed} onChange={(text) => take(text, false)} onBlur={() => take(typed, true)} />
       {people.length > 0 && (
         <ul className="mt-2 space-y-2">
           {people.map((p) => (

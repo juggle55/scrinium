@@ -6,6 +6,7 @@ import { act, applyPending, notify, remove, showDialog, useActionState, type Tar
 import { isBadRequest, type MessagePage } from "./api";
 import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversations.ts";
 import ConversationView from "./ConversationView";
+import { insteadOfForm } from "./drafts";
 import { t } from "./i18n";
 import MessageView from "./MessageView";
 import { folderLabel } from "./folders";
@@ -32,8 +33,10 @@ type Props = {
   placeholder?: typeof keepPreviousData;
   /** Path of this list. An open message adds /m/{id}. */
   path: string;
-  /** The open message. */
+  /** The open message, or the one that the form for writing was opened from. */
   selected?: number;
+  /** That form. It takes the place of the message. */
+  writing?: ReactNode;
   emptyText: string;
   /** The name of the list. */
   title: string;
@@ -67,7 +70,8 @@ export default function MessageList({
   load,
   placeholder,
   path,
-  selected,
+  selected: marked,
+  writing,
   emptyText,
   title,
   head: top,
@@ -79,6 +83,9 @@ export default function MessageList({
   keepInPlace = false,
   above,
 }: Props) {
+  /** The message that is open. While someone writes, it is only marked in the list. */
+  const selected = writing ? undefined : marked;
+  const isOpen = selected !== undefined || !!writing;
   const phone = useScreen() === "phone";
   const touch = useTouch();
   const rowHeight = useMemo(() => pixels(phone ? rowHeights.phone : rowHeights.computer), [phone]);
@@ -117,7 +124,7 @@ export default function MessageList({
     rowHeight,
     head,
     active: keepInPlace,
-    messageOpen: selected !== undefined,
+    messageOpen: isOpen,
   });
 
   // Load the next page before the end comes into view.
@@ -132,7 +139,8 @@ export default function MessageList({
   function open(id: number) {
     // Only the first message is a step in the history, so that going back
     // leads to the list and not through everything that was read.
-    navigate(`${path === "/" ? "" : path}/m/${id}`, { replace: selected !== undefined, state: window.history.state });
+    const to = `${path === "/" ? "" : path}/m/${id}`;
+    navigate(to, writing ? insteadOfForm() : { replace: selected !== undefined, state: window.history.state });
   }
   // A message that was opened from a contact leads back there, also after others were read.
   const fromContact = usePageState<OpenedFrom>()?.fromContact;
@@ -242,10 +250,9 @@ export default function MessageList({
       virtualizer.scrollToIndex(next);
     }
   }
-  useShortcuts({
+  const shortcuts = {
     j: () => step(1),
     k: () => step(-1),
-    Escape: () => (selecting ? endSelection() : selected !== undefined ? close() : onLeave?.()),
     x: () => {
       const id = selected !== undefined ? messages.find(isIn(selected))?.id : focusedRow("message");
       if (id !== undefined && messages.some((m) => m.id === id)) {
@@ -257,6 +264,11 @@ export default function MessageList({
     "#": () => ifPossible(does.remove),
     u: () => ifPossible(does.toggleSeen, true),
     s: () => ifPossible(does.toggleFlag),
+  };
+  useShortcuts({
+    Escape: () => (selecting ? endSelection() : selected !== undefined ? close() : !writing && onLeave?.()),
+    // While someone writes, a key next to a field must not change or close anything.
+    ...(!writing && shortcuts),
   });
 
   const { tabStop, onKeyDown, onFocus } = useRowFocus({
@@ -264,9 +276,10 @@ export default function MessageList({
     scroller,
     kind: "message",
     ids: messages.map((m) => m.id),
-    open: messages.find(isIn(selected))?.id,
-    isOpen: selected !== undefined,
-    hidden: phone && selected !== undefined,
+    open: messages.find(isIn(marked))?.id,
+    isOpen,
+    writing: !!writing,
+    hidden: phone && isOpen,
   });
 
   const text = (what: ReactNode) => <p className="p-6 text-center text-14 text-muted">{what}</p>;
@@ -280,14 +293,15 @@ export default function MessageList({
   ) : undefined;
 
   const View = grouped ? ConversationView : MessageView;
-  const alone = phone && selected === undefined;
+  const alone = phone && !isOpen;
   return (
     <>
       <div
         data-list
+        tabIndex={-1}
         role={alone ? "main" : "region"}
         aria-label={title}
-        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list md:box-content md:w-[clamp(18rem,36%,25rem)] md:shrink-0 md:border-r md:border-line wide:w-100 min-[100rem]:w-110 ${
+        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none md:box-content md:w-[clamp(18rem,36%,25rem)] md:shrink-0 md:border-r md:border-line wide:w-100 min-[100rem]:w-110 ${
           phone && !alone ? "hidden" : "flex"
         }`}
       >
@@ -348,7 +362,7 @@ export default function MessageList({
                       messages={c?.count}
                       account={showAccounts && account ? { name: account.displayName, color: account.color } : undefined}
                       folder={folder && folderLabel(folder)}
-                      current={isIn(selected)(m)}
+                      current={isIn(marked)(m)}
                       onOpen={() => open(m.id)}
                       tabStop={row.index === tabStop}
                       check={
@@ -376,7 +390,9 @@ export default function MessageList({
         </div>
         {alone && !selecting && floating}
       </div>
-      {selected !== undefined ? (
+      {writing ? (
+        writing
+      ) : selected !== undefined ? (
         <Reader
           title={title}
           messages={current}

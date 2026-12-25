@@ -36,7 +36,7 @@ export default function Frame({ user, place, opened, context, chosen, children }
     }
   }, [open, drawer]);
   return (
-    <div data-page={screen === "phone" && (bottom || opened === "message") ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
+    <div data-page={screen === "phone" && (bottom || opened === "message" || place.draft) ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
       <NewVersion />
       <div className="flex min-h-0 flex-1">
         {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} />}

@@ -7,7 +7,8 @@ import { t } from "./i18n";
 import { ListHead } from "./ListHead";
 import MessageList from "./MessageList";
 import { accountsQuery, mailboxesQuery, searchKey } from "./queries";
-import { navigate, pageState, usePageState } from "./router";
+import { stateBesideForm } from "./drafts";
+import { navigate, usePageState } from "./router";
 import { useScreen } from "./screen";
 import { useShortcuts } from "./shortcuts";
 import { useTextSearch, type TextSearch } from "./textSearch";
@@ -37,13 +38,14 @@ type SearchState = {
 type Only = "here" | "mail" | Elsewhere;
 
 export function openSearch(from: string, mailbox?: number, query = "") {
-  navigate("/search", { state: { query, from, fromState: pageState() ?? undefined, mailbox } satisfies SearchState });
+  navigate("/search", { state: { query, from, fromState: stateBesideForm() ?? undefined, mailbox } satisfies SearchState });
 }
 
 /** Where the search was opened, whose folders stay beside it. */
 export const searchedFrom = (state: unknown) => (state as Partial<SearchState> | null)?.from ?? "/";
 
-export default function Search({ selected }: { selected?: number }) {
+/** selected and writing are as for MailPage. */
+export default function Search({ selected, writing }: { selected?: number; writing?: ReactNode }) {
   const state: SearchState = { query: "", from: "/", ...usePageState<SearchState>() };
   const { query, from } = state;
   const phone = useScreen() === "phone";
@@ -70,7 +72,8 @@ export default function Search({ selected }: { selected?: number }) {
     const merged = { ...state, query: text.trim(), scroll: undefined, ...next };
     if (merged.query !== query || merged.only !== state.only) {
       sent.current = merged.query;
-      navigate("/search", { replace: true, state: merged });
+      // Another search closes a message, but not what is being written.
+      navigate(writing ? window.location.pathname : "/search", { replace: true, state: merged });
     }
   }
   function type(value: string) {
@@ -83,11 +86,11 @@ export default function Search({ selected }: { selected?: number }) {
   useShortcuts({
     "/": () => input.current?.select(),
     // With results, the list decides what Escape closes.
-    ...(query === "" && { Escape: leave }),
+    ...(query === "" && !writing && { Escape: leave }),
   });
 
   const search = JSON.stringify([query, mailboxId]);
-  const kept = useKept(search, selected);
+  const kept = useKept(search, writing ? undefined : selected); // another search need not keep what is being answered
   const load = (before: string, signal: AbortSignal): Promise<MessagePage> =>
     api.search({ query, mailboxId, timeZone, before, limit: 100, keep: kept.ids() }, signal);
 
@@ -103,7 +106,7 @@ export default function Search({ selected }: { selected?: number }) {
 
   const head = (
     <>
-      <ListHead title={t.search} below={selected !== undefined} actions={<IconButton icon="close" label={t.close} onClick={leave} />} />
+      <ListHead title={t.search} below={selected !== undefined || !!writing} actions={<IconButton icon="close" label={t.close} onClick={leave} />} />
       <div className="shrink-0 px-4.5 pb-2.5 max-md:px-3.5 max-md:pt-2.5">
         <SearchField
           ref={input}
@@ -148,7 +151,7 @@ export default function Search({ selected }: { selected?: number }) {
   );
   if (query === "" || !inMail) {
     return (
-      <Beside head={head} title={t.search} phone={phone}>
+      <Beside head={head} title={t.search} phone={phone} writing={writing}>
         {query === "" ? <Help /> : <AllFound key={only} only={only as Elsewhere} found={found} />}
       </Beside>
     );
@@ -160,6 +163,7 @@ export default function Search({ selected }: { selected?: number }) {
       placeholder={keepPreviousData}
       path="/search"
       selected={selected}
+      writing={writing}
       onLeave={leave}
       title={t.search}
       head={head}
@@ -173,19 +177,19 @@ export default function Search({ selected }: { selected?: number }) {
 }
 
 /** What is no list of messages, in the same place. */
-function Beside({ head, title, phone, children }: { head: ReactNode; title: string; phone: boolean; children: ReactNode }) {
+function Beside({ head, title, phone, writing, children }: { head: ReactNode; title: string; phone: boolean; writing: ReactNode; children: ReactNode }) {
   return (
     <>
       <div
         data-list
-        role={phone ? "main" : "region"}
+        role={phone && !writing ? "main" : "region"}
         aria-label={title}
-        className="flex min-h-0 w-full min-w-0 flex-col bg-surface-list md:box-content md:w-[clamp(18rem,36%,25rem)] md:shrink-0 md:border-r md:border-line wide:w-100 min-[100rem]:w-110"
+        className={`${phone && writing ? "hidden" : "flex"} min-h-0 w-full min-w-0 flex-col bg-surface-list md:box-content md:w-[clamp(18rem,36%,25rem)] md:shrink-0 md:border-r md:border-line wide:w-100 min-[100rem]:w-110`}
       >
         {head}
         {children}
       </div>
-      {!phone && <main className="min-w-0 flex-1 bg-surface-read" />}
+      {writing || (!phone && <main className="min-w-0 flex-1 bg-surface-read" />)}
     </>
   );
 }

@@ -3,10 +3,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { notify } from "../actions";
 import { api, type Contact, type ContactOrder } from "../api";
+import { insteadOfForm } from "../drafts";
 import { locale, say, t } from "../i18n";
 import { ListHead } from "../ListHead";
 import { Marked } from "../parts";
-import { layoutOf } from "../place.ts";
+import { besideForm, layoutOf } from "../place.ts";
 import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow } from "../queries";
 import { navigate, usePageState } from "../router";
 import { pixels, useScreen } from "../screen";
@@ -29,12 +30,14 @@ import { filterContacts, searchable, secondLine, sortContacts } from "./contacts
 import { contactPath, openForm, type PageState } from "./edit.ts";
 import { useNewContact } from "./NewContactButton";
 
+type Props = { id?: number; /** The form for a message, in the place of the contact. */ writing?: ReactNode };
+
 /** All contacts, and the open one with this id. */
-export default function ContactsPage({ id }: { id?: number }) {
+export default function ContactsPage({ id, writing }: Props) {
   const account = useQuery(davAccountQuery);
   const usable = account.data?.configured && account.data.username;
   if (account.isError || (account.data && !usable)) {
-    return (
+    return writing || (
       <Alone>
         {account.isError ? (
           <p className={errorBox}>{t.contacts.failed({ reason: account.error.message })}</p>
@@ -53,7 +56,7 @@ export default function ContactsPage({ id }: { id?: number }) {
       </Alone>
     );
   }
-  return <Contacts id={id} ready={!!usable} />;
+  return <Contacts id={id} writing={writing} ready={!!usable} />;
 }
 
 /** The page without contacts. */
@@ -64,7 +67,7 @@ const Alone = ({ children }: { children: ReactNode }) => (
   </main>
 );
 
-function Contacts({ id, ready }: { id?: number; ready: boolean }) {
+function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
   const screen = useScreen();
   const phone = screen === "phone";
   const { column, beside } = layoutOf(screen, "contacts");
@@ -83,10 +86,11 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
   const found = useMemo(() => filterContacts(sorted, filter), [sorted, filter]);
 
   const create = useNewContact();
-  const open = id !== undefined || !!form;
+  const open = id !== undefined || !!form || !!writing;
   const close = () => (back ? window.history.back() : navigate("/contacts"));
   /** Another contact instead of the open one does not change where back leads. */
-  const show = (next: number) => navigate(contactPath(next), { replace: id !== undefined, state: back ? { back } : null });
+  const show = (next: number) =>
+    navigate(contactPath(next), { ...(writing ? insteadOfForm() : { replace: id !== undefined }), state: back ? { back } : null });
   const step = (direction: 1 | -1) => {
     const at = found.findIndex((c) => c.id === id);
     const next = found[at < 0 ? 0 : at + direction];
@@ -96,9 +100,9 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
   };
   useShortcuts({
     "/": () => input.current?.select(),
-    ...(!form && { j: () => step(1), k: () => step(-1) }),
-    ...(create && !form && { c: create }),
-    ...(id !== undefined && !form && { Escape: close }),
+    ...(!form && !writing && { j: () => step(1), k: () => step(-1) }),
+    ...(create && !form && !writing && { c: create }),
+    ...(id !== undefined && !form && !writing && { Escape: close }),
   });
 
   const status = books.data?.status;
@@ -112,9 +116,10 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
     <>
       <div
         data-list
+        tabIndex={-1}
         role={alone ? "main" : "region"}
         aria-label={t.contacts.title}
-        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list lg:box-content lg:w-[clamp(18rem,36%,25rem)] lg:shrink-0 lg:border-r lg:border-line wide:w-100 min-[100rem]:w-110 ${open && !beside ? "hidden" : "flex"}`}
+        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none lg:box-content lg:w-[clamp(18rem,36%,25rem)] lg:shrink-0 lg:border-r lg:border-line wide:w-100 min-[100rem]:w-110 ${open && !beside ? "hidden" : "flex"}`}
       >
         <ListHead
           title={t.contacts.title}
@@ -168,7 +173,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
         {everywhere && (
           <button
             type="button"
-            onClick={() => openSearch(window.location.pathname, undefined, everywhere)}
+            onClick={() => openSearch(besideForm(window.location.pathname), undefined, everywhere)}
             className="flex min-h-11 shrink-0 items-center gap-2.5 px-5.5 text-left text-14 font-medium text-accent hover:bg-selected/40 focus-visible:-outline-offset-2 max-md:min-h-12 max-md:text-15"
           >
             <Icon name="search" size={18} />
@@ -176,7 +181,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
           </button>
         )}
         {found.length > 0 ? (
-          <Rows contacts={found} selected={id} isOpen={open} hidden={open && !beside} floating={phone && !!create} onOpen={show} />
+          <Rows contacts={found} selected={id} isOpen={open} writing={!!writing} hidden={open && !beside} floating={phone && !!create} onOpen={show} />
         ) : (
           !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
         )}
@@ -186,7 +191,9 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
           </FloatingButton>
         )}
       </div>
-      {form ? (
+      {writing ? (
+        writing
+      ) : form ? (
         <ContactForm
           key={JSON.stringify(form)}
           form={form}
@@ -235,10 +242,10 @@ function Order({ order }: { order: ContactOrder }) {
   );
 }
 
-type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; onOpen: (id: number) => void };
+type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** The form for a message is open. */ writing: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; onOpen: (id: number) => void };
 
 /** Draws only the rows on screen. */
-function Rows({ contacts, selected, isOpen, hidden, floating, onOpen }: RowsProps) {
+function Rows({ contacts, selected, isOpen, writing, hidden, floating, onOpen }: RowsProps) {
   const phone = useScreen() === "phone";
   const height = useMemo(() => pixels(phone ? personRowHeight.phone : personRowHeight.computer), [phone]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -264,7 +271,7 @@ function Rows({ contacts, selected, isOpen, hidden, floating, onOpen }: RowsProp
     }
     last.current = { id: selected ?? last.current.id, hidden };
   }, [selected, at >= 0, hidden]);
-  const { tabStop, onKeyDown, onFocus } = useRowFocus({ virtualizer, scroller, kind: "contact", ids, open: at >= 0 ? selected : undefined, isOpen, hidden });
+  const { tabStop, onKeyDown, onFocus } = useRowFocus({ virtualizer, scroller, kind: "contact", ids, open: at >= 0 ? selected : undefined, isOpen, writing, hidden });
   return (
     <div ref={scroller} className={`min-h-0 flex-1 overflow-y-auto ${floating ? "pb-20" : ""}`}>
       <ul aria-label={t.contacts.title} onKeyDown={onKeyDown} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>

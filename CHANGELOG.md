@@ -58,6 +58,8 @@ The new interface (milestone M11).
   first, and "Go on writing" leads back to the same place in the text. If your server cannot be reached, the message
   stays open and says so. The text also survives a reload then, and does not stay in the browser when you are logged out.
 - Loading Scrinium several times in a row no longer makes it hang without HTTPS.
+- If someone else changes a series at the same moment as you change "this and all following", the events no longer
+  show twice until the next sync.
 - Drop files anywhere on the message to attach them. Each one shows how far it is, and can be stopped.
 - While you write, keys such as `e`, `#` or `j` no longer change the messages in the list, wherever the focus is.
 - If you send or discard a draft in another window, the open one says so and offers to keep what you have added.

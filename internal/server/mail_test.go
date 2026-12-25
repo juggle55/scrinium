@@ -83,7 +83,7 @@ func TestMessageLists(t *testing.T) {
 	if got := strings.Join(s.subjects(s.alice, list), " "); got != "a4 a3 a2 a1 a0" {
 		t.Errorf("messages = %s", got)
 	}
-	unified := "/api/v1/unified-inbox?limit=2"
+	unified := "/api/v1/views/inbox?account=0&limit=2"
 	if got := strings.Join(s.subjects(s.alice, unified), " "); got != "a4 b3 b2 a3 a2 b1 b0 a1 a0" {
 		t.Errorf("unified inbox = %s", got)
 	}
@@ -106,8 +106,54 @@ func TestMessageLists(t *testing.T) {
 	s.call(s.alice, "GET", "/api/v1/messages", "", 400)
 	for _, bad := range []string{"limit=0", "limit=x", "before=x", "before=eHx5"} {
 		s.call(s.alice, "GET", fmt.Sprintf("/api/v1/messages?mailbox=%d&%s", inbox, bad), "", 400)
-		s.call(s.alice, "GET", "/api/v1/unified-inbox?"+bad, "", 400)
+		s.call(s.alice, "GET", "/api/v1/views/inbox?account=0&"+bad, "", 400)
 	}
+}
+
+func TestViewsAPI(t *testing.T) {
+	s := newAccountServer(t, testBox(t))
+	first, _ := s.addMail(s.alice, "a", 5)
+	second, _ := s.addMail(s.alice, "b", 4)
+	bobs, _ := s.addMail(s.bob, "bob", 2)
+	views := func() []cache.ViewSummary {
+		t.Helper()
+		return decode[[]cache.ViewSummary](t, s.call(s.alice, "GET", "/api/v1/views", "", 200))
+	}
+	if got, want := fmt.Sprint(views()), fmt.Sprintf("[{inbox 5 [{%d 3} {%d 2}]} {starred 0 [{%d 0} {%d 0}]} {archive 0 [{%d 0} {%d 0}]}]", first, second, first, second, first, second); got != want {
+		t.Errorf("views:\ngot  %s\nwant %s", got, want)
+	}
+	if got := strings.Join(s.subjects(s.alice, fmt.Sprintf("/api/v1/views/inbox?account=%d&limit=2", second)), " "); got != "b3 b2 b1 b0" {
+		t.Errorf("one account: %s", got)
+	}
+	for path, status := range map[string]int{
+		"nothing?account=0": 400, "INBOX?account=0": 400, "inbox": 400, "inbox?account=x": 400, "sent?account=0": 200,
+		fmt.Sprint("inbox?account=", bobs): 404, "inbox?account=999": 404, "starred?account=0&before=x": 400,
+	} {
+		s.call(s.alice, "GET", "/api/v1/views/"+path, "", status)
+	}
+
+	find := func(body string, status int) string {
+		t.Helper()
+		var out []string
+		rec := s.call(s.alice, "POST", "/api/v1/search", body, status)
+		if status == 200 {
+			for _, m := range decode[cache.Page](t, rec).Messages {
+				out = append(out, m.Subject)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	if got := find(`{"query":"is:read","view":"inbox"}`, 200); got != "b3 a3 b0 a0" {
+		t.Errorf("read messages in all inboxes: %s", got)
+	}
+	if got := find(fmt.Sprintf(`{"query":"is:read","view":"inbox","accountId":%d}`, first), 200); got != "a3 a0" {
+		t.Errorf("read messages in one inbox: %s", got)
+	}
+	find(`{"query":"is:read","view":"x"}`, 400)
+	find(fmt.Sprintf(`{"query":"is:read","view":"inbox","accountId":%d}`, bobs), 404)
+
+	s.call(s.alice, "POST", "/api/v1/accounts/refresh", "", 204)
+	s.call(nil, "POST", "/api/v1/accounts/refresh", "", 401)
 }
 
 func TestAnotherServerClearsTheCache(t *testing.T) {
@@ -115,11 +161,11 @@ func TestAnotherServerClearsTheCache(t *testing.T) {
 	id, _ := s.addMail(s.alice, "a", 3)
 	path := fmt.Sprint("/api/v1/accounts/", id)
 	s.call(s.alice, "PATCH", path, `{"displayName":"x","smtpHost":"other.example.test","password":"mail-password-2"}`, 200)
-	if got := s.subjects(s.alice, "/api/v1/unified-inbox?limit=9"); len(got) != 3 {
+	if got := s.subjects(s.alice, "/api/v1/views/inbox?account=0&limit=9"); len(got) != 3 {
 		t.Errorf("after a harmless change: %v", got)
 	}
 	s.call(s.alice, "PATCH", path, `{"username":"other","password":"mail-password-2"}`, 200)
-	if got := s.subjects(s.alice, "/api/v1/unified-inbox?limit=9"); len(got) != 0 {
+	if got := s.subjects(s.alice, "/api/v1/views/inbox?account=0&limit=9"); len(got) != 0 {
 		t.Errorf("messages of the old mailbox are still there: %v", got)
 	}
 }
@@ -182,7 +228,7 @@ func TestConversationsAPI(t *testing.T) {
 	if _, err := cache.NewStore(s.db).Save(context.Background(), inbox, list); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{fmt.Sprintf("/api/v1/messages?mailbox=%d", inbox), "/api/v1/unified-inbox?limit=9"} {
+	for _, path := range []string{fmt.Sprintf("/api/v1/messages?mailbox=%d", inbox), "/api/v1/views/inbox?account=0&limit=9"} {
 		grouped := decode[cache.Page](t, s.call(s.alice, "GET", path+"&grouped=1", "", 200))
 		if len(grouped.Messages) != 2 || grouped.Messages[0].Subject != "two" || grouped.Messages[0].Conversation.Count != 2 || len(grouped.Messages[0].Conversation.Members) != 2 {
 			t.Errorf("%s: %+v", path, grouped)
@@ -191,7 +237,7 @@ func TestConversationsAPI(t *testing.T) {
 			t.Errorf("%s: %+v", path, single)
 		}
 	}
-	id := decode[cache.Page](t, s.call(s.alice, "GET", "/api/v1/unified-inbox?limit=9", "", 200)).Messages[0].ID
+	id := decode[cache.Page](t, s.call(s.alice, "GET", "/api/v1/views/inbox?account=0&limit=9", "", 200)).Messages[0].ID
 	path := fmt.Sprintf("/api/v1/messages/%d/conversation", id)
 	if c := decode[[]cache.ConversationMessage](t, s.call(s.alice, "GET", path, "", 200)); len(c) != 2 || c[0].Subject != "one" {
 		t.Errorf("conversation: %+v", c)

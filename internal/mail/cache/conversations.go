@@ -222,8 +222,7 @@ func (r Role) belongs() bool { return r != Junk && r != Trash && r != Drafts }
 // ConversationMessage is a message below others.
 type ConversationMessage struct {
 	Message
-	Snippet string `json:"snippet"` // empty until it was opened once
-	Me      bool   `json:"me"`      // the user has written it
+	Me bool `json:"me"` // the user has written it
 }
 
 // maxConversation is how many messages of a conversation can be read below each
@@ -258,9 +257,9 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		m := ConversationMessage{
 			Message: Message{
 				ID: r.ID, MailboxID: r.MailboxID, AccountID: r.AccountID, Subject: r.Subject, FromName: r.FromName, FromAddr: r.FromAddr,
-				ReceivedAt: r.ReceivedAt, Seen: r.Seen || r.SeenHere, SeenOnServer: r.Seen, Flagged: r.Flagged, HasAttachments: r.HasAttachments, conversation: r.Conversation,
+				ReceivedAt: r.ReceivedAt, Seen: r.Seen || r.SeenHere, SeenOnServer: r.Seen, Flagged: r.Flagged, HasAttachments: r.HasAttachments, Snippet: r.Snippet, conversation: r.Conversation,
 			},
-			Snippet: r.Snippet, Me: r.Me,
+			Me: r.Me,
 		}
 		messageID, role := r.MessageID, Role(r.Role)
 		if m.MailboxID != l.MailboxID && (r.Draft || !role.belongs()) {

@@ -188,7 +188,7 @@ function UnifiedInbox({ selected }: { selected?: number }) {
       ) : (
         <MessageList
           queryKey={messagesKey("unified")}
-          load={(before, _, grouped) => api.unifiedInbox({ before, grouped, limit: 100 })}
+          load={(before, _, grouped) => api.viewMessages("inbox", { account: 0, before, grouped, limit: 100 })}
           path="/"
           selected={selected}
           emptyText={t.list.empty}

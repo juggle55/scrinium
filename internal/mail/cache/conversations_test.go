@@ -190,7 +190,7 @@ func TestGroupedLists(t *testing.T) {
 	if got, want := describePage(inbox), "S5 (1) Cy [1, 1 new]; S3 (3) Ada,me,Bob [2, 1 new]"; got != want {
 		t.Errorf("inbox\ngot  %s\nwant %s", got, want)
 	}
-	unified, err := e.store.UnifiedInbox(t.Context(), 1, true, "", 10)
+	unified, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,17 +368,20 @@ func TestManyConversations(t *testing.T) {
 		_, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, "", 100)
 		return err
 	})
-	fast("inboxes", limit, func() error { _, err := e.store.UnifiedInbox(t.Context(), 1, true, "", 100); return err })
-	p, err := e.store.UnifiedInbox(t.Context(), 1, true, "", 100)
+	fast("inboxes", limit, func() error { _, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, "", 100); return err })
+	p, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, "", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 50 {
-		if p, err = e.store.UnifiedInbox(t.Context(), 1, true, p.NextCursor, 200); err != nil {
+		if p, err = e.store.View(t.Context(), 1, 0, AllInboxes, true, p.NextCursor, 200); err != nil {
 			t.Fatal(err)
 		}
 	}
-	fast("inboxes, deep", limit, func() error { _, err := e.store.UnifiedInbox(t.Context(), 1, true, p.NextCursor, 100); return err })
+	fast("inboxes, deep", limit, func() error {
+		_, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, p.NextCursor, 100)
+		return err
+	})
 	q, _ := search.Parse("Name7", time.UTC)
 	fast("search", limit, func() error { _, err := e.store.Search(t.Context(), 1, q, Scope{}, "", 100); return err })
 	var long int64

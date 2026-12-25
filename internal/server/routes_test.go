@@ -152,10 +152,12 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"move","mailboxId":$ownMailbox}`, code: "gone", status: oneByOne, writes: true},
 		{path: "/api/v1/messages/actions", body: `{"ids":[$ownMessage],"action":"move","mailboxId":$mailbox}`, code: "noFolder", writes: true},
 	},
-	"GET /api/v1/unified-inbox": nil,
+	"GET /api/v1/views":        nil,
+	"GET /api/v1/views/{view}": {{path: "/api/v1/views/inbox?account=$account", code: "noAccount"}},
 	"POST /api/v1/search": {
 		{path: "/api/v1/search", body: `{"query":"x","mailboxId":$mailbox}`, code: "noFolder"},
 		{path: "/api/v1/search", body: `{"query":"nothing","keep":[$message]}`, status: oneByOne},
+		{path: "/api/v1/search", body: `{"query":"x","view":"inbox","accountId":$account}`, code: "noAccount"},
 	},
 	"POST /api/v1/search/texts": {{path: "/api/v1/search/texts", body: `{"query":"secret","mailboxId":$mailbox}`, code: "noFolder"}},
 

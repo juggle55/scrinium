@@ -545,6 +545,33 @@ export type Mailbox = {
   unread: number;
 };
 
+/**
+ * View is a list of messages across all accounts: those in the folders with a role, or the
+ * starred ones of all folders.
+ */
+export type View =
+  | "inbox"
+  | "starred" // not those in the trash and junk
+  | "sent"
+  | "drafts"
+  | "archive"
+  | "junk"
+  | "trash";
+
+/** ViewSummary is a view as shown in the menu. */
+export type ViewSummary = {
+  view: View;
+  unread: number;
+  /** accounts are those that have something to show there. */
+  accounts: ViewAccount[];
+};
+
+/** ViewAccount is the part that an account has in a view. */
+export type ViewAccount = {
+  accountId: number;
+  unread: number;
+};
+
 /** Message is one line in a message list. */
 export type Message = {
   id: number;
@@ -563,6 +590,8 @@ export type Message = {
   seenOnServer?: boolean;
   flagged: boolean;
   hasAttachments: boolean;
+  /** snippet is the start of the text. It is empty until the message was opened once. */
+  snippet: string;
   /** conversation is missing in lists of single messages. */
   conversation?: Conversation;
 };
@@ -608,17 +637,21 @@ export type ConversationMember = {
 
 /** ConversationMessage is a message below others. */
 export type ConversationMessage = Message & {
-  /** empty until it was opened once */
-  snippet: string;
   /** the user has written it */
   me: boolean;
 };
 
-/** SearchRequest is a search in the cache. Searching texts only needs the first three fields. */
+/**
+ * SearchRequest is a search in the cache. Searching texts only needs the query, the folder
+ * and the time zone.
+ */
 export type SearchRequest = {
   query: string;
   /** mailboxId 0 searches everywhere except in the trash and junk. */
   mailboxId?: number;
+  /** view searches what a view across accounts shows instead, and accountId one account in it. */
+  view?: View;
+  accountId?: number;
   /** like Europe/Berlin */
   timeZone: string;
   before: string;

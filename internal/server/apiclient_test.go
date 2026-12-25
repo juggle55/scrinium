@@ -123,7 +123,7 @@ func apiClient(routes []route) (string, error) {
 			v := rt.in.FieldByIndex(f.index)
 			switch f.from {
 			case fromPath:
-				params = append(params, f.name+": "+g.name(v.Type))
+				params = append(params, f.name+": "+typeName(v.Type))
 				value := "${" + f.name + "}"
 				if v.Type.Kind() == reflect.String {
 					value = "${encodeURIComponent(" + f.name + ")}"

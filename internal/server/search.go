@@ -23,16 +23,20 @@ import (
 // ones.
 const maxKeep = 2 * mailsync.MaxTextHits
 
-// searchRequest is a search in the cache. Searching texts only needs the first
-// three fields.
+// searchRequest is a search in the cache. Searching texts only needs the query, the
+// folder and the time zone.
 type searchRequest struct {
 	Query string `json:"query"`
 	// MailboxID 0 searches everywhere except in the trash and junk.
-	MailboxID int64   `json:"mailboxId,omitempty"`
-	TimeZone  string  `json:"timeZone"` // like Europe/Berlin
-	Before    string  `json:"before"`
-	Limit     int     `json:"limit"`
-	Keep      []int64 `json:"keep"` // up to 2000 that are in the results even if they do not match
+	MailboxID int64 `json:"mailboxId,omitempty"`
+	// View searches what a view across accounts shows instead, and AccountID one
+	// account in it.
+	View      cache.View `json:"view,omitempty"`
+	AccountID int64      `json:"accountId,omitempty"`
+	TimeZone  string     `json:"timeZone"` // like Europe/Berlin
+	Before    string     `json:"before"`
+	Limit     int        `json:"limit"`
+	Keep      []int64    `json:"keep"` // up to 2000 that are in the results even if they do not match
 }
 
 // maxSearch is the size of a request with a search. Keep is the largest part.
@@ -69,6 +73,9 @@ func (s *server) search(ctx context.Context, in with[searchRequest]) (page cache
 		return page, err
 	}
 	owner, err := s.searched(ctx, in.Body.MailboxID)
+	if in.Body.View != "" {
+		owner, err = s.viewOwner(ctx, in.Body.AccountID)
+	}
 	if err != nil {
 		return page, err
 	}
@@ -76,7 +83,7 @@ func (s *server) search(ctx context.Context, in with[searchRequest]) (page cache
 	if err != nil {
 		return page, err
 	}
-	scope := cache.Scope{MailboxID: in.Body.MailboxID, Keep: slices.Collect(maps.Keys(kept))}
+	scope := cache.Scope{MailboxID: in.Body.MailboxID, View: in.Body.View, AccountID: in.Body.AccountID, Keep: slices.Collect(maps.Keys(kept))}
 	return s.opts.Mail.Search(ctx, owner, query, scope, in.Body.Before, min(cmp.Or(in.Body.Limit, defaultPageSize), maxPageSize))
 }
 

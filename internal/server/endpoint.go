@@ -188,7 +188,7 @@ func fieldsOf(in reflect.Type) ([]field, error) {
 		case !f.IsExported() || f.Anonymous || inPath && inQuery:
 		case inPath:
 			out.from, out.name = fromPath, path
-			readable = f.Type == reflect.TypeFor[int64]() || f.Type == reflect.TypeFor[string]()
+			readable = f.Type == reflect.TypeFor[int64]() || f.Type.Kind() == reflect.String
 		case inQuery:
 			name, options, _ := strings.Cut(query, ",")
 			out.from, out.name, out.optional = fromQuery, name, options == "omitempty"

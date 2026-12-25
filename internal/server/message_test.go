@@ -75,7 +75,7 @@ func openServer(t *testing.T, messages ...string) (s *accountServer, ids []int64
 
 func (s *accountServer) inbox() []cache.Message {
 	s.t.Helper()
-	return decode[cache.Page](s.t, s.call(s.alice, "GET", "/api/v1/unified-inbox", "", 200)).Messages
+	return decode[cache.Page](s.t, s.call(s.alice, "GET", "/api/v1/views/inbox?account=0", "", 200)).Messages
 }
 
 func (s *accountServer) seen(id int64) bool {

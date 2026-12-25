@@ -59,9 +59,9 @@ func TestSeenHere(t *testing.T) {
 		return out
 	}
 	check("folder", lines(s.Messages(ctx, 1, inbox, false, "", 10)), all)
-	check("unified inbox", lines(s.UnifiedInbox(ctx, 1, false, "", 10)), all)
+	check("unified inbox", lines(s.View(ctx, 1, 0, AllInboxes, false, "", 10)), all)
 	check("conversations", members(s.Messages(ctx, 1, inbox, true, "", 10)), all)
-	check("unified conversations", members(s.UnifiedInbox(ctx, 1, true, "", 10)), all)
+	check("unified conversations", members(s.View(ctx, 1, 0, AllInboxes, true, "", 10)), all)
 	together, err := s.Conversation(ctx, 1, 3)
 	if err != nil {
 		t.Fatal(err)

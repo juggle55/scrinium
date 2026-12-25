@@ -139,34 +139,6 @@ func (q *Queries) HasValidity(ctx context.Context, arg HasValidityParams) (bool,
 	return exists, err
 }
 
-const inboxes = `-- name: Inboxes :many
-SELECT b.id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-WHERE a.user_id = ? AND a.enabled AND b.role = 'inbox' ORDER BY b.id
-`
-
-func (q *Queries) Inboxes(ctx context.Context, userID int64) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, inboxes, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lastSynced = `-- name: LastSynced :one
 SELECT CAST(COALESCE(MAX(last_synced_at), '') AS TEXT) AS at FROM mailboxes WHERE account_id = ?
 `
@@ -446,4 +418,117 @@ func (q *Queries) Target(ctx context.Context, arg TargetParams) (TargetRow, erro
 		&i.Role,
 	)
 	return i, err
+}
+
+const unreadByRole = `-- name: UnreadByRole :many
+SELECT b.account_id, COALESCE(b.role, '') AS role, CAST(SUM((SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id))) AS INTEGER) AS unread
+FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+WHERE a.user_id = ? AND a.enabled GROUP BY b.account_id, COALESCE(b.role, '') ORDER BY b.account_id
+`
+
+type UnreadByRoleRow struct {
+	AccountID int64
+	Role      string
+	Unread    int64
+}
+
+// An account can have several folders with a role, and those without one count together.
+func (q *Queries) UnreadByRole(ctx context.Context, userID int64) ([]UnreadByRoleRow, error) {
+	rows, err := q.db.QueryContext(ctx, unreadByRole, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnreadByRoleRow
+	for rows.Next() {
+		var i UnreadByRoleRow
+		if err := rows.Scan(&i.AccountID, &i.Role, &i.Unread); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unreadStarred = `-- name: UnreadStarred :many
+SELECT b.account_id, COUNT(DISTINCT COALESCE(NULLIF(m.message_id, ''), m.id)) AS unread
+FROM messages AS m INDEXED BY messages_starred CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.flagged = 1 AND m.seen = 0 AND a.user_id = ? AND a.enabled AND COALESCE(b.role, '') NOT IN ('junk', 'trash')
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)
+GROUP BY b.account_id
+`
+
+type UnreadStarredRow struct {
+	AccountID int64
+	Unread    int64
+}
+
+// Copies count once: Gmail has every message in "All Mail", too.
+func (q *Queries) UnreadStarred(ctx context.Context, userID int64) ([]UnreadStarredRow, error) {
+	rows, err := q.db.QueryContext(ctx, unreadStarred, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnreadStarredRow
+	for rows.Next() {
+		var i UnreadStarredRow
+		if err := rows.Scan(&i.AccountID, &i.Unread); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const viewFolders = `-- name: ViewFolders :many
+SELECT b.id, COALESCE(b.role, '') AS role FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+WHERE a.user_id = ?1 AND iif(CAST(?2 AS INTEGER) = 0, a.enabled, a.id = ?2) ORDER BY b.id
+`
+
+type ViewFoldersParams struct {
+	UserID    int64
+	AccountID int64
+}
+
+type ViewFoldersRow struct {
+	ID   int64
+	Role string
+}
+
+// All folders of the enabled accounts, or of the one with an id if that is not 0.
+func (q *Queries) ViewFolders(ctx context.Context, arg ViewFoldersParams) ([]ViewFoldersRow, error) {
+	rows, err := q.db.QueryContext(ctx, viewFolders, arg.UserID, arg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ViewFoldersRow
+	for rows.Next() {
+		var i ViewFoldersRow
+		if err := rows.Scan(&i.ID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -10,9 +10,25 @@ ORDER BY b.account_id, b.name;
 SELECT EXISTS (SELECT 1 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
     WHERE b.id = ? AND a.user_id = ?);
 
--- name: Inboxes :many
-SELECT b.id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-WHERE a.user_id = ? AND a.enabled AND b.role = 'inbox' ORDER BY b.id;
+-- name: ViewFolders :many
+-- All folders of the enabled accounts, or of the one with an id if that is not 0.
+SELECT b.id, COALESCE(b.role, '') AS role FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+WHERE a.user_id = @user_id AND iif(CAST(@account_id AS INTEGER) = 0, a.enabled, a.id = @account_id) ORDER BY b.id;
+
+-- name: UnreadByRole :many
+-- An account can have several folders with a role, and those without one count together.
+SELECT b.account_id, COALESCE(b.role, '') AS role, CAST(SUM((SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id))) AS INTEGER) AS unread
+FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+WHERE a.user_id = ? AND a.enabled GROUP BY b.account_id, COALESCE(b.role, '') ORDER BY b.account_id;
+
+-- name: UnreadStarred :many
+-- Copies count once: Gmail has every message in "All Mail", too.
+SELECT b.account_id, COUNT(DISTINCT COALESCE(NULLIF(m.message_id, ''), m.id)) AS unread
+FROM messages AS m INDEXED BY messages_starred CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.flagged = 1 AND m.seen = 0 AND a.user_id = ? AND a.enabled AND COALESCE(b.role, '') NOT IN ('junk', 'trash')
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)
+GROUP BY b.account_id;
 
 -- name: FoldersToSearch :many
 -- All folders of the enabled accounts, or only the one with an id if that is not 0.

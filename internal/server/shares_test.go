@@ -69,12 +69,12 @@ var whenShared = map[string][]shareResult{
 	// The first marks as read, which is only remembered here for the one who reads.
 	"POST /api/v1/messages/actions": {{works, works}, {reading, works}, {reading, "otherAccount"}, {reading, works}},
 	"POST /api/v1/search":           {{works, works}},
-	// It would end the search of the owner.
-	"POST /api/v1/search/texts": {{owner, owner}},
-	// These write in the owner's name, or with what the owner has.
-	"GET /api/v1/messages/{id}/invitation":  {{owner, owner}},
+	"POST /api/v1/search/texts":     {{works, works}},
+	// It is only shown. Answering would be in the owner's name, and so would be going on with a
+	// draft. A reply is in the name of the one who writes it.
+	"GET /api/v1/messages/{id}/invitation":  {{works, works}},
 	"POST /api/v1/messages/{id}/invitation": {{owner, owner}},
-	"POST /api/v1/drafts":                   {{owner, owner}, {owner, owner}, {reading, owner}},
+	"POST /api/v1/drafts":                   {{works, works}, {works, works}, {reading, owner}},
 
 	"PATCH /api/v1/calendars/{id}":             {{owner, owner}, {reading, owner}},
 	"DELETE /api/v1/calendars/{id}":            {{reading, owner}},

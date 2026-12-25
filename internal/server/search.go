@@ -57,11 +57,11 @@ func (body searchRequest) parse() (search.Query, error) {
 
 // searched returns whose mail to search: that of the user, or the owner's of the
 // folder that they have chosen.
-func (s *server) searched(ctx context.Context, may asking, mailboxID int64) (owner int64, err error) {
+func (s *server) searched(ctx context.Context, mailboxID int64) (owner int64, err error) {
 	if mailboxID == 0 {
 		return userID(ctx), nil
 	}
-	g, err := may(ctx, access.Read, access.Mailbox, mailboxID)
+	g, err := s.mayShared(ctx, access.Read, access.Mailbox, mailboxID)
 	return g.Owner, err
 }
 
@@ -72,7 +72,7 @@ func (s *server) search(ctx context.Context, in with[searchRequest]) (page cache
 	if err != nil {
 		return page, err
 	}
-	owner, err := s.searched(ctx, s.mayShared, in.Body.MailboxID)
+	owner, err := s.searched(ctx, in.Body.MailboxID)
 	if in.Body.View != "" {
 		owner, err = s.viewOwner(ctx, in.Body.AccountID)
 	}
@@ -119,11 +119,10 @@ func (s *server) searchTexts(w http.ResponseWriter, r *http.Request, in with[sea
 	var texts *mailsync.TextSearch
 	var owner int64
 	if err == nil {
-		// Not in what others share: it would end the search of the owner.
-		owner, err = s.searched(r.Context(), s.may, in.Body.MailboxID)
+		owner, err = s.searched(r.Context(), in.Body.MailboxID)
 	}
 	if err == nil {
-		texts, err = s.opts.Sync.SearchTexts(r.Context(), owner, query, in.Body.MailboxID)
+		texts, err = s.opts.Sync.SearchTexts(r.Context(), userID(r.Context()), owner, query, in.Body.MailboxID)
 	}
 	if err != nil {
 		if !gone(r.Context()) {

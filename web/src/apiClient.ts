@@ -272,7 +272,7 @@ export const endShare = (kind: ShareKind, id: number, user: number) =>
 export const listReceived = () =>
   request<ReceivedShare[]>("GET", "/api/v1/shared");
 
-export const changeReceived = (id: number, body: ReceivedShareChoice) =>
+export const changeReceived = (id: number, body: Partial<ReceivedShareChoice>) =>
   request<void>("PATCH", `/api/v1/shared/${id}`, body);
 
 export const getPreferences = () =>
@@ -578,7 +578,7 @@ export const inviteAgain = (id: number, body: EventInvite, query: { timeZone: st
 
 /**
  * getInvitation compares the invitation in a message with the calendar. Like every GET
- * request, it changes nothing.
+ * request, it changes nothing. One in the mail of someone else is only shown.
  */
 export const getInvitation = (id: number, query: { timeZone: string }) =>
   request<Invitation>("GET", withQuery(`/api/v1/messages/${id}/invitation`, query));

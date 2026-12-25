@@ -43,6 +43,14 @@ type ViewSummary struct {
 	Unread int  `json:"unread"`
 	// Accounts are those that have something to show there.
 	Accounts []ViewAccount `json:"accounts"`
+	// Shared are the inboxes of others that the user wants among their own.
+	Shared []ViewFolder `json:"shared,omitempty"`
+}
+
+// ViewFolder is one folder in a view.
+type ViewFolder struct {
+	MailboxID int64 `json:"mailboxId"`
+	Unread    int   `json:"unread"`
 }
 
 // ViewAccount is the part that an account has in a view.
@@ -66,6 +74,10 @@ func (s *Store) Views(ctx context.Context, userID int64) ([]ViewSummary, error) 
 	for _, r := range rows {
 		starred[r.AccountID] = int(r.Unread)
 	}
+	inboxes, err := s.q.SharedInboxes(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	out := []ViewSummary{}
 	for _, v := range views {
 		sum := ViewSummary{View: v}
@@ -84,7 +96,13 @@ func (s *Store) Views(ctx context.Context, userID int64) ([]ViewSummary, error) 
 		for _, a := range sum.Accounts {
 			sum.Unread += a.Unread
 		}
-		if len(sum.Accounts) > 0 {
+		if v == AllInboxes {
+			for _, b := range inboxes {
+				sum.Shared = append(sum.Shared, ViewFolder{b.ID, int(b.Unread)})
+				sum.Unread += int(b.Unread)
+			}
+		}
+		if len(sum.Accounts)+len(sum.Shared) > 0 {
 			out = append(out, sum)
 		}
 	}
@@ -92,7 +110,8 @@ func (s *Store) Views(ctx context.Context, userID int64) ([]ViewSummary, error) 
 }
 
 // viewFolders returns the folders that a view shows: those of all enabled accounts, or
-// of one account if its id is not 0.
+// of one account if its id is not 0. Among all inboxes, there are also those of others that
+// the user wants there.
 func (s *Store) viewFolders(ctx context.Context, userID, accountID int64, v View) ([]int64, error) {
 	if !slices.Contains(views, v) {
 		return nil, ErrNoView
@@ -101,6 +120,13 @@ func (s *Store) viewFolders(ctx context.Context, userID, accountID int64, v View
 	var ids []int64
 	for _, b := range rows {
 		if v.has(Role(b.Role)) {
+			ids = append(ids, b.ID)
+		}
+	}
+	if err == nil && v == AllInboxes && accountID == 0 {
+		var shared []queries.SharedInboxesRow
+		shared, err = s.q.SharedInboxes(ctx, userID)
+		for _, b := range shared {
 			ids = append(ids, b.ID)
 		}
 	}

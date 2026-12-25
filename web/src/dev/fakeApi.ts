@@ -124,6 +124,8 @@ export type Options = {
   publicUrl?: boolean;
   /** What others share with Robin. */
   received?: ReceivedShare[];
+  /** Among that are the mail of Anna, to change, and a folder of Tom, to read. */
+  sharedMail?: boolean;
   /** Who has something of Robin already, by "kind/id". */
   shares?: Record<string, Share[]>;
   /** What others have changed, everywhere. */
@@ -158,9 +160,11 @@ export type Options = {
   photos?: number[];
 };
 
+const unchosen = { hidden: false, inInbox: false, notify: false };
+
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, received = [{ id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", hidden: false }], shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -216,6 +220,26 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     }
   }
 
+  if (sharedMail) {
+    received = [
+      ...received,
+      { ...unchosen, id: 2, kind: "account", owner: "anna", name: "Choir office", permission: "write", accountId: 8, color: palette[4], hasInbox: true },
+      { ...unchosen, id: 3, kind: "mailbox", owner: "tom", name: "Bills", account: "Tom at home", permission: "read", accountId: 9, mailboxId: 900, color: palette[2], hasInbox: false },
+    ];
+    mailboxes.push(...roles.filter((role) => role !== "archive").map((role, i) => ({ id: 800 + i, accountId: 8, name: names[role], delimiter: "/", role, unread: 0, shared: true })));
+    mailboxes.push({ id: 900, accountId: 9, name: "Bills", delimiter: "/", role: "", unread: 0, shared: true, onlyRead: true });
+    const of = (id: number, mailboxId: number, accountId: number, hours: number, fromName: string, subject: string, snippet: string): Stored =>
+      ({ id, mailboxId, accountId, receivedAt: new Date(now - hours * hour).toISOString(), seen: false, flagged: false, hasAttachments: false, snippet, fromName, fromAddr: `${fromName.toLowerCase().replace(/ /g, ".")}@example.org`, subject });
+    messages.push(
+      of(8001, 800, 8, 1, "Clara Wells", "Rehearsal on Thursday", "Can we begin half an hour later?"),
+      of(8002, 800, 8, 30, "Parish hall", "The hall is free", "You can have the large hall on Sunday."),
+      of(9001, 900, 9, 2, "Water company", "Bill for December", "Your bill is attached."),
+    );
+  }
+  /** Whether others share a folder with Robin, and he does not hide it. */
+  const visible = (b: Mailbox) => !b.shared || received.some((r) => !r.hidden && r.accountId === b.accountId && (!r.mailboxId || r.mailboxId === b.id));
+  const sharedInboxes = () => mailboxes.filter((b) => b.shared && b.role === "inbox" && visible(b) && received.some((r) => r.inInbox && r.accountId === b.accountId));
+
   const settings: Preferences = {
     markSeenOnOpen: true, language, contactOrder: "last", notifyDetail: "sender", formatting, conversations, reminders: true, unreadBadge: true, undoSeconds: 10, theme, colorMode: dark ? "dark" : "light",
   };
@@ -237,9 +261,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const addresses: string[] = [];
 
   const enabled = (m: { accountId: number }) => accounts.some((a) => a.id === m.accountId && a.enabled);
+  const searched = (m: Message) => enabled(m) || mailboxes.some((b) => b.id === m.mailboxId && b.shared && visible(b));
   const roleOf = (mailboxId: number) => mailboxes.find((b) => b.id === mailboxId)!.role;
   const inView = (view: View, account: number) => (m: Message) =>
-    (account ? m.accountId === account : enabled(m)) && (view === "starred" ? m.flagged && !["junk", "trash"].includes(roleOf(m.mailboxId)) : roleOf(m.mailboxId) === view);
+    (account ? m.accountId === account : enabled(m) || (view === "inbox" && sharedInboxes().some((b) => b.id === m.mailboxId))) && (view === "starred" ? m.flagged && !["junk", "trash"].includes(roleOf(m.mailboxId)) : roleOf(m.mailboxId) === view);
   const newest = (list: Stored[]) => [...list].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt) || b.id - a.id);
   const conversationOf = (id: number) => (together.includes(id) ? messages.filter((m) => together.includes(m.id)) : messages.filter((m) => m.id === id));
 
@@ -267,7 +292,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   }
 
   function counted(): Mailbox[] {
-    return mailboxes.map((b) => ({ ...b, unread: messages.filter((m) => m.mailboxId === b.id && !m.seen).length }));
+    return mailboxes.filter(visible).map((b) => ({ ...b, unread: messages.filter((m) => m.mailboxId === b.id && !m.seen).length }));
   }
 
   function summaries(): ViewSummary[] {
@@ -275,7 +300,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       const parts = accounts
         .filter((a) => a.enabled && mailboxes.some((b) => b.accountId === a.id && (view === "starred" || b.role === view)))
         .map((a) => ({ accountId: a.id, unread: messages.filter(inView(view, a.id)).filter((m) => !m.seen).length }));
-      return parts.length > 0 ? [{ view, unread: parts.reduce((sum, p) => sum + p.unread, 0), accounts: parts }] : [];
+      const others = view === "inbox" ? sharedInboxes().map((b) => ({ mailboxId: b.id, unread: messages.filter((m) => m.mailboxId === b.id && !m.seen).length })) : [];
+      const all = [...parts, ...others];
+      return all.length > 0 ? [{ view, unread: all.reduce((sum, p) => sum + p.unread, 0), accounts: parts, ...(others.length > 0 && { shared: others }) }] : [];
     });
   }
 
@@ -284,7 +311,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const fits = (m: Stored) =>
       keep.includes(m.id) ||
       words.every((w) => (w === "is:unread" ? !m.seen : w === "is:flagged" ? m.flagged : w === "has:attachment" ? m.hasAttachments : `${m.subject} ${m.fromName} ${m.fromAddr} ${(m.to ?? []).join(" ")} ${m.snippet}`.toLowerCase().includes(w)));
-    const where = view ? inView(view, accountId) : mailboxId ? (m: Stored) => m.mailboxId === mailboxId : (m: Stored) => enabled(m) && !["junk", "trash"].includes(roleOf(m.mailboxId));
+    const where = view ? inView(view, accountId) : mailboxId ? (m: Stored) => m.mailboxId === mailboxId : (m: Stored) => searched(m) && !["junk", "trash"].includes(roleOf(m.mailboxId));
     return page(messages.filter((m) => where(m) && fits(m)), rest, true, false);
   }
 
@@ -293,10 +320,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const people = (list: [string, string][]) => list.map(([name, addr]) => ({ name, addr }));
     return {
       id: m.id, mailboxId: m.mailboxId, accountId: m.accountId, subject: m.subject, from: [{ name: m.fromName, addr: m.fromAddr }],
-      to: first ? people(more.to) : [{ name: more.me, addr: accounts[m.accountId - 1].email }], cc: first ? people(more.cc) : [], date: m.receivedAt,
+      to: first ? people(more.to) : [{ name: more.me, addr: accounts.find((a) => a.id === m.accountId)?.email ?? "choir@example.org" }], cc: first ? people(more.cc) : [], date: m.receivedAt,
       text: first ? sample.body.join("\n\n") : `${m.snippet}\n\n${more.greeting}\n${m.fromName}`, earlierText: "", html: m.id === 1002 ? more.html + more.htmlLine.repeat(30) : "",
       remoteImages: remoteImages && m.id === 1002 ? 2 : 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
-      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && !accounts[m.accountId - 1].readOnly, invitation: false, senderCheck: remoteImages ? "noServer" : "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
+      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && accounts.some((a) => a.id === m.accountId && !a.readOnly), invitation: false, senderCheck: remoteImages ? "noServer" : "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
     };
   }
 
@@ -532,7 +559,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   function answer(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
     const one = /^\/(\w[\w-]*)\/(\d+)(?:\/(\w+))?$/.exec(path);
     const id = Number(one?.[2]);
-    const message = one?.[1] === "messages" ? messages.find((m) => m.id === id) : undefined;
+    const message = one?.[1] === "messages" ? messages.find((m) => m.id === id && mailboxes.some((b) => b.id === m.mailboxId && visible(b))) : undefined;
     const grouped = query.get("grouped") === "1";
     if (failing.includes(`${method} ${path}`)) {
       return refused(500, { error: text("internalError", "Something went wrong on the server.") });
@@ -611,7 +638,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return null;
       case "GET /mailboxes": return counted();
       case "GET /views": return summaries();
-      case "GET /messages": return page(messages.filter((m) => m.mailboxId === Number(query.get("mailbox"))), query, grouped, true);
+      case "GET /messages": return !counted().some((b) => b.id === Number(query.get("mailbox"))) ? undefined : page(messages.filter((m) => m.mailboxId === Number(query.get("mailbox"))), query, grouped, true);
       case "POST /messages/actions": return act(body as ActionRequest);
       case "GET /messages/#": return message && detail(message);
       case "GET /messages/#/conversation": return message && conversationOf(id).map((m): ConversationMessage => ({ ...m, me: roleOf(m.mailboxId) === "sent" }));
@@ -631,7 +658,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "POST /drafts": {
         const from = body as { mode: string; accountId?: number; senderId?: number; messageId?: number };
         const answered = messages.find((m) => m.id === from.messageId);
-        const accountId = from.accountId ?? answered?.accountId ?? 1;
+        const accountId = from.accountId ?? accounts.find((a) => a.id === answered?.accountId)?.id ?? 1; // nobody writes for others
         const d: Draft = {
           id: ++lastDraft, accountId, senderId: from.senderId ?? accountId * 10, to: answered && from.mode !== "forward" ? `${answered.fromName} <${answered.fromAddr}>` : "", cc: "", bcc: "", rich: null,
           subject: answered ? `${from.mode === "forward" ? "Fwd" : "Re"}: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "",
@@ -880,6 +907,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     connected: () => streams.size,
     people,
     shares,
+    received: () => received,
     /** Something changes with what others share. */
     share(now: ReceivedShare[]) {
       received = now;

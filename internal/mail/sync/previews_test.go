@@ -22,6 +22,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
@@ -157,7 +158,7 @@ var partial = regexp.MustCompile(`^UID FETCH \S+ \(UID BODY\.PEEK\[[0-9.]*(TEXT)
 func (l *commandLog) onlyBeginnings(t *testing.T) {
 	t.Helper()
 	previews := 0
-	for _, c := range l.commands() {
+	for _, c := range l.Commands() {
 		if !strings.Contains(c, "BODY") || strings.Contains(c, "HEADER.FIELDS") || strings.HasSuffix(c, "(UID BODYSTRUCTURE)") {
 			continue
 		}
@@ -182,7 +183,7 @@ func TestPreviews(t *testing.T) {
 		for _, s := range list[:half] { // one half is there before
 			put("INBOX", s.raw)
 		}
-		e.startAt(log.port, user, pass, true)
+		e.startAt(log.Port, user, pass, true)
 		for _, s := range list[:half] {
 			e.eventuallyPreview(s.subject, s.want)
 		}
@@ -192,7 +193,7 @@ func TestPreviews(t *testing.T) {
 		for _, s := range list[half:] {
 			e.eventuallyPreview(s.subject, s.want)
 		}
-		log.onlyRead(t)
+		log.OnlyRead(t)
 		log.onlyBeginnings(t)
 		_, err := other.Select("INBOX", &imap.SelectOptions{ReadOnly: true}).Wait()
 		e.must(err)
@@ -231,7 +232,7 @@ func TestOlderPreviewsWaitForAList(t *testing.T) {
 		e.put("Work", mail(fmt.Sprint("work", i), "", "Hello\r\n"), start.Add(time.Duration(i)*time.Minute))
 	}
 	log := recordCommands(t, e.addr.String())
-	e.startThrough(log.port, false)
+	e.startThrough(log.Port, false)
 	e.eventually("inbox", func() string { return e.previewed("INBOX") }, fmt.Sprint(inboxPreviews))
 	e.eventually("work", func() string { return e.previewed("Work") }, fmt.Sprint(otherPreviews))
 	for subject, want := range map[string]string{
@@ -243,7 +244,7 @@ func TestOlderPreviewsWaitForAList(t *testing.T) {
 	}
 	// The newest ones came first.
 	var first []string
-	for _, c := range log.commands() {
+	for _, c := range log.Commands() {
 		if partial.MatchString(c) && len(first) < 2 {
 			first = append(first, strings.Fields(c)[2])
 		}
@@ -254,7 +255,7 @@ func TestOlderPreviewsWaitForAList(t *testing.T) {
 
 	// Two rounds later, nothing more was asked for.
 	rounds := func() (n int) {
-		for _, c := range log.commands() {
+		for _, c := range log.Commands() {
 			if strings.HasPrefix(c, "LIST") {
 				n++
 			}
@@ -373,7 +374,7 @@ func (b *brokenServer) pass(client net.Conn, server string) {
 			buf = buf[end:]
 			forPreviews.Store(partial.Match(bytes.TrimSpace(bytes.TrimLeft(line, "T0123456789"))) || bytes.Contains(line, []byte("(UID BODYSTRUCTURE)")))
 			if f := b.spoil.Load(); f != nil {
-				if m := tagged.FindSubmatch(line); m != nil {
+				if m := imaptest.Tagged.FindSubmatch(line); m != nil {
 					switch what := (*f)(string(m[1])); what {
 					case "":
 					case "hang up":
@@ -669,7 +670,7 @@ func TestMeasurePreviews(t *testing.T) {
 	onEachServer(t, func(e *env, log *commandLog, user, pass string, _ *imapclient.Client, put func(mailbox, raw string)) {
 		t := e.t
 		e.manager.opts.Poll = time.Hour
-		broken := newBrokenServer(t, fmt.Sprint("127.0.0.1:", log.port))
+		broken := newBrokenServer(t, fmt.Sprint("127.0.0.1:", log.Port))
 		put("INBOX", mail("first", "", "x\r\n"))
 		e.startAt(broken.port, user, pass, false)
 		e.eventuallyPreview("first", "x")
@@ -688,7 +689,7 @@ func TestMeasurePreviews(t *testing.T) {
 			e.must(err)
 			spoil := func(string) string { time.Sleep(delay); return "" }
 			broken.spoil.Store(&spoil)
-			before := len(log.commands())
+			before := len(log.Commands())
 			broken.received.Store(0)
 			broken.previews.Store(0)
 			e.manager = NewManager(e.store, e.cache, e.hub, Options{Poll: time.Hour})
@@ -720,7 +721,7 @@ func TestMeasurePreviews(t *testing.T) {
 				t.Errorf("%d are empty", empty)
 			}
 			previews := 0
-			for _, c := range log.commands()[before:] {
+			for _, c := range log.Commands()[before:] {
 				if partial.MatchString(c) || strings.Contains(c, "(UID BODYSTRUCTURE)") {
 					previews++
 				}

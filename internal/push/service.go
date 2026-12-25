@@ -71,16 +71,21 @@ type Service struct {
 	mu       sync.Mutex
 	closed   bool
 	running  sync.WaitGroup
-	accounts map[int64]*waiting
+	accounts map[audience]*waiting
 
 	poked     chan struct{} // something about reminders has changed
 	changedMu sync.Mutex
 	changed   map[int64]bool // for these users
 }
 
-// waiting is what is not sent yet about an account.
+// audience is who hears of an account. For a shared one, that is not only its owner.
+type audience struct {
+	userID, accountID int64
+	shared            bool
+}
+
+// waiting is what is not sent yet to an audience.
 type waiting struct {
-	userID   int64
 	messages []mailsync.Arrival
 	timer    *time.Timer // nil if nothing waits
 	delayed  bool        // the user had Scrinium in front of them
@@ -111,7 +116,7 @@ func NewService(store *Store, mail *cache.Store, calendars *calendar.Store, hub 
 		opts.Transport(transport)
 	}
 	s := &Service{store: store, mail: mail, calendar: calendars, hub: hub, poked: make(chan struct{}, 1), changed: map[int64]bool{},
-		opts: opts, slots: make(chan struct{}, maxParallel), accounts: map[int64]*waiting{},
+		opts: opts, slots: make(chan struct{}, maxParallel), accounts: map[audience]*waiting{},
 		client: &http.Client{
 			Timeout:       30 * time.Second,
 			Transport:     transport,
@@ -176,43 +181,61 @@ func (s *Service) start(what string, f func() error) {
 	})
 }
 
-// Arrived announces new messages in an inbox. It does not block.
+// Arrived announces new messages in an inbox to its owner, and to those who have asked for
+// that. It does not block.
 func (s *Service) Arrived(userID, accountID int64, messages []mailsync.Arrival) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	w := s.accounts[accountID]
+	s.collect(audience{userID: userID, accountID: accountID}, messages)
+	s.start("shares", func() error {
+		others, err := s.store.others(s.ctx, accountID)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, id := range others {
+			s.collect(audience{id, accountID, true}, messages)
+		}
+		return nil
+	})
+}
+
+// collect waits for more messages for an audience. The caller holds the lock.
+func (s *Service) collect(a audience, messages []mailsync.Arrival) {
+	w := s.accounts[a]
 	if w == nil {
 		w = &waiting{}
-		s.accounts[accountID] = w
+		s.accounts[a] = w
 	}
-	w.userID = userID
 	w.messages = append(w.messages, messages...)
 	if w.timer == nil {
-		s.wait(accountID, w, max(s.opts.Gather, s.opts.Interval-time.Since(w.last)))
+		s.wait(a, w, max(s.opts.Gather, s.opts.Interval-time.Since(w.last)))
 	}
 }
 
-func (s *Service) wait(accountID int64, w *waiting, d time.Duration) {
+func (s *Service) wait(a audience, w *waiting, d time.Duration) {
 	if s.closed {
 		return
 	}
 	w.timer = time.AfterFunc(d, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if !w.delayed && s.hub.Visible(w.userID) {
+		if !w.delayed && s.hub.Visible(a.userID) {
 			w.delayed = true
-			s.wait(accountID, w, s.opts.Patience)
+			s.wait(a, w, s.opts.Patience)
 			return
 		}
 		messages := w.messages
 		w.messages, w.timer, w.delayed, w.last = nil, nil, false, time.Now()
-		s.start("collecting", func() error { return s.announce(w.userID, accountID, messages) })
+		s.start("collecting", func() error { return s.announce(a, messages) })
 	})
 }
 
-// announce tells all devices about those messages that nobody has read yet.
-func (s *Service) announce(userID, accountID int64, messages []mailsync.Arrival) error {
-	devices, err := s.store.targetIDs(s.ctx, userID, accountID)
+// announce tells all devices of a user about those messages that they have not read yet. A
+// share may have ended meanwhile; then there is no device any more.
+func (s *Service) announce(a audience, messages []mailsync.Arrival) error {
+	devices, err := s.store.targetIDs(s.ctx, a.userID, a.accountID)
 	if err != nil || len(devices) == 0 {
 		return err
 	}
@@ -220,19 +243,28 @@ func (s *Service) announce(userID, accountID int64, messages []mailsync.Arrival)
 	for i, m := range messages {
 		ids[i] = m.ID
 	}
-	list, err := s.mail.StillNew(s.ctx, accountID, ids)
+	list, err := s.mail.StillNew(s.ctx, a.userID, a.accountID, ids)
 	if err != nil || len(list) == 0 {
 		return err
 	}
 	var event *mailEvent
-	if len(list) == 1 {
-		event = s.readInvitation(userID, accountID, list[0], messages)
+	if len(list) == 1 && !a.shared { // an invitation of someone else has nothing to do with one's calendar
+		event = s.readInvitation(a.userID, a.accountID, list[0], messages)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range devices {
 		s.start("sending", func() error {
-			return s.deliver(id, time.Time{}, func(t target) notification { return about(list, event, t) })
+			return s.deliver(id, time.Time{}, func(t target) notification {
+				n := about(list, event, t)
+				if a.shared { // it may not be among all inboxes
+					n.Path = fmt.Sprintf("/mailbox/%d", list[0].MailboxID)
+					if len(list) == 1 {
+						n.Path += fmt.Sprintf("/m/%d", list[0].ID)
+					}
+				}
+				return n
+			})
 		})
 	}
 	return nil

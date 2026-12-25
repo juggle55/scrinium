@@ -121,7 +121,7 @@ func TestViewsAPI(t *testing.T) {
 		t.Helper()
 		return decode[[]cache.ViewSummary](t, s.call(s.alice, "GET", "/api/v1/views", "", 200))
 	}
-	if got, want := fmt.Sprint(views()), fmt.Sprintf("[{inbox 5 [{%d 3} {%d 2}]} {starred 0 [{%d 0} {%d 0}]} {archive 0 [{%d 0} {%d 0}]}]", first, second, first, second, first, second); got != want {
+	if got, want := fmt.Sprint(views()), fmt.Sprintf("[{inbox 5 [{%d 3} {%d 2}] []} {starred 0 [{%d 0} {%d 0}] []} {archive 0 [{%d 0} {%d 0}] []}]", first, second, first, second, first, second); got != want {
 		t.Errorf("views:\ngot  %s\nwant %s", got, want)
 	}
 	if got := strings.Join(s.subjects(s.alice, fmt.Sprintf("/api/v1/views/inbox?account=%d&limit=2", second)), " "); got != "b3 b2 b1 b0" {

@@ -60,15 +60,17 @@ func newAccountServer(t *testing.T, box *secrets.Box) *accountServer {
 	users := auth.New(database)
 	s.opts = withMail(Options{DB: database, Auth: users, Accounts: accounts.NewStore(database, box), Frontend: fstest.MapFS{}})
 	s.h = New(s.opts)
-	login := func(name string) *http.Cookie {
-		if err := users.AddUser(context.Background(), name, "correct horse battery"); err != nil {
-			t.Fatal(err)
-		}
-		rec := do(s.h, "POST", "/api/v1/auth/login", strings.Replace(goodLogin, "alice", name, 1), nil)
-		return rec.Result().Cookies()[0]
-	}
-	s.alice, s.bob = login("alice"), login("bob")
+	s.alice, s.bob = s.addUser("alice"), s.addUser("bob")
 	return s
+}
+
+func (s *accountServer) addUser(name string) *http.Cookie {
+	s.t.Helper()
+	if err := s.opts.Auth.AddUser(context.Background(), name, "correct horse battery"); err != nil {
+		s.t.Fatal(err)
+	}
+	rec := do(s.h, "POST", "/api/v1/auth/login", strings.Replace(goodLogin, "alice", name, 1), nil)
+	return rec.Result().Cookies()[0]
 }
 
 // call sends a request, checks the status and that no password comes back.

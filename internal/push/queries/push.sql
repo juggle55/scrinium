@@ -50,7 +50,14 @@ UPDATE accounts SET notify = ? WHERE id = ? AND user_id = ?;
 -- Of an account, or of nothing particular if account_id is 0.
 SELECT d.id FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id
 WHERE s.expires_at > @now AND d.user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM accounts AS a WHERE a.id = @account_id AND a.user_id = d.user_id AND a.enabled AND a.notify)) ORDER BY d.id;
+    SELECT 1 FROM accounts AS a WHERE a.id = @account_id AND a.user_id = d.user_id AND a.enabled AND a.notify) OR EXISTS (
+    SELECT 1 FROM working_shares AS w JOIN accounts AS a ON a.id = @account_id LEFT JOIN mailboxes AS b ON b.id = w.mailbox_id
+    WHERE w.grantee_id = d.user_id AND w.notify AND NOT w.hidden AND a.enabled AND (w.account_id = a.id OR (b.account_id = a.id AND b.role = 'inbox')))) ORDER BY d.id;
+
+-- name: OthersToNotify :many
+-- Who else wants to hear of new mail in the inbox of an account that is shared with them.
+SELECT DISTINCT w.grantee_id FROM working_shares AS w LEFT JOIN mailboxes AS b ON b.id = w.mailbox_id
+WHERE w.notify AND NOT w.hidden AND (w.account_id = CAST(@account_id AS INTEGER) OR (b.account_id = CAST(@account_id AS INTEGER) AND b.role = 'inbox'));
 
 -- name: Target :one
 -- unread is -1 if the user does not want to see it.
@@ -58,7 +65,8 @@ SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
     CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS language,
     CAST((SELECT u.notify_detail FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS notify_detail,
     CAST((SELECT iif(u.unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-        WHERE a.user_id = u.id AND a.enabled AND a.notify AND b.role = 'inbox' AND NOT m.seen
+        WHERE a.enabled AND ((a.user_id = u.id AND a.notify) OR EXISTS (SELECT 1 FROM working_shares AS w
+            WHERE w.grantee_id = u.id AND w.notify AND NOT w.hidden AND (w.account_id = a.id OR w.mailbox_id = b.id))) AND b.role = 'inbox' AND NOT m.seen
             AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = u.id)), -1) FROM users AS u WHERE u.id = d.user_id) AS INTEGER) AS unread
 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.id = @id;
 

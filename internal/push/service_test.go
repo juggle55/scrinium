@@ -521,3 +521,55 @@ func TestLongTexts(t *testing.T) {
 		}
 	}
 }
+
+// TestSharedInbox tells bob about mail in the inbox of alice, as long as he wants that and may
+// read it.
+func TestSharedInbox(t *testing.T) {
+	e := newEnv(t)
+	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
+	session, err := e.auth.Login(t.Context(), "bob", "correct horse battery", auth.Client{IP: netip.MustParseAddr("1.2.3.4")})
+	e.must(err)
+	key, secret := e.browser.keys()
+	e.must(e.store.Register(t.Context(), session.User.ID, session.ID, NewDevice{Subscription{e.remote.URL + "/device/bob", key, secret}, "Firefox", "en", "Europe/Berlin"}, "https://mail.test"))
+	e.exec(`DELETE FROM push_devices WHERE user_id = 1`) // only bob is of interest here
+	e.part = []int{1}                                    // an invitation is not compared with his calendar
+	forget := func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.got = nil
+	}
+	for _, share := range []string{
+		`INSERT INTO shares (id, owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 1, 2, 'mailbox', 7, 'read', '')`,
+		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (1, 1, 2, 'account', 5, 'read', '')`,
+	} {
+		e.exec(`DELETE FROM messages`)
+		e.exec(share)
+		e.deliver("Ada: Not wanted")
+		e.never("")
+		e.exec(`UPDATE shares SET notify = 1`)
+		id := e.deliver("Ada: Lunch?")[0]
+		e.eventually(fmt.Sprintf("Ada|Lunch?|/mailbox/7/m/%d", id))
+		if e.unread == nil || *e.unread != 2 {
+			t.Errorf("the number is %v", e.unread)
+		}
+		forget()
+		for _, change := range [][2]string{
+			{`UPDATE shares SET hidden = 1`, `UPDATE shares SET hidden = 0`},
+			{`UPDATE accounts SET enabled = 0`, `UPDATE accounts SET enabled = 1`},
+			{`UPDATE users SET locked = 1 WHERE id = 2`, `UPDATE users SET locked = 0 WHERE id = 2`},
+		} {
+			e.exec(change[0])
+			e.deliver("Ada: Nobody hears")
+			e.never("")
+			e.exec(change[1])
+		}
+		// It ends while a message waits.
+		closePage := e.hub.OpenPage(2, "p")
+		e.hub.SetVisible(2, "p", true)
+		e.service.Arrived(1, 5, []mailsync.Arrival{{ID: id}})
+		time.Sleep(patience / 2)
+		e.exec(`DELETE FROM shares`)
+		closePage()
+		e.never("")
+	}
+}

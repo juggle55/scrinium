@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,16 @@ func (l literal) Size() int64 { return l.size }
 // openServer has an account of alice's whose inbox contains messages, and
 // waits until they are synced.
 func openServer(t *testing.T, messages ...string) (s *accountServer, ids []int64) {
+	t.Helper()
+	return openServerThrough(t, func(addr string) int {
+		_, port, _ := net.SplitHostPort(addr)
+		n, _ := strconv.Atoi(port)
+		return n
+	}, messages...)
+}
+
+// openServerThrough connects to the port that through returns for the address of the server.
+func openServerThrough(t *testing.T, through func(addr string) int, messages ...string) (s *accountServer, ids []int64) {
 	t.Helper()
 	user := imapmemserver.NewUser("alice", mailPassword)
 	if err := user.Create("INBOX", nil); err != nil {
@@ -53,13 +64,14 @@ func openServer(t *testing.T, messages ...string) (s *accountServer, ids []int64
 	go srv.Serve(l) //nolint:errcheck
 	t.Cleanup(func() { srv.Close() })
 
+	port := through(l.Addr().String()) // before the sync, so that it ends after it
 	s = newAccountServer(t, testBox(t))
 	if err := s.opts.Sync.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.opts.Sync.Close)
 	s.call(s.alice, "POST", "/api/v1/accounts", withoutPassword(0, map[string]any{
-		"password": mailPassword, "imapHost": "127.0.0.1", "imapPort": l.Addr().(*net.TCPAddr).Port, "imapSecurity": "none",
+		"password": mailPassword, "imapHost": "127.0.0.1", "imapPort": port, "imapSecurity": "none",
 	}), 201)
 	for deadline := time.Now().Add(10 * time.Second); len(ids) < len(messages); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {

@@ -89,10 +89,11 @@ SELECT CAST(EXISTS (SELECT 1 FROM messages WHERE messages.mailbox_id = @mailbox_
         WHERE m.message_id = @message_id AND b.account_id = @account_id AND COALESCE(b.role, '') NOT IN ('sent', 'drafts', CAST(@without AS TEXT))) AS BOOLEAN) AS known;
 
 -- name: StillNew :many
-SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject
-FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+-- For the user who is told about them, who need not be the owner.
+SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject, m.mailbox_id
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND b.account_id = @account_id AND b.role = 'inbox' AND NOT m.seen
-    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = @user_id)
 ORDER BY m.received_at DESC, m.id DESC;
 
 -- name: MissesUIDs :one

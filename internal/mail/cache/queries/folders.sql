@@ -6,6 +6,24 @@ FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
 WHERE a.user_id = ?
 ORDER BY b.account_id, b.name;
 
+-- name: SharedMailboxes :many
+-- The folders that others share with a user, unless they hide them. One can be shared alone and with
+-- its whole account; it is there once, with the more generous of the two.
+SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, '') AS delimiter, COALESCE(b.role, '') AS role,
+    CAST(MAX(s.permission = 'write') AND NOT a.read_only AS BOOLEAN) AS writable,
+    (SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0
+        AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = @user_id)) AS unread
+FROM working_shares AS s JOIN mailboxes AS b ON s.mailbox_id = b.id OR s.account_id = b.account_id JOIN accounts AS a ON a.id = b.account_id
+WHERE s.grantee_id = @user_id AND NOT s.hidden GROUP BY b.id ORDER BY b.account_id, b.name;
+
+-- name: SharedInboxes :many
+-- Those of them that the user wants among all inboxes.
+SELECT b.id, (SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = @user_id)) AS unread
+FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+WHERE a.enabled AND b.role = 'inbox' AND EXISTS (SELECT 1 FROM working_shares AS s
+    WHERE s.grantee_id = @user_id AND s.in_inbox AND NOT s.hidden AND (s.mailbox_id = b.id OR s.account_id = b.account_id)) ORDER BY b.id;
+
 -- name: HasMailbox :one
 SELECT EXISTS (SELECT 1 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
     WHERE b.id = ? AND a.user_id = ?);
@@ -31,10 +49,14 @@ WHERE m.flagged = 1 AND m.seen = 0 AND a.user_id = ? AND a.enabled AND COALESCE(
 GROUP BY b.account_id;
 
 -- name: FoldersToSearch :many
--- All folders of the enabled accounts, or only the one with an id if that is not 0.
+-- All folders of the enabled accounts, with what others share, or only the one with an id if that is
+-- not 0. The user is the owner of that one.
 SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, '') AS delimiter, COALESCE(b.role, '') AS role
 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-WHERE a.user_id = @user_id AND iif(CAST(@mailbox_id AS INTEGER) = 0, a.enabled, b.id = @mailbox_id);
+WHERE iif(CAST(@mailbox_id AS INTEGER) = 0,
+    a.enabled AND (a.user_id = @user_id OR EXISTS (SELECT 1 FROM working_shares AS s
+        WHERE s.grantee_id = @user_id AND NOT s.hidden AND (s.mailbox_id = b.id OR s.account_id = b.account_id))),
+    a.user_id = @user_id AND b.id = @mailbox_id);
 
 -- name: Target :one
 SELECT b.id, b.account_id, b.name, COALESCE(b.role, '') AS role FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id

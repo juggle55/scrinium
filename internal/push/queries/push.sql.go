@@ -139,7 +139,9 @@ func (q *Queries) Devices(ctx context.Context, arg DevicesParams) ([]DevicesRow,
 const devicesToNotify = `-- name: DevicesToNotify :many
 SELECT d.id FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id
 WHERE s.expires_at > ?1 AND d.user_id = ?2 AND (CAST(?3 AS INTEGER) = 0 OR EXISTS (
-    SELECT 1 FROM accounts AS a WHERE a.id = ?3 AND a.user_id = d.user_id AND a.enabled AND a.notify)) ORDER BY d.id
+    SELECT 1 FROM accounts AS a WHERE a.id = ?3 AND a.user_id = d.user_id AND a.enabled AND a.notify) OR EXISTS (
+    SELECT 1 FROM working_shares AS w JOIN accounts AS a ON a.id = ?3 LEFT JOIN mailboxes AS b ON b.id = w.mailbox_id
+    WHERE w.grantee_id = d.user_id AND w.notify AND NOT w.hidden AND a.enabled AND (w.account_id = a.id OR (b.account_id = a.id AND b.role = 'inbox')))) ORDER BY d.id
 `
 
 type DevicesToNotifyParams struct {
@@ -203,6 +205,35 @@ func (q *Queries) MarkShown(ctx context.Context, arg MarkShownParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const othersToNotify = `-- name: OthersToNotify :many
+SELECT DISTINCT w.grantee_id FROM working_shares AS w LEFT JOIN mailboxes AS b ON b.id = w.mailbox_id
+WHERE w.notify AND NOT w.hidden AND (w.account_id = CAST(?1 AS INTEGER) OR (b.account_id = CAST(?1 AS INTEGER) AND b.role = 'inbox'))
+`
+
+// Who else wants to hear of new mail in the inbox of an account that is shared with them.
+func (q *Queries) OthersToNotify(ctx context.Context, accountID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, othersToNotify, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var grantee_id int64
+		if err := rows.Scan(&grantee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, grantee_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const putDevice = `-- name: PutDevice :exec
@@ -395,7 +426,8 @@ SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
     CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS language,
     CAST((SELECT u.notify_detail FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS notify_detail,
     CAST((SELECT iif(u.unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-        WHERE a.user_id = u.id AND a.enabled AND a.notify AND b.role = 'inbox' AND NOT m.seen
+        WHERE a.enabled AND ((a.user_id = u.id AND a.notify) OR EXISTS (SELECT 1 FROM working_shares AS w
+            WHERE w.grantee_id = u.id AND w.notify AND NOT w.hidden AND (w.account_id = a.id OR w.mailbox_id = b.id))) AND b.role = 'inbox' AND NOT m.seen
             AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = u.id)), -1) FROM users AS u WHERE u.id = d.user_id) AS INTEGER) AS unread
 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ?1 AND d.id = ?2
 `

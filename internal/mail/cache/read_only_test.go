@@ -111,7 +111,7 @@ func TestSeenHere(t *testing.T) {
 	if n := unread(); n != 1 {
 		t.Errorf("%d unread", n)
 	}
-	news, err := s.StillNew(ctx, 1, []int64{1, 2, 3})
+	news, err := s.StillNew(ctx, 1, 1, []int64{1, 2, 3})
 	if err != nil || len(news) != 1 || news[0].ID != 3 {
 		t.Errorf("still new: %+v, %v", news, err)
 	}

@@ -49,9 +49,10 @@ type sourceOf struct {
 // getSource returns the original of a message as plain text, whatever is in it.
 func (s *server) getSource(w http.ResponseWriter, r *http.Request, in sourceOf) {
 	var raw []byte
-	_, l, err := s.locate(r.Context(), s.mayShared, in.ID)
+	g, l, err := s.locate(r.Context(), s.mayShared, in.ID)
 	if err == nil {
 		raw, err = s.opts.Sync.Source(r.Context(), l)
+		err = forReader(g, err)
 	}
 	if err != nil {
 		fail(w, messageError(err))

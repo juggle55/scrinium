@@ -8,17 +8,33 @@ import (
 
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/events"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 )
 
 // Watcher tells owners and grantees when a share starts, changes or ends, whatever the reason: the
 // owner, a folder that is gone from the mail server, or a connection that becomes read-only.
 // It compares what everybody sees after something has changed anywhere.
+//
+// It also passes on to grantees what happens in the folders that they have: the workers only
+// know the owner.
 type Watcher struct {
 	store *Store
 	hub   *events.Hub
 	poke  chan struct{}
 	stop  context.CancelFunc
 	done  sync.WaitGroup
+
+	mu      sync.Mutex
+	news    map[news]bool  // to be passed on
+	broken  map[int64]bool // accounts whose owner has to do something
+	altered map[int64]bool // accounts for which that has changed
+}
+
+// news is an event about a folder. Several about the same one are one.
+type news struct {
+	owner int64
+	kind  events.Type
+	where events.MailboxChanged
 }
 
 const (
@@ -28,18 +44,20 @@ const (
 	watchAnyway = time.Minute
 )
 
-// Watch starts a Watcher. Close ends it.
+// Watch starts a Watcher. Close ends it. It has to start before the sync, whose news it
+// passes on.
 func Watch(store *Store, hub *events.Hub) *Watcher {
 	ctx, cancel := context.WithCancel(context.Background())
-	w := &Watcher{store: store, hub: hub, poke: make(chan struct{}, 1), stop: cancel}
+	w := &Watcher{store: store, hub: hub, poke: make(chan struct{}, 1), stop: cancel, news: map[news]bool{}, broken: map[int64]bool{}, altered: map[int64]bool{}}
 	known, err := w.look(ctx) // before anything can change
 	if err != nil {
 		slog.Error("cannot read the shares", "err", err)
 	}
-	hub.Listen(func(_ int64, e events.Event) {
+	hub.Listen(func(userID int64, e events.Event) {
 		if e.Type == events.TypeSharesChanged {
 			return // that is what comes from here
 		}
+		w.hear(userID, e)
 		select {
 		case w.poke <- struct{}{}:
 		default: // it will look anyway
@@ -49,14 +67,36 @@ func Watch(store *Store, hub *events.Hub) *Watcher {
 	return w
 }
 
+// hear remembers what may have to be passed on. The hub waits for it.
+func (w *Watcher) hear(userID int64, e events.Event) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	switch data := e.Data.(type) {
+	case events.MailboxChanged:
+		w.news[news{userID, e.Type, data}] = true
+	case mailsync.Status:
+		if broken := data.State == mailsync.Stopped; broken != w.broken[data.AccountID] {
+			w.broken[data.AccountID] = broken
+			w.altered[data.AccountID] = true
+		}
+	}
+}
+
 func (w *Watcher) Close() {
 	w.stop()
 	w.done.Wait()
 }
 
 type seen struct {
-	owner, grantee int64
-	looks          string
+	owner, grantee   int64
+	looks            string
+	account, mailbox int64 // 0 if it is something else, or all folders
+}
+
+// covers reports whether a grantee gets to see what an event is about. Only the owner's own
+// events count: what was passed on comes by here, too.
+func (s seen) covers(n news) bool {
+	return s.owner == n.owner && s.account == n.where.AccountID && (s.mailbox == 0 || s.mailbox == n.where.MailboxID)
 }
 
 func (w *Watcher) look(ctx context.Context) (map[int64]seen, error) {
@@ -66,7 +106,7 @@ func (w *Watcher) look(ctx context.Context) (map[int64]seen, error) {
 	}
 	now := map[int64]seen{}
 	for _, r := range rows {
-		now[r.ID] = seen{r.OwnerID, r.GranteeID, r.Looks}
+		now[r.ID] = seen{r.OwnerID, r.GranteeID, r.Looks, r.AccountID, r.MailboxID}
 	}
 	return now, nil
 }
@@ -82,14 +122,25 @@ func (w *Watcher) run(ctx context.Context, known map[int64]seen) {
 		case <-ticker.C:
 		}
 		err := contain.Panics(func() error {
+			w.mu.Lock()
+			heard, altered := w.news, w.altered
+			w.news, w.altered = map[news]bool{}, map[int64]bool{}
+			w.mu.Unlock()
 			now, err := w.look(ctx)
 			if err != nil {
 				return err
 			}
-			for user := range changed(known, now) {
+			who := changed(known, now)
+			for _, s := range now {
+				if altered[s.account] {
+					who[s.grantee] = true
+				}
+			}
+			for user := range who {
 				w.hub.Publish(user, events.Event{Type: events.TypeSharesChanged})
 			}
 			known = now
+			w.passOn(heard, now)
 			return nil
 		})
 		if err != nil && ctx.Err() == nil {
@@ -99,6 +150,22 @@ func (w *Watcher) run(ctx context.Context, known map[int64]seen) {
 		case <-ctx.Done():
 			return
 		case <-time.After(watchPause):
+		}
+	}
+}
+
+func (w *Watcher) passOn(heard map[news]bool, shares map[int64]seen) {
+	type letter struct {
+		to int64
+		news
+	}
+	sent := map[letter]bool{} // a folder can be shared alone and with its account
+	for n := range heard {
+		for _, s := range shares {
+			if l := (letter{s.grantee, n}); s.covers(n) && !sent[l] {
+				sent[l] = true
+				w.hub.Publish(s.grantee, events.Event{Type: n.kind, Data: n.where})
+			}
 		}
 	}
 }

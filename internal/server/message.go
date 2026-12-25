@@ -14,7 +14,6 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
-	"github.com/juggle55/scrinium/internal/shares"
 )
 
 // messageResponse is an opened message.
@@ -77,7 +76,7 @@ func (s *server) openMessage(ctx context.Context, may asking, id int64) (g acces
 		return g, l, nil, err
 	}
 	m, err = s.opts.Sync.Open(ctx, l)
-	return g, l, m, err
+	return g, l, m, forReader(g, err)
 }
 
 func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, error) {
@@ -124,12 +123,15 @@ func (s *server) messageOpened(ctx context.Context, in byID) error {
 		_, err := s.opts.Sync.MarkHere(ctx, g.Owner, userID(ctx), []int64{l.ID}, true)
 		return err
 	}
-	results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: g.Owner, IDs: []int64{l.ID}, Action: mailsync.Seen})
+	change := s.opts.Sync.Act
+	if g.Shared {
+		change = func(ctx context.Context, r mailsync.Request) ([]mailsync.Result, error) {
+			return s.changeShared(ctx, r, false)
+		}
+	}
+	results, err := change(ctx, mailsync.Request{UserID: g.Owner, IDs: []int64{l.ID}, Action: mailsync.Seen})
 	if err == nil {
 		err = results[0].Err
-	}
-	if err == nil {
-		s.record(ctx, g.Owner, shares.Target{Kind: shares.Mailbox, ID: l.MailboxID}, shares.Seen, 1)
 	}
 	if err != nil {
 		// Some folders cannot be changed, for example.

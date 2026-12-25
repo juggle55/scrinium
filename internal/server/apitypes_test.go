@@ -119,6 +119,7 @@ var apiTypes = []struct {
 	{"View", cache.View("")},
 	{"ViewSummary", cache.ViewSummary{}},
 	{"ViewAccount", cache.ViewAccount{}},
+	{"ViewFolder", cache.ViewFolder{}},
 	{"Message", cache.Message{}},
 	{"MessagePage", cache.Page{}},
 	{"Conversation", cache.Conversation{}},
@@ -259,7 +260,8 @@ var apiTypes = []struct {
 	{"Sharing", sharing{}},
 	{"ShareChange", sharePermission{}},
 	{"ReceivedShare", shares.Received{}},
-	{"ReceivedShareChoice", receivedChoice{}},
+	{"ReceivedShareState", shares.State("")},
+	{"ReceivedShareChoice", shares.Choice{}},
 	{"MailboxChanged", events.MailboxChanged{}},
 }
 

@@ -166,14 +166,51 @@
       "calendarId": 1,
       "start": "2026-12-24T16:00:00Z",
       "end": "2026-12-24T20:00:00Z",
-      "title": "Weihnachten bei Oma"
+      "title": "Weihnachten bei Oma",
+      "location": "Lindenstraße 4, Musterstadt",
+      "reminders": [
+        3600
+      ],
+      "description": "Oma möchte vor dem Essen die Geschenke auspacken.\nDie Einkaufsliste liegt unter https://example.org/liste",
+      "organizer": [
+        "Anna Berger",
+        "anna.berger@example.org"
+      ],
+      "attendees": [
+        [
+          "Anna Berger",
+          "anna.berger@example.org",
+          "accepted"
+        ],
+        [
+          "Robin Taylor",
+          "robin@example.org",
+          "needs-action"
+        ],
+        [
+          "Lea Berger",
+          "lea@example.org",
+          "accepted"
+        ],
+        [
+          "Max Berger",
+          "max@example.org",
+          "tentative"
+        ]
+      ],
+      "mine": "needs-action"
     },
     {
       "eventId": 2,
       "calendarId": 2,
       "start": "2026-12-22T09:00:00Z",
       "end": "2026-12-22T10:30:00Z",
-      "title": "Teamrunde"
+      "title": "Teamrunde",
+      "location": "Raum 3",
+      "weeks": 6,
+      "reminders": [
+        600
+      ]
     },
     {
       "eventId": 3,
@@ -181,6 +218,91 @@
       "start": "2026-12-25",
       "end": "2026-12-27",
       "title": "Weihnachten"
+    },
+    {
+      "eventId": 4,
+      "calendarId": 3,
+      "start": "2026-12-24",
+      "end": "2026-12-25",
+      "title": "Heiligabend"
+    },
+    {
+      "eventId": 5,
+      "calendarId": 1,
+      "start": "2026-12-24T06:30:00Z",
+      "end": "2026-12-24T07:15:00Z",
+      "title": "Frühstück mit Lea",
+      "location": "Café am Markt"
+    },
+    {
+      "eventId": 6,
+      "calendarId": 1,
+      "start": "2026-12-24T07:45:00Z",
+      "end": "2026-12-24T09:30:00Z",
+      "title": "Geschenke einpacken"
+    },
+    {
+      "eventId": 7,
+      "calendarId": 2,
+      "start": "2026-12-23T12:00:00Z",
+      "end": "2026-12-23T13:30:00Z",
+      "title": "Planung Januar",
+      "location": "Videoanruf"
+    },
+    {
+      "eventId": 8,
+      "calendarId": 1,
+      "start": "2026-12-23T12:30:00Z",
+      "end": "2026-12-23T14:00:00Z",
+      "title": "Zahnarzt",
+      "location": "Dr. Vogel, Marktplatz 2"
+    },
+    {
+      "eventId": 9,
+      "calendarId": 1,
+      "start": "2026-12-21T17:00:00Z",
+      "end": "2026-12-21T18:30:00Z",
+      "title": "Chorprobe",
+      "location": "Gemeindehaus",
+      "weeks": 6
+    },
+    {
+      "eventId": 10,
+      "calendarId": 1,
+      "start": "2026-12-26T11:00:00Z",
+      "end": "2026-12-26T14:00:00Z",
+      "title": "Essen bei Tom",
+      "location": "Gartenweg 12"
+    },
+    {
+      "eventId": 11,
+      "calendarId": 1,
+      "start": "2026-12-31T19:00:00Z",
+      "end": "2027-01-01T01:30:00Z",
+      "title": "Silvester bei Mia"
+    },
+    {
+      "eventId": 12,
+      "calendarId": 3,
+      "start": "2027-01-01",
+      "end": "2027-01-02",
+      "title": "Neujahr"
+    },
+    {
+      "eventId": 13,
+      "calendarId": 2,
+      "start": "2027-01-08T08:00:00Z",
+      "end": "2027-01-08T11:00:00Z",
+      "title": "Kick-off",
+      "location": "Raum 1"
+    },
+    {
+      "eventId": 14,
+      "calendarId": 2,
+      "start": "2026-12-22T13:00:00Z",
+      "end": "2026-12-22T14:00:00Z",
+      "title": "Abstimmung Druckerei",
+      "cancelled": true
     }
   ],
   "waiting": {

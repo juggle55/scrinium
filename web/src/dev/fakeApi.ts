@@ -3,10 +3,11 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountStatus, ActionRequest, ActionResults, AddressBooks, CalendarPeriod, Calendars, Contact, ConversationMessage, CurrentImport, DAVAccount, Draft,
-  DraftSummary, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NotificationSettings, OutboxItem, PasskeySettings,
-  Preferences, Role, SearchRequest, Status, User, View, ViewSummary,
+  Account, AccountStatus, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ConversationMessage, CurrentImport, DAVAccount, Draft,
+  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewEvent, NotificationSettings, OutboxItem, PasskeySettings,
+  Preferences, RemovedEvent, Role, SavedEvent, SearchRequest, Status, User, View, ViewSummary,
 } from "../apiTypes.ts";
+import { startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
 import { palette } from "../themes/data.ts";
 
@@ -46,7 +47,13 @@ const more = read("./madeUp.json") as {
   company: string;
   calendars: string[];
   addressBook: string;
-  events: { eventId: number; calendarId: number; start: string; end: string; title: string }[];
+  events: {
+    eventId: number; calendarId: number; start: string; end: string; title: string; location?: string; description?: string; cancelled?: boolean;
+    /** How many weeks it repeats, before and after. */
+    weeks?: number;
+    /** In seconds before the start. */
+    reminders?: number[]; organizer?: [string, string]; attendees?: [string, string, string][]; mine?: string;
+  }[];
   waiting: { to: string; subject: string };
 };
 
@@ -72,11 +79,16 @@ export type Options = {
   conversations?: boolean;
   /** This browser gets notifications. */
   notified?: boolean;
+  /** Without one, there are no calendars and no contacts. */
+  login?: boolean;
+  /** Only the events with these ids. */
+  events?: number[];
+  hiddenCalendars?: number[];
 };
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -242,6 +254,41 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const contacts: Contact[] = more.contacts.map(([firstName, lastName], i) => ({
     id: i + 1, addressBookId: 1, name: `${firstName} ${lastName}`, firstName, lastName, nickname: "", organization: i % 2 ? more.company : "", emails: [`${firstName}.${lastName}@example.org`.toLowerCase()], phones: ["+49 30 1234567"], hasPhoto: false,
   }));
+  const calendars: Calendar[] = more.calendars.map((name, i) => ({
+    id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: i === 2, serverReadOnly: i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
+  }));
+  const zone = "Europe/Berlin";
+  /** What a clock on the wall says there, such as 2026-12-24T17:00. */
+  const local = (iso: string) => {
+    const { day, minutes } = wall(Date.parse(iso), zone);
+    return `${day}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  };
+  const moment = (text: string) => new Date(startOfDay(text.slice(0, 10), zone) + (Number(text.slice(11, 13)) * 60 + Number(text.slice(14, 16))) * 60_000).toISOString();
+  const events: CalendarEventDetails[] = more.events.filter((e) => some?.includes(e.eventId) ?? true).flatMap(({ weeks = 0, reminders = [], organizer, attendees = [], mine, ...e }) => {
+    const allDay = !e.start.includes("T");
+    const person = (name: string, addr: string, status: string) => ({ name, addr, status, optional: false, comment: "", told: "" as const });
+    return Array.from({ length: 2 * weeks + 1 }, (_, i): CalendarEventDetails => {
+      const at = (iso: string) => (allDay ? iso : new Date(Date.parse(iso) + (i - weeks) * 7 * day).toISOString());
+      const [start, end] = [at(e.start), at(e.end)];
+      return {
+        location: "", description: "", cancelled: false, ...e, title: long && e.eventId === 1 ? `${e.title} ${word}` : e.title, start, end, key: weeks ? start : "", allDay, repeats: weeks > 0, declined: false, incomplete: false,
+        url: "", timeZone: allDay ? "" : zone, recurrence: weeks ? "FREQ=WEEKLY" : "", organizer: organizer ? person(...organizer, "") : null, attendees: attendees.map((a) => person(...a)),
+        reminders: reminders.map((secondsBefore) => ({ secondsBefore })), times: { allDay, start: allDay ? start : local(start), end: allDay ? end : local(end), timeZone: allDay ? "" : zone },
+        etag: "1", mine: mine ? { address: accounts[0].email, senderId: 10, status: mine } : null, senderId: 0, canFollow: weeks > 0 && i > 0, unsent: 0,
+      };
+    });
+  });
+  let removed: CalendarEventDetails[] = [];
+  const found = (id: number, key: string | null) => events.find((e) => e.eventId === id && (!key || e.key === key));
+  /** Takes over what the form has sent. */
+  function change(e: CalendarEventDetails, { title, location, description, times, reminder, calendarId }: Partial<NewEvent>) {
+    Object.assign(e, title != null && { title }, location != null && { location }, description != null && { description }, calendarId && { calendarId }, reminder && { reminders: reminder.secondsBefore === null ? [] : [{ secondsBefore: reminder.secondsBefore }] });
+    if (times) {
+      Object.assign(e, { times, allDay: times.allDay, start: times.allDay ? times.start : moment(times.start), end: times.allDay ? times.end : moment(times.end) });
+    }
+    publish("calendar.changed", {});
+    return { event: e } satisfies SavedEvent;
+  }
   /** The answer of a route, or undefined if there is none. */
   function answer(method: string, path: string, query: URLSearchParams, body: unknown): unknown {
     const one = /^\/(\w[\w-]*)\/(\d+)(?:\/(\w+))?$/.exec(path);
@@ -299,12 +346,36 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /oauth/providers": return [];
       case "GET /auth/passkeys": return { passkeys: [] } satisfies PasskeySettings;
       case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }] as LoginEntry[];
-      case "GET /dav/account": return { configured: true, username: "robin", needsPassword: false } satisfies DAVAccount;
-      case "GET /calendars": return { calendars: more.calendars.map((name, i) => ({ id: i + 1, name, color: palette[i], readOnly: i === 2, serverReadOnly: i === 2, hidden: false, unreadable: 0, invitations: i === 0 })), status: { state: "idle", lastSuccess: new Date(now).toISOString() } } satisfies Calendars;
-      case "GET /calendar/events": return {
-        events: more.events.map((e) => ({ ...e, key: String(e.eventId), allDay: !e.start.includes("T"), location: "", repeats: false, cancelled: false, declined: false, incomplete: false })),
-        truncated: false,
-      } satisfies CalendarPeriod;
+      case "GET /dav/account": return { configured: true, username: login ? "robin" : "", needsPassword: false } satisfies DAVAccount;
+      case "GET /calendars": return { calendars: login ? calendars : [], status: login ? { state: "idle", lastSuccess: new Date(now).toISOString() } : null } satisfies Calendars;
+      case "PATCH /calendars/#": Object.assign(calendars.find((c) => c.id === id)!, body); return null;
+      case "GET /calendar/events": {
+        const [from, to] = [query.get("from")!, query.get("to")!].map((t) => Date.parse(t));
+        const asked = query.get("timeZone")!;
+        const inside = (e: CalendarEventDetails) => (e.allDay ? startOfDay(e.start, asked) < to && startOfDay(e.end, asked) > from : Date.parse(e.start) < to && Date.parse(e.end) > from);
+        return { events: events.filter(inside), truncated: false } satisfies CalendarPeriod;
+      }
+      case "POST /calendar/events": {
+        const e: CalendarEventDetails = { ...events[0], eventId: 1000 + events.length, key: "", repeats: false, recurrence: "", organizer: null, attendees: [], mine: null, url: "", cancelled: false, canFollow: false };
+        events.push(e);
+        return change(e, body as NewEvent);
+      }
+      case "GET /calendar/events/#": return found(Number(path.split("/").at(-1)), query.get("key"));
+      case "PUT /calendar/events/#": return change(found(Number(path.split("/").at(-1)), (body as EventChange).key)!, body as EventChange);
+      case "DELETE /calendar/events/#": {
+        const { key, only } = body as EventRemoval;
+        removed = events.filter((e) => e.eventId === Number(path.split("/").at(-1)) && (!only || e.key === key));
+        removed.forEach((e) => events.splice(events.indexOf(e), 1));
+        publish("calendar.changed", {});
+        return { undo: "1" } satisfies RemovedEvent;
+      }
+      case "POST /calendar/events/undo": events.push(...removed); return { event: removed[0] } satisfies SavedEvent;
+      case "POST /calendar/events/#/answer": {
+        const e = events.find((x) => x.eventId === Number(path.split("/")[3]))!;
+        Object.assign(e, { mine: { ...e.mine!, status: (body as EventAnswer).decision } });
+        publish("calendar.changed", {});
+        return { undo: "" } satisfies AnsweredInvitation;
+      }
       case "GET /address-books": return { addressBooks: [{ id: 1, name: more.addressBook, readOnly: false, serverReadOnly: false, hidden: false, contacts: contacts.length, unreadable: 0 }], status: { state: "idle", lastSuccess: new Date(now).toISOString() } } satisfies AddressBooks;
       case "GET /contacts": return contacts;
       case "GET /contacts/#": {
@@ -327,6 +398,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     asked,
     publish,
     messages,
+    events,
+    calendars,
     refreshes: () => refreshes,
     /** Something that waits to be sent, and needs the user. */
     fillOutbox() {

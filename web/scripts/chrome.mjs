@@ -120,7 +120,7 @@ export class Page {
     return this.#chrome.send(method, params, this.#session);
   }
 
-  async prepare({ before, ...size }) {
+  async prepare({ before, language = "de-DE", ...size }) {
     await this.#send("Page.enable");
     await this.#send("Runtime.enable");
     await this.#send("Emulation.setTimezoneOverride", { timezoneId: "Europe/Berlin" });
@@ -128,6 +128,9 @@ export class Page {
     if (before) {
       await this.#send("Page.addScriptToEvaluateOnNewDocument", { source: before });
     }
+    // What navigator.language says, and with it the first day of the week.
+    const { userAgent } = await this.#send("Browser.getVersion");
+    await this.#send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language });
     await this.resize(size);
   }
 

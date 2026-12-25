@@ -7,7 +7,7 @@ import { useStatuses } from "./frame/Rail";
 import { say, t } from "./i18n";
 import { ListHead } from "./ListHead";
 import MessageList from "./MessageList";
-import { accountPath, chosenAccount, type List, type Place } from "./place.ts";
+import { accountPath, chosenAccount, layoutOf, type List, type Place } from "./place.ts";
 import { accountsQuery, mailboxesQuery, messagesKey, searchKey, viewKey, viewsQuery, type SearchScope } from "./queries";
 import { navigate, pageState, usePageState } from "./router";
 import { useScreen } from "./screen";
@@ -65,7 +65,7 @@ export default function MailPage({ place, list }: { place: Place; list: List }) 
           <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />
         ) : (
           // Where the folders have a column, "New message" is there.
-          screen === "medium" &&
+          !layoutOf(screen, "mail").column &&
           sender !== undefined && <IconButton icon="compose" label={t.pages.newMessage} shortcut="c" disabled={isPending} onClick={() => write()} />
         )
       }

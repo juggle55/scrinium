@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import type { User } from "../api";
 import { t } from "../i18n";
 import { NewVersion } from "../NewVersion";
-import { layoutOf, type Place } from "../place.ts";
+import { layoutOf, type Open, type Place } from "../place.ts";
 import { closeDrawer, navigate, useDrawer } from "../router";
 import { useScreen } from "../screen";
 import { BottomBar } from "../ui/BottomBar";
@@ -15,8 +15,8 @@ type Props = {
   user: User;
   /** What the page shows. */
   place: Place;
-  /** Whether it needs all of a phone: a message, or the form for writing. */
-  fills: boolean;
+  /** What is open there and needs all of a phone. */
+  opened?: Open;
   /** Where in the mail the user is, also while searching or writing. */
   context: Place;
   /** The account that is chosen there, or 0 for all. */
@@ -25,9 +25,9 @@ type Props = {
 };
 
 /** What is around every page: the rail, the folders, and on phones the drawer and the parts at the bottom. */
-export default function Frame({ user, place, fills, context, chosen, children }: Props) {
+export default function Frame({ user, place, opened, context, chosen, children }: Props) {
   const screen = useScreen();
-  const { rail, column, drawer, bottom } = layoutOf(screen, place.part, fills);
+  const { rail, column, drawer, bottom } = layoutOf(screen, place.part, opened);
   const open = useDrawer();
   useEffect(() => {
     if (open && !drawer) {
@@ -35,7 +35,7 @@ export default function Frame({ user, place, fills, context, chosen, children }:
     }
   }, [open, drawer]);
   return (
-    <div data-page={screen === "phone" && (bottom || place.message !== undefined) ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
+    <div data-page={screen === "phone" && (bottom || opened === "message") ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
       <NewVersion />
       <div className="flex min-h-0 flex-1">
         {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} />}

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { MenuButton } from "./frame/MenuButton";
 import { t } from "./i18n";
+import { layoutOf } from "./place.ts";
 import { openDrawer, useDrawer } from "./router";
 import { useScreen } from "./screen";
 import { Icon } from "./ui/Icon";
@@ -21,6 +22,7 @@ type Props = {
 export function ListHead({ title, detail, below = false, actions, children }: Props) {
   const screen = useScreen();
   const open = useDrawer();
+  const { column } = layoutOf(screen, "mail");
   const Heading = below ? "h2" : "h1";
   if (screen === "phone") {
     return (
@@ -37,8 +39,8 @@ export function ListHead({ title, detail, below = false, actions, children }: Pr
   return (
     <header data-bar className="@container shrink-0 pt-2.5">
       <div className="mb-1 flex min-h-11 items-center gap-2.5 px-4.5">
-        <Heading className={`min-w-0 truncate text-20 font-bold ${screen === "wide" ? "" : "-ml-2"}`}>
-          {screen === "wide" ? (
+        <Heading className={`min-w-0 truncate text-20 font-bold ${column ? "" : "-ml-2"}`}>
+          {column ? (
             title
           ) : (
             <button type="button" data-menu aria-haspopup="dialog" aria-expanded={open} title={t.frame.folders} onClick={openDrawer} className="flex h-11 max-w-full items-center gap-1.5 rounded-control px-2 hover:bg-selected/50">

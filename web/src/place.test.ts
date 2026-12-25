@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { Mailbox, Role } from "./apiTypes.ts";
 import { filterQueries, knownFilter } from "./filters.ts";
-import { accountPath, breakpoints, chosenAccount, layoutOf, readPlace, showsChange, viewPath, views, type Layout, type Screen } from "./place.ts";
+import { accountPath, breakpoints, chosenAccount, layoutOf, readPlace, showsChange, viewPath, views, type Layout, type Open, type Part, type Screen } from "./place.ts";
 
 const mailbox = (id: number, accountId: number, role: Role): Mailbox => ({ id, accountId, role, name: role, delimiter: "/", unread: 0 });
 
@@ -66,24 +66,38 @@ test("which views a change in a folder concerns", () => {
 });
 
 test("what shows where", () => {
-  const shown = (screen: Screen, part: "mail" | "settings", fills = false) => {
-    const layout = layoutOf(screen, part, fills);
+  const shown = (screen: Screen, part: Part, open?: Open) => {
+    const layout = layoutOf(screen, part, open);
     return (Object.keys(layout) as (keyof Layout)[]).filter((k) => layout[k]).join(" ");
   };
-  assert.equal(shown("wide", "mail"), "rail column both");
-  assert.equal(shown("wide", "mail", true), "rail column both");
+  assert.equal(shown("wide", "mail"), "rail column both beside");
+  assert.equal(shown("wide", "mail", "message"), "rail column both beside");
+  assert.equal(shown("large", "mail"), "rail drawer both beside");
   assert.equal(shown("medium", "mail"), "rail drawer both");
   assert.equal(shown("phone", "mail"), "drawer bottom");
-  assert.equal(shown("phone", "mail", true), "drawer"); // a message needs the bottom for itself
-  assert.equal(shown("wide", "settings"), "rail both");
+  assert.equal(shown("phone", "mail", "message"), "drawer"); // a message needs the bottom for itself
+  assert.equal(shown("wide", "settings"), "rail both beside");
   assert.equal(shown("medium", "settings"), "rail both");
   assert.equal(shown("phone", "settings"), "drawer bottom");
+  // The calendar: an event is next to it, takes its place, or fills the screen.
+  assert.equal(shown("wide", "calendar", "event"), "rail column both beside");
+  assert.equal(shown("large", "calendar", "event"), "rail drawer both beside");
+  assert.equal(shown("medium", "calendar", "form"), "rail drawer both");
+  assert.equal(shown("phone", "calendar"), "drawer bottom");
+  assert.equal(shown("phone", "calendar", "event"), "drawer");
+  assert.equal(shown("phone", "calendar", "form"), "drawer");
+  // Today's events are only next to an open message.
+  assert.equal(shown("widest", "mail", "message"), "rail column both beside today");
+  assert.equal(shown("widest", "mail"), "rail column both beside");
+  assert.equal(shown("widest", "mail", "form"), "rail column both beside");
+  assert.equal(shown("widest", "calendar", "event"), "rail column both beside");
 });
 
 test("the breakpoints are those of the style sheet", () => {
   const css = readFileSync(new URL("./index.css", import.meta.url), "utf8");
   assert.match(css, new RegExp(`--breakpoint-wide: ${breakpoints.wide}rem;`));
-  assert.equal(breakpoints.medium, 48); // Tailwind's own "md"
+  // Tailwind's own "md" and "lg"
+  assert.deepEqual([breakpoints.medium, breakpoints.large], [48, 64]);
 });
 
 test("filters that a page has stored", () => {

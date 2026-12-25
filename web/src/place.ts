@@ -78,10 +78,13 @@ export const showsChange = (view: View, roles: (Role | undefined)[]) =>
 
 // --- how much room there is ------------------------------------------------------
 
-export type Screen = "phone" | "medium" | "wide";
+export type Screen = "phone" | "medium" | "large" | "wide" | "widest";
 
 /** Where they begin, in rem, so that they follow the size of the text. As in index.css. */
-export const breakpoints = { medium: 48, wide: 75 };
+export const breakpoints = { medium: 48, large: 64, wide: 75, widest: 100 };
+
+/** What is open on a page and needs all of a phone. */
+export type Open = "message" | "event" | "form";
 
 export type Layout = {
   /** The narrow bar on the left. */
@@ -92,20 +95,27 @@ export type Layout = {
   drawer: boolean;
   /** List and message are next to each other. Otherwise there is one of them. */
   both: boolean;
+  /** An open event or its form is next to the calendar. Otherwise it takes its place. */
+  beside: boolean;
+  /** Today's events are next to the open message. */
+  today: boolean;
   /** The parts at the bottom. */
   bottom: boolean;
 };
 
-/** What shows where. A page that fills the screen needs the bottom for itself: a message, or the form for writing. */
-export function layoutOf(screen: Screen, part: Part, fills: boolean): Layout {
+/** What shows where. On phones, what is open needs the bottom for itself. */
+export function layoutOf(screen: Screen, part: Part, open?: Open): Layout {
   const phone = screen === "phone";
+  const roomy = screen === "wide" || screen === "widest";
   // The settings have no column yet.
   const column = part !== "settings";
   return {
     rail: !phone,
-    column: column && screen === "wide",
-    drawer: phone || (column && screen === "medium"),
+    column: column && roomy,
+    drawer: phone || (column && !roomy),
     both: !phone,
-    bottom: phone && !fills,
+    beside: roomy || screen === "large",
+    today: screen === "widest" && part === "mail" && open === "message",
+    bottom: phone && !open,
   };
 }

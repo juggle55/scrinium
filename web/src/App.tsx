@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { ApiError, type User } from "./api";
 import CalendarPage from "./calendar/CalendarPage";
+import type { PageState as CalendarState } from "./calendar/events";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import { writtenFrom } from "./drafts";
@@ -18,7 +19,7 @@ import MailPage from "./MailPage";
 import { useRenewDevice, useUnreadBadge } from "./notifications";
 import { Drafts, Outbox } from "./Outbox";
 import Overlays from "./Overlays";
-import { chosenAccount, readPlace } from "./place.ts";
+import { chosenAccount, readPlace, type Open } from "./place.ts";
 import { localeQuery, localesQuery, mailboxesQuery, preferencesQuery } from "./queries";
 import { usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
@@ -92,6 +93,8 @@ function Shell({ user }: { user: User }) {
   const chosen = chosenAccount(context.list, useQuery(mailboxesQuery).data);
   const { write } = useWrite(chosen);
   const { list, part } = place;
+  const inCalendar = part === "calendar" ? (state as CalendarState | null) : null;
+  const opened: Open | undefined = draftId || inCalendar?.form ? "form" : inCalendar?.event ? "event" : place.message !== undefined ? "message" : undefined;
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
     ...(!searching && part !== "contacts" && { "/": () => openSearch(list ? place.path : path, list && "mailbox" in list ? list.mailbox : undefined) }),
@@ -107,7 +110,7 @@ function Shell({ user }: { user: User }) {
   const page = pages[place.path];
   return (
     <>
-      <Frame user={user} place={place} fills={!!draftId || place.message !== undefined} context={context} chosen={chosen}>
+      <Frame user={user} place={place} opened={opened} context={context} chosen={chosen}>
         {draftId ? (
           <Main>
             <Compose key={draftId} id={draftId} />

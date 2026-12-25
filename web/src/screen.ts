@@ -1,16 +1,19 @@
 import { useSyncExternalStore } from "react";
 import { breakpoints, type Screen } from "./place.ts";
 
+/** The widest first. */
+const screens = ["widest", "wide", "large", "medium"] as const;
+
 const above = (rem: number) => window.matchMedia(`(width >= ${rem}rem)`);
 
 /** Follows a question to the browser, such as how wide the window is. */
 function subscribe(callback: () => void) {
-  const queries = [above(breakpoints.medium), above(breakpoints.wide), noMouse()];
+  const queries = [...screens.map((s) => above(breakpoints[s])), noMouse()];
   queries.forEach((q) => q.addEventListener("change", callback));
   return () => queries.forEach((q) => q.removeEventListener("change", callback));
 }
 
-const read = (): Screen => (above(breakpoints.wide).matches ? "wide" : above(breakpoints.medium).matches ? "medium" : "phone");
+const read = (): Screen => screens.find((s) => above(breakpoints[s]).matches) ?? "phone";
 
 /** How much room there is. */
 export const useScreen = (): Screen => useSyncExternalStore(subscribe, read);

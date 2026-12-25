@@ -2,7 +2,7 @@ import { api, type MessageDetail } from "./api";
 import { fullDateTime } from "./format";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
-import { secondaryButton } from "./ui/classes";
+import { LinkButton } from "./ui/Button";
 
 /** Where a message comes from, and the way to its original. */
 export default function Origin({ message: m }: { message: MessageDetail }) {
@@ -29,12 +29,12 @@ export default function Origin({ message: m }: { message: MessageDetail }) {
       </dl>
       <p className="text-14 text-muted">{o.server ? t.message.checkedBy({ server: o.server === "-" ? t.imageSettings.unnamed : o.server }) : t.message.notChecked}</p>
       <div className="flex flex-wrap gap-2">
-        <a href={api.getSourceUrl(m.id)} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
+        <LinkButton href={api.getSourceUrl(m.id)} target="_blank" rel="noopener noreferrer">
           {t.message.source}
-        </a>
-        <a href={api.getSourceUrl(m.id, { download: true })} download="message.eml" className={secondaryButton}>
+        </LinkButton>
+        <LinkButton href={api.getSourceUrl(m.id, { download: true })} download="message.eml">
           {t.message.download}
-        </a>
+        </LinkButton>
       </div>
       <Buttons close={t.close} />
     </Modal>

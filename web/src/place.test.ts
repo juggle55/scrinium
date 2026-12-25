@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { Mailbox, Role } from "./apiTypes.ts";
 import { filterQueries, knownFilter } from "./filters.ts";
-import { accountPath, breakpoints, chosenAccount, layoutOf, readPlace, showsChange, viewPath, views, type Layout, type Open, type Part, type Screen } from "./place.ts";
+import { accountPath, besideForm, breakpoints, chosenAccount, draftPath, layoutOf, readPlace, showsChange, viewPath, views, type Layout, type Open, type Part, type Screen } from "./place.ts";
 import { areas, areasOf, type Area } from "./settings/areas.ts";
 
 const mailbox = (id: number, accountId: number, role: Role): Mailbox => ({ id, accountId, role, name: role, delimiter: "/", unread: 0 });
@@ -18,7 +18,7 @@ test("addresses of the mail", () => {
   assert.deepEqual(readPlace("/all/sent/3/m/7"), { part: "mail", list: { view: "sent", account: 3 }, path: "/all/sent/3", message: 7 });
   assert.deepEqual(readPlace("/all/inbox"), readPlace("/"));
   assert.deepEqual(readPlace("/account/3"), { part: "mail", list: { waiting: 3 }, path: "/account/3", message: undefined });
-  for (const page of ["/drafts", "/outbox", "/search", "/compose/4"]) {
+  for (const page of ["/drafts", "/outbox", "/search"]) {
     assert.deepEqual(readPlace(page), { part: "mail", path: page, message: undefined });
   }
   assert.deepEqual(readPlace("/search/m/7"), { part: "mail", path: "/search", message: 7 });
@@ -26,6 +26,29 @@ test("addresses of the mail", () => {
   for (const unknown of ["/nonsense", "/all/nonsense", "/all/nonsense/3", "/mailbox/x", "/searching"]) {
     assert.deepEqual(readPlace(unknown).list, all, unknown);
   }
+});
+
+test("the form for writing keeps the place it was opened from", () => {
+  for (const [from, to, beside] of [
+    ["/", "/compose/7", "/"],
+    ["/m/9", "/compose/7", "/"],
+    ["/mailbox/5/m/9", "/mailbox/5/compose/7", "/mailbox/5"],
+    ["/all/sent/3", "/all/sent/3/compose/7", "/all/sent/3"],
+    ["/search/m/9/", "/search/compose/7", "/search"],
+    ["/drafts", "/drafts/compose/7", "/drafts"],
+    ["/outbox", "/outbox/compose/7", "/outbox"],
+    ["/contacts/3", "/contacts/3/compose/7", "/contacts/3"],
+    ["/calendar/week/2026-12-24", "/calendar/week/2026-12-24/compose/7", "/calendar/week/2026-12-24"],
+    ["/settings/accounts/3", "/settings/accounts/3/compose/7", "/settings/accounts/3"],
+    ["/mailbox/5/compose/6", "/mailbox/5/compose/7", "/mailbox/5"], // a new one instead of the open one
+  ]) {
+    assert.equal(draftPath(from, 7), to, from);
+    assert.equal(besideForm(to), beside);
+    assert.deepEqual(readPlace(to), { ...readPlace(beside), draft: 7 });
+    assert.deepEqual(readPlace(`${to}/`), readPlace(to));
+  }
+  assert.equal(besideForm("/mailbox/5/m/9"), "/mailbox/5/m/9");
+  assert.equal(readPlace("/compose/x").draft, undefined);
 });
 
 test("addresses of the other parts", () => {
@@ -132,10 +155,13 @@ test("what shows where", () => {
   assert.equal(shown("phone", "contacts", "contact"), "drawer");
   assert.equal(shown("phone", "contacts", "form"), "drawer");
   assert.equal(shown("widest", "contacts", "contact"), "rail column both beside");
-  // Today's events are only next to an open message.
+  // Today's events are only next to an open message, or one that is being written.
   assert.equal(shown("widest", "mail", "message"), "rail column both beside today");
   assert.equal(shown("widest", "mail"), "rail column both beside");
-  assert.equal(shown("widest", "mail", "form"), "rail column both beside");
+  assert.equal(shown("widest", "mail", "form"), "rail column both beside today");
+  // The form for writing fills a phone.
+  assert.equal(shown("phone", "mail", "form"), "drawer");
+  assert.equal(shown("medium", "mail", "form"), "rail drawer both");
   assert.equal(shown("widest", "calendar", "event"), "rail column both beside");
 });
 

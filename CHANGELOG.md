@@ -14,6 +14,13 @@ Groundwork (milestone M10).
   and contacts from them are still suggested while writing. Your phone can still change them.
 - If you turn a switch off again, nothing has to be entered again. Messages that were waiting to be sent
   go out only when you say so, except those that you have scheduled for later.
+- **Administrators:** the oldest user becomes one with this update. New commands list, lock,
+  unlock and delete users, make administrators, and print a link with which someone chooses their own
+  password: `scrinium user list`, `lock`, `unlock`, `delete`, `admin` and `invite`, and `user add --admin`.
+  Administrators do not see anyone's mail, calendars or contacts. The pages for all this, also for
+  changing your own password and for the link itself, come with the new interface.
+- **Languages are files:** whoever runs Scrinium can add a language, or change single texts, with
+  a file in the data volume and a restart. [docs/translating.md](docs/translating.md) tells how.
 
 ## v0.9.0
 
@@ -37,14 +44,7 @@ Settling in (milestone M9).
   exists already and what cannot be read. Nobody gets mail because of it, and you can undo an
   import for an hour. Save single calendars and address books as files, or everything at once.
 - With RustiCal, an event can be moved back into a calendar that it was in before.
-- **Languages are files:** whoever runs Scrinium can add a language, or change single texts, with
-  a file in the data volume and a restart. [docs/translating.md](docs/translating.md) tells how.
 - `SCRINIUM_PUBLIC_URL` can be set without Google or Microsoft.
-- **Administrators:** the oldest user becomes one with this update. New commands list, lock,
-  unlock and delete users, make administrators, and print a link with which someone chooses their own
-  password: `scrinium user list`, `lock`, `unlock`, `delete`, `admin` and `invite`, and `user add --admin`.
-  Administrators do not see anyone's mail, calendars or contacts. The pages for all this, also for
-  changing your own password and for the link itself, come with the new interface.
 - After this update, the first login with each browser counts as new.
 
 ## v0.8.0

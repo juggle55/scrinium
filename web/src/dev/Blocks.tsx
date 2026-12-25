@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { visibleDays } from "../calendar/dates.ts";
 import { ShownTheme, themes, type Shown } from "../themes";
 import { tokens, tokenNames } from "../themes/tokens.ts";
 import { Attachment } from "../ui/Attachment";
@@ -7,6 +8,7 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Count } from "../ui/Count";
 import { Dot } from "../ui/Dot";
+import { Check, Field, Input, Select, TextArea } from "../ui/Field";
 import { FolderRow } from "../ui/FolderRow";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
@@ -14,6 +16,7 @@ import { icons, type IconName } from "../ui/icons.ts";
 import { MessageRow } from "../ui/MessageRow";
 import { RailItem } from "../ui/RailItem";
 import { SearchField } from "../ui/SearchField";
+import { SmallMonth } from "../ui/SmallMonth";
 import { SplitButton } from "../ui/SplitButton";
 import { Tag } from "../ui/Tag";
 import { Toolbar, ToolbarGroup } from "../ui/Toolbar";
@@ -69,6 +72,14 @@ function Part({ title, on = "bg-surface-list", children, className = "" }: { tit
       {children}
     </section>
   );
+}
+
+/** A week in view, with events on some days and on today. */
+function Month() {
+  const [month, setMonth] = useState("2026-12-01");
+  const [day, setDay] = useState("2026-12-24");
+  const events = new Map([["2026-12-01", 1], ["2026-12-22", 2], ["2026-12-24", 3], ["2027-01-01", 1]]);
+  return <SmallMonth month={month} onMonth={setMonth} day={day} today="2026-12-24" inView={visibleDays("week", day, 1, false)} events={events} firstWeekday={1} onSelect={setDay} />;
 }
 
 const line = "flex flex-wrap items-center gap-3";
@@ -171,6 +182,26 @@ function Gallery() {
             check={i > 1 ? { checked: i === 2, always: i === 3, label: m.subject, onChange: none } : undefined}
           />
         ))}
+      </Part>
+      <Part title="Field, Input, Select, TextArea, Check" on="bg-surface-read" className="space-y-3">
+        <Field label={sample.from}>
+          <Input defaultValue={accounts[0].address} />
+        </Field>
+        <Field label={sample.from}>
+          <Input type="date" defaultValue="2026-12-24" disabled />
+        </Field>
+        <Select aria-label={sample.from}>
+          {accounts.map((a) => <option key={a.name}>{a.address}</option>)}
+        </Select>
+        <TextArea aria-label={sample.newMessage} rows={2} defaultValue={sample.body[0]} />
+        <div className="flex gap-6">
+          <Check defaultChecked>{folders.archive}</Check>
+          <Check>{folders.junk}</Check>
+          <Check disabled>{folders.own}</Check>
+        </div>
+      </Part>
+      <Part title="SmallMonth" on="bg-surface-side">
+        <Month />
       </Part>
       <Part title="Toolbar" on="bg-surface-read" className="space-y-3">
         <Toolbar label={actions.original} more={more}>

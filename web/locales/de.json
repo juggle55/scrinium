@@ -757,6 +757,8 @@
     },
     "today": "Heute",
     "goTo": "Zu einem Datum",
+    "month": "Monat zum Blättern",
+    "back": "Zurück zum Kalender",
     "week": "KW {n}",
     "nothing": "Nichts geplant",
     "nothingInDays": "In diesen {n} Tagen ist nichts geplant.",
@@ -769,7 +771,12 @@
     "isToday": "heute",
     "isAllDay": "ganztags",
     "isCancelled": "abgesagt",
-    "isDeclined": "von dir abgesagt"
+    "isDeclined": "von dir abgesagt",
+    "hideToday": "Heutige Termine ausblenden",
+    "showToday": "Heutige Termine zeigen",
+    "todayEvents": "Heutige Termine",
+    "nothingLeft": "Heute steht nichts mehr an.",
+    "tomorrow": "Morgen"
   },
   "addressBook": {
     "addressBooks": "Adressbücher",

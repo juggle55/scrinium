@@ -125,6 +125,7 @@ export type Texts = {
   };
   calendar: {
     allDay: string;
+    back: string;
     calendars: string;
     change: string;
     changeOne: (args: { name: string }) => string;
@@ -134,12 +135,14 @@ export type Texts = {
     eventsFailed: (args: { reason: string }) => string;
     failed: (args: { reason: string }) => string;
     goTo: string;
+    hideToday: string;
     invitationsEnd: string;
     isAllDay: string;
     isCancelled: string;
     isDeclined: string;
     isToday: string;
     logIn: string;
+    month: string;
     more: (args: { n: number }) => string;
     moreOn: (args: { n: number; day: string }) => string;
     name: string;
@@ -153,6 +156,7 @@ export type Texts = {
     notSetUp: string;
     nothing: string;
     nothingInDays: (args: { n: number }) => string;
+    nothingLeft: string;
     outdated: string;
     previous: {
       day: string;
@@ -169,8 +173,11 @@ export type Texts = {
     removed: (args: { name: string }) => string;
     save: string;
     serverReadOnly: string;
+    showToday: string;
     title: string;
     today: string;
+    todayEvents: string;
+    tomorrow: string;
     truncated: string;
     typeName: string;
     until: (args: { time: string }) => string;

@@ -757,6 +757,8 @@
     },
     "today": "Today",
     "goTo": "Go to a date",
+    "month": "Month to jump with",
+    "back": "Back to the calendar",
     "week": "Week {n}",
     "nothing": "Nothing planned",
     "nothingInDays": "Nothing planned in these {n, plural, other {# days}}.",
@@ -769,7 +771,12 @@
     "isToday": "today",
     "isAllDay": "all day",
     "isCancelled": "cancelled",
-    "isDeclined": "declined"
+    "isDeclined": "declined",
+    "hideToday": "Hide today's events",
+    "showToday": "Show today's events",
+    "todayEvents": "Today's events",
+    "nothingLeft": "Nothing else today.",
+    "tomorrow": "Tomorrow"
   },
   "addressBook": {
     "addressBooks": "Address books",

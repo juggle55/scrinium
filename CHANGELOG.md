@@ -29,7 +29,14 @@ The new interface (milestone M11).
 - **Today's events next to an open message,** on very wide screens (from 1600 pixels on), with the first
   one of tomorrow when nothing is left today. You can hide them; the three dots of the message bring
   them back.
-- Contacts, settings and the form for writing work as before. They get their new shape next.
+- **Contacts in the new shape:** the address books are in the column on the left, the list and the
+  contact next to each other. Mail addresses and phone numbers come first, each with a button that copies
+  it. On the phone, two large buttons write and call.
+- **The latest messages with a person** are in their contact: the five newest from them or to them, from
+  all your accounts. A click opens one, and closing it leads back to the contact. "All messages with …"
+  searches for the rest.
+- On the phone, going back to a list right after scrolling no longer shows it empty.
+- Settings and the form for writing work as before. They get their new shape next.
 - **New colours, light and dark:** Scrinium now has the colours of its icon, ink and parchment. In the
   settings, under "Appearance", you can choose between three themes: Scrinium, Neutral, which is grey
   as before, and High contrast for poor sight. Each of them is light, dark, or as your device.

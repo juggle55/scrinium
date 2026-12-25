@@ -21,7 +21,7 @@ small server.
 > addresses, each with a name and a signature. Drafts are on the mail server, too, and
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
 > Accounts, calendars and address books can be connected read-only. The new interface is there
-> for mail and the calendar; contacts and settings follow.
+> for mail, the calendar and contacts, which show the latest messages with a person; settings follow.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals

@@ -419,6 +419,21 @@ part, over a connection of its own. One job per account runs at a time.
 - **Search terms** are neither logged nor part of any URL. The browser keeps
   them in its history state, for going back and reloading.
 
+**The latest messages with a contact** (M11, `cache/exchanged.go`, `GET /api/v1/contacts/{id}/messages`) are
+the five newest from one of the contact's addresses, or to one (To and Cc), in all folders of the enabled
+accounts except junk, trash and drafts.
+
+- **The index finds candidates, the comparison decides.** `message_search` also finds `joanna@example.org` for
+  `anna@example.org`, so the whole address is compared with `from_addr`, `to_json` and `cc_json`, regardless
+  of case. As in the search, SQLite walks through the messages by date until there are enough.
+- **Copies count once,** by their `Message-ID`, also in two accounts. The one in an inbox opens.
+- **Sent** means that it lies in a Sent folder, or is from an address of the user.
+- **Whose:** `internal/access` is asked about the contact, and the mail is always that of the user who asks.
+  That stays so when contacts are shared (M12).
+- **Speed** with 100,000 messages: 7 ms for an address that never occurs, 36 ms for one in every fifth message,
+  77 ms for one in every message, and 94 ms if 20,000 others only look similar. Measure again with
+  `go test ./internal/mail/cache -run '^$' -bench Exchanged -benchtime 20x`.
+
 **Contacts and events** (M5) are searched on the same page, with requests of their own
 (`POST /api/v1/search/contacts` and `/calendar`), so that a slow one holds up no other.
 Hidden calendars and address books are left out.
@@ -1201,8 +1216,8 @@ passed to them.
 ## The interface (M11)
 
 Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
-dark. The mail and the calendar are built. Contacts, settings and the form for writing stand
-inside the new frame, with their layout from before (tasks 44 to 46).
+dark. The mail, the calendar and the contacts are built. The settings and the form for writing stand
+inside the new frame, with their layout from before (tasks 45 and 46).
 
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
   accounts", one round button per account in its colour, and below a line one
@@ -1260,7 +1275,7 @@ inside the new frame, with their layout from before (tasks 44 to 46).
   today, the days in view and those with events of calendars that are shown; its own arrows leave
   the view alone. Between 768 and 1199 px all of it is in the drawer, which the title opens.
   Phones have a field for the date instead of the month.
-- **An event and its form** (`Panel`) are next to the view from 1024 px on (400 px), in its place
+- **An event and its form** (`Panel` in `web/src/frame`) are next to the view from 1024 px on (400 px), in its place
   below that, and fill the screen of a phone. The bar on top belongs to the whole page, so nothing
   moves up or down when an event opens. `layoutOf` has `beside` for it.
 - **The column and the page** share what they know through hooks in `web/src/calendar/shown.ts`: the
@@ -1279,11 +1294,28 @@ inside the new frame, with their layout from before (tasks 44 to 46).
   column), events between the hours, which are as high as they are long, and what is in a day of
   the month. The arrow keys, the list and the view of a day lead to the same.
 
+**The contacts**
+
+- **The column** has "New contact" and the address books. Between 768 and 1199 px it is in the drawer,
+  which the title opens, and "New contact" is also a button next to the title.
+- **The list** is as wide as that of the mail, with the filter and the order above it. `useRowFocus` has
+  what both lists share: Tab leads to one row and the arrow keys to the others, and closing something leads
+  back to its row. A list that was hidden behind what is open finds its place again there.
+- **A contact and its form** are a `Panel`, too, but the `main` of the page: next to the list from 1024 px
+  on, in its place below that, and on all of a phone. There, two large buttons write to the first address
+  and call the first number.
+- **The order in a contact:** name and position, addresses and numbers, the latest messages, then the rest.
+- **The latest messages** open in their folder, with `fromContact` in the state of the history, so
+  that closing them leads back to the contact. "All messages with …" opens the search with the first address.
+  The search also finds longer addresses that contain it; the list does not.
+- **Copying** (`copy.ts`) also works without HTTPS, where browsers have no clipboard.
+- The avatar has the same colour as in a message, because both take it from the address.
+
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
-for a time, only for something to happen. The calendar has its tests in `screens/calendar.test.mjs`,
-which runs in the same process, with the same browser. Without a browser it is skipped, unless
+for a time, only for something to happen. The calendar and the contacts have their tests in `screens/`,
+which run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 ## Users and administrators (M10, M11)
@@ -1572,3 +1604,6 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | A finger that starts at the edge of a phone never moves the calendar (M11) | Phones go back from there. In between, the calendar keeps the browser from going back as well, which some do from anywhere: one movement would count twice |
 | 2026-12-25 | Today's events next to the mail open in the calendar like those of the search (M11) | One step back leads to the message, whether with the button of the browser or by closing the event |
 | 2026-12-25 | The days of the small month are smaller than 44 px (M11) | Seven of them share 248 px. They are above the 24 px of WCAG 2.2, and arrow keys, the arrows of the view and the list lead to the same days |
+| 2026-12-25 | The latest messages with a contact compare whole addresses, after the index has found candidates (M11) | The index knows only parts of words. A table with the people of every message would answer faster, but would grow with all mail, and the slowest case takes under 0.1 s |
+| 2026-12-25 | A message from a contact opens in its folder, and closing it leads back to the contact (M11) | Everything that can be done with a message is there. The way back is in the history, as for contacts from the search |
+| 2026-12-25 | The order of the contacts is two chips instead of a select (M11) | They look like the filters of the mail in the same place, and take one click |

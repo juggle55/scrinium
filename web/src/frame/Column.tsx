@@ -1,18 +1,18 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { possibleSenders, senderLabel } from "../accounts.ts";
 import { showDialog } from "../actions";
-import { api, type User } from "../api";
+import type { User } from "../api";
 import { JumpMonth, NewEventButton } from "../calendar/CalendarColumn";
 import CalendarList from "../calendar/CalendarList";
 import AddressBookList from "../contacts/AddressBookList";
 import { NewContactButton } from "../contacts/NewContactButton";
 import { t } from "../i18n";
+import { useLogout } from "../logout";
 import type { Place } from "../place.ts";
 import { accountsQuery } from "../queries";
 import { navigate } from "../router";
 import { useScreen } from "../screen";
-import { setUser } from "../session";
 import { AreaColumn } from "../settings/AreaList";
 import { Dot } from "../ui/Dot";
 import { IconButton } from "../ui/IconButton";
@@ -115,14 +115,14 @@ function WriteButton({ chosen, className }: { chosen: number; className?: string
 }
 
 function AppMenu({ user }: { user: User }) {
-  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => setUser(null) });
+  const logout = useLogout();
   return (
     <Menu
       label={t.menu}
       items={[
         { label: t.shortcuts.title, shortcut: "?", onSelect: () => showDialog({ kind: "shortcuts" }) },
         { label: t.pages.settings, icon: "settings", onSelect: () => navigate("/settings") },
-        { label: logout.isError ? t.login.logOutFailed : t.frame.logOut({ name: user.name }), disabled: logout.isPending, onSelect: () => logout.mutate(), group: true },
+        { label: logout.isError ? t.login.logOutFailed : t.frame.logOut({ name: user.name }), disabled: logout.isPending, onSelect: logout.logOut, group: true },
       ]}
     >
       {(trigger) => <IconButton icon="menu" label={t.menu} {...trigger} />}

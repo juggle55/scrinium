@@ -1,11 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
-import { api, type User } from "../api";
+import type { User } from "../api";
 import { MenuButton } from "../frame/MenuButton";
 import { t } from "../i18n";
+import { useLogout } from "../logout";
 import { Failure } from "../parts";
 import type { Place } from "../place.ts";
 import { navigate } from "../router";
-import { setUser } from "../session";
 import { Button } from "../ui/Button";
 import { Dot } from "../ui/Dot";
 import { EntryRow } from "../ui/EntryRow";
@@ -57,11 +56,11 @@ export function AreaPage({ user }: { user: User }) {
 
 /** On computers, it is in the menu above the column. */
 function LogOut({ user }: { user: User }) {
-  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => setUser(null) });
+  const logout = useLogout();
   return (
     <div className="space-y-3 px-4.5 py-6">
       <p className="text-14 text-muted">{t.frame.loggedIn({ name: user.name })}</p>
-      <Button disabled={logout.isPending} onClick={() => logout.mutate()} className="w-full">
+      <Button disabled={logout.isPending} onClick={logout.logOut} className="w-full">
         {t.login.logOut}
       </Button>
       {logout.isError && <Failure>{t.thatFailed({ reason: logout.error.message })}</Failure>}

@@ -19,6 +19,9 @@ export class Chrome {
   #waiting = new Map();
   /** What the pages have complained about, by their session. */
   complaints = new Map();
+  /** What the browser has asked in its own words, such as "beforeunload", by their session, and which of them get a no. */
+  questions = new Map();
+  refusing = new Set();
 
   constructor(process, socket, dir) {
     this.#process = process;
@@ -34,6 +37,9 @@ export class Chrome {
         } else {
           waiting?.resolve(result ?? {});
         }
+      } else if (method === "Page.javascriptDialogOpening") {
+        this.questions.set(sessionId, [...(this.questions.get(sessionId) ?? []), params.type]);
+        this.send("Page.handleJavaScriptDialog", { accept: !this.refusing.has(sessionId) }, sessionId).catch(() => {});
       } else if (method === "Runtime.exceptionThrown") {
         this.#complain(sessionId, JSON.stringify(params.exceptionDetails.exception?.description ?? params));
       } else if (method === "Runtime.consoleAPICalled" && params?.type === "error") {
@@ -179,6 +185,26 @@ export class Page {
     await this.run("window.beforeReload = true");
     await this.#send("Page.reload");
     await this.until("!window.beforeReload && document.readyState === 'complete'");
+  }
+
+  /** What the browser has asked in its own words. */
+  questions() {
+    return this.#chrome.questions.get(this.#session) ?? [];
+  }
+
+  /** Tries to load the page again, and says no when the browser asks. */
+  async reloadAndStay() {
+    const before = this.questions().length;
+    this.#chrome.refusing.add(this.#session);
+    this.#send("Page.reload").catch(() => {});
+    const end = Date.now() + patience;
+    while (this.questions().length === before) {
+      if (Date.now() > end) {
+        throw new Error("the browser has not asked");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    this.#chrome.refusing.delete(this.#session);
   }
 
   /** Presses a key with the codes that a keyboard sends: "Escape", "Tab", "e". */

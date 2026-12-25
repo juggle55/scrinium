@@ -3,9 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountStatus, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CurrentImport, DAVAccount, Draft,
-  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewEvent, NotificationSettings, OutboxItem, PasskeySettings,
-  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, SavedEvent, SearchRequest, Status, User, View, ViewSummary,
+  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CurrentImport, DAVAccount, DAVLogin, Draft,
+  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewSender, NotificationSettings, OutboxItem, PasskeySettings,
+  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, SavedEvent, SearchRequest, Sender, SenderChange, ServerText, SignInResult, Status, User, View, ViewSummary,
 } from "../apiTypes.ts";
 import { startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
@@ -60,6 +60,9 @@ const more = read("./madeUp.json") as {
     reminders?: number[]; organizer?: [string, string]; attendees?: [string, string, string][]; mine?: string;
   }[];
   waiting: { to: string; subject: string };
+  signature: string;
+  moreAddresses: string[];
+  passkeys: string[];
 };
 
 /** An answer that is an error. */
@@ -72,6 +75,9 @@ class Refused {
   }
 }
 const refused = (status: number, body: unknown) => new Refused(status, body);
+
+/** An answer that says "null". Without an answer, there is a status for it. */
+const asNull = Symbol();
 
 /** The day of the pictures in docs/ui. The browser gets the same clock, see the tests. */
 export const now = Date.parse("2026-12-24T09:00:00+01:00");
@@ -90,6 +96,26 @@ export type Options = {
   paused?: number[];
   readOnly?: number[];
   stopped?: number[];
+  /** Accounts whose password the server cannot read. */
+  withoutPassword?: number[];
+  /** Accounts whose user has not said yet which name others see. */
+  nameless?: number[];
+  /** The accounts that are signed in at Google. */
+  google?: number[];
+  /** The server has a key for passwords and notifications. */
+  secretKey?: boolean;
+  /** How the sign-in ended that the browser comes back from. */
+  signedIn?: "well" | "badly";
+  /** Whose images are loaded without asking. */
+  imageSenders?: string[];
+  /** Passkeys are changed only after a confirmation. */
+  confirmFirst?: boolean;
+  /** One of the passkeys may have a copy. */
+  copiedPasskey?: boolean;
+  /** Requests that fail, such as "PATCH /preferences". */
+  failing?: string[];
+  /** Messages in HTML have images from elsewhere. */
+  remoteImages?: boolean;
   /** Very long names, addresses and subjects. */
   long?: boolean;
   conversations?: boolean;
@@ -112,13 +138,17 @@ export type Options = {
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, failing = [], remoteImages = false, long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
     enabled: !paused.includes(i + 1), imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
-    readOnly: readOnly.includes(i + 1), hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "",
-    senders: [{ id: (i + 1) * 10, address: a.address, name: more.me, signature: "", main: true, default: true, needsName: false }],
+    readOnly: readOnly.includes(i + 1), hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "",
+    ...(google.includes(i + 1) ? { authMethod: "xoauth2", provider: "google" } : { authMethod: "password" }),
+    senders: [
+      { id: (i + 1) * 10, address: a.address, name: nameless.includes(i + 1) ? "" : more.me, signature: i === 0 ? more.signature : "", main: true, default: true, needsName: nameless.includes(i + 1) },
+      ...(i === 0 ? more.moreAddresses.map((address, n) => ({ id: 11 + n, address, name: more.me, signature: "", main: false, default: false, needsName: false })) : []),
+    ],
   }));
   const roles: Role[] = ["inbox", "drafts", "sent", "archive", "junk", "trash"];
   const names: Record<string, string> = { inbox: "INBOX", drafts: "Drafts", sent: "Sent", archive: "Archive", junk: "Junk", trash: "Trash" };
@@ -233,8 +263,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       id: m.id, mailboxId: m.mailboxId, accountId: m.accountId, subject: m.subject, from: [{ name: m.fromName, addr: m.fromAddr }],
       to: first ? people(more.to) : [{ name: more.me, addr: accounts[m.accountId - 1].email }], cc: first ? people(more.cc) : [], date: m.receivedAt,
       text: first ? sample.body.join("\n\n") : `${m.snippet}\n\n${more.greeting}\n${m.fromName}`, earlierText: "", html: m.id === 1002 ? more.html + more.htmlLine.repeat(30) : "",
-      remoteImages: 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
-      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && !accounts[m.accountId - 1].readOnly, invitation: false, senderCheck: "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
+      remoteImages: remoteImages && m.id === 1002 ? 2 : 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
+      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && !accounts[m.accountId - 1].readOnly, invitation: false, senderCheck: remoteImages ? "noServer" : "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
     };
   }
 
@@ -271,7 +301,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   }
 
   const status = (id: number): AccountStatus => ({
-    accountId: id, state: stopped.includes(id) ? "stopped" : accounts[id - 1].enabled ? "idle" : "paused", lastSuccess: new Date(now).toISOString(),
+    accountId: id, state: stopped.includes(id) ? "stopped" : accounts.find((a) => a.id === id)?.enabled ? "idle" : "paused", lastSuccess: new Date(now).toISOString(),
     ...(stopped.includes(id) && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }),
   });
 
@@ -351,6 +381,13 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       };
     });
   });
+  const passkeys = more.passkeys.map((name, i) => ({ id: i + 1, name, createdAt: new Date(now - 30 * day).toISOString(), lastUsedAt: i === 0 ? new Date(now - day).toISOString() : "", elsewhere: false, copied: copiedPasskey && i === 0 }));
+  const silent: number[] = [];
+  const logins = [{ id: 2, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile Safari/604.1", createdAt: new Date(now - 9 * day).toISOString(), lastSeenAt: new Date(now - day).toISOString(), method: "passkey", current: false }] satisfies LoginEntry[];
+  let user = login ? "robin" : "";
+  let lastId = 100;
+  const text = (code: ServerText[number]["code"], text: string) => [{ code, text }] as ServerText;
+  let result: SignInResult | null = signedIn ? { accountId: 1, ...(signedIn === "badly" && { error: text("signInUsed", "This sign-in has ended.") }) } : null;
   let removed: CalendarEventDetails[] = [];
   const found = (id: number, key: string | null) => events.find((e) => e.eventId === id && (!key || e.key === key));
   /** Takes over what the form has sent. */
@@ -368,12 +405,49 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const id = Number(one?.[2]);
     const message = one?.[1] === "messages" ? messages.find((m) => m.id === id) : undefined;
     const grouped = query.get("grouped") === "1";
+    if (failing.includes(`${method} ${path}`)) {
+      return refused(500, { error: text("internalError", "Something went wrong on the server.") });
+    }
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
       case "GET /auth/me": return { id: 1, name: "robin", admin: true } satisfies User;
       case "GET /preferences": return settings;
       case "PATCH /preferences": return Object.assign(settings, body);
-      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: count, hasSecretKey: true, maxUploadBytes: 25_000_000 } satisfies Status;
+      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, maxUploadBytes: 25_000_000 } satisfies Status;
       case "GET /accounts": return accounts;
+      case "POST /accounts": {
+        const { password: _, ...fields } = body as NewAccount;
+        const a: Account = { ...fields, displayName: fields.displayName || fields.email, id: ++lastId, hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "", senders: [{ id: ++lastId, address: fields.email, name: "", signature: "", main: true, default: true, needsName: true }] };
+        accounts.push(a);
+        return a;
+      }
+      case "PATCH /accounts/#": {
+        const { password, ...fields } = body as Partial<AccountChange>;
+        const a = accounts.find((a) => a.id === id);
+        return a && Object.assign(a, fields, password && { hasPassword: true });
+      }
+      case "DELETE /accounts/#": accounts.splice(accounts.findIndex((a) => a.id === id), 1); return null;
+      case "POST /accounts/test": return { imap: { ok: true }, smtp: { ok: false, error: text("loginRefused", "The server refused the login.") } } satisfies AccountTestResult;
+      case "GET /accounts/#/auth-server": return { server: "mx.example.org", messages: 20, named: 18 } satisfies AuthServer;
+      case "PUT /accounts/#/auth-server": accounts.find((a) => a.id === Number(path.split("/")[2]))!.authServer = (body as { server: string }).server; return null;
+      case "POST /accounts/#/senders": {
+        const s: Sender = { ...(body as NewSender), id: ++lastId, main: false, default: false, needsName: false };
+        accounts.find((a) => a.id === id)!.senders.push(s);
+        return s;
+      }
+      case "PATCH /accounts/#/senders/#": {
+        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!;
+        const s = senders.find((s) => s.id === Number(path.split("/").at(-1)))!;
+        const change = body as SenderChange;
+        if (change.default) {
+          senders.forEach((other) => (other.default = false));
+        }
+        return Object.assign(s, change, change.name !== undefined && { needsName: false });
+      }
+      case "DELETE /accounts/#/senders/#": {
+        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!;
+        senders.splice(senders.findIndex((s) => s.id === Number(path.split("/").at(-1))), 1);
+        return null;
+      }
       case "GET /accounts/#/status": return status(id);
       case "POST /accounts/refresh":
         refreshes++;
@@ -414,12 +488,31 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "DELETE /drafts/#": drafts.splice(drafts.findIndex((d) => d.id === id), 1); return null;
       case "GET /outbox": return outbox;
       case "GET /addresses": return [];
-      case "GET /image-senders": return [];
-      case "GET /notifications": return { publicKey: "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent: [] } satisfies NotificationSettings;
-      case "GET /oauth/providers": return [];
-      case "GET /auth/passkeys": return { passkeys: [] } satisfies PasskeySettings;
-      case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }] as LoginEntry[];
-      case "GET /dav/account": return { configured: true, username: login ? "robin" : "", needsPassword: false } satisfies DAVAccount;
+      case "GET /image-senders": return imageSenders;
+      case "DELETE /image-senders": imageSenders = imageSenders.filter((a) => a !== (body as { address: string }).address); return null;
+      case "GET /notifications": return { publicKey: secretKey ? "made-up" : "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent } satisfies NotificationSettings;
+      case "PUT /notifications/accounts/#": silent.splice(0, silent.length, ...silent.filter((a) => a !== Number(path.split("/").at(-1))), ...((body as { notify: boolean }).notify ? [] : [Number(path.split("/").at(-1))])); return null;
+      case "GET /oauth/providers": return google.length > 0 ? [{ id: "google", name: "Google" }] : [];
+      case "POST /oauth/google/start": return { url: "/settings/accounts?signin" };
+      case "GET /oauth/result": {
+        const told = result;
+        result = null; // only once
+        return told ? told : { [asNull]: true };
+      }
+      case "POST /auth/confirm": confirmFirst = false; return null;
+      case "GET /auth/passkeys": return { passkeys } satisfies PasskeySettings;
+      case "PATCH /auth/passkeys/#": Object.assign(passkeys.find((p) => p.id === Number(path.split("/").at(-1)))!, body); return null;
+      case "DELETE /auth/passkeys/#":
+        if (confirmFirst) {
+          return refused(403, { error: text("confirmFirst", "Confirm first who you are.") });
+        }
+        passkeys.splice(passkeys.findIndex((p) => p.id === Number(path.split("/").at(-1))), 1);
+        return null;
+      case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }, ...logins] as LoginEntry[];
+      case "DELETE /auth/sessions": logins.length = 0; return null;
+      case "GET /dav/account": return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
+      case "PUT /dav/account": user = (body as DAVLogin).username; return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
+      case "DELETE /dav/account": user = ""; return null;
       case "GET /calendars": return { calendars: login ? calendars : [], status: login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null } satisfies Calendars;
       case "PATCH /calendars/#": Object.assign(calendars.find((c) => c.id === id)!, body); return null;
       case "GET /calendar/events": {
@@ -497,6 +590,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     messages,
     events,
     calendars,
+    accounts,
+    /** The names of all preferences. */
+    preferences: Object.keys(settings),
     contacts,
     addressBooks,
     refreshes: () => refreshes,
@@ -546,6 +642,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         } else if (result instanceof Refused) {
           res.writeHead(result.status, { "Content-Type": "application/json" });
           res.end(JSON.stringify(result.body));
+        } else if (typeof result === "object" && result !== null && asNull in result) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end("null");
         } else if (result === null) {
           res.writeHead(204).end();
         } else {

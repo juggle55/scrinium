@@ -521,5 +521,8 @@
   "addressBooks": [
     "Kontakte",
     "Verein"
-  ]
+  ],
+  "signature": "Robin Taylor\nLindenstraße 4, 12345 Musterstadt",
+  "moreAddresses": ["robin.taylor@example.org"],
+  "passkeys": ["Chrome, Linux", "iPhone"]
 }

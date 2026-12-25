@@ -41,7 +41,7 @@ function withoutNumber(entry: unknown): object | null {
 type Ask = (go: () => void) => void;
 
 const asking = new Set<Ask>();
-/** The entry of the page that asks. */
+/** The entry of the page that asks. For the components, nothing else is open meanwhile. */
 let kept: { at: number; path: string; state: unknown } | undefined;
 /** How far the user wanted to go, while the browser is on its way back to the page that asks. */
 let wanted: number | undefined;
@@ -50,8 +50,7 @@ let wanted: number | undefined;
 export function holdPage(ask: Ask): () => void {
   if (asking.size === 0) {
     kept = { at: at(), path: window.location.pathname, state: window.history.state };
-    // Before those of subscribe, so that no component notices that the browser has moved.
-    window.addEventListener("popstate", moved, { capture: true });
+    window.addEventListener("popstate", moved);
     window.addEventListener("beforeunload", warn);
   }
   asking.add(ask);
@@ -66,7 +65,7 @@ export function holdPage(ask: Ask): () => void {
 function letGo() {
   asking.clear();
   kept = wanted = undefined;
-  window.removeEventListener("popstate", moved, { capture: true });
+  window.removeEventListener("popstate", moved);
   window.removeEventListener("beforeunload", warn);
 }
 
@@ -87,8 +86,7 @@ export function leave(go: () => void) {
 const warn = (e: Event) => e.preventDefault();
 
 /** Nothing can stop the back button, so this goes to the page again, and then asks. */
-function moved(e: Event) {
-  e.stopImmediatePropagation();
+function moved() {
   const by = at() - kept!.at;
   if (by === 0 && wanted !== undefined) {
     const steps = wanted;
@@ -145,7 +143,9 @@ export function followLink(link: string) {
   navigate(path, { state });
 }
 
-function subscribe(callback: () => void) {
+function subscribe(changedPage: () => void) {
+  // While a page asks, the browser comes back to it. It does not matter who hears of that first.
+  const callback = () => !kept && changedPage();
   window.addEventListener("popstate", callback);
   window.addEventListener(changed, callback);
   return () => {
@@ -155,11 +155,11 @@ function subscribe(callback: () => void) {
 }
 
 export function usePath(): string {
-  return useSyncExternalStore(subscribe, () => (wanted === undefined ? window.location.pathname : kept!.path));
+  return useSyncExternalStore(subscribe, () => kept?.path ?? window.location.pathname);
 }
 
 /** What navigate stored with this page. It survives going back and reloading. */
 export function usePageState<T>(): T | null {
   // As text, because React needs the same value until something changes.
-  return JSON.parse(useSyncExternalStore(subscribe, () => JSON.stringify(withoutNumber(wanted === undefined ? window.history.state : kept!.state))));
+  return JSON.parse(useSyncExternalStore(subscribe, () => JSON.stringify(withoutNumber(kept ? kept.state : window.history.state))));
 }

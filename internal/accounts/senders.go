@@ -80,6 +80,19 @@ func (a Account) DefaultSender() Sender {
 	return Sender{}
 }
 
+// DefaultSender is the address of a user if nothing else decides: that of the first
+// account in use that can send. It is empty if there is none.
+func DefaultSender(list []Account) Sender {
+	for _, inUse := range []bool{true, false} {
+		for _, a := range list {
+			if a.Enabled == inUse && !a.ReadOnly {
+				return a.DefaultSender()
+			}
+		}
+	}
+	return Sender{}
+}
+
 // SenderFor returns the address that a message belongs to, for answering it.
 // An exact match with any address of the message wins over one with a plus
 // address, and an earlier one over a later one.

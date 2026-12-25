@@ -34,7 +34,7 @@ export default function AccountForm({
   const [settings, setSettings] = useState<AccountSettings>(() =>
     account
       ? pickSettings(account)
-      : { displayName: "", email: "", color: nextColor, username: "", enabled: true, ...presets[0].servers, saveDrafts: true },
+      : { displayName: "", email: "", color: nextColor, username: "", enabled: true, ...presets[0].servers, saveDrafts: true, readOnly: false },
   );
   const [password, setPassword] = useState("");
   // Prefer signing in over an app password where Scrinium is set up for it.
@@ -51,7 +51,7 @@ export default function AccountForm({
   const connectionChanged = !!account && connectionFields.some((key) => settings[key] !== account[key]);
   const passwordNeeded = !account?.hasPassword || connectionChanged;
   const newWithoutPassword = !account && withoutPassword;
-  const unencrypted = settings.imapSecurity === "none" || settings.smtpSecurity === "none";
+  const unencrypted = settings.imapSecurity === "none" || (!settings.readOnly && settings.smtpSecurity === "none");
 
   const test = useMutation({
     mutationFn: () => api.testAccount({ ...settings, password: password || undefined, accountId: account?.id }),
@@ -77,6 +77,12 @@ export default function AccountForm({
     resetResults();
   }
 
+  /** Without fields for the outgoing server, it stays as it was. */
+  function changeReadOnly(readOnly: boolean) {
+    const { smtpHost, smtpPort, smtpSecurity } = account ?? presets[preset].servers;
+    change({ readOnly, ...(readOnly && { smtpHost, smtpPort, smtpSecurity }) });
+  }
+
   function changeEmail(email: string) {
     // Most providers use the address as user name; follow it until edited.
     change(settings.username === settings.email ? { email, username: email } : { email });
@@ -87,8 +93,8 @@ export default function AccountForm({
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     resetResults();
     if (newWithoutPassword && provider) {
-      const { email, displayName, color } = settings;
-      signIn.mutate({ provider: provider.id, body: { email, displayName, color } });
+      const { email, displayName, color, readOnly } = settings;
+      signIn.mutate({ provider: provider.id, body: { email, displayName, color, readOnly } });
     } else if (submitter?.value === "test") {
       test.mutate();
     } else {
@@ -202,6 +208,14 @@ export default function AccountForm({
 
       <ColorPicker value={settings.color} onChange={(color) => change({ color })} />
 
+      <div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={settings.readOnly} onChange={(e) => changeReadOnly(e.target.checked)} />
+          {t.account.readOnly}
+        </label>
+        <p className="pl-5 text-sm text-zinc-500">{t.account.readOnlyNote}</p>
+      </div>
+
       {!withoutPassword && (
         <>
           <ServerFields
@@ -212,29 +226,33 @@ export default function AccountForm({
             ports={{ tls: 993, starttls: 143, none: 143 }}
             onChange={(s) => change({ imapHost: s.host, imapPort: s.port, imapSecurity: s.security })}
           />
-          <ServerFields
-            title={t.account.outgoing}
-            host={settings.smtpHost}
-            port={settings.smtpPort}
-            security={settings.smtpSecurity}
-            ports={{ tls: 465, starttls: 587, none: 25 }}
-            onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security })}
-          />
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={settings.saveSent}
-              onChange={(e) => change({ saveSent: e.target.checked })}
-            />
-            {t.account.saveSent}
-          </label>
+          {!settings.readOnly && (
+            <>
+              <ServerFields
+                title={t.account.outgoing}
+                host={settings.smtpHost}
+                port={settings.smtpPort}
+                security={settings.smtpSecurity}
+                ports={{ tls: 465, starttls: 587, none: 25 }}
+                onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security })}
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={settings.saveSent}
+                  onChange={(e) => change({ saveSent: e.target.checked })}
+                />
+                {t.account.saveSent}
+              </label>
+            </>
+          )}
           {unencrypted && (
             <p className={warningBox}>{t.account.unencrypted}</p>
           )}
         </>
       )}
 
-      {!newWithoutPassword && (
+      {!newWithoutPassword && !settings.readOnly && (
         <div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={settings.saveDrafts} onChange={(e) => change({ saveDrafts: e.target.checked })} />
@@ -247,7 +265,7 @@ export default function AccountForm({
       {test.data && (
         <ul role="status" className="space-y-1 text-sm">
           <Result name="IMAP" result={test.data.imap} />
-          <Result name="SMTP" result={test.data.smtp} />
+          {test.data.smtp && <Result name="SMTP" result={test.data.smtp} />}
         </ul>
       )}
       {error && (

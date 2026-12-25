@@ -363,9 +363,9 @@ export const getMessage = (id: number) =>
   request<MessageDetail>("GET", `/api/v1/messages/${id}`);
 
 /**
- * messageOpened marks a message as read, unless the user has switched that off or may only
- * read it. Reading it does not do that, because a GET request must not change anything:
- * a link on any website can send one.
+ * messageOpened marks a message as read, unless the user has switched that off. If they may
+ * only read it, that is only remembered here. Reading it does not do that, because a GET
+ * request must not change anything: a link on any website can send one.
  */
 export const messageOpened = (id: number) =>
   request<void>("POST", `/api/v1/messages/${id}/opened`);

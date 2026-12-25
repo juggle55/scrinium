@@ -120,9 +120,26 @@ func (q *Queries) KeepThisVersion(ctx context.Context, id int64) error {
 	return err
 }
 
+const maySend = `-- name: MaySend :one
+SELECT CAST(NOT a.read_only AS BOOLEAN) AS writable FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id WHERE o.id = ? AND o.user_id = ?
+`
+
+type MaySendParams struct {
+	ID     int64
+	UserID int64
+}
+
+// Whether the account of a message can send.
+func (q *Queries) MaySend(ctx context.Context, arg MaySendParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, maySend, arg.ID, arg.UserID)
+	var writable bool
+	err := row.Scan(&writable)
+	return writable, err
+}
+
 const outbox = `-- name: Outbox :many
 SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error, o.error_text, o.attempts, o.next_attempt_at, o.created_at,
-    CAST(o.draft_id IS NOT NULL AND o.state <> 'sent' AS BOOLEAN) AS editable, o.send_at, COALESCE(d.sender_id, 0) AS sender_id, a.enabled
+    CAST(o.draft_id IS NOT NULL AND o.state <> 'sent' AS BOOLEAN) AS editable, o.send_at, COALESCE(d.sender_id, 0) AS sender_id, a.enabled, a.read_only
 FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id LEFT JOIN drafts AS d ON d.id = o.draft_id
 WHERE o.user_id = ? ORDER BY o.id
 `
@@ -142,6 +159,7 @@ type OutboxRow struct {
 	SendAt        string
 	SenderID      int64
 	Enabled       bool
+	ReadOnly      bool
 }
 
 func (q *Queries) Outbox(ctx context.Context, userID int64) ([]OutboxRow, error) {
@@ -168,6 +186,7 @@ func (q *Queries) Outbox(ctx context.Context, userID int64) ([]OutboxRow, error)
 			&i.SendAt,
 			&i.SenderID,
 			&i.Enabled,
+			&i.ReadOnly,
 		); err != nil {
 			return nil, err
 		}

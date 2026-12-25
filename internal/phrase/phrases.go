@@ -47,6 +47,7 @@ var (
 	NoAccount           = define("noAccount")
 	PasswordNeeded      = define("passwordNeeded")
 	Unsent              = define("unsent")
+	AccountReadOnly     = define("accountReadOnly")
 	FixedServers        = define("fixedServers")
 	BadEmail            = define("badEmail")
 	BadAccountName      = define("badAccountName")
@@ -131,6 +132,7 @@ var (
 	OthersDeleted   = define("othersDeleted")
 	OtherAccount    = define("otherAccount")
 	NotInTrash      = define("notInTrash")
+	ReadElsewhere   = define("readElsewhere")
 	NotRemoved      = define("notRemoved")
 	ActionRefused   = define("actionRefused")
 
@@ -170,6 +172,7 @@ var (
 	TooLateToSend       = define("tooLateToSend")
 	WaitsForAccount     = define("waitsForAccount")
 	WaitsForSender      = define("waitsForSender")
+	WaitsForWriting     = define("waitsForWriting")
 	WaitsForLogin       = define("waitsForLogin")
 	DraftWaiting        = define("draftWaiting")
 	DraftNotWhole       = define("draftNotWhole")

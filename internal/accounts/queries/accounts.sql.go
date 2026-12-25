@@ -13,7 +13,7 @@ import (
 const account = `-- name: Account :one
 
 SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, auth_method,
+    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
     COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc
 FROM accounts WHERE id = ? AND user_id = ?
 `
@@ -38,6 +38,7 @@ type AccountRow struct {
 	Enabled       bool
 	SaveSent      bool
 	SaveDrafts    bool
+	ReadOnly      bool
 	AuthMethod    string
 	OauthProvider string
 	AuthServer    string
@@ -64,6 +65,7 @@ func (q *Queries) Account(ctx context.Context, arg AccountParams) (AccountRow, e
 		&i.Enabled,
 		&i.SaveSent,
 		&i.SaveDrafts,
+		&i.ReadOnly,
 		&i.AuthMethod,
 		&i.OauthProvider,
 		&i.AuthServer,
@@ -112,7 +114,7 @@ func (q *Queries) AccountUser(ctx context.Context, id int64) (int64, error) {
 
 const accounts = `-- name: Accounts :many
 SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, auth_method,
+    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
     COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc
 FROM accounts WHERE user_id = ? ORDER BY id
 `
@@ -132,6 +134,7 @@ type AccountsRow struct {
 	Enabled       bool
 	SaveSent      bool
 	SaveDrafts    bool
+	ReadOnly      bool
 	AuthMethod    string
 	OauthProvider string
 	AuthServer    string
@@ -162,6 +165,7 @@ func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, er
 			&i.Enabled,
 			&i.SaveSent,
 			&i.SaveDrafts,
+			&i.ReadOnly,
 			&i.AuthMethod,
 			&i.OauthProvider,
 			&i.AuthServer,
@@ -182,8 +186,8 @@ func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, er
 
 const addAccount = `-- name: AddAccount :execlastid
 INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddAccountParams struct {
@@ -201,6 +205,7 @@ type AddAccountParams struct {
 	Enabled      bool
 	SaveSent     bool
 	SaveDrafts   bool
+	ReadOnly     bool
 }
 
 func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, error) {
@@ -219,6 +224,7 @@ func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, 
 		arg.Enabled,
 		arg.SaveSent,
 		arg.SaveDrafts,
+		arg.ReadOnly,
 	)
 	if err != nil {
 		return 0, err
@@ -378,7 +384,7 @@ func (q *Queries) SetSecret(ctx context.Context, arg SetSecretParams) error {
 
 const updateAccount = `-- name: UpdateAccount :exec
 UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-    smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, updated_at = ?
+    smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, read_only = ?, updated_at = ?
 WHERE id = ?
 `
 
@@ -396,6 +402,7 @@ type UpdateAccountParams struct {
 	Enabled      bool
 	SaveSent     bool
 	SaveDrafts   bool
+	ReadOnly     bool
 	UpdatedAt    string
 	ID           int64
 }
@@ -415,6 +422,7 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) er
 		arg.Enabled,
 		arg.SaveSent,
 		arg.SaveDrafts,
+		arg.ReadOnly,
 		arg.UpdatedAt,
 		arg.ID,
 	)

@@ -35,6 +35,7 @@ type signInRequest struct {
 	Email       string `json:"email,omitempty"`
 	DisplayName string `json:"displayName,omitempty"`
 	Color       string `json:"color,omitempty"`
+	ReadOnly    bool   `json:"readOnly,omitempty"` // only for a new one
 	AccountID   int64  `json:"accountId,omitempty"`
 }
 
@@ -66,7 +67,7 @@ func (s *server) startSignIn(ctx context.Context, in signInAt) (out signInRespon
 		}
 	}
 	pending := oauth.Pending{Provider: provider, UserID: userID(ctx),
-		AccountID: req.AccountID, Email: req.Email, DisplayName: req.DisplayName, Color: req.Color}
+		AccountID: req.AccountID, Email: req.Email, DisplayName: req.DisplayName, Color: req.Color, ReadOnly: req.ReadOnly}
 	if err := s.opts.Accounts.PrepareSignIn(ctx, &pending); err != nil {
 		return out, err
 	}
@@ -141,10 +142,10 @@ func (s *server) signIn(ctx context.Context, p oauth.Pending, in providerAnswer)
 	switch {
 	case errors.As(imapErr, &refused) && refused.Kind == connect.Login:
 		return 0, signInFailure(phrase.Join(phrase.NotIntoMailbox.Say(p.Provider.Name, p.Email), p.Provider.IMAPHint))
-	case errors.Is(imapErr, connect.ErrNotConnected):
+	case errors.Is(imapErr, connect.ErrNotConnected) && !p.ReadOnly:
 		// Waiting longer here would not help. Syncing goes on trying and shows
 		// the problem. The login for sending has to work, though: that catches a
-		// wrong address.
+		// wrong address. A read-only account has only this one.
 	case imapErr != nil:
 		return 0, imapErr
 	}

@@ -155,6 +155,9 @@ func (f *DraftFolder) Load(p DraftPlace) ([]byte, error) {
 // Store adds a draft to the folder, which is created if there is none. The UID
 // is 0 if the server has it, but does not tell where.
 func (f *DraftFolder) Store(raw []byte, messageID string, date time.Time) (DraftPlace, error) {
+	if err := writable(f.ctx, f.m.accounts, f.accountID); err != nil {
+		return DraftPlace{}, err
+	}
 	name, err := f.conn.roleFolder(cache.Drafts, "Drafts")
 	if err != nil {
 		return DraftPlace{}, refusedDraft(err)
@@ -222,6 +225,9 @@ func refusedDraft(err error) error {
 // only marked as well, and the error is ErrOthersDeleted. Those that are gone
 // already do not matter.
 func (f *DraftFolder) Remove(places []DraftPlace) error {
+	if err := writable(f.ctx, f.m.accounts, f.accountID); err != nil {
+		return err
+	}
 	type folder struct {
 		name     string
 		validity uint32

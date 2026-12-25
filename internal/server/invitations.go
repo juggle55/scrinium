@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 
 // openInvitation finds the invitation in a message.
 func (s *server) openInvitation(ctx context.Context, messageID int64) (calendar.InvitationMail, error) {
-	owner, l, m, err := s.openMessage(ctx, messageID)
+	_, l, m, err := s.openMessage(ctx, messageID)
 	if err != nil {
 		return calendar.InvitationMail{}, err
 	}
@@ -30,9 +31,19 @@ func (s *server) openInvitation(ctx context.Context, messageID int64) (calendar.
 	if len(m.From) > 0 {
 		out.From = m.From[0].Addr
 	}
-	account, err := s.opts.Accounts.Get(ctx, owner, l.AccountID)
-	out.SenderID = account.SenderFor(m).ID
+	list, err := s.opts.Accounts.List(ctx, userID(ctx))
+	out.SenderID = answerFrom(list, l.AccountID, m).ID
 	return out, err
+}
+
+// answerFrom returns the address that an answer to a message comes from. Nothing can be
+// sent from a read-only account, so it is the default one then.
+func answerFrom(list []accounts.Account, accountID int64, m *mime.Message) accounts.Sender {
+	i := slices.IndexFunc(list, func(a accounts.Account) bool { return a.ID == accountID && !a.ReadOnly })
+	if i < 0 {
+		return accounts.DefaultSender(list)
+	}
+	return list[i].SenderFor(m)
 }
 
 type invitationIn struct {

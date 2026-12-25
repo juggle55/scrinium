@@ -39,7 +39,7 @@ func (e *NotConfiguredError) Error() string {
 func (e *NotConfiguredError) explain() phrase.Text { return phrase.ProviderNotSetUp.Say(e.ProviderID) }
 
 // Explain returns a text for the user if err means that there is nothing to
-// log in with. It is nil for other errors.
+// log in with, or that the account is read-only. It is nil for other errors.
 func Explain(err error) phrase.Text {
 	var signIn *SignInError
 	var missing *NotConfiguredError
@@ -48,6 +48,8 @@ func Explain(err error) phrase.Text {
 		return phrase.PasswordUnreadable.Say()
 	case errors.Is(err, secrets.ErrNoKey):
 		return phrase.NoKeyForPassword.Say()
+	case errors.Is(err, ErrReadOnly):
+		return phrase.AccountReadOnly.Say()
 	case errors.As(err, &signIn):
 		return signIn.explain()
 	case errors.As(err, &missing):
@@ -83,12 +85,12 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 		if !p.Provider.Hosts(a.IMAPHost) {
 			return invalid.New(phrase.NotOfProvider.Say(p.Provider.Name))
 		}
-		p.Email = a.Email
+		p.Email, p.ReadOnly = a.Email, a.ReadOnly
 		if a.AuthMethod == XOAuth2 {
 			p.Email = a.Username
 		}
 	}
-	in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color}
+	in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, ReadOnly: p.ReadOnly}
 	in.use(p.Provider, p.Email, false)
 	if err := in.normalize(); err != nil {
 		return err
@@ -111,9 +113,9 @@ func (in *Settings) use(p *oauth.Provider, address string, personal bool) {
 }
 
 // SignInServers returns how to connect with a new token, to try it before
-// anything is stored.
+// anything is stored. A read-only account has no server for sending.
 func SignInServers(p oauth.Pending, t oauth.Token) (imap, smtp connect.Server) {
-	var in Settings
+	in := Settings{ReadOnly: p.ReadOnly}
 	in.use(p.Provider, p.Email, t.Personal)
 	l := login{token: func(context.Context, string) (string, error) { return t.Access, nil }}
 	return in.imapServer(l), in.smtpServer(l)
@@ -124,7 +126,7 @@ func (s *Store) SignIn(ctx context.Context, p oauth.Pending, t oauth.Token) (a A
 	sec := secret{value: t.Refresh, provider: p.Provider.ID}
 	var sealed []byte
 	if p.AccountID == 0 {
-		in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, Enabled: true, SaveDrafts: true}
+		in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, Enabled: true, SaveDrafts: true, ReadOnly: p.ReadOnly}
 		in.use(p.Provider, p.Email, t.Personal)
 		a, sealed, err = s.create(ctx, p.UserID, in, sec)
 	} else {

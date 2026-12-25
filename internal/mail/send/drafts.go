@@ -110,6 +110,7 @@ func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mim
 		if err != nil {
 			return err
 		}
+		from = from.usable()
 		text := mime.SignatureBlock(from.signature) + o.Text
 		var formatted sql.NullString
 		if o.Rich != nil {
@@ -158,6 +159,15 @@ func store(d *rich.Doc) (text string, formatted sql.NullString, err error) {
 type sender struct {
 	id, accountID            int64
 	address, name, signature string
+	readOnly                 bool // its account is, so nothing can be sent from it
+}
+
+// usable is the sender, or none if its account is read-only.
+func (s sender) usable() sender {
+	if s.readOnly {
+		return sender{}
+	}
+	return s
 }
 
 func getSender(ctx context.Context, q *queries.Queries, userID, id int64) (sender, error) {
@@ -165,13 +175,14 @@ func getSender(ctx context.Context, q *queries.Queries, userID, id int64) (sende
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
-	return sender{id: s.ID, accountID: s.AccountID, address: s.Address, name: s.Name, signature: s.Signature}, err
+	return sender{id: s.ID, accountID: s.AccountID, address: s.Address, name: s.Name, signature: s.Signature, readOnly: s.ReadOnly}, err
 }
 
 func orNull(id int64) sql.NullInt64 { return sql.NullInt64{Int64: id, Valid: id != 0} }
 
 // Draft returns a draft with the list of its attachments. If another program has
-// changed it, this is the newer version, with an id of its own.
+// changed it, this is the newer version, with an id of its own. It has no sender if
+// that belongs to a read-only account, as if the address had been removed.
 func (s *Service) Draft(ctx context.Context, userID, id int64) (Draft, error) {
 	for range 100 { // more than anyone leaves open
 		newer, err := s.q.SupersededBy(ctx, queries.SupersededByParams{ID: id, UserID: userID})
@@ -183,7 +194,13 @@ func (s *Service) Draft(ctx context.Context, userID, id int64) (Draft, error) {
 		}
 		id = newer
 	}
-	return getDraft(ctx, s.q, userID, id)
+	d, err := getDraft(ctx, s.q, userID, id)
+	if err != nil {
+		return d, err
+	}
+	from, err := getSender(ctx, s.q, userID, d.SenderID)
+	d.SenderID = from.usable().id
+	return d, err
 }
 
 // getDraft reads a draft, unless its message is in the outbox.
@@ -277,7 +294,7 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 		if err != nil {
 			return err
 		}
-		if from.id != 0 {
+		if from = from.usable(); from.id != 0 {
 			c.AccountID = from.accountID
 		}
 		body := func(text string, s sender) string {

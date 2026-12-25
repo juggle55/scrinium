@@ -35,9 +35,11 @@ func (s *server) listDrafts(ctx context.Context, _ none) ([]send.Summary, error)
 
 // newDraft is how a message starts.
 type newDraft struct {
-	Mode      draftMode `json:"mode"`
-	AccountID int64     `json:"accountId,omitempty"` // for a new message, which comes from its default address
-	MessageID int64     `json:"messageId,omitempty"` // to answer, forward or go on with
+	Mode draftMode `json:"mode"`
+	// AccountID is for a new message, which comes from its default address. If the
+	// account is read-only, that of another one is proposed.
+	AccountID int64 `json:"accountId,omitempty"`
+	MessageID int64 `json:"messageId,omitempty"` // to answer, forward or go on with
 	// Language is for the line above the quoted message, English by default.
 	Language string `json:"language,omitempty"`
 }
@@ -75,17 +77,19 @@ func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Dra
 	var from accounts.Sender
 	switch req.Mode {
 	case "", modeNew:
-		id, err := s.orNone(ctx, access.Write, access.Account, req.AccountID)
+		id, err := s.orNone(ctx, access.Write, access.Mail, req.AccountID)
 		if err != nil {
 			return d, err
 		}
-		from = account(id).DefaultSender()
+		if from = account(id).DefaultSender(); id == 0 && account(req.AccountID).ReadOnly {
+			from = accounts.DefaultSender(list) // nothing can be sent from there
+		}
 	case modeReply, modeReplyAll, modeForward:
 		_, l, m, err := s.openMessage(ctx, req.MessageID)
 		if err != nil {
 			return d, messageError(err)
 		}
-		from = account(l.AccountID).SenderFor(m)
+		from = answerFrom(list, l.AccountID, m)
 		language := locale.In(req.Language)
 		if req.Mode == modeForward {
 			o = mime.Forward(m, language)

@@ -32,12 +32,16 @@ UPDATE outbox SET sender = ?, recipients = ?, bcc_header = ?, message = ? WHERE 
 
 -- name: Outbox :many
 SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error, o.error_text, o.attempts, o.next_attempt_at, o.created_at,
-    CAST(o.draft_id IS NOT NULL AND o.state <> 'sent' AS BOOLEAN) AS editable, o.send_at, COALESCE(d.sender_id, 0) AS sender_id, a.enabled
+    CAST(o.draft_id IS NOT NULL AND o.state <> 'sent' AS BOOLEAN) AS editable, o.send_at, COALESCE(d.sender_id, 0) AS sender_id, a.enabled, a.read_only
 FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id LEFT JOIN drafts AS d ON d.id = o.draft_id
 WHERE o.user_id = ? ORDER BY o.id;
 
 -- name: IsInOutbox :one
 SELECT EXISTS (SELECT 1 FROM outbox WHERE id = ? AND user_id = ?);
+
+-- name: MaySend :one
+-- Whether the account of a message can send.
+SELECT CAST(NOT a.read_only AS BOOLEAN) AS writable FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id WHERE o.id = ? AND o.user_id = ?;
 
 -- name: TakeOut :one
 DELETE FROM outbox WHERE id = ? AND user_id = ? AND state <> 'sent' AND draft_id IS NOT NULL RETURNING draft_id;

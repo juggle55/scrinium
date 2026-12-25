@@ -21,6 +21,7 @@ type Pending struct {
 	Email       string
 	DisplayName string
 	Color       string
+	ReadOnly    bool
 }
 
 // Result is how a sign-in ended.

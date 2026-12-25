@@ -56,6 +56,9 @@ type Settings struct {
 	SaveSent bool `json:"saveSent"`
 	// SaveDrafts keeps copies of drafts in the Drafts folder.
 	SaveDrafts bool `json:"saveDrafts"`
+	// ReadOnly changes nothing in the mailbox and sends nothing. The SMTP server can
+	// be missing then; one from before stays as it is.
+	ReadOnly bool `json:"readOnly"`
 }
 
 // Account is a stored account. The password is never part of it.
@@ -120,7 +123,7 @@ func (s *Store) account(r queries.AccountRow) Account {
 			DisplayName: r.DisplayName, Email: r.Email, Color: r.Color,
 			IMAPHost: r.IMAPHost, IMAPPort: r.IMAPPort, IMAPSecurity: connect.Security(r.IMAPSecurity),
 			SMTPHost: r.SMTPHost, SMTPPort: r.SMTPPort, SMTPSecurity: connect.Security(r.SMTPSecurity),
-			Username: r.Username, Enabled: r.Enabled, SaveSent: r.SaveSent, SaveDrafts: r.SaveDrafts,
+			Username: r.Username, Enabled: r.Enabled, SaveSent: r.SaveSent, SaveDrafts: r.SaveDrafts, ReadOnly: r.ReadOnly,
 		},
 		AuthMethod: AuthMethod(r.AuthMethod), Provider: r.OauthProvider, AuthServer: r.AuthServer,
 	}
@@ -187,7 +190,7 @@ func (s *Store) create(ctx context.Context, userID int64, in Settings, sec secre
 			UserID: userID, DisplayName: in.DisplayName, Email: in.Email, Color: text(in.Color),
 			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
 			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
-			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts,
+			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts, ReadOnly: in.ReadOnly,
 		})
 		if err != nil {
 			return err
@@ -249,7 +252,7 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 			DisplayName: in.DisplayName, Email: in.Email, Color: text(in.Color),
 			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
 			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
-			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts,
+			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts, ReadOnly: in.ReadOnly,
 			UpdatedAt: db.Timestamp(time.Now()), ID: id,
 		}); err != nil {
 			return err
@@ -298,7 +301,7 @@ func (s *Store) Delete(ctx context.Context, userID, id int64) error {
 
 // Servers returns how to connect with the given settings. If password is nil,
 // the stored password of account id is used, under the same condition as in
-// Update.
+// Update. A read-only account has no server for sending.
 func (s *Store) Servers(ctx context.Context, userID, id int64, in Settings, password *string) (imap, smtp connect.Server, err error) {
 	if err := in.normalize(); err != nil {
 		return imap, smtp, err
@@ -332,8 +335,9 @@ type ForSync struct {
 	UserID   int64
 	Enabled  bool
 	SaveSent bool
+	ReadOnly bool // see ErrReadOnly
 	IMAP     connect.Server
-	SMTP     connect.Server
+	SMTP     connect.Server // not for a read-only account
 }
 
 // ForSync returns an account of any user. It is not for use by the API. If
@@ -349,7 +353,7 @@ func (s *Store) ForSync(ctx context.Context, id int64) (out ForSync, err error) 
 	if err != nil {
 		return out, err
 	}
-	out.Enabled, out.SaveSent = a.Enabled, a.SaveSent
+	out.Enabled, out.SaveSent, out.ReadOnly = a.Enabled, a.SaveSent, a.ReadOnly
 	l, err := s.login(a, sealed)
 	out.IMAP, out.SMTP = a.imapServer(l), a.smtpServer(l)
 	return out, err
@@ -383,7 +387,11 @@ func (in Settings) imapServer(l login) connect.Server {
 	return connect.Server{Host: in.IMAPHost, Port: in.IMAPPort, Security: in.IMAPSecurity, Username: in.Username, Password: l.password, Token: l.token}
 }
 
+// smtpServer is empty for a read-only account, whatever it has from before.
 func (in Settings) smtpServer(l login) connect.Server {
+	if in.ReadOnly {
+		return connect.Server{}
+	}
 	return connect.Server{Host: in.SMTPHost, Port: in.SMTPPort, Security: in.SMTPSecurity, Username: in.Username, Password: l.password, Token: l.token}
 }
 
@@ -457,6 +465,10 @@ func (in *Settings) normalize() error {
 	if in.Username == "" || len(in.Username) > 320 || hasControl(in.Username) {
 		return invalid.New(phrase.EnterMailUser.Say())
 	}
+	withoutSMTP := in.ReadOnly && in.SMTPHost == ""
+	if withoutSMTP {
+		in.SMTPPort, in.SMTPSecurity = 465, connect.TLS // to begin with, if it ever gets one
+	}
 	for _, s := range []struct {
 		name     string
 		host     string
@@ -466,6 +478,9 @@ func (in *Settings) normalize() error {
 		{"IMAP", in.IMAPHost, in.IMAPPort, in.IMAPSecurity},
 		{"SMTP", in.SMTPHost, in.SMTPPort, in.SMTPSecurity},
 	} {
+		if s.name == "SMTP" && withoutSMTP {
+			continue
+		}
 		if !validHost.MatchString(s.host) {
 			return invalid.New(phrase.BadHost.Say(s.name))
 		}

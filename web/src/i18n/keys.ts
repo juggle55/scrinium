@@ -16,6 +16,7 @@ export type Texts = {
       microsoft: string;
     };
     incoming: string;
+    isReadOnly: string;
     loginWorks: (args: { protocol: string }) => string;
     name: string;
     nameExamples: string;
@@ -27,6 +28,8 @@ export type Texts = {
     passwordInstead: string;
     port: string;
     provider: string;
+    readOnly: string;
+    readOnlyNote: string;
     saveDrafts: string;
     saveDraftsNote: string;
     saveFirst: string;

@@ -44,6 +44,9 @@ var (
 	ErrHasRole = errors.New("the folder has another purpose")
 	// ErrNotInTrash means that a message must be moved to the trash first.
 	ErrNotInTrash = errors.New("the message is not in the trash")
+	// ErrReadElsewhere means that a message stays read, because the server says so,
+	// and nothing may change there.
+	ErrReadElsewhere = errors.New("the message is marked as read on the server")
 	// ErrNotRemoved means that a message is in both folders now.
 	ErrNotRemoved = errors.New("the message was copied, but not removed")
 )
@@ -132,6 +135,49 @@ func (m *Manager) Act(ctx context.Context, r Request) ([]Result, error) {
 	return out, nil
 }
 
+// MarkHere remembers what a user has read in an account that is only read. Nothing
+// changes on the server, and so a message that it counts as read stays read. owner is
+// whose account it is. There is a result for every id.
+func (m *Manager) MarkHere(ctx context.Context, owner, userID int64, ids []int64, seen bool) ([]Result, error) {
+	messages, err := m.cache.LocateAll(ctx, owner, ids)
+	if err != nil {
+		return nil, err
+	}
+	type folder struct{ account, mailbox int64 }
+	var mine []int64
+	folders := map[folder]bool{}
+	results := map[int64]Result{}
+	for _, l := range messages {
+		result := Result{ID: l.ID}
+		switch {
+		case !l.Seen():
+			mine = append(mine, l.ID)
+			folders[folder{l.AccountID, l.MailboxID}] = true
+		case !seen:
+			result.Err = ErrReadElsewhere
+		}
+		results[l.ID] = result
+	}
+	changed, err := m.cache.MarkHere(ctx, userID, mine, seen)
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		for f := range folders {
+			m.changed(userID, f.account, f.mailbox)
+		}
+	}
+	out := make([]Result, 0, len(ids))
+	for _, id := range ids {
+		result, ok := results[id]
+		if !ok {
+			result = Result{ID: id, Err: ErrGone}
+		}
+		out = append(out, result)
+	}
+	return out, nil
+}
+
 // action is what happens to the messages of one folder.
 type action struct {
 	Request
@@ -143,7 +189,10 @@ type action struct {
 
 func (a *action) run(ctx context.Context) error {
 	from := a.messages[0]
-	conn := a.manager.opener.account(from.AccountID)
+	conn, err := a.manager.opener.toChange(ctx, from.AccountID)
+	if err != nil {
+		return err
+	}
 	switch a.Action {
 	case Seen, Unseen, Flag, Unflag:
 		return a.setFlag(ctx, conn)
@@ -153,14 +202,12 @@ func (a *action) run(ctx context.Context) error {
 		}
 		return a.remove(ctx, conn)
 	case Archive:
-		var err error
 		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, cache.Archive); errors.Is(err, cache.ErrNoFolder) {
 			return ErrNoArchive
 		} else if err != nil {
 			return err
 		}
 	case Trash:
-		var err error
 		if a.target, err = a.manager.roleTarget(ctx, from.AccountID, cache.Trash, "Trash"); err != nil {
 			return err
 		}
@@ -180,7 +227,11 @@ func (m *Manager) roleTarget(ctx context.Context, accountID int64, role cache.Ro
 	if !errors.Is(err, cache.ErrNoFolder) {
 		return target, err
 	}
-	err = m.opener.account(accountID).do(ctx, cache.Location{}, func(client *imapclient.Client) error {
+	server, err := m.opener.toChange(ctx, accountID)
+	if err != nil {
+		return target, err
+	}
+	err = server.do(ctx, cache.Location{}, func(client *imapclient.Client) error {
 		c := &conn{Client: client}
 		if _, err := c.roleFolder(role, name); err != nil {
 			return err
@@ -303,6 +354,15 @@ func (a *action) setFlag(ctx context.Context, conn *openConn) error {
 			}
 		}
 		changed, err := a.manager.cache.UpdateFlags(ctx, from.MailboxID, updates)
+		if err == nil && a.Action == Unseen { // from when the account was read-only
+			ids := make([]int64, len(messages))
+			for i, l := range messages {
+				ids[i] = l.ID
+			}
+			var here bool
+			here, err = a.manager.cache.MarkHere(ctx, a.UserID, ids, false)
+			changed = changed || here
+		}
 		if changed {
 			a.manager.changed(a.UserID, from.AccountID, from.MailboxID)
 		}

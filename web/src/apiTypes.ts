@@ -371,6 +371,11 @@ export type AccountSettings = {
   saveSent: boolean;
   /** saveDrafts keeps copies of drafts in the Drafts folder. */
   saveDrafts: boolean;
+  /**
+   * readOnly changes nothing in the mailbox and sends nothing. The SMTP server can be missing
+   * then; one from before stays as it is.
+   */
+  readOnly: boolean;
 };
 
 /** NewAccount is an account and its password. */
@@ -451,7 +456,8 @@ export type ConnectionResult = {
 
 export type AccountTestResult = {
   imap: ConnectionResult;
-  smtp: ConnectionResult;
+  /** smtp is null for a read-only account, which has no login for sending. */
+  smtp: ConnectionResult | null;
 };
 
 /** AccountState is what a worker is doing. */
@@ -488,6 +494,8 @@ export type SignInRequest = {
   email?: string;
   displayName?: string;
   color?: string;
+  /** only for a new one */
+  readOnly?: boolean;
   accountId?: number;
 };
 
@@ -717,7 +725,10 @@ export type MessageDetail = {
   attachments: Attachment[];
   /** damaged, or cut off at a limit */
   incomplete: boolean;
-  /** draft means that it is in a folder for drafts, to go on with it. */
+  /**
+   * draft means that it is in a folder for drafts, to go on with it. It is false if the
+   * message cannot be replaced.
+   */
   draft: boolean;
   /** invitation means that there is more to load, see invitationView. */
   invitation: boolean;
@@ -806,7 +817,10 @@ export type DraftMode =
 /** DraftRequest is how a message starts. */
 export type DraftRequest = {
   mode: DraftMode;
-  /** for a new message, which comes from its default address */
+  /**
+   * accountId is for a new message, which comes from its default address. If the account is
+   * read-only, that of another one is proposed.
+   */
   accountId?: number;
   /** to answer, forward or go on with */
   messageId?: number;
@@ -965,7 +979,10 @@ export type OutboxItem = {
   scheduledAt: string;
   /** senderId is the address of the draft, 0 if there is none. */
   senderId: number;
-  /** blocked is why a scheduled message will not go out as things are now. */
+  /**
+   * blocked is why a scheduled message will not go out as things are now, or any that waits in
+   * a read-only account.
+   */
   blocked?: ServerText;
 };
 

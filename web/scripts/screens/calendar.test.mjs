@@ -302,6 +302,47 @@ inBrowser("one event of a series, or all of them", week, wide, async (page, api)
   assert.equal(only, true);
 });
 
+inBrowser("participants, time zone and repetition in the form", week, wide, async (page, api) => {
+  await loaded(page);
+  await page.press("c");
+  await until(page, "document.activeElement.maxLength === 250");
+  await page.type("Skat");
+  /** Chooses something in the field with this name. */
+  const pick = (name, value) => ask(page, `(() => {
+    const field = [...${panel}.querySelectorAll("label")].find((l) => l.innerText.startsWith("${name}")).querySelector("select");
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "${value}");
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await pick("Zeitzone", "America/New_York");
+  await pick("Wiederholen", "week");
+  const weekday = (name) => `${panel}.querySelector("button[aria-label=${name}]")`;
+  await until(page, weekday("Freitag"));
+  await page.run(`${weekday("Freitag")}.click()`);
+  await until(page, `${weekday("Freitag")}.ariaPressed === "true" && ${weekday("Donnerstag")}.ariaPressed === "true"`);
+  await ask(page, `${panel}.querySelector("[role=combobox]").focus()`);
+  await page.type("mia@example.org, ");
+  await until(page, `button("mia@example.org entfernen")`);
+  await click(page, "Speichern und senden");
+  await until(page, `${title} === "Skat"`);
+  const { title: name, times, repeat, attendees } = JSON.parse(api.asked.findLast((a) => a.startsWith("POST /calendar/events {")).slice("POST /calendar/events ".length));
+  assert.deepEqual([name, times.start, times.timeZone, repeat.unit, repeat.weekdays, attendees.map((p) => p.addr)], ["Skat", "2026-12-24T10:00", "America/New_York", "week", [3, 4], ["mia@example.org"]]);
+  // Next to the time here, there is the one of the event.
+  await until(page, `${panel}.innerText.includes("16:00") && ${panel}.innerText.includes("America/New York")`);
+});
+
+inBrowser("a series from one event on", week, wide, async (page, api) => {
+  await openEvent(page, "2:2026-12-22T09:00:00.000Z");
+  await click(page, "Termin ändern");
+  await click(page, "Diesen und alle folgenden");
+  await until(page, `${panel}?.querySelector("form input")`);
+  await ask(page, `${panel}.querySelector("form input").focus()`);
+  await page.type(" neu");
+  await click(page, "Speichern");
+  await until(page, `${title}?.includes("neu")`);
+  const { following, only } = JSON.parse(api.asked.findLast((a) => a.startsWith("PUT /calendar/events/2 ")).slice("PUT /calendar/events/2 ".length));
+  assert.deepEqual([following, only], [true, false]);
+});
+
 inBrowser("answering an invitation", week, wide, async (page, api) => {
   await openEvent(page, oma);
   assert.ok(await ask(page, `${panel}.innerText.includes("Lea Berger") && ${panel}.innerText.includes("vielleicht")`));

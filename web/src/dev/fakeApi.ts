@@ -265,7 +265,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const { day, minutes } = wall(Date.parse(iso), zone);
     return `${day}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   };
-  const moment = (text: string) => new Date(startOfDay(text.slice(0, 10), zone) + (Number(text.slice(11, 13)) * 60 + Number(text.slice(14, 16))) * 60_000).toISOString();
+  const moment = (text: string, zone: string) => new Date(startOfDay(text.slice(0, 10), zone) + (Number(text.slice(11, 13)) * 60 + Number(text.slice(14, 16))) * 60_000).toISOString();
   const events: CalendarEventDetails[] = more.events.filter((e) => some?.includes(e.eventId) ?? true).flatMap(({ weeks = 0, reminders = [], organizer, attendees = [], mine, ...e }) => {
     const allDay = !e.start.includes("T");
     const person = (name: string, addr: string, status: string) => ({ name, addr, status, optional: false, comment: "", told: "" as const });
@@ -286,7 +286,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   function change(e: CalendarEventDetails, { title, location, description, times, reminder, calendarId }: Partial<NewEvent>) {
     Object.assign(e, title != null && { title }, location != null && { location }, description != null && { description }, calendarId && { calendarId }, reminder && { reminders: reminder.secondsBefore === null ? [] : [{ secondsBefore: reminder.secondsBefore }] });
     if (times) {
-      Object.assign(e, { times, allDay: times.allDay, start: times.allDay ? times.start : moment(times.start), end: times.allDay ? times.end : moment(times.end) });
+      Object.assign(e, { times, allDay: times.allDay, timeZone: times.timeZone, start: times.allDay ? times.start : moment(times.start, times.timeZone), end: times.allDay ? times.end : moment(times.end, times.timeZone) });
     }
     publish("calendar.changed", {});
     return { event: e } satisfies SavedEvent;

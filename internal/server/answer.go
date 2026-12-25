@@ -180,6 +180,8 @@ func explain(err error) (status int, text phrase.Text) {
 
 	case errors.Is(err, access.ErrReadOnly):
 		return http.StatusForbidden, phrase.OnlyReading.Say()
+	case errors.Is(err, errOnlyOwner):
+		return http.StatusForbidden, phrase.OnlyOwner.Say()
 	case errors.Is(err, accounts.ErrReadOnly):
 		return http.StatusForbidden, phrase.AccountReadOnly.Say()
 	case errors.Is(err, accounts.ErrNotFound):

@@ -89,7 +89,7 @@ func TestEachKind(t *testing.T) {
 					if !errors.Is(err, want) {
 						t.Errorf("%s: %v, want %v", what, err, want)
 					}
-					if want == nil && g != (Grant{user, Write}) || want != nil && g != (Grant{}) {
+					if want == nil && g != (Grant{Owner: user, Level: Write}) || want != nil && g != (Grant{}) {
 						t.Errorf("%s: %+v", what, g)
 					}
 				}
@@ -109,7 +109,7 @@ func TestEachKind(t *testing.T) {
 				}
 			}
 			grants, err := c.Each(t.Context(), alice, kind, []int64{first + 1, first + 2, first + 3, 9999, first + 1})
-			if err != nil || len(grants) != 1 || grants[first+1] != (Grant{alice, Write}) {
+			if err != nil || len(grants) != 1 || grants[first+1] != (Grant{Owner: alice, Level: Write}) {
 				t.Errorf("several: %+v, %v", grants, err)
 			}
 		})
@@ -130,7 +130,7 @@ func TestReadOnly(t *testing.T) {
 	check := func(what string, closed ...Kind) {
 		t.Helper()
 		for kind, begin := range first {
-			want := Grant{alice, Write}
+			want := Grant{Owner: alice, Level: Write}
 			if slices.Contains(closed, kind) {
 				want.Level = Read
 			}
@@ -141,7 +141,7 @@ func TestReadOnly(t *testing.T) {
 			if _, err := c.Ask(t.Context(), alice, Write, kind, begin+1); errors.Is(err, ErrReadOnly) != (want.Level == Read) {
 				t.Errorf("%s: writing to a %s: %v", what, kind, err)
 			}
-			if g, err := c.Ask(t.Context(), bob, Read, kind, begin+2); err != nil || g != (Grant{bob, Write}) {
+			if g, err := c.Ask(t.Context(), bob, Read, kind, begin+2); err != nil || g != (Grant{Owner: bob, Level: Write}) {
 				t.Errorf("%s: bob's %s: %+v, %v", what, kind, g, err)
 			}
 			if _, err := c.Ask(t.Context(), bob, Read, kind, begin+1); !errors.Is(err, ErrNothing) {
@@ -185,7 +185,7 @@ func TestEnough(t *testing.T) {
 		{Read, Read, nil}, {Read, Write, ErrReadOnly},
 		{Write, Read, nil}, {Write, Write, nil},
 	} {
-		g, err := Grant{alice, test.has}.enough(test.need)
+		g, err := Grant{Owner: alice, Level: test.has}.enough(test.need)
 		if !errors.Is(err, test.want) || (g == Grant{}) != (err != nil) {
 			t.Errorf("%+v: %+v, %v", test, g, err)
 		}
@@ -212,7 +212,7 @@ func TestImports(t *testing.T) {
 		want error
 	}{{alice, "a", nil}, {bob, "b", nil}, {alice, "b", ErrNothing}, {alice, "c", ErrNothing}, {alice, "", ErrNothing}, {0, "a", ErrNothing}, {alice, "1", ErrNothing}} {
 		for _, need := range []Level{Read, Write} {
-			if g, err := c.AskImport(test.user, need, test.id); !errors.Is(err, test.want) || err == nil && g != (Grant{test.user, Write}) || err != nil && g != (Grant{}) {
+			if g, err := c.AskImport(test.user, need, test.id); !errors.Is(err, test.want) || err == nil && g != (Grant{Owner: test.user, Level: Write}) || err != nil && g != (Grant{}) {
 				t.Errorf("%+v: %+v, %v", test, g, err)
 			}
 		}
@@ -228,5 +228,141 @@ func TestDatabaseFailure(t *testing.T) {
 	database.Close()
 	if _, err := New(database, nil).Ask(t.Context(), alice, Read, Account, 101); err == nil || errors.Is(err, ErrNothing) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// shareWithBob makes a share of alice for bob, or changes it.
+func shareWithBob(t *testing.T, database *sql.DB, kind string, target int64, permission string) {
+	t.Helper()
+	column := map[string]string{"account": "account_id", "mailbox": "mailbox_id", "calendar": "collection_id", "addressbook": "collection_id"}[kind]
+	if _, err := database.Exec(`INSERT INTO shares (owner_id, grantee_id, kind, `+column+`, permission, created_at) VALUES (1, 2, ?, ?, ?, '')
+		ON CONFLICT DO UPDATE SET permission = excluded.permission`, kind, target, permission); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestShares goes through everything that bob gets with each share, and through
+// everything that he does not get.
+func TestShares(t *testing.T) {
+	for _, test := range []struct {
+		kind   string
+		target int64
+		with   []Kind
+	}{
+		{"account", 101, []Kind{Mail, Mailbox, Message}},
+		{"mailbox", 201, []Kind{Mailbox, Message}},
+		{"calendar", 801, []Kind{Calendar, Event}},
+		{"addressbook", 1001, []Kind{AddressBook, Contact}},
+	} {
+		t.Run(test.kind, func(t *testing.T) {
+			database := filled(t)
+			c := New(database, nil)
+			exec := func(query string) {
+				t.Helper()
+				if _, err := database.Exec(query); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(what string, level Level) {
+				t.Helper()
+				first := maps.Clone(kinds)
+				first[Mail] = first[Account]
+				for kind, begin := range first {
+					var want Grant
+					if level > Nothing && slices.Contains(test.with, kind) {
+						want = Grant{Owner: alice, Level: level, Shared: true}
+					}
+					grants, err := c.Each(t.Context(), bob, kind, []int64{begin + 1})
+					if err != nil || grants[begin+1] != want {
+						t.Errorf("%s: %s: %+v, %v, want %+v", what, kind, grants[begin+1], err, want)
+					}
+					if g, err := c.Ask(t.Context(), bob, Write, kind, begin+2); err != nil || g != (Grant{Owner: bob, Level: Write}) {
+						t.Errorf("%s: bob's own %s: %+v, %v", what, kind, g, err)
+					}
+				}
+			}
+			check("no share", Nothing)
+			shareWithBob(t, database, test.kind, test.target, "read")
+			check("to read", Read)
+			shareWithBob(t, database, test.kind, test.target, "write")
+			check("to write", Write)
+
+			// The connection limits the share, also when it changes later.
+			exec(`UPDATE accounts SET read_only = 1 WHERE id = 101`)
+			exec(`UPDATE dav_collections SET user_read_only = 1 WHERE user_id = 1`)
+			check("read-only connection", Read)
+			exec(`UPDATE accounts SET read_only = 0`)
+			exec(`UPDATE dav_collections SET user_read_only = 0`)
+			check("writable again", Write)
+
+			exec(`UPDATE users SET locked = 1 WHERE id = 2`)
+			grants, err := c.Each(t.Context(), bob, test.with[0], []int64{test.target})
+			if err != nil || len(grants) != 0 {
+				t.Errorf("locked: %+v, %v", grants, err)
+			}
+			exec(`UPDATE users SET locked = 0`)
+			check("unlocked", Write)
+			exec(`DELETE FROM shares`)
+			check("ended", Nothing)
+		})
+	}
+}
+
+// The more generous share counts, whichever came first.
+func TestTwoShares(t *testing.T) {
+	for _, folder := range []string{"read", "write"} {
+		database := filled(t)
+		account := map[string]string{"read": "write", "write": "read"}[folder]
+		shareWithBob(t, database, "mailbox", 201, folder)
+		shareWithBob(t, database, "account", 101, account)
+		c := New(database, nil)
+		for kind, id := range map[Kind]int64{Mailbox: 201, Message: 301} {
+			if g, err := c.Ask(t.Context(), bob, Write, kind, id); err != nil || !g.Shared {
+				t.Errorf("folder to %s, account to %s: %s: %+v, %v", folder, account, kind, g, err)
+			}
+		}
+	}
+}
+
+// TestSharesInTheDatabase is about what the database itself refuses.
+func TestSharesInTheDatabase(t *testing.T) {
+	database := filled(t)
+	for what, values := range map[string]string{
+		"with oneself":             `1, 1, 'mailbox', NULL, 201, NULL, 'read'`,
+		"someone else's folder":    `2, 1, 'mailbox', NULL, 201, NULL, 'read'`,
+		"someone else's account":   `2, 1, 'account', 101, NULL, NULL, 'read'`,
+		"someone else's calendar":  `2, 1, 'calendar', NULL, NULL, 801, 'read'`,
+		"a calendar as a book":     `1, 2, 'addressbook', NULL, NULL, 801, 'read'`,
+		"two targets":              `1, 2, 'mailbox', 101, 201, NULL, 'read'`,
+		"no target":                `1, 2, 'mailbox', NULL, NULL, NULL, 'read'`,
+		"another target":           `1, 2, 'account', NULL, 201, NULL, 'read'`,
+		"another kind":             `1, 2, 'draft', NULL, NULL, 801, 'read'`,
+		"another permission":       `1, 2, 'mailbox', NULL, 201, NULL, 'admin'`,
+		"someone who is not there": `1, 9, 'mailbox', NULL, 201, NULL, 'read'`,
+	} {
+		if _, err := database.Exec(`INSERT INTO shares (owner_id, grantee_id, kind, account_id, mailbox_id, collection_id, permission, created_at) VALUES (` + values + `, '')`); err == nil {
+			t.Errorf("%s: no error", what)
+		}
+	}
+	shareWithBob(t, database, "mailbox", 201, "read")
+	if _, err := database.Exec(`UPDATE shares SET mailbox_id = 202`); err == nil {
+		t.Error("a share can move")
+	}
+	for what, query := range map[string]string{
+		"account": `DELETE FROM accounts WHERE id = 101`, "folder": `DELETE FROM mailboxes WHERE id = 201`,
+		"owner": `DELETE FROM users WHERE id = 1`, "grantee": `DELETE FROM users WHERE id = 2`,
+	} {
+		database := filled(t)
+		shareWithBob(t, database, "mailbox", 201, "read")
+		var left int
+		if _, err := database.Exec(`DELETE FROM outbox`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := database.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+		if err := database.QueryRow(`SELECT COUNT(*) FROM shares`).Scan(&left); err != nil || left != 0 {
+			t.Errorf("deleting the %s leaves %d shares, %v", what, left, err)
+		}
 	}
 }

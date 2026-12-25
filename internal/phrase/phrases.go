@@ -11,6 +11,7 @@ var (
 	WrongLogin      = define("wrongLogin")
 	TooManyAttempts = define("tooManyAttempts")
 	OnlyReading     = define("onlyReading")
+	OnlyOwner       = define("onlyOwner")
 	WrongOrigin     = define("wrongOrigin")
 	TooLong         = define("tooLong")
 	TooLongToFormat = define("tooLongToFormat")

@@ -4,8 +4,10 @@
 // and with queries for what is theirs.
 //
 // Users may do everything with what is their own, unless it is on a server and the
-// connection to it is only for reading. With anything else, they may do nothing.
-// Shares only have to change this package.
+// connection to it is only for reading. With what someone shares with them, they may do
+// what the share says, but never more than its owner. With anything else, they may do
+// nothing. Shares are only about what is on a server: never about settings, addresses,
+// drafts or logins.
 package access
 
 import (
@@ -13,6 +15,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/juggle55/scrinium/internal/access/queries"
 )
@@ -23,6 +27,8 @@ var (
 	ErrNothing = errors.New("it does not exist, or belongs to someone else")
 	// ErrReadOnly means that the user may see something, but not change it.
 	ErrReadOnly = errors.New("it can only be read")
+	// ErrSharedToRead is the same for what someone else shares: it is not up to the user.
+	ErrSharedToRead = fmt.Errorf("someone else shares it: %w", ErrReadOnly)
 )
 
 // Level is what a user may do. Each one includes those before it.
@@ -38,13 +44,18 @@ const (
 type Grant struct {
 	Owner int64 // a user
 	Level Level
+	// Shared means that it belongs to someone else. Then a handler must show no more than
+	// was shared, and do nothing in the owner's name but change it.
+	Shared bool
 }
 
 // Kind is what an id belongs to: they are only unique among the same kind.
 type Kind struct {
 	name string
-	// owners is a pointer so that kinds can be compared.
+	// owners and shares are pointers so that kinds can be compared. shares is nil for what
+	// cannot be shared.
 	owners *finder
+	shares *shareFinder
 }
 
 func (k Kind) String() string { return k.name }
@@ -59,6 +70,36 @@ type owned struct {
 // finder returns those of the ids in a JSON array that exist.
 type finder func(ctx context.Context, q *queries.Queries, ids string) ([]owned, error)
 
+// shareFinder returns those of the ids that others share with a user, and whether to
+// write. The same one can be there twice.
+type shareFinder func(ctx context.Context, q *queries.Queries, userID int64, ids string) (map[int64]bool, error)
+
+type (
+	sharesParams = struct {
+		UserID int64
+		IDs    string
+	}
+	sharesRow = struct {
+		ID       int64
+		Writable bool
+	}
+)
+
+// shareable is a kind that others can get to see or change.
+func shareable[P ~sharesParams, R ~sharesRow](kind Kind, find func(*queries.Queries, context.Context, P) ([]R, error)) Kind {
+	var shares shareFinder = func(ctx context.Context, q *queries.Queries, userID int64, ids string) (map[int64]bool, error) {
+		rows, err := find(q, ctx, P(sharesParams{userID, ids}))
+		found := map[int64]bool{}
+		for _, r := range rows {
+			row := sharesRow(r)
+			found[row.ID] = found[row.ID] || row.Writable
+		}
+		return found, err
+	}
+	kind.shares = &shares
+	return kind
+}
+
 func newKind[R any](name string, find func(*queries.Queries, context.Context, string) ([]R, error), see func(R) owned) Kind {
 	var owners finder = func(ctx context.Context, q *queries.Queries, ids string) (list []owned, err error) {
 		rows, err := find(q, ctx, ids)
@@ -67,7 +108,7 @@ func newKind[R any](name string, find func(*queries.Queries, context.Context, st
 		}
 		return list, err
 	}
-	return Kind{name, &owners}
+	return Kind{name: name, owners: &owners}
 }
 
 // here is a kind that only Scrinium knows, so its owner may always change it.
@@ -96,11 +137,11 @@ var (
 	Account = here("account", (*queries.Queries).AccountOwners)
 	// Mail is everything in an account on its server, with the id of the account. It
 	// is for what concerns no folder that exists, such as creating one.
-	Mail = onServer("mail", (*queries.Queries).MailOwners)
+	Mail = shareable(onServer("mail", (*queries.Queries).MailOwners), (*queries.Queries).MailShares)
 	// Mailbox is a folder of an account, and what is in it.
-	Mailbox = onServer("mailbox", (*queries.Queries).MailboxOwners)
-	Message = onServer("message", (*queries.Queries).MessageOwners)
-	// Sender is an address of an account. Sending from it needs Write.
+	Mailbox = shareable(onServer("mailbox", (*queries.Queries).MailboxOwners), (*queries.Queries).MailboxShares)
+	Message = shareable(onServer("message", (*queries.Queries).MessageOwners), (*queries.Queries).MessageShares)
+	// Sender is an address of an account. Sending from it needs Write, and nobody else gets that.
 	Sender = onServer("sender", (*queries.Queries).SenderOwners)
 
 	Draft = here("draft", (*queries.Queries).DraftOwners)
@@ -111,14 +152,14 @@ var (
 	Outgoing = here("outgoing message", (*queries.Queries).OutgoingOwners)
 
 	// Calendar is a calendar with its name and colour, and what is in it.
-	Calendar = onServer("calendar", (*queries.Queries).CalendarOwners)
-	Event    = onServer("event", (*queries.Queries).EventOwners)
+	Calendar = shareable(onServer("calendar", (*queries.Queries).CalendarOwners), (*queries.Queries).CollectionShares)
+	Event    = shareable(onServer("event", (*queries.Queries).EventOwners), (*queries.Queries).ObjectShares)
 
-	AddressBook = onServer("address book", (*queries.Queries).AddressBookOwners)
-	Contact     = onServer("contact", (*queries.Queries).ContactOwners)
+	AddressBook = shareable(onServer("address book", (*queries.Queries).AddressBookOwners), (*queries.Queries).CollectionShares)
+	Contact     = shareable(onServer("contact", (*queries.Queries).ContactOwners), (*queries.Queries).ObjectShares)
 
 	// Collection is a calendar or an address book, if it does not matter which.
-	Collection = onServer("collection", (*queries.Queries).CollectionOwners)
+	Collection = shareable(onServer("collection", (*queries.Queries).CollectionOwners), (*queries.Queries).CollectionShares)
 	// CollectionSettings is what only Scrinium knows of one: whether it is shown,
 	// and whether the user wants it to be read-only.
 	CollectionSettings = here("settings of a collection", (*queries.Queries).CollectionSettingsOwners)
@@ -143,15 +184,26 @@ func New(db *sql.DB, imports func(id string) (owner int64, ok bool)) *Checker {
 	return &Checker{q: queries.New(db), imports: imports}
 }
 
-// decide is the rule for everything.
-func decide(userID int64, x owned) Grant {
+// share is what others let a user do with something.
+type share int
+
+const (
+	notShared share = iota
+	toRead
+	toWrite
+)
+
+// decide is the rule for everything. A share never allows more than the connection of
+// the owner, so a share to write is one to read while that is read-only.
+func decide(userID int64, x owned, others share) Grant {
+	g := Grant{Owner: x.userID, Level: Write, Shared: x.userID != userID}
 	switch {
-	case userID == 0 || x.userID != userID:
+	case userID == 0 || g.Shared && others == notShared:
 		return Grant{}
-	case !x.writable:
-		return Grant{Owner: x.userID, Level: Read}
+	case !x.writable || g.Shared && others == toRead:
+		g.Level = Read
 	}
-	return Grant{Owner: x.userID, Level: Write}
+	return g
 }
 
 // Each returns what a user may do with several things. Those with which they may
@@ -169,8 +221,21 @@ func (c *Checker) Each(ctx context.Context, userID int64, kind Kind, ids []int64
 	if err != nil {
 		return nil, err
 	}
+	shares := map[int64]bool{}
+	if kind.shares != nil && slices.ContainsFunc(owners, func(x owned) bool { return x.userID != userID }) {
+		if shares, err = (*kind.shares)(ctx, c.q, userID, string(list)); err != nil {
+			return nil, err
+		}
+	}
 	for _, x := range owners {
-		if g := decide(userID, x); g.Level > Nothing {
+		others := notShared
+		if write, ok := shares[x.id]; ok {
+			others = toRead
+			if write {
+				others = toWrite
+			}
+		}
+		if g := decide(userID, x, others); g.Level > Nothing {
 			grants[x.id] = g
 		}
 	}
@@ -193,13 +258,15 @@ func (c *Checker) AskImport(userID int64, need Level, id string) (Grant, error) 
 	if !ok {
 		return Grant{}, ErrNothing
 	}
-	return decide(userID, owned{userID: owner, writable: true}).enough(need)
+	return decide(userID, owned{userID: owner, writable: true}, notShared).enough(need)
 }
 
 func (g Grant) enough(need Level) (Grant, error) {
 	switch {
 	case g.Level == Nothing:
 		return Grant{}, ErrNothing
+	case g.Level < need && g.Shared:
+		return Grant{}, ErrSharedToRead
 	case g.Level < need:
 		return Grant{}, ErrReadOnly
 	}

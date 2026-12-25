@@ -1293,6 +1293,7 @@
     "wrongLogin": "Benutzername oder Passwort ist falsch.",
     "tooManyAttempts": "Zu viele Fehlversuche.",
     "onlyReading": "Das kannst du nur lesen, nicht ändern.",
+    "onlyOwner": "Das ist mit dir geteilt. Das kann nur, wem es gehört.",
     "wrongOrigin": "Die Anfrage kommt nicht von der Adresse von Scrinium. Ein Reverse Proxy muss den Host-Header weitergeben.",
     "tooLong": "Dieser Text ist zu lang.",
     "tooLongToFormat": "Dieser Text ist zu lang, um ihn zu formatieren.",

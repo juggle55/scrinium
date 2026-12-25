@@ -582,6 +582,11 @@ var everything = []string{
 	`INSERT INTO contact_emails (object_id, position, addr, domain) VALUES (?1 * 10 + 1, 0, 'friend@example.test', 'example.test')`,
 	`INSERT INTO contact_words (rowid, words) VALUES (?1 * 10 + 1, 'friend')`,
 	`INSERT INTO contact_search (rowid, name) VALUES (?1 * 10 + 1, 'friend')`,
+
+	// With the first user, in both directions. It is about the one who is deleted.
+	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT ?1, id, 'mailbox', ?1, 'read', '' FROM users WHERE id <> ?1 LIMIT 1`,
+	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT user_id, ?1, 'mailbox', b.id, 'read', '' FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE user_id <> ?1 LIMIT 1`,
+	`INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES ('', ?1, ?1, 'me', 'mailbox', ?1, 'INBOX', 'seen', 1)`,
 	`UPDATE users SET invitation_calendar = ?1, passkey_handle = randomblob(32) WHERE id = ?1`,
 }
 

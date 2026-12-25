@@ -96,10 +96,10 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
                 e.preventDefault(); // keeps the focus in the field
                 choose(a);
               }}
-              className={`flex min-h-11 cursor-pointer items-center gap-1.5 px-3 max-md:min-h-12 max-md:text-15 ${i === active ? "bg-selected" : ""}`}
+              className={`flex min-h-11 cursor-pointer items-center gap-1.5 px-3 max-md:min-h-13 max-md:flex-col max-md:items-start max-md:justify-center max-md:gap-0 max-md:text-15 ${i === active ? "bg-selected" : ""}`}
             >
-              {a.name && <span className="max-w-[60%] shrink-0 truncate">{a.name} </span>}
-              <span className="min-w-0 truncate text-muted">{a.addr}</span>
+              {a.name && <span className="max-w-[60%] shrink-0 truncate max-md:max-w-full">{a.name} </span>}
+              <span className="max-w-full min-w-0 truncate text-muted max-md:text-13">{a.addr}</span>
             </li>
           ))}
         </ul>

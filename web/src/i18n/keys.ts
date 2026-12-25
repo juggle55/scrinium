@@ -499,6 +499,18 @@ export type Texts = {
     };
     yours: string;
   };
+  frame: {
+    allAccounts: string;
+    folders: string;
+    logOut: (args: { name: string }) => string;
+    loggedIn: (args: { name: string }) => string;
+    mail: string;
+    parts: string;
+    rail: string;
+    refresh: string;
+    write: string;
+    writeFrom: string;
+  };
   imageSettings: {
     about: string;
     check: string;
@@ -598,24 +610,33 @@ export type Texts = {
   };
   list: {
     addAccount: string;
+    choose: string;
     empty: string;
     emptyFolder: string;
+    endSelection: string;
     failed: (args: { reason: string }) => string;
+    filter: string;
+    filters: {
+      all: string;
+      attachments: string;
+      starred: string;
+      unread: string;
+    };
     flag: string;
     flagged: string;
     hasAttachments: string;
     markAsRead: string;
     markAsUnread: string;
-    markRead: string;
-    markUnread: string;
     messages: string;
     moveOneAccount: string;
     noFolder: string;
     noFolderText: string;
+    noMatch: string;
     noSender: string;
     olderFailed: string;
     pickOne: string;
     retry: string;
+    searchAll: string;
     select: (args: { subject: string }) => string;
     selectAll: string;
     selectLoaded: string;
@@ -623,6 +644,7 @@ export type Texts = {
     selectedMessages: string;
     unflag: string;
     unread: string;
+    waiting: string;
   };
   loading: string;
   login: {
@@ -654,6 +676,8 @@ export type Texts = {
   };
   menu: string;
   message: {
+    actions: string;
+    actionsOf: (args: { name: string }) => string;
     always: string;
     alwaysSettings: string;
     attachments: string;
@@ -661,6 +685,7 @@ export type Texts = {
     cc: string;
     checkedBy: (args: { server: string }) => string;
     date: string;
+    details: string;
     download: string;
     earlier: string;
     formatted: string;
@@ -669,6 +694,7 @@ export type Texts = {
     goOn: string;
     imagesFailed: (args: { n: number }) => string;
     incomplete: string;
+    junk: string;
     label: string;
     loadThem: string;
     loadingImages: string;
@@ -679,6 +705,7 @@ export type Texts = {
       unknown: string;
     };
     original: string;
+    others: (args: { n: number }) => string;
     plain: string;
     print: string;
     printAll: string;
@@ -689,6 +716,7 @@ export type Texts = {
     source: string;
     text: string;
     to: string;
+    toPeople: (args: { people: string }) => string;
     tryAgain: string;
   };
   move: string;
@@ -789,7 +817,6 @@ export type Texts = {
     settings: string;
     stuck: (args: { n: number }) => string;
     syncing: string;
-    unified: string;
     unread: (args: { n: number }) => string;
     waiting: (args: { n: number }) => string;
   };
@@ -984,6 +1011,7 @@ export type Texts = {
       flag: string;
       forward: string;
       help: string;
+      junk: string;
       newContact: string;
       newEvent: string;
       period: string;
@@ -1059,4 +1087,13 @@ export type Texts = {
     untitled: string;
   };
   userName: string;
+  views: {
+    archive: string;
+    drafts: string;
+    inbox: string;
+    junk: string;
+    sent: string;
+    starred: string;
+    trash: string;
+  };
 };

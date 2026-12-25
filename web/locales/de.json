@@ -46,8 +46,28 @@
     "junk": "Spam",
     "trash": "Papierkorb"
   },
+  "views": {
+    "inbox": "Posteingänge",
+    "starred": "Markiert",
+    "sent": "Gesendet",
+    "drafts": "Entwürfe",
+    "archive": "Archiv",
+    "junk": "Spam",
+    "trash": "Papierkorb"
+  },
+  "frame": {
+    "rail": "Konten und Seiten",
+    "folders": "Ordner",
+    "parts": "Seiten",
+    "allAccounts": "Alle Konten",
+    "refresh": "Aktualisieren",
+    "mail": "Mail",
+    "write": "Schreiben",
+    "writeFrom": "Neue Nachricht von",
+    "loggedIn": "Du bist angemeldet als {name}.",
+    "logOut": "{name} abmelden"
+  },
   "pages": {
-    "unified": "Alle Posteingänge",
     "drafts": "Entwürfe",
     "outbox": "Postausgang",
     "calendar": "Kalender",
@@ -74,8 +94,6 @@
     "retry": "Noch einmal",
     "messages": "Nachrichten",
     "pickOne": "Wähle eine Nachricht aus oder öffne mit j die erste.",
-    "markUnread": "Als ungelesen markieren",
-    "markRead": "Als gelesen markieren",
     "flag": "Markieren",
     "unflag": "Markierung entfernen",
     "select": "Auswählen: {subject}",
@@ -84,6 +102,18 @@
     "flagged": "Markiert",
     "hasAttachments": "Mit Anhängen",
     "selected": "{n} ausgewählt",
+    "choose": "Auswählen",
+    "endSelection": "Auswahl beenden",
+    "searchAll": "Alles durchsuchen",
+    "filter": "Filter",
+    "filters": {
+      "all": "Alle",
+      "unread": "Ungelesen",
+      "starred": "Markiert",
+      "attachments": "Mit Anhang"
+    },
+    "noMatch": "Keine Nachricht passt zu diesem Filter.",
+    "waiting": "Die Ordner dieses Kontos sind noch nicht geladen.",
     "selectAll": "Alle auswählen",
     "selectLoaded": "Alle geladenen auswählen",
     "selectedMessages": "Ausgewählte Nachrichten",
@@ -191,7 +221,13 @@
     "reply": "Antworten",
     "replyAll": "Allen antworten",
     "forward": "Weiterleiten",
-    "goOn": "Weiterschreiben"
+    "goOn": "Weiterschreiben",
+    "actions": "Aktionen für diese Nachricht",
+    "actionsOf": "Aktionen für die Nachricht von {name}",
+    "junk": "In den Spam-Ordner",
+    "toPeople": "an {people}",
+    "others": "{n, plural, one {# weitere} other {# weitere}}",
+    "details": "Alle Adressen zeigen"
   },
   "compose": {
     "back": "Zurück",
@@ -297,7 +333,7 @@
   },
   "shortcuts": {
     "title": "Tastenkürzel",
-    "note": "Sind Nachrichten ausgewählt, gelten e, #, u und s für alle davon. Hast du in eine formatierte Nachricht geklickt, klicke zuerst wieder daneben.",
+    "note": "Sind Nachrichten ausgewählt, gelten e, !, #, u und s für alle davon. Hast du in eine formatierte Nachricht geklickt, klicke zuerst wieder daneben.",
     "inCalendar": "Im Kalender",
     "inContacts": "In den Kontakten",
     "keys": {
@@ -307,6 +343,7 @@
       "escape": "Auswahl aufheben, Nachricht schließen oder Suche verlassen",
       "select": "Geöffnete Nachricht auswählen",
       "archive": "Archivieren",
+      "junk": "In den Spam-Ordner verschieben",
       "delete": "Löschen",
       "seen": "Als ungelesen oder gelesen markieren",
       "flag": "Markieren oder Markierung entfernen",

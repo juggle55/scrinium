@@ -1,0 +1,57 @@
+import type { ReactNode } from "react";
+import { MenuButton } from "./frame/MenuButton";
+import { t } from "./i18n";
+import { openDrawer, useDrawer } from "./router";
+import { useScreen } from "./screen";
+import { Icon } from "./ui/Icon";
+
+type Props = {
+  title: string;
+  /** Next to the title, or below it on phones. */
+  detail?: string;
+  /** A message is open, whose subject is the heading of the page then. */
+  below?: boolean;
+  /** At the end of the line with the title. */
+  actions?: ReactNode;
+  /** Below the title. On phones, only the actions are there. */
+  children?: ReactNode;
+};
+
+/** The top of a list. Where the folders have no column, the title or the menu opens them. */
+export function ListHead({ title, detail, below = false, actions, children }: Props) {
+  const screen = useScreen();
+  const open = useDrawer();
+  const Heading = below ? "h2" : "h1";
+  if (screen === "phone") {
+    return (
+      <header data-bar className="flex h-15 shrink-0 items-center border-b border-line bg-surface-side px-3.5 box-content">
+        <MenuButton />
+        <div className="ml-1 min-w-0 flex-1">
+          <Heading className="truncate text-18 leading-[1.375rem] font-bold">{title}</Heading>
+          {detail && <p className="truncate text-12 text-muted">{detail}</p>}
+        </div>
+        <div className="-mr-2 flex shrink-0">{actions}</div>
+      </header>
+    );
+  }
+  return (
+    <header data-bar className="@container shrink-0 pt-2.5">
+      <div className="mb-1 flex min-h-11 items-center gap-2.5 px-4.5">
+        <Heading className={`min-w-0 truncate text-20 font-bold ${screen === "wide" ? "" : "-ml-2"}`}>
+          {screen === "wide" ? (
+            title
+          ) : (
+            <button type="button" data-menu aria-haspopup="dialog" aria-expanded={open} title={t.frame.folders} onClick={openDrawer} className="flex h-11 max-w-full items-center gap-1.5 rounded-control px-2 hover:bg-selected/50">
+              <span className="truncate">{title}</span>
+              <Icon name="chevronDown" size={16} />
+            </button>
+          )}
+        </Heading>
+        {/* In a narrow list there is only room for the title. The rail has the account and the number. */}
+        {detail && <span className="min-w-0 flex-1 truncate pt-1 text-13 text-muted @max-[20rem]:sr-only">{detail}</span>}
+        {actions && <div className="-mr-2 ml-auto flex shrink-0">{actions}</div>}
+      </div>
+      {children}
+    </header>
+  );
+}

@@ -1,0 +1,103 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { possibleSenders, senderLabel } from "../accounts.ts";
+import { showDialog } from "../actions";
+import { api, type User } from "../api";
+import CalendarList from "../calendar/CalendarList";
+import AddressBookList from "../contacts/AddressBookList";
+import { t } from "../i18n";
+import type { Place } from "../place.ts";
+import { accountsQuery } from "../queries";
+import { navigate } from "../router";
+import { setUser } from "../session";
+import { Dot } from "../ui/Dot";
+import { IconButton } from "../ui/IconButton";
+import { Menu } from "../ui/Menu";
+import { SplitButton } from "../ui/SplitButton";
+import { useWrite } from "../write";
+import { AccountFolders, AllFolders } from "./Folders";
+
+type Props = { place: Place; /** The account chosen in the rail, or 0. */ chosen: number };
+
+/** What the column is about, as its title and for screen readers. */
+export const columnTitle = ({ part }: Place) => (part === "calendar" || part === "contacts" ? t.pages[part] : "Scrinium");
+export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calendar.calendars : part === "contacts" ? t.addressBook.addressBooks : t.frame.folders);
+
+/** The folders, or what the other parts have in their place. */
+export function ColumnContent({ place, chosen }: Props) {
+  const accounts = useQuery(accountsQuery).data;
+  if (place.part === "calendar") {
+    return <CalendarList />;
+  }
+  if (place.part === "contacts") {
+    return <AddressBookList />;
+  }
+  if (accounts?.length === 0) {
+    return <p className="px-2.5 py-2 text-14 text-muted">{t.pages.noAccounts}</p>;
+  }
+  const account = accounts?.find((a) => a.id === chosen);
+  return account ? <AccountFolders account={account} place={place} /> : <AllFolders place={place} />;
+}
+
+/** Beside the rail, where there is room. */
+export function Column({ place, chosen, user }: Props & { user: User }) {
+  return (
+    <nav aria-label={columnLabel(place)} className="flex w-68 shrink-0 flex-col border-r border-line bg-surface-side">
+      <div className="flex shrink-0 items-center px-3 pt-3 pb-1.5">
+        <span className="min-w-0 flex-1 truncate pl-2 text-center text-16 font-bold">{columnTitle(place)}</span>
+        <AppMenu user={user} />
+      </div>
+      {place.part === "mail" && <WriteButton chosen={chosen} className="mx-3 mb-3.5 shrink-0" />}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        <ColumnContent place={place} chosen={chosen} />
+      </div>
+    </nav>
+  );
+}
+
+/** A new message, from the usual address or another one. Missing if there is nothing to send from. */
+export function WriteButton({ chosen, className }: { chosen: number; className?: string }): ReactNode {
+  const accounts = useQuery(accountsQuery).data;
+  const { sender, write, isPending, isError } = useWrite(chosen);
+  if (sender === undefined) {
+    return null;
+  }
+  const senders = possibleSenders(accounts, 0);
+  return (
+    <SplitButton
+      icon="compose"
+      shortcut="c"
+      disabled={isPending}
+      onClick={() => write()}
+      items={
+        senders.length > 1
+          ? senders.map((s) => ({
+              label: senderLabel(s),
+              mark: <Dot color={accounts?.find((a) => a.id === s.accountId)?.color ?? ""} />,
+              onSelect: () => write({ accountId: s.accountId, senderId: s.id }),
+            }))
+          : []
+      }
+      menuLabel={t.frame.writeFrom}
+      className={className}
+    >
+      {isError ? t.pages.newMessageFailed : t.pages.newMessage}
+    </SplitButton>
+  );
+}
+
+function AppMenu({ user }: { user: User }) {
+  const logout = useMutation({ mutationFn: api.logout, onSuccess: () => setUser(null) });
+  return (
+    <Menu
+      label={t.menu}
+      items={[
+        { label: t.shortcuts.title, shortcut: "?", onSelect: () => showDialog({ kind: "shortcuts" }) },
+        { label: t.pages.settings, icon: "settings", onSelect: () => navigate("/settings") },
+        { label: logout.isError ? t.login.logOutFailed : t.frame.logOut({ name: user.name }), disabled: logout.isPending, onSelect: () => logout.mutate(), group: true },
+      ]}
+    >
+      {(trigger) => <IconButton icon="menu" label={t.menu} {...trigger} />}
+    </Menu>
+  );
+}

@@ -1,14 +1,24 @@
 import type { Target } from "./actions";
 import { t } from "./i18n";
-import { Icon } from "./ui/Icon";
-import type { IconName } from "./ui/icons.ts";
+import { IconButton } from "./ui/IconButton";
+import { Menu, type MenuItem } from "./ui/Menu";
 
 /** What can be done with messages, one or many. */
-export type MessageActions = Record<"archive" | "remove" | "move" | "toggleSeen" | "toggleFlag", (list: Target[]) => void>;
+export type MessageActions = Record<"archive" | "junk" | "remove" | "move" | "toggleSeen" | "toggleFlag", (list: Target[]) => void>;
+
+/** What is possible with them. */
+export type Offered = {
+  /** Whether something can change, apart from what is read. */
+  changeable: boolean;
+  /** Whether they can be marked as read or unread. */
+  seenChangeable: boolean;
+  /** Whether they can go to the junk folder. */
+  junkable: boolean;
+};
 
 export const sameAccount = (list: Target[]) => list.every((m) => m.accountId === list[0].accountId);
 
-type Props = {
+type Props = Offered & {
   /** What the actions concern. */
   chosen: Target[];
   /** How many lines are selected. */
@@ -17,20 +27,31 @@ type Props = {
   loaded: number;
   more: boolean;
   onToggleAll: () => void;
+  onEnd: () => void;
   does: MessageActions;
-  /** Whether something can change, apart from what is read. */
-  changeable: boolean;
-  /** Whether they can be marked as read or unread. */
-  seenChangeable: boolean;
 };
 
-/** Above the list: selects all messages, and changes the selected ones. */
-export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, does, changeable, seenChangeable }: Props) {
+/** In place of the filters while messages are selected: selects all, and changes the selected ones. */
+export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, onEnd, does, changeable, seenChangeable, junkable }: Props) {
+  const unread = chosen.some((m) => !m.seen);
+  const seen: MenuItem = { label: unread ? t.list.markAsRead : t.list.markAsUnread, icon: "envelope", shortcut: "u", onSelect: () => does.toggleSeen(chosen) };
+  const items: MenuItem[] = [
+    ...(seenChangeable ? [seen] : []),
+    ...(changeable
+      ? [
+          { label: chosen.some((m) => !m.flagged) ? t.list.flag : t.list.unflag, icon: "starred", tone: "starred", shortcut: "s", onSelect: () => does.toggleFlag(chosen) } satisfies MenuItem,
+          { label: sameAccount(chosen) ? t.move : t.list.moveOneAccount, icon: "move", disabled: !sameAccount(chosen), onSelect: () => does.move(chosen) } satisfies MenuItem,
+        ]
+      : []),
+    ...(junkable ? [{ label: t.message.junk, icon: "junk", tone: "junk", shortcut: "!", onSelect: () => does.junk(chosen) } satisfies MenuItem] : []),
+  ];
   return (
-    <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line pr-2 pl-4 text-14">
-      <label className="flex min-w-0 flex-1 items-center gap-3 text-muted">
+    <div className="@container flex h-13 shrink-0 items-center gap-1 pr-2.5 pl-1.5">
+      <IconButton icon="close" label={t.list.endSelection} iconSize={16} onClick={onEnd} />
+      <label className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-13">
         <input
           type="checkbox"
+          className="size-4 shrink-0"
           checked={count > 0 && count === loaded}
           ref={(box) => {
             if (box) {
@@ -39,65 +60,24 @@ export default function SelectionBar({ chosen, count, loaded, more, onToggleAll,
           }}
           onChange={onToggleAll}
         />
-        <span className="truncate">
-          {count > 0 ? t.list.selected({ n: count }) : more ? t.list.selectLoaded : t.list.selectAll}
-        </span>
+        <span className="truncate">{count > 0 ? t.list.selected({ n: count }) : more ? t.list.selectLoaded : t.list.selectAll}</span>
       </label>
       {chosen.length > 0 && (
         <div role="toolbar" aria-label={t.list.selectedMessages} className="flex shrink-0">
           {changeable && (
             <>
-              <IconButton label={`${t.archive} (e)`} icon="archive" onClick={() => does.archive(chosen)} />
-              <IconButton label={`${t.delete} (#)`} icon="trash" onClick={() => does.remove(chosen)} />
-              <IconButton
-                label={sameAccount(chosen) ? t.move : t.list.moveOneAccount}
-                icon="move"
-                disabled={!sameAccount(chosen)}
-                onClick={() => does.move(chosen)}
-              />
+              <IconButton label={t.archive} shortcut="e" icon="archive" tone="archive" onClick={() => does.archive(chosen)} />
+              <IconButton label={t.delete} shortcut="#" icon="trash" tone="danger" onClick={() => does.remove(chosen)} />
             </>
           )}
-          {seenChangeable && (
-            <IconButton
-              label={`${chosen.some((m) => !m.seen) ? t.list.markAsRead : t.list.markAsUnread} (u)`}
-              icon="envelope"
-              onClick={() => does.toggleSeen(chosen)}
-            />
-          )}
-          {changeable && (
-            <IconButton
-              label={`${chosen.some((m) => !m.flagged) ? t.list.flag : t.list.unflag} (s)`}
-              icon="starred"
-              onClick={() => does.toggleFlag(chosen)}
-            />
+          {seenChangeable && <IconButton label={seen.label} shortcut="u" icon="envelope" className="@max-[22rem]:hidden" onClick={seen.onSelect} />}
+          {items.length > 0 && (
+            <Menu items={items} label={t.blocks.more}>
+              {(trigger) => <IconButton icon="more" label={t.blocks.more} {...trigger} />}
+            </Menu>
           )}
         </div>
       )}
     </div>
-  );
-}
-
-function IconButton({
-  label,
-  icon,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  icon: IconName;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="rounded-control p-2 hover:bg-selected/50 disabled:opacity-40"
-    >
-      <Icon name={icon} size={18} />
-    </button>
   );
 }

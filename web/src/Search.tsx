@@ -1,26 +1,31 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, type MessagePage } from "./api";
-import { MenuButton } from "./Drawer";
 import { AllFound, Best, useFound, type Elsewhere } from "./Found";
 import { folderLabel } from "./folders";
 import { t } from "./i18n";
+import { ListHead } from "./ListHead";
 import MessageList from "./MessageList";
 import { accountsQuery, mailboxesQuery, searchKey } from "./queries";
-import { navigate, usePageState } from "./router";
+import { navigate, pageState, usePageState } from "./router";
+import { useScreen } from "./screen";
 import { useShortcuts } from "./shortcuts";
 import { useTextSearch, type TextSearch } from "./textSearch";
+import { Button } from "./ui/Button";
 import { errorText } from "./ui/classes";
+import { IconButton } from "./ui/IconButton";
+import { SearchField } from "./ui/SearchField";
+import { useKept } from "./useKept";
 
 const typingDelay = 200;
-const maxOpened = 1000; // the server allows as many again for hits in texts
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Kept in the browser history, so that search terms are not in the address. */
 type SearchState = {
   query: string;
-  /** The page to return to. */
+  /** The page to return to, and what it had stored. */
   from: string;
+  fromState?: unknown;
   /** The folder the search was opened from. */
   mailbox?: number;
   /** Search only this folder, or only one kind of things. */
@@ -32,12 +37,17 @@ type SearchState = {
 type Only = "here" | "mail" | Elsewhere;
 
 export function openSearch(from: string, mailbox?: number, query = "") {
-  navigate("/search", { state: { query, from, mailbox } satisfies SearchState });
+  navigate("/search", { state: { query, from, fromState: pageState() ?? undefined, mailbox } satisfies SearchState });
 }
+
+/** Where the search was opened, whose folders stay beside it. */
+export const searchedFrom = (state: unknown) => (state as Partial<SearchState> | null)?.from ?? "/";
 
 export default function Search({ selected }: { selected?: number }) {
   const state: SearchState = { query: "", from: "/", ...usePageState<SearchState>() };
   const { query, from } = state;
+  const phone = useScreen() === "phone";
+  const accounts = useQuery(accountsQuery).data;
   const mailbox = useQuery(mailboxesQuery).data?.find((m) => m.id === state.mailbox);
   const only = state.only === "here" && !state.mailbox ? undefined : state.only;
   const mailboxId = only === "here" ? state.mailbox : undefined;
@@ -68,7 +78,7 @@ export default function Search({ selected }: { selected?: number }) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => change({ query: value.trim() }), typingDelay);
   }
-  const leave = () => navigate(from, { replace: true });
+  const leave = () => navigate(from, { replace: true, state: state.fromState ?? null });
 
   useShortcuts({
     "/": () => input.current?.select(),
@@ -76,20 +86,12 @@ export default function Search({ selected }: { selected?: number }) {
     ...(query === "" && { Escape: leave }),
   });
 
-  // Reading a message must not remove it from a search for unread ones.
   const search = JSON.stringify([query, mailboxId]);
-  const kept = useRef({ search, ids: new Set<number>(), texts: new Set<number>() });
-  if (kept.current.search !== search) {
-    kept.current = { search, ids: new Set(), texts: new Set() };
-  }
-  if (selected !== undefined) {
-    kept.current.ids.add(selected);
-  }
+  const kept = useKept(search, selected);
   const load = (before: string, signal: AbortSignal): Promise<MessagePage> =>
-    api.search({ query, mailboxId, timeZone, before, limit: 100, keep: keep() }, signal);
-  const keep = () => [...new Set([...[...kept.current.ids].slice(-maxOpened), ...kept.current.texts])];
+    api.search({ query, mailboxId, timeZone, before, limit: 100, keep: kept.ids() }, signal);
 
-  const texts = useTextSearch({ query, mailboxId, timeZone }, kept.current.texts);
+  const texts = useTextSearch({ query, mailboxId, timeZone }, kept.texts);
   // Enter may come before the last letters are searched for.
   const [startFor, setStartFor] = useState<string>();
   useEffect(() => {
@@ -99,16 +101,13 @@ export default function Search({ selected }: { selected?: number }) {
     }
   }, [startFor, search]);
 
-  return (
+  const head = (
     <>
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface-side px-4 py-2 text-14">
-        <h1 className="sr-only">{t.search}</h1>
-        <MenuButton />
-        <input
+      <ListHead title={t.search} below={selected !== undefined} actions={<IconButton icon="close" label={t.close} onClick={leave} />} />
+      <div className="shrink-0 px-4.5 pb-2.5 max-md:px-3.5 max-md:pt-2.5">
+        <SearchField
           ref={input}
-          type="search"
-          aria-label={t.searching.label}
-          placeholder={t.searching.label}
+          label={t.searching.label}
           autoFocus={query === ""}
           autoComplete="off"
           spellCheck={false}
@@ -130,14 +129,12 @@ export default function Search({ selected }: { selected?: number }) {
               e.currentTarget.blur(); // now the shortcuts work
             }
           }}
-          // On phones the choice below goes to a second line.
-          className="min-w-24 flex-1 rounded-control border border-line-strong bg-surface-raised px-3 py-1.5 text-16 max-md:basis-[calc(100%-3rem)] md:text-14"
         />
         <select
           aria-label={t.searching.where}
           value={only ?? ""}
           onChange={(e) => change({ only: (e.target.value || undefined) as Only | undefined })}
-          className="max-w-40 rounded-control border border-line-strong bg-surface-raised px-2 py-1.5 text-16 max-md:max-w-60 md:text-14"
+          className="mt-2 h-11 w-full rounded-control border border-line-strong bg-surface-raised px-2.5 text-14 max-md:h-12 max-md:text-16"
         >
           <option value="">{t.searching.everywhere}</option>
           <option value="mail">{t.searching.messages}</option>
@@ -145,31 +142,50 @@ export default function Search({ selected }: { selected?: number }) {
           <option value="contacts">{t.pages.contacts}</option>
           <option value="calendar">{t.pages.calendar}</option>
         </select>
-        <button type="button" onClick={leave} className="rounded-control px-2 py-1.5 text-muted hover:underline max-md:ml-auto">
-          {t.close}
-        </button>
-      </header>
-      {query === "" ? (
-        <Help />
-      ) : !inMail ? (
-        <AllFound key={only} only={only} found={found} />
-      ) : (
-        <>
-          <Texts search={texts.search} onStart={() => void texts.start()} onCancel={texts.cancel} />
-          <MessageList
-            queryKey={searchKey(query, mailboxId)}
-            load={load}
-            placeholder={keepPreviousData}
-            path="/search"
-            selected={selected}
-            onLeave={leave}
-            showFolders
-            keepInPlace
-            above={!only && <Best found={found} onAll={(only) => change({ only })} />}
-            emptyText={emptyText(texts.search)}
-          />
-        </>
-      )}
+      </div>
+      {query !== "" && inMail && <Texts search={texts.search} onStart={() => void texts.start()} onCancel={texts.cancel} />}
+    </>
+  );
+  if (query === "" || !inMail) {
+    return (
+      <Beside head={head} title={t.search} phone={phone}>
+        {query === "" ? <Help /> : <AllFound key={only} only={only as Elsewhere} found={found} />}
+      </Beside>
+    );
+  }
+  return (
+    <MessageList
+      queryKey={searchKey(query, { mailboxId })}
+      load={load}
+      placeholder={keepPreviousData}
+      path="/search"
+      selected={selected}
+      onLeave={leave}
+      title={t.search}
+      head={head}
+      showAccounts={!mailboxId && (accounts?.length ?? 0) > 1}
+      showFolders
+      keepInPlace
+      above={!only && <Best found={found} onAll={(only) => change({ only })} />}
+      emptyText={emptyText(texts.search)}
+    />
+  );
+}
+
+/** What is no list of messages, in the same place. */
+function Beside({ head, title, phone, children }: { head: ReactNode; title: string; phone: boolean; children: ReactNode }) {
+  return (
+    <>
+      <div
+        data-list
+        role={phone ? "main" : "region"}
+        aria-label={title}
+        className="flex min-h-0 w-full min-w-0 flex-col bg-surface-list md:box-content md:w-[clamp(18rem,36%,25rem)] md:shrink-0 md:border-r md:border-line wide:w-100 min-[100rem]:w-110"
+      >
+        {head}
+        {children}
+      </div>
+      {!phone && <main className="min-w-0 flex-1 bg-surface-read" />}
     </>
   );
 }
@@ -193,7 +209,7 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
   const { state, searching, errors, incomplete, found, stopped } = search;
   const running = state === "running";
   return (
-    <div className="shrink-0 border-b border-line px-4 py-2 text-14">
+    <div className="shrink-0 border-b border-line px-4.5 pb-2.5 text-13 max-md:px-3.5">
       <div className="flex min-h-7 items-center gap-3">
         <p role="status" className="min-w-0 flex-1 text-muted">
           {state === "off" && t.searching.withoutTexts}
@@ -202,13 +218,9 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
           {state === "cancelled" && t.searching.cancelled({ n: found })}
           {state === "done" && t.searching.done({ n: found })}
         </p>
-        <button
-          type="button"
-          onClick={running ? onCancel : onStart}
-          className="shrink-0 rounded-control border border-line-strong px-3 py-1 font-medium"
-        >
+        <Button onClick={running ? onCancel : onStart} className="shrink-0 px-3">
           {running ? t.cancel : state === "off" ? t.searching.start : t.searching.again}
-        </button>
+        </Button>
       </div>
       {errors.map((e) => (
         <p key={e.accountId} role="alert" className={`mt-1 ${errorText}`}>
@@ -223,7 +235,7 @@ function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () 
 
 function Help() {
   return (
-    <section className="mx-auto w-full max-w-md overflow-y-auto p-6 text-14">
+    <section className="min-h-0 w-full flex-1 overflow-y-auto px-4.5 py-3 text-14">
       <p className="text-muted">{t.searching.help}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
         {Object.values(t.searching.examples).map(({ query, meaning }) => (

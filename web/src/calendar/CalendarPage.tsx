@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarEvent } from "../api";
-import { MenuButton } from "../Drawer";
+import { MenuButton } from "../frame/MenuButton";
 import { say, t } from "../i18n";
 import { Marked } from "../parts";
 import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";

@@ -1,7 +1,7 @@
 import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Message, type MessageDetail, type Notice as EventNotice } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
-import { conversationKey, mailboxesQuery } from "./queries";
+import { conversationKey, mailboxesQuery, viewsQuery } from "./queries";
 import { queryClient } from "./session";
 import { createStore } from "./store";
 
@@ -123,6 +123,7 @@ async function reload() {
     queryClient.invalidateQueries({ queryKey: ["messages"] }),
     queryClient.invalidateQueries({ queryKey: conversationKey }),
     queryClient.invalidateQueries({ queryKey: mailboxesQuery.queryKey }),
+    queryClient.invalidateQueries({ queryKey: viewsQuery.queryKey }),
   ]).catch(() => {});
 }
 

@@ -55,7 +55,7 @@ export function peopleText(people: ConversationPerson[], me: string): string {
 }
 
 /** The first name, or what comes before the @. */
-function shortName(name: string): string {
+export function shortName(name: string): string {
   const [last, first] = name.split(", ");
   return (first ?? last).split(/[\s@]/)[0] || name;
 }

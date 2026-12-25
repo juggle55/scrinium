@@ -1,25 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ConversationMessage } from "./api";
 import { middle, startAt } from "./conversations.ts";
 import { fullDateTime, shortDate } from "./format";
 import { folderLabel } from "./folders";
 import { t } from "./i18n";
-import { MessageContent } from "./MessageView";
+import { AccountTag, Loading, LoadFailed, MessageContent, SenderAvatar } from "./MessageView";
 import { conversationQuery, mailboxesQuery, messageQuery } from "./queries";
 import { useShortcuts } from "./shortcuts";
-import { errorBox, secondaryButton } from "./ui/classes";
-
-type Props = {
-  /** Any message of the conversation. */
-  id: number;
-  onClose: () => void;
-  /** Buttons for the whole conversation. */
-  actions: ReactNode;
-};
 
 /** The messages of a conversation below each other. Remount it to switch to another. */
-export default function ConversationView({ id, onClose, actions }: Props) {
+export default function ConversationView({ id }: { /** Any message of it. */ id: number }) {
   const query = useQuery(conversationQuery(id));
   const list = query.data;
 
@@ -72,31 +63,23 @@ export default function ConversationView({ id, onClose, actions }: Props) {
 
   let button = false;
   return (
-    <article aria-label={t.conversation.label} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-read">
+    <article data-open aria-label={t.conversation.label} className="flex min-h-0 flex-1 flex-col">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex justify-end px-4 pt-3 lg:hidden">
-          <button type="button" onClick={onClose} className={secondaryButton}>
-            {t.message.back}
-          </button>
-        </div>
-        {query.isPending && <p className="p-6 text-14 text-muted">{t.loading}</p>}
-        {query.isError && !list && (
-          <div className="space-y-3 p-6">
-            <p className={errorBox}>{query.error.message}</p>
-            <button type="button" onClick={() => query.refetch()} className={secondaryButton}>
-              {t.message.tryAgain}
-            </button>
-          </div>
-        )}
+        {query.isPending && <Loading />}
+        {query.isError && !list && <LoadFailed error={query.error} onRetry={() => query.refetch()} />}
         {list && list.length > 0 && (
           <>
-            <header className="space-y-2 px-4 py-4 text-14 md:px-6">
-              <h2 className="text-18 font-semibold break-words">{list[0].subject || t.noSubject}</h2>
-              <div className="flex flex-wrap items-center gap-2">
-                {actions}
-                {list.length > 1 && <span className="text-12 text-muted">{t.conversation.count({ n: list.length })}</span>}
-              </div>
-            </header>
+            {list.length > 1 && (
+              <header className="px-5 pt-4.5 pb-4 md:px-6 md:pt-7 wide:px-10">
+                <h1 className="text-22 font-bold break-words wide:text-26">{list[0].subject || t.noSubject}</h1>
+                <p className="mt-1 flex items-center gap-2 text-13 text-muted">
+                  {t.conversation.count({ n: list.length })}
+                  <span className="max-md:hidden">
+                    <AccountTag id={list[0].accountId} />
+                  </span>
+                </p>
+              </header>
+            )}
             <ol aria-label={t.conversation.messages}>
               {list.map((m) => {
                 if (!hidden.has(m.id)) {
@@ -121,7 +104,7 @@ export default function ConversationView({ id, onClose, actions }: Props) {
                 button = true;
                 return (
                   <li key="hidden" className="border-t border-line">
-                    <button type="button" onClick={() => setAll(true)} className="w-full px-4 py-2 text-left text-14 text-muted underline md:px-6">
+                    <button type="button" onClick={() => setAll(true)} className="min-h-11 w-full px-5 text-left text-14 text-muted underline max-md:min-h-12 md:px-6 wide:px-10">
                       {t.conversation.showMiddle({ n: hidden.size })}
                     </button>
                   </li>
@@ -156,10 +139,11 @@ function Item({ message: m, subject, elsewhere, open, active, only, scroller, on
       data-item={m.id}
       onFocus={onActive}
       onPointerDown={onActive}
-      className={`border-t border-line ${!only && active ? "border-l-2 border-l-accent" : !only ? "border-l-2 border-l-transparent" : ""}`}
+      className={only ? "" : `relative border-t border-line ${active ? "before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-accent" : ""}`}
     >
       {!only && (
-        <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-baseline gap-3 px-4 py-2 text-left text-14 hover:bg-selected/50 md:px-6">
+        <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center gap-3 px-5 py-2 text-left text-14 hover:bg-selected/40 focus-visible:-outline-offset-2 md:px-6 wide:px-10">
+          <SenderAvatar from={{ name: m.fromName, addr: m.fromAddr }} size={28} />
           <span className={`max-w-[45%] shrink-0 truncate ${m.seen ? "" : "font-semibold"}`} title={m.fromAddr}>
             {!m.seen && <span className="sr-only">{t.list.unread}</span>}
             {/* The address tells apart who only has the same name. */}
@@ -172,7 +156,7 @@ function Item({ message: m, subject, elsewhere, open, active, only, scroller, on
           </time>
         </button>
       )}
-      {open && <Body message={m} active={active} scroller={scroller} showSubject={!only && plainSubject(m.subject) !== plainSubject(subject)} />}
+      {open && <Body message={m} active={active} scroller={scroller} only={only} showSubject={plainSubject(m.subject) !== plainSubject(subject)} />}
     </li>
   );
 }
@@ -181,7 +165,7 @@ function Item({ message: m, subject, elsewhere, open, active, only, scroller, on
 const plainSubject = (subject: string) => subject.replace(/^((re|aw|fwd?|wg|antw|sv|vs)(\[\d+\])?\s*:\s*)+/i, "").trim();
 
 /** Loads the message when it comes near the screen, and marks it as read when it is there. */
-function Body({ message: m, active, scroller, showSubject }: { message: ConversationMessage; active: boolean; scroller: RefObject<HTMLElement | null>; showSubject: boolean }) {
+function Body({ message: m, active, only, scroller, showSubject }: Pick<ItemProps, "message" | "active" | "only" | "scroller"> & { showSubject: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const near = useOnScreen(ref, scroller, "300px");
   const visible = useOnScreen(ref, scroller, "0px");
@@ -195,16 +179,11 @@ function Body({ message: m, active, scroller, showSubject }: { message: Conversa
   return (
     <div ref={ref} className={query.data ? "" : "min-h-48"}>
       {query.isError ? (
-        <div className="space-y-3 p-6">
-          <p className={errorBox}>{query.error.message}</p>
-          <button type="button" onClick={() => query.refetch()} className={secondaryButton}>
-            {t.message.tryAgain}
-          </button>
-        </div>
+        <LoadFailed error={query.error} onRetry={() => query.refetch()} />
       ) : query.data ? (
-        <MessageContent message={query.data} whole active={active} showSubject={showSubject} />
+        <MessageContent message={query.data} active={active} whole among={!only} showSubject={only || showSubject} />
       ) : (
-        <p className="p-6 text-14 text-muted">{t.loading}</p>
+        only ? <Loading /> : <p className="px-5 py-3 text-14 text-muted md:px-6 wide:px-10">{t.loading}</p>
       )}
     </div>
   );

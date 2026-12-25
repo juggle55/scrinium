@@ -1,0 +1,98 @@
+import { useEffect, type ReactNode } from "react";
+import type { User } from "../api";
+import { t } from "../i18n";
+import { NewVersion } from "../NewVersion";
+import { layoutOf, type Place } from "../place.ts";
+import { closeDrawer, navigate, useDrawer } from "../router";
+import { useScreen } from "../screen";
+import { BottomBar } from "../ui/BottomBar";
+import { Drawer, DrawerContent } from "../ui/Drawer";
+import { FolderRow } from "../ui/FolderRow";
+import { Column, ColumnContent, columnLabel, columnTitle, WriteButton } from "./Column";
+import { Accounts, Rail, useUnread } from "./Rail";
+
+type Props = {
+  user: User;
+  /** What the page shows. */
+  place: Place;
+  /** Whether it needs all of a phone: a message, or the form for writing. */
+  fills: boolean;
+  /** Where in the mail the user is, also while searching or writing. */
+  context: Place;
+  /** The account that is chosen there, or 0 for all. */
+  chosen: number;
+  children: ReactNode;
+};
+
+/** What is around every page: the rail, the folders, and on phones the drawer and the parts at the bottom. */
+export default function Frame({ user, place, fills, context, chosen, children }: Props) {
+  const screen = useScreen();
+  const { rail, column, drawer, bottom } = layoutOf(screen, place.part, fills);
+  const open = useDrawer();
+  useEffect(() => {
+    if (open && !drawer) {
+      closeDrawer(); // the window has become wider
+    }
+  }, [open, drawer]);
+  return (
+    <div data-page={screen === "phone" && (bottom || place.message !== undefined) ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
+      <NewVersion />
+      <div className="flex min-h-0 flex-1">
+        {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} />}
+        {column && <Column place={context} chosen={chosen} user={user} />}
+        {children}
+      </div>
+      {bottom && <Parts place={place} />}
+      {open && drawer && <FrameDrawer place={place} context={context} chosen={chosen} phone={screen === "phone"} />}
+    </div>
+  );
+}
+
+/** At the bottom of phones. */
+function Parts({ place }: { place: Place }) {
+  const unread = useUnread();
+  return (
+    <BottomBar
+      label={t.frame.parts}
+      parts={[
+        { part: "mail", icon: "inbox", label: t.frame.mail, current: place.part === "mail", count: unread, countLabel: t.pages.unread({ n: unread }), onSelect: () => navigate("/") },
+        { part: "calendar", icon: "calendar", label: t.pages.calendar, current: place.part === "calendar", onSelect: () => navigate("/calendar") },
+        { part: "contacts", icon: "contacts", label: t.pages.contacts, current: place.part === "contacts", onSelect: () => navigate("/contacts") },
+      ]}
+    />
+  );
+}
+
+/** The folders where they have no column of their own. On phones, it also has what is in the rail otherwise. */
+function FrameDrawer({ place, context, chosen, phone }: { place: Place; context: Place; chosen: number; phone: boolean }) {
+  useEffect(
+    () => () => {
+      // The button that had the focus is gone if another page was opened. The dialog
+      // gives it back only after it was closed.
+      queueMicrotask(() => {
+        if (!document.activeElement || document.activeElement === document.body) {
+          document.querySelector<HTMLElement>("[data-menu]")?.focus();
+        }
+      });
+    },
+    [],
+  );
+  const mail = place.part === "mail" || place.part === "settings";
+  return (
+    <Drawer label={t.menu} onClose={closeDrawer} className={phone ? undefined : "ml-16 w-76"}>
+      {/* What is open already closes the drawer, too. */}
+      <div className="contents" onClick={(e) => (e.target as HTMLElement).closest("[aria-current=page]") && closeDrawer()}>
+        <DrawerContent
+          title={columnTitle(place)}
+          label={columnLabel(place)}
+          onClose={closeDrawer}
+          accounts={phone && mail ? <Accounts inRow chosen={place.part === "mail" ? chosen : undefined} /> : undefined}
+          foot={phone ? <FolderRow name={t.pages.settings} icon="settings" tone="plain" current={place.part === "settings"} onSelect={() => navigate("/settings")} /> : undefined}
+        >
+          {!phone && mail && <WriteButton chosen={chosen} className="mb-3" />}
+          <ColumnContent place={context} chosen={chosen} />
+        </DrawerContent>
+      </div>
+    </Drawer>
+  );
+}

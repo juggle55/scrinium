@@ -56,17 +56,17 @@ export default function MessageFrame({ srcDoc, whole }: Props) {
       srcDoc={srcDoc}
       onLoad={(e) => watch(e.currentTarget)}
       style={{ height, backgroundColor: paper.background }}
-      className="block w-full"
+      className="block w-full wide:rounded-row"
     />
   ) : (
-    // On phones the header scrolls away, so that it leaves enough room.
+    // In a low window and on phones, the page around it scrolls as well, so that it has enough room.
     <iframe
       title={t.message.text}
       sandbox={common}
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
       style={{ backgroundColor: paper.background }}
-      className="min-h-0 w-full flex-1 max-md:min-h-[85%]"
+      className="block w-full flex-1 wide:rounded-row"
     />
   );
 }

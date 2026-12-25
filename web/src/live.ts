@@ -2,11 +2,12 @@ import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { checkVersion } from "./install";
 import { api } from "./api";
-import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
+import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, preferencesQuery, reloadCalendar, reloadContacts, reloadLogins,
+  outboxQuery, preferencesQuery, reloadCalendar, reloadContacts, reloadLogins, viewsQuery,
 } from "./queries";
+import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
 import { loadUser, queryClient, setUser } from "./session";
 
@@ -105,14 +106,12 @@ function reloader(client: QueryClient) {
       if ([...changed].some((id) => boxes?.find((b) => b.id === id)?.role === "drafts")) {
         await reloadQueries(client, { queryKey: draftsQuery.queryKey });
       }
-      const inInbox = [...changed].some((id) => {
-        const box = boxes?.find((b) => b.id === id);
-        return !box || box.role === "inbox";
-      });
+      await reloadQueries(client, { queryKey: viewsQuery.queryKey });
+      const roles = [...changed].map((id) => boxes?.find((b) => b.id === id)?.role);
       await reloadQueries(client, {
-        predicate: ({ queryKey: [kind, mailbox] }) =>
+        predicate: ({ queryKey: [kind, list, view] }) =>
           kind === "messages" &&
-          (changed.has("all") || mailbox === "search" || (mailbox === "unified" ? inInbox : changed.has(mailbox as number))),
+          (changed.has("all") || list === "search" || (list === "view" ? showsChange(view as View, roles) : changed.has(list as number))),
       });
       await reloadQueries(client, { queryKey: conversationKey });
       await new Promise((resolve) => setTimeout(resolve, minReloadInterval));

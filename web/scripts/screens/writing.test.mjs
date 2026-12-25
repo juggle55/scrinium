@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, inBrowser, phone, until, wide } from "../browser.mjs";
-import { alert, answer, atOnce, choose, field, hasAsked, loaded, never, notice, path, stored, words } from "../writing.mjs";
+import { alert, answer, atOnce, choose, closeForm, field, hasAsked, loaded, never, notice, path, stored, words } from "../writing.mjs";
 
 const logIn = async (page) => {
   await until(page, "document.querySelector('input[type=password]')");
@@ -25,7 +25,7 @@ const ways = {
   "another part": [(page) => click(page, "Kalender"), "/calendar/week/2026-12-24"],
   "the search": [(page) => click(page, "Alles durchsuchen"), "/search"],
   "a new message": [(page) => click(page, "Neue Nachricht"), "/compose/2"],
-  "its button": [(page) => click(page, "Schließen"), "/m/1001"],
+  "its button": [(page) => closeForm(page), "/m/1001"],
   "going back": [(page) => page.run("history.back()"), "/m/1001"],
   "going back twice": [(page) => page.run("history.go(-2)"), "/"],
   "going forward": [(page) => page.run("history.forward()"), "/all/archive"],
@@ -114,7 +114,7 @@ inBrowser("leaving all the same keeps the text, and stores it once the server is
   await click(page, "Weiterschreiben");
   await until(page, `${field}?.value.startsWith(${JSON.stringify(words)})`);
   await page.type(" Nor must this. ");
-  await click(page, "Schließen");
+  await closeForm(page);
   await click(page, "Trotzdem verlassen");
   await until(page, path("/m/1002"));
   await page.reloadAndStay(); // the browser asks although no form is open
@@ -147,7 +147,7 @@ inBrowser("a reload right after typing keeps the text and the place", "/mailbox/
   await stored(page, api, 1, "More.");
   assert.equal(await ask(page, "location.pathname"), "/mailbox/100/compose/1");
   assert.equal(await ask(page, "current(folders())"), "Posteingang");
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/mailbox/100/m/1001"));
   await page.run("history.back()");
   await until(page, path("/mailbox/100"));
@@ -293,7 +293,7 @@ inBrowser("files are attached, also when the form is left meanwhile", "/m/1001",
   await click(page, "Menü");
   await click(page, "robin abmelden");
   await until(page, `${notice}.includes("noch Dateien hochgeladen")`);
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/m/1001"));
   go();
   await until(page, "button('Antworten')");

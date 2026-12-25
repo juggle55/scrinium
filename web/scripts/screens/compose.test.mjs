@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
-import { answer, atOnce, choose, field, loaded, never, notice, path, stored, visit, words } from "../writing.mjs";
+import { answer, atOnce, choose, closeForm, field, loaded, never, notice, path, stored, visit, words } from "../writing.mjs";
 
 const form = "document.querySelector('main form[aria-label=\"Nachricht schreiben\"]')";
 const to = "document.querySelector('[data-compose] input[aria-label=An]')";
@@ -87,7 +87,7 @@ for (const [from, [start, open, address, chosen, back]] of Object.entries(places
     await page.reload();
     await until(page, `${path(address)} && visible(${field})`);
     await beside();
-    await click(page, "Schließen");
+    await closeForm(page);
     await until(page, path(back));
     // One step back for each page that the user has seen.
     await page.run("history.back()");
@@ -100,7 +100,7 @@ inBrowser("the form next to the outbox and the search", "/outbox", { ...wide, ..
   await until(page, "heading() === 'Postausgang'");
   await click(page, "Neue Nachricht");
   await until(page, `${path("/outbox/compose/1")} && visible(${field})`);
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/outbox"));
   await page.press("/");
   await until(page, "document.activeElement.type === 'search'");
@@ -127,7 +127,7 @@ inBrowser("the address of a form alone has the inbox beside it", "/compose/7", {
   await page.reload();
   await until(page, `visible(${field}) && ${loaded}`);
   assert.equal(await ask(page, "current(folders())"), "Posteingänge");
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/"));
 });
 
@@ -142,7 +142,7 @@ inBrowser("the form next to the calendar, in the place of an event", "/calendar/
     await page.press(key);
   }
   assert.equal(await page.run("location.pathname"), "/calendar/week/2026-12-24/compose/7");
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/calendar/week/2026-12-24"));
 });
 
@@ -155,7 +155,7 @@ inBrowser("after an answer, one step back per page: message, contact", "/contact
   await until(page, path("/mailbox/100/m/1001"));
   await answer(page);
   await until(page, path("/mailbox/100/compose/1"));
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/mailbox/100/m/1001"));
   await page.run("history.back()");
   await until(page, path(contact));
@@ -191,7 +191,7 @@ inBrowser("the list keeps its place and its filter", "/", { ...wide, ...never },
   await ask(page, `${everything}.click()`);
   await until(page, "subjects().includes('Re: January planning')");
   assert.ok(await ask(page, `${field}.value.startsWith(${JSON.stringify(words)})`));
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, `${path("/m/1003")} && ${everything}.ariaPressed === 'true'`);
   await until(page, `${focusedRow} === "1003"`);
 });
@@ -227,7 +227,7 @@ inBrowser("the folders open over the form", "/", { width: 1024, ...never }, asyn
   await open();
   await ask(page, `[...${drawer}.querySelectorAll("button")].find((b) => b.innerText.trim() === "Neue Nachricht").click()`);
   await until(page, `${path("/compose/2")} && !${drawer}`);
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/m/1001"));
   await page.run("history.back()");
   await until(page, path("/"));
@@ -279,7 +279,7 @@ inBrowser("shortcuts for messages do nothing while the form is open", "/", { ...
   }
   assert.equal(await ask(page, `${field}.value`), "esurj");
   // Afterwards, they work again.
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, `${path("/m/1001")} && button('Antworten') && !button('Antworten').disabled`);
   await page.press("j");
   await until(page, path("/m/1002"));
@@ -306,13 +306,13 @@ inBrowser("the focus: in the text of an answer, in To of a new message, and back
   await click(page, "Neue Nachricht");
   await until(page, `document.activeElement === ${to}`);
   await page.press("Tab");
-  await click(page, "Schließen");
+  await closeForm(page);
   // Nothing was open, so it is on the list, where no key does anything to a message.
   await until(page, `${path("/")} && document.activeElement.matches("[data-list]")`);
   await ask(page, `${row(1003)}.querySelector("button").click()`);
   await answer(page);
   assert.equal(await ask(page, `${field}.selectionStart`), words.length);
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, `${path("/m/1003")} && ${focusedRow} === "1003"`);
 });
 
@@ -328,7 +328,7 @@ inBrowser("sending leads back to the message, and taking it back to the same pla
   await click(page, "Rückgängig");
   await until(page, `${path("/compose/1")} && document.activeElement === ${field} && ${field}.selectionStart === ${words.length}`);
   await page.type("Sorry. ");
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/m/1001"));
   assert.ok(api.drafts[0].text.startsWith(`${words}Sorry.`));
   await page.run("history.back()");
@@ -499,7 +499,7 @@ inBrowser("a draft that another program changes while it is open", "/", { ...wid
   await click(page, "Die andere Fassung zeigen");
   await until(page, `${path("/compose/9")} && ${field}?.value === "From the phone again"`);
   await stored(page, api, 8);
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/"));
 });
 
@@ -554,7 +554,7 @@ inBrowser("the sender: its dot, its signature, and only a line if there is one",
   await ask(page, `(() => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(${from}, "20"); ${from}.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await until(page, `${dot} !== ${JSON.stringify(before)}`);
   assert.equal(await ask(page, `${field}.value.includes(${JSON.stringify(signature.split("\n")[0])})`), false);
-  await click(page, "Schließen");
+  await closeForm(page);
   await happens(() => api.drafts[0].senderId === 20 && api.drafts[0].accountId === 2);
 });
 inBrowser("one address is a line of text", "/", { ...wide, ...never }, async (page) => {
@@ -585,7 +585,7 @@ inBrowser("formatting on and off, and what it asks", "/m/1001", { ...wide, ...ne
   await until(page, "document.querySelector('dialog[open]')");
   await ask(page, "[...document.querySelectorAll('dialog[open] button')].find((b) => b.innerText === 'Formatierung entfernen').click()");
   await until(page, `${field}?.value.startsWith(${JSON.stringify(words)})`);
-  await click(page, "Schließen");
+  await closeForm(page);
   await until(page, path("/m/1001"));
   assert.equal(api.drafts[0].rich, null);
 });

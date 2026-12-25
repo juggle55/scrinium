@@ -29,6 +29,12 @@ export const stored = async (page, api, id = 1, text = words) => {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 };
+/** Closes the form with its own button. A notice has one with the same name, which is there before the form is. */
+export async function closeForm(page) {
+  const button = "document.querySelector('[data-compose] form button[aria-label=Schließen]')";
+  await until(page, `visible(${button})`);
+  await ask(page, `${button}.click()`);
+}
 /** Opens an address as a link would, without loading the page again. */
 export const visit = (page, to, state = null) => ask(page, `(history.pushState(${JSON.stringify(state)}, "", ${JSON.stringify(to)}), dispatchEvent(new PopStateEvent("popstate")), 1)`);
 

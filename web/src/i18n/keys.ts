@@ -145,6 +145,10 @@ export type Texts = {
       about: string;
       title: string;
     };
+    users: {
+      about: string;
+      title: string;
+    };
   };
   badAnswer: (args: { path: string; status: string }) => string;
   blocks: {
@@ -672,6 +676,28 @@ export type Texts = {
     update: string;
     yourAnswer: string;
   };
+  joining: {
+    again: string;
+    done: (args: { name: string }) => string;
+    doneText: string;
+    failed: string;
+    go: string;
+    incomplete: string;
+    incompleteText: string;
+    locked: string;
+    logOut: string;
+    notNow: string;
+    otherUser: (args: { name: string }) => string;
+    otherUserText: (args: { name: string }) => string;
+    over: string;
+    overText: string;
+    passkey: string;
+    passkeyAdded: string;
+    password: string;
+    text: (args: { name: string }) => string;
+    title: (args: { name: string }) => string;
+    toScrinium: string;
+  };
   keep: string;
   later: {
     monday: string;
@@ -795,6 +821,10 @@ export type Texts = {
     tryAgain: string;
   };
   move: string;
+  newPassword: {
+    different: string;
+    note: (args: { n: string }) => string;
+  };
   noServer: string;
   noSubject: string;
   notCopied: string;
@@ -882,6 +912,15 @@ export type Texts = {
     to: (args: { recipients: string }) => string;
     unclear: string;
     waiting: string;
+  };
+  ownPassword: {
+    about: string;
+    again: string;
+    change: string;
+    changed: string;
+    discardText: string;
+    new: string;
+    old: string;
   };
   pages: {
     calendar: string;
@@ -1174,6 +1213,68 @@ export type Texts = {
     untitled: string;
   };
   userName: string;
+  users: {
+    about: string;
+    add: string;
+    admin: string;
+    back: string;
+    byInvitation: string;
+    byInvitationNote: string;
+    byPassword: string;
+    byPasswordNote: string;
+    copyLink: string;
+    create: string;
+    created: (args: { name: string }) => string;
+    delete: string;
+    deleteText: (args: { name: string }) => string;
+    deleteTitle: string;
+    deleted: (args: { name: string }) => string;
+    discardText: string;
+    done: string;
+    failed: (args: { reason: string }) => string;
+    giveRole: string;
+    gone: string;
+    how: string;
+    invitationFor: (args: { name: string }) => string;
+    invitationLocked: (args: { name: string }) => string;
+    invitationOnce: string;
+    invitationText: (args: { name: string; date: string }) => string;
+    invite: string;
+    inviteText: (args: { name: string }) => string;
+    invited: (args: { date: string }) => string;
+    isAdmin: string;
+    lastAdmin: (args: { name: string }) => string;
+    lastSeen: (args: { date: string }) => string;
+    linkCopied: string;
+    lock: string;
+    lockText: (args: { name: string }) => string;
+    lockTitle: string;
+    lockYourself: string;
+    locked: string;
+    lockedText: (args: { name: string }) => string;
+    nameNote: string;
+    notSeen: string;
+    openSecurity: string;
+    ownPassword: string;
+    ownRoleTaken: string;
+    password: string;
+    reallyDelete: (args: { name: string }) => string;
+    removePasskeys: string;
+    removePasskeysNote: (args: { name: string }) => string;
+    reset: string;
+    resetDiscardText: string;
+    resetDone: (args: { name: string }) => string;
+    resetHow: string;
+    resetLast: string;
+    resetText: (args: { name: string }) => string;
+    role: string;
+    takeOwnRole: string;
+    takeRole: string;
+    theirPassword: string;
+    theirPasswordAgain: string;
+    unlock: string;
+    you: string;
+  };
   views: {
     archive: string;
     drafts: string;

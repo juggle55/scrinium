@@ -3,16 +3,16 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CurrentImport, DAVAccount, DAVLogin, Draft, DraftContent,
-  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewSender, NotificationSettings, OutboxItem, PasskeySettings,
-  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, SignInResult, Status, Upload, User, View, ViewSummary,
+  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
+  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
+  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
 } from "../apiTypes.ts";
 import { startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
 import { palette } from "../themes/data.ts";
 
 // Of node:http, only what is needed: there are no types for Node here.
-type Request = { method?: string; url?: string; on: (event: "data" | "end", listener: (part: { toString(): string }) => void) => void };
+type Request = { method?: string; url?: string; headers: Record<string, unknown>; on: (event: "data" | "end", listener: (part: { toString(): string }) => void) => void };
 type Response = {
   setHeader: (name: string, value: string) => void;
   writeHead: (status: number, headers?: Record<string, string>) => Response;
@@ -112,8 +112,20 @@ export type Options = {
   imageSenders?: string[];
   /** Passkeys are changed only after a confirmation. */
   confirmFirst?: boolean;
+  /** There can be no passkeys at this address. */
+  noPasskeys?: boolean;
   /** One of the passkeys may have a copy. */
   copiedPasskey?: boolean;
+  /** The names of the administrators who can log in. Robin is logged in. */
+  admins?: string[];
+  /** Their names, and who else there is: "locked", or "invited". */
+  users?: Record<string, "" | "locked" | "invited">;
+  /** The server knows its address, so there can be invitations. */
+  publicUrl?: boolean;
+  /** Nobody is logged in at first. */
+  loggedOut?: boolean;
+  /** Whoever tries a password or an invitation has to wait. */
+  tooManyAttempts?: boolean;
   /** Requests that fail, such as "PATCH /preferences". */
   failing?: string[];
   /** Messages in HTML have images from elsewhere. */
@@ -142,7 +154,7 @@ export type Options = {
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -215,6 +227,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const streams = new Set<Response>();
   /** Requests that the test wants to know about, such as "POST /api/v1/accounts/refresh". */
   const asked: string[] = [];
+  /** Addresses and headers of all requests. */
+  const addresses: string[] = [];
 
   const enabled = (m: { accountId: number }) => accounts.some((a) => a.id === m.accountId && a.enabled);
   const roleOf = (mailboxId: number) => mailboxes.find((b) => b.id === mailboxId)!.role;
@@ -411,7 +425,90 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     publish("calendar.changed", {});
     return { event: e } satisfies SavedEvent;
   }
-  let loggedOut = false;
+  let loggedOut = out;
+  const people = ["robin", ...Object.keys(others)].map((name, i) => ({
+    id: i + 1, name, admin: admins.includes(name), locked: others[name] === "locked",
+    lastSeenAt: ["locked", "invited"].includes(others[name]) ? "" : new Date(now - i * 5 * hour).toISOString(),
+    invitedUntil: others[name] === "invited" ? new Date(now + 5 * day).toISOString() : "",
+  }));
+  let lastUser = people.length;
+  /** Who is logged in. */
+  let mine = 1;
+  const whoAmI = (): User => {
+    const { id, name, admin } = people.find((u) => u.id === mine)!;
+    return { id, name, admin };
+  };
+  /** Links that work, by their tokens. */
+  const links = new Map<string, number>();
+  const userList = (): UserList => {
+    const working = people.filter((u) => u.admin && !u.locked && !u.invitedUntil);
+    return {
+      users: people.map((u) => ({ ...u, lastAdmin: working.length === 1 && working[0] === u })).sort((a, b) => a.name.localeCompare(b.name)),
+      ...(!publicUrl && { noInvitations: text("invitationsNeedAddress", "Invitations need the address that users open. Whoever runs Scrinium has to set SCRINIUM_PUBLIC_URL.") }),
+    };
+  };
+  function inviteUser(id: number): UserInvitation {
+    links.forEach((user, token) => user === id && links.delete(token));
+    const token = `made-up-link-${++lastId}`.padEnd(43, "x");
+    links.set(token, id);
+    const expiresAt = new Date(now + 7 * day).toISOString();
+    people.find((u) => u.id === id)!.invitedUntil = expiresAt;
+    return { link: `https://mail.example.org/invite#${token}`, expiresAt };
+  }
+  const invited = (token: string) => people.find((u) => u.id === links.get(token));
+  const inviteOver = () => refused(404, { error: text("inviteOver", "This invitation does not work any more. Ask an administrator of Scrinium for a new one.") });
+  const userLocked = () => refused(403, { error: text("userLocked", "Your user is locked. An administrator of Scrinium can unlock it.") });
+  /** What only administrators may do, and for some of it after a confirmation. */
+  function manage(method: string, path: string, body: unknown): unknown {
+    const [, , , of, what] = path.split("/");
+    const u = people.find((p) => p.id === Number(of));
+    const change = (body ?? {}) as Partial<NewUser & PasswordReset & UserLock & UserRole>;
+    if (!whoAmI().admin) {
+      return refused(403, { error: text("onlyAdministrators", "Only administrators can do that.") });
+    }
+    if (method === "GET") {
+      return userList();
+    }
+    if (of && !u) {
+      return refused(404, { error: text("noSuchUser", "This user does not exist any more.") });
+    }
+    if (method === "POST" && what !== "admin" && change.password === undefined && !publicUrl) {
+      return refused(409, { error: userList().noInvitations });
+    }
+    if (confirmFirst && (method !== "PUT" && (of || change.admin) || (what === "admin" && change.admin))) {
+      return refused(403, { error: text("confirmFirst", "Confirm first who you are.") });
+    }
+    if (userList().users.some((l) => l.lastAdmin && l.id === u?.id) && (method === "DELETE" || change.locked || change.admin === false || (what === "password" && change.password === undefined))) {
+      return refused(409, { error: text("lastAdministrator", "This is the last administrator who can log in. Make someone else an administrator first.") });
+    }
+    if (!u) {
+      if (people.some((p) => p.name === change.name)) {
+        return refused(409, { error: text("userExists", "There is a user with this name already.") });
+      }
+      const id = ++lastUser;
+      people.push({ id, name: change.name!, admin: !!change.admin, locked: false, lastSeenAt: "", invitedUntil: "" });
+      return { id, ...(change.password === undefined && { invitation: inviteUser(id) }) } satisfies CreatedUser;
+    }
+    switch (what) {
+      case "invitation": return inviteUser(u.id);
+      case "password": u.lastSeenAt = u.invitedUntil = ""; return { ...(change.password === undefined && { invitation: inviteUser(u.id) }) } satisfies PasswordResetDone;
+      case "locked": Object.assign(u, { locked: change.locked, ...(change.locked && { lastSeenAt: "" }) }); break;
+      case "admin": u.admin = change.admin!; break;
+      default:
+        people.splice(people.indexOf(u), 1);
+        if (u.id === mine) {
+          loggedOut = true;
+        }
+        return { notice: text("userDeleted", "Scrinium has deleted everything it had of this user. Their mail stays on the mail servers, and their calendars and contacts on the calendar server. Their user on the calendar server has to be removed there.") } satisfies DeletedUser;
+    }
+    if (u.id === mine && u.locked) {
+      loggedOut = true;
+    }
+    return null;
+  }
+  /** Of the user who is logged in. */
+  const password = "geheim";
+  const wait = () => refused(429, { error: text("tooManyAttempts", "Too many failed attempts."), retryAfterSeconds: 30 });
   let lastDraft = 0;
   /** Takes a draft away, and tells the other windows. */
   function remove(id: number): Draft | undefined {
@@ -433,11 +530,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     if (failing.includes(`${method} ${path}`)) {
       return refused(500, { error: text("internalError", "Something went wrong on the server.") });
     }
-    if (loggedOut && !path.startsWith("/auth/")) {
+    if (loggedOut && !/^\/(auth|invite)(\/|$)/.test(path)) {
       return refused(401, { error: text("notLoggedIn", "Not logged in.") });
     }
+    if (path.startsWith("/admin/")) {
+      return manage(method, path, body);
+    }
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
-      case "GET /auth/me": return loggedOut ? refused(401, { error: text("notLoggedIn", "Not logged in.") }) : { id: 1, name: "robin", admin: true } satisfies User;
+      case "GET /auth/me": return loggedOut ? refused(401, { error: text("notLoggedIn", "Not logged in.") }) : whoAmI();
       case "GET /preferences": return settings;
       case "PATCH /preferences": return Object.assign(settings, body);
       case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, maxUploadBytes: 25_000_000 } satisfies Status;
@@ -567,7 +667,27 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /outbox": return outbox;
       case "GET /addresses": return contacts.filter((c) => c.name.toLowerCase().includes(query.get("q")!.toLowerCase())).flatMap((c) => c.emails.map((e) => ({ name: c.name, addr: e.value })));
       case "POST /auth/logout": loggedOut = true; return null;
-      case "POST /auth/login": loggedOut = false; return { id: 1, name: "robin", admin: true } satisfies User;
+      case "POST /auth/login":
+        mine = people.find((u) => u.name === (body as LoginRequest).name)?.id ?? 1;
+        loggedOut = false;
+        return whoAmI();
+      case "POST /invite/name": {
+        const u = invited((body as InvitationToken).token);
+        return tooManyAttempts ? wait() : !u ? inviteOver() : u.locked ? userLocked() : ({ name: u.name } satisfies InvitedUser);
+      }
+      case "POST /invite": {
+        const { token } = body as ChosenPassword;
+        const u = invited(token);
+        if (!u || u.locked) {
+          return u ? userLocked() : inviteOver();
+        }
+        links.delete(token);
+        u.invitedUntil = "";
+        mine = u.id;
+        loggedOut = false;
+        publish("session.ended", {}); // where they were logged in before
+        return whoAmI();
+      }
       case "GET /image-senders": return imageSenders;
       case "DELETE /image-senders": imageSenders = imageSenders.filter((a) => a !== (body as { address: string }).address); return null;
       case "GET /notifications": return { publicKey: secretKey ? "made-up" : "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent } satisfies NotificationSettings;
@@ -580,7 +700,18 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return told ? told : { [asNull]: true };
       }
       case "POST /auth/confirm": confirmFirst = false; return null;
-      case "GET /auth/passkeys": return { passkeys } satisfies PasskeySettings;
+      case "POST /password":
+        if (tooManyAttempts) {
+          return wait();
+        }
+        if ((body as PasswordChange).old !== password) {
+          return refused(400, { error: text("wrongPassword", "That is not your password.") });
+        }
+        logins.length = 0;
+        return null;
+      case "GET /auth/passkeys": return { passkeys, ...(noPasskeys && { problem: text("passkeyInsecure", "Passkeys need https.") }) } satisfies PasskeySettings;
+      case "POST /auth/passkeys/options": return { challenge: "bWFkZXVw", rpId: "localhost", algorithms: [-7], existing: [], userHandle: "bWFkZXVw", userName: whoAmI().name } satisfies NewPasskeyRequest;
+      case "POST /auth/passkeys": return null;
       case "PATCH /auth/passkeys/#": Object.assign(passkeys.find((p) => p.id === Number(path.split("/").at(-1)))!, body); return null;
       case "DELETE /auth/passkeys/#":
         if (confirmFirst) {
@@ -717,6 +848,12 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }
     },
     refreshes: () => refreshes,
+    /** How many pages are connected for live updates. */
+    connected: () => streams.size,
+    people,
+    /** Makes a link as an administrator does elsewhere, and returns its token. An earlier one is over. */
+    invite: (name: string) => inviteUser(people.find((u) => u.name === name)!.id).link.split("#")[1],
+    addresses,
     /** Something that waits to be sent, and needs the user. */
     fillOutbox() {
       outbox = [{ id: 1, accountId: 1, ...more.waiting, state: "failed", attempts: 3, nextAttemptAt: "", createdAt: new Date(now - hour).toISOString(), editable: true, scheduledAt: "", senderId: 10 }];
@@ -725,6 +862,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     /** For the server of Vite. Returns false if a request is none for the API. */
     handle(req: Request, res: Response): boolean {
       const url = new URL(req.url ?? "/", "http://localhost");
+      addresses.push(`${req.url} ${JSON.stringify(req.headers)}`);
       if (url.pathname === "/locales/") {
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify([{ code: "en", name: "English" }, { code: "de", name: "Deutsch" }] satisfies Locale[]));

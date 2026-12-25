@@ -173,7 +173,7 @@ export function keepWriting() {
 /** How long whoever leaves the form waits for an answer of the server. */
 const patience = 8000;
 
-/** Stores a draft that is about to be left. Fails if that takes too long. */
+/** Stores a draft that is about to be left. Fails if that takes too long, or if nobody is logged in any more. */
 export async function storeInTime(id: number): Promise<void> {
   let timer: number | undefined;
   const tooLong = new Promise<never>((_, reject) => {
@@ -181,6 +181,9 @@ export async function storeInTime(id: number): Promise<void> {
   });
   try {
     await Promise.race([storing.store(id), tooLong]);
+    if (!queryClient.getQueryData(meKey)) {
+      throw new Error(t.noServer); // another request has noticed it first, and nothing was stored
+    }
   } finally {
     window.clearTimeout(timer);
   }

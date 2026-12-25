@@ -36,19 +36,30 @@ The new interface (milestone M11).
   all your accounts. A click opens one, and closing it leads back to the contact. "All messages with …"
   searches for the rest.
 - On the phone, going back to a list right after scrolling no longer shows it empty.
-- **Settings in the new shape:** seven areas instead of one long page, each with an address of its own: mail accounts,
+- **Settings in the new shape:** seven areas, and "Users" for administrators, instead of one long page, each with an address of its own: mail accounts,
   reading and writing, calendar and contacts, appearance, notifications, security, and the app. On the computer they are
   in the column on the left; on the phone they are a list, and logging out is at its end. A dot marks the area where
   something needs you, such as an account that has stopped, and messages about it lead right there.
 - An account and its addresses open on pages of their own, so a reload or the back button no longer loses the
   place. Forms in the settings ask before you leave them with changes.
 - A notification about a new login opens "Security".
+- **Users in the settings:** administrators see everyone who can use this Scrinium, add someone, reset a password,
+  lock and unlock, make others administrators, and delete them. Before what lets someone else in or cannot be undone,
+  Scrinium asks for your password or a passkey, at most once in five minutes. The last administrator who can log in stays one.
+- **Invitations:** instead of thinking up a password for someone, give them a link. It opens a page on which they choose
+  one that nobody else knows, and can add a passkey right away. It works once, for seven days, and is shown only when it is
+  made. Scrinium does not send it. Whoever runs Scrinium has to set `SCRINIUM_PUBLIC_URL` for this. Links of
+  `scrinium user invite` lead to the same page.
+- **Change your own password** in the settings, under "Security". Your other devices are logged out.
 - **Writing next to your mail:** on the computer, a new message or an answer takes the place of the open message, and
   the folders and the list stay. Afterwards, the message you have answered is open again. On the phone, the form fills the
   screen, with the buttons for files and formatting right above the keyboard.
 - **You can leave a message at any time,** with the back button, a click on another message or by logging out: it is stored
   first, and "Go on writing" leads back to the same place in the text. If your server cannot be reached, the message
-  stays open and says so. The text also survives a reload then.
+  stays open and says so. The text also survives a reload then, and does not stay in the browser when you are logged out.
+- Loading Scrinium several times in a row no longer makes it hang without HTTPS.
+- If someone else changes a series at the same moment as you change "this and all following", the events no longer
+  show twice until the next sync.
 - Drop files anywhere on the message to attach them. Each one shows how far it is, and can be stopped.
 - While you write, keys such as `e`, `#` or `j` no longer change the messages in the list, wherever the focus is.
 - If you send or discard a draft in another window, the open one says so and offers to keep what you have added.
@@ -78,7 +89,7 @@ Groundwork (milestone M10).
   unlock and delete users, make administrators, and print a link with which someone chooses their own
   password: `scrinium user list`, `lock`, `unlock`, `delete`, `admin` and `invite`, and `user add --admin`.
   Administrators do not see anyone's mail, calendars or contacts. The pages for all this, also for
-  changing your own password and for the link itself, come with the new interface.
+  changing your own password and for the link itself, are in v0.11.0.
 - **Languages are files:** whoever runs Scrinium can add a language, or change single texts, with
   a file in the data volume and a restart. [docs/translating.md](docs/translating.md) tells how.
 

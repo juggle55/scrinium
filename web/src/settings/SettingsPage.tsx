@@ -4,6 +4,7 @@ import { Panel } from "../frame/Panel";
 import { t } from "../i18n";
 import type { Place } from "../place.ts";
 import { useScreen } from "../screen";
+import { meKey, queryClient } from "../session";
 import AccountPage from "./AccountPage";
 import Accounts from "./Accounts";
 import AppArea from "./AppArea";
@@ -16,14 +17,17 @@ import MailArea from "./MailArea";
 import NotificationArea from "./NotificationArea";
 import { Content } from "./Section";
 import SecurityArea from "./SecurityArea";
+import UserPage from "./UserPage";
+import Users from "./Users";
 
-const pages: Record<AreaId, ComponentType> = {
+const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   accounts: Accounts,
   mail: MailArea,
   calendar: CalendarArea,
   appearance: AppearanceArea,
   notifications: NotificationArea,
   security: SecurityArea,
+  users: Users,
   app: AppArea,
 };
 
@@ -31,6 +35,8 @@ const pages: Record<AreaId, ComponentType> = {
 export default function SettingsPage({ user, place }: { user: User; place: Place }) {
   const phone = useScreen() === "phone";
   useFocus(place);
+  // Someone may have become an administrator meanwhile, which nobody announces.
+  useEffect(() => void queryClient.invalidateQueries({ queryKey: meKey }), []);
   const up = useUp("/settings");
   if (phone && !place.area) {
     return <AreaPage user={user} />;
@@ -38,21 +44,25 @@ export default function SettingsPage({ user, place }: { user: User; place: Place
   if (place.account !== undefined) {
     return <AccountPage key={`${place.account} ${place.senders}`} id={place.account} senders={place.senders} />;
   }
+  if (place.user !== undefined) {
+    return <UserPage key={place.user} id={place.user} me={user} />;
+  }
   const area = place.area ?? areasOf(user)[0].id;
   const Area = pages[area];
   return (
     <Panel key={area} main label={t.areas[area].title} named heads exit="none" back={t.settings.back} onClose={up}>
       <Content>
-        <Area />
+        <Area user={user} />
       </Content>
     </Panel>
   );
 }
 
 /** Whoever chooses an area gets to its heading, and back in a list to the entry they came from. */
-function useFocus({ path: area, account, senders }: Place) {
+function useFocus({ path: area, account, user, senders }: Place) {
   // Not from usePath, which can know of another page before this one shows it.
-  const path = account === undefined ? area : senders ? `${area}/${account}/senders` : `${area}/${account}`;
+  const one = account ?? user;
+  const path = one === undefined ? area : senders ? `${area}/${one}/senders` : `${area}/${one}`;
   const before = useRef<string>(undefined);
   useEffect(() => {
     const from = before.current;

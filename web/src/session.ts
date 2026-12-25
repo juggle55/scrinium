@@ -1,7 +1,11 @@
 import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
-import { api, isBadRequest, isUnauthorized, type User } from "./api";
+import { api, ApiError, isBadRequest, isUnauthorized, type User } from "./api";
+import { createStore } from "./store";
 
 export const meKey = ["me"];
+
+/** What the login page says to someone who has ended their own access. */
+export const farewell = createStore("");
 
 /** Loads the logged-in user, or null. */
 export async function loadUser(): Promise<User | null> {
@@ -24,6 +28,9 @@ const stays = (key: QueryKey) => key[0] === meKey[0] || key[0] === "locales";
  * leads back to the same place.
  */
 export function setUser(user: User | null) {
+  if (user) {
+    farewell.set("");
+  }
   queryClient.setQueryData(meKey, user);
   queryClient.removeQueries({ predicate: (query) => !stays(query.queryKey) });
 }
@@ -32,6 +39,9 @@ export function setUser(user: User | null) {
 function onError(err: unknown) {
   if (isUnauthorized(err)) {
     setUser(null);
+  } else if (err instanceof ApiError && err.code === "onlyAdministrators") {
+    // Someone has taken the role back, so the pages for it go away.
+    void queryClient.invalidateQueries({ queryKey: meKey });
   }
 }
 

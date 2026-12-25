@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { notify } from "./actions";
 import { api, ApiError, type PasskeyLogin } from "./api";
+import { Front } from "./Front";
 import { t } from "./i18n";
 import { Failure } from "./parts";
 import { explainPasskeyError, loginWithPasskey, passkeysSupported, suggestPasskeys } from "./passkeys";
-import { setUser } from "./session";
+import { farewell, setUser } from "./session";
 import { Button } from "./ui/Button";
 import { Field, Input } from "./ui/Field";
 
@@ -70,6 +71,7 @@ function usePasskeyLogin() {
 
 export default function Login() {
   const passkey = usePasskeyLogin();
+  const said = farewell.use();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const login = useMutation({
@@ -85,12 +87,9 @@ export default function Login() {
   }
 
   return (
-    <main className="flex h-full items-center justify-center p-6">
-      <form onSubmit={submit} className="w-full max-w-xs space-y-4">
-        <div className="flex items-center gap-2">
-          <img src="/favicon.svg" alt="" className="h-8 w-8" />
-          <h1 className="text-18 font-semibold tracking-tight">Scrinium</h1>
-        </div>
+    <Front>
+      <form onSubmit={submit} className="space-y-4">
+        {said && <p role="status">{said}</p>}
         <Field label={t.userName}>
           <Input
             name="username"
@@ -133,7 +132,7 @@ export default function Login() {
           </Button>
         )}
       </form>
-    </main>
+    </Front>
   );
 }
 

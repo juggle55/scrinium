@@ -8,12 +8,13 @@ import { forgetToday } from "./calendar/todayHidden";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import type { PageState as ContactState } from "./contacts/edit";
-import type { PageState as WritingState } from "./drafts";
+import { storing, type PageState as WritingState } from "./drafts";
 import fontUrl from "./fonts/InterVariable.woff2";
 import Frame from "./frame/Frame";
 import { MenuButton } from "./frame/MenuButton";
 import { language, pickLanguage, setLanguage, t } from "./i18n";
 import { saveOfflinePage } from "./install";
+import Invite from "./Invite";
 import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import { lookOf } from "./look.ts";
@@ -23,7 +24,7 @@ import { Drafts, Outbox } from "./Outbox";
 import Overlays from "./Overlays";
 import { besideForm, chosenAccount, readPlace, type Open } from "./place.ts";
 import { localeQuery, localesQuery, mailboxesQuery, preferencesQuery } from "./queries";
-import { usePageState, usePath } from "./router";
+import { stay, usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
 import { loadUser, meKey } from "./session";
 import { areasOf } from "./settings/areas.ts";
@@ -35,6 +36,7 @@ import { useWrite } from "./write";
 
 export default function App() {
   const me = useQuery({ queryKey: meKey, queryFn: loadUser });
+  const invited = /^\/invite\/?$/.test(usePath());
   const preferences = useQuery({ ...preferencesQuery, enabled: !!me.data });
   const locales = useQuery(localesQuery);
   const loading = me.isPending || (!!me.data && preferences.isPending);
@@ -59,6 +61,8 @@ export default function App() {
   useEffect(() => {
     if (me.data === null) {
       forgetToday();
+      storing.clearShelf();
+      stay();
     }
   }, [me.data === null]);
   const { theme } = useShown();
@@ -83,6 +87,9 @@ export default function App() {
         </p>
       </main>
     );
+  }
+  if (invited) {
+    return <Invite user={me.data} />;
   }
   return me.data === null ? <Login /> : <Shell user={me.data} />;
 }

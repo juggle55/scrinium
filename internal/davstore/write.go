@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -227,13 +228,18 @@ func (s *Session) takeBack(collectionID int64, path string) error {
 	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
 	defer cancel()
 	_, etag, err := s.Client.Get(ctx, path)
-	if dav.IsGone(err) {
-		return nil
+	if err == nil {
+		err = s.remove(collectionID, path, etag)
 	}
-	if err != nil {
+	if err != nil && !dav.IsGone(err) {
 		return err
 	}
-	return s.remove(collectionID, path, etag)
+	// A sync may have found it meanwhile. If this fails, the next one notices that it is gone.
+	defer s.changed()
+	if err := s.forget(Object{CollectionID: collectionID, Path: path}); err != nil {
+		slog.Warn("cannot remove an object from the copy that was taken back", "err", err)
+	}
+	return nil
 }
 
 // isCurrent returns ErrStale if the server has another version of an object.

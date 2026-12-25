@@ -151,7 +151,8 @@ func TestFollowingWithBrokenConnections(t *testing.T) {
 	}
 }
 
-// Someone else changes the series between the two steps.
+// Someone else changes the series between the two steps. A sync finds the new one before it
+// is taken back.
 func TestFollowingWithARace(t *testing.T) {
 	eachEditor(t, func(b *editBench) {
 		e := b.series("a")
@@ -160,6 +161,14 @@ func TestFollowingWithARace(t *testing.T) {
 			if method == "PUT" {
 				if n++; n == 2 {
 					b.put("a.ics", davtest.Event("a", "20260105T090000Z", "C", "RRULE:FREQ=DAILY;COUNT=4"))
+				}
+			}
+			if method == "DELETE" {
+				for end := time.Now().Add(30 * time.Second); !strings.Contains(b.days(), "B07"); time.Sleep(time.Millisecond) {
+					if time.Now().After(end) {
+						t.Error("no sync has found the new series")
+						break
+					}
 				}
 			}
 			return false, false

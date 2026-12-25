@@ -3,36 +3,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
-
-/** The areas by their addresses, as the browser shows them. */
-const areas = {
-  accounts: "Mailkonten", mail: "Lesen und Schreiben", calendar: "Kalender und Kontakte", appearance: "Darstellung", notifications: "Benachrichtigungen", security: "Sicherheit", app: "App",
-};
-const nav = `all("nav").find((n) => n.getAttribute("aria-label") === "Einstellungen")`;
-const dialog = "document.querySelector('dialog[open]')";
-const entry = (path) => `document.querySelector('[data-entry="${path}"]')`;
-/** The field with this name. */
-const field = (name) => `[...document.querySelectorAll("main label")].find((l) => (l.querySelector(":scope > span") ?? l).innerText.trim() === ${JSON.stringify(name)})?.querySelector("input, select, textarea")`;
-const at = (path) => `location.pathname === ${JSON.stringify(path)}`;
-const open = (id) => `heading() === ${JSON.stringify(areas[id])}`;
-
-/** Types into a field instead of what is there, as the user does. */
-async function type(page, name, text) {
-  await until(page, field(name));
-  await ask(page, `(() => { const f = ${field(name)}; f.focus(); f.select(); })()`);
-  await page.type(text);
-  await until(page, `${field(name)}.value === ${JSON.stringify(text)}`);
-}
-/** Picks one of a list of values. */
-const pick = (page, name, value) =>
-  ask(page, `(() => { const f = ${field(name)}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(f, ${JSON.stringify(value)}); f.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-/** The bodies of the requests that start like this. */
-const sent = (api, start) => api.asked.filter((a) => a.startsWith(`${start} {`)).map((a) => JSON.parse(a.slice(start.length)));
-const discard = (page) => ask(page, `[...${dialog}.querySelectorAll("button")].find((b) => b.innerText === "Verwerfen").click()`);
-const stay = async (page) => {
-  await ask(page, `[...${dialog}.querySelectorAll("button")].find((b) => b.innerText === "Abbrechen").click()`);
-  await until(page, `!${dialog}`);
-};
+import { areas, at, dialog, discard, entry, field, nav, open, pick, sent, stay, type } from "../settings.mjs";
 
 describe("the settings", { concurrency: 4 }, () => {
 for (const width of [390, 768, 1024, 1280, 1440]) {
@@ -61,7 +32,7 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
 
 for (const width of [320, 390, 768, 1024, 1200, 1440]) {
   inBrowser(`nothing scrolls sideways at ${width} px`, "/settings", { width, height: 700 }, async (page) => {
-    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/new", "/accounts/1/senders"]) {
+    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/new", "/accounts/1/senders", "/users/2", "/users/new"]) {
       await ask(page, `(history.replaceState(null, "", "/settings${path}"), dispatchEvent(new Event("popstate")))`);
       await until(page, `${path ? "heading() !== 'Einstellungen' && " : ""}document.querySelector("main :is(button, label, section p)")`);
       const out = await ask(page, `[document.documentElement.scrollWidth - innerWidth, ...all("main, main div, main ul, nav").filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "hidden").map((el) => el.outerHTML.slice(0, 160))]`);
@@ -162,10 +133,12 @@ const settings = [
   ["Benachrichtigungen zeigen", "notifications", "notifyDetail"],
   ["An Termine erinnern", "notifications", "reminders"],
   ["Zahl der ungelesenen Nachrichten am Symbol der App zeigen", "notifications", "unreadBadge"],
+  ["Passwort ändern", "security"],
   ["Passkey hinzufügen", "security"],
   ["Chrome, Linux umbenennen", "security"],
   ["Chrome, Linux löschen", "security"],
   ["Überall sonst abmelden", "security"],
+  ["Benutzer hinzufügen", "users"],
 ];
 /** What the browser has for each control in the area: its label, or its own text. */
 const controls = `[...document.querySelectorAll("main button, main a[href], main label")].filter(visible).map((el) =>
@@ -352,7 +325,7 @@ inBrowser("logging out on a phone", "/settings", phone, async (page, api) => {
 inBrowser("after choosing an area, the focus is on its heading", "/settings", wide, async (page) => {
   await until(page, open("accounts"));
   assert.equal(await ask(page, "document.activeElement === document.body"), true); // nobody has chosen it
-  await ask(page, `[...${nav}.querySelectorAll("button")].at(-2).focus()`);
+  await ask(page, `[...${nav}.querySelectorAll("button")].at(-3).focus()`);
   await page.press("Enter");
   await until(page, `${open("security")} && document.activeElement === document.querySelector("h1")`);
   await page.press("Tab");
@@ -456,6 +429,46 @@ inBrowser("deleting a passkey asks who is there", "/settings/security", wide, as
   assert.equal(sent(api, "POST /auth/confirm").length, 1);
 }, { confirmFirst: true });
 
+inBrowser("one's own password: twice the same, with the old one", "/settings/security", wide, async (page, api) => {
+  const [old, first, again] = ["Altes Passwort", "Neues Passwort", "Neues Passwort noch einmal"];
+  await click(page, "Passwort ändern");
+  await until(page, `document.activeElement === ${field(old)}`);
+  await type(page, old, "not the old one");
+  await type(page, first, "short");
+  await type(page, again, "short");
+  await page.press("Enter");
+  assert.equal(await ask(page, `${field(first)}.validity.tooShort`), true);
+  await type(page, first, "a much longer one");
+  await until(page, `${field(again)}.validationMessage === "Die beiden Passwörter sind nicht gleich."`);
+  await type(page, again, "a much longer one");
+  await until(page, `${field(again)}.validity.valid`);
+  assert.deepEqual(sent(api, "POST /password"), []);
+  await page.press("Enter");
+  await until(page, "document.querySelector('main [role=alert]')?.innerText === 'Das ist nicht dein Passwort.'");
+  assert.equal(await ask(page, `${field(old)}.value + ${field(first)}.value`), "a much longer one"); // only the wrong one is entered again
+
+  await click(page, "Mailkonten");
+  await until(page, `${dialog}?.innerText.includes("Das neue Passwort ist noch nicht gespeichert.")`);
+  await stay(page);
+  await type(page, old, "geheim");
+  await page.press("Enter");
+  await until(page, "document.querySelector('main [role=status]')?.innerText.includes('Deine anderen Geräte wurden abgemeldet.')");
+  assert.deepEqual(sent(api, "POST /password")[1], { old: "geheim", new: "a much longer one" });
+  // The list says so, too, and this browser goes on.
+  await until(page, "!button('iPhone, Safari abmelden') && !button('Überall sonst abmelden') && button('Passwort ändern')");
+  await click(page, "Mailkonten");
+  await until(page, `${open("accounts")} && !${dialog}`);
+});
+
+inBrowser("one's own password: too many attempts", "/settings/security", phone, async (page) => {
+  await click(page, "Passwort ändern");
+  await type(page, "Altes Passwort", "geheim");
+  await type(page, "Neues Passwort", "a much longer one");
+  await type(page, "Neues Passwort noch einmal", "a much longer one");
+  await page.press("Enter");
+  await until(page, "document.querySelector('main [role=alert]')?.innerText === 'Zu viele Fehlversuche. Versuche es in 30 Sekunden noch einmal.'");
+}, { tooManyAttempts: true });
+
 inBrowser("without a key on the server, the accounts and the notifications say why", "/settings/accounts", wide, async (page) => {
   await until(page, "document.querySelector('main').innerText.includes('keinen geheimen Schlüssel')");
   assert.equal(await ask(page, "button('Konto hinzufügen').disabled"), true);
@@ -464,7 +477,7 @@ inBrowser("without a key on the server, the accounts and the notifications say w
 }, { secretKey: false });
 
 inBrowser("every control has a name, and every note belongs to one", "/settings", wide, async (page) => {
-  for (const path of [...Object.keys(areas), "accounts/1", "accounts/new", "accounts/1/senders"]) {
+  for (const path of [...Object.keys(areas), "accounts/1", "accounts/new", "accounts/1/senders", "users/2", "users/new"]) {
     await ask(page, `(history.replaceState(null, "", "/settings/${path}"), dispatchEvent(new Event("popstate")))`);
     await until(page, `${at(`/settings/${path}`)} && document.querySelector("main :is(button, section p)")`);
     const nameless = await ask(page, `[...document.querySelectorAll("main :is(button, input, select, textarea, a[href])")].filter((el) => visible(el) && !(el.ariaLabel || el.innerText?.trim() || el.closest("label")?.innerText.trim())).map((el) => el.outerHTML.slice(0, 160))`);
@@ -479,7 +492,7 @@ inBrowser("every control has a name, and every note belongs to one", "/settings"
 
 for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48]]) {
   inBrowser(`every target is large enough on ${name}`, "/settings", size, async (page) => {
-    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/1/senders"]) {
+    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/1/senders", "/users/1", "/users/2", "/users/new"]) {
       await ask(page, `(history.replaceState(null, "", "/settings${path}"), dispatchEvent(new Event("popstate")))`);
       await until(page, `${path ? "heading() !== 'Einstellungen' && " : ""}document.querySelector("main :is(button, label, section p)")`);
       assert.deepEqual(await ask(page, tooSmall(least)), [], path);

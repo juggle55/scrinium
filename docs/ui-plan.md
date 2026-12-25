@@ -111,7 +111,7 @@ settings (45), the form for writing (46), then the users in the settings (39).
 
 ## 10. Settings
 
-**Built** (task 45). "The interface" in `docs/architecture.md` says how. The users follow with task 39.
+**Built** (task 45). "The interface" in `docs/architecture.md` says how. The users (task 39) are built, too, and with them all of M11.
 
 **Decided (25 December):** separate areas instead of one long page, such as accounts,
 appearance, notifications, and users for administrators (task 39). Task 45 has the list.

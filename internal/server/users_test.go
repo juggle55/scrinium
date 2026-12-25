@@ -442,7 +442,7 @@ func TestDeletingAUserAPI(t *testing.T) {
 	if _, ok := s.opts.Transfer.Owner(bob["$import"]); ok {
 		t.Error("the import is still there")
 	}
-	if u := s.users(); len(u) != 1 {
+	if u := s.users(); len(u) != 2 {
 		t.Errorf("users = %+v", u)
 	}
 	// Alice has lost nothing.

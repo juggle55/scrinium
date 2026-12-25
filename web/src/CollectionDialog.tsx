@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { closeDialog, notify } from "./actions";
+import { closeDialog, notify, showDialog } from "./actions";
 import ColorPicker from "./ColorPicker";
 import { t, type CollectionTexts } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { Failure } from "./parts";
+import type { ShareTarget } from "./sharing";
 import { Button } from "./ui/Button";
 import { Check, Field, Input } from "./ui/Field";
 
@@ -21,6 +22,8 @@ type Props = {
   onSave: (now: Look) => Promise<unknown>;
   /** Missing for a new one. */
   onRemove?: (name: string) => Promise<unknown>;
+  /** What to share. */
+  share?: ShareTarget;
   /** Where to save it as a file. */
   exportUrl?: string;
   /** Called after each change. */
@@ -28,7 +31,7 @@ type Props = {
 };
 
 /** Creates a calendar or an address book, or changes and deletes one. */
-export default function CollectionDialog({ texts, before, serverReadOnly = false, readOnlyEnds, onSave, onRemove, exportUrl, onChanged }: Props) {
+export default function CollectionDialog({ texts, before, serverReadOnly = false, readOnlyEnds, onSave, onRemove, share, exportUrl, onChanged }: Props) {
   const [name, setName] = useState(before.name);
   const [color, setColor] = useState(before.color);
   const [readOnly, setReadOnly] = useState(before.readOnly);
@@ -76,6 +79,18 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
           </div>
         )}
         {save.isError && <Failure>{save.error.message}</Failure>}
+        {share && (
+          <button
+            type="button"
+            onClick={() => {
+              closeDialog();
+              showDialog({ kind: "share", target: share });
+            }}
+            className="block text-14 font-medium text-accent hover:underline"
+          >
+            {t.sharing.share}
+          </button>
+        )}
         {exportUrl && (
           <p>
             <a href={exportUrl} download className="text-14 font-medium text-accent hover:underline">

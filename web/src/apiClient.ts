@@ -78,6 +78,7 @@ import type {
   NewTime,
   NewUser,
   NotificationSettings,
+  OtherUser,
   OutboxItem,
   PageVisibility,
   PasskeyAssertion,
@@ -90,6 +91,8 @@ import type {
   PasswordResetDone,
   Preferences,
   Provider,
+  ReceivedShare,
+  ReceivedShareChoice,
   RemovedContact,
   RemovedEvent,
   SavedContact,
@@ -100,6 +103,9 @@ import type {
   SendResponse,
   Sender,
   SenderChange,
+  ShareChange,
+  ShareKind,
+  Sharing,
   SignInRequest,
   SignInResponse,
   SignInResult,
@@ -247,6 +253,27 @@ export const lockUser = (id: number, body: UserLock) =>
  */
 export const setAdmin = (id: number, body: UserRole) =>
   request<void>("PUT", `/api/v1/admin/users/${id}/admin`, body);
+
+/** listOthers returns the names of the other users, for choosing whom to share with. */
+export const listOthers = () =>
+  request<OtherUser[]>("GET", "/api/v1/users");
+
+export const getShares = (kind: ShareKind, id: number) =>
+  request<Sharing>("GET", `/api/v1/shares/${encodeURIComponent(kind)}/${id}`);
+
+/** putShare shares something with someone, or changes what they may do. */
+export const putShare = (kind: ShareKind, id: number, user: number, body: ShareChange) =>
+  request<void>("PUT", `/api/v1/shares/${encodeURIComponent(kind)}/${id}/${user}`, body);
+
+export const endShare = (kind: ShareKind, id: number, user: number) =>
+  request<void>("DELETE", `/api/v1/shares/${encodeURIComponent(kind)}/${id}/${user}`);
+
+/** listReceived returns what others share with the user. */
+export const listReceived = () =>
+  request<ReceivedShare[]>("GET", "/api/v1/shared");
+
+export const changeReceived = (id: number, body: ReceivedShareChoice) =>
+  request<void>("PATCH", `/api/v1/shared/${id}`, body);
 
 export const getPreferences = () =>
   request<Preferences>("GET", "/api/v1/preferences");

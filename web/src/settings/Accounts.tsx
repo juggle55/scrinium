@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { showDialog } from "../actions";
 import { api, type Account, type AccountStatus } from "../api";
 import { fullDateTime } from "../format";
 import { say, t } from "../i18n";
@@ -126,6 +127,9 @@ function Entry({ account }: { account: Account }) {
             {t.senders.open}
           </Button>
         )}
+        <Button aria-label={t.sharing.shareOne({ name: account.displayName })} onClick={() => showDialog({ kind: "share", target: { kind: "account", id: account.id, name: account.displayName } })}>
+          {t.sharing.share}
+        </Button>
         <IconButton icon="trash" tone="danger" label={t.settings.deleteAccount} disabled={confirming} onClick={() => setConfirming(true)} className="ml-auto" />
       </div>
       {failed && <Failure>{t.thatFailed({ reason: failed.message })}</Failure>}

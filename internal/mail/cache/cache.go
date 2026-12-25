@@ -4,6 +4,7 @@
 package cache
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -27,6 +28,8 @@ var (
 type Store struct {
 	db *sql.DB
 	q  *queries.Queries
+	// reader is 0 for the owner, see ReadBy.
+	reader int64
 }
 
 func NewStore(db *sql.DB) *Store { return &Store{db: db, q: queries.New(db)} }
@@ -96,6 +99,17 @@ type Page struct {
 	NextCursor string    `json:"nextCursor"`
 }
 
+// ReadBy returns a Store for someone who reads what others share with them. What a method
+// takes as the user is still the owner. This one decides what counts as read, and which
+// messages of a conversation there are. Without it, that is the owner.
+func (s *Store) ReadBy(userID int64) *Store {
+	reading := *s
+	reading.reader = userID
+	return &reading
+}
+
+func (s *Store) readerOr(owner int64) int64 { return cmp.Or(s.reader, owner) }
+
 // Mailboxes lists the folders of all accounts of a user.
 func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) {
 	rows, err := s.q.Mailboxes(ctx, userID)
@@ -137,7 +151,7 @@ func (s *Store) folder(ctx context.Context, userID, mailboxID int64, grouped boo
 	if grouped {
 		query += newestOnly
 	}
-	return s.page(ctx, before, limit, query, userID, mailboxID)
+	return s.page(ctx, before, limit, query, s.readerOr(userID), mailboxID)
 }
 
 // cut makes a page of messages, of which the ones after limit only tell that

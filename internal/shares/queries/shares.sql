@@ -1,0 +1,81 @@
+-- name: Others :many
+-- Everyone else who can use Scrinium, for choosing whom to share with.
+SELECT id, name FROM users WHERE id <> @user_id AND NOT locked ORDER BY name;
+
+-- name: CanBeGiven :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = @grantee_id AND id <> @owner_id AND NOT locked);
+
+-- The next three find a target of its owner: its name, and whether the connection to it is
+-- only for reading.
+
+-- name: AccountTarget :one
+SELECT CAST(COALESCE(NULLIF(display_name, ''), email) AS TEXT) AS name, read_only FROM accounts WHERE id = @id AND user_id = @owner_id;
+
+-- name: MailboxTarget :one
+SELECT b.name, a.read_only FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE b.id = @id AND a.user_id = @owner_id;
+
+-- name: CollectionTarget :one
+SELECT name, CAST(NOT writable AS BOOLEAN) AS read_only FROM dav_collections WHERE id = @id AND user_id = @owner_id AND kind = @kind;
+
+-- name: SharesOf :many
+-- Of one target, which is that of its kind.
+SELECT s.id, s.grantee_id, u.name, u.locked, s.permission, s.created_at FROM shares AS s JOIN users AS u ON u.id = s.grantee_id
+WHERE s.owner_id = @owner_id AND s.kind = @kind AND CASE s.kind WHEN 'account' THEN s.account_id WHEN 'mailbox' THEN s.mailbox_id ELSE s.collection_id END = CAST(@target_id AS INTEGER)
+ORDER BY u.name;
+
+-- name: ChangeShare :execrows
+UPDATE shares SET permission = @permission
+WHERE owner_id = @owner_id AND grantee_id = @grantee_id AND kind = @kind AND CASE kind WHEN 'account' THEN account_id WHEN 'mailbox' THEN mailbox_id ELSE collection_id END = CAST(@target_id AS INTEGER);
+
+-- name: AddShare :exec
+INSERT INTO shares (owner_id, grantee_id, kind, account_id, mailbox_id, collection_id, permission, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: EndShare :execrows
+DELETE FROM shares
+WHERE owner_id = @owner_id AND grantee_id = @grantee_id AND kind = @kind AND CASE kind WHEN 'account' THEN account_id WHEN 'mailbox' THEN mailbox_id ELSE collection_id END = CAST(@target_id AS INTEGER);
+
+-- name: SharedWith :many
+-- What others share with a user. writable is also about the connection of the owner.
+SELECT s.id, s.kind, o.name AS owner, CAST(s.hidden AS BOOLEAN) AS hidden,
+    CAST(COALESCE(NULLIF(a.display_name, ''), a.email, b.name, c.name, '') AS TEXT) AS title,
+    CAST(COALESCE(NULLIF(ba.display_name, ''), ba.email, '') AS TEXT) AS account,
+    CAST(s.permission = 'write' AND NOT COALESCE(a.read_only, ba.read_only, NOT c.writable) AS BOOLEAN) AS writable
+FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
+    LEFT JOIN accounts AS a ON a.id = s.account_id
+    LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
+    LEFT JOIN dav_collections AS c ON c.id = s.collection_id
+WHERE s.grantee_id = @user_id ORDER BY o.name, s.kind, title, s.id;
+
+-- name: HideShare :execrows
+UPDATE shares SET hidden = @hidden WHERE id = @id AND grantee_id = @user_id;
+
+-- name: GranteesOf :many
+-- Everyone who has something of a user, to tell them that it is gone.
+SELECT DISTINCT grantee_id FROM shares WHERE owner_id = @owner_id;
+
+-- --- the log -------------------------------------------------------------------------
+
+-- name: AccountShareFor :one
+-- The account of a folder that someone gets only because the whole account is shared.
+SELECT b.account_id FROM mailboxes AS b JOIN shares AS s ON s.account_id = b.account_id
+WHERE b.id = @mailbox_id AND s.grantee_id = @grantee_id AND NOT EXISTS (SELECT 1 FROM shares AS o WHERE o.mailbox_id = b.id AND o.grantee_id = @grantee_id);
+
+-- name: AddToLog :exec
+INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count)
+SELECT @at, @owner_id, u.id, u.name, @kind, @target_id, @target_name, @action, @count FROM users AS u WHERE u.id = @actor_id;
+
+-- name: LogOf :many
+SELECT at, actor_name, action, count, target_name FROM share_log
+WHERE owner_id = @owner_id AND kind = @kind AND target_id = @target_id AND at >= @since ORDER BY id DESC LIMIT @max;
+
+-- name: ShortenLog :exec
+DELETE FROM share_log WHERE at < @before;
+
+-- name: AsReceived :many
+-- Everything that somebody sees of the shares they have got, for noticing changes.
+SELECT s.id, s.owner_id, s.grantee_id, CAST(o.name || char(10) || COALESCE(a.display_name || char(10) || a.email, b.name, c.name, '') || char(10) || s.permission || char(10)
+    || COALESCE(a.read_only, ba.read_only, NOT c.writable) AS TEXT) AS looks
+FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
+    LEFT JOIN accounts AS a ON a.id = s.account_id
+    LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
+    LEFT JOIN dav_collections AS c ON c.id = s.collection_id;

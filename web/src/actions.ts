@@ -3,6 +3,7 @@ import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { conversationKey, mailboxesQuery, viewsQuery } from "./queries";
 import { queryClient } from "./session";
+import type { ShareTarget } from "./sharing";
 import { createStore } from "./store";
 
 /** What an action needs to know about a message. */
@@ -27,6 +28,8 @@ export type Dialog =
   | { kind: "sendLater"; onPick: (at: string) => void }
   /** Asks who is there, and then goes on. */
   | { kind: "identity"; run: () => void }
+  /** With whom to share something. */
+  | { kind: "share"; target: ShareTarget }
   | { kind: "shortcuts" };
 
 /** What the server has not confirmed yet, or what the lists do not show yet. */

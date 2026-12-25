@@ -69,6 +69,7 @@ internal/quote       makes texts from other servers safe to show
 internal/contain     keeps a panic from ending the program
 internal/locale      the languages, from web/locales and the data directory
 internal/access      who may read or change what, with shares (M10)
+internal/shares      shares, and the log of what others change (M12)
 ```
 
 ## Stack
@@ -1515,7 +1516,7 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 - Contacts in it are still suggested, and its events still remind.
 - A phone writes to Radicale directly, so this only concerns Scrinium.
 
-**A share never allows more than the connection** (M12).
+**A share never allows more than the connection** (M12), see [Sharing](#sharing-m12).
 
 ## Sharing (M12)
 
@@ -1557,6 +1558,36 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
   to connect it again.
 - Not planned: sharing with people outside Scrinium, links without a login,
   groups, sending as someone else.
+
+**What is there since task 40** is the server, the owner's side and the list of what one has got. The pages for
+shared mail (task 41) and for shared calendars and address books (task 42) follow. The routes are open already, so what
+they must not show is refused from the start.
+
+- **The rule** is `decide` in `internal/access`: the more generous of the shares that cover something, but never
+  more than the connection of the owner allows, and nothing for someone who is locked. `Grant.Shared` says that it
+  belongs to someone else. Settings of accounts, senders, drafts and logins cannot be shared at all.
+- **Closed unless opened on purpose:** `may` in `internal/server/access.go` answers 403 (`onlyOwner`) for what others share.
+  A handler that is also for that calls `mayShared`, after someone has looked at what it shows and does. So a
+  new route refuses by itself. `TestRoutesWithAShare` calls every route with a share to read and with one to write, and
+  `whenShared` has to say for each call what happens.
+- **What a share does not show:**
+  - Messages of a conversation in folders that are not shared. The queries in `internal/mail/cache` ask for that
+    themselves; `ReadBy` tells them who reads, also for what counts as read.
+  - Private events (`ics.ForOthers`), of which one occurrence is enough: they are like events that do not exist, also in the
+    answer to a conflict. Task 42 shows them as busy. Whole calendars and address books cannot be exported.
+  - The owner's answer to an invitation, and the address that they invite from.
+- **What nobody does for the owner:** change events with participants, answer invitations, write from their addresses, search
+  message texts (it would end the owner's own search), or remove for good what the owner has marked as deleted. Nothing moves
+  from one user to another. What others delete goes to the owner's trash; taking it back follows with the pages.
+- **`internal/shares`** has the shares and the log. The database refuses what must never be, whoever asks: sharing
+  what belongs to someone else, with oneself, or two things in one row (`0030_shares.sql`).
+- **The log** has a row for each folder or collection of a change, with the name at that time. What comes with a whole account
+  is in the log of the account, with the name of the folder. If writing it fails, the change is done all the same, and the
+  log of the server says so.
+- **Live updates:** `shares.changed` goes to the owner and the grantee. `shares.Watcher` compares what everybody sees after
+  any event, because a share can also end with a folder that is gone from the mail server, or change with the connection.
+- **In the browser:** `ShareDialog.tsx`, opened from the account in the settings, the head of a folder, and the dialogs of calendars
+  and address books. Every change counts at once. "Shared with you" is an area of the settings.
 
 ## Licensing notes
 
@@ -1702,3 +1733,6 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | The list of users is loaded again every half a minute instead of being announced (M11) | Few people look at it, rarely, and the command line is another process that could not announce anything |
 | 2026-12-25 | The token of an invitation stays in the address until it was used (M11) | Without it, a reload would need the message with the link again. Afterwards it opens nothing any more, and is taken out of the history all the same |
 | 2026-12-25 | An invitation for someone else asks to log out first, instead of replacing the session (M11) | Other windows of the browser would go on as another user, and store drafts there |
+| 2026-12-25 | Handlers refuse what others share unless they call `mayShared` (M12) | A forgotten handler then shows too little instead of someone else's mail. The tables of tests say for every route what it does |
+| 2026-12-25 | What shares must not show is refused with the first of the three tasks, not with the pages (M12) | The routes are open as soon as there are shares, whatever the pages offer |
+| 2026-12-25 | Private events do not exist for others until there is a page that shows them as busy (M12) | A title that was shown once cannot be taken back |

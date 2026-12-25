@@ -178,7 +178,7 @@ func (s *Store) describe(ctx context.Context, userID int64, p *Page, members boo
 		}
 		m.Conversation = known[j].Conversation
 	}
-	rows, err := s.q.Members(ctx, queries.MembersParams{UserID: userID, Conversations: jsonList(ids)})
+	rows, err := s.q.Members(ctx, queries.MembersParams{UserID: s.readerOr(userID), Conversations: jsonList(ids)})
 	if err != nil {
 		return err
 	}
@@ -235,7 +235,7 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.Conversation(ctx, queries.ConversationParams{UserID: userID, ID: id})
+	rows, err := s.q.Conversation(ctx, queries.ConversationParams{UserID: s.readerOr(userID), ID: id})
 	if err != nil {
 		return nil, err
 	}

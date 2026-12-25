@@ -18,6 +18,7 @@ import (
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 // withMail adds the mail parts. Neither syncing nor sending is started.
@@ -30,6 +31,7 @@ func withMail(opts Options) Options {
 		panic(err)
 	}
 	opts.Devices = push.NewStore(opts.DB, box)
+	opts.Shares = shares.NewStore(opts.DB)
 	opts.Push = push.NewService(opts.Devices, opts.Mail, nil, opts.Events, push.Options{})
 	return opts
 }

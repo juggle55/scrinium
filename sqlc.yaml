@@ -64,6 +64,12 @@ sql:
     database: *database
     rules: *rules
     gen: {go: {<<: *go, out: internal/mail/cache/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/shares/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/shares/queries}}
 overrides:
   go:
     rename: {cc_json: CcJSON, highestmodseq: HighestModSeq, ids: IDs, modseq: ModSeq, to_json: ToJSON, uidnext: UIDNext, uids: UIDs, uidvalidity: UIDValidity}
@@ -88,6 +94,10 @@ overrides:
       - {column: passkeys.copied, go_type: bool}
       - {column: senders.is_default, go_type: bool}
       - {column: senders.main, go_type: bool}
+      - {column: shares.hidden, go_type: bool}
+      - {column: shares.in_inbox, go_type: bool}
+      - {column: shares.notify, go_type: bool}
+      - {column: shares.remind, go_type: bool}
       - {column: users.admin, go_type: bool}
       - {column: users.conversations, go_type: bool}
       - {column: users.formatting, go_type: bool}

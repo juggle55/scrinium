@@ -101,6 +101,24 @@ var routes = map[string][]routeCall{
 	"PUT /api/v1/admin/users/{id}/locked":      {{path: "/api/v1/admin/users/$user/locked", body: `{"locked":true}`, code: "onlyAdministrators", status: noAdministrator, writes: true}},
 	"PUT /api/v1/admin/users/{id}/admin":       {{path: "/api/v1/admin/users/$user/admin", body: `{"admin":false}`, code: "onlyAdministrators", status: noAdministrator, writes: true}},
 
+	// What is shared with whom is in shares_test.go.
+	"GET /api/v1/users": nil,
+	"GET /api/v1/shares/{kind}/{id}": {
+		{path: "/api/v1/shares/account/$account", code: "noAccount"},
+		{path: "/api/v1/shares/mailbox/$mailbox", code: "noFolder"},
+		{path: "/api/v1/shares/calendar/$calendar", code: "noCalendar"},
+		{path: "/api/v1/shares/addressbook/$book", code: "noCalendar"},
+	},
+	"PUT /api/v1/shares/{kind}/{id}/{user}": {
+		{path: "/api/v1/shares/account/$account/$ownUser", body: `{"permission":"write"}`, code: "noAccount", writes: true},
+		{path: "/api/v1/shares/mailbox/$mailbox/$ownUser", body: `{"permission":"write"}`, code: "noFolder", writes: true},
+		{path: "/api/v1/shares/calendar/$calendar/$ownUser", body: `{"permission":"write"}`, code: "noCalendar", writes: true},
+		{path: "/api/v1/shares/addressbook/$book/$ownUser", body: `{"permission":"write"}`, code: "noCalendar", writes: true},
+	},
+	"DELETE /api/v1/shares/{kind}/{id}/{user}": {{path: "/api/v1/shares/mailbox/$mailbox/$ownUser", code: "noFolder", writes: true}},
+	"GET /api/v1/shared":                       nil,
+	"PATCH /api/v1/shared/{id}":                {{path: "/api/v1/shared/$received", body: `{"hidden":true}`, code: "noShare", writes: true}},
+
 	"GET /api/v1/accounts":  nil,
 	"POST /api/v1/accounts": nil,
 	"POST /api/v1/accounts/test": {
@@ -415,6 +433,17 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		return x
 	}
 	alice, bob = fill(s.alice, "alice"), fill(s.bob, "bob")
+	// Something that a third user shares with each of them.
+	for _, statement := range []string{
+		`INSERT INTO users (id, name, password_hash) VALUES (3, 'carol', '')`,
+		`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (999, 3, 'carol-secret', 'carol@x.test', '', '', '')`,
+		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (31, 3, 1, 'account', 999, 'read', ''), (32, 3, 2, 'account', 999, 'read', '')`,
+	} {
+		if _, err := s.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alice["$received"], bob["$received"] = "31", "32"
 	s.waitCalendars(s.alice, davstore.Idle, "Work")
 	s.waitCalendars(s.bob, davstore.Idle, "Work")
 	s.opts.DAVSync.Close()

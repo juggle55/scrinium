@@ -50,6 +50,10 @@ type messagesOf struct {
 	pageOfMessages
 }
 
+// mail is the cache as the user reads it. The methods take the owner, who can be someone
+// else.
+func (s *server) mail(ctx context.Context) *cache.Store { return s.opts.Mail.ReadBy(userID(ctx)) }
+
 // listMessages returns a page of a folder, the newest messages first. Grouped lists
 // have one message of each conversation.
 func (s *server) listMessages(ctx context.Context, in messagesOf) (page cache.Page, err error) {
@@ -57,11 +61,11 @@ func (s *server) listMessages(ctx context.Context, in messagesOf) (page cache.Pa
 	if err != nil {
 		return page, err
 	}
-	g, err := s.may(ctx, access.Read, access.Mailbox, in.Mailbox)
+	g, err := s.mayShared(ctx, access.Read, access.Mailbox, in.Mailbox)
 	if err != nil {
 		return page, err
 	}
-	page, err = s.opts.Mail.Messages(ctx, g.Owner, in.Mailbox, in.Grouped, in.Before, limit)
+	page, err = s.mail(ctx).Messages(ctx, g.Owner, in.Mailbox, in.Grouped, in.Before, limit)
 	s.opts.Sync.ShowPreviews(page.Messages)
 	return page, err
 }
@@ -89,7 +93,7 @@ func (s *server) viewMessages(ctx context.Context, in messagesInView) (page cach
 	if err != nil {
 		return page, err
 	}
-	page, err = s.opts.Mail.View(ctx, owner, in.Account, in.View, in.Grouped, in.Before, limit)
+	page, err = s.mail(ctx).View(ctx, owner, in.Account, in.View, in.Grouped, in.Before, limit)
 	s.opts.Sync.ShowPreviews(page.Messages)
 	return page, err
 }
@@ -100,7 +104,7 @@ func (s *server) viewOwner(ctx context.Context, accountID int64) (owner int64, e
 	if accountID == 0 {
 		return userID(ctx), nil
 	}
-	g, err := s.may(ctx, access.Read, access.Mail, accountID)
+	g, err := s.mayShared(ctx, access.Read, access.Mail, accountID)
 	return g.Owner, err
 }
 
@@ -112,9 +116,9 @@ func (s *server) refreshAccounts(ctx context.Context, _ none) error {
 
 // getConversation lists the messages that belong together with one.
 func (s *server) getConversation(ctx context.Context, in byID) (list []cache.ConversationMessage, err error) {
-	g, err := s.may(ctx, access.Read, access.Message, in.ID)
+	g, err := s.mayShared(ctx, access.Read, access.Message, in.ID)
 	if err == nil {
-		list, err = s.opts.Mail.Conversation(ctx, g.Owner, in.ID)
+		list, err = s.mail(ctx).Conversation(ctx, g.Owner, in.ID)
 	}
 	messages := make([]cache.Message, 0, len(list))
 	for _, m := range slices.Backward(list) { // the newest first

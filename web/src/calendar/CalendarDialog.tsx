@@ -19,6 +19,7 @@ export default function CalendarDialog({ calendar }: { calendar?: Calendar }) {
           : api.createCalendar({ name, color })
       }
       onRemove={calendar && ((name) => api.deleteCalendar(calendar.id, { name }))}
+      share={calendar && { kind: "calendar", id: calendar.id, name: calendar.name }}
       exportUrl={calendar && api.exportCalendarUrl(calendar.id)}
       onChanged={reloadCalendar}
     />

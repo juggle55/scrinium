@@ -36,6 +36,7 @@ import (
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
+	"github.com/juggle55/scrinium/internal/shares"
 	"github.com/juggle55/scrinium/internal/transfer"
 	"github.com/juggle55/scrinium/internal/webauthn"
 )
@@ -248,6 +249,17 @@ var apiTypes = []struct {
 	{"EventRefusal", eventRefusal{}},
 
 	{"LiveEvent", events.Type("")},
+
+	{"ShareKind", shares.Kind("")},
+	{"SharePermission", shares.Permission("")},
+	{"ShareAction", shares.Action("")},
+	{"OtherUser", shares.Person{}},
+	{"Share", shares.Share{}},
+	{"ShareLogEntry", shares.Entry{}},
+	{"Sharing", sharing{}},
+	{"ShareChange", sharePermission{}},
+	{"ReceivedShare", shares.Received{}},
+	{"ReceivedShareChoice", receivedChoice{}},
 	{"MailboxChanged", events.MailboxChanged{}},
 }
 

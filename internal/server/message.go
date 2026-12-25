@@ -14,6 +14,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 // messageResponse is an opened message.
@@ -57,9 +58,12 @@ type attachmentResponse struct {
 	Size int    `json:"size"` // bytes
 }
 
+// asking is may or mayShared.
+type asking func(ctx context.Context, need access.Level, kind access.Kind, id int64) (access.Grant, error)
+
 // locate finds a message that the user may read.
-func (s *server) locate(ctx context.Context, id int64) (access.Grant, cache.Location, error) {
-	g, err := s.may(ctx, access.Read, access.Message, id)
+func (s *server) locate(ctx context.Context, may asking, id int64) (access.Grant, cache.Location, error) {
+	g, err := may(ctx, access.Read, access.Message, id)
 	if err != nil {
 		return g, cache.Location{}, err
 	}
@@ -68,8 +72,8 @@ func (s *server) locate(ctx context.Context, id int64) (access.Grant, cache.Loca
 }
 
 // openMessage finds and parses a message. The account in l belongs to the owner in g.
-func (s *server) openMessage(ctx context.Context, id int64) (g access.Grant, l cache.Location, m *mime.Message, err error) {
-	if g, l, err = s.locate(ctx, id); err != nil {
+func (s *server) openMessage(ctx context.Context, may asking, id int64) (g access.Grant, l cache.Location, m *mime.Message, err error) {
+	if g, l, err = s.locate(ctx, may, id); err != nil {
 		return g, l, nil, err
 	}
 	m, err = s.opts.Sync.Open(ctx, l)
@@ -77,7 +81,7 @@ func (s *server) openMessage(ctx context.Context, id int64) (g access.Grant, l c
 }
 
 func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, error) {
-	g, l, m, err := s.openMessage(ctx, in.ID)
+	g, l, m, err := s.openMessage(ctx, s.mayShared, in.ID)
 	if err != nil {
 		return messageResponse{}, messageError(err)
 	}
@@ -85,7 +89,7 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
 		HTML: m.HTML, RemoteImages: len(m.RemoteImages),
-		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts && g.Level == access.Write,
+		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts && g.Level == access.Write && !g.Shared,
 	}
 	out.Text, out.EarlierText = m.Earlier()
 	_, _, out.Invitation = m.Invitation()
@@ -108,7 +112,7 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 // Reading it does not do that, because a GET request must not change anything:
 // a link on any website can send one.
 func (s *server) messageOpened(ctx context.Context, in byID) error {
-	g, l, err := s.locate(ctx, in.ID)
+	g, l, err := s.locate(ctx, s.mayShared, in.ID)
 	if err != nil {
 		return messageError(err)
 	}
@@ -123,6 +127,9 @@ func (s *server) messageOpened(ctx context.Context, in byID) error {
 	results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: g.Owner, IDs: []int64{l.ID}, Action: mailsync.Seen})
 	if err == nil {
 		err = results[0].Err
+	}
+	if err == nil {
+		s.record(ctx, g.Owner, shares.Target{Kind: shares.Mailbox, ID: l.MailboxID}, shares.Seen, 1)
 	}
 	if err != nil {
 		// Some folders cannot be changed, for example.
@@ -139,7 +146,7 @@ type partOf struct {
 
 // getPart sends an attachment, or an image inside of a message.
 func (s *server) getPart(w http.ResponseWriter, r *http.Request, in partOf) {
-	_, _, m, err := s.openMessage(r.Context(), in.ID)
+	_, _, m, err := s.openMessage(r.Context(), s.mayShared, in.ID)
 	if err != nil {
 		fail(w, messageError(err))
 		return
@@ -162,7 +169,7 @@ type imageOf struct {
 // getImage loads a remote image. Only images of the user's own messages can
 // be named, so this cannot be used to fetch anything else.
 func (s *server) getImage(w http.ResponseWriter, r *http.Request, in imageOf) {
-	_, _, m, err := s.openMessage(r.Context(), in.ID)
+	_, _, m, err := s.openMessage(r.Context(), s.mayShared, in.ID)
 	if err != nil {
 		fail(w, messageError(err))
 		return

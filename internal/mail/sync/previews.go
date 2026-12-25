@@ -27,15 +27,14 @@ import (
 // wait until a list shows them.
 
 const (
-	previewBatch  = 50       // messages that are read at once, so that nothing waits long for them
-	inboxPreviews = 200      // newest messages that get one without being shown: two pages of a list
-	otherPreviews = 50       // the same for each other folder, of which there may be hundreds
-	maxWanted     = 1000     // messages that wait for one; the others get it when a list shows them
-	previewStart  = 4 << 10  // bytes of a text, enough for 200 characters in any encoding
-	previewHTML   = 8 << 10  // the same for HTML
-	previewMore   = 32 << 10 // if that was only a quotation or a style sheet
-	previewReads  = 3        // for one message at most
-	previewDepth  = 20       // of parts inside of others
+	previewBatch  = 50      // messages that are read at once, so that nothing waits long for them
+	inboxPreviews = 200     // newest messages that get one without being shown: two pages of a list
+	otherPreviews = 50      // the same for each other folder, of which there may be hundreds
+	maxWanted     = 1000    // messages that wait for one; the others get it when a list shows them
+	previewStart  = 4 << 10 // bytes of a text, enough for 200 characters in any encoding
+	previewHTML   = 8 << 10 // the same for HTML
+	previewReads  = 3       // for one message at most; each one doubles what is there of a part
+	previewDepth  = 20      // of parts inside of others
 )
 
 // errPreviews means that the connection was lost while it loaded previews.
@@ -267,7 +266,7 @@ func (r *textReader) next() *imap.FetchItemBodySection {
 	part := r.parts[0]
 	r.size = previewStart
 	if len(r.raw) > 0 {
-		r.size = previewMore
+		r.size = len(r.raw) // so far, it was only a quotation or a style sheet
 	} else if part.HTML {
 		r.size = previewHTML
 	}
@@ -281,7 +280,6 @@ func (r *textReader) next() *imap.FetchItemBodySection {
 // read returns the preview, if data was enough for one.
 func (r *textReader) read(data []byte) (text string, done bool) {
 	r.reads++
-	first := len(r.raw) == 0
 	r.raw = append(r.raw, data...)
 	part := r.parts[0].TextPart
 	part.Subject, part.Cut = r.subject, len(data) >= r.size
@@ -289,7 +287,7 @@ func (r *textReader) read(data []byte) (text string, done bool) {
 		text = mime.Preview(r.raw, part)
 		return nil
 	})
-	if text == "" && !(first && part.Cut) {
+	if text == "" && !part.Cut {
 		r.parts, r.raw = r.parts[1:], nil
 	}
 	return text, text != "" || len(r.parts) == 0

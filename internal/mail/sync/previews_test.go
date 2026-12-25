@@ -165,7 +165,7 @@ func (l *commandLog) onlyBeginnings(t *testing.T) {
 		var from, size int
 		if m := partial.FindStringSubmatch(c); m == nil {
 			t.Errorf("the server was asked for %s", c)
-		} else if fmt.Sscan(m[2]+" "+m[3], &from, &size); size > previewMore || from > previewHTML {
+		} else if fmt.Sscan(m[2]+" "+m[3], &from, &size); from+size > 4*previewHTML {
 			t.Errorf("too much: %s", c)
 		}
 	}
@@ -310,6 +310,8 @@ type brokenServer struct {
 	// spoil decides what happens to a command: "" passes it on, "hang up" and "silence"
 	// do what they say, and everything else is the answer.
 	spoil atomic.Pointer[func(command string) string]
+
+	received, previews atomic.Int64 // bytes from the server: all, and those for previews
 }
 
 func newBrokenServer(t *testing.T, server string) *brokenServer {
@@ -339,9 +341,20 @@ func (b *brokenServer) pass(client net.Conn, server string) {
 		return
 	}
 	defer to.Close()
+	var forPreviews atomic.Bool // the command that is answered
 	go func() {
-		io.Copy(client, to) //nolint:errcheck
-		client.Close()
+		defer client.Close()
+		chunk := make([]byte, 32<<10)
+		for {
+			n, err := to.Read(chunk)
+			b.received.Add(int64(n))
+			if forPreviews.Load() {
+				b.previews.Add(int64(n))
+			}
+			if _, writeErr := client.Write(chunk[:n]); err != nil || writeErr != nil {
+				return
+			}
+		}
 	}()
 	var buf []byte
 	chunk := make([]byte, 32<<10)
@@ -358,6 +371,7 @@ func (b *brokenServer) pass(client net.Conn, server string) {
 			}
 			line := buf[:end]
 			buf = buf[end:]
+			forPreviews.Store(partial.Match(bytes.TrimSpace(bytes.TrimLeft(line, "T0123456789"))) || bytes.Contains(line, []byte("(UID BODYSTRUCTURE)")))
 			if f := b.spoil.Load(); f != nil {
 				if m := tagged.FindSubmatch(line); m != nil {
 					switch what := (*f)(string(m[1])); what {
@@ -596,6 +610,19 @@ func TestPreviewsAreNotLogged(t *testing.T) {
 	}
 }
 
+// Some servers hang up on the connection for previews while nothing happens.
+func TestPreviewsAfterSilence(t *testing.T) {
+	e := newEnv(t)
+	e.manager.opts.Poll = time.Hour
+	e.start(password)
+	e.eventuallyState(Idle)
+	e.connMu.Lock()
+	e.conns[1].Close() // the first one watches the inbox
+	e.connMu.Unlock()
+	e.deliver("INBOX", "later", "")
+	e.eventuallyPreview("later", "Hello")
+}
+
 func TestPreviewQueue(t *testing.T) {
 	q := previewQueue{wake: make(chan struct{}, 1)}
 	q.add(&q.arrived, []int64{3, 2, 1})
@@ -615,4 +642,93 @@ func TestPreviewQueue(t *testing.T) {
 	if len(q.shown) != maxWanted || q.shown[0] != 0 {
 		t.Errorf("%d are waiting", len(q.shown))
 	}
+}
+
+// TestMeasurePreviews says what the previews of 1000 new messages cost. It needs
+// SCRINIUM_MEASURE=1, and -v to show the numbers.
+func TestMeasurePreviews(t *testing.T) {
+	if os.Getenv("SCRINIUM_MEASURE") == "" {
+		t.Skip("only on request")
+	}
+	const n = 1000
+	text := strings.Repeat("The quick brown fox jumps over the lazy dog. ", 45) // 2 KB
+	html := "<html><head><style>" + strings.Repeat("td { padding: 0 }\r\n", 600) + "</style></head><body>" + strings.Repeat("<p>"+text+"</p>\r\n", 15) + "</body></html>"
+	file := strings.Repeat(strings.Repeat("A", 76)+"\r\n", 2500)
+	of := func(i int) string {
+		subject := fmt.Sprint("m", i)
+		switch {
+		case i%10 < 4:
+			return mail(subject, "Content-Type: text/plain; charset=utf-8\r\n", text)
+		case i%10 < 7:
+			return mail(subject, fmt.Sprintf(multipart, "alternative"), "--b\r\nContent-Type: text/plain\r\n\r\n"+text+"\r\n--b\r\nContent-Type: text/html\r\n\r\n"+html+"\r\n--b--\r\n")
+		case i%10 < 9:
+			return mail(subject, "Content-Type: text/html; charset=utf-8\r\n", html)
+		}
+		return mail(subject, fmt.Sprintf(multipart, "mixed"), "--b\r\nContent-Type: text/plain\r\n\r\n"+text+"\r\n--b\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n"+file+"\r\n--b--\r\n")
+	}
+	onEachServer(t, func(e *env, log *commandLog, user, pass string, _ *imapclient.Client, put func(mailbox, raw string)) {
+		t := e.t
+		e.manager.opts.Poll = time.Hour
+		broken := newBrokenServer(t, fmt.Sprint("127.0.0.1:", log.port))
+		put("INBOX", mail("first", "", "x\r\n"))
+		e.startAt(broken.port, user, pass, false)
+		e.eventuallyPreview("first", "x")
+		e.manager.Close()
+		size := 0
+		for i := range n {
+			raw := of(i)
+			size += len(raw)
+			put("INBOX", raw)
+		}
+		t.Logf("%.1f MB of messages", float64(size)/1e6)
+		for _, delay := range []time.Duration{0, 50 * time.Millisecond} {
+			_, err := e.db.Exec(`DELETE FROM messages WHERE subject <> 'first'`)
+			e.must(err)
+			_, err = e.db.Exec(`UPDATE mailboxes SET uidnext = (SELECT MAX(uid) + 1 FROM messages), highestmodseq = NULL WHERE name = 'INBOX'`)
+			e.must(err)
+			spoil := func(string) string { time.Sleep(delay); return "" }
+			broken.spoil.Store(&spoil)
+			before := len(log.commands())
+			broken.received.Store(0)
+			broken.previews.Store(0)
+			e.manager = NewManager(e.store, e.cache, e.hub, Options{Poll: time.Hour})
+			start := time.Now()
+			e.must(e.manager.Start())
+			var listed, first time.Duration
+			for {
+				var all, done int
+				e.must(e.db.QueryRow(`SELECT COUNT(*), COUNT(snippet) FROM messages`).Scan(&all, &done))
+				if listed == 0 && all > n {
+					listed = time.Since(start)
+				}
+				if first == 0 && done > 1 {
+					first = time.Since(start)
+				}
+				if done > n {
+					break
+				}
+				if time.Since(start) > 2*time.Minute {
+					t.Fatal("takes too long")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			took := time.Since(start)
+			e.manager.Close()
+			var empty int
+			e.must(e.db.QueryRow(`SELECT COUNT(*) FROM messages WHERE snippet = ''`).Scan(&empty))
+			if empty > 0 {
+				t.Errorf("%d are empty", empty)
+			}
+			previews := 0
+			for _, c := range log.commands()[before:] {
+				if partial.MatchString(c) || strings.Contains(c, "(UID BODYSTRUCTURE)") {
+					previews++
+				}
+			}
+			t.Logf("each command takes %v more: listed after %v, first previews after %v, all after %v; %d commands for them; received %.2f MB, of which %.2f MB for them",
+				delay, listed.Round(time.Millisecond), first.Round(time.Millisecond), took.Round(time.Millisecond),
+				previews, float64(broken.received.Load())/1e6, float64(broken.previews.Load())/1e6)
+		}
+		log.onlyBeginnings(t)
+	})
 }

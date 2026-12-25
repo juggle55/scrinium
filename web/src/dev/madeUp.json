@@ -20,7 +20,11 @@
       "fromName": "Robin Taylor",
       "subject": "Fotos vom Sommerfest",
       "snippet": "Hier sind die Fotos, wie versprochen.",
-      "hasAttachments": true
+      "hasAttachments": true,
+      "to": [
+        "anna.berger@example.org",
+        "lena.fischer@example.org"
+      ]
     },
     {
       "account": 2,
@@ -28,7 +32,10 @@
       "days": 2.5,
       "fromName": "Robin Taylor",
       "subject": "Planung Januar",
-      "snippet": "Hallo Tom, passt dir der 8. Januar?"
+      "snippet": "Hallo Tom, passt dir der 8. Januar?",
+      "to": [
+        "tom.weber@example.org"
+      ]
     },
     {
       "account": 1,
@@ -99,7 +106,10 @@
       "fromName": "Robin Taylor",
       "subject": "Re: Angebot Druckerei",
       "snippet": "Danke, sieht gut aus.",
-      "together": true
+      "together": true,
+      "to": [
+        "mia.vogel@example.org"
+      ]
     },
     {
       "account": 2,
@@ -109,6 +119,49 @@
       "subject": "Re: Angebot Druckerei",
       "snippet": "Dann bestelle ich morgen.",
       "together": true
+    },
+    {
+      "account": 1,
+      "folder": "archive",
+      "days": 9,
+      "fromName": "Anna Berger",
+      "subject": "Wer kommt mit zum Adventsmarkt?",
+      "snippet": "Samstag ab 15 Uhr."
+    },
+    {
+      "account": 2,
+      "folder": "sent",
+      "days": 12,
+      "fromName": "Robin Taylor",
+      "subject": "Pläne für den Umbau",
+      "snippet": "Hallo Anna, anbei die Pläne.",
+      "to": [
+        "Berger@Buero-Nord.example"
+      ]
+    },
+    {
+      "account": 1,
+      "folder": "archive",
+      "days": 31,
+      "fromName": "Anna Berger",
+      "subject": "Rezept für den Apfelkuchen",
+      "snippet": "Wie versprochen."
+    },
+    {
+      "account": 1,
+      "folder": "archive",
+      "days": 45,
+      "fromName": "Anna Berger",
+      "subject": "Herbstferien",
+      "snippet": "Wir sind zurück."
+    },
+    {
+      "account": 1,
+      "folder": "trash",
+      "days": 7,
+      "fromName": "Anna Berger",
+      "subject": "Doppelt verschickt",
+      "snippet": ""
     }
   ],
   "to": [
@@ -132,34 +185,190 @@
   "htmlLine": "<p>Wir danken für Ihr Vertrauen.</p>",
   "quoted": "\n\nAnna Berger schrieb:\n> Hallo zusammen,\n",
   "contacts": [
-    [
-      "Anna",
-      "Berger"
-    ],
-    [
-      "Lena",
-      "Fischer"
-    ],
-    [
-      "Petra",
-      "Lang"
-    ],
-    [
-      "Mia",
-      "Vogel"
-    ],
-    [
-      "Tom",
-      "Weber"
-    ]
+    {
+      "firstName": "Anna",
+      "lastName": "Berger",
+      "nickname": "Anni",
+      "organization": "Büro Nord",
+      "title": "Architektin",
+      "emails": [
+        [
+          "home",
+          "anna.berger@example.org"
+        ],
+        [
+          "work",
+          "berger@buero-nord.example"
+        ]
+      ],
+      "phones": [
+        [
+          "mobile",
+          "+49 170 1234567"
+        ],
+        [
+          "work",
+          "+49 30 1234567"
+        ]
+      ],
+      "street": "Lindenstraße 4",
+      "code": "12345",
+      "city": "Musterstadt",
+      "country": "Deutschland",
+      "website": "https://buero-nord.example",
+      "birthday": "1986-03-14",
+      "note": "Mag keinen Rosenkohl.\nBilder vom Sommer: https://example.org/bilder"
+    },
+    {
+      "firstName": "Lena",
+      "lastName": "Fischer",
+      "organization": "Musterfirma",
+      "title": "Grafik",
+      "emails": [
+        [
+          "work",
+          "lena.fischer@example.org"
+        ]
+      ],
+      "phones": [
+        [
+          "work",
+          "+49 30 7654321"
+        ]
+      ]
+    },
+    {
+      "firstName": "Petra",
+      "lastName": "Lang",
+      "book": 2,
+      "emails": [
+        [
+          "",
+          "petra.lang@example.org"
+        ]
+      ],
+      "phones": [
+        [
+          "home",
+          "+49 30 2468101"
+        ]
+      ]
+    },
+    {
+      "firstName": "Mia",
+      "lastName": "Vogel",
+      "organization": "Druckerei Vogel",
+      "emails": [
+        [
+          "work",
+          "mia.vogel@example.org"
+        ]
+      ],
+      "phones": []
+    },
+    {
+      "firstName": "Tom",
+      "lastName": "Weber",
+      "organization": "Musterfirma",
+      "emails": [
+        [
+          "work",
+          "tom.weber@example.org"
+        ]
+      ],
+      "phones": [
+        [
+          "mobile",
+          "0171 9876543"
+        ]
+      ],
+      "birthday": "--05-02"
+    },
+    {
+      "firstName": "Hilde",
+      "lastName": "Berger",
+      "nickname": "Oma",
+      "emails": [],
+      "phones": [
+        [
+          "home",
+          "+49 30 1357911"
+        ]
+      ],
+      "birthday": "1941-11-30"
+    },
+    {
+      "firstName": "Karim",
+      "lastName": "Aydın",
+      "organization": "Musterfirma",
+      "emails": [
+        [
+          "work",
+          "karim@firma.example"
+        ]
+      ],
+      "phones": []
+    },
+    {
+      "firstName": "Sofia",
+      "lastName": "Conti",
+      "emails": [
+        [
+          "home",
+          "sofia.conti@example.org"
+        ]
+      ],
+      "phones": [
+        [
+          "mobile",
+          "+39 312 3456789"
+        ]
+      ]
+    },
+    {
+      "firstName": "",
+      "lastName": "",
+      "organization": "Zahnarztpraxis Dr. Vogel",
+      "emails": [],
+      "phones": [
+        [
+          "",
+          "+49 30 1122334"
+        ]
+      ],
+      "street": "Marktplatz 2",
+      "code": "12345",
+      "city": "Musterstadt"
+    },
+    {
+      "firstName": "Uwe",
+      "lastName": "Nowak",
+      "book": 2,
+      "emails": [],
+      "phones": []
+    },
+    {
+      "firstName": "Ida",
+      "lastName": "Sommer",
+      "emails": [
+        [
+          "home",
+          "ida.sommer@example.org"
+        ]
+      ],
+      "phones": [
+        [
+          "mobile",
+          "+49 171 5550123"
+        ]
+      ]
+    }
   ],
-  "company": "Musterfirma",
   "calendars": [
     "Familie",
     "Arbeit",
     "Feiertage"
   ],
-  "addressBook": "Kontakte",
   "events": [
     {
       "eventId": 1,
@@ -308,5 +517,9 @@
   "waiting": {
     "to": "vertrag@example.org",
     "subject": "Kündigung"
-  }
+  },
+  "addressBooks": [
+    "Kontakte",
+    "Verein"
+  ]
 }

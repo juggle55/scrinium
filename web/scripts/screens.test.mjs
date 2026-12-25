@@ -6,6 +6,7 @@ import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "./browser.mjs";
 // In the same process, so that there is one browser and one server for all pages.
 import "./screens/calendar.test.mjs";
+import "./screens/contacts.test.mjs";
 
 const rows = "document.querySelectorAll('[data-list] li[data-message]').length > 0";
 

@@ -1146,8 +1146,8 @@ only depends on the browser. The log, the command line and the docs are in Engli
 ### Building blocks
 
 `web/src/ui/` has what screens are made of: buttons, chips, counts, dots, avatars, tags,
-entries of the rail, rows for folders and messages, the toolbar, menus, the search field,
-attachments, and for phones the bar at the bottom, the drawer and the floating button. They were
+entries of the rail, rows for folders and messages, the toolbar, menus, fields, the search
+field, a small month, attachments, and for phones the bar at the bottom, the drawer and the floating button. They were
 measured from `docs/ui/`. They know neither the API nor the router: what they show and do is
 passed to them.
 
@@ -1166,8 +1166,8 @@ passed to them.
 ## The interface (M11)
 
 Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
-dark. The mail is built. Calendar, contacts, settings and the form for writing stand inside the
-new frame, with their layout from before (tasks 43 to 46).
+dark. The mail and the calendar are built. Contacts, settings and the form for writing stand
+inside the new frame, with their layout from before (tasks 44 to 46).
 
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
   accounts", one round button per account in its colour, and below a line one
@@ -1220,10 +1220,36 @@ new frame, with their layout from before (tasks 43 to 46).
   move there. The heading of the page (`h1`) is the subject of the open message, otherwise the
   name of the list. The list is a region beside `main`, except on phones, where it is `main`.
 
+**The calendar**
+
+- **The column** has "New event", a small month to jump with, and the calendars. The month marks
+  today, the days in view and those with events of calendars that are shown; its own arrows leave
+  the view alone. Between 768 and 1199 px all of it is in the drawer, which the title opens.
+  Phones have a field for the date instead of the month.
+- **An event and its form** (`Panel`) are next to the view from 1024 px on (400 px), in its place
+  below that, and fill the screen of a phone. The bar on top belongs to the whole page, so nothing
+  moves up or down when an event opens. `layoutOf` has `beside` for it.
+- **The column and the page** share what they know through hooks in `web/src/calendar/shown.ts`: the
+  period follows from the address, and the events come from the same queries.
+- **Swiping** goes to the next and previous period in the day and the three days of phones
+  (`swipe.ts`, `useSwipe.ts`). Some browsers go back when a finger moves to the right anywhere on
+  the page, so between the edges the calendar keeps the movement for itself. A finger that starts
+  within 32 px of an edge belongs to the phone.
+- **The keyboard of a phone** lies over the page. `useKeyboard` says how much of it is covered, and
+  the form ends above that, so its buttons stay in reach.
+- **Today's events next to the mail** (`TodayColumn`): from 1600 px on, next to an open message.
+  `today.ts` decides what is over and what comes next, with a clock that also turns at midnight and
+  when someone comes back to the page. Whole days last until midnight; cancelled and declined events
+  show, but nobody waits for them. The device remembers when it is hidden, until the user logs out.
+- **Smaller than other targets** are the days of the small month (35 by 36 px, because seven share the
+  column), events between the hours, which are as high as they are long, and what is in a day of
+  the month. The arrow keys, the list and the view of a day lead to the same.
+
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
-for a time, only for something to happen. Without a browser it is skipped, unless
+for a time, only for something to happen. The calendar has its tests in `calendar.screens.mjs`,
+which runs in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 ## Users and administrators (M10, M11)
@@ -1508,3 +1534,6 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | The drawer is an entry in the history (M11) | Phones close things with the back gesture. Otherwise it would leave the page and keep the drawer open |
 | 2026-12-25 | Pages are tested in an installed Chrome, without a package (M11) | What shows where, the keyboard and the size of targets can only be seen in a browser. Playwright would be a large dependency for that; what is needed of the protocol takes 200 lines |
 | 2026-12-25 | No preview for messages that were never opened (M11) | Loading the start of every text would be a second first sync. The plan can still decide otherwise |
+| 2026-12-25 | A finger that starts at the edge of a phone never moves the calendar (M11) | Phones go back from there. In between, the calendar keeps the browser from going back as well, which some do from anywhere: one movement would count twice |
+| 2026-12-25 | Today's events next to the mail open in the calendar like those of the search (M11) | One step back leads to the message, whether with the button of the browser or by closing the event |
+| 2026-12-25 | The days of the small month are smaller than 44 px (M11) | Seven of them share 248 px. They are above the 24 px of WCAG 2.2, and arrow keys, the arrows of the view and the list lead to the same days |

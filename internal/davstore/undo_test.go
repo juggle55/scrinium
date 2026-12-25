@@ -23,3 +23,15 @@ func TestTrashIsLimited(t *testing.T) {
 		t.Error("an old entry stays in memory")
 	}
 }
+
+func TestTrashOfADeletedUser(t *testing.T) {
+	d := Editor{trash: trash{deleted: map[string]deletedObject{}}}
+	gone, kept := d.Keep(1, Object{}, ""), d.Keep(2, Object{}, "")
+	d.Forget(1)
+	if _, ok := d.trash.deleted[gone]; ok {
+		t.Error("it is still there")
+	}
+	if _, ok := d.trash.get(2, kept); !ok {
+		t.Error("someone else's is gone")
+	}
+}

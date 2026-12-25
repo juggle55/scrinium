@@ -43,8 +43,8 @@ type Config struct {
 	// (SCRINIUM_MAX_UPLOAD_MB).
 	MaxUpload int64
 	// PublicURL is the address users open, without a slash at the end
-	// (SCRINIUM_PUBLIC_URL). Needed for signing in at a mail provider. Passkeys
-	// belong to it.
+	// (SCRINIUM_PUBLIC_URL). Needed for signing in at a mail provider and for
+	// inviting users. Passkeys belong to it.
 	PublicURL string
 	// GoogleClientID and GoogleClientSecret belong to the OAuth client for
 	// Google (SCRINIUM_GOOGLE_CLIENT_ID, SCRINIUM_GOOGLE_CLIENT_SECRET_FILE).

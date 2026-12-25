@@ -55,6 +55,9 @@ func NewEditor(store *Store, sync *davstore.Syncer) *Editor {
 	return &Editor{store, davstore.NewEditor(store.dav, sync, Kind)}
 }
 
+// Forget drops what is kept for Undo of a user who was deleted.
+func (d *Editor) Forget(userID int64) { d.dav.Forget(userID) }
+
 // Create stores a new contact.
 func (d *Editor) Create(ctx context.Context, userID int64, c NewContact) (Saved, error) {
 	to, err := d.dav.Target(ctx, userID, c.AddressBookID)

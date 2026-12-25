@@ -202,7 +202,10 @@ func TestCallers(t *testing.T) {
 			continue
 		}
 		path = pathParameter.ReplaceAllString(strings.TrimSuffix(path, "{$}"), "1")
-		if rt.who == anyone {
+		if rt.who != rt.caller() {
+			t.Errorf("%s: the table does not say that it is for administrators", rt.pattern)
+		}
+		if rt.caller() == anyone {
 			open[rt.pattern] = true
 		} else if rec := do(h, method, path, "", nil); rec.Code != 401 {
 			t.Errorf("%s without a session: %d", rt.pattern, rec.Code)
@@ -222,6 +225,7 @@ func TestCallers(t *testing.T) {
 	for _, pattern := range []string{
 		"GET /healthz", "GET /locales/{$}", "GET /locales/{file}", "GET /api/v1/oauth/callback",
 		"POST /api/v1/auth/login", "POST /api/v1/auth/passkey", "POST /api/v1/auth/passkey/options",
+		"POST /api/v1/invite", "POST /api/v1/invite/name",
 	} {
 		if !open[pattern] {
 			t.Errorf("%s needs a session", pattern)

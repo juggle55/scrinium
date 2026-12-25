@@ -89,3 +89,14 @@ func (c *challenges) take(p purpose, userID int64, raw []byte) (webauthn.Party, 
 	delete(c.open, string(raw))
 	return x.party, c.now().Before(x.expires)
 }
+
+// forget drops the challenges for a user.
+func (c *challenges) forget(userID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, x := range c.open {
+		if x.userID == userID {
+			delete(c.open, key)
+		}
+	}
+}

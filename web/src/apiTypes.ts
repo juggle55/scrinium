@@ -41,6 +41,99 @@ export type LoginRequest = {
 export type User = {
   id: number;
   name: string;
+  /** admin means that they manage the users. */
+  admin: boolean;
+};
+
+/**
+ * UserEntry is a user as administrators see them. It says nothing about what they have in
+ * Scrinium.
+ */
+export type UserEntry = {
+  id: number;
+  name: string;
+  admin: boolean;
+  locked: boolean;
+  /** lastSeenAt is empty if they are logged in nowhere. To the hour. */
+  lastSeenAt: string;
+  /** invitedUntil is when their invitation ends. It is empty without an open one. */
+  invitedUntil: string;
+  /**
+   * lastAdmin means that they have to stay an administrator who can log in, because there is
+   * no other one.
+   */
+  lastAdmin: boolean;
+};
+
+/** UserList is every user, and why nobody can be invited. */
+export type UserList = {
+  users: UserEntry[];
+  /** noInvitations is missing if there can be invitations. */
+  noInvitations?: ServerText;
+};
+
+/** UserInvitation is shown once: Scrinium does not know the link afterwards. */
+export type UserInvitation = {
+  link: string;
+  expiresAt: string;
+};
+
+/** NewUser is someone who gets access. Without a password, they get an invitation. */
+export type NewUser = {
+  name: string;
+  admin: boolean;
+  password?: string;
+};
+
+/** CreatedUser has the invitation if there was no password. */
+export type CreatedUser = {
+  id: number;
+  invitation?: UserInvitation;
+};
+
+/** PasswordReset replaces a password. Without a new one, the user gets an invitation. */
+export type PasswordReset = {
+  password?: string;
+  /** removePasskeys is for a lost device. Otherwise they keep working. */
+  removePasskeys: boolean;
+};
+
+/** PasswordResetDone has the invitation if there was no password. */
+export type PasswordResetDone = {
+  invitation?: UserInvitation;
+};
+
+export type UserLock = {
+  locked: boolean;
+};
+
+export type UserRole = {
+  admin: boolean;
+};
+
+/** DeletedUser says what is left elsewhere. */
+export type DeletedUser = {
+  notice: ServerText;
+};
+
+export type PasswordChange = {
+  old: string;
+  new: string;
+};
+
+export type InvitationToken = {
+  token: string;
+};
+
+/** InvitedUser is who an invitation is for. */
+export type InvitedUser = {
+  name: string;
+};
+
+/** ChosenPassword is what someone answers to an invitation to Scrinium. */
+export type ChosenPassword = {
+  token: string;
+  password: string;
 };
 
 /** LoginMethod is how someone has logged in. */

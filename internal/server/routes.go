@@ -37,6 +37,19 @@ func (s *server) routes() []route {
 		{"PATCH /api/v1/auth/passkeys/{id}", users, does(s.renamePasskey)},
 		{"DELETE /api/v1/auth/passkeys/{id}", users, does(s.deletePasskey)},
 
+		{"POST /api/v1/password", users, does(s.changePassword)},
+		{"POST /api/v1/invite", anyone, answers(s.acceptUserInvitation)}, // the token in it says who it is
+		{"POST /api/v1/invite/name", anyone, answers(s.readUserInvitation)},
+
+		// Everything under /api/v1/admin/ is only for administrators, see route.caller.
+		{"GET /api/v1/admin/users", administrators, answers(s.listUsers)},
+		{"POST /api/v1/admin/users", administrators, creates(s.createUser)},
+		{"DELETE /api/v1/admin/users/{id}", administrators, answers(s.deleteUser)},
+		{"POST /api/v1/admin/users/{id}/invitation", administrators, creates(s.inviteUser)},
+		{"POST /api/v1/admin/users/{id}/password", administrators, answers(s.resetPassword)},
+		{"PUT /api/v1/admin/users/{id}/locked", administrators, does(s.lockUser)},
+		{"PUT /api/v1/admin/users/{id}/admin", administrators, does(s.setAdmin)},
+
 		{"GET /api/v1/preferences", users, answers(s.getPreferences)},
 		{"PATCH /api/v1/preferences", users, answers(s.updatePreferences)},
 		{"GET /api/v1/notifications", users, answers(s.getNotifications)},

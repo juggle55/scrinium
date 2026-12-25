@@ -10,7 +10,7 @@
 #   systemctl --user daemon-reload
 #   systemctl --user start scrinium-pod
 #   loginctl enable-linger "$USER"   # keep it running after you log out
-#   podman exec -it scrinium /scrinium user add me   # create your login
+#   podman exec -it scrinium /scrinium user add me   # create your login, as an administrator
 #
 # Updates: `podman auto-update` (or enable podman-auto-update.timer) pulls a
 # newer image and restarts the service.
@@ -48,7 +48,7 @@ Environment=SCRINIUM_LOG_LEVEL=info
 # can tell clients apart:
 #Environment=SCRINIUM_TRUSTED_PROXIES=10.89.0.0/24
 # Address that users open. Passkeys belong to its domain, and signing in with
-# Google or Microsoft needs it:
+# Google or Microsoft and inviting users need it:
 #Environment=SCRINIUM_PUBLIC_URL=https://mail.example.org
 # Signing in with Google, see docs/oauth.md:
 #Secret=scrinium-google

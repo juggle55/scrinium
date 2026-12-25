@@ -247,6 +247,20 @@ func (s *Service) forget(userID int64, j *job) {
 	}
 }
 
+// Forget drops the import of a user who was deleted. One that is running ends after
+// the current entry.
+func (s *Service) Forget(userID int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if j := s.jobs[userID]; j != nil {
+		if j.busy() {
+			j.cancel()
+		}
+		j.expire.Stop()
+		delete(s.jobs, userID)
+	}
+}
+
 func (s *Service) tell(userID int64) {
 	s.hub.Publish(userID, events.Event{Type: events.TypeImportChanged})
 }

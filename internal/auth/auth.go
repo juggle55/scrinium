@@ -6,11 +6,11 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,6 +40,8 @@ var (
 	ErrNoSession    = errors.New("no valid session")
 	ErrUserExists   = errors.New("user already exists")
 	ErrUserNotFound = errors.New("user not found")
+	// ErrLocked means that a user who has proven who they are must not log in.
+	ErrLocked = errors.New("the user is locked")
 )
 
 // RateLimitedError is returned by Login after too many failed attempts.
@@ -51,6 +53,8 @@ func (e *RateLimitedError) Error() string { return "too many failed login attemp
 type User struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	// Admin means that they manage the users.
+	Admin bool `json:"admin"`
 }
 
 // Service implements login and sessions on top of the database.
@@ -81,7 +85,7 @@ var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
 // NOCASE, which makes them case-insensitive, only knows ASCII.
 func ValidateName(name string) error {
 	if !validName.MatchString(name) {
-		return errors.New("user name must be 1 to 64 letters, digits or . _ @ - and start with a letter or digit")
+		return invalid.New(phrase.BadUserName.Say())
 	}
 	return nil
 }
@@ -89,51 +93,12 @@ func ValidateName(name string) error {
 // ValidatePassword checks a new password.
 func ValidatePassword(password string) error {
 	if utf8.RuneCountInString(password) < minPasswordChars {
-		return fmt.Errorf("password must have at least %d characters", minPasswordChars)
+		return invalid.New(phrase.PasswordTooShort.Say(strconv.Itoa(minPasswordChars)))
 	}
 	if len(password) > maxPasswordBytes {
-		return fmt.Errorf("password must not be longer than %d bytes", maxPasswordBytes)
+		return invalid.New(phrase.PasswordTooLong.Say(strconv.Itoa(maxPasswordBytes)))
 	}
 	return nil
-}
-
-// AddUser creates a user.
-func (s *Service) AddUser(ctx context.Context, name, password string) error {
-	if err := ValidateName(name); err != nil {
-		return err
-	}
-	if err := ValidatePassword(password); err != nil {
-		return err
-	}
-	n, err := s.q.AddUser(ctx, queries.AddUserParams{Name: name, PasswordHash: hashPassword(password)})
-	return expectRow(ErrUserExists, n, err)
-}
-
-// SetPassword changes a user's password and ends all their sessions. Passkeys
-// stay.
-func (s *Service) SetPassword(ctx context.Context, name, password string) error {
-	if err := ValidatePassword(password); err != nil {
-		return err
-	}
-	hash := hashPassword(password)
-
-	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		q := s.q.WithTx(tx)
-		n, err := q.SetPassword(ctx, queries.SetPasswordParams{PasswordHash: hash, UpdatedAt: db.Timestamp(s.now()), Name: name})
-		if err := expectRow(ErrUserNotFound, n, err); err != nil {
-			return err
-		}
-		if err := q.EndSessions(ctx, name); err != nil {
-			return err
-		}
-		// Whoever knew the old one may have used a browser that counts as known.
-		return q.ForgetBrowsers(ctx, name)
-	})
-}
-
-// UserExists reports whether a user with this name exists.
-func (s *Service) UserExists(ctx context.Context, name string) (bool, error) {
-	return s.q.UserExists(ctx, name)
 }
 
 // HasUsers reports whether anyone can log in at all.
@@ -141,9 +106,22 @@ func (s *Service) HasUsers(ctx context.Context) (bool, error) {
 	return s.q.HasUsers(ctx)
 }
 
-// unknownUserHash is checked when the user does not exist, so that the answer
-// takes as long as for a wrong password. No password matches it in practice.
+// unknownUserHash is checked when the user does not exist or has no password yet, so
+// that the answer takes as long as for a wrong password. No password matches it in
+// practice.
 var unknownUserHash = formatHash(make([]byte, saltLen), make([]byte, keyLen))
+
+// inTurn does something with a password when it is its turn, see maxParallelHashes.
+func (s *Service) inTurn(ctx context.Context, work func()) error {
+	select {
+	case s.hashing <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-s.hashing }()
+	work()
+	return nil
+}
 
 // checkPassword returns the user with a name and password, and the hash that was
 // compared. It counts as a failure until the limiter hears of a success.
@@ -158,19 +136,17 @@ func (s *Service) checkPassword(ctx context.Context, name, password string, ip n
 
 	hash = unknownUserHash
 	found, err := s.q.UserByName(ctx, name)
-	if err == nil {
-		user, hash = User{ID: found.ID, Name: found.Name}, found.PasswordHash
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return User{}, "", err
 	}
-
-	select {
-	case s.hashing <- struct{}{}:
-	case <-ctx.Done():
-		return User{}, "", ctx.Err()
+	if found.PasswordHash != "" {
+		user, hash = User{ID: found.ID, Name: found.Name, Admin: found.Admin}, found.PasswordHash
 	}
-	ok, err := verifyPassword(hash, password)
-	<-s.hashing
+
+	var ok bool
+	if waiting := s.inTurn(ctx, func() { ok, err = verifyPassword(hash, password) }); waiting != nil {
+		return User{}, "", waiting
+	}
 	if err != nil {
 		return User{}, "", err
 	}
@@ -180,7 +156,8 @@ func (s *Service) checkPassword(ctx context.Context, name, password string, ip n
 	return user, hash, nil
 }
 
-// Login checks a password and creates a session.
+// Login checks a password and creates a session. ErrLocked is only for those who
+// know the password.
 func (s *Service) Login(ctx context.Context, name, password string, c Client) (out Session, err error) {
 	user, hash, err := s.checkPassword(ctx, name, password, c.IP)
 	if err != nil {
@@ -199,10 +176,12 @@ func (s *Service) Login(ctx context.Context, name, password string, c Client) (o
 		out, err = s.start(ctx, q, user, ByPassword, false, c)
 		return err
 	})
+	if err == nil || errors.Is(err, ErrLocked) { // the password was right
+		s.limiter.succeeded(name, c.IP)
+	}
 	if err != nil {
 		return Session{}, err
 	}
-	s.limiter.succeeded(name, c.IP)
 	return out, nil
 }
 
@@ -219,7 +198,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (user User, re
 	if err != nil {
 		return User{}, false, err
 	}
-	user = User{ID: found.ID, Name: found.Name}
+	user = User{ID: found.ID, Name: found.Name, Admin: found.Admin}
 	if found.LastSeenAt > db.Timestamp(now.Add(-refreshInterval)) {
 		return user, false, nil
 	}

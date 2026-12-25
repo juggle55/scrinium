@@ -87,8 +87,9 @@ func (s *server) handler() http.Handler {
 }
 
 // mux is the only place that registers routes. It asks for a session unless the table
-// says that anyone may call a route. That a request comes from our own pages is
-// checked before, for all of them, see checkOrigin.
+// says that anyone may call a route, and for an administrator under adminPath. That a
+// request comes from our own pages is checked before, for all of them, see
+// checkOrigin.
 func (s *server) mux(routes []route) *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, rt := range routes {
@@ -96,7 +97,10 @@ func (s *server) mux(routes []route) *http.ServeMux {
 			panic("wrong route: " + err.Error())
 		}
 		var h http.Handler = rt
-		if rt.who != anyone {
+		if rt.caller() == administrators {
+			h = requireAdmin(h)
+		}
+		if rt.caller() != anyone {
 			h = s.requireSession(h)
 		}
 		mux.Handle(rt.pattern, h)

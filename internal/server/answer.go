@@ -155,6 +155,19 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusBadRequest, phrase.WrongPasskey.Say()
 	case errors.Is(err, auth.ErrInvalidLogin):
 		return http.StatusBadRequest, phrase.WrongPassword.Say()
+	// Only for those who have proven who they are.
+	case errors.Is(err, auth.ErrLocked):
+		return http.StatusForbidden, phrase.UserLocked.Say()
+	case errors.Is(err, auth.ErrInvitation):
+		return http.StatusNotFound, phrase.InviteOver.Say()
+	case errors.Is(err, auth.ErrNoAddress):
+		return http.StatusConflict, phrase.InvitationsNeedAddress.Say()
+	case errors.Is(err, auth.ErrUserExists):
+		return http.StatusConflict, phrase.UserExists.Say()
+	case errors.Is(err, auth.ErrUserNotFound):
+		return http.StatusNotFound, phrase.NoSuchUser.Say()
+	case errors.Is(err, auth.ErrLastAdmin):
+		return http.StatusConflict, phrase.LastAdministrator.Say()
 	case errors.Is(err, webauthn.ErrIPAddress):
 		return http.StatusConflict, phrase.PasskeyNoIP.Say()
 	case errors.Is(err, webauthn.ErrInsecure):

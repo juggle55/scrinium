@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,6 +67,8 @@ type Manager struct {
 	workers map[int64]*handle
 	opener  *opener
 
+	watching sync.WaitGroup // see watch
+
 	textMu     sync.Mutex
 	texts      map[int64]*TextSearch // running ones by user
 	textClosed bool
@@ -74,7 +77,11 @@ type Manager struct {
 	statuses map[int64]Status
 }
 
+// watchDeleted is how often to look for accounts that do not exist any more.
+const watchDeleted = time.Minute
+
 type handle struct {
+	userID int64
 	cancel context.CancelFunc
 	done   chan struct{}
 	poke   chan struct{} // look at all folders now
@@ -106,6 +113,7 @@ func (m *Manager) Start() error {
 	for _, id := range ids {
 		m.Refresh(id)
 	}
+	m.watching.Go(func() { m.watch(m.ctx) })
 	return nil
 }
 
@@ -113,15 +121,51 @@ func (m *Manager) Start() error {
 func (m *Manager) Close() {
 	m.StopSearches()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.opener.close()
-	if m.cancel == nil {
-		return
+	if m.cancel != nil {
+		m.cancel()
 	}
-	m.cancel()
 	for _, h := range m.workers {
 		<-h.done
 	}
+	m.mu.Unlock()
+	m.watching.Wait() // without the lock, which it may be waiting for
+}
+
+// watch stops the workers of accounts that are gone. The command line deletes users
+// in another process, which cannot tell this one.
+func (m *Manager) watch(ctx context.Context) {
+	ticker := time.NewTicker(watchDeleted)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if err := m.dropDeleted(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("cannot look for deleted accounts", "err", err)
+		}
+	}
+}
+
+func (m *Manager) dropDeleted(ctx context.Context) error {
+	ids, err := m.accounts.IDs(ctx)
+	if err != nil {
+		return err
+	}
+	var gone []int64
+	m.statusMu.Lock()
+	for id := range m.statuses { // every worker has one
+		if !slices.Contains(ids, id) {
+			gone = append(gone, id)
+		}
+	}
+	m.statusMu.Unlock()
+	for _, id := range gone {
+		m.Refresh(id)
+	}
+	return nil
 }
 
 // Poke makes the worker of an account look at all folders now.
@@ -147,22 +191,57 @@ func (m *Manager) Refresh(accountID int64) {
 func (m *Manager) Change(accountID int64, change func() error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.halt(accountID)
+	err := change()
+	m.resume(accountID)
+	return err
+}
+
+// RemoveUser stops the workers of all accounts of a user and runs remove, which
+// deletes the user and returns the accounts that they had. If it fails, the workers
+// start again.
+func (m *Manager) RemoveUser(userID int64, remove func() (accounts []int64, err error)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	halted := map[int64]bool{}
+	for id, h := range m.workers {
+		if h.userID == userID {
+			m.halt(id)
+			halted[id] = true
+		}
+	}
+	accounts, err := remove()
+	for _, id := range accounts { // also those that are paused
+		halted[id] = true
+	}
+	for id := range halted {
+		m.resume(id)
+	}
+	return err
+}
+
+// halt ends everything that uses an account. The caller holds the lock.
+func (m *Manager) halt(accountID int64) {
 	if h := m.workers[accountID]; h != nil {
 		h.cancel()
 		<-h.done
 		delete(m.workers, accountID)
 	}
-	// Before, so that nobody waits for a connection that is no longer wanted,
-	// and after, in case someone just opened one with the old settings.
+	// Before the change, so that nobody waits for a connection that is no longer
+	// wanted. After it, resume does the same.
 	m.opener.forget(accountID)
 	m.forgetTexts(accountID)
-	err := change()
+}
+
+// resume starts the worker of an account after halt, unless it is gone or not
+// enabled any more. The caller holds the lock.
+func (m *Manager) resume(accountID int64) {
+	// Someone may have just opened one with the old settings.
 	m.opener.forget(accountID)
 	m.forgetTexts(accountID)
 	if m.ctx != nil && m.ctx.Err() == nil {
 		m.start(accountID)
 	}
-	return err
 }
 
 func (m *Manager) start(accountID int64) {
@@ -194,7 +273,7 @@ func (m *Manager) start(accountID int64) {
 	}
 
 	ctx, cancel := context.WithCancel(m.ctx)
-	h := &handle{cancel: cancel, done: make(chan struct{}), poke: make(chan struct{}, 1)}
+	h := &handle{userID: account.UserID, cancel: cancel, done: make(chan struct{}), poke: make(chan struct{}, 1)}
 	m.workers[accountID] = h
 	w := &worker{
 		id: accountID, userID: account.UserID, server: account.IMAP,

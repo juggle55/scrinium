@@ -388,6 +388,43 @@ func TestStop(t *testing.T) {
 	}
 }
 
+// The user was deleted while their import runs.
+func TestForget(t *testing.T) {
+	b, sim, into := simBench(t)
+	reached, goOn := make(chan struct{}), make(chan struct{})
+	var puts atomic.Int32
+	sim.Hook = func(_ http.ResponseWriter, r *http.Request, _ string) bool {
+		if r.Method == "PUT" && puts.Add(1) == 5 {
+			close(reached)
+			<-goOn
+		}
+		return false
+	}
+	i := b.read(manyEvents(2000))
+	if _, err := b.s.Start(context.Background(), 1, i.ID, Start{Targets: []Target{into}}); err != nil {
+		t.Fatal(err)
+	}
+	<-reached
+	b.s.Forget(1)
+	b.s.Forget(2) // has none
+	if _, ok := b.s.Owner(i.ID); ok || b.s.Current(1) != nil {
+		t.Error("it is still there")
+	}
+	close(goOn)
+	b.s.done.Wait()
+	if n := puts.Load(); n > 10 {
+		t.Errorf("it went on until entry %d", n)
+	}
+	if b.s.Current(1) != nil {
+		t.Error("it has come back")
+	}
+	b.read(manyEvents(1)) // nothing is in the way
+	b.s.Forget(1)
+	if b.s.Current(1) != nil {
+		t.Error("one that waits is still there")
+	}
+}
+
 func TestRefusedAndChanged(t *testing.T) {
 	b, sim, into := simBench(t)
 	sim.Set("alice", "b", "Other")

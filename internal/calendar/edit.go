@@ -85,6 +85,9 @@ func NewEditor(store *Store, sync *davstore.Syncer) *Editor {
 	return &Editor{store: store, dav: davstore.NewEditor(store.dav, sync, Kind)}
 }
 
+// Forget drops what is kept for Undo of a user who was deleted.
+func (d *Editor) Forget(userID int64) { d.dav.Forget(userID) }
+
 // --- events ----------------------------------------------------------------------
 
 // Create stores a new event.

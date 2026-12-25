@@ -3,6 +3,7 @@ package davstore
 import (
 	"context"
 	"crypto/rand"
+	"maps"
 	"net/http"
 	"sync"
 	"time"
@@ -49,6 +50,9 @@ func (d *Editor) Undo(ctx context.Context, userID int64, key string) (id int64, 
 	return s.saved(o.CollectionID, o.Path, o.Data)
 }
 
+// Forget drops what a user has deleted. Afterwards they cannot undo it.
+func (d *Editor) Forget(userID int64) { d.trash.forget(userID) }
+
 type trash struct {
 	mu      sync.Mutex
 	deleted map[string]deletedObject
@@ -87,4 +91,10 @@ func (t *trash) remove(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.deleted, key)
+}
+
+func (t *trash) forget(userID int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	maps.DeleteFunc(t.deleted, func(_ string, d deletedObject) bool { return d.userID == userID })
 }

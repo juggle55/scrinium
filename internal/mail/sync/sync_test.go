@@ -3,6 +3,7 @@ package mailsync
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -430,6 +431,75 @@ func TestPauseAndDelete(t *testing.T) {
 	e.manager.Refresh(e.account.ID)
 	if n := len(e.manager.workers); n != 0 {
 		t.Errorf("%d workers left", n)
+	}
+}
+
+// Two users with an account each, and one of them has another one that is paused.
+func TestRemoveUser(t *testing.T) {
+	for _, how := range []string{"fails", "works", "another process"} {
+		t.Run(how, func(t *testing.T) {
+			e := newEnv(t)
+			_, err := e.db.Exec(`INSERT INTO users (id, name, password_hash) VALUES (2, 'bob', 'x')`)
+			e.must(err)
+			e.start(password)
+			in := e.account.Settings
+			var ofBob []int64
+			for _, enabled := range []bool{true, false} {
+				in.Enabled = enabled
+				a, err := e.store.Create(t.Context(), 2, in, password)
+				e.must(err)
+				e.manager.Refresh(a.ID)
+				ofBob = append(ofBob, a.ID)
+			}
+			state := func(id int64) func() string { return func() string { return string(e.manager.Status(id).State) } }
+			e.eventuallyState(Idle)
+			e.eventually("bob's account", state(ofBob[0]), string(Idle))
+			e.eventually("the paused one", state(ofBob[1]), string(Paused))
+
+			want, workers := errors.New("no"), 2
+			remove := func() ([]int64, error) {
+				if n := len(e.manager.workers); n != 1 {
+					t.Errorf("%d workers while the user is deleted", n)
+				}
+				if how == "fails" {
+					return nil, want
+				}
+				_, err := e.db.Exec(`DELETE FROM users WHERE id = 2`)
+				return ofBob, err
+			}
+			switch how {
+			case "works":
+				want, workers = nil, 1
+				fallthrough
+			case "fails":
+				if err := e.manager.RemoveUser(2, remove); err != want {
+					t.Errorf("error = %v", err)
+				}
+			default:
+				workers = 1
+				_, err := e.db.Exec(`DELETE FROM users WHERE id = 2`)
+				e.must(err)
+				e.must(e.manager.dropDeleted(t.Context()))
+			}
+			e.manager.mu.Lock()
+			if n := len(e.manager.workers); n != workers || e.manager.workers[e.account.ID] == nil {
+				t.Errorf("%d workers, want %d", n, workers)
+			}
+			e.manager.mu.Unlock()
+			e.manager.statusMu.Lock()
+			for _, id := range ofBob {
+				if _, known := e.manager.statuses[id]; known != (how == "fails") {
+					t.Errorf("the state of account %d is known: %v", id, known)
+				}
+			}
+			e.manager.statusMu.Unlock()
+			e.deliver("INBOX", "still synced", "")
+			e.eventually("alice's inbox", func() string {
+				var n int
+				e.must(e.db.QueryRow(`SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id WHERE b.account_id = ?`, e.account.ID).Scan(&n))
+				return fmt.Sprint(n)
+			}, "1")
+		})
 	}
 }
 

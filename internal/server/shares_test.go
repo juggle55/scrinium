@@ -252,7 +252,9 @@ func TestSharedMail(t *testing.T) {
 			}
 			// Bob has read it, and alice has not.
 			s.call(s.bob, "POST", one+"/opened", "", 204)
-			list := decode[struct{ Messages []struct{ Seen, SeenOnServer bool } }](t, s.call(s.bob, "GET", fmt.Sprint("/api/v1/messages?mailbox=", s.inbox()[0].MailboxID), "", 200))
+			list := decode[struct {
+				Messages []struct{ Seen, SeenOnServer bool }
+			}](t, s.call(s.bob, "GET", fmt.Sprint("/api/v1/messages?mailbox=", s.inbox()[0].MailboxID), "", 200))
 			if len(list.Messages) != 1 || !list.Messages[0].Seen || list.Messages[0].SeenOnServer || s.seen(ids[0]) {
 				t.Errorf("bob sees %+v, alice has read it: %v", list, s.seen(ids[0]))
 			}

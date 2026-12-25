@@ -148,6 +148,8 @@ func run() error {
 
 	davSync := davstore.NewSyncer(davStore, hub, davstore.Options{})
 	defer davSync.Close()
+	shareStore := shares.NewStore(database)
+	defer shares.Watch(shareStore, hub).Close()
 	if err := davSync.Start(); err != nil {
 		return fmt.Errorf("start calendar and contacts sync: %w", err)
 	}
@@ -170,7 +172,7 @@ func run() error {
 			Images:          images.NewLoader(),
 			Send:            sender,
 			Devices:         devices,
-			Shares:          shares.NewStore(database),
+			Shares:          shareStore,
 			Push:            notifier,
 			Calendar:        calendars,
 			Contacts:        contactStore,

@@ -113,6 +113,51 @@ func (q *Queries) AddToLog(ctx context.Context, arg AddToLogParams) error {
 	return err
 }
 
+const asReceived = `-- name: AsReceived :many
+SELECT s.id, s.owner_id, s.grantee_id, CAST(o.name || char(10) || COALESCE(a.display_name || char(10) || a.email, b.name, c.name, '') || char(10) || s.permission || char(10)
+    || COALESCE(a.read_only, ba.read_only, NOT c.writable) AS TEXT) AS looks
+FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
+    LEFT JOIN accounts AS a ON a.id = s.account_id
+    LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
+    LEFT JOIN dav_collections AS c ON c.id = s.collection_id
+`
+
+type AsReceivedRow struct {
+	ID        int64
+	OwnerID   int64
+	GranteeID int64
+	Looks     string
+}
+
+// Everything that somebody sees of the shares they have got, for noticing changes.
+func (q *Queries) AsReceived(ctx context.Context) ([]AsReceivedRow, error) {
+	rows, err := q.db.QueryContext(ctx, asReceived)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AsReceivedRow
+	for rows.Next() {
+		var i AsReceivedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.GranteeID,
+			&i.Looks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const canBeGiven = `-- name: CanBeGiven :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND id <> ?2 AND NOT locked)
 `

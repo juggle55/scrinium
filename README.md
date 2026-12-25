@@ -20,8 +20,8 @@ small server.
 > events and contacts. Invitations can be sent and answered. You can write from several
 > addresses, each with a name and a signature. Drafts are on the mail server, too, and
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
-> Accounts, calendars and address books can be connected read-only. The new interface is there
-> for mail, writing, the calendar, contacts, which show the latest messages with a person, and the settings.
+> Accounts, calendars and address books can be connected read-only. Administrators add and invite
+> others in the settings. The new interface is complete; sharing with each other comes next.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -61,7 +61,7 @@ or tickets, AI features.
 | **M8** ✅ | Daily use: conversations, formatted mail, changing a series from one event on |
 | **M9** ✅ | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
 | **M10** ✅ | Groundwork: one file per language, typed routes and SQL, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
-| **M11** | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users in the settings |
+| **M11** ✅ | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users and invitations in the settings |
 | **M12** | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 
 ## Quick start (development)
@@ -134,12 +134,13 @@ podman exec -it scrinium /scrinium user add me
 ```
 
 **The first user is an administrator.** After an update from a version without administrators, it is
-the oldest user. These commands manage the others, also while Scrinium runs:
+the oldest user. Administrators add, invite, lock and delete the others in the settings, under "Users". These
+commands do the same, also while Scrinium runs:
 
 | `scrinium user …` | |
 |-------------------|---|
 | `add [--admin] <name>` | Creates a user, and asks for the password |
-| `invite <name>` | Prints a link with which the user chooses a password. It works once, for seven days, and needs `SCRINIUM_PUBLIC_URL`. The page behind it is not there yet: it comes with M11 |
+| `invite <name>` | Prints a link with which the user chooses a password. It works once, for seven days, and needs `SCRINIUM_PUBLIC_URL`. |
 | `passwd <name>` | Changes a password and logs that user out everywhere. Passkeys stay; the user can delete them in the settings, under "Security" |
 | `list` | Shows all users: administrators, who is locked, when they were last here, open invitations |
 | `admin <name> on` or `off` | Makes someone an administrator, or takes it back |
@@ -149,6 +150,8 @@ the oldest user. These commands manage the others, also while Scrinium runs:
 `add` and `passwd` ask for the password on a terminal, or read it from stdin. One administrator
 who can log in always has to be left. Administrators manage users, but they do not see anyone's mail,
 calendars or contacts. What a command changes reaches open pages within half a minute.
+
+Everyone changes their own password in the settings, under "Security".
 
 It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
 Container images are published to `ghcr.io/<owner>/scrinium` by the CI

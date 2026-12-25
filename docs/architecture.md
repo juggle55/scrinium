@@ -748,7 +748,7 @@ Notes on the two servers:
 ## Security
 
 - **Login:** users are created on the command line (`scrinium user add`) or by
-  [administrators](#users-and-administrators-m10-m11), from M11 also in the settings, and log in
+  [administrators](#users-and-administrators-m10-m11) in the settings, and log in
   with a password (Argon2id, RFC 9106's second recommended option)
   or with a [passkey](#passkeys-and-logins-m9). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
@@ -1216,7 +1216,7 @@ passed to them.
 ## The interface (M11)
 
 Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
-dark. The mail, the calendar, the contacts, the settings and the form for writing are built.
+dark. All of it is built.
 
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
   accounts", one round button per account in its colour, and below a line one
@@ -1374,18 +1374,39 @@ dark. The mail, the calendar, the contacts, the settings and the form for writin
 - **Each preference is stored at once** and shows at once (`usePreferences`). If that fails, it goes back and says why.
 - **Pausing an account is not part of its form,** so saving does not undo what another window did.
 
+**The users and the invitation**
+
+- **"Users"** (`Users.tsx`, `UserPage.tsx`) is an area that only administrators see. The list has the states, `/settings/users/3`
+  everything that can be done with someone, and `/settings/users/new` the form. It leaves out what the server would refuse, and says
+  why: for the last administrator, and without an address for invitations. The server checks all of it again.
+- **One's own page there** leads to "Security" for the password, instead of resetting it: that would end the session that shows
+  the link. Giving back one's own role and locking oneself ask first, because only someone else can undo that. Before
+  administrators lock or delete themselves, what they have written is stored, as before logging out.
+- **The list stays current** without events: it is loaded again every half a minute while the window is in view, when someone comes
+  back to the window, after each action and after a new connection. Who has lost the role learns it from the
+  next answer (`onlyAdministrators`), and the area goes away. Who has got it sees the area when they open the settings or come back to the window.
+- **`useConfirmed`** (`confirmed.ts`) asks who is there if the server wants to know, and tries again.
+- **A new link** is in the memory of its page and nowhere else. It is text and not a field, because some browsers keep what is
+  in fields. The notice after copying does not show it.
+- **The page of an invitation** (`Invite.tsx`) is at `/invite`, whoever is logged in. It takes the token from the fragment and sends it in the
+  body of two requests. It stays in the address until it was used, so that a reload still works. Then the entry of the history gets
+  another address, and a mark in its state for what happened. A link that is not complete asks the server nothing, because
+  wrong ones count as failed logins.
+- **If someone else is logged in** in this browser, the page says who, and offers to log them out, which stores their drafts first. It
+  looks again right before the password is sent. Otherwise their windows would go on with the session of another user.
+
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
-for a time, only for something to happen. The calendar, the contacts, the settings and the form for writing have their tests in
+for a time, only for something to happen. Everything but the mail has its tests in
 `screens/`, which run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 ## Users and administrators (M10, M11)
 
 Scrinium has had several users since M1, each with their own accounts, calendar
-login and settings, but only the command line could create them. The server can do
-the following since task 35; the pages come with task 39.
+login and settings. Administrators manage them in the settings, and the command line can do the same. What the
+pages do is under [The interface](#the-interface-m11).
 
 - **Administrators** (`users.admin`) manage users: create them, invite them, reset a password,
   lock and unlock them, make them administrators, and delete them. The oldest user became one with
@@ -1676,3 +1697,6 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | Leaving the form for writing waits until the text is stored, instead of storing it afterwards (M11) | Only then can the form stay if it does not work. With a server that answers, nobody notices. The router can hold a page already |
 | 2026-12-25 | What could not be stored is kept in `sessionStorage`, not in `localStorage` (M11) | It outlives a reload and a tab that a phone has thrown away, but not the window. Text of messages should not stay on a device that others use |
 | 2026-12-25 | The form stays next to the calendar in the place of an event (M11) | Whoever takes a message back there often writes about a date. It is a little wider than an event, for its bar |
+| 2026-12-25 | The list of users is loaded again every half a minute instead of being announced (M11) | Few people look at it, rarely, and the command line is another process that could not announce anything |
+| 2026-12-25 | The token of an invitation stays in the address until it was used (M11) | Without it, a reload would need the message with the link again. Afterwards it opens nothing any more, and is taken out of the history all the same |
+| 2026-12-25 | An invitation for someone else asks to log out first, instead of replacing the session (M11) | Other windows of the browser would go on as another user, and store drafts there |

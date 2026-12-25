@@ -12,6 +12,8 @@ type Props = {
   detail?: string;
   /** A message is open, whose subject is the heading of the page then. */
   below?: boolean;
+  /** What the title opens where there is no column: the folders, unless it is something else. */
+  opens?: string;
   /** At the end of the line with the title. */
   actions?: ReactNode;
   /** Below the title. On phones, only the actions are there. */
@@ -19,7 +21,7 @@ type Props = {
 };
 
 /** The top of a list. Where the folders have no column, the title or the menu opens them. */
-export function ListHead({ title, detail, below = false, actions, children }: Props) {
+export function ListHead({ title, detail, below = false, opens = t.frame.folders, actions, children }: Props) {
   const screen = useScreen();
   const open = useDrawer();
   const { column } = layoutOf(screen, "mail");
@@ -43,7 +45,7 @@ export function ListHead({ title, detail, below = false, actions, children }: Pr
           {column ? (
             title
           ) : (
-            <button type="button" data-menu aria-haspopup="dialog" aria-expanded={open} title={t.frame.folders} onClick={openDrawer} className="flex h-11 max-w-full items-center gap-1.5 rounded-control px-2 hover:bg-selected/50">
+            <button type="button" data-menu aria-haspopup="dialog" aria-expanded={open} title={opens} onClick={openDrawer} className="flex h-11 max-w-full items-center gap-1.5 rounded-control px-2 hover:bg-selected/50">
               <span className="truncate">{title}</span>
               <Icon name="chevronDown" size={16} />
             </button>

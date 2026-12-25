@@ -4,7 +4,7 @@ import { ShownTheme, themes, type Shown } from "../themes";
 import { tokens, tokenNames } from "../themes/tokens.ts";
 import { Attachment } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
-import { Button } from "../ui/Button";
+import { Button, LinkButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Count } from "../ui/Count";
 import { Dot } from "../ui/Dot";
@@ -14,6 +14,7 @@ import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { icons, type IconName } from "../ui/icons.ts";
 import { MessageRow } from "../ui/MessageRow";
+import { PersonRow } from "../ui/PersonRow";
 import { RailItem } from "../ui/RailItem";
 import { SearchField } from "../ui/SearchField";
 import { SmallMonth } from "../ui/SmallMonth";
@@ -88,11 +89,12 @@ function Gallery() {
   const rail = { inRow: true, onClick: none };
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <Part title="Button, SplitButton" on="bg-surface-read" className="space-y-3">
+      <Part title="Button, LinkButton, SplitButton" on="bg-surface-read" className="space-y-3">
         <div className={line}>
           <Button kind="main">{actions.send}</Button>
           <Button>{actions.cancel}</Button>
           <Button kind="danger" icon="trash">{actions.deleteForGood}</Button>
+          <LinkButton icon="phone" href="#">{actions.reply}</LinkButton>
         </div>
         <div className={line}>
           <Button kind="main" disabled>{actions.send}</Button>
@@ -181,6 +183,13 @@ function Gallery() {
             onOpen={none}
             check={i > 1 ? { checked: i === 2, always: i === 3, label: m.subject, onChange: none } : undefined}
           />
+        ))}
+      </Part>
+      <Part title="PersonRow" className="space-y-0.5">
+        {accounts.map((a, i) => (
+          <PersonRow key={a.name} name={a.name} detail={i < 2 ? a.address : undefined} current={i === 1} onOpen={none}>
+            <Avatar initials={a.name[0]} color={a.color} />
+          </PersonRow>
         ))}
       </Part>
       <Part title="Field, Input, Select, TextArea, Check" on="bg-surface-read" className="space-y-3">

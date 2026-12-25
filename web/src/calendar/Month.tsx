@@ -1,10 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ViewProps } from "./CalendarPage";
 import { weekNumber } from "./dates.ts";
-import EventButton, { Dot, eventTitle } from "./EventButton";
+import EventButton, { eventTitle } from "./EventButton";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import { layoutRow, limitLanes } from "./layout.ts";
 import { t } from "../i18n";
+import { filled } from "../themes/data.ts";
+import { Dot } from "../ui/Dot";
 
 const laneHeight = 20;
 const numberHeight = 26;
@@ -33,7 +35,7 @@ export default function Month({ days, entries, month, ...props }: ViewProps & { 
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto max-md:pb-22">
       <div aria-hidden className="grid shrink-0 py-1 text-center text-12 text-muted" style={{ gridTemplateColumns: columns }}>
         <span />
         {days.slice(0, 7).map((day) => (
@@ -118,7 +120,7 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
                   eventTitle(entry)
                 ) : (
                   <>
-                    <Dot entry={entry} />
+                    <Dot color={filled(entry.calendar.color).backgroundColor} />
                     <span className="shrink-0 text-muted max-lg:hidden">{formatTime(entry.event.start, timeZone)}</span>
                     <span className="truncate max-md:text-clip">{eventTitle(entry)}</span>
                   </>

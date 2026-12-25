@@ -2,7 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { t, type CollectionTexts } from "./i18n";
 import { Lock } from "./parts";
 import { errorText } from "./ui/classes";
-import { Icon } from "./ui/Icon";
+import { Dot } from "./ui/Dot";
+import { Check } from "./ui/Field";
+import { IconButton } from "./ui/IconButton";
 
 type Item = { id: number; name: string; hidden: boolean; readOnly: boolean };
 
@@ -10,7 +12,7 @@ type Props<T extends Item> = {
   title: string;
   texts: CollectionTexts;
   items: T[];
-  /** A CSS colour for those that have one. */
+  /** The colour of those that have one. */
   color?: (item: T) => string;
   /** Shows the result at once, and what the server says later. */
   onHide: (item: T, hidden: boolean) => Promise<unknown>;
@@ -18,42 +20,29 @@ type Props<T extends Item> = {
   onChange: (item: T) => void;
 };
 
-const iconButton = "shrink-0 rounded-control p-1.5 text-muted hover:bg-selected/50 hover:text-text";
-
-/** Calendars or address books in the sidebar, to hide, show and change them. */
+/** Calendars or address books in the column, to hide, show and change them. */
 export default function CollectionList<T extends Item>({ title, texts, items, color, onHide, onCreate, onChange }: Props<T>) {
   const hide = useMutation({ mutationFn: ({ item, hidden }: { item: T; hidden: boolean }) => onHide(item, hidden) });
   return (
-    <section aria-label={title} className="pt-4">
-      <div className="flex items-center justify-between pr-1 pl-3">
-        <h2 className="text-12 font-medium text-muted">{title}</h2>
-        <button type="button" aria-label={texts.create} title={texts.create} onClick={onCreate} className={iconButton}>
-          <Icon name="add" size={16} />
-        </button>
+    <section aria-label={title} className="pt-2">
+      <div className="flex items-center justify-between pl-2.5">
+        <h2 className="text-13 font-semibold text-muted">{title}</h2>
+        <IconButton icon="add" iconSize={18} label={texts.create} tone="plain" onClick={onCreate} />
       </div>
       {items.map((item) => (
-        <div key={item.id} className="flex items-center rounded-control pr-1 text-14 hover:bg-selected/50">
-          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 pl-3">
-            <input type="checkbox" checked={!item.hidden} onChange={(e) => hide.mutate({ item, hidden: !e.target.checked })} />
-            {color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color(item) }} />}
+        <div key={item.id} className="flex items-center rounded-row pl-2.5 hover:bg-selected/50">
+          <Check checked={!item.hidden} onChange={(e) => hide.mutate({ item, hidden: !e.target.checked })} className="flex-1">
+            {color && <Dot color={color(item)} size={10} />}
             <span className={`min-w-0 truncate ${item.hidden ? "text-muted" : ""}`} title={item.name}>
               {item.name}
             </span>
-          </label>
+          </Check>
           {item.readOnly && <Lock label={t.davLogin.readOnly} />}
-          <button
-            type="button"
-            aria-label={texts.changeOne({ name: item.name })}
-            title={texts.change}
-            onClick={() => onChange(item)}
-            className={iconButton}
-          >
-            <Icon name="drafts" size={14} />
-          </button>
+          <IconButton icon="drafts" iconSize={16} label={texts.changeOne({ name: item.name })} tone="plain" onClick={() => onChange(item)} />
         </div>
       ))}
       {hide.isError && (
-        <p role="alert" className={`px-3 py-1 text-12 ${errorText}`}>
+        <p role="alert" className={`px-2.5 py-1 text-12 ${errorText}`}>
           {t.notSaved({ reason: hide.error.message })}
         </p>
       )}

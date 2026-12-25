@@ -39,13 +39,4 @@ export default function EventButton({ entry, timeZone, selected, onOpen, filled,
   );
 }
 
-export function Dot({ entry }: { entry: Entry }) {
-  return (
-    <span
-      className="h-2 w-2 shrink-0 rounded-full"
-      style={{ backgroundColor: fill(entry.calendar.color).backgroundColor }}
-    />
-  );
-}
-
 export const eventTitle = (entry: Entry) => entry.event.title || t.event.noTitle;

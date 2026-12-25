@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { calendarsQuery, updateNow } from "../queries";
 import { filled } from "../themes/data.ts";
 
-/** The calendars in the sidebar. */
+/** The calendars, below the small month. */
 export default function CalendarList() {
   const { data } = useQuery(calendarsQuery);
   if (!data?.status) {

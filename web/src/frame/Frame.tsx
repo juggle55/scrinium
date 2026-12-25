@@ -8,7 +8,7 @@ import { useScreen } from "../screen";
 import { BottomBar } from "../ui/BottomBar";
 import { Drawer, DrawerContent } from "../ui/Drawer";
 import { FolderRow } from "../ui/FolderRow";
-import { Column, ColumnContent, columnLabel, columnTitle, WriteButton } from "./Column";
+import { Column, ColumnContent, columnLabel, columnTitle, CreateButton } from "./Column";
 import { Accounts, Rail, useUnread } from "./Rail";
 
 type Props = {
@@ -89,7 +89,7 @@ function FrameDrawer({ place, context, chosen, phone }: { place: Place; context:
           accounts={phone && mail ? <Accounts inRow chosen={place.part === "mail" ? chosen : undefined} /> : undefined}
           foot={phone ? <FolderRow name={t.pages.settings} icon="settings" tone="plain" current={place.part === "settings"} onSelect={() => navigate("/settings")} /> : undefined}
         >
-          {!phone && mail && <WriteButton chosen={chosen} className="mb-3" />}
+          {!phone && <CreateButton place={context} chosen={chosen} className="mb-3 w-full" />}
           <ColumnContent place={context} chosen={chosen} />
         </DrawerContent>
       </div>

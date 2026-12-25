@@ -1,24 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type CalendarEvent } from "../api";
 import { MenuButton } from "../frame/MenuButton";
 import { say, t } from "../i18n";
 import { Marked } from "../parts";
-import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
+import { layoutOf } from "../place.ts";
+import { davAccountQuery } from "../queries";
 import { navigate, usePageState } from "../router";
+import { useScreen } from "../screen";
 import { useShortcuts } from "../shortcuts";
-import { errorBox, primaryButton, warningBox } from "../ui/classes";
-import { addDays, isDay, move, startOfDay, today, visibleDays, wall, weekNumber, weekStart, type Day, type View } from "./dates.ts";
+import { Button } from "../ui/Button";
+import { errorBox, warningBox } from "../ui/classes";
+import { FloatingButton } from "../ui/FloatingButton";
+import { CalendarBar } from "./Bar";
+import { calendarPath, move, visibleDays, wall, type Day, type View } from "./dates.ts";
 import EventDetails from "./EventDetails";
 import EventForm from "./EventForm";
 import { type PageState } from "./events.ts";
-import { formatDay, formatDays, longDay } from "./format.ts";
-import { toEntry, type Entry } from "./layout.ts";
+import type { Entry } from "./layout.ts";
 import List from "./List";
 import Month from "./Month";
+import { eventsQuery, firstWeekday, useCalendarPlace, useEntries, useNewEvent, useNow } from "./shown";
 import TimeGrid from "./TimeGrid";
-import { Icon } from "../ui/Icon";
-import type { IconName } from "../ui/icons.ts";
+import { useSwipe } from "./useSwipe";
 
 /** What every view gets. */
 export type ViewProps = {
@@ -35,103 +38,69 @@ export type ViewProps = {
   onNew?: (day: Day, minutes: number) => void;
 };
 
-const views: View[] = ["month", "week", "day", "list"];
-const firstWeekday = weekStart(navigator.language);
-const eventsStaleTime = 5 * 60_000; // changes are announced, see live.ts
-
-const address = (view: View, day: Day) => `/calendar/${view}/${day}`;
-
-export default function CalendarPage({ path }: { path: string }) {
+export default function CalendarPage() {
   const now = useNow();
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const narrow = useNarrow();
-  const present = today(now, timeZone);
-  const match = /^\/calendar\/(month|week|day|list)\/([\d-]+)\/?$/.exec(path);
-  const valid = match && isDay(match[2]);
-  const view = valid ? (match[1] as View) : narrow ? "list" : "week";
-  const day = valid ? match[2] : present;
+  const place = useCalendarPlace(now);
+  const { view, day, complete } = place;
   useEffect(() => {
-    if (!valid) {
-      navigate(address(view, day), { replace: true });
+    if (!complete) {
+      navigate(calendarPath(view, day), { replace: true });
     }
-  }, [valid, view, day]);
+  }, [complete, view, day]);
 
   const account = useQuery(davAccountQuery);
   const usable = account.data?.configured && account.data.username;
   if (account.isError || (account.data && !usable)) {
     return (
-      <Frame title={t.calendar.title}>
-        <div className="space-y-4 p-6 text-center text-14">
-          {account.isError ? (
-            <p className={errorBox}>{t.calendar.failed({ reason: account.error.message })}</p>
-          ) : account.data?.configured ? (
-            <>
-              <p className="text-muted">{t.calendar.logIn}</p>
-              <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
-                {t.openSettings}
-              </button>
-            </>
-          ) : (
-            <p className="text-muted">
-              <Marked text={t.calendar.notSetUp} />
-            </p>
-          )}
-        </div>
-      </Frame>
+      <Alone>
+        {account.isError ? (
+          <p className={errorBox}>{t.calendar.failed({ reason: account.error.message })}</p>
+        ) : account.data?.configured ? (
+          <>
+            <p className="text-muted">{t.calendar.logIn}</p>
+            <Button kind="main" onClick={() => navigate("/settings")}>
+              {t.openSettings}
+            </Button>
+          </>
+        ) : (
+          <p className="text-muted">
+            <Marked text={t.calendar.notSetUp} />
+          </p>
+        )}
+      </Alone>
     );
   }
-  return <Calendar {...{ view, day, narrow, now, timeZone, present }} ready={!!usable} />;
+  return <Calendar place={place} now={now} />;
 }
 
-type CalendarProps = {
-  view: View;
-  day: Day;
-  narrow: boolean;
-  now: number;
-  timeZone: string;
-  present: Day;
-  ready: boolean;
-};
+/** The page without a calendar. */
+const Alone = ({ children }: { children: ReactNode }) => (
+  <div className="min-h-0 flex-1 overflow-y-auto bg-surface-list">
+    <header data-bar className="box-content flex h-15 items-center gap-1 border-b border-line px-3.5 max-md:bg-surface-side md:px-6">
+      <MenuButton />
+      <h1 className="truncate text-18 font-bold md:text-20">{t.calendar.title}</h1>
+    </header>
+    <div className="space-y-4 p-6 text-center text-14">{children}</div>
+  </div>
+);
 
-function Calendar({ view, day, narrow, now, timeZone, present, ready }: CalendarProps) {
+function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; now: number }) {
+  const { view, day, days, narrow, timeZone, present } = place;
   const queryClient = useQueryClient();
-  const range = useCallback(
-    (d: Day) => {
-      const days = visibleDays(view, d, firstWeekday, narrow);
-      const from = new Date(startOfDay(days[0], timeZone)).toISOString();
-      const to = new Date(startOfDay(addDays(days.at(-1)!, 1), timeZone)).toISOString();
-      return {
-        days,
-        query: {
-          queryKey: [...eventsKey, from, to, timeZone],
-          queryFn: () => api.listEvents({ from, to, timeZone }),
-          staleTime: eventsStaleTime,
-        },
-      };
-    },
-    [view, narrow, timeZone],
-  );
-  const { days, query } = useMemo(() => range(day), [range, day]);
-  const calendars = useQuery({ ...calendarsQuery, enabled: ready });
-  const events = useQuery({ ...query, enabled: ready });
+  const { beside } = layoutOf(useScreen(), "calendar");
+  const { calendars, events, entries } = useEntries(days, timeZone);
   const loaded = events.isSuccess;
+  const daysOf = useCallback((d: Day) => visibleDays(view, d, firstWeekday, narrow), [view, narrow]);
   useEffect(() => {
     if (loaded) {
-      void queryClient.prefetchQuery(range(move(view, day, 1, narrow)).query);
-      void queryClient.prefetchQuery(range(move(view, day, -1, narrow)).query);
+      void queryClient.prefetchQuery(eventsQuery(daysOf(move(view, day, 1, narrow)), timeZone));
+      void queryClient.prefetchQuery(eventsQuery(daysOf(move(view, day, -1, narrow)), timeZone));
     }
-  }, [loaded, queryClient, range, view, day, narrow]);
+  }, [loaded, queryClient, daysOf, view, day, narrow, timeZone]);
 
   const list = calendars.data?.calendars;
-  const entries = useMemo(() => {
-    const shown = new Map(list?.filter((c) => !c.hidden).map((c) => [c.id, c]));
-    return (events.data?.events ?? []).flatMap((e: CalendarEvent) => {
-      const calendar = shown.get(e.calendarId);
-      return calendar ? [toEntry(e, calendar, timeZone)] : [];
-    });
-  }, [events.data, list, timeZone]);
-
   const { event: open, form } = usePageState<PageState>() ?? {};
+  const opened = !!(open || form);
   const selected = open && `${open.id}:${open.key}`;
   const close = () => {
     if (open) {
@@ -147,13 +116,9 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     lastOpen.current = selected;
   }, [selected]);
 
-  const canWrite = list?.some((c) => !c.readOnly);
-  const show = (state: PageState, replace = false, at: Day = day) => navigate(address(view, at), { replace, state });
-  const createAt = (newDay: Day, minutes: number) => show({ form: { day: newDay, minutes } }, !!(open || form));
-  /** Today if it is visible, otherwise on the first day, at the next full hour. */
-  const createNext = () => createAt(days.includes(present) ? present : day, (Math.floor(wall(Date.now(), timeZone).minutes / 60) + 1) * 60);
-
-  const go = (nextView: View, nextDay: Day) => navigate(address(nextView, nextDay));
+  const { createAt, createNext } = useNewEvent(place);
+  const show = (state: PageState, replace = false, at: Day = day) => navigate(calendarPath(view, at), { replace, state });
+  const go = (nextView: View, nextDay: Day) => navigate(calendarPath(nextView, nextDay));
   const step = (direction: 1 | -1) => go(view, move(view, day, direction, narrow));
   useShortcuts({
     t: () => go(view, present),
@@ -163,11 +128,12 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     w: () => go("week", day),
     d: () => go("day", day),
     l: () => go("list", day),
-    ...(canWrite && !form && { c: createNext }),
+    ...(createNext && !form && { c: createNext }),
     ...(open && { Escape: close }),
   });
+  // The month and the list are too long to swipe through them by mistake.
+  const swipe = useSwipe(narrow && (view === "day" || view === "week") ? step : undefined);
 
-  const period = view === "week" && narrow ? "threeDays" : view;
   const status = calendars.data?.status;
   const loading = !events.data ? !events.isError : status?.state === "syncing";
   const props: ViewProps = {
@@ -180,89 +146,81 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
     onOpen: (entry) => {
       const event = { id: entry.event.eventId, key: entry.event.key };
       if (selected !== entry.key) {
-        show({ event }, !!(open || form));
+        show({ event }, opened);
       }
     },
     onDay: (d) => go("day", d),
-    onNew: canWrite ? createAt : undefined,
+    onNew: createAt,
   };
+  const panel = open ? (
+    <EventDetails
+      key={selected}
+      id={open.id}
+      occurrence={open.key}
+      timeZone={timeZone}
+      calendars={list ?? []}
+      onClose={close}
+      onEdit={(scope) => show({ form: { edit: { ...open, ...scope } } }, true)}
+    />
+  ) : (
+    form && (
+      <EventForm
+        key={JSON.stringify(form)}
+        form={form}
+        timeZone={timeZone}
+        calendars={list ?? []}
+        onDone={(event) => {
+          if (event) {
+            const start = event.allDay ? event.start : wall(Date.parse(event.start), timeZone).day;
+            const visible = !!form.edit || days.includes(start);
+            show({ event: { id: event.eventId, key: event.key } }, true, visible ? day : start);
+          } else if (form.edit) {
+            show({ event: { id: form.edit.id, key: form.edit.key } }, true);
+          } else {
+            window.history.back();
+          }
+        }}
+        onRestore={(restore) => show({ form: { ...form, restore } })}
+      />
+    )
+  );
+  // On phones, what is open has a bar of its own and takes the whole page.
+  const covered = opened && narrow;
   return (
-    <Frame
-      title={title(view, day, days)}
-      detail={
-        loading
-          ? t.loading
-          : [
-              (view === "week" || view === "day") && t.calendar.week({ n: String(weekNumber(days)) }),
-              events.data && entries.length === 0 && t.calendar.nothing,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-      }
-      controls={
-        <>
-          <div className="flex gap-1">
-            <IconButton label={t.calendar.previous[period]} shortcut="k" onClick={() => step(-1)} icon="back" />
-            <button type="button" aria-keyshortcuts="t" onClick={() => go(view, present)} className={smallButton}>
-              {t.calendar.today}
-            </button>
-            <IconButton label={t.calendar.next[period]} shortcut="j" onClick={() => step(1)} icon="chevronRight" />
-          </div>
-          <input
-            key={day}
-            type="date"
-            aria-label={t.calendar.goTo}
-            defaultValue={day}
-            // While typing, the browser reports years such as 0002.
-            onChange={(e) => isDay(e.target.value) && go(view, e.target.value)}
-            className="w-36 rounded-control border border-line-strong bg-surface-raised px-2 py-1 text-16 md:text-14"
-          />
-          {canWrite && (
-            <button type="button" aria-keyshortcuts="c" onClick={createNext} className="rounded-control bg-accent px-2.5 py-1 font-medium text-on-accent">
-              {t.form.create}
-            </button>
-          )}
-          <nav aria-label={t.calendar.view} className="flex rounded-control border border-line-strong">
-            {views.map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-current={v === view ? "page" : undefined}
-                aria-keyshortcuts={v[0]}
-                onClick={() => go(v, day)}
-                className={`px-2.5 py-1 first:rounded-l-[9px] last:rounded-r-[9px] ${
-                  v === view ? "bg-accent text-on-accent" : "hover:bg-selected/50"
-                }`}
-              >
-                {t.calendar.views[v]}
+    <>
+      <div className={covered ? "hidden" : "contents"}>
+        <CalendarBar
+          {...{ view, day, days }}
+          note={loading ? t.loading : events.data && entries.length === 0 ? t.calendar.nothing : undefined}
+          onStep={step}
+          onToday={() => go(view, present)}
+          onView={(v) => go(v, day)}
+          onDay={(d) => go(view, d)}
+          onNew={form ? undefined : createNext}
+        />
+        {(events.isError || calendars.isError) && (
+          <p role="alert" className={`${errorBox} m-3`}>
+            {t.calendar.eventsFailed({ reason: (events.error ?? calendars.error)?.message ?? "" })}
+          </p>
+        )}
+        {status?.lastError && (
+          <p role="status" className={`${warningBox} m-3 py-2`}>
+            {say(status.lastError)} {t.calendar.outdated}{" "}
+            {status.state === "stopped" && (
+              <button type="button" onClick={() => navigate("/settings")} className="underline">
+                {t.openSettings}
               </button>
-            ))}
-          </nav>
-        </>
-      }
-    >
-      {(events.isError || calendars.isError) && (
-        <p role="alert" className={`${errorBox} m-3`}>
-          {t.calendar.eventsFailed({ reason: (events.error ?? calendars.error)?.message ?? "" })}
-        </p>
-      )}
-      {status?.lastError && (
-        <p role="status" className={`${warningBox} m-3 py-2`}>
-          {say(status.lastError)} {t.calendar.outdated}{" "}
-          {status.state === "stopped" && (
-            <button type="button" onClick={() => navigate("/settings")} className="underline">
-              {t.openSettings}
-            </button>
-          )}
-        </p>
-      )}
-      {events.data?.truncated && (
-        <p role="status" className={`${warningBox} m-3 py-2`}>
-          {t.calendar.truncated}
-        </p>
-      )}
+            )}
+          </p>
+        )}
+        {events.data?.truncated && (
+          <p role="status" className={`${warningBox} m-3 py-2`}>
+            {t.calendar.truncated}
+          </p>
+        )}
+      </div>
       <div className="flex min-h-0 flex-1">
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${open || form ? "max-lg:hidden" : ""}`}>
+        <div data-view={view} {...swipe} className={`relative min-h-0 min-w-0 flex-1 flex-col bg-surface-list ${opened && !beside ? "hidden" : "flex"}`}>
           {view === "month" ? (
             // On phones, days are too small to hit a free place.
             <Month {...props} onNew={narrow ? undefined : props.onNew} month={day.slice(0, 7)} />
@@ -271,121 +229,14 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
           ) : (
             <TimeGrid {...props} />
           )}
+          {narrow && createNext && (
+            <FloatingButton icon="add" data-floating aria-keyshortcuts="c" onClick={createNext}>
+              {t.form.create}
+            </FloatingButton>
+          )}
         </div>
-        {open && (
-          <EventDetails
-            key={selected}
-            id={open.id}
-            occurrence={open.key}
-            timeZone={timeZone}
-            calendars={list ?? []}
-            onClose={close}
-            onEdit={(scope) => show({ form: { edit: { ...open, ...scope } } }, true)}
-          />
-        )}
-        {form && (
-          <EventForm
-            key={JSON.stringify(form)}
-            form={form}
-            timeZone={timeZone}
-            calendars={list ?? []}
-            onDone={(event) => {
-              if (event) {
-                const start = event.allDay ? event.start : wall(Date.parse(event.start), timeZone).day;
-                const visible = !!form.edit || days.includes(start);
-                show({ event: { id: event.eventId, key: event.key } }, true, visible ? day : start);
-              } else if (form.edit) {
-                show({ event: { id: form.edit.id, key: form.edit.key } }, true);
-              } else {
-                window.history.back();
-              }
-            }}
-            onRestore={(restore) => show({ form: { ...form, restore } })}
-          />
-        )}
+        {panel}
       </div>
-    </Frame>
-  );
-}
-
-const smallButton =
-  "rounded-control border border-line-strong px-2.5 py-1 hover:bg-selected/50";
-
-function IconButton(props: { label: string; shortcut: string; icon: IconName; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      title={props.label}
-      aria-keyshortcuts={props.shortcut}
-      onClick={props.onClick}
-      className={`${smallButton} px-1.5`}
-    >
-      <Icon name={props.icon} size={16} />
-    </button>
-  );
-}
-
-type FrameProps = { title: string; detail?: string; controls?: ReactNode; children: ReactNode };
-
-function Frame({ title, detail, controls, children }: FrameProps) {
-  return (
-    <>
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface-side px-4 py-2 text-14 md:px-6">
-        <div className="flex min-w-fit flex-1 items-center gap-2 max-md:min-w-0 max-md:basis-full">
-          <MenuButton />
-          <h1 className="truncate font-semibold">{title}</h1>
-          <span role="status" className="shrink-0 text-12 text-muted">
-            {detail}
-          </span>
-        </div>
-        {controls}
-      </header>
-      {children}
     </>
-  );
-}
-
-function title(view: View, day: Day, days: Day[]): string {
-  switch (view) {
-    case "month":
-      return formatDay(day, { month: "long", year: "numeric" });
-    case "day":
-      return formatDay(day, longDay);
-    default:
-      return formatDays(days[0], days.at(-1)!, { day: "numeric", month: "short", year: "numeric" });
-  }
-}
-
-/** The time, new with every minute and when the page becomes visible again. */
-function useNow(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    let timer: number;
-    const tick = () => {
-      window.clearTimeout(timer);
-      setNow(Date.now());
-      timer = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 20);
-    };
-    tick();
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, []);
-  return now;
-}
-
-/** Narrower than Tailwind's "md", like the drawer of the sidebar. */
-const narrowQuery = window.matchMedia("(width < 48rem)");
-
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      narrowQuery.addEventListener("change", listener);
-      return () => narrowQuery.removeEventListener("change", listener);
-    },
-    () => narrowQuery.matches,
   );
 }

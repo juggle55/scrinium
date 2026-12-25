@@ -1,7 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { EventRefusalReason, Notify, ServerText } from "./api";
 import { say, t } from "./i18n";
-import { primaryButton, secondaryButton, warningBox } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { warningBox } from "./ui/classes";
 
 /** How to save again after the user has decided. */
 export type Attempt = { etag?: string; dropMisfits?: boolean; anew?: boolean; notify?: Notify };
@@ -26,9 +27,9 @@ export default function Decision({ refusal, goneText, busy, onKeep, onSave, chil
   }, [refusal]);
   const { current } = refusal;
   const button = (label: string, attempt: Attempt) => (
-    <button type="button" disabled={busy} onClick={() => onSave(attempt)} className={primaryButton}>
+    <Button kind="main" disabled={busy} onClick={() => onSave(attempt)}>
       {label}
-    </button>
+    </Button>
   );
   return (
     <div ref={box} role="alert" className={`${warningBox} scroll-mb-24 space-y-3`}>
@@ -50,9 +51,7 @@ export default function Decision({ refusal, goneText, busy, onKeep, onSave, chil
           <p>{t.form.conflict}</p>
           {children}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onKeep} className={secondaryButton}>
-              {t.form.keepOther}
-            </button>
+            <Button onClick={onKeep}>{t.form.keepOther}</Button>
             {button(t.form.overwrite, { etag: current.etag })}
           </div>
         </>

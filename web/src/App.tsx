@@ -117,7 +117,7 @@ function Shell({ user }: { user: User }) {
           </Main>
         ) : part === "calendar" ? (
           <Main>
-            <CalendarPage path={path} />
+            <CalendarPage />
           </Main>
         ) : part === "contacts" ? (
           <Main>

@@ -3,12 +3,14 @@ import type { ReactNode } from "react";
 import { possibleSenders, senderLabel } from "../accounts.ts";
 import { showDialog } from "../actions";
 import { api, type User } from "../api";
+import { JumpMonth, NewEventButton } from "../calendar/CalendarColumn";
 import CalendarList from "../calendar/CalendarList";
 import AddressBookList from "../contacts/AddressBookList";
 import { t } from "../i18n";
 import type { Place } from "../place.ts";
 import { accountsQuery } from "../queries";
 import { navigate } from "../router";
+import { useScreen } from "../screen";
 import { setUser } from "../session";
 import { Dot } from "../ui/Dot";
 import { IconButton } from "../ui/IconButton";
@@ -26,8 +28,15 @@ export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calenda
 /** The folders, or what the other parts have in their place. */
 export function ColumnContent({ place, chosen }: Props) {
   const accounts = useQuery(accountsQuery).data;
+  const phone = useScreen() === "phone";
   if (place.part === "calendar") {
-    return <CalendarList />;
+    return (
+      <>
+        {/* Phones have a field for the date instead. */}
+        {!phone && <JumpMonth />}
+        <CalendarList />
+      </>
+    );
   }
   if (place.part === "contacts") {
     return <AddressBookList />;
@@ -47,7 +56,7 @@ export function Column({ place, chosen, user }: Props & { user: User }) {
         <span className="min-w-0 flex-1 truncate pl-2 text-center text-16 font-bold">{columnTitle(place)}</span>
         <AppMenu user={user} />
       </div>
-      {place.part === "mail" && <WriteButton chosen={chosen} className="mx-3 mb-3.5 shrink-0" />}
+      <CreateButton place={place} chosen={chosen} className="mx-3 mb-3.5 shrink-0" />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <ColumnContent place={place} chosen={chosen} />
       </div>
@@ -55,8 +64,13 @@ export function Column({ place, chosen, user }: Props & { user: User }) {
   );
 }
 
+/** What the part is for: a new message or event. */
+export function CreateButton({ place, chosen, className }: Props & { className?: string }): ReactNode {
+  return place.part === "mail" ? <WriteButton chosen={chosen} className={className} /> : place.part === "calendar" ? <NewEventButton className={className} /> : null;
+}
+
 /** A new message, from the usual address or another one. Missing if there is nothing to send from. */
-export function WriteButton({ chosen, className }: { chosen: number; className?: string }): ReactNode {
+function WriteButton({ chosen, className }: { chosen: number; className?: string }): ReactNode {
   const accounts = useQuery(accountsQuery).data;
   const { sender, write, isPending, isError } = useWrite(chosen);
   if (sender === undefined) {

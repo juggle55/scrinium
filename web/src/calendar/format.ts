@@ -1,7 +1,7 @@
 // Dates and times as the chosen language writes them.
 
 import { locale, t } from "../i18n/index.ts";
-import type { Day } from "./dates.ts";
+import { daysBetween, type Day, type View } from "./dates.ts";
 import type { Entry } from "./layout.ts";
 
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -57,4 +57,36 @@ export function describe(entry: Entry, timeZone: string): string {
   ]
     .filter(Boolean)
     .join(", ");
+}
+
+/** The heading of a period. On phones it is short and leaves out the year, which is in the line below. */
+export function formatPeriod(view: View, day: Day, days: Day[], narrow: boolean): string {
+  if (view === "month") {
+    return formatDay(day, { month: "long", year: "numeric" });
+  }
+  if (view === "day") {
+    return formatDay(day, narrow ? { weekday: "short", day: "numeric", month: "long" } : longDay);
+  }
+  const [first, last] = [days[0], days.at(-1)!];
+  if (!narrow) {
+    // Two names of months are only short enough if both are.
+    return formatDays(first, last, { day: "numeric", month: first.slice(0, 7) === last.slice(0, 7) ? "long" : "short", year: "numeric" });
+  }
+  const options = { day: "numeric", month: "short" } as const;
+  // Across years, formatRange would add both of them.
+  return first.slice(0, 4) === last.slice(0, 4) ? formatDays(first, last, options) : `${formatDay(first, options)} – ${formatDay(last, options)}`;
+}
+
+/** The year or the years of a period. */
+export const formatYears = (days: Day[]) => formatDays(days[0], days.at(-1)!, { year: "numeric" });
+
+/** The time of an event in the list of one day. */
+export function formatTimeOn({ event, firstDay, lastDay, long }: Entry, day: Day, timeZone: string): string {
+  if (long && firstDay !== lastDay) {
+    return t.calendar.dayOf({ n: String(daysBetween(firstDay, day) + 1), total: String(daysBetween(firstDay, lastDay) + 1) });
+  }
+  if (event.allDay) {
+    return t.calendar.allDay;
+  }
+  return firstDay < day ? t.calendar.until({ time: formatTime(event.end, timeZone) }) : formatTime(event.start, timeZone);
 }

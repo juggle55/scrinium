@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { ViewProps } from "./CalendarPage";
 import { wall } from "./dates.ts";
 import EventButton, { eventTitle } from "./EventButton";
@@ -92,6 +92,13 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
               }
             }}
           >
+            {day === today && (
+              // Behind the events: across a title, it would look like one that was cancelled. The dot stays in front.
+              <div aria-hidden data-now className="pointer-events-none" style={{ "--now": `${(wall(now, timeZone).minutes / dayMinutes) * 24 * hourHeight}px` } as CSSProperties}>
+                <span className="absolute inset-x-0 top-(--now) h-0.5 bg-danger" />
+                <span className="absolute top-(--now) -left-1 z-10 -mt-1 h-2.5 w-2.5 rounded-full bg-danger" />
+              </div>
+            )}
             {boxes[i].map((b) => (
               <EventButton
                 key={b.entry.key}
@@ -116,13 +123,6 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
                 )}
               </EventButton>
             ))}
-            {day === today && (
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-danger before:absolute before:-top-1 before:-left-1 before:h-2.5 before:w-2.5 before:rounded-full before:bg-danger"
-                style={{ top: (wall(now, timeZone).minutes / dayMinutes) * 24 * hourHeight }}
-              />
-            )}
           </div>
         ))}
       </div>

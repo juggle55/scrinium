@@ -296,15 +296,28 @@ func requestOf(ctx context.Context) *http.Request { return ctx.Value(exchangeKey
 type caller int
 
 const (
-	users  caller = iota // needs a session
-	anyone               // needs none
+	users          caller = iota // needs a session
+	administrators               // needs one of an administrator, see route.caller
+	anyone                       // needs none
 )
+
+// adminPath is where the routes for administrators are.
+const adminPath = "/api/v1/admin/"
 
 // route is an entry in the table, see routes.
 type route struct {
 	pattern string // as for http.ServeMux
 	who     caller
 	endpoint
+}
+
+// caller says who may call the route. Under adminPath it is administrators, whatever
+// the table says, so that a mistake there opens nothing.
+func (rt route) caller() caller {
+	if _, path, _ := strings.Cut(rt.pattern, "/"); strings.HasPrefix("/"+path, adminPath) {
+		return administrators
+	}
+	return rt.who
 }
 
 var pathParameter = regexp.MustCompile(`\{(\w+)(?:\.\.\.)?\}`)

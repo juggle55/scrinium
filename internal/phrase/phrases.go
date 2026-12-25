@@ -29,9 +29,17 @@ var (
 
 // Users, and what administrators do with them.
 var (
-	BadUserName      = define("badUserName")
-	PasswordTooShort = define("passwordTooShort")
-	PasswordTooLong  = define("passwordTooLong")
+	BadUserName            = define("badUserName")
+	PasswordTooShort       = define("passwordTooShort")
+	PasswordTooLong        = define("passwordTooLong")
+	UserExists             = define("userExists")
+	NoSuchUser             = define("noSuchUser")
+	UserLocked             = define("userLocked")
+	OnlyAdministrators     = define("onlyAdministrators")
+	LastAdministrator      = define("lastAdministrator")
+	InvitationsNeedAddress = define("invitationsNeedAddress")
+	InviteOver             = define("inviteOver")
+	UserDeleted            = define("userDeleted")
 )
 
 // Accounts.

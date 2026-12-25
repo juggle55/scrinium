@@ -63,6 +63,8 @@ const (
 	importOver = http.StatusBadRequest
 	// Each message of a request has its own result.
 	oneByOne = http.StatusOK
+	// Before anything is known about an id.
+	noAdministrator = http.StatusForbidden
 )
 
 // routes has every route of the API. Those without calls take no id. A route
@@ -85,6 +87,19 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/auth/sessions":          nil,
 	"DELETE /api/v1/auth/sessions":       nil,
 	"DELETE /api/v1/auth/sessions/{id}":  {{path: "/api/v1/auth/sessions/$login", code: "noSuchLogin", writes: true}},
+
+	"POST /api/v1/password":    nil,
+	"POST /api/v1/invite":      nil, // the token says who it is
+	"POST /api/v1/invite/name": nil,
+
+	// The ids are those of users. What administrators do with them is in users_test.go.
+	"GET /api/v1/admin/users":                  nil,
+	"POST /api/v1/admin/users":                 nil,
+	"DELETE /api/v1/admin/users/{id}":          {{path: "/api/v1/admin/users/$user", code: "onlyAdministrators", status: noAdministrator, writes: true}},
+	"POST /api/v1/admin/users/{id}/invitation": {{path: "/api/v1/admin/users/$user/invitation", code: "onlyAdministrators", status: noAdministrator, writes: true}},
+	"POST /api/v1/admin/users/{id}/password":   {{path: "/api/v1/admin/users/$user/password", body: `{}`, code: "onlyAdministrators", status: noAdministrator, writes: true}},
+	"PUT /api/v1/admin/users/{id}/locked":      {{path: "/api/v1/admin/users/$user/locked", body: `{"locked":true}`, code: "onlyAdministrators", status: noAdministrator, writes: true}},
+	"PUT /api/v1/admin/users/{id}/admin":       {{path: "/api/v1/admin/users/$user/admin", body: `{"admin":false}`, code: "onlyAdministrators", status: noAdministrator, writes: true}},
 
 	"GET /api/v1/accounts":  nil,
 	"POST /api/v1/accounts": nil,
@@ -341,6 +356,7 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 	fill := func(who *http.Cookie, name string) things {
 		x := things{"$provider": provider.ID}
 		put := func(key string, id any) { x["$"+key] = fmt.Sprint(id) }
+		put("user", decode[auth.User](t, s.call(who, "GET", "/api/v1/auth/me", "", 200)).ID)
 		account, inbox := s.addMail(who, name+"-secret", 2)
 		put("account", account)
 		put("mailbox", inbox)
@@ -441,25 +457,36 @@ func (c routeCall) refused(t *testing.T, rec *httptest.ResponseRecorder) {
 var idInAnswer = regexp.MustCompile(`"id":\d+`)
 
 // TestRoutesWithIDsOfSomeoneElse is the test that nobody reaches what belongs to
-// someone else: bob calls every route with the ids of alice.
+// someone else: bob calls every route with the ids of alice. Then he becomes an
+// administrator, which must not change anything.
 func TestRoutesWithIDsOfSomeoneElse(t *testing.T) {
 	s, alice, bob := newRouteServer(t)
 	ofAlice, cancel := s.opts.Events.Subscribe(1)
 	defer cancel()
-	before := dump(t, s.db)
-	eachCall(t, func(t *testing.T, pattern string, c routeCall) {
-		got := s.request(s.bob, pattern, c, alice.with(bob))
-		c.refused(t, got)
-		// Not even whether it exists.
-		never := s.request(s.bob, pattern, c, alice.missing().with(bob))
-		if a, b := idInAnswer.ReplaceAllString(got.Body.String(), ""), idInAnswer.ReplaceAllString(never.Body.String(), ""); got.Code != never.Code || a != b {
-			t.Errorf("%s: %d %s, but %d %s for what never existed", c.path, got.Code, a, never.Code, b)
+	asSomeone := func(t *testing.T, isAdmin bool) {
+		if err := s.opts.Auth.SetAdmin(t.Context(), 2, isAdmin); err != nil {
+			t.Fatal(err)
 		}
-		if after := dump(t, s.db); after != before {
-			t.Errorf("%s has changed the database:\n%s", c.path, difference(before, after))
-			before = after
-		}
-	})
+		before := dump(t, s.db)
+		eachCall(t, func(t *testing.T, pattern string, c routeCall) {
+			if isAdmin && strings.Contains(pattern, adminPath) {
+				return // that is what he may do now
+			}
+			got := s.request(s.bob, pattern, c, alice.with(bob))
+			c.refused(t, got)
+			// Not even whether it exists.
+			never := s.request(s.bob, pattern, c, alice.missing().with(bob))
+			if a, b := idInAnswer.ReplaceAllString(got.Body.String(), ""), idInAnswer.ReplaceAllString(never.Body.String(), ""); got.Code != never.Code || a != b {
+				t.Errorf("%s: %d %s, but %d %s for what never existed", c.path, got.Code, a, never.Code, b)
+			}
+			if after := dump(t, s.db); after != before {
+				t.Errorf("%s has changed the database:\n%s", c.path, difference(before, after))
+				before = after
+			}
+		})
+	}
+	t.Run("user", func(t *testing.T) { asSomeone(t, false) })
+	t.Run("administrator", func(t *testing.T) { asSomeone(t, true) })
 	select {
 	case e := <-ofAlice:
 		t.Errorf("alice's browsers got %+v", e)
@@ -489,6 +516,9 @@ func TestEveryHandlerAsks(t *testing.T) {
 	s.h = strict.handler()
 	before := dump(t, s.db)
 	eachCall(t, func(t *testing.T, pattern string, c routeCall) {
+		if strings.Contains(pattern, adminPath) {
+			return // access knows nothing about administrators
+		}
 		if strings.Contains(c.path+c.body, "$own") && c.status != importOver {
 			c.code = "" // the other id may be refused first
 		}

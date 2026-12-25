@@ -211,9 +211,7 @@ func (s *server) endOtherLogins(ctx context.Context, _ none) error {
 		return err
 	}
 	ended, err := s.opts.Auth.EndOthers(ctx, owner, session)
-	for _, id := range ended {
-		s.opts.Events.EndSession(owner, id)
-	}
+	s.endSessions(owner, ended)
 	if err == nil {
 		s.loginsChanged(owner)
 	}

@@ -24,6 +24,7 @@ import type {
   CalendarPeriod,
   CalendarRemoval,
   Calendars,
+  ChosenPassword,
   Confirmation,
   ConfirmedServer,
   Contact,
@@ -33,9 +34,11 @@ import type {
   ConversationMessage,
   ConvertRequest,
   ConvertedText,
+  CreatedUser,
   CurrentImport,
   DAVAccount,
   DAVLogin,
+  DeletedUser,
   Draft,
   DraftContent,
   DraftRequest,
@@ -54,6 +57,8 @@ import type {
   ImportStart,
   Invitation,
   InvitationAnswer,
+  InvitationToken,
+  InvitedUser,
   Locale,
   LoginEntry,
   LoginRequest,
@@ -70,6 +75,7 @@ import type {
   NewPasskeyRequest,
   NewSender,
   NewTime,
+  NewUser,
   NotificationSettings,
   OutboxItem,
   PageVisibility,
@@ -78,6 +84,9 @@ import type {
   PasskeyName,
   PasskeyRequest,
   PasskeySettings,
+  PasswordChange,
+  PasswordReset,
+  PasswordResetDone,
   Preferences,
   Provider,
   RemovedContact,
@@ -96,6 +105,10 @@ import type {
   Status,
   Suggestion,
   User,
+  UserInvitation,
+  UserList,
+  UserLock,
+  UserRole,
 } from "./apiTypes.ts";
 
 /** healthz reports whether the process is up and the database answers. */
@@ -173,6 +186,64 @@ export const renamePasskey = (id: number, body: PasskeyName) =>
 /** deletePasskey removes a passkey. Status 403 asks for a confirmation, see confirm. */
 export const deletePasskey = (id: number) =>
   request<void>("DELETE", `/api/v1/auth/passkeys/${id}`);
+
+/** changePassword is for users themselves. It ends all their other logins. */
+export const changePassword = (body: PasswordChange) =>
+  request<void>("POST", "/api/v1/password", body);
+
+/** acceptUserInvitation sets the password and logs in. */
+export const acceptUserInvitation = (body: ChosenPassword) =>
+  request<User>("POST", "/api/v1/invite", body);
+
+/**
+ * readUserInvitation returns the name for the page on which a password is chosen. The
+ * invitation stays as it is.
+ */
+export const readUserInvitation = (body: InvitationToken) =>
+  request<InvitedUser>("POST", "/api/v1/invite/name", body);
+
+export const listUsers = () =>
+  request<UserList>("GET", "/api/v1/admin/users");
+
+/**
+ * createUser adds a user. For an administrator, status 403 can ask for a confirmation,
+ * see confirm.
+ */
+export const createUser = (body: NewUser) =>
+  request<CreatedUser>("POST", "/api/v1/admin/users", body);
+
+/**
+ * deleteUser removes everything that Scrinium has of a user. Status 403 can ask for a
+ * confirmation, see confirm.
+ */
+export const deleteUser = (id: number) =>
+  request<DeletedUser>("DELETE", `/api/v1/admin/users/${id}`);
+
+/**
+ * inviteUser makes a new invitation, for someone who has lost theirs. It ends no session
+ * before it is used. Whoever has the link can log in as the user, so status 403 can ask for
+ * a confirmation, see confirm.
+ */
+export const inviteUser = (id: number) =>
+  request<UserInvitation>("POST", `/api/v1/admin/users/${id}/invitation`);
+
+/**
+ * resetPassword also logs the user out everywhere. Status 403 can ask for a confirmation,
+ * see confirm.
+ */
+export const resetPassword = (id: number, body: PasswordReset) =>
+  request<PasswordResetDone>("POST", `/api/v1/admin/users/${id}/password`, body);
+
+/** lockUser ends all logins of a user and allows no new ones, or takes that back. */
+export const lockUser = (id: number, body: UserLock) =>
+  request<void>("PUT", `/api/v1/admin/users/${id}/locked`, body);
+
+/**
+ * setAdmin makes someone an administrator, or takes it back. For the first, status 403 can
+ * ask for a confirmation, see confirm.
+ */
+export const setAdmin = (id: number, body: UserRole) =>
+  request<void>("PUT", `/api/v1/admin/users/${id}/admin`, body);
 
 export const getPreferences = () =>
   request<Preferences>("GET", "/api/v1/preferences");

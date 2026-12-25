@@ -1252,7 +1252,15 @@
     "passkeyInsecure": "Passkeys need a secure address that starts with https://.",
     "badUserName": "A user name has 1 to 64 letters, digits or . _ @ - and starts with a letter or a digit.",
     "passwordTooShort": "The password must have at least {min} characters.",
-    "passwordTooLong": "The password must not be longer than {max} bytes."
+    "passwordTooLong": "The password must not be longer than {max} bytes.",
+    "userExists": "There is a user with this name already.",
+    "noSuchUser": "This user does not exist any more.",
+    "userLocked": "Your user is locked. An administrator of Scrinium can unlock it.",
+    "onlyAdministrators": "Only administrators can do that.",
+    "lastAdministrator": "This is the last administrator who can log in. Make someone else an administrator first.",
+    "invitationsNeedAddress": "Invitations need the address that users open. Whoever runs Scrinium has to set SCRINIUM_PUBLIC_URL.",
+    "inviteOver": "This invitation does not work any more. Ask an administrator of Scrinium for a new one.",
+    "userDeleted": "Scrinium has deleted everything it had of this user. Their mail stays on the mail servers, and their calendars and contacts on the calendar server. Their user on the calendar server has to be removed there."
   },
   "notification": {
     "one": "New message",

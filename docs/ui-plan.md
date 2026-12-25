@@ -26,7 +26,7 @@ languages from files (task 31), themes as files with light and dark (task 37).
 
 ## 3. The shape
 
-**Built for the mail** (task 38), the calendar (task 43), the contacts (task 44) and the settings (task 45).
+**Built for the mail** (tasks 38 and 46), the calendar (task 43), the contacts (task 44) and the settings (task 45).
 
 **Decided (24 December), after comparing Hylki and Bulwark:** the menu as in
 Hylki.
@@ -47,7 +47,7 @@ folder column) was close second.
 
 ## 4. Mail
 
-**Built** (task 38), except for the form for writing. "The interface" in
+**Built** (task 38), with the form for writing (task 46). "The interface" in
 `docs/architecture.md` says how.
 
 **Decided:**
@@ -63,9 +63,9 @@ folder column) was close second.
   same bar at the bottom, junk under "more".
 - The account of a message shows as a small tag in its colour.
 
-**Decided (25 December): the form for writing** (task 26). On a computer it takes the place
+**Decided (25 December), built: the form for writing** (task 46). On a computer it takes the place
 of the open message, so the folders and the list stay in view. On a phone it fills the
-whole screen. Task 46; in task 38 it still opens as today.
+whole screen. Today's events stay next to it on very wide screens.
 
 ## 5. Calendar and contacts
 

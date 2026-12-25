@@ -43,7 +43,15 @@ The new interface (milestone M11).
 - An account and its addresses open on pages of their own, so a reload or the back button no longer loses the
   place. Forms in the settings ask before you leave them with changes.
 - A notification about a new login opens "Security".
-- The form for writing works as before. It gets its new shape next.
+- **Writing next to your mail:** on the computer, a new message or an answer takes the place of the open message, and
+  the folders and the list stay. Afterwards, the message you have answered is open again. On the phone, the form fills the
+  screen, with the buttons for files and formatting right above the keyboard.
+- **You can leave a message at any time,** with the back button, a click on another message or by logging out: it is stored
+  first, and "Go on writing" leads back to the same place in the text. If your server cannot be reached, the message
+  stays open and says so. The text also survives a reload then.
+- Drop files anywhere on the message to attach them. Each one shows how far it is, and can be stopped.
+- While you write, keys such as `e`, `#` or `j` no longer change the messages in the list, wherever the focus is.
+- If you send or discard a draft in another window, the open one says so and offers to keep what you have added.
 - **New colours, light and dark:** Scrinium now has the colours of its icon, ink and parchment. In the
   settings, under "Appearance", you can choose between three themes: Scrinium, Neutral, which is grey
   as before, and High contrast for poor sight. Each of them is light, dark, or as your device.

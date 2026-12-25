@@ -16,19 +16,23 @@ type Props<T extends Item> = {
   color?: (item: T) => string;
   /** Shows the result at once, and what the server says later. */
   onHide: (item: T, hidden: boolean) => Promise<unknown>;
-  onCreate: () => void;
-  onChange: (item: T) => void;
+  /** Both are missing for what others share. */
+  onCreate?: () => void;
+  onChange?: (item: T) => void;
+  /** Below the title. */
+  note?: string;
 };
 
 /** Calendars or address books in the column, to hide, show and change them. */
-export default function CollectionList<T extends Item>({ title, texts, items, color, onHide, onCreate, onChange }: Props<T>) {
+export default function CollectionList<T extends Item>({ title, texts, items, color, onHide, onCreate, onChange, note }: Props<T>) {
   const hide = useMutation({ mutationFn: ({ item, hidden }: { item: T; hidden: boolean }) => onHide(item, hidden) });
   return (
     <section aria-label={title} className="pt-2">
-      <div className="flex items-center justify-between pl-2.5">
+      <div className={`flex items-center justify-between pl-2.5 ${onCreate ? "" : "min-h-9"}`}>
         <h2 className="text-13 font-semibold text-muted">{title}</h2>
-        <IconButton icon="add" iconSize={18} label={texts.create} tone="plain" onClick={onCreate} />
+        {onCreate && <IconButton icon="add" iconSize={18} label={texts.create} tone="plain" onClick={onCreate} />}
       </div>
+      {note && <p className={`px-2.5 pb-1 text-12 ${errorText}`}>{note}</p>}
       {items.map((item) => (
         <div key={item.id} className="flex items-center rounded-row pl-2.5 hover:bg-selected/50">
           <Check checked={!item.hidden} onChange={(e) => hide.mutate({ item, hidden: !e.target.checked })} className="flex-1">
@@ -38,7 +42,11 @@ export default function CollectionList<T extends Item>({ title, texts, items, co
             </span>
           </Check>
           {item.readOnly && <Lock label={t.davLogin.readOnly} />}
-          <IconButton icon="drafts" iconSize={16} label={texts.changeOne({ name: item.name })} tone="plain" onClick={() => onChange(item)} />
+          {onChange ? (
+            <IconButton icon="drafts" iconSize={16} label={texts.changeOne({ name: item.name })} tone="plain" onClick={() => onChange(item)} />
+          ) : (
+            item.readOnly && <span className="w-3" />
+          )}
         </div>
       ))}
       {hide.isError && (

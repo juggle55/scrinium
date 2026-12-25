@@ -1,6 +1,6 @@
 // Mail that others share with the user. This file needs nothing of the browser.
 
-import type { Account, Mailbox, ReceivedShare } from "./apiTypes.ts";
+import type { Account, CollectionOwner, Mailbox, ReceivedShare } from "./apiTypes.ts";
 
 /** A share of mail. */
 export type MailShare = ReceivedShare & { accountId: number };
@@ -45,6 +45,25 @@ export function originOf(m: Placed, accounts: Account[] | undefined, shares: Mai
   const shared = shareOf(m, shares);
   return shared && { name: shared.owner, color: shared.color, shared };
 }
+
+/** What someone else shares, by whose it is: the owners in the order of the list. */
+export function byOwner<T extends { owner?: CollectionOwner }>(items: T[]): { owner: CollectionOwner; items: T[] }[] {
+  const groups = new Map<string, { owner: CollectionOwner; items: T[] }>();
+  for (const item of items) {
+    if (item.owner) {
+      const group = groups.get(item.owner.name) ?? { owner: item.owner, items: [] };
+      group.items.push(item);
+      groups.set(item.owner.name, group);
+    }
+  }
+  return [...groups.values()];
+}
+
+/** Where something can go that is in one of these now: only to those of the same user. */
+export const sameOwner = <T extends { id: number; owner?: CollectionOwner }>(items: T[], id: number): T[] => {
+  const owner = items.find((x) => x.id === id)?.owner?.name;
+  return items.filter((x) => x.owner?.name === owner);
+};
 
 /** What is unread in shared inboxes that notify, for the number on the icon. */
 export function unreadOfShares(shares: MailShare[], mailboxes: Mailbox[]): number {

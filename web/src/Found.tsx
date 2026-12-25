@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api, isBadRequest, type CalendarEvent, type Contact } from "./api";
+import { api, type AddressBook, isBadRequest, type CalendarEvent, type Contact } from "./api";
 import { formatWhen } from "./calendar/format.ts";
 import { toEntry } from "./calendar/layout.ts";
 import { filled } from "./themes/data.ts";
@@ -8,7 +8,9 @@ import Avatar from "./contacts/Avatar";
 import { secondLine } from "./contacts/contacts.ts";
 import { contactPath } from "./contacts/edit";
 import { t } from "./i18n";
-import { addressBooksQuery, calendarsQuery, davAccountQuery, foundContactsKey, foundEventsKey } from "./queries";
+import { addressBooksQuery, calendarsQuery, foundContactsKey, foundEventsKey } from "./queries";
+import { collectionLabel } from "./sharing";
+import { useCollections } from "./useShares";
 import { navigate } from "./router";
 import { errorText } from "./ui/classes";
 import { PersonRow } from "./ui/PersonRow";
@@ -20,7 +22,8 @@ export type Elsewhere = "contacts" | "calendar";
 
 /** What contacts and the calendar have for a query. */
 export function useFound(query: string, enabled: boolean) {
-  const login = !!useQuery(davAccountQuery).data?.username;
+  const [people, dates] = [useCollections("addressbook"), useCollections("calendar")];
+  const login = people || dates;
   const options = { enabled: enabled && login && query !== "", placeholderData: keepPreviousData, retry: false };
   const contacts = useQuery({
     ...options,
@@ -114,6 +117,8 @@ export function AllFound({ only, found }: { only: Elsewhere; found: Results }) {
   );
 }
 
+const nameOf = (book?: AddressBook) => book && collectionLabel(book);
+
 const row = "flex min-h-14 w-full items-center gap-3 px-4 py-1.5 text-left text-14 hover:bg-selected/50";
 
 /** Going back leads to the same place in the results. */
@@ -131,7 +136,7 @@ function Contacts({ list }: { list: Contact[] }) {
         <li key={c.id}>
           <PersonRow
             name={c.name || t.contacts.noName}
-            detail={[secondLine(c), books && books.length > 1 && books.find((b) => b.id === c.addressBookId)?.name].filter(Boolean).join(" · ")}
+            detail={[secondLine(c), books && books.length > 1 && nameOf(books.find((b) => b.id === c.addressBookId))].filter(Boolean).join(" · ")}
             onOpen={() => leaveTo(contactPath(c.id), { back: true })}
           >
             <Avatar contact={c} address={c.emails[0]} size={40} />
@@ -161,7 +166,7 @@ function Events({ list }: { list: CalendarEvent[] }) {
               <span className="min-w-0 flex-1">
                 <span className={`block truncate font-medium ${e.cancelled ? "line-through" : ""}`}>{e.title || t.event.noTitle}</span>
                 <span className="block truncate text-12 text-muted">
-                  {entry && [formatWhen(entry, timeZone), e.repeats && t.searching.repeats, e.location].filter(Boolean).join(" · ")}
+                  {entry && [formatWhen(entry, timeZone), e.repeats && t.searching.repeats, e.location, calendar?.owner?.name].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </button>

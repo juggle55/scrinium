@@ -3,6 +3,7 @@
 import { locale, t } from "../i18n/index.ts";
 import { daysBetween, type Day, type View } from "./dates.ts";
 import type { Entry } from "./layout.ts";
+import { collectionLabel } from "../sharing.ts";
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -50,10 +51,10 @@ export function describe(entry: Entry, timeZone: string): string {
   return [
     formatWhen(entry, timeZone),
     event.allDay && t.calendar.isAllDay,
-    event.title || t.event.noTitle,
+    event.busy ? t.event.busy : event.title || t.event.noTitle,
     event.cancelled && t.calendar.isCancelled,
     event.declined && t.calendar.isDeclined,
-    calendar.name,
+    collectionLabel(calendar),
   ]
     .filter(Boolean)
     .join(", ");

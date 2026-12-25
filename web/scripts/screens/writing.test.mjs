@@ -382,6 +382,8 @@ inBrowser("files can be dropped anywhere on the form, and nowhere else", "/m/100
 
 inBrowser("too many bytes are not attached", "/m/1001", { ...wide, ...never }, async (page, api) => {
   await answer(page, { type: "" });
+  // Without the limit, only the server would refuse them.
+  await until(page, "(import('/src/session.ts').then((m) => (window.limit = m.queryClient.getQueryData(['status'])?.maxUploadBytes)), window.limit)");
   await ask(page, `(() => {
     const data = new DataTransfer();
     data.items.add(new File([new Uint8Array(25_000_001)], "Movie.mp4"));

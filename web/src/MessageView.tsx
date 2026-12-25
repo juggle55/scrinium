@@ -13,10 +13,10 @@ import { fill, fixHeights, hasEarlier, page, placeholder, printEarlier, printPag
 import { t } from "./i18n";
 import Invitation from "./Invitation";
 import { AccountTag } from "./OriginTag";
-import { useOrigin } from "./useShares";
+import { useCollections, useOrigin } from "./useShares";
 import MessageFrame from "./MessageFrame";
 import { printFrame } from "./print";
-import { accountsQuery, davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
+import { accountsQuery, imageSendersQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { useScreen } from "./screen";
 import { areaPath } from "./settings/areas.ts";
@@ -280,7 +280,7 @@ export function SenderAvatar({ from, size }: { from?: Address; size: number }) {
 
 /** The address is always visible: anyone can choose any name. */
 function Sender({ from }: { from?: Address }) {
-  const canShow = !!useQuery(davAccountQuery).data?.username;
+  const canShow = useCollections("addressbook");
   if (!from) {
     return <p className="font-bold">{t.list.noSender}</p>;
   }
@@ -363,7 +363,7 @@ function usePrintKey(print: (() => void) | undefined) {
 }
 
 function Addresses({ label, list }: { label: string; list: Address[] }) {
-  const canShow = !!useQuery(davAccountQuery).data?.username;
+  const canShow = useCollections("addressbook");
   if (list.length === 0) {
     return null;
   }

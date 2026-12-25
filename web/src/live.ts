@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, preferencesQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShares, reloadUsers, viewsQuery,
+  outboxQuery, preferencesQuery, receivedQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShares, reloadUsers, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -45,7 +45,8 @@ export function useLiveUpdates() {
       const on = (event: LiveEvent, handle: (data: string) => void) =>
         source.addEventListener(event, (e: MessageEvent<string>) => handle(e.data));
       on("calendar.changed", reloadCalendar);
-      on("calendar.status", () => reloadQueries(queryClient, { queryKey: calendarsQuery.queryKey }));
+      // It can be that of someone who shares a calendar.
+      on("calendar.status", () => [calendarsQuery.queryKey, receivedQuery.queryKey].forEach((queryKey) => void reloadQueries(queryClient, { queryKey })));
       on("contacts.changed", reloadContacts);
       on("contacts.status", () => reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey }));
       on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));

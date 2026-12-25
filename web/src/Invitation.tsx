@@ -62,7 +62,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   if (!e) {
     return <p>{t.invitation.unreadable}</p>;
   }
-  const usable = calendars?.status ? calendars.calendars.filter((c) => !c.readOnly) : [];
+  const usable = calendars?.status ? calendars.calendars.filter((c) => !c.readOnly && !c.owner) : [];
   const reply = v.kind === "reply" ? v.answerer : null;
   const active = v.state === "new" || v.state === "same" || v.state === "newer";
   const inCalendar = !!v.version; // also if this occurrence is not

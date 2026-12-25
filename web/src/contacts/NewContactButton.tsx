@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { t } from "../i18n";
-import { addressBooksQuery, davAccountQuery } from "../queries";
+import { addressBooksQuery } from "../queries";
+import { useCollections } from "../useShares";
 import { usePageState } from "../router";
 import { Button } from "../ui/Button";
 import { openForm, type PageState } from "./edit.ts";
 
 /** Opens the form for a new contact. Missing if there is no address book to write into. */
 export function useNewContact(): (() => void) | undefined {
-  const login = !!useQuery(davAccountQuery).data?.username;
+  const login = useCollections("addressbook");
   const books = useQuery({ ...addressBooksQuery, enabled: login }).data?.addressBooks;
   return login && books?.some((b) => !b.readOnly) ? () => openForm({}) : undefined;
 }

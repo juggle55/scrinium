@@ -1,5 +1,5 @@
-import type { ReceivedShare, ShareKind, ShareLogEntry } from "./api";
-import { t } from "./i18n";
+import type { CollectionOwner, ReceivedShare, ShareKind, ShareLogEntry } from "./api";
+import { t } from "./i18n/index.ts";
 
 /** Something of the user that others can get. */
 export type ShareTarget = { kind: ShareKind; id: number; name: string };
@@ -9,6 +9,9 @@ export const nameOf = (name: string) => (name.toUpperCase() === "INBOX" ? t.fold
 
 /** What is shared, and by whom: "Inbox, shared by anna". */
 export const shareLabel = (s: ReceivedShare) => t.received.label({ name: nameOf(s.name), owner: s.owner });
+
+/** The name of a calendar or an address book, and whose it is if someone else shares it. */
+export const collectionLabel = ({ name, owner }: { name: string; owner?: CollectionOwner }) => (owner ? t.received.label({ name, owner: owner.name }) : name);
 
 /** A line of the log, without its time. */
 export function describeEntry(kind: ShareKind, { who, action, count, name }: ShareLogEntry): string {

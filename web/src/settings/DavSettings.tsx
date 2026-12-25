@@ -149,7 +149,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
         loading={t.davLogin.loadingCalendars}
         none={t.davLogin.noCalendars}
       >
-        {calendars.data?.calendars.map((c) => (
+        {calendars.data?.calendars.filter((c) => !c.owner).map((c) => (
           <Collection
             key={c.id}
             name={c.name}
@@ -168,7 +168,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
         loading={t.davLogin.loadingContacts}
         none={t.davLogin.noAddressBooks}
       >
-        {books.data?.addressBooks.map((b) => (
+        {books.data?.addressBooks.filter((b) => !b.owner).map((b) => (
           <Collection
             key={b.id}
             name={b.name}

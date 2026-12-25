@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { accountsQuery, mailboxesQuery, receivedQuery } from "./queries";
+import { accountsQuery, davAccountQuery, mailboxesQuery, receivedQuery } from "./queries";
 import { mailShares, originOf, shareOfFolder, type MailShare } from "./shared.ts";
 import type { List } from "./place.ts";
 
@@ -17,4 +17,14 @@ export function useOrigin() {
   const accounts = useQuery(accountsQuery).data;
   const shares = useShares();
   return (m: { accountId: number; mailboxId: number }) => originOf(m, accounts, shares);
+}
+
+/**
+ * Whether there can be calendars or address books: of one's own, or of others. Nobody needs a
+ * login to a calendar server for what others share.
+ */
+export function useCollections(kind: "calendar" | "addressbook"): boolean {
+  const { data } = useQuery(davAccountQuery);
+  const shared = useQuery(receivedQuery).data?.some((s) => s.kind === kind && !!s.collectionId);
+  return (!!data?.configured && !!data.username) || !!shared;
 }

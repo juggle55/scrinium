@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Account, Mailbox, ReceivedShare, Role } from "./apiTypes.ts";
-import { firstFolder, foldersOf, mailShares, originOf, shareOf, shareOfFolder, unreadOfShares } from "./shared.ts";
+import { byOwner, firstFolder, foldersOf, mailShares, originOf, sameOwner, shareOf, shareOfFolder, unreadOfShares } from "./shared.ts";
 
 const share = (id: number, change: Partial<ReceivedShare>) =>
   ({ id, kind: change.mailboxId ? "mailbox" : "account", owner: "anna", name: "x", permission: "read", hidden: false, inInbox: false, notify: false, color: "#123", hasInbox: true, ...change }) as ReceivedShare;
@@ -39,4 +39,12 @@ test("the number on the icon has shared inboxes only if they notify", () => {
   assert.equal(count({ notify: true, hidden: true }), 0);
   assert.equal(count({ notify: true, state: "paused" }), 0);
   assert.equal(count({ notify: true, mailboxId: 41 }), 0); // that is no inbox
+});
+
+test("calendars by whose they are", () => {
+  const of = (id: number, name?: string) => ({ id, ...(name && { owner: { name, shareId: id * 10 } }) });
+  const all = [of(1), of(2), of(3, "anna"), of(4, "tom"), of(5, "anna")];
+  assert.deepEqual(byOwner(all).map((g) => [g.owner.name, g.items.map((x) => x.id)]), [["anna", [3, 5]], ["tom", [4]]]);
+  assert.deepEqual(sameOwner(all, 1).map((x) => x.id), [1, 2]);
+  assert.deepEqual(sameOwner(all, 5).map((x) => x.id), [3, 5]);
 });

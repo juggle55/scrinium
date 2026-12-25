@@ -35,7 +35,7 @@ const places = {
 for (const [key, [path, start, says]] of Object.entries(places)) {
   inBrowser(`sharing ${key}, changing it and stopping`, path, wide, async (page, api) => {
     await start(page);
-    await until(page, `${inDialog(says)} && ${inDialog("Noch mit niemandem geteilt.")}`);
+    await until(page, `${inDialog(says)} && ${inDialog("Noch mit niemandem geteilt.")} && ${select("Person")}`);
     await ask(page, `${dialog}.querySelector("form").requestSubmit()`); // the browser asks for a person
     await pick(page, "Person", "anna");
     // Nobody who is locked, and not oneself.

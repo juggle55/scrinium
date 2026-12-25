@@ -51,7 +51,7 @@ function Row({ share: s }: { share: ReceivedShare }) {
           {t.received.show}
         </Check>
       </div>
-      {s.state && <p className={`text-13 ${s.state === "stopped" ? "text-danger" : "text-muted"}`}>{t.received.states[s.state]({ owner: s.owner })}</p>}
+      {s.state && <p className={`text-13 ${s.state === "stopped" ? "text-danger" : "text-muted"}`}>{(s.collectionId ? t.received.states.stoppedDav : t.received.states[s.state])({ owner: s.owner })}</p>}
       {s.hasInbox && !now.hidden && (
         <div role="group" aria-label={shareLabel(s)} className="flex flex-wrap gap-x-6">
           <Check checked={now.inInbox} onChange={(e) => choose.mutate({ inInbox: e.target.checked })}>
@@ -61,6 +61,11 @@ function Row({ share: s }: { share: ReceivedShare }) {
             {t.received.notify}
           </Check>
         </div>
+      )}
+      {s.kind === "calendar" && !now.hidden && (
+        <Check checked={now.remind} onChange={(e) => choose.mutate({ remind: e.target.checked })}>
+          {t.received.remind}
+        </Check>
       )}
       {choose.isError && <Failure>{t.notSaved({ reason: choose.error.message })}</Failure>}
     </li>

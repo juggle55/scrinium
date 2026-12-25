@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { possibleSenders, senderLabel } from "./accounts.ts";
 import { api, ApiError, type Draft, type DraftContent, type Upload } from "./api";
-import { attachFile, closeDraft, forget, isUnsaved, loadDraft, openDraft, possibleSenders, remember, rememberPlace, saveDraft, senderLabel, takeBack, takePlace } from "./drafts";
+import { attachFile, closeDraft, forget, isUnsaved, loadDraft, openDraft, remember, rememberPlace, saveDraft, takeBack, takePlace } from "./drafts";
 import { MenuButton } from "./Drawer";
 import { fileSize } from "./format";
 import { t } from "./i18n";

@@ -6,7 +6,7 @@ import { queryClient } from "./session";
 import { createStore } from "./store";
 
 /** What an action needs to know about a message. */
-export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "flagged">;
+export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "seenOnServer" | "flagged">;
 
 export type Notice = { key: number; text: string; failed: boolean; undo?: () => void; undoLabel?: string; /** Shows it for exactly this time. */ seconds?: number };
 

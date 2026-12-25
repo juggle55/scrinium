@@ -8,7 +8,7 @@ import { restoreEvent } from "./calendar/events.ts";
 import { formatDay, formatWhen, longDay } from "./calendar/format.ts";
 import { toEntry } from "./calendar/layout.ts";
 import { describeRule } from "./calendar/words.ts";
-import { possibleSenders, senderLabel } from "./drafts";
+import { possibleSenders, senderLabel } from "./accounts.ts";
 import { language, say, t } from "./i18n";
 import { Failure } from "./parts";
 import { accountsQuery, calendarsQuery, invitationQuery, outboxQuery, reloadCalendar } from "./queries";

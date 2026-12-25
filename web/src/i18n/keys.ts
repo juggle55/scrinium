@@ -43,6 +43,7 @@ export type Texts = {
     unencrypted: string;
   };
   actions: {
+    allReadOnly: string;
     archived: (args: { n: number }) => string;
     createArchive: string;
     deleteForGood: (args: { n: number }) => string;
@@ -59,6 +60,8 @@ export type Texts = {
     noUndo: string;
     notChanged: (args: { n: number; reason: string }) => string;
     notMovedBack: (args: { n: number; reason: string }) => string;
+    readElsewhere: string;
+    readOnly: string;
     removeOthers: string;
     removeOthersText: (args: { reason: string }) => string;
     trashed: (args: { n: number }) => string;

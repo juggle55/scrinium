@@ -10,7 +10,7 @@ import { queryClient } from "../session";
 import { errorBox, field, primaryButton, secondaryButton, warningBox } from "../ui";
 import { useUnsaved } from "../unsaved";
 import { isDay, today, weekday } from "./dates.ts";
-import { possibleSenders, senderLabel } from "../drafts";
+import { possibleSenders, senderLabel } from "../accounts.ts";
 import { takePeople, addPeople } from "../people.ts";
 import { eventKeeper, type FormState, type Input } from "./events.ts";
 import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type Values } from "./form.ts";

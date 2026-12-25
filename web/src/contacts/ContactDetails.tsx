@@ -1,10 +1,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { defaultSender } from "../accounts.ts";
 import { notify } from "../actions";
 import { isNotFound, type AddressBook, type ContactDetails as Details, type ContactLabel } from "../api";
 import { formatDay, longDay } from "../calendar/format.ts";
 import { findLinks } from "../calendar/words.ts";
-import { composeTo, defaultSender } from "../drafts";
+import { composeTo } from "../drafts";
 import { t } from "../i18n";
 import { accountsQuery, contactQuery } from "../queries";
 import { errorBox, secondaryButton } from "../ui";

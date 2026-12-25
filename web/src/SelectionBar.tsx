@@ -17,10 +17,14 @@ type Props = {
   more: boolean;
   onToggleAll: () => void;
   does: MessageActions;
+  /** Whether something can change, apart from what is read. */
+  changeable: boolean;
+  /** Whether they can be marked as read or unread. */
+  seenChangeable: boolean;
 };
 
 /** Above the list: selects all messages, and changes the selected ones. */
-export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, does }: Props) {
+export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, does, changeable, seenChangeable }: Props) {
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 border-b border-zinc-200 pr-2 pl-4 text-sm dark:border-zinc-800">
       <label className="flex min-w-0 flex-1 items-center gap-3 text-zinc-500">
@@ -40,24 +44,32 @@ export default function SelectionBar({ chosen, count, loaded, more, onToggleAll,
       </label>
       {chosen.length > 0 && (
         <div role="toolbar" aria-label={t.list.selectedMessages} className="flex shrink-0">
-          <IconButton label={`${t.archive} (e)`} icon="archive" onClick={() => does.archive(chosen)} />
-          <IconButton label={`${t.delete} (#)`} icon="trash" onClick={() => does.remove(chosen)} />
-          <IconButton
-            label={sameAccount(chosen) ? t.move : t.list.moveOneAccount}
-            icon="folder"
-            disabled={!sameAccount(chosen)}
-            onClick={() => does.move(chosen)}
-          />
-          <IconButton
-            label={`${chosen.some((m) => !m.seen) ? t.list.markAsRead : t.list.markAsUnread} (u)`}
-            icon="mail"
-            onClick={() => does.toggleSeen(chosen)}
-          />
-          <IconButton
-            label={`${chosen.some((m) => !m.flagged) ? t.list.flag : t.list.unflag} (s)`}
-            icon="star"
-            onClick={() => does.toggleFlag(chosen)}
-          />
+          {changeable && (
+            <>
+              <IconButton label={`${t.archive} (e)`} icon="archive" onClick={() => does.archive(chosen)} />
+              <IconButton label={`${t.delete} (#)`} icon="trash" onClick={() => does.remove(chosen)} />
+              <IconButton
+                label={sameAccount(chosen) ? t.move : t.list.moveOneAccount}
+                icon="folder"
+                disabled={!sameAccount(chosen)}
+                onClick={() => does.move(chosen)}
+              />
+            </>
+          )}
+          {seenChangeable && (
+            <IconButton
+              label={`${chosen.some((m) => !m.seen) ? t.list.markAsRead : t.list.markAsUnread} (u)`}
+              icon="mail"
+              onClick={() => does.toggleSeen(chosen)}
+            />
+          )}
+          {changeable && (
+            <IconButton
+              label={`${chosen.some((m) => !m.flagged) ? t.list.flag : t.list.unflag} (s)`}
+              icon="star"
+              onClick={() => does.toggleFlag(chosen)}
+            />
+          )}
         </div>
       )}
     </div>

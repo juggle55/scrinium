@@ -1,15 +1,18 @@
 import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { defaultSender, isReadOnly } from "./accounts.ts";
+import { notify } from "./actions";
 import { api, type Account, type Mailbox, type User } from "./api";
 import CalendarList from "./calendar/CalendarList";
 import AddressBookList from "./contacts/AddressBookList";
-import { compose, defaultSender } from "./drafts";
+import { compose } from "./drafts";
 import Drawer, { drawer } from "./Drawer";
 import { sortFolders } from "./folders";
 import { say, t } from "./i18n";
 import { accountsQuery, accountStatusQuery, draftsQuery, mailboxesQuery, outboxQuery } from "./queries";
 import { navigate } from "./router";
 import { setUser } from "./session";
+import { Lock } from "./parts";
 import { useShortcuts } from "./shortcuts";
 import { errorText, primaryButton } from "./ui";
 
@@ -32,8 +35,11 @@ export default function Sidebar({ user, path, location }: Props) {
   const write = useMutation({ mutationFn: compose });
   // Send from the account whose folder is open, otherwise from the first one.
   const openBox = mailboxes.data?.find((m) => path === `/mailbox/${m.id}`);
-  const sender = openBox?.accountId ?? defaultSender(accounts.data);
+  const sender = openBox && !isReadOnly(openBox, accounts.data) ? openBox.accountId : defaultSender(accounts.data);
   const writeNew = () => {
+    if (sender === undefined && accounts.data?.length) {
+      notify(t.actions.allReadOnly, true);
+    }
     if (sender !== undefined && !write.isPending && !window.location.pathname.startsWith("/compose/")) {
       write.mutate({ mode: "new", accountId: sender });
     }
@@ -132,6 +138,7 @@ function AccountFolders({ account, mailboxes, path }: { account: Account; mailbo
         <span className="min-w-0 flex-1 truncate" title={account.email}>
           {account.displayName}
         </span>
+        {account.readOnly && <Lock label={t.account.isReadOnly} />}
         {status?.state === "syncing" && <span>{t.pages.syncing}</span>}
         {status?.state === "paused" && <span>{t.pages.paused}</span>}
       </h2>

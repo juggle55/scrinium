@@ -11,7 +11,7 @@ import NotificationSettings from "./NotificationSettings";
 import Senders from "./Senders";
 import { fullDateTime } from "./format";
 import { say, t } from "./i18n";
-import { ConfirmRemoval, Failure, Marked } from "./parts";
+import { ConfirmRemoval, Failure, Lock, Marked } from "./parts";
 import { colors, permissionPage } from "./presets";
 import { accountsQuery, accountStatusQuery, localesQuery, outboxQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
 import { useSignIn, useSignInResult } from "./signIn";
@@ -203,7 +203,7 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
     onSettled: () => void reloadAccounts(),
   });
 
-  const nameless = account.senders.find((s) => s.main && s.needsName);
+  const nameless = !account.readOnly && account.senders.find((s) => s.main && s.needsName);
   const stayNameless = useMutation({
     mutationFn: (id: number) => api.updateSender(account.id, id, { name: "" }),
     onSettled: () => void reloadAccounts(),
@@ -222,7 +222,10 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: account.color }} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{account.displayName}</p>
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <span className="min-w-0 truncate">{account.displayName}</span>
+            {account.readOnly && <Lock label={t.account.isReadOnly} />}
+          </p>
           <p className="truncate text-xs text-zinc-500">
             {account.email} · {account.imapHost}
           </p>
@@ -232,9 +235,11 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
           <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>
             {account.enabled ? t.settings.pause : t.settings.resume}
           </button>
-          <button type="button" onClick={onSenders} className={secondaryButton}>
-            {t.senders.open}
-          </button>
+          {!account.readOnly && (
+            <button type="button" onClick={onSenders} className={secondaryButton}>
+              {t.senders.open}
+            </button>
+          )}
           <button type="button" onClick={onEdit} className={secondaryButton}>
             {t.edit}
           </button>

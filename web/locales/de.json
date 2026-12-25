@@ -289,7 +289,10 @@
     "whereArchive": "Wohin mit archivierten Nachrichten?",
     "noArchive": "{account} hat keinen Archivordner. Scrinium merkt sich deine Auswahl.",
     "noArchiveHere": "Dieses Konto hat keinen Archivordner. Scrinium merkt sich deine Auswahl.",
-    "createArchive": "„Archive“ anlegen"
+    "createArchive": "„Archive“ anlegen",
+    "readOnly": "Dieses Konto ist nur zum Lesen da. Das kannst du in den Einstellungen ändern.",
+    "allReadOnly": "Alle deine Konten sind nur zum Lesen da, also gibt es keins zum Senden. Das kannst du in den Einstellungen ändern.",
+    "readElsewhere": "Ein anderes Programm hat das als gelesen markiert. Weil das Konto nur zum Lesen da ist, geht es auch nur dort zurück auf ungelesen."
   },
   "shortcuts": {
     "title": "Tastenkürzel",

@@ -1228,6 +1228,17 @@ export type Contact = {
   hasPhoto: boolean;
 };
 
+/** ContactMessage is a message from or to someone. */
+export type ContactMessage = {
+  id: number;
+  mailboxId: number;
+  accountId: number;
+  subject: string;
+  receivedAt: string;
+  /** sent means that the user has written it. */
+  sent: boolean;
+};
+
 /** ContactKind is one of the usual names. */
 export type ContactKind =
   | "" // or a name of its own

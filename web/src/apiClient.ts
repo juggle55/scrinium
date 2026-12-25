@@ -30,6 +30,7 @@ import type {
   Contact,
   ContactChange,
   ContactDetails,
+  ContactMessage,
   ContactRemoval,
   ConversationMessage,
   ConvertRequest,
@@ -615,6 +616,13 @@ export const updateContact = (id: number, body: Partial<ContactChange>) =>
 
 export const deleteContact = (id: number, body: ContactRemoval) =>
   request<RemovedContact>("DELETE", `/api/v1/contacts/${id}`, body);
+
+/**
+ * listContactMessages returns the latest messages from a contact and to them. The contact
+ * may be someone else's one day, but the mail is always that of the user.
+ */
+export const listContactMessages = (id: number) =>
+  request<ContactMessage[]>("GET", `/api/v1/contacts/${id}/messages`);
 
 export const getContactPhotoUrl = (id: number) => `/api/v1/contacts/${id}/photo`;
 

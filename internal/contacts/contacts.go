@@ -214,6 +214,12 @@ func (s *Store) Contact(ctx context.Context, userID, id int64) (Details, error) 
 	return Details{o.ID, o.CollectionID, o.ETag, c.HasPhoto(), *c}, nil
 }
 
+// Addresses returns the mail addresses of a contact that someone can write to, the
+// preferred one first. It does not read the vCard, see Contacts.
+func (s *Store) Addresses(ctx context.Context, userID, id int64) ([]string, error) {
+	return s.q.ContactAddresses(ctx, queries.ContactAddressesParams{UserID: userID, ObjectID: id})
+}
+
 // Photo returns the photo of a contact and its type. Without one, the error is
 // davstore.ErrNotFound.
 func (s *Store) Photo(ctx context.Context, userID, id int64) (contentType string, data []byte, err error) {

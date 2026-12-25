@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -140,6 +141,23 @@ func (s *server) getContact(ctx context.Context, in byID) (c contacts.Details, e
 		c, err = s.opts.Contacts.Contact(ctx, g.Owner, in.ID)
 	}
 	return c, contactError(err)
+}
+
+// latestMessages is how many messages with a contact are shown.
+const latestMessages = 5
+
+// listContactMessages returns the latest messages from a contact and to them. The contact
+// may be someone else's one day, but the mail is always that of the user.
+func (s *server) listContactMessages(ctx context.Context, in byID) ([]cache.Exchanged, error) {
+	g, err := s.may(ctx, access.Read, access.Contact, in.ID)
+	if err != nil {
+		return nil, contactError(err)
+	}
+	addresses, err := s.opts.Contacts.Addresses(ctx, g.Owner, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Mail.Exchanged(ctx, userID(ctx), addresses, latestMessages)
 }
 
 func (s *server) getContactPhoto(w http.ResponseWriter, r *http.Request, in byID) {

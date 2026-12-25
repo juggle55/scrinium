@@ -238,6 +238,7 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/contacts":                 {{path: "/api/v1/contacts", body: `{"addressBookId":$book,"firstName":"x"}`, code: "noAddressBook", writes: true}},
 	"POST /api/v1/contacts/undo":            {{path: "/api/v1/contacts/undo", body: `{"undo":"$contactUndo"}`, code: "eventUndoTooLate", status: deletedElsewhere, writes: true}},
 	"GET /api/v1/contacts/{id}":             {{path: "/api/v1/contacts/$contact", code: "noContact"}},
+	"GET /api/v1/contacts/{id}/messages":    {{path: "/api/v1/contacts/$contact/messages", code: "noContact"}},
 	"GET /api/v1/contacts/{id}/photo":       {{path: "/api/v1/contacts/$contact/photo", code: "noContact"}},
 	"PUT /api/v1/contacts/{id}": {
 		{path: "/api/v1/contacts/$contact", body: `{"etag":"$contactVersion","firstName":"x"}`, code: "contactGone", status: deletedElsewhere, writes: true},

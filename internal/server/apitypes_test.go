@@ -184,6 +184,7 @@ var apiTypes = []struct {
 	{"AddressBookRemoval", addressBookRemoval{}},
 	{"Suggestion", contacts.Suggestion{}},
 	{"Contact", contacts.Contact{}},
+	{"ContactMessage", cache.Exchanged{}},
 	{"ContactKind", vcard.Kind("")},
 	{"ContactLabel", vcard.Label{}},
 	{"ContactEntry", vcard.Entry{}},

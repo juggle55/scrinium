@@ -439,8 +439,8 @@ export const createDraft = (body: DraftRequest) =>
 export const getDraft = (id: number) =>
   request<Draft>("GET", `/api/v1/drafts/${id}`);
 
-export const updateDraft = (id: number, body: DraftContent) =>
-  request<void>("PUT", `/api/v1/drafts/${id}`, body);
+export const updateDraft = (id: number, body: DraftContent, signal?: AbortSignal) =>
+  request<void>("PUT", `/api/v1/drafts/${id}`, body, signal);
 
 export const deleteDraft = (id: number) =>
   request<void>("DELETE", `/api/v1/drafts/${id}`);

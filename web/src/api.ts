@@ -60,7 +60,8 @@ async function load(path: string, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(path, init);
   } catch (err) {
-    throw init?.signal?.aborted ? err : new Error(t.noServer);
+    const cancelled = init?.signal?.aborted && (err as Error).name !== "TimeoutError";
+    throw cancelled ? err : new Error(t.noServer);
   }
 }
 
@@ -95,6 +96,23 @@ export async function requestForm<T>(path: string, form: FormData): Promise<T> {
   return (await check(await load(path, { method: "POST", body: form }), path)).json();
 }
 
+/** Sends a file and says how far it is, from 0 to 1. fetch cannot do that. */
+export function sendFile<T>(path: string, form: FormData, onProgress: (share: number) => void, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const call = new XMLHttpRequest();
+    call.open("POST", path);
+    call.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    call.onload = () =>
+      check(new Response(call.responseText, { status: call.status }), path)
+        .then((res) => res.json() as Promise<T>)
+        .then(resolve, reject);
+    call.onerror = () => reject(new Error(t.noServer));
+    call.onabort = () => reject(signal.reason as Error);
+    signal.addEventListener("abort", () => call.abort());
+    call.send(form);
+  });
+}
+
 /** For an answer with one JSON object per line. Calls onLine for each, as it comes. */
 export async function requestLines<T>(path: string, body: unknown, signal: AbortSignal, onLine: (line: T) => void): Promise<void> {
   const headers = { "Content-Type": "application/json" };
@@ -118,11 +136,14 @@ export async function request<T>(method: string, path: string, body?: unknown, s
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
+  const text = body === undefined ? undefined : JSON.stringify(body);
   const res = await load(path, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: text,
     signal,
+    // It arrives even if the page is closed right now. Browsers do that for up to 64 KiB.
+    keepalive: method === "PUT" && !!text && new Blob([text]).size < 60_000,
   });
   await check(res, path);
   return (res.status === 204 ? undefined : await res.json()) as T;

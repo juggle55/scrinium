@@ -1559,8 +1559,8 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 - Not planned: sharing with people outside Scrinium, links without a login,
   groups, sending as someone else.
 
-**What is there** is the server, the owner's side (task 40) and shared mail (task 41). The pages for shared calendars and
-address books (task 42) follow. The routes for them are open already, so what they must not show is refused from the start.
+**What is there** is the server and the owner's side (task 40), shared mail (task 41), and shared calendars and address
+books (task 42).
 
 - **The rule** is `decide` in `internal/access`: the more generous of the shares that cover something, but never
   more than the connection of the owner allows, and nothing for someone who is locked. `Grant.Shared` says that it
@@ -1573,7 +1573,7 @@ address books (task 42) follow. The routes for them are open already, so what th
   - Messages of a conversation in folders that are not shared. The queries in `internal/mail/cache` ask for that
     themselves; `ReadBy` tells them who reads, also for what counts as read.
   - Private events (`ics.ForOthers`), of which one occurrence is enough: they are like events that do not exist, also in the
-    answer to a conflict. Task 42 shows them as busy. Whole calendars and address books cannot be exported.
+    answer to a conflict. Only the list of a period has them, as busy. Whole calendars and address books cannot be exported.
   - The owner's answer to an invitation, and the address that they invite from.
 - **What nobody does for the owner:** change events with participants, answer invitations, write from their addresses, choose the
   archive, or remove for good what else the owner has marked as deleted. Nothing moves from one user to another. What others
@@ -1610,6 +1610,28 @@ address books (task 42) follow. The routes for them are open already, so what th
   right before sending. A click opens the shared folder. Invitations have only their subject.
 - **In the browser:** `shared.ts` decides without React which share a folder or a message belongs to. A single folder has no button of its own
   while its whole account is shared, too. When a share ends while its folder is open, the page says so.
+
+**Shared calendars and address books (task 42)**
+
+- **Lists:** `GET /calendars` and `/address-books` have shared ones after one's own, with `owner`. There, `hidden` is the choice for the
+  share, and `readOnly` is what the user may do. Hidden ones stay in the list, so that the column can show them again, but their events and
+  contacts are nowhere: not in the calendar, the search, the suggestions or the reminders. What the owner hides is only hidden for the owner.
+- **Without a login** to a calendar server there are still shares: `status` is null then, and the pages show what others share
+  (`useCollections` in `web/src/useShares.ts`).
+- **Everything comes from the copy of the owner.** `davstore.Listed` and `Searchable` are the conditions for it in queries that are put
+  together, and `working_shares` in the others.
+- **Private events** are `busy` in the list: only start and end, without repetition or place. Their key is the start, because the
+  original start of one that was moved says more. The search reads what it has found in a shared calendar before it
+  counts it, so not even the number of hits says anything. They never remind. Cancelled ones are left out.
+- **Changing** works with the login of the owner. The form offers only the calendars of the same owner for an event that is there, and
+  no participants in one of someone else.
+- **Taking back** belongs to whoever has deleted something (`Editor.By`). Each user can take back five things, whosever
+  they were, so nobody pushes out what the owner has deleted. The share is asked again.
+- **Reminders** come with `shares.remind`, in the time zone of the one who is reminded. `shares.changed` makes `push` look again.
+- **Trouble:** `davstore.ForOthers` is to calendars what `mailsync.ForOthers` is to mail, and `owner.stopped` says that the owner has to connect again.
+- **Live updates:** `shares.Watcher` passes on the events about calendars and contacts, which do not say which one has changed. Two who share
+  with each other would send them back and forth, so what is passed on has `PassedOn` and is not passed on again.
+- **Not for shared ones:** invitations are not stored there, imports do not go there, and "meanwhile" in an invitation only looks at one's own.
 
 ## Licensing notes
 
@@ -1760,3 +1782,6 @@ address books (task 42) follow. The routes for them are open already, so what th
 | 2026-12-25 | Private events do not exist for others until there is a page that shows them as busy (M12) | A title that was shown once cannot be taken back |
 | 2026-12-25 | Shared accounts are not in the list of accounts (M12) | Every place that offers addresses or settings would have to leave them out, and a forgotten one would offer to write as someone else |
 | 2026-12-25 | Taking back a move out of a shared folder is only in memory, for ten minutes (M12) | It is for the notice that has just come. The owner has the message in their trash and can always bring it back |
+| 2026-12-25 | Hidden shared calendars stay in the column, unlike hidden mail (M12) | A calendar is turned on and off all the time, as one's own. Otherwise the way back would lead through the settings |
+| 2026-12-25 | Hidden address books of others are not suggested, unlike one's own (M12) | Whoever hides what someone else shares does not want to meet it while writing |
+| 2026-12-25 | Private events of others cannot be opened (M12) | There is nothing to see but the time, which the calendar shows already |

@@ -1,14 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.12.0
+
+Sharing with others (milestone M12).
 
 - **Share mail** with other users of your Scrinium: a whole account or a single folder, to read or to write.
   You see what others have changed, and can stop at any time.
 - **Shared mail next to your own:** each share has a button in the bar on the left, with the folders beside
   it. What you only read stays unread for the owner. What you delete goes to the owner's trash, and you
   can take it back. You always answer from your own address.
+- **Share calendars and address books,** to read or to write. They appear in Scrinium, but not on a phone
+  that syncs with Radicale. Whoever gets them needs no login to a calendar server.
+- **Private events** show others only that you are busy. Nobody else can change events with participants,
+  because these would get messages in your name.
+- Shared contacts are found by the search and suggested while writing.
 - **"Shared with you" in the settings** decides whether a share is shown, whether its inbox is among all
-  inboxes, and whether it notifies you.
+  inboxes, whether it notifies you of new mail, and whether a calendar reminds you.
 
 ## v0.11.0
 

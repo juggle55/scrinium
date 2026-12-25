@@ -11,7 +11,7 @@ SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person, a family or a few friends self-hosting on a
 small server.
 
-> **Status: early (milestone M11).** Mail works: several accounts, a unified
+> **Status: early (milestone M12).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
@@ -21,7 +21,8 @@ small server.
 > addresses, each with a name and a signature. Drafts are on the mail server, too, and
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
 > Accounts, calendars and address books can be connected read-only. Administrators add and invite
-> others in the settings. The new interface is complete, and mail can be shared; calendars and address books come next.
+> others in the settings. Mail folders and accounts, calendars and address books
+> can be shared with other users of the same Scrinium.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -37,7 +38,7 @@ small server.
   running next to Scrinium in the same pod. Phones sync with Radicale
   directly over CalDAV/CardDAV; Scrinium gives you the web interface and
   fast search.
-- **Share what you want to** (from M12): a mail folder, an account, a calendar or
+- **Share what you want to:** a mail folder, an account, a calendar or
   an address book, with other users of the same Scrinium, to read or to write.
 - **In your language** (from M10): one file per language that anyone can
   translate, also without building Scrinium, see [docs/translating.md](docs/translating.md). **And in your colours:**
@@ -62,7 +63,7 @@ or tickets, AI features.
 | **M9** ✅ | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
 | **M10** ✅ | Groundwork: one file per language, typed routes and SQL, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
 | **M11** ✅ | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users and invitations in the settings |
-| **M12** | Sharing: mail folders and accounts, calendars and address books, to read or to write |
+| **M12** ✅ | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 
 ## Quick start (development)
 

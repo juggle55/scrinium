@@ -1,8 +1,9 @@
-// The pages of the calendar, and today's events next to the mail. screens.test.mjs runs them.
+// The pages of the calendar, and today's events next to the mail. screens.test.mjs runs them, in
+// the same process.
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "./browser.mjs";
+import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
 
 const oma = "1:";
 const event = (key) => `document.querySelector('[data-view] [data-event="${key}"]')`;
@@ -375,11 +376,24 @@ inBrowser("a finger leads through the days on a phone", week, { ...phone, before
   const steps = ["week/2026-12-27", "week/2026-12-24", "day/2026-12-24", "day/2026-12-25", "list/2026-12-25", "list/2027-01-24", "day/2027-01-24"];
   assert.deepEqual(await page.run("pushed"), steps.map((s) => `/calendar/${s}`));
   assert.equal(await page.run("history.length"), steps.length + 2); // with the first page, and an empty one before it
-  // At the edge, going back is up to the browser. The calendar does nothing there.
-  await page.swipe([4, 600], [250, 600]);
-  await page.press("m");
-  await until(page, "location.pathname === '/calendar/month/2027-01-24'");
-  assert.deepEqual(await page.run("pushed.slice(7)"), ["/calendar/month/2027-01-24"]);
+  // At the edge, going back is up to the browser: the calendar neither moves nor keeps it from
+  // that. Without a real finger, because the browser would go back whenever it gets to it.
+  const drag = (from, to) => page.run(`(() => {
+    const surface = document.querySelector("[data-view]");
+    const send = (type, x, ended) => {
+      const touch = new Touch({ identifier: 1, target: surface, clientX: x, clientY: 600 });
+      const event = new TouchEvent(type, { touches: ended ? [] : [touch], changedTouches: [touch], bubbles: true, cancelable: true });
+      surface.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    send("touchstart", ${from});
+    const kept = send("touchmove", ${to});
+    send("touchend", ${to}, true);
+    return [kept, pushed.length];
+  })()`);
+  assert.deepEqual(await drag(4, 250), [false, steps.length]);
+  assert.deepEqual(await drag(386, 150), [false, steps.length]);
+  assert.deepEqual(await drag(60, 250), [true, steps.length + 1]);
 });
 
 inBrowser("a new event on a phone is on the day in view", "/calendar/day/2027-01-15", phone, async (page) => {
@@ -551,8 +565,6 @@ inBrowser("hidden, it stays so after a reload, until the menu brings it back", "
   await until(page, today);
   // Nobody finds it hidden who logs in after someone else.
   await hide(page);
-  await page.press("?"); // the menu of the app needs no focus
-  await page.press("Escape");
   await click(page, "Menü");
   await click(page, "robin abmelden");
   await until(page, "document.querySelector('input[type=password]') && localStorage.getItem('scrinium.hideToday') === null");

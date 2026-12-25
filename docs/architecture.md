@@ -1248,7 +1248,7 @@ inside the new frame, with their layout from before (tasks 44 to 46).
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
-for a time, only for something to happen. The calendar has its tests in `calendar.screens.mjs`,
+for a time, only for something to happen. The calendar has its tests in `screens/calendar.test.mjs`,
 which runs in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 

@@ -21,7 +21,7 @@
   --radius-*: initial;
   --shadow-*: initial;
 
-  /* From here on the folders have a column of their own. */
+  /* From here on the folders have a column of their own. As in place.ts. */
   --breakpoint-wide: 75rem;
 
   --font-sans: "Inter", system-ui, sans-serif;
@@ -135,10 +135,15 @@
   }
 }
 
-/* Phones with a notch and a bar at the bottom. The dialogs are outside of body. */
-body,
+/* Phones with a notch and a bar at the bottom. The drawer is outside of body, and bars at the
+   bottom of a page have that space themselves, in their colour. */
+[data-page],
+#root:not(:has([data-page])),
 [data-drawer] {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+[data-page="bar"] {
+  padding-bottom: 0;
 }
 [data-drawer] {
   padding-right: 0;
@@ -192,8 +197,8 @@ body,
 /* Printing from the menu of the browser while a message is open. Ctrl+P and the
    button print a page of its own, see print.ts. */
 @media print {
-  body:has([data-message]) {
-    :is(aside, button, [role="status"], [data-list]) {
+  body:has([data-open]) {
+    :is(nav, button:not([data-print]), [role="status"], [role="toolbar"], [data-list], [data-bar]) {
       display: none !important;
     }
     * {

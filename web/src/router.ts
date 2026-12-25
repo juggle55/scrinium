@@ -11,13 +11,43 @@ const changed = "scrinium:navigate";
  */
 export function navigate(path: string, { replace = false, state = null as unknown } = {}) {
   if (path !== window.location.pathname || state !== null) {
-    if (replace) {
+    // What is chosen in the drawer takes the place of its entry.
+    if (replace || drawerOpen()) {
       window.history.replaceState(state, "", path);
     } else {
       window.history.pushState(state, "", path);
     }
     window.dispatchEvent(new Event(changed));
   }
+}
+
+// The drawer with the folders is an entry in the history, so that the back button and the
+// back gesture close it, and not the page below.
+
+type DrawerState = { drawer?: true };
+
+const drawerOpen = () => (window.history.state as DrawerState | null)?.drawer === true;
+
+export const useDrawer = () => usePageState<DrawerState>()?.drawer === true;
+
+export function openDrawer() {
+  if (!drawerOpen()) {
+    window.history.pushState({ ...window.history.state, drawer: true } satisfies DrawerState, "");
+    window.dispatchEvent(new Event(changed));
+  }
+}
+
+/** Does nothing if it is closed already, for example because something in it was chosen. */
+export function closeDrawer() {
+  if (drawerOpen()) {
+    window.history.back();
+  }
+}
+
+/** The state of this page, to give to another one. */
+export function pageState(): unknown {
+  const { drawer: _, ...state } = (window.history.state ?? {}) as DrawerState;
+  return Object.keys(state).length > 0 ? state : null;
 }
 
 /**

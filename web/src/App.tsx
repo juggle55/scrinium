@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { ApiError, type User } from "./api";
 import CalendarPage from "./calendar/CalendarPage";
 import type { PageState as CalendarState } from "./calendar/events";
+import { forgetToday } from "./calendar/todayHidden";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import { writtenFrom } from "./drafts";
@@ -52,6 +53,12 @@ export default function App() {
       window.scriniumLook?.(look);
     }
   }, [look === undefined, look?.theme, look?.mode]);
+  // The device remembers nothing of someone who has logged out.
+  useEffect(() => {
+    if (me.data === null) {
+      forgetToday();
+    }
+  }, [me.data === null]);
   const { theme } = useShown();
   useLayoutEffect(() => {
     document.documentElement.lang = language;

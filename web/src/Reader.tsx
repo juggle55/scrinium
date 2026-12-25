@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from "react";
 import type { Target } from "./actions";
 import type { Account } from "./api";
+import { useLogin } from "./calendar/shown";
+import { hideToday, useTodayHidden } from "./calendar/todayHidden";
 import { CommandsContext, viewItems, type Commands } from "./commands.ts";
 import { t } from "./i18n";
+import { layoutOf } from "./place.ts";
 import { useScreen } from "./screen";
 import type { MessageActions, Offered } from "./SelectionBar";
 import { Button } from "./ui/Button";
@@ -24,7 +27,11 @@ type Props = Offered & {
 
 /** Around an open message: what can be done with it. On phones it fills the screen, with a bar on top and one at the bottom. */
 export default function Reader({ title, messages, account, onClose, does, changeable, seenChangeable, junkable, children }: Props) {
-  const phone = useScreen() === "phone";
+  const screen = useScreen();
+  const phone = screen === "phone";
+  const hidden = useTodayHidden();
+  const login = useLogin();
+  const offersToday = hidden && login && layoutOf(screen, "mail", "message").today;
   const [commands, setCommands] = useState<Commands>();
   const loaded = messages.length > 0;
   const starred = loaded && messages.every((m) => m.flagged);
@@ -51,6 +58,7 @@ export default function Reader({ title, messages, account, onClose, does, change
     ...(loaded && changeable ? [{ label: t.move, icon: "move", onSelect: () => does.move(messages) } satisfies MenuItem] : []),
     ...(phone && loaded && junkable ? [{ label: t.message.junk, icon: "junk", tone: "junk", onSelect: () => does.junk(messages) } satisfies MenuItem] : []),
     ...(commands ? viewItems(commands) : []),
+    ...(offersToday ? [{ label: t.calendar.showToday, icon: "calendar", tone: "calendar", group: true, onSelect: () => hideToday(false) } satisfies MenuItem] : []),
   ];
 
   return (

@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { TodayColumn } from "../calendar/TodayColumn";
 import type { User } from "../api";
 import { t } from "../i18n";
 import { NewVersion } from "../NewVersion";
@@ -24,10 +25,10 @@ type Props = {
   children: ReactNode;
 };
 
-/** What is around every page: the rail, the folders, and on phones the drawer and the parts at the bottom. */
+/** What is around every page: the rail, the folders, on very wide screens today's events, and on phones the drawer and the parts at the bottom. */
 export default function Frame({ user, place, opened, context, chosen, children }: Props) {
   const screen = useScreen();
-  const { rail, column, drawer, bottom } = layoutOf(screen, place.part, opened);
+  const { rail, column, drawer, today, bottom } = layoutOf(screen, place.part, opened);
   const open = useDrawer();
   useEffect(() => {
     if (open && !drawer) {
@@ -41,6 +42,7 @@ export default function Frame({ user, place, opened, context, chosen, children }
         {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} />}
         {column && <Column place={context} chosen={chosen} user={user} />}
         {children}
+        {today && <TodayColumn />}
       </div>
       {bottom && <Parts place={place} />}
       {open && drawer && <FrameDrawer place={place} context={context} chosen={chosen} phone={screen === "phone"} />}

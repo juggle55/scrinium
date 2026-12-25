@@ -136,3 +136,41 @@ export function move(view: View, day: Day, direction: 1 | -1, narrow: boolean): 
       return addDays(day, direction * listDays);
   }
 }
+
+// --- addresses ---------------------------------------------------------------
+
+export const calendarPath = (view: View, day: Day) => `/calendar/${view}/${day}`;
+
+/** What an address of the calendar shows. Without a view and a day, computers start with the week and phones with the list. */
+export function readCalendar(address: string, present: Day, narrow: boolean): { view: View; day: Day; complete: boolean } {
+  const [, view, day] = /^\/calendar\/(month|week|day|list)\/([\d-]+)\/?$/.exec(address) ?? [];
+  return day && isDay(day) ? { view: view as View, day, complete: true } : { view: narrow ? "list" : "week", day: present, complete: false };
+}
+
+/** The days that belong to the period. The month also shows some of the months around it. */
+export const ownDays = (view: View, day: Day, days: Day[]): Day[] => (view === "month" ? days.filter((d) => d.slice(0, 7) === day.slice(0, 7)) : days);
+
+/** Where a new event goes: today if it is in view, otherwise the day that was chosen. */
+export const dayForNew = (view: View, day: Day, days: Day[], present: Day): Day => (ownDays(view, day, days).includes(present) ? present : day);
+
+/** Where a key leads in a month, or undefined for all other keys. */
+export function stepDay(key: string, day: Day, first: number): Day | undefined {
+  switch (key) {
+    case "ArrowLeft":
+      return addDays(day, -1);
+    case "ArrowRight":
+      return addDays(day, 1);
+    case "ArrowUp":
+      return addDays(day, -7);
+    case "ArrowDown":
+      return addDays(day, 7);
+    case "Home":
+      return startOfWeek(day, first);
+    case "End":
+      return addDays(startOfWeek(day, first), 6);
+    case "PageUp":
+      return addMonths(day, -1);
+    case "PageDown":
+      return addMonths(day, 1);
+  }
+}

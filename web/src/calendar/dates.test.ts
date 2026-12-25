@@ -107,3 +107,43 @@ test("views", () => {
   assert.equal(d.move("week", "2026-12-30", -1, true), "2026-12-27");
   assert.equal(d.move("list", "2026-12-30", 1, true), "2027-01-29");
 });
+
+test("addresses", () => {
+  const present = "2026-12-24";
+  assert.deepEqual(d.readCalendar("/calendar/month/2027-01-31", present, false), { view: "month", day: "2027-01-31", complete: true });
+  assert.deepEqual(d.readCalendar(d.calendarPath("list", "2026-02-28"), present, true), { view: "list", day: "2026-02-28", complete: true });
+  for (const other of ["/calendar", "/calendar/", "/calendar/week", "/calendar/year/2026-12-24", "/calendar/week/2026-02-30"]) {
+    assert.deepEqual(d.readCalendar(other, present, false), { view: "week", day: present, complete: false }, other);
+    assert.deepEqual(d.readCalendar(other, present, true), { view: "list", day: present, complete: false }, other);
+  }
+});
+
+test("where a new event goes", () => {
+  const on = (view: d.View, day: string, present: string) => d.dayForNew(view, day, d.visibleDays(view, day, 1, false), present);
+  assert.equal(on("week", "2026-12-21", "2026-12-24"), "2026-12-24");
+  assert.equal(on("week", "2026-12-28", "2026-12-24"), "2026-12-28");
+  assert.equal(on("month", "2026-12-01", "2026-12-24"), "2026-12-24");
+  // 30 December shows in January, but does not belong there.
+  assert.equal(on("month", "2027-01-15", "2026-12-30"), "2027-01-15");
+});
+
+test("the small month: weeks that begin on Sunday and on Monday", () => {
+  const rows = (day: string, first: number) => {
+    const days = d.visibleDays("month", day, first, false);
+    return [0, 1, 5].map((i) => `${days[i * 7]} ${days[i * 7 + 6]}`);
+  };
+  assert.deepEqual(rows("2026-12-24", 1), ["2026-11-30 2026-12-06", "2026-12-07 2026-12-13", "2027-01-04 2027-01-10"]);
+  assert.deepEqual(rows("2026-12-24", 7), ["2026-11-29 2026-12-05", "2026-12-06 2026-12-12", "2027-01-03 2027-01-09"]);
+  const own = d.ownDays("month", "2026-12-24", d.visibleDays("month", "2026-12-24", 7, false));
+  assert.deepEqual([own[0], own.at(-1), own.length], ["2026-12-01", "2026-12-31", 31]);
+  assert.equal(d.ownDays("week", "2026-12-30", d.visibleDays("week", "2026-12-30", 1, false)).length, 7);
+});
+
+test("the keys in the small month, also into another year", () => {
+  const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
+  assert.deepEqual(keys.map((k) => d.stepDay(k, "2026-12-31", 1)), ["2026-12-30", "2027-01-01", "2026-12-24", "2027-01-07", "2026-12-28", "2027-01-03", "2026-11-30", "2027-01-31"]);
+  assert.equal(d.stepDay("Home", "2026-12-31", 7), "2026-12-27");
+  assert.equal(d.stepDay("End", "2026-12-31", 7), "2027-01-02");
+  assert.equal(d.stepDay("ArrowLeft", "2027-01-01", 1), "2026-12-31");
+  assert.equal(d.stepDay("Enter", "2026-12-31", 1), undefined);
+});

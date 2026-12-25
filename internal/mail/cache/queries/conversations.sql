@@ -47,7 +47,7 @@ WHERE m.conversation IN (SELECT value FROM json_each(CAST(@conversations AS TEXT
 -- name: Conversation :many
 SELECT m.id, m.mailbox_id, COALESCE(m.subject, '') AS subject, COALESCE(m.from_name, '') AS from_name, COALESCE(m.from_addr, '') AS from_addr,
     m.received_at, m.seen, EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = @user_id) AS seen_here, m.flagged, m.has_attachments, CAST(COALESCE(m.conversation, -m.id) AS INTEGER) AS conversation,
-    b.account_id, COALESCE(m.snippet, '') AS snippet, COALESCE(m.message_id, '') AS message_id, COALESCE(b.role, '') AS role,
+    b.account_id, COALESCE(m.snippet, '') AS snippet, m.snippet IS NULL AS no_preview, COALESCE(m.message_id, '') AS message_id, COALESCE(b.role, '') AS role,
     CAST(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE) AS BOOLEAN) AS me,
     (' ' || m.flags || ' ') LIKE '% \Draft %' AS draft
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id

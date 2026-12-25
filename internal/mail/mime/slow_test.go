@@ -54,6 +54,16 @@ func TestHostileInputIsNotSlow(t *testing.T) {
 			t.Errorf("%s: took %v", name, took)
 		}
 	}
+	for _, piece := range []string{"<blockquote>", "<div id=appendonsend>", "<blockquote></blockquote>", "<div class=gmail_quote><blockquote>",
+		"a:<blockquote type=cite>b</blockquote>", "> a\n\nb:\n", "&", "<"} {
+		start := time.Now()
+		Preview([]byte(fill(piece)), TextPart{HTML: strings.Contains(piece, "<"), Cut: true})
+		took := time.Since(start)
+		t.Logf("preview of %-15.15s %v", piece, took.Round(time.Millisecond))
+		if took > 10*time.Second {
+			t.Errorf("preview of %s: took %v", piece, took)
+		}
+	}
 }
 
 func numbered(n int) string {

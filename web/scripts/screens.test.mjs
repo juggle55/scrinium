@@ -354,6 +354,30 @@ inBrowser("live updates", "/", wide, async (page, api) => {
   await until(page, "subjects()[0] === 'Gerade eben' && folders().innerText.includes('13')");
 });
 
+inBrowser("previews appear without moving anything", "/", wide, async (page, api) => {
+  const at = `[...document.querySelectorAll("[data-list] li[data-message] button > span, [data-list] li[data-message] button > span > span")].filter((s) => !s.closest("button > span:nth-child(3)")).map((s) => s.getBoundingClientRect()).map((r) => [r.top, r.height].join()).join(" ")`;
+  const line = `document.querySelector('li[data-message="1010"] button > span:nth-child(3) > span').innerText`;
+  const texts = api.messages.map((m) => m.snippet);
+  api.messages.forEach((m) => (m.snippet = ""));
+  await until(page, rows);
+  api.publish("mailbox.previews", { accountId: 1, mailboxId: 100 });
+  await until(page, `document.querySelector("[data-list] li[data-message] button > span:nth-child(3) > span").innerText === ""`);
+  // In the middle of the list, with the focus in it.
+  await ask(page, "(document.querySelector('[data-list] li[data-message]').closest('.overflow-y-auto').scrollTop = 130, true)");
+  await until(page, `document.querySelector('li[data-message="1010"]')`);
+  await ask(page, `(document.querySelector('li[data-message="1010"] button').focus({ preventScroll: true }), true)`);
+  const before = await ask(page, at);
+  const asked = api.asked.length;
+  api.messages.forEach((m, i) => (m.snippet = texts[i]));
+  api.publish("mailbox.previews", { accountId: 1, mailboxId: 100 });
+  await until(page, `${line} !== ""`);
+  assert.equal(await ask(page, at), before);
+  assert.equal(await ask(page, "document.querySelector('[data-list] li[data-message]').closest('.overflow-y-auto').scrollTop"), 130);
+  assert.equal(await ask(page, "document.activeElement.closest('li')?.dataset.message"), "1010");
+  // The numbers in the menu have not changed.
+  assert.deepEqual(api.asked.slice(asked).filter((a) => a.startsWith("GET /mailboxes") || a === "GET /views"), []);
+});
+
 inBrowser("the number on the icon follows the inboxes", "/", { ...wide, before: "navigator.setAppBadge = async (n) => { window.badge = n; }; Object.defineProperty(Notification, 'permission', { get: () => 'granted' });" }, async (page) => {
   await until(page, `${rows} && window.badge === 12`);
   await ask(page, "all('[data-list] li[data-message] button')[0].click()");

@@ -41,8 +41,26 @@ ON CONFLICT (account_id, addr) DO UPDATE SET
     written = MAX(written, excluded.written), last_at = MAX(last_at, excluded.last_at)
 WHERE excluded.last_at > last_at OR excluded.written > written OR name = '';
 
+-- The snippet is NULL until someone has looked for it, and empty if there is none.
+
 -- name: SetSnippet :exec
-UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?;
+UPDATE messages SET snippet = @snippet WHERE mailbox_id = @mailbox_id AND uid = @uid AND snippet IS NOT @snippet;
+
+-- name: AddSnippet :execrows
+UPDATE messages SET snippet = @snippet WHERE id = @id AND mailbox_id = @mailbox_id AND uid = @uid AND snippet IS NULL;
+
+-- name: WithoutSnippet :many
+-- Those of the newest messages in a folder that nobody has looked at yet.
+SELECT n.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, n.uid, COALESCE(n.subject, '') AS subject
+FROM (SELECT m.id, m.mailbox_id, m.uid, m.subject, m.received_at, m.snippet FROM messages AS m
+    WHERE m.mailbox_id = @mailbox_id ORDER BY m.received_at DESC, m.id DESC LIMIT @newest) AS n JOIN mailboxes AS b ON b.id = n.mailbox_id
+WHERE n.snippet IS NULL ORDER BY n.received_at DESC, n.id DESC LIMIT @max;
+
+-- name: WithoutSnippetByID :many
+SELECT m.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, m.uid, COALESCE(m.subject, '') AS subject
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND b.account_id = @account_id AND m.snippet IS NULL
+ORDER BY m.received_at DESC, m.id DESC;
 
 -- name: DeleteMessages :exec
 DELETE FROM messages WHERE mailbox_id = @mailbox_id AND uid IN (SELECT value FROM json_each(CAST(@uids AS TEXT)));

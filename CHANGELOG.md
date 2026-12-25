@@ -15,8 +15,10 @@ The new interface (milestone M11).
   with attachments.
 - **Junk:** a button and the key `!` move a message to the junk folder.
 - **Refresh:** the button at the top of the bar looks for new mail at once.
-- Lists show the start of each text, once a message was opened. Dates say "Yesterday" and the day of
-  the week.
+- **Lists show the start of each text,** also of messages that you have not opened. It appears a moment
+  after the message, without what is quoted, and nothing is marked as read. Older messages get it when
+  you scroll to them.
+- Dates say "Yesterday" and the day of the week.
 - A new message can start from any of your addresses, with the arrow next to "New message".
 - To select several messages, move the mouse over a row, or press `x`. On the phone, tap "Select" after
   the filters.

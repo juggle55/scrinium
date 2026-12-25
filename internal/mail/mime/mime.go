@@ -26,8 +26,6 @@ const (
 	maxDepth = 20      // of nested parts
 	maxParts = 500     // in one message
 	maxText  = 2 << 20 // bytes of one text or HTML part
-	// SnippetLength is the number of characters in Message.Snippet.
-	SnippetLength = 200
 )
 
 // Message is a parsed message.
@@ -53,6 +51,7 @@ type Message struct {
 	Incomplete bool
 
 	authResults string // the topmost header, see Checks
+	unquoted    string // for Snippet, if Text comes from HTML with a quotation
 }
 
 // Address is a name and an email address, of which one may be empty.
@@ -85,19 +84,9 @@ func (m *Message) Invitation() (data, method string, ok bool) {
 	return "", "", false
 }
 
-// Snippet returns the start of the text on one line.
-func (m *Message) Snippet() string {
-	text := m.Text
-	if len(text) > 20*SnippetLength {
-		text = text[:20*SnippetLength]
-	}
-	runes := []rune(strings.ToValidUTF8(strings.Join(strings.Fields(text), " "), ""))
-	return string(runes[:min(len(runes), SnippetLength)])
-}
-
 // Size estimates the memory a message takes.
 func (m *Message) Size() int {
-	n := 1024 + len(m.Text) + len(m.HTML) + len(m.authResults)
+	n := 1024 + len(m.Text) + len(m.HTML) + len(m.authResults) + len(m.unquoted)
 	for _, u := range m.RemoteImages {
 		n += len(u)
 	}
@@ -269,6 +258,8 @@ func (p *parser) sanitize(pieces []string) {
 		}
 	}()
 	s := sanitizer{msg: p.msg}
+	original := strings.Join(pieces, "<br>")
+	original = original[:min(len(original), maxPreviewHTML)]
 	var out strings.Builder
 	var f folder
 	if len(pieces) == 1 { // otherwise, more may follow
@@ -281,6 +272,9 @@ func (p *parser) sanitize(pieces []string) {
 	p.msg.HTML = folded
 	if p.msg.Text == "" {
 		p.msg.Text = htmlToText(plain)
+		if fresh := unquoteHTML(original, p.msg.Subject); fresh != original {
+			p.msg.unquoted = htmlToText(fresh)
+		}
 	}
 }
 

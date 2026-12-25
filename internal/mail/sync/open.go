@@ -44,7 +44,7 @@ func (m *Manager) Open(ctx context.Context, l cache.Location) (*mime.Message, er
 	if err != nil {
 		return nil, err
 	}
-	if !l.HasSnippet {
+	if !l.HasSnippet { // also if loading it alone has failed
 		err = m.cache.SetSnippet(ctx, l, msg.Snippet())
 	}
 	return msg, err

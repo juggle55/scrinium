@@ -245,3 +245,41 @@ func TestConversationsAPI(t *testing.T) {
 	s.call(s.bob, "GET", path, "", 404)
 	s.call(s.alice, "PATCH", "/api/v1/preferences", `{"conversations":false}`, 200)
 }
+
+// Every list asks for the previews that are missing in it, and so does a conversation.
+func TestListsAskForPreviews(t *testing.T) {
+	s, ids := openServer(t, "Subject: first\n\nHello\n")
+	state := func() (text string) {
+		t.Helper()
+		if err := s.opts.DB.QueryRow(`SELECT COALESCE(snippet, '-') FROM messages`).Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+	loaded := func(after string) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); state() != "Hello"; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the preview is %q", after, state())
+			}
+		}
+	}
+	loaded("the first sync")
+	mailbox := decode[[]cache.Mailbox](t, s.call(s.alice, "GET", "/api/v1/mailboxes", "", 200))[0].ID
+	for _, call := range []struct{ method, path, body string }{
+		{"GET", fmt.Sprint("/api/v1/messages?mailbox=", mailbox), ""},
+		{"GET", fmt.Sprint("/api/v1/messages?grouped=1&mailbox=", mailbox), ""},
+		{"GET", "/api/v1/views/inbox?account=0", ""},
+		{"POST", "/api/v1/search", `{"query":"first"}`},
+		{"GET", fmt.Sprintf("/api/v1/messages/%d/conversation", ids[0]), ""},
+	} {
+		if _, err := s.opts.DB.Exec(`UPDATE messages SET snippet = NULL`); err != nil {
+			t.Fatal(err)
+		}
+		// Nobody else looks for five minutes.
+		if rec := s.call(s.alice, call.method, call.path, call.body, 200); strings.Contains(rec.Body.String(), "noPreview") {
+			t.Errorf("%s: %s", call.path, rec.Body)
+		}
+		loaded(call.path)
+	}
+}

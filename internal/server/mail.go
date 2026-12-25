@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/auth"
@@ -60,7 +61,9 @@ func (s *server) listMessages(ctx context.Context, in messagesOf) (page cache.Pa
 	if err != nil {
 		return page, err
 	}
-	return s.opts.Mail.Messages(ctx, g.Owner, in.Mailbox, in.Grouped, in.Before, limit)
+	page, err = s.opts.Mail.Messages(ctx, g.Owner, in.Mailbox, in.Grouped, in.Before, limit)
+	s.opts.Sync.ShowPreviews(page.Messages)
+	return page, err
 }
 
 // listViews counts what is unread in each view across accounts. Those that no account
@@ -86,7 +89,9 @@ func (s *server) viewMessages(ctx context.Context, in messagesInView) (page cach
 	if err != nil {
 		return page, err
 	}
-	return s.opts.Mail.View(ctx, owner, in.Account, in.View, in.Grouped, in.Before, limit)
+	page, err = s.opts.Mail.View(ctx, owner, in.Account, in.View, in.Grouped, in.Before, limit)
+	s.opts.Sync.ShowPreviews(page.Messages)
+	return page, err
 }
 
 // viewOwner returns whose mail a view shows: that of the user, or the owner's of the
@@ -111,6 +116,11 @@ func (s *server) getConversation(ctx context.Context, in byID) (list []cache.Con
 	if err == nil {
 		list, err = s.opts.Mail.Conversation(ctx, g.Owner, in.ID)
 	}
+	messages := make([]cache.Message, 0, len(list))
+	for _, m := range slices.Backward(list) { // the newest first
+		messages = append(messages, m.Message)
+	}
+	s.opts.Sync.ShowPreviews(messages)
 	return list, messageError(err)
 }
 

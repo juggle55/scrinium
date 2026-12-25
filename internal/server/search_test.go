@@ -76,7 +76,8 @@ func TestSearchTextsAPI(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	defer slog.SetDefault(previous)
 
-	s, ids := openServer(t, "Subject: first\n\nsecretterm here\n", "Subject: second\n\nnothing\n")
+	// Behind what the cache has as a preview, where it needs no server.
+	s, ids := openServer(t, "Subject: first\n\n"+strings.Repeat("Good morning. ", 20)+"secretterm here\n", "Subject: second\n\nnothing\n")
 	rec := s.call(s.alice, "POST", "/api/v1/search/texts", `{"query":"secretterm"}`, 200)
 	if ct := rec.Header().Get("Content-Type"); ct != "application/x-ndjson" {
 		t.Errorf("content type %s", ct)

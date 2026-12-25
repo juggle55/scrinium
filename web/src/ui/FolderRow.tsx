@@ -28,12 +28,13 @@ type Props = {
   children?: ReactNode;
 };
 
-/** A folder, or a kind of folder with an arrow that opens it per account. */
+/** A folder, or a kind of folder with an arrow that opens it per account.
+ *  On computers, the field behind the chosen one is 4 px less high than the row. */
 export function FolderRow({ name, icon, tone = "folder", color, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, open = false, onToggle, depth = 0, children }: Props) {
   return (
     <div
-      className={`flex h-10 items-center rounded-row max-md:h-12 ${
-        current ? "bg-selected font-semibold text-accent-text" : `${tone === "plain" ? "text-icon" : "text-text"} hover:bg-selected/50`
+      className={`relative isolate flex h-11 items-center before:absolute before:inset-x-0 before:inset-y-0.5 before:-z-1 before:rounded-row max-md:h-12 max-md:before:inset-y-0 ${
+        current ? "font-semibold text-accent-text before:bg-selected" : `${tone === "plain" ? "text-icon" : "text-text"} hover:before:bg-selected/50`
       }`}
     >
       <button
@@ -62,7 +63,7 @@ export function FolderRow({ name, icon, tone = "folder", color, count = 0, count
           aria-expanded={open}
           aria-label={t.blocks.perAccount({ name })}
           onClick={onToggle}
-          className="flex h-full w-9 shrink-0 items-center justify-center rounded-row max-md:-ml-2 max-md:w-12 max-md:pl-2"
+          className="-ml-2 flex h-full w-11 shrink-0 items-center justify-center rounded-row pl-2 max-md:w-12"
         >
           <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />
         </button>

@@ -119,9 +119,9 @@ export function Menu({ items, label, children, align = "right", above = false, c
                   close(true);
                   item.onSelect();
                 }}
-                className="flex min-h-10 w-full items-center gap-3 rounded-row px-3 text-left hover:bg-selected/50 focus:bg-selected focus-visible:-outline-offset-2 disabled:opacity-50 max-md:min-h-12"
+                className="flex min-h-11 w-full items-center gap-3 rounded-row px-3 text-left hover:bg-selected/50 focus:bg-selected focus-visible:-outline-offset-2 disabled:opacity-50 max-md:min-h-12"
               >
-                {item.mark ?? (item.icon && <Icon name={item.icon} size={18} className={tones[item.tone ?? "plain"]} />)}
+                {item.mark ?? (item.icon ? <Icon name={item.icon} size={18} className={tones[item.tone ?? "plain"]} /> : items.some((i) => i.icon) && <span className="w-4.5 shrink-0" />)}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {item.shortcut && (
                   <kbd aria-hidden className="font-sans text-12 text-muted max-md:hidden">

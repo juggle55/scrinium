@@ -44,6 +44,8 @@ export function Drawer({ label, onClose, children, className = "w-79 max-w-[85vw
 
 type ContentProps = {
   title: string;
+  /** What the list is, for screen readers. */
+  label: string;
   onClose: () => void;
   /** RailItems and RailLines, with inRow. */
   accounts?: ReactNode;
@@ -53,7 +55,7 @@ type ContentProps = {
 };
 
 /** What is in the drawer: the accounts in a row on top, then the folders, then the foot. */
-export function DrawerContent({ title, onClose, accounts, foot, children }: ContentProps) {
+export function DrawerContent({ title, label, onClose, accounts, foot, children }: ContentProps) {
   return (
     <>
       <div className="mt-1.5 flex h-15 shrink-0 items-center justify-between pr-3.5 pl-4">
@@ -61,7 +63,7 @@ export function DrawerContent({ title, onClose, accounts, foot, children }: Cont
         <IconButton icon="close" label={t.blocks.close} onClick={onClose} />
       </div>
       {accounts && <div className="mx-2.5 flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-1 pt-0.5 pb-3">{accounts}</div>}
-      <nav aria-label={title} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+      <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
         {children}
       </nav>
       {foot && <div className="mx-2.5 shrink-0 border-t border-line py-1.5">{foot}</div>}

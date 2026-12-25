@@ -14,7 +14,7 @@ type Props = {
   className?: string;
 };
 
-const button = "flex size-10 shrink-0 items-center justify-center rounded-row text-muted hover:bg-selected/50 hover:text-text max-md:size-12";
+const button = "flex size-11 shrink-0 items-center justify-center rounded-row text-muted hover:bg-selected/50 hover:text-text max-md:size-12";
 
 /** A file of a message, or of one that is being written. */
 export function Attachment({ name, size, href, progress, onRemove, className = "" }: Props) {

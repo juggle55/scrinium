@@ -21,6 +21,9 @@
   --radius-*: initial;
   --shadow-*: initial;
 
+  /* From here on the folders have a column of their own. */
+  --breakpoint-wide: 75rem;
+
   --font-sans: "Inter", system-ui, sans-serif;
 
   /* Sizes by their pixels, in rem so that they follow the settings of the browser. */

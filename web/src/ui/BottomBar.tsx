@@ -24,6 +24,7 @@ export function BottomBar({ label, parts }: { label: string; parts: Part[] }) {
         <button
           key={part}
           type="button"
+          aria-label={count > 0 ? `${label}, ${countLabel}` : undefined}
           aria-current={current ? "page" : undefined}
           onClick={onSelect}
           className={`flex h-17 min-w-0 flex-1 flex-col items-center gap-1 pt-2.5 text-12 focus-visible:-outline-offset-2 ${current ? `font-semibold ${chosen[part]}` : "font-medium text-icon"}`}

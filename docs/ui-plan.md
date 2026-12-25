@@ -58,12 +58,19 @@ folder column) was close second.
   same bar at the bottom, junk under "more".
 - The account of a message shows as a small tag in its colour.
 
-**Open:** the form for writing (task 26), on a computer and on a phone.
+**Decided (25 December): the form for writing** (task 26). On a computer it takes the place
+of the open message, so the folders and the list stay in view. On a phone it fills the
+whole screen. Not part of task 38, where it opens as today; it gets a brief of its own.
 
 ## 5. Calendar and contacts
 
-**Open.** Which view of the calendar first? Events next to the mail? What do you
-look for first in a contact?
+**Decided (25 December):**
+
+- **Calendar:** the week first on a computer, the list on a phone, as today. Month, week,
+  day and list all stay.
+- **Events next to the mail:** today's events, on wide screens only.
+- **A contact:** mail addresses and phone numbers on top, then the latest messages with
+  this person, then everything else.
 
 ## 6. Look
 
@@ -76,8 +83,8 @@ look for first in a contact?
 - Inter for everything. Corners of 8 to 16 px, no shadows except for what floats
   (drawer, floating button).
 - Icons are lines, 1.8 px at 20 px, drawn for Scrinium.
-
-**Open:** a quieter variant (colours only for icons), and a theme for poor sight.
+- No quieter variant of its own: the theme `neutral` (task 37) is for those who want fewer
+  colours. The theme `contrast` (task 37) is for poor sight.
 
 ## 7. What must stay
 
@@ -91,5 +98,11 @@ most? Whatever the answer: touch targets of 44 px, text at 4.5:1.
 
 ## 9. How far
 
-**Decided:** a new shape, area by area. Mail first (task 38); calendar, contacts
-and settings when their part of this plan is answered.
+**Decided:** a new shape, area by area. Mail first (task 38), then calendar, contacts
+(section 5) and settings (section 10), and the form for writing (section 4). Their briefs
+are still to be written.
+
+## 10. Settings
+
+**Decided (25 December):** separate areas instead of one long page, such as accounts,
+appearance, notifications, and users for administrators (task 39).

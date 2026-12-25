@@ -39,7 +39,7 @@ You can also change single texts of a language that is there already. The file t
 has only those:
 
 ```json
-{ "pages": { "unified": "Alle Eingänge" } }
+{ "views": { "inbox": "Alle Eingänge" } }
 ```
 
 Save this as `de.json`. A list, such as those in `recognize`, is replaced as a whole. If

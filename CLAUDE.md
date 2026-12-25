@@ -8,7 +8,7 @@ brief in `docs/tasks/` you were asked to carry out.
 ## Commands
 
 - `make deps` once (go mod tidy, npm ci)
-- `make test` before every commit (go vet, go test, tsc)
+- `make test` before every commit (go vet, go test, tsc, and the pages in Chrome if it is installed)
 - `make sqlc` after changing a query or a migration
 - `make dev-api` + `make dev-web` for local development
 - `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP), Dovecot (IMAP),
@@ -52,6 +52,8 @@ brief in `docs/tasks/` you were asked to carry out.
 - No colours in components, only the tokens of `web/src/themes/tokens.ts` (`bg-surface-side`,
   `text-muted`). Colours of accounts and calendars go through `web/src/themes/data.ts`. What is
   shown on what belongs into the list in `web/src/themes/themes.test.ts`.
+- What shows where at which width is decided in `layoutOf` in `web/src/place.ts`, and tested in
+  `web/scripts/screens.test.mjs`. A page belongs into the frame of `web/src/frame`.
 - Use the building blocks of `web/src/ui` before writing new markup, and show a new one
   with its states on `/dev/ui` (`make dev-web`).
 - Never log passwords, tokens or message contents.

@@ -137,8 +137,19 @@ that needs them.
   after three minutes without use. The parsed messages used last stay in memory
   (50 MB). Messages over 50 MB cannot be opened. Only the first 200 characters
   are stored, as `snippet`, once a message was opened.
-- The **unified inbox** is a query (`unified_inbox` view) across all
-  mailboxes with `role = 'inbox'`. This is why the cache exists.
+- **Views across accounts** (`cache/views.go`) are queries on the cache, which is why it
+  exists: all inboxes, and in the same way sent, drafts, archive, junk and trash, which are
+  the folders with that role in every enabled account. "Starred" has what is flagged in all
+  folders but junk and trash.
+  - `GET /api/v1/views` says which there are, and what is unread in each and per account. A
+    view that no account has is missing. `GET /api/v1/views/{view}?account=0` lists one, or
+    only what one account has in it.
+  - Folders with a role are asked one by one and merged. Starred messages come from many
+    folders, so they have a small index of their own (0029), and are single messages that the
+    browser groups, as in a search. A copy counts once (Gmail's "All Mail").
+  - With 100,000 messages: 0.1 to 1.6 ms for a view, 6 ms for the menu with all counts, 34 ms
+    if every message is starred. Measure again with
+    `go test ./internal/mail/cache -run '^$' -bench Views -benchtime 20x`.
 - **Sync engine:** one worker per enabled account, with two connections. One
   stays in the inbox and waits with IDLE; the other polls the remaining
   folders every five minutes and loads older messages, so a long first sync
@@ -158,6 +169,9 @@ that needs them.
     refused login stops it until the account is edited or Scrinium restarts;
     if the password worked before, only after the third refusal.
   - Writes from the UI go to IMAP first, see "Flags, moving and deleting".
+  - **Looking now** (`POST /api/v1/accounts/refresh`): both connections of each account look
+    for changes, and its state is `syncing` until they have. An account that waits after an
+    error tries again. One whose login was refused does not: more attempts could lock it.
 - **SQLite connection:** one is enough so far. During a first sync of 20,000
   messages (1.6 s from a local server, before the search index) the slowest
   list request took 25 ms. While something else writes all the time, listing
@@ -186,7 +200,7 @@ that needs them.
   Nothing depends on belonging to one: images, the check of the sender and notifications look
   at each message alone.
 - **Lists** (`?grouped=1`) have the newest message of each conversation in the folder, without a
-  table of their own. The unified inbox asks each inbox and merges, which is ten times faster
+  table of their own. A view across accounts asks each folder and merges, which is ten times faster
   than one query. Searches return single messages, and the browser groups them.
 - **What is counted:** the folder of the list and all others except junk, trash and drafts, and
   nothing with the flag `\Draft` elsewhere (Gmail's "All Mail").
@@ -217,7 +231,7 @@ that needs them.
   loads the message with a new id, and undo is not offered.
 - **Row ids of messages are never used again** (`AUTOINCREMENT`), so an outdated
   browser tab cannot act on another message.
-- **Trash** is created if missing. **Archive** is the folder with that role, or
+- **Trash** and **junk** are created if missing. **Archive** is the folder with that role, or
   the one the user picked (`accounts.archive_folder`); on Gmail it is "All
   Mail". Deleting for good only works inside the trash.
 
@@ -362,6 +376,8 @@ part, over a connection of its own. One job per account runs at a time.
   about 120 ms if nothing matches and only ignores accents in longer words.
   Filters alone take about 90 ms if nothing matches. Measure again with
   `go test ./internal/mail/cache -run '^$' -bench Search -benchtime 10x`.
+- **Filters above a list** (unread, starred, with attachments) are searches in that folder or
+  view (`view`, `accountId`), at most 29 ms with 100,000 messages.
 - **API:** `POST /api/v1/search`. `keep` names messages that stay in the
   results although they do not match: reading a message must not remove it from
   a search for unread ones, and hits in message texts come in this way.
@@ -1134,8 +1150,8 @@ attachments, and for phones the bar at the bottom, the drawer and the floating b
 measured from `docs/ui/`. They know neither the API nor the router: what they show and do is
 passed to them.
 
-- Targets are at least 40 px on computers and 48 px on phones. What looks smaller, such as the
-  chips, takes the space around it.
+- Targets are at least 44 px on computers and 48 px on phones. What looks smaller, such as the
+  chips, takes the space around it. A test in a browser measures them.
 - The arrow keys move within a toolbar and a menu, with `moveFocus` in `ui/focus.ts`.
 - Icons are drawn with lines and have names (`ui/icons.ts`); the first ones are those of
   `docs/ui/icons.json`, and a test compares them. There is no icon package.
@@ -1148,8 +1164,9 @@ passed to them.
 
 ## The interface (M11)
 
-Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone,
-light and dark. Calendar, contacts and settings follow the same parts.
+Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
+dark. The mail is built. Calendar, contacts, settings and the form for writing stand inside the
+new frame, with their layout from before (tasks 43 to 46).
 
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
   accounts", one round button per account in its colour, and below a line one
@@ -1171,6 +1188,42 @@ light and dark. Calendar, contacts and settings follow the same parts.
 - **Colours:** each part and each kind of folder has its own, from the icon
   (task 37 has the values). Unread counts are terracotta; the dot for unread is
   ink, so that it cannot be mistaken for an account.
+
+**How it is built**
+
+- **`web/src/place.ts` decides,** without React: which part, list and message an address shows,
+  and what has its place where at which width. `layoutOf` is the one place for that; the
+  components only ask it. Phones end at 768 px, and from 1200 px on the folders have a column.
+  Both are in `rem`, so with larger text the page changes earlier.
+- **Addresses:** `/` is all inboxes, `/all/sent` another kind, `/all/sent/3` the same of one
+  account, `/mailbox/5` a folder, and each with `/m/7` for an open message. What is chosen in
+  the rail follows from it: `/mailbox/5` is a folder of an account, the others are among all
+  accounts. `/account/3` waits for the inbox of a new account. Filters are in the state of the
+  history, as the search is.
+- **`web/src/frame/`** is around every page: `Rail`, `Column` with the `Folders`, and for phones
+  the parts at the bottom and the drawer. A page brings its `main`. What the column shows
+  depends on the part (`ColumnContent`); the settings have none yet. `MenuButton` belongs at the
+  start of the bar on top of a page and shows only where there is a drawer. While searching and
+  writing, the folders stay as they were.
+- **The drawer is an entry in the history** (`web/src/router.ts`), so the back button and the
+  back gesture close it. What is chosen in it takes the place of that entry. An account that is
+  chosen there shows its folders, so the drawer stays open.
+- **`Reader.tsx`** has the bars of a message. What only the open message knows, such as whether it
+  has plain text, reaches them through `CommandsContext`. In a conversation that is the active
+  message, and every message has the same as a menu.
+- **"Drafts" opens the page with all drafts,** not the view of the Drafts folders: what was
+  written here may not be in any folder, or be older there. The arrow shows the folders.
+- **The preview** is what the cache has: a message that was never opened has none, because no
+  texts are loaded for lists.
+- **Keyboard:** Tab leads to one entry of the rail and one row of the list, and the arrow keys
+  move there. The heading of the page (`h1`) is the subject of the open message, otherwise the
+  name of the list. The list is a region beside `main`, except on phones, where it is `main`.
+
+**Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
+Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
+serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
+for a time, only for something to happen. Without a browser it is skipped, unless
+`SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 ## Users and administrators (M10, M11)
 
@@ -1449,3 +1502,8 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | The whole Inter file instead of one cut down to Latin (M11) | 350 KB, loaded once. It is the released file, checked by whoever compares it, and names in Greek and Cyrillic have the same letters as the rest. Cutting would need a tool for fonts in the build |
 | 2026-12-25 | The page for being offline has the colours in it instead of `theme.js` (M11) | Without a connection, a script may not load either |
 | 2026-12-25 | Shades for accounts are calculated in TypeScript, not with CSS (M11) | Relative colours in CSS cannot promise a contrast. The tests check the same code that runs |
+| 2026-12-25 | One route for all views across accounts, with the kind as a parameter (M11) | The unified inbox was the first of seven. Its own route is gone, nothing used it any more |
+| 2026-12-25 | The account in the rail follows from the address, and is not stored (M11) | A reload, the back button and a link show the same. A stored choice could contradict the page |
+| 2026-12-25 | The drawer is an entry in the history (M11) | Phones close things with the back gesture. Otherwise it would leave the page and keep the drawer open |
+| 2026-12-25 | Pages are tested in an installed Chrome, without a package (M11) | What shows where, the keyboard and the size of targets can only be seen in a browser. Playwright would be a large dependency for that; what is needed of the protocol takes 200 lines |
+| 2026-12-25 | No preview for messages that were never opened (M11) | Loading the start of every text would be a second first sync. The plan can still decide otherwise |

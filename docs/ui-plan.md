@@ -26,6 +26,8 @@ languages from files (task 31), themes as files with light and dark (task 37).
 
 ## 3. The shape
 
+**Built for the mail** (task 38). The other parts have the frame, their pages follow.
+
 **Decided (24 December), after comparing Hylki and Bulwark:** the menu as in
 Hylki.
 
@@ -44,6 +46,9 @@ the unified inbox behind a switch. A mix (parts in the rail, all accounts in the
 folder column) was close second.
 
 ## 4. Mail
+
+**Built** (task 38), except for the form for writing. "The interface" in
+`docs/architecture.md` says how.
 
 **Decided:**
 

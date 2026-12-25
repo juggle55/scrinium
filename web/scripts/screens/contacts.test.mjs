@@ -173,12 +173,15 @@ inBrowser("new mail reloads the messages, and so does a new address", "/contacts
   await until(page, `${first} === "Re: Planung Januar"`);
 });
 
-for (const [name, before] of [["with a clipboard", "Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; } } });"], ["without HTTPS", "Object.defineProperty(navigator, 'clipboard', { value: undefined }); document.addEventListener('copy', (e) => { window.asked = true; }); DataTransfer.prototype.setData = function (type, text) { window.copied = text; };"]]) {
+for (const [name, before] of [["with a clipboard", "Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; } } });"], ["without HTTPS", "Object.defineProperty(navigator, 'clipboard', { value: undefined }); document.addEventListener('copy', () => { window.copied = document.activeElement.value; });"]]) {
   inBrowser(`copying an address, ${name}`, "/contacts/1", { ...wide, before }, async (page) => {
     await click(page, "berger@buero-nord.example kopieren");
     await until(page, `window.copied === "berger@buero-nord.example" && ${status}.includes("Kopiert: berger@buero-nord.example")`);
+    await ask(page, "button('+49 30 1234567 kopieren').focus()");
     await click(page, "+49 30 1234567 kopieren");
     await until(page, `window.copied === "+49 30 1234567" && ${status}.includes("+49 30 1234567")`);
+    // The keyboard goes on from there, and nothing is left behind.
+    assert.deepEqual(await ask(page, "[document.activeElement.ariaLabel, document.querySelectorAll('textarea').length]"), ["+49 30 1234567 kopieren", 0]);
   });
 }
 
@@ -288,6 +291,19 @@ inBrowser("back from a contact on a phone leads to the same place in the list", 
   await click(page, "Zurück zur Liste");
   await until(page, "location.pathname === '/contacts' && document.activeElement.closest('li')?.dataset.contact === '130'");
   assert.equal(await ask(page, `${scroller}.scrollTop`), before);
+}, { manyContacts: 100 });
+
+inBrowser("where a contact takes the place of the list, the list follows it", "/contacts", { width: 800, height: 600 }, async (page) => {
+  await until(page, rows);
+  const inSight = `(() => { const r = document.activeElement.closest("li")?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight + 1; })()`;
+  await ask(page, `${row(7)}.click()`);
+  await until(page, "location.pathname === '/contacts/7'");
+  for (const id of [1, 6, 8, 2, 3, 10, 100, 101, 102, 103, 104, 105, 106]) {
+    await page.press("j");
+    await until(page, `location.pathname === "/contacts/${id}"`);
+  }
+  await page.press("Escape");
+  await until(page, `location.pathname === "/contacts" && document.activeElement.closest("li")?.dataset.contact === "106" && ${inSight}`);
 }, { manyContacts: 100 });
 
 inBrowser("address books: hidden ones, the lock and the dialog", "/contacts", wide, async (page, api) => {

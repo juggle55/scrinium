@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { step } from "./ui/focus.ts";
 
@@ -13,6 +13,8 @@ type Options = {
   open?: number;
   /** Something is open, which may not be in the list. */
   isOpen: boolean;
+  /** What is open takes the place of the list. */
+  hidden: boolean;
 };
 
 /** The id of the row that has the focus. */
@@ -26,12 +28,20 @@ export function focusedRow(kind: Options["kind"]): number | undefined {
  * arrow keys to the others. The one with the focus may be out of sight, and then nothing
  * is left of it but its number.
  */
-export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen }: Options) {
+export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, hidden }: Options) {
   const rows = virtualizer.getVirtualItems();
   const [focused, setFocused] = useState<number>();
   const inSight = (id: number | undefined) => rows.find((r) => ids[r.index] === id)?.index;
   const scrolled = virtualizer.scrollOffset ?? 0;
   const tabStop = inSight(focused) ?? inSight(open) ?? rows.find((r) => r.start >= scrolled)?.index ?? rows[0]?.index;
+
+  // A hidden list is at its top, says the browser, and brings the place back later without
+  // saying so. If someone has scrolled right before, the rows on screen would be missing.
+  useLayoutEffect(() => {
+    if (!hidden) {
+      scroller.current?.dispatchEvent(new Event("scroll"));
+    }
+  }, [hidden]);
 
   const wanted = useRef<number>(undefined);
   // Whoever closes something goes on where it is in the list.

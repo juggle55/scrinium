@@ -285,6 +285,21 @@ inBrowser("selecting on a phone", "/", phone, async (page) => {
   await until(page, "document.activeElement.closest('li')?.dataset.message === '1002'");
 });
 
+inBrowser("back from a message on a phone leads to the same place in the list", "/", { width: 390, height: 600 }, async (page) => {
+  await until(page, rows);
+  const scroller = "document.querySelector('[data-list] ul[aria-label]').parentElement";
+  const row = "document.querySelector('li[data-message=\"1040\"] button')";
+  await ask(page, `${scroller}.scrollTop = 3000`);
+  await until(page, row);
+  // Right after scrolling, before the browser has told the page about it.
+  const before = await ask(page, `(${row}.scrollIntoView({ block: "center" }), ${scroller}.scrollTop)`);
+  await ask(page, `${row}.click()`);
+  await until(page, "location.pathname === '/m/1040'");
+  await click(page, "Zurück zur Liste");
+  await until(page, "location.pathname === '/' && document.activeElement.closest('li')?.dataset.message === '1040'");
+  assert.equal(await ask(page, `${scroller}.scrollTop`), before);
+});
+
 inBrowser("the keyboard: rail, folders, list, message", "/m/1002", wide, async (page) => {
   await until(page, `${rows} && document.querySelector('[data-open] iframe')`);
   const where = `(() => {

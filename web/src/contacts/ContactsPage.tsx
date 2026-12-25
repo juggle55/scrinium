@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { notify } from "../actions";
@@ -175,7 +175,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
           </button>
         )}
         {found.length > 0 ? (
-          <Rows contacts={found} selected={id} isOpen={open} floating={phone && !!create} onOpen={show} />
+          <Rows contacts={found} selected={id} isOpen={open} hidden={open && !beside} floating={phone && !!create} onOpen={show} />
         ) : (
           !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
         )}
@@ -234,10 +234,10 @@ function Order({ order }: { order: ContactOrder }) {
   );
 }
 
-type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** A button floats above their end. */ floating: boolean; onOpen: (id: number) => void };
+type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; onOpen: (id: number) => void };
 
 /** Draws only the rows on screen. */
-function Rows({ contacts, selected, isOpen, floating, onOpen }: RowsProps) {
+function Rows({ contacts, selected, isOpen, hidden, floating, onOpen }: RowsProps) {
   const phone = useScreen() === "phone";
   const height = useMemo(() => pixels(phone ? personRowHeight.phone : personRowHeight.computer), [phone]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -251,12 +251,19 @@ function Rows({ contacts, selected, isOpen, floating, onOpen }: RowsProps) {
   useLayoutEffect(() => virtualizer.measure(), [virtualizer, height]);
   const ids = useMemo(() => contacts.map((c) => c.id), [contacts]);
   const at = selected === undefined ? -1 : ids.indexOf(selected);
-  useEffect(() => {
-    if (at >= 0) {
-      virtualizer.scrollToIndex(at);
+  // What is open is in sight, and so is what was open while there was no room for the list.
+  // The virtualizer cannot do that: it learns only later how high the list is.
+  const last = useRef<{ id?: number; hidden: boolean }>({ hidden });
+  useLayoutEffect(() => {
+    const index = at >= 0 ? at : last.current.hidden && !hidden ? ids.indexOf(last.current.id ?? -1) : -1;
+    const box = scroller.current;
+    if (box && !hidden && index >= 0) {
+      const top = index * height;
+      box.scrollTop = Math.min(top, Math.max(box.scrollTop, top + height - box.clientHeight));
     }
-  }, [selected, at >= 0]);
-  const { tabStop, onKeyDown, onFocus } = useRowFocus({ virtualizer, scroller, kind: "contact", ids, open: at >= 0 ? selected : undefined, isOpen });
+    last.current = { id: selected ?? last.current.id, hidden };
+  }, [selected, at >= 0, hidden]);
+  const { tabStop, onKeyDown, onFocus } = useRowFocus({ virtualizer, scroller, kind: "contact", ids, open: at >= 0 ? selected : undefined, isOpen, hidden });
   return (
     <div ref={scroller} className={`min-h-0 flex-1 overflow-y-auto ${floating ? "pb-20" : ""}`}>
       <ul aria-label={t.contacts.title} onKeyDown={onKeyDown} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>

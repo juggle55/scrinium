@@ -16,21 +16,23 @@ async function write(text: string): Promise<boolean> {
   }
 }
 
-/** The way from before there was a clipboard, which works everywhere. */
+/** The way from before there was a clipboard: it copies what is selected in a field. */
 function writeOld(text: string): boolean {
-  let done = false;
-  const onCopy = (e: ClipboardEvent) => {
-    e.preventDefault();
-    e.stopPropagation(); // the editor for messages listens, too
-    e.clipboardData?.setData("text/plain", text);
-    done = true;
-  };
-  document.addEventListener("copy", onCopy, true);
+  const before = document.activeElement;
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.readOnly = true; // phones would show their keyboard
+  field.className = "fixed top-0 left-0 opacity-0";
+  document.body.append(field);
   try {
-    return document.execCommand("copy") && done;
+    field.select();
+    return document.execCommand("copy");
   } catch {
     return false;
   } finally {
-    document.removeEventListener("copy", onCopy, true);
+    field.remove();
+    if (before instanceof HTMLElement) {
+      before.focus({ preventScroll: true });
+    }
   }
 }

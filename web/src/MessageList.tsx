@@ -266,6 +266,7 @@ export default function MessageList({
     ids: messages.map((m) => m.id),
     open: messages.find(isIn(selected))?.id,
     isOpen: selected !== undefined,
+    hidden: phone && selected !== undefined,
   });
 
   const text = (what: ReactNode) => <p className="p-6 text-center text-14 text-muted">{what}</p>;

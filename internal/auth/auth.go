@@ -242,6 +242,18 @@ const (
 	NotifyNothing NotifyDetail = "none"    // only that there is something new
 )
 
+// ColorMode says whether the interface is light or dark.
+type ColorMode string
+
+const (
+	ModeSystem ColorMode = "system" // as the device
+	ModeLight  ColorMode = "light"
+	ModeDark   ColorMode = "dark"
+)
+
+// themeID is how the files in web/src/themes are named.
+var themeID = regexp.MustCompile(`^[a-z0-9-]{0,40}$`)
+
 // Preferences are what users can choose for themselves.
 type Preferences struct {
 	MarkSeenOnOpen bool `json:"markSeenOnOpen"`
@@ -260,6 +272,10 @@ type Preferences struct {
 	// UndoSeconds is how long a message can be taken back after sending: 0, 5, 10,
 	// 20 or 30.
 	UndoSeconds int `json:"undoSeconds"`
+	// Theme is the id of one, or empty for the default. The browser knows which there
+	// are, and takes the default for others.
+	Theme     string    `json:"theme"`
+	ColorMode ColorMode `json:"colorMode"`
 }
 
 // Preferences returns what a user has chosen.
@@ -269,6 +285,7 @@ func (s *Service) Preferences(ctx context.Context, userID int64) (Preferences, e
 		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: ContactOrder(p.ContactOrder),
 		NotifyDetail: NotifyDetail(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
 		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
+		Theme: p.Theme, ColorMode: ColorMode(p.ColorMode),
 	}, err
 }
 
@@ -288,10 +305,14 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 	if !slices.Contains([]int{0, 5, 10, 20, 30}, p.UndoSeconds) {
 		return invalid.New(phrase.BadRequest.Say())
 	}
+	if !themeID.MatchString(p.Theme) || !slices.Contains([]ColorMode{ModeSystem, ModeLight, ModeDark}, p.ColorMode) {
+		return invalid.New(phrase.BadRequest.Say())
+	}
 	return s.q.SetPreferences(ctx, queries.SetPreferencesParams{
 		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: string(p.ContactOrder),
 		NotifyDetail: string(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
 		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
+		Theme: p.Theme, ColorMode: string(p.ColorMode),
 		Now: s.now().Unix(), ID: userID,
 	})
 }

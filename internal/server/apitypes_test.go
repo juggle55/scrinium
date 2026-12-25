@@ -83,6 +83,7 @@ var apiTypes = []struct {
 	{"Locale", locale.Info{}},
 	{"ContactOrder", auth.ContactOrder("")},
 	{"NotifyDetail", auth.NotifyDetail("")},
+	{"ColorMode", auth.ColorMode("")},
 	{"Preferences", auth.Preferences{}},
 
 	{"NotificationSettings", notificationSettings{}},

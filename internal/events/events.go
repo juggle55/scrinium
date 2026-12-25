@@ -21,17 +21,18 @@ type MailboxChanged struct {
 type Type string
 
 const (
-	TypeMailboxChanged  Type = "mailbox.changed"  // with MailboxChanged
-	TypeAccountStatus   Type = "account.status"   // with the Status of package mailsync
-	TypeOutboxChanged   Type = "outbox.changed"   // without data
-	TypeDraftsChanged   Type = "drafts.changed"   // by another program or window, without data
-	TypeCalendarChanged Type = "calendar.changed" // calendars or events, without data
-	TypeCalendarStatus  Type = "calendar.status"  // the state of the sync, without data
-	TypeContactsChanged Type = "contacts.changed" // address books or contacts, without data
-	TypeContactsStatus  Type = "contacts.status"  // the state of the sync, without data
-	TypeImportChanged   Type = "import.changed"   // the progress of an import, without data
-	TypeLoginsChanged   Type = "logins.changed"   // logins or passkeys, without data
-	TypeSessionEnded    Type = "session.ended"    // the last one: nobody is logged in here any more
+	TypeMailboxChanged     Type = "mailbox.changed"     // with MailboxChanged
+	TypeAccountStatus      Type = "account.status"      // with the Status of package mailsync
+	TypeOutboxChanged      Type = "outbox.changed"      // without data
+	TypeDraftsChanged      Type = "drafts.changed"      // by another program or window, without data
+	TypeCalendarChanged    Type = "calendar.changed"    // calendars or events, without data
+	TypeCalendarStatus     Type = "calendar.status"     // the state of the sync, without data
+	TypeContactsChanged    Type = "contacts.changed"    // address books or contacts, without data
+	TypeContactsStatus     Type = "contacts.status"     // the state of the sync, without data
+	TypeImportChanged      Type = "import.changed"      // the progress of an import, without data
+	TypeLoginsChanged      Type = "logins.changed"      // logins or passkeys, without data
+	TypePreferencesChanged Type = "preferences.changed" // in another window, without data
+	TypeSessionEnded       Type = "session.ended"       // the last one: nobody is logged in here any more
 )
 
 // bufferSize is how many events may wait for a slow browser.

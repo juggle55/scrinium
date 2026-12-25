@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, reloadCalendar, reloadContacts, reloadLogins,
+  outboxQuery, preferencesQuery, reloadCalendar, reloadContacts, reloadLogins,
 } from "./queries";
 import { reloadQueries } from "./reload";
 import { loadUser, queryClient, setUser } from "./session";
@@ -34,6 +34,7 @@ export function useLiveUpdates() {
         reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
         reloadQueries(queryClient, { queryKey: draftsQuery.queryKey });
         reloadQueries(queryClient, { queryKey: importQuery.queryKey });
+        reloadQueries(queryClient, { queryKey: preferencesQuery.queryKey });
         reloadCalendar();
         reloadContacts();
         reloadLogins();
@@ -46,6 +47,7 @@ export function useLiveUpdates() {
       on("contacts.status", () => reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey }));
       on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));
       on("logins.changed", reloadLogins);
+      on("preferences.changed", () => reloadQueries(queryClient, { queryKey: preferencesQuery.queryKey }));
       // Someone has logged this browser out. Nothing may stay on the screen.
       on("session.ended", () => setUser(null));
       on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));

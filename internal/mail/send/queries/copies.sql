@@ -1,0 +1,106 @@
+-- name: DraftsToCopy :many
+-- Drafts whose copy is missing or old.
+SELECT drafts.id, a.id AS account_id, copy_at FROM drafts JOIN accounts AS a ON a.id = drafts.account_id
+WHERE a.enabled AND a.save_drafts AND edited = 1 AND superseded_by = 0 AND version <> copied AND notice <> 'copyUnknown'
+    AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id);
+
+-- name: CopiesToDelete :many
+-- Copies that are not needed any more: the draft was sent, discarded or emptied, there
+-- is a newer copy, or the user does not want any. What another program has written only
+-- goes after something has changed here. at is when.
+SELECT c.id, c.account_id, c.draft_id, c.message_id, c.digest, c.mailbox, c.uidvalidity, c.uid,
+    CAST(MAX(c.later, iif(d.edited = 0, d.copy_at, '')) AS TEXT) AS at, CAST(NOT a.save_drafts AS BOOLEAN) AS unwanted
+FROM draft_copies AS c JOIN accounts AS a ON a.id = c.account_id
+LEFT JOIN drafts AS d ON d.id = c.draft_id LEFT JOIN accounts AS n ON n.id = d.account_id
+WHERE a.enabled AND (d.id IS NULL OR d.edited = 0
+    OR NOT a.save_drafts AND (NOT c.adopted OR d.version <> d.copied)
+    OR n.id <> a.id AND NOT n.save_drafts
+    OR c.uid <> 0 AND EXISTS (SELECT 1 FROM draft_copies AS x WHERE x.draft_id = d.id AND x.account_id = n.id AND x.uid <> 0
+        AND (x.id > c.id OR n.id <> a.id)));
+
+-- name: DraftsToCompare :many
+-- Drafts of an account whose copy the cache does not have any more, or which exist in a
+-- version that Scrinium has not written.
+SELECT drafts.id FROM drafts JOIN accounts AS a ON a.id = drafts.account_id
+WHERE a.id = @account_id AND a.enabled AND a.save_drafts AND superseded_by = 0 AND message_id <> '' AND notice <> 'copyUnknown'
+    AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id)
+    AND NOT EXISTS (SELECT 1 FROM draft_copies AS c JOIN mailboxes AS b ON b.account_id = c.account_id AND b.name = c.mailbox AND b.uidvalidity = c.uidvalidity
+        LEFT JOIN messages AS m ON m.mailbox_id = b.id AND m.uid = c.uid
+        WHERE c.draft_id = drafts.id AND c.uid <> 0 AND iif(m.id IS NULL, COALESCE(b.uidnext, 0) <= c.uid, (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'))
+    AND (EXISTS (SELECT 1 FROM draft_copies AS c WHERE c.draft_id = drafts.id AND c.uid <> 0)
+        OR EXISTS (SELECT 1 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+            WHERE m.message_id = drafts.message_id AND b.account_id = a.id AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'));
+
+-- name: DraftSource :one
+SELECT user_id, version, copied, message_id, copy_digest, in_reply_to, refs FROM drafts WHERE id = ? AND superseded_by = 0;
+
+-- name: CopiesOfDraft :many
+SELECT id, digest, mailbox, uidvalidity, uid FROM draft_copies WHERE draft_id = ? AND account_id = ? ORDER BY id DESC;
+
+-- name: IsCopy :one
+SELECT EXISTS (SELECT 1 FROM draft_copies WHERE account_id = ? AND mailbox = ? AND uidvalidity = ? AND uid = ?);
+
+-- name: DraftAt :one
+-- The draft of a copy, and whether it waits in the outbox.
+SELECT draft_id, EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = c.draft_id) AS waiting FROM draft_copies AS c
+WHERE c.account_id = ? AND c.mailbox = ? AND c.uidvalidity = ? AND c.uid = ?;
+
+-- name: AddCopy :one
+INSERT INTO draft_copies (account_id, draft_id, message_id, digest) VALUES (?, ?, ?, ?) RETURNING id;
+
+-- name: AddCopyElsewhere :exec
+-- The last copy, which is now in another place.
+INSERT INTO draft_copies (account_id, draft_id, message_id, digest, mailbox, uidvalidity, uid)
+SELECT account_id, id, message_id, copy_digest, @mailbox, @uidvalidity, @uid FROM drafts WHERE drafts.id = @draft_id;
+
+-- name: AddAdoptedCopy :exec
+INSERT INTO draft_copies (account_id, draft_id, message_id, digest, mailbox, uidvalidity, uid, adopted) VALUES (?, ?, ?, ?, ?, ?, ?, 1);
+
+-- name: PlaceCopy :exec
+UPDATE draft_copies SET mailbox = ?, uidvalidity = ?, uid = ? WHERE id = ?;
+
+-- name: DeleteCopyLater :exec
+UPDATE draft_copies SET later = ? WHERE id = ?;
+
+-- name: ForgetCopy :exec
+DELETE FROM draft_copies WHERE id = ?;
+
+-- name: SetNotice :exec
+UPDATE drafts SET notice = ? WHERE id = ?;
+
+-- name: ClearNotice :exec
+-- Unless there is another one by now.
+UPDATE drafts SET notice = '' WHERE id = ? AND notice = ?;
+
+-- name: SetMessageID :exec
+UPDATE drafts SET message_id = ? WHERE id = ?;
+
+-- name: CopyFailed :exec
+UPDATE drafts SET copied = ?, notice = ? WHERE id = ?;
+
+-- name: Copied :exec
+UPDATE drafts SET copied = ?, copy_digest = ?, notice = iif(notice IN ('notOnServer', 'copyRefused'), '', notice) WHERE id = ?;
+
+-- name: ForgetCopied :exec
+UPDATE drafts SET copied = -1 WHERE id = ?;
+
+-- name: Supersede :exec
+UPDATE drafts SET superseded_by = ?, superseded_at = ?, message_id = '', copied = -1, copy_digest = '', notice = '' WHERE id = ?;
+
+-- name: Separate :exec
+-- The draft gets a copy of its own again.
+UPDATE drafts SET message_id = '', copied = -1, copy_digest = '', notice = ? WHERE id = ?;
+
+-- name: AdoptDraft :one
+INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, bcc_text, subject, body, rich, in_reply_to, refs, edited, created_at, updated_at,
+    message_id, version, copied, copy_digest, notice)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?) RETURNING id;
+
+-- name: HasDraft :one
+SELECT EXISTS (SELECT 1 FROM drafts WHERE message_id = ? AND account_id = ?);
+
+-- name: MainSender :one
+SELECT id, account_id, address, COALESCE(name, '') AS name FROM senders WHERE account_id = ? AND main = 1;
+
+-- name: SenderAddresses :many
+SELECT id, address FROM senders WHERE account_id = ? ORDER BY is_default DESC, id;

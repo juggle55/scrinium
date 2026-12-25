@@ -7,6 +7,7 @@ import (
 	"database/sql"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/calendar/queries"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
@@ -41,15 +42,16 @@ func read(data string) (uid string, index davstore.Index, err error) {
 	first, last := obj.Bounds()
 	end := sql.NullInt64{Int64: last.Unix(), Valid: !last.IsZero()}
 	return obj.UID, func(ctx context.Context, tx *sql.Tx, collectionID, objectID int64) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO events (object_id, collection_id, first_at, last_at) VALUES (?, ?, ?, ?)`, objectID, collectionID, first.Unix(), end); err != nil {
+		q := queries.New(tx)
+		if err := q.AddEvent(ctx, queries.AddEventParams{ObjectID: objectID, CollectionID: collectionID, FirstAt: first.Unix(), LastAt: end}); err != nil {
 			return err
 		}
 		for _, t := range obj.Texts() {
-			var id int64
-			if err := tx.QueryRowContext(ctx, `INSERT INTO event_texts (object_id, key, repeats) VALUES (?, ?, ?) RETURNING id`, objectID, t.Key, t.Repeats).Scan(&id); err != nil {
+			id, err := q.AddEventText(ctx, queries.AddEventTextParams{ObjectID: objectID, Key: t.Key, Repeats: t.Repeats})
+			if err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO event_search (rowid, text) VALUES (?, ?)`, id, t.Text); err != nil {
+			if err := q.IndexEventText(ctx, queries.IndexEventTextParams{ID: id, Text: t.Text}); err != nil {
 				return err
 			}
 		}
@@ -73,29 +75,25 @@ type Calendar struct {
 type Store struct {
 	dav *davstore.Store
 	db  *sql.DB
+	q   *queries.Queries
 }
 
 // NewStore returns a Store for the calendars in the copy.
-func NewStore(copy *davstore.Store) *Store { return &Store{copy, copy.DB()} }
+func NewStore(copy *davstore.Store) *Store {
+	return &Store{dav: copy, db: copy.DB(), q: queries.New(copy.DB())}
+}
 
 // Calendars returns the calendars as they were loaded last.
 func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, color, read_only, hidden,
-		(SELECT COUNT(*) FROM dav_objects o WHERE o.collection_id = dav_collections.id AND o.unreadable) FROM dav_collections
-		WHERE user_id = ? AND kind = 'calendar' ORDER BY name COLLATE NOCASE, id`, userID)
+	rows, err := s.q.Calendars(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []Calendar{}
-	for rows.Next() {
-		var c Calendar
-		if err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.ReadOnly, &c.Hidden, &c.Unreadable); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
+	for _, c := range rows {
+		out = append(out, Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly, Hidden: c.Hidden, Unreadable: int(c.Unreadable)})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // SetHidden stores whether the user wants to see a calendar.

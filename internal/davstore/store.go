@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/davstore/queries"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
@@ -82,6 +83,7 @@ type Account struct {
 // limited to one user.
 type Store struct {
 	db    *sql.DB
+	q     *queries.Queries
 	box   *secrets.Box
 	url   *url.URL
 	kinds []*Kind
@@ -89,7 +91,7 @@ type Store struct {
 
 // NewStore returns a Store. url is nil without a server.
 func NewStore(db *sql.DB, box *secrets.Box, url *url.URL, kinds ...*Kind) *Store {
-	return &Store{db: db, box: box, url: url, kinds: kinds}
+	return &Store{db: db, q: queries.New(db), box: box, url: url, kinds: kinds}
 }
 
 // DB is for the packages that know what the objects mean.
@@ -99,11 +101,11 @@ func (s *Store) DB() *sql.DB { return s.db }
 func sealContext(userID int64) string { return fmt.Sprintf("dav:%d:password", userID) }
 
 func (s *Store) login(ctx context.Context, userID int64) (username string, sealed []byte, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT username, password_enc FROM dav_accounts WHERE user_id = ?`, userID).Scan(&username, &sealed)
+	login, err := s.q.Login(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNoLogin
 	}
-	return username, sealed, err
+	return login.Username, login.PasswordEnc, err
 }
 
 // Account returns the user's login.
@@ -136,12 +138,12 @@ func (s *Store) Save(ctx context.Context, userID int64, username, password strin
 		return err
 	}
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
 		// Another user on the server has other calendars, even at the same path.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM dav_accounts WHERE user_id = ? AND username <> ?`, userID, username); err != nil {
+		if err := q.DeleteOtherLogin(ctx, queries.DeleteOtherLoginParams{UserID: userID, Username: username}); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?, ?, ?)
-			ON CONFLICT (user_id) DO UPDATE SET password_enc = excluded.password_enc`, userID, username, sealed); err != nil {
+		if err := q.SaveLogin(ctx, queries.SaveLoginParams{UserID: userID, Username: username, PasswordEnc: sealed}); err != nil {
 			return err
 		}
 		for kind, list := range found {
@@ -202,26 +204,11 @@ func validate(username, password string) error {
 // Delete forgets the login and everything loaded with it. The server is not
 // asked and keeps everything.
 func (s *Store) Delete(ctx context.Context, userID int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM dav_accounts WHERE user_id = ?`, userID)
-	return err
+	return s.q.DeleteLogin(ctx, userID)
 }
 
 // users returns everyone with a login.
-func (s *Store) users(ctx context.Context) (ids []int64, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT user_id FROM dav_accounts`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
+func (s *Store) users(ctx context.Context) ([]int64, error) { return s.q.UsersWithLogin(ctx) }
 
 // client returns a client with the user's login. sealed identifies the login,
 // see write.
@@ -247,9 +234,8 @@ func (s *Store) client(ctx context.Context, userID int64) (c *dav.Client, sealed
 // removed that meanwhile.
 func (s *Store) write(ctx context.Context, userID int64, sealed []byte, change func(tx *sql.Tx) error) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		var same bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE user_id = ? AND password_enc = ?)`,
-			userID, sealed).Scan(&same); err != nil {
+		same, err := s.q.WithTx(tx).LoginIsStill(ctx, queries.LoginIsStillParams{UserID: userID, PasswordEnc: sealed})
+		if err != nil {
 			return err
 		}
 		if !same {

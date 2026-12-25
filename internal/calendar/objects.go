@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/calendar/queries"
 	"github.com/juggle55/scrinium/internal/davstore"
 )
 
@@ -46,39 +47,19 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 	if err != nil {
 		return Period{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.data FROM dav_collections c
-		JOIN events e ON e.collection_id = c.id JOIN dav_objects o ON o.id = e.object_id
-		WHERE c.user_id = ? AND c.kind = 'calendar' AND e.first_at < ? AND (e.last_at IS NULL OR e.last_at >= ?) ORDER BY o.id`,
-		userID, to.Unix(), from.Unix())
+	objects, err := s.q.EventsBetween(ctx, queries.EventsBetweenParams{UserID: userID, Before: to.Unix(), From: from.Unix()})
 	if err != nil {
 		return Period{}, err
 	}
-	defer rows.Close()
-	type object struct {
-		id, calendarID int64
-		data           string
-	}
-	var objects []object
-	for rows.Next() {
-		var o object
-		if err := rows.Scan(&o.id, &o.calendarID, &o.data); err != nil {
-			return Period{}, err
-		}
-		objects = append(objects, o)
-	}
-	if err := rows.Err(); err != nil {
-		return Period{}, err
-	}
-	rows.Close() // others need the connection while this calculates
 
 	out, budget := Period{Events: []Occurrence{}}, ics.NewBudget()
 	for _, stored := range objects {
-		obj, err := ics.Parse(stored.data)
+		obj, err := ics.Parse(stored.Data)
 		if err != nil {
 			continue // cannot happen, it was readable before
 		}
 		for _, o := range obj.Expand(from, to, loc, budget) {
-			event := toOccurrence(stored.id, stored.calendarID, o, loc)
+			event := toOccurrence(stored.ID, stored.CollectionID, o, loc)
 			event.Declined = own.declined(o)
 			out.Events = append(out.Events, event)
 		}

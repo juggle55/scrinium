@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/mail/cache/queries"
 )
 
 var (
@@ -25,9 +26,12 @@ var (
 )
 
 // Store reads and writes the cache.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	q  *queries.Queries
+}
 
-func NewStore(db *sql.DB) *Store { return &Store{db: db} }
+func NewStore(db *sql.DB) *Store { return &Store{db: db, q: queries.New(db)} }
 
 // Mailbox is a folder as shown in the sidebar.
 type Mailbox struct {
@@ -90,25 +94,15 @@ type Page struct {
 
 // Mailboxes lists the folders of all accounts of a user.
 func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, ''), COALESCE(b.role, ''),
-			(SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0)
-		FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-		WHERE a.user_id = ?
-		ORDER BY b.account_id, b.name`, userID)
+	rows, err := s.q.Mailboxes(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	list := []Mailbox{}
-	for rows.Next() {
-		var b Mailbox
-		if err := rows.Scan(&b.ID, &b.AccountID, &b.Name, &b.Delimiter, &b.Role, &b.Unread); err != nil {
-			return nil, err
-		}
-		list = append(list, b)
+	for _, b := range rows {
+		list = append(list, Mailbox{ID: b.ID, AccountID: b.AccountID, Name: b.Name, Delimiter: b.Delimiter, Role: Role(b.Role), Unread: int(b.Unread)})
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
@@ -116,10 +110,7 @@ const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.
 
 // Messages lists the messages of one mailbox, or its conversations.
 func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
-	var ok bool
-	err := s.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-		WHERE b.id = ? AND a.user_id = ?)`, mailboxID, userID).Scan(&ok)
+	ok, err := s.q.HasMailbox(ctx, queries.HasMailboxParams{ID: mailboxID, UserID: userID})
 	if err != nil {
 		return Page{}, err
 	}
@@ -135,24 +126,10 @@ func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped b
 
 // UnifiedInbox does the same for the inboxes of all enabled accounts of a user.
 func (s *Store) UnifiedInbox(ctx context.Context, userID int64, grouped bool, before string, limit int) (Page, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT b.id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-		WHERE a.user_id = ? AND a.enabled AND b.role = 'inbox' ORDER BY b.id`, userID)
+	inboxes, err := s.q.Inboxes(ctx, userID)
 	if err != nil {
 		return Page{}, err
 	}
-	defer rows.Close()
-	var inboxes []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return Page{}, err
-		}
-		inboxes = append(inboxes, id)
-	}
-	if err := rows.Err(); err != nil {
-		return Page{}, err
-	}
-	rows.Close()
 
 	// The newest of each, merged. A single query would sort all of them.
 	all := []Message{}
@@ -201,6 +178,9 @@ func cut(messages []Message, limit int) Page {
 	return p
 }
 
+// page adds the place in the list to a query for messageColumns and the account. These
+// queries are not in a .sql file, because a search puts its conditions together, and
+// so do the lists: with or without conversations, from the start or a later place.
 func (s *Store) page(ctx context.Context, before string, limit int, query string, args ...any) (Page, error) {
 	if before != "" {
 		receivedAt, id, err := parseCursor(before)
@@ -254,7 +234,7 @@ type Location struct {
 	Role        Role // of the mailbox
 	MessageID   string
 
-	row []any // the values of rowColumns, to store the message elsewhere
+	stored queries.Message // to store the message elsewhere
 }
 
 // Seen reports whether the message is marked as read.
@@ -272,43 +252,23 @@ func (s *Store) Locate(ctx context.Context, userID, id int64) (Location, error) 
 	return list[0], nil
 }
 
-// rowColumns is all of a message except where it is.
-const rowColumns = `modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json,
-	sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation`
-
-var rowSize = strings.Count(rowColumns, ",") + 1
-
 // LocateAll finds messages of a user. Unknown ones are left out.
 func (s *Store) LocateAll(ctx context.Context, userID int64, ids []int64) ([]Location, error) {
 	list, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT m.id, b.account_id, b.id, b.name, COALESCE(b.uidvalidity, 0), COALESCE(b.role, ''), m.uid, COALESCE(m.size, 0),
-			m.received_at, m.flags, m.snippet IS NOT NULL, COALESCE(m.message_id, ''), `+rowColumns+`
-		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-		WHERE m.id IN (SELECT value FROM json_each(?)) AND a.user_id = ? ORDER BY m.id`, string(list), userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+	rows, err := s.q.Locate(ctx, queries.LocateParams{IDs: string(list), UserID: userID})
 	var out []Location
-	for rows.Next() {
-		l := Location{row: make([]any, rowSize)}
-		var flags string
-		dest := []any{&l.ID, &l.AccountID, &l.MailboxID, &l.Mailbox, &l.UIDValidity, &l.Role, &l.UID, &l.Size,
-			&l.ReceivedAt, &flags, &l.HasSnippet, &l.MessageID}
-		for i := range l.row {
-			dest = append(dest, &l.row[i])
-		}
-		if err := rows.Scan(dest...); err != nil {
-			return nil, err
-		}
-		l.Flags = strings.Fields(flags)
-		out = append(out, l)
+	for _, r := range rows {
+		m := r.Message
+		out = append(out, Location{
+			ID: m.ID, AccountID: r.AccountID, MailboxID: m.MailboxID, Mailbox: r.Mailbox, UIDValidity: uint32(r.UIDValidity), UID: m.UID,
+			Size: m.Size.Int64, ReceivedAt: m.ReceivedAt, Flags: strings.Fields(m.Flags), HasSnippet: m.Snippet.Valid, Role: Role(r.Role),
+			MessageID: m.MessageID.String, stored: m,
+		})
 	}
-	return out, rows.Err()
+	return out, err
 }
 
 // Target is a folder that messages can be moved to.
@@ -321,36 +281,31 @@ type Target struct {
 
 // Target finds a folder of a user.
 func (s *Store) Target(ctx context.Context, userID, mailboxID int64) (Target, error) {
-	return scanTarget(s.db.QueryRowContext(ctx, `
-		SELECT b.id, b.account_id, b.name, COALESCE(b.role, '') FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-		WHERE b.id = ? AND a.user_id = ?`, mailboxID, userID))
+	return target(s.q.Target(ctx, queries.TargetParams{ID: mailboxID, UserID: userID}))
 }
 
 // RoleTarget finds the folder with a role in an account of any user.
 func (s *Store) RoleTarget(ctx context.Context, accountID int64, role Role) (Target, error) {
-	return scanTarget(s.db.QueryRowContext(ctx,
-		`SELECT id, account_id, name, role FROM mailboxes WHERE account_id = ? AND role = ? ORDER BY id`, accountID, role))
+	t, err := s.q.RoleTarget(ctx, queries.RoleTargetParams{AccountID: accountID, Role: string(role)})
+	return target(queries.TargetRow(t), err)
 }
 
-func scanTarget(row *sql.Row) (t Target, err error) {
-	err = row.Scan(&t.ID, &t.AccountID, &t.Name, &t.Role)
+func target(t queries.TargetRow, err error) (Target, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNoFolder
 	}
-	return t, err
+	return Target{ID: t.ID, AccountID: t.AccountID, Name: t.Name, Role: Role(t.Role)}, err
 }
 
 // SetArchive makes a folder the one for archiving. It keeps this role as long
 // as it exists, see SyncFolders.
 func (s *Store) SetArchive(ctx context.Context, t Target) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = ? WHERE id = ?`, t.Name, t.AccountID); err != nil {
+		q := s.q.WithTx(tx)
+		if err := q.SetArchiveFolder(ctx, queries.SetArchiveFolderParams{ArchiveFolder: text(t.Name), ID: t.AccountID}); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `
-			UPDATE mailboxes SET role = iif(id = ?1, 'archive', NULL) WHERE id = ?1 OR (account_id = ?2 AND role = 'archive')`,
-			t.ID, t.AccountID)
-		return err
+		return q.SetArchiveRole(ctx, queries.SetArchiveRoleParams{ID: t.ID, AccountID: t.AccountID})
 	})
 }
 
@@ -363,37 +318,42 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 		return err
 	}
 	// Replaces the message by its id, and a copy by its UID.
-	_, err := s.each(ctx, len(messages), `INSERT OR REPLACE INTO messages (id, mailbox_id, uid, `+rowColumns+`)
-		VALUES (?, ?, ?`+strings.Repeat(", ?", rowSize)+`)`,
-		func(i int) []any {
-			m := messages[i]
-			return append([]any{m.ID, to.ID, uids[m.ID]}, m.row...)
-		})
+	_, err := s.each(ctx, len(messages), func(q *queries.Queries, i int) (int64, error) {
+		m := messages[i].stored
+		m.MailboxID, m.UID = to.ID, uids[m.ID]
+		return q.ReplaceMessage(ctx, queries.ReplaceMessageParams(m))
+	})
 	return err
 }
 
 // SetSnippet stores the start of a message's text.
 func (s *Store) SetSnippet(ctx context.Context, l Location, snippet string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?`, snippet, l.MailboxID, l.UID)
-	return err
+	return s.q.SetSnippet(ctx, queries.SetSnippetParams{Snippet: text(snippet), MailboxID: l.MailboxID, UID: l.UID})
 }
 
 // Newest returns the UIDs of the newest messages in the folder with a role, and
 // where they are.
 func (s *Store) Newest(ctx context.Context, accountID int64, role Role, n int) (folder Location, uids []uint32, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT b.id, b.name, COALESCE(b.uidvalidity, 0), m.uid FROM mailboxes AS b JOIN messages AS m ON m.mailbox_id = b.id
-		WHERE b.account_id = ? AND b.role = ? ORDER BY m.received_at DESC, m.id DESC LIMIT ?`, accountID, role, n)
+	rows, err := s.q.Newest(ctx, queries.NewestParams{AccountID: accountID, Role: string(role), Max: int64(n)})
 	if err != nil {
 		return folder, nil, err
 	}
-	defer rows.Close()
 	folder.AccountID = accountID
-	for rows.Next() {
-		var uid uint32
-		if err := rows.Scan(&folder.MailboxID, &folder.Mailbox, &folder.UIDValidity, &uid); err != nil {
-			return folder, nil, err
-		}
-		uids = append(uids, uid)
+	for _, m := range rows {
+		folder.MailboxID, folder.Mailbox, folder.UIDValidity = m.ID, m.Name, uint32(m.UIDValidity)
+		uids = append(uids, m.UID)
 	}
-	return folder, uids, rows.Err()
+	return folder, uids, nil
 }
+
+// text is for columns that can be NULL. An empty text is not.
+func text(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
+
+// orNull makes NULL of an empty text.
+func orNull(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
+
+// number is for columns that can be NULL. 0 is not.
+func number[N uint32 | int64](n N) sql.NullInt64 { return sql.NullInt64{Int64: int64(n), Valid: true} }
+
+// modSeqOrNull makes NULL of 0, which means that there is none.
+func modSeqOrNull(n uint64) sql.NullInt64 { return sql.NullInt64{Int64: int64(n), Valid: n != 0} }

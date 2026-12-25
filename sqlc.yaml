@@ -1,0 +1,102 @@
+# What sqlc generates, see "Typed routes and queries" in docs/architecture.md.
+# Run "make sqlc" after changing this file, a query or a migration.
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/auth/queries
+    # sqlc applies the migrations to this database and prepares every query there.
+    # Without it, sqlc does not know the hidden columns of FTS5 tables.
+    database: &database {uri: ":memory:"}
+    rules: &rules [sqlc/db-prepare]
+    gen:
+      go: &go
+        package: queries
+        out: internal/auth/queries
+        sql_package: database/sql
+        omit_unused_structs: true
+        initialisms: [id, imap, smtp, uid]
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/access/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/access/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/accounts/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/accounts/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/calendar/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/calendar/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/contacts/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/contacts/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/davstore/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/davstore/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/mail/send/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/mail/send/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/push/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/push/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
+    queries: internal/mail/cache/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/mail/cache/queries}}
+overrides:
+  go:
+    rename: {cc_json: CcJSON, highestmodseq: HighestModSeq, ids: IDs, modseq: ModSeq, to_json: ToJSON, uidnext: UIDNext, uids: UIDs, uidvalidity: UIDValidity}
+    overrides:
+      # SQLite has no booleans.
+      - {column: accounts.enabled, go_type: bool}
+      - {column: accounts.notify, go_type: bool}
+      - {column: accounts.save_drafts, go_type: bool}
+      - {column: accounts.save_sent, go_type: bool}
+      - {column: contacts.has_photo, go_type: bool}
+      - {column: dav_collections.hidden, go_type: bool}
+      - {column: dav_collections.read_only, go_type: bool}
+      - {column: dav_objects.unreadable, go_type: bool}
+      - {column: event_texts.repeats, go_type: bool}
+      - {column: messages.flagged, go_type: bool}
+      - {column: messages.has_attachments, go_type: bool}
+      - {column: messages.seen, go_type: bool}
+      - {column: outbox.save_copy, go_type: bool}
+      - {column: passkeys.copied, go_type: bool}
+      - {column: senders.is_default, go_type: bool}
+      - {column: senders.main, go_type: bool}
+      - {column: users.conversations, go_type: bool}
+      - {column: users.formatting, go_type: bool}
+      - {column: users.mark_seen_on_open, go_type: bool}
+      - {column: users.reminders, go_type: bool}
+      - {column: users.unread_badge, go_type: bool}
+      # Numbers that Go keeps in another type.
+      - {column: accounts.imap_port, go_type: int}
+      - {column: accounts.smtp_port, go_type: int}
+      - {column: draft_copies.uid, go_type: uint32}
+      - {column: draft_copies.uidvalidity, go_type: uint32}
+      - {column: messages.uid, go_type: uint32}
+      - {column: outbox.attempts, go_type: int}
+      - {column: passkeys.algorithm, go_type: {import: github.com/juggle55/scrinium/internal/webauthn, type: Algorithm}}
+      - {column: passkeys.counter, go_type: uint32}
+      - {column: users.undo_seconds, go_type: int}

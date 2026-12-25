@@ -10,6 +10,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/locale"
+	"github.com/juggle55/scrinium/internal/mail/cache/queries"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/search"
 )
@@ -139,9 +140,8 @@ func (s *Store) TextFolders(ctx context.Context, userID int64, q search.Query, m
 //
 // incomplete means that the server found messages that are not cached.
 func (s *Store) MatchTexts(ctx context.Context, f Target, uidValidity uint32, q search.Query, found map[int][]uint32, limit int) (ids []int64, incomplete bool, err error) {
-	var same bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mailboxes WHERE id = ? AND uidvalidity = ?)`,
-		f.ID, uidValidity).Scan(&same); err != nil || !same {
+	same, err := s.q.HasValidity(ctx, queries.HasValidityParams{ID: f.ID, UIDValidity: number(uidValidity)})
+	if err != nil || !same {
 		return nil, true, err // the next sync loads the folder again
 	}
 
@@ -175,6 +175,7 @@ func (s *Store) MatchTexts(ctx context.Context, f Target, uidValidity uint32, q 
 	}
 	where, args = append(where, "NOT ("+strings.Join(local, " AND ")+")"), append(args, localArgs...)
 
+	// Not in a .sql file, because the conditions depend on the query.
 	rows, err := s.db.QueryContext(ctx, `SELECT m.id FROM messages AS m INDEXED BY messages_by_mailbox_received
 		WHERE `+strings.Join(where, " AND ")+` ORDER BY m.received_at DESC, m.id DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {
@@ -200,31 +201,19 @@ func (s *Store) MatchTexts(ctx context.Context, f Target, uidValidity uint32, q 
 		}
 	}
 	list, _ := json.Marshal(slices.Collect(maps.Keys(inTexts)))
-	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM json_each(?)
-		WHERE value NOT IN (SELECT uid FROM messages WHERE mailbox_id = ?))`, string(list), f.ID).Scan(&incomplete)
+	incomplete, err = s.q.MissesUIDs(ctx, queries.MissesUIDsParams{UIDs: string(list), MailboxID: f.ID})
 	return ids, incomplete, err
 }
 
 // searchFolders returns the folders to search.
 func (s *Store) searchFolders(ctx context.Context, userID int64, q search.Query, only int64) ([]Mailbox, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, ''), COALESCE(b.role, '')
-		FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-		WHERE a.user_id = ?1 AND iif(?2 = 0, a.enabled, b.id = ?2)`, userID, only)
+	rows, err := s.q.FoldersToSearch(ctx, queries.FoldersToSearchParams{UserID: userID, MailboxID: only})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var boxes []Mailbox
-	for rows.Next() {
-		var b Mailbox
-		if err := rows.Scan(&b.ID, &b.AccountID, &b.Name, &b.Delimiter, &b.Role); err != nil {
-			return nil, err
-		}
-		boxes = append(boxes, b)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	for _, b := range rows {
+		boxes = append(boxes, Mailbox{ID: b.ID, AccountID: b.AccountID, Name: b.Name, Delimiter: b.Delimiter, Role: Role(b.Role)})
 	}
 	if only != 0 && len(boxes) == 0 {
 		return nil, ErrNoFolder

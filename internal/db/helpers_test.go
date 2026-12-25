@@ -60,3 +60,46 @@ func TestTimestampIsLikeTheSchema(t *testing.T) {
 		t.Errorf("%s, want %s", got, want)
 	}
 }
+
+func TestPrepared(t *testing.T) {
+	database, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	const add, find = `INSERT INTO users (name, password_hash) VALUES (?, 'x')`, `SELECT id FROM users WHERE name = ?`
+	if err := Transaction(t.Context(), database, func(tx *sql.Tx) error {
+		p := Prepare(tx)
+		for i, name := range []string{"alice", "bob", "carol"} {
+			if changed, err := Changed(p.ExecContext(t.Context(), add, name)); err != nil || !changed {
+				t.Errorf("%s: %v, %v", name, changed, err)
+			}
+			var id int
+			if err := p.QueryRowContext(t.Context(), find, name).Scan(&id); err != nil || id != i+1 {
+				t.Errorf("%s: %d, %v", name, id, err)
+			}
+			if err := p.QueryRowContext(t.Context(), find, "nobody").Scan(&id); err != sql.ErrNoRows {
+				t.Errorf("nobody: %v", err)
+			}
+		}
+		if len(p.statements) != 2 {
+			t.Errorf("%d statements", len(p.statements))
+		}
+		if _, err := p.ExecContext(t.Context(), add, "alice"); err == nil {
+			t.Error("alice is there twice")
+		}
+		if _, err := p.ExecContext(t.Context(), `nonsense`); err == nil {
+			t.Error("the error of a statement was lost")
+		}
+		if err := p.QueryRowContext(t.Context(), `nonsense`).Scan(); err == nil || err == sql.ErrNoRows {
+			t.Errorf("the error of a query was lost: %v", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&n); err != nil || n != 3 {
+		t.Errorf("%d users, %v", n, err)
+	}
+}

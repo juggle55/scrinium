@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/juggle55/scrinium/internal/accounts/queries"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
@@ -84,6 +85,7 @@ const (
 // users' accounts are ErrNotFound.
 type Store struct {
 	db        *sql.DB
+	q         *queries.Queries
 	box       *secrets.Box
 	providers map[string]*oauth.Provider // by id
 
@@ -96,7 +98,7 @@ type Store struct {
 //
 // Accounts of OAuth providers that are not passed cannot log in.
 func NewStore(db *sql.DB, box *secrets.Box, providers ...*oauth.Provider) *Store {
-	s := &Store{db: db, box: box, providers: map[string]*oauth.Provider{}, tokens: map[int64]*accessToken{}}
+	s := &Store{db: db, q: queries.New(db), box: box, providers: map[string]*oauth.Provider{}, tokens: map[int64]*accessToken{}}
 	for _, p := range providers {
 		s.providers[p.ID] = p
 	}
@@ -106,63 +108,57 @@ func NewStore(db *sql.DB, box *secrets.Box, providers ...*oauth.Provider) *Store
 // HasKey reports whether passwords can be stored.
 func (s *Store) HasKey() bool { return s.box != nil }
 
-const columns = `id, display_name, email, COALESCE(color, ''), imap_host, imap_port, imap_security,
-	smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, auth_method,
-	COALESCE(oauth_provider, ''), auth_server, secret_enc`
+// account is without the senders, which are in a table of their own.
+func (s *Store) account(r queries.AccountRow) Account {
+	a := Account{
+		ID: r.ID,
+		Settings: Settings{
+			DisplayName: r.DisplayName, Email: r.Email, Color: r.Color,
+			IMAPHost: r.IMAPHost, IMAPPort: r.IMAPPort, IMAPSecurity: connect.Security(r.IMAPSecurity),
+			SMTPHost: r.SMTPHost, SMTPPort: r.SMTPPort, SMTPSecurity: connect.Security(r.SMTPSecurity),
+			Username: r.Username, Enabled: r.Enabled, SaveSent: r.SaveSent, SaveDrafts: r.SaveDrafts,
+		},
+		AuthMethod: AuthMethod(r.AuthMethod), Provider: r.OauthProvider, AuthServer: r.AuthServer,
+	}
+	usable := s.box.Matches(r.SecretEnc)
+	a.HasPassword = usable && a.AuthMethod == Password
+	a.NeedsSignIn = !usable && a.AuthMethod == XOAuth2
+	return a
+}
 
-type row interface{ Scan(dest ...any) error }
-
-func (s *Store) scan(r row) (a Account, sealed []byte, err error) {
-	err = r.Scan(&a.ID, &a.DisplayName, &a.Email, &a.Color, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
-		&a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity, &a.Username, &a.Enabled, &a.SaveSent, &a.SaveDrafts,
-		&a.AuthMethod, &a.Provider, &a.AuthServer, &sealed)
+func (s *Store) get(ctx context.Context, q *queries.Queries, userID, id int64) (Account, []byte, error) {
+	r, err := q.Account(ctx, queries.AccountParams{ID: id, UserID: userID})
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
-	usable := s.box.Matches(sealed)
-	a.HasPassword = usable && a.AuthMethod == Password
-	a.NeedsSignIn = !usable && a.AuthMethod == XOAuth2
-	return a, sealed, err
-}
-
-type queryer interface {
-	querier
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func (s *Store) get(ctx context.Context, q queryer, userID, id int64) (Account, []byte, error) {
-	a, sealed, err := s.scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM accounts WHERE id = ? AND user_id = ?`, id, userID))
 	if err != nil {
-		return a, sealed, err
+		return Account{}, nil, err
 	}
+	a := s.account(r)
 	own, err := senders(ctx, q, userID, id)
 	a.Senders = own[id]
-	return a, sealed, err
+	return a, r.SecretEnc, err
 }
 
 // List returns the user's accounts in the order they were added.
 func (s *Store) List(ctx context.Context, userID int64) ([]Account, error) {
-	own, err := senders(ctx, s.db, userID, 0)
+	own, err := senders(ctx, s.q, userID, 0)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM accounts WHERE user_id = ? ORDER BY id`, userID)
+	rows, err := s.q.Accounts(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	list := []Account{} // not nil: it becomes [] in JSON
-	for rows.Next() {
-		a, _, err := s.scan(rows)
-		if err != nil {
-			return nil, err
-		}
+	for _, r := range rows {
+		a := s.account(queries.AccountRow(r))
 		if a.Senders = own[a.ID]; a.Senders == nil {
 			continue // added between the two queries
 		}
 		list = append(list, a)
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // Create adds an account.
@@ -182,24 +178,21 @@ func (s *Store) create(ctx context.Context, userID int64, in Settings, sec secre
 		return Account{}, nil, secrets.ErrNoKey
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `
-			INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-				smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			userID, in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent, in.SaveDrafts)
-		if err != nil {
-			return err
-		}
-		id, err := res.LastInsertId()
+		q := s.q.WithTx(tx)
+		id, err := q.AddAccount(ctx, queries.AddAccountParams{
+			UserID: userID, DisplayName: in.DisplayName, Email: in.Email, Color: text(in.Color),
+			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
+			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
+			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts,
+		})
 		if err != nil {
 			return err
 		}
 		// The encryption is bound to the id, so the row has to exist first.
-		if sealed, err = s.setSecret(ctx, tx, id, sec); err != nil {
+		if sealed, err = s.setSecret(ctx, q, id, sec); err != nil {
 			return err
 		}
-		if a, _, err = s.get(ctx, tx, userID, id); err != nil {
+		if a, _, err = s.get(ctx, q, userID, id); err != nil {
 			return err
 		}
 		return nil
@@ -225,7 +218,8 @@ func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Setting
 
 func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Settings) error, sec *secret) (a Account, sealed []byte, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		a, _, err = s.get(ctx, tx, userID, id)
+		q := s.q.WithTx(tx)
+		a, _, err = s.get(ctx, q, userID, id)
 		if err != nil {
 			return err
 		}
@@ -247,53 +241,49 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		if !strings.EqualFold(in.Email, before.Email) && a.has(in.Email) {
 			return invalid.New(phrase.SenderExists.Say(in.Email))
 		}
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-				smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, updated_at = ?
-			WHERE id = ?`,
-			in.DisplayName, in.Email, in.Color, in.IMAPHost, in.IMAPPort, in.IMAPSecurity,
-			in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Username, in.Enabled, in.SaveSent, in.SaveDrafts,
-			db.Timestamp(time.Now()), id); err != nil {
+		if err := q.UpdateAccount(ctx, queries.UpdateAccountParams{
+			DisplayName: in.DisplayName, Email: in.Email, Color: text(in.Color),
+			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
+			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
+			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts,
+			UpdatedAt: db.Timestamp(time.Now()), ID: id,
+		}); err != nil {
 			return err
 		}
 		if s.mailHost(in.IMAPHost) != s.mailHost(before.IMAPHost) || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
 			// This is another mailbox now. Its UIDs could match cached messages of
 			// the old one, so forget those.
-			for _, table := range []string{"mailboxes", "addresses", "draft_copies"} {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE account_id = ?`, id); err != nil {
+			for _, forget := range []func(context.Context, int64) error{q.ForgetMailboxes, q.ForgetAddresses, q.ForgetDraftCopies, q.ForgetPlaces} {
+				if err := forget(ctx, id); err != nil {
 					return err
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET archive_folder = NULL, auth_server = '' WHERE id = ?`, id); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE drafts SET copied = -1, message_id = '' WHERE account_id = ?`, id); err != nil {
+			if err := q.ForgetCopied(ctx, sql.NullInt64{Int64: id, Valid: true}); err != nil {
 				return err
 			}
 		}
 		if sec != nil {
-			if sealed, err = s.setSecret(ctx, tx, id, *sec); err != nil {
+			if sealed, err = s.setSecret(ctx, q, id, *sec); err != nil {
 				return err
 			}
 		}
-		a, _, err = s.get(ctx, tx, userID, id)
+		a, _, err = s.get(ctx, q, userID, id)
 		return err
 	})
 	return a, sealed, err
 }
 
 // Count returns how many accounts a user has.
-func (s *Store) Count(ctx context.Context, userID int64) (n int, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE user_id = ?`, userID).Scan(&n)
-	return n, err
+func (s *Store) Count(ctx context.Context, userID int64) (int, error) {
+	n, err := s.q.CountAccounts(ctx, userID)
+	return int(n), err
 }
 
 // Delete removes an account and everything cached for it. It refuses while
 // messages wait in the outbox, because they exist nowhere else.
 func (s *Store) Delete(ctx context.Context, userID, id int64) error {
-	deleted, err := db.Changed(s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = ? AND user_id = ?
-		AND NOT EXISTS (SELECT 1 FROM outbox WHERE account_id = accounts.id)`, id, userID))
-	if err != nil || deleted {
+	deleted, err := s.q.DeleteAccount(ctx, queries.DeleteAccountParams{ID: id, UserID: userID})
+	if err != nil || deleted > 0 {
 		return err
 	}
 	if _, err := s.Get(ctx, userID, id); err != nil {
@@ -316,7 +306,7 @@ func (s *Store) Servers(ctx context.Context, userID, id int64, in Settings, pass
 		l := login{password: *password}
 		return in.imapServer(l), in.smtpServer(l), nil
 	}
-	a, sealed, err := s.get(ctx, s.db, userID, id)
+	a, sealed, err := s.get(ctx, s.q, userID, id)
 	if err != nil {
 		return imap, smtp, err
 	}
@@ -329,7 +319,7 @@ func (s *Store) Servers(ctx context.Context, userID, id int64, in Settings, pass
 
 // Get returns one account.
 func (s *Store) Get(ctx context.Context, userID, id int64) (Account, error) {
-	a, _, err := s.get(ctx, s.db, userID, id)
+	a, _, err := s.get(ctx, s.q, userID, id)
 	return a, err
 }
 
@@ -344,15 +334,14 @@ type ForSync struct {
 
 // ForSync returns an account of any user. It is not for use by the API. If
 // only the password or token is unusable, the rest is returned along with the error.
-func (s *Store) ForSync(ctx context.Context, id int64) (ForSync, error) {
-	var out ForSync
-	if err := s.db.QueryRowContext(ctx, `SELECT user_id FROM accounts WHERE id = ?`, id).Scan(&out.UserID); err != nil {
+func (s *Store) ForSync(ctx context.Context, id int64) (out ForSync, err error) {
+	if out.UserID, err = s.q.AccountUser(ctx, id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			err = ErrNotFound
 		}
 		return out, err
 	}
-	a, sealed, err := s.get(ctx, s.db, out.UserID, id)
+	a, sealed, err := s.get(ctx, s.q, out.UserID, id)
 	if err != nil {
 		return out, err
 	}
@@ -363,22 +352,7 @@ func (s *Store) ForSync(ctx context.Context, id int64) (ForSync, error) {
 }
 
 // IDs returns the accounts of all users.
-func (s *Store) IDs(ctx context.Context) ([]int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM accounts ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
+func (s *Store) IDs(ctx context.Context) ([]int64, error) { return s.q.AccountIDs(ctx) }
 
 // login is what an account proves its identity with.
 type login struct {
@@ -424,17 +398,19 @@ func (sec secret) context(id int64) string {
 	return fmt.Sprintf("account:%d:secret", id)
 }
 
-func (s *Store) setSecret(ctx context.Context, tx *sql.Tx, id int64, sec secret) (sealed []byte, err error) {
+func (s *Store) setSecret(ctx context.Context, q *queries.Queries, id int64, sec secret) (sealed []byte, err error) {
 	if sealed, err = s.box.Seal([]byte(sec.value), sec.context(id)); err != nil {
 		return nil, err
 	}
 	method, provider := Password, sql.NullString{}
 	if sec.provider != "" {
-		method, provider = XOAuth2, sql.NullString{String: sec.provider, Valid: true}
+		method, provider = XOAuth2, text(sec.provider)
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE accounts SET auth_method = ?, oauth_provider = ?, secret_enc = ? WHERE id = ?`, method, provider, sealed, id)
-	return sealed, err
+	return sealed, q.SetSecret(ctx, queries.SetSecretParams{AuthMethod: string(method), OauthProvider: provider, SecretEnc: sealed, ID: id})
 }
+
+// text is for columns that can be NULL. An empty text is not.
+func text(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
 
 // sameConnection reports whether the password would go to the same place.
 func (in Settings) sameConnection(other Settings) bool {

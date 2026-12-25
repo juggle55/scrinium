@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/davstore/queries"
 )
 
 var (
@@ -85,11 +86,11 @@ func (d *Editor) Refresh(userID int64) { d.sync.Now(userID, d.kind) }
 
 // Target returns a collection to write into.
 func (d *Editor) Target(ctx context.Context, userID, id int64) (c Collection, err error) {
-	err = d.store.db.QueryRowContext(ctx, `SELECT id, path, name, read_only FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?`,
-		id, userID, d.kind.Name).Scan(&c.ID, &c.Path, &c.Name, &c.ReadOnly)
+	found, err := d.store.q.Collection(ctx, queries.CollectionParams{ID: id, UserID: userID, Kind: d.kind.Name})
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNoCollection
 	}
+	c = Collection{ID: found.ID, Path: found.Path, Name: found.Name, ReadOnly: found.ReadOnly}
 	if err == nil && c.ReadOnly {
 		return c, ErrReadOnly
 	}
@@ -364,7 +365,8 @@ func (s *Session) saved(collectionID int64, path, text string) (id int64, err er
 		if err := putObject(ctx, tx, s.kind, collectionID, item); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `SELECT id FROM dav_objects WHERE collection_id = ? AND path = ?`, collectionID, path).Scan(&id)
+		id, err = queries.New(tx).ObjectID(ctx, queries.ObjectIDParams{CollectionID: collectionID, Path: path})
+		return err
 	})
 	return id, err
 }

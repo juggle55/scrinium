@@ -6,9 +6,12 @@ DATA    ?= ./.data
 # Plain-HTTP cookies are for local development only.
 DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1 SCRINIUM_SECRET_KEY_FILE=$(DATA)/secret.key SCRINIUM_DAV_URL=http://localhost:5232
 LDFLAGS := -s -w -X main.version=$(VERSION)
+# Not a "tool" in go.mod, which would add the modules that sqlc needs to those of
+# Scrinium. TestSQLC reads the version here.
+SQLC    := CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types locales test container services-up services-down rustical-user seed pod-up pod-down clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed pod-up pod-down clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -43,6 +46,9 @@ dev-web: ## Run Vite with hot reload on :5173, proxying the API (terminal 2)
 
 types: ## Update what the frontend knows about the API and the texts
 	go test ./internal/server -run TestAPI -count=1 -update-types
+
+sqlc: ## Write the Go code for the queries in .sql files, after changing them or the schema
+	$(SQLC) generate
 
 locales: ## Compare the languages with English, and write the pseudo-language
 	cd web && npm run --silent locales

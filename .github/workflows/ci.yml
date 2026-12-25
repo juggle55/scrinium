@@ -81,6 +81,7 @@ jobs:
           SCRINIUM_TEST_GREENMAIL: 1 # fail instead of skipping without GreenMail
           SCRINIUM_TEST_DOVECOT: 1
           SCRINIUM_TEST_RADICALE: 1
+          SCRINIUM_TEST_SQLC: 1 # download sqlc instead of skipping without it
 
   image:
     needs: test

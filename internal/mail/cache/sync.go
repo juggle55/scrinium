@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/mail/cache/queries"
 )
 
 // Folder is a folder found on the server.
@@ -73,8 +74,9 @@ func (f Flags) String() string { return strings.Join(f, " ") }
 // folder the user picked for archiving gets that role.
 func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Folder) (boxes []SyncBox, changed []int64, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		var archive string
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(archive_folder, '') FROM accounts WHERE id = ?`, accountID).Scan(&archive); err != nil {
+		q := s.q.WithTx(tx)
+		archive, err := q.ArchiveFolder(ctx, accountID)
+		if err != nil {
 			return err
 		}
 		if i := slices.IndexFunc(folders, func(f Folder) bool { return f.Name == archive }); i >= 0 && folders[i].Role == "" {
@@ -86,13 +88,13 @@ func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Fold
 			folders[i].Role = Archive
 		}
 
-		old, err := syncBoxes(ctx, tx, accountID)
+		old, err := syncBoxes(ctx, q, accountID)
 		if err != nil {
 			return err
 		}
 		for _, b := range old {
 			if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == b.Name }) {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM mailboxes WHERE id = ?`, b.ID); err != nil {
+				if err := q.DeleteMailbox(ctx, b.ID); err != nil {
 					return err
 				}
 				changed = append(changed, b.ID)
@@ -103,16 +105,13 @@ func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Fold
 			if i >= 0 && old[i].Folder == f {
 				continue
 			}
-			var id int64
-			if err := tx.QueryRowContext(ctx, `
-				INSERT INTO mailboxes (account_id, name, delimiter, role) VALUES (?, ?, ?, NULLIF(?, ''))
-				ON CONFLICT (account_id, name) DO UPDATE SET delimiter = excluded.delimiter, role = excluded.role
-				RETURNING id`, accountID, f.Name, f.Delimiter, f.Role).Scan(&id); err != nil {
+			id, err := q.PutMailbox(ctx, queries.PutMailboxParams{AccountID: accountID, Name: f.Name, Delimiter: text(f.Delimiter), Role: orNull(string(f.Role))})
+			if err != nil {
 				return err
 			}
 			changed = append(changed, id)
 		}
-		if boxes, err = syncBoxes(ctx, tx, accountID); err != nil {
+		if boxes, err = syncBoxes(ctx, q, accountID); err != nil {
 			return err
 		}
 		return nil
@@ -120,91 +119,74 @@ func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Fold
 	return boxes, changed, err
 }
 
-func syncBoxes(ctx context.Context, tx *sql.Tx, accountID int64) ([]SyncBox, error) {
-	rows, err := tx.QueryContext(ctx, `
-		SELECT id, name, COALESCE(delimiter, ''), COALESCE(role, ''),
-			COALESCE(uidvalidity, 0), COALESCE(uidnext, 0), COALESCE(highestmodseq, 0)
-		FROM mailboxes WHERE account_id = ? ORDER BY id`, accountID)
-	if err != nil {
-		return nil, err
+func syncBoxes(ctx context.Context, q *queries.Queries, accountID int64) (out []SyncBox, err error) {
+	rows, err := q.SyncBoxes(ctx, accountID)
+	for _, b := range rows {
+		out = append(out, SyncBox{
+			ID: b.ID, Folder: Folder{Name: b.Name, Delimiter: b.Delimiter, Role: Role(b.Role)}, Bookmark: bookmark(b.UIDValidity, b.UIDNext, b.HighestModSeq),
+		})
 	}
-	defer rows.Close()
-	var out []SyncBox
-	for rows.Next() {
-		var b SyncBox
-		if err := rows.Scan(&b.ID, &b.Name, &b.Delimiter, &b.Role, &b.UIDValidity, &b.UIDNext, &b.HighestModSeq); err != nil {
-			return nil, err
-		}
-		out = append(out, b)
-	}
-	return out, rows.Err()
+	return out, err
+}
+
+func bookmark(uidValidity, uidNext, highestModSeq int64) Bookmark {
+	return Bookmark{UIDValidity: uint32(uidValidity), UIDNext: uint32(uidNext), HighestModSeq: uint64(highestModSeq)}
 }
 
 // Bookmark reads the current bookmark of a mailbox.
-func (s *Store) Bookmark(ctx context.Context, mailboxID int64) (b Bookmark, err error) {
-	err = s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(uidvalidity, 0), COALESCE(uidnext, 0), COALESCE(highestmodseq, 0)
-		FROM mailboxes WHERE id = ?`, mailboxID).Scan(&b.UIDValidity, &b.UIDNext, &b.HighestModSeq)
-	return b, err
+func (s *Store) Bookmark(ctx context.Context, mailboxID int64) (Bookmark, error) {
+	b, err := s.q.Bookmark(ctx, mailboxID)
+	return bookmark(b.UIDValidity, b.UIDNext, b.HighestModSeq), err
 }
 
 // SetBookmark records that a mailbox is synced up to b.
 func (s *Store) SetBookmark(ctx context.Context, mailboxID int64, b Bookmark) error {
-	_, err := s.db.ExecContext(ctx, `
-		UPDATE mailboxes SET uidvalidity = ?, uidnext = ?, highestmodseq = NULLIF(?, 0), last_synced_at = ?
-		WHERE id = ?`, b.UIDValidity, b.UIDNext, int64(b.HighestModSeq), formatTime(time.Now()), mailboxID)
-	return err
+	return s.q.SetBookmark(ctx, queries.SetBookmarkParams{
+		UIDValidity: number(b.UIDValidity), UIDNext: number(b.UIDNext), HighestModSeq: modSeqOrNull(b.HighestModSeq),
+		LastSyncedAt: text(formatTime(time.Now())), ID: mailboxID,
+	})
 }
 
 // StartValidity records what the UIDs of a mailbox belong to, if that is not known
 // yet. It has to be there before the first message, because a UID alone does not
 // say which message it is.
 func (s *Store) StartValidity(ctx context.Context, mailboxID int64, validity uint32) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE mailboxes SET uidvalidity = ? WHERE id = ? AND uidvalidity IS NULL`, validity, mailboxID)
-	return err
+	return s.q.StartValidity(ctx, queries.StartValidityParams{UIDValidity: number(validity), ID: mailboxID})
 }
 
 // LastSynced returns when any folder of an account was last synced, or "".
-func (s *Store) LastSynced(ctx context.Context, accountID int64) (at string, err error) {
-	err = s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(MAX(last_synced_at), '') FROM mailboxes WHERE account_id = ?`, accountID).Scan(&at)
-	return at, err
+func (s *Store) LastSynced(ctx context.Context, accountID int64) (string, error) {
+	return s.q.LastSynced(ctx, accountID)
 }
 
 // Clear forgets all messages and the bookmark of a mailbox.
 func (s *Store) Clear(ctx context.Context, mailboxID int64) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE mailbox_id = ?`, mailboxID); err != nil {
+		q := s.q.WithTx(tx)
+		if err := q.ClearMailbox(ctx, mailboxID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx,
-			`UPDATE mailboxes SET uidvalidity = NULL, uidnext = NULL, highestmodseq = NULL WHERE id = ?`, mailboxID)
-		return err
+		return q.ClearBookmark(ctx, mailboxID)
 	})
 }
 
 // Count returns the number of cached messages in a mailbox.
-func (s *Store) Count(ctx context.Context, mailboxID int64) (n int, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages WHERE mailbox_id = ?`, mailboxID).Scan(&n)
-	return n, err
+func (s *Store) Count(ctx context.Context, mailboxID int64) (int, error) {
+	n, err := s.q.CountMessages(ctx, mailboxID)
+	return int(n), err
 }
 
 // UIDs returns the UIDs of all cached messages in a mailbox.
 func (s *Store) UIDs(ctx context.Context, mailboxID int64) (map[uint32]struct{}, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT uid FROM messages WHERE mailbox_id = ?`, mailboxID)
+	list, err := s.q.UIDs(ctx, mailboxID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	uids := map[uint32]struct{}{}
-	for rows.Next() {
-		var uid uint32
-		if err := rows.Scan(&uid); err != nil {
-			return nil, err
-		}
+	uids := make(map[uint32]struct{}, len(list))
+	for _, uid := range list {
 		uids[uid] = struct{}{}
 	}
-	return uids, rows.Err()
+	return uids, nil
 }
 
 // Save adds messages. For known ones only the flags are updated, the rest of
@@ -213,23 +195,21 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 	if err := s.saveAddresses(ctx, mailboxID, messages); err != nil {
 		return false, err
 	}
-	changed, err = s.each(ctx, len(messages), `
-		INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-			to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments)
-		VALUES (?, ?, NULLIF(?, 0), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (mailbox_id, uid) DO UPDATE SET
-			modseq = excluded.modseq, flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
-		WHERE flags <> excluded.flags`,
-		func(i int) []any {
-			m := messages[i]
-			var sent string
-			if !m.SentAt.IsZero() {
-				sent = formatTime(m.SentAt)
-			}
-			return []any{mailboxID, m.UID, int64(m.ModSeq), m.MessageID, m.InReplyTo, m.ThreadKey, m.Subject, m.From.Name, m.From.Addr,
-				addressJSON(m.To), addressJSON(m.Cc), sent, formatTime(m.ReceivedAt), m.Size,
-				m.Flags.String(), m.Flags.has(`\Seen`), m.Flags.has(`\Flagged`), m.HasAttachments}
+	changed, err = s.each(ctx, len(messages), func(q *queries.Queries, i int) (int64, error) {
+		m := messages[i]
+		var sent string
+		if !m.SentAt.IsZero() {
+			sent = formatTime(m.SentAt)
+		}
+		return q.SaveMessage(ctx, queries.SaveMessageParams{
+			MailboxID: mailboxID, UID: m.UID, ModSeq: modSeqOrNull(m.ModSeq),
+			MessageID: orNull(m.MessageID), InReplyTo: orNull(m.InReplyTo), ThreadKey: orNull(m.ThreadKey),
+			Subject: text(m.Subject), FromName: text(m.From.Name), FromAddr: text(m.From.Addr),
+			ToJSON: text(addressJSON(m.To)), CcJSON: text(addressJSON(m.Cc)),
+			SentAt: orNull(sent), ReceivedAt: formatTime(m.ReceivedAt), Size: number(m.Size),
+			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments,
 		})
+	})
 	if err != nil || !changed {
 		return changed, err
 	}
@@ -246,14 +226,13 @@ type FlagUpdate struct {
 // UpdateFlags changes the flags of cached messages and ignores others. It
 // reports whether anything changed.
 func (s *Store) UpdateFlags(ctx context.Context, mailboxID int64, updates []FlagUpdate) (changed bool, err error) {
-	return s.each(ctx, len(updates), `
-		UPDATE messages SET modseq = NULLIF(?, 0), flags = ?, seen = ?, flagged = ?
-		WHERE mailbox_id = ? AND uid = ? AND flags <> ?`,
-		func(i int) []any {
-			u := updates[i]
-			flags := u.Flags.String()
-			return []any{int64(u.ModSeq), flags, u.Flags.has(`\Seen`), u.Flags.has(`\Flagged`), mailboxID, u.UID, flags}
+	return s.each(ctx, len(updates), func(q *queries.Queries, i int) (int64, error) {
+		u := updates[i]
+		return q.UpdateFlags(ctx, queries.UpdateFlagsParams{
+			ModSeq: modSeqOrNull(u.ModSeq), Flags: u.Flags.String(), Seen: u.Flags.has(`\Seen`), Flagged: u.Flags.has(`\Flagged`),
+			MailboxID: mailboxID, UID: u.UID,
 		})
+	})
 }
 
 // saveAddresses remembers who appears in messages, to suggest them as
@@ -274,36 +253,27 @@ func (s *Store) saveAddresses(ctx context.Context, mailboxID int64, messages []E
 		}
 	}
 	all = slices.DeleteFunc(all, func(a seen) bool { return !strings.Contains(a.Addr, "@") })
-	_, err := s.each(ctx, len(all), `
-		INSERT INTO addresses (account_id, addr, name, written, last_at)
-		SELECT account_id, ?, ?, ? AND COALESCE(role, '') = 'sent', ? FROM mailboxes
-		WHERE id = ? AND COALESCE(role, '') NOT IN ('junk', 'drafts')
-		ON CONFLICT (account_id, addr) DO UPDATE SET
-			name = iif(name = '' OR (excluded.name <> '' AND excluded.last_at > last_at), excluded.name, name),
-			written = MAX(written, excluded.written), last_at = MAX(last_at, excluded.last_at)
-		WHERE excluded.last_at > last_at OR excluded.written > written OR name = ''`,
-		func(i int) []any { return []any{all[i].Addr, all[i].Name, all[i].receiver, all[i].at, mailboxID} })
+	_, err := s.each(ctx, len(all), func(q *queries.Queries, i int) (int64, error) {
+		a := all[i]
+		return q.SaveAddress(ctx, queries.SaveAddressParams{Addr: a.Addr, Name: a.Name, Receiver: a.receiver, At: a.at, MailboxID: mailboxID})
+	})
 	return err
 }
 
 // each runs one statement n times in a transaction and reports whether any
 // row changed.
-func (s *Store) each(ctx context.Context, n int, query string, args func(i int) []any) (changed bool, err error) {
+func (s *Store) each(ctx context.Context, n int, run func(q *queries.Queries, i int) (rows int64, err error)) (changed bool, err error) {
 	if n == 0 {
 		return false, nil
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		stmt, err := tx.PrepareContext(ctx, query)
-		if err != nil {
-			return err
-		}
-		defer stmt.Close()
+		q := queries.New(db.Prepare(tx))
 		for i := range n {
-			row, err := db.Changed(stmt.ExecContext(ctx, args(i)...))
+			rows, err := run(q, i)
 			if err != nil {
 				return err
 			}
-			changed = changed || row
+			changed = changed || rows > 0
 		}
 		return nil
 	})
@@ -316,16 +286,13 @@ func (s *Store) Delete(ctx context.Context, mailboxID int64, uids []uint32) erro
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx,
-		`DELETE FROM messages WHERE mailbox_id = ? AND uid IN (SELECT value FROM json_each(?))`, mailboxID, string(list))
-	return err
+	return s.q.DeleteMessages(ctx, queries.DeleteMessagesParams{MailboxID: mailboxID, UIDs: string(list)})
 }
 
 // Forget does the same for a folder by its name, if it is still the one that the
 // UIDs belong to. It returns the id of the folder, or 0.
 func (s *Store) Forget(ctx context.Context, accountID int64, folder string, uidValidity uint32, uids []uint32) (mailboxID int64, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT id FROM mailboxes WHERE account_id = ? AND name = ? AND uidvalidity = ?`,
-		accountID, folder, uidValidity).Scan(&mailboxID)
+	mailboxID, err = s.q.MailboxWithValidity(ctx, queries.MailboxWithValidityParams{AccountID: accountID, Name: folder, UIDValidity: number(uidValidity)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

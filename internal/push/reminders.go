@@ -12,6 +12,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/push/queries"
 )
 
 const (
@@ -247,26 +248,18 @@ type remindedUser struct {
 }
 
 func (s *Store) reminded(ctx context.Context) (list []remindedUser, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.time_zone, u.reminders_checked_at, u.reminders_since FROM users AS u
-		WHERE u.reminders AND EXISTS (SELECT 1`+alive+`AND d.user_id = u.id) ORDER BY u.id`, db.Timestamp(time.Now()))
+	rows, err := s.q.RemindedUsers(ctx, db.Timestamp(time.Now()))
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var u remindedUser
-		var zone string
-		var checked, since int64
-		if err := rows.Scan(&u.id, &zone, &checked, &since); err != nil {
-			return nil, err
+	for _, r := range rows {
+		zone, err := time.LoadLocation(r.TimeZone)
+		if err != nil {
+			zone = time.UTC
 		}
-		if u.zone, err = time.LoadLocation(zone); err != nil {
-			u.zone = time.UTC
-		}
-		u.checked, u.since = time.Unix(checked, 0), time.Unix(since, 0)
-		list = append(list, u)
+		list = append(list, remindedUser{id: r.ID, zone: zone, checked: time.Unix(r.RemindersCheckedAt, 0), since: time.Unix(r.RemindersSince, 0)})
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // markShown reports whether this is the first time.
@@ -275,14 +268,13 @@ func (s *Store) markShown(ctx context.Context, userID int64, r calendar.Reminder
 	if r.End.After(expires) {
 		expires = r.End
 	}
-	return db.Changed(s.db.ExecContext(ctx, `INSERT OR IGNORE INTO shown_reminders (user_id, mark, expires_at) VALUES (?, ?, ?)`,
-		userID, r.Mark, expires.Add(48*time.Hour).Unix()))
+	n, err := s.q.MarkShown(ctx, queries.MarkShownParams{UserID: userID, Mark: r.Mark, ExpiresAt: expires.Add(48 * time.Hour).Unix()})
+	return n > 0, err
 }
 
 func (s *Store) setChecked(ctx context.Context, userID int64, now time.Time) error {
-	if _, err := s.db.ExecContext(ctx, `UPDATE users SET reminders_checked_at = ? WHERE id = ?`, now.Unix(), userID); err != nil {
+	if err := s.q.SetRemindersChecked(ctx, queries.SetRemindersCheckedParams{RemindersCheckedAt: now.Unix(), ID: userID}); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM shown_reminders WHERE expires_at < ?`, now.Unix())
-	return err
+	return s.q.DeleteOldReminders(ctx, now.Unix())
 }

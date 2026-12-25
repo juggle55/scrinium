@@ -18,6 +18,7 @@ import (
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/push/queries"
 	"github.com/juggle55/scrinium/internal/quote"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
@@ -63,6 +64,7 @@ type Device struct {
 // Store has the devices and the key that signs messages to them.
 type Store struct {
 	db  *sql.DB
+	q   *queries.Queries
 	box *secrets.Box
 
 	mu     sync.Mutex
@@ -70,7 +72,9 @@ type Store struct {
 }
 
 // NewStore returns a Store. Without a box, there are no notifications.
-func NewStore(database *sql.DB, box *secrets.Box) *Store { return &Store{db: database, box: box} }
+func NewStore(database *sql.DB, box *secrets.Box) *Store {
+	return &Store{db: database, q: queries.New(database), box: box}
+}
 
 // getSigner returns the key. A missing one is made, and one that was sealed with
 // another secret key is replaced. Nobody can use the devices of that time.
@@ -85,8 +89,8 @@ func (s *Store) getSigner(ctx context.Context) (*signer, error) {
 	}
 	var made *signer
 	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		var sealed []byte
-		err := tx.QueryRowContext(ctx, `SELECT key_enc FROM push_key`).Scan(&sealed)
+		q := s.q.WithTx(tx)
+		sealed, err := q.SignerKey(ctx)
 		if err == nil {
 			raw, err := s.box.Open(sealed, keyContext)
 			if err == nil {
@@ -110,11 +114,10 @@ func (s *Store) getSigner(ctx context.Context) (*signer, error) {
 		if sealed, err = s.box.Seal(raw, keyContext); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM push_devices`); err != nil {
+		if err := q.DeleteAllDevices(ctx); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO push_key (id, key_enc) VALUES (1, ?)`, sealed)
-		return err
+		return q.SetSignerKey(ctx, sealed)
 	})
 	if err != nil {
 		return nil, err
@@ -186,84 +189,58 @@ func (s *Store) Register(ctx context.Context, userID, sessionID int64, d NewDevi
 	name := []rune(quote.Line(d.Name))
 	name = name[:min(len(name), maxName)]
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
 		// The same browser with an earlier login, perhaps of someone else.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM push_devices WHERE endpoint_hash = ? AND session_id <> ?`, hash, sessionID); err != nil {
+		if err := q.DeleteOtherDevice(ctx, queries.DeleteOtherDeviceParams{EndpointHash: hash, SessionID: sessionID}); err != nil {
 			return err
 		}
-		var others int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM push_devices WHERE user_id = ? AND session_id <> ?`, userID, sessionID).Scan(&others); err != nil {
+		others, err := q.CountOtherDevices(ctx, queries.CountOtherDevicesParams{UserID: userID, SessionID: sessionID})
+		if err != nil {
 			return err
 		}
 		if others >= maxDevices {
 			return invalid.New(phrase.PushTooMany.Say(fmt.Sprint(maxDevices)))
 		}
-		// Reminders start with the first device. What was due before is not made
-		// up for.
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET time_zone = COALESCE(NULLIF(?, ''), time_zone),
-			reminders_since = iif(EXISTS (SELECT 1 FROM push_devices WHERE user_id = users.id), reminders_since, ?) WHERE id = ?`,
-			zone, time.Now().Unix(), userID); err != nil {
+		if err := q.StartReminders(ctx, queries.StartRemindersParams{TimeZone: zone, Now: time.Now().Unix(), UserID: userID}); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `
-			INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (session_id) DO UPDATE SET endpoint_hash = excluded.endpoint_hash, subscription_enc = excluded.subscription_enc,
-				contact = excluded.contact, name = excluded.name, language = excluded.language`,
-			userID, sessionID, hash, sealed, contact, string(name), d.Language, db.Timestamp(time.Now()))
-		return err
+		return q.PutDevice(ctx, queries.PutDeviceParams{
+			UserID: userID, SessionID: sessionID, EndpointHash: hash, SubscriptionEnc: sealed, Contact: contact,
+			Name: string(name), Language: d.Language, CreatedAt: db.Timestamp(time.Now()),
+		})
 	})
 }
 
-// A login that has ended may still be in the table for an hour.
-const alive = ` FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ? `
-
 // Devices returns the devices of a user, oldest first.
 func (s *Store) Devices(ctx context.Context, userID, sessionID int64) ([]Device, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.name, d.created_at, d.last_sent_at, d.session_id = ?`+alive+`AND d.user_id = ? ORDER BY d.id`,
-		sessionID, db.Timestamp(time.Now()), userID)
+	rows, err := s.q.Devices(ctx, queries.DevicesParams{SessionID: sessionID, Now: db.Timestamp(time.Now()), UserID: userID})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	list := []Device{}
-	for rows.Next() {
-		var d Device
-		if err := rows.Scan(&d.ID, &d.Name, &d.CreatedAt, &d.LastSentAt, &d.Current); err != nil {
-			return nil, err
-		}
-		list = append(list, d)
+	for _, d := range rows {
+		list = append(list, Device{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt, LastSentAt: d.LastSentAt, Current: d.Current})
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // Remove turns off notifications for a device.
 func (s *Store) Remove(ctx context.Context, userID, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM push_devices WHERE user_id = ? AND id = ?`, userID, id)
-	return err
+	return s.q.DeleteDevice(ctx, queries.DeleteDeviceParams{UserID: userID, ID: id})
 }
 
 // Silent returns the accounts that do not notify.
 func (s *Store) Silent(ctx context.Context, userID int64) ([]int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM accounts WHERE user_id = ? AND NOT notify ORDER BY id`, userID)
+	ids, err := s.q.SilentAccounts(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	ids := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return append([]int64{}, ids...), nil // not nil: it becomes [] in JSON
 }
 
 // SetNotify decides whether an account notifies.
 func (s *Store) SetNotify(ctx context.Context, userID, accountID int64, notify bool) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE accounts SET notify = ? WHERE id = ? AND user_id = ?`, notify, accountID, userID)
-	return err
+	return s.q.SetNotify(ctx, queries.SetNotifyParams{Notify: notify, ID: accountID, UserID: userID})
 }
 
 // target is a device with everything that sending needs.
@@ -279,27 +256,13 @@ type target struct {
 
 // targetIDs returns the devices to notify of an account, or of nothing
 // particular with accountID 0.
-func (s *Store) targetIDs(ctx context.Context, userID, accountID int64) (ids []int64, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id`+alive+`AND d.user_id = ? AND (? = 0 OR EXISTS (
-		SELECT 1 FROM accounts WHERE id = ? AND user_id = d.user_id AND enabled AND notify)) ORDER BY d.id`,
-		db.Timestamp(time.Now()), userID, accountID, accountID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+func (s *Store) targetIDs(ctx context.Context, userID, accountID int64) ([]int64, error) {
+	return s.q.DevicesToNotify(ctx, queries.DevicesToNotifyParams{Now: db.Timestamp(time.Now()), UserID: userID, AccountID: accountID})
 }
 
 // deviceOf returns the device of a session, or ErrNoDevice.
 func (s *Store) deviceOf(ctx context.Context, userID, sessionID int64) (id int64, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT id FROM push_devices WHERE user_id = ? AND session_id = ?`, userID, sessionID).Scan(&id)
+	id, err = s.q.DeviceOf(ctx, queries.DeviceOfParams{UserID: userID, SessionID: sessionID})
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNoDevice
 	}
@@ -308,21 +271,15 @@ func (s *Store) deviceOf(ctx context.Context, userID, sessionID int64) (id int64
 
 // target loads a device right before sending: its user may have logged out.
 func (s *Store) target(ctx context.Context, id int64) (t target, err error) {
-	var userID int64
-	var hash, sealed []byte
-	err = s.db.QueryRowContext(ctx, `SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
-		(SELECT COALESCE(NULLIF(language, ''), d.language) FROM users WHERE id = d.user_id),
-		(SELECT notify_detail FROM users WHERE id = d.user_id),
-		(SELECT iif(unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-			WHERE a.user_id = users.id AND a.enabled AND a.notify AND b.role = 'inbox' AND NOT m.seen), -1) FROM users WHERE id = d.user_id)`+alive+`AND d.id = ?`, db.Timestamp(time.Now()), id).
-		Scan(&userID, &hash, &sealed, &t.contact, &t.language, &t.detail, &t.unread)
+	d, err := s.q.Target(ctx, queries.TargetParams{Now: db.Timestamp(time.Now()), ID: id})
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNoDevice
 	}
 	if err != nil {
 		return t, err
 	}
-	text, err := s.box.Open(sealed, subscriptionContext(userID, hash))
+	t = target{contact: d.Contact, language: d.Language, detail: d.NotifyDetail, unread: int(d.Unread)}
+	text, err := s.box.Open(d.SubscriptionEnc, subscriptionContext(d.UserID, d.EndpointHash))
 	if err != nil {
 		return t, err
 	}
@@ -342,13 +299,10 @@ func (s *Store) target(ctx context.Context, id int64) (t target, err error) {
 }
 
 func (s *Store) forget(ctx context.Context, t target) error {
-	// Not if the browser has renewed its subscription meanwhile.
 	hash := sha256.Sum256([]byte(t.endpoint.String()))
-	_, err := s.db.ExecContext(ctx, `DELETE FROM push_devices WHERE id = ? AND endpoint_hash = ?`, t.id, hash[:])
-	return err
+	return s.q.ForgetSubscription(ctx, queries.ForgetSubscriptionParams{ID: t.id, EndpointHash: hash[:]})
 }
 
 func (s *Store) sent(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE push_devices SET last_sent_at = ? WHERE id = ?`, db.Timestamp(time.Now()), id)
-	return err
+	return s.q.SetLastSent(ctx, queries.SetLastSentParams{LastSentAt: db.Timestamp(time.Now()), ID: id})
 }

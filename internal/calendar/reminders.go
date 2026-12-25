@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/calendar/queries"
 )
 
 // Reminder is due at a time.
@@ -27,38 +28,18 @@ func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time,
 		return nil, err
 	}
 	// The limits are those of package ics. Bounds are exact to a day.
-	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.uid, o.data FROM dav_collections c
-		JOIN events e ON e.collection_id = c.id JOIN dav_objects o ON o.id = e.object_id
-		WHERE c.user_id = ? AND c.kind = 'calendar' AND NOT c.hidden AND e.first_at < ? AND (e.last_at IS NULL OR e.last_at >= ?)
-			AND instr(o.data, 'BEGIN:VALARM') > 0`,
-		userID, to.AddDate(0, 0, 368).Unix(), from.AddDate(0, 0, -33).Unix())
+	objects, err := s.q.EventsWithAlarms(ctx, queries.EventsWithAlarmsParams{
+		UserID: userID, Before: to.AddDate(0, 0, 368).Unix(), From: from.AddDate(0, 0, -33).Unix(),
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	type object struct {
-		id, calendarID int64
-		uid, data      string
-	}
-	var objects []object
-	for rows.Next() {
-		var o object
-		if err := rows.Scan(&o.id, &o.calendarID, &o.uid, &o.data); err != nil {
-			return nil, err
-		}
-		objects = append(objects, o)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	rows.Close() // others need the connection while this calculates
-
 	var out []Reminder
 	for _, stored := range objects {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		obj, err := ics.Parse(stored.data)
+		obj, err := ics.Parse(stored.Data)
 		if err != nil {
 			continue // cannot happen, it was readable before
 		}
@@ -66,7 +47,7 @@ func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time,
 			if own.declined(d.Occurrence) {
 				continue
 			}
-			out = append(out, Reminder{Occurrence: toOccurrence(stored.id, stored.calendarID, d.Occurrence, loc), At: d.At, Start: d.Start, End: d.End, Mark: mark(stored.uid, d)})
+			out = append(out, Reminder{Occurrence: toOccurrence(stored.ID, stored.CollectionID, d.Occurrence, loc), At: d.At, Start: d.Start, End: d.End, Mark: mark(stored.UID, d)})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Reminder) int { return a.At.Compare(b.At) })

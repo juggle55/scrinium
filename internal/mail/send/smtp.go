@@ -112,7 +112,7 @@ func (s *Service) transmit(ctx context.Context, server connect.Server, m message
 		return err // incomplete, so the server drops it
 	}
 	// From here on, only an answer tells whether the server has the message.
-	if err := s.changeOne(context.WithoutCancel(ctx), `UPDATE outbox SET state = 'sending' WHERE id = ?`, m.id); err != nil {
+	if err := one(s.q.SetSending(context.WithoutCancel(ctx), m.id)); err != nil {
 		return fmt.Errorf("cannot update the outbox: %w", err)
 	}
 	if err := data.Close(); err != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/send/queries"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/retry"
 )
@@ -138,34 +139,6 @@ func (s *Service) finishCopies(ctx context.Context, accountID int64, err error) 
 	slog.Warn("cannot copy drafts, will retry", "account", accountID, "err", err, "wait", wait)
 }
 
-// toCopy are drafts whose copy is missing or old.
-const toCopy = `SELECT drafts.id, drafts.account_id, copy_at FROM drafts JOIN accounts AS a ON a.id = drafts.account_id
-	WHERE a.enabled AND a.save_drafts AND edited = 1 AND superseded_by = 0 AND version <> copied AND notice <> 'copyUnknown'` + isOpen
-
-// toDelete are copies that are not needed any more: the draft was sent, discarded
-// or emptied, there is a newer copy, or the user does not want any. What another
-// program has written only goes after something has changed here. at is when.
-const toDelete = `SELECT c.id, c.account_id, c.draft_id, c.message_id, c.digest, c.mailbox, c.uidvalidity, c.uid,
-		MAX(c.later, iif(d.edited = 0, d.copy_at, '')) AS at, NOT a.save_drafts
-	FROM draft_copies AS c JOIN accounts AS a ON a.id = c.account_id
-	LEFT JOIN drafts AS d ON d.id = c.draft_id LEFT JOIN accounts AS n ON n.id = d.account_id
-	WHERE a.enabled AND (d.id IS NULL OR d.edited = 0
-		OR NOT a.save_drafts AND (NOT c.adopted OR d.version <> d.copied)
-		OR n.id <> a.id AND NOT n.save_drafts
-		OR c.uid <> 0 AND EXISTS (SELECT 1 FROM draft_copies AS x WHERE x.draft_id = d.id AND x.account_id = n.id AND x.uid <> 0
-			AND (x.id > c.id OR n.id <> a.id)))`
-
-// toCompare are the drafts of an account whose copy the cache does not have any
-// more, or which exist in a version that Scrinium has not written.
-const toCompare = `SELECT drafts.id FROM drafts JOIN accounts AS a ON a.id = drafts.account_id
-	WHERE a.id = ?1 AND a.enabled AND a.save_drafts AND superseded_by = 0 AND message_id <> '' AND notice <> 'copyUnknown'` + isOpen + `
-	AND NOT EXISTS (SELECT 1 FROM draft_copies AS c JOIN mailboxes AS b ON b.account_id = c.account_id AND b.name = c.mailbox AND b.uidvalidity = c.uidvalidity
-		LEFT JOIN messages AS m ON m.mailbox_id = b.id AND m.uid = c.uid
-		WHERE c.draft_id = drafts.id AND c.uid <> 0 AND iif(m.id IS NULL, COALESCE(b.uidnext, 0) <= c.uid, (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'))
-	AND (EXISTS (SELECT 1 FROM draft_copies AS c WHERE c.draft_id = drafts.id AND c.uid <> 0)
-		OR EXISTS (SELECT 1 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-			WHERE m.message_id = drafts.message_id AND b.account_id = a.id AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'))`
-
 // dispatchCopies starts one job for each account that has something to do, and
 // returns how long there is nothing more.
 func (s *Service) dispatchCopies(ctx context.Context, start func(accountID int64, drafts []int64)) (wait time.Duration, err error) {
@@ -183,25 +156,15 @@ func (s *Service) dispatchCopies(ctx context.Context, start func(accountID int64
 	}
 	work := map[int64][]int64{}
 
-	rows, err := s.db.QueryContext(ctx, toCopy)
+	drafts, err := s.q.DraftsToCopy(ctx)
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, account int64
-		var at string
-		if err := rows.Scan(&id, &account, &at); err != nil {
-			return 0, err
-		}
-		if due(at) {
-			work[account] = append(work[account], id)
+	for _, d := range drafts {
+		if due(d.CopyAt) {
+			work[d.AccountID] = append(work[d.AccountID], d.ID)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	rows.Close()
 
 	old, err := s.oldCopies(ctx)
 	if err != nil {
@@ -221,7 +184,7 @@ func (s *Service) dispatchCopies(ctx context.Context, start func(accountID int64
 			wait = min(wait, left)
 			continue
 		}
-		ids, err := s.ids(ctx, toCompare, account)
+		ids, err := s.q.DraftsToCompare(ctx, account)
 		if err != nil {
 			return 0, err
 		}
@@ -247,22 +210,6 @@ func (s *Service) dispatchCopies(ctx context.Context, start func(accountID int64
 	return wait, nil
 }
 
-func (s *Service) ids(ctx context.Context, query string, args ...any) (ids []int64, err error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
-
 // draftCopy is a message on the server, or one that may be there.
 type draftCopy struct {
 	id, accountID     int64
@@ -274,36 +221,28 @@ type draftCopy struct {
 }
 
 func (s *Service) oldCopies(ctx context.Context) (list []draftCopy, err error) {
-	rows, err := s.db.QueryContext(ctx, toDelete)
-	if err != nil {
-		return nil, err
+	rows, err := s.q.CopiesToDelete(ctx)
+	for _, c := range rows {
+		list = append(list, draftCopy{
+			id: c.ID, accountID: c.AccountID, draftID: c.DraftID, messageID: c.MessageID, digest: c.Digest,
+			place: mailsync.DraftPlace{Mailbox: c.Mailbox, UIDValidity: c.UIDValidity, UID: c.UID}, at: c.At, unwanted: c.Unwanted,
+		})
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var c draftCopy
-		if err := rows.Scan(&c.id, &c.accountID, &c.draftID, &c.messageID, &c.digest, &c.place.Mailbox, &c.place.UIDValidity, &c.place.UID, &c.at, &c.unwanted); err != nil {
-			return nil, err
-		}
-		list = append(list, c)
-	}
-	return list, rows.Err()
+	return list, err
 }
 
 func (s *Service) copiesOf(ctx context.Context, draftID, accountID int64) (list []draftCopy, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, digest, mailbox, uidvalidity, uid FROM draft_copies WHERE draft_id = ? AND account_id = ? ORDER BY id DESC`, draftID, accountID)
-	if err != nil {
-		return nil, err
+	rows, err := s.q.CopiesOfDraft(ctx, queries.CopiesOfDraftParams{DraftID: known(draftID), AccountID: accountID})
+	for _, c := range rows {
+		list = append(list, draftCopy{
+			id: c.ID, accountID: accountID, digest: c.Digest, place: mailsync.DraftPlace{Mailbox: c.Mailbox, UIDValidity: c.UIDValidity, UID: c.UID},
+		})
 	}
-	defer rows.Close()
-	for rows.Next() {
-		c := draftCopy{accountID: accountID}
-		if err := rows.Scan(&c.id, &c.digest, &c.place.Mailbox, &c.place.UIDValidity, &c.place.UID); err != nil {
-			return nil, err
-		}
-		list = append(list, c)
-	}
-	return list, rows.Err()
+	return list, err
 }
+
+// known is for columns that can be NULL.
+func known(id int64) sql.NullInt64 { return sql.NullInt64{Int64: id, Valid: true} }
 
 func digest(raw []byte) string {
 	sum := sha256.Sum256(raw)
@@ -338,11 +277,14 @@ type source struct {
 // changed means that the user has written something since the last copy.
 func (d source) changed() bool { return d.version != d.copied }
 
-func (s *Service) source(ctx context.Context, q queryer, id int64) (d source, err error) {
-	err = q.QueryRowContext(ctx, `SELECT user_id, version, copied, message_id, copy_digest, in_reply_to, refs FROM drafts WHERE id = ? AND superseded_by = 0`, id).
-		Scan(&d.userID, &d.version, &d.copied, &d.messageID, &d.digest, &d.inReplyTo, &d.refs)
+func (s *Service) source(ctx context.Context, q *queries.Queries, id int64) (d source, err error) {
+	stored, err := q.DraftSource(ctx, id)
 	if err != nil {
 		return d, notFound(err)
+	}
+	d = source{
+		userID: stored.UserID, version: stored.Version, copied: stored.Copied, messageID: stored.MessageID, digest: stored.CopyDigest,
+		inReplyTo: stored.InReplyTo, refs: stored.Refs,
 	}
 	d.Draft, err = getDraft(ctx, q, d.userID, id)
 	return d, err
@@ -351,7 +293,7 @@ func (s *Service) source(ctx context.Context, q queryer, id int64) (d source, er
 // copyDraft compares a draft with the server, and then stores a copy if there is
 // something new. It does not delete the old one.
 func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, accountID, id int64) error {
-	d, err := s.source(ctx, s.db, id)
+	d, err := s.source(ctx, s.q, id)
 	if err != nil {
 		return err
 	}
@@ -410,8 +352,7 @@ func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, a
 			}
 			// The same as before in another place, for example back from the trash.
 			if sum == d.digest {
-				if _, err := s.db.ExecContext(ctx, `INSERT INTO draft_copies (account_id, draft_id, message_id, digest, mailbox, uidvalidity, uid)
-					SELECT account_id, id, message_id, copy_digest, ?, ?, ? FROM drafts WHERE id = ?`, place.Mailbox, place.UIDValidity, place.UID, id); err != nil {
+				if err := s.q.AddCopyElsewhere(ctx, queries.AddCopyElsewhereParams{Mailbox: place.Mailbox, UIDValidity: place.UIDValidity, UID: place.UID, DraftID: id}); err != nil {
 					return err
 				}
 				here = true
@@ -431,7 +372,7 @@ func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, a
 		if err := s.takeOver(ctx, d, others); err != nil {
 			return err
 		}
-		if d, err = s.source(ctx, s.db, id); err != nil {
+		if d, err = s.source(ctx, s.q, id); err != nil {
 			return err // usually there is nothing more to do, because a newer one takes its place
 		}
 	} else if lost || here && d.Notice == NotOnServer {
@@ -444,33 +385,30 @@ func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, a
 }
 
 // isCopy reports whether Scrinium knows a message.
-func (s *Service) isCopy(ctx context.Context, accountID int64, p mailsync.DraftPlace) (known bool, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM draft_copies WHERE account_id = ? AND mailbox = ? AND uidvalidity = ? AND uid = ?)`,
-		accountID, p.Mailbox, p.UIDValidity, p.UID).Scan(&known)
-	return known, err
+func (s *Service) isCopy(ctx context.Context, accountID int64, p mailsync.DraftPlace) (bool, error) {
+	return s.q.IsCopy(ctx, queries.IsCopyParams{AccountID: accountID, Mailbox: p.Mailbox, UIDValidity: p.UIDValidity, UID: p.UID})
 }
 
 // confirm notes where a copy is.
 func (s *Service) confirm(ctx context.Context, id int64, p mailsync.DraftPlace) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE draft_copies SET mailbox = ?, uidvalidity = ?, uid = ? WHERE id = ?`, p.Mailbox, p.UIDValidity, p.UID, id)
-	return err
+	return s.q.PlaceCopy(ctx, queries.PlaceCopyParams{Mailbox: p.Mailbox, UIDValidity: p.UIDValidity, UID: p.UID, ID: id})
 }
 
 // forgetCopies drops what is not on the server any more.
 func (s *Service) forgetCopies(ctx context.Context, draftID int64, ids []int64, here, lost bool) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
 		for _, id := range ids {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM draft_copies WHERE id = ?`, id); err != nil {
+			if err := q.ForgetCopy(ctx, id); err != nil {
 				return err
 			}
 		}
-		var err error
 		if lost {
-			_, err = tx.ExecContext(ctx, `UPDATE drafts SET notice = ? WHERE id = ?`, NotOnServer, draftID)
+			return q.SetNotice(ctx, queries.SetNoticeParams{Notice: string(NotOnServer), ID: draftID})
 		} else if here {
-			_, err = tx.ExecContext(ctx, `UPDATE drafts SET notice = '' WHERE id = ? AND notice = ?`, draftID, NotOnServer)
+			return q.ClearNotice(ctx, queries.ClearNoticeParams{ID: draftID, Notice: string(NotOnServer)})
 		}
-		return err
+		return nil
 	})
 }
 
@@ -481,18 +419,19 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 	var date time.Time
 	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) (err error) {
 		// Something may have changed while we looked at the server.
-		if d, err = s.source(ctx, tx, d.ID); err != nil {
+		q := s.q.WithTx(tx)
+		if d, err = s.source(ctx, q, d.ID); err != nil {
 			return err
 		}
 		if date, err = time.Parse(time.RFC3339, d.UpdatedAt); err != nil {
 			return err
 		}
-		from, err := getSender(ctx, tx, d.userID, d.SenderID)
+		from, err := getSender(ctx, q, d.userID, d.SenderID)
 		if err != nil {
 			return err
 		}
 		if from.id == 0 { // the address was removed, and the user has not chosen another one
-			if from, err = mainSender(ctx, tx, d.AccountID); err != nil {
+			if from, err = mainSender(ctx, q, d.AccountID); err != nil {
 				return err
 			}
 		}
@@ -500,21 +439,21 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 			if d.messageID, err = mime.NewMessageID(from.address); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE drafts SET message_id = ? WHERE id = ?`, d.messageID, d.ID); err != nil {
+			if err := q.SetMessageID(ctx, queries.SetMessageIDParams{MessageID: d.messageID, ID: d.ID}); err != nil {
 				return err
 			}
 		}
 		o := mime.Outgoing{MessageID: d.messageID, Date: date, From: mime.Address{Name: from.name, Addr: from.address},
 			Subject: d.Subject, Text: d.Text, Rich: d.Rich, InReplyTo: d.inReplyTo, References: strings.Fields(d.refs)}
-		if o.Attachments, err = attachments(ctx, tx, d.ID); err != nil {
+		if o.Attachments, err = attachments(ctx, q, d.ID); err != nil {
 			return err
 		}
 		if raw, err = o.BuildDraft(mime.Recipients{To: d.To, Cc: d.Cc, Bcc: d.Bcc}); err != nil {
 			return err
 		}
 		// Before the server gets it, so that nothing is there that nobody knows.
-		return tx.QueryRowContext(ctx, `INSERT INTO draft_copies (account_id, draft_id, message_id, digest) VALUES (?, ?, ?, ?) RETURNING id`,
-			d.AccountID, d.ID, d.messageID, digest(raw)).Scan(&copyID)
+		copyID, err = q.AddCopy(ctx, queries.AddCopyParams{AccountID: d.AccountID, DraftID: known(d.ID), MessageID: d.messageID, Digest: digest(raw)})
+		return err
 	})
 	if err != nil {
 		return err
@@ -535,19 +474,17 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 	// From here on, a new version of the draft must not get the state of this one.
 	store := context.WithoutCancel(ctx)
 	err = db.Transaction(store, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
 		if notice != NoNotice {
-			if _, err := tx.ExecContext(store, `DELETE FROM draft_copies WHERE id = ?`, copyID); err != nil {
+			if err := q.ForgetCopy(store, copyID); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(store, `UPDATE drafts SET copied = ?, notice = ? WHERE id = ?`, d.version, notice, d.ID)
+			return q.CopyFailed(store, queries.CopyFailedParams{Copied: d.version, Notice: string(notice), ID: d.ID})
+		}
+		if err := q.PlaceCopy(store, queries.PlaceCopyParams{Mailbox: place.Mailbox, UIDValidity: place.UIDValidity, UID: place.UID, ID: copyID}); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(store, `UPDATE draft_copies SET mailbox = ?, uidvalidity = ?, uid = ? WHERE id = ?`, place.Mailbox, place.UIDValidity, place.UID, copyID); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(store, `UPDATE drafts SET copied = ?, copy_digest = ?, notice = iif(notice IN (?, ?), '', notice) WHERE id = ?`,
-			d.version, digest(raw), NotOnServer, CopyRefused, d.ID)
-		return err
+		return q.Copied(store, queries.CopiedParams{Copied: d.version, CopyDigest: digest(raw), ID: d.ID})
 	})
 	if notice != d.Notice {
 		s.draftsChanged(d.userID)
@@ -555,10 +492,9 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 	return err
 }
 
-func mainSender(ctx context.Context, q queryer, accountID int64) (from sender, err error) {
-	err = q.QueryRowContext(ctx, `SELECT id, account_id, address, COALESCE(name, '') FROM senders WHERE account_id = ? AND main = 1`, accountID).
-		Scan(&from.id, &from.accountID, &from.address, &from.name)
-	return from, notFound(err)
+func mainSender(ctx context.Context, q *queries.Queries, accountID int64) (sender, error) {
+	from, err := q.MainSender(ctx, accountID)
+	return sender{id: from.ID, accountID: from.AccountID, address: from.Address, name: from.Name}, notFound(err)
 }
 
 // deleteCopies removes what is not needed any more from the server.
@@ -595,17 +531,20 @@ func (s *Service) deleteCopies(ctx context.Context, folder *mailsync.DraftFolder
 	}
 	store := context.WithoutCancel(ctx)
 	return db.Transaction(store, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
 		for _, c := range list {
 			if c.unwanted && c.draftID.Valid { // in case the user turns them on again
-				if _, err := tx.ExecContext(store, `UPDATE drafts SET copied = -1 WHERE id = ?`, c.draftID); err != nil {
+				if err := q.ForgetCopied(store, c.draftID.Int64); err != nil {
 					return err
 				}
 			}
-			query, args := `DELETE FROM draft_copies WHERE id = ?`, []any{c.id}
+			var err error
 			if others != nil && c.place.UID != 0 {
-				query, args = `UPDATE draft_copies SET later = ? WHERE id = ?`, []any{db.Timestamp(time.Now().Add(expungeAgain)), c.id}
+				err = q.DeleteCopyLater(store, queries.DeleteCopyLaterParams{Later: db.Timestamp(time.Now().Add(expungeAgain)), ID: c.id})
+			} else {
+				err = q.ForgetCopy(store, c.id)
 			}
-			if _, err := tx.ExecContext(store, query, args...); err != nil {
+			if err != nil {
 				return err
 			}
 		}
@@ -650,7 +589,8 @@ type foreign struct {
 func (s *Service) takeOver(ctx context.Context, d source, versions []foreign) error {
 	defer s.draftsChanged(d.userID)
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		now, err := s.source(ctx, tx, d.ID)
+		q := s.q.WithTx(tx)
+		now, err := s.source(ctx, q, d.ID)
 		if err != nil {
 			return err // sent or discarded a moment ago
 		}
@@ -663,7 +603,7 @@ func (s *Service) takeOver(ctx context.Context, d source, versions []foreign) er
 			if i > 0 {
 				messageID = "" // a new one with the next copy
 			}
-			n, err := s.adopt(ctx, tx, d.userID, d.AccountID, v, messageID, notice)
+			n, err := s.adopt(ctx, q, d.userID, d.AccountID, v, messageID, notice)
 			if errors.Is(err, mime.ErrNotWhole) || errors.Is(err, ErrTooLarge) {
 				notice = ChangedTwice // it stays where it is
 				continue
@@ -673,17 +613,14 @@ func (s *Service) takeOver(ctx context.Context, d source, versions []foreign) er
 			newest = n
 		}
 		if notice == ChangedElsewhere {
-			_, err = tx.ExecContext(ctx, `UPDATE drafts SET superseded_by = ?, superseded_at = ?, message_id = '', copied = -1, copy_digest = '', notice = '' WHERE id = ?`,
-				newest, db.Timestamp(time.Now()), d.ID)
-		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE drafts SET message_id = '', copied = -1, copy_digest = '', notice = ? WHERE id = ?`, notice, d.ID)
+			return q.Supersede(ctx, queries.SupersedeParams{SupersededBy: newest, SupersededAt: db.Timestamp(time.Now()), ID: d.ID})
 		}
-		return err
+		return q.Separate(ctx, queries.SeparateParams{Notice: string(notice), ID: d.ID})
 	})
 }
 
 // adopt makes a draft of a message on the server.
-func (s *Service) adopt(ctx context.Context, tx *sql.Tx, userID, accountID int64, v foreign, messageID string, notice Notice) (id int64, err error) {
+func (s *Service) adopt(ctx context.Context, q *queries.Queries, userID, accountID int64, v foreign, messageID string, notice Notice) (id int64, err error) {
 	u, err := mime.ReadDraft(v.raw)
 	if err != nil {
 		return 0, err
@@ -695,7 +632,7 @@ func (s *Service) adopt(ctx context.Context, tx *sql.Tx, userID, accountID int64
 	if size > s.opts.MaxUpload {
 		return 0, ErrTooLarge
 	}
-	senderID, err := senderOf(ctx, tx, accountID, u.From.Addr)
+	senderID, err := senderOf(ctx, q, accountID, u.From.Addr)
 	if err != nil {
 		return 0, err
 	}
@@ -709,54 +646,48 @@ func (s *Service) adopt(ctx context.Context, tx *sql.Tx, userID, accountID int64
 	if at.IsZero() || at.After(time.Now()) {
 		at = time.Now()
 	}
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, bcc_text, subject, body, rich, in_reply_to, refs, edited, created_at, updated_at,
-			message_id, version, copied, copy_digest, notice)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?) RETURNING id`,
-		userID, accountID, orNull(senderID), u.Typed.To, u.Typed.Cc, u.Typed.Bcc, u.Subject, text, formatted, u.InReplyTo, strings.Join(u.References, " "),
-		db.Timestamp(time.Now()), db.Timestamp(at), messageID, v.digest, notice).Scan(&id); err != nil {
+	if id, err = q.AdoptDraft(ctx, queries.AdoptDraftParams{
+		UserID: userID, AccountID: known(accountID), SenderID: orNull(senderID),
+		ToText: u.Typed.To, CcText: u.Typed.Cc, BccText: u.Typed.Bcc, Subject: u.Subject, Body: text, Rich: formatted,
+		InReplyTo: u.InReplyTo, Refs: strings.Join(u.References, " "), CreatedAt: db.Timestamp(time.Now()), UpdatedAt: db.Timestamp(at),
+		MessageID: messageID, CopyDigest: v.digest, Notice: string(notice),
+	}); err != nil {
 		return 0, err
 	}
 	for _, a := range u.Attachments {
-		if _, err := s.addUpload(ctx, tx, id, a); err != nil {
+		if _, err := s.addUpload(ctx, q, id, a); err != nil {
 			return 0, err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO draft_copies (account_id, draft_id, message_id, digest, mailbox, uidvalidity, uid, adopted) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
-		accountID, id, messageID, v.digest, v.place.Mailbox, v.place.UIDValidity, v.place.UID)
-	return id, err
+	return id, q.AddAdoptedCopy(ctx, queries.AddAdoptedCopyParams{
+		AccountID: accountID, DraftID: known(id), MessageID: messageID, Digest: v.digest,
+		Mailbox: v.place.Mailbox, UIDValidity: v.place.UIDValidity, UID: v.place.UID,
+	})
 }
 
 // senderOf finds the address that a draft was written from, or 0 if the account
 // does not have it. Then the user has to choose one.
-func senderOf(ctx context.Context, tx *sql.Tx, accountID int64, address string) (int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, address FROM senders WHERE account_id = ? ORDER BY is_default DESC, id`, accountID)
+func senderOf(ctx context.Context, q *queries.Queries, accountID int64, address string) (similar int64, err error) {
+	own, err := q.SenderAddresses(ctx, accountID)
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
-	var similar int64
-	for rows.Next() {
-		var id int64
-		var own string
-		if err := rows.Scan(&id, &own); err != nil {
-			return 0, err
+	for _, s := range own {
+		if address == "" || strings.EqualFold(address, s.Address) {
+			return s.ID, nil // without an address, it is the default one
 		}
-		if address == "" || strings.EqualFold(address, own) {
-			return id, nil // without an address, it is the default one
-		}
-		if similar == 0 && mime.BelongsTo(address, own) {
-			similar = id
+		if similar == 0 && mime.BelongsTo(address, s.Address) {
+			similar = s.ID
 		}
 	}
-	return similar, rows.Err()
+	return similar, nil
 }
 
 // Continue returns the draft for a message in the Drafts folder. If it was
 // written by another program, a draft is made of it, and load has to return the
 // message. Nothing changes on the server until the user changes the draft.
 func (s *Service) Continue(ctx context.Context, userID, accountID int64, place mailsync.DraftPlace, load func() ([]byte, error)) (d Draft, err error) {
-	if id, err := s.draftAt(ctx, s.db, accountID, place); err != nil {
+	if id, err := s.draftAt(ctx, s.q, accountID, place); err != nil {
 		return d, err
 	} else if id != 0 {
 		return s.Draft(ctx, userID, id)
@@ -767,7 +698,8 @@ func (s *Service) Continue(ctx context.Context, userID, accountID int64, place m
 	}
 	created := false
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		id, err := s.draftAt(ctx, tx, accountID, place) // another window may have been faster
+		q := s.q.WithTx(tx)
+		id, err := s.draftAt(ctx, q, accountID, place) // another window may have been faster
 		if err != nil {
 			return err
 		}
@@ -776,19 +708,19 @@ func (s *Service) Continue(ctx context.Context, userID, accountID int64, place m
 			if err != nil {
 				return err
 			}
-			var taken bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM drafts WHERE message_id = ? AND account_id = ?)`, u.MessageID, accountID).Scan(&taken); err != nil {
+			taken, err := q.HasDraft(ctx, queries.HasDraftParams{MessageID: u.MessageID, AccountID: known(accountID)})
+			if err != nil {
 				return err
 			}
 			if taken {
 				u.MessageID = ""
 			}
-			if id, err = s.adopt(ctx, tx, userID, accountID, foreign{place, raw, digest(raw)}, u.MessageID, NoNotice); err != nil {
+			if id, err = s.adopt(ctx, q, userID, accountID, foreign{place, raw, digest(raw)}, u.MessageID, NoNotice); err != nil {
 				return err
 			}
 			created = true
 		}
-		d, err = getDraft(ctx, tx, userID, id)
+		d, err = getDraft(ctx, q, userID, id)
 		return err
 	})
 	if err == nil && created {
@@ -798,20 +730,17 @@ func (s *Service) Continue(ctx context.Context, userID, accountID int64, place m
 }
 
 // draftAt returns the draft that a message is a copy of, or 0.
-func (s *Service) draftAt(ctx context.Context, q queryer, accountID int64, p mailsync.DraftPlace) (int64, error) {
-	var id sql.NullInt64
-	var waiting bool
-	err := q.QueryRowContext(ctx, `SELECT draft_id, EXISTS (SELECT 1 FROM outbox WHERE draft_id = c.draft_id) FROM draft_copies AS c
-		WHERE account_id = ? AND mailbox = ? AND uidvalidity = ? AND uid = ?`, accountID, p.Mailbox, p.UIDValidity, p.UID).Scan(&id, &waiting)
+func (s *Service) draftAt(ctx context.Context, q *queries.Queries, accountID int64, p mailsync.DraftPlace) (int64, error) {
+	d, err := q.DraftAt(ctx, queries.DraftAtParams{AccountID: accountID, Mailbox: p.Mailbox, UIDValidity: p.UIDValidity, UID: p.UID})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return 0, nil
 	case err != nil:
 		return 0, err
-	case waiting:
+	case d.Waiting:
 		return 0, ErrWaiting
-	case !id.Valid: // sent or discarded, and about to be deleted
+	case !d.DraftID.Valid: // sent or discarded, and about to be deleted
 		return 0, ErrNotFound
 	}
-	return id.Int64, nil
+	return d.DraftID.Int64, nil
 }

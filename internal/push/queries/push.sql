@@ -1,0 +1,86 @@
+-- A login that has ended may still be in the table for an hour. Devices only count
+-- while theirs is valid.
+
+-- name: SignerKey :one
+SELECT key_enc FROM push_key;
+
+-- name: SetSignerKey :exec
+INSERT OR REPLACE INTO push_key (id, key_enc) VALUES (1, ?);
+
+-- name: DeleteAllDevices :exec
+DELETE FROM push_devices;
+
+-- name: DeleteOtherDevice :exec
+-- The same browser with another login.
+DELETE FROM push_devices WHERE endpoint_hash = ? AND session_id <> ?;
+
+-- name: CountOtherDevices :one
+SELECT COUNT(*) FROM push_devices WHERE user_id = ? AND session_id <> ?;
+
+-- name: StartReminders :exec
+-- Reminders start with the first device. What was due before is not made up for.
+-- Without a time zone, the one from before stays.
+UPDATE users SET time_zone = COALESCE(NULLIF(CAST(@time_zone AS TEXT), ''), time_zone),
+    reminders_since = iif(EXISTS (SELECT 1 FROM push_devices AS d WHERE d.user_id = users.id), reminders_since, CAST(@now AS INTEGER))
+WHERE users.id = @user_id;
+
+-- name: PutDevice :exec
+INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (session_id) DO UPDATE SET endpoint_hash = excluded.endpoint_hash, subscription_enc = excluded.subscription_enc,
+    contact = excluded.contact, name = excluded.name, language = excluded.language;
+
+-- name: Devices :many
+SELECT d.id, d.name, d.created_at, d.last_sent_at, d.session_id = @session_id AS current
+FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.user_id = @user_id ORDER BY d.id;
+
+-- name: DeleteDevice :exec
+DELETE FROM push_devices WHERE user_id = ? AND id = ?;
+
+-- name: DeviceOf :one
+SELECT id FROM push_devices WHERE user_id = ? AND session_id = ?;
+
+-- name: SilentAccounts :many
+SELECT id FROM accounts WHERE user_id = ? AND NOT notify ORDER BY id;
+
+-- name: SetNotify :exec
+UPDATE accounts SET notify = ? WHERE id = ? AND user_id = ?;
+
+-- name: DevicesToNotify :many
+-- Of an account, or of nothing particular if account_id is 0.
+SELECT d.id FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id
+WHERE s.expires_at > @now AND d.user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR EXISTS (
+    SELECT 1 FROM accounts AS a WHERE a.id = @account_id AND a.user_id = d.user_id AND a.enabled AND a.notify)) ORDER BY d.id;
+
+-- name: Target :one
+-- unread is -1 if the user does not want to see it.
+SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
+    CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS language,
+    CAST((SELECT u.notify_detail FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS notify_detail,
+    CAST((SELECT iif(u.unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+        WHERE a.user_id = u.id AND a.enabled AND a.notify AND b.role = 'inbox' AND NOT m.seen), -1) FROM users AS u WHERE u.id = d.user_id) AS INTEGER) AS unread
+FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.id = @id;
+
+-- name: ForgetSubscription :exec
+-- Not if the browser has renewed it meanwhile.
+DELETE FROM push_devices WHERE id = ? AND endpoint_hash = ?;
+
+-- name: SetLastSent :exec
+UPDATE push_devices SET last_sent_at = ? WHERE id = ?;
+
+-- name: TimeZone :one
+SELECT time_zone FROM users WHERE id = ?;
+
+-- name: RemindedUsers :many
+SELECT u.id, u.time_zone, u.reminders_checked_at, u.reminders_since FROM users AS u
+WHERE u.reminders AND EXISTS (SELECT 1 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.user_id = u.id)
+ORDER BY u.id;
+
+-- name: MarkShown :execrows
+INSERT OR IGNORE INTO shown_reminders (user_id, mark, expires_at) VALUES (?, ?, ?);
+
+-- name: SetRemindersChecked :exec
+UPDATE users SET reminders_checked_at = ? WHERE id = ?;
+
+-- name: DeleteOldReminders :exec
+DELETE FROM shown_reminders WHERE expires_at < @now;

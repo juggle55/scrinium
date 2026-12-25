@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/calendar/queries"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
@@ -18,20 +19,11 @@ type ownAddresses []ownAddress
 
 // own returns the addresses of the user, those of accountID first.
 func (s *Store) own(ctx context.Context, userID, accountID int64) (out ownAddresses, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.address, COALESCE(s.name, '') FROM senders s JOIN accounts a ON a.id = s.account_id
-		WHERE a.user_id = ? ORDER BY s.account_id = ? DESC, s.account_id, s.main DESC, s.id`, userID, accountID)
-	if err != nil {
-		return nil, err
+	rows, err := s.q.OwnAddresses(ctx, queries.OwnAddressesParams{UserID: userID, FirstAccountID: accountID})
+	for _, a := range rows {
+		out = append(out, ownAddress{senderID: a.ID, address: a.Address, name: a.Name})
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var a ownAddress
-		if err := rows.Scan(&a.senderID, &a.address, &a.name); err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
+	return out, err
 }
 
 func (o ownAddresses) has(addr string) bool {

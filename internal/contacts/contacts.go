@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/juggle55/scrinium/internal/contacts/queries"
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -52,12 +53,15 @@ func read(data string) (uid string, index davstore.Index, err error) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, objectID, collectionID, c.Name, c.First, c.Last, c.Nickname, c.Affiliation(), string(phones), c.HasPhoto()); err != nil {
+		q := queries.New(tx)
+		if err := q.AddContact(ctx, queries.AddContactParams{
+			ObjectID: objectID, CollectionID: collectionID, Name: c.Name, FirstName: c.First, LastName: c.Last, Nickname: c.Nickname,
+			Organization: c.Affiliation(), Phones: string(phones), HasPhoto: c.HasPhoto(),
+		}); err != nil {
 			return err
 		}
 		words := strings.Join([]string{c.Name, c.First, c.Last, c.Nickname, c.Affiliation()}, " ")
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contact_words (rowid, words) VALUES (?, ?)`, objectID, words); err != nil {
+		if err := q.IndexContactWords(ctx, queries.IndexContactWordsParams{ObjectID: objectID, Words: words}); err != nil {
 			return err
 		}
 		name := strings.Join([]string{c.Name, c.First, c.Middle, c.Last, c.Nickname}, "\n")
@@ -67,8 +71,7 @@ func read(data string) (uid string, index davstore.Index, err error) {
 				other = append(other, e.Value)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contact_search (rowid, name, other, numbers) VALUES (?, ?, ?, ?)`,
-			objectID, name, strings.Join(other, "\n"), digitsOf(numbers)); err != nil {
+		if err := q.IndexContact(ctx, queries.IndexContactParams{ObjectID: objectID, Name: name, Other: strings.Join(other, "\n"), Numbers: digitsOf(numbers)}); err != nil {
 			return err
 		}
 		for i, e := range c.Emails {
@@ -76,8 +79,7 @@ func read(data string) (uid string, index davstore.Index, err error) {
 			if at <= 0 || at == len(e.Value)-1 || strings.ContainsAny(e.Value, " <>,;") {
 				continue // nobody can write to it
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO contact_emails (object_id, position, addr, domain) VALUES (?, ?, ?, ?)`,
-				objectID, i, e.Value, e.Value[at+1:]); err != nil {
+			if err := q.AddContactEmail(ctx, queries.AddContactEmailParams{ObjectID: objectID, Position: int64(i), Addr: e.Value, Domain: e.Value[at+1:]}); err != nil {
 				return err
 			}
 		}
@@ -101,30 +103,25 @@ type AddressBook struct {
 type Store struct {
 	dav *davstore.Store
 	db  *sql.DB
+	q   *queries.Queries
 }
 
 // NewStore returns a Store for the contacts in the copy.
-func NewStore(copy *davstore.Store) *Store { return &Store{copy, copy.DB()} }
+func NewStore(copy *davstore.Store) *Store {
+	return &Store{dav: copy, db: copy.DB(), q: queries.New(copy.DB())}
+}
 
 // AddressBooks returns the address books as they were loaded last.
 func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, read_only, hidden,
-		(SELECT COUNT(*) FROM contacts WHERE collection_id = c.id),
-		(SELECT COUNT(*) FROM dav_objects WHERE collection_id = c.id AND unreadable)
-		FROM dav_collections c WHERE user_id = ? AND kind = ? ORDER BY name COLLATE NOCASE, id`, userID, Kind.Name)
+	rows, err := s.q.AddressBooks(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []AddressBook{}
-	for rows.Next() {
-		var b AddressBook
-		if err := rows.Scan(&b.ID, &b.Name, &b.ReadOnly, &b.Hidden, &b.Contacts, &b.Unreadable); err != nil {
-			return nil, err
-		}
-		out = append(out, b)
+	for _, b := range rows {
+		out = append(out, AddressBook{ID: b.ID, Name: b.Name, ReadOnly: b.ReadOnly, Hidden: b.Hidden, Contacts: int(b.Contacts), Unreadable: int(b.Unreadable)})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // SetHidden stores whether the user wants to see an address book. Its contacts
@@ -153,7 +150,8 @@ func (s *Store) Contacts(ctx context.Context, userID int64) ([]Contact, error) {
 	return s.contacts(ctx, ` ORDER BY k.object_id`, userID)
 }
 
-// contacts loads those of a user. rest is the end of the query.
+// contacts loads those of a user. rest is the end of the query. It is not in a .sql
+// file, because the conditions of a search depend on what the user looks for.
 func (s *Store) contacts(ctx context.Context, rest string, userID int64, args ...any) ([]Contact, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT k.object_id, k.collection_id, k.name, k.first_name, k.last_name, k.nickname, k.organization, k.phones, k.has_photo,
 		(SELECT json_group_array(addr) FROM (SELECT addr FROM contact_emails WHERE object_id = k.object_id ORDER BY position))

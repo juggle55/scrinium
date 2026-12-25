@@ -17,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/send/queries"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/retry"
 )
@@ -72,6 +73,7 @@ type Options struct {
 // Service is the outbox with its worker.
 type Service struct {
 	db       *sql.DB
+	q        *queries.Queries
 	accounts *accounts.Store
 	mail     Mail
 	hub      *events.Hub
@@ -104,7 +106,7 @@ func NewService(db *sql.DB, accounts *accounts.Store, mail Mail, hub *events.Hub
 	if opts.CopyDelay == 0 {
 		opts.CopyDelay = time.Minute
 	}
-	return &Service{db: db, accounts: accounts, mail: mail, copies: newCopier(), hub: hub, opts: opts,
+	return &Service{db: db, q: queries.New(db), accounts: accounts, mail: mail, copies: newCopier(), hub: hub, opts: opts,
 		wake: make(chan struct{}, 1), active: map[int64]int64{}}
 }
 
@@ -114,8 +116,7 @@ func (s *Service) MaxUpload() int64 { return s.opts.MaxUpload }
 // Start begins sending.
 func (s *Service) Start() error {
 	// Whoever stopped us did so while a server had the message in hand.
-	if _, err := s.db.Exec(`UPDATE outbox SET state = 'unclear', error_text = ? WHERE state = 'sending'`,
-		toJSON(phrase.StoppedWhileSending.Say())); err != nil {
+	if err := s.q.InterruptSending(context.Background(), toJSON(phrase.StoppedWhileSending.Say())); err != nil {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
@@ -178,20 +179,19 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (
 		}
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) (err error) {
-		if id, err = queue(ctx, tx, userID, draftID); err != nil {
+		q := s.q.WithTx(tx)
+		if id, err = queue(ctx, q, userID, draftID); err != nil {
 			return err
 		}
 		// Whoever sends what they see wants this version, even if there is a newer one.
-		if _, err := tx.ExecContext(ctx, `UPDATE drafts SET superseded_by = 0 WHERE id = ?`, draftID); err != nil {
+		if err := q.KeepThisVersion(ctx, draftID); err != nil {
 			return err
 		}
 		if when.At.IsZero() {
-			_, err = tx.ExecContext(ctx, `UPDATE outbox SET next_attempt_at = ? WHERE id = ?`, db.Timestamp(time.Now().Add(when.Wait)), id)
-			return err
+			return q.SendFrom(ctx, queries.SendFromParams{NextAttemptAt: db.Timestamp(time.Now().Add(when.Wait)), ID: id})
 		}
 		// It is built again when it is due, for the right date.
-		_, err = tx.ExecContext(ctx, `UPDATE outbox SET next_attempt_at = ?1, send_at = ?1, message = x'' WHERE id = ?2`, db.Timestamp(when.At), id)
-		return err
+		return q.Schedule(ctx, queries.ScheduleParams{At: db.Timestamp(when.At), ID: id})
 	})
 	if err != nil {
 		return 0, err
@@ -201,16 +201,16 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (
 	return id, nil
 }
 
-func queue(ctx context.Context, tx *sql.Tx, userID, draftID int64) (id int64, err error) {
-	d, err := getDraft(ctx, tx, userID, draftID)
+func queue(ctx context.Context, q *queries.Queries, userID, draftID int64) (id int64, err error) {
+	d, err := getDraft(ctx, q, userID, draftID)
 	if err != nil {
 		return 0, err
 	}
-	l, err := finish(ctx, tx, userID, d)
+	l, err := finish(ctx, q, userID, d)
 	if err != nil {
 		return 0, err
 	}
-	return enqueue(ctx, tx, userID, l, orNull(draftID))
+	return enqueue(ctx, q, userID, l, orNull(draftID))
 }
 
 // finished is everything a message is made of.
@@ -222,7 +222,7 @@ type finished struct {
 }
 
 // finish checks a draft for sending it.
-func finish(ctx context.Context, tx *sql.Tx, userID int64, d Draft) (l finished, err error) {
+func finish(ctx context.Context, q *queries.Queries, userID int64, d Draft) (l finished, err error) {
 	l.Outgoing = mime.Outgoing{Date: time.Now(), Subject: d.Subject, Text: d.Text, Rich: d.Rich}
 	for _, f := range []struct {
 		name phrase.Phrase
@@ -242,18 +242,19 @@ func finish(ctx context.Context, tx *sql.Tx, userID int64, d Draft) (l finished,
 		return l, invalid.New(phrase.NoRecipient.Say())
 	}
 
-	var refs string
-	if err := tx.QueryRowContext(ctx, `SELECT in_reply_to, refs FROM drafts WHERE id = ?`, d.ID).Scan(&l.InReplyTo, &refs); err != nil {
+	answers, err := q.References(ctx, d.ID)
+	if err != nil {
 		return l, err
 	}
-	if l.from, err = getSender(ctx, tx, userID, d.SenderID); err != nil {
+	l.InReplyTo = answers.InReplyTo
+	if l.from, err = getSender(ctx, q, userID, d.SenderID); err != nil {
 		return l, err
 	}
 	if l.from.id == 0 {
 		return l, invalid.New(phrase.NoSender.Say())
 	}
-	l.References = strings.Fields(refs)
-	l.Attachments, err = attachments(ctx, tx, d.ID)
+	l.References = strings.Fields(answers.Refs)
+	l.Attachments, err = attachments(ctx, q, d.ID)
 	return l, err
 }
 
@@ -269,7 +270,8 @@ type Letter struct {
 // QueueLetters puts letters into the outbox: all of them or none.
 func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, letters ...Letter) error {
 	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		from, err := getSender(ctx, tx, userID, senderID)
+		q := s.q.WithTx(tx)
+		from, err := getSender(ctx, q, userID, senderID)
 		if err != nil {
 			return err
 		}
@@ -282,12 +284,12 @@ func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, lett
 				all = append(all, a.Addr)
 			}
 			l.Date = time.Now()
-			id, err := enqueue(ctx, tx, userID, finished{l.Outgoing, from, l.Others, all}, sql.NullInt64{})
+			id, err := enqueue(ctx, q, userID, finished{l.Outgoing, from, l.Others, all}, sql.NullInt64{})
 			if err != nil {
 				return err
 			}
 			if l.NoCopy {
-				if _, err := tx.ExecContext(ctx, `UPDATE outbox SET save_copy = 0 WHERE id = ?`, id); err != nil {
+				if err := q.SaveNoCopy(ctx, id); err != nil {
 					return err
 				}
 			}
@@ -303,20 +305,16 @@ func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, lett
 }
 
 // enqueue builds a message and stores it for all recipients.
-func enqueue(ctx context.Context, tx *sql.Tx, userID int64, l finished, draftID sql.NullInt64) (id int64, err error) {
+func enqueue(ctx context.Context, q *queries.Queries, userID int64, l finished, draftID sql.NullInt64) (id int64, err error) {
 	raw, err := l.build()
 	if err != nil {
 		return 0, err
 	}
 	recipients, _ := json.Marshal(l.all) // cannot fail for strings
-	now := db.Timestamp(time.Now())
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, next_attempt_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		userID, l.from.accountID, draftID, l.MessageID, l.From.Addr, string(recipients), l.Subject, mime.BccHeader(l.bcc), raw, now, now).Scan(&id); err != nil {
-		return 0, err
-	}
-	return id, nil
+	return q.Enqueue(ctx, queries.EnqueueParams{
+		UserID: userID, AccountID: l.from.accountID, DraftID: draftID, MessageID: l.MessageID, Sender: l.From.Addr, Recipients: string(recipients),
+		Subject: l.Subject, BccHeader: mime.BccHeader(l.bcc), Message: raw, Now: db.Timestamp(time.Now()),
+	})
 }
 
 // build writes the message. It gets an id unless it has one.
@@ -336,11 +334,12 @@ func (l *finished) build() (raw []byte, err error) {
 // buildNow makes a message of its draft at the moment of sending.
 func (s *Service) buildNow(ctx context.Context, m *message) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		d, err := readDraft(ctx, tx, m.userID, m.draftID, "")
+		q := s.q.WithTx(tx)
+		d, err := getAnyDraft(ctx, q, m.userID, m.draftID)
 		if err != nil {
 			return err
 		}
-		l, err := finish(ctx, tx, m.userID, d)
+		l, err := finish(ctx, q, m.userID, d)
 		if err != nil {
 			return err
 		}
@@ -350,26 +349,16 @@ func (s *Service) buildNow(ctx context.Context, m *message) error {
 		}
 		m.sender, m.recipients, m.bccHeader = l.From.Addr, l.all, mime.BccHeader(l.bcc)
 		recipients, _ := json.Marshal(l.all)
-		_, err = tx.ExecContext(ctx, `UPDATE outbox SET sender = ?, recipients = ?, bcc_header = ?, message = ? WHERE id = ?`,
-			m.sender, string(recipients), m.bccHeader, m.raw, m.id)
-		return err
+		return q.SetMessage(ctx, queries.SetMessageParams{Sender: m.sender, Recipients: string(recipients), BccHeader: m.bccHeader, Message: m.raw, ID: m.id})
 	})
 }
 
-func attachments(ctx context.Context, tx *sql.Tx, draftID int64) (list []mime.Attachment, err error) {
-	rows, err := tx.QueryContext(ctx, `SELECT name, type, data FROM uploads WHERE draft_id = ? ORDER BY id`, draftID)
-	if err != nil {
-		return nil, err
+func attachments(ctx context.Context, q *queries.Queries, draftID int64) (list []mime.Attachment, err error) {
+	files, err := q.UploadedFiles(ctx, draftID)
+	for _, f := range files {
+		list = append(list, mime.Attachment{Name: f.Name, Type: f.Type, Data: f.Data})
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var a mime.Attachment
-		if err := rows.Scan(&a.Name, &a.Type, &a.Data); err != nil {
-			return nil, err
-		}
-		list = append(list, a)
-	}
-	return list, rows.Err()
+	return list, err
 }
 
 // parseAddresses puts where in front of a problem.
@@ -384,37 +373,30 @@ func parseAddresses(where phrase.Phrase, input string) ([]mime.Address, error) {
 
 // Outbox lists the user's messages that are not sent yet, oldest first.
 func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error, o.error_text, o.attempts, o.next_attempt_at, o.created_at,
-			o.draft_id IS NOT NULL AND o.state <> 'sent', o.send_at, COALESCE(d.sender_id, 0), a.enabled
-		FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id LEFT JOIN drafts AS d ON d.id = o.draft_id
-		WHERE o.user_id = ? ORDER BY o.id`, userID)
+	rows, err := s.q.Outbox(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	list := []Item{}
-	for rows.Next() {
-		var i Item
-		var recipients, oldError, errorText string
-		var enabled bool
-		if err := rows.Scan(&i.ID, &i.AccountID, &recipients, &i.Subject, &i.State, &oldError, &errorText, &i.Attempts, &i.NextAttemptAt, &i.CreatedAt, &i.Editable, &i.ScheduledAt, &i.SenderID, &enabled); err != nil {
-			return nil, err
+	for _, r := range rows {
+		i := Item{
+			ID: r.ID, AccountID: r.AccountID, Subject: r.Subject, State: State(r.State), Attempts: r.Attempts, NextAttemptAt: r.NextAttemptAt,
+			CreatedAt: r.CreatedAt, Editable: r.Editable, ScheduledAt: r.SendAt, SenderID: r.SenderID,
 		}
-		if errorText != "" {
-			if err := json.Unmarshal([]byte(errorText), &i.Error); err != nil {
+		if r.ErrorText != "" {
+			if err := json.Unmarshal([]byte(r.ErrorText), &i.Error); err != nil {
 				return nil, err
 			}
-		} else if oldError != "" {
-			i.Error = phrase.Untranslated(oldError)
+		} else if r.Error != "" {
+			i.Error = phrase.Untranslated(r.Error)
 		}
 		var to []string
-		if err := json.Unmarshal([]byte(recipients), &to); err != nil {
+		if err := json.Unmarshal([]byte(r.Recipients), &to); err != nil {
 			return nil, err
 		}
 		i.To = strings.Join(to, ", ")
 		if i.ScheduledAt != "" && i.State == Queued {
-			if !enabled {
+			if !r.Enabled {
 				i.Blocked = phrase.WaitsForAccount.Say()
 			} else if i.SenderID == 0 {
 				i.Blocked = phrase.WaitsForSender.Say()
@@ -422,10 +404,6 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 		}
 		list = append(list, i)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	rows.Close()
 	for i := range list {
 		if list[i].ScheduledAt == "" || list[i].State != Queued || list[i].Blocked != nil {
 			continue
@@ -452,16 +430,14 @@ func (s *Service) Reschedule(ctx context.Context, userID, id int64, at time.Time
 		return err
 	}
 	return s.whileIdle(userID, id, func() error {
-		return s.changeOne(ctx, `UPDATE outbox SET state = 'queued', next_attempt_at = ?1, send_at = ?1, message = x'', attempts = 0, error = '', error_text = ''
-			WHERE id = ?2 AND user_id = ?3 AND state <> 'sent' AND draft_id IS NOT NULL`, db.Timestamp(at), id, userID)
+		return one(s.q.Reschedule(ctx, queries.RescheduleParams{At: db.Timestamp(at), ID: id, UserID: userID}))
 	})
 }
 
 // Retry sends it now.
 func (s *Service) Retry(ctx context.Context, userID, id int64) error {
 	return s.whileIdle(userID, id, func() error {
-		return s.changeOne(ctx, `UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), send_at = '', next_attempt_at = ? WHERE id = ? AND user_id = ?`,
-			db.Timestamp(time.Now()), id, userID)
+		return one(s.q.Retry(ctx, queries.RetryParams{NextAttemptAt: db.Timestamp(time.Now()), ID: id, UserID: userID}))
 	})
 }
 
@@ -474,8 +450,9 @@ func (s *Service) Discard(ctx context.Context, userID, id int64) error {
 // Edit takes a message out of the outbox and returns the draft it came from.
 func (s *Service) Edit(ctx context.Context, userID, id int64) (draftID int64, err error) {
 	err = s.whileIdle(userID, id, func() error {
-		return notFound(s.db.QueryRowContext(ctx, `DELETE FROM outbox WHERE id = ? AND user_id = ? AND state <> 'sent' AND draft_id IS NOT NULL
-			RETURNING draft_id`, id, userID).Scan(&draftID))
+		draft, err := s.q.TakeOut(ctx, queries.TakeOutParams{ID: id, UserID: userID})
+		draftID = draft.Int64
+		return notFound(err)
 	})
 	return draftID, err
 }
@@ -486,8 +463,8 @@ func (s *Service) whileIdle(userID, id int64, f func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, busy := s.active[id]; busy {
-		var own bool
-		if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM outbox WHERE id = ? AND user_id = ?)`, id, userID).Scan(&own); err != nil {
+		own, err := s.q.IsInOutbox(context.Background(), queries.IsInOutboxParams{ID: id, UserID: userID})
+		if err != nil {
 			return err
 		} else if !own {
 			return ErrNotFound
@@ -506,10 +483,11 @@ func (s *Service) whileIdle(userID, id int64, f func() error) error {
 // remove deletes a message together with its draft.
 func (s *Service) remove(ctx context.Context, userID, id int64) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = (SELECT draft_id FROM outbox WHERE id = ? AND user_id = ?)`, id, userID); err != nil {
+		q := s.q.WithTx(tx)
+		if err := q.DeleteDraftOf(ctx, queries.DeleteDraftOfParams{ID: id, UserID: userID}); err != nil {
 			return err
 		}
-		return one(tx.ExecContext(ctx, `DELETE FROM outbox WHERE id = ? AND user_id = ?`, id, userID))
+		return one(q.DeleteFromOutbox(ctx, queries.DeleteFromOutboxParams{ID: id, UserID: userID}))
 	})
 }
 
@@ -559,30 +537,21 @@ func (s *Service) run(ctx, sending context.Context) {
 func (s *Service) dispatch(ctx context.Context, start func(id int64)) (wait time.Duration, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT o.id, o.account_id, o.next_attempt_at, o.send_at <> '' AND o.state = 'queued' FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id
-		WHERE o.state IN ('queued', 'sent') AND (a.enabled OR o.send_at = '') ORDER BY o.next_attempt_at, o.id`)
+	messages, err := s.q.ToSend(ctx)
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
 	wait = time.Hour
 	busy := map[int64]bool{}
 	var missed []int64
 	for _, account := range s.active {
 		busy[account] = true
 	}
-	for rows.Next() {
-		var id, account int64
-		var at string
-		var scheduled bool
-		if err := rows.Scan(&id, &account, &at, &scheduled); err != nil {
-			return 0, err
-		}
-		if busy[account] {
+	for _, m := range messages {
+		if busy[m.AccountID] {
 			continue // the end of that attempt wakes us
 		}
-		due, err := time.Parse(time.RFC3339, at)
+		due, err := time.Parse(time.RFC3339, m.NextAttemptAt)
 		if err != nil {
 			return 0, err
 		}
@@ -591,17 +560,13 @@ func (s *Service) dispatch(ctx context.Context, start func(id int64)) (wait time
 			wait = min(wait, left, time.Minute)
 			break // the others are later
 		}
-		if scheduled && time.Since(due) > tooLate {
-			missed = append(missed, id)
+		if m.Scheduled && time.Since(due) > tooLate {
+			missed = append(missed, m.ID)
 			continue
 		}
-		s.active[id], busy[account] = account, true
-		start(id)
+		s.active[m.ID], busy[m.AccountID] = m.AccountID, true
+		start(m.ID)
 	}
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	rows.Close()
 	return wait, s.askAgain(ctx, missed)
 }
 
@@ -609,9 +574,8 @@ func (s *Service) dispatch(ctx context.Context, start func(id int64)) (wait time
 // long ago.
 func (s *Service) askAgain(ctx context.Context, ids []int64) error {
 	for _, id := range ids {
-		var userID int64
-		if err := s.db.QueryRowContext(ctx, `UPDATE outbox SET state = 'failed', error_text = ? WHERE id = ? RETURNING user_id`,
-			toJSON(phrase.TooLateToSend.Say()), id).Scan(&userID); err != nil {
+		userID, err := s.q.TooLate(ctx, queries.TooLateParams{ErrorText: toJSON(phrase.TooLateToSend.Say()), ID: id})
+		if err != nil {
 			return err
 		}
 		s.changed(userID)
@@ -631,14 +595,15 @@ type message struct {
 }
 
 func (s *Service) load(ctx context.Context, id int64) (m message, err error) {
-	var recipients string
-	err = s.db.QueryRowContext(ctx, `
-		SELECT id, user_id, account_id, COALESCE(draft_id, 0), state, message_id, sender, recipients, bcc_header, message, attempts, save_copy FROM outbox WHERE id = ?`, id).
-		Scan(&m.id, &m.userID, &m.accountID, &m.draftID, &m.state, &m.messageID, &m.sender, &recipients, &m.bccHeader, &m.raw, &m.attempts, &m.saveCopy)
+	o, err := s.q.Outgoing(ctx, id)
 	if err != nil {
 		return m, notFound(err)
 	}
-	return m, json.Unmarshal([]byte(recipients), &m.recipients)
+	m = message{
+		id: o.ID, userID: o.UserID, accountID: o.AccountID, draftID: o.DraftID, state: State(o.State), messageID: o.MessageID, sender: o.Sender,
+		bccHeader: o.BccHeader, raw: o.Message, attempts: o.Attempts, saveCopy: o.SaveCopy,
+	}
+	return m, json.Unmarshal([]byte(o.Recipients), &m.recipients)
 }
 
 // attempt sends one message, or stores its copy if it is sent already. It returns
@@ -718,11 +683,11 @@ func (s *Service) storeSuccess(ctx context.Context, m message, saveSent bool) er
 		return s.remove(ctx, m.userID, m.id)
 	}
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = (SELECT draft_id FROM outbox WHERE id = ?)`, m.id); err != nil {
+		q := s.q.WithTx(tx)
+		if err := q.DeleteDraftOfSent(ctx, m.id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE outbox SET state = 'sent', error = '', error_text = '', attempts = 0 WHERE id = ?`, m.id)
-		return err
+		return q.SetSent(ctx, m.id)
 	})
 }
 
@@ -742,7 +707,7 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 	if state == Queued {
 		err = s.postpone(store, m, Queued, explain(cause))
 	} else {
-		_, err = s.db.ExecContext(store, `UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1 WHERE id = ?`, state, toJSON(explain(cause)), m.id)
+		err = s.q.SetFailed(store, queries.SetFailedParams{State: string(state), ErrorText: toJSON(explain(cause)), ID: m.id})
 	}
 	if err != nil {
 		log.Error("cannot update the outbox", "err", err)
@@ -751,9 +716,7 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 
 func (s *Service) postpone(ctx context.Context, m message, state State, reason phrase.Text) error {
 	wait := retry.Delay(s.opts.MinBackoff, s.opts.MaxBackoff, m.attempts)
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1, next_attempt_at = ? WHERE id = ?`,
-		state, toJSON(reason), db.Timestamp(time.Now().Add(wait)), m.id)
-	return err
+	return s.q.Postpone(ctx, queries.PostponeParams{State: string(state), ErrorText: toJSON(reason), NextAttemptAt: db.Timestamp(time.Now().Add(wait)), ID: m.id})
 }
 
 // toJSON returns a text for the column error_text.

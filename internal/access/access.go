@@ -13,6 +13,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
+	"github.com/juggle55/scrinium/internal/access/queries"
 )
 
 var (
@@ -41,58 +43,71 @@ type Grant struct {
 // Kind is what an id belongs to: they are only unique among the same kind.
 type Kind struct {
 	name string
-	// owners finds the ids in a JSON array, and the owner of each.
-	owners string
+	// owners is a pointer so that kinds can be compared.
+	owners *finder
 }
 
 func (k Kind) String() string { return k.name }
 
-const wanted = ` IN (SELECT value FROM json_each(?))`
+// finder returns the owners of those ids in a JSON array that exist.
+type finder func(ctx context.Context, q *queries.Queries, ids string) (map[int64]int64, error)
+
+func newKind[R ~struct{ ID, UserID int64 }](name string, find func(*queries.Queries, context.Context, string) ([]R, error)) Kind {
+	var owners finder = func(ctx context.Context, q *queries.Queries, ids string) (map[int64]int64, error) {
+		rows, err := find(q, ctx, ids)
+		owners := map[int64]int64{}
+		for _, r := range rows {
+			row := struct{ ID, UserID int64 }(r)
+			owners[row.ID] = row.UserID
+		}
+		return owners, err
+	}
+	return Kind{name, &owners}
+}
 
 var (
 	// Account is a mail account with its settings.
-	Account = Kind{"account", `SELECT id, user_id FROM accounts WHERE id` + wanted}
+	Account = newKind("account", (*queries.Queries).AccountOwners)
 	// Mailbox is a folder of an account, and what is in it.
-	Mailbox = Kind{"mailbox", `SELECT b.id, a.user_id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE b.id` + wanted}
-	Message = Kind{"message", `SELECT m.id, a.user_id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-		JOIN accounts AS a ON a.id = b.account_id WHERE m.id` + wanted}
+	Mailbox = newKind("mailbox", (*queries.Queries).MailboxOwners)
+	Message = newKind("message", (*queries.Queries).MessageOwners)
 	// Sender is an address of an account. Sending from it needs Write.
-	Sender = Kind{"sender", `SELECT s.id, a.user_id FROM senders AS s JOIN accounts AS a ON a.id = s.account_id WHERE s.id` + wanted}
+	Sender = newKind("sender", (*queries.Queries).SenderOwners)
 
-	Draft = Kind{"draft", `SELECT id, user_id FROM drafts WHERE id` + wanted}
+	Draft = newKind("draft", (*queries.Queries).DraftOwners)
 	// Upload is a file that is attached to a draft.
-	Upload = Kind{"upload", `SELECT u.id, d.user_id FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id WHERE u.id` + wanted}
+	Upload = newKind("upload", (*queries.Queries).UploadOwners)
 	// Outgoing is a message in the outbox.
-	Outgoing = Kind{"outgoing message", `SELECT id, user_id FROM outbox WHERE id` + wanted}
+	Outgoing = newKind("outgoing message", (*queries.Queries).OutgoingOwners)
 
 	// Calendar is a calendar with its name and colour, and what is in it.
-	Calendar = Kind{"calendar", `SELECT id, user_id FROM dav_collections WHERE kind = 'calendar' AND id` + wanted}
-	Event    = Kind{"event", `SELECT e.object_id, c.user_id FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id WHERE e.object_id` + wanted}
+	Calendar = newKind("calendar", (*queries.Queries).CalendarOwners)
+	Event    = newKind("event", (*queries.Queries).EventOwners)
 
 	// Collection is a calendar or an address book, if it does not matter which.
-	Collection = Kind{"collection", `SELECT id, user_id FROM dav_collections WHERE id` + wanted}
+	Collection = newKind("collection", (*queries.Queries).CollectionOwners)
 
-	AddressBook = Kind{"address book", `SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id` + wanted}
-	Contact     = Kind{"contact", `SELECT k.object_id, c.user_id FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id WHERE k.object_id` + wanted}
+	AddressBook = newKind("address book", (*queries.Queries).AddressBookOwners)
+	Contact     = newKind("contact", (*queries.Queries).ContactOwners)
 
 	// Device is a browser that gets notifications.
-	Device = Kind{"device", `SELECT id, user_id FROM push_devices WHERE id` + wanted}
+	Device = newKind("device", (*queries.Queries).DeviceOwners)
 	// Session is a login.
-	Session = Kind{"session", `SELECT id, user_id FROM sessions WHERE id` + wanted}
+	Session = newKind("session", (*queries.Queries).SessionOwners)
 	// Passkey is a key that its user can log in with.
-	Passkey = Kind{"passkey", `SELECT id, user_id FROM passkeys WHERE id` + wanted}
+	Passkey = newKind("passkey", (*queries.Queries).PasskeyOwners)
 )
 
 // Checker answers the questions.
 type Checker struct {
-	db      *sql.DB
+	q       *queries.Queries
 	imports func(id string) (owner int64, ok bool)
 }
 
 // New returns a Checker. Imports are only in memory, so imports has to find the
 // owner of one.
 func New(db *sql.DB, imports func(id string) (owner int64, ok bool)) *Checker {
-	return &Checker{db: db, imports: imports}
+	return &Checker{q: queries.New(db), imports: imports}
 }
 
 // decide is the rule for everything.
@@ -114,21 +129,16 @@ func (c *Checker) Each(ctx context.Context, userID int64, kind Kind, ids []int64
 	if err != nil {
 		return nil, err
 	}
-	rows, err := c.db.QueryContext(ctx, kind.owners, string(list))
+	owners, err := (*kind.owners)(ctx, c.q, string(list))
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, owner int64
-		if err := rows.Scan(&id, &owner); err != nil {
-			return nil, err
-		}
+	for id, owner := range owners {
 		if g := decide(userID, owner); g.Level > Nothing {
 			grants[id] = g
 		}
 	}
-	return grants, rows.Err()
+	return grants, nil
 }
 
 // Ask returns what a user may do with something, or an error if that is less than

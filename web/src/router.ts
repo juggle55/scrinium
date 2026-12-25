@@ -200,6 +200,21 @@ export function usePath(): string {
   return useSyncExternalStore(subscribe, () => kept?.path ?? window.location.pathname);
 }
 
+/** What is after the "#". Only the link of an invitation has something there. */
+export function useFragment(): string {
+  return useSyncExternalStore(
+    (changedPage) => {
+      const end = subscribe(changedPage);
+      window.addEventListener("hashchange", changedPage);
+      return () => {
+        end();
+        window.removeEventListener("hashchange", changedPage);
+      };
+    },
+    () => window.location.hash,
+  );
+}
+
 /** What navigate stored with this page. It survives going back and reloading. */
 export function usePageState<T>(): T | null {
   // As text, because React needs the same value until something changes.

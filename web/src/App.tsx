@@ -14,6 +14,7 @@ import Frame from "./frame/Frame";
 import { MenuButton } from "./frame/MenuButton";
 import { language, pickLanguage, setLanguage, t } from "./i18n";
 import { saveOfflinePage } from "./install";
+import Invite from "./Invite";
 import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import { lookOf } from "./look.ts";
@@ -35,6 +36,7 @@ import { useWrite } from "./write";
 
 export default function App() {
   const me = useQuery({ queryKey: meKey, queryFn: loadUser });
+  const invited = /^\/invite\/?$/.test(usePath());
   const preferences = useQuery({ ...preferencesQuery, enabled: !!me.data });
   const locales = useQuery(localesQuery);
   const loading = me.isPending || (!!me.data && preferences.isPending);
@@ -83,6 +85,9 @@ export default function App() {
         </p>
       </main>
     );
+  }
+  if (invited) {
+    return <Invite user={me.data} />;
   }
   return me.data === null ? <Login /> : <Shell user={me.data} />;
 }

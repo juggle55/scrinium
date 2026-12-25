@@ -41,6 +41,28 @@
     "passkey": "Mit einem Passkey anmelden",
     "wrongPasskey": "Dieser Passkey wurde nicht angenommen. Versuche es noch einmal oder nimm dein Passwort."
   },
+  "joining": {
+    "title": "Hallo, {name}",
+    "text": "Wähle ein Passwort für Scrinium. Damit und mit deinem Benutzernamen {name} meldest du dich ab jetzt an.",
+    "password": "Passwort",
+    "again": "Passwort noch einmal",
+    "go": "Speichern und anmelden",
+    "over": "Diese Einladung funktioniert nicht mehr",
+    "overText": "Sie ist abgelaufen, wurde schon benutzt oder durch eine neuere ersetzt. Bitte einen Administrator von Scrinium um eine neue.",
+    "incomplete": "Dieser Link ist nicht vollständig",
+    "incompleteText": "Öffne ihn noch einmal aus der Nachricht, die du bekommen hast, oder kopiere ihn ganz. Hilft das nicht, bitte einen Administrator von Scrinium um einen neuen.",
+    "locked": "Du kannst dich gerade nicht anmelden",
+    "failed": "Das hat nicht geklappt",
+    "otherUser": "Du bist angemeldet als {name}",
+    "otherUserText": "Diese Einladung ist für {name}. Um sie zu benutzen, melde dich hier zuerst ab. Was du geschrieben hast, wird vorher gespeichert.",
+    "logOut": "Abmelden und weiter",
+    "toScrinium": "Zu Scrinium",
+    "done": "Willkommen, {name}",
+    "doneText": "Dein Passwort ist gespeichert, und du bist angemeldet.",
+    "passkey": "Mit einem Passkey kannst du dich auf diesem Gerät beim nächsten Mal mit Fingerabdruck, Gesicht oder PIN anmelden. Dein Passwort gilt weiter.",
+    "passkeyAdded": "Der Passkey ist hinzugefügt.",
+    "notNow": "Jetzt nicht"
+  },
   "folders": {
     "inbox": "Posteingang",
     "drafts": "Entwürfe",

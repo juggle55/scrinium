@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, inBrowser, phone, until, wide } from "../browser.mjs";
-import { at, dialog, discard, entry, field, nav, open, sent, stay, type } from "../settings.mjs";
+import { at, dialog, discard, entry, field, nav, onlyOnThePage, open, sent, stay, type } from "../settings.mjs";
 
 const text = "document.querySelector('main').innerText";
 const says = (what) => `${text}.includes(${JSON.stringify(what)})`;
@@ -26,14 +26,6 @@ async function confirm(page) {
 async function choose(page, password = "a long password") {
   await type(page, "Passwort für den Benutzer", password);
   await type(page, "Dasselbe Passwort noch einmal", password);
-}
-/** The link is on the page and nowhere else. */
-async function onlyOnThePage(page, api, token) {
-  const kept = await page.run("(async () => JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }, document.cookie, document.title, await caches?.keys?.(), await indexedDB.databases()]))()");
-  assert.ok(!kept.includes(token), kept);
-  assert.ok(!api.addresses.some((a) => a.includes(token)));
-  // Nor in a field, which some browsers keep over a restart.
-  assert.equal(await ask(page, `[...document.querySelectorAll("input, textarea")].some((f) => f.value.includes(${JSON.stringify(token)}))`), false);
 }
 
 describe("users in the settings", { concurrency: 4 }, () => {

@@ -41,6 +41,28 @@
     "passkey": "Log in with a passkey",
     "wrongPasskey": "This passkey was not accepted. Try again, or use your password."
   },
+  "joining": {
+    "title": "Hello, {name}",
+    "text": "Choose a password for Scrinium. From now on, you log in with it and your user name, {name}.",
+    "password": "Password",
+    "again": "Password again",
+    "go": "Save and log in",
+    "over": "This invitation does not work any more",
+    "overText": "It has ended, was used already, or was replaced by a newer one. Ask an administrator of Scrinium for a new one.",
+    "incomplete": "This link is not complete",
+    "incompleteText": "Open it again from the message that you got, or copy all of it. If that does not help, ask an administrator of Scrinium for a new one.",
+    "locked": "You cannot log in right now",
+    "failed": "That did not work",
+    "otherUser": "You are logged in as {name}",
+    "otherUserText": "This invitation is for {name}. To use it, log out here first. What you have written is stored before that.",
+    "logOut": "Log out and go on",
+    "toScrinium": "Go to Scrinium",
+    "done": "Welcome, {name}",
+    "doneText": "Your password is saved, and you are logged in.",
+    "passkey": "With a passkey, you can log in on this device with a fingerprint, your face or its PIN next time. Your password keeps working.",
+    "passkeyAdded": "The passkey has been added.",
+    "notNow": "Not now"
+  },
   "folders": {
     "inbox": "Inbox",
     "drafts": "Drafts",

@@ -676,6 +676,28 @@ export type Texts = {
     update: string;
     yourAnswer: string;
   };
+  joining: {
+    again: string;
+    done: (args: { name: string }) => string;
+    doneText: string;
+    failed: string;
+    go: string;
+    incomplete: string;
+    incompleteText: string;
+    locked: string;
+    logOut: string;
+    notNow: string;
+    otherUser: (args: { name: string }) => string;
+    otherUserText: (args: { name: string }) => string;
+    over: string;
+    overText: string;
+    passkey: string;
+    passkeyAdded: string;
+    password: string;
+    text: (args: { name: string }) => string;
+    title: (args: { name: string }) => string;
+    toScrinium: string;
+  };
   keep: string;
   later: {
     monday: string;

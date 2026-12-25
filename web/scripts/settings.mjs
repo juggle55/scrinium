@@ -1,5 +1,6 @@
 // What the tests of the settings have in common. The browser is German there.
 
+import assert from "node:assert/strict";
 import { ask, until } from "./browser.mjs";
 
 /** The areas by their addresses, as the browser shows them. */
@@ -31,3 +32,12 @@ export const stay = async (page) => {
   await ask(page, `[...${dialog}.querySelectorAll("button")].find((b) => b.innerText === "Abbrechen").click()`);
   await until(page, `!${dialog}`);
 };
+
+/** The token of an invitation is on the page, but in nothing that is stored or sent. */
+export async function onlyOnThePage(page, api, token) {
+  const kept = await page.run("(async () => JSON.stringify([location.href, history.state, { ...localStorage }, { ...sessionStorage }, document.cookie, document.title, await caches?.keys?.(), await indexedDB.databases()]))()");
+  assert.ok(!kept.includes(token), kept);
+  assert.ok(!api.addresses.some((a) => a.includes(token)));
+  // Nor in a field, which some browsers keep over a restart.
+  assert.equal(await ask(page, `[...document.querySelectorAll("input, textarea")].some((f) => f.value.includes(${JSON.stringify(token)}))`), false);
+}

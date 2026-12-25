@@ -32,7 +32,7 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
 
 for (const width of [320, 390, 768, 1024, 1200, 1440]) {
   inBrowser(`nothing scrolls sideways at ${width} px`, "/settings", { width, height: 700 }, async (page) => {
-    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/new", "/accounts/1/senders"]) {
+    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/new", "/accounts/1/senders", "/users/2", "/users/new"]) {
       await ask(page, `(history.replaceState(null, "", "/settings${path}"), dispatchEvent(new Event("popstate")))`);
       await until(page, `${path ? "heading() !== 'Einstellungen' && " : ""}document.querySelector("main :is(button, label, section p)")`);
       const out = await ask(page, `[document.documentElement.scrollWidth - innerWidth, ...all("main, main div, main ul, nav").filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "hidden").map((el) => el.outerHTML.slice(0, 160))]`);
@@ -138,6 +138,7 @@ const settings = [
   ["Chrome, Linux umbenennen", "security"],
   ["Chrome, Linux löschen", "security"],
   ["Überall sonst abmelden", "security"],
+  ["Benutzer hinzufügen", "users"],
 ];
 /** What the browser has for each control in the area: its label, or its own text. */
 const controls = `[...document.querySelectorAll("main button, main a[href], main label")].filter(visible).map((el) =>
@@ -324,7 +325,7 @@ inBrowser("logging out on a phone", "/settings", phone, async (page, api) => {
 inBrowser("after choosing an area, the focus is on its heading", "/settings", wide, async (page) => {
   await until(page, open("accounts"));
   assert.equal(await ask(page, "document.activeElement === document.body"), true); // nobody has chosen it
-  await ask(page, `[...${nav}.querySelectorAll("button")].at(-2).focus()`);
+  await ask(page, `[...${nav}.querySelectorAll("button")].at(-3).focus()`);
   await page.press("Enter");
   await until(page, `${open("security")} && document.activeElement === document.querySelector("h1")`);
   await page.press("Tab");
@@ -476,7 +477,7 @@ inBrowser("without a key on the server, the accounts and the notifications say w
 }, { secretKey: false });
 
 inBrowser("every control has a name, and every note belongs to one", "/settings", wide, async (page) => {
-  for (const path of [...Object.keys(areas), "accounts/1", "accounts/new", "accounts/1/senders"]) {
+  for (const path of [...Object.keys(areas), "accounts/1", "accounts/new", "accounts/1/senders", "users/2", "users/new"]) {
     await ask(page, `(history.replaceState(null, "", "/settings/${path}"), dispatchEvent(new Event("popstate")))`);
     await until(page, `${at(`/settings/${path}`)} && document.querySelector("main :is(button, section p)")`);
     const nameless = await ask(page, `[...document.querySelectorAll("main :is(button, input, select, textarea, a[href])")].filter((el) => visible(el) && !(el.ariaLabel || el.innerText?.trim() || el.closest("label")?.innerText.trim())).map((el) => el.outerHTML.slice(0, 160))`);
@@ -491,7 +492,7 @@ inBrowser("every control has a name, and every note belongs to one", "/settings"
 
 for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48]]) {
   inBrowser(`every target is large enough on ${name}`, "/settings", size, async (page) => {
-    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/1/senders"]) {
+    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/1/senders", "/users/1", "/users/2", "/users/new"]) {
       await ask(page, `(history.replaceState(null, "", "/settings${path}"), dispatchEvent(new Event("popstate")))`);
       await until(page, `${path ? "heading() !== 'Einstellungen' && " : ""}document.querySelector("main :is(button, label, section p)")`);
       assert.deepEqual(await ask(page, tooSmall(least)), [], path);

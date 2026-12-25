@@ -5,7 +5,7 @@ import { api, ApiError, type PasskeyLogin } from "./api";
 import { t } from "./i18n";
 import { Failure } from "./parts";
 import { explainPasskeyError, loginWithPasskey, passkeysSupported, suggestPasskeys } from "./passkeys";
-import { setUser } from "./session";
+import { farewell, setUser } from "./session";
 import { Button } from "./ui/Button";
 import { Field, Input } from "./ui/Field";
 
@@ -70,6 +70,7 @@ function usePasskeyLogin() {
 
 export default function Login() {
   const passkey = usePasskeyLogin();
+  const said = farewell.use();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const login = useMutation({
@@ -91,6 +92,7 @@ export default function Login() {
           <img src="/favicon.svg" alt="" className="h-8 w-8" />
           <h1 className="text-18 font-semibold tracking-tight">Scrinium</h1>
         </div>
+        {said && <p role="status">{said}</p>}
         <Field label={t.userName}>
           <Input
             name="username"

@@ -97,6 +97,11 @@ test("the areas of the settings have addresses", () => {
   assert.deepEqual(settings("/settings/accounts/3"), { ...open, account: 3, senders: false });
   assert.deepEqual(settings("/settings/accounts/3/senders"), { ...open, account: 3, senders: true });
   assert.deepEqual(settings("/settings/accounts/x"), { ...open, account: 0, senders: false }); // there is none
+  const users = { path: "/settings/users", area: "users" };
+  assert.deepEqual(settings("/settings/users/new"), { ...users, user: "new" });
+  assert.deepEqual(settings("/settings/users/3"), { ...users, user: 3 });
+  assert.deepEqual(settings("/settings/users/x"), { ...users, user: 0 }); // there is none
+  assert.deepEqual(settings("/settings/users/3/senders"), users);
   // What does not exist, or what the user does not see, is the start of the settings.
   for (const address of ["/settings/nothing", "/settings/accounts/3/nothing", "/settings/constructor"]) {
     assert.deepEqual(settings(address), { path: "/settings" });
@@ -109,7 +114,9 @@ test("an area can be for some users only", () => {
   const all: Area[] = [{ id: "app", icon: "device" }, { id: "security", icon: "security", sees: (u) => u.admin }];
   assert.deepEqual(areasOf(user, all).map((a) => a.id), ["app"]);
   assert.deepEqual(areasOf({ ...user, admin: true }, all).map((a) => a.id), ["app", "security"]);
-  assert.deepEqual(areasOf(user), areas);
+  assert.deepEqual(areasOf({ ...user, admin: true }), areas);
+  assert.deepEqual(areasOf(user), areas.filter((a) => a.id !== "users"));
+  assert.deepEqual(readPlace("/settings/users/3", areasOf(user)), { part: "settings", path: "/settings" });
 });
 
 test("which views a change in a folder concerns", () => {

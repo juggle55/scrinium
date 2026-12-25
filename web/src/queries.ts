@@ -51,6 +51,12 @@ export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.lis
 export function reloadLogins() {
   [passkeysQuery.queryKey, loginsQuery.queryKey, notificationsQuery.queryKey].forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
+/**
+ * For administrators. Nobody announces what another one or the command line does, so it is loaded
+ * again every half a minute while someone looks at it, and whenever they come back to the window.
+ */
+export const usersQuery = queryOptions({ queryKey: ["users"], queryFn: api.listUsers, refetchInterval: 30_000 });
+export const reloadUsers = () => void reloadQueries(queryClient, { queryKey: usersQuery.queryKey });
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.getDAVAccount });
 
 export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.getImport });

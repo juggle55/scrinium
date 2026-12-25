@@ -1,10 +1,10 @@
 import { notify } from "./actions";
 import { t } from "./i18n";
 
-/** Copies a text, and says in the status line whether that worked. */
-export async function copy(text: string) {
+/** Copies a text, and says in the status line whether that worked. said is for a text that should not show there. */
+export async function copy(text: string, said = t.copied({ text })) {
   const done = await write(text);
-  notify(done ? t.copied({ text }) : t.notCopied, !done);
+  notify(done ? said : t.notCopied, !done);
 }
 
 async function write(text: string): Promise<boolean> {

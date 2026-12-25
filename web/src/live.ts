@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, preferencesQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, viewsQuery,
+  outboxQuery, preferencesQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadUsers, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -39,6 +39,7 @@ export function useLiveUpdates() {
         reloadCalendar();
         reloadContacts();
         reloadLogins();
+        reloadUsers();
       };
       const on = (event: LiveEvent, handle: (data: string) => void) =>
         source.addEventListener(event, (e: MessageEvent<string>) => handle(e.data));

@@ -9,6 +9,7 @@ import "./screens/calendar.test.mjs";
 import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
 import "./screens/settings.test.mjs";
+import "./screens/users.test.mjs";
 import "./screens/writing.test.mjs";
 
 const rows = "document.querySelectorAll('[data-list] li[data-message]').length > 0";

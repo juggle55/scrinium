@@ -191,6 +191,7 @@ function Gallery() {
       <Part title="EntryRow" className="!px-0">
         <EntryRow icon="envelope" name={parts.mail} detail={sample.messages[1].preview} alert={actions.delete} />
         <EntryRow icon="calendar" name={parts.calendar} />
+        <EntryRow icon={<Avatar initials="AB" name="Anna Bennett" />} name="Anna Bennett" detail={sample.messages[1].preview} />
       </Part>
       <Part title="PersonRow" className="space-y-0.5">
         {accounts.map((a, i) => (

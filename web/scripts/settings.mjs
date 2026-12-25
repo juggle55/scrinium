@@ -4,7 +4,7 @@ import { ask, until } from "./browser.mjs";
 
 /** The areas by their addresses, as the browser shows them. */
 export const areas = {
-  accounts: "Mailkonten", mail: "Lesen und Schreiben", calendar: "Kalender und Kontakte", appearance: "Darstellung", notifications: "Benachrichtigungen", security: "Sicherheit", app: "App",
+  accounts: "Mailkonten", mail: "Lesen und Schreiben", calendar: "Kalender und Kontakte", appearance: "Darstellung", notifications: "Benachrichtigungen", security: "Sicherheit", users: "Benutzer", app: "App",
 };
 export const nav = `all("nav").find((n) => n.getAttribute("aria-label") === "Einstellungen")`;
 export const dialog = "document.querySelector('dialog[open]')";

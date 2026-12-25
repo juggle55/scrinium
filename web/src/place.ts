@@ -31,7 +31,9 @@ export type Place = {
   area?: AreaId;
   /** The account that is open there, or a new one. 0 is one that cannot exist. */
   account?: number | "new";
-  /** Its addresses are open, and not its form. */
+  /** The same for the user that is open there. */
+  user?: number | "new";
+  /** The addresses of the account are open, and not its form. */
   senders?: boolean;
   /** The draft that is being written, in the place of what is open otherwise. */
   draft?: number;
@@ -59,13 +61,15 @@ export function readPlace(address: string, seen = areas): Place {
 function readPage(address: string, seen: Area[]): Place {
   const part = /^\/(calendar|contacts|settings)(\/|$)/.exec(address)?.[1] as Part | undefined;
   if (part === "settings") {
-    const [, name, account, senders] = /^\/settings\/([\w-]+)(?:\/([\w-]+)(\/senders)?)?\/?$/.exec(address) ?? [];
+    const [, name, one, senders] = /^\/settings\/([\w-]+)(?:\/([\w-]+)(\/senders)?)?\/?$/.exec(address) ?? [];
     const area = seen.find((a) => a.id === name)?.id;
+    const whom = one === "new" ? one : Number(one) || 0;
     return {
       part,
       path: area ? areaPath(area) : "/settings",
       ...(area && { area }),
-      ...(area === "accounts" && account && { account: account === "new" ? account : Number(account) || 0, senders: !!senders }),
+      ...(area === "users" && one && !senders && { user: whom }),
+      ...(area === "accounts" && one && { account: whom, senders: !!senders }),
     };
   }
   if (part) {

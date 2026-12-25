@@ -6,7 +6,7 @@
 import type { User } from "../apiTypes.ts";
 import type { IconName } from "../ui/icons.ts";
 
-export type AreaId = "accounts" | "mail" | "calendar" | "appearance" | "notifications" | "security" | "app";
+export type AreaId = "accounts" | "mail" | "calendar" | "appearance" | "notifications" | "security" | "users" | "app";
 
 export type Area = {
   /** Also the last part of its address. */
@@ -23,6 +23,7 @@ export const areas: Area[] = [
   { id: "appearance", icon: "appearance" },
   { id: "notifications", icon: "bell" },
   { id: "security", icon: "security" },
+  { id: "users", icon: "users", sees: (user) => user.admin },
   { id: "app", icon: "device" },
 ];
 
@@ -32,4 +33,5 @@ export const areasOf = (user: User, all = areas) => all.filter(({ sees }) => see
 export const areaPath = (id: AreaId) => `/settings/${id}`;
 /** Its entry with the form, or that for a new one. */
 export const accountPath = (id: number | "new") => `${areaPath("accounts")}/${id}`;
+export const userPath = (id: number | "new") => `${areaPath("users")}/${id}`;
 export const sendersPath = (id: number) => `${accountPath(id)}/senders`;

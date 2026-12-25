@@ -16,6 +16,8 @@ import MailArea from "./MailArea";
 import NotificationArea from "./NotificationArea";
 import { Content } from "./Section";
 import SecurityArea from "./SecurityArea";
+import UserPage from "./UserPage";
+import Users from "./Users";
 
 const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   accounts: Accounts,
@@ -24,6 +26,7 @@ const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   appearance: AppearanceArea,
   notifications: NotificationArea,
   security: SecurityArea,
+  users: Users,
   app: AppArea,
 };
 
@@ -38,6 +41,9 @@ export default function SettingsPage({ user, place }: { user: User; place: Place
   if (place.account !== undefined) {
     return <AccountPage key={`${place.account} ${place.senders}`} id={place.account} senders={place.senders} />;
   }
+  if (place.user !== undefined) {
+    return <UserPage key={place.user} id={place.user} me={user} />;
+  }
   const area = place.area ?? areasOf(user)[0].id;
   const Area = pages[area];
   return (
@@ -50,9 +56,10 @@ export default function SettingsPage({ user, place }: { user: User; place: Place
 }
 
 /** Whoever chooses an area gets to its heading, and back in a list to the entry they came from. */
-function useFocus({ path: area, account, senders }: Place) {
+function useFocus({ path: area, account, user, senders }: Place) {
   // Not from usePath, which can know of another page before this one shows it.
-  const path = account === undefined ? area : senders ? `${area}/${account}/senders` : `${area}/${account}`;
+  const one = account ?? user;
+  const path = one === undefined ? area : senders ? `${area}/${one}/senders` : `${area}/${one}`;
   const before = useRef<string>(undefined);
   useEffect(() => {
     const from = before.current;

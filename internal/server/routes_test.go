@@ -107,8 +107,9 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/accounts/test", body: `{"accountId":$account,"email":"alice@example.test","username":"alice","imapHost":"imap.example.test","imapPort":993,"imapSecurity":"tls",
 			"smtpHost":"smtp.example.test","smtpPort":587,"smtpSecurity":"starttls"}`, code: "noAccount", writes: true}, // it uses the password
 	},
-	"PATCH /api/v1/accounts/{id}":  {{path: "/api/v1/accounts/$account", body: `{"displayName":"x"}`, code: "noAccount", writes: true}},
-	"DELETE /api/v1/accounts/{id}": {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},
+	"POST /api/v1/accounts/refresh": nil, // all of the user
+	"PATCH /api/v1/accounts/{id}":   {{path: "/api/v1/accounts/$account", body: `{"displayName":"x"}`, code: "noAccount", writes: true}},
+	"DELETE /api/v1/accounts/{id}":  {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},
 	"GET /api/v1/accounts/{id}/status": {
 		{path: "/api/v1/accounts/$account/status", code: "noAccount"},
 	},

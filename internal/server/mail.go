@@ -72,6 +72,12 @@ func (s *server) unifiedInbox(ctx context.Context, in pageOfMessages) (page cach
 	return s.opts.Mail.UnifiedInbox(ctx, userID(ctx), in.Grouped, in.Before, limit)
 }
 
+// refreshAccounts looks for changes in all accounts now, and does not wait for it.
+func (s *server) refreshAccounts(ctx context.Context, _ none) error {
+	s.opts.Sync.SyncNow(userID(ctx))
+	return nil
+}
+
 // getConversation lists the messages that belong together with one.
 func (s *server) getConversation(ctx context.Context, in byID) (list []cache.ConversationMessage, err error) {
 	g, err := s.may(ctx, access.Read, access.Message, in.ID)

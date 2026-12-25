@@ -47,6 +47,7 @@ type env struct {
 	manager *Manager
 	account accounts.Account
 	caps    []imap.Cap // of the server, besides IDLE
+	noIdle  bool
 	// onSearch runs before the server searches, if set.
 	onSearch func(*imap.SearchCriteria)
 
@@ -133,6 +134,9 @@ func (e *env) serve(addr string) {
 	mem := imapmemserver.New()
 	mem.AddUser(e.user)
 	caps := imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIdle: {}}
+	if e.noIdle {
+		delete(caps, imap.CapIdle)
+	}
 	for _, c := range e.caps {
 		caps[c] = struct{}{}
 	}
@@ -385,6 +389,65 @@ func TestReconnectsAndCatchesUp(t *testing.T) {
 	e.serve(e.addr.String())
 	e.eventuallyList("INBOX", "two* one*")
 	e.eventually("error", func() string { return e.manager.Status(e.account.ID).LastError.String() }, "")
+}
+
+// Nothing is due for an hour, and the server announces nothing.
+func TestSyncNow(t *testing.T) {
+	e := newEnv(t)
+	e.must(e.srv.Close())
+	e.noIdle = true
+	e.serve("127.0.0.1:0")
+	e.manager = NewManager(e.store, e.cache, e.hub, Options{Poll: time.Hour, MinBackoff: time.Hour})
+	e.must(e.user.Create("Work", nil))
+	e.start(password)
+	e.eventuallyState(Idle)
+	updates, cancel := e.hub.Subscribe(userID)
+	defer cancel()
+
+	e.deliver("INBOX", "one", "")
+	e.deliver("Work", "two", "")
+	e.manager.SyncNow(userID + 1)
+	if s := e.manager.Status(e.account.ID); s.State != Idle {
+		t.Errorf("another user made it %s", s.State)
+	}
+	e.manager.SyncNow(userID)
+	e.eventuallyList("INBOX", "one*")
+	e.eventuallyList("Work", "two*")
+	e.eventuallyState(Idle)
+	first := State("")
+	for first == "" && len(updates) > 0 {
+		if s, ok := (<-updates).Data.(Status); ok {
+			first = s.State
+		}
+	}
+	if first != Syncing { // what turns the button
+		t.Errorf("the first new state is %q", first)
+	}
+
+	// After an error, it tries again without waiting.
+	e.must(e.srv.Close())
+	e.eventuallyState(Retrying)
+	e.deliver("Work", "three", "")
+	e.serve(e.addr.String())
+	e.manager.SyncNow(userID)
+	e.eventuallyList("Work", "three* two*")
+	e.eventuallyState(Idle)
+}
+
+// More attempts with a wrong password could lock the account.
+func TestSyncNowLeavesRefusedLogins(t *testing.T) {
+	e := newEnv(t)
+	e.start("wrong-password")
+	e.eventuallyState(Stopped)
+	e.connMu.Lock()
+	before := len(e.conns)
+	e.connMu.Unlock()
+	e.manager.SyncNow(userID)
+	e.connMu.Lock()
+	defer e.connMu.Unlock()
+	if s := e.manager.Status(e.account.ID); s.State != Stopped || len(e.conns) != before {
+		t.Errorf("%s, %d connections instead of %d", s.State, len(e.conns), before)
+	}
 }
 
 // GreenMail hangs up after 30 seconds of silence.

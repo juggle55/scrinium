@@ -279,6 +279,10 @@ export const createAccount = (body: NewAccount) =>
 export const testAccount = (body: AccountTest) =>
   request<AccountTestResult>("POST", "/api/v1/accounts/test", body);
 
+/** refreshAccounts looks for changes in all accounts now, and does not wait for it. */
+export const refreshAccounts = () =>
+  request<void>("POST", "/api/v1/accounts/refresh");
+
 /** updateAccount changes the fields that are given and keeps the rest. */
 export const updateAccount = (id: number, body: Partial<AccountChange>) =>
   request<Account>("PATCH", `/api/v1/accounts/${id}`, body);

@@ -61,6 +61,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/accounts", users, answers(s.listAccounts)},
 		{"POST /api/v1/accounts", users, creates(s.createAccount)},
 		{"POST /api/v1/accounts/test", users, answers(s.testAccount)},
+		{"POST /api/v1/accounts/refresh", users, does(s.refreshAccounts)},
 		{"PATCH /api/v1/accounts/{id}", users, answers(s.updateAccount)},
 		{"DELETE /api/v1/accounts/{id}", users, does(s.deleteAccount)},
 		{"GET /api/v1/accounts/{id}/status", users, answers(s.accountStatus)},

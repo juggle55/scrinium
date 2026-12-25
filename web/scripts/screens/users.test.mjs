@@ -225,6 +225,13 @@ inBrowser("what another administrator does shows when someone comes back, and th
   await until(page, `${open("accounts")} && !${nav}.innerText.includes("Benutzer")`);
 });
 
+inBrowser("whoever has become an administrator sees the area when they open the settings", "/", wide, async (page, api) => {
+  await until(page, "button('Neue Nachricht')");
+  api.people[0].admin = true;
+  await click(page, "Einstellungen");
+  await until(page, `${open("accounts")} && ${nav}.innerText.includes("Benutzer")`);
+}, { admins: ["tom"] });
+
 inBrowser("someone who is gone meanwhile", "/settings/users/2", wide, async (page, api) => {
   await until(page, "button('Sperren')");
   api.people.splice(1, 1);

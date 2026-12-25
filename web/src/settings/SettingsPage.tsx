@@ -4,6 +4,7 @@ import { Panel } from "../frame/Panel";
 import { t } from "../i18n";
 import type { Place } from "../place.ts";
 import { useScreen } from "../screen";
+import { meKey, queryClient } from "../session";
 import AccountPage from "./AccountPage";
 import Accounts from "./Accounts";
 import AppArea from "./AppArea";
@@ -34,6 +35,8 @@ const pages: Record<AreaId, ComponentType<{ user: User }>> = {
 export default function SettingsPage({ user, place }: { user: User; place: Place }) {
   const phone = useScreen() === "phone";
   useFocus(place);
+  // Someone may have become an administrator meanwhile, which nobody announces.
+  useEffect(() => void queryClient.invalidateQueries({ queryKey: meKey }), []);
   const up = useUp("/settings");
   if (phone && !place.area) {
     return <AreaPage user={user} />;

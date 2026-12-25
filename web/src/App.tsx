@@ -8,7 +8,7 @@ import { forgetToday } from "./calendar/todayHidden";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import type { PageState as ContactState } from "./contacts/edit";
-import type { PageState as WritingState } from "./drafts";
+import { storing, type PageState as WritingState } from "./drafts";
 import fontUrl from "./fonts/InterVariable.woff2";
 import Frame from "./frame/Frame";
 import { MenuButton } from "./frame/MenuButton";
@@ -61,6 +61,7 @@ export default function App() {
   useEffect(() => {
     if (me.data === null) {
       forgetToday();
+      storing.clearShelf();
     }
   }, [me.data === null]);
   const { theme } = useShown();

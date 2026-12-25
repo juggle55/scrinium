@@ -235,6 +235,33 @@ for (const [how, end] of Object.entries({
   });
 }
 
+inBrowser("what could not be stored does not stay on the device after the session has ended", "/m/1001", { ...wide, ...never }, async (page, api) => {
+  const kept = "sessionStorage.getItem('scrinium-unsaved')";
+  await answer(page);
+  api.setDown(true);
+  await page.run("history.back()");
+  await until(page, `${kept}?.includes(${JSON.stringify(words)})`);
+  api.endSession({ silently: true });
+  api.setDown(false);
+  // A request that has nothing to do with the text notices it.
+  await page.run("import('/src/session.ts').then((m) => m.queryClient.refetchQueries({ queryKey: ['mailboxes'] }))");
+  await until(page, "document.querySelector('input[type=password]')");
+  await until(page, `${kept} === null`);
+  await logIn(page);
+  await until(page, `${field}?.value.startsWith(${JSON.stringify(words)})`);
+  await stored(page, api);
+});
+
+inBrowser("what a page has kept over a reload goes when nobody is logged in any more", "/m/1001", { ...wide, ...atOnce }, async (page, api) => {
+  const kept = "sessionStorage.getItem('scrinium-unsaved')";
+  await until(page, loaded);
+  api.endSession({ silently: true });
+  await page.run(`sessionStorage.setItem('scrinium-unsaved', JSON.stringify({ user: "robin", texts: [[1, { text: "made up" }]] }))`);
+  await page.reload();
+  await until(page, "document.querySelector('input[type=password]')");
+  await until(page, `${kept} === null`);
+});
+
 inBrowser("loading a new version stores the text first", "/m/1001", { ...wide, ...never }, async (page, api) => {
   await answer(page);
   await page.run("window.old = true; import('/src/install.ts').then((m) => m.newVersion.set(true))");

@@ -163,7 +163,7 @@ func spa(dist fs.FS) http.Handler {
 			case isAsset:
 				// Vite puts a content hash in every asset file name.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			case name == "sw.js" || name == "manifest.json":
+			case name == "sw.js" || name == "manifest.json" || name == "theme.js":
 				w.Header().Set("Cache-Control", "no-cache")
 			default: // icons
 				w.Header().Set("Cache-Control", "public, max-age=86400")

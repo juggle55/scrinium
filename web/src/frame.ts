@@ -1,5 +1,7 @@
 // The page around the HTML of a message, without React.
 
+import { paper } from "./themes/paper.ts";
+
 /** How earlier messages begin in the HTML, see internal/mail/mime/quotation.go. */
 const folded = "<details><summary data-earlier></summary>";
 
@@ -7,8 +9,7 @@ const folded = "<details><summary data-earlier></summary>";
 export const placeholder = /src="((?:part|remote|missing):[^"]*)"/g;
 
 /** Grey, small unless the message gives a size. */
-const blank =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='100%25' height='100%25' fill='%23e4e4e7'/%3E%3C/svg%3E";
+const blank = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='100%25' height='100%25' fill='${encodeURIComponent(paper.blank)}'/%3E%3C/svg%3E`;
 
 export const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -33,10 +34,10 @@ export const page = (body: string, style = "") => `<!doctype html><html><head><m
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <base target="_blank">
 <style>
-body { margin: 16px 24px; font: 14px/1.5 system-ui, sans-serif; color: #18181b; background: #fff; overflow-wrap: break-word }
+body { margin: 16px 24px; font: 14px/1.5 system-ui, sans-serif; color: ${paper.text}; background: ${paper.background}; overflow-wrap: break-word }
 img { max-width: 100% }
-blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid #d4d4d8 }
-summary { cursor: pointer; margin: 12px 0; font: 13px system-ui, sans-serif; color: #52525b }
+blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid ${paper.quotation} }
+summary { cursor: pointer; margin: 12px 0; font: 13px system-ui, sans-serif; color: ${paper.muted} }
 ${style}</style></head><body>${body}</body></html>`;
 
 /** What is printed above the text. All of it comes from strangers. */
@@ -53,8 +54,8 @@ export function printPage({ subject, lines }: PrintHead, body: string): string {
     `@page { margin: 18mm 16mm }
 body { margin: 0 }
 #scrinium-subject { font-size: 18px; margin: 0 0 8px }
-#scrinium-head { border-collapse: collapse; margin: 0 0 16px; padding: 0 0 8px; width: 100%; border-bottom: 1px solid #a1a1aa; font-size: 12px }
-#scrinium-head th { text-align: left; vertical-align: top; font-weight: normal; color: #52525b; padding: 0 12px 2px 0; white-space: nowrap }
+#scrinium-head { border-collapse: collapse; margin: 0 0 16px; padding: 0 0 8px; width: 100%; border-bottom: 1px solid ${paper.line}; font-size: 12px }
+#scrinium-head th { text-align: left; vertical-align: top; font-weight: normal; color: ${paper.muted}; padding: 0 12px 2px 0; white-space: nowrap }
 #scrinium-head td { width: 100%; padding: 0 0 2px }
 .scrinium-text { white-space: pre-wrap; margin: 0; font: inherit }
 `,

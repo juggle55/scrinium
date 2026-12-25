@@ -19,15 +19,15 @@ export default function List({ days, entries, today, timeZone, selected, onOpen,
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 md:px-6">
       {filled.length === 0 && !loading && (
-        <p className="p-6 text-center text-sm text-zinc-500">{t.calendar.nothingInDays({ n: days.length })}</p>
+        <p className="p-6 text-center text-14 text-muted">{t.calendar.nothingInDays({ n: days.length })}</p>
       )}
       {filled.map(({ day, list }) => (
         <section key={day} aria-label={formatDay(day, longDay)} className="mx-auto max-w-3xl">
-          <h2 className="sticky top-0 z-10 border-b border-zinc-200 bg-white pt-4 pb-1 text-sm dark:border-zinc-800 dark:bg-zinc-950">
+          <h2 className="sticky top-0 z-10 border-b border-line bg-surface-list pt-4 pb-1 text-14">
             <button type="button" onClick={() => onDay(day)} className="font-semibold hover:underline">
               {formatDay(day, longDay)}
             </button>
-            {day === today && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs text-white">{t.calendar.today}</span>}
+            {day === today && <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-12 text-on-accent">{t.calendar.today}</span>}
           </h2>
           <ul className="py-1">
             {list.map((entry) => (
@@ -35,14 +35,14 @@ export default function List({ days, entries, today, timeZone, selected, onOpen,
                 <EventButton
                   entry={entry}
                   {...{ timeZone, selected, onOpen }}
-                  className="flex w-full scroll-mt-12 items-baseline gap-3 px-2 py-2 !text-sm"
+                  className="flex w-full scroll-mt-12 items-baseline gap-3 px-2 py-2 !text-14"
                 >
-                  <span className="w-20 shrink-0 text-xs text-zinc-500 tabular-nums">{time(entry, day, timeZone)}</span>
+                  <span className="w-20 shrink-0 text-12 text-muted tabular-nums">{time(entry, day, timeZone)}</span>
                   <Dot entry={entry} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium break-words">{eventTitle(entry)}</span>
                     {entry.event.location && (
-                      <span className="block truncate text-xs text-zinc-500">{entry.event.location}</span>
+                      <span className="block truncate text-12 text-muted">{entry.event.location}</span>
                     )}
                   </span>
                 </EventButton>

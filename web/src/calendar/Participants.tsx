@@ -30,12 +30,12 @@ export default function Participants({ people, typed, onTyped, onChange }: Props
       {people.length > 0 && (
         <ul className="space-y-2">
           {people.map((p) => (
-            <li key={p.addr} className="flex items-start gap-2 rounded-md border border-zinc-200 px-2 py-1.5 dark:border-zinc-800">
+            <li key={p.addr} className="flex items-start gap-2 rounded-control border border-line px-2 py-1.5">
               <span className="min-w-0 flex-1 break-words">
                 {p.name || p.addr}
-                {p.name && <span className="block text-xs text-zinc-500">{p.addr}</span>}
+                {p.name && <span className="block text-12 text-muted">{p.addr}</span>}
               </span>
-              <label className="flex shrink-0 items-center gap-1.5 text-xs text-zinc-500">
+              <label className="flex shrink-0 items-center gap-1.5 text-12 text-muted">
                 <input type="checkbox" checked={p.optional} onChange={(e) => change(p.addr, e.target.checked)} />
                 {t.event.optional}
               </label>

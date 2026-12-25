@@ -10,11 +10,13 @@ import (
 
 func TestSPA(t *testing.T) {
 	dist := fstest.MapFS{
-		"index.html":         {Data: []byte("<html>app</html>")},
-		"assets/app-1a2b.js": {Data: []byte("console.log(1)")},
-		"icon.png":           {Data: []byte("png")},
-		"manifest.json":      {Data: []byte("{}")},
-		"sw.js":              {Data: []byte("worker")},
+		"index.html":          {Data: []byte("<html>app</html>")},
+		"assets/app-1a2b.js":  {Data: []byte("console.log(1)")},
+		"icon.png":            {Data: []byte("png")},
+		"manifest.json":       {Data: []byte("{}")},
+		"sw.js":               {Data: []byte("worker")},
+		"theme.js":            {Data: []byte("theme")},
+		"assets/a-1a2b.woff2": {Data: []byte("wOF2font")},
 	}
 	h := spa(dist)
 
@@ -32,6 +34,8 @@ func TestSPA(t *testing.T) {
 		{"icon", "GET", "/icon.png", 200, "png", "public, max-age=86400", "image/png"},
 		{"manifest", "GET", "/manifest.json", 200, "{}", "no-cache", "application/manifest+json"},
 		{"service worker", "GET", "/sw.js", 200, "worker", "no-cache", "text/javascript; charset=utf-8"},
+		{"theme before the styles", "GET", "/theme.js", 200, "theme", "no-cache", "text/javascript; charset=utf-8"},
+		{"font", "GET", "/assets/a-1a2b.woff2", 200, "wOF2", "public, max-age=31536000, immutable", "font/woff2"},
 		{"missing icon", "GET", "/favicon.ico", 404, "not found", "", ""},
 		{"asset of another version", "GET", "/assets/app-old.js", 404, "not found", "", ""},
 		{"route with a dot further down", "GET", "/calendar/a.b", 200, "app", "no-cache", ""},

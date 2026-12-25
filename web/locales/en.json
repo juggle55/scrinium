@@ -447,6 +447,28 @@
     "undoNote": "A message waits this long before it goes out, even if you close the window.",
     "scheduledStuck": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} will not go out as things are:"
   },
+  "appearance": {
+    "title": "Appearance",
+    "theme": "Theme",
+    "mode": "Light or dark",
+    "modes": {
+      "system": "As this device",
+      "light": "Light",
+      "dark": "Dark"
+    }
+  },
+  "themes": {
+    "scrinium": "Scrinium",
+    "neutral": "Neutral",
+    "contrast": "High contrast"
+  },
+  "blocks": {
+    "more": "More",
+    "close": "Close",
+    "perAccount": "{name} per account",
+    "download": "Download {name}",
+    "remove": "Remove {name}"
+  },
   "app": {
     "title": "App",
     "about": "Scrinium can have an icon of its own on this device and open like an app.",

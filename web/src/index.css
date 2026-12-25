@@ -1,13 +1,135 @@
 @import "tailwindcss";
 
-@theme {
-  --color-brand: #1f4e79;
-  --color-brand-accent: #f4c542;
+/* The colours of each theme are in themes/<id>.css, loaded by themes/index.ts. */
+
+/* Where a dark: is needed at all. theme.js sets the mode, not the system. */
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
+/* Inter 4.1, as released: https://github.com/rsms/inter. Licence: SIL OFL 1.1, next to the file. */
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
 }
 
-html,
-body {
-  @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+/* Tailwind's own colours, sizes, corners and shadows are gone, so that nothing uses
+   them by mistake. */
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --font-sans: "Inter", system-ui, sans-serif;
+
+  /* Sizes by their pixels, in rem so that they follow the settings of the browser. */
+  --text-11: 0.6875rem;
+  --text-11--line-height: 1rem;
+  --text-12: 0.75rem;
+  --text-12--line-height: 1rem;
+  --text-13: 0.8125rem;
+  --text-13--line-height: 1.125rem;
+  --text-14: 0.875rem;
+  --text-14--line-height: 1.25rem;
+  --text-15: 0.9375rem;
+  --text-15--line-height: 1.375rem;
+  --text-16: 1rem;
+  --text-16--line-height: 1.5rem;
+  --text-18: 1.125rem;
+  --text-18--line-height: 1.75rem;
+  --text-20: 1.25rem;
+  --text-20--line-height: 1.75rem;
+  --text-22: 1.375rem;
+  --text-22--line-height: 1.875rem;
+  --text-26: 1.625rem;
+  --text-26--line-height: 2.125rem;
+  /* Labels of sections, in capitals. */
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1rem;
+  --text-label--letter-spacing: 0.06em;
+  /* Longer texts. */
+  --text-reading: 1rem;
+  --text-reading--line-height: 1.625rem;
+
+  --radius-row: 0.5rem;
+  --radius-control: 0.625rem; /* buttons, fields */
+  --radius-rail: 0.75rem; /* buttons in the rail */
+  --radius-card: 1rem; /* cards, panels */
+
+  /* Only for what floats: the drawer, the floating button, menus, dialogs. */
+  --shadow-float: 0 4px 16px color-mix(in srgb, var(--shade) 25%, transparent);
+}
+
+/* The classes for the tokens, see themes/tokens.ts. Inline, so that a part of the page
+   can have another theme, as the previews in the settings. */
+@theme inline {
+  --color-surface-rail: var(--surface-rail);
+  --color-surface-side: var(--surface-side);
+  --color-surface-list: var(--surface-list);
+  --color-surface-read: var(--surface-read);
+  --color-surface-raised: var(--surface-raised);
+  --color-selected: var(--selected);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-short: var(--line-short);
+  --color-line-strong: var(--line-strong);
+  --color-shade: var(--shade);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-icon: var(--icon);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-text: var(--accent-text);
+  --color-unread: var(--unread);
+  --color-count: var(--count);
+  --color-on-count: var(--on-count);
+  --color-focus: var(--focus);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-mail: var(--mail);
+  --color-calendar: var(--calendar);
+  --color-contacts: var(--contacts);
+  --color-mail-text: var(--mail-text);
+  --color-calendar-text: var(--calendar-text);
+  --color-contacts-text: var(--contacts-text);
+  --color-folder-inbox: var(--folder-inbox);
+  --color-folder-starred: var(--folder-starred);
+  --color-folder-sent: var(--folder-sent);
+  --color-folder-drafts: var(--folder-drafts);
+  --color-folder-archive: var(--folder-archive);
+  --color-folder-junk: var(--folder-junk);
+  --color-folder-trash: var(--folder-trash);
+  --color-folder-other: var(--folder-other);
+  --color-shared: var(--shared);
+  --color-on-shared: var(--on-shared);
+}
+
+@layer base {
+  html,
+  [data-mode] {
+    color-scheme: light;
+    accent-color: var(--accent);
+  }
+  [data-mode="dark"] {
+    color-scheme: dark;
+  }
+  html,
+  body {
+    @apply bg-surface-list text-text antialiased;
+    /* As in the designs. Otherwise Inter gets narrower as it gets larger. */
+    font-optical-sizing: none;
+  }
+  ::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
 
 /* Phones with a notch and a bar at the bottom. The dialogs are outside of body. */
@@ -30,7 +152,7 @@ body,
   }
   > [data-quote]:not([data-quote="0"]) {
     --inset: 0.6rem;
-    border-left: 2px solid var(--color-zinc-400);
+    border-left: 2px solid var(--line-strong);
   }
   > [data-kind="heading"] {
     font-size: 1.15em;
@@ -53,11 +175,8 @@ body,
     text-align: right;
   }
   a {
-    color: var(--color-sky-700);
+    color: var(--accent);
     text-decoration: underline;
-    @media (prefers-color-scheme: dark) {
-      color: var(--color-sky-400);
-    }
   }
   code {
     font-family: var(--font-mono);
@@ -83,9 +202,11 @@ body,
       height: 95vh !important;
     }
   }
+  /* The colours of the browser for a light page: paper is white. */
   html,
   body {
-    background: #fff !important;
-    color: #000 !important;
+    color-scheme: light !important;
+    background: Canvas !important;
+    color: CanvasText !important;
   }
 }

@@ -187,6 +187,15 @@ func TestPreferences(t *testing.T) {
 	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); p.MarkSeenOnOpen || p.Language != "de" {
 		t.Errorf("preferences = %+v", p)
 	}
+	if p := decode[auth.Preferences](t, s.call(s.bob, "GET", prefs, "", 200)); p.Theme != "" || p.ColorMode != auth.ModeSystem {
+		t.Errorf("the default is theme %q, mode %q", p.Theme, p.ColorMode)
+	}
+	s.call(s.alice, "PATCH", prefs, `{"theme":"neutral","colorMode":"dark"}`, 200)
+	s.call(s.alice, "PATCH", prefs, `{"theme":"../x"}`, 400)
+	s.call(s.alice, "PATCH", prefs, `{"colorMode":"blue"}`, 400)
+	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); p.Theme != "neutral" || p.ColorMode != auth.ModeDark {
+		t.Errorf("theme %q, mode %q", p.Theme, p.ColorMode)
+	}
 	path := fmt.Sprint("/api/v1/messages/", ids[0], "/opened")
 	s.call(s.alice, "POST", path, "", 204)
 	if s.seen(ids[0]) {

@@ -121,7 +121,8 @@ func (q *Queries) PasswordIsStill(ctx context.Context, arg PasswordIsStillParams
 }
 
 const preferences = `-- name: Preferences :one
-SELECT mark_seen_on_open, language, contact_order, notify_detail, formatting, conversations, reminders, unread_badge, undo_seconds
+SELECT mark_seen_on_open, language, contact_order, notify_detail, formatting, conversations, reminders, unread_badge, undo_seconds,
+    theme, color_mode
 FROM users WHERE id = ?
 `
 
@@ -135,6 +136,8 @@ type PreferencesRow struct {
 	Reminders      bool
 	UnreadBadge    bool
 	UndoSeconds    int
+	Theme          string
+	ColorMode      string
 }
 
 func (q *Queries) Preferences(ctx context.Context, id int64) (PreferencesRow, error) {
@@ -150,6 +153,8 @@ func (q *Queries) Preferences(ctx context.Context, id int64) (PreferencesRow, er
 		&i.Reminders,
 		&i.UnreadBadge,
 		&i.UndoSeconds,
+		&i.Theme,
+		&i.ColorMode,
 	)
 	return i, err
 }
@@ -211,10 +216,10 @@ func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64
 const setPreferences = `-- name: SetPreferences :exec
 UPDATE users SET undo_seconds = ?1, mark_seen_on_open = ?2, language = ?3,
     contact_order = ?4, notify_detail = ?5, unread_badge = ?6,
-    conversations = ?7, formatting = ?8,
+    conversations = ?7, formatting = ?8, theme = ?9, color_mode = ?10,
     -- What was due before is not made up for.
-    reminders_since = iif(?9 AND NOT reminders, CAST(?10 AS INTEGER), reminders_since), reminders = ?9
-WHERE id = ?11
+    reminders_since = iif(?11 AND NOT reminders, CAST(?12 AS INTEGER), reminders_since), reminders = ?11
+WHERE id = ?13
 `
 
 type SetPreferencesParams struct {
@@ -226,6 +231,8 @@ type SetPreferencesParams struct {
 	UnreadBadge    bool
 	Conversations  bool
 	Formatting     bool
+	Theme          string
+	ColorMode      string
 	Reminders      bool
 	Now            int64
 	ID             int64
@@ -241,6 +248,8 @@ func (q *Queries) SetPreferences(ctx context.Context, arg SetPreferencesParams) 
 		arg.UnreadBadge,
 		arg.Conversations,
 		arg.Formatting,
+		arg.Theme,
+		arg.ColorMode,
 		arg.Reminders,
 		arg.Now,
 		arg.ID,

@@ -6,7 +6,7 @@ import { newTarget, targetFor, type Choice, type Place } from "./importTargets.t
 import { Failure } from "./parts";
 import { addressBooksQuery, calendarsQuery, davAccountQuery, importPreviewKey, importQuery } from "./queries";
 import { queryClient } from "./session";
-import { field, primaryButton, secondaryButton } from "./ui";
+import { field, primaryButton, secondaryButton } from "./ui/classes";
 
 const show = (current: Import | null) => queryClient.setQueryData(importQuery.queryKey, { import: current });
 
@@ -29,8 +29,8 @@ export default function ImportExport() {
   const busy = current?.state === "running" || current?.state === "undoing";
   return (
     <section className="space-y-3 pt-6">
-      <h2 className="text-base font-semibold">{t.transfer.title}</h2>
-      <p className="text-sm text-zinc-500">{t.transfer.about}</p>
+      <h2 className="text-16 font-semibold">{t.transfer.title}</h2>
+      <p className="text-14 text-muted">{t.transfer.about}</p>
       <div className="flex flex-wrap gap-2">
         <input
           ref={picker}
@@ -55,7 +55,7 @@ export default function ImportExport() {
       </div>
       {read.isError && <Failure>{read.error.message}</Failure>}
       {current && !read.isPending && (
-        <div className="space-y-3 rounded-md border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+        <div className="space-y-3 rounded-control border border-line p-3 text-14">
           {busy ? <Progress current={current} /> : current.state === "ready" || current.state === "stopped" ? <Plan key={current.id} current={current} /> : <Result current={current} />}
         </div>
       )}
@@ -96,11 +96,11 @@ function Plan({ current }: { current: Import }) {
           return (
             <li key={i} className="space-y-1">
               <p className="font-medium break-words">
-                {s.name || t.transfer.unnamed} <span className="font-normal text-zinc-500">· {(s.kind === "events" ? t.transfer.events : t.transfer.contacts)({ n: s.entries })}</span>
+                {s.name || t.transfer.unnamed} <span className="font-normal text-muted">· {(s.kind === "events" ? t.transfer.events : t.transfer.contacts)({ n: s.entries })}</span>
               </p>
               {s.entries > 0 && (
                 <label className="block">
-                  <span className="text-zinc-500">{t.transfer.into}</span>
+                  <span className="text-muted">{t.transfer.into}</span>
                   <select
                     className={field}
                     value={target.collectionId ? String(target.collectionId) : target.newName ? "new" : "none"}
@@ -131,9 +131,9 @@ function Plan({ current }: { current: Import }) {
                     .join(", ")}
                 </p>
               )}
-              {p && p.examples.length > 0 && <p className="break-words text-zinc-500">{t.transfer.differentOnes({ titles: p.examples.join(", ") + (p.different > p.examples.length ? ", …" : "") })}</p>}
-              {s.others > 0 && <p className="text-zinc-500">{t.transfer.others({ n: s.others })}</p>}
-              {s.columns.length > 0 && <p className="break-words text-amber-800 dark:text-amber-300">{t.transfer.columns({ names: s.columns.join(", ") })}</p>}
+              {p && p.examples.length > 0 && <p className="break-words text-muted">{t.transfer.differentOnes({ titles: p.examples.join(", ") + (p.different > p.examples.length ? ", …" : "") })}</p>}
+              {s.others > 0 && <p className="text-muted">{t.transfer.others({ n: s.others })}</p>}
+              {s.columns.length > 0 && <p className="break-words text-warning">{t.transfer.columns({ names: s.columns.join(", ") })}</p>}
             </li>
           );
         })}
@@ -145,7 +145,7 @@ function Plan({ current }: { current: Import }) {
           <span>{t.transfer.replace({ n: different })}</span>
         </label>
       )}
-      {current.sources.some((s) => s.kind === "events" && s.entries > 0) && <p className="text-zinc-500">{t.transfer.noMail}</p>}
+      {current.sources.some((s) => s.kind === "events" && s.entries > 0) && <p className="text-muted">{t.transfer.noMail}</p>}
       {preview.isError && somewhere && <Failure>{preview.error.message}</Failure>}
       {start.isError && <Failure>{start.error.message}</Failure>}
       <div className="flex flex-wrap gap-2">
@@ -168,7 +168,7 @@ function Progress({ current }: { current: Import }) {
         {label} {current.total > 0 && t.transfer.progress({ n: String(current.finished), total: String(current.total) })}
       </p>
       <progress aria-label={label} className="block h-2 w-full" max={current.total || 1} value={current.total ? current.finished : undefined} />
-      <p className="text-zinc-500">{t.transfer.mayLeave}</p>
+      <p className="text-muted">{t.transfer.mayLeave}</p>
       {stop.isError && <Failure>{stop.error.message}</Failure>}
       <button type="button" disabled={stop.isPending || stop.isSuccess} onClick={() => stop.mutate()} className={secondaryButton}>
         {t.transfer.stop}
@@ -203,7 +203,7 @@ function Result({ current }: { current: Import }) {
         <Forget current={current} label={t.transfer.close} />
         {current.canUndo && <Undo current={current} />}
       </div>
-      {current.canUndo && <p className="text-zinc-500">{t.transfer.undoNote}</p>}
+      {current.canUndo && <p className="text-muted">{t.transfer.undoNote}</p>}
     </>
   );
 }
@@ -238,15 +238,15 @@ function Problems({ title, list, count }: { title: string; list: ImportProblem[]
   }
   return (
     <details>
-      <summary className="cursor-pointer text-amber-800 dark:text-amber-300">{title}</summary>
+      <summary className="cursor-pointer text-warning">{title}</summary>
       <ul className="mt-1 max-h-60 space-y-1 overflow-y-auto">
         {list.map((p, i) => (
           <li key={i} className="break-words">
             {p.title || t.transfer.untitled}
-            {p.line > 0 && <span className="text-zinc-500"> ({t.transfer.line({ n: String(p.line) })})</span>}: {say(p.reason)}
+            {p.line > 0 && <span className="text-muted"> ({t.transfer.line({ n: String(p.line) })})</span>}: {say(p.reason)}
           </li>
         ))}
-        {count > list.length && <li className="text-zinc-500">{t.transfer.more({ n: count - list.length })}</li>}
+        {count > list.length && <li className="text-muted">{t.transfer.more({ n: count - list.length })}</li>}
       </ul>
     </details>
   );

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { addLanguage, setLanguage } from "../i18n/index.ts";
-import { colors, describeReminder, describeRule, findLinks, luminance } from "./words.ts";
+import { describeReminder, describeRule, findLinks } from "./words.ts";
 
 addLanguage("de", JSON.parse(readFileSync("locales/de.json", "utf8")));
 
@@ -102,17 +102,4 @@ test("links", () => {
   const start = Date.now();
   findLinks(long);
   assert.ok(Date.now() - start < 1000, "slow");
-});
-
-test("text stays readable on every colour", () => {
-  assert.deepEqual(colors("#3366cc80"), { backgroundColor: "#3366cc", color: "#ffffff" });
-  assert.equal(colors("#ffee00").color, "#000000");
-  assert.equal(colors("").backgroundColor, "#1f4e79");
-  assert.equal(colors("red;background:url(x)").backgroundColor, "#1f4e79");
-  for (let i = 0; i < 0x1000; i++) {
-    const color = "#" + i.toString(16).padStart(3, "0").replace(/./g, "$&$&");
-    const c = colors(color);
-    const [a, b] = [luminance(c.backgroundColor), luminance(c.color)].sort((x, y) => y - x);
-    assert.ok((a + 0.05) / (b + 0.05) >= 4.5, color);
-  }
 });

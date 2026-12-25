@@ -5,7 +5,7 @@ import ColorPicker from "./ColorPicker";
 import { t, type CollectionTexts } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { Failure, Labelled } from "./parts";
-import { field, primaryButton } from "./ui";
+import { field, primaryButton } from "./ui/classes";
 
 type Look = { name: string; color?: string; readOnly: boolean };
 
@@ -64,13 +64,13 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
         {color !== undefined && !fixed && <ColorPicker value={color} onChange={setColor} />}
         {onRemove && (
           <div>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-14">
               <input type="checkbox" checked={readOnly} disabled={serverReadOnly} onChange={(e) => setReadOnly(e.target.checked)} />
               {texts.readOnly}
             </label>
-            <p className="pl-5 text-sm text-zinc-500">{serverReadOnly ? texts.serverReadOnly : texts.readOnlyNote}</p>
+            <p className="pl-5 text-14 text-muted">{serverReadOnly ? texts.serverReadOnly : texts.readOnlyNote}</p>
             {readOnly && !before.readOnly && readOnlyEnds && (
-              <p role="status" className="pl-5 text-sm text-amber-800 dark:text-amber-300">
+              <p role="status" className="pl-5 text-14 text-warning">
                 {readOnlyEnds}
               </p>
             )}
@@ -79,7 +79,7 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
         {save.isError && <Failure>{save.error.message}</Failure>}
         {exportUrl && (
           <p>
-            <a href={exportUrl} download className="text-sm font-medium text-brand hover:underline dark:text-blue-300">
+            <a href={exportUrl} download className="text-14 font-medium text-accent hover:underline">
               {t.transfer.saveOne}
             </a>
           </p>
@@ -88,7 +88,7 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
           <button
             type="button"
             onClick={() => setRemoving(true)}
-            className="text-sm font-medium text-red-700 hover:underline dark:text-red-300"
+            className="text-14 font-medium text-danger hover:underline"
           >
             {texts.remove}
           </button>
@@ -124,7 +124,7 @@ function Removal({ texts, name, onRemove, onDone }: RemovalProps) {
           remove.mutate();
         }}
       >
-        <p className="text-sm break-words">{texts.removeText({ name })}</p>
+        <p className="text-14 break-words">{texts.removeText({ name })}</p>
         <Labelled label={texts.typeName}>
           <input autoFocus autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} className={field} />
         </Labelled>
@@ -133,7 +133,7 @@ function Removal({ texts, name, onRemove, onDone }: RemovalProps) {
           <button
             type="submit"
             disabled={remove.isPending || typed.trim() !== name}
-            className="rounded-md bg-red-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
+            className="rounded-control bg-danger px-3 py-2 text-14 font-medium text-on-danger disabled:opacity-60"
           >
             {texts.removeForGood}
           </button>

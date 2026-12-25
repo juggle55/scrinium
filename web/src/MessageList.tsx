@@ -13,7 +13,7 @@ import { accountsQuery, conversationQuery, mailboxesQuery, messageQuery, prefere
 import { navigate } from "./router";
 import SelectionBar, { sameAccount, type MessageActions } from "./SelectionBar";
 import { useShortcuts } from "./shortcuts";
-import { errorBox, secondaryButton } from "./ui";
+import { errorBox, secondaryButton } from "./ui/classes";
 import { useKeepInPlace } from "./useKeepInPlace";
 import { useSelection } from "./useSelection";
 
@@ -239,18 +239,18 @@ export default function MessageList({
   }
   if (!query.data) {
     if (isBadRequest(query.error)) {
-      return <p className="p-6 text-center text-sm text-zinc-500">{query.error?.message}</p>;
+      return <p className="p-6 text-center text-14 text-muted">{query.error?.message}</p>;
     }
     return instead(<p className={`m-6 ${errorBox}`}>{t.list.failed({ reason: query.error?.message ?? "" })}</p>);
   }
   if (messages.length === 0 && selected === undefined) {
-    return instead(<p className="p-6 text-center text-sm text-zinc-500">{emptyText}</p>);
+    return instead(<p className="p-6 text-center text-14 text-muted">{emptyText}</p>);
   }
   return (
     <div className="flex min-h-0 flex-1">
       <div
         data-list
-        className={`min-h-0 w-full flex-col border-zinc-200 lg:flex lg:w-80 lg:shrink-0 lg:border-r xl:w-96 dark:border-zinc-800 ${
+        className={`min-h-0 w-full flex-col border-line lg:flex lg:w-80 lg:shrink-0 lg:border-r xl:w-96 ${
           selected === undefined ? "flex" : "hidden"
         }`}
       >
@@ -291,7 +291,7 @@ export default function MessageList({
             })}
           </ul>
           {isFetchNextPageError && (
-            <p className="p-4 text-center text-sm">
+            <p className="p-4 text-center text-14">
               {t.list.olderFailed}{" "}
               <button type="button" onClick={() => fetchNextPage()} className={secondaryButton}>
                 {t.list.retry}
@@ -303,7 +303,7 @@ export default function MessageList({
       {selected !== undefined ? (
         <View key={selected} id={selected} onClose={() => close()} actions={buttons} />
       ) : (
-        <p className="hidden flex-1 items-center justify-center p-6 text-sm text-zinc-500 lg:flex">
+        <p className="hidden flex-1 items-center justify-center p-6 text-14 text-muted lg:flex">
           {t.list.pickOne}
         </p>
       )}

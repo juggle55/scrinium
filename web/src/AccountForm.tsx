@@ -8,7 +8,7 @@ import { isOutlookAddress, microsoft, oauthProvider, presets } from "./presets";
 import { providersQuery, reloadAccounts } from "./queries";
 import ServerFields from "./ServerFields";
 import { useSignIn } from "./signIn";
-import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 const connectionFields = [
   "imapHost",
@@ -108,7 +108,7 @@ export default function AccountForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <h2 className="text-base font-semibold">{account ? t.account.edit({ name: account.displayName }) : t.account.add}</h2>
+      <h2 className="text-16 font-semibold">{account ? t.account.edit({ name: account.displayName }) : t.account.add}</h2>
 
       {!account && (
         <Labelled label={t.account.provider}>
@@ -203,17 +203,17 @@ export default function AccountForm({
         />
       )}
       {account?.hasPassword && connectionChanged && (
-        <p className="text-sm text-zinc-500">{t.account.passwordAgain}</p>
+        <p className="text-14 text-muted">{t.account.passwordAgain}</p>
       )}
 
       <ColorPicker value={settings.color} onChange={(color) => change({ color })} />
 
       <div>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-14">
           <input type="checkbox" checked={settings.readOnly} onChange={(e) => changeReadOnly(e.target.checked)} />
           {t.account.readOnly}
         </label>
-        <p className="pl-5 text-sm text-zinc-500">{t.account.readOnlyNote}</p>
+        <p className="pl-5 text-14 text-muted">{t.account.readOnlyNote}</p>
       </div>
 
       {!withoutPassword && (
@@ -236,7 +236,7 @@ export default function AccountForm({
                 ports={{ tls: 465, starttls: 587, none: 25 }}
                 onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security })}
               />
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-14">
                 <input
                   type="checkbox"
                   checked={settings.saveSent}
@@ -254,16 +254,16 @@ export default function AccountForm({
 
       {!newWithoutPassword && !settings.readOnly && (
         <div>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2 text-14">
             <input type="checkbox" checked={settings.saveDrafts} onChange={(e) => change({ saveDrafts: e.target.checked })} />
             {t.account.saveDrafts}
           </label>
-          <p className="pl-5 text-sm text-zinc-500">{t.account.saveDraftsNote}</p>
+          <p className="pl-5 text-14 text-muted">{t.account.saveDraftsNote}</p>
         </div>
       )}
 
       {test.data && (
-        <ul role="status" className="space-y-1 text-sm">
+        <ul role="status" className="space-y-1 text-14">
           <Result name="IMAP" result={test.data.imap} />
           {test.data.smtp && <Result name="SMTP" result={test.data.smtp} />}
         </ul>
@@ -309,7 +309,7 @@ function SignInChoice(props: SignInChoiceProps) {
   const { account, provider, withoutPassword, unsaved } = props;
   const signedIn = account?.authMethod === "xoauth2";
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
+    <div className="flex flex-wrap items-center gap-3 text-14">
       {account && (!signedIn || withoutPassword) && (
         <button
           type="button"
@@ -321,7 +321,7 @@ function SignInChoice(props: SignInChoiceProps) {
         </button>
       )}
       {account && unsaved && !signedIn && (
-        <span className="text-zinc-500">{t.account.saveFirst}</span>
+        <span className="text-muted">{t.account.saveFirst}</span>
       )}
       {(!account || signedIn) && props.passwordPossible && (
         <button type="button" onClick={props.onSwitch} className="underline">
@@ -352,7 +352,7 @@ function sameSettings(settings: AccountSettings, account: Account): boolean {
 
 function Result({ name, result }: { name: string; result: ConnectionResult }) {
   return (
-    <li className={result.ok ? "text-green-700 dark:text-green-400" : errorText}>
+    <li className={result.ok ? "text-success" : errorText}>
       {result.ok ? `✓ ${t.account.loginWorks({ protocol: name })}` : `✗ ${name}: ${say(result.error)}`}
     </li>
   );

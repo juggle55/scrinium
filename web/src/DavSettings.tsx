@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type DAVStatus, type DAVAccount } from "./api";
 import { fullDateTime } from "./format";
 import { say, t } from "./i18n";
-import { ConfirmRemoval, Failure, Icon, Labelled, Marked } from "./parts";
+import { ConfirmRemoval, Failure, Labelled, Marked } from "./parts";
 import { addressBooksQuery, calendarsQuery, davAccountQuery, forgetDav } from "./queries";
-import { errorBox, field, primaryButton, secondaryButton } from "./ui";
+import { errorBox, field, primaryButton, secondaryButton } from "./ui/classes";
+import { Icon } from "./ui/Icon";
 
 /** The login to the calendar and contacts server, and what is there. */
 export default function DavSettings() {
@@ -29,7 +30,7 @@ export default function DavSettings() {
     content = (
       <>
         {!account.data.configured && (
-          <p className="text-sm text-zinc-500">
+          <p className="text-14 text-muted">
             <Marked text={t.davLogin.notSetUp} />
           </p>
         )}
@@ -39,7 +40,7 @@ export default function DavSettings() {
   }
   return (
     <section className="space-y-2 pt-6">
-      <h2 className="text-base font-semibold">{t.davLogin.title}</h2>
+      <h2 className="text-16 font-semibold">{t.davLogin.title}</h2>
       {content}
     </section>
   );
@@ -74,7 +75,7 @@ function LoginForm({
         save.mutate();
       }}
     >
-      <p className="text-sm text-zinc-500">{t.davLogin.note}</p>
+      <p className="text-14 text-muted">{t.davLogin.note}</p>
       <Labelled label={t.userName}>
         <input
           required
@@ -138,9 +139,9 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
   });
 
   return (
-    <div className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+    <div className="rounded-control border border-line p-3">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 truncate text-sm max-md:basis-full">
+        <p className="min-w-0 flex-1 truncate text-14 max-md:basis-full">
           {t.davLogin.loggedInAs} <span className="font-medium">{account.username}</span>
         </p>
         {account.configured && (
@@ -153,7 +154,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
         </button>
       </div>
       {account.needsPassword && account.configured && (
-        <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+        <p className="mt-2 text-14 text-warning">
           {t.passwordUnreadable} {t.davLogin.passwordAgain}
         </p>
       )}
@@ -225,10 +226,10 @@ function Collections({
   }
   return (
     <section aria-label={title} className="mt-4">
-      <h3 className="text-sm font-medium">{title}</h3>
+      <h3 className="text-14 font-medium">{title}</h3>
       {failed && <Failure className="mt-1">{failed}</Failure>}
       {!empty && <ul className="mt-1 space-y-1">{children}</ul>}
-      {empty && status?.state === "idle" && <p className="mt-1 text-sm text-zinc-500">{none}</p>}
+      {empty && status?.state === "idle" && <p className="mt-1 text-14 text-muted">{none}</p>}
       {status && <SyncStatus status={status} loading={loading} />}
     </section>
   );
@@ -250,25 +251,25 @@ function Collection({
   unreadable: string | false;
 }) {
   return (
-    <li className="flex items-center gap-2 text-sm">
+    <li className="flex items-center gap-2 text-14">
       {color !== undefined && (
         <span
-          className="h-3 w-3 shrink-0 rounded-full border border-zinc-400"
+          className="h-3 w-3 shrink-0 rounded-full border border-line-strong"
           style={{ backgroundColor: color || undefined }}
         />
       )}
       <span className="min-w-0 truncate">{name}</span>
-      {content && <span className="shrink-0 text-xs text-zinc-500">{content}</span>}
-      {readOnly && <span className="shrink-0 text-xs text-zinc-500">{t.davLogin.readOnly}</span>}
-      {unreadable && <span className="shrink-0 text-xs text-amber-800 dark:text-amber-300">{unreadable}</span>}
+      {content && <span className="shrink-0 text-12 text-muted">{content}</span>}
+      {readOnly && <span className="shrink-0 text-12 text-muted">{t.davLogin.readOnly}</span>}
+      {unreadable && <span className="shrink-0 text-12 text-warning">{unreadable}</span>}
       <a
         href={exportUrl}
         download
         aria-label={t.transfer.saveNamed({ name })}
         title={t.transfer.saveOne}
-        className="ml-auto shrink-0 rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+        className="ml-auto shrink-0 rounded-control p-1.5 text-muted hover:bg-selected/50 hover:text-text"
       >
-        <Icon path="M12 4v11M7 10l5 5 5-5M5 20h14" className="h-4 w-4" />
+        <Icon name="download" size={16} />
       </a>
     </li>
   );
@@ -284,5 +285,5 @@ function SyncStatus({ status, loading }: { status: DAVStatus; loading: string })
       </Failure>
     );
   }
-  return <p className="mt-1 text-sm text-zinc-500">{last || loading}</p>;
+  return <p className="mt-1 text-14 text-muted">{last || loading}</p>;
 }

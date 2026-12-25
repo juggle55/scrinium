@@ -447,6 +447,28 @@
     "undoNote": "So lange wartet eine Nachricht, bevor sie rausgeht, auch wenn du das Fenster schließt.",
     "scheduledStuck": "{n, plural, =1 {Eine geplante Nachricht geht} other {# geplante Nachrichten gehen}} so nicht raus:"
   },
+  "appearance": {
+    "title": "Darstellung",
+    "theme": "Farbschema",
+    "mode": "Hell oder dunkel",
+    "modes": {
+      "system": "Wie dieses Gerät",
+      "light": "Hell",
+      "dark": "Dunkel"
+    }
+  },
+  "themes": {
+    "scrinium": "Scrinium",
+    "neutral": "Neutral",
+    "contrast": "Hoher Kontrast"
+  },
+  "blocks": {
+    "more": "Mehr",
+    "close": "Schließen",
+    "perAccount": "{name} nach Konten",
+    "download": "{name} herunterladen",
+    "remove": "{name} entfernen"
+  },
   "app": {
     "title": "App",
     "about": "Scrinium kann auf diesem Gerät ein eigenes Symbol haben und sich wie eine App öffnen.",

@@ -648,6 +648,7 @@ func TestLiveUpdatesReachOnlyTheOwner(t *testing.T) {
 		{events.TypeOutboxChanged, "POST", "/api/v1/outbox/$outgoing/retry", "", 204},
 		{events.TypeCalendarStatus, "PATCH", "/api/v1/calendars/$calendar", `{"hidden":true}`, 204},
 		{events.TypeContactsStatus, "PATCH", "/api/v1/address-books/$book", `{"hidden":true}`, 204},
+		{events.TypePreferencesChanged, "PATCH", "/api/v1/preferences", `{"colorMode":"dark"}`, 200},
 		{events.TypeImportChanged, "DELETE", "/api/v1/import/$import", "", 204},
 	} {
 		var archive int64

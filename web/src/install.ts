@@ -5,6 +5,8 @@ import { escapeHtml } from "./frame.ts";
 import { language, t } from "./i18n/index.ts";
 import { followLink, navigate } from "./router.ts";
 import { createStore } from "./store.ts";
+import type { Look } from "./look.ts";
+import type { Token } from "./themes/tokens.ts";
 
 /** Chromium's offer to install the page. TypeScript does not know it. */
 type InstallPrompt = Event & { prompt: () => Promise<unknown> };
@@ -39,31 +41,45 @@ export function startApp() {
   }
 }
 
-/** The page the service worker shows. It has no script, so the button is a link to the same address. */
-export const offlinePage = () => `<!doctype html><html lang="${language}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
+type Colors = (token: Token) => string;
+/** How the page for being offline looks: as the app did the last time. */
+export type OfflineLook = { mode: Look["mode"]; light: Colors; dark: Colors; font: string };
+
+/**
+ * The page the service worker shows. It has no script, so the button is a link to the
+ * same address, and the colours are written into it. The font comes from what the
+ * browser still has.
+ */
+export function offlinePage({ mode, light, dark, font }: OfflineLook) {
+  const color = (token: Token) => `light-dark(${light(token)}, ${dark(token)})`;
+  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scrinium</title>
 <style>
-body { min-height: 100vh; margin: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; box-sizing: border-box; font: 16px/1.5 system-ui, sans-serif; text-align: center; background: light-dark(#fff, #09090b); color: light-dark(#18181b, #f4f4f5) }
+@font-face { font-family: Inter; src: url("${font}") format("woff2"); font-weight: 100 900 }
+:root { color-scheme: ${mode === "system" ? "light dark" : mode} }
+body { min-height: 100vh; margin: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; box-sizing: border-box; font: 16px/1.5 Inter, system-ui, sans-serif; text-align: center; background: ${color("surface-list")}; color: ${color("text")} }
 h1 { font-size: 18px; margin: 0 } p { margin: 0; max-width: 28rem }
-a { padding: 8px 16px; border-radius: 6px; background: #1f4e79; color: #fff; text-decoration: none; font-weight: 500 }
+a { padding: 8px 16px; border-radius: 10px; background: ${color("accent")}; color: ${color("on-accent")}; text-decoration: none; font-weight: 500 }
 </style></head><body><h1>${escapeHtml(t.app.offlineTitle)}</h1><p>${escapeHtml(t.app.offline)}</p><a href="">${escapeHtml(t.app.tryAgain)}</a></body></html>`;
+}
 
 let saved = "";
 
-/** Keeps that page ready in the language in use. It is all that is ever stored. */
-export async function saveOfflinePage() {
-  if (saved === language || !("caches" in window)) {
+/** Keeps that page ready in the language and the colours in use. It is all that is ever stored. */
+export async function saveOfflinePage(look: OfflineLook) {
+  const page = offlinePage(look);
+  if (saved === page || !("caches" in window)) {
     return;
   }
-  saved = language;
+  saved = page;
   const headers = {
     "Content-Type": "text/html; charset=utf-8",
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'",
   };
   try {
     const cache = await caches.open("scrinium-offline"); // the name is in sw.js, too
-    await cache.put("/offline", new Response(offlinePage(), { headers }));
+    await cache.put("/offline", new Response(page, { headers }));
   } catch (err) {
     console.warn("no page for being offline:", err); // private windows, full disks
   }

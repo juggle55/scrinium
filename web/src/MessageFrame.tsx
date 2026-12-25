@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
+import { paper } from "./themes/paper.ts";
 
 const first = 160;
 /** A message can make its height depend on that of the frame, and would grow forever. */
@@ -54,8 +55,8 @@ export default function MessageFrame({ srcDoc, whole }: Props) {
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
       onLoad={(e) => watch(e.currentTarget)}
-      style={{ height }}
-      className="block w-full bg-white"
+      style={{ height, backgroundColor: paper.background }}
+      className="block w-full"
     />
   ) : (
     // On phones the header scrolls away, so that it leaves enough room.
@@ -64,7 +65,8 @@ export default function MessageFrame({ srcDoc, whole }: Props) {
       sandbox={common}
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}
-      className="min-h-0 w-full flex-1 bg-white max-md:min-h-[85%]"
+      style={{ backgroundColor: paper.background }}
+      className="min-h-0 w-full flex-1 max-md:min-h-[85%]"
     />
   );
 }

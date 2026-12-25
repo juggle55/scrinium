@@ -1,5 +1,5 @@
 import type { ImportSource, ImportTarget } from "./apiTypes";
-import { colors } from "./presets.ts";
+import { palette } from "./themes/data.ts";
 
 /** What the user has chosen: a collection by its id, a new one, or nothing. */
 export type Choice = number | "new" | "none";
@@ -16,7 +16,7 @@ export function newTarget(s: ImportSource, places: Place[], index: number, unnam
   if (namesake(newName, places)) {
     return undefined;
   }
-  return { ...nowhere, newName, color: s.kind === "events" ? s.color || colors[index % colors.length] : "" };
+  return { ...nowhere, newName, color: s.kind === "events" ? s.color || palette[index % palette.length] : "" };
 }
 
 /**

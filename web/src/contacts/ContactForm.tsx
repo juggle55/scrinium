@@ -5,9 +5,9 @@ import { api, ApiError, isNotFound, type AddressBook, type ContactDetails, type 
 import { formatDay } from "../calendar/format.ts";
 import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
 import { say, t } from "../i18n";
-import { Failure, Icon, Labelled } from "../parts";
+import { Failure, Labelled } from "../parts";
 import { reloadContacts } from "../queries";
-import { errorBox, field, primaryButton, secondaryButton } from "../ui";
+import { errorBox, field, primaryButton, secondaryButton } from "../ui/classes";
 import { useUnsaved } from "../unsaved";
 import { addressLines } from "./contacts.ts";
 import { birthday } from "./ContactDetails";
@@ -16,6 +16,7 @@ import {
   applied, changes, isDirty, kinds, newAddress, newEntry, newValues, toBirthday, toNewContact, toValues,
   type AddressValue, type EntryValue, type Lists, type TextField, type Values,
 } from "./form.ts";
+import { Icon } from "../ui/Icon";
 
 type Props = {
   form: FormState;
@@ -68,9 +69,9 @@ export default function ContactForm(props: Props) {
     );
   }
   return (
-    <section aria-label={heading} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 text-sm md:p-6">
+    <section aria-label={heading} className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface-read p-4 text-14 md:p-6">
       <div className="mx-auto max-w-2xl">
-        <h2 className="mb-4 text-lg font-semibold">{heading}</h2>
+        <h2 className="mb-4 text-18 font-semibold">{heading}</h2>
         {body}
       </div>
     </section>
@@ -195,7 +196,7 @@ function Fields({ form, addressBooks, onDone, onRestore, input }: Props & { inpu
       ) : (
         save.isError && <Failure>{save.error.message}</Failure>
       )}
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-zinc-200 bg-white p-4 md:-bottom-6 md:-mx-6 md:-mb-6 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-line bg-surface-read p-4 md:-bottom-6 md:-mx-6 md:-mb-6">
         <button type="button" onClick={() => cancel(onDone)} className={secondaryButton}>
           {t.cancel}
         </button>
@@ -319,7 +320,7 @@ function Group({ title, add, onAdd, children }: { title: string; add: string; on
     <fieldset className="min-w-0">
       <legend className="font-medium">{title}</legend>
       <div className="space-y-1">{children}</div>
-      <button type="button" onClick={onAdd} className="mt-2 font-medium text-brand hover:underline dark:text-sky-300">
+      <button type="button" onClick={onAdd} className="mt-2 font-medium text-accent hover:underline">
         {add}
       </button>
     </fieldset>
@@ -332,9 +333,9 @@ const RemoveButton = ({ what, onClick }: { what: string; onClick: () => void }) 
     aria-label={t.contactForm.removeEntry({ what })}
     title={t.contactForm.removeEntry({ what })}
     onClick={onClick}
-    className="mt-1 shrink-0 rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+    className="mt-1 shrink-0 rounded-control p-2 text-muted hover:bg-selected/50 hover:text-text"
   >
-    <Icon path="M6 6l12 12M18 6L6 18" className="h-4 w-4" />
+    <Icon name="close" size={16} />
   </button>
 );
 

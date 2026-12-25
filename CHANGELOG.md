@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.0
+
+The new interface (milestone M11).
+
+- **New colours, light and dark:** Scrinium now has the colours of its icon, ink and parchment. In the
+  settings, under "Appearance", you can choose between three themes: Scrinium, Neutral, which is grey
+  as before, and High contrast for poor sight. Each of them is light, dark, or as your device.
+  Your choice counts on all your devices.
+- Text is set in Inter, which comes from Scrinium itself. Nothing is loaded from elsewhere.
+- New accounts and calendars get one of six new colours. Those you have keep theirs. In dark mode, the
+  colour of an account is shown a little lighter where it would be hard to see.
+
 ## v0.10.0
 
 Groundwork (milestone M10).

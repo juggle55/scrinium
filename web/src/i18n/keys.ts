@@ -103,8 +103,25 @@ export type Texts = {
       menu: string;
     };
   };
+  appearance: {
+    mode: string;
+    modes: {
+      dark: string;
+      light: string;
+      system: string;
+    };
+    theme: string;
+    title: string;
+  };
   archive: string;
   badAnswer: (args: { path: string; status: string }) => string;
+  blocks: {
+    close: string;
+    download: (args: { name: string }) => string;
+    more: string;
+    perAccount: (args: { name: string }) => string;
+    remove: (args: { name: string }) => string;
+  };
   calendar: {
     allDay: string;
     calendars: string;
@@ -985,6 +1002,11 @@ export type Texts = {
     title: string;
   };
   thatFailed: (args: { reason: string }) => string;
+  themes: {
+    contrast: string;
+    neutral: string;
+    scrinium: string;
+  };
   transfer: {
     about: string;
     added: (args: { n: number }) => string;

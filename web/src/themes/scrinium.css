@@ -1,0 +1,105 @@
+/* The default: the colours of the icon. Ink, parchment, terracotta, ochre and sky.
+   Also for a theme that is gone, and before anything is chosen.
+   See tokens.ts for what each colour is for. */
+
+:where(:root),
+[data-theme="scrinium"] {
+  --surface-rail: #ECE3CE;
+  --surface-side: #F7F2E7;
+  --surface-list: #FCFAF5;
+  --surface-read: #FFFDF8;
+  --surface-raised: #FFFFFF;
+  --selected: #E4D8BC;
+  --line: #E0D6C0;
+  --line-soft: #EFE8D8;
+  --line-short: #D6CBB2;
+  --line-strong: #D9CFB8;
+  --shade: #1E2430;
+
+  --text: #1E2430;
+  --text-muted: #595F6D;
+  --icon: #3D4250;
+
+  --accent: #1F3A5F;
+  --on-accent: #F7F2E7;
+  --accent-text: #1F3A5F;
+  --unread: #1F3A5F;
+  --count: #B5473A;
+  --on-count: #FFFFFF;
+  --focus: #1F3A5F;
+
+  --danger: #B5473A;
+  --on-danger: #FFFFFF;
+  --warning: #8A5F0E;
+  --success: #4D794A;
+
+  --mail: #B5473A;
+  --calendar: #8A5F0E;
+  --contacts: #3F6E9E;
+  --mail-text: #8E3529;
+  --calendar-text: #6B4A0B;
+  --contacts-text: #2F5377;
+
+  --folder-inbox: #3F6E9E;
+  --folder-starred: #A2700F;
+  --folder-sent: #4E7A4A;
+  --folder-drafts: #7A4E86;
+  --folder-archive: #8A6A4A;
+  --folder-junk: #3D4250;
+  --folder-trash: #5B6170;
+  --folder-other: #5B6170;
+
+  --shared: #2E7470;
+  --on-shared: #FFFFFF;
+}
+
+:where(:root[data-mode="dark"]),
+[data-theme="scrinium"][data-mode="dark"] {
+  --surface-rail: #0F1B2B;
+  --surface-side: #17263A;
+  --surface-list: #1A2B41;
+  --surface-read: #1D2F46;
+  --surface-raised: #22364F;
+  --selected: #2B4366;
+  --line: #2A3D57;
+  --line-soft: #24364E;
+  --line-short: #2E4260;
+  --line-strong: #3A4F6D;
+  --shade: #1E2430;
+
+  --text: #ECE6D8;
+  --text-muted: #A9B2C2;
+  --icon: #C9C2B2;
+
+  --accent: #8FB3D9;
+  --on-accent: #0F1B2B;
+  --accent-text: #DCE6F2;
+  --unread: #DCE6F2;
+  --count: #B5473A;
+  --on-count: #FFFFFF;
+  --focus: #8FB3D9;
+
+  --danger: #E8836F;
+  --on-danger: #0F1B2B;
+  --warning: #E0A93B;
+  --success: #8CC08A;
+
+  --mail: #E8836F;
+  --calendar: #E0A93B;
+  --contacts: #8FB3D9;
+  --mail-text: #F2B3A6;
+  --calendar-text: #EFC87A;
+  --contacts-text: #BCD3EA;
+
+  --folder-inbox: #8FB3D9;
+  --folder-starred: #E8B84A;
+  --folder-sent: #8CC08A;
+  --folder-drafts: #C39BD0;
+  --folder-archive: #C9A27C;
+  --folder-junk: #C9C2B2;
+  --folder-trash: #A9B2C2;
+  --folder-other: #A9B2C2;
+
+  --shared: #6CC2BC;
+  --on-shared: #0F1B2B;
+}

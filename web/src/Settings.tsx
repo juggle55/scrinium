@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccountForm from "./AccountForm";
+import Appearance from "./Appearance";
 import AppSettings from "./AppSettings";
 import { api, type Account, type AccountStatus } from "./api";
 import DavSettings from "./DavSettings";
@@ -12,10 +13,12 @@ import Senders from "./Senders";
 import { fullDateTime } from "./format";
 import { say, t } from "./i18n";
 import { ConfirmRemoval, Failure, Lock, Marked } from "./parts";
-import { colors, permissionPage } from "./presets";
+import { permissionPage } from "./presets";
 import { accountsQuery, accountStatusQuery, localesQuery, outboxQuery, preferencesQuery, providersQuery, reloadAccounts, statusQuery } from "./queries";
+import { Dot } from "./ui/Dot";
+import { nextColor as pickColor } from "./themes/data.ts";
 import { useSignIn, useSignInResult } from "./signIn";
-import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, errorText, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 export default function Settings() {
   const accounts = useQuery(accountsQuery);
@@ -43,7 +46,7 @@ export default function Settings() {
       <AccountForm
         key={editing}
         account={edited}
-        nextColor={colors.find((c) => !list.some((a) => a.color === c)) ?? colors[0]}
+        nextColor={pickColor(list.map((a) => a.color))}
         onDone={() => setEditing(null)}
       />
     );
@@ -57,7 +60,7 @@ export default function Settings() {
   const noKey = status.data?.hasSecretKey === false;
   return (
     <div className="space-y-4">
-      <h2 className="text-base font-semibold">{t.settings.accounts}</h2>
+      <h2 className="text-16 font-semibold">{t.settings.accounts}</h2>
       {noKey && (
         <p className={warningBox}>
           <Marked text={t.settings.noKey} />
@@ -69,11 +72,11 @@ export default function Settings() {
         </p>
       )}
       {signedIn && !signedIn.error && (
-        <p role="status" className="text-sm text-green-700 dark:text-green-400">
+        <p role="status" className="text-14 text-success">
           ✓ {t.settings.signedIn}
         </p>
       )}
-      {list.length === 0 && <p className="text-sm text-zinc-500">{t.settings.noAccounts}</p>}
+      {list.length === 0 && <p className="text-14 text-muted">{t.settings.noAccounts}</p>}
       <ul className="space-y-2">
         {list.map((a) => (
           <AccountRow
@@ -91,6 +94,7 @@ export default function Settings() {
       <button type="button" disabled={noKey} onClick={() => edit("new")} className={primaryButton}>
         {t.settings.addAccount}
       </button>
+      <Appearance />
       <Preferences />
       <ImageSettings accounts={list} />
       <DavSettings />
@@ -98,7 +102,7 @@ export default function Settings() {
       <AppSettings />
       <NotificationSettings accounts={list} />
       <LoginSettings />
-      {status.data && <p className="pt-4 text-xs text-zinc-500">Scrinium {status.data.version}</p>}
+      {status.data && <p className="pt-4 text-12 text-muted">Scrinium {status.data.version}</p>}
     </div>
   );
 }
@@ -116,7 +120,7 @@ function Preferences() {
   }
   return (
     <section className="space-y-2 pt-6">
-      <h2 className="text-base font-semibold">{t.settings.language}</h2>
+      <h2 className="text-16 font-semibold">{t.settings.language}</h2>
       <select
         aria-label={t.settings.language}
         className={`${field} !mt-0 max-w-60`}
@@ -131,9 +135,9 @@ function Preferences() {
           </option>
         ))}
       </select>
-      <p className="text-sm text-zinc-500">{t.settings.languageNote}</p>
-      <h2 className="pt-4 text-base font-semibold">{t.settings.reading}</h2>
-      <label className="flex items-center gap-2 text-sm">
+      <p className="text-14 text-muted">{t.settings.languageNote}</p>
+      <h2 className="pt-4 text-16 font-semibold">{t.settings.reading}</h2>
+      <label className="flex items-center gap-2 text-14">
         <input
           type="checkbox"
           checked={preferences.data.markSeenOnOpen}
@@ -142,7 +146,7 @@ function Preferences() {
         />
         {t.settings.markSeen}
       </label>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-14">
         <input
           type="checkbox"
           checked={preferences.data.conversations}
@@ -151,9 +155,9 @@ function Preferences() {
         />
         {t.settings.conversations}
       </label>
-      <p className="pl-5 text-sm text-zinc-500">{t.settings.conversationsNote}</p>
-      <h2 className="pt-4 text-base font-semibold">{t.settings.writing}</h2>
-      <label className="flex items-center gap-2 text-sm">
+      <p className="pl-5 text-14 text-muted">{t.settings.conversationsNote}</p>
+      <h2 className="pt-4 text-16 font-semibold">{t.settings.writing}</h2>
+      <label className="flex items-center gap-2 text-14">
         <input
           type="checkbox"
           checked={preferences.data.formatting}
@@ -162,8 +166,8 @@ function Preferences() {
         />
         {t.settings.formatting}
       </label>
-      <p className="pl-5 text-sm text-zinc-500">{t.settings.formattingNote}</p>
-      <label className="flex flex-wrap items-center gap-2 text-sm">
+      <p className="pl-5 text-14 text-muted">{t.settings.formattingNote}</p>
+      <label className="flex flex-wrap items-center gap-2 text-14">
         {t.settings.undo}
         <select
           className={`${field} !mt-0 !w-auto`}
@@ -178,7 +182,7 @@ function Preferences() {
           ))}
         </select>
       </label>
-      <p className="text-sm text-zinc-500">{t.settings.undoNote}</p>
+      <p className="text-14 text-muted">{t.settings.undoNote}</p>
       {save.isError && (
         <Failure>
           {t.thatFailed({ reason: save.error.message })}
@@ -218,18 +222,18 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
   const canSignIn = !!providers.data?.some((p) => p.id === provider);
 
   return (
-    <li className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+    <li className="rounded-control border border-line p-3">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: account.color }} />
+        <Dot color={account.color} size={12} />
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-sm font-medium">
+          <p className="flex items-center gap-2 text-14 font-medium">
             <span className="min-w-0 truncate">{account.displayName}</span>
             {account.readOnly && <Lock label={t.account.isReadOnly} />}
           </p>
-          <p className="truncate text-xs text-zinc-500">
+          <p className="truncate text-12 text-muted">
             {account.email} · {account.imapHost}
           </p>
-          {sync && <p className="text-xs text-zinc-500">{describe(sync)}</p>}
+          {sync && <p className="text-12 text-muted">{describe(sync)}</p>}
         </div>
         <div className="flex w-full flex-wrap gap-2">
           <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate()} className={secondaryButton}>
@@ -249,8 +253,8 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
         </div>
       </div>
       {nameless && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex-1 text-amber-800 max-md:basis-full dark:text-amber-300">{t.senders.nameMissing}</span>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-14">
+          <span className="flex-1 text-warning max-md:basis-full">{t.senders.nameMissing}</span>
           <button type="button" onClick={onSenders} className={secondaryButton}>
             {t.senders.enterName}
           </button>
@@ -266,12 +270,12 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
       )}
       {stayNameless.isError && <Failure className="mt-2">{t.thatFailed({ reason: stayNameless.error.message })}</Failure>}
       {account.authMethod === "password" && !account.hasPassword && !noKey && (
-        <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+        <p className="mt-2 text-14 text-warning">
           {t.passwordUnreadable} {t.settings.passwordAgain}
         </p>
       )}
       {(account.hasPassword || provider) && sync?.lastError && (
-        <p className={`mt-2 text-sm ${errorText}`}>
+        <p className={`mt-2 text-14 ${errorText}`}>
           {say(sync.lastError)}
           {sync.state === "stopped" && !provider && ` ${t.settings.syncStopped}`}
         </p>
@@ -287,7 +291,7 @@ function AccountRow({ account, noKey, onEdit, onSenders }: AccountRowProps) {
         </button>
       )}
       {stuck.length > 0 && (
-        <p role="status" className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+        <p role="status" className="mt-2 text-14 text-warning">
           {t.settings.scheduledStuck({ n: stuck.length })} {stuck.map((i) => i.subject || t.noSubject).join(", ")}
         </p>
       )}

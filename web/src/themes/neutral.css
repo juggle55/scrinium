@@ -1,0 +1,102 @@
+/* Grey, with colour only where it means something. For those who prefer it plain.
+   See tokens.ts for what each colour is for. */
+
+[data-theme="neutral"] {
+  --surface-rail: #EDEDEF;
+  --surface-side: #FAFAFA;
+  --surface-list: #FFFFFF;
+  --surface-read: #FFFFFF;
+  --surface-raised: #FFFFFF;
+  --selected: #E2E8EF;
+  --line: #E4E4E7;
+  --line-soft: #F0F0F2;
+  --line-short: #D4D4D8;
+  --line-strong: #8A8A93;
+  --shade: #18181B;
+
+  --text: #18181B;
+  --text-muted: #5F5F68;
+  --icon: #3F3F46;
+
+  --accent: #1F4E79;
+  --on-accent: #FFFFFF;
+  --accent-text: #1F4E79;
+  --unread: #1F4E79;
+  --count: #B42318;
+  --on-count: #FFFFFF;
+  --focus: #1F4E79;
+
+  --danger: #B42318;
+  --on-danger: #FFFFFF;
+  --warning: #8A4B08;
+  --success: #15703A;
+
+  --mail: #3F3F46;
+  --calendar: #3F3F46;
+  --contacts: #3F3F46;
+  --mail-text: #1F4E79;
+  --calendar-text: #1F4E79;
+  --contacts-text: #1F4E79;
+
+  --folder-inbox: #52525B;
+  --folder-starred: #A16207;
+  --folder-sent: #52525B;
+  --folder-drafts: #52525B;
+  --folder-archive: #52525B;
+  --folder-junk: #52525B;
+  --folder-trash: #52525B;
+  --folder-other: #52525B;
+
+  --shared: #52525B;
+  --on-shared: #FFFFFF;
+}
+
+[data-theme="neutral"][data-mode="dark"] {
+  --surface-rail: #09090B;
+  --surface-side: #18181B;
+  --surface-list: #0E0E11;
+  --surface-read: #121215;
+  --surface-raised: #202024;
+  --selected: #1F3447;
+  --line: #2C2C31;
+  --line-soft: #1E1E22;
+  --line-short: #3A3A41;
+  --line-strong: #75757F;
+  --shade: #09090B;
+
+  --text: #F4F4F5;
+  --text-muted: #A8A8B2;
+  --icon: #D4D4D8;
+
+  --accent: #8AB6DE;
+  --on-accent: #09090B;
+  --accent-text: #DCEAF7;
+  --unread: #DCEAF7;
+  --count: #B42318;
+  --on-count: #FFFFFF;
+  --focus: #8AB6DE;
+
+  --danger: #F48B82;
+  --on-danger: #09090B;
+  --warning: #FCD34D;
+  --success: #6EDC97;
+
+  --mail: #D4D4D8;
+  --calendar: #D4D4D8;
+  --contacts: #D4D4D8;
+  --mail-text: #DCEAF7;
+  --calendar-text: #DCEAF7;
+  --contacts-text: #DCEAF7;
+
+  --folder-inbox: #B4B4BD;
+  --folder-starred: #FBBF24;
+  --folder-sent: #B4B4BD;
+  --folder-drafts: #B4B4BD;
+  --folder-archive: #B4B4BD;
+  --folder-junk: #B4B4BD;
+  --folder-trash: #B4B4BD;
+  --folder-other: #B4B4BD;
+
+  --shared: #B4B4BD;
+  --on-shared: #09090B;
+}

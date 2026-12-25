@@ -6,7 +6,7 @@ import { notificationState, turnOn } from "./notifications";
 import { Failure } from "./parts";
 import { notificationsQuery, preferencesQuery, reloadLogins } from "./queries";
 import { queryClient } from "./session";
-import { field, primaryButton, secondaryButton } from "./ui";
+import { field, primaryButton, secondaryButton } from "./ui/classes";
 
 /** Whether this device shows new mail, and for all devices, which and how much. */
 export default function NotificationSettings({ accounts }: { accounts: Account[] }) {
@@ -27,9 +27,9 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
 
   return (
     <section className="space-y-3 pt-6">
-      <h2 className="text-base font-semibold">{t.notifications.title}</h2>
-      <p className="text-sm text-zinc-500">{t.notifications.about}</p>
-      {state !== "off" && <p className="text-sm">{t.notifications.states[state]}</p>}
+      <h2 className="text-16 font-semibold">{t.notifications.title}</h2>
+      <p className="text-14 text-muted">{t.notifications.about}</p>
+      {state !== "off" && <p className="text-14">{t.notifications.states[state]}</p>}
       {state === "off" && (
         <button type="button" disabled={change.isPending} onClick={() => run(() => turnOn(settings.publicKey))} className={primaryButton}>
           {t.notifications.turnOn}
@@ -51,7 +51,7 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
         </div>
       )}
       {tested && (
-        <p role="status" className="text-sm text-green-700 dark:text-green-400">
+        <p role="status" className="text-14 text-success">
           ✓ {t.notifications.testSent}
         </p>
       )}
@@ -60,7 +60,7 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
       {settings.devices.length > 0 && (
         <>
           {accounts.length > 0 && (
-            <fieldset className="space-y-1 text-sm">
+            <fieldset className="space-y-1 text-14">
               <legend className="font-medium">{t.notifications.accounts}</legend>
               {accounts.map((a) => (
                 <label key={a.id} className="flex items-center gap-2">
@@ -75,13 +75,13 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
                   />
                   <span className="min-w-0 break-words">
                     {a.displayName}
-                    {!a.enabled && <span className="text-zinc-500"> ({t.notifications.paused})</span>}
+                    {!a.enabled && <span className="text-muted"> ({t.notifications.paused})</span>}
                   </span>
                 </label>
               ))}
             </fieldset>
           )}
-          <label className="block text-sm font-medium">
+          <label className="block text-14 font-medium">
             {t.notifications.detail}
             <select
               className={`${field} block max-w-80 font-normal`}
@@ -99,14 +99,14 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
               ))}
             </select>
           </label>
-          <p className="text-sm text-zinc-500">{t.notifications.detailNote}</p>
+          <p className="text-14 text-muted">{t.notifications.detailNote}</p>
           {(
             [
               ["reminders", t.notifications.reminders, t.notifications.remindersNote],
               ["unreadBadge", t.notifications.badge, t.notifications.badgeNote],
             ] as const
           ).map(([key, label, note]) => (
-            <div key={key} className="text-sm">
+            <div key={key} className="text-14">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -119,10 +119,10 @@ export default function NotificationSettings({ accounts }: { accounts: Account[]
                 />
                 {label}
               </label>
-              <p className="pl-5 text-zinc-500">{note}</p>
+              <p className="pl-5 text-muted">{note}</p>
             </div>
           ))}
-          <p className="text-sm text-zinc-500">{t.notifications.note}</p>
+          <p className="text-14 text-muted">{t.notifications.note}</p>
         </>
       )}
     </section>

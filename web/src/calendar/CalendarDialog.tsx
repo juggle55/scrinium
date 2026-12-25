@@ -1,13 +1,12 @@
 import { api, type Calendar } from "../api";
 import CollectionDialog from "../CollectionDialog";
 import { t } from "../i18n";
-import { colors as presets } from "../presets";
 import { reloadCalendar } from "../queries";
-import { colors } from "./words.ts";
+import { filled, palette } from "../themes/data.ts";
 
 /** Creates a calendar, or changes and deletes one. */
 export default function CalendarDialog({ calendar }: { calendar?: Calendar }) {
-  const before = { name: calendar?.name ?? "", color: calendar ? colors(calendar.color).backgroundColor : presets[0], readOnly: !!calendar?.readOnly };
+  const before = { name: calendar?.name ?? "", color: calendar ? filled(calendar.color).backgroundColor : palette[0], readOnly: !!calendar?.readOnly };
   return (
     <CollectionDialog
       texts={t.calendar}

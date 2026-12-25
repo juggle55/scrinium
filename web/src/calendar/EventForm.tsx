@@ -8,7 +8,7 @@ import { language, say, t } from "../i18n";
 import { Failure, Labelled } from "../parts";
 import { accountsQuery, outboxQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "../ui";
+import { errorBox, field, primaryButton, secondaryButton, warningBox } from "../ui/classes";
 import { useUnsaved } from "../unsaved";
 import { isDay, today, weekday } from "./dates.ts";
 import { takePeople, addPeople } from "../people.ts";
@@ -74,9 +74,9 @@ export default function EventForm(props: Props) {
   return (
     <aside
       aria-label={heading}
-      className="min-h-0 w-full overflow-y-auto border-zinc-200 p-4 text-sm lg:w-96 lg:shrink-0 lg:border-l dark:border-zinc-800"
+      className="min-h-0 w-full overflow-y-auto border-line bg-surface-read p-4 text-14 lg:w-96 lg:shrink-0 lg:border-l"
     >
-      <h2 className="mb-4 text-lg font-semibold">{heading}</h2>
+      <h2 className="mb-4 text-18 font-semibold">{heading}</h2>
       {body}
     </aside>
   );
@@ -202,14 +202,14 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
         {!v.allDay && <TimeZone value={v.timeZone} known={[first.before.timeZone, timeZone]} onChange={(zone) => set({ timeZone: zone })} />}
         {repeatable && <Repetition v={v} set={set} rule={first.event?.recurrence ?? ""} keep={first.before.unit === "keep"} timeZone={timeZone} />}
         {edit?.only ? (
-          v.people.length > 0 && <p className="text-zinc-500">{t.form.peopleOfSeries}</p>
+          v.people.length > 0 && <p className="text-muted">{t.form.peopleOfSeries}</p>
         ) : (
           <>
             <Participants people={v.people} typed={typed} onTyped={setTyped} onChange={(people) => set({ people })} />
             {tried && left.rest && <Failure>{t.form.notAnAddress({ text: left.rest })}</Failure>}
             {values.people.length > 0 &&
               (known || senders.length < 2 ? (
-                <p className="break-words text-zinc-500">{t.form.invitesFrom({ address: first.event?.organizer?.addr || senders.find((s) => s.id === senderId)?.address || "" })}</p>
+                <p className="break-words text-muted">{t.form.invitesFrom({ address: first.event?.organizer?.addr || senders.find((s) => s.id === senderId)?.address || "" })}</p>
               ) : (
                 <Labelled label={t.form.inviteFrom}>
                   <select value={senderId} onChange={(e) => set({ senderId: Number(e.target.value) })} className={field}>
@@ -280,7 +280,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
       ) : (
         save.isError && refused?.reason !== "notify" && <Failure>{save.error.message}</Failure>
       )}
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-line bg-surface-read p-4">
         <button type="button" onClick={() => cancel(onDone)} className={secondaryButton}>
           {t.cancel}
         </button>
@@ -317,7 +317,7 @@ function DayAndTime({ label, timeLabel, day, time, min, allDay, onChange }: DayA
           aria-label={timeLabel}
           value={time}
           onChange={(e) => onChange(day, e.target.value)}
-          className={`${field} !w-32 dark:[color-scheme:dark]`}
+          className={`${field} !w-32`}
         />
       )}
     </div>
@@ -346,7 +346,7 @@ function DateInput({ value, min, label, onChange }: { value: string; min?: strin
           onChange(e.target.value);
         }
       }}
-      className={`${field} dark:[color-scheme:dark]`}
+      className={`${field}`}
     />
   );
 }
@@ -387,7 +387,7 @@ function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
         </select>
       </Labelled>
       {v.unit !== "" && v.unit !== "keep" && (
-        <div className="space-y-3 border-l-2 border-zinc-200 pl-3 dark:border-zinc-700">
+        <div className="space-y-3 border-l-2 border-line pl-3">
           <label className="flex items-center gap-2 font-medium">
             {t.form.every}
             <input
@@ -414,7 +414,7 @@ function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
                       const weekdays = chosen ? v.weekdays.filter((d) => d !== i) : [...v.weekdays, i];
                       set({ weekdays: weekdays.length > 0 ? weekdays : [day] });
                     }}
-                    className="min-w-10 rounded-md border border-zinc-300 px-1.5 py-1.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-white dark:border-zinc-700"
+                    className="min-w-10 rounded-control border border-line-strong px-1.5 py-1.5 text-12 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
                   >
                     {dayName(i, "short")}
                   </button>
@@ -459,7 +459,7 @@ function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
               className={field}
             />
           )}
-          <p className="text-zinc-500">{sayRule(toRule(v, (d) => formatDay(d, longDay)))}</p>
+          <p className="text-muted">{sayRule(toRule(v, (d) => formatDay(d, longDay)))}</p>
         </div>
       )}
     </fieldset>

@@ -6,12 +6,18 @@ import { startApp } from "./install";
 import { queryClient } from "./session";
 import "./index.css";
 
-startApp();
+const root = createRoot(document.getElementById("root")!);
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+// The building blocks in every theme. Vite leaves this out of a release.
+if (import.meta.env.DEV && window.location.pathname === "/dev/ui") {
+  void import("./dev/Blocks").then(({ default: Blocks }) => root.render(<Blocks />));
+} else {
+  startApp();
+  root.render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}

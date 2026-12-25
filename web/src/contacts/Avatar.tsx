@@ -16,11 +16,11 @@ type Props = {
 export default function Avatar({ contact, size, version = "", label = "" }: Props) {
   const src = api.getContactPhotoUrl(contact.id) + (version && `#${encodeURIComponent(version)}`);
   const [failed, setFailed] = useState("");
-  const shape = `${size} shrink-0 rounded-full bg-zinc-200 dark:bg-zinc-700`;
+  const shape = `${size} shrink-0 rounded-full bg-text/10`;
   return contact.hasPhoto && failed !== src ? (
     <img key={src} src={src} alt={label} decoding="async" onError={() => setFailed(src)} className={`${shape} object-cover`} />
   ) : (
-    <span aria-hidden className={`${shape} flex items-center justify-center font-medium text-zinc-600 dark:text-zinc-300`}>
+    <span aria-hidden className={`${shape} flex items-center justify-center font-medium text-text`}>
       {initials(contact)}
     </span>
   );

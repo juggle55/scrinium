@@ -14,7 +14,8 @@ import { navigate } from "./router";
 import { setUser } from "./session";
 import { Lock } from "./parts";
 import { useShortcuts } from "./shortcuts";
-import { errorText, primaryButton } from "./ui";
+import { errorText, primaryButton } from "./ui/classes";
+import { Dot } from "./ui/Dot";
 
 type Props = {
   user: User;
@@ -99,11 +100,11 @@ export default function Sidebar({ user, path, location }: Props) {
         ))}
       </nav>
       {accounts.data?.length === 0 && (
-        <div className="border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500 dark:border-zinc-800">
+        <div className="border-t border-line px-4 py-3 text-12 text-muted">
           {t.pages.noAccounts}
         </div>
       )}
-      <div className="flex items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-sm dark:border-zinc-800">
+      <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3 text-14">
         <span className="truncate" title={user.name}>
           {user.name}
         </span>
@@ -111,7 +112,7 @@ export default function Sidebar({ user, path, location }: Props) {
           type="button"
           disabled={logout.isPending}
           onClick={() => logout.mutate()}
-          className="shrink-0 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+          className="shrink-0 text-muted hover:text-text"
         >
           {logout.isError ? t.login.logOutFailed : t.login.logOut}
         </button>
@@ -120,7 +121,7 @@ export default function Sidebar({ user, path, location }: Props) {
   );
   return (
     <>
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 md:flex dark:border-zinc-800 dark:bg-zinc-900">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface-side md:flex">
         {content}
       </aside>
       {open && <Drawer location={location}>{content}</Drawer>}
@@ -133,8 +134,8 @@ function AccountFolders({ account, mailboxes, path }: { account: Account; mailbo
 
   return (
     <section aria-label={account.displayName} className="pt-4">
-      <h2 className="flex items-center gap-2 px-3 pb-1 text-xs font-medium text-zinc-500">
-        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: account.color }} />
+      <h2 className="flex items-center gap-2 px-3 pb-1 text-12 font-medium text-muted">
+        <Dot color={account.color} />
         <span className="min-w-0 flex-1 truncate" title={account.email}>
           {account.displayName}
         </span>
@@ -146,7 +147,7 @@ function AccountFolders({ account, mailboxes, path }: { account: Account; mailbo
         <button
           type="button"
           onClick={() => navigate("/settings")}
-          className="block w-full rounded-md px-3 py-1 text-left text-xs text-red-700 hover:underline dark:text-red-300"
+          className="block w-full rounded-control px-3 py-1 text-left text-12 text-danger hover:underline"
         >
           {say(status.lastError)}
         </button>
@@ -186,7 +187,7 @@ function NavItem({
   describe?: (args: { n: number }) => string;
   alert?: boolean;
 }) {
-  const base = `flex w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm ${small ? "py-1" : "py-2"}`;
+  const base = `flex w-full items-center justify-between gap-2 rounded-control px-3 text-left text-14 ${small ? "py-1" : "py-2"}`;
   const active = path === current;
   return (
     <button
@@ -196,8 +197,8 @@ function NavItem({
       style={{ paddingLeft: `${0.75 + depth * 0.75}rem` }}
       className={
         active
-          ? `${base} bg-brand/10 font-medium text-brand dark:bg-brand/30 dark:text-white`
-          : `${base} hover:bg-zinc-200/60 dark:hover:bg-zinc-800`
+          ? `${base} bg-selected font-medium text-accent-text`
+          : `${base} hover:bg-selected/50`
       }
     >
       <span className="truncate" title={label}>
@@ -206,7 +207,7 @@ function NavItem({
       {count > 0 && (
         <span
           aria-label={describe({ n: count })}
-          className={`shrink-0 text-xs font-medium tabular-nums ${alert ? errorText : ""}`}
+          className={`shrink-0 text-12 font-medium tabular-nums ${alert ? errorText : ""}`}
         >
           {count}
         </span>

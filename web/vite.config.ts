@@ -13,7 +13,8 @@ export default defineConfig({
       // Vite's short form rewrites the Host header; the API compares it with
       // Origin to stop cross-site requests, so keep the browser's value.
       "/api": { target: "http://localhost:8080", changeOrigin: false },
-      "/locales": "http://localhost:8080",
+      // The bundle imports en.json from the same path, which Vite has to answer itself.
+      "/locales": { target: "http://localhost:8080", bypass: ({ url }) => (/[?&](import|t=)/.test(url ?? "") ? url : undefined) },
       "/healthz": "http://localhost:8080",
     },
   },

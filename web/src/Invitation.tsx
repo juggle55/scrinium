@@ -12,7 +12,7 @@ import { language, say, t } from "./i18n";
 import { Failure } from "./parts";
 import { accountsQuery, calendarsQuery, invitationQuery, outboxQuery, reloadCalendar } from "./queries";
 import { queryClient } from "./session";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const when = (e: CalendarEvent) => formatWhen(toEntry(e, {} as Calendar, timeZone), timeZone);
@@ -23,9 +23,9 @@ export default function Invitation({ messageId }: { messageId: number }) {
   return (
     <section
       aria-label={t.invitation.label}
-      className="m-4 mb-0 shrink-0 space-y-3 rounded-md border border-zinc-300 p-4 text-sm md:mx-6 md:max-h-[65%] md:overflow-y-auto dark:border-zinc-700"
+      className="m-4 mb-0 shrink-0 space-y-3 rounded-control border border-line-strong p-4 text-14 md:mx-6 md:max-h-[65%] md:overflow-y-auto"
     >
-      {query.isPending && <p className="text-zinc-500">{t.loading}</p>}
+      {query.isPending && <p className="text-muted">{t.loading}</p>}
       {query.isError && <p className={errorBox}>{query.error.message}</p>}
       {/* A new version starts over: what was chosen belongs to the old one. */}
       {query.data && <Content key={query.data.version + query.data.state} messageId={messageId} v={query.data} />}
@@ -71,13 +71,13 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   return (
     <>
       <div>
-        <p className="text-xs font-medium text-zinc-500">{heading(v)}</p>
+        <p className="text-12 font-medium text-muted">{heading(v)}</p>
         {reply && (
           <p className="mb-1 font-medium break-words">
             {person(reply)}: {(t.event.answers as Record<string, string>)[reply.status] ?? t.event.noAnswer}
           </p>
         )}
-        <h3 className={`text-base font-semibold break-words ${v.kind === "cancel" && v.state !== "others" ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h3>
+        <h3 className={`text-16 font-semibold break-words ${v.kind === "cancel" && v.state !== "others" ? "line-through" : ""}`}>{e.title || t.event.noTitle}</h3>
         {v.changes.includes("title") && v.stored && <Before>{v.stored.title || t.event.noTitle}</Before>}
       </div>
       <dl className="grid gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr]">
@@ -129,7 +129,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
             <ul>
               {v.meanwhile.map((o) => (
                 <li key={`${o.eventId}:${o.key}`} className="break-words">
-                  {o.title || t.event.noTitle} <span className="text-zinc-500">({when(o)})</span>
+                  {o.title || t.event.noTitle} <span className="text-muted">({when(o)})</span>
                 </li>
               ))}
             </ul>
@@ -137,10 +137,10 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
         )}
       </dl>
       {v.changes.includes("description") && <p>{t.invitation.newDescription}</p>}
-      {v.count > 0 && v.kind !== "reply" && <p className="text-zinc-500">{t.invitation.someOnly({ n: v.count })}</p>}
+      {v.count > 0 && v.kind !== "reply" && <p className="text-muted">{t.invitation.someOnly({ n: v.count })}</p>}
       {v.dropped > 0 && <p className={warningBox}>{t.invitation.dropped({ n: v.dropped })}</p>}
 
-      {v.doubt === "sender" && <p className="text-zinc-500">{reply ? t.invitation.otherAnswerer({ from: v.from, named: reply.addr }) : t.invitation.otherSender({ from: v.from })}</p>}
+      {v.doubt === "sender" && <p className="text-muted">{reply ? t.invitation.otherAnswerer({ from: v.from, named: reply.addr }) : t.invitation.otherSender({ from: v.from })}</p>}
       {v.doubt === "organizer" && (
         <div role="alert" className={`space-y-2 ${warningBox}`}>
           <p className="break-words">{t.invitation.otherOrganizer({ from: v.from, before: organizerOf(v.stored), now: organizerOf(e) })}</p>
@@ -157,12 +157,12 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
         <Enter v={v} disabled={save.isPending} onEnter={(participant) => save.mutate({ decision: "enter", keep: true, comment: "", participant })} />
       )}
 
-      {active && !hasPlace && calendars && <p className="text-zinc-500">{inCalendar ? t.invitation.readOnly : t.invitation.noCalendar}</p>}
+      {active && !hasPlace && calendars && <p className="text-muted">{inCalendar ? t.invitation.readOnly : t.invitation.noCalendar}</p>}
       {active && hasPlace && v.kind === "request" && (
         <>
           {!inCalendar && usable.length > 1 && (
             <label className="flex items-center gap-2">
-              <span className="shrink-0 text-zinc-500">{t.event.calendar}</span>
+              <span className="shrink-0 text-muted">{t.event.calendar}</span>
               <select className={`${field} !mt-0 max-w-60`} value={calendarId} onChange={(x) => setCalendarId(Number(x.target.value))}>
                 {usable.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -192,7 +192,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
               />
             </>
           ) : (
-            <p className="text-zinc-500">{t.invitation.noOrganizer}</p>
+            <p className="text-muted">{t.invitation.noOrganizer}</p>
           )}
           {v.state === "newer" && v.stored && !v.rescheduled && (
             <button type="button" disabled={blocked} onClick={() => save.mutate({ decision: "update", keep: true, comment: "" })} className={secondaryButton}>
@@ -231,7 +231,7 @@ function Enter({ v, disabled, onEnter }: { v: Data; disabled: boolean; onEnter: 
       {guest === "" && <p>{t.invitation.uninvited}</p>}
       {unclear && (
         <label className="flex items-center gap-2">
-          <span className="shrink-0 text-zinc-500">{t.invitation.countsFor}</span>
+          <span className="shrink-0 text-muted">{t.invitation.countsFor}</span>
           <select className={`${field} !mt-0`} value={participant} onChange={(x) => setParticipant(x.target.value)}>
             <option value="">{t.invitation.asNew({ address: v.answerer?.addr ?? "" })}</option>
             {others.map((a) => (
@@ -252,27 +252,27 @@ function Enter({ v, disabled, onEnter }: { v: Data; disabled: boolean; onEnter: 
 /** Why there is nothing to do, or what was done already. */
 function State({ v }: { v: Data }) {
   if (v.kind === "other" || v.kind === "counter") {
-    return <p className="text-zinc-500">{v.kind === "counter" ? t.invitation.counter : t.invitation.unsupported}</p>;
+    return <p className="text-muted">{v.kind === "counter" ? t.invitation.counter : t.invitation.unsupported}</p>;
   }
   if (v.kind === "reply") {
     const text = { same: t.invitation.entered, outdated: t.invitation.oldAnswer, gone: t.invitation.states.gone }[v.state as string];
-    return text ? <p className="text-zinc-500">{text}</p> : null;
+    return text ? <p className="text-muted">{text}</p> : null;
   }
   if (v.state === "new" || v.state === "nothing") {
     return null;
   }
   if (v.state === "same") {
-    return v.stored ? <p className="text-zinc-500">{t.invitation.inCalendar}</p> : null;
+    return v.stored ? <p className="text-muted">{t.invitation.inCalendar}</p> : null;
   }
   if (v.state === "newer") {
     return v.rescheduled ? <p>{t.invitation.rescheduled}</p> : null;
   }
-  return <p className="text-zinc-500">{t.invitation.states[v.state]}</p>;
+  return <p className="text-muted">{t.invitation.states[v.state]}</p>;
 }
 
 function Before({ children }: { children: string }) {
   return (
-    <span className="block text-zinc-500">
+    <span className="block text-muted">
       {t.invitation.before} <s>{children}</s>
     </span>
   );
@@ -281,7 +281,7 @@ function Before({ children }: { children: string }) {
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-zinc-500">{label}</dt>
+      <dt className="text-muted">{label}</dt>
       <dd className="min-w-0 break-words max-sm:mb-1">{children}</dd>
     </>
   );

@@ -8,7 +8,7 @@ import { t } from "./i18n";
 import { MessageContent } from "./MessageView";
 import { conversationQuery, mailboxesQuery, messageQuery } from "./queries";
 import { useShortcuts } from "./shortcuts";
-import { errorBox, secondaryButton } from "./ui";
+import { errorBox, secondaryButton } from "./ui/classes";
 
 type Props = {
   /** Any message of the conversation. */
@@ -72,14 +72,14 @@ export default function ConversationView({ id, onClose, actions }: Props) {
 
   let button = false;
   return (
-    <article aria-label={t.conversation.label} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <article aria-label={t.conversation.label} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-read">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex justify-end px-4 pt-3 lg:hidden">
           <button type="button" onClick={onClose} className={secondaryButton}>
             {t.message.back}
           </button>
         </div>
-        {query.isPending && <p className="p-6 text-sm text-zinc-500">{t.loading}</p>}
+        {query.isPending && <p className="p-6 text-14 text-muted">{t.loading}</p>}
         {query.isError && !list && (
           <div className="space-y-3 p-6">
             <p className={errorBox}>{query.error.message}</p>
@@ -90,11 +90,11 @@ export default function ConversationView({ id, onClose, actions }: Props) {
         )}
         {list && list.length > 0 && (
           <>
-            <header className="space-y-2 px-4 py-4 text-sm md:px-6">
-              <h2 className="text-lg font-semibold break-words">{list[0].subject || t.noSubject}</h2>
+            <header className="space-y-2 px-4 py-4 text-14 md:px-6">
+              <h2 className="text-18 font-semibold break-words">{list[0].subject || t.noSubject}</h2>
               <div className="flex flex-wrap items-center gap-2">
                 {actions}
-                {list.length > 1 && <span className="text-xs text-zinc-500">{t.conversation.count({ n: list.length })}</span>}
+                {list.length > 1 && <span className="text-12 text-muted">{t.conversation.count({ n: list.length })}</span>}
               </div>
             </header>
             <ol aria-label={t.conversation.messages}>
@@ -120,8 +120,8 @@ export default function ConversationView({ id, onClose, actions }: Props) {
                 }
                 button = true;
                 return (
-                  <li key="hidden" className="border-t border-zinc-200 dark:border-zinc-800">
-                    <button type="button" onClick={() => setAll(true)} className="w-full px-4 py-2 text-left text-sm text-zinc-500 underline md:px-6">
+                  <li key="hidden" className="border-t border-line">
+                    <button type="button" onClick={() => setAll(true)} className="w-full px-4 py-2 text-left text-14 text-muted underline md:px-6">
                       {t.conversation.showMiddle({ n: hidden.size })}
                     </button>
                   </li>
@@ -156,18 +156,18 @@ function Item({ message: m, subject, elsewhere, open, active, only, scroller, on
       data-item={m.id}
       onFocus={onActive}
       onPointerDown={onActive}
-      className={`border-t border-zinc-200 dark:border-zinc-800 ${!only && active ? "border-l-2 border-l-brand" : !only ? "border-l-2 border-l-transparent" : ""}`}
+      className={`border-t border-line ${!only && active ? "border-l-2 border-l-accent" : !only ? "border-l-2 border-l-transparent" : ""}`}
     >
       {!only && (
-        <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-baseline gap-3 px-4 py-2 text-left text-sm hover:bg-zinc-50 md:px-6 dark:hover:bg-zinc-900">
+        <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-baseline gap-3 px-4 py-2 text-left text-14 hover:bg-selected/50 md:px-6">
           <span className={`max-w-[45%] shrink-0 truncate ${m.seen ? "" : "font-semibold"}`} title={m.fromAddr}>
             {!m.seen && <span className="sr-only">{t.list.unread}</span>}
             {/* The address tells apart who only has the same name. */}
             {m.me ? t.conversation.me : m.fromName || m.fromAddr || t.list.noSender}
           </span>
-          <span className="min-w-0 flex-1 truncate text-zinc-500">{open ? (!m.me && m.fromName ? m.fromAddr : "") : m.snippet}</span>
-          {elsewhere && folder && <span className="max-w-28 shrink-0 truncate text-xs text-zinc-500">{folderLabel(folder)}</span>}
-          <time dateTime={m.receivedAt} title={fullDateTime(m.receivedAt)} className="shrink-0 text-xs text-zinc-500">
+          <span className="min-w-0 flex-1 truncate text-muted">{open ? (!m.me && m.fromName ? m.fromAddr : "") : m.snippet}</span>
+          {elsewhere && folder && <span className="max-w-28 shrink-0 truncate text-12 text-muted">{folderLabel(folder)}</span>}
+          <time dateTime={m.receivedAt} title={fullDateTime(m.receivedAt)} className="shrink-0 text-12 text-muted">
             {shortDate(m.receivedAt)}
           </time>
         </button>
@@ -204,7 +204,7 @@ function Body({ message: m, active, scroller, showSubject }: { message: Conversa
       ) : query.data ? (
         <MessageContent message={query.data} whole active={active} showSubject={showSubject} />
       ) : (
-        <p className="p-6 text-sm text-zinc-500">{t.loading}</p>
+        <p className="p-6 text-14 text-muted">{t.loading}</p>
       )}
     </div>
   );

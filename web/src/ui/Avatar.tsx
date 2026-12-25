@@ -1,0 +1,54 @@
+import { useState } from "react";
+import { useShades } from "../themes";
+import { onButton, palette } from "../themes/data.ts";
+import { Icon } from "./Icon";
+
+type Props = {
+  /** One or two letters. */
+  initials: string;
+  /** Of the account. People without one get one of the usual colours by their name, always the same. */
+  color?: string;
+  name?: string;
+  /** The address of a photo. */
+  photo?: string;
+  /** In pixels: 40, 44 in the drawer. */
+  size?: number;
+  /** Belongs to someone else, who shares it. */
+  shared?: boolean;
+  className?: string;
+};
+
+/** Always the same colour for the same name. */
+export function colorOf(name: string): string {
+  let sum = 0;
+  for (const letter of name.trim().toLowerCase()) {
+    sum = (sum * 31 + letter.codePointAt(0)!) % 9973;
+  }
+  return palette[sum % palette.length];
+}
+
+/** An account, a person, or their photo. What is around it says who that is. */
+export function Avatar({ initials, color, name = initials, photo, size = 40, shared = false, className = "" }: Props) {
+  const [failed, setFailed] = useState("");
+  const shades = useShades();
+  const round = { width: size, height: size };
+  return (
+    <span aria-hidden className={`relative inline-flex shrink-0 ${className}`} style={round}>
+      {photo && failed !== photo ? (
+        <img key={photo} src={photo} alt="" decoding="async" onError={() => setFailed(photo)} className="size-full rounded-full object-cover" />
+      ) : (
+        <span
+          className="flex size-full items-center justify-center rounded-full font-semibold"
+          style={{ backgroundColor: shades(color ?? colorOf(name)).button, color: onButton, fontSize: Math.round(size * (initials.length > 1 ? 0.35 : 0.39)) }}
+        >
+          {initials}
+        </span>
+      )}
+      {shared && (
+        <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-(--around,var(--surface-rail)) bg-shared text-on-shared">
+          <Icon name="shared" size={12} />
+        </span>
+      )}
+    </span>
+  );
+}

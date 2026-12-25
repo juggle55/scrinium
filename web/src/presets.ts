@@ -90,5 +90,3 @@ const permissionPages: Record<string, string> = {
   google: "https://myaccount.google.com/connections",
   microsoft: "https://account.microsoft.com/privacy/app-access",
 };
-
-export const colors = ["#1f4e79", "#2e7d32", "#c62828", "#6a1b9a", "#ef6c00", "#00838f", "#5d4037", "#ad1457"];

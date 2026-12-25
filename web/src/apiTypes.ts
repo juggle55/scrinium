@@ -258,6 +258,12 @@ export type NotifyDetail =
   | "sender" // only the sender
   | "none"; // only that there is something new
 
+/** ColorMode says whether the interface is light or dark. */
+export type ColorMode =
+  | "system" // as the device
+  | "light"
+  | "dark";
+
 /** Preferences are what users can choose for themselves. */
 export type Preferences = {
   markSeenOnOpen: boolean;
@@ -275,6 +281,12 @@ export type Preferences = {
   unreadBadge: boolean;
   /** undoSeconds is how long a message can be taken back after sending: 0, 5, 10, 20 or 30. */
   undoSeconds: number;
+  /**
+   * theme is the id of one, or empty for the default. The browser knows which there are,
+   * and takes the default for others.
+   */
+  theme: string;
+  colorMode: ColorMode;
 };
 
 /**
@@ -1863,6 +1875,7 @@ export type LiveEvent =
   | "contacts.status" // the state of the sync, without data
   | "import.changed" // the progress of an import, without data
   | "logins.changed" // logins or passkeys, without data
+  | "preferences.changed" // in another window, without data
   | "session.ended"; // the last one: nobody is logged in here any more
 
 /**

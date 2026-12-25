@@ -9,6 +9,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -222,6 +223,7 @@ func (s *server) updatePreferences(ctx context.Context, in with[partial[auth.Pre
 	}
 	if err == nil {
 		s.opts.Push.RemindersChanged(userID(ctx))
+		s.opts.Events.Publish(userID(ctx), events.Event{Type: events.TypePreferencesChanged, Data: struct{}{}})
 	}
 	return p, err
 }

@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { ConfirmRemoval, Failure, Labelled } from "./parts";
 import { senderRules } from "./presets";
 import { outboxQuery, reloadAccounts } from "./queries";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
+import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
 
 /** The addresses that an account can send from, with names and signatures. */
 export default function Senders({ account, onDone }: { account: Account; onDone: () => void }) {
@@ -14,11 +14,11 @@ export default function Senders({ account, onDone }: { account: Account; onDone:
   const rules = senderRules(account.smtpHost);
   return (
     <div className="space-y-4">
-      <h2 className="text-base font-semibold">{t.senders.title({ account: account.displayName })}</h2>
-      <p className="text-sm text-zinc-500">{t.senders.about}</p>
+      <h2 className="text-16 font-semibold">{t.senders.title({ account: account.displayName })}</h2>
+      <p className="text-14 text-muted">{t.senders.about}</p>
       <ul className="space-y-2">
         {account.senders.map((s) => (
-          <li key={s.id} className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+          <li key={s.id} className="rounded-control border border-line p-3">
             {editing === s.id ? (
               <SenderForm account={account} sender={s} onDone={() => setEditing(null)} />
             ) : (
@@ -27,7 +27,7 @@ export default function Senders({ account, onDone }: { account: Account; onDone:
           </li>
         ))}
         {editing === "new" && (
-          <li className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+          <li className="rounded-control border border-line p-3">
             <SenderForm account={account} onDone={() => setEditing(null)} />
           </li>
         )}
@@ -60,14 +60,14 @@ function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: S
     <>
       <div className="flex items-start gap-3 max-md:flex-wrap">
         <div className="min-w-0 flex-1 max-md:basis-full">
-          <p className="text-sm font-medium break-words">
-            {s.name || <span className="font-normal text-zinc-500">{t.senders.noName}</span>}
+          <p className="text-14 font-medium break-words">
+            {s.name || <span className="font-normal text-muted">{t.senders.noName}</span>}
           </p>
-          <p className="text-xs break-words text-zinc-500">
+          <p className="text-12 break-words text-muted">
             {s.address}
             {s.default && account.senders.length > 1 && ` · ${t.senders.isDefault}`}
           </p>
-          {s.signature && <p className="mt-2 line-clamp-4 text-xs break-words whitespace-pre-wrap text-zinc-500">{s.signature}</p>}
+          {s.signature && <p className="mt-2 line-clamp-4 text-12 break-words whitespace-pre-wrap text-muted">{s.signature}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {!s.default && (
@@ -124,7 +124,7 @@ function SenderForm({ account, sender, onDone }: { account: Account; sender?: Se
       className="space-y-3"
     >
       {sender ? (
-        <p className="text-sm font-medium break-words">{sender.address}</p>
+        <p className="text-14 font-medium break-words">{sender.address}</p>
       ) : (
         <Labelled label={t.account.email}>
           <input

@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type CalendarEvent } from "../api";
 import { MenuButton } from "../Drawer";
 import { say, t } from "../i18n";
-import { Icon, Marked } from "../parts";
+import { Marked } from "../parts";
 import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useShortcuts } from "../shortcuts";
-import { errorBox, primaryButton, warningBox } from "../ui";
+import { errorBox, primaryButton, warningBox } from "../ui/classes";
 import { addDays, isDay, move, startOfDay, today, visibleDays, wall, weekNumber, weekStart, type Day, type View } from "./dates.ts";
 import EventDetails from "./EventDetails";
 import EventForm from "./EventForm";
@@ -17,6 +17,8 @@ import { toEntry, type Entry } from "./layout.ts";
 import List from "./List";
 import Month from "./Month";
 import TimeGrid from "./TimeGrid";
+import { Icon } from "../ui/Icon";
+import type { IconName } from "../ui/icons.ts";
 
 /** What every view gets. */
 export type ViewProps = {
@@ -59,18 +61,18 @@ export default function CalendarPage({ path }: { path: string }) {
   if (account.isError || (account.data && !usable)) {
     return (
       <Frame title={t.calendar.title}>
-        <div className="space-y-4 p-6 text-center text-sm">
+        <div className="space-y-4 p-6 text-center text-14">
           {account.isError ? (
             <p className={errorBox}>{t.calendar.failed({ reason: account.error.message })}</p>
           ) : account.data?.configured ? (
             <>
-              <p className="text-zinc-500">{t.calendar.logIn}</p>
+              <p className="text-muted">{t.calendar.logIn}</p>
               <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
                 {t.openSettings}
               </button>
             </>
           ) : (
-            <p className="text-zinc-500">
+            <p className="text-muted">
               <Marked text={t.calendar.notSetUp} />
             </p>
           )}
@@ -200,11 +202,11 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
       controls={
         <>
           <div className="flex gap-1">
-            <IconButton label={t.calendar.previous[period]} shortcut="k" onClick={() => step(-1)} path="M15 5l-7 7 7 7" />
+            <IconButton label={t.calendar.previous[period]} shortcut="k" onClick={() => step(-1)} icon="back" />
             <button type="button" aria-keyshortcuts="t" onClick={() => go(view, present)} className={smallButton}>
               {t.calendar.today}
             </button>
-            <IconButton label={t.calendar.next[period]} shortcut="j" onClick={() => step(1)} path="M9 5l7 7-7 7" />
+            <IconButton label={t.calendar.next[period]} shortcut="j" onClick={() => step(1)} icon="chevronRight" />
           </div>
           <input
             key={day}
@@ -213,14 +215,14 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
             defaultValue={day}
             // While typing, the browser reports years such as 0002.
             onChange={(e) => isDay(e.target.value) && go(view, e.target.value)}
-            className="w-36 rounded-md border border-zinc-300 bg-white px-2 py-1 text-base md:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:[color-scheme:dark]"
+            className="w-36 rounded-control border border-line-strong bg-surface-raised px-2 py-1 text-16 md:text-14"
           />
           {canWrite && (
-            <button type="button" aria-keyshortcuts="c" onClick={createNext} className="rounded-md bg-brand px-2.5 py-1 font-medium text-white">
+            <button type="button" aria-keyshortcuts="c" onClick={createNext} className="rounded-control bg-accent px-2.5 py-1 font-medium text-on-accent">
               {t.form.create}
             </button>
           )}
-          <nav aria-label={t.calendar.view} className="flex rounded-md border border-zinc-300 dark:border-zinc-700">
+          <nav aria-label={t.calendar.view} className="flex rounded-control border border-line-strong">
             {views.map((v) => (
               <button
                 key={v}
@@ -228,8 +230,8 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
                 aria-current={v === view ? "page" : undefined}
                 aria-keyshortcuts={v[0]}
                 onClick={() => go(v, day)}
-                className={`px-2.5 py-1 first:rounded-l-md last:rounded-r-md ${
-                  v === view ? "bg-brand text-white" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className={`px-2.5 py-1 first:rounded-l-[9px] last:rounded-r-[9px] ${
+                  v === view ? "bg-accent text-on-accent" : "hover:bg-selected/50"
                 }`}
               >
                 {t.calendar.views[v]}
@@ -307,9 +309,9 @@ function Calendar({ view, day, narrow, now, timeZone, present, ready }: Calendar
 }
 
 const smallButton =
-  "rounded-md border border-zinc-300 px-2.5 py-1 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
+  "rounded-control border border-line-strong px-2.5 py-1 hover:bg-selected/50";
 
-function IconButton(props: { label: string; shortcut: string; path: string; onClick: () => void }) {
+function IconButton(props: { label: string; shortcut: string; icon: IconName; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -319,7 +321,7 @@ function IconButton(props: { label: string; shortcut: string; path: string; onCl
       onClick={props.onClick}
       className={`${smallButton} px-1.5`}
     >
-      <Icon path={props.path} className="h-4 w-4" />
+      <Icon name={props.icon} size={16} />
     </button>
   );
 }
@@ -329,11 +331,11 @@ type FrameProps = { title: string; detail?: string; controls?: ReactNode; childr
 function Frame({ title, detail, controls, children }: FrameProps) {
   return (
     <>
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-200 px-4 py-2 text-sm md:px-6 dark:border-zinc-800">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface-side px-4 py-2 text-14 md:px-6">
         <div className="flex min-w-fit flex-1 items-center gap-2 max-md:min-w-0 max-md:basis-full">
           <MenuButton />
           <h1 className="truncate font-semibold">{title}</h1>
-          <span role="status" className="shrink-0 text-xs text-zinc-500">
+          <span role="status" className="shrink-0 text-12 text-muted">
             {detail}
           </span>
         </div>

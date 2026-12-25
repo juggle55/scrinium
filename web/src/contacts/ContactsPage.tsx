@@ -9,7 +9,7 @@ import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, up
 import { navigate, usePageState } from "../router";
 import { openSearch } from "../Search";
 import { useShortcuts } from "../shortcuts";
-import { errorBox, primaryButton, warningBox } from "../ui";
+import { errorBox, primaryButton, warningBox } from "../ui/classes";
 import Avatar from "./Avatar";
 import ContactDetails from "./ContactDetails";
 import ContactForm from "./ContactForm";
@@ -25,18 +25,18 @@ export default function ContactsPage({ path }: { path: string }) {
     return (
       <>
         <Header />
-        <div className="space-y-4 p-6 text-center text-sm">
+        <div className="space-y-4 p-6 text-center text-14">
           {account.isError ? (
             <p className={errorBox}>{t.contacts.failed({ reason: account.error.message })}</p>
           ) : account.data?.configured ? (
             <>
-              <p className="text-zinc-500">{t.contacts.logIn}</p>
+              <p className="text-muted">{t.contacts.logIn}</p>
               <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
                 {t.openSettings}
               </button>
             </>
           ) : (
-            <p className="text-zinc-500">
+            <p className="text-muted">
               <Marked text={t.davLogin.notSetUp} />
             </p>
           )}
@@ -112,7 +112,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
               show(found[0].id);
             }
           }}
-          className={`w-72 min-w-24 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-base max-md:flex-1 md:text-sm dark:border-zinc-700 dark:bg-zinc-900 ${open ? "max-lg:hidden" : ""}`}
+          className={`w-72 min-w-24 rounded-control border border-line-strong bg-surface-raised px-3 py-1.5 text-16 max-md:flex-1 md:text-14 ${open ? "max-lg:hidden" : ""}`}
         />
         <Order order={order} hidden={open} />
         {canWrite && (
@@ -121,7 +121,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
             aria-keyshortcuts="c"
             disabled={!!form && form.edit === undefined}
             onClick={create}
-            className={`rounded-md bg-brand px-2.5 py-1.5 font-medium text-white disabled:opacity-60 ${open ? "max-lg:hidden" : ""}`}
+            className={`rounded-control bg-accent px-2.5 py-1.5 font-medium text-on-accent disabled:opacity-60 ${open ? "max-lg:hidden" : ""}`}
           >
             {t.contactForm.create}
           </button>
@@ -142,14 +142,14 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
           )}
         </p>
       )}
-      {list && canWrite === false && status?.state === "idle" && <p className="m-3 text-sm text-zinc-500">{t.contacts.noAddressBook}</p>}
+      {list && canWrite === false && status?.state === "idle" && <p className="m-3 text-14 text-muted">{t.contacts.noAddressBook}</p>}
       <div className="flex min-h-0 flex-1">
-        <div className={`min-h-0 w-full flex-col border-zinc-200 lg:flex lg:w-80 lg:shrink-0 lg:border-r xl:w-96 dark:border-zinc-800 ${open ? "hidden" : "flex"}`}>
+        <div className={`min-h-0 w-full flex-col border-line lg:flex lg:w-80 lg:shrink-0 lg:border-r xl:w-96 ${open ? "hidden" : "flex"}`}>
           {filter.trim() && (
             <button
               type="button"
               onClick={() => openSearch("/contacts", undefined, filter.trim())}
-              className="shrink-0 truncate border-b border-zinc-200 px-4 py-2 text-left text-sm text-brand hover:underline dark:border-zinc-800 dark:text-sky-300"
+              className="shrink-0 truncate border-b border-line px-4 py-2 text-left text-14 text-accent hover:underline"
             >
               {t.searching.everywhereFor({ text: filter.trim() })}
             </button>
@@ -157,7 +157,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
           {found.length > 0 ? (
             <List contacts={found} selected={id} onOpen={show} />
           ) : (
-            !loading && !error && <p className="p-6 text-center text-sm text-zinc-500">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
+            !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
           )}
         </div>
         {form ? (
@@ -178,7 +178,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
         ) : id !== undefined ? (
           <ContactDetails key={id} id={id} addressBooks={list ?? []} fromSearch={back} onClose={close} onEdit={() => openForm({ edit: id })} />
         ) : (
-          <p className="hidden flex-1 items-center justify-center p-6 text-sm text-zinc-500 lg:flex">{total > 0 && t.contacts.pickOne}</p>
+          <p className="hidden flex-1 items-center justify-center p-6 text-14 text-muted lg:flex">{total > 0 && t.contacts.pickOne}</p>
         )}
       </div>
     </>
@@ -187,11 +187,11 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
 
 function Header({ detail, children }: { detail?: string; children?: ReactNode }) {
   return (
-    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-200 px-4 py-2 text-sm md:px-6 dark:border-zinc-800">
+    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface-side px-4 py-2 text-14 md:px-6">
       <div className="flex min-w-fit flex-1 items-center gap-2 max-md:basis-full">
         <MenuButton />
         <h1 className="font-semibold">{t.contacts.title}</h1>
-        <span role="status" className="text-xs text-zinc-500">
+        <span role="status" className="text-12 text-muted">
           {detail}
         </span>
       </div>
@@ -215,7 +215,7 @@ function Order({ order, hidden }: { order: ContactOrder; hidden: boolean }) {
       title={save.isError ? t.notSaved({ reason: save.error.message }) : t.contacts.order}
       value={order}
       onChange={(e) => save.mutate(e.target.value as ContactOrder)}
-      className={`rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-base md:text-sm dark:border-zinc-700 dark:bg-zinc-900 ${hidden ? "max-lg:hidden" : ""}`}
+      className={`rounded-control border border-line-strong bg-surface-raised px-2 py-1.5 text-16 md:text-14 ${hidden ? "max-lg:hidden" : ""}`}
     >
       {(["last", "first"] as const).map((o) => (
         <option key={o} value={o}>
@@ -261,14 +261,14 @@ function List({ contacts, selected, onOpen }: { contacts: Contact[]; selected?: 
                 type="button"
                 aria-current={c.id === selected ? "true" : undefined}
                 onClick={() => onOpen(c.id)}
-                className={`flex h-full w-full items-center gap-3 px-4 text-left text-sm ${
-                  c.id === selected ? "bg-brand/10 dark:bg-brand/30" : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                className={`flex h-full w-full items-center gap-3 px-4 text-left text-14 ${
+                  c.id === selected ? "bg-selected" : "hover:bg-selected/50"
                 }`}
               >
-                <Avatar contact={c} size="h-9 w-9 text-xs" />
+                <Avatar contact={c} size="h-9 w-9 text-12" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{c.name || t.contacts.noName}</span>
-                  <span className="block truncate text-xs text-zinc-500">{secondLine(c)}</span>
+                  <span className="block truncate text-12 text-muted">{secondLine(c)}</span>
                 </span>
               </button>
             </li>

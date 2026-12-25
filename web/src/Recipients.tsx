@@ -4,7 +4,7 @@ import { api, type Address } from "./api";
 import { formatAddress } from "./drafts";
 import { lastEntry } from "./people.ts";
 import { suggestionsKey } from "./queries";
-import { field } from "./ui";
+import { field } from "./ui/classes";
 
 type Props = {
   label: string;
@@ -84,7 +84,7 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
         <ul
           id={listId}
           role="listbox"
-          className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-zinc-300 bg-white text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+          className="absolute z-10 mt-1 w-full overflow-hidden rounded-control border border-line-strong bg-surface-raised text-14 shadow-float"
         >
           {list.map((a, i) => (
             <li
@@ -96,10 +96,10 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
                 e.preventDefault(); // keeps the focus in the field
                 choose(a);
               }}
-              className={`cursor-pointer truncate px-3 py-1.5 ${i === active ? "bg-brand/10 dark:bg-brand/30" : ""}`}
+              className={`cursor-pointer truncate px-3 py-1.5 ${i === active ? "bg-selected" : ""}`}
             >
               {a.name && <span>{a.name} </span>}
-              <span className="text-zinc-500">{a.addr}</span>
+              <span className="text-muted">{a.addr}</span>
             </li>
           ))}
         </ul>

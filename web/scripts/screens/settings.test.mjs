@@ -43,7 +43,7 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
   })`;
   inBrowser(`what shows where at ${width} px`, "/settings", { width, height: 844 }, async (page) => {
     // Alone, the address has the list on a phone, and the first area next to it on a computer.
-    await until(page, onPhone ? "heading() === 'Einstellungen'" : `${open("accounts")} && button('Privat bearbeiten')`);
+    await until(page, onPhone ? "heading() === 'Einstellungen'" : `${open("accounts")} && button('Personal bearbeiten')`);
     const computer = { rail: true, areas: 272, bottom: false, menu: 0, back: false, mains: 1, headings: 1 };
     assert.deepEqual(await ask(page, see), onPhone ? { rail: false, areas: 390, bottom: true, menu: 1, back: false, mains: 1, headings: 1 } : computer);
     assert.equal(await ask(page, `current(${nav})`), onPhone ? "" : "Mailkonten");
@@ -82,15 +82,15 @@ for (const [id, title] of Object.entries(areas)) {
 
 inBrowser("an account and its addresses have addresses", "/settings/accounts", wide, async (page) => {
   const list = `${open("accounts")} && ${at("/settings/accounts")}`;
-  await click(page, "Privat bearbeiten");
-  const form = `${at("/settings/accounts/1")} && heading() === "Privat bearbeiten" && ${field("Name des Kontos")}?.value === "Privat" && current(${nav}) === "Mailkonten"`;
+  await click(page, "Personal bearbeiten");
+  const form = `${at("/settings/accounts/1")} && heading() === "Personal bearbeiten" && ${field("Name des Kontos")}?.value === "Personal" && current(${nav}) === "Mailkonten"`;
   await until(page, form);
   await page.reload();
   await until(page, form);
   await click(page, "Zurück zu den Konten");
   await until(page, `${list} && document.activeElement === ${entry("/settings/accounts/1")}`);
   await ask(page, `${entry("/settings/accounts/2/senders")}.click()`);
-  const senders = `${at("/settings/accounts/2/senders")} && heading() === "Adressen und Signaturen von Arbeit" && document.querySelector("main").innerText.includes("robin@firma.example")`;
+  const senders = `${at("/settings/accounts/2/senders")} && heading() === "Adressen und Signaturen von Work" && document.querySelector("main").innerText.includes("robin@company.example")`;
   await until(page, senders);
   await page.reload();
   await until(page, senders);
@@ -106,7 +106,7 @@ for (const path of ["/settings/accounts/99", "/settings/accounts/99/senders", "/
   inBrowser(`${path} says that there is none`, path, wide, async (page) => {
     await until(page, "document.querySelector('main').innerText.includes('Dieses Konto gibt es nicht')");
     await click(page, "Zurück zu den Konten");
-    await until(page, `${at("/settings/accounts")} && button("Privat bearbeiten")`);
+    await until(page, `${at("/settings/accounts")} && button("Personal bearbeiten")`);
     // It has not left an entry behind.
     assert.equal(await page.run("history.length"), 2);
   });
@@ -130,7 +130,7 @@ for (const path of ["/settings?signin", "/settings/accounts?signin"]) {
       await until(page, `${open("accounts")} && location.href.endsWith("/settings/accounts") && document.querySelector("main").innerText.includes(${JSON.stringify(said)})`);
       assert.equal(await ask(page, "document.querySelector('main [role=alert], main [role=status]').getAttribute('role')"), how === "well" ? "status" : "alert");
       await page.reload(); // it is told once
-      await until(page, `${open("accounts")} && button("Privat bearbeiten")`);
+      await until(page, `${open("accounts")} && button("Personal bearbeiten")`);
       assert.equal(await ask(page, `document.querySelector("main").innerText.includes(${JSON.stringify(said)})`), false);
     }, { signedIn: how });
   }
@@ -139,7 +139,7 @@ for (const path of ["/settings?signin", "/settings/accounts?signin"]) {
 /** Every setting by its name, with its area, and which preference it is. */
 const settings = [
   ["Konto hinzufügen", "accounts"],
-  ["Privat bearbeiten", "accounts"],
+  ["Personal bearbeiten", "accounts"],
   ["Pausieren", "accounts"],
   ["Konto löschen", "accounts"],
   ["Adressen und Signaturen", "accounts"],
@@ -148,17 +148,17 @@ const settings = [
   ["Neue Nachrichten mit Formatierung beginnen", "mail", "formatting"],
   ["Zurückholen nach dem Senden", "mail", "undoSeconds"],
   ["Namen suchen …", "mail"],
-  ["reise@example.org entfernen", "mail"],
+  ["travel@example.org entfernen", "mail"],
   ["Anmeldung ändern", "calendar"],
   ["Entfernen", "calendar"],
-  ["Familie als Datei speichern", "calendar"],
+  ["Family als Datei speichern", "calendar"],
   ["Dateien auswählen …", "calendar"],
   ["Alles als Datei speichern", "calendar"],
   ["Hoher Kontrast", "appearance", "theme"],
   ["Dunkel", "appearance", "colorMode"],
   ["Sprache von Scrinium", "appearance", "language"],
   ["Für dieses Gerät einschalten", "notifications"],
-  ["Arbeit", "notifications"],
+  ["Work", "notifications"],
   ["Benachrichtigungen zeigen", "notifications", "notifyDetail"],
   ["An Termine erinnern", "notifications", "reminders"],
   ["Zahl der ungelesenen Nachrichten am Symbol der App zeigen", "notifications", "unreadBadge"],
@@ -206,7 +206,7 @@ inBrowser("every setting is in exactly one area, and changes what it is for", "/
     markSeenOnOpen: false, conversations: false, formatting: true, undoSeconds: 20, theme: "contrast", colorMode: "dark", notifyDetail: "none", reminders: false, unreadBadge: false, language: "en",
   });
   await until(page, "heading() === 'Appearance'");
-}, { notified: true, imageSenders: ["reise@example.org"] });
+}, { notified: true, imageSenders: ["travel@example.org"] });
 
 inBrowser("a setting that could not be stored goes back, and says so", "/settings/mail", wide, async (page) => {
   const box = field("Nachrichten beim Öffnen als gelesen markieren");
@@ -219,7 +219,7 @@ inBrowser("a setting that could not be stored goes back, and says so", "/setting
 const name = "Name des Kontos";
 inBrowser("a form with changes asks before it is left: a link, back, a reload", "/settings/mail", wide, async (page, api) => {
   await click(page, "Mailkonten");
-  await click(page, "Privat bearbeiten");
+  await click(page, "Personal bearbeiten");
   await until(page, field(name));
   const kept = `!${dialog} && ${at("/settings/accounts/1")} && ${field(name)}?.value === "Zuhause"`;
   const asks = `${dialog}?.innerText.includes("Das Konto ist noch nicht gespeichert.") && ${at("/settings/accounts/1")}`;
@@ -254,19 +254,19 @@ inBrowser("a form with changes asks before it is left: a link, back, a reload", 
   await until(page, `${at("/settings/accounts")} && ${open("accounts")}`);
   await page.reload();
   assert.deepEqual(page.questions(), ["beforeunload"]);
-  assert.equal(api.accounts[0].displayName, "Privat");
+  assert.equal(api.accounts[0].displayName, "Personal");
 });
 
 inBrowser("a form without changes, or that was saved, asks nothing", "/settings/accounts", wide, async (page, api) => {
-  await click(page, "Privat bearbeiten");
+  await click(page, "Personal bearbeiten");
   await until(page, field(name));
   await page.reload();
   await until(page, field(name));
   await page.run("history.back()");
   await until(page, at("/settings/accounts"));
-  await click(page, "Privat bearbeiten");
+  await click(page, "Personal bearbeiten");
   await type(page, name, "Zuhause");
-  await type(page, name, "Privat"); // as before
+  await type(page, name, "Personal"); // as before
   await click(page, "Darstellung");
   await until(page, open("appearance"));
   await page.run("history.back()");
@@ -390,24 +390,24 @@ for (const [what, options] of Object.entries({ "a missing password": { withoutPa
 }
 inBrowser("without trouble, there is no dot", "/settings/accounts", wide, async (page) => {
   await until(page, "document.querySelector('main').innerText.match(/Aktuell/g)?.length === 3 && rail()");
-  await until(page, "button('Privat bearbeiten')");
+  await until(page, "button('Personal bearbeiten')");
   assert.equal(await ask(page, `${nav}.querySelectorAll("[role=img]").length`), 0);
 });
 
 inBrowser("accounts: pausing, deleting, and a name that stays empty", "/settings/accounts", wide, async (page, api) => {
   const box = (text) => `[...document.querySelectorAll("main li")].find((li) => li.innerText.includes(${JSON.stringify(text)}))`;
   const press = (account, label) => ask(page, `[...${box(account)}.querySelectorAll("button")].find((b) => (b.ariaLabel ?? b.innerText) === ${JSON.stringify(label)}).click()`);
-  await until(page, `${box("Privat")}?.innerText.includes("Aktuell")`);
-  await press("Privat", "Pausieren");
-  await until(page, `${box("Privat")}.innerText.includes("Fortsetzen")`);
+  await until(page, `${box("Personal")}?.innerText.includes("Aktuell")`);
+  await press("Personal", "Pausieren");
+  await until(page, `${box("Personal")}.innerText.includes("Fortsetzen")`);
   assert.equal(api.accounts[0].enabled, false);
-  await press("Verein", "Ohne Namen senden");
-  await until(page, `!${box("Verein")}.innerText.includes("ohne Namen")`);
+  await press("Club", "Ohne Namen senden");
+  await until(page, `!${box("Club")}.innerText.includes("ohne Namen")`);
   assert.deepEqual(sent(api, "PATCH /accounts/3/senders/30"), [{ name: "" }]);
-  await press("Arbeit", "Konto löschen");
-  await until(page, `${box("Arbeit")}.querySelector("[role=alert]")`);
-  await ask(page, `${box("Arbeit")}.querySelector("[role=alert] button").click()`);
-  await until(page, `!${box("Arbeit")}`);
+  await press("Work", "Konto löschen");
+  await until(page, `${box("Work")}.querySelector("[role=alert]")`);
+  await ask(page, `${box("Work")}.querySelector("[role=alert] button").click()`);
+  await until(page, `!${box("Work")}`);
   assert.deepEqual(api.accounts.map((a) => a.id), [1, 3]);
 }, { nameless: [3] });
 
@@ -439,7 +439,7 @@ inBrowser("signing in at a provider leaves the page without a question", "/setti
   await click(page, "Mit Google anmelden");
   // Here, the provider's page leads back at once. That loads the page again.
   await page.until("location.pathname === '/settings/accounts' && document.querySelector('main ul')");
-  await until(page, `${open("accounts")} && ${at("/settings/accounts")} && button("Privat bearbeiten")`);
+  await until(page, `${open("accounts")} && ${at("/settings/accounts")} && button("Personal bearbeiten")`);
   assert.deepEqual(page.questions(), []);
   assert.equal(sent(api, "POST /oauth/google/start")[0].email, "neu@gmail.example");
 }, { google: [2] });
@@ -484,6 +484,6 @@ for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48
       await until(page, `${path ? "heading() !== 'Einstellungen' && " : ""}document.querySelector("main :is(button, label, section p)")`);
       assert.deepEqual(await ask(page, tooSmall(least)), [], path);
     }
-  }, { notified: true, imageSenders: ["reise@example.org"], nameless: [3] });
+  }, { notified: true, imageSenders: ["travel@example.org"], nameless: [3] });
 }
 });

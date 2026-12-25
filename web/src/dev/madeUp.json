@@ -1,16 +1,16 @@
 {
-  "word": "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnung",
+  "word": "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch",
   "me": "Robin Taylor",
   "newsletter": {
-    "from": "Rundbrief",
-    "subject": "Ausgabe",
-    "snippet": "Neues aus der Nachbarschaft, kurz zusammengefasst."
+    "from": "Roundup",
+    "subject": "Issue",
+    "snippet": "News from the neighbourhood in brief."
   },
   "ownFolders": [
-    "Rechnungen",
-    "Rechnungen/2025",
-    "Rechnungen/2026",
-    "Reisen"
+    "Bills",
+    "Bills/2025",
+    "Bills/2026",
+    "Travel"
   ],
   "more": [
     {
@@ -18,12 +18,12 @@
       "folder": "sent",
       "days": 2,
       "fromName": "Robin Taylor",
-      "subject": "Fotos vom Sommerfest",
-      "snippet": "Hier sind die Fotos, wie versprochen.",
+      "subject": "Photos from the summer party",
+      "snippet": "Here are the photos, as promised.",
       "hasAttachments": true,
       "to": [
-        "anna.berger@example.org",
-        "lena.fischer@example.org"
+        "anna.bennett@example.org",
+        "lena.fisher@example.org"
       ]
     },
     {
@@ -31,36 +31,36 @@
       "folder": "sent",
       "days": 2.5,
       "fromName": "Robin Taylor",
-      "subject": "Planung Januar",
-      "snippet": "Hallo Tom, passt dir der 8. Januar?",
+      "subject": "January planning",
+      "snippet": "Hi Tom, does January 8 suit you?",
       "to": [
-        "tom.weber@example.org"
+        "tom.webb@example.org"
       ]
     },
     {
       "account": 1,
       "folder": "archive",
       "days": 30,
-      "fromName": "Hausverwaltung Nord",
-      "subject": "Heizungswartung",
-      "snippet": "Am 4. Dezember kommt der Techniker.",
+      "fromName": "North Property Management",
+      "subject": "Heating maintenance",
+      "snippet": "The technician is coming on December 4.",
       "flagged": true
     },
     {
       "account": 2,
       "folder": "archive",
       "days": 40,
-      "fromName": "Lena Fischer",
-      "subject": "Protokoll vom November",
-      "snippet": "Das Protokoll liegt im Ordner."
+      "fromName": "Lena Fisher",
+      "subject": "Minutes from November",
+      "snippet": "The minutes are in the folder."
     },
     {
       "account": 1,
       "folder": "junk",
       "days": 1.5,
-      "fromName": "Gewinnspiel",
-      "subject": "Sie haben gewonnen!",
-      "snippet": "Klicken Sie hier.",
+      "fromName": "Prize draw",
+      "subject": "You have won!",
+      "snippet": "Click here.",
       "seen": false,
       "flagged": true
     },
@@ -68,25 +68,25 @@
       "account": 1,
       "folder": "trash",
       "days": 6,
-      "fromName": "Kino am Markt",
-      "subject": "Programm im Dezember",
-      "snippet": "Diese Woche neu."
+      "fromName": "Corner Cinema",
+      "subject": "What is on in December",
+      "snippet": "New this week."
     },
     {
       "account": 1,
       "folder": "drafts",
       "days": 1,
       "fromName": "Robin Taylor",
-      "subject": "Rückfrage zum Vertrag",
-      "snippet": "Guten Tag,"
+      "subject": "Question about the contract",
+      "snippet": "Hello,"
     },
     {
       "account": 1,
-      "folder": "Rechnungen/2026",
+      "folder": "Bills/2026",
       "days": 8,
-      "fromName": "Stadtwerke Musterstadt",
-      "subject": "Abschlag Januar",
-      "snippet": "Ihr neuer Abschlag.",
+      "fromName": "Springfield Utilities",
+      "subject": "January instalment",
+      "snippet": "Your new instalment.",
       "seen": false,
       "hasAttachments": true
     },
@@ -94,9 +94,9 @@
       "account": 2,
       "folder": "inbox",
       "days": 6,
-      "fromName": "Mia Vogel",
-      "subject": "Angebot Druckerei",
-      "snippet": "Anbei das Angebot.",
+      "fromName": "Mia Vaughn",
+      "subject": "Print shop quote",
+      "snippet": "Here is the quote.",
       "together": true
     },
     {
@@ -104,63 +104,63 @@
       "folder": "sent",
       "days": 5.9,
       "fromName": "Robin Taylor",
-      "subject": "Re: Angebot Druckerei",
-      "snippet": "Danke, sieht gut aus.",
+      "subject": "Re: Print shop quote",
+      "snippet": "Thanks, looks good.",
       "together": true,
       "to": [
-        "mia.vogel@example.org"
+        "mia.vaughn@example.org"
       ]
     },
     {
       "account": 2,
       "folder": "inbox",
       "days": 5.8,
-      "fromName": "Mia Vogel",
-      "subject": "Re: Angebot Druckerei",
-      "snippet": "Dann bestelle ich morgen.",
+      "fromName": "Mia Vaughn",
+      "subject": "Re: Print shop quote",
+      "snippet": "Then I will order tomorrow.",
       "together": true
     },
     {
       "account": 1,
       "folder": "archive",
       "days": 9,
-      "fromName": "Anna Berger",
-      "subject": "Wer kommt mit zum Adventsmarkt?",
-      "snippet": "Samstag ab 15 Uhr."
+      "fromName": "Anna Bennett",
+      "subject": "Who is coming to the winter market?",
+      "snippet": "Saturday from 3 pm."
     },
     {
       "account": 2,
       "folder": "sent",
       "days": 12,
       "fromName": "Robin Taylor",
-      "subject": "Pläne für den Umbau",
-      "snippet": "Hallo Anna, anbei die Pläne.",
+      "subject": "Plans for the renovation",
+      "snippet": "Hi Anna, here are the plans.",
       "to": [
-        "Berger@Buero-Nord.example"
+        "Bennett@Studio-North.example"
       ]
     },
     {
       "account": 1,
       "folder": "archive",
       "days": 31,
-      "fromName": "Anna Berger",
-      "subject": "Rezept für den Apfelkuchen",
-      "snippet": "Wie versprochen."
+      "fromName": "Anna Bennett",
+      "subject": "Recipe for the apple pie",
+      "snippet": "As promised."
     },
     {
       "account": 1,
       "folder": "archive",
       "days": 45,
-      "fromName": "Anna Berger",
-      "subject": "Herbstferien",
-      "snippet": "Wir sind zurück."
+      "fromName": "Anna Bennett",
+      "subject": "Autumn break",
+      "snippet": "We are back."
     },
     {
       "account": 1,
       "folder": "trash",
       "days": 7,
-      "fromName": "Anna Berger",
-      "subject": "Doppelt verschickt",
+      "fromName": "Anna Bennett",
+      "subject": "Sent twice",
       "snippet": ""
     }
   ],
@@ -170,129 +170,129 @@
       "robin@example.org"
     ],
     [
-      "Lea Berger",
+      "Lea Bennett",
       "lea@example.org"
     ]
   ],
   "cc": [
     [
-      "Max Berger",
+      "Max Bennett",
       "max@example.org"
     ]
   ],
-  "greeting": "Viele Grüße",
-  "html": "<h2>Ihre Jahresabrechnung</h2><p>Guten Tag,</p><p>anbei erhalten Sie Ihre Jahresabrechnung für 2026.</p><table><tr><td>Strom</td><td>412,80 €</td></tr></table>",
-  "htmlLine": "<p>Wir danken für Ihr Vertrauen.</p>",
-  "quoted": "\n\nAnna Berger schrieb:\n> Hallo zusammen,\n",
+  "greeting": "Best wishes",
+  "html": "<h2>Your annual statement</h2><p>Hello,</p><p>please find attached your annual statement for 2026.</p><table><tr><td>Electricity</td><td>$412.80</td></tr></table>",
+  "htmlLine": "<p>Thank you for your trust.</p>",
+  "quoted": "\n\nAnna Bennett wrote:\n> Hi everyone,\n",
   "contacts": [
     {
       "firstName": "Anna",
-      "lastName": "Berger",
-      "nickname": "Anni",
-      "organization": "Büro Nord",
-      "title": "Architektin",
+      "lastName": "Bennett",
+      "nickname": "Annie",
+      "organization": "Studio North",
+      "title": "Architect",
       "emails": [
         [
           "home",
-          "anna.berger@example.org"
+          "anna.bennett@example.org"
         ],
         [
           "work",
-          "berger@buero-nord.example"
+          "bennett@studio-north.example"
         ]
       ],
       "phones": [
         [
           "mobile",
-          "+49 170 1234567"
+          "+1 202 555 0147"
         ],
         [
           "work",
-          "+49 30 1234567"
+          "+1 202 555 0123"
         ]
       ],
-      "street": "Lindenstraße 4",
+      "street": "4 Linden Street",
       "code": "12345",
-      "city": "Musterstadt",
-      "country": "Deutschland",
-      "website": "https://buero-nord.example",
+      "city": "Springfield",
+      "country": "United States",
+      "website": "https://studio-north.example",
       "birthday": "1986-03-14",
-      "note": "Mag keinen Rosenkohl.\nBilder vom Sommer: https://example.org/bilder"
+      "note": "Does not like Brussels sprouts.\nPhotos of the summer: https://example.org/photos"
     },
     {
       "firstName": "Lena",
-      "lastName": "Fischer",
-      "organization": "Musterfirma",
-      "title": "Grafik",
+      "lastName": "Fisher",
+      "organization": "Sample Company",
+      "title": "Design",
       "emails": [
         [
           "work",
-          "lena.fischer@example.org"
+          "lena.fisher@example.org"
         ]
       ],
       "phones": [
         [
           "work",
-          "+49 30 7654321"
+          "+1 202 555 0165"
         ]
       ]
     },
     {
       "firstName": "Petra",
-      "lastName": "Lang",
+      "lastName": "Lane",
       "book": 2,
       "emails": [
         [
           "",
-          "petra.lang@example.org"
+          "petra.lane@example.org"
         ]
       ],
       "phones": [
         [
           "home",
-          "+49 30 2468101"
+          "+1 202 555 0124"
         ]
       ]
     },
     {
       "firstName": "Mia",
-      "lastName": "Vogel",
-      "organization": "Druckerei Vogel",
+      "lastName": "Vaughn",
+      "organization": "Vaughn Print Shop",
       "emails": [
         [
           "work",
-          "mia.vogel@example.org"
+          "mia.vaughn@example.org"
         ]
       ],
       "phones": []
     },
     {
       "firstName": "Tom",
-      "lastName": "Weber",
-      "organization": "Musterfirma",
+      "lastName": "Webb",
+      "organization": "Sample Company",
       "emails": [
         [
           "work",
-          "tom.weber@example.org"
+          "tom.webb@example.org"
         ]
       ],
       "phones": [
         [
           "mobile",
-          "0171 9876543"
+          "(202) 555-0198"
         ]
       ],
       "birthday": "--05-02"
     },
     {
-      "firstName": "Hilde",
-      "lastName": "Berger",
-      "nickname": "Oma",
+      "firstName": "Hilda",
+      "lastName": "Bennett",
+      "nickname": "Grandma",
       "emails": [],
       "phones": [
         [
           "home",
-          "+49 30 1357911"
+          "+1 202 555 0135"
         ]
       ],
       "birthday": "1941-11-30"
@@ -300,11 +300,11 @@
     {
       "firstName": "Karim",
       "lastName": "Aydın",
-      "organization": "Musterfirma",
+      "organization": "Sample Company",
       "emails": [
         [
           "work",
-          "karim@firma.example"
+          "karim@company.example"
         ]
       ],
       "phones": []
@@ -321,24 +321,24 @@
       "phones": [
         [
           "mobile",
-          "+39 312 3456789"
+          "+1 202 555 0156"
         ]
       ]
     },
     {
       "firstName": "",
       "lastName": "",
-      "organization": "Zahnarztpraxis Dr. Vogel",
+      "organization": "Yew Tree Dental Practice",
       "emails": [],
       "phones": [
         [
           "",
-          "+49 30 1122334"
+          "+1 202 555 0112"
         ]
       ],
-      "street": "Marktplatz 2",
+      "street": "2 Market Square",
       "code": "12345",
-      "city": "Musterstadt"
+      "city": "Springfield"
     },
     {
       "firstName": "Uwe",
@@ -349,25 +349,25 @@
     },
     {
       "firstName": "Ida",
-      "lastName": "Sommer",
+      "lastName": "Summers",
       "emails": [
         [
           "home",
-          "ida.sommer@example.org"
+          "ida.summers@example.org"
         ]
       ],
       "phones": [
         [
           "mobile",
-          "+49 171 5550123"
+          "+1 202 555 0171"
         ]
       ]
     }
   ],
   "calendars": [
-    "Familie",
-    "Arbeit",
-    "Feiertage"
+    "Family",
+    "Work",
+    "Holidays"
   ],
   "events": [
     {
@@ -375,20 +375,20 @@
       "calendarId": 1,
       "start": "2026-12-24T16:00:00Z",
       "end": "2026-12-24T20:00:00Z",
-      "title": "Weihnachten bei Oma",
-      "location": "Lindenstraße 4, Musterstadt",
+      "title": "Christmas with Grandma",
+      "location": "4 Linden Street, Springfield",
       "reminders": [
         3600
       ],
-      "description": "Oma möchte vor dem Essen die Geschenke auspacken.\nDie Einkaufsliste liegt unter https://example.org/liste",
+      "description": "Grandma wants to open the presents before dinner.\nThe shopping list is at https://example.org/list",
       "organizer": [
-        "Anna Berger",
-        "anna.berger@example.org"
+        "Anna Bennett",
+        "anna.bennett@example.org"
       ],
       "attendees": [
         [
-          "Anna Berger",
-          "anna.berger@example.org",
+          "Anna Bennett",
+          "anna.bennett@example.org",
           "accepted"
         ],
         [
@@ -397,12 +397,12 @@
           "needs-action"
         ],
         [
-          "Lea Berger",
+          "Lea Bennett",
           "lea@example.org",
           "accepted"
         ],
         [
-          "Max Berger",
+          "Max Bennett",
           "max@example.org",
           "tentative"
         ]
@@ -414,8 +414,8 @@
       "calendarId": 2,
       "start": "2026-12-22T09:00:00Z",
       "end": "2026-12-22T10:30:00Z",
-      "title": "Teamrunde",
-      "location": "Raum 3",
+      "title": "Team meeting",
+      "location": "Room 3",
       "weeks": 6,
       "reminders": [
         600
@@ -426,53 +426,53 @@
       "calendarId": 3,
       "start": "2026-12-25",
       "end": "2026-12-27",
-      "title": "Weihnachten"
+      "title": "Christmas"
     },
     {
       "eventId": 4,
       "calendarId": 3,
       "start": "2026-12-24",
       "end": "2026-12-25",
-      "title": "Heiligabend"
+      "title": "Christmas Eve"
     },
     {
       "eventId": 5,
       "calendarId": 1,
       "start": "2026-12-24T06:30:00Z",
       "end": "2026-12-24T07:15:00Z",
-      "title": "Frühstück mit Lea",
-      "location": "Café am Markt"
+      "title": "Breakfast with Lea",
+      "location": "Corner Café"
     },
     {
       "eventId": 6,
       "calendarId": 1,
       "start": "2026-12-24T07:45:00Z",
       "end": "2026-12-24T09:30:00Z",
-      "title": "Geschenke einpacken"
+      "title": "Wrapping presents"
     },
     {
       "eventId": 7,
       "calendarId": 2,
       "start": "2026-12-23T12:00:00Z",
       "end": "2026-12-23T13:30:00Z",
-      "title": "Planung Januar",
-      "location": "Videoanruf"
+      "title": "January planning",
+      "location": "Video call"
     },
     {
       "eventId": 8,
       "calendarId": 1,
       "start": "2026-12-23T12:30:00Z",
       "end": "2026-12-23T14:00:00Z",
-      "title": "Zahnarzt",
-      "location": "Dr. Vogel, Marktplatz 2"
+      "title": "Dentist",
+      "location": "Yew Tree Dental, 2 Market Square"
     },
     {
       "eventId": 9,
       "calendarId": 1,
       "start": "2026-12-21T17:00:00Z",
       "end": "2026-12-21T18:30:00Z",
-      "title": "Chorprobe",
-      "location": "Gemeindehaus",
+      "title": "Choir practice",
+      "location": "Community hall",
       "weeks": 6
     },
     {
@@ -480,22 +480,22 @@
       "calendarId": 1,
       "start": "2026-12-26T11:00:00Z",
       "end": "2026-12-26T14:00:00Z",
-      "title": "Essen bei Tom",
-      "location": "Gartenweg 12"
+      "title": "Lunch with Tom",
+      "location": "12 Garden Lane"
     },
     {
       "eventId": 11,
       "calendarId": 1,
       "start": "2026-12-31T19:00:00Z",
       "end": "2027-01-01T01:30:00Z",
-      "title": "Silvester bei Mia"
+      "title": "Fireworks with Mia"
     },
     {
       "eventId": 12,
       "calendarId": 3,
       "start": "2027-01-01",
       "end": "2027-01-02",
-      "title": "Neujahr"
+      "title": "New Year"
     },
     {
       "eventId": 13,
@@ -503,26 +503,26 @@
       "start": "2027-01-08T08:00:00Z",
       "end": "2027-01-08T11:00:00Z",
       "title": "Kick-off",
-      "location": "Raum 1"
+      "location": "Room 1"
     },
     {
       "eventId": 14,
       "calendarId": 2,
       "start": "2026-12-22T13:00:00Z",
       "end": "2026-12-22T14:00:00Z",
-      "title": "Abstimmung Druckerei",
+      "title": "Print shop call",
       "cancelled": true
     }
   ],
   "waiting": {
-    "to": "vertrag@example.org",
-    "subject": "Kündigung"
+    "to": "contract@example.org",
+    "subject": "Cancellation"
   },
   "addressBooks": [
-    "Kontakte",
-    "Verein"
+    "Contacts",
+    "Club"
   ],
-  "signature": "Robin Taylor\nLindenstraße 4, 12345 Musterstadt",
+  "signature": "Robin Taylor\n4 Linden Street, Springfield 12345",
   "moreAddresses": ["robin.taylor@example.org"],
   "passkeys": ["Chrome, Linux", "iPhone"]
 }

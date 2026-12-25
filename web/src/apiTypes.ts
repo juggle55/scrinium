@@ -785,6 +785,7 @@ export type Action =
   | "unflag"
   | "move"
   | "archive"
+  | "junk"
   | "trash"
   | "delete"; // for good, only in the trash
 

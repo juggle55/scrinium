@@ -50,6 +50,7 @@ export type Texts = {
     deleted: (args: { n: number }) => string;
     findFolder: string;
     goOn: string;
+    junked: (args: { n: number }) => string;
     moveTo: (args: { n: number }) => string;
     moved: (args: { n: number; folder: string }) => string;
     movedBack: (args: { n: number }) => string;

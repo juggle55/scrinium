@@ -202,6 +202,29 @@ func TestTrashAndDelete(t *testing.T) {
 	})
 }
 
+func TestJunk(t *testing.T) {
+	e := newEnv(t)
+	for _, s := range []string{"one", "two"} {
+		e.deliver("INBOX", s, "")
+	}
+	e.start(password)
+	e.eventuallyList("INBOX", "two* one*")
+	e.eventuallyState(Idle)
+
+	inbox, id := e.box("INBOX"), e.ids("one")
+	r := e.mustAct(Request{Action: Junk, IDs: id}) // creates the folder
+	e.expect("INBOX", "two*", "two*")
+	e.expect("Junk", "one*", "one*")
+	if r[0].MovedFrom != inbox {
+		t.Errorf("cannot be undone: %+v", r)
+	}
+	if r = e.mustAct(Request{Action: Junk, IDs: id}); r[0].MovedFrom != 0 { // is there already
+		t.Errorf("moved again: %+v", r)
+	}
+	e.mustAct(Request{Action: Move, IDs: id, MailboxID: inbox})
+	e.expect("INBOX", "one* two*", "two* one*")
+}
+
 // A plain EXPUNGE also removes what another program marked as deleted.
 func TestOthersMarkedAsDeleted(t *testing.T) {
 	e := newEnvWith(t)

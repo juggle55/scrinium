@@ -270,6 +270,7 @@
   },
   "actions": {
     "archived": "{n, plural, =1 {Nachricht} other {# Nachrichten}} archiviert",
+    "junked": "{n, plural, =1 {Nachricht} other {# Nachrichten}} in den Spam-Ordner verschoben",
     "trashed": "{n, plural, =1 {Nachricht} other {# Nachrichten}} in den Papierkorb verschoben",
     "deleted": "{n, plural, =1 {Nachricht} other {# Nachrichten}} gelöscht",
     "moved": "{n, plural, =1 {Nachricht} other {# Nachrichten}} nach „{folder}“ verschoben",

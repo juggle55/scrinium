@@ -60,7 +60,7 @@ func (s *server) messageActions(ctx context.Context, in with[actionRequest]) (ac
 	}
 	switch in.Body.Action {
 	case mailsync.Seen, mailsync.Unseen, mailsync.Flag, mailsync.Unflag,
-		mailsync.Move, mailsync.Archive, mailsync.Trash, mailsync.Delete:
+		mailsync.Move, mailsync.Archive, mailsync.Junk, mailsync.Trash, mailsync.Delete:
 	default:
 		return actionResults{}, invalid.New(phrase.Untranslated("unknown action"))
 	}

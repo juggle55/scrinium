@@ -270,6 +270,7 @@
   },
   "actions": {
     "archived": "{n, plural, =1 {Message} other {# messages}} archived",
+    "junked": "{n, plural, =1 {Message} other {# messages}} moved to Junk",
     "trashed": "{n, plural, =1 {Message} other {# messages}} moved to the trash",
     "deleted": "{n, plural, =1 {Message} other {# messages}} deleted",
     "moved": "{n, plural, =1 {Message} other {# messages}} moved to {folder}",

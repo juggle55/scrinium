@@ -80,6 +80,7 @@ const effects: Record<Action, Omit<Pending, "ids">> = {
   unflag: { flagged: false },
   move: { hidden: true },
   archive: { hidden: true },
+  junk: { hidden: true },
   trash: { hidden: true },
   delete: { hidden: true },
 };
@@ -89,8 +90,8 @@ const mailbox = (id?: number) => queryClient.getQueryData(mailboxesQuery.queryKe
 
 /** Shows the result at once and takes back what the server refuses. */
 export async function act(messages: Target[], action: Action, options: Options = {}) {
-  if (action === "archive") {
-    messages = messages.filter((m) => roleOf(m) !== "archive");
+  if (action === "archive" || action === "junk") {
+    messages = messages.filter((m) => roleOf(m) !== action);
   }
   if (messages.length === 0) {
     return;
@@ -156,6 +157,7 @@ function report(messages: Target[], action: Action, options: Options, results: A
     const target = mailbox(options.mailboxId);
     const texts: Partial<Record<Action, string>> = {
       archive: t.actions.archived({ n: count }),
+      junk: t.actions.junked({ n: count }),
       trash: t.actions.trashed({ n: count }),
       delete: t.actions.deleted({ n: count }),
       move: target ? t.actions.moved({ n: count, folder: folderLabel(target) }) : t.actions.movedElsewhere({ n: count }),

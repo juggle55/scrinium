@@ -76,6 +76,7 @@ inBrowser("the share is among all inboxes if one wants that", "/settings/shared"
   await click(page, "Alle Konten");
   await until(page, `${path("/")} && ${there(8001, 1001)}`);
   assert.ok(await ask(page, `${row(8001)}.innerHTML.includes("${office}")`)); // whose it is
+  assert.ok(await ask(page, `${row(8001)}.innerText.includes("anna")`));
   assert.ok(await ask(page, `folders().innerText.includes("anna")`));
 }, mail);
 
@@ -105,7 +106,7 @@ inBrowser("the search finds shared mail and says whose it is", "/search", wide, 
   await ask(page, "document.querySelector('[data-list] input').focus()");
   await page.type("rehearsal");
   await until(page, there(8001));
-  assert.ok(await ask(page, `${row(8001)}.innerHTML.includes("${office}")`));
+  assert.ok(await ask(page, `${row(8001)}.innerText.includes("anna · Posteingang")`));
 }, mail);
 
 inBrowser("on phones, the shares are in the drawer", "/", phone, async (page) => {

@@ -365,7 +365,7 @@ export default function MessageList({
                       attachment={m.hasAttachments}
                       messages={c?.count}
                       account={origin && { ...origin, name: origin.shared ? shareLabel(origin.shared) : origin.name, shared: !!origin.shared }}
-                      folder={folder && folderLabel(folder)}
+                      folder={[origin?.shared?.owner, folder && folderLabel(folder)].filter(Boolean).join(" · ") || undefined}
                       current={isIn(marked)(m)}
                       onOpen={() => open(m.id)}
                       tabStop={row.index === tabStop}

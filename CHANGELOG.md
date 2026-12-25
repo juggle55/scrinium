@@ -15,8 +15,10 @@ The new interface (milestone M11).
   with attachments.
 - **Junk:** a button and the key `!` move a message to the junk folder.
 - **Refresh:** the button at the top of the bar looks for new mail at once.
-- Lists show the start of each text, once a message was opened. Dates say "Yesterday" and the day of
-  the week.
+- **Lists show the start of each text,** also of messages that you have not opened. It appears a moment
+  after the message, without what is quoted, and nothing is marked as read. Older messages get it when
+  you scroll to them.
+- Dates say "Yesterday" and the day of the week.
 - A new message can start from any of your addresses, with the arrow next to "New message".
 - To select several messages, move the mouse over a row, or press `x`. On the phone, tap "Select" after
   the filters.
@@ -27,7 +29,14 @@ The new interface (milestone M11).
 - **Today's events next to an open message,** on very wide screens (from 1600 pixels on), with the first
   one of tomorrow when nothing is left today. You can hide them; the three dots of the message bring
   them back.
-- Contacts, settings and the form for writing work as before. They get their new shape next.
+- **Contacts in the new shape:** the address books are in the column on the left, the list and the
+  contact next to each other. Mail addresses and phone numbers come first, each with a button that copies
+  it. On the phone, two large buttons write and call.
+- **The latest messages with a person** are in their contact: the five newest from them or to them, from
+  all your accounts. A click opens one, and closing it leads back to the contact. "All messages with …"
+  searches for the rest.
+- On the phone, going back to a list right after scrolling no longer shows it empty.
+- Settings and the form for writing work as before. They get their new shape next.
 - **New colours, light and dark:** Scrinium now has the colours of its icon, ink and parchment. In the
   settings, under "Appearance", you can choose between three themes: Scrinium, Neutral, which is grey
   as before, and High contrast for poor sight. Each of them is light, dark, or as your device.

@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, preferencesQuery, reloadCalendar, reloadContacts, reloadLogins, viewsQuery,
+  outboxQuery, preferencesQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -54,6 +54,7 @@ export function useLiveUpdates() {
       on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));
       on("outbox.changed", () => reloadQueries(queryClient, { queryKey: outboxQuery.queryKey }));
       on("mailbox.changed", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId));
+      on("mailbox.previews", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId, true));
       on("account.status", (data) => {
         const status = JSON.parse(data) as AccountStatus;
         queryClient.setQueryData(accountStatusQuery(status.accountId).queryKey, status);
@@ -93,20 +94,28 @@ export function useLiveUpdates() {
  */
 function reloader(client: QueryClient) {
   const pending = new Set<number | "all">();
+  // Folders where only the starts of texts have arrived, which changes no numbers.
+  const previews = new Set<number>();
   let running = false;
 
   async function run() {
     running = true;
-    while (pending.size > 0) {
-      const changed = new Set(pending);
+    while (pending.size + previews.size > 0) {
+      const more = pending.size > 0;
+      const changed = new Set([...pending, ...previews]);
       pending.clear();
-      await reloadQueries(client, { queryKey: mailboxesQuery.queryKey });
+      previews.clear();
+      if (more) {
+        await reloadQueries(client, { queryKey: mailboxesQuery.queryKey });
+      }
       const boxes = client.getQueryData(mailboxesQuery.queryKey);
       // Other programs store drafts there.
-      if ([...changed].some((id) => boxes?.find((b) => b.id === id)?.role === "drafts")) {
+      if (more && [...changed].some((id) => boxes?.find((b) => b.id === id)?.role === "drafts")) {
         await reloadQueries(client, { queryKey: draftsQuery.queryKey });
       }
-      await reloadQueries(client, { queryKey: viewsQuery.queryKey });
+      if (more) {
+        await reloadQueries(client, { queryKey: viewsQuery.queryKey });
+      }
       const roles = [...changed].map((id) => boxes?.find((b) => b.id === id)?.role);
       await reloadQueries(client, {
         predicate: ({ queryKey: [kind, list, view] }) =>
@@ -114,13 +123,20 @@ function reloader(client: QueryClient) {
           (changed.has("all") || list === "search" || (list === "view" ? showsChange(view as View, roles) : changed.has(list as number))),
       });
       await reloadQueries(client, { queryKey: conversationKey });
+      if (more) {
+        await reloadContactMessages();
+      }
       await new Promise((resolve) => setTimeout(resolve, minReloadInterval));
     }
     running = false;
   }
 
-  return (mailbox: number | "all") => {
-    pending.add(mailbox);
+  return (mailbox: number | "all", onlyPreviews = false) => {
+    if (onlyPreviews && mailbox !== "all") {
+      previews.add(mailbox);
+    } else {
+      pending.add(mailbox);
+    }
     if (!running) {
       void run();
     }

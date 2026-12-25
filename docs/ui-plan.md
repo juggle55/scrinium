@@ -26,8 +26,8 @@ languages from files (task 31), themes as files with light and dark (task 37).
 
 ## 3. The shape
 
-**Built for the mail** (task 38) and the calendar (task 43). The other parts have the frame, their
-pages follow.
+**Built for the mail** (task 38), the calendar (task 43) and the contacts (task 44). The settings have
+the frame, their pages follow.
 
 **Decided (24 December), after comparing Hylki and Bulwark:** the menu as in
 Hylki.
@@ -70,8 +70,8 @@ whole screen. Task 46; in task 38 it still opens as today.
 
 ## 5. Calendar and contacts
 
-**The calendar is built** (task 43), with today's events next to the mail. "The interface" in
-`docs/architecture.md` says how. Contacts follow (task 44).
+**Built:** the calendar (task 43), with today's events next to the mail, and the contacts (task 44), with
+the latest messages of a person. "The interface" in `docs/architecture.md` says how.
 
 **Decided (25 December), tasks 43 and 44:**
 

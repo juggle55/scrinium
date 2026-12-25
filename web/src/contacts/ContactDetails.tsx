@@ -5,13 +5,23 @@ import { notify } from "../actions";
 import { isNotFound, type AddressBook, type ContactDetails as Details, type ContactLabel } from "../api";
 import { formatDay, longDay } from "../calendar/format.ts";
 import { findLinks } from "../calendar/words.ts";
+import { copy } from "../copy";
 import { composeTo } from "../drafts";
+import { Panel } from "../frame/Panel";
 import { t } from "../i18n";
-import { accountsQuery, contactQuery } from "../queries";
-import { errorBox, secondaryButton } from "../ui/classes";
+import { Lock } from "../parts";
+import { layoutOf } from "../place.ts";
+import { accountsQuery, contactMessagesQuery, contactQuery } from "../queries";
+import { useScreen } from "../screen";
+import { Button, LinkButton } from "../ui/Button";
+import { errorBox } from "../ui/classes";
+import { Icon } from "../ui/Icon";
+import { IconButton } from "../ui/IconButton";
+import { Menu } from "../ui/Menu";
 import Avatar from "./Avatar";
-import { addressLines, phoneLink, position, websiteLink } from "./contacts.ts";
+import { addressLines, mailAddresses, phoneLink, position, websiteLink } from "./contacts.ts";
 import { removeContact } from "./edit.ts";
+import LatestMessages from "./LatestMessages";
 
 type Props = { id: number; addressBooks: AddressBook[]; fromSearch?: boolean; onClose: () => void; onEdit: () => void };
 
@@ -20,6 +30,9 @@ const link = "text-accent underline";
 /** Everything about a contact. Texts come from anywhere, so they are never HTML. */
 export default function ContactDetails({ id, addressBooks, fromSearch, onClose, onEdit }: Props) {
   const contact = useQuery(contactQuery(id));
+  useQuery(contactMessagesQuery(id)); // now, and not only when the contact is there
+  const screen = useScreen();
+  const phone = screen === "phone";
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -27,39 +40,59 @@ export default function ContactDetails({ id, addressBooks, fromSearch, onClose, 
   const remove = useMutation({ mutationFn: removeContact, onSuccess: (gone) => gone && onClose() });
   const book = addressBooks.find((b) => b.id === contact.data?.addressBookId);
   const gone = isNotFound(contact.error);
+  const c = gone ? undefined : contact.data;
   return (
-    <article ref={panel} tabIndex={-1} aria-label={t.contacts.label} className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface-read p-4 text-14 outline-none md:p-6">
-      <div className="mx-auto max-w-2xl">
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={onClose} className={`${secondaryButton} mr-auto ${fromSearch ? "" : "lg:hidden"}`}>
-            {fromSearch ? t.searching.back : t.contacts.back}
-          </button>
-          {contact.data && book && !book.readOnly && !gone && (
-            <>
-              <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(contact.data)} className={secondaryButton}>
-                {t.form.remove}
-              </button>
-              <button type="button" onClick={onEdit} className={secondaryButton}>
-                {t.form.edit}
-              </button>
-            </>
-          )}
-        </div>
-        {gone ? (
-          <p className="p-6 text-center text-muted">{t.contacts.gone}</p>
-        ) : contact.data ? (
-          <Content contact={contact.data} addressBook={book} />
-        ) : contact.isError ? (
-          <p role="alert" className={`${errorBox} mt-4`}>
-            {contact.error.message}
-          </p>
-        ) : null}
+    <Panel
+      ref={panel}
+      main
+      label={t.contacts.label}
+      back={fromSearch ? t.searching.back : t.contacts.back}
+      // The list is next to it, and needs no way back.
+      exit={fromSearch || !layoutOf(screen, "contacts").beside ? "arrow" : "none"}
+      shortcut="Escape"
+      onClose={onClose}
+      heads={!c}
+      actions={
+        c &&
+        book &&
+        !book.readOnly && (
+          <>
+            <IconButton icon="drafts" label={t.contactForm.change} onClick={onEdit} />
+            {phone ? (
+              <Menu label={t.blocks.more} items={[{ label: t.form.remove, icon: "trash", tone: "danger", disabled: remove.isPending, onSelect: () => remove.mutate(c) }]}>
+                {(trigger) => <IconButton icon="more" label={t.blocks.more} {...trigger} />}
+              </Menu>
+            ) : (
+              <IconButton icon="trash" tone="danger" label={t.form.remove} disabled={remove.isPending} onClick={() => remove.mutate(c)} />
+            )}
+          </>
+        )
+      }
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 md:px-6 md:py-7 wide:px-10">
+        {c ? (
+          <Content contact={c} addressBook={book} />
+        ) : (
+          <>
+            {!phone && <h1 className="sr-only">{t.contacts.label}</h1>}
+            {gone ? (
+              <p className="p-6 text-center text-muted">{t.contacts.gone}</p>
+            ) : (
+              contact.isError && (
+                <p role="alert" className={errorBox}>
+                  {contact.error.message}
+                </p>
+              )
+            )}
+          </>
+        )}
       </div>
-    </article>
+    </Panel>
   );
 }
 
 function Content({ contact: c, addressBook }: { contact: Details; addressBook?: AddressBook }) {
+  const phone = useScreen() === "phone";
   const accounts = useQuery(accountsQuery);
   const sender = defaultSender(accounts.data);
   const write = useMutation({
@@ -72,37 +105,62 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
     onError: (err) => notify(t.contacts.writeFailed({ reason: err.message }), true),
   });
   const subtitle = position(c);
+  const [address] = mailAddresses(c);
+  const number = c.phones.map((p) => phoneLink(p.value)).find(Boolean);
   return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-4 max-md:mt-4">
-        <Avatar contact={c} size="h-20 w-20 text-22" version={c.etag} label={t.contacts.photoOf({ name: c.name })} />
+    <div className="max-w-2xl space-y-6">
+      <div className="flex items-center gap-4 md:gap-5">
+        <Avatar contact={c} address={address} size={phone ? 64 : 80} version={c.etag} label={t.contacts.photoOf({ name: c.name })} />
         <div className="min-w-0">
-          <h2 className="text-18 font-semibold break-words">{c.name || t.contacts.noName}</h2>
-          {subtitle && subtitle !== c.name && <p className="break-words">{subtitle}</p>}
+          <h1 className="text-22 font-bold break-words wide:text-26">{c.name || t.contacts.noName}</h1>
+          {subtitle && subtitle !== c.name && <p className="break-words text-muted">{subtitle}</p>}
         </div>
       </div>
-      <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-2">
-        {c.emails.map((e) => (
-          <Row key={e.id} label={kindOf(e, t.contactForm.email)}>
-            <button type="button" disabled={write.isPending} title={t.contacts.writeTo({ address: e.value })} onClick={() => write.mutate(e.value)} className={`${link} text-left break-all`}>
-              {e.value}
-            </button>
-          </Row>
-        ))}
-        {c.phones.map((p) => {
-          const href = phoneLink(p.value);
-          return (
-            <Row key={p.id} label={kindOf(p, t.contactForm.phone)}>
-              {href ? (
-                <a href={href} className={link}>
-                  {p.value}
-                </a>
-              ) : (
-                p.value
+      {phone && (address || number) && (
+        <div className="flex gap-2.5">
+          {address && (
+            <Button kind="main" icon="compose" disabled={write.isPending} onClick={() => write.mutate(address)} className="flex-1">
+              {t.contacts.write}
+            </Button>
+          )}
+          {number && (
+            <LinkButton icon="phone" href={number} className="flex-1">
+              {t.contacts.call}
+            </LinkButton>
+          )}
+        </div>
+      )}
+      {c.emails.length + c.phones.length > 0 && (
+        <ul aria-label={t.contacts.reach} className="-mx-2.5">
+          {c.emails.map((e) => (
+            <Way key={e.id} icon="envelope" kind={kindOf(e, t.contactForm.email)} value={e.value}>
+              {(look, content) => (
+                <button type="button" disabled={write.isPending} title={t.contacts.writeTo({ address: e.value })} onClick={() => write.mutate(e.value)} className={look}>
+                  {content}
+                </button>
               )}
-            </Row>
-          );
-        })}
+            </Way>
+          ))}
+          {c.phones.map((p) => {
+            const href = phoneLink(p.value);
+            return (
+              <Way key={p.id} icon="phone" kind={kindOf(p, t.contactForm.phone)} value={p.value} plain={!href}>
+                {(look, content) =>
+                  href ? (
+                    <a href={href} title={t.contacts.callNumber({ number: p.value })} className={look}>
+                      {content}
+                    </a>
+                  ) : (
+                    <span className={look}>{content}</span>
+                  )
+                }
+              </Way>
+            );
+          })}
+        </ul>
+      )}
+      <LatestMessages contact={c} />
+      <dl className="space-y-3">
         {c.addresses.map((a) => (
           <Row key={a.id} label={kindOf(a, t.contactForm.address)}>
             <span className="whitespace-pre-wrap">{addressLines(a)}</span>
@@ -125,14 +183,48 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
             </span>
           </Row>
         )}
-        {addressBook && <Row label={t.contactForm.addressBook}>{addressBook.name}</Row>}
+        {addressBook && (
+          <Row label={t.contactForm.addressBook}>
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 break-words">{addressBook.name}</span>
+              {addressBook.readOnly && <Lock label={t.davLogin.readOnly} />}
+            </span>
+          </Row>
+        )}
       </dl>
     </div>
   );
 }
 
+type WayProps = {
+  icon: "envelope" | "phone";
+  kind: string;
+  value: string;
+  /** A number that nobody can call. */
+  plain?: boolean;
+  /** The link or button that writes or calls. */
+  children: (look: string, content: ReactNode) => ReactNode;
+};
+
+/** A mail address or a phone number, with a button to copy it. */
+const Way = ({ icon, kind, value, plain, children }: WayProps) => (
+  <li className="flex items-center gap-1">
+    {children(
+      `flex min-h-13 min-w-0 flex-1 items-center gap-3.5 rounded-row px-2.5 py-1.5 text-left max-md:min-h-14 ${plain ? "" : "hover:bg-selected/40"}`,
+      <>
+        <Icon name={icon} className="text-icon" />
+        <span className="min-w-0 flex-1">
+          <span className={`block wrap-anywhere ${plain ? "" : link}`}>{value}</span>
+          <span className="block text-13 break-words text-muted">{kind}</span>
+        </span>
+      </>,
+    )}
+    <IconButton icon="copy" iconSize={18} tone="plain" label={t.copy({ text: value })} onClick={() => void copy(value)} />
+  </li>
+);
+
 const Outside = ({ href, text }: { href: string; text: string }) => (
-  <a href={href} target="_blank" rel="noopener noreferrer" className={`${link} break-all`}>
+  <a href={href} target="_blank" rel="noopener noreferrer" className={`${link} wrap-anywhere`}>
     {text}
   </a>
 );
@@ -147,9 +239,9 @@ export function birthday(day: string): string {
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="contents">
-      <dt className="max-w-40 break-words text-muted">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+    <div>
+      <dt className="text-12 font-medium break-words text-muted">{label}</dt>
+      <dd className="break-words">{children}</dd>
     </div>
   );
 }

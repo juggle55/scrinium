@@ -136,7 +136,7 @@ that needs them.
   IMAP when a message is opened, over a connection of its own that is closed
   after three minutes without use. The parsed messages used last stay in memory
   (50 MB). Messages over 50 MB cannot be opened. Only the first 200 characters
-  are stored, as `snippet`, once a message was opened.
+  are stored, as `snippet`, see [Previews](#previews-m11).
 - **Views across accounts** (`cache/views.go`) are queries on the cache, which is why it
   exists: all inboxes, and in the same way sent, drafts, archive, junk and trash, which are
   the folders with that role in every enabled account. "Starred" has what is flagged in all
@@ -186,6 +186,41 @@ that needs them.
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
   tab uses one, so the reverse proxy should speak HTTP/2.
+
+### Previews (M11)
+
+Lists show the start of each text. The sync loads it after the message itself
+(`internal/mail/sync/previews.go`).
+
+- **What is loaded:** the structure of the message, then the beginning of its first text part with
+  `BODY.PEEK[…]<0.n>`: 4 KB of plain text or 8 KB of HTML. If that has only a quotation or a style
+  sheet, or the part is blank, the next request doubles it or takes the next part. After three
+  requests, at most 32 KB, it is enough. Nothing is marked as read, and only 200 characters are kept.
+- **The rules** are in `mime.Preview` and `Message.Snippet`, the same for a part that is cut and for
+  an opened message: no quotations, also with an answer below or between, no frame of OpenPGP, no
+  invisible characters. A character, a tag or an entity that was cut in half is left out. Encrypted
+  messages have none.
+- **Which messages:** first what a list or a conversation has just shown (`ShowPreviews`), then new
+  mail, then the newest 200 of the inbox and 50 of each other folder. That is two pages of the inbox
+  and more than a screen elsewhere; with 100 folders it is still only about 25 MB, once. All
+  others wait until they are shown, so neither a first sync nor an update reads a whole mailbox. At
+  most 1000 messages wait at a time.
+- **What comes first:** previews use the second connection of the sync, so no server sees another
+  login. New mail and flags of the inbox come over the first one, and opening has its own. The second one
+  looks at all folders first when it is time to, and loads 50 previews at once in between. Older messages
+  of a first sync make room for what someone is looking at.
+- **Failures:** a batch may take a minute. If it fails, its messages are tried once more, each
+  alone, and one that fails again gets an empty preview until it is opened. After each failure
+  previews wait, from ten seconds up to 15 minutes. The sync of the inbox and its state do not
+  notice. The log only says how many failed.
+- **`snippet`** is `NULL` until someone has looked, and empty if there is nothing to show.
+- **Browsers** get `mailbox.previews` and load only lists and conversations again, not the numbers in the
+  menu. The third line of a row is as high without a preview, so nothing moves.
+- **1000 new messages** (42 MB: plain, with HTML, only HTML with 11 KB of styles, with files) took
+  5.1 MB and 100 commands. All had their preview after 0.8 seconds with Dovecot and 5.6 with
+  GreenMail; with 50 ms more for each command, after 7 and 9, the first ones after one. Measure
+  again with
+  `SCRINIUM_MEASURE=1 go test ./internal/mail/sync -run MeasurePreviews -v`.
 
 ### Conversations (M8)
 
@@ -383,6 +418,21 @@ part, over a connection of its own. One job per account runs at a time.
   a search for unread ones, and hits in message texts come in this way.
 - **Search terms** are neither logged nor part of any URL. The browser keeps
   them in its history state, for going back and reloading.
+
+**The latest messages with a contact** (M11, `cache/exchanged.go`, `GET /api/v1/contacts/{id}/messages`) are
+the five newest from one of the contact's addresses, or to one (To and Cc), in all folders of the enabled
+accounts except junk, trash and drafts.
+
+- **The index finds candidates, the comparison decides.** `message_search` also finds `joanna@example.org` for
+  `anna@example.org`, so the whole address is compared with `from_addr`, `to_json` and `cc_json`, regardless
+  of case. As in the search, SQLite walks through the messages by date until there are enough.
+- **Copies count once,** by their `Message-ID`, also in two accounts. The one in an inbox opens.
+- **Sent** means that it lies in a Sent folder, or is from an address of the user.
+- **Whose:** `internal/access` is asked about the contact, and the mail is always that of the user who asks.
+  That stays so when contacts are shared (M12).
+- **Speed** with 100,000 messages: 7 ms for an address that never occurs, 42 ms for one in every fifth message,
+  83 ms for one in every message, and 103 ms if 20,000 others only look similar. Measure again with
+  `go test ./internal/mail/cache -run '^$' -bench Exchanged -benchtime 20x`.
 
 **Contacts and events** (M5) are searched on the same page, with requests of their own
 (`POST /api/v1/search/contacts` and `/calendar`), so that a slow one holds up no other.
@@ -1166,8 +1216,8 @@ passed to them.
 ## The interface (M11)
 
 Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
-dark. The mail and the calendar are built. Contacts, settings and the form for writing stand
-inside the new frame, with their layout from before (tasks 44 to 46).
+dark. The mail, the calendar and the contacts are built. The settings and the form for writing stand
+inside the new frame, with their layout from before (tasks 45 and 46).
 
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
   accounts", one round button per account in its colour, and below a line one
@@ -1214,8 +1264,7 @@ inside the new frame, with their layout from before (tasks 44 to 46).
   message, and every message has the same as a menu.
 - **"Drafts" opens the page with all drafts,** not the view of the Drafts folders: what was
   written here may not be in any folder, or be older there. The arrow shows the folders.
-- **The preview** is what the cache has: a message that was never opened has none, because no
-  texts are loaded for lists.
+- **The preview** comes a moment after the message, see [Previews](#previews-m11).
 - **Keyboard:** Tab leads to one entry of the rail and one row of the list, and the arrow keys
   move there. The heading of the page (`h1`) is the subject of the open message, otherwise the
   name of the list. The list is a region beside `main`, except on phones, where it is `main`.
@@ -1226,7 +1275,7 @@ inside the new frame, with their layout from before (tasks 44 to 46).
   today, the days in view and those with events of calendars that are shown; its own arrows leave
   the view alone. Between 768 and 1199 px all of it is in the drawer, which the title opens.
   Phones have a field for the date instead of the month.
-- **An event and its form** (`Panel`) are next to the view from 1024 px on (400 px), in its place
+- **An event and its form** (`Panel` in `web/src/frame`) are next to the view from 1024 px on (400 px), in its place
   below that, and fill the screen of a phone. The bar on top belongs to the whole page, so nothing
   moves up or down when an event opens. `layoutOf` has `beside` for it.
 - **The column and the page** share what they know through hooks in `web/src/calendar/shown.ts`: the
@@ -1245,11 +1294,28 @@ inside the new frame, with their layout from before (tasks 44 to 46).
   column), events between the hours, which are as high as they are long, and what is in a day of
   the month. The arrow keys, the list and the view of a day lead to the same.
 
+**The contacts**
+
+- **The column** has "New contact" and the address books. Between 768 and 1199 px it is in the drawer,
+  which the title opens, and "New contact" is also a button next to the title.
+- **The list** is as wide as that of the mail, with the filter and the order above it. `useRowFocus` has
+  what both lists share: Tab leads to one row and the arrow keys to the others, and closing something leads
+  back to its row. A list that was hidden behind what is open finds its place again there.
+- **A contact and its form** are a `Panel`, too, but the `main` of the page: next to the list from 1024 px
+  on, in its place below that, and on all of a phone. There, two large buttons write to the first address
+  and call the first number.
+- **The order in a contact:** name and position, addresses and numbers, the latest messages, then the rest.
+- **The latest messages** open in their folder, with `fromContact` in the state of the history, so
+  that closing them leads back to the contact. "All messages with …" opens the search with the first address.
+  The search also finds longer addresses that contain it; the list does not.
+- **Copying** (`copy.ts`) also works without HTTPS, where browsers have no clipboard.
+- The avatar has the same colour as in a message, because both take it from the address.
+
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
-for a time, only for something to happen. The calendar has its tests in `screens/calendar.test.mjs`,
-which runs in the same process, with the same browser. Without a browser it is skipped, unless
+for a time, only for something to happen. The calendar and the contacts have their tests in `screens/`,
+which run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 ## Users and administrators (M10, M11)
@@ -1534,6 +1600,10 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | The drawer is an entry in the history (M11) | Phones close things with the back gesture. Otherwise it would leave the page and keep the drawer open |
 | 2026-12-25 | Pages are tested in an installed Chrome, without a package (M11) | What shows where, the keyboard and the size of targets can only be seen in a browser. Playwright would be a large dependency for that; what is needed of the protocol takes 200 lines |
 | 2026-12-25 | No preview for messages that were never opened (M11) | Loading the start of every text would be a second first sync. The plan can still decide otherwise |
+| 2026-12-25 | Previews also for messages that were never opened, but only for new ones, the newest of each folder and those in a list (M11) | Replaces the line above. New mail is what the preview is for. A few kilobytes for each, over a connection that is there anyway, and the rest of a large mailbox is only read when someone looks at it |
 | 2026-12-25 | A finger that starts at the edge of a phone never moves the calendar (M11) | Phones go back from there. In between, the calendar keeps the browser from going back as well, which some do from anywhere: one movement would count twice |
 | 2026-12-25 | Today's events next to the mail open in the calendar like those of the search (M11) | One step back leads to the message, whether with the button of the browser or by closing the event |
 | 2026-12-25 | The days of the small month are smaller than 44 px (M11) | Seven of them share 248 px. They are above the 24 px of WCAG 2.2, and arrow keys, the arrows of the view and the list lead to the same days |
+| 2026-12-25 | The latest messages with a contact compare whole addresses, after the index has found candidates (M11) | The index knows only parts of words. A table with the people of every message would answer faster, but would grow with all mail, and the slowest case takes 0.1 s |
+| 2026-12-25 | A message from a contact opens in its folder, and closing it leads back to the contact (M11) | Everything that can be done with a message is there. The way back is in the history, as for contacts from the search |
+| 2026-12-25 | The order of the contacts is two chips instead of a select (M11) | They look like the filters of the mail in the same place, and take one click |

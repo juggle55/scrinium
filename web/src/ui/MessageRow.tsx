@@ -70,7 +70,8 @@ export function MessageRow({ from, address, subject, preview, time, fullTime, da
           </time>
         </span>
         <span className={`block w-full truncate text-14 leading-[19px] max-md:leading-5 ${weight}`}>{subject}</span>
-        <span className="flex w-full items-center gap-1.5 text-13 leading-[19px] text-muted">
+        {/* As high without a preview, which may come later. */}
+        <span className="flex h-4.75 w-full items-center gap-1.5 text-13 leading-[19px] text-muted">
           <span className="min-w-0 flex-1 truncate">{preview}</span>
           {folder && <span className="max-w-28 shrink-0 truncate text-12">{folder}</span>}
           {/* Always as wide as both, so that the symbols of all rows are below each other. */}

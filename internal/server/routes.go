@@ -142,6 +142,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/contacts/{id}", users, answers(s.getContact)},
 		{"PUT /api/v1/contacts/{id}", users, answers(s.updateContact).upTo(maxContact)},
 		{"DELETE /api/v1/contacts/{id}", users, answers(s.deleteContact).upTo(maxContact)},
+		{"GET /api/v1/contacts/{id}/messages", users, answers(s.listContactMessages)},
 		{"GET /api/v1/contacts/{id}/photo", users, raw(s.getContactPhoto)},
 
 		{"GET /api/v1/export", users, raw(s.exportEverything)},

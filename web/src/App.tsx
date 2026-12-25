@@ -7,6 +7,7 @@ import type { PageState as CalendarState } from "./calendar/events";
 import { forgetToday } from "./calendar/todayHidden";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
+import type { PageState as ContactState } from "./contacts/edit";
 import { writtenFrom } from "./drafts";
 import fontUrl from "./fonts/InterVariable.woff2";
 import Frame from "./frame/Frame";
@@ -101,7 +102,9 @@ function Shell({ user }: { user: User }) {
   const { write } = useWrite(chosen);
   const { list, part } = place;
   const inCalendar = part === "calendar" ? (state as CalendarState | null) : null;
-  const opened: Open | undefined = draftId || inCalendar?.form ? "form" : inCalendar?.event ? "event" : place.message !== undefined ? "message" : undefined;
+  const inContacts = part === "contacts" ? (state as ContactState | null) : null;
+  const opened: Open | undefined =
+    draftId || inCalendar?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.contact !== undefined ? "contact" : place.message !== undefined ? "message" : undefined;
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
     ...(!searching && part !== "contacts" && { "/": () => openSearch(list ? place.path : path, list && "mailbox" in list ? list.mailbox : undefined) }),
@@ -127,9 +130,7 @@ function Shell({ user }: { user: User }) {
             <CalendarPage />
           </Main>
         ) : part === "contacts" ? (
-          <Main>
-            <ContactsPage path={path} />
-          </Main>
+          <ContactsPage id={place.contact} />
         ) : searching ? (
           <Search selected={place.message} />
         ) : page ? (

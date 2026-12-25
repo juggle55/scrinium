@@ -38,6 +38,10 @@ export const contactsQuery = queryOptions({
 });
 export const contactKey = ["contact"];
 export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
+const contactMessagesKey = ["contactMessages"];
+/** The latest messages from a contact and to them. */
+export const contactMessagesQuery = (id: number) => queryOptions({ queryKey: [...contactMessagesKey, id], queryFn: () => api.listContactMessages(id) });
+export const reloadContactMessages = () => reloadQueries(queryClient, { queryKey: contactMessagesKey });
 export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.listImageSenders });
 export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.getNotifications });
 export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.listPasskeys });
@@ -90,7 +94,7 @@ const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsK
 
 /** Loads everything again that depends on the accounts, and waits for those. */
 export function reloadAccounts(): Promise<void> {
-  for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages", "view"]]) {
+  for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages", "view"], contactMessagesKey]) {
     queryClient.invalidateQueries({ queryKey });
   }
   return queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });
@@ -102,7 +106,7 @@ export function reloadCalendar() {
 
 /** Suggestions come from contacts, too. */
 export const suggestionsKey = ["addresses"];
-const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, contactKey, foundContactsKey, suggestionsKey];
+const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, contactKey, contactMessagesKey, foundContactsKey, suggestionsKey];
 
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));

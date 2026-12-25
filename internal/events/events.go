@@ -22,6 +22,7 @@ type Type string
 
 const (
 	TypeMailboxChanged     Type = "mailbox.changed"     // with MailboxChanged
+	TypePreviewsLoaded     Type = "mailbox.previews"    // the starts of texts in a list, with MailboxChanged
 	TypeAccountStatus      Type = "account.status"      // with the Status of package mailsync
 	TypeOutboxChanged      Type = "outbox.changed"      // without data
 	TypeDraftsChanged      Type = "drafts.changed"      // by another program or window, without data

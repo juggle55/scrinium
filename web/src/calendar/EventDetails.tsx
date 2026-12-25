@@ -5,6 +5,7 @@ import { api, isNotFound, type Attendee, type Calendar, type CalendarEventDetail
 import { notify, showDialog } from "../actions";
 import AnswerButtons, { AnswerFrom, type Answer } from "../AnswerButtons";
 import { fullDateTime } from "../format";
+import { Panel } from "../frame/Panel";
 import { language, say, t } from "../i18n";
 import { Failure, Lock } from "../parts";
 import { accountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
@@ -17,7 +18,6 @@ import { IconButton } from "../ui/IconButton";
 import { chooseScope, removeEvent, type Scope } from "./events.ts";
 import { formatDay, formatWhen, longDay } from "./format.ts";
 import { toEntry } from "./layout.ts";
-import { Panel } from "./Panel";
 import { describeReminder, describeRule, findLinks } from "./words.ts";
 import { filled } from "../themes/data.ts";
 
@@ -61,6 +61,7 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
     <Panel
       ref={panel}
       label={t.event.label}
+      back={t.calendar.back}
       shortcut="Escape"
       onClose={onClose}
       heads={!event.data || !calendar || gone}

@@ -41,8 +41,26 @@ ON CONFLICT (account_id, addr) DO UPDATE SET
     written = MAX(written, excluded.written), last_at = MAX(last_at, excluded.last_at)
 WHERE excluded.last_at > last_at OR excluded.written > written OR name = '';
 
+-- The snippet is NULL until someone has looked for it, and empty if there is none.
+
 -- name: SetSnippet :exec
-UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?;
+UPDATE messages SET snippet = @snippet WHERE mailbox_id = @mailbox_id AND uid = @uid AND snippet IS NOT @snippet;
+
+-- name: AddSnippet :execrows
+UPDATE messages SET snippet = @snippet WHERE id = @id AND mailbox_id = @mailbox_id AND uid = @uid AND snippet IS NULL;
+
+-- name: WithoutSnippet :many
+-- Those of the newest messages in a folder that nobody has looked at yet.
+SELECT n.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, n.uid, COALESCE(n.subject, '') AS subject
+FROM (SELECT m.id, m.mailbox_id, m.uid, m.subject, m.received_at, m.snippet FROM messages AS m
+    WHERE m.mailbox_id = @mailbox_id ORDER BY m.received_at DESC, m.id DESC LIMIT @newest) AS n JOIN mailboxes AS b ON b.id = n.mailbox_id
+WHERE n.snippet IS NULL ORDER BY n.received_at DESC, n.id DESC LIMIT @max;
+
+-- name: WithoutSnippetByID :many
+SELECT m.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, m.uid, COALESCE(m.subject, '') AS subject
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND b.account_id = @account_id AND m.snippet IS NULL
+ORDER BY m.received_at DESC, m.id DESC;
 
 -- name: DeleteMessages :exec
 DELETE FROM messages WHERE mailbox_id = @mailbox_id AND uid IN (SELECT value FROM json_each(CAST(@uids AS TEXT)));
@@ -81,3 +99,20 @@ ORDER BY m.received_at DESC, m.id DESC;
 -- Whether any of the UIDs is not in the cache.
 SELECT EXISTS (SELECT 1 FROM json_each(CAST(@uids AS TEXT))
     WHERE value NOT IN (SELECT uid FROM messages WHERE mailbox_id = @mailbox_id));
+
+-- name: Exchanged :many
+-- Messages from or to one of some addresses, newest first, with all their copies. The index only finds
+-- candidates, because it also has those whose address is a part of a longer one. As in Store.Search, the
+-- plus sign makes SQLite walk through the messages by date until there are enough, and what the index has
+-- found comes first, so that no other message is read. lower() only knows ASCII, see Store.Exchanged.
+SELECT m.id, m.mailbox_id, b.account_id, COALESCE(m.subject, '') AS subject, m.received_at, COALESCE(m.message_id, '') AS message_id, COALESCE(b.role, '') AS role,
+    CAST(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s JOIN accounts AS o ON o.id = s.account_id
+        WHERE o.user_id = @user_id AND s.address = m.from_addr COLLATE NOCASE) AS BOOLEAN) AS sent
+FROM messages AS m INDEXED BY messages_by_received CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id CROSS JOIN accounts AS a ON a.id = b.account_id
+WHERE +m.id IN (SELECT rowid FROM message_search WHERE message_search MATCH CAST(@candidates AS TEXT))
+    AND a.user_id = @user_id AND a.enabled AND COALESCE(b.role, '') NOT IN ('junk', 'trash', 'drafts')
+    AND (lower(m.from_addr) IN (SELECT value FROM json_each(CAST(@addresses AS TEXT)))
+        OR EXISTS (SELECT 1 FROM json_each(m.to_json) AS t WHERE lower(json_extract(t.value, '$.addr')) IN (SELECT value FROM json_each(CAST(@addresses AS TEXT))))
+        OR EXISTS (SELECT 1 FROM json_each(m.cc_json) AS t WHERE lower(json_extract(t.value, '$.addr')) IN (SELECT value FROM json_each(CAST(@addresses AS TEXT)))))
+    AND (' ' || m.flags || ' ') NOT LIKE '% \Draft %'
+ORDER BY m.received_at DESC, m.id DESC LIMIT @max;

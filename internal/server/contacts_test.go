@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/mail/cache"
 )
 
 func (s *accountServer) waitAddressBooks(who *http.Cookie, state davstore.State, contacts int) addressBooksResponse {
@@ -66,6 +67,45 @@ func TestContacts(t *testing.T) {
 	s.call(s.alice, "DELETE", "/api/v1/dav/account", "", 204)
 	if body := s.call(s.alice, "GET", "/api/v1/addresses?q=zoe", "", 200).Body.String(); body != "[]\n" {
 		t.Errorf("after removing the login: %s", body)
+	}
+}
+
+// TestContactMessages is about whose contact and whose mail it is. Which messages are found
+// is in the tests of package cache.
+func TestContactMessages(t *testing.T) {
+	s, _, _ := newRouteServer(t)
+	save := func(who *http.Cookie, name string, list ...cache.Envelope) int64 {
+		_, inbox := s.addMail(who, name, 0)
+		if _, err := cache.NewStore(s.db).Save(t.Context(), inbox, list); err != nil {
+			t.Fatal(err)
+		}
+		return inbox
+	}
+	from := func(uid uint32, subject, addr string) cache.Envelope {
+		return cache.Envelope{UID: uid, Subject: subject, From: cache.Address{Addr: addr}, ReceivedAt: time.Unix(int64(uid)*60, 0)}
+	}
+	contact := func(who *http.Cookie, emails string) string {
+		book := decode[addressBooksResponse](t, s.call(who, "GET", "/api/v1/address-books", "", 200)).AddressBooks[0].ID
+		c := decode[contacts.Saved](t, s.call(who, "POST", "/api/v1/contacts", fmt.Sprintf(`{"addressBookId":%d,"firstName":"Ann","emails":[%s]}`, book, emails), 201)).Contact
+		return fmt.Sprintf("/api/v1/contacts/%d/messages", c.ID)
+	}
+	inbox := save(s.alice, "alice", from(1, "one", "ann@x.test"), from(2, "two", "ANN@work.test"), from(3, "other", "joann@x.test"))
+	save(s.bob, "bob", from(1, "for bob", "ann@x.test"))
+
+	ann := contact(s.alice, `{"value":"ann@x.test"},{"value":"ann@Work.test"}`)
+	list := decode[[]cache.Exchanged](t, s.call(s.alice, "GET", ann, "", 200))
+	if len(list) != 2 || list[0].Subject != "two" || list[1].Subject != "one" || list[0].MailboxID != inbox || list[0].Sent || list[0].ReceivedAt != "1970-01-01T00:02:00Z" {
+		t.Errorf("%+v", list)
+	}
+	s.call(s.bob, "GET", ann, "", 404)
+	s.call(nil, "GET", ann, "", 401)
+	if list := decode[[]cache.Exchanged](t, s.call(s.bob, "GET", contact(s.bob, `{"value":"ann@x.test"}`), "", 200)); len(list) != 1 || list[0].Subject != "for bob" {
+		t.Errorf("bob: %+v", list)
+	}
+	for _, emails := range []string{"", `{"value":"nobody@x.test"}`} {
+		if body := s.call(s.alice, "GET", contact(s.alice, emails), "", 200).Body.String(); body != "[]\n" {
+			t.Errorf("%q: %s", emails, body)
+		}
 	}
 }
 

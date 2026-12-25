@@ -29,7 +29,10 @@ test("addresses of the mail", () => {
 
 test("addresses of the other parts", () => {
   assert.equal(readPlace("/calendar/week/2026-12-24").part, "calendar");
-  assert.equal(readPlace("/contacts/7").part, "contacts");
+  assert.deepEqual(readPlace("/contacts"), { part: "contacts", path: "/contacts" });
+  assert.deepEqual(readPlace("/contacts/7"), { part: "contacts", path: "/contacts", contact: 7 });
+  assert.deepEqual(readPlace("/contacts/7/"), readPlace("/contacts/7"));
+  assert.deepEqual(readPlace("/contacts/x"), readPlace("/contacts"));
   assert.equal(readPlace("/settings").part, "settings");
   assert.equal(readPlace("/calendars").part, "mail");
 });
@@ -86,6 +89,14 @@ test("what shows where", () => {
   assert.equal(shown("phone", "calendar"), "drawer bottom");
   assert.equal(shown("phone", "calendar", "event"), "drawer");
   assert.equal(shown("phone", "calendar", "form"), "drawer");
+  // The contacts do the same.
+  assert.equal(shown("wide", "contacts", "contact"), "rail column both beside");
+  assert.equal(shown("large", "contacts", "contact"), "rail drawer both beside");
+  assert.equal(shown("medium", "contacts", "contact"), "rail drawer both");
+  assert.equal(shown("phone", "contacts"), "drawer bottom");
+  assert.equal(shown("phone", "contacts", "contact"), "drawer");
+  assert.equal(shown("phone", "contacts", "form"), "drawer");
+  assert.equal(shown("widest", "contacts", "contact"), "rail column both beside");
   // Today's events are only next to an open message.
   assert.equal(shown("widest", "mail", "message"), "rail column both beside today");
   assert.equal(shown("widest", "mail"), "rail column both beside");

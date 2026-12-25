@@ -3,9 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountStatus, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ConversationMessage, CurrentImport, DAVAccount, Draft,
+  Account, AccountStatus, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CurrentImport, DAVAccount, Draft,
   DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage, NewEvent, NotificationSettings, OutboxItem, PasskeySettings,
-  Preferences, RemovedEvent, Role, SavedEvent, SearchRequest, Status, User, View, ViewSummary,
+  PostalAddress, Preferences, RemovedContact, RemovedEvent, Role, SavedContact, SavedEvent, SearchRequest, Status, User, View, ViewSummary,
 } from "../apiTypes.ts";
 import { startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
@@ -36,17 +36,22 @@ const more = read("./madeUp.json") as {
   me: string;
   newsletter: { from: string; subject: string; snippet: string };
   ownFolders: string[];
-  more: { account: number; folder: string; days: number; fromName: string; subject: string; snippet: string; seen?: boolean; flagged?: boolean; hasAttachments?: boolean; together?: boolean }[];
+  more: { account: number; folder: string; days: number; fromName: string; subject: string; snippet: string; seen?: boolean; flagged?: boolean; hasAttachments?: boolean; together?: boolean; to?: string[] }[];
   to: [string, string][];
   cc: [string, string][];
   greeting: string;
   html: string;
   htmlLine: string;
   quoted: string;
-  contacts: [string, string][];
-  company: string;
+  contacts: (Partial<Pick<ContactDetails, "firstName" | "lastName" | "nickname" | "organization" | "title" | "birthday" | "note">> & {
+    emails: [ContactKind, string][];
+    phones: [ContactKind, string][];
+    /** Its address book, the first one unless it says otherwise. */
+    book?: number;
+    street?: string; code?: string; city?: string; country?: string; website?: string;
+  })[];
   calendars: string[];
-  addressBook: string;
+  addressBooks: string[];
   events: {
     eventId: number; calendarId: number; start: string; end: string; title: string; location?: string; description?: string; cancelled?: boolean;
     /** How many weeks it repeats, before and after. */
@@ -57,12 +62,23 @@ const more = read("./madeUp.json") as {
   waiting: { to: string; subject: string };
 };
 
+/** An answer that is an error. */
+class Refused {
+  readonly status: number;
+  readonly body: unknown;
+  constructor(status: number, body: unknown) {
+    this.status = status;
+    this.body = body;
+  }
+}
+const refused = (status: number, body: unknown) => new Refused(status, body);
+
 /** The day of the pictures in docs/ui. The browser gets the same clock, see the tests. */
 export const now = Date.parse("2026-12-24T09:00:00+01:00");
 const hour = 3_600_000;
 const day = 24 * hour;
 
-type Stored = Message & { html?: string; people?: string[] };
+type Stored = Message & { html?: string; to?: string[] };
 
 export type Options = {
   language?: string;
@@ -86,11 +102,17 @@ export type Options = {
   hiddenCalendars?: number[];
   /** The calendar server refuses the login that worked before. */
   calendarStopped?: boolean;
+  /** Address books by their id that can only be read. */
+  readOnlyBooks?: number[];
+  /** So many more contacts, for a long list. */
+  manyContacts?: number;
+  /** Contacts by their id that have a photo. */
+  photos?: number[];
 };
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], long = false, conversations = true, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -199,7 +221,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const fits = (m: Stored) =>
       keep.includes(m.id) ||
-      words.every((w) => (w === "is:unread" ? !m.seen : w === "is:flagged" ? m.flagged : w === "has:attachment" ? m.hasAttachments : `${m.subject} ${m.fromName} ${m.snippet}`.toLowerCase().includes(w)));
+      words.every((w) => (w === "is:unread" ? !m.seen : w === "is:flagged" ? m.flagged : w === "has:attachment" ? m.hasAttachments : `${m.subject} ${m.fromName} ${m.fromAddr} ${(m.to ?? []).join(" ")} ${m.snippet}`.toLowerCase().includes(w)));
     const where = view ? inView(view, accountId) : mailboxId ? (m: Stored) => m.mailboxId === mailboxId : (m: Stored) => enabled(m) && !["junk", "trash"].includes(roleOf(m.mailboxId));
     return page(messages.filter((m) => where(m) && fits(m)), rest, true, false);
   }
@@ -253,9 +275,58 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     ...(stopped.includes(id) && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }),
   });
 
-  const contacts: Contact[] = more.contacts.map(([firstName, lastName], i) => ({
-    id: i + 1, addressBookId: 1, name: `${firstName} ${lastName}`, firstName, lastName, nickname: "", organization: i % 2 ? more.company : "", emails: [`${firstName}.${lastName}@example.org`.toLowerCase()], phones: ["+49 30 1234567"], hasPhoto: false,
-  }));
+  let lastEntry = 0;
+  const entries = (list: [ContactKind, string][]): ContactEntry[] => list.map(([kind, value]) => ({ id: `e${++lastEntry}`, kind, label: "", value, preferred: false }));
+  const nameOf = (c: Pick<ContactDetails, "firstName" | "lastName" | "organization">) => [c.firstName, c.lastName].filter(Boolean).join(" ") || c.organization;
+  const contacts: ContactDetails[] = more.contacts.map(({ emails, phones, book = 1, street = "", code = "", city = "", country = "", website, ...c }, i) => {
+    const wordy = long && i === 0;
+    const fields = { firstName: "", lastName: "", middleName: "", prefix: "", suffix: "", nickname: "", organization: "", department: "", title: "", birthday: "", note: "", ...c, ...(wordy && { lastName: `${c.lastName} ${word}`, organization: word, note: word }) };
+    return {
+      ...fields, id: i + 1, addressBookId: book, etag: "1", hasPhoto: photos.includes(i + 1), name: nameOf(fields),
+      emails: entries(wordy ? [["home", `anna.${word.toLowerCase()}@example.org`], ...emails] : emails), phones: entries(phones), websites: entries(website ? [["", website + (wordy ? `/${word}` : "")]] : []),
+      addresses: street ? [{ id: `e${++lastEntry}`, kind: "home", label: "", street: wordy ? `${word} 4` : street, code, city, region: "", country, preferred: false }] : [],
+    };
+  });
+  for (let i = 0; i < manyContacts; i++) {
+    const { from } = more.newsletter;
+    contacts.push({ ...contacts[9], id: 100 + i, addressBookId: 1, firstName: String(i + 1).padStart(4, "0"), lastName: from, name: `${from} ${String(i + 1).padStart(4, "0")}` });
+  }
+  /** As in the list, with less. */
+  const listed = ({ emails, phones, id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto }: ContactDetails): Contact => ({
+    id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto, emails: emails.map((e) => e.value), phones: phones.map((e) => e.value),
+  });
+  const addressBooks = more.addressBooks.map((name, i) => ({ id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, readOnly: readOnlyBooks.includes(i + 1), serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0 }));
+  let removedContact: ContactDetails | undefined;
+  /** Takes over what the form has sent. */
+  function changeContact(c: ContactDetails, change: Partial<ContactChange>): SavedContact {
+    const { emails = [], phones = [], websites = [], addresses = [], addressBookId, etag: _, ...rest } = change;
+    Object.assign(c, rest, addressBookId && { addressBookId });
+    const merge = <T extends { id: string }>(list: T[], changes: (Partial<T> & { id: string; remove: boolean })[]) => [
+      ...list.flatMap((e) => {
+        const now = changes.find((x) => x.id === e.id);
+        return now?.remove ? [] : [{ ...e, ...now }];
+      }),
+      ...changes.filter((x) => !x.id).map((x) => ({ ...x, id: `e${++lastEntry}` }) as unknown as T),
+    ];
+    c.emails = merge<ContactEntry>(c.emails, emails);
+    c.phones = merge<ContactEntry>(c.phones, phones);
+    c.websites = merge<ContactEntry>(c.websites, websites);
+    c.addresses = merge<PostalAddress>(c.addresses, addresses);
+    c.name = nameOf(c);
+    c.etag = String(Number(c.etag) + 1);
+    publish("contacts.changed", {});
+    return { contact: c };
+  }
+  /** What the server says if a contact is not as it was when the form was opened. */
+  const conflict = (current: ContactDetails | null) => refused(409, { error: [{ code: "contactConflict", text: "Someone else has changed it." }], reason: current ? "changed" : "deleted", current } satisfies ContactRefusal);
+  /** The latest messages from a contact and to them, as the server finds them. */
+  function messagesWith(c: ContactDetails): ContactMessage[] {
+    const wanted = c.emails.map((e) => e.value.toLowerCase());
+    const people = (m: Stored) => [m.fromAddr, ...(m.to ?? [])].map((a) => a.toLowerCase());
+    return newest(messages.filter((m) => enabled(m) && !["junk", "trash", "drafts"].includes(roleOf(m.mailboxId)) && people(m).some((a) => wanted.includes(a))))
+      .slice(0, 5)
+      .map(({ id, mailboxId, accountId, subject, receivedAt }) => ({ id, mailboxId, accountId, subject, receivedAt, sent: roleOf(mailboxId) === "sent" }));
+  }
   const calendars: Calendar[] = more.calendars.map((name, i) => ({
     id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: i === 2, serverReadOnly: i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
   }));
@@ -276,7 +347,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         location: "", description: "", cancelled: false, ...e, title: long && e.eventId === 1 ? `${e.title} ${word}` : e.title, start, end, key: weeks ? start : "", allDay, repeats: weeks > 0, declined: false, incomplete: false,
         url: "", timeZone: allDay ? "" : zone, recurrence: weeks ? "FREQ=WEEKLY" : "", organizer: organizer ? person(...organizer, "") : null, attendees: attendees.map((a) => person(...a)),
         reminders: reminders.map((secondsBefore) => ({ secondsBefore })), times: { allDay, start: allDay ? start : local(start), end: allDay ? end : local(end), timeZone: allDay ? "" : zone },
-        etag: "1", mine: mine ? { address: accounts[0].email, senderId: 10, status: mine } : null, senderId: 0, canFollow: weeks > 0 && i > 0, unsent: 0,
+        etag: "1", mine: mine ? { address: accounts[0]?.email ?? "", senderId: 10, status: mine } : null, senderId: 0, canFollow: weeks > 0 && i > 0, unsent: 0,
       };
     });
   });
@@ -321,7 +392,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         }
         return null;
       case "POST /search": return search(body as SearchRequest);
-      case "POST /search/contacts": return { contacts: contacts.filter((c) => c.name.toLowerCase().includes((body as SearchRequest).query.toLowerCase())), more: false, skipped: false } satisfies FoundContacts;
+      case "POST /search/contacts": return { contacts: contacts.filter((c) => c.name.toLowerCase().includes((body as SearchRequest).query.toLowerCase())).map(listed), more: false, skipped: false } satisfies FoundContacts;
       case "POST /search/calendar": return { events: [], more: false, skipped: false } satisfies FoundEvents;
       case "GET /drafts": return [
         ...drafts.map(({ id, accountId, to, subject, updatedAt }) => ({ id, accountId, to, subject, updatedAt, notice: "" as const })),
@@ -378,15 +449,39 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         publish("calendar.changed", {});
         return { undo: "" } satisfies AnsweredInvitation;
       }
-      case "GET /address-books": return { addressBooks: [{ id: 1, name: more.addressBook, readOnly: false, serverReadOnly: false, hidden: false, contacts: contacts.length, unreadable: 0 }], status: { state: "idle", lastSuccess: new Date(now).toISOString() } } satisfies AddressBooks;
-      case "GET /contacts": return contacts;
-      case "GET /contacts/#": {
-        const c = contacts.find((x) => x.id === id);
-        return c && ({
-          id, addressBookId: 1, etag: "1", hasPhoto: false, name: c.name, firstName: c.firstName, lastName: c.lastName, prefix: "", middleName: "", suffix: "", nickname: "", organization: c.organization, department: "", title: "", birthday: "", note: "", websites: [], addresses: [],
-          emails: c.emails.map((value) => ({ id: "e", kind: "home", label: "", value })), phones: c.phones.map((value) => ({ id: "p", kind: "cell", label: "", value })),
-        });
+      case "GET /address-books": return { addressBooks: login ? addressBooks.map((b) => ({ ...b, contacts: contacts.filter((c) => c.addressBookId === b.id).length })) : [], status: login ? { state: "idle", lastSuccess: new Date(now).toISOString() } : null } satisfies AddressBooks;
+      case "PATCH /address-books/#": Object.assign(addressBooks.find((b) => b.id === Number(path.split("/").at(-1)))!, body); return null;
+      case "GET /contacts": return contacts.map(listed);
+      case "POST /contacts": {
+        const c: ContactDetails = { ...contacts[9], id: 1000 + contacts.length, etag: "0", firstName: "", lastName: "", emails: [], phones: [] };
+        contacts.push(c);
+        return changeContact(c, body as ContactChange);
       }
+      case "GET /contacts/#": return contacts.find((c) => c.id === id);
+      case "GET /contacts/#/messages": return contacts.some((c) => c.id === id) ? messagesWith(contacts.find((c) => c.id === id)!) : undefined;
+      case "PUT /contacts/#": {
+        const c = contacts.find((x) => x.id === id);
+        const change = body as ContactChange;
+        if (!c || change.etag !== c.etag) {
+          return conflict(c ?? null);
+        }
+        if (change.addressBookId && change.addressBookId !== c.addressBookId) {
+          c.id += 500; // there it is another one
+        }
+        return changeContact(c, change);
+      }
+      case "DELETE /contacts/#": {
+        const at = contacts.findIndex((c) => c.id === id);
+        if (at < 0 || (body as ContactRemoval).etag !== contacts[at].etag) {
+          return conflict(contacts[at] ?? null);
+        }
+        [removedContact] = contacts.splice(at, 1);
+        publish("contacts.changed", {});
+        return { undo: "1" } satisfies RemovedContact;
+      }
+      case "POST /contacts/undo":
+        contacts.push(removedContact!);
+        return changeContact(removedContact!, {});
       case "GET /import": return { import: null } satisfies CurrentImport;
     }
     const view = /^\/views\/(\w+)$/.exec(path)?.[1] as View | undefined;
@@ -402,6 +497,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     messages,
     events,
     calendars,
+    contacts,
+    addressBooks,
     refreshes: () => refreshes,
     /** Something that waits to be sent, and needs the user. */
     fillOutbox() {
@@ -427,6 +524,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return false;
       }
       const path = url.pathname.slice("/api/v1".length);
+      if (/^\/contacts\/\d+\/photo$/.test(path)) {
+        res.writeHead(302, { Location: "/icon-192.png" }).end();
+        return true;
+      }
       if (path === "/events") {
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
         res.write(": connected\n\n");
@@ -442,6 +543,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         if (result === undefined) {
           res.writeHead(404, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: [{ code: "notFound", text: `no ${req.method} ${path}` }] }));
+        } else if (result instanceof Refused) {
+          res.writeHead(result.status, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(result.body));
         } else if (result === null) {
           res.writeHead(204).end();
         } else {

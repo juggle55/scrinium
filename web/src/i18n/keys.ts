@@ -287,14 +287,20 @@ export type Texts = {
     year: string;
   };
   contacts: {
+    allMessages: (args: { address: string }) => string;
     back: string;
+    backToContact: string;
+    call: string;
+    callNumber: (args: { number: string }) => string;
     count: (args: { n: number }) => string;
     failed: (args: { reason: string }) => string;
     filter: string;
+    filterShort: string;
     found: (args: { n: string; total: string }) => string;
     gone: string;
     label: string;
     logIn: string;
+    messages: string;
     noAccount: string;
     noAddressBook: string;
     noMatch: string;
@@ -308,8 +314,12 @@ export type Texts = {
     outdated: string;
     photoOf: (args: { name: string }) => string;
     pickOne: string;
+    reach: string;
+    received: string;
+    sent: string;
     show: (args: { address: string }) => string;
     title: string;
+    write: string;
     writeFailed: (args: { reason: string }) => string;
     writeTo: (args: { address: string }) => string;
   };
@@ -320,6 +330,8 @@ export type Texts = {
     messages: string;
     showMiddle: (args: { n: number }) => string;
   };
+  copied: (args: { text: string }) => string;
+  copy: (args: { text: string }) => string;
   davLogin: {
     addressBooks: string;
     addressBooksFailed: (args: { reason: string }) => string;
@@ -729,6 +741,7 @@ export type Texts = {
   move: string;
   noServer: string;
   noSubject: string;
+  notCopied: string;
   notSaved: (args: { reason: string }) => string;
   notices: {
     again: string;

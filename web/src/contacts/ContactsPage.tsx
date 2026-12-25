@@ -1,53 +1,72 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { notify } from "../actions";
 import { api, type Contact, type ContactOrder } from "../api";
-import { MenuButton } from "../frame/MenuButton";
 import { locale, say, t } from "../i18n";
+import { ListHead } from "../ListHead";
 import { Marked } from "../parts";
+import { layoutOf } from "../place.ts";
 import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow } from "../queries";
 import { navigate, usePageState } from "../router";
+import { pixels, useScreen } from "../screen";
 import { openSearch } from "../Search";
 import { useShortcuts } from "../shortcuts";
-import { errorBox, primaryButton, warningBox } from "../ui/classes";
+import { Button } from "../ui/Button";
+import { Chip } from "../ui/Chip";
+import { errorBox, warningBox } from "../ui/classes";
+import { FloatingButton } from "../ui/FloatingButton";
+import { Icon } from "../ui/Icon";
+import { IconButton } from "../ui/IconButton";
+import { PersonRow, personRowHeight } from "../ui/PersonRow";
+import { SearchField } from "../ui/SearchField";
+import { useRowFocus } from "../useRowFocus";
 import Avatar from "./Avatar";
 import ContactDetails from "./ContactDetails";
 import ContactForm from "./ContactForm";
 import { filterContacts, searchable, secondLine, sortContacts } from "./contacts.ts";
 import { contactPath, openForm, type PageState } from "./edit.ts";
+import { useNewContact } from "./NewContactButton";
 
-/** "/contacts", and with an open contact "/contacts/7". */
-export default function ContactsPage({ path }: { path: string }) {
-  const id = Number(/^\/contacts\/(\d+)\/?$/.exec(path)?.[1]) || undefined;
+/** All contacts, and the open one with this id. */
+export default function ContactsPage({ id }: { id?: number }) {
   const account = useQuery(davAccountQuery);
   const usable = account.data?.configured && account.data.username;
   if (account.isError || (account.data && !usable)) {
     return (
-      <>
-        <Header />
-        <div className="space-y-4 p-6 text-center text-14">
-          {account.isError ? (
-            <p className={errorBox}>{t.contacts.failed({ reason: account.error.message })}</p>
-          ) : account.data?.configured ? (
-            <>
-              <p className="text-muted">{t.contacts.logIn}</p>
-              <button type="button" onClick={() => navigate("/settings")} className={primaryButton}>
-                {t.openSettings}
-              </button>
-            </>
-          ) : (
-            <p className="text-muted">
-              <Marked text={t.davLogin.notSetUp} />
-            </p>
-          )}
-        </div>
-      </>
+      <Alone>
+        {account.isError ? (
+          <p className={errorBox}>{t.contacts.failed({ reason: account.error.message })}</p>
+        ) : account.data?.configured ? (
+          <>
+            <p className="text-muted">{t.contacts.logIn}</p>
+            <Button kind="main" onClick={() => navigate("/settings")}>
+              {t.openSettings}
+            </Button>
+          </>
+        ) : (
+          <p className="text-muted">
+            <Marked text={t.davLogin.notSetUp} />
+          </p>
+        )}
+      </Alone>
     );
   }
   return <Contacts id={id} ready={!!usable} />;
 }
 
+/** The page without contacts. */
+const Alone = ({ children }: { children: ReactNode }) => (
+  <main className="flex min-w-0 flex-1 flex-col bg-surface-list">
+    <ListHead title={t.contacts.title} opens={t.addressBook.addressBooks} />
+    <div className="space-y-4 p-6 text-center text-14">{children}</div>
+  </main>
+);
+
 function Contacts({ id, ready }: { id?: number; ready: boolean }) {
+  const screen = useScreen();
+  const phone = screen === "phone";
+  const { column, beside } = layoutOf(screen, "contacts");
   const books = useQuery({ ...addressBooksQuery, enabled: ready });
   const contacts = useQuery({ ...contactsQuery, enabled: ready });
   const order = useQuery(preferencesQuery).data?.contactOrder ?? "last";
@@ -62,12 +81,11 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
   }, [contacts.data, list, order, locale]);
   const found = useMemo(() => filterContacts(sorted, filter), [sorted, filter]);
 
-  const canWrite = list?.some((b) => !b.readOnly);
+  const create = useNewContact();
   const open = id !== undefined || !!form;
   const close = () => (back ? window.history.back() : navigate("/contacts"));
   /** Another contact instead of the open one does not change where back leads. */
   const show = (next: number) => navigate(contactPath(next), { replace: id !== undefined, state: back ? { back } : null });
-  const create = () => openForm({});
   const step = (direction: 1 | -1) => {
     const at = found.findIndex((c) => c.id === id);
     const next = found[at < 0 ? 0 : at + direction];
@@ -78,7 +96,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
   useShortcuts({
     "/": () => input.current?.select(),
     ...(!form && { j: () => step(1), k: () => step(-1) }),
-    ...(canWrite && !form && { c: create }),
+    ...(create && !form && { c: create }),
     ...(id !== undefined && !form && { Escape: close }),
   });
 
@@ -86,17 +104,32 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
   const total = sorted.length;
   const loading = !contacts.data || status?.state === "syncing";
   const error = contacts.error ?? books.error;
+  const everywhere = filter.trim();
+  const count = contacts.data ? (everywhere ? t.contacts.found({ n: String(found.length), total: String(total) }) : t.contacts.count({ n: total })) : error ? "" : t.loading;
+  const alone = !open && !beside;
   return (
     <>
-      <Header
-        detail={contacts.data ? (filter.trim() ? t.contacts.found({ n: String(found.length), total: String(total) }) : t.contacts.count({ n: total })) : error ? "" : t.loading}
+      <div
+        data-list
+        role={alone ? "main" : "region"}
+        aria-label={t.contacts.title}
+        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list lg:box-content lg:w-[clamp(18rem,36%,25rem)] lg:shrink-0 lg:border-r lg:border-line wide:w-100 min-[100rem]:w-110 ${open && !beside ? "hidden" : "flex"}`}
       >
-        <input
+        <ListHead
+          title={t.contacts.title}
+          detail={count}
+          below={open}
+          opens={t.addressBook.addressBooks}
+          // Where the address books have a column, "New contact" is there.
+          actions={!phone && !column && create && <IconButton icon="add" label={t.contactForm.create} shortcut="c" disabled={!!form && form.edit === undefined} onClick={create} />}
+        />
+        <p role="status" className="sr-only">
+          {count}
+        </p>
+        <SearchField
           ref={input}
-          type="search"
-          aria-label={t.contacts.filter}
-          aria-keyshortcuts="/"
-          placeholder={t.contacts.filter}
+          label={t.contacts.filter}
+          placeholder={t.contacts.filterShort} // in a narrow list, the other one is cut
           autoComplete="off"
           spellCheck={false}
           maxLength={200}
@@ -112,95 +145,72 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
               show(found[0].id);
             }
           }}
-          className={`w-72 min-w-24 rounded-control border border-line-strong bg-surface-raised px-3 py-1.5 text-16 max-md:flex-1 md:text-14 ${open ? "max-lg:hidden" : ""}`}
+          className="mx-4.5 shrink-0 max-md:mx-3.5 max-md:mt-2.5"
         />
-        <Order order={order} hidden={open} />
-        {canWrite && (
+        <Order order={order} />
+        {error && (
+          <p role="alert" className={`${errorBox} mx-4.5 mb-3 max-md:mx-3.5`}>
+            {t.contacts.failed({ reason: error.message })}
+          </p>
+        )}
+        {status?.lastError && (
+          <p role="status" className={`${warningBox} mx-4.5 mb-3 py-2 max-md:mx-3.5`}>
+            {say(status.lastError)} {t.contacts.outdated}{" "}
+            {status.state === "stopped" && (
+              <button type="button" onClick={() => navigate("/settings")} className="underline">
+                {t.openSettings}
+              </button>
+            )}
+          </p>
+        )}
+        {list && !create && status?.state === "idle" && <p className="mx-4.5 mb-3 text-14 text-muted max-md:mx-3.5">{t.contacts.noAddressBook}</p>}
+        {everywhere && (
           <button
             type="button"
-            aria-keyshortcuts="c"
-            disabled={!!form && form.edit === undefined}
-            onClick={create}
-            className={`rounded-control bg-accent px-2.5 py-1.5 font-medium text-on-accent disabled:opacity-60 ${open ? "max-lg:hidden" : ""}`}
+            onClick={() => openSearch(window.location.pathname, undefined, everywhere)}
+            className="flex min-h-11 shrink-0 items-center gap-2.5 px-5.5 text-left text-14 font-medium text-accent hover:bg-selected/40 focus-visible:-outline-offset-2 max-md:min-h-12 max-md:text-15"
           >
-            {t.contactForm.create}
+            <Icon name="search" size={18} />
+            <span className="min-w-0 truncate">{t.searching.everywhereFor({ text: everywhere })}</span>
           </button>
         )}
-      </Header>
-      {error && (
-        <p role="alert" className={`${errorBox} m-3`}>
-          {t.contacts.failed({ reason: error.message })}
-        </p>
-      )}
-      {status?.lastError && (
-        <p role="status" className={`${warningBox} m-3 py-2`}>
-          {say(status.lastError)} {t.contacts.outdated}{" "}
-          {status.state === "stopped" && (
-            <button type="button" onClick={() => navigate("/settings")} className="underline">
-              {t.openSettings}
-            </button>
-          )}
-        </p>
-      )}
-      {list && canWrite === false && status?.state === "idle" && <p className="m-3 text-14 text-muted">{t.contacts.noAddressBook}</p>}
-      <div className="flex min-h-0 flex-1">
-        <div className={`min-h-0 w-full flex-col border-line lg:flex lg:w-80 lg:shrink-0 lg:border-r xl:w-96 ${open ? "hidden" : "flex"}`}>
-          {filter.trim() && (
-            <button
-              type="button"
-              onClick={() => openSearch("/contacts", undefined, filter.trim())}
-              className="shrink-0 truncate border-b border-line px-4 py-2 text-left text-14 text-accent hover:underline"
-            >
-              {t.searching.everywhereFor({ text: filter.trim() })}
-            </button>
-          )}
-          {found.length > 0 ? (
-            <List contacts={found} selected={id} onOpen={show} />
-          ) : (
-            !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
-          )}
-        </div>
-        {form ? (
-          <ContactForm
-            key={JSON.stringify(form)}
-            form={form}
-            addressBooks={list ?? []}
-            onDone={(contact) => {
-              // Moving it to another address book gives it another address.
-              if (contact && contact.id !== form.edit) {
-                navigate(contactPath(contact.id), { replace: true });
-              } else {
-                window.history.back();
-              }
-            }}
-            onRestore={(restore) => openForm({ ...form, restore })}
-          />
-        ) : id !== undefined ? (
-          <ContactDetails key={id} id={id} addressBooks={list ?? []} fromSearch={back} onClose={close} onEdit={() => openForm({ edit: id })} />
+        {found.length > 0 ? (
+          <Rows contacts={found} selected={id} isOpen={open} hidden={open && !beside} floating={phone && !!create} onOpen={show} />
         ) : (
-          <p className="hidden flex-1 items-center justify-center p-6 text-14 text-muted lg:flex">{total > 0 && t.contacts.pickOne}</p>
+          !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
+        )}
+        {phone && create && !open && (
+          <FloatingButton icon="add" data-floating aria-keyshortcuts="c" onClick={create}>
+            {t.contactForm.create}
+          </FloatingButton>
         )}
       </div>
+      {form ? (
+        <ContactForm
+          key={JSON.stringify(form)}
+          form={form}
+          addressBooks={list ?? []}
+          onDone={(contact) => {
+            // Moving it to another address book gives it another address.
+            if (contact && contact.id !== form.edit) {
+              navigate(contactPath(contact.id), { replace: true });
+            } else {
+              window.history.back();
+            }
+          }}
+          onRestore={(restore) => openForm({ ...form, restore })}
+        />
+      ) : id !== undefined ? (
+        <ContactDetails key={id} id={id} addressBooks={list ?? []} fromSearch={back} onClose={close} onEdit={() => openForm({ edit: id })} />
+      ) : (
+        beside && <main className="flex min-w-0 flex-1 items-center justify-center bg-surface-read p-6 text-center text-14 text-muted">{total > 0 && t.contacts.pickOne}</main>
+      )}
     </>
   );
 }
 
-function Header({ detail, children }: { detail?: string; children?: ReactNode }) {
-  return (
-    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface-side px-4 py-2 text-14 md:px-6">
-      <div className="flex min-w-fit flex-1 items-center gap-2 max-md:basis-full">
-        <MenuButton />
-        <h1 className="font-semibold">{t.contacts.title}</h1>
-        <span role="status" className="text-12 text-muted">
-          {detail}
-        </span>
-      </div>
-      {children}
-    </header>
-  );
-}
-
-function Order({ order, hidden }: { order: ContactOrder; hidden: boolean }) {
+/** By first or last name. */
+function Order({ order }: { order: ContactOrder }) {
   const save = useMutation({
     mutationFn: (contactOrder: ContactOrder) =>
       updateNow(
@@ -208,69 +218,70 @@ function Order({ order, hidden }: { order: ContactOrder; hidden: boolean }) {
         (old) => ({ ...old, contactOrder }),
         () => api.updatePreferences({ contactOrder }),
       ),
+    onError: (err) => notify(t.notSaved({ reason: err.message }), true),
   });
   return (
-    <select
-      aria-label={t.contacts.order}
-      title={save.isError ? t.notSaved({ reason: save.error.message }) : t.contacts.order}
-      value={order}
-      onChange={(e) => save.mutate(e.target.value as ContactOrder)}
-      className={`rounded-control border border-line-strong bg-surface-raised px-2 py-1.5 text-16 md:text-14 ${hidden ? "max-lg:hidden" : ""}`}
-    >
+    <div role="group" aria-label={t.contacts.order} className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-4.5 py-3 [scrollbar-width:none] max-md:px-3.5 max-md:py-2.5">
+      <span aria-hidden className="mr-1 shrink-0 text-13 text-muted">
+        {t.contacts.order}
+      </span>
       {(["last", "first"] as const).map((o) => (
-        <option key={o} value={o}>
+        <Chip key={o} pressed={o === order} onClick={() => o !== order && save.mutate(o)}>
           {t.contacts.orders[o]}
-        </option>
+        </Chip>
       ))}
-    </select>
+    </div>
   );
 }
 
-const rowHeight = 56;
+type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; onOpen: (id: number) => void };
 
 /** Draws only the rows on screen. */
-function List({ contacts, selected, onOpen }: { contacts: Contact[]; selected?: number; onOpen: (id: number) => void }) {
+function Rows({ contacts, selected, isOpen, hidden, floating, onOpen }: RowsProps) {
+  const phone = useScreen() === "phone";
+  const height = useMemo(() => pixels(phone ? personRowHeight.phone : personRowHeight.computer), [phone]);
   const scroller = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: contacts.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => rowHeight,
+    estimateSize: () => height,
     getItemKey: (index) => contacts[index].id,
     overscan: 8,
   });
-  const at = contacts.findIndex((c) => c.id === selected);
-  useEffect(() => {
-    if (at >= 0) {
-      virtualizer.scrollToIndex(at);
+  useLayoutEffect(() => virtualizer.measure(), [virtualizer, height]);
+  const ids = useMemo(() => contacts.map((c) => c.id), [contacts]);
+  const at = selected === undefined ? -1 : ids.indexOf(selected);
+  // What is open is in sight, and so is what was open while there was no room for the list.
+  // The virtualizer cannot do that: it learns only later how high the list is.
+  const last = useRef<{ id?: number; hidden: boolean }>({ hidden });
+  useLayoutEffect(() => {
+    const index = at >= 0 ? at : last.current.hidden && !hidden ? ids.indexOf(last.current.id ?? -1) : -1;
+    const box = scroller.current;
+    if (box && !hidden && index >= 0) {
+      const top = index * height;
+      box.scrollTop = Math.min(top, Math.max(box.scrollTop, top + height - box.clientHeight));
     }
-  }, [selected, at >= 0]);
+    last.current = { id: selected ?? last.current.id, hidden };
+  }, [selected, at >= 0, hidden]);
+  const { tabStop, onKeyDown, onFocus } = useRowFocus({ virtualizer, scroller, kind: "contact", ids, open: at >= 0 ? selected : undefined, isOpen, hidden });
   return (
-    <div ref={scroller} tabIndex={0} role="region" aria-label={t.contacts.title} className="min-h-0 flex-1 overflow-y-auto">
-      <ul className="relative" style={{ height: virtualizer.getTotalSize() }}>
+    <div ref={scroller} className={`min-h-0 flex-1 overflow-y-auto ${floating ? "pb-20" : ""}`}>
+      <ul aria-label={t.contacts.title} onKeyDown={onKeyDown} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((row) => {
           const c = contacts[row.index];
           return (
             <li
               key={row.key}
+              data-contact={c.id}
               aria-posinset={row.index + 1}
               aria-setsize={contacts.length}
+              onFocus={() => onFocus(c.id)}
               className="absolute inset-x-0 top-0"
-              style={{ height: rowHeight, transform: `translateY(${row.start}px)` }}
+              style={{ height, transform: `translateY(${row.start}px)` }}
             >
-              <button
-                type="button"
-                aria-current={c.id === selected ? "true" : undefined}
-                onClick={() => onOpen(c.id)}
-                className={`flex h-full w-full items-center gap-3 px-4 text-left text-14 ${
-                  c.id === selected ? "bg-selected" : "hover:bg-selected/50"
-                }`}
-              >
-                <Avatar contact={c} size="h-9 w-9 text-12" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{c.name || t.contacts.noName}</span>
-                  <span className="block truncate text-12 text-muted">{secondLine(c)}</span>
-                </span>
-              </button>
+              <PersonRow name={c.name || t.contacts.noName} detail={secondLine(c)} current={c.id === selected} tabStop={row.index === tabStop} onOpen={() => onOpen(c.id)}>
+                <Avatar contact={c} address={c.emails[0]} size={40} />
+              </PersonRow>
             </li>
           );
         })}

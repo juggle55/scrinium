@@ -35,7 +35,8 @@ var errClosed = errors.New("connection closed")
 
 // worker syncs one account. It uses two connections: "watch" stays in the
 // inbox and waits for changes, "rest" takes care of all other folders and of
-// loading older messages. New mail therefore shows up during a long first sync.
+// loading older messages, and of previews. New mail therefore shows up during a long
+// first sync.
 type worker struct {
 	id      int64
 	userID  int64
@@ -55,6 +56,12 @@ type worker struct {
 	// Otherwise older flags could overwrite newer ones.
 	inboxMu         sync.Mutex
 	inboxIncomplete atomic.Bool // older messages are missing
+
+	wanted previewQueue
+	// The rest is only for the connection that loads previews, see previews.go.
+	previewBackoff retry.Backoff
+	previewsFrom   time.Time      // not before, after a failure
+	failedPreviews map[int64]bool // by the id of the message, after one failure
 }
 
 func (w *worker) run(ctx context.Context) {
@@ -250,17 +257,30 @@ func (w *worker) syncInbox(ctx context.Context, c *conn, inbox cache.SyncBox) er
 	return nil
 }
 
-// syncRest polls the other folders, and loads older messages in between. It
-// returns nil when it is time to go on with a new connection.
-func (w *worker) syncRest(ctx context.Context, c *conn) error {
+// syncRest polls the other folders, and loads older messages and previews in between.
+// It returns nil when it is time to go on with a new connection.
+func (w *worker) syncRest(ctx context.Context, c *conn) (err error) {
+	defer func() {
+		if errors.Is(err, errPreviews) {
+			err = nil // that is no reason to begin again with everything
+		}
+	}()
 	for {
 		nextPoll := time.Now().Add(w.opts.Poll)
+		due := func() bool { return !time.Now().Before(nextPoll) }
 		inbox, boxes, err := w.syncFolders(ctx, c)
 		if err != nil {
 			return err
 		}
 		var incomplete []cache.SyncBox
 		for _, box := range boxes {
+			if box.Bookmark == (cache.Bookmark{}) {
+				// The first sync of many folders takes long, and the user looks at the
+				// inbox meanwhile.
+				if err := w.loadPreviews(ctx, c, []cache.SyncBox{inbox}, due); err != nil {
+					return err
+				}
+			}
 			missing, err := w.syncOther(ctx, c, box)
 			if err != nil {
 				return err
@@ -278,8 +298,16 @@ func (w *worker) syncRest(ctx context.Context, c *conn) error {
 			if box.ID == inbox.ID {
 				mu = &w.inboxMu
 			}
-			if done, err = w.backfill(ctx, c, box, mu, nextPoll); err != nil {
-				return err
+			for done = false; !done; {
+				if err := w.loadPreviews(ctx, c, []cache.SyncBox{inbox}, due); err != nil {
+					return err
+				}
+				if done, err = w.backfill(ctx, c, box, mu, nextPoll); err != nil {
+					return err
+				}
+				if due() {
+					break
+				}
 			}
 			if !done {
 				break // time to look for changes again
@@ -289,22 +317,47 @@ func (w *worker) syncRest(ctx context.Context, c *conn) error {
 			continue
 		}
 		w.setStatus(func(s *Status) { s.State, s.LastSuccess, s.LastError = Idle, now(), nil })
+		if again, err := w.wait(ctx, c, append([]cache.SyncBox{inbox}, boxes...), nextPoll); !again {
+			return err
+		}
+	}
+}
 
+// wait loads previews and waits until it is time to look at the folders again. If not
+// again, the connection cannot be used any more.
+func (w *worker) wait(ctx context.Context, c *conn, boxes []cache.SyncBox, nextPoll time.Time) (again bool, err error) {
+	timer := time.NewTimer(time.Until(nextPoll))
+	defer timer.Stop()
+	interrupted := func() bool { return len(w.poke) > 0 || !time.Now().Before(nextPoll) }
+	for {
+		if err := w.loadPreviews(ctx, c, boxes, interrupted); err != nil {
+			return false, err
+		}
+		var resume <-chan time.Time
+		if wait := time.Until(w.previewsFrom); wait > 0 {
+			resume = time.After(wait)
+		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return false, ctx.Err()
 		case <-c.Closed():
 			// Some servers hang up after a short silence, which is no error.
 			// If the network is down, the inbox connection notices.
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return false, ctx.Err()
 			case <-w.poke:
-			case <-time.After(time.Until(nextPoll)):
+			case <-w.wanted.wake:
+			case <-resume:
+			case <-timer.C:
 			}
-			return nil
+			return false, nil
 		case <-w.poke:
-		case <-time.After(time.Until(nextPoll)):
+			return true, nil
+		case <-timer.C:
+			return true, nil
+		case <-w.wanted.wake:
+		case <-resume:
 		}
 	}
 }
@@ -459,8 +512,8 @@ func splitUIDs(uids []imap.UID, next uint32) (late, older []imap.UID) {
 	return late, older
 }
 
-// loadNew stores messages, and announces those in the inbox unless this is the
-// first sync. after is the UID behind the last one, or 0.
+// loadNew stores messages. Unless this is the first sync, it announces those in the
+// inbox and asks for previews. after is the UID behind the last one, or 0.
 func (w *worker) loadNew(ctx context.Context, c *conn, box cache.SyncBox, set imap.NumSet, announce bool) (changed bool, after uint32, err error) {
 	envelopes, err := c.fetchEnvelopes(set)
 	if err != nil {
@@ -478,7 +531,13 @@ func (w *worker) loadNew(ctx context.Context, c *conn, box cache.SyncBox, set im
 	for _, e := range envelopes {
 		after = max(after, e.UID+1)
 	}
-	return changed, after, w.announce(ctx, box, arrived)
+	if err := w.announce(ctx, box, arrived); err != nil {
+		return false, 0, err
+	}
+	if announce { // otherwise there are too many, and loadPreviews takes the newest
+		err = w.wantPreviews(ctx, box.ID, envelopes)
+	}
+	return changed, after, err
 }
 
 // newMail returns what the user may want to be notified of. After a long pause,
@@ -537,7 +596,7 @@ func (w *worker) compareUIDs(ctx context.Context, c *conn, mailboxID int64) (mis
 }
 
 // backfill loads the missing messages of a folder, newest first. It returns
-// false if it stopped at the deadline.
+// false if it stopped at the deadline, or because someone waits for previews.
 func (w *worker) backfill(ctx context.Context, c *conn, box cache.SyncBox, mu sync.Locker, deadline time.Time) (done bool, err error) {
 	sel, err := c.Select(box.Name, &imap.SelectOptions{ReadOnly: true, CondStore: c.condStore}).Wait()
 	if skip, err := skippable(err); skip || err != nil {
@@ -558,7 +617,7 @@ func (w *worker) backfill(ctx context.Context, c *conn, box cache.SyncBox, mu sy
 	// announces it.
 	_, missing = splitUIDs(missing, mark.UIDNext)
 	for batch := range slices.Chunk(missing, batchSize) {
-		if time.Now().After(deadline) {
+		if time.Now().After(deadline) || w.previewsWanted() {
 			return false, nil
 		}
 		if err := w.loadBatch(ctx, c, box.ID, batch, mu); err != nil {

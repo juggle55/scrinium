@@ -110,6 +110,40 @@ func (q *Queries) AddressBooks(ctx context.Context, userID int64) ([]AddressBook
 	return items, nil
 }
 
+const contactAddresses = `-- name: ContactAddresses :many
+SELECT e.addr FROM contact_emails AS e JOIN contacts AS k ON k.object_id = e.object_id JOIN dav_collections AS c ON c.id = k.collection_id
+WHERE c.user_id = ?1 AND e.object_id = ?2 ORDER BY e.position
+`
+
+type ContactAddressesParams struct {
+	UserID   int64
+	ObjectID int64
+}
+
+// The addresses that someone can write to, the preferred one first.
+func (q *Queries) ContactAddresses(ctx context.Context, arg ContactAddressesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, contactAddresses, arg.UserID, arg.ObjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var addr string
+		if err := rows.Scan(&addr); err != nil {
+			return nil, err
+		}
+		items = append(items, addr)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const indexContact = `-- name: IndexContact :exec
 INSERT INTO contact_search (rowid, name, other, numbers)
 VALUES (CAST(?1 AS INTEGER), CAST(?2 AS TEXT), CAST(?3 AS TEXT), CAST(?4 AS TEXT))

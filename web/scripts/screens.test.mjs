@@ -6,6 +6,7 @@ import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "./browser.mjs";
 // In the same process, so that there is one browser and one server for all pages.
 import "./screens/calendar.test.mjs";
+import "./screens/contacts.test.mjs";
 
 const rows = "document.querySelectorAll('[data-list] li[data-message]').length > 0";
 
@@ -284,6 +285,21 @@ inBrowser("selecting on a phone", "/", phone, async (page) => {
   await until(page, "document.activeElement.closest('li')?.dataset.message === '1002'");
 });
 
+inBrowser("back from a message on a phone leads to the same place in the list", "/", { width: 390, height: 600 }, async (page) => {
+  await until(page, rows);
+  const scroller = "document.querySelector('[data-list] ul[aria-label]').parentElement";
+  const row = "document.querySelector('li[data-message=\"1040\"] button')";
+  await ask(page, `${scroller}.scrollTop = 3000`);
+  await until(page, row);
+  // Right after scrolling, before the browser has told the page about it.
+  const before = await ask(page, `(${row}.scrollIntoView({ block: "center" }), ${scroller}.scrollTop)`);
+  await ask(page, `${row}.click()`);
+  await until(page, "location.pathname === '/m/1040'");
+  await click(page, "Zurück zur Liste");
+  await until(page, "location.pathname === '/' && document.activeElement.closest('li')?.dataset.message === '1040'");
+  assert.equal(await ask(page, `${scroller}.scrollTop`), before);
+});
+
 inBrowser("the keyboard: rail, folders, list, message", "/m/1002", wide, async (page) => {
   await until(page, `${rows} && document.querySelector('[data-open] iframe')`);
   const where = `(() => {
@@ -352,6 +368,30 @@ inBrowser("live updates", "/", wide, async (page, api) => {
   api.messages.push({ ...api.messages[0], id: 5000, subject: "Gerade eben", seen: false, receivedAt: "2026-12-24T08:00:01.000Z" });
   api.publish("mailbox.changed", { accountId: 1, mailboxId: 100 });
   await until(page, "subjects()[0] === 'Gerade eben' && folders().innerText.includes('13')");
+});
+
+inBrowser("previews appear without moving anything", "/", wide, async (page, api) => {
+  const at = `[...document.querySelectorAll("[data-list] li[data-message] button > span, [data-list] li[data-message] button > span > span")].filter((s) => !s.closest("button > span:nth-child(3)")).map((s) => s.getBoundingClientRect()).map((r) => [r.top, r.height].join()).join(" ")`;
+  const line = `document.querySelector('li[data-message="1010"] button > span:nth-child(3) > span').innerText`;
+  const texts = api.messages.map((m) => m.snippet);
+  api.messages.forEach((m) => (m.snippet = ""));
+  await until(page, rows);
+  api.publish("mailbox.previews", { accountId: 1, mailboxId: 100 });
+  await until(page, `document.querySelector("[data-list] li[data-message] button > span:nth-child(3) > span").innerText === ""`);
+  // In the middle of the list, with the focus in it.
+  await ask(page, "(document.querySelector('[data-list] li[data-message]').closest('.overflow-y-auto').scrollTop = 130, true)");
+  await until(page, `document.querySelector('li[data-message="1010"]')`);
+  await ask(page, `(document.querySelector('li[data-message="1010"] button').focus({ preventScroll: true }), true)`);
+  const before = await ask(page, at);
+  const asked = api.asked.length;
+  api.messages.forEach((m, i) => (m.snippet = texts[i]));
+  api.publish("mailbox.previews", { accountId: 1, mailboxId: 100 });
+  await until(page, `${line} !== ""`);
+  assert.equal(await ask(page, at), before);
+  assert.equal(await ask(page, "document.querySelector('[data-list] li[data-message]').closest('.overflow-y-auto').scrollTop"), 130);
+  assert.equal(await ask(page, "document.activeElement.closest('li')?.dataset.message"), "1010");
+  // The numbers in the menu have not changed.
+  assert.deepEqual(api.asked.slice(asked).filter((a) => a.startsWith("GET /mailboxes") || a === "GET /views"), []);
 });
 
 inBrowser("the number on the icon follows the inboxes", "/", { ...wide, before: "navigator.setAppBadge = async (n) => { window.badge = n; }; Object.defineProperty(Notification, 'permission', { get: () => 'granted' });" }, async (page) => {

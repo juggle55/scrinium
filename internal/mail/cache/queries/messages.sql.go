@@ -10,6 +10,30 @@ import (
 	"database/sql"
 )
 
+const addSnippet = `-- name: AddSnippet :execrows
+UPDATE messages SET snippet = ?1 WHERE id = ?2 AND mailbox_id = ?3 AND uid = ?4 AND snippet IS NULL
+`
+
+type AddSnippetParams struct {
+	Snippet   sql.NullString
+	ID        int64
+	MailboxID int64
+	UID       uint32
+}
+
+func (q *Queries) AddSnippet(ctx context.Context, arg AddSnippetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addSnippet,
+		arg.Snippet,
+		arg.ID,
+		arg.MailboxID,
+		arg.UID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const clearMailbox = `-- name: ClearMailbox :exec
 DELETE FROM messages WHERE mailbox_id = ?
 `
@@ -42,6 +66,79 @@ type DeleteMessagesParams struct {
 func (q *Queries) DeleteMessages(ctx context.Context, arg DeleteMessagesParams) error {
 	_, err := q.db.ExecContext(ctx, deleteMessages, arg.MailboxID, arg.UIDs)
 	return err
+}
+
+const exchanged = `-- name: Exchanged :many
+SELECT m.id, m.mailbox_id, b.account_id, COALESCE(m.subject, '') AS subject, m.received_at, COALESCE(m.message_id, '') AS message_id, COALESCE(b.role, '') AS role,
+    CAST(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s JOIN accounts AS o ON o.id = s.account_id
+        WHERE o.user_id = ?1 AND s.address = m.from_addr COLLATE NOCASE) AS BOOLEAN) AS sent
+FROM messages AS m INDEXED BY messages_by_received CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id CROSS JOIN accounts AS a ON a.id = b.account_id
+WHERE +m.id IN (SELECT rowid FROM message_search WHERE message_search MATCH CAST(?2 AS TEXT))
+    AND a.user_id = ?1 AND a.enabled AND COALESCE(b.role, '') NOT IN ('junk', 'trash', 'drafts')
+    AND (lower(m.from_addr) IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+        OR EXISTS (SELECT 1 FROM json_each(m.to_json) AS t WHERE lower(json_extract(t.value, '$.addr')) IN (SELECT value FROM json_each(CAST(?3 AS TEXT))))
+        OR EXISTS (SELECT 1 FROM json_each(m.cc_json) AS t WHERE lower(json_extract(t.value, '$.addr')) IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))))
+    AND (' ' || m.flags || ' ') NOT LIKE '% \Draft %'
+ORDER BY m.received_at DESC, m.id DESC LIMIT ?4
+`
+
+type ExchangedParams struct {
+	UserID     int64
+	Candidates string
+	Addresses  string
+	Max        int64
+}
+
+type ExchangedRow struct {
+	ID         int64
+	MailboxID  int64
+	AccountID  int64
+	Subject    string
+	ReceivedAt string
+	MessageID  string
+	Role       string
+	Sent       bool
+}
+
+// Messages from or to one of some addresses, newest first, with all their copies. The index only finds
+// candidates, because it also has those whose address is a part of a longer one. As in Store.Search, the
+// plus sign makes SQLite walk through the messages by date until there are enough, and what the index has
+// found comes first, so that no other message is read. lower() only knows ASCII, see Store.Exchanged.
+func (q *Queries) Exchanged(ctx context.Context, arg ExchangedParams) ([]ExchangedRow, error) {
+	rows, err := q.db.QueryContext(ctx, exchanged,
+		arg.UserID,
+		arg.Candidates,
+		arg.Addresses,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExchangedRow
+	for rows.Next() {
+		var i ExchangedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MailboxID,
+			&i.AccountID,
+			&i.Subject,
+			&i.ReceivedAt,
+			&i.MessageID,
+			&i.Role,
+			&i.Sent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const isKnown = `-- name: IsKnown :one
@@ -435,7 +532,8 @@ func (q *Queries) SeenHere(ctx context.Context, ids string) ([]SeenHere, error) 
 }
 
 const setSnippet = `-- name: SetSnippet :exec
-UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?
+
+UPDATE messages SET snippet = ?1 WHERE mailbox_id = ?2 AND uid = ?3 AND snippet IS NOT ?1
 `
 
 type SetSnippetParams struct {
@@ -444,6 +542,7 @@ type SetSnippetParams struct {
 	UID       uint32
 }
 
+// The snippet is NULL until someone has looked for it, and empty if there is none.
 func (q *Queries) SetSnippet(ctx context.Context, arg SetSnippetParams) error {
 	_, err := q.db.ExecContext(ctx, setSnippet, arg.Snippet, arg.MailboxID, arg.UID)
 	return err
@@ -551,4 +650,108 @@ func (q *Queries) UpdateFlags(ctx context.Context, arg UpdateFlagsParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const withoutSnippet = `-- name: WithoutSnippet :many
+SELECT n.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, n.uid, COALESCE(n.subject, '') AS subject
+FROM (SELECT m.id, m.mailbox_id, m.uid, m.subject, m.received_at, m.snippet FROM messages AS m
+    WHERE m.mailbox_id = ?1 ORDER BY m.received_at DESC, m.id DESC LIMIT ?2) AS n JOIN mailboxes AS b ON b.id = n.mailbox_id
+WHERE n.snippet IS NULL ORDER BY n.received_at DESC, n.id DESC LIMIT ?3
+`
+
+type WithoutSnippetParams struct {
+	MailboxID int64
+	Newest    int64
+	Max       int64
+}
+
+type WithoutSnippetRow struct {
+	ID          int64
+	MailboxID   int64
+	Mailbox     string
+	UIDValidity int64
+	UID         uint32
+	Subject     string
+}
+
+// Those of the newest messages in a folder that nobody has looked at yet.
+func (q *Queries) WithoutSnippet(ctx context.Context, arg WithoutSnippetParams) ([]WithoutSnippetRow, error) {
+	rows, err := q.db.QueryContext(ctx, withoutSnippet, arg.MailboxID, arg.Newest, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WithoutSnippetRow
+	for rows.Next() {
+		var i WithoutSnippetRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MailboxID,
+			&i.Mailbox,
+			&i.UIDValidity,
+			&i.UID,
+			&i.Subject,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const withoutSnippetByID = `-- name: WithoutSnippetByID :many
+SELECT m.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, m.uid, COALESCE(m.subject, '') AS subject
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND b.account_id = ?2 AND m.snippet IS NULL
+ORDER BY m.received_at DESC, m.id DESC
+`
+
+type WithoutSnippetByIDParams struct {
+	IDs       string
+	AccountID int64
+}
+
+type WithoutSnippetByIDRow struct {
+	ID          int64
+	MailboxID   int64
+	Mailbox     string
+	UIDValidity int64
+	UID         uint32
+	Subject     string
+}
+
+func (q *Queries) WithoutSnippetByID(ctx context.Context, arg WithoutSnippetByIDParams) ([]WithoutSnippetByIDRow, error) {
+	rows, err := q.db.QueryContext(ctx, withoutSnippetByID, arg.IDs, arg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WithoutSnippetByIDRow
+	for rows.Next() {
+		var i WithoutSnippetByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MailboxID,
+			&i.Mailbox,
+			&i.UIDValidity,
+			&i.UID,
+			&i.Subject,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -2,6 +2,7 @@ package mailsync
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -18,11 +19,15 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
+// write delivers a message whose text begins with so much else that it is not in the
+// preview. Otherwise, the cache would find it without the server.
 func (e *env) write(mailbox, subject, text string, day int) {
 	e.t.Helper()
+	text = strings.Repeat("Good morning. ", mime.SnippetLength/10) + "\r\n" + text
 	body := "From: Bob <bob@example.test>\r\nSubject: " + subject + "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + text + "\r\n"
 	_, err := e.user.Append(mailbox, literal{strings.NewReader(body), int64(len(body))},
 		&imap.AppendOptions{Time: time.Date(2026, 7, day, 12, 0, 0, 0, time.UTC)})
@@ -320,10 +325,13 @@ func TestSearchTextsOnRealServers(t *testing.T) {
 			c, err := connect.IMAP(context.Background(), server, nil)
 			e.must(err)
 			defer c.Close()
+			// What is searched for is behind the preview, as in write.
+			before := strings.Repeat("Good morning. ", mime.SnippetLength/10) + "\r\n"
 			for _, m := range []string{
-				"Subject: one\r\n\r\nVersicherungsnummer invoice\r\n",
-				"Subject: Kundennummer\r\n\r\nyour invoice\r\n",
-				"Subject: three\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nR3LDtsOfZSBpbnZvaWNlIHBhaWQ=\r\n",
+				"Subject: one\r\n\r\n" + before + "Versicherungsnummer invoice\r\n",
+				"Subject: Kundennummer\r\n\r\n" + before + "your invoice\r\n",
+				"Subject: three\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
+					base64.StdEncoding.EncodeToString([]byte(before+"Größe invoice paid")) + "\r\n",
 			} {
 				a := c.Append("INBOX", int64(len(m)), nil)
 				_, err := a.Write([]byte(m))

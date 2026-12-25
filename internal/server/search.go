@@ -84,7 +84,9 @@ func (s *server) search(ctx context.Context, in with[searchRequest]) (page cache
 		return page, err
 	}
 	scope := cache.Scope{MailboxID: in.Body.MailboxID, View: in.Body.View, AccountID: in.Body.AccountID, Keep: slices.Collect(maps.Keys(kept))}
-	return s.opts.Mail.Search(ctx, owner, query, scope, in.Body.Before, min(cmp.Or(in.Body.Limit, defaultPageSize), maxPageSize))
+	page, err = s.opts.Mail.Search(ctx, owner, query, scope, in.Body.Before, min(cmp.Or(in.Body.Limit, defaultPageSize), maxPageSize))
+	s.opts.Sync.ShowPreviews(page.Messages)
+	return page, err
 }
 
 // gone reports whether nobody waits for the answer, because the user typed on.

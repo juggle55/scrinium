@@ -11,6 +11,7 @@ import { t } from "./i18n";
 import { addressBooksQuery, calendarsQuery, davAccountQuery, foundContactsKey, foundEventsKey } from "./queries";
 import { navigate } from "./router";
 import { errorText } from "./ui/classes";
+import { PersonRow } from "./ui/PersonRow";
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const best = 3; // how many the page with everything shows
@@ -125,18 +126,16 @@ function leaveTo(path: string, state: unknown) {
 function Contacts({ list }: { list: Contact[] }) {
   const books = useQuery(addressBooksQuery).data?.addressBooks;
   return (
-    <ul>
+    <ul className="md:mx-2">
       {list.map((c) => (
         <li key={c.id}>
-          <button type="button" onClick={() => leaveTo(contactPath(c.id), { back: true })} className={row}>
-            <Avatar contact={c} size="h-9 w-9 text-12" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{c.name || t.contacts.noName}</span>
-              <span className="block truncate text-12 text-muted">
-                {[secondLine(c), books && books.length > 1 && books.find((b) => b.id === c.addressBookId)?.name].filter(Boolean).join(" · ")}
-              </span>
-            </span>
-          </button>
+          <PersonRow
+            name={c.name || t.contacts.noName}
+            detail={[secondLine(c), books && books.length > 1 && books.find((b) => b.id === c.addressBookId)?.name].filter(Boolean).join(" · ")}
+            onOpen={() => leaveTo(contactPath(c.id), { back: true })}
+          >
+            <Avatar contact={c} address={c.emails[0]} size={40} />
+          </PersonRow>
         </li>
       ))}
     </ul>

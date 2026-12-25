@@ -848,6 +848,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }
     },
     refreshes: () => refreshes,
+    /** How many pages are connected for live updates. */
+    connected: () => streams.size,
     people,
     /** Makes a link as an administrator does elsewhere, and returns its token. An earlier one is over. */
     invite: (name: string) => inviteUser(people.find((u) => u.name === name)!.id).link.split("#")[1],

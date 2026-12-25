@@ -9,7 +9,7 @@ import {
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
-import { loadUser, queryClient, setUser } from "./session";
+import { loadUser, meKey, queryClient, setUser } from "./session";
 
 const reconnectDelay = 5000;
 const minReloadInterval = 500;
@@ -78,12 +78,29 @@ export function useLiveUpdates() {
       };
     }
 
-    open();
-    document.addEventListener("visibilitychange", tell);
-    return () => {
-      document.removeEventListener("visibilitychange", tell);
+    function close() {
       source.close();
       window.clearTimeout(timer);
+    }
+    // Browsers keep pages that were left, to go back to, with their connections. Without
+    // HTTP/2 there are only six for all pages together, and soon none for the next one.
+    function back(e: PageTransitionEvent) {
+      if (e.persisted) {
+        // The session may have ended meanwhile, and nothing may stay on the screen then.
+        void queryClient.invalidateQueries({ queryKey: meKey });
+        open();
+      }
+    }
+
+    open();
+    document.addEventListener("visibilitychange", tell);
+    window.addEventListener("pagehide", close);
+    window.addEventListener("pageshow", back);
+    return () => {
+      document.removeEventListener("visibilitychange", tell);
+      window.removeEventListener("pagehide", close);
+      window.removeEventListener("pageshow", back);
+      close();
     };
   }, []);
 }

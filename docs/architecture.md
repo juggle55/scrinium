@@ -185,7 +185,8 @@ that needs them.
 - **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
-  tab uses one, so the reverse proxy should speak HTTP/2.
+  tab uses one, so the reverse proxy should speak HTTP/2. A page that is left closes its
+  connection, because browsers keep such pages to go back to; when one comes back, it connects again.
 
 ### Previews (M11)
 
@@ -1339,7 +1340,8 @@ dark. All of it is built.
   | Being logged out elsewhere | the text waits in memory for the same user | |
   | Switching to another app on a phone | stored | kept over a reload |
 
-  What could not be stored is in `sessionStorage`, only until it is stored, and only while someone is logged in. It is read
+  What could not be stored is in `sessionStorage`, only until it is stored, and only while someone is logged in:
+  the login page moves it into memory. It is read
   and stored before the draft is loaded, because an older text would be shown otherwise, and overwrite it.
 - **Files on their way** go on when the form is left. The browser asks before the window is closed, and nobody can log out before they have arrived.
 - **Sent or discarded in another window** while it is open here: the draft is gone from the list, and a question to the

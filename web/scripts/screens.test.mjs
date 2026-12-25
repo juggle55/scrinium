@@ -71,6 +71,34 @@ for (const width of [320, 390, 768, 1024, 1200, 1440]) {
   }, { long: true });
 }
 
+inBrowser("only the page that is shown is connected for live updates", "/", wide, async (page, api) => {
+  const connected = async () => {
+    const end = Date.now() + 10_000;
+    while (api.connected() !== 1) {
+      assert.ok(Date.now() < end, `${api.connected()} connections`);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  };
+  await page.until(rows);
+  await connected();
+  // The browser keeps pages to go back to, and allows six connections to a server without HTTP/2.
+  for (const path of ["/all/sent", "/all/archive", "/", "/all/sent", "/all/archive", "/", "/all/sent"]) {
+    await page.run(`window.left = true; addEventListener("pageshow", (e) => (window.returned = e.persisted)); setTimeout(() => location.assign(${JSON.stringify(path)})); 1`);
+    await page.until(`!window.left && ${rows}`);
+    await connected();
+  }
+  await page.run("setTimeout(() => history.back()); 1");
+  await page.until("window.returned"); // the same page again, not loaded anew
+  await connected();
+  // Nobody has told it that the session has ended meanwhile.
+  await page.run("setTimeout(() => history.forward()); 1");
+  await page.until("location.pathname === '/all/sent' && document.readyState === 'complete'");
+  await connected();
+  api.endSession({ silently: true });
+  await page.run("setTimeout(() => history.back()); 1");
+  await page.until("document.querySelector('input[type=password]')");
+});
+
 inBrowser("an account in the rail shows its own folders, also after a reload", "/", wide, async (page) => {
   await until(page, rows);
   assert.equal(await ask(page, "current(rail())"), "Alle Konten");

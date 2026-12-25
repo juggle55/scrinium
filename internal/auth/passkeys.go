@@ -214,7 +214,7 @@ func (s *Service) LoginPasskey(ctx context.Context, a webauthn.Assertion, c Clie
 		out, err = s.start(ctx, q, user, ByPasskey, true, c)
 		return err
 	})
-	if err == nil {
+	if err == nil || errors.Is(err, ErrLocked) { // the passkey was right
 		s.limiter.succeededAddress(c.IP)
 	}
 	return out, copied, err
@@ -252,7 +252,7 @@ func (s *Service) usePasskey(ctx context.Context, q *queries.Queries, p purpose,
 	if err != nil {
 		return user, false, err
 	}
-	user = User{ID: found.UserID, Name: found.Name}
+	user = User{ID: found.UserID, Name: found.Name, Admin: found.Admin}
 	c := webauthn.Credential{ID: a.ID, PublicKey: found.PublicKey, Algorithm: found.Algorithm, Counter: found.Counter}
 	counter, copied, err := party.Verify(a, c, raw)
 	if err != nil {

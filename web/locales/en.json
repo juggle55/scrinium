@@ -1249,7 +1249,10 @@
     "tooManyPasskeys": "You can have at most {max} passkeys. Delete one that you do not use any more.",
     "passkeyAddress": "Passkeys only work at {address}. Open Scrinium there.",
     "passkeyNoIp": "Passkeys need a domain, such as mail.example.org. They do not work while Scrinium is opened with an IP address.",
-    "passkeyInsecure": "Passkeys need a secure address that starts with https://."
+    "passkeyInsecure": "Passkeys need a secure address that starts with https://.",
+    "badUserName": "A user name has 1 to 64 letters, digits or . _ @ - and starts with a letter or a digit.",
+    "passwordTooShort": "The password must have at least {min} characters.",
+    "passwordTooLong": "The password must not be longer than {max} bytes."
   },
   "notification": {
     "one": "New message",

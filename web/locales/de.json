@@ -1249,7 +1249,10 @@
     "tooManyPasskeys": "Du kannst höchstens {max} Passkeys haben. Lösche einen, den du nicht mehr brauchst.",
     "passkeyAddress": "Passkeys funktionieren nur unter {address}. Öffne Scrinium dort.",
     "passkeyNoIp": "Passkeys brauchen eine Domain wie mail.example.org. Sie funktionieren nicht, solange Scrinium über eine IP-Adresse geöffnet wird.",
-    "passkeyInsecure": "Passkeys brauchen eine sichere Adresse, die mit https:// beginnt."
+    "passkeyInsecure": "Passkeys brauchen eine sichere Adresse, die mit https:// beginnt.",
+    "badUserName": "Ein Benutzername hat 1 bis 64 Buchstaben, Ziffern oder . _ @ - und beginnt mit einem Buchstaben oder einer Ziffer.",
+    "passwordTooShort": "Das Passwort muss mindestens {min} Zeichen haben.",
+    "passwordTooLong": "Das Passwort darf höchstens {max} Bytes lang sein."
   },
   "notification": {
     "one": "Neue Nachricht",

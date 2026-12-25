@@ -27,6 +27,13 @@ var (
 	PasskeyInsecure = define("passkeyInsecure")
 )
 
+// Users, and what administrators do with them.
+var (
+	BadUserName      = define("badUserName")
+	PasswordTooShort = define("passwordTooShort")
+	PasswordTooLong  = define("passwordTooLong")
+)
+
 // Accounts.
 var (
 	NoAccount           = define("noAccount")

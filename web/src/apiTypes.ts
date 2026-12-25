@@ -41,6 +41,8 @@ export type LoginRequest = {
 export type User = {
   id: number;
   name: string;
+  /** admin means that they manage the users. */
+  admin: boolean;
 };
 
 /** LoginMethod is how someone has logged in. */

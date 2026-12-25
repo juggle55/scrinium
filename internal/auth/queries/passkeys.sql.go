@@ -104,8 +104,17 @@ func (q *Queries) DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (i
 	return result.RowsAffected()
 }
 
+const deletePasskeys = `-- name: DeletePasskeys :exec
+DELETE FROM passkeys WHERE user_id = ?
+`
+
+func (q *Queries) DeletePasskeys(ctx context.Context, userID int64) error {
+	_, err := q.db.ExecContext(ctx, deletePasskeys, userID)
+	return err
+}
+
 const findPasskey = `-- name: FindPasskey :one
-SELECT k.id, k.public_key, k.algorithm, k.counter, u.id AS user_id, u.name FROM passkeys AS k JOIN users AS u ON u.id = k.user_id
+SELECT k.id, k.public_key, k.algorithm, k.counter, u.id AS user_id, u.name, u.admin FROM passkeys AS k JOIN users AS u ON u.id = k.user_id
 WHERE k.credential_id = ?1 AND k.rp_id = ?2
     AND (u.passkey_handle = ?3 OR CAST(?4 AS INTEGER) <> 0 AND length(?3) = 0) AND ?4 IN (0, u.id)
 `
@@ -124,6 +133,7 @@ type FindPasskeyRow struct {
 	Counter   uint32
 	UserID    int64
 	Name      string
+	Admin     bool
 }
 
 // Without a handle, nobody knows who it claims to be. A device that was told
@@ -143,6 +153,7 @@ func (q *Queries) FindPasskey(ctx context.Context, arg FindPasskeyParams) (FindP
 		&i.Counter,
 		&i.UserID,
 		&i.Name,
+		&i.Admin,
 	)
 	return i, err
 }

@@ -21,10 +21,13 @@ UPDATE passkeys SET name = ? WHERE id = ? AND user_id = ?;
 -- name: DeletePasskey :execrows
 DELETE FROM passkeys WHERE id = ? AND user_id = ?;
 
+-- name: DeletePasskeys :exec
+DELETE FROM passkeys WHERE user_id = ?;
+
 -- name: FindPasskey :one
 -- Without a handle, nobody knows who it claims to be. A device that was told
 -- which passkeys count may leave it out: then user_id is not 0.
-SELECT k.id, k.public_key, k.algorithm, k.counter, u.id AS user_id, u.name FROM passkeys AS k JOIN users AS u ON u.id = k.user_id
+SELECT k.id, k.public_key, k.algorithm, k.counter, u.id AS user_id, u.name, u.admin FROM passkeys AS k JOIN users AS u ON u.id = k.user_id
 WHERE k.credential_id = @credential_id AND k.rp_id = @rp_id
     AND (u.passkey_handle = @handle OR CAST(@user_id AS INTEGER) <> 0 AND length(@handle) = 0) AND @user_id IN (0, u.id);
 

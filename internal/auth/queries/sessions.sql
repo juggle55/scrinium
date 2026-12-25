@@ -3,9 +3,9 @@ INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at,
 VALUES (@token_hash, @user_id, @now, @now, @expires_at, @user_agent, @method, @confirmed_at) RETURNING id;
 
 -- name: SessionUser :one
-SELECT u.id, u.name, s.last_seen_at
+SELECT u.id, u.name, u.admin, s.last_seen_at
 FROM sessions AS s JOIN users AS u ON u.id = s.user_id
-WHERE s.token_hash = @token_hash AND s.expires_at > @now;
+WHERE s.token_hash = @token_hash AND s.expires_at > @now AND NOT u.locked;
 
 -- name: ExtendSession :exec
 UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?;
@@ -34,9 +34,6 @@ DELETE FROM sessions WHERE id = ? AND user_id = ?;
 -- name: EndOthers :many
 DELETE FROM sessions WHERE user_id = @user_id AND id <> @current_id RETURNING id;
 
--- name: EndSessions :exec
-DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?);
-
 -- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at <= @now;
 
@@ -51,7 +48,8 @@ INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?, ?, ?)
 ON CONFLICT (user_id, token_hash) DO UPDATE SET last_login = excluded.last_login;
 
 -- name: ForgetBrowsers :exec
-DELETE FROM browsers WHERE user_id = (SELECT id FROM users WHERE name = ?);
+-- All but one.
+DELETE FROM browsers WHERE user_id = @user_id AND token_hash <> @keep;
 
 -- name: DeleteOldBrowsers :exec
 DELETE FROM browsers WHERE last_login <= @before;

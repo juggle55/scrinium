@@ -1,8 +1,36 @@
--- name: AddUser :execrows
-INSERT INTO users (name, password_hash) VALUES (?, ?) ON CONFLICT (name) DO NOTHING;
+-- name: AddUser :one
+-- The first user is an administrator. No id is used twice, see migration 0026.
+INSERT INTO users (id, name, password_hash, admin) VALUES (
+    1 + max(COALESCE((SELECT MAX(id) FROM users), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'last_user_id'), 0)),
+    @name, @password_hash, CAST(@admin AS BOOLEAN) OR NOT EXISTS (SELECT 1 FROM users)
+) ON CONFLICT (name) DO NOTHING RETURNING id;
 
 -- name: SetPassword :execrows
-UPDATE users SET password_hash = ?, updated_at = ? WHERE name = ?;
+UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetAdmin :execrows
+UPDATE users SET admin = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetLocked :execrows
+UPDATE users SET locked = ?, updated_at = ? WHERE id = ?;
+
+-- name: DeleteUser :execrows
+-- Everything else of a user goes with them, see TestDeletingAUserLeavesNothing.
+DELETE FROM users WHERE id = ?;
+
+-- name: Users :many
+SELECT u.id, u.name, u.admin, u.locked,
+    CAST(COALESCE((SELECT MAX(s.last_seen_at) FROM sessions AS s WHERE s.user_id = u.id), '') AS TEXT) AS last_seen_at,
+    CAST(COALESCE((SELECT i.expires_at FROM user_invitations AS i WHERE i.user_id = u.id AND i.used_at = '' AND i.expires_at > @now), '') AS TEXT) AS invited_until,
+    EXISTS (SELECT 1 FROM working_admins AS a WHERE a.id = u.id AND (SELECT COUNT(*) FROM working_admins) = 1) AS last_admin
+FROM users AS u ORDER BY u.name;
+
+-- name: IsLastAdmin :one
+-- Whether nobody else could manage users.
+SELECT EXISTS (SELECT 1 FROM working_admins WHERE id = CAST(@id AS INTEGER) AND (SELECT COUNT(*) FROM working_admins) = 1);
+
+-- name: AccountsOf :many
+SELECT id FROM accounts WHERE user_id = ? ORDER BY id;
 
 -- name: UserExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE name = ?);
@@ -11,10 +39,13 @@ SELECT EXISTS (SELECT 1 FROM users WHERE name = ?);
 SELECT EXISTS (SELECT 1 FROM users);
 
 -- name: UserByName :one
-SELECT id, name, password_hash FROM users WHERE name = ?;
+SELECT id, name, admin, password_hash FROM users WHERE name = ?;
 
 -- name: UserName :one
 SELECT name FROM users WHERE id = ?;
+
+-- name: IsLocked :one
+SELECT locked FROM users WHERE id = ?;
 
 -- name: PasswordIsStill :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?);

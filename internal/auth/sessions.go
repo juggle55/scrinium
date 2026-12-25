@@ -60,9 +60,15 @@ func newToken() string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// start creates a session. confirmed means that the user does not have to prove
-// again who they are for a while.
+// start creates a session, for someone who has proven who they are. It is the only
+// place that does, so this is where locked users are refused. confirmed means that
+// the user does not have to prove again who they are for a while.
 func (s *Service) start(ctx context.Context, q *queries.Queries, user User, method Method, confirmed bool, c Client) (out Session, err error) {
+	if locked, err := q.IsLocked(ctx, user.ID); err != nil {
+		return out, err
+	} else if locked {
+		return out, ErrLocked
+	}
 	out = Session{Token: newToken(), User: user, Browser: c.Browser}
 	now := s.now().UTC()
 	at := ""

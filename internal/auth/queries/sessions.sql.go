@@ -140,15 +140,6 @@ func (q *Queries) EndOthers(ctx context.Context, arg EndOthersParams) ([]int64, 
 	return items, nil
 }
 
-const endSessions = `-- name: EndSessions :exec
-DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?)
-`
-
-func (q *Queries) EndSessions(ctx context.Context, name string) error {
-	_, err := q.db.ExecContext(ctx, endSessions, name)
-	return err
-}
-
 const extendSession = `-- name: ExtendSession :exec
 UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?
 `
@@ -165,11 +156,17 @@ func (q *Queries) ExtendSession(ctx context.Context, arg ExtendSessionParams) er
 }
 
 const forgetBrowsers = `-- name: ForgetBrowsers :exec
-DELETE FROM browsers WHERE user_id = (SELECT id FROM users WHERE name = ?)
+DELETE FROM browsers WHERE user_id = ?1 AND token_hash <> ?2
 `
 
-func (q *Queries) ForgetBrowsers(ctx context.Context, name string) error {
-	_, err := q.db.ExecContext(ctx, forgetBrowsers, name)
+type ForgetBrowsersParams struct {
+	UserID int64
+	Keep   []byte
+}
+
+// All but one.
+func (q *Queries) ForgetBrowsers(ctx context.Context, arg ForgetBrowsersParams) error {
+	_, err := q.db.ExecContext(ctx, forgetBrowsers, arg.UserID, arg.Keep)
 	return err
 }
 
@@ -290,9 +287,9 @@ func (q *Queries) SessionID(ctx context.Context, tokenHash []byte) (int64, error
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.name, s.last_seen_at
+SELECT u.id, u.name, u.admin, s.last_seen_at
 FROM sessions AS s JOIN users AS u ON u.id = s.user_id
-WHERE s.token_hash = ?1 AND s.expires_at > ?2
+WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND NOT u.locked
 `
 
 type SessionUserParams struct {
@@ -303,12 +300,18 @@ type SessionUserParams struct {
 type SessionUserRow struct {
 	ID         int64
 	Name       string
+	Admin      bool
 	LastSeenAt string
 }
 
 func (q *Queries) SessionUser(ctx context.Context, arg SessionUserParams) (SessionUserRow, error) {
 	row := q.db.QueryRowContext(ctx, sessionUser, arg.TokenHash, arg.Now)
 	var i SessionUserRow
-	err := row.Scan(&i.ID, &i.Name, &i.LastSeenAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Admin,
+		&i.LastSeenAt,
+	)
 	return i, err
 }

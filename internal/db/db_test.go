@@ -281,3 +281,24 @@ func TestUpgradeToSenders(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+// The oldest user becomes the administrator. Nobody is locked or logged out.
+func TestUpgradeToAdministrators(t *testing.T) {
+	path := oldDatabase(t, 25, func(exec func(string)) {
+		exec(`INSERT INTO users (id, name, password_hash, created_at) VALUES (1, 'bob', 'b', '2026-12-22'), (2, 'alice', 'a', '2026-12-21'), (3, 'carol', 'c', '2026-12-22')`)
+		exec(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (x'01', 1, '', '', '9999'), (x'02', 2, '', '', '9999')`)
+	})
+	database, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var got string
+	if err := database.QueryRow(`SELECT (SELECT group_concat(name || ' ' || password_hash || admin || locked, ', ') FROM (SELECT * FROM users ORDER BY id)) ||
+		' | ' || (SELECT COUNT(*) FROM sessions) || ' | ' || (SELECT group_concat(id) FROM working_admins)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "bob b00, alice a10, carol c00 | 2 | 2"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

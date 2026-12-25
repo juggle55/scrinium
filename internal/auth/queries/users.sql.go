@@ -9,17 +9,61 @@ import (
 	"context"
 )
 
-const addUser = `-- name: AddUser :execrows
-INSERT INTO users (name, password_hash) VALUES (?, ?) ON CONFLICT (name) DO NOTHING
+const accountsOf = `-- name: AccountsOf :many
+SELECT id FROM accounts WHERE user_id = ? ORDER BY id
+`
+
+func (q *Queries) AccountsOf(ctx context.Context, userID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, accountsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const addUser = `-- name: AddUser :one
+INSERT INTO users (id, name, password_hash, admin) VALUES (
+    1 + max(COALESCE((SELECT MAX(id) FROM users), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'last_user_id'), 0)),
+    ?1, ?2, CAST(?3 AS BOOLEAN) OR NOT EXISTS (SELECT 1 FROM users)
+) ON CONFLICT (name) DO NOTHING RETURNING id
 `
 
 type AddUserParams struct {
 	Name         string
 	PasswordHash string
+	Admin        bool
 }
 
+// The first user is an administrator. No id is used twice, see migration 0026.
 func (q *Queries) AddUser(ctx context.Context, arg AddUserParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, addUser, arg.Name, arg.PasswordHash)
+	row := q.db.QueryRowContext(ctx, addUser, arg.Name, arg.PasswordHash, arg.Admin)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = ?
+`
+
+// Everything else of a user goes with them, see TestDeletingAUserLeavesNothing.
+func (q *Queries) DeleteUser(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUser, id)
 	if err != nil {
 		return 0, err
 	}
@@ -35,6 +79,29 @@ func (q *Queries) HasUsers(ctx context.Context) (bool, error) {
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const isLastAdmin = `-- name: IsLastAdmin :one
+SELECT EXISTS (SELECT 1 FROM working_admins WHERE id = CAST(?1 AS INTEGER) AND (SELECT COUNT(*) FROM working_admins) = 1)
+`
+
+// Whether nobody else could manage users.
+func (q *Queries) IsLastAdmin(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isLastAdmin, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isLocked = `-- name: IsLocked :one
+SELECT locked FROM users WHERE id = ?
+`
+
+func (q *Queries) IsLocked(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isLocked, id)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
 }
 
 const passwordIsStill = `-- name: PasswordIsStill :one
@@ -87,18 +154,54 @@ func (q *Queries) Preferences(ctx context.Context, id int64) (PreferencesRow, er
 	return i, err
 }
 
+const setAdmin = `-- name: SetAdmin :execrows
+UPDATE users SET admin = ?, updated_at = ? WHERE id = ?
+`
+
+type SetAdminParams struct {
+	Admin     bool
+	UpdatedAt string
+	ID        int64
+}
+
+func (q *Queries) SetAdmin(ctx context.Context, arg SetAdminParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAdmin, arg.Admin, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setLocked = `-- name: SetLocked :execrows
+UPDATE users SET locked = ?, updated_at = ? WHERE id = ?
+`
+
+type SetLockedParams struct {
+	Locked    bool
+	UpdatedAt string
+	ID        int64
+}
+
+func (q *Queries) SetLocked(ctx context.Context, arg SetLockedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setLocked, arg.Locked, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setPassword = `-- name: SetPassword :execrows
-UPDATE users SET password_hash = ?, updated_at = ? WHERE name = ?
+UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?
 `
 
 type SetPasswordParams struct {
 	PasswordHash string
 	UpdatedAt    string
-	Name         string
+	ID           int64
 }
 
 func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setPassword, arg.PasswordHash, arg.UpdatedAt, arg.Name)
+	result, err := q.db.ExecContext(ctx, setPassword, arg.PasswordHash, arg.UpdatedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -146,19 +249,25 @@ func (q *Queries) SetPreferences(ctx context.Context, arg SetPreferencesParams) 
 }
 
 const userByName = `-- name: UserByName :one
-SELECT id, name, password_hash FROM users WHERE name = ?
+SELECT id, name, admin, password_hash FROM users WHERE name = ?
 `
 
 type UserByNameRow struct {
 	ID           int64
 	Name         string
+	Admin        bool
 	PasswordHash string
 }
 
 func (q *Queries) UserByName(ctx context.Context, name string) (UserByNameRow, error) {
 	row := q.db.QueryRowContext(ctx, userByName, name)
 	var i UserByNameRow
-	err := row.Scan(&i.ID, &i.Name, &i.PasswordHash)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Admin,
+		&i.PasswordHash,
+	)
 	return i, err
 }
 
@@ -182,4 +291,53 @@ func (q *Queries) UserName(ctx context.Context, id int64) (string, error) {
 	var name string
 	err := row.Scan(&name)
 	return name, err
+}
+
+const users = `-- name: Users :many
+SELECT u.id, u.name, u.admin, u.locked,
+    CAST(COALESCE((SELECT MAX(s.last_seen_at) FROM sessions AS s WHERE s.user_id = u.id), '') AS TEXT) AS last_seen_at,
+    CAST(COALESCE((SELECT i.expires_at FROM user_invitations AS i WHERE i.user_id = u.id AND i.used_at = '' AND i.expires_at > ?1), '') AS TEXT) AS invited_until,
+    EXISTS (SELECT 1 FROM working_admins AS a WHERE a.id = u.id AND (SELECT COUNT(*) FROM working_admins) = 1) AS last_admin
+FROM users AS u ORDER BY u.name
+`
+
+type UsersRow struct {
+	ID           int64
+	Name         string
+	Admin        bool
+	Locked       bool
+	LastSeenAt   string
+	InvitedUntil string
+	LastAdmin    bool
+}
+
+func (q *Queries) Users(ctx context.Context, now string) ([]UsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, users, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsersRow
+	for rows.Next() {
+		var i UsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Admin,
+			&i.Locked,
+			&i.LastSeenAt,
+			&i.InvitedUntil,
+			&i.LastAdmin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

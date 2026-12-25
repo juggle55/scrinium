@@ -56,9 +56,12 @@ type addressBooksResponse struct {
 	Status       *davstore.Status       `json:"status"` // null without a login
 }
 
-// listAddressBooks returns the address books as they were loaded last.
+// listAddressBooks returns the address books as they were loaded last, with those that others share.
 func (s *server) listAddressBooks(ctx context.Context, _ none) (addressBooksResponse, error) {
 	list, err := s.opts.Contacts.AddressBooks(ctx, userID(ctx))
+	for _, b := range list {
+		s.ownerState(b.Owner, contacts.Kind)
+	}
 	return addressBooksResponse{list, s.opts.DAVSync.Status(userID(ctx), contacts.Kind)}, err
 }
 
@@ -130,7 +133,8 @@ func (s *server) deleteAddressBook(ctx context.Context, in byIDWith[addressBookR
 
 // --- contacts ------------------------------------------------------------------------
 
-// listContacts returns all contacts of all address books, also of hidden ones.
+// listContacts returns all contacts of all address books, also of hidden ones, and those that
+// others share.
 func (s *server) listContacts(ctx context.Context, _ none) ([]contacts.Contact, error) {
 	list, err := s.opts.Contacts.Contacts(ctx, userID(ctx))
 	return list, contactError(err)
@@ -202,6 +206,7 @@ func (s *server) createContact(ctx context.Context, in with[partial[contacts.New
 	g, err := s.mayShared(ctx, access.Write, access.AddressBook, req.AddressBookID)
 	if err == nil {
 		saved, err = s.opts.ContactsEditor.Create(ctx, g.Owner, req)
+		err = forDAVReader(g, err)
 	}
 	if err == nil {
 		s.recordContact(ctx, g, req.AddressBookID, shares.Create)
@@ -234,6 +239,7 @@ func (s *server) updateContact(ctx context.Context, in byIDWith[partial[contacts
 	}
 	if err == nil {
 		saved, err = s.opts.ContactsEditor.Change(ctx, g.Owner, in.ID, req)
+		err = forDAVReader(g, err)
 	}
 	if err == nil {
 		s.recordContact(ctx, g, book, shares.Change)
@@ -254,16 +260,24 @@ type removedContact struct {
 func (s *server) deleteContact(ctx context.Context, in byIDWith[contactRemoval]) (removed removedContact, err error) {
 	g, book, err := s.contactToChange(ctx, in.ID)
 	if err == nil {
-		removed.Undo, err = s.opts.ContactsEditor.Delete(ctx, g.Owner, in.ID, in.Body.ETag)
+		removed.Undo, err = s.opts.ContactsEditor.By(userID(ctx)).Delete(ctx, g.Owner, in.ID, in.Body.ETag)
+		err = forDAVReader(g, err)
 	}
-	if err == nil && g.Shared {
-		removed.Undo = "" // it would only work for the owner
+	if err == nil {
 		s.recordContact(ctx, g, book, shares.Delete)
 	}
 	return removed, contactError(err)
 }
 
 func (s *server) undoDeleteContact(ctx context.Context, in with[removedContact]) (contacts.Saved, error) {
-	saved, err := s.opts.ContactsEditor.Undo(ctx, userID(ctx), in.Body.Undo)
-	return saved, contactError(err)
+	editor := s.opts.ContactsEditor.By(userID(ctx))
+	g, book, err := s.ownerOfDeleted(ctx, editor, access.AddressBook, in.Body.Undo)
+	if err != nil {
+		return contacts.Saved{}, contactError(err)
+	}
+	saved, err := editor.Undo(ctx, g.Owner, in.Body.Undo)
+	if err == nil {
+		s.recordContact(ctx, g, book, shares.Restore)
+	}
+	return saved, contactError(forDAVReader(g, err))
 }

@@ -63,6 +63,24 @@ func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kin
 	return changed, nil
 }
 
+// Searchable is the condition for what a search looks through in the collection c. Its parameters
+// are the user, twice.
+const Searchable = `((c.user_id = ? AND NOT c.hidden) OR ` + shown + `)`
+
+// Listed is the same for lists, where the browser leaves out one's own hidden collections.
+const Listed = `(c.user_id = ? OR ` + shown + `)`
+
+const shown = `EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ? AND w.collection_id = c.id AND NOT w.hidden)`
+
+// Owner says whose a collection is that is shared with the user, and by which share.
+type Owner struct {
+	Name    string `json:"name"`
+	ShareID int64  `json:"shareId"`
+	// Stopped means that they have to connect it again. Until then, nothing new arrives.
+	Stopped bool  `json:"stopped,omitempty"`
+	UserID  int64 `json:"-"`
+}
+
 // SetHidden stores whether the user wants to see a collection. Only Scrinium
 // knows this, not the server.
 func (s *Store) SetHidden(ctx context.Context, userID int64, kind *Kind, id int64, hidden bool) error {

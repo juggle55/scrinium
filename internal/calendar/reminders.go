@@ -21,7 +21,8 @@ type Reminder struct {
 }
 
 // Reminders returns what is due after from and not after to, by time. Calendars
-// that are hidden and events that the user has declined do not remind.
+// that are hidden and events that the user has declined do not remind. Those that others
+// share remind if the user wants that, but never private events.
 func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time, loc *time.Location) ([]Reminder, error) {
 	own, err := s.own(ctx, userID, 0)
 	if err != nil {
@@ -42,6 +43,11 @@ func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time,
 		obj, err := ics.Parse(stored.Data)
 		if err != nil {
 			continue // cannot happen, it was readable before
+		}
+		if stored.Shared {
+			if open, _ := ics.ForOthers(stored.Data); !open {
+				continue
+			}
 		}
 		for _, d := range obj.Reminders(from, to, loc, ics.RemindBudget()) {
 			if own.declined(d.Occurrence) {

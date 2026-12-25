@@ -353,9 +353,11 @@
     "noSender": "Du hast kein eigenes Mailkonto, von dem du antworten kannst. In den Einstellungen kannst du eins hinzufügen.",
     "inInbox": "In allen Posteingängen",
     "notify": "Bei neuen Nachrichten benachrichtigen",
+    "remind": "An die Termine erinnern",
     "states": {
       "paused": "{owner} hat dieses Konto pausiert, deshalb kommt nichts Neues an.",
-      "stopped": "{owner} muss dieses Konto neu verbinden. Bis dahin kommt nichts Neues an."
+      "stopped": "{owner} muss dieses Konto neu verbinden. Bis dahin kommt nichts Neues an.",
+      "stoppedDav": "{owner} muss den Kalenderserver neu verbinden. Bis dahin kommt nichts Neues an."
     }
   },
   "confirm": {
@@ -1144,6 +1146,8 @@
     "label": "Termin",
     "gone": "Diesen Termin gibt es nicht mehr.",
     "noTitle": "(kein Titel)",
+    "busy": "Beschäftigt",
+    "onlyOwner": "Termine mit Teilnehmern kann nur {owner} ändern, denn die bekämen Nachrichten.",
     "cancelled": "Abgesagt",
     "when": "Wann",
     "repeats": "Wiederholung",
@@ -1166,6 +1170,7 @@
     "reminders": "Erinnerungen",
     "noReminders": "Auf deinem Telefon oder in deinem Kalenderprogramm. Auch Scrinium kann dich erinnern: Das schaltest du in den Einstellungen unter „Benachrichtigungen“ ein.",
     "reminds": "Scrinium erinnert dich auf deinen Geräten mit Benachrichtigungen.",
+    "noSharedReminders": "So stehen sie im Kalender von der Person, die ihn teilt. Du kannst dich auch erinnern lassen: Schalte es in den Einstellungen unter „Mit dir geteilt“ ein.",
     "rule": {
       "every": "{interval, plural, =1 {{unit, select, hour {Jede Stunde} day {Jeden Tag} week {Jede Woche} month {Jeden Monat} other {Jedes Jahr}}} other {Alle # {unit, select, hour {Stunden} day {Tage} week {Wochen} month {Monate} other {Jahre}}}}",
       "workdays": "{interval, plural, =1 {Jede Woche} other {{every}}} von Montag bis Freitag",
@@ -1346,6 +1351,7 @@
     "notAnAddress": "„{text}“ ist keine E-Mail-Adresse.",
     "saveAndSend": "Speichern und senden …",
     "foreign": "{organizer} organisiert diesen Termin. Du kannst hier deine Erinnerung und den Kalender ändern. Gehört diese Adresse dir, dann füge sie in den Einstellungen zu deinen Adressen hinzu.",
+    "noGuests": "Einladen kannst du nur in deinen eigenen Kalendern. Dieser gehört {owner}.",
     "save": "Speichern",
     "saving": "Wird gespeichert…",
     "created": "Termin erstellt",
@@ -1384,6 +1390,8 @@
     "ownerHasToConnect": "Wem dieses Mailkonto gehört, muss es neu verbinden.",
     "ownerHasNoArchive": "Wem dieses Konto gehört, hat noch keinen Archivordner gewählt.",
     "ownerHasDeleted": "Dort sind noch andere Nachrichten als gelöscht markiert. Entfernen kann sie nur, wem das Konto gehört.",
+    "ownerHasToConnectDav": "Wem das gehört, muss den Kalenderserver neu verbinden.",
+    "ownersServerFailed": "Der Kalenderserver hat das nicht getan. Versuch es später noch einmal.",
     "wrongOrigin": "Die Anfrage kommt nicht von der Adresse von Scrinium. Ein Reverse Proxy muss den Host-Header weitergeben.",
     "tooLong": "Dieser Text ist zu lang.",
     "tooLongToFormat": "Dieser Text ist zu lang, um ihn zu formatieren.",

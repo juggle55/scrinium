@@ -353,9 +353,11 @@
     "noSender": "You have no mail account of your own to answer from. You can add one in the settings.",
     "inInbox": "In all inboxes",
     "notify": "Notify about new mail",
+    "remind": "Remind me of its events",
     "states": {
       "paused": "{owner} has paused this account, so nothing new arrives.",
-      "stopped": "{owner} has to connect this account again. Until then, nothing new arrives."
+      "stopped": "{owner} has to connect this account again. Until then, nothing new arrives.",
+      "stoppedDav": "{owner} has to connect the calendar server again. Until then, nothing new arrives."
     }
   },
   "confirm": {
@@ -1144,6 +1146,8 @@
     "label": "Event",
     "gone": "This event does not exist any more.",
     "noTitle": "(no title)",
+    "busy": "Busy",
+    "onlyOwner": "Only {owner} can change events with participants, because these would get messages.",
     "cancelled": "Cancelled",
     "when": "When",
     "repeats": "Repeats",
@@ -1166,6 +1170,7 @@
     "reminders": "Reminders",
     "noReminders": "On your phone or in your calendar program. Scrinium can remind you, too: turn it on in the settings, under “Notifications”.",
     "reminds": "Scrinium reminds you on your devices with notifications.",
+    "noSharedReminders": "As they are in the calendar of whoever shares it. You can be reminded, too: turn it on in the settings, under “Shared with you”.",
     "rule": {
       "every": "{interval, plural, =1 {Every {unit, select, hour {hour} day {day} week {week} month {month} other {year}}} other {Every # {unit, select, hour {hours} day {days} week {weeks} month {months} other {years}}}}",
       "workdays": "{interval, plural, =1 {Every weekday, Monday to Friday} other {{every} from Monday to Friday}}",
@@ -1346,6 +1351,7 @@
     "notAnAddress": "“{text}” is not an email address.",
     "saveAndSend": "Save and send…",
     "foreign": "{organizer} organizes this event. You can change your reminder and the calendar here. If this address is yours, add it to your addresses in the settings.",
+    "noGuests": "You can only invite participants in your own calendars. This one belongs to {owner}.",
     "save": "Save",
     "saving": "Saving…",
     "created": "Event created",
@@ -1384,6 +1390,8 @@
     "ownerHasToConnect": "Its owner has to connect this mail account again.",
     "ownerHasNoArchive": "The owner of this account has not chosen an archive folder yet.",
     "ownerHasDeleted": "Other messages there are marked as deleted, too. Only the owner can remove them.",
+    "ownerHasToConnectDav": "Its owner has to connect the calendar server again.",
+    "ownersServerFailed": "The calendar server did not do that. Try again later.",
     "wrongOrigin": "The request does not come from the address of Scrinium. A reverse proxy must pass on the Host header.",
     "tooLong": "This text is too long.",
     "tooLongToFormat": "This text is too long to be formatted.",

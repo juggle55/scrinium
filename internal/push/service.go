@@ -131,7 +131,8 @@ func NewService(store *Store, mail *cache.Store, calendars *calendar.Store, hub 
 func (s *Service) Start(loader Loader) {
 	s.loader = loader
 	s.hub.Listen(func(userID int64, e events.Event) {
-		if e.Type == events.TypeCalendarChanged {
+		// Shares also change when the user wants to be reminded.
+		if e.Type == events.TypeCalendarChanged || e.Type == events.TypeSharesChanged {
 			s.RemindersChanged(userID)
 		}
 	})

@@ -54,7 +54,7 @@ func Watch(store *Store, hub *events.Hub) *Watcher {
 		slog.Error("cannot read the shares", "err", err)
 	}
 	hub.Listen(func(userID int64, e events.Event) {
-		if e.Type == events.TypeSharesChanged {
+		if e.Type == events.TypeSharesChanged || e.PassedOn {
 			return // that is what comes from here
 		}
 		w.hear(userID, e)
@@ -67,10 +67,20 @@ func Watch(store *Store, hub *events.Hub) *Watcher {
 	return w
 }
 
+// collections are the events about calendars and address books, with what they are about. They
+// do not say which one.
+var collections = map[events.Type]Kind{
+	events.TypeCalendarChanged: Calendar, events.TypeCalendarStatus: Calendar,
+	events.TypeContactsChanged: AddressBook, events.TypeContactsStatus: AddressBook,
+}
+
 // hear remembers what may have to be passed on. The hub waits for it.
 func (w *Watcher) hear(userID int64, e events.Event) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if collections[e.Type] != "" {
+		w.news[news{owner: userID, kind: e.Type}] = true
+	}
 	switch data := e.Data.(type) {
 	case events.MailboxChanged:
 		w.news[news{userID, e.Type, data}] = true
@@ -91,11 +101,14 @@ type seen struct {
 	owner, grantee   int64
 	looks            string
 	account, mailbox int64 // 0 if it is something else, or all folders
+	kind             Kind
 }
 
-// covers reports whether a grantee gets to see what an event is about. Only the owner's own
-// events count: what was passed on comes by here, too.
+// covers reports whether a grantee gets to see what an event is about.
 func (s seen) covers(n news) bool {
+	if kind := collections[n.kind]; kind != "" {
+		return s.owner == n.owner && s.kind == kind
+	}
 	return s.owner == n.owner && s.account == n.where.AccountID && (s.mailbox == 0 || s.mailbox == n.where.MailboxID)
 }
 
@@ -106,7 +119,7 @@ func (w *Watcher) look(ctx context.Context) (map[int64]seen, error) {
 	}
 	now := map[int64]seen{}
 	for _, r := range rows {
-		now[r.ID] = seen{r.OwnerID, r.GranteeID, r.Looks, r.AccountID, r.MailboxID}
+		now[r.ID] = seen{r.OwnerID, r.GranteeID, r.Looks, r.AccountID, r.MailboxID, Kind(r.Kind)}
 	}
 	return now, nil
 }
@@ -164,7 +177,11 @@ func (w *Watcher) passOn(heard map[news]bool, shares map[int64]seen) {
 		for _, s := range shares {
 			if l := (letter{s.grantee, n}); s.covers(n) && !sent[l] {
 				sent[l] = true
-				w.hub.Publish(s.grantee, events.Event{Type: n.kind, Data: n.where})
+				e := events.Event{Type: n.kind, PassedOn: true}
+				if collections[n.kind] == "" {
+					e.Data = n.where
+				}
+				w.hub.Publish(s.grantee, e)
 			}
 		}
 	}

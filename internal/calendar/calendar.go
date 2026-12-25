@@ -75,6 +75,9 @@ type Calendar struct {
 	// Invitations is set for the calendar that the last answer to an invitation was
 	// stored in, and where the next one goes. Making it read-only ends that.
 	Invitations bool `json:"invitations"`
+	// Owner is only set for a calendar that someone else shares. Hidden is then the choice
+	// for the share, and ReadOnly is about what the user may do.
+	Owner *davstore.Owner `json:"owner,omitempty"`
 }
 
 // Store reads calendars and events. Every method is limited to one user.
@@ -89,7 +92,7 @@ func NewStore(copy *davstore.Store) *Store {
 	return &Store{dav: copy, db: copy.DB(), q: queries.New(copy.DB())}
 }
 
-// Calendars returns the calendars as they were loaded last.
+// Calendars returns the calendars as they were loaded last, and then those that others share.
 func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error) {
 	rows, err := s.q.Calendars(ctx, userID)
 	if err != nil {
@@ -100,7 +103,12 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 		out = append(out, Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
 			Unreadable: int(c.Unreadable), Invitations: c.Invitations})
 	}
-	return out, nil
+	shared, err := s.q.SharedCalendars(ctx, userID)
+	for _, c := range shared {
+		out = append(out, Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: !c.Writable, Hidden: c.Hidden,
+			Owner: &davstore.Owner{Name: c.Owner, ShareID: c.ShareID, UserID: c.OwnerID}})
+	}
+	return out, err
 }
 
 // SetHidden stores whether the user wants to see a calendar.

@@ -3,7 +3,7 @@ package davstore
 import "testing"
 
 func TestTrashIsLimited(t *testing.T) {
-	tr := trash{deleted: map[string]deletedObject{}}
+	tr := &trash{deleted: map[string]deletedObject{}}
 	other := tr.add(deletedObject{userID: 2})
 	first := tr.add(deletedObject{userID: 1})
 	for range undoMax {
@@ -25,7 +25,7 @@ func TestTrashIsLimited(t *testing.T) {
 }
 
 func TestTrashOfADeletedUser(t *testing.T) {
-	d := Editor{trash: trash{deleted: map[string]deletedObject{}}}
+	d := Editor{trash: &trash{deleted: map[string]deletedObject{}}}
 	gone, kept := d.Keep(1, Object{}, ""), d.Keep(2, Object{}, "")
 	d.Forget(1)
 	if _, ok := d.trash.deleted[gone]; ok {

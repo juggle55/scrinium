@@ -108,3 +108,37 @@ func (s *server) recordEvent(ctx context.Context, e access.Grant, collection int
 func (s *server) recordContact(ctx context.Context, c access.Grant, collection int64, action shares.Action) {
 	s.record(ctx, c.Owner, shares.Target{Kind: shares.AddressBook, ID: collection}, action, 1)
 }
+
+// ownerState fills in whether the owner of a shared collection has to connect it again.
+func (s *server) ownerState(o *davstore.Owner, kind *davstore.Kind) {
+	if o != nil {
+		o.Stopped = s.davStopped(o.UserID, kind)
+	}
+}
+
+func (s *server) davStopped(owner int64, kind *davstore.Kind) bool {
+	status := s.opts.DAVSync.Status(owner, kind)
+	return status != nil && status.State == davstore.Stopped
+}
+
+// forDAVReader takes out of an error what only concerns the owner.
+func forDAVReader(g access.Grant, err error) error {
+	if g.Shared {
+		return davstore.ForOthers(err)
+	}
+	return err
+}
+
+// ownerOfDeleted finds whose something is that the user wants to bring back. If it belongs to
+// someone else, they still have to be allowed to write there.
+func (s *server) ownerOfDeleted(ctx context.Context, editor interface {
+	Deleted(userID int64, undo string) (owner, collectionID int64, ok bool)
+}, kind access.Kind, undo string) (g access.Grant, collection int64, err error) {
+	user := userID(ctx)
+	owner, collection, ok := editor.Deleted(user, undo)
+	if !ok || owner == user {
+		return access.Grant{Owner: user, Level: access.Write}, collection, nil // Undo says if it is too late
+	}
+	g, err = s.mayShared(ctx, access.Write, kind, collection)
+	return g, collection, err
+}

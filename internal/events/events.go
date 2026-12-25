@@ -8,6 +8,9 @@ import "sync"
 type Event struct {
 	Type Type
 	Data any
+	// PassedOn is set for what happens to someone else's things that are shared with the user.
+	// It keeps two who share with each other from passing it back and forth. Browsers do not get it.
+	PassedOn bool
 }
 
 // MailboxChanged means messages, flags or unread counts of a mailbox changed,

@@ -120,6 +120,7 @@ var apiTypes = []struct {
 	{"ViewSummary", cache.ViewSummary{}},
 	{"ViewAccount", cache.ViewAccount{}},
 	{"ViewFolder", cache.ViewFolder{}},
+	{"CollectionOwner", davstore.Owner{}},
 	{"Message", cache.Message{}},
 	{"MessagePage", cache.Page{}},
 	{"Conversation", cache.Conversation{}},

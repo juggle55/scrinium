@@ -584,6 +584,17 @@ export type ViewFolder = {
   unread: number;
 };
 
+/**
+ * CollectionOwner says whose a collection is that is shared with the user, and by which
+ * share.
+ */
+export type CollectionOwner = {
+  name: string;
+  shareId: number;
+  /** stopped means that they have to connect it again. Until then, nothing new arrives. */
+  stopped?: boolean;
+};
+
 /** Message is one line in a message list. */
 export type Message = {
   id: number;
@@ -1193,6 +1204,11 @@ export type AddressBook = {
   contacts: number;
   /** unreadable counts contacts that Scrinium cannot read and does not show. */
   unreadable: number;
+  /**
+   * owner is only set for one that someone else shares. Hidden is then the choice for the
+   * share, and readOnly is about what the user may do.
+   */
+  owner?: CollectionOwner;
 };
 
 /** addressBooks has the address books as they were loaded last. */
@@ -1446,6 +1462,11 @@ export type Calendar = {
    * and where the next one goes. Making it read-only ends that.
    */
   invitations: boolean;
+  /**
+   * owner is only set for a calendar that someone else shares. Hidden is then the choice for
+   * the share, and readOnly is about what the user may do.
+   */
+  owner?: CollectionOwner;
 };
 
 /** NewCalendar is a calendar to create. */
@@ -1513,6 +1534,8 @@ export type CalendarEvent = {
   declined: boolean;
   /** incomplete means that Scrinium does not calculate the other occurrences. */
   incomplete: boolean;
+  /** busy is a private event of someone else. Only its time is there, and it cannot be opened. */
+  busy?: boolean;
 };
 
 /** CalendarPeriod is the answer to what takes place in a period. */
@@ -2027,6 +2050,8 @@ export type ReceivedShare = ReceivedShareChoice & {
    */
   accountId?: number;
   mailboxId?: number;
+  /** collectionId is a calendar or an address book. */
+  collectionId?: number;
   color: string;
   /** hasInbox means that InInbox and Notify are about something. */
   hasInbox: boolean;
@@ -2048,6 +2073,8 @@ export type ReceivedShareChoice = {
   /** inInbox adds the inbox to all inboxes, and Notify tells about new mail in it. */
   inInbox: boolean;
   notify: boolean;
+  /** remind is about the events of a calendar. */
+  remind: boolean;
 };
 
 /**

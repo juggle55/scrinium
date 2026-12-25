@@ -53,9 +53,13 @@ type calendarsResponse struct {
 	Status    *davstore.Status    `json:"status"` // null without a login
 }
 
-// listCalendars returns the calendars as they were loaded last.
+// listCalendars returns the calendars as they were loaded last, with those that others share.
+// Someone without a login can have some of these.
 func (s *server) listCalendars(ctx context.Context, _ none) (calendarsResponse, error) {
 	list, err := s.opts.Calendar.Calendars(ctx, userID(ctx))
+	for _, c := range list {
+		s.ownerState(c.Owner, calendar.Kind)
+	}
 	return calendarsResponse{list, s.opts.DAVSync.Status(userID(ctx), calendar.Kind)}, err
 }
 
@@ -285,6 +289,7 @@ func (s *server) createEvent(ctx context.Context, in newEventIn) (calendar.Saved
 			return calendar.Saved{}, err
 		}
 		saved, err := s.delivered(ctx, loc, in.Language)(s.opts.CalendarEditor.Create(ctx, g.Owner, req, loc))
+		err = forDAVReader(g, err)
 		if err == nil && g.Shared {
 			saved.Event = forOthers(saved.Event, true)
 			s.recordEvent(ctx, g, req.CalendarID, shares.Create)
@@ -327,7 +332,7 @@ func (s *server) updateEvent(ctx context.Context, in changeOf[partial[calendar.E
 			saved.Event = forOthers(saved.Event, true)
 			s.recordEvent(ctx, e.Grant, e.collection, shares.Change)
 		}
-		return saved, s.checked(ctx, e, in.ID, current(e), err)
+		return saved, s.checked(ctx, e, in.ID, current(e), forDAVReader(e.Grant, err))
 	})
 }
 
@@ -358,11 +363,10 @@ func (s *server) deleteEvent(ctx context.Context, in changeOf[calendar.EventRemo
 		if err != nil {
 			return removedEvent{}, s.checked(ctx, e, in.ID, current, err)
 		}
-		undo, letters, err := s.opts.CalendarEditor.Delete(ctx, e.Owner, in.ID, in.Body, loc)
+		undo, letters, err := s.opts.CalendarEditor.By(userID(ctx)).Delete(ctx, e.Owner, in.ID, in.Body, loc)
 		if e.Shared {
-			undo = "" // it would only work for the owner
 			if err != nil {
-				return removedEvent{}, s.checked(ctx, e, in.ID, current, err)
+				return removedEvent{}, s.checked(ctx, e, in.ID, current, forDAVReader(e.Grant, err))
 			}
 			s.recordEvent(ctx, e.Grant, e.collection, shares.Delete)
 		}
@@ -377,6 +381,16 @@ type undoIn struct {
 
 func (s *server) undoDeleteEvent(ctx context.Context, in undoIn) (calendar.Saved, error) {
 	return changeEvent(in.zoned, func(loc *time.Location) (calendar.Saved, error) {
-		return s.opts.CalendarEditor.Undo(ctx, userID(ctx), in.Body.Undo, loc)
+		editor := s.opts.CalendarEditor.By(userID(ctx))
+		g, collection, err := s.ownerOfDeleted(ctx, editor, access.Calendar, in.Body.Undo)
+		if err != nil {
+			return calendar.Saved{}, err
+		}
+		saved, err := editor.Undo(ctx, g.Owner, in.Body.Undo, loc)
+		if g.Shared && err == nil {
+			saved.Event = forOthers(saved.Event, true)
+			s.recordEvent(ctx, g, collection, shares.Restore)
+		}
+		return saved, forDAVReader(g, err)
 	})
 }

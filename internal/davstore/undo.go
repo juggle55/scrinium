@@ -1,6 +1,7 @@
 package davstore
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"maps"
@@ -13,12 +14,13 @@ import (
 
 const (
 	undoTime = 2 * time.Minute
-	undoMax  = 5 // for each user
+	undoMax  = 5 // for each user, whosever it was
 )
 
 // deletedObject is what Undo needs. It is only kept in memory.
 type deletedObject struct {
-	userID int64
+	userID int64 // who has deleted it
+	owner  int64
 	object Object // as it was before
 	// left is the ETag of what is left, empty if there must be nothing.
 	left string
@@ -26,17 +28,24 @@ type deletedObject struct {
 }
 
 // Keep remembers what was deleted for a short time. The result is for Undo.
-func (d *Editor) Keep(userID int64, o Object, left string) string {
-	return d.trash.add(deletedObject{userID: userID, object: o, left: left})
+func (d *Editor) Keep(owner int64, o Object, left string) string {
+	return d.trash.add(deletedObject{userID: cmp.Or(d.by, owner), owner: owner, object: o, left: left})
+}
+
+// Deleted says whose something is that a user can bring back with Undo, and in which collection
+// it was.
+func (d *Editor) Deleted(userID int64, key string) (owner, collectionID int64, ok bool) {
+	x, ok := d.trash.get(userID, key)
+	return x.owner, x.object.CollectionID, ok
 }
 
 // Undo stores what was deleted again.
-func (d *Editor) Undo(ctx context.Context, userID int64, key string) (id int64, err error) {
-	back, ok := d.trash.get(userID, key)
-	if !ok {
+func (d *Editor) Undo(ctx context.Context, owner int64, key string) (id int64, err error) {
+	back, ok := d.trash.get(cmp.Or(d.by, owner), key)
+	if !ok || back.owner != owner {
 		return 0, ErrUndoTooLate
 	}
-	s, err := d.Session(ctx, userID)
+	s, err := d.Session(ctx, owner)
 	if err != nil {
 		return 0, err
 	}
@@ -96,5 +105,5 @@ func (t *trash) remove(key string) {
 func (t *trash) forget(userID int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	maps.DeleteFunc(t.deleted, func(_ string, d deletedObject) bool { return d.userID == userID })
+	maps.DeleteFunc(t.deleted, func(_ string, d deletedObject) bool { return d.userID == userID || d.owner == userID })
 }

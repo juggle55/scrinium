@@ -136,3 +136,53 @@ func (q *Queries) SetInvitationCalendar(ctx context.Context, arg SetInvitationCa
 	_, err := q.db.ExecContext(ctx, setInvitationCalendar, arg.InvitationCalendar, arg.ID)
 	return err
 }
+
+const sharedCalendars = `-- name: SharedCalendars :many
+SELECT c.id, c.name, c.color, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner
+FROM working_shares AS w JOIN dav_collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
+WHERE w.grantee_id = ?1 AND w.kind = 'calendar' ORDER BY o.name, c.name COLLATE NOCASE, c.id
+`
+
+type SharedCalendarsRow struct {
+	ID       int64
+	Name     string
+	Color    string
+	Writable bool
+	Hidden   bool
+	ShareID  int64
+	OwnerID  int64
+	Owner    string
+}
+
+// What others share with a user, also what they hide.
+func (q *Queries) SharedCalendars(ctx context.Context, userID int64) ([]SharedCalendarsRow, error) {
+	rows, err := q.db.QueryContext(ctx, sharedCalendars, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharedCalendarsRow
+	for rows.Next() {
+		var i SharedCalendarsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Color,
+			&i.Writable,
+			&i.Hidden,
+			&i.ShareID,
+			&i.OwnerID,
+			&i.Owner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

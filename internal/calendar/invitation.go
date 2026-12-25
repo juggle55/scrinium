@@ -274,7 +274,7 @@ func (s *Store) meanwhile(ctx context.Context, userID int64, v *Invitation, now 
 	}
 	hidden := map[int64]bool{}
 	for _, c := range calendars {
-		hidden[c.ID] = c.Hidden
+		hidden[c.ID] = c.Hidden || c.Owner != nil // the user need not be there
 	}
 	for _, o := range period.Events {
 		if !hidden[o.CalendarID] && !o.Cancelled && !o.Declined && (v.object == nil || o.EventID != v.object.ID) && len(out) < maxMeanwhile {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
@@ -18,7 +19,7 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, limit 
 	where, args := conditions(q, "name", "other")
 	inName, nameArgs := conditions(q, "name")
 	args = append(args, nameArgs...)
-	found, err = s.contacts(ctx, ` AND NOT c.hidden AND (`+where+`) ORDER BY (`+inName+`) DESC, k.name COLLATE NOCASE, k.object_id LIMIT ?`, userID, append(args, limit+1)...)
+	found, err = s.contacts(ctx, davstore.Searchable, ` AND (`+where+`) ORDER BY (`+inName+`) DESC, k.name COLLATE NOCASE, k.object_id LIMIT ?`, userID, append(args, limit+1)...)
 	if len(found) > limit {
 		return found[:limit], true, err
 	}

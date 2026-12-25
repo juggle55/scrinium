@@ -11,8 +11,8 @@ import (
 
 const contactName = `-- name: ContactName :one
 SELECT k.name FROM contact_emails AS e JOIN contacts AS k ON k.object_id = e.object_id
-JOIN dav_collections AS c ON c.id = k.collection_id WHERE c.user_id = ?1 AND e.addr = ?2
-ORDER BY k.name COLLATE NOCASE, k.object_id LIMIT 1
+JOIN dav_collections AS c ON c.id = k.collection_id WHERE (c.user_id = ?1 OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden)) AND e.addr = ?2
+ORDER BY c.user_id <> ?1, k.name COLLATE NOCASE, k.object_id LIMIT 1
 `
 
 type ContactNameParams struct {
@@ -35,7 +35,8 @@ WITH hits (object_id, addr, position) AS (
         WHERE contact_words MATCH CAST(?3 AS TEXT)
 ), mine AS (
     SELECT k.name, h.addr, h.object_id, h.position FROM hits AS h JOIN contacts AS k ON k.object_id = h.object_id
-    JOIN dav_collections AS c ON c.id = k.collection_id AND c.user_id = CAST(?4 AS INTEGER) LIMIT CAST(?5 AS INTEGER)
+    JOIN dav_collections AS c ON c.id = k.collection_id AND (c.user_id = CAST(?4 AS INTEGER)
+        OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?4 AND w.collection_id = c.id AND NOT w.hidden)) LIMIT CAST(?5 AS INTEGER)
 )
 SELECT m.name, m.addr,
     CAST(COALESCE((SELECT MAX(x.written) FROM addresses AS x JOIN accounts AS a ON a.id = x.account_id AND a.user_id = ?4
@@ -63,7 +64,7 @@ type SuggestContactsRow struct {
 }
 
 // What begins with a text is between it and last: a range uses the index, which LIKE
-// does not.
+// does not. Contacts that others share are there, too, unless the user hides them.
 func (q *Queries) SuggestContacts(ctx context.Context, arg SuggestContactsParams) ([]SuggestContactsRow, error) {
 	rows, err := q.db.QueryContext(ctx, suggestContacts,
 		arg.First,

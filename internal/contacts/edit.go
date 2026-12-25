@@ -55,6 +55,18 @@ func NewEditor(store *Store, sync *davstore.Syncer) *Editor {
 	return &Editor{store, davstore.NewEditor(store.dav, sync, Kind)}
 }
 
+// By returns an Editor for someone who changes what others share with them, see davstore.
+func (d *Editor) By(userID int64) *Editor {
+	other := *d
+	other.dav = d.dav.By(userID)
+	return &other
+}
+
+// Deleted is that of davstore.
+func (d *Editor) Deleted(userID int64, undo string) (owner, collectionID int64, ok bool) {
+	return d.dav.Deleted(userID, undo)
+}
+
 // Forget drops what is kept for Undo of a user who was deleted.
 func (d *Editor) Forget(userID int64) { d.dav.Forget(userID) }
 

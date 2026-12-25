@@ -116,7 +116,7 @@ func (q *Queries) AddToLog(ctx context.Context, arg AddToLogParams) error {
 const asReceived = `-- name: AsReceived :many
 SELECT s.id, s.owner_id, s.grantee_id, CAST(o.name || char(10) || COALESCE(a.display_name || char(10) || a.email, b.name, c.name, '') || char(10) || s.permission || char(10)
     || COALESCE(a.read_only, ba.read_only, NOT c.writable) || COALESCE(a.enabled, ba.enabled, 1) || COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS looks,
-    CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id
+    CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id, s.kind
 FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
     LEFT JOIN accounts AS a ON a.id = s.account_id
     LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
@@ -130,6 +130,7 @@ type AsReceivedRow struct {
 	Looks     string
 	AccountID int64
 	MailboxID int64
+	Kind      string
 }
 
 // Everything that somebody sees of the shares they have got, for noticing changes.
@@ -149,6 +150,7 @@ func (q *Queries) AsReceived(ctx context.Context) ([]AsReceivedRow, error) {
 			&i.Looks,
 			&i.AccountID,
 			&i.MailboxID,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}
@@ -207,7 +209,7 @@ func (q *Queries) ChangeShare(ctx context.Context, arg ChangeShareParams) (int64
 }
 
 const choice = `-- name: Choice :one
-SELECT CAST(hidden AS BOOLEAN) AS hidden, CAST(in_inbox AS BOOLEAN) AS in_inbox, CAST(notify AS BOOLEAN) AS notify FROM shares WHERE id = ?1 AND grantee_id = ?2
+SELECT CAST(hidden AS BOOLEAN) AS hidden, CAST(in_inbox AS BOOLEAN) AS in_inbox, CAST(notify AS BOOLEAN) AS notify, CAST(remind AS BOOLEAN) AS remind FROM shares WHERE id = ?1 AND grantee_id = ?2
 `
 
 type ChoiceParams struct {
@@ -219,12 +221,18 @@ type ChoiceRow struct {
 	Hidden  bool
 	InInbox bool
 	Notify  bool
+	Remind  bool
 }
 
 func (q *Queries) Choice(ctx context.Context, arg ChoiceParams) (ChoiceRow, error) {
 	row := q.db.QueryRowContext(ctx, choice, arg.ID, arg.UserID)
 	var i ChoiceRow
-	err := row.Scan(&i.Hidden, &i.InInbox, &i.Notify)
+	err := row.Scan(
+		&i.Hidden,
+		&i.InInbox,
+		&i.Notify,
+		&i.Remind,
+	)
 	return i, err
 }
 
@@ -414,13 +422,14 @@ func (q *Queries) Others(ctx context.Context, userID int64) ([]OthersRow, error)
 }
 
 const setChoice = `-- name: SetChoice :execrows
-UPDATE shares SET hidden = ?1, in_inbox = ?2, notify = ?3 WHERE id = ?4 AND grantee_id = ?5
+UPDATE shares SET hidden = ?1, in_inbox = ?2, notify = ?3, remind = ?4 WHERE id = ?5 AND grantee_id = ?6
 `
 
 type SetChoiceParams struct {
 	Hidden  bool
 	InInbox bool
 	Notify  bool
+	Remind  bool
 	ID      int64
 	UserID  int64
 }
@@ -430,6 +439,7 @@ func (q *Queries) SetChoice(ctx context.Context, arg SetChoiceParams) (int64, er
 		arg.Hidden,
 		arg.InInbox,
 		arg.Notify,
+		arg.Remind,
 		arg.ID,
 		arg.UserID,
 	)
@@ -446,7 +456,8 @@ SELECT s.id, s.kind, o.name AS owner, CAST(s.hidden AS BOOLEAN) AS hidden,
     CAST(s.permission = 'write' AND NOT COALESCE(a.read_only, ba.read_only, NOT c.writable) AS BOOLEAN) AS writable,
     CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id,
     CAST(COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS color, CAST(COALESCE(a.enabled, ba.enabled, 1) AS BOOLEAN) AS enabled,
-    CAST(s.kind = 'account' OR COALESCE(b.role, '') = 'inbox' AS BOOLEAN) AS has_inbox, CAST(s.in_inbox AS BOOLEAN) AS in_inbox, CAST(s.notify AS BOOLEAN) AS notify
+    CAST(s.kind = 'account' OR COALESCE(b.role, '') = 'inbox' AS BOOLEAN) AS has_inbox, CAST(s.in_inbox AS BOOLEAN) AS in_inbox, CAST(s.notify AS BOOLEAN) AS notify,
+    CAST(s.remind AS BOOLEAN) AS remind, s.owner_id, CAST(COALESCE(c.id, 0) AS INTEGER) AS collection_id
 FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
     LEFT JOIN accounts AS a ON a.id = s.account_id
     LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
@@ -455,20 +466,23 @@ WHERE s.grantee_id = ?1 ORDER BY o.name, s.kind, title, s.id
 `
 
 type SharedWithRow struct {
-	ID        int64
-	Kind      string
-	Owner     string
-	Hidden    bool
-	Title     string
-	Account   string
-	Writable  bool
-	AccountID int64
-	MailboxID int64
-	Color     string
-	Enabled   bool
-	HasInbox  bool
-	InInbox   bool
-	Notify    bool
+	ID           int64
+	Kind         string
+	Owner        string
+	Hidden       bool
+	Title        string
+	Account      string
+	Writable     bool
+	AccountID    int64
+	MailboxID    int64
+	Color        string
+	Enabled      bool
+	HasInbox     bool
+	InInbox      bool
+	Notify       bool
+	Remind       bool
+	OwnerID      int64
+	CollectionID int64
 }
 
 // What others share with a user. writable is also about the connection of the owner.
@@ -496,6 +510,9 @@ func (q *Queries) SharedWith(ctx context.Context, userID int64) ([]SharedWithRow
 			&i.HasInbox,
 			&i.InInbox,
 			&i.Notify,
+			&i.Remind,
+			&i.OwnerID,
+			&i.CollectionID,
 		); err != nil {
 			return nil, err
 		}

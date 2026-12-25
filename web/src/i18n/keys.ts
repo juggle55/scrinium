@@ -453,6 +453,7 @@ export type Texts = {
       delegated: string;
       tentative: string;
     };
+    busy: string;
     calendar: string;
     cancelled: string;
     description: string;
@@ -462,7 +463,9 @@ export type Texts = {
     link: string;
     noAnswer: string;
     noReminders: string;
+    noSharedReminders: string;
     noTitle: string;
+    onlyOwner: (args: { owner: string }) => string;
     optional: string;
     organizer: string;
     participants: string;
@@ -538,6 +541,7 @@ export type Texts = {
     lastDay: string;
     misfits: string;
     monthly: string;
+    noGuests: (args: { owner: string }) => string;
     noReminder: string;
     noZone: string;
     notAnAddress: (args: { text: string }) => string;
@@ -989,11 +993,13 @@ export type Texts = {
     none: string;
     note: string;
     notify: string;
+    remind: string;
     show: string;
     showOne: (args: { name: string; owner: string }) => string;
     states: {
       paused: (args: { owner: string }) => string;
       stopped: (args: { owner: string }) => string;
+      stoppedDav: (args: { owner: string }) => string;
     };
   };
   removalFailed: (args: { reason: string }) => string;

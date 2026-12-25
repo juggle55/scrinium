@@ -74,9 +74,12 @@ type Received struct {
 	Choice
 	// AccountID is the account that is shared, or that the folder is in. MailboxID is the
 	// folder, if only that is shared.
-	AccountID int64  `json:"accountId,omitempty"`
-	MailboxID int64  `json:"mailboxId,omitempty"`
-	Color     string `json:"color"`
+	AccountID int64 `json:"accountId,omitempty"`
+	MailboxID int64 `json:"mailboxId,omitempty"`
+	// CollectionID is a calendar or an address book.
+	CollectionID int64  `json:"collectionId,omitempty"`
+	OwnerID      int64  `json:"-"`
+	Color        string `json:"color"`
 	// HasInbox means that InInbox and Notify are about something.
 	HasInbox bool  `json:"hasInbox"`
 	State    State `json:"state,omitempty"`
@@ -88,6 +91,8 @@ type Choice struct {
 	// InInbox adds the inbox to all inboxes, and Notify tells about new mail in it.
 	InInbox bool `json:"inInbox"`
 	Notify  bool `json:"notify"`
+	// Remind is about the events of a calendar.
+	Remind bool `json:"remind"`
 }
 
 // State is what keeps a shared account from being current. The reason is not for others.
@@ -216,8 +221,8 @@ func (s *Store) With(ctx context.Context, userID int64) ([]Received, error) {
 			state = Paused
 		}
 		list = append(list, Received{
-			ID: r.ID, Kind: Kind(r.Kind), Owner: r.Owner, Name: r.Title, Account: r.Account, Permission: p, Choice: Choice{r.Hidden, r.InInbox, r.Notify},
-			AccountID: r.AccountID, MailboxID: r.MailboxID, Color: r.Color, HasInbox: r.HasInbox, State: state,
+			ID: r.ID, Kind: Kind(r.Kind), Owner: r.Owner, Name: r.Title, Account: r.Account, Permission: p, Choice: Choice{r.Hidden, r.InInbox, r.Notify, r.Remind},
+			AccountID: r.AccountID, MailboxID: r.MailboxID, Color: r.Color, HasInbox: r.HasInbox, State: state, CollectionID: r.CollectionID, OwnerID: r.OwnerID,
 		})
 	}
 	return list, err
@@ -234,7 +239,7 @@ func (s *Store) Choice(ctx context.Context, userID, id int64) (Choice, error) {
 
 // Choose stores it. The share stays as it is.
 func (s *Store) Choose(ctx context.Context, userID, id int64, c Choice) error {
-	n, err := s.q.SetChoice(ctx, queries.SetChoiceParams{Hidden: c.Hidden, InInbox: c.InInbox, Notify: c.Notify, ID: id, UserID: userID})
+	n, err := s.q.SetChoice(ctx, queries.SetChoiceParams{Hidden: c.Hidden, InInbox: c.InInbox, Notify: c.Notify, Remind: c.Remind, ID: id, UserID: userID})
 	if err == nil && n == 0 {
 		return ErrNoShare
 	}

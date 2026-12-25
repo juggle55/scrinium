@@ -100,6 +100,9 @@ type AddressBook struct {
 	Contacts int  `json:"contacts"`
 	// Unreadable counts contacts that Scrinium cannot read and does not show.
 	Unreadable int `json:"unreadable"`
+	// Owner is only set for one that someone else shares. Hidden is then the choice for the
+	// share, and ReadOnly is about what the user may do.
+	Owner *davstore.Owner `json:"owner,omitempty"`
 }
 
 // Store reads address books and contacts. Every method is limited to one user.
@@ -114,7 +117,8 @@ func NewStore(copy *davstore.Store) *Store {
 	return &Store{dav: copy, db: copy.DB(), q: queries.New(copy.DB())}
 }
 
-// AddressBooks returns the address books as they were loaded last.
+// AddressBooks returns the address books as they were loaded last, and then those that others
+// share.
 func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, error) {
 	rows, err := s.q.AddressBooks(ctx, userID)
 	if err != nil {
@@ -124,7 +128,12 @@ func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, 
 	for _, b := range rows {
 		out = append(out, AddressBook{ID: b.ID, Name: b.Name, ReadOnly: !b.Writable, ServerReadOnly: b.ReadOnly, Hidden: b.Hidden, Contacts: int(b.Contacts), Unreadable: int(b.Unreadable)})
 	}
-	return out, nil
+	shared, err := s.q.SharedAddressBooks(ctx, userID)
+	for _, b := range shared {
+		out = append(out, AddressBook{ID: b.ID, Name: b.Name, ReadOnly: !b.Writable, ServerReadOnly: !b.Writable, Hidden: b.Hidden, Contacts: int(b.Contacts),
+			Owner: &davstore.Owner{Name: b.Owner, ShareID: b.ShareID, UserID: b.OwnerID}})
+	}
+	return out, err
 }
 
 // SetHidden stores whether the user wants to see an address book. Its contacts
@@ -153,18 +162,19 @@ type Contact struct {
 	HasPhoto      bool     `json:"hasPhoto"`
 }
 
-// Contacts returns all contacts, also those in hidden address books. It never
+// Contacts returns all contacts, also those in hidden address books, and what others share
+// unless that is hidden. It never
 // reads the vCards, because photos make them large.
 func (s *Store) Contacts(ctx context.Context, userID int64) ([]Contact, error) {
-	return s.contacts(ctx, ` ORDER BY k.object_id`, userID)
+	return s.contacts(ctx, davstore.Listed, ` ORDER BY k.object_id`, userID)
 }
 
-// contacts loads those of a user. rest is the end of the query. It is not in a .sql
+// contacts loads those in some collections, which is davstore.Listed or Searchable. rest is the end of the query. It is not in a .sql
 // file, because the conditions of a search depend on what the user looks for.
-func (s *Store) contacts(ctx context.Context, rest string, userID int64, args ...any) ([]Contact, error) {
+func (s *Store) contacts(ctx context.Context, where, rest string, userID int64, args ...any) ([]Contact, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT k.object_id, k.collection_id, k.name, k.first_name, k.last_name, k.nickname, k.organization, k.phones, k.has_photo,
 		(SELECT json_group_array(addr) FROM (SELECT addr FROM contact_emails WHERE object_id = k.object_id ORDER BY position))
-		FROM contacts k JOIN dav_collections c ON c.id = k.collection_id WHERE c.user_id = ?`+rest, append([]any{userID}, args...)...)
+		FROM contacts k JOIN dav_collections c ON c.id = k.collection_id WHERE `+where+rest, append([]any{userID, userID}, args...)...)
 	if err != nil {
 		return nil, err
 	}

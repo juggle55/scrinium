@@ -42,7 +42,8 @@ SELECT s.id, s.kind, o.name AS owner, CAST(s.hidden AS BOOLEAN) AS hidden,
     CAST(s.permission = 'write' AND NOT COALESCE(a.read_only, ba.read_only, NOT c.writable) AS BOOLEAN) AS writable,
     CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id,
     CAST(COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS color, CAST(COALESCE(a.enabled, ba.enabled, 1) AS BOOLEAN) AS enabled,
-    CAST(s.kind = 'account' OR COALESCE(b.role, '') = 'inbox' AS BOOLEAN) AS has_inbox, CAST(s.in_inbox AS BOOLEAN) AS in_inbox, CAST(s.notify AS BOOLEAN) AS notify
+    CAST(s.kind = 'account' OR COALESCE(b.role, '') = 'inbox' AS BOOLEAN) AS has_inbox, CAST(s.in_inbox AS BOOLEAN) AS in_inbox, CAST(s.notify AS BOOLEAN) AS notify,
+    CAST(s.remind AS BOOLEAN) AS remind, s.owner_id, CAST(COALESCE(c.id, 0) AS INTEGER) AS collection_id
 FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
     LEFT JOIN accounts AS a ON a.id = s.account_id
     LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
@@ -50,10 +51,10 @@ FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
 WHERE s.grantee_id = @user_id ORDER BY o.name, s.kind, title, s.id;
 
 -- name: Choice :one
-SELECT CAST(hidden AS BOOLEAN) AS hidden, CAST(in_inbox AS BOOLEAN) AS in_inbox, CAST(notify AS BOOLEAN) AS notify FROM shares WHERE id = @id AND grantee_id = @user_id;
+SELECT CAST(hidden AS BOOLEAN) AS hidden, CAST(in_inbox AS BOOLEAN) AS in_inbox, CAST(notify AS BOOLEAN) AS notify, CAST(remind AS BOOLEAN) AS remind FROM shares WHERE id = @id AND grantee_id = @user_id;
 
 -- name: SetChoice :execrows
-UPDATE shares SET hidden = @hidden, in_inbox = @in_inbox, notify = @notify WHERE id = @id AND grantee_id = @user_id;
+UPDATE shares SET hidden = @hidden, in_inbox = @in_inbox, notify = @notify, remind = @remind WHERE id = @id AND grantee_id = @user_id;
 
 -- name: GranteesOf :many
 -- Everyone who has something of a user, to tell them that it is gone.
@@ -81,7 +82,7 @@ DELETE FROM share_log WHERE at < @before;
 -- Everything that somebody sees of the shares they have got, for noticing changes.
 SELECT s.id, s.owner_id, s.grantee_id, CAST(o.name || char(10) || COALESCE(a.display_name || char(10) || a.email, b.name, c.name, '') || char(10) || s.permission || char(10)
     || COALESCE(a.read_only, ba.read_only, NOT c.writable) || COALESCE(a.enabled, ba.enabled, 1) || COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS looks,
-    CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id
+    CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id, s.kind
 FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
     LEFT JOIN accounts AS a ON a.id = s.account_id
     LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id

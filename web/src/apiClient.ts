@@ -520,7 +520,10 @@ export const discardOutbox = (id: number) =>
 export const suggestAddresses = (query: { q: string }) =>
   request<Suggestion[]>("GET", withQuery("/api/v1/addresses", query));
 
-/** listCalendars returns the calendars as they were loaded last. */
+/**
+ * listCalendars returns the calendars as they were loaded last, with those that others
+ * share. Someone without a login can have some of these.
+ */
 export const listCalendars = () =>
   request<Calendars>("GET", "/api/v1/calendars");
 
@@ -600,7 +603,10 @@ export const saveDAVAccount = (body: DAVLogin) =>
 export const deleteDAVAccount = () =>
   request<void>("DELETE", "/api/v1/dav/account");
 
-/** listAddressBooks returns the address books as they were loaded last. */
+/**
+ * listAddressBooks returns the address books as they were loaded last, with those that
+ * others share.
+ */
 export const listAddressBooks = () =>
   request<AddressBooks>("GET", "/api/v1/address-books");
 
@@ -621,7 +627,10 @@ export const updateAddressBook = (id: number, body: Partial<AddressBookChange>) 
 export const deleteAddressBook = (id: number, body: AddressBookRemoval) =>
   request<void>("DELETE", `/api/v1/address-books/${id}`, body);
 
-/** listContacts returns all contacts of all address books, also of hidden ones. */
+/**
+ * listContacts returns all contacts of all address books, also of hidden ones, and those
+ * that others share.
+ */
 export const listContacts = () =>
   request<Contact[]>("GET", "/api/v1/contacts");
 

@@ -1,6 +1,6 @@
 -- name: SuggestContacts :many
 -- What begins with a text is between it and last: a range uses the index, which LIKE
--- does not.
+-- does not. Contacts that others share are there, too, unless the user hides them.
 WITH hits (object_id, addr, position) AS (
     SELECT object_id, addr, position FROM contact_emails WHERE addr >= CAST(@first AS TEXT) AND addr < CAST(@last AS TEXT)
     UNION SELECT object_id, addr, position FROM contact_emails WHERE domain >= @first AND domain < @last
@@ -8,7 +8,8 @@ WITH hits (object_id, addr, position) AS (
         WHERE contact_words MATCH CAST(@words AS TEXT)
 ), mine AS (
     SELECT k.name, h.addr, h.object_id, h.position FROM hits AS h JOIN contacts AS k ON k.object_id = h.object_id
-    JOIN dav_collections AS c ON c.id = k.collection_id AND c.user_id = CAST(@user_id AS INTEGER) LIMIT CAST(@max_hits AS INTEGER)
+    JOIN dav_collections AS c ON c.id = k.collection_id AND (c.user_id = CAST(@user_id AS INTEGER)
+        OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = @user_id AND w.collection_id = c.id AND NOT w.hidden)) LIMIT CAST(@max_hits AS INTEGER)
 )
 SELECT m.name, m.addr,
     CAST(COALESCE((SELECT MAX(x.written) FROM addresses AS x JOIN accounts AS a ON a.id = x.account_id AND a.user_id = @user_id
@@ -29,5 +30,5 @@ GROUP BY x.addr ORDER BY written DESC, last DESC, x.addr LIMIT @max;
 
 -- name: ContactName :one
 SELECT k.name FROM contact_emails AS e JOIN contacts AS k ON k.object_id = e.object_id
-JOIN dav_collections AS c ON c.id = k.collection_id WHERE c.user_id = @user_id AND e.addr = @addr
-ORDER BY k.name COLLATE NOCASE, k.object_id LIMIT 1;
+JOIN dav_collections AS c ON c.id = k.collection_id WHERE (c.user_id = @user_id OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = @user_id AND w.collection_id = c.id AND NOT w.hidden)) AND e.addr = @addr
+ORDER BY c.user_id <> @user_id, k.name COLLATE NOCASE, k.object_id LIMIT 1;

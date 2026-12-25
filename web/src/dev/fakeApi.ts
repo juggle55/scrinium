@@ -130,6 +130,8 @@ export type Options = {
   shares?: Record<string, Share[]>;
   /** What others have changed, everywhere. */
   shareLog?: ShareLogEntry[];
+  /** Anna shares a calendar and an address book to change, and Tom a calendar to read. */
+  sharedCalendars?: boolean;
   /** Nobody is logged in at first. */
   loggedOut?: boolean;
   /** Whoever tries a password or an invitation has to wait. */
@@ -160,11 +162,11 @@ export type Options = {
   photos?: number[];
 };
 
-const unchosen = { hidden: false, inInbox: false, notify: false };
+const unchosen = { hidden: false, inInbox: false, notify: false, remind: false };
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -236,6 +238,22 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       of(9001, 900, 9, 2, "Water company", "Bill for December", "Your bill is attached."),
     );
   }
+  if (sharedCalendars) {
+    received = [
+      { ...unchosen, id: 11, kind: "calendar", owner: "anna", name: "Choir", permission: "write", collectionId: 81, color: palette[4], hasInbox: false },
+      { ...unchosen, id: 12, kind: "calendar", owner: "tom", name: "Practice", permission: "read", collectionId: 82, color: palette[5], hasInbox: false },
+      { ...unchosen, id: 13, kind: "addressbook", owner: "anna", name: "Singers", permission: "write", collectionId: 91, color: "", hasInbox: false },
+    ];
+  }
+  /** What others share of one kind, as it is among one's own. */
+  const ofOthers = (kind: "calendar" | "addressbook") =>
+    received
+      .filter((r) => r.kind === kind && r.collectionId)
+      .map((r) => ({
+        id: r.collectionId!, name: r.name, color: r.color, readOnly: r.permission === "read", serverReadOnly: r.permission === "read", hidden: r.hidden, unreadable: 0, invitations: false, contacts: 0,
+        owner: { name: r.owner, shareId: r.id, ...(r.state === "stopped" && { stopped: true }) },
+      }));
+  const listedIn = (kind: "calendar" | "addressbook", id: number) => id < 80 || ofOthers(kind).some((c) => c.id === id && !c.hidden);
   /** Whether others share a folder with Robin, and he does not hide it. */
   const visible = (b: Mailbox) => !b.shared || received.some((r) => !r.hidden && r.accountId === b.accountId && (!r.mailboxId || r.mailboxId === b.id));
   const sharedInboxes = () => mailboxes.filter((b) => b.shared && b.role === "inbox" && visible(b) && received.some((r) => r.inInbox && r.accountId === b.accountId));
@@ -440,6 +458,20 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       };
     });
   });
+  if (sharedCalendars) {
+    const at = (id: number, calendarId: number, title: string, start: string, end: string, change: Partial<CalendarEventDetails> = {}): CalendarEventDetails => ({
+      ...events[0], eventId: id, calendarId, title, start, end, key: "", repeats: false, recurrence: "", location: "", description: "", attendees: [], organizer: null, mine: null, senderId: 0, reminders: [], canFollow: false,
+      times: { allDay: false, start: local(start), end: local(end), timeZone: zone }, ...change,
+    });
+    const tom = { name: "Tom", addr: "tom@example.org", status: "accepted", optional: false, comment: "", told: "" as const };
+    events.push(
+      at(801, 81, "Rehearsal", "2026-12-24T09:00:00Z", "2026-12-24T10:00:00Z", { reminders: [{ secondsBefore: 900 }] }),
+      at(802, 81, "Board meeting", "2026-12-24T11:00:00Z", "2026-12-24T12:00:00Z", { organizer: { ...tom, name: "Anna", addr: "anna@example.org" }, attendees: [tom] }),
+      at(821, 82, "", "2026-12-24T13:00:00Z", "2026-12-24T14:00:00Z", { busy: true, key: "2026-12-24T13:00:00Z" }),
+      at(822, 82, "Surgery hours", "2026-12-24T15:00:00Z", "2026-12-24T16:00:00Z"),
+    );
+    contacts.push({ ...contacts[0], id: 901, addressBookId: 91, firstName: "Clara", lastName: "Wells", name: "Clara Wells", organization: "", hasPhoto: false, emails: entries([["home", "clara.wells@example.org"]]), phones: [] });
+  }
   const passkeys = more.passkeys.map((name, i) => ({ id: i + 1, name, createdAt: new Date(now - 30 * day).toISOString(), lastUsedAt: i === 0 ? new Date(now - day).toISOString() : "", elsewhere: false, copied: copiedPasskey && i === 0 }));
   const silent: number[] = [];
   const logins = [{ id: 2, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile Safari/604.1", createdAt: new Date(now - 9 * day).toISOString(), lastSeenAt: new Date(now - day).toISOString(), method: "passkey", current: false }] satisfies LoginEntry[];
@@ -593,7 +625,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /preferences": return settings;
       case "GET /users": return people.filter((u) => u.id !== mine && !u.locked).map(({ id, name }): OtherUser => ({ id, name }));
       case "GET /shared": return received;
-      case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); return null;
+      case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); publish("shares.changed", {}); return null;
       case "PATCH /preferences": return Object.assign(settings, body);
       case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, maxUploadBytes: 25_000_000 } satisfies Status;
       case "GET /accounts": return accounts;
@@ -779,13 +811,13 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /dav/account": return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
       case "PUT /dav/account": user = (body as DAVLogin).username; return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
       case "DELETE /dav/account": user = ""; return null;
-      case "GET /calendars": return { calendars: login ? calendars : [], status: login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null } satisfies Calendars;
+      case "GET /calendars": return { calendars: [...(login ? calendars : []), ...ofOthers("calendar")], status: login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null } satisfies Calendars;
       case "PATCH /calendars/#": Object.assign(calendars.find((c) => c.id === id)!, body); return null;
       case "GET /calendar/events": {
         const [from, to] = [query.get("from")!, query.get("to")!].map((t) => Date.parse(t));
         const asked = query.get("timeZone")!;
         const inside = (e: CalendarEventDetails) => (e.allDay ? startOfDay(e.start, asked) < to && startOfDay(e.end, asked) > from : Date.parse(e.start) < to && Date.parse(e.end) > from);
-        return { events: events.filter(inside), truncated: false } satisfies CalendarPeriod;
+        return { events: events.filter((e) => inside(e) && listedIn("calendar", e.calendarId) && (login || e.calendarId > 80)), truncated: false } satisfies CalendarPeriod;
       }
       case "POST /calendar/events": {
         const e: CalendarEventDetails = { ...events[0], eventId: 1000 + events.length, key: "", repeats: false, recurrence: "", organizer: null, attendees: [], mine: null, url: "", cancelled: false, canFollow: false };
@@ -808,9 +840,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         publish("calendar.changed", {});
         return { undo: "" } satisfies AnsweredInvitation;
       }
-      case "GET /address-books": return { addressBooks: login ? addressBooks.map((b) => ({ ...b, contacts: contacts.filter((c) => c.addressBookId === b.id).length })) : [], status: login ? { state: "idle", lastSuccess: new Date(now).toISOString() } : null } satisfies AddressBooks;
+      case "GET /address-books": return { addressBooks: [...(login ? addressBooks : []), ...ofOthers("addressbook")].map((b) => ({ ...b, contacts: contacts.filter((c) => c.addressBookId === b.id).length })), status: login ? { state: "idle", lastSuccess: new Date(now).toISOString() } : null } satisfies AddressBooks;
       case "PATCH /address-books/#": Object.assign(addressBooks.find((b) => b.id === Number(path.split("/").at(-1)))!, body); return null;
-      case "GET /contacts": return contacts.map(listed);
+      case "GET /contacts": return contacts.filter((c) => listedIn("addressbook", c.addressBookId) && (login || c.addressBookId > 80)).map(listed);
       case "POST /contacts": {
         const c: ContactDetails = { ...contacts[9], id: 1000 + contacts.length, etag: "0", firstName: "", lastName: "", emails: [], phones: [] };
         contacts.push(c);

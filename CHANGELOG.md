@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Share mail** with other users of your Scrinium: a whole account or a single folder, to read or to write.
+  You see what others have changed, and can stop at any time.
+- **Shared mail next to your own:** each share has a button in the bar on the left, with the folders beside
+  it. What you only read stays unread for the owner. What you delete goes to the owner's trash, and you
+  can take it back. You always answer from your own address.
+- **"Shared with you" in the settings** decides whether a share is shown, whether its inbox is among all
+  inboxes, and whether it notifies you.
+
 ## v0.11.0
 
 The new interface (milestone M11).

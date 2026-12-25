@@ -21,7 +21,7 @@ small server.
 > addresses, each with a name and a signature. Drafts are on the mail server, too, and
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
 > Accounts, calendars and address books can be connected read-only. Administrators add and invite
-> others in the settings. The new interface is complete; sharing with each other comes next.
+> others in the settings. The new interface is complete, and mail can be shared; calendars and address books come next.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals

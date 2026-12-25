@@ -1559,9 +1559,8 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 - Not planned: sharing with people outside Scrinium, links without a login,
   groups, sending as someone else.
 
-**What is there since task 40** is the server, the owner's side and the list of what one has got. The pages for
-shared mail (task 41) and for shared calendars and address books (task 42) follow. The routes are open already, so what
-they must not show is refused from the start.
+**What is there** is the server, the owner's side (task 40) and shared mail (task 41). The pages for shared calendars and
+address books (task 42) follow. The routes for them are open already, so what they must not show is refused from the start.
 
 - **The rule** is `decide` in `internal/access`: the more generous of the shares that cover something, but never
   more than the connection of the owner allows, and nothing for someone who is locked. `Grant.Shared` says that it
@@ -1576,9 +1575,9 @@ they must not show is refused from the start.
   - Private events (`ics.ForOthers`), of which one occurrence is enough: they are like events that do not exist, also in the
     answer to a conflict. Task 42 shows them as busy. Whole calendars and address books cannot be exported.
   - The owner's answer to an invitation, and the address that they invite from.
-- **What nobody does for the owner:** change events with participants, answer invitations, write from their addresses, search
-  message texts (it would end the owner's own search), or remove for good what the owner has marked as deleted. Nothing moves
-  from one user to another. What others delete goes to the owner's trash; taking it back follows with the pages.
+- **What nobody does for the owner:** change events with participants, answer invitations, write from their addresses, choose the
+  archive, or remove for good what else the owner has marked as deleted. Nothing moves from one user to another. What others
+  delete goes to the owner's trash.
 - **`internal/shares`** has the shares and the log. The database refuses what must never be, whoever asks: sharing
   what belongs to someone else, with oneself, or two things in one row (`0030_shares.sql`).
 - **The log** has a row for each folder or collection of a change, with the name at that time. What comes with a whole account
@@ -1588,6 +1587,29 @@ they must not show is refused from the start.
   any event, because a share can also end with a folder that is gone from the mail server, or change with the connection.
 - **In the browser:** `ShareDialog.tsx`, opened from the account in the settings, the head of a folder, and the dialogs of calendars
   and address books. Every change counts at once. "Shared with you" is an area of the settings.
+
+**Shared mail (task 41)**
+
+- **Folders:** `GET /mailboxes` has shared folders after one's own, each once, with `shared` and `onlyRead`. The accounts they are
+  in are not in `GET /accounts`, so nothing offers their addresses or settings. `GET /shared` says whose they are.
+- **Hidden** shares are nowhere: not in the list, the search, all inboxes or notifications. Nor are those of an account that its owner
+  has paused, except in the list. Only the inbox can be among one's own (`shares.in_inbox`); starred, sent and the others are always one's own.
+- **Searching texts** runs on the server of the owner, but counts as the search of whoever searches: a new one ends only their own.
+- **What was read** before someone could write stays in `seen_here`. Marking it as unread later deletes the row of the one who does it.
+- **Taking back** (`internal/server/shared_mail.go`): what someone moves out of a shared folder may go where they have nothing. For ten
+  minutes, `moves` remembers who has moved which message from where to where, only in memory. It allows exactly the way back, as long
+  as they may still write there and the message is where they have put it. In the log, that is "restored", in the folder where it is again.
+- **Answers** start from the default address of the one who writes, because the message was not for them. The owner's address stays
+  among the recipients of an answer to all.
+- **Invitations** are shown as in the message, without looking into a calendar (`calendar.InvitationForOthers`).
+- **Trouble with the account:** `mailsync.ForOthers` takes out of every error what the owner's server, name or password has to do with it.
+  Others only read that the owner has to connect the account again (`state` in `GET /shared`).
+- **Live updates:** the workers only know the owner. `shares.Watcher` passes on `mailbox.changed` and `mailbox.previews` to those who have the
+  folder, after it has looked at the shares, and `shares.changed` when an account stops or works again.
+- **Notifications:** `push` keeps what waits for each user and account. Whether someone still has the share, and wants to hear of it, is asked
+  right before sending. A click opens the shared folder. Invitations have only their subject.
+- **In the browser:** `shared.ts` decides without React which share a folder or a message belongs to. A single folder has no button of its own
+  while its whole account is shared, too. When a share ends while its folder is open, the page says so.
 
 ## Licensing notes
 
@@ -1736,3 +1758,5 @@ they must not show is refused from the start.
 | 2026-12-25 | Handlers refuse what others share unless they call `mayShared` (M12) | A forgotten handler then shows too little instead of someone else's mail. The tables of tests say for every route what it does |
 | 2026-12-25 | What shares must not show is refused with the first of the three tasks, not with the pages (M12) | The routes are open as soon as there are shares, whatever the pages offer |
 | 2026-12-25 | Private events do not exist for others until there is a page that shows them as busy (M12) | A title that was shown once cannot be taken back |
+| 2026-12-25 | Shared accounts are not in the list of accounts (M12) | Every place that offers addresses or settings would have to leave them out, and a forgotten one would offer to write as someone else |
+| 2026-12-25 | Taking back a move out of a shared folder is only in memory, for ten minutes (M12) | It is for the notice that has just come. The owner has the message in their trash and can always bring it back |

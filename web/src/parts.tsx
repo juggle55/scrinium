@@ -44,6 +44,13 @@ export function Icon({ path, strokeWidth = 2, className = "h-5 w-5" }: { path: s
   );
 }
 
+/** For what can only be read. */
+export const Lock = ({ label }: { label: string }) => (
+  <span role="img" aria-label={label} title={label} className="shrink-0 text-zinc-500">
+    <Icon path="M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11" className="h-3.5 w-3.5" />
+  </span>
+);
+
 type ConfirmProps = {
   /** What the button says that removes it. */
   button: string;

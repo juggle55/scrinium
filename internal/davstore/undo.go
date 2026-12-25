@@ -41,7 +41,7 @@ func (d *Editor) Undo(ctx context.Context, userID int64, key string) (id int64, 
 		return 0, err
 	}
 	o := back.object
-	if err := s.put(o.Path, o.Data, back.left); dav.HasStatus(err, http.StatusPreconditionFailed) {
+	if err := s.put(o.CollectionID, o.Path, o.Data, back.left); dav.HasStatus(err, http.StatusPreconditionFailed) {
 		return 0, ErrUndoTooLate // something else is there by now
 	} else if err != nil {
 		return 0, err

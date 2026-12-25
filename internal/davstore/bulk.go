@@ -67,10 +67,12 @@ func IsOutdated(err error) bool {
 
 // Replace stores another version of an object, if the server still has the one
 // with this ETag.
-func (b *Bulk) Replace(path, etag, text string) error { return b.s.put(path, text, etag) }
+func (b *Bulk) Replace(in Collection, path, etag, text string) error {
+	return b.s.put(in.ID, path, text, etag)
+}
 
 // Remove deletes an object, if the server still has the version with this ETag.
-func (b *Bulk) Remove(path, etag string) error { return b.s.remove(path, etag) }
+func (b *Bulk) Remove(in Collection, path, etag string) error { return b.s.remove(in.ID, path, etag) }
 
 // Get loads an object from the server.
 func (b *Bulk) Get(path string) (data, etag string, err error) {

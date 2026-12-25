@@ -144,7 +144,15 @@ func (s *server) importInto(ctx context.Context, need access.Level, id string, t
 	}
 	for _, t := range targets {
 		if t.CollectionID != 0 {
-			if _, err := s.may(ctx, access.Write, access.Collection, t.CollectionID); err != nil {
+			_, err := s.may(ctx, access.Write, access.Collection, t.CollectionID)
+			if errors.Is(err, davstore.ErrReadOnly) {
+				kind := calendar.Kind
+				if _, err := s.may(ctx, access.Read, access.AddressBook, t.CollectionID); err == nil {
+					kind = contacts.Kind
+				}
+				err = refuse(http.StatusForbidden, transfer.ReadOnly(kind))
+			}
+			if err != nil {
 				return 0, err
 			}
 		}

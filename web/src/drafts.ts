@@ -1,5 +1,5 @@
 import { notify } from "./actions";
-import { api, ApiError, requestForm, type Account, type Address, type Draft, type DraftContent, type NewDraft, type Sender, type Upload } from "./api";
+import { api, ApiError, requestForm, type Address, type Draft, type DraftContent, type NewDraft, type Upload } from "./api";
 import { language, t } from "./i18n";
 import { draftsQuery, outboxQuery } from "./queries";
 import type { Range } from "./richText.ts";
@@ -27,18 +27,6 @@ export function formatAddress({ name, addr }: Address): string {
   }
   return /^[\p{L}\p{N}\p{M} '-]*$/u.test(name) ? `${name} <${addr}>` : `"${name.replace(/["\\]/g, "\\$&")}" <${addr}>`;
 }
-
-/** The addresses to choose from: those of accounts in use, and the one a draft already has. */
-export const possibleSenders = (accounts: Account[] | undefined, current: number): (Sender & { accountId: number })[] =>
-  (accounts ?? []).flatMap((a) =>
-    a.senders.filter((s) => a.enabled || s.id === current).map((s) => ({ ...s, accountId: a.id })),
-  );
-
-/** How the field "From" shows an address. */
-export const senderLabel = ({ name, address }: Sender) => (name ? `${name} <${address}>` : address);
-
-/** The account to send from if nothing else decides: the first one in use. */
-export const defaultSender = (accounts?: Account[]) => (accounts?.find((a) => a.enabled) ?? accounts?.[0])?.id;
 
 export function openDraft(id: number) {
   if (!window.location.pathname.startsWith("/compose/")) {

@@ -1,12 +1,13 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { defaultSender } from "../accounts.ts";
 import { api, isNotFound, type Attendee, type Calendar, type CalendarEventDetails } from "../api";
 import { notify, showDialog } from "../actions";
-import AnswerButtons, { type Answer } from "../AnswerButtons";
+import AnswerButtons, { AnswerFrom, type Answer } from "../AnswerButtons";
 import { fullDateTime } from "../format";
 import { language, say, t } from "../i18n";
 import { Failure } from "../parts";
-import { eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
+import { accountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { errorBox, errorText, secondaryButton, warningBox } from "../ui";
 import { chooseScope, removeEvent, type Scope } from "./events.ts";
@@ -187,6 +188,14 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
       void queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
     },
   });
+  const accounts = useQuery(accountsQuery).data;
+  if (accounts?.find((a) => a.senders.some((s) => s.id === e.senderId))?.readOnly) {
+    return e.unsent > 0 ? (
+      <p className={warningBox}>
+        {t.notices.unsent({ n: e.unsent })} {t.notices.onlySilent}
+      </p>
+    ) : null;
+  }
   const again = () =>
     showDialog({ kind: "confirm", title: t.notices.again, text: t.notices.againText({ n: e.attendees.length - 1 }), button: t.notices.again, run: () => send.mutate(true) });
   return (
@@ -210,9 +219,13 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
 
 /** Changes the answer to an invitation. */
 function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZone: string }) {
+  const accounts = useQuery(accountsQuery).data;
+  // Only matters if the answer cannot come from the address that was invited.
+  const [chosen, setChosen] = useState<number>();
+  const senderId = chosen ?? accounts?.find((a) => a.id === defaultSender(accounts))?.senders.find((s) => s.default)?.id ?? 0;
   const save = useMutation({
     mutationFn: ({ answer, only }: { answer: Answer; only: boolean }) =>
-      api.answerEvent(e.eventId, { ...answer, etag: e.etag, key: e.key, only, language }, { timeZone }),
+      api.answerEvent(e.eventId, { ...answer, etag: e.etag, key: e.key, only, senderId, language }, { timeZone }),
     onSuccess: ({ warning }, { answer }) => notify(warning ? say(warning) : t.invitation.done[answer.decision], !!warning),
     onSettled: () => {
       reloadCalendar();
@@ -225,12 +238,13 @@ function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZon
   return (
     <section aria-label={t.invitation.yourAnswer} className="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
       <h3 className="text-xs font-medium text-zinc-500">{t.invitation.yourAnswer}</h3>
+      {!e.mine.senderId && <AnswerFrom reason={t.invitation.cannotSend({ address: e.mine.address })} accounts={accounts} value={senderId} onChange={setChosen} />}
       <AnswerButtons
         status={e.mine.status}
         stored
         disabled={save.isPending}
         to={e.organizer.addr}
-        from={t.invitation.from({ from: e.mine.address })}
+        from={e.mine.senderId ? t.invitation.from({ from: e.mine.address }) : ""}
         onAnswer={(answer) => chooseScope(t.invitation.answerWhich, { repeats: e.repeats, canFollow: false }, ({ only }) => save.mutate({ answer, only }))}
       />
       {save.isError && <Failure>{save.error.message}</Failure>}

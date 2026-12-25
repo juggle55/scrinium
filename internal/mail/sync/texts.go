@@ -49,6 +49,7 @@ type TextSearch struct {
 	Accounts []int64        // that are searched
 	Events   chan TextEvent // closed at the end
 
+	userID int64 // whose search it is
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	done   chan struct{}
@@ -76,7 +77,7 @@ func (m *Manager) SearchTexts(ctx context.Context, userID int64, q search.Query,
 	if !q.NeedsTexts() {
 		folders = nil
 	}
-	t := &TextSearch{Accounts: []int64{}, Events: make(chan TextEvent), done: make(chan struct{}),
+	t := &TextSearch{userID: userID, Accounts: []int64{}, Events: make(chan TextEvent), done: make(chan struct{}),
 		left: MaxTextHits, accounts: map[int64]context.CancelCauseFunc{}}
 	t.ctx, t.cancel = context.WithCancelCause(ctx)
 	byAccount := map[int64][]cache.Target{}
@@ -264,7 +265,7 @@ func (m *Manager) searchFolder(ctx context.Context, t *TextSearch, c *imapclient
 			found[i] = append(found[i], uint32(uid))
 		}
 	}
-	ids, incomplete, err := m.cache.MatchTexts(ctx, f, selected.UIDValidity, q, found, MaxTextHits+1)
+	ids, incomplete, err := m.cache.MatchTexts(ctx, t.userID, f, selected.UIDValidity, q, found, MaxTextHits+1)
 	if err == nil {
 		t.found(f.AccountID, ids)
 	}

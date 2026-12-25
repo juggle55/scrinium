@@ -6,6 +6,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 )
@@ -31,6 +32,9 @@ func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, mes
 	if err != nil {
 		return err
 	}
+	if err := writable(ctx, m.accounts, accountID); err != nil {
+		return err // changed a moment ago
+	}
 	if len(found) == 0 {
 		cmd := c.Append(name, int64(len(raw)), &imap.AppendOptions{Flags: []imap.Flag{imap.FlagSeen}})
 		if _, err := cmd.Write(raw); err != nil {
@@ -48,9 +52,15 @@ func (m *Manager) SaveSent(ctx context.Context, accountID int64, raw []byte, mes
 	return nil
 }
 
-// dial opens a connection that is not shared with anything. done closes it.
+// dial opens a connection that is not shared with anything, to store something. done
+// closes it. A read-only account gets none: the error is accounts.ErrReadOnly. If the
+// account becomes read-only later, that does not end the connection, so ask writable
+// again before each change.
 func (m *Manager) dial(ctx context.Context, accountID int64) (c *conn, userID int64, done func(), err error) {
 	account, err := m.accounts.ForSync(ctx, accountID)
+	if account.ReadOnly {
+		err = accounts.ErrReadOnly
+	}
 	if err != nil {
 		return nil, 0, nil, err
 	}

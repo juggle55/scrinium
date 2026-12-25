@@ -16,6 +16,7 @@ export type Texts = {
       microsoft: string;
     };
     incoming: string;
+    isReadOnly: string;
     loginWorks: (args: { protocol: string }) => string;
     name: string;
     nameExamples: string;
@@ -27,6 +28,8 @@ export type Texts = {
     passwordInstead: string;
     port: string;
     provider: string;
+    readOnly: string;
+    readOnlyNote: string;
     saveDrafts: string;
     saveDraftsNote: string;
     saveFirst: string;
@@ -40,6 +43,7 @@ export type Texts = {
     unencrypted: string;
   };
   actions: {
+    allReadOnly: string;
     archived: (args: { n: number }) => string;
     createArchive: string;
     deleteForGood: (args: { n: number }) => string;
@@ -56,6 +60,8 @@ export type Texts = {
     noUndo: string;
     notChanged: (args: { n: number; reason: string }) => string;
     notMovedBack: (args: { n: number; reason: string }) => string;
+    readElsewhere: string;
+    readOnly: string;
     removeOthers: string;
     removeOthersText: (args: { reason: string }) => string;
     trashed: (args: { n: number }) => string;
@@ -68,11 +74,14 @@ export type Texts = {
     changeOne: (args: { name: string }) => string;
     create: string;
     name: string;
+    readOnly: string;
+    readOnlyNote: string;
     remove: string;
     removeForGood: string;
     removeText: (args: { name: string }) => string;
     removed: (args: { name: string }) => string;
     save: string;
+    serverReadOnly: string;
     typeName: string;
   };
   app: {
@@ -107,6 +116,7 @@ export type Texts = {
     eventsFailed: (args: { reason: string }) => string;
     failed: (args: { reason: string }) => string;
     goTo: string;
+    invitationsEnd: string;
     isAllDay: string;
     isCancelled: string;
     isDeclined: string;
@@ -133,11 +143,14 @@ export type Texts = {
       threeDays: string;
       week: string;
     };
+    readOnly: string;
+    readOnlyNote: string;
     remove: string;
     removeForGood: string;
     removeText: (args: { name: string }) => string;
     removed: (args: { name: string }) => string;
     save: string;
+    serverReadOnly: string;
     title: string;
     today: string;
     truncated: string;
@@ -487,6 +500,7 @@ export type Texts = {
     answerWhich: string;
     asNew: (args: { address: string }) => string;
     before: string;
+    cannotSend: (args: { address: string }) => string;
     comment: string;
     commentLabel: string;
     counter: string;
@@ -672,6 +686,7 @@ export type Texts = {
       update: string;
     };
     noUndo: string;
+    onlySilent: string;
     quoted: (args: { text: string }) => string;
     removeAndSend: (args: { n: number }) => string;
     removeSilently: string;

@@ -3,13 +3,13 @@
 
 -- name: Account :one
 SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, auth_method,
+    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
     COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc
 FROM accounts WHERE id = ? AND user_id = ?;
 
 -- name: Accounts :many
 SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, auth_method,
+    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
     COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc
 FROM accounts WHERE user_id = ? ORDER BY id;
 
@@ -24,12 +24,12 @@ SELECT user_id FROM accounts WHERE id = ?;
 
 -- name: AddAccount :execlastid
 INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateAccount :exec
 UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-    smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, updated_at = ?
+    smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, read_only = ?, updated_at = ?
 WHERE id = ?;
 
 -- name: DeleteAccount :execrows

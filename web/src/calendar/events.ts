@@ -61,7 +61,7 @@ export async function removeEvent(e: CalendarEventDetails, scope: Scope, timeZon
     const refusal = err instanceof ApiError ? (err.refusal as EventRefusal | undefined) : undefined;
     if (refusal?.notices) {
       const again = (tell: Notify) => () => void removeEvent(e, scope, timeZone, onGone, tell);
-      showDialog({ kind: "notices", notices: refusal.notices, removing: true, onSend: again("send"), onSilent: again("silent") });
+      showDialog({ kind: "notices", notices: refusal.notices, removing: true, onSend: refusal.onlySilent ? undefined : again("send"), onSilent: again("silent") });
       return;
     }
     notify(t.form.notRemoved({ reason: reason(err) }), true);

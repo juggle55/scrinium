@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
@@ -9,10 +10,13 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/mime"
 )
 
-// ownAddress is one that the user can send from.
+// ownAddress is one of the user.
 type ownAddress struct {
 	senderID      int64
 	address, name string
+	// readOnly means that nothing can be sent from it, because its account is
+	// read-only. It still says who the user is.
+	readOnly bool
 }
 
 type ownAddresses []ownAddress
@@ -21,7 +25,7 @@ type ownAddresses []ownAddress
 func (s *Store) own(ctx context.Context, userID, accountID int64) (out ownAddresses, err error) {
 	rows, err := s.q.OwnAddresses(ctx, queries.OwnAddressesParams{UserID: userID, FirstAccountID: accountID})
 	for _, a := range rows {
-		out = append(out, ownAddress{senderID: a.ID, address: a.Address, name: a.Name})
+		out = append(out, ownAddress{senderID: a.ID, address: a.Address, name: a.Name, readOnly: a.ReadOnly})
 	}
 	return out, err
 }
@@ -35,13 +39,26 @@ func (o ownAddresses) has(addr string) bool {
 	return false
 }
 
+// from finds the address to send from.
+func (o ownAddresses) from(senderID int64) (ownAddress, bool) {
+	i := slices.IndexFunc(o, func(a ownAddress) bool { return a.senderID == senderID && !a.readOnly })
+	if i < 0 {
+		return ownAddress{}, false
+	}
+	return o[i], true
+}
+
 // among finds the user among the participants. An exact match wins over one
-// with a plus address. The result is spelled as in the invitation.
+// with a plus address. The result is spelled as in the invitation. senderID is 0 if
+// nothing can be sent from that address.
 func (o ownAddresses) among(people []ics.Person) (person ics.Person, senderID int64, found bool) {
 	for _, matches := range []func(addr, own string) bool{strings.EqualFold, mime.BelongsTo} {
 		for _, a := range o {
 			for _, p := range people {
 				if p.Addr != "" && matches(p.Addr, a.address) {
+					if a.readOnly {
+						return p, 0, true
+					}
 					return p, a.senderID, true
 				}
 			}
@@ -53,7 +70,9 @@ func (o ownAddresses) among(people []ics.Person) (person ics.Person, senderID in
 // MyAnswer is what the user has answered to someone else's invitation.
 type MyAnswer struct {
 	// Address is the one that was invited.
-	Address  string `json:"address"`
+	Address string `json:"address"`
+	// SenderID is where the answer comes from. It is 0 if nothing can be sent from
+	// that address, because its account is read-only. The user then has to choose.
 	SenderID int64  `json:"senderId"`
 	Status   string `json:"status"` // see ics.Person
 }

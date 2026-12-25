@@ -352,6 +352,7 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		sim.SetBook(name, "b", "Friends")
 	}
 	s.withCalendar(testBox(t), sim.URL)
+	s.sim = sim
 
 	fill := func(who *http.Cookie, name string) things {
 		x := things{"$provider": provider.ID}

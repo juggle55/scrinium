@@ -402,8 +402,9 @@ func (g *generator) declare(t reflect.Type) string {
 				kind = kind.Elem()
 			}
 		}
-		text := regexp.MustCompile(`^`+f.Name+`\b`).ReplaceAllString(src.fields[f.Name], key)
-		fields += jsDoc("  ", inComments.Replace(text)) + "  " + key + optional + ": " + g.name(kind) + ";\n"
+		// First the names with capitals: some are part of another.
+		text := regexp.MustCompile(`^`+f.Name+`\b`).ReplaceAllString(inComments.Replace(src.fields[f.Name]), key)
+		fields += jsDoc("  ", text) + "  " + key + optional + ": " + g.name(kind) + ";\n"
 	}
 	return jsDoc("", inComments.Replace(doc)) + "export type " + name + " = " + strings.TrimSuffix(strings.Join(embedded, "")+"{\n"+fields+"}", " & {\n}") + ";\n"
 }

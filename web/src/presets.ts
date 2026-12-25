@@ -1,7 +1,7 @@
 import type { AccountSettings } from "./api";
 import type { Texts } from "./i18n";
 
-type ServerSettings = Omit<AccountSettings, "displayName" | "email" | "color" | "username" | "enabled" | "saveDrafts">;
+type ServerSettings = Omit<AccountSettings, "displayName" | "email" | "color" | "username" | "enabled" | "saveDrafts" | "readOnly">;
 
 export type Preset = {
   /** Empty for any other provider. */

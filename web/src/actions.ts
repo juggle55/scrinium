@@ -6,7 +6,7 @@ import { queryClient } from "./session";
 import { createStore } from "./store";
 
 /** What an action needs to know about a message. */
-export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "flagged">;
+export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "seenOnServer" | "flagged">;
 
 export type Notice = { key: number; text: string; failed: boolean; undo?: () => void; undoLabel?: string; /** Shows it for exactly this time. */ seconds?: number };
 
@@ -20,7 +20,7 @@ export type Dialog =
   /** The same for an address book. */
   | { kind: "addressBook"; addressBook?: AddressBook }
   /** Asks whether participants should be told. */
-  | { kind: "notices"; notices: EventNotice[]; removing: boolean; onSend: () => void; onSilent: () => void }
+  | { kind: "notices"; notices: EventNotice[]; removing: boolean; /** Missing if nothing can be sent. */ onSend?: () => void; onSilent: () => void }
   /** Where a message comes from. */
   | { kind: "origin"; message: MessageDetail }
   /** Asks when to send a message. */

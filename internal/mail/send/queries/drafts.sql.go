@@ -206,7 +206,7 @@ FROM drafts WHERE drafts.user_id = ?1 AND edited = 1 AND superseded_by = 0
 UNION ALL
 SELECT 0, a.id, '', COALESCE(m.subject, ''), m.received_at, m.id, '', 0, COALESCE(m.to_json, '')
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-WHERE a.user_id = ?1 AND a.enabled AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'
+WHERE a.user_id = ?1 AND a.enabled AND NOT a.read_only AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'
     AND NOT EXISTS (SELECT 1 FROM draft_copies AS c WHERE c.account_id = a.id AND (
         c.mailbox = b.name AND c.uidvalidity = b.uidvalidity AND c.uid = m.uid
         OR c.uid = 0 AND c.message_id = m.message_id)) -- it is being stored right now
@@ -347,7 +347,7 @@ func (q *Queries) OpenDraft(ctx context.Context, arg OpenDraftParams) (OpenDraft
 }
 
 const sender = `-- name: Sender :one
-SELECT s.id, s.account_id, s.address, COALESCE(s.name, '') AS name, s.signature
+SELECT s.id, s.account_id, s.address, COALESCE(s.name, '') AS name, s.signature, a.read_only
 FROM senders AS s JOIN accounts AS a ON a.id = s.account_id WHERE s.id = ? AND a.user_id = ?
 `
 
@@ -362,6 +362,7 @@ type SenderRow struct {
 	Address   string
 	Name      string
 	Signature string
+	ReadOnly  bool
 }
 
 func (q *Queries) Sender(ctx context.Context, arg SenderParams) (SenderRow, error) {
@@ -373,6 +374,7 @@ func (q *Queries) Sender(ctx context.Context, arg SenderParams) (SenderRow, erro
 		&i.Address,
 		&i.Name,
 		&i.Signature,
+		&i.ReadOnly,
 	)
 	return i, err
 }

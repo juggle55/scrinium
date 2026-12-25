@@ -78,29 +78,37 @@ func (s *server) createAddressBook(ctx context.Context, in with[newAddressBook])
 
 // addressBookChange leaves out what stays.
 type addressBookChange struct {
-	Hidden *bool   `json:"hidden"`
-	Name   *string `json:"name"`
+	Hidden   *bool   `json:"hidden"`
+	ReadOnly *bool   `json:"readOnly"`
+	Name     *string `json:"name"`
 }
 
-// updateAddressBook hides an address book or shows it again, which only concerns
-// Scrinium, and changes its name on the server.
+// updateAddressBook hides an address book or shows it again and makes it read-only or
+// not, which only concerns Scrinium, and changes its name on the server.
 func (s *server) updateAddressBook(ctx context.Context, in byIDWith[partial[addressBookChange]]) error {
 	req := in.Body.Given
 	if req == (addressBookChange{}) {
 		return errBadRequest
 	}
-	g, err := s.may(ctx, access.Write, access.AddressBook, in.ID)
+	g, err := s.collectionToChange(ctx, access.AddressBook, in.ID, req.Name != nil, req.ReadOnly)
 	if err != nil {
 		return contactError(err)
 	}
-	if req.Hidden != nil {
-		if err := s.opts.Contacts.SetHidden(ctx, g.Owner, in.ID, *req.Hidden); err != nil {
-			return contactError(err)
-		}
-		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeContactsStatus}) // other windows
+	// The name in between, as in updateCalendar.
+	if req.ReadOnly != nil && !*req.ReadOnly {
+		err = s.opts.Contacts.SetReadOnly(ctx, g.Owner, in.ID, false)
 	}
-	if req.Name != nil {
+	if err == nil && req.Name != nil {
 		err = s.opts.ContactsEditor.RenameAddressBook(ctx, g.Owner, in.ID, *req.Name)
+	}
+	if err == nil && req.ReadOnly != nil && *req.ReadOnly {
+		err = s.opts.Contacts.SetReadOnly(ctx, g.Owner, in.ID, true)
+	}
+	if err == nil && req.Hidden != nil {
+		err = s.opts.Contacts.SetHidden(ctx, g.Owner, in.ID, *req.Hidden)
+	}
+	if req.Hidden != nil || req.ReadOnly != nil {
+		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeContactsStatus}) // other windows
 	}
 	return contactError(err)
 }

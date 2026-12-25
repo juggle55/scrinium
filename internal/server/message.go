@@ -36,7 +36,8 @@ type messageResponse struct {
 	RemoteImages int                  `json:"remoteImages"` // how many there are
 	Attachments  []attachmentResponse `json:"attachments"`
 	Incomplete   bool                 `json:"incomplete"` // damaged, or cut off at a limit
-	// Draft means that it is in a folder for drafts, to go on with it.
+	// Draft means that it is in a folder for drafts, to go on with it. It is false if
+	// the message cannot be replaced.
 	Draft bool `json:"draft"`
 	// Invitation means that there is more to load, see invitationView.
 	Invitation bool `json:"invitation"`
@@ -65,18 +66,17 @@ func (s *server) locate(ctx context.Context, id int64) (access.Grant, cache.Loca
 	return g, l, err
 }
 
-// openMessage finds and parses a message. The account in l belongs to owner.
-func (s *server) openMessage(ctx context.Context, id int64) (owner int64, l cache.Location, m *mime.Message, err error) {
-	g, l, err := s.locate(ctx, id)
-	if err != nil {
-		return 0, l, nil, err
+// openMessage finds and parses a message. The account in l belongs to the owner in g.
+func (s *server) openMessage(ctx context.Context, id int64) (g access.Grant, l cache.Location, m *mime.Message, err error) {
+	if g, l, err = s.locate(ctx, id); err != nil {
+		return g, l, nil, err
 	}
 	m, err = s.opts.Sync.Open(ctx, l)
-	return g.Owner, l, m, err
+	return g, l, m, err
 }
 
 func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, error) {
-	owner, l, m, err := s.openMessage(ctx, in.ID)
+	g, l, m, err := s.openMessage(ctx, in.ID)
 	if err != nil {
 		return messageResponse{}, messageError(err)
 	}
@@ -84,11 +84,11 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
 		HTML: m.HTML, RemoteImages: len(m.RemoteImages),
-		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts,
+		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts && g.Level == access.Write,
 	}
 	out.Text, out.EarlierText = m.Earlier()
 	_, _, out.Invitation = m.Invitation()
-	if err := s.describeSender(ctx, owner, &out, m); err != nil {
+	if err := s.describeSender(ctx, g.Owner, &out, m); err != nil {
 		return out, messageError(err)
 	}
 	if !m.Date.IsZero() {
@@ -102,8 +102,8 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 	return out, nil
 }
 
-// messageOpened marks a message as read, unless the user has switched that off or
-// may only read it.
+// messageOpened marks a message as read, unless the user has switched that off. If they
+// may only read it, that is only remembered here.
 // Reading it does not do that, because a GET request must not change anything:
 // a link on any website can send one.
 func (s *server) messageOpened(ctx context.Context, in byID) error {
@@ -112,7 +112,11 @@ func (s *server) messageOpened(ctx context.Context, in byID) error {
 		return messageError(err)
 	}
 	p, err := s.opts.Auth.Preferences(ctx, userID(ctx))
-	if err != nil || !p.MarkSeenOnOpen || l.Seen() || g.Level != access.Write {
+	if err != nil || !p.MarkSeenOnOpen || l.Seen() {
+		return err
+	}
+	if g.Level < access.Write {
+		_, err := s.opts.Sync.MarkHere(ctx, g.Owner, userID(ctx), []int64{l.ID}, true)
 		return err
 	}
 	results, err := s.opts.Sync.Act(ctx, mailsync.Request{UserID: g.Owner, IDs: []int64{l.ID}, Action: mailsync.Seen})

@@ -371,6 +371,11 @@ export type AccountSettings = {
   saveSent: boolean;
   /** saveDrafts keeps copies of drafts in the Drafts folder. */
   saveDrafts: boolean;
+  /**
+   * readOnly changes nothing in the mailbox and sends nothing. The SMTP server can be missing
+   * then; one from before stays as it is.
+   */
+  readOnly: boolean;
 };
 
 /** NewAccount is an account and its password. */
@@ -451,7 +456,8 @@ export type ConnectionResult = {
 
 export type AccountTestResult = {
   imap: ConnectionResult;
-  smtp: ConnectionResult;
+  /** smtp is null for a read-only account, which has no login for sending. */
+  smtp: ConnectionResult | null;
 };
 
 /** AccountState is what a worker is doing. */
@@ -488,6 +494,8 @@ export type SignInRequest = {
   email?: string;
   displayName?: string;
   color?: string;
+  /** only for a new one */
+  readOnly?: boolean;
   accountId?: number;
 };
 
@@ -534,7 +542,13 @@ export type Message = {
   fromName: string;
   fromAddr: string;
   receivedAt: string;
+  /** seen means that the server or this user says so, see MarkHere. */
   seen: boolean;
+  /**
+   * seenOnServer is what the server says. In a read-only account, only the others can be
+   * marked as unread.
+   */
+  seenOnServer?: boolean;
   flagged: boolean;
   hasAttachments: boolean;
   /** conversation is missing in lists of single messages. */
@@ -575,6 +589,8 @@ export type ConversationPerson = {
 export type ConversationMember = {
   id: number;
   seen: boolean;
+  /** see Message */
+  seenOnServer?: boolean;
   flagged: boolean;
 };
 
@@ -709,7 +725,10 @@ export type MessageDetail = {
   attachments: Attachment[];
   /** damaged, or cut off at a limit */
   incomplete: boolean;
-  /** draft means that it is in a folder for drafts, to go on with it. */
+  /**
+   * draft means that it is in a folder for drafts, to go on with it. It is false if the
+   * message cannot be replaced.
+   */
   draft: boolean;
   /** invitation means that there is more to load, see invitationView. */
   invitation: boolean;
@@ -798,7 +817,10 @@ export type DraftMode =
 /** DraftRequest is how a message starts. */
 export type DraftRequest = {
   mode: DraftMode;
-  /** for a new message, which comes from its default address */
+  /**
+   * accountId is for a new message, which comes from its default address. If the account is
+   * read-only, that of another one is proposed.
+   */
   accountId?: number;
   /** to answer, forward or go on with */
   messageId?: number;
@@ -957,7 +979,10 @@ export type OutboxItem = {
   scheduledAt: string;
   /** senderId is the address of the draft, 0 if there is none. */
   senderId: number;
-  /** blocked is why a scheduled message will not go out as things are now. */
+  /**
+   * blocked is why a scheduled message will not go out as things are now, or any that waits in
+   * a read-only account.
+   */
   blocked?: ServerText;
 };
 
@@ -1095,6 +1120,11 @@ export type AddressBook = {
   id: number;
   name: string;
   readOnly: boolean;
+  /**
+   * serverReadOnly means that the server allows nothing else. Without it, the user has chosen
+   * that.
+   */
+  serverReadOnly: boolean;
   /** hidden address books are left out by the browser, not by the API. */
   hidden: boolean;
   contacts: number;
@@ -1117,6 +1147,7 @@ export type NewAddressBook = {
 /** AddressBookChange leaves out what stays. */
 export type AddressBookChange = {
   hidden: boolean | null;
+  readOnly: boolean | null;
   name: string | null;
 };
 
@@ -1327,10 +1358,20 @@ export type Calendar = {
   /** #rrggbb or #rrggbbaa, empty if the server has none */
   color: string;
   readOnly: boolean;
+  /**
+   * serverReadOnly means that the server allows nothing else. Without it, the user has chosen
+   * that.
+   */
+  serverReadOnly: boolean;
   /** hidden calendars are left out by the browser, not by the API. */
   hidden: boolean;
   /** unreadable counts events that Scrinium cannot read and does not show. */
   unreadable: number;
+  /**
+   * invitations is set for the calendar that the last answer to an invitation was stored in,
+   * and where the next one goes. Making it read-only ends that.
+   */
+  invitations: boolean;
 };
 
 /** NewCalendar is a calendar to create. */
@@ -1343,6 +1384,7 @@ export type NewCalendar = {
 /** CalendarChange leaves out what stays. */
 export type CalendarChange = {
   hidden: boolean | null;
+  readOnly: boolean | null;
   name: string | null;
   /** #rrggbb */
   color: string | null;
@@ -1587,6 +1629,10 @@ export type SavedEvent = {
 export type MyAnswer = {
   /** address is the one that was invited. */
   address: string;
+  /**
+   * senderId is where the answer comes from. It is 0 if nothing can be sent from that address,
+   * because its account is read-only. The user then has to choose.
+   */
   senderId: number;
   /** see ics.Person */
   status: string;
@@ -1699,7 +1745,7 @@ export type Invitation = {
   mine: MyAnswer | null;
   /** canAnswer is false if the organizer has no usable address. */
   canAnswer: boolean;
-  /** proposed for who was not invited */
+  /** proposed if Mine has none */
   senderId: number;
   /** in an answer */
   comment: string;
@@ -1735,7 +1781,10 @@ export type InvitationChoice = {
   keep: boolean;
   /** for the organizer */
   comment: string;
-  /** senderId is only used if the user was not invited. */
+  /**
+   * senderId is only used if the user was not invited, or if nothing can be sent from the
+   * address that was, see MyAnswer.
+   */
   senderId: number;
   /** despite confirms that the user has seen a doubt about the organizer. */
   despite: boolean;
@@ -1761,6 +1810,11 @@ export type EventChoice = {
   only: boolean;
   keep: boolean;
   comment: string;
+  /**
+   * senderId is only used if nothing can be sent from the address that was invited, see
+   * MyAnswer.
+   */
+  senderId: number;
 };
 
 /** EventAnswer is the same from the event in the calendar. */
@@ -1790,6 +1844,11 @@ export type EventRefusal = {
   current: CalendarEventDetails | null;
   /** notices are the messages that participants would get. */
   notices?: Notice[];
+  /**
+   * onlySilent means that nothing can be sent to them, because the account of the organizer's
+   * address is read-only.
+   */
+  onlySilent?: boolean;
 };
 
 /** LiveEvent says what changed. */

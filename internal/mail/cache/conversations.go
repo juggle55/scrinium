@@ -141,9 +141,10 @@ type Person struct {
 
 // Member is a message of a conversation.
 type Member struct {
-	ID      int64 `json:"id"`
-	Seen    bool  `json:"seen"`
-	Flagged bool  `json:"flagged"`
+	ID           int64 `json:"id"`
+	Seen         bool  `json:"seen"`
+	SeenOnServer bool  `json:"seenOnServer,omitempty"` // see Message
+	Flagged      bool  `json:"flagged"`
 }
 
 // newestOnly leaves one message of each conversation in the folder.
@@ -152,7 +153,7 @@ const newestOnly = ` AND NOT EXISTS (SELECT 1 FROM messages AS n
 
 // describe fills in the conversations of a page. With members, they are the
 // messages in the folder of each.
-func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
+func (s *Store) describe(ctx context.Context, userID int64, p *Page, members bool) error {
 	if len(p.Messages) == 0 {
 		return nil
 	}
@@ -177,14 +178,14 @@ func (s *Store) describe(ctx context.Context, p *Page, members bool) error {
 		}
 		m.Conversation = known[j].Conversation
 	}
-	rows, err := s.q.Members(ctx, jsonList(ids))
+	rows, err := s.q.Members(ctx, queries.MembersParams{UserID: userID, Conversations: jsonList(ids)})
 	if err != nil {
 		return err
 	}
 	for _, m := range rows {
 		for _, e := range byConversation[m.Conversation.Int64] {
 			if members && m.MailboxID == e.mailboxID {
-				e.Members = append(e.Members, Member{ID: m.ID, Seen: m.Seen, Flagged: m.Flagged})
+				e.Members = append(e.Members, Member{ID: m.ID, Seen: m.Seen || m.SeenHere, SeenOnServer: m.Seen, Flagged: m.Flagged})
 			}
 			if m.MailboxID != e.mailboxID && (m.Draft || !Role(m.Role).belongs()) || m.MessageID != "" && e.seen[m.MessageID] {
 				continue
@@ -235,7 +236,7 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.Conversation(ctx, id)
+	rows, err := s.q.Conversation(ctx, queries.ConversationParams{UserID: userID, ID: id})
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +258,7 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		m := ConversationMessage{
 			Message: Message{
 				ID: r.ID, MailboxID: r.MailboxID, AccountID: r.AccountID, Subject: r.Subject, FromName: r.FromName, FromAddr: r.FromAddr,
-				ReceivedAt: r.ReceivedAt, Seen: r.Seen, Flagged: r.Flagged, HasAttachments: r.HasAttachments, conversation: r.Conversation,
+				ReceivedAt: r.ReceivedAt, Seen: r.Seen || r.SeenHere, SeenOnServer: r.Seen, Flagged: r.Flagged, HasAttachments: r.HasAttachments, conversation: r.Conversation,
 			},
 			Snippet: r.Snippet, Me: r.Me,
 		}

@@ -65,33 +65,57 @@ func (s *server) createCalendar(ctx context.Context, in with[calendar.NewCalenda
 
 // calendarChange leaves out what stays.
 type calendarChange struct {
-	Hidden *bool   `json:"hidden"`
-	Name   *string `json:"name"`
-	Color  *string `json:"color"` // #rrggbb
+	Hidden   *bool   `json:"hidden"`
+	ReadOnly *bool   `json:"readOnly"`
+	Name     *string `json:"name"`
+	Color    *string `json:"color"` // #rrggbb
 }
 
-// updateCalendar hides a calendar or shows it again, which only concerns Scrinium, and
-// changes its name or colour on the server.
+// updateCalendar hides a calendar or shows it again and makes it read-only or not,
+// which only concerns Scrinium, and changes its name or colour on the server.
 func (s *server) updateCalendar(ctx context.Context, in byIDWith[partial[calendarChange]]) error {
 	req := in.Body.Given
 	if req == (calendarChange{}) {
 		return errBadRequest
 	}
-	g, err := s.may(ctx, access.Write, access.Calendar, in.ID)
+	look := req.Name != nil || req.Color != nil
+	g, err := s.collectionToChange(ctx, access.Calendar, in.ID, look, req.ReadOnly)
 	if err != nil {
 		return err
 	}
-	if req.Hidden != nil {
-		if err := s.opts.Calendar.SetHidden(ctx, g.Owner, in.ID, *req.Hidden); err != nil {
-			return err
-		}
-		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeCalendarStatus}) // other windows
+	// Name and colour can only change while the calendar is not read-only: after that
+	// ends, and before it begins.
+	if req.ReadOnly != nil && !*req.ReadOnly {
+		err = s.opts.Calendar.SetReadOnly(ctx, g.Owner, in.ID, false)
+	}
+	if err == nil && look {
+		err = s.opts.CalendarEditor.ChangeCalendar(ctx, g.Owner, in.ID, req.Name, req.Color)
+	}
+	if err == nil && req.ReadOnly != nil && *req.ReadOnly {
+		err = s.opts.Calendar.SetReadOnly(ctx, g.Owner, in.ID, true)
+	}
+	if err == nil && req.Hidden != nil {
+		err = s.opts.Calendar.SetHidden(ctx, g.Owner, in.ID, *req.Hidden)
 		s.opts.Push.RemindersChanged(g.Owner)
 	}
-	if req.Name != nil || req.Color != nil {
-		return s.opts.CalendarEditor.ChangeCalendar(ctx, g.Owner, in.ID, req.Name, req.Color)
+	if req.Hidden != nil || req.ReadOnly != nil {
+		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeCalendarStatus}) // other windows
 	}
-	return nil
+	return err
+}
+
+// collectionToChange asks about a calendar or an address book. Its settings in Scrinium
+// can always change, but how it looks on the server only if it is not read-only, or
+// stops to be with the same request.
+func (s *server) collectionToChange(ctx context.Context, kind access.Kind, id int64, look bool, readOnly *bool) (access.Grant, error) {
+	need := access.Read
+	if look && (readOnly == nil || *readOnly) {
+		need = access.Write
+	}
+	if _, err := s.may(ctx, need, kind, id); err != nil {
+		return access.Grant{}, err
+	}
+	return s.may(ctx, access.Write, access.CollectionSettings, id)
 }
 
 // calendarRemoval repeats the name, because this cannot be undone.
@@ -204,7 +228,7 @@ func changeEvent[Answer any](where zoned, change func(loc *time.Location) (Answe
 	case errors.As(err, &conflict):
 		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.EventGone.Say(), Reason: refusedDeleted}}
 	case errors.As(err, &notify):
-		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.WantsNotices.Say(), Reason: refusedNotify, Notices: notify.Notices}}
+		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.WantsNotices.Say(), Reason: refusedNotify, Notices: notify.Notices, OnlySilent: notify.OnlySilent}}
 	case errors.As(err, &misfit):
 		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.EventMisfits.Say(strconv.Itoa(misfit.Count)), Reason: refusedMisfits}}
 	}
@@ -219,6 +243,9 @@ type eventRefusal struct {
 	Current *calendar.EventDetails `json:"current"`
 	// Notices are the messages that participants would get.
 	Notices []ics.Notice `json:"notices,omitempty"`
+	// OnlySilent means that nothing can be sent to them, because the account of the
+	// organizer's address is read-only.
+	OnlySilent bool `json:"onlySilent,omitempty"`
 }
 
 type refusalReason string

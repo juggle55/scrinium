@@ -26,7 +26,12 @@ const (
 
 // NotifyRequired means that nothing was changed, because the user has not
 // decided yet whether to tell the participants.
-type NotifyRequired struct{ Notices []ics.Notice }
+type NotifyRequired struct {
+	Notices []ics.Notice
+	// OnlySilent means that they cannot be told, because the account of the
+	// organizer's address is read-only.
+	OnlySilent bool
+}
 
 func (*NotifyRequired) Error() string { return "participants would have to be told" }
 
@@ -41,31 +46,34 @@ type Letter struct {
 	Event            EventDetails
 }
 
-// organizes returns the address to send from if the user is the organizer.
-func (o ownAddresses) organizes(data string) (senderID int64) {
+// organizes returns the address of the user if they are the organizer. Otherwise, its
+// senderID is 0.
+func (o ownAddresses) organizes(data string) ownAddress {
 	addr, _ := ics.OrganizerOf(data)
 	if addr == "" {
-		return 0
+		return ownAddress{}
 	}
 	for _, matches := range []func(addr, own string) bool{strings.EqualFold, mime.BelongsTo} {
 		for _, a := range o {
 			if matches(addr, a.address) {
-				return a.senderID
+				return a
 			}
 		}
 	}
-	return 0
+	return ownAddress{}
 }
+
+// cannotTell is the error for telling participants from an address of a read-only
+// account.
+func (a ownAddress) cannotTell() error { return invalid.New(phrase.OrganizerReadOnly.Say(a.address)) }
 
 // people checks the participants of a change, and says who invites them.
 func (o ownAddresses) people(c *ics.Change, senderID int64) error {
 	if c.Attendees == nil {
 		return nil
 	}
-	for _, a := range o {
-		if a.senderID == senderID {
-			c.Organizer = &ics.Participant{Name: a.name, Addr: a.address}
-		}
+	if a, ok := o.from(senderID); ok {
+		c.Organizer = &ics.Participant{Name: a.name, Addr: a.address}
 	}
 	list := []ics.Participant{}
 	for _, p := range *c.Attendees {
@@ -98,8 +106,8 @@ func (o ownAddresses) notices(before, after string, notify Notify, now time.Time
 	if source == "" {
 		source = before
 	}
-	senderID := o.organizes(source)
-	if senderID == 0 || notify == StaySilent {
+	me := o.organizes(source)
+	if me.senderID == 0 || notify == StaySilent {
 		return after, nil, nil
 	}
 	list, err := ics.Notices(before, after, now)
@@ -107,9 +115,12 @@ func (o ownAddresses) notices(before, after string, notify Notify, now time.Time
 		return after, nil, err
 	}
 	if notify != SendNotices {
-		return "", nil, &NotifyRequired{list}
+		return "", nil, &NotifyRequired{list, me.readOnly}
 	}
-	return write(before, after, list, senderID, now, loc)
+	if me.readOnly {
+		return "", nil, me.cannotTell()
+	}
+	return write(before, after, list, me.senderID, now, loc)
 }
 
 // write prepares the messages before anything is stored, so that a mistake
@@ -150,9 +161,12 @@ func (d *Editor) Invite(ctx context.Context, userID, id int64, etag string, all 
 	if err != nil {
 		return nil, err
 	}
-	senderID := own.organizes(o.Data)
-	if senderID == 0 {
+	me := own.organizes(o.Data)
+	if me.senderID == 0 {
 		return nil, invalid.New(phrase.NotYourEvent.Say())
+	}
+	if me.readOnly {
+		return nil, me.cannotTell()
 	}
 	list, err := ics.Everyone(o.Data)
 	if !all && err == nil {
@@ -161,7 +175,7 @@ func (d *Editor) Invite(ctx context.Context, userID, id int64, etag string, all 
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
-	text, letters, err := write(o.Data, o.Data, list, senderID, now, loc)
+	text, letters, err := write(o.Data, o.Data, list, me.senderID, now, loc)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +206,7 @@ func (v *Invitation) answer(own ownAddresses) error {
 		v.State = InvitationGone
 		return nil
 	}
-	if own.organizes(v.object.Data) == 0 {
+	if own.organizes(v.object.Data).senderID == 0 {
 		return nil // an answer to someone else, such as a copy
 	}
 	people := []ics.Person{}

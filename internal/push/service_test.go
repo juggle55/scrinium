@@ -294,6 +294,7 @@ func TestHowMuchIsSaid(t *testing.T) {
 func TestWhatDoesNotNotify(t *testing.T) {
 	for name, prepare := range map[string]func(e *env, ids []int64){
 		"read meanwhile":     func(e *env, ids []int64) { e.exec(`UPDATE messages SET seen = 1`) },
+		"read only here":     func(e *env, ids []int64) { e.seenHere(1, ids...) },
 		"moved to junk":      func(e *env, ids []int64) { e.exec(`UPDATE messages SET mailbox_id = 8`) },
 		"deleted":            func(e *env, ids []int64) { e.exec(`DELETE FROM messages`) },
 		"silent account":     func(e *env, ids []int64) { e.must(e.store.SetNotify(t.Context(), 1, 5, false)) },
@@ -314,6 +315,29 @@ func TestWhatDoesNotNotify(t *testing.T) {
 			closePage()
 			e.never("")
 		})
+	}
+}
+
+// seenHere remembers what a user has read in a read-only account.
+func (e *env) seenHere(userID int64, ids ...int64) {
+	e.t.Helper()
+	_, err := e.mail.MarkHere(e.t.Context(), userID, ids, true)
+	e.must(err)
+}
+
+// TestNumberWithoutWhatWasReadHere is about the number on the icon.
+func TestNumberWithoutWhatWasReadHere(t *testing.T) {
+	e := newEnv(t)
+	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
+	closePage := e.hub.OpenPage(1, "p")
+	e.hub.SetVisible(1, "p", true)
+	ids := e.deliver("Ada: a", "Bob: b", "Cy: c")
+	e.seenHere(1, ids[0])
+	e.seenHere(2, ids[1], ids[2]) // that is of no importance to the first user
+	closePage()
+	e.eventually("2 new messages|Cy, Bob|/")
+	if e.unread == nil || *e.unread != 2 {
+		t.Errorf("the number is %v", e.unread)
 	}
 }
 

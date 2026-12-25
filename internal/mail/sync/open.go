@@ -184,9 +184,29 @@ type openConn struct {
 
 	mu       sync.Mutex
 	client   *imapclient.Client
+	examine  bool // the account is read-only, so its folders are opened like that
 	selected string
 	validity uint32
 	idle     *time.Timer
+}
+
+// toChange is for everything that changes something on the server. It returns
+// accounts.ErrReadOnly for a read-only account. The connection comes first: if the
+// account changes after that, it does not work any more, see Change.
+func (o *opener) toChange(ctx context.Context, id int64) (*openConn, error) {
+	c := o.account(id)
+	return c, writable(ctx, o.accounts, id)
+}
+
+// writable returns accounts.ErrReadOnly if nothing may change on the server of an
+// account.
+func writable(ctx context.Context, store *accounts.Store, id int64) error {
+	// Without a password there is an error, too, but the settings are there.
+	account, err := store.ForSync(ctx, id)
+	if account.ReadOnly {
+		return accounts.ErrReadOnly
+	}
+	return err
 }
 
 // finalError keeps do from trying again, because the server may have done
@@ -236,7 +256,7 @@ func (c *openConn) try(ctx context.Context, l cache.Location, f func(*imapclient
 			return err
 		}
 		context.AfterFunc(c.ctx, func() { client.Close() })
-		c.client, c.selected = client, ""
+		c.client, c.examine, c.selected = client, account.ReadOnly, ""
 	}
 	// go-imap's commands do not take a context.
 	client := c.client
@@ -248,7 +268,7 @@ func (c *openConn) try(ctx context.Context, l cache.Location, f func(*imapclient
 	}
 	if c.selected != l.Mailbox || c.validity != l.UIDValidity {
 		c.selected = ""
-		sel, err := client.Select(l.Mailbox, nil).Wait()
+		sel, err := client.Select(l.Mailbox, &imap.SelectOptions{ReadOnly: c.examine}).Wait()
 		if err != nil {
 			return err
 		}

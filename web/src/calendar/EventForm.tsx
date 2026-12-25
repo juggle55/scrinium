@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { possibleSenders, senderLabel } from "../accounts.ts";
 import { notify, showDialog } from "../actions";
 import { api, ApiError, isNotFound, type Calendar, type CalendarEventDetails, type EventRefusal, type SavedEvent } from "../api";
 import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
@@ -10,7 +11,6 @@ import { queryClient } from "../session";
 import { errorBox, field, primaryButton, secondaryButton, warningBox } from "../ui";
 import { useUnsaved } from "../unsaved";
 import { isDay, today, weekday } from "./dates.ts";
-import { possibleSenders, senderLabel } from "../drafts";
 import { takePeople, addPeople } from "../people.ts";
 import { eventKeeper, type FormState, type Input } from "./events.ts";
 import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type Values } from "./form.ts";
@@ -101,7 +101,8 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
   const values = left.people.length > 0 ? { ...v, people: addPeople(v.people, left.people) } : v;
   const accounts = useQuery(accountsQuery).data;
   const senders = possibleSenders(accounts, v.senderId);
-  const senderId = v.senderId || (senders.find((s) => s.default) ?? senders[0])?.id || 0;
+  // The address from before may be one of a read-only account by now.
+  const senderId = (senders.find((s) => s.id === v.senderId) ?? senders.find((s) => s.default) ?? senders[0])?.id ?? 0;
   /** Someone else invites to it. Without an address, nobody knows who. */
   const foreign = !!first.event?.organizer?.addr && !first.event.senderId;
   const known = !!first.event?.attendees.some((a) => a.told === "current" || a.told === "old" || (a.told === "" && a.addr !== first.event?.organizer?.addr));
@@ -112,10 +113,10 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input }: Props &
         ? api.updateEvent(edit.id, { ...changes(first.before, values), senderId, etag, key: edit.key, only: edit.only, following: !!edit.following, dropMisfits, notify }, { timeZone, language })
         : api.createEvent({ ...toNewEvent(values), senderId, notify }, { timeZone, language }),
     onError: (err, attempt) => {
-      const notices = err instanceof ApiError ? (err.refusal as EventRefusal | undefined)?.notices : undefined;
+      const { notices, onlySilent } = (err instanceof ApiError ? (err.refusal as EventRefusal | undefined) : undefined) ?? {};
       if (notices) {
         const again = (notify: Attempt["notify"]) => () => save.mutate({ ...attempt, notify });
-        showDialog({ kind: "notices", notices, removing: false, onSend: again("send"), onSilent: again("silent") });
+        showDialog({ kind: "notices", notices, removing: false, onSend: onlySilent ? undefined : again("send"), onSilent: again("silent") });
       }
     },
     onSuccess: ({ event, warning }, { notify: told }) => {

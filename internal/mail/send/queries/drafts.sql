@@ -12,7 +12,7 @@ INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, b
 VALUES (@user_id, @account_id, @sender_id, @to_text, @cc_text, @subject, @body, @in_reply_to, @refs, @now, @now, @rich) RETURNING id;
 
 -- name: Sender :one
-SELECT s.id, s.account_id, s.address, COALESCE(s.name, '') AS name, s.signature
+SELECT s.id, s.account_id, s.address, COALESCE(s.name, '') AS name, s.signature, a.read_only
 FROM senders AS s JOIN accounts AS a ON a.id = s.account_id WHERE s.id = ? AND a.user_id = ?;
 
 -- name: SupersededBy :one
@@ -35,7 +35,7 @@ FROM drafts WHERE drafts.user_id = @user_id AND edited = 1 AND superseded_by = 0
 UNION ALL
 SELECT 0, a.id, '', COALESCE(m.subject, ''), m.received_at, m.id, '', 0, COALESCE(m.to_json, '')
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-WHERE a.user_id = @user_id AND a.enabled AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'
+WHERE a.user_id = @user_id AND a.enabled AND NOT a.read_only AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'
     AND NOT EXISTS (SELECT 1 FROM draft_copies AS c WHERE c.account_id = a.id AND (
         c.mailbox = b.name AND c.uidvalidity = b.uidvalidity AND c.uid = m.uid
         OR c.uid = 0 AND c.message_id = m.message_id)) -- it is being stored right now

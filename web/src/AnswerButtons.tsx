@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { InvitationDecision } from "./api";
+import { possibleSenders, senderLabel } from "./accounts.ts";
+import type { Account, InvitationDecision } from "./api";
 import { t } from "./i18n";
 import { field, primaryButton, secondaryButton } from "./ui";
 
@@ -16,6 +17,27 @@ type Props = {
   from: ReactNode;
   onAnswer: (answer: Answer) => void;
 };
+
+/** Asks which address the answer comes from, if the invitation does not say it, or if nothing can be sent from there. */
+export function AnswerFrom({ reason, accounts, value, onChange }: { reason: string; accounts?: Account[]; value: number; onChange: (senderId: number) => void }) {
+  const senders = possibleSenders(accounts, value);
+  return (
+    <div className="space-y-2">
+      <p className="break-words">{reason}</p>
+      <label className="flex items-center gap-2">
+        <span className="shrink-0 text-zinc-500">{t.compose.from}</span>
+        <select className={`${field} !mt-0`} value={value} onChange={(x) => onChange(Number(x.target.value))}>
+          {!senders.some((s) => s.id === value) && <option value={value}>{accounts ? t.compose.chooseSender : ""}</option>}
+          {senders.map((s) => (
+            <option key={s.id} value={s.id}>
+              {senderLabel(s)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
 
 const decisions = ["accepted", "tentative", "declined"] as const;
 

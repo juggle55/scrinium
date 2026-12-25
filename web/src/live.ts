@@ -56,8 +56,8 @@ export function useLiveUpdates() {
         queryClient.setQueryData(accountStatusQuery(status.accountId).queryKey, status);
         // Whether scheduled messages can go out depends on it.
         reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
-        if (status.state === "stopped") {
-          // The account may need a new sign-in now.
+        if (status.state === "stopped" || status.state === "syncing") {
+          // The account may need a new sign-in now, or have other settings, such as being read-only.
           reloadQueries(queryClient, { queryKey: accountsQuery.queryKey });
         }
       });

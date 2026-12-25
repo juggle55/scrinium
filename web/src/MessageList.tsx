@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { act, applyPending, remove, showDialog, useActionState, type Target } from "./actions";
+import { obstacle } from "./accounts.ts";
+import { act, applyPending, notify, remove, showDialog, useActionState, type Target } from "./actions";
 import { isBadRequest, type MessagePage } from "./api";
 import { isIn, summarize, toEntries, type Entry } from "./conversations.ts";
 import ConversationView from "./ConversationView";
@@ -169,6 +170,18 @@ export default function MessageList({
     toggleFlag: (list) => void act(list, list.some((m) => !m.flagged) ? "flag" : "unflag"),
   };
 
+  /** For a shortcut, which has no button that could be missing. */
+  function ifPossible(run: (list: Target[]) => void, toggleSeen = false) {
+    const list = targets();
+    const reason = obstacle(list, accounts.data, toggleSeen);
+    if (reason) {
+      notify(t.actions[reason], true);
+    } else {
+      run(list);
+    }
+  }
+  const offered = (list: Target[]) => ({ changeable: !obstacle(list, accounts.data), seenChangeable: !obstacle(list, accounts.data, true) });
+
   function step(by: number) {
     const index = messages.findIndex(isIn(selected));
     const next = index < 0 ? 0 : index + by;
@@ -187,20 +200,27 @@ export default function MessageList({
         selection.toggle(id);
       }
     },
-    e: () => does.archive(targets()),
-    "#": () => does.remove(targets()),
-    u: () => does.toggleSeen(targets()),
-    s: () => does.toggleFlag(targets()),
+    e: () => ifPossible(does.archive),
+    "#": () => ifPossible(does.remove),
+    u: () => ifPossible(does.toggleSeen, true),
+    s: () => ifPossible(does.toggleFlag),
   });
 
   const View = grouped ? ConversationView : MessageView;
+  const { changeable, seenChangeable } = offered(current);
   const buttons = current.length > 0 && (
     <>
-      <TextButton onClick={() => does.archive(current)}>{t.archive}</TextButton>
-      <TextButton onClick={() => does.remove(current)}>{t.delete}</TextButton>
-      <TextButton onClick={() => does.move(current)}>{t.move}</TextButton>
-      <TextButton onClick={() => does.toggleSeen(current)}>{current.some((m) => !m.seen) ? t.list.markRead : t.list.markUnread}</TextButton>
-      <TextButton onClick={() => does.toggleFlag(current)}>{current.some((m) => !m.flagged) ? t.list.flag : t.list.unflag}</TextButton>
+      {changeable && (
+        <>
+          <TextButton onClick={() => does.archive(current)}>{t.archive}</TextButton>
+          <TextButton onClick={() => does.remove(current)}>{t.delete}</TextButton>
+          <TextButton onClick={() => does.move(current)}>{t.move}</TextButton>
+        </>
+      )}
+      {seenChangeable && (
+        <TextButton onClick={() => does.toggleSeen(current)}>{current.some((m) => !m.seen) ? t.list.markRead : t.list.markUnread}</TextButton>
+      )}
+      {changeable && <TextButton onClick={() => does.toggleFlag(current)}>{current.some((m) => !m.flagged) ? t.list.flag : t.list.unflag}</TextButton>}
     </>
   );
 
@@ -241,6 +261,7 @@ export default function MessageList({
           more={hasNextPage}
           onToggleAll={selection.toggleAll}
           does={does}
+          {...offered(all(chosen))}
         />
         <div ref={scroller} onScroll={remember} tabIndex={0} aria-label={t.list.messages} role="region" className="min-h-0 flex-1 overflow-y-auto">
           {above && <div ref={headRef}>{above}</div>}

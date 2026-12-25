@@ -7,6 +7,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore/queries"
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 // Collection is a stored calendar or address book.
@@ -14,7 +15,7 @@ type Collection struct {
 	ID                   int64
 	Path                 string
 	Name                 string
-	ReadOnly             bool
+	Writable             bool // both the server and the user want it so
 	syncToken, seenToken string
 }
 
@@ -22,7 +23,7 @@ func (s *Store) collections(ctx context.Context, userID int64, kind *Kind) ([]Co
 	rows, err := s.q.Collections(ctx, queries.CollectionsParams{UserID: userID, Kind: kind.Name})
 	var out []Collection
 	for _, c := range rows {
-		out = append(out, Collection{ID: c.ID, Path: c.Path, Name: c.Name, ReadOnly: c.ReadOnly, syncToken: c.SyncToken, seenToken: c.SeenToken})
+		out = append(out, Collection{ID: c.ID, Path: c.Path, Name: c.Name, Writable: c.Writable, syncToken: c.SyncToken, seenToken: c.SeenToken})
 	}
 	return out, err
 }
@@ -72,19 +73,48 @@ func (s *Store) SetHidden(ctx context.Context, userID int64, kind *Kind, id int6
 	return err
 }
 
+// SetReadOnly stores whether the user wants to only read a collection. Only Scrinium
+// knows this, too, and the sync never changes it. A calendar that is only read cannot
+// be the one for invitations any more.
+func (s *Store) SetReadOnly(ctx context.Context, userID int64, kind *Kind, id int64, readOnly bool) error {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		found, err := q.SetReadOnly(ctx, queries.SetReadOnlyParams{UserReadOnly: readOnly, ID: id, UserID: userID, Kind: kind.Name})
+		if err == nil && found == 0 {
+			err = ErrNoCollection
+		}
+		if err != nil || !readOnly {
+			return err
+		}
+		return q.ForgetInvitationCalendar(ctx, queries.ForgetInvitationCalendarParams{ID: userID, InvitationCalendar: sql.NullInt64{Int64: id, Valid: true}})
+	})
+}
+
+// checkWritable returns ErrReadOnly if a collection can only be read.
+func (s *Store) checkWritable(ctx context.Context, userID int64, kind *Kind, id int64) error {
+	c, err := s.q.Collection(ctx, queries.CollectionParams{ID: id, UserID: userID, Kind: kind.Name})
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNoCollection
+	case err == nil && !c.Writable:
+		return ErrReadOnly
+	}
+	return err
+}
+
 // Object is a stored object with everything that a change needs.
 type Object struct {
 	ID, CollectionID int64
 	Path, ETag, Data string
-	ReadOnly         bool
+	Writable         bool // see Collection
 }
 
 // Object returns one that lists show.
 func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) (o Object, err error) {
 	// Not in a .sql file, see notIndexed.
-	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.read_only FROM `+kind.Table+` i JOIN dav_objects o ON o.id = i.object_id
+	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.writable FROM `+kind.Table+` i JOIN dav_objects o ON o.id = i.object_id
 		JOIN dav_collections c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?`, id, userID).
-		Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.ReadOnly)
+		Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.Writable)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -95,16 +125,16 @@ func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) 
 // are. Those that can be changed come first.
 func (s *Store) ObjectsByUID(ctx context.Context, userID int64, kind *Kind, uid string) (out []Object, err error) {
 	// Not in a .sql file, see notIndexed.
-	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.read_only FROM dav_objects o
+	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.writable FROM dav_objects o
 		JOIN `+kind.Table+` i ON i.object_id = o.id JOIN dav_collections c ON c.id = o.collection_id
-		WHERE o.uid = ? AND c.user_id = ? AND c.kind = ? ORDER BY c.read_only, o.id`, uid, userID, kind.Name)
+		WHERE o.uid = ? AND c.user_id = ? AND c.kind = ? ORDER BY c.writable DESC, o.id`, uid, userID, kind.Name)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var o Object
-		if err := rows.Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.ReadOnly); err != nil {
+		if err := rows.Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.Writable); err != nil {
 			return nil, err
 		}
 		out = append(out, o)

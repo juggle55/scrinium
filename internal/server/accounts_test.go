@@ -18,6 +18,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
@@ -45,6 +46,7 @@ type accountServer struct {
 	db         *sql.DB
 	opts       Options
 	alice, bob *http.Cookie
+	sim        *davtest.Sim // only with newRouteServer
 }
 
 func newAccountServer(t *testing.T, box *secrets.Box) *accountServer {

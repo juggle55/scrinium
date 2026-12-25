@@ -51,7 +51,8 @@ type Item struct {
 	ScheduledAt string `json:"scheduledAt"`
 	// SenderID is the address of the draft, 0 if there is none.
 	SenderID int64 `json:"senderId"`
-	// Blocked is why a scheduled message will not go out as things are now.
+	// Blocked is why a scheduled message will not go out as things are now, or any
+	// that waits in a read-only account.
 	Blocked phrase.Text `json:"blocked,omitempty"`
 }
 
@@ -253,6 +254,9 @@ func finish(ctx context.Context, q *queries.Queries, userID int64, d Draft) (l f
 	if l.from.id == 0 {
 		return l, invalid.New(phrase.NoSender.Say())
 	}
+	if l.from.readOnly {
+		return l, accounts.ErrReadOnly
+	}
 	l.References = strings.Fields(answers.Refs)
 	l.Attachments, err = attachments(ctx, q, d.ID)
 	return l, err
@@ -277,6 +281,9 @@ func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, lett
 		}
 		if from.id == 0 {
 			return invalid.New(phrase.NoSender.Say())
+		}
+		if from.readOnly {
+			return accounts.ErrReadOnly
 		}
 		for _, l := range letters {
 			var all []string
@@ -395,7 +402,9 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 			return nil, err
 		}
 		i.To = strings.Join(to, ", ")
-		if i.ScheduledAt != "" && i.State == Queued {
+		if r.ReadOnly && i.State == Queued {
+			i.Blocked = phrase.WaitsForWriting.Say()
+		} else if i.ScheduledAt != "" && i.State == Queued {
 			if !r.Enabled {
 				i.Blocked = phrase.WaitsForAccount.Say()
 			} else if i.SenderID == 0 {
@@ -426,10 +435,13 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 
 // Reschedule chooses another time.
 func (s *Service) Reschedule(ctx context.Context, userID, id int64, at time.Time) error {
-	if err := checkTime(at); err != nil {
-		return err
-	}
 	return s.whileIdle(userID, id, func() error {
+		if err := s.maySend(ctx, userID, id); err != nil {
+			return err
+		}
+		if err := checkTime(at); err != nil {
+			return err
+		}
 		return one(s.q.Reschedule(ctx, queries.RescheduleParams{At: db.Timestamp(at), ID: id, UserID: userID}))
 	})
 }
@@ -437,8 +449,21 @@ func (s *Service) Reschedule(ctx context.Context, userID, id int64, at time.Time
 // Retry sends it now.
 func (s *Service) Retry(ctx context.Context, userID, id int64) error {
 	return s.whileIdle(userID, id, func() error {
+		if err := s.maySend(ctx, userID, id); err != nil {
+			return err
+		}
 		return one(s.q.Retry(ctx, queries.RetryParams{NextAttemptAt: db.Timestamp(time.Now()), ID: id, UserID: userID}))
 	})
+}
+
+// maySend returns accounts.ErrReadOnly if nothing goes out from the account of a
+// message. It also counts for a missing copy in the Sent folder.
+func (s *Service) maySend(ctx context.Context, userID, id int64) error {
+	writable, err := s.q.MaySend(ctx, queries.MaySendParams{ID: id, UserID: userID})
+	if err == nil && !writable {
+		return accounts.ErrReadOnly
+	}
+	return notFound(err)
 }
 
 // Discard gives a message up. If it was sent already, only the copy in the
@@ -626,6 +651,9 @@ func (s *Service) attempt(ctx context.Context, id int64) (userID int64) {
 	account, err := s.accounts.ForSync(ctx, m.accountID)
 	saveSent := account.SaveSent && m.saveCopy
 	if m.state == Queued {
+		if account.ReadOnly { // since it was put here
+			err = accounts.ErrReadOnly
+		}
 		if err == nil && len(m.raw) == 0 {
 			err = s.buildNow(store, &m)
 			var wrong *invalid.Error

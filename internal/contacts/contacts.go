@@ -92,6 +92,9 @@ type AddressBook struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	ReadOnly bool   `json:"readOnly"`
+	// ServerReadOnly means that the server allows nothing else. Without it, the user
+	// has chosen that.
+	ServerReadOnly bool `json:"serverReadOnly"`
 	// Hidden address books are left out by the browser, not by the API.
 	Hidden   bool `json:"hidden"`
 	Contacts int  `json:"contacts"`
@@ -119,7 +122,7 @@ func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, 
 	}
 	out := []AddressBook{}
 	for _, b := range rows {
-		out = append(out, AddressBook{ID: b.ID, Name: b.Name, ReadOnly: b.ReadOnly, Hidden: b.Hidden, Contacts: int(b.Contacts), Unreadable: int(b.Unreadable)})
+		out = append(out, AddressBook{ID: b.ID, Name: b.Name, ReadOnly: !b.Writable, ServerReadOnly: b.ReadOnly, Hidden: b.Hidden, Contacts: int(b.Contacts), Unreadable: int(b.Unreadable)})
 	}
 	return out, nil
 }
@@ -128,6 +131,12 @@ func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, 
 // are still suggested.
 func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
 	return s.dav.SetHidden(ctx, userID, Kind, id, hidden)
+}
+
+// SetReadOnly stores whether the user wants to only read an address book. Its contacts
+// are still suggested.
+func (s *Store) SetReadOnly(ctx context.Context, userID, id int64, readOnly bool) error {
+	return s.dav.SetReadOnly(ctx, userID, Kind, id, readOnly)
 }
 
 // Contact is what the list of all contacts shows, and what its filter looks at.

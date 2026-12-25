@@ -46,7 +46,7 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 		if c.IsText() && search.Indexed(c.Text) && !c.Not {
 			match = append(match, matchTerm(c))
 		} else if c.Kind != search.In { // see searchFolders
-			sql, values := condition(c)
+			sql, values := condition(userID, c)
 			where, args = append(where, not(c.Not)+sql), append(args, values...)
 		}
 	}
@@ -68,13 +68,13 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 		from = "messages AS m INDEXED BY messages_by_mailbox_received"
 		in, folderArg = "m.mailbox_id = ?", folders[0]
 	}
-	args = append(append([]any{folderArg}, args...), jsonList(scope.Keep))
+	args = append(append([]any{userID, folderArg}, args...), jsonList(scope.Keep))
 	p, err := s.page(ctx, before, limit, `
 		SELECT `+messageColumns+`, b.account_id
 		FROM `+from+` CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE `+in+` AND ((`+strings.Join(where, " AND ")+`) OR +m.id IN (SELECT value FROM json_each(?)))`, args...)
 	if err == nil {
-		err = s.describe(ctx, &p, false) // the browser groups what it gets
+		err = s.describe(ctx, userID, &p, false) // the browser groups what it gets
 	}
 	return p, err
 }
@@ -89,12 +89,12 @@ func not(yes bool) string {
 }
 
 // condition returns what a message has to fulfil, without regard to c.Not.
-func condition(c search.Condition) (sql string, args []any) {
+func condition(userID int64, c search.Condition) (sql string, args []any) {
 	switch c.Kind {
 	case search.Unread:
-		return "(m.seen = 0)", nil
+		return "(m.seen = 0 AND NOT " + seenHere + ")", []any{userID}
 	case search.Read:
-		return "(m.seen = 1)", nil
+		return "(m.seen = 1 OR " + seenHere + ")", []any{userID}
 	case search.Flagged:
 		return "(m.flagged = 1)", nil
 	case search.Attachment:
@@ -139,7 +139,7 @@ func (s *Store) TextFolders(ctx context.Context, userID int64, q search.Query, m
 // Search finds without the texts are left out. The newest come first.
 //
 // incomplete means that the server found messages that are not cached.
-func (s *Store) MatchTexts(ctx context.Context, f Target, uidValidity uint32, q search.Query, found map[int][]uint32, limit int) (ids []int64, incomplete bool, err error) {
+func (s *Store) MatchTexts(ctx context.Context, userID int64, f Target, uidValidity uint32, q search.Query, found map[int][]uint32, limit int) (ids []int64, incomplete bool, err error) {
 	same, err := s.q.HasValidity(ctx, queries.HasValidityParams{ID: f.ID, UIDValidity: number(uidValidity)})
 	if err != nil || !same {
 		return nil, true, err // the next sync loads the folder again
@@ -153,7 +153,7 @@ func (s *Store) MatchTexts(ctx context.Context, f Target, uidValidity uint32, q 
 		if c.Kind == search.In {
 			continue
 		}
-		sql, values := condition(c)
+		sql, values := condition(userID, c)
 		if c.Kind == search.Any {
 			if !c.Not {
 				local, localArgs = append(local, sql), append(localArgs, values...)

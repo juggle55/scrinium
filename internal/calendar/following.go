@@ -56,7 +56,7 @@ func (s *Store) Following(ctx context.Context, userID, id int64, key string, loc
 	if !ok {
 		return EventDetails{}, davstore.ErrNotFound
 	}
-	e := EventDetails{Occurrence: toOccurrence(id, stored.CollectionID, o, loc), Details: obj.Details(o), ETag: stored.ETag, SenderID: own.organizes(after)}
+	e := EventDetails{Occurrence: toOccurrence(id, stored.CollectionID, o, loc), Details: obj.Details(o), ETag: stored.ETag, SenderID: own.organizes(after).senderID}
 	e.Key, e.Repeats = key, true
 	return e, nil
 }
@@ -90,19 +90,19 @@ func (d *Editor) changeFollowing(ctx context.Context, userID, id int64, c EventC
 	}
 
 	// Everyone gets the end of the old series and the new one, or neither.
-	var all []ics.Notice
+	all := &NotifyRequired{}
 	left, letters, err1 := own.notices(o.Data, left, c.Notify, now, loc)
 	added, more, err2 := own.notices("", added, c.Notify, now, loc)
 	for _, err := range []error{err1, err2} {
 		var ask *NotifyRequired
 		if errors.As(err, &ask) {
-			all = append(all, ask.Notices...)
+			all.Notices, all.OnlySilent = append(all.Notices, ask.Notices...), ask.OnlySilent
 		} else if err != nil {
 			return Saved{}, err
 		}
 	}
-	if len(all) > 0 {
-		return Saved{}, &NotifyRequired{all}
+	if len(all.Notices) > 0 {
+		return Saved{}, all
 	}
 
 	d.skipReminders(s.Ctx, userID, added, now)

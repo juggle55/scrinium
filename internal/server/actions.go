@@ -94,16 +94,28 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 	}
 	results := map[int64]mailsync.Result{}
 	byOwner := map[int64][]int64{}
+	readOnly := map[int64][]int64{} // the same for what is only marked here
 	for _, id := range in.IDs {
 		switch g := grants[id]; {
 		case g.Level == access.Nothing:
 			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrGone}
+		case g.Level < access.Write && (in.Action == mailsync.Seen || in.Action == mailsync.Unseen):
+			readOnly[g.Owner] = append(readOnly[g.Owner], id)
 		case g.Level < access.Write:
-			results[id] = mailsync.Result{ID: id, Err: access.ErrReadOnly}
+			results[id] = mailsync.Result{ID: id, Err: accounts.ErrReadOnly}
 		case in.Action == mailsync.Move && g.Owner != target.Owner:
 			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrOtherAccount}
 		default:
 			byOwner[g.Owner] = append(byOwner[g.Owner], id)
+		}
+	}
+	for owner, ids := range readOnly {
+		done, err := s.opts.Sync.MarkHere(ctx, owner, userID(ctx), ids, in.Action == mailsync.Seen)
+		if err != nil {
+			return nil, err
+		}
+		for _, result := range done {
+			results[result.ID] = result
 		}
 	}
 	for owner, ids := range byOwner {
@@ -129,8 +141,6 @@ func explainAction(err error) (text phrase.Text, code actionCode) {
 	var connErr *connect.Error
 	var refused *imap.Error
 	switch {
-	case errors.Is(err, access.ErrReadOnly):
-		return phrase.OnlyReading.Say(), ""
 	case errors.Is(err, mailsync.ErrGone):
 		return phrase.Gone.Say(), ""
 	case errors.Is(err, mailsync.ErrNoArchive):
@@ -141,6 +151,8 @@ func explainAction(err error) (text phrase.Text, code actionCode) {
 		return phrase.OtherAccount.Say(), ""
 	case errors.Is(err, mailsync.ErrNotInTrash):
 		return phrase.NotInTrash.Say(), ""
+	case errors.Is(err, mailsync.ErrReadElsewhere):
+		return phrase.ReadElsewhere.Say(), ""
 	case errors.Is(err, mailsync.ErrNotRemoved):
 		return phrase.NotRemoved.Say(), ""
 	case errors.As(err, &connErr):
@@ -162,7 +174,7 @@ type archiveFolder struct {
 
 // setArchive picks the folder for archived messages.
 func (s *server) setArchive(ctx context.Context, in byIDWith[archiveFolder]) error {
-	account, err := s.may(ctx, access.Write, access.Account, in.ID)
+	account, err := s.may(ctx, access.Write, access.Mail, in.ID)
 	if err != nil {
 		return err
 	}
@@ -176,7 +188,7 @@ func (s *server) setArchive(ctx context.Context, in byIDWith[archiveFolder]) err
 		return cache.ErrNoFolder
 	case errors.Is(err, mailsync.ErrHasRole):
 		return invalid.New(phrase.FolderHasRole.Say())
-	case err != nil && !errors.Is(err, cache.ErrNoFolder):
+	case err != nil && !errors.Is(err, cache.ErrNoFolder) && !errors.Is(err, accounts.ErrReadOnly):
 		text, _ := explainAction(err)
 		return refuse(http.StatusBadGateway, text)
 	}

@@ -63,7 +63,7 @@ func (q *Queries) AddContactEmail(ctx context.Context, arg AddContactEmailParams
 }
 
 const addressBooks = `-- name: AddressBooks :many
-SELECT id, name, read_only, hidden,
+SELECT id, name, writable, read_only, hidden,
     (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = c.id AND o.unreadable) AS unreadable
 FROM dav_collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY name COLLATE NOCASE, id
@@ -72,6 +72,7 @@ FROM dav_collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY na
 type AddressBooksRow struct {
 	ID         int64
 	Name       string
+	Writable   bool
 	ReadOnly   bool
 	Hidden     bool
 	Contacts   int64
@@ -90,6 +91,7 @@ func (q *Queries) AddressBooks(ctx context.Context, userID int64) ([]AddressBook
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Writable,
 			&i.ReadOnly,
 			&i.Hidden,
 			&i.Contacts,

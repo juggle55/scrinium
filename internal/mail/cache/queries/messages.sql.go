@@ -143,6 +143,40 @@ func (q *Queries) Locate(ctx context.Context, arg LocateParams) ([]LocateRow, er
 	return items, nil
 }
 
+const markSeenHere = `-- name: MarkSeenHere :execrows
+INSERT OR IGNORE INTO seen_here (user_id, message_id) VALUES (?, ?)
+`
+
+type MarkSeenHereParams struct {
+	UserID    int64
+	MessageID int64
+}
+
+func (q *Queries) MarkSeenHere(ctx context.Context, arg MarkSeenHereParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markSeenHere, arg.UserID, arg.MessageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const markUnseenHere = `-- name: MarkUnseenHere :execrows
+DELETE FROM seen_here WHERE user_id = ? AND message_id = ?
+`
+
+type MarkUnseenHereParams struct {
+	UserID    int64
+	MessageID int64
+}
+
+func (q *Queries) MarkUnseenHere(ctx context.Context, arg MarkUnseenHereParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markUnseenHere, arg.UserID, arg.MessageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const messageID = `-- name: MessageID :one
 SELECT id FROM messages WHERE mailbox_id = ? AND uid = ?
 `
@@ -372,6 +406,34 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64
 	return result.RowsAffected()
 }
 
+const seenHere = `-- name: SeenHere :many
+SELECT user_id, message_id FROM seen_here WHERE message_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+// Who has read messages without the server knowing it.
+func (q *Queries) SeenHere(ctx context.Context, ids string) ([]SeenHere, error) {
+	rows, err := q.db.QueryContext(ctx, seenHere, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SeenHere
+	for rows.Next() {
+		var i SeenHere
+		if err := rows.Scan(&i.UserID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setSnippet = `-- name: SetSnippet :exec
 UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?
 `
@@ -389,8 +451,9 @@ func (q *Queries) SetSnippet(ctx context.Context, arg SetSnippetParams) error {
 
 const stillNew = `-- name: StillNew :many
 SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject
-FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND b.account_id = ?2 AND b.role = 'inbox' AND NOT m.seen
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)
 ORDER BY m.received_at DESC, m.id DESC
 `
 

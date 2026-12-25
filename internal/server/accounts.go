@@ -89,7 +89,7 @@ func (s *server) changeAccount(ctx context.Context, id int64, change func(owner 
 const maxSenderJSON = 64 << 10 // more than a signature itself, because of escaping
 
 func (s *server) addSender(ctx context.Context, in byIDWith[accounts.NewSender]) (sender accounts.Sender, err error) {
-	g, err := s.may(ctx, access.Write, access.Account, in.ID)
+	g, err := s.may(ctx, access.Write, access.Mail, in.ID)
 	if err != nil {
 		return sender, err
 	}
@@ -146,7 +146,8 @@ type accountTest struct {
 
 type accountTestResult struct {
 	IMAP connectionResult `json:"imap"`
-	SMTP connectionResult `json:"smtp"`
+	// SMTP is null for a read-only account, which has no login for sending.
+	SMTP *connectionResult `json:"smtp"`
 }
 
 type connectionResult struct {
@@ -169,10 +170,15 @@ func (s *server) testAccount(ctx context.Context, in with[accountTest]) (out acc
 		return out, err
 	}
 	imapErr, smtpErr := tryLogins(ctx, imapServer, smtpServer)
-	return accountTestResult{toResult(imapErr), toResult(smtpErr)}, nil
+	out.IMAP = toResult(imapErr)
+	if smtpServer.Host != "" {
+		result := toResult(smtpErr)
+		out.SMTP = &result
+	}
+	return out, nil
 }
 
-// tryLogins logs in to both servers at once.
+// tryLogins logs in to both servers at once, if there is one for sending.
 func tryLogins(ctx context.Context, imapServer, smtpServer connect.Server) (imapErr, smtpErr error) {
 	ctx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
 	defer cancel()
@@ -186,6 +192,10 @@ func tryLogins(ctx context.Context, imapServer, smtpServer connect.Server) (imap
 			return err
 		})
 	})
+	if smtpServer.Host == "" {
+		wg.Wait()
+		return imapErr, nil
+	}
 	wg.Go(func() {
 		smtpErr = contain.Panics(func() error {
 			client, err := connect.SMTP(ctx, smtpServer)

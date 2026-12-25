@@ -119,5 +119,5 @@ export function say(text: ServerText = []): string {
 /** What both calendars and address books need. */
 export type CollectionTexts = Pick<
   Texts["calendar"],
-  "create" | "change" | "changeOne" | "name" | "save" | "remove" | "removeText" | "typeName" | "removeForGood" | "removed"
+  "create" | "change" | "changeOne" | "name" | "save" | "remove" | "removeText" | "typeName" | "removeForGood" | "removed" | "readOnly" | "readOnlyNote" | "serverReadOnly"
 >;

@@ -13,7 +13,7 @@ INSERT INTO contact_search (rowid, name, other, numbers)
 VALUES (CAST(@object_id AS INTEGER), CAST(@name AS TEXT), CAST(@other AS TEXT), CAST(@numbers AS TEXT));
 
 -- name: AddressBooks :many
-SELECT id, name, read_only, hidden,
+SELECT id, name, writable, read_only, hidden,
     (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = c.id AND o.unreadable) AS unreadable
 FROM dav_collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY name COLLATE NOCASE, id;

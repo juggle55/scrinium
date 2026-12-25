@@ -30,7 +30,7 @@ type InvitationMail struct {
 	Data, Method string
 	From         string // the address in the message, which anyone can choose
 	AccountID    int64  // where it is
-	SenderID     int64  // to answer from, if the user was not invited
+	SenderID     int64  // to answer from, if the invited address does not say it
 }
 
 // InvitationState says what the user can do.
@@ -95,7 +95,7 @@ type Invitation struct {
 	Mine *MyAnswer `json:"mine"`
 	// CanAnswer is false if the organizer has no usable address.
 	CanAnswer bool   `json:"canAnswer"`
-	SenderID  int64  `json:"senderId"` // proposed for who was not invited
+	SenderID  int64  `json:"senderId"` // proposed if Mine has none
 	Comment   string `json:"comment"`  // in an answer
 	// CalendarID is the one proposed for a new event, 0 if there is none.
 	CalendarID int64 `json:"calendarId"`
@@ -147,7 +147,7 @@ func (s *Store) Invitation(ctx context.Context, userID int64, mail InvitationMai
 	stored := ""
 	if len(objects) > 0 {
 		v.object = &objects[0]
-		stored, v.ReadOnly, v.CalendarID, v.Version = v.object.Data, v.object.ReadOnly, v.object.CollectionID, v.object.ETag
+		stored, v.ReadOnly, v.CalendarID, v.Version = v.object.Data, !v.object.Writable, v.object.CollectionID, v.object.ETag
 	} else if v.CalendarID, err = s.q.InvitationCalendar(ctx, userID); err != nil {
 		return nil, err
 	}
@@ -290,7 +290,8 @@ type InvitationAnswer struct {
 	// Keep stores the event also if the user declines.
 	Keep    bool   `json:"keep"`
 	Comment string `json:"comment"` // for the organizer
-	// SenderID is only used if the user was not invited.
+	// SenderID is only used if the user was not invited, or if nothing can be sent
+	// from the address that was, see MyAnswer.
 	SenderID int64 `json:"senderId"`
 	// Despite confirms that the user has seen a doubt about the organizer.
 	Despite bool `json:"despite"`
@@ -307,6 +308,9 @@ type EventAnswer struct {
 	Only     bool     `json:"only"` // this one of a series
 	Keep     bool     `json:"keep"`
 	Comment  string   `json:"comment"`
+	// SenderID is only used if nothing can be sent from the address that was
+	// invited, see MyAnswer.
+	SenderID int64 `json:"senderId"`
 }
 
 // ReplyMail is an answer to be sent. It is nil if there is none.
@@ -317,6 +321,19 @@ type ReplyMail struct {
 	Decision Decision
 	Comment  string
 	Event    EventDetails
+}
+
+// sendFrom returns the address that the user has chosen to send from.
+func (s *Store) sendFrom(ctx context.Context, userID, senderID int64) (ownAddress, error) {
+	own, err := s.own(ctx, userID, 0)
+	if err != nil {
+		return ownAddress{}, err
+	}
+	from, ok := own.from(senderID)
+	if !ok {
+		return from, invalid.New(phrase.NoSender.Say())
+	}
+	return from, nil
 }
 
 const maxComment = 2000
@@ -360,18 +377,16 @@ func (d *Editor) AnswerInvitation(ctx context.Context, userID int64, mail Invita
 	}
 
 	me, senderID := v.address(), a.SenderID
-	if v.Mine != nil {
+	if v.Mine != nil && v.Mine.SenderID != 0 {
 		senderID = v.Mine.SenderID
 	} else if a.Decision.isAnswer() {
-		own, err := d.store.own(ctx, userID, mail.AccountID)
+		from, err := d.store.sendFrom(ctx, userID, a.SenderID)
 		if err != nil {
 			return nil, "", err
 		}
-		i := slices.IndexFunc(own, func(o ownAddress) bool { return o.senderID == a.SenderID })
-		if i < 0 {
-			return nil, "", invalid.New(phrase.NoSender.Say())
+		if v.Mine == nil { // otherwise the answer is for the address that was invited
+			me = from.address
 		}
-		me = own[i].address
 	}
 	if a.Decision.isAnswer() {
 		text, err := v.message.Reply(me, string(a.Decision), comment, now)
@@ -473,6 +488,14 @@ func (d *Editor) Answer(ctx context.Context, userID, id int64, a EventAnswer, no
 	if event.Mine == nil {
 		return nil, invalid.New(phrase.NotInvited.Say())
 	}
+	senderID := event.Mine.SenderID
+	if senderID == 0 {
+		from, err := d.store.sendFrom(ctx, userID, a.SenderID)
+		if err != nil {
+			return nil, err
+		}
+		senderID = from.senderID
+	}
 	text, about, err := ics.Answer(o.Data, a.Key, a.Only, event.Mine.Address, string(a.Decision), now)
 	if err != nil {
 		return nil, missing(err)
@@ -492,5 +515,5 @@ func (d *Editor) Answer(ctx context.Context, userID, id int64, a EventAnswer, no
 	if _, err := d.replace(ctx, userID, id, a.ETag, text); err != nil {
 		return nil, d.explain(ctx, err, userID, id, a.Key, a.Only, loc)
 	}
-	return &ReplyMail{event.Mine.SenderID, event.Organizer.Addr, reply, a.Decision, comment, event}, nil
+	return &ReplyMail{senderID, event.Organizer.Addr, reply, a.Decision, comment, event}, nil
 }

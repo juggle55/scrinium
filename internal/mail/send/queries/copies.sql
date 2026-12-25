@@ -1,7 +1,7 @@
 -- name: DraftsToCopy :many
 -- Drafts whose copy is missing or old.
 SELECT drafts.id, a.id AS account_id, copy_at FROM drafts JOIN accounts AS a ON a.id = drafts.account_id
-WHERE a.enabled AND a.save_drafts AND edited = 1 AND superseded_by = 0 AND version <> copied AND notice <> 'copyUnknown'
+WHERE a.enabled AND NOT a.read_only AND a.save_drafts AND edited = 1 AND superseded_by = 0 AND version <> copied AND notice <> 'copyUnknown'
     AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id);
 
 -- name: CopiesToDelete :many
@@ -12,7 +12,7 @@ SELECT c.id, c.account_id, c.draft_id, c.message_id, c.digest, c.mailbox, c.uidv
     CAST(MAX(c.later, iif(d.edited = 0, d.copy_at, '')) AS TEXT) AS at, CAST(NOT a.save_drafts AS BOOLEAN) AS unwanted
 FROM draft_copies AS c JOIN accounts AS a ON a.id = c.account_id
 LEFT JOIN drafts AS d ON d.id = c.draft_id LEFT JOIN accounts AS n ON n.id = d.account_id
-WHERE a.enabled AND (d.id IS NULL OR d.edited = 0
+WHERE a.enabled AND NOT a.read_only AND (d.id IS NULL OR d.edited = 0
     OR NOT a.save_drafts AND (NOT c.adopted OR d.version <> d.copied)
     OR n.id <> a.id AND NOT n.save_drafts
     OR c.uid <> 0 AND EXISTS (SELECT 1 FROM draft_copies AS x WHERE x.draft_id = d.id AND x.account_id = n.id AND x.uid <> 0
@@ -22,7 +22,7 @@ WHERE a.enabled AND (d.id IS NULL OR d.edited = 0
 -- Drafts of an account whose copy the cache does not have any more, or which exist in a
 -- version that Scrinium has not written.
 SELECT drafts.id FROM drafts JOIN accounts AS a ON a.id = drafts.account_id
-WHERE a.id = @account_id AND a.enabled AND a.save_drafts AND superseded_by = 0 AND message_id <> '' AND notice <> 'copyUnknown'
+WHERE a.id = @account_id AND a.enabled AND NOT a.read_only AND a.save_drafts AND superseded_by = 0 AND message_id <> '' AND notice <> 'copyUnknown'
     AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id)
     AND NOT EXISTS (SELECT 1 FROM draft_copies AS c JOIN mailboxes AS b ON b.account_id = c.account_id AND b.name = c.mailbox AND b.uidvalidity = c.uidvalidity
         LEFT JOIN messages AS m ON m.mailbox_id = b.id AND m.uid = c.uid

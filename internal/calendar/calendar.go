@@ -65,10 +65,16 @@ type Calendar struct {
 	Name     string `json:"name"`
 	Color    string `json:"color"` // #rrggbb or #rrggbbaa, empty if the server has none
 	ReadOnly bool   `json:"readOnly"`
+	// ServerReadOnly means that the server allows nothing else. Without it, the user
+	// has chosen that.
+	ServerReadOnly bool `json:"serverReadOnly"`
 	// Hidden calendars are left out by the browser, not by the API.
 	Hidden bool `json:"hidden"`
 	// Unreadable counts events that Scrinium cannot read and does not show.
 	Unreadable int `json:"unreadable"`
+	// Invitations is set for the calendar that the last answer to an invitation was
+	// stored in, and where the next one goes. Making it read-only ends that.
+	Invitations bool `json:"invitations"`
 }
 
 // Store reads calendars and events. Every method is limited to one user.
@@ -91,7 +97,8 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 	}
 	out := []Calendar{}
 	for _, c := range rows {
-		out = append(out, Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly, Hidden: c.Hidden, Unreadable: int(c.Unreadable)})
+		out = append(out, Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
+			Unreadable: int(c.Unreadable), Invitations: c.Invitations})
 	}
 	return out, nil
 }
@@ -99,4 +106,9 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 // SetHidden stores whether the user wants to see a calendar.
 func (s *Store) SetHidden(ctx context.Context, userID, id int64, hidden bool) error {
 	return s.dav.SetHidden(ctx, userID, Kind, id, hidden)
+}
+
+// SetReadOnly stores whether the user wants to only read a calendar.
+func (s *Store) SetReadOnly(ctx context.Context, userID, id int64, readOnly bool) error {
+	return s.dav.SetReadOnly(ctx, userID, Kind, id, readOnly)
 }

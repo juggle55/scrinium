@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isReadOnly } from "./accounts.ts";
 import { api, type OutboxItem } from "./api";
 import { showDialog } from "./actions";
 import { compose, openDraft } from "./drafts";
@@ -115,6 +116,8 @@ function Item({ item }: { item: OutboxItem }) {
   const busy = item.state === "sending" || retry.isPending || reschedule.isPending || discard.isPending || edit.isPending;
   const error = retry.error ?? reschedule.error ?? discard.error ?? edit.error;
   const attention = item.state === "failed" || item.state === "unclear";
+  /** Nothing goes out, whatever the user does here. */
+  const stays = isReadOnly(item, useQuery(accountsQuery).data);
 
   return (
     <li className="space-y-2 rounded-md border border-zinc-200 p-3 text-sm dark:border-zinc-800">
@@ -136,10 +139,12 @@ function Item({ item }: { item: OutboxItem }) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={() => retry.mutate()} className={secondaryButton}>
-          {item.state === "unclear" ? t.outbox.sendAgain : item.state === "queued" && !item.error ? t.outbox.now : t.outbox.retry}
-        </button>
-        {item.editable && item.state !== "unclear" && (
+        {!stays && (
+          <button type="button" disabled={busy} onClick={() => retry.mutate()} className={secondaryButton}>
+            {item.state === "unclear" ? t.outbox.sendAgain : item.state === "queued" && !item.error ? t.outbox.now : t.outbox.retry}
+          </button>
+        )}
+        {!stays && item.editable && item.state !== "unclear" && (
           <button
             type="button"
             disabled={busy}

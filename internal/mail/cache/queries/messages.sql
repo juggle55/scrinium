@@ -10,6 +10,16 @@ INSERT OR REPLACE INTO messages (id, mailbox_id, uid, modseq, message_id, in_rep
     to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+-- name: SeenHere :many
+-- Who has read messages without the server knowing it.
+SELECT user_id, message_id FROM seen_here WHERE message_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: MarkSeenHere :execrows
+INSERT OR IGNORE INTO seen_here (user_id, message_id) VALUES (?, ?);
+
+-- name: MarkUnseenHere :execrows
+DELETE FROM seen_here WHERE user_id = ? AND message_id = ?;
+
 -- name: SaveMessage :execrows
 INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
     to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments)
@@ -62,8 +72,9 @@ SELECT CAST(EXISTS (SELECT 1 FROM messages WHERE messages.mailbox_id = @mailbox_
 
 -- name: StillNew :many
 SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject
-FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND b.account_id = @account_id AND b.role = 'inbox' AND NOT m.seen
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)
 ORDER BY m.received_at DESC, m.id DESC;
 
 -- name: MissesUIDs :one

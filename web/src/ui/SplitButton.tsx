@@ -13,14 +13,16 @@ type Props = {
   items: MenuItem[];
   /** The name of the menu and of the arrow that opens it. */
   menuLabel: string;
+  /** Which edge the menu is at. */
+  align?: "left" | "right";
   className?: string;
 };
 
 /** The main button of a page, with an arrow for other ways: "New message", "Send". */
-export function SplitButton({ icon, children, onClick, disabled, shortcut, items, menuLabel, className = "" }: Props) {
+export function SplitButton({ icon, children, onClick, disabled, shortcut, items, menuLabel, align, className = "" }: Props) {
   const half = `flex min-h-11 items-center justify-center font-semibold disabled:opacity-50 max-md:min-h-12 ${buttonKinds.main}`;
   return (
-    <Menu items={items} label={menuLabel} className={className}>
+    <Menu items={items} label={menuLabel} align={align} className={className}>
       {(trigger) => (
         <>
           <button

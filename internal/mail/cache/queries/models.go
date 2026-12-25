@@ -31,3 +31,8 @@ type Message struct {
 	Snippet        sql.NullString
 	Conversation   sql.NullInt64
 }
+
+type SeenHere struct {
+	UserID    int64
+	MessageID int64
+}

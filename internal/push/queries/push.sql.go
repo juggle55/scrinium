@@ -395,7 +395,8 @@ SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
     CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS language,
     CAST((SELECT u.notify_detail FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS notify_detail,
     CAST((SELECT iif(u.unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
-        WHERE a.user_id = u.id AND a.enabled AND a.notify AND b.role = 'inbox' AND NOT m.seen), -1) FROM users AS u WHERE u.id = d.user_id) AS INTEGER) AS unread
+        WHERE a.user_id = u.id AND a.enabled AND a.notify AND b.role = 'inbox' AND NOT m.seen
+            AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = u.id)), -1) FROM users AS u WHERE u.id = d.user_id) AS INTEGER) AS unread
 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ?1 AND d.id = ?2
 `
 

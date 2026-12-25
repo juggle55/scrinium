@@ -64,26 +64,29 @@ type Address struct {
 
 // Message is one line in a message list.
 type Message struct {
-	ID             int64  `json:"id"`
-	MailboxID      int64  `json:"mailboxId"`
-	AccountID      int64  `json:"accountId"`
-	Subject        string `json:"subject"`
-	FromName       string `json:"fromName"`
-	FromAddr       string `json:"fromAddr"`
-	ReceivedAt     string `json:"receivedAt"`
-	Seen           bool   `json:"seen"`
-	Flagged        bool   `json:"flagged"`
-	HasAttachments bool   `json:"hasAttachments"`
+	ID         int64  `json:"id"`
+	MailboxID  int64  `json:"mailboxId"`
+	AccountID  int64  `json:"accountId"`
+	Subject    string `json:"subject"`
+	FromName   string `json:"fromName"`
+	FromAddr   string `json:"fromAddr"`
+	ReceivedAt string `json:"receivedAt"`
+	// Seen means that the server or this user says so, see MarkHere.
+	Seen bool `json:"seen"`
+	// SeenOnServer is what the server says. In a read-only account, only the others
+	// can be marked as unread.
+	SeenOnServer   bool `json:"seenOnServer,omitempty"`
+	Flagged        bool `json:"flagged"`
+	HasAttachments bool `json:"hasAttachments"`
 	// Conversation is missing in lists of single messages.
 	Conversation *Conversation `json:"conversation,omitempty"`
 
 	conversation int64
 }
 
-// fields are where messageColumns go.
-func (m *Message) fields() []any {
-	return []any{&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &m.Seen, &m.Flagged, &m.HasAttachments, &m.conversation}
-}
+// seenHere is a condition for the message m, with the user as its parameter. In the
+// .sql files, it is written out.
+const seenHere = `EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?)`
 
 // Page is a part of a message list, newest first. NextCursor is empty on the
 // last page.
@@ -105,8 +108,9 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 	return list, nil
 }
 
+// messageColumns have the user as their parameter.
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
-	COALESCE(m.from_addr, ''), m.received_at, m.seen, m.flagged, m.has_attachments, COALESCE(m.conversation, -m.id)`
+	COALESCE(m.from_addr, ''), m.received_at, m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.conversation, -m.id)`
 
 // Messages lists the messages of one mailbox, or its conversations.
 func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
@@ -117,9 +121,9 @@ func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped b
 	if !ok {
 		return Page{}, ErrNoFolder
 	}
-	p, err := s.folder(ctx, mailboxID, grouped, before, limit)
+	p, err := s.folder(ctx, userID, mailboxID, grouped, before, limit)
 	if err == nil && grouped {
-		err = s.describe(ctx, &p, true)
+		err = s.describe(ctx, userID, &p, true)
 	}
 	return p, err
 }
@@ -134,7 +138,7 @@ func (s *Store) UnifiedInbox(ctx context.Context, userID int64, grouped bool, be
 	// The newest of each, merged. A single query would sort all of them.
 	all := []Message{}
 	for _, id := range inboxes {
-		p, err := s.folder(ctx, id, grouped, before, limit+1)
+		p, err := s.folder(ctx, userID, id, grouped, before, limit+1)
 		if err != nil {
 			return Page{}, err
 		}
@@ -150,20 +154,20 @@ func (s *Store) UnifiedInbox(ctx context.Context, userID int64, grouped bool, be
 	})
 	p := cut(all, limit)
 	if grouped {
-		err = s.describe(ctx, &p, true)
+		err = s.describe(ctx, userID, &p, true)
 	}
 	return p, err
 }
 
 // folder lists messages of a mailbox without describing conversations.
-func (s *Store) folder(ctx context.Context, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
+func (s *Store) folder(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
 	query := `SELECT ` + messageColumns + `, b.account_id
 		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE m.mailbox_id = ?`
 	if grouped {
 		query += newestOnly
 	}
-	return s.page(ctx, before, limit, query, mailboxID)
+	return s.page(ctx, before, limit, query, userID, mailboxID)
 }
 
 // cut makes a page of messages, of which the ones after limit only tell that
@@ -199,9 +203,12 @@ func (s *Store) page(ctx context.Context, before string, limit int, query string
 	list := []Message{}
 	for rows.Next() {
 		var m Message
-		if err := rows.Scan(append(m.fields(), &m.AccountID)...); err != nil {
+		var server, here bool
+		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &server, &here, &m.Flagged,
+			&m.HasAttachments, &m.conversation, &m.AccountID); err != nil {
 			return Page{}, err
 		}
+		m.Seen, m.SeenOnServer = server || here, server
 		list = append(list, m)
 	}
 	return cut(list, limit), rows.Err()
@@ -237,7 +244,7 @@ type Location struct {
 	stored queries.Message // to store the message elsewhere
 }
 
-// Seen reports whether the message is marked as read.
+// Seen reports whether the message is marked as read on the server.
 func (l Location) Seen() bool { return l.Flags.has(`\Seen`) }
 
 // Locate finds a message of a user.
@@ -317,13 +324,43 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 	if err := s.StartValidity(ctx, to.ID, uidValidity); err != nil {
 		return err
 	}
-	// Replaces the message by its id, and a copy by its UID.
-	_, err := s.each(ctx, len(messages), func(q *queries.Queries, i int) (int64, error) {
-		m := messages[i].stored
-		m.MailboxID, m.UID = to.ID, uids[m.ID]
-		return q.ReplaceMessage(ctx, queries.ReplaceMessageParams(m))
+	ids := make([]int64, len(messages))
+	for i, l := range messages {
+		ids[i] = l.ID
+	}
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := queries.New(db.Prepare(tx))
+		readers, err := q.SeenHere(ctx, jsonList(ids)) // they go with the old row
+		if err != nil {
+			return err
+		}
+		// Replaces the message by its id, and a copy by its UID.
+		for _, l := range messages {
+			m := l.stored
+			m.MailboxID, m.UID = to.ID, uids[m.ID]
+			if _, err := q.ReplaceMessage(ctx, queries.ReplaceMessageParams(m)); err != nil {
+				return err
+			}
+		}
+		for _, r := range readers {
+			if _, err := q.MarkSeenHere(ctx, queries.MarkSeenHereParams(r)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
-	return err
+}
+
+// MarkHere remembers that a user has read messages, or has not, without the server
+// knowing it. The sync never changes that, and it goes with the message. A message
+// that the server counts as read stays read. It returns whether anything changed.
+func (s *Store) MarkHere(ctx context.Context, userID int64, ids []int64, seen bool) (changed bool, err error) {
+	return s.each(ctx, len(ids), func(q *queries.Queries, i int) (int64, error) {
+		if seen {
+			return q.MarkSeenHere(ctx, queries.MarkSeenHereParams{UserID: userID, MessageID: ids[i]})
+		}
+		return q.MarkUnseenHere(ctx, queries.MarkUnseenHereParams{UserID: userID, MessageID: ids[i]})
+	})
 }
 
 // SetSnippet stores the start of a message's text.

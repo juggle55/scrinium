@@ -1,6 +1,7 @@
 -- name: Mailboxes :many
 SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, '') AS delimiter, COALESCE(b.role, '') AS role,
-    (SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0) AS unread
+    (SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0
+        AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)) AS unread
 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
 WHERE a.user_id = ?
 ORDER BY b.account_id, b.name;

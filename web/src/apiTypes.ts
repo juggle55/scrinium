@@ -534,7 +534,13 @@ export type Message = {
   fromName: string;
   fromAddr: string;
   receivedAt: string;
+  /** seen means that the server or this user says so, see MarkHere. */
   seen: boolean;
+  /**
+   * seenOnServer is what the server says. In a read-only account, only the others can be
+   * marked as unread.
+   */
+  seenOnServer?: boolean;
   flagged: boolean;
   hasAttachments: boolean;
   /** conversation is missing in lists of single messages. */
@@ -575,6 +581,8 @@ export type ConversationPerson = {
 export type ConversationMember = {
   id: number;
   seen: boolean;
+  /** see Message */
+  seenOnServer?: boolean;
   flagged: boolean;
 };
 

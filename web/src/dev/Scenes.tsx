@@ -45,7 +45,7 @@ function Accounts({ inRow = false }: { inRow?: boolean }) {
         </RailItem>
       ))}
       <RailLine inRow={inRow} />
-      <RailItem inRow={inRow} label="Anna Berger">
+      <RailItem inRow={inRow} label="Anna Bennett">
         <Avatar initials="AB" color={plum} size={inRow ? 44 : 40} shared />
       </RailItem>
     </>
@@ -148,7 +148,7 @@ function Computer() {
             <Avatar initials="AB" color={plum} size={42} />
             <div className="min-w-0 flex-1">
               <p className="text-14 leading-[19px]">
-                <b>Anna Berger</b> <span className="text-muted">&lt;{sample.address}&gt;</span>
+                <b>Anna Bennett</b> <span className="text-muted">&lt;{sample.address}&gt;</span>
               </p>
               <p className="text-13 text-muted">{sample.to}</p>
             </div>
@@ -232,7 +232,7 @@ function PhoneMessage() {
         <div className="mt-4.5 mb-5 flex gap-3">
           <Avatar initials="AB" color={plum} size={40} />
           <div className="min-w-0 flex-1 text-13 text-muted">
-            <p className="-mt-0.5 text-15 leading-5 font-bold text-text">Anna Berger</p>
+            <p className="-mt-0.5 text-15 leading-5 font-bold text-text">Anna Bennett</p>
             <p>{sample.address}</p>
             <p>{sample.to}</p>
           </div>

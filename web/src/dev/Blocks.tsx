@@ -126,7 +126,7 @@ function Gallery() {
           <Chip pressed={false} disabled>{folders.own}</Chip>
         </div>
         <SearchField label={sample.search} />
-        <SearchField label={sample.search} defaultValue="Lissabon" />
+        <SearchField label={sample.search} defaultValue="Lisbon" />
       </Part>
       <Part title="Count, Dot, Tag" className="space-y-3">
         <div className={line}>
@@ -155,8 +155,8 @@ function Gallery() {
               <Avatar initials={a.name[0]} color={a.color} />
             </RailItem>
           ))}
-          <RailItem {...rail} label="Anna Berger">
-            <Avatar initials="AB" name="Anna Berger" shared />
+          <RailItem {...rail} label="Anna Bennett">
+            <Avatar initials="AB" name="Anna Bennett" shared />
           </RailItem>
           <Avatar initials="TW" name="Tom Weber" size={32} />
           <Avatar initials="AB" photo="/icon-192.png" size={48} />

@@ -4,6 +4,7 @@ import { possibleSenders, senderLabel } from "../accounts.ts";
 import { notify, showDialog } from "../actions";
 import { api, ApiError, isNotFound, type Calendar, type CalendarEventDetails, type EventRefusal, type SavedEvent } from "../api";
 import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
+import { Panel } from "../frame/Panel";
 import { language, say, t } from "../i18n";
 import { Failure } from "../parts";
 import { accountsQuery, outboxQuery, reloadCalendar } from "../queries";
@@ -18,7 +19,6 @@ import { takePeople, addPeople } from "../people.ts";
 import { eventKeeper, type FormState, type Input as Entered } from "./events.ts";
 import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type Values } from "./form.ts";
 import { formatDay, formatTime, longDay } from "./format.ts";
-import { Panel } from "./Panel";
 import Participants from "./Participants";
 import { describeReminder, describeRule, nthWeekday, sayRule } from "./words.ts";
 
@@ -79,7 +79,7 @@ export default function EventForm(props: Props) {
     );
   }
   return (
-    <Panel label={heading} named heads onClose={() => close.current()} covered={covered}>
+    <Panel label={heading} named heads back={t.calendar.back} onClose={() => close.current()} covered={covered}>
       {body}
     </Panel>
   );

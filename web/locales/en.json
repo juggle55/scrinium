@@ -664,6 +664,10 @@
     "typeName": "To confirm, type the name of the calendar",
     "removeForGood": "Delete for good",
     "removed": "Calendar “{name}” deleted",
+    "readOnly": "Only read this calendar",
+    "readOnlyNote": "Scrinium then changes nothing in this calendar. Your other devices still can.",
+    "serverReadOnly": "The calendar server does not let you change this calendar.",
+    "invitationsEnd": "So far, Scrinium has stored your answers to invitations here. From now on, it proposes another calendar.",
     "notSetUp": "The calendar is not set up. The administrator has to connect a calendar server with `SCRINIUM_DAV_URL`; the README explains how.",
     "logIn": "Log in to your calendar server to see your events here.",
     "failed": "Can't load the calendar: {reason}",
@@ -718,7 +722,10 @@
     "removeText": "This deletes “{name}” with all its contacts from the server, and so on all your devices. It cannot be undone.",
     "typeName": "To confirm, type the name of the address book",
     "removeForGood": "Delete for good",
-    "removed": "Address book “{name}” deleted"
+    "removed": "Address book “{name}” deleted",
+    "readOnly": "Only read this address book",
+    "readOnlyNote": "Scrinium then changes nothing in this address book. Your other devices still can.",
+    "serverReadOnly": "The server does not let you change this address book."
   },
   "contacts": {
     "title": "Contacts",

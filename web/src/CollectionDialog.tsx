@@ -7,12 +7,16 @@ import { Buttons, Modal } from "./Modal";
 import { Failure, Labelled } from "./parts";
 import { field, primaryButton } from "./ui";
 
-type Look = { name: string; color?: string };
+type Look = { name: string; color?: string; readOnly: boolean };
 
 type Props = {
   texts: CollectionTexts;
   /** What it looks like now. Without a colour, there is none to choose. */
   before: Look;
+  /** The server lets the user change nothing. */
+  serverReadOnly?: boolean;
+  /** What else ends if it becomes read-only. */
+  readOnlyEnds?: string;
   onSave: (now: Look) => Promise<unknown>;
   /** Missing for a new one. */
   onRemove?: (name: string) => Promise<unknown>;
@@ -23,16 +27,19 @@ type Props = {
 };
 
 /** Creates a calendar or an address book, or changes and deletes one. */
-export default function CollectionDialog({ texts, before, onSave, onRemove, exportUrl, onChanged }: Props) {
+export default function CollectionDialog({ texts, before, serverReadOnly = false, readOnlyEnds, onSave, onRemove, exportUrl, onChanged }: Props) {
   const [name, setName] = useState(before.name);
   const [color, setColor] = useState(before.color);
+  const [readOnly, setReadOnly] = useState(before.readOnly);
   const [removing, setRemoving] = useState(false);
   const done = () => {
     onChanged();
     closeDialog();
   };
-  const save = useMutation({ mutationFn: () => onSave({ name: name.trim(), color }), onSuccess: done });
-  const unchanged = !!onRemove && name.trim() === before.name && color === before.color;
+  const save = useMutation({ mutationFn: () => onSave({ name: readOnly && before.readOnly ? before.name : name.trim(), color: readOnly && before.readOnly ? before.color : color, readOnly }), onSuccess: done });
+  const unchanged = !!onRemove && name.trim() === before.name && color === before.color && readOnly === before.readOnly;
+  // It can change together with the switch, but not while it stays on.
+  const fixed = readOnly && before.readOnly;
 
   if (onRemove && removing) {
     return <Removal texts={texts} name={before.name} onRemove={onRemove} onDone={done} />;
@@ -52,9 +59,23 @@ export default function CollectionDialog({ texts, before, onSave, onRemove, expo
         }}
       >
         <Labelled label={texts.name}>
-          <input autoFocus required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={field} />
+          <input autoFocus required maxLength={100} disabled={fixed} value={name} onChange={(e) => setName(e.target.value)} className={`${field} disabled:opacity-60`} />
         </Labelled>
-        {color !== undefined && <ColorPicker value={color} onChange={setColor} />}
+        {color !== undefined && !fixed && <ColorPicker value={color} onChange={setColor} />}
+        {onRemove && (
+          <div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={readOnly} disabled={serverReadOnly} onChange={(e) => setReadOnly(e.target.checked)} />
+              {texts.readOnly}
+            </label>
+            <p className="pl-5 text-sm text-zinc-500">{serverReadOnly ? texts.serverReadOnly : texts.readOnlyNote}</p>
+            {readOnly && !before.readOnly && readOnlyEnds && (
+              <p role="status" className="pl-5 text-sm text-amber-800 dark:text-amber-300">
+                {readOnlyEnds}
+              </p>
+            )}
+          </div>
+        )}
         {save.isError && <Failure>{save.error.message}</Failure>}
         {exportUrl && (
           <p>
@@ -63,7 +84,7 @@ export default function CollectionDialog({ texts, before, onSave, onRemove, expo
             </a>
           </p>
         )}
-        {onRemove && (
+        {onRemove && !before.readOnly && !readOnly && (
           <button
             type="button"
             onClick={() => setRemoving(true)}

@@ -74,11 +74,14 @@ export type Texts = {
     changeOne: (args: { name: string }) => string;
     create: string;
     name: string;
+    readOnly: string;
+    readOnlyNote: string;
     remove: string;
     removeForGood: string;
     removeText: (args: { name: string }) => string;
     removed: (args: { name: string }) => string;
     save: string;
+    serverReadOnly: string;
     typeName: string;
   };
   app: {
@@ -113,6 +116,7 @@ export type Texts = {
     eventsFailed: (args: { reason: string }) => string;
     failed: (args: { reason: string }) => string;
     goTo: string;
+    invitationsEnd: string;
     isAllDay: string;
     isCancelled: string;
     isDeclined: string;
@@ -139,11 +143,14 @@ export type Texts = {
       threeDays: string;
       week: string;
     };
+    readOnly: string;
+    readOnlyNote: string;
     remove: string;
     removeForGood: string;
     removeText: (args: { name: string }) => string;
     removed: (args: { name: string }) => string;
     save: string;
+    serverReadOnly: string;
     title: string;
     today: string;
     truncated: string;

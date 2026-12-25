@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { t, type CollectionTexts } from "./i18n";
-import { Icon } from "./parts";
+import { Icon, Lock } from "./parts";
 import { errorText } from "./ui";
 
 type Item = { id: number; name: string; hidden: boolean; readOnly: boolean };
@@ -39,17 +39,16 @@ export default function CollectionList<T extends Item>({ title, texts, items, co
               {item.name}
             </span>
           </label>
-          {!item.readOnly && (
-            <button
-              type="button"
-              aria-label={texts.changeOne({ name: item.name })}
-              title={texts.change}
-              onClick={() => onChange(item)}
-              className={iconButton}
-            >
-              <Icon path="M4 20h4L19 9l-4-4L4 16v4z" className="h-3.5 w-3.5" />
-            </button>
-          )}
+          {item.readOnly && <Lock label={t.davLogin.readOnly} />}
+          <button
+            type="button"
+            aria-label={texts.changeOne({ name: item.name })}
+            title={texts.change}
+            onClick={() => onChange(item)}
+            className={iconButton}
+          >
+            <Icon path="M4 20h4L19 9l-4-4L4 16v4z" className="h-3.5 w-3.5" />
+          </button>
         </div>
       ))}
       {hide.isError && (

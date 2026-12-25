@@ -12,7 +12,9 @@ import { language, say, t } from "./i18n";
 import { Failure } from "./parts";
 import { accountsQuery, calendarsQuery, invitationQuery, outboxQuery, reloadCalendar } from "./queries";
 import { queryClient } from "./session";
-import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { errorBox, warningBox } from "./ui/classes";
+import { Select } from "./ui/Field";
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const when = (e: CalendarEvent) => formatWhen(toEntry(e, {} as Calendar, timeZone), timeZone);
@@ -163,13 +165,13 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
           {!inCalendar && usable.length > 1 && (
             <label className="flex items-center gap-2">
               <span className="shrink-0 text-muted">{t.event.calendar}</span>
-              <select className={`${field} !mt-0 max-w-60`} value={calendarId} onChange={(x) => setCalendarId(Number(x.target.value))}>
+              <Select className="max-w-60" value={calendarId} onChange={(x) => setCalendarId(Number(x.target.value))}>
                 {usable.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           {v.canAnswer ? (
@@ -195,16 +197,16 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
             <p className="text-muted">{t.invitation.noOrganizer}</p>
           )}
           {v.state === "newer" && v.stored && !v.rescheduled && (
-            <button type="button" disabled={blocked} onClick={() => save.mutate({ decision: "update", keep: true, comment: "" })} className={secondaryButton}>
+            <Button disabled={blocked} onClick={() => save.mutate({ decision: "update", keep: true, comment: "" })}>
               {t.invitation.update}
-            </button>
+            </Button>
           )}
         </>
       )}
       {active && hasPlace && v.kind === "cancel" && (
-        <button type="button" disabled={blocked} onClick={() => save.mutate({ decision: "remove", keep: false, comment: "" })} className={primaryButton}>
+        <Button kind="main" disabled={blocked} onClick={() => save.mutate({ decision: "remove", keep: false, comment: "" })}>
           {t.invitation.remove}
-        </button>
+        </Button>
       )}
       {save.isError && <Failure>{save.error.message}</Failure>}
     </>
@@ -232,19 +234,19 @@ function Enter({ v, disabled, onEnter }: { v: Data; disabled: boolean; onEnter: 
       {unclear && (
         <label className="flex items-center gap-2">
           <span className="shrink-0 text-muted">{t.invitation.countsFor}</span>
-          <select className={`${field} !mt-0`} value={participant} onChange={(x) => setParticipant(x.target.value)}>
+          <Select value={participant} onChange={(x) => setParticipant(x.target.value)}>
             <option value="">{t.invitation.asNew({ address: v.answerer?.addr ?? "" })}</option>
             {others.map((a) => (
               <option key={a.addr} value={a.addr}>
                 {person(a)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
-      <button type="button" disabled={disabled} onClick={() => onEnter(participant)} className={primaryButton}>
+      <Button kind="main" disabled={disabled} onClick={() => onEnter(participant)}>
         {participant === "" ? t.invitation.enterNew : t.invitation.enter}
-      </button>
+      </Button>
     </div>
   );
 }

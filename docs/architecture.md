@@ -136,7 +136,7 @@ that needs them.
   IMAP when a message is opened, over a connection of its own that is closed
   after three minutes without use. The parsed messages used last stay in memory
   (50 MB). Messages over 50 MB cannot be opened. Only the first 200 characters
-  are stored, as `snippet`, once a message was opened.
+  are stored, as `snippet`, see [Previews](#previews-m11).
 - **Views across accounts** (`cache/views.go`) are queries on the cache, which is why it
   exists: all inboxes, and in the same way sent, drafts, archive, junk and trash, which are
   the folders with that role in every enabled account. "Starred" has what is flagged in all
@@ -186,6 +186,41 @@ that needs them.
   then reloads it. Events are not stored, so it reloads everything after
   reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
   tab uses one, so the reverse proxy should speak HTTP/2.
+
+### Previews (M11)
+
+Lists show the start of each text. The sync loads it after the message itself
+(`internal/mail/sync/previews.go`).
+
+- **What is loaded:** the structure of the message, then the beginning of its first text part with
+  `BODY.PEEK[…]<0.n>`: 4 KB of plain text or 8 KB of HTML. If that has only a quotation or a style
+  sheet, or the part is blank, the next request doubles it or takes the next part. After three
+  requests, at most 32 KB, it is enough. Nothing is marked as read, and only 200 characters are kept.
+- **The rules** are in `mime.Preview` and `Message.Snippet`, the same for a part that is cut and for
+  an opened message: no quotations, also with an answer below or between, no frame of OpenPGP, no
+  invisible characters. A character, a tag or an entity that was cut in half is left out. Encrypted
+  messages have none.
+- **Which messages:** first what a list or a conversation has just shown (`ShowPreviews`), then new
+  mail, then the newest 200 of the inbox and 50 of each other folder. That is two pages of the inbox
+  and more than a screen elsewhere; with 100 folders it is still only about 25 MB, once. All
+  others wait until they are shown, so neither a first sync nor an update reads a whole mailbox. At
+  most 1000 messages wait at a time.
+- **What comes first:** previews use the second connection of the sync, so no server sees another
+  login. New mail and flags of the inbox come over the first one, and opening has its own. The second one
+  looks at all folders first when it is time to, and loads 50 previews at once in between. Older messages
+  of a first sync make room for what someone is looking at.
+- **Failures:** a batch may take a minute. If it fails, its messages are tried once more, each
+  alone, and one that fails again gets an empty preview until it is opened. After each failure
+  previews wait, from ten seconds up to 15 minutes. The sync of the inbox and its state do not
+  notice. The log only says how many failed.
+- **`snippet`** is `NULL` until someone has looked, and empty if there is nothing to show.
+- **Browsers** get `mailbox.previews` and load only lists and conversations again, not the numbers in the
+  menu. The third line of a row is as high without a preview, so nothing moves.
+- **1000 new messages** (42 MB: plain, with HTML, only HTML with 11 KB of styles, with files) took
+  5.1 MB and 100 commands. All had their preview after 0.8 seconds with Dovecot and 5.6 with
+  GreenMail; with 50 ms more for each command, after 7 and 9, the first ones after one. Measure
+  again with
+  `SCRINIUM_MEASURE=1 go test ./internal/mail/sync -run MeasurePreviews -v`.
 
 ### Conversations (M8)
 
@@ -1214,8 +1249,7 @@ new frame, with their layout from before (tasks 43 to 46).
   message, and every message has the same as a menu.
 - **"Drafts" opens the page with all drafts,** not the view of the Drafts folders: what was
   written here may not be in any folder, or be older there. The arrow shows the folders.
-- **The preview** is what the cache has: a message that was never opened has none, because no
-  texts are loaded for lists.
+- **The preview** comes a moment after the message, see [Previews](#previews-m11).
 - **Keyboard:** Tab leads to one entry of the rail and one row of the list, and the arrow keys
   move there. The heading of the page (`h1`) is the subject of the open message, otherwise the
   name of the list. The list is a region beside `main`, except on phones, where it is `main`.
@@ -1508,3 +1542,4 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | The drawer is an entry in the history (M11) | Phones close things with the back gesture. Otherwise it would leave the page and keep the drawer open |
 | 2026-12-25 | Pages are tested in an installed Chrome, without a package (M11) | What shows where, the keyboard and the size of targets can only be seen in a browser. Playwright would be a large dependency for that; what is needed of the protocol takes 200 lines |
 | 2026-12-25 | No preview for messages that were never opened (M11) | Loading the start of every text would be a second first sync. The plan can still decide otherwise |
+| 2026-12-25 | Previews also for messages that were never opened, but only for new ones, the newest of each folder and those in a list (M11) | Replaces the line above. New mail is what the preview is for. A few kilobytes for each, over a connection that is there anyway, and the rest of a large mailbox is only read when someone looks at it |

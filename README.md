@@ -72,7 +72,7 @@ make services-up # start throwaway test servers: GreenMail and Dovecot (mail), R
 make rustical-user  # once: create the RustiCal user "dev" and print an app token for the tests
 make seed        # put a few test messages into alice@example.test
 
-SCRINIUM_DATA_DIR=./.data go run ./cmd/scrinium user add me   # once: create your login
+SCRINIUM_DATA_DIR=./.data go run ./cmd/scrinium user add me   # once: create your login, as an administrator
 
 make dev-api     # terminal 1: Go server on http://localhost:8080
 make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
@@ -130,9 +130,22 @@ Then create the first user. There is no default login and no setup page:
 podman exec -it scrinium /scrinium user add me
 ```
 
-`user passwd <name>` changes a password and logs that user out everywhere. Passkeys stay; the user
-can delete them in the settings.
-Both commands ask for the password on a terminal, or read it from stdin.
+**The first user is an administrator.** After an update from a version without administrators, it is
+the oldest user. These commands manage the others, also while Scrinium runs:
+
+| `scrinium user …` | |
+|-------------------|---|
+| `add [--admin] <name>` | Creates a user, and asks for the password |
+| `invite <name>` | Prints a link with which the user chooses a password. It works once, for seven days, and needs `SCRINIUM_PUBLIC_URL`. The page behind it is not there yet: it comes with M11 |
+| `passwd <name>` | Changes a password and logs that user out everywhere. Passkeys stay; the user can delete them in the settings |
+| `list` | Shows all users: administrators, who is locked, when they were last here, open invitations |
+| `admin <name> on` or `off` | Makes someone an administrator, or takes it back |
+| `lock <name>`, `unlock <name>` | A locked user is logged out everywhere and cannot log in. Nothing is deleted, and their mail is still loaded |
+| `delete <name>` | Deletes a user and everything Scrinium has of them, also drafts and messages that are not sent yet. It asks for the name again. Mail stays on the mail servers, calendars and contacts on the calendar server; remove their user there, too |
+
+`add` and `passwd` ask for the password on a terminal, or read it from stdin. One administrator
+who can log in always has to be left. Administrators manage users, but they do not see anyone's mail,
+calendars or contacts. What a command changes reaches open pages within half a minute.
 
 It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
 Container images are published to `ghcr.io/<owner>/scrinium` by the CI
@@ -190,7 +203,7 @@ All settings are environment variables:
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts stored passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_DAV_URL` | | Address of the calendar and contacts server as Scrinium reaches it, such as `http://localhost:5232`, see [docs/calendar.md](docs/calendar.md). Without it there are no calendar and no contacts |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
-| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Needed for signing in with Google or Microsoft. Passkeys belong to its domain: after changing it, they have to be added again. Push services see it as the sender of notifications; without it, they see the address the browser used |
+| `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Needed for signing in with Google or Microsoft, and for inviting users. Passkeys belong to its domain: after changing it, they have to be added again. Push services see it as the sender of notifications; without it, they see the address the browser used |
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [docs/oauth.md](docs/oauth.md) |
 | `SCRINIUM_GOOGLE_CLIENT_SECRET_FILE` | | File with the secret of that client |
 | `SCRINIUM_MICROSOFT_CLIENT_ID` | | OAuth client for signing in with Microsoft, see [docs/oauth.md](docs/oauth.md) |

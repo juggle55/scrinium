@@ -37,7 +37,11 @@ brief in `docs/tasks/` you were asked to carry out.
 - Every handler that takes an id from the browser, in the path, the query or the
   body, asks `internal/access` first (`may` in `internal/server/access.go`) and
   goes on with the owner it names, not with the user. A new kind of id gets a
-  line there.
+  line there. The exception is `/api/v1/admin/`, where ids are those of users: only
+  administrators get there, because of the path, and they never see what others have.
+- What belongs to a user has a reference with `ON DELETE CASCADE`, and a new table gets a
+  row in `everything` in `internal/auth/users_test.go`. What is kept in memory for a
+  user ends in `deleteUser` in `internal/server/users.go`.
 - New routes only through the table in `internal/server/routes.go`, with who may call
   them. The handler takes a struct and returns its answer and an error; see
   "Typed routes and queries" in `docs/architecture.md`.

@@ -41,7 +41,7 @@ in the same process and its state lives in SQLite.
 internal/config      environment variables
 internal/db          SQLite connection, embedded migrations, helpers for transactions
 internal/server      HTTP routing, API handlers, SPA serving
-internal/auth        login, passkeys and sessions (M1/M9)
+internal/auth        login, passkeys, sessions, users and invitations (M1/M9/M10)
 internal/webauthn    checking passkeys (M9)
 internal/oauth       signing in at mail providers (M3)
 internal/secrets     encryption of stored credentials (M1)
@@ -680,16 +680,21 @@ Notes on the two servers:
 
 ## Security
 
-- **Login:** users are created on the command line (`scrinium user add`),
-  from M11 also by administrators in the settings, and log in with a password (Argon2id, RFC 9106's second recommended option).
+- **Login:** users are created on the command line (`scrinium user add`) or by
+  [administrators](#users-and-administrators-m10-m11), from M11 also in the settings, and log in
+  with a password (Argon2id, RFC 9106's second recommended option)
   or with a [passkey](#passkeys-and-logins-m9). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
   cookie whose name starts with `__Host-`, so no other subdomain can set it;
   the database holds only its SHA-256 hash. They end after 30 days without use,
-  on logout, when the user ends them from another browser, and when the password changes.
-- **Every `/api/` route except login needs a session.** The table of routes says
+  on logout, when the user ends them from another browser, when the user is locked, and when the
+  password changes. The one with which users change it themselves goes on.
+- **Every `/api/` route except login and invitations needs a session.** The table of routes says
   for each who may call it, and nothing else registers routes. A test has the
   short list of those that anyone may call, so a new one there has to be meant.
+- **Everything under `/api/v1/admin/` needs an administrator.** The path decides, not the table, so
+  a new route there is protected even if its entry is wrong. The answer for others is a 403
+  with the code `onlyAdministrators`; the code `confirmFirst` means something else, see below.
 - **Every id from the browser is checked by `internal/access`** before a handler
   does anything with it. It names the owner, for whom the rest is done. What is
   not allowed gets the same answer as an id that never existed. That is 404,
@@ -698,7 +703,8 @@ Notes on the two servers:
   turning off what is gone succeeds, and an import that has ended is a 400. The
   route test (`internal/server/routes_test.go`) calls every route of the table
   as a second user, compares the answers and the whole database, and checks that
-  every handler asks.
+  every handler asks. Then it does the same with an administrator. The routes under
+  `/api/v1/admin/` do not ask: their ids are those of users, not of what users have.
 - **CSRF:** requests other than GET and HEAD need an `Origin` (or `Referer`)
   that matches `Host`. Reverse proxies must pass `Host` through. GET requests
   change nothing, because a link on any website can send one: opening a message
@@ -709,7 +715,8 @@ Notes on the two servers:
   per address. `X-Forwarded-For` counts only from `SCRINIUM_TRUSTED_PROXIES`.
   At most two passwords are checked at once, because each needs 64 MiB. The
   list of failures is limited. Refused attempts do not count, and the longest
-  blocks are the last to be dropped, so nobody can push out their own.
+  blocks are the last to be dropped, so nobody can push out their own. Wrong
+  links of invitations count for the address.
 - **Slow clients:** a request without a session has 30 seconds to arrive. With a
   session, 30 seconds without any data end it, so slow uploads work. Unused
   connections close after 3 minutes.
@@ -794,7 +801,8 @@ Notes on the two servers:
   lags behind is noticed each time.
 - **The limiter** counts failures by address only. With the name, strangers could lock people out.
 - **Adding and deleting needs a confirmation** (`sessions.confirmed_at`): the password or a passkey,
-  or a login with a passkey, in the last five minutes. An open window is not enough. Guessing the
+  a login with a passkey, or a password that was chosen just now, in the last five minutes. So does
+  what administrators do to let someone else in. An open window is not enough. Guessing the
   password there is limited like at the login.
 - **The password stays,** also for getting back in after losing a device. Passkeys survive a new
   password.
@@ -802,8 +810,8 @@ Notes on the two servers:
   The page renews the challenge of the suggestions every four minutes.
 - **Ending a login** deletes the session and with it its notifications, and tells the hub, which
   sends `session.ended` to the open pages of this session and closes their streams. The pages
-  forget what they have loaded. `scrinium user passwd` is another process, so pages notice within
-  25 seconds.
+  forget what they have loaded. The command line is another process, so pages notice within
+  25 seconds what it does.
 - **New browsers:** a cookie of its own (`scrinium_browser`, 400 days) outlives the session and gives
   access to nothing. Only tokens that Scrinium has given out to this user count (table
   `browsers`), so nobody can pass for a known browser. A login without one is announced on
@@ -968,6 +976,8 @@ Notes on the two servers:
     JSON or reads a form with files. Raw handlers write their answer themselves,
     but take their parameters in the same way. `upTo` allows a larger body, and
     `stoppable` is for searches, which the browser ends when the user types on.
+  - **Who may call it** is `users`, `anyone` or `administrators`, which is the same as being
+    under `/api/v1/admin/`.
   - Handlers get no request. The few that need more than their input (cookies,
     the host, the address of the browser) ask `requestOf`.
 - **The browser's functions:** `make types` writes `web/src/apiClient.ts`, with one
@@ -1126,27 +1136,56 @@ light and dark. Calendar, contacts and settings follow the same parts.
 ## Users and administrators (M10, M11)
 
 Scrinium has had several users since M1, each with their own accounts, calendar
-login and settings, but only the command line could create them.
+login and settings, but only the command line could create them. The server can do
+the following since task 35; the pages come with task 39.
 
-- **Administrators** (`users.admin`, task 35 on the server, task 39 in the
-  settings) manage users:
-  create them, invite them, reset a password (which logs that user out
-  everywhere), lock and delete them. The migration makes the oldest user an
-  administrator; `scrinium user add --admin` makes more.
-- **An invitation** is a link that is valid for seven days and sets the
-  password. Only its hash is stored. It needs `SCRINIUM_PUBLIC_URL`. Nobody can
-  register without one.
+- **Administrators** (`users.admin`) manage users: create them, invite them, reset a password,
+  lock and unlock them, make them administrators, and delete them. The oldest user became one with
+  the migration, and the first user of a new installation is one; `scrinium user add --admin` and
+  `user admin <name> on` make more. The command line can do the same as the routes, with the same rules
+  (`internal/auth/users.go`).
 - **Administrators do not see other users' data**: no accounts, mail,
-  calendars, contacts or settings, and they cannot log in as someone else.
-- **Deleting a user** removes everything Scrinium has of them, drafts and outbox
-  included, after the administrator has entered their own password again. Mail
+  calendars, contacts or settings, and they cannot log in as someone else. The list of users has names,
+  roles, locks, open invitations, and when someone was last here. `internal/access` knows
+  nothing about administrators. Whoever resets a password could use the new one, of course, but
+  not unnoticed: the user's own does not work any more.
+- **They confirm again who they are** before they delete a user, make an administrator, reset a password
+  or invite a user again. It is the same confirmation as for [passkeys](#passkeys-and-logins-m9): the
+  password or a passkey, for five minutes. An invitation is included, because whoever has the link
+  can log in as that user. Creating someone new, locking and taking a role back need none.
+- **One administrator who can log in is always left.** Someone who is locked, or has not used their
+  invitation yet, does not count (view `working_admins`). Nobody can demote, lock or delete the last one,
+  or take their password in exchange for an invitation, themselves included. The check and the change are in one
+  transaction. It has the lock for writing from its start, so two requests at once, or a request and
+  the command line, cannot get past it.
+- **Locked users** (`users.locked`) have no sessions and no notifications and get no new ones. Every login
+  goes through `start` in `internal/auth/sessions.go`, after the password or passkey was checked, and
+  only there do they learn it. To everyone else they look like any other user, also in
+  how long the answer takes. Nothing else changes: their mail is still synced, and scheduled
+  messages still go out.
+- **An invitation** is a link that is valid for seven days and sets the password, once. There is one for
+  each user at most (`user_invitations`): a new one ends the one before. So does a new password from
+  elsewhere, because the link could replace it. Only its hash is stored, so the link is shown
+  once. The token is after the `#`, which browsers do not send, so it is in no log. It needs
+  `SCRINIUM_PUBLIC_URL`, and the API says so without it. Nobody can register without one.
+  - Until it is used, users who are new or whose password was reset have none
+    (`password_hash` is empty). Inviting again changes nothing for someone who has one.
+  - Using it ends all sessions from before, and counts as a confirmation, for adding a passkey right after.
+  - An invitation that has ended, was replaced or never existed gets the same answer.
+- **Resetting a password** logs the user out everywhere. Passkeys (task 30) stay, unless the
+  administrator also removes them, for example after a lost device.
+- **Deleting a user** removes everything Scrinium has of them, drafts and outbox included. Mail
   stays on the mail servers and collections on the calendar server; Scrinium
   does not manage the users of the calendar server.
-- There is always one administrator left: nobody can remove or demote the last
-  one, themselves included.
-- Every user can change their own password in the settings, with the old one.
-- Passkeys (task 30) stay when an administrator resets a password, unless the
-  administrator also removes them, for example after a lost device.
+  - In SQLite, `ON DELETE CASCADE` does all of it. `outbox.account_id` has none on purpose: deleting an account must
+    not delete unsent mail. With the user, both go in one statement. `TestDeletingAUserLeavesNothing` reads
+    the tables from the database, and fails for a new one until it has a row there.
+  - In memory, the sync of all accounts stops first, then sessions, live updates, imports, challenges and what
+    could be undone end. When the command line deletes a user, the sync looks once
+    a minute for accounts that are gone.
+  - Ids of users are not used again, because a request may still run for one who is gone.
+- Every user can change their own password, with the old one. It ends their other sessions and an open
+  invitation.
 - Settings for the whole server stay in environment variables. The
   administrator role does not move OAuth secrets into the database.
 
@@ -1313,3 +1352,8 @@ login and settings, but only the command line could create them.
 | 2026-12-24 | sqlc was taken: it reads all migrations, with FTS5, triggers and views (M10) | 251 queries are generated and 13 stay written by hand: 8 are put together at runtime, 5 belong to the migrations. The bytecode of old and new queries was compared, and where it differs, their results. sqlc is run with `go run` and a fixed version, because the `tool` directive would add its modules to `go.mod` |
 | 2026-12-24 | One package of queries for each package that uses them, not one for all (M10) | Who may touch which table stays visible, names need no prefix, and a query is next to its code |
 | 2026-12-24 | Lists of ids stay JSON arrays in queries (M10) | `sqlc.slice` makes one parameter of each value, and SQLite allows 32,766. An empty list would become `NULL`, with which `NOT IN` finds nothing |
+| 2026-12-25 | The path decides that a route is for administrators, not its entry in the table (M10) | A new route is safe before anyone thinks about it |
+| 2026-12-25 | Administrators confirm with the password or a passkey, like for passkeys (M10) | One rule for everything that lets someone in for good. A passkey proves more than a password |
+| 2026-12-25 | Only administrators who can log in count as the last one (M10) | One who is locked, or has not used their invitation, cannot help anyone |
+| 2026-12-25 | A locked user keeps everything, and their mail is still synced (M10) | Locking is about who gets in. It can be taken back at any time, and nothing is missing then |
+| 2026-12-25 | Ids of users are never used again, with a trigger and `settings` (M10) | `AUTOINCREMENT` would need a new table, and dropping the old one would delete everything that refers to it |

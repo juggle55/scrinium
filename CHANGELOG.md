@@ -25,6 +25,11 @@ Settling in (milestone M9).
 - **Languages are files:** whoever runs Scrinium can add a language, or change single texts, with
   a file in the data volume and a restart. [docs/translating.md](docs/translating.md) tells how.
 - `SCRINIUM_PUBLIC_URL` can be set without Google or Microsoft.
+- **Administrators:** the oldest user becomes one with this update. New commands list, lock,
+  unlock and delete users, make administrators, and print a link with which someone chooses their own
+  password: `scrinium user list`, `lock`, `unlock`, `delete`, `admin` and `invite`, and `user add --admin`.
+  Administrators do not see anyone's mail, calendars or contacts. The pages for all this, also for
+  changing your own password and for the link itself, come with the new interface.
 - After this update, the first login with each browser counts as new.
 
 ## v0.8.0

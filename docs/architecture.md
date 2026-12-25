@@ -430,8 +430,8 @@ accounts except junk, trash and drafts.
 - **Sent** means that it lies in a Sent folder, or is from an address of the user.
 - **Whose:** `internal/access` is asked about the contact, and the mail is always that of the user who asks.
   That stays so when contacts are shared (M12).
-- **Speed** with 100,000 messages: 7 ms for an address that never occurs, 36 ms for one in every fifth message,
-  77 ms for one in every message, and 94 ms if 20,000 others only look similar. Measure again with
+- **Speed** with 100,000 messages: 7 ms for an address that never occurs, 42 ms for one in every fifth message,
+  83 ms for one in every message, and 103 ms if 20,000 others only look similar. Measure again with
   `go test ./internal/mail/cache -run '^$' -bench Exchanged -benchtime 20x`.
 
 **Contacts and events** (M5) are searched on the same page, with requests of their own
@@ -1604,6 +1604,6 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
 | 2026-12-25 | A finger that starts at the edge of a phone never moves the calendar (M11) | Phones go back from there. In between, the calendar keeps the browser from going back as well, which some do from anywhere: one movement would count twice |
 | 2026-12-25 | Today's events next to the mail open in the calendar like those of the search (M11) | One step back leads to the message, whether with the button of the browser or by closing the event |
 | 2026-12-25 | The days of the small month are smaller than 44 px (M11) | Seven of them share 248 px. They are above the 24 px of WCAG 2.2, and arrow keys, the arrows of the view and the list lead to the same days |
-| 2026-12-25 | The latest messages with a contact compare whole addresses, after the index has found candidates (M11) | The index knows only parts of words. A table with the people of every message would answer faster, but would grow with all mail, and the slowest case takes under 0.1 s |
+| 2026-12-25 | The latest messages with a contact compare whole addresses, after the index has found candidates (M11) | The index knows only parts of words. A table with the people of every message would answer faster, but would grow with all mail, and the slowest case takes 0.1 s |
 | 2026-12-25 | A message from a contact opens in its folder, and closing it leads back to the contact (M11) | Everything that can be done with a message is there. The way back is in the history, as for contacts from the search |
 | 2026-12-25 | The order of the contacts is two chips instead of a select (M11) | They look like the filters of the mail in the same place, and take one click |

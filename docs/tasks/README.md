@@ -45,16 +45,18 @@ previous one.
 | 36 | [Read-only connections](36-read-only.md) | M10 |
 | 37 | [Themes, tokens and building blocks](37-themes.md) | M11 |
 | 38 | [The mail screens](38-mail-screens.md) | M11 |
-| – | ⏸ Calendar, contacts and settings in the new shape: written from the plan | M11 |
-| 39 | ⏸ [Users in the settings](39-users-page.md) | M11 |
-| 40 | ⏸ [Sharing: tables and managing shares](40-sharing.md) | M12 |
-| 41 | ⏸ [Shared mail](41-shared-mail.md) | M12 |
-| 42 | ⏸ [Shared calendars and address books](42-shared-calendars.md) | M12 |
+| 43 | [The calendar screens](43-calendar-screens.md) | M11 |
+| 44 | [The contact screens](44-contact-screens.md) | M11 |
+| 45 | [The settings screens](45-settings-screens.md) | M11 |
+| 46 | [The form for writing](46-writing-screens.md) | M11 |
+| 39 | [Users in the settings](39-users-page.md) | M11 |
+| 40 | [Sharing: tables and managing shares](40-sharing.md) | M12 |
+| 41 | [Shared mail](41-shared-mail.md) | M12 |
+| 42 | [Shared calendars and address books](42-shared-calendars.md) | M12 |
 
-⏸ **waits for the rest of the plan** in [`docs/ui-plan.md`](../ui-plan.md): calendar,
-contacts and settings in the new shape. Do not start these until their part of the plan is
-answered and the briefs are written or updated from it. Tasks 31 to 38 can be done in order:
-the plan has what 37 and 38 need, and `docs/ui/` has the designs.
+**The order is that of the table, not of the numbers:** 43 to 46 were written later and come
+before 39. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has
+designs for mail only; the briefs say how to go on from there.
 
 ## How to run a task
 

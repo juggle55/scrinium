@@ -52,7 +52,7 @@ shared account. This is the most important test of M12.
 ## The grantee's side, for now
 
 - A live update when a share starts, changes or ends.
-- In the settings, "Shared with you": owner, what, permission, and a switch to
+- An area "Shared with you" in the settings (task 45): owner, what, permission, and a switch to
   hide it. Tasks 41 and 42 show the contents.
 
 ## Out of scope

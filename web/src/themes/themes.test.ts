@@ -77,14 +77,16 @@ test("everything can be read on what it is shown on", () => {
 
 test("every colour is in the list of pairs", () => {
   const used = new Set(pairs.flatMap(({ what, on, over: layer }) => [...what, ...on, ...(layer ? [layer[0]] : [])]));
-  // Faint on purpose: it is never the only thing that shows something.
-  assert.deepEqual(tokenNames.filter((name) => !used.has(name)), ["line", "shade"]);
+  // Faint on purpose: they are never the only thing that shows something.
+  assert.deepEqual(tokenNames.filter((name) => !used.has(name)), ["line", "line-soft", "line-short", "shade"]);
 });
 
 test("contrast has clear lines, too", () => {
   for (const { id, name, colors } of themes.filter(({ id }) => id === "contrast")) {
     for (const on of pages) {
-      assert.ok(contrast(colors.line, colors[on]) >= least(id, "shape"), `${name}: line on ${on}`);
+      for (const line of ["line", "line-soft", "line-short"] as const) {
+        assert.ok(contrast(colors[line], colors[on]) >= least(id, "shape"), `${name}: ${line} on ${on}`);
+      }
     }
   }
 });

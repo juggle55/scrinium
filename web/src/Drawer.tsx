@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "./i18n";
 import { createStore } from "./store";
+import { Drawer } from "./ui/Drawer";
 import { Icon } from "./ui/Icon";
 
 /** Where Tailwind's "md" begins and the sidebar has its place next to the page. */
@@ -27,25 +28,24 @@ export function MenuButton() {
   );
 }
 
-/** A modal dialog, so the browser keeps the focus inside and handles Escape. */
-export default function Drawer({ location, children }: { location: string; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
+/** The sidebar in narrow windows. */
+export default function SidebarDrawer({ location, children }: { location: string; children: ReactNode }) {
   const openedAt = useRef(location);
 
   useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
     const query = window.matchMedia(wide);
     const close = () => query.matches && drawer.set(false);
     close();
     query.addEventListener("change", close);
     return () => {
       query.removeEventListener("change", close);
-      dialog.close();
-      // The button that had the focus is gone if another page was opened.
-      if (!document.activeElement || document.activeElement === document.body) {
-        document.querySelector<HTMLElement>("[data-menu]")?.focus();
-      }
+      // The button that had the focus is gone if another page was opened. The dialog
+      // gives it back only after it was closed.
+      queueMicrotask(() => {
+        if (!document.activeElement || document.activeElement === document.body) {
+          document.querySelector<HTMLElement>("[data-menu]")?.focus();
+        }
+      });
     };
   }, []);
   useEffect(() => {
@@ -55,25 +55,11 @@ export default function Drawer({ location, children }: { location: string; child
   }, [location]);
 
   return (
-    <dialog
-      ref={ref}
-      aria-label={t.menu}
-      onCancel={(e) => {
-        e.preventDefault(); // React removes it
-        drawer.set(false);
-      }}
-      // Some browsers do not ask before they close it.
-      onClose={() => !ref.current?.open && drawer.set(false)}
-      onClick={(e) => {
-        const target = e.target as HTMLElement;
-        // Outside, or on the page that is already open.
-        if (target === ref.current || target.closest("[aria-current=page]")) {
-          drawer.set(false);
-        }
-      }}
-      className="m-0 h-full max-h-none w-72 max-w-[85vw] bg-surface-side p-0 text-text shadow-float backdrop:bg-shade/45"
-    >
-      <div data-drawer className="flex h-full flex-col">{children}</div>
-    </dialog>
+    <Drawer label={t.menu} onClose={() => drawer.set(false)} className="w-72 max-w-[85vw]">
+      {/* Also for a click on the page that is already open. */}
+      <div className="contents" onClick={(e) => (e.target as HTMLElement).closest("[aria-current=page]") && drawer.set(false)}>
+        {children}
+      </div>
+    </Drawer>
   );
 }

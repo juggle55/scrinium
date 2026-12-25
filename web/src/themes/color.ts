@@ -62,7 +62,7 @@ export function shade(color: string, on: string[], least: number): string {
   const end = worst("#000000") > worst("#ffffff") ? 0 : 1;
   for (let share = 0; share < 1; share += 0.01) {
     // Light shades look pale otherwise.
-    const candidate = share === 0 ? start : withLightness(start, (l) => l + (end - l) * share, end ? 1.35 : 1);
+    const candidate = share === 0 ? start : withLightness(start, (l) => l + (end - l) * share, end ? 1.2 : 1);
     if (worst(candidate) >= least) {
       return candidate;
     }

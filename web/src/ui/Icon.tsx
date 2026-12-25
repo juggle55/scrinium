@@ -24,7 +24,7 @@ export function Icon({ name, size = 20, filled = false, label, className = "" }:
       height={size}
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth={strokes[name] ?? 1.8}
+      strokeWidth={strokes[name] ?? (size < 14 ? 2.4 : 1.8)}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={`shrink-0 ${className}`}

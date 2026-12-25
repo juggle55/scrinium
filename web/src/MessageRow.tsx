@@ -29,7 +29,7 @@ export default function MessageRow({
   const weight = m.seen ? "" : "font-semibold";
   return (
     <div
-      className={`flex h-full w-full items-center border-b border-line/50 ${
+      className={`flex h-full w-full items-center border-b border-line-soft ${
         selected || checked ? "bg-selected" : "hover:bg-selected/50"
       }`}
     >

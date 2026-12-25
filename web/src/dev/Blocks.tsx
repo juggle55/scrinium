@@ -1,0 +1,208 @@
+import type { ReactNode } from "react";
+import { ShownTheme, themes, type Shown } from "../themes";
+import { tokens, tokenNames } from "../themes/tokens.ts";
+import { Attachment } from "../ui/Attachment";
+import { Avatar } from "../ui/Avatar";
+import { Button } from "../ui/Button";
+import { Chip } from "../ui/Chip";
+import { Count } from "../ui/Count";
+import { Dot } from "../ui/Dot";
+import { FolderRow } from "../ui/FolderRow";
+import { Icon } from "../ui/Icon";
+import { IconButton } from "../ui/IconButton";
+import { icons, type IconName } from "../ui/icons.ts";
+import { MessageRow } from "../ui/MessageRow";
+import { RailItem } from "../ui/RailItem";
+import { SearchField } from "../ui/SearchField";
+import { SplitButton } from "../ui/SplitButton";
+import { Tag } from "../ui/Tag";
+import { Toolbar, ToolbarGroup } from "../ui/Toolbar";
+import sample from "./sample.json";
+import { accounts, Actions, Filters, Folders, more, scenes } from "./Scenes";
+
+// /dev/ui shows every block with its states, in every theme and mode. It needs no
+// server and no login.
+//   ?theme=neutral&mode=dark   only one of them
+//   ?scene=phone-list          one of the pictures in docs/ui, put together from blocks
+
+const none = () => {};
+const { actions, folders, messages, parts } = sample;
+
+function Look({ look, children, className = "" }: { look: Shown; children: ReactNode; className?: string }) {
+  return (
+    <ShownTheme value={look}>
+      <div data-scene data-theme={look.theme} data-mode={look.mode} className={`bg-surface-list text-14 text-text ${className}`}>
+        {children}
+      </div>
+    </ShownTheme>
+  );
+}
+
+export default function Blocks() {
+  const query = new URLSearchParams(window.location.search);
+  const looks = themes
+    .flatMap((theme) => (["light", "dark"] as const).map((mode) => ({ theme, mode })))
+    .filter(({ theme, mode }) => (query.get("theme") ?? theme) === theme && (query.get("mode") ?? mode) === mode);
+  const scene = scenes[query.get("scene") as keyof typeof scenes];
+  if (scene) {
+    return <Look look={looks[0]}>{scene}</Look>;
+  }
+  return looks.map((look) => (
+    <Look key={look.theme + look.mode} look={look} className="p-6">
+      <h1 className="mb-4 text-26 font-semibold">
+        {look.theme}, {look.mode}
+      </h1>
+      <Gallery />
+      <div className="mt-6 flex flex-wrap gap-4 max-md:hidden">
+        {(["phone-list", "phone-menu", "phone-message"] as const).map((name) => (
+          <iframe key={name} title={name} src={`/dev/ui?scene=${name}&theme=${look.theme}&mode=${look.mode}`} className="h-211 w-97.5 border border-line-strong" />
+        ))}
+      </div>
+    </Look>
+  ));
+}
+
+function Part({ title, on = "bg-surface-list", children, className = "" }: { title: string; on?: string; children: ReactNode; className?: string }) {
+  return (
+    <section className={`min-w-0 rounded-card border border-line p-4 ${on} ${className}`}>
+      <h2 className="mb-3 text-label font-semibold text-muted uppercase">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const line = "flex flex-wrap items-center gap-3";
+
+function Gallery() {
+  const rail = { inRow: true, onClick: none };
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <Part title="Button, SplitButton" on="bg-surface-read" className="space-y-3">
+        <div className={line}>
+          <Button kind="main">{actions.send}</Button>
+          <Button>{actions.cancel}</Button>
+          <Button kind="danger" icon="trash">{actions.deleteForGood}</Button>
+        </div>
+        <div className={line}>
+          <Button kind="main" disabled>{actions.send}</Button>
+          <Button disabled>{actions.cancel}</Button>
+          <Button kind="danger" disabled>{actions.deleteForGood}</Button>
+        </div>
+        <SplitButton icon="compose" onClick={none} menuLabel={sample.from} items={accounts.map((a) => ({ label: a.address, mark: <Dot color={a.color} />, onSelect: none }))}>
+          {sample.newMessage}
+        </SplitButton>
+        <SplitButton onClick={none} menuLabel={actions.later} items={more} disabled>
+          {actions.send}
+        </SplitButton>
+      </Part>
+      <Part title="IconButton" on="bg-surface-read">
+        <div className={line}>
+          <IconButton icon="reply" label={actions.reply} shortcut="r" />
+          <IconButton icon="starred" label={actions.star} tone="starred" />
+          <IconButton icon="starred" label={actions.star} tone="starred" filled />
+          <IconButton icon="starred" label={actions.star} tone="starred" pressed />
+          <IconButton icon="trash" label={actions.delete} tone="danger" />
+          <IconButton icon="archive" label={actions.archive} tone="archive" disabled />
+        </div>
+      </Part>
+      <Part title="Chip, SearchField" className="space-y-3">
+        <div className={line}>
+          <Filters />
+          <Chip pressed={false} disabled>{folders.own}</Chip>
+        </div>
+        <SearchField label={sample.search} />
+        <SearchField label={sample.search} defaultValue="Lissabon" />
+      </Part>
+      <Part title="Count, Dot, Tag" className="space-y-3">
+        <div className={line}>
+          <Count label={sample.unread}>{12}</Count>
+          <Count label={sample.unread}>{1234}</Count>
+          <Count small label={sample.unread}>{120}</Count>
+          <Count kind="strong" label={sample.unread}>{8}</Count>
+          <Count kind="quiet" label={sample.unread}>{1}</Count>
+          <Dot />
+          {accounts.map((a) => <Dot key={a.name} color={a.color} size={10} />)}
+        </div>
+        <div className={line}>{accounts.map((a) => <Tag key={a.name} color={a.color}>{a.name}</Tag>)}</div>
+      </Part>
+      <Part title="RailItem, Avatar" on="bg-surface-rail" className="space-y-3">
+        <div className={line}>
+          <RailItem {...rail} icon="inbox" label={sample.allAccounts} current count={12} countLabel={sample.unread} />
+          <RailItem {...rail} icon="inbox" label={sample.allAccounts} />
+          <RailItem {...rail} icon="calendar" tone="calendar" label={parts.calendar} />
+          <RailItem {...rail} icon="contacts" tone="contacts" label={parts.contacts} />
+          <RailItem {...rail} icon="refresh" label={actions.refresh} disabled />
+        </div>
+        <div className={line}>
+          {accounts.map((a, i) => (
+            <RailItem key={a.name} {...rail} label={a.name} current={i === 0}>
+              <Avatar initials={a.name[0]} color={a.color} />
+            </RailItem>
+          ))}
+          <RailItem {...rail} label="Anna Berger">
+            <Avatar initials="AB" name="Anna Berger" shared />
+          </RailItem>
+          <Avatar initials="TW" name="Tom Weber" size={32} />
+          <Avatar initials="AB" photo="/icon-192.png" size={48} />
+          <Avatar initials="LF" photo="/missing.png" name="Lena Fischer" size={48} />
+        </div>
+      </Part>
+      <Part title="Attachment" on="bg-surface-read" className="space-y-3">
+        <Attachment name={sample.file} size={sample.fileSize} href="#" className="w-64" />
+        <Attachment name={sample.file} size={sample.fileSize} progress={0.6} onRemove={none} className="w-64" />
+      </Part>
+      <Part title="FolderRow" on="bg-surface-side">
+        <Folders />
+        <FolderRow name={folders.junk} icon="junk" tone="junk" onSelect={none} />
+        <FolderRow name={folders.own} icon="folder" count={3} depth={1} onSelect={none}>
+          <Icon name="lock" size={14} className="ml-2 text-muted" />
+        </FolderRow>
+      </Part>
+      <Part title="MessageRow" className="space-y-0.5">
+        {messages.slice(0, 5).map(({ account, ...m }, i) => (
+          <MessageRow
+            key={m.from}
+            {...m}
+            account={accounts[account]}
+            current={i === 1}
+            messages={i === 3 ? 4 : 1}
+            folder={i === 3 ? folders.archive : undefined}
+            onOpen={none}
+            check={i > 1 ? { checked: i === 2, always: i === 3, label: m.subject, onChange: none } : undefined}
+          />
+        ))}
+      </Part>
+      <Part title="Toolbar" on="bg-surface-read" className="space-y-3">
+        <Toolbar label={actions.original} more={more}>
+          <Actions />
+          <ToolbarGroup>
+            <IconButton icon="trash" label={actions.delete} tone="danger" />
+          </ToolbarGroup>
+        </Toolbar>
+        <p className="text-danger">danger</p>
+        <p className="text-warning">warning</p>
+        <p className="text-success">success</p>
+        <p className="text-accent underline">accent</p>
+      </Part>
+      <Part title="Icon" className="xl:col-span-3">
+        <div className={line}>
+          {(Object.keys(icons) as IconName[]).map((name) => (
+            <span key={name} title={name} className="text-icon">
+              <Icon name={name} />
+            </span>
+          ))}
+        </div>
+      </Part>
+      <Part title="tokens.ts" className="xl:col-span-3">
+        <ul className="grid gap-x-4 gap-y-2 text-12 sm:grid-cols-2 lg:grid-cols-4">
+          {tokenNames.map((name) => (
+            <li key={name} title={tokens[name]} className="flex items-center gap-2">
+              <span className="size-6 shrink-0 rounded-row border border-line-strong" style={{ backgroundColor: `var(--${name})` }} />
+              {name}
+            </li>
+          ))}
+        </ul>
+      </Part>
+    </div>
+  );
+}

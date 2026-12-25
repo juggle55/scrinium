@@ -462,6 +462,13 @@
     "neutral": "Neutral",
     "contrast": "Hoher Kontrast"
   },
+  "blocks": {
+    "more": "Mehr",
+    "close": "Schließen",
+    "perAccount": "{name} nach Konten",
+    "download": "{name} herunterladen",
+    "remove": "{name} entfernen"
+  },
   "app": {
     "title": "App",
     "about": "Scrinium kann auf diesem Gerät ein eigenes Symbol haben und sich wie eine App öffnen.",

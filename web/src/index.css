@@ -71,6 +71,8 @@
   --color-surface-raised: var(--surface-raised);
   --color-selected: var(--selected);
   --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-short: var(--line-short);
   --color-line-strong: var(--line-strong);
   --color-shade: var(--shade);
   --color-text: var(--text);
@@ -106,7 +108,8 @@
 }
 
 @layer base {
-  html {
+  html,
+  [data-mode] {
     color-scheme: light;
     accent-color: var(--accent);
   }
@@ -116,6 +119,8 @@
   html,
   body {
     @apply bg-surface-list text-text antialiased;
+    /* As in the designs. Otherwise Inter gets narrower as it gets larger. */
+    font-optical-sizing: none;
   }
   ::placeholder {
     color: var(--text-muted);

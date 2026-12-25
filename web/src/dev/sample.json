@@ -1,0 +1,33 @@
+{
+  "accounts": [
+    { "name": "Privat", "address": "robin@example.org", "color": 0, "unread": 8 },
+    { "name": "Arbeit", "address": "robin@firma.example", "color": 1, "unread": 4 },
+    { "name": "Verein", "address": "kasse@verein.example", "color": 2, "unread": 0 }
+  ],
+  "messages": [
+    { "from": "Anna Berger", "subject": "Weihnachten bei Oma: wer bringt was mit?", "preview": "Ich mache den Kartoffelsalat und bringe die Würstchen mit.", "time": "08:15", "account": 0, "unread": true, "starred": true },
+    { "from": "Stadtwerke Musterstadt", "subject": "Ihre Jahresabrechnung 2026", "preview": "Guten Tag, anbei erhalten Sie Ihre Jahresabrechnung für 2026.", "time": "07:02", "account": 0, "unread": true, "attachment": true },
+    { "from": "Petra Lang", "subject": "Kassenprüfung am 10. Januar", "preview": "Liebe Vorstandsmitglieder, bitte bringt die Belege bis zum 5. Januar.", "time": "Gestern", "account": 2, "unread": true },
+    { "from": "Tom Weber", "subject": "Re: Planung Januar", "preview": "Passt mir. Dann machen wir das Kick-off am 8. Januar um 10 Uhr.", "time": "Gestern", "account": 1 },
+    { "from": "Reisebüro Sonnenweg", "subject": "Ihre Buchung: Lissabon, 14. bis 18. März", "preview": "Vielen Dank für Ihre Buchung. Ihre Reiseunterlagen finden Sie im Anhang.", "time": "Mo", "account": 0, "starred": true, "attachment": true },
+    { "from": "Elternbeirat Grundschule", "subject": "Basar am Samstag: Kuchenspenden gesucht", "preview": "Wer einen Kuchen backen kann, trägt sich bitte in die Liste ein.", "time": "21. Dez.", "account": 0 },
+    { "from": "Lena Fischer", "subject": "Folien für die Präsentation", "preview": "Anbei meine Entwürfe, sag mir gern, was noch fehlt.", "time": "20. Dez.", "account": 1, "attachment": true },
+    { "from": "Gärtnerei Grünfink", "subject": "Winterpflanzen für Balkon und Garten", "preview": "Christrosen, Heide und Zaubernuss: jetzt in der Gärtnerei.", "time": "19. Dez.", "account": 0 }
+  ],
+  "folders": { "inbox": "Posteingänge", "starred": "Markiert", "sent": "Gesendet", "drafts": "Entwürfe", "archive": "Archiv", "trash": "Papierkorb", "junk": "Spam", "own": "Rechnungen" },
+  "filters": ["Alle", "Ungelesen", "Markiert", "Mit Anhang"],
+  "body": ["Hallo zusammen,", "Oma freut sich riesig auf heute Abend. Damit wir nicht dreimal Rotkohl haben: Ich mache den Kartoffelsalat und bringe die Würstchen mit. Robin, kannst du den Nachtisch übernehmen? Und wer kümmert sich um die Getränke?", "Wir treffen uns um 17 Uhr. Oma möchte vor dem Essen die Geschenke auspacken, also bitte pünktlich sein.", "Liebe Grüße\nAnna"],
+  "address": "anna.berger@example.org",
+  "to": "an Robin, Lea und Max",
+  "today": "Heute, 08:15",
+  "file": "Einkaufsliste.pdf",
+  "fileSize": "48 KB",
+  "allAccounts": "Alle Konten",
+  "unread": "12 ungelesen",
+  "search": "Alles durchsuchen",
+  "newMessage": "Neue Nachricht",
+  "write": "Schreiben",
+  "from": "Absender",
+  "parts": { "mail": "Mail", "calendar": "Kalender", "contacts": "Kontakte", "settings": "Einstellungen" },
+  "actions": { "refresh": "Aktualisieren", "menu": "Menü", "back": "Zurück", "reply": "Antworten", "replyAll": "Allen antworten", "forward": "Weiterleiten", "star": "Markieren", "archive": "Archivieren", "junk": "Spam", "delete": "Löschen", "print": "Drucken", "original": "Original", "move": "Verschieben", "cancel": "Abbrechen", "deleteForGood": "Endgültig löschen", "send": "Senden", "later": "Später senden" }
+}

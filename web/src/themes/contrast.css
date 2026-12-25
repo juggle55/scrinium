@@ -9,6 +9,8 @@
   --surface-raised: #FFFFFF;
   --selected: #CFE0FA;
   --line: #595959;
+  --line-soft: #595959;
+  --line-short: #595959;
   --line-strong: #4D4D4D;
   --shade: #000000;
 
@@ -57,6 +59,8 @@
   --surface-raised: #141414;
   --selected: #143A66;
   --line: #8C8C8C;
+  --line-soft: #8C8C8C;
+  --line-short: #8C8C8C;
   --line-strong: #A6A6A6;
   --shade: #000000;
 

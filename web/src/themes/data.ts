@@ -25,12 +25,15 @@ export function filled(color: string): { backgroundColor: string; color: string 
   return { backgroundColor, color: readableOn(backgroundColor) };
 }
 
-/** Behind white initials: the colour itself, darker if white could not be read on it. */
-export const button = (color: string) => shade(color, ["#ffffff"], 4.5);
+/** Initials on the colour of an account or a person. */
 export const onButton = "#ffffff";
 
-/** What the shades of a colour are for. */
-export type Shades = { dot: string; tag: { backgroundColor: string; color: string } };
+export type Shades = {
+  /** Behind white initials: the colour itself, darker if white could not be read on it. */
+  button: string;
+  dot: string;
+  tag: { backgroundColor: string; color: string };
+};
 
 /** How much of the colour is behind the name of an account. */
 export const tagShare = 0.15;
@@ -46,7 +49,7 @@ export type Surroundings = {
   clear: boolean;
 };
 
-/** An account's colour as a dot and in its tag, so that both can be seen in the theme. */
+/** An account's colour behind its initials, as a dot and in its tag, so that both can be seen in the theme. The tag is small, so it gets more than the 4.5:1 for text. */
 export function shades(color: string, { pages, chosen, read, clear }: Surroundings): Shades {
   const dark = luminance(read) < 0.18;
   const least = clear ? 4.5 : 3;
@@ -54,5 +57,5 @@ export function shades(color: string, { pages, chosen, read, clear }: Surroundin
   const dot = shade(shade(color, pages, dark ? 4.5 : least), [...pages, ...chosen], least);
   const base = dark ? dot : color;
   const backgroundColor = over(base, tagShare, read);
-  return { dot, tag: { backgroundColor, color: shade(base, [backgroundColor], clear ? 7 : 4.5) } };
+  return { button: shade(color, [onButton], clear ? 7 : 4.5), dot, tag: { backgroundColor, color: shade(base, [backgroundColor], clear ? 7 : 6) } };
 }

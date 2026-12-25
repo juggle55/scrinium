@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { contrast, luminance, over } from "./color.ts";
-import { button, filled, nextColor, onButton, palette, shades, tagShare } from "./data.ts";
+import { filled, nextColor, onButton, palette, shades, tagShare } from "./data.ts";
 
 const pages = ["surface-side", "surface-list", "surface-read", "surface-raised"];
 const chosen = ["surface-rail", "selected"];
@@ -44,10 +44,12 @@ test("a colour that can be seen already stays as it is", () => {
 
 test("white initials can be read on every button", () => {
   for (const color of palette) {
-    assert.equal(button(color), color);
+    assert.equal(shades(color, looks[0]).button, color);
   }
-  for (const color of picked) {
-    assert.ok(contrast(button(color), onButton) >= 4.5, color);
+  for (const look of looks) {
+    for (const color of picked) {
+      assert.ok(contrast(shades(color, look).button, onButton) >= (look.clear ? 7 : 4.5), `${look.name}: ${color}`);
+    }
   }
 });
 

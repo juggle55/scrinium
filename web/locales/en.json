@@ -462,6 +462,13 @@
     "neutral": "Neutral",
     "contrast": "High contrast"
   },
+  "blocks": {
+    "more": "More",
+    "close": "Close",
+    "perAccount": "{name} per account",
+    "download": "Download {name}",
+    "remove": "Remove {name}"
+  },
   "app": {
     "title": "App",
     "about": "Scrinium can have an icon of its own on this device and open like an app.",

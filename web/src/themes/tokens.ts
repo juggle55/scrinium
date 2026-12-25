@@ -12,6 +12,8 @@ export const tokens = {
   "surface-raised": "Fields, attachments, menus, dialogs.",
   selected: "Behind the chosen folder, message or part.",
   line: "Lines between parts. Only decoration, so it may be faint.",
+  "line-soft": "Lines between the rows of a list.",
+  "line-short": "Short lines between groups in a bar.",
   "line-strong": "Borders of fields, filters and buttons.",
   shade: "Dims the page behind the drawer and dialogs. Used with transparency.",
 

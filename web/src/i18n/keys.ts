@@ -115,6 +115,13 @@ export type Texts = {
   };
   archive: string;
   badAnswer: (args: { path: string; status: string }) => string;
+  blocks: {
+    close: string;
+    download: (args: { name: string }) => string;
+    more: string;
+    perAccount: (args: { name: string }) => string;
+    remove: (args: { name: string }) => string;
+  };
   calendar: {
     allDay: string;
     calendars: string;

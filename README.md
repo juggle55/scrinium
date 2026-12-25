@@ -11,7 +11,7 @@ SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person, a family or a few friends self-hosting on a
 small server.
 
-> **Status: early (milestone M9).** Mail works: several accounts, a unified
+> **Status: early (milestone M10).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
@@ -20,6 +20,7 @@ small server.
 > events and contacts. Invitations can be sent and answered. You can write from several
 > addresses, each with a name and a signature. Drafts are on the mail server, too, and
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
+> Accounts, calendars and address books can be connected read-only.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -58,7 +59,7 @@ or tickets, AI features.
 | **M7** ✅ | On the phone: installable app, notifications for new mail and invitations, reminders for events |
 | **M8** ✅ | Daily use: conversations, formatted mail, changing a series from one event on |
 | **M9** ✅ | Settling in: import and export, drafts on the mail server, sending later, passkeys and a list of devices |
-| **M10** | Groundwork: one file per language, typed routes and SQL, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
+| **M10** ✅ | Groundwork: one file per language, typed routes and SQL, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
 | **M11** | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users in the settings |
 | **M12** | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 

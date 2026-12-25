@@ -288,7 +288,7 @@ that needs them.
 ### Drafts on the mail server (M9)
 
 The draft in SQLite is the one that counts. `send/copies.go` keeps a copy in the Drafts folder,
-unless `accounts.save_drafts` is off, and compares both. `mailsync.DraftFolder` does the IMAP
+unless `accounts.save_drafts` is off or the account is read-only, and compares both. `mailsync.DraftFolder` does the IMAP
 part, over a connection of its own. One job per account runs at a time.
 
 - **When:** a minute after the last change, or as soon as the editor is closed. `drafts.version`
@@ -334,8 +334,9 @@ part, over a connection of its own. One job per account runs at a time.
 - **More than a day late,** a scheduled message does not go out by itself any more: it becomes
   `failed` and asks. That is checked whenever something is due, so it also counts for a computer
   that slept. Timers run for a minute at most, because they stand still meanwhile.
-- **What will not go out** says so in the outbox and in the settings: the account is paused, its login
-  is refused, or the address was removed. A paused account only holds back what is scheduled.
+- **What will not go out** says so in the outbox and in the settings: the account is paused or
+  [read-only](#read-only-connections-m10), its login is refused, or the address was removed. A paused
+  account only holds back what is scheduled.
 - **Taking back:** a message waits for `users.undo_seconds` (10 by default). The server counts, so
   closing the window changes nothing. Undo and sending take the same lock, so it either comes
   back or is sent. Answers to invitations and messages to participants do not wait.
@@ -517,7 +518,7 @@ sent. Only then update the cache.
 
 | Table | Content |
 |-------|---------|
-| `dav_collections` | calendars and address books: path, name, colour, both sync tokens, whether the user hides it |
+| `dav_collections` | calendars and address books: path, name, colour, both sync tokens, whether the user hides it, and whether the server or the user makes it [read-only](#read-only-connections-m10) |
 | `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
 | `events` | first and last moment of the whole series, indexed |
 | `contacts`, `contact_emails` | name, organisation; email addresses with their domain, indexed for suggestions |
@@ -1191,20 +1192,60 @@ the following since task 35; the pages come with task 39.
 
 ## Read-only connections (M10)
 
-- The user can connect a **mail account, a calendar or an address book
-  read-only** (task 36), whatever the server would allow. For collections this
-  adds to `dav_collections.read_only`, which says what the server allows.
-- **A read-only mail account** has no SMTP login and so is no sender. Scrinium
-  sets no flags there, moves, archives and deletes nothing and creates no
-  folders. Opening a message does not mark it as read on the server: folders are
-  opened with `EXAMINE` already, and bodies are loaded with `BODY.PEEK`. What the
-  user has read is remembered in a table of its own, so the sync cannot
-  overwrite it.
-- **A read-only calendar or address book** gets no `PUT` and no `DELETE`. It
-  cannot be the calendar for invitations, and answers are not stored in it.
-- The server refuses, not only the browser: every action checks it. The browser
-  only leaves out what cannot be done.
-- **A share never allows more than the connection** (M12).
+The user can connect a **mail account, a calendar or an address book read-only**, whatever the
+server would allow: `accounts.read_only` and `dav_collections.user_read_only`. The browser leaves out
+what cannot be done, but it is the server that refuses.
+
+**Who refuses.** Two places, on purpose:
+
+- `internal/access` gives the owner Read instead of Write, so every handler refuses in the same way (403).
+  It tells apart what is on a server and what only Scrinium knows: `Account` and `CollectionSettings` are the
+  settings, which can always change, `Mail` and `Collection` are what is behind them. That is also the
+  distinction that shares need: whoever may write to a calendar must not change its settings.
+- Right before something changes on a server, for work in the background and for requests that were faster
+  than the switch: `toChange` and `writable` in `internal/mail/sync`, `finish`, `QueueLetters`, `maySend` and
+  `attempt` in `internal/mail/send`, and `put` and `remove` in `internal/davstore`, which all changes of
+  events and contacts go through. An import stops at the next entry.
+
+A test takes all routes from the table and wants to know of each what it does when everything is read-only.
+Others record the commands and requests that GreenMail, Dovecot, Radicale and RustiCal get.
+
+**A read-only mail account**
+
+- Folders are opened with `EXAMINE`, also for reading a message, and bodies are loaded with `BODY.PEEK`. When
+  the switch changes, connections from before are closed.
+- It has no login for SMTP. `smtp_host` can be empty; what was there before stays, unused.
+- **What was read** is in `seen_here`, for each user, because others can get to read a folder, too (M12). A
+  message counts as read if the server or this table says so: `seen` in the API. `seenOnServer` is what the
+  server says, because that cannot be taken back here. Neither a sync nor a restart changes the table, and its
+  rows go with the message. A message that another program moves to another folder is a new one, and unread.
+- **After switching back,** what was read here stays read, without telling the server. Marking a message as
+  unread deletes the row as well.
+- **Its addresses** (`senders`) stay the user's own: they say who "me" is, and an answer to all leaves them out. But they
+  are not offered, and refused. Answers and forwards start with the default address of the first other account in
+  use (`accounts.DefaultSender`). A draft from such an address opens without one, as if it had been removed.
+- **Invitations** to such an address are answered from another one. The answer still names the address that was
+  invited (`ATTENDEE`), because the organizer knows no other. If the user has organized an event with it, the
+  event can change, but the participants cannot be told, and the dialog says so. It can be made up for later.
+- **Outbox:** a message whose account becomes read-only is not sent. It says so at once, becomes `failed` when it
+  is due, and waits for the user, also after switching back: nobody expects it to go out weeks later. The user can
+  take it out and choose another address. If only the copy for the Sent folder is missing, that waits.
+- **Copies of drafts** stay on the server as they are, and drafts of other programs there are not offered for
+  going on. After switching back, `copies.go` makes up for what has changed.
+
+**A read-only calendar or address book**
+
+- `read_only` is what the server says, and the sync writes it. `user_read_only` is the user's, and the sync
+  never touches it. The generated column `writable` is both together, and everything that changes something or
+  offers to asks only that. It gets no `PUT`, no `DELETE` and no `PROPPATCH`.
+- Its name and colour can only change with the same request that ends it. Whether it is shown is only known to
+  Scrinium and can always change.
+- It cannot be the calendar for invitations: the switch clears `users.invitation_calendar`, and the dialog says
+  so. Answers are stored elsewhere.
+- Contacts in it are still suggested, and its events still remind.
+- A phone writes to Radicale directly, so this only concerns Scrinium.
+
+**A share never allows more than the connection** (M12).
 
 ## Sharing (M12)
 
@@ -1357,3 +1398,8 @@ the following since task 35; the pages come with task 39.
 | 2026-12-25 | Only administrators who can log in count as the last one (M10) | One who is locked, or has not used their invitation, cannot help anyone |
 | 2026-12-25 | A locked user keeps everything, and their mail is still synced (M10) | Locking is about who gets in. It can be taken back at any time, and nothing is missing then |
 | 2026-12-25 | Ids of users are never used again, with a trigger and `settings` (M10) | `AUTOINCREMENT` would need a new table, and dropping the old one would delete everything that refers to it |
+| 2026-12-25 | Being read-only is checked by `internal/access` and again right before each change on a server (M10) | Copies of drafts, the outbox and imports run in the background and never ask `access`, and a switch can change between the question and the request |
+| 2026-12-25 | Settings and contents are kinds of their own in `internal/access` (M10) | The owner of a read-only calendar may change the switch, but nothing in it. One more level would not do: here the settings allow more than the contents, and with a share it is the other way round |
+| 2026-12-25 | A message that the server counts as read cannot be marked as unread in a read-only account (M10) | The table only knows what was read here. A second state would hide what other programs do in the mailbox |
+| 2026-12-25 | Messages in the outbox do not keep an account from becoming read-only, but they wait for the user afterwards (M10) | Someone who turns it on wants it to count now. Sending something weeks later, when it is turned off again, would be a surprise |
+| 2026-12-25 | One generated column for what the server and the user say about a collection (M10) | No query can forget one of the two |

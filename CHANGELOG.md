@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.10.0
+
+Groundwork (milestone M10).
+
+- **Accounts that are only read:** for a mailbox that you only want to watch, such as an old one or one
+  that belongs to others, too. Turn on "Only read this account" when you add an account, or later in its
+  settings. Scrinium then changes nothing in the mailbox, creates no folders there and sends nothing from
+  it, so it asks for no SMTP server. What you have read, Scrinium remembers itself. Answers come from
+  another account. Other programs can still change the mailbox.
+- **Calendars and address books that are only read:** the same switch is in their dialogs, which now also
+  open for those that the server does not let you change. Answers to invitations are not stored there,
+  and contacts from them are still suggested while writing. Your phone can still change them.
+- If you turn a switch off again, nothing has to be entered again. Messages that were waiting to be sent
+  go out only when you say so, except those that you have scheduled for later.
+
 ## v0.9.0
 
 Settling in (milestone M9).

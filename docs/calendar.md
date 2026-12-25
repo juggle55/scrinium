@@ -75,7 +75,8 @@ too.
   the answer in your calendar, or lets you accept or decline. Nothing happens by itself.
 - **Events that someone else organises** can only be changed where it concerns nobody
   else: reminder, calendar and your answer.
-- Calendars that you may only read offer none of this.
+- Calendars that you may only read offer none of this. You can make others read-only, too: with the
+  pencil next to their name. Only Scrinium cares about that; your phone can still change them.
 
 ## Contacts
 

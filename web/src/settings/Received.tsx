@@ -1,9 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, type ReceivedShare } from "../api";
+import { api, type ReceivedShare, type ReceivedShareChoice } from "../api";
 import { t } from "../i18n";
 import { Failure } from "../parts";
 import { receivedQuery, reloadShares } from "../queries";
-import { nameOf } from "../sharing";
+import { nameOf, shareLabel } from "../sharing";
 import { errorBox } from "../ui/classes";
 import { Check } from "../ui/Field";
 import { Section } from "./Section";
@@ -33,7 +33,9 @@ export default function Received() {
 }
 
 function Row({ share: s }: { share: ReceivedShare }) {
-  const hide = useMutation({ mutationFn: (hidden: boolean) => api.changeReceived(s.id, { hidden }), onSettled: reloadShares });
+  const choose = useMutation({ mutationFn: (choice: Partial<ReceivedShareChoice>) => api.changeReceived(s.id, choice), onSettled: reloadShares });
+  /** What was just clicked, until the server has answered. */
+  const now = { ...s, ...(choose.isPending && choose.variables) };
   const name = nameOf(s.name);
   const kind = s.kind === "mailbox" ? t.received.kinds.mailbox({ account: s.account ?? "" }) : t.received.kinds[s.kind];
   return (
@@ -45,12 +47,22 @@ function Row({ share: s }: { share: ReceivedShare }) {
             {kind} · {t.sharing.permissions[s.permission]}
           </p>
         </div>
-        {/* What was just clicked, until the server has answered. */}
-        <Check aria-label={t.received.showOne({ name, owner: s.owner })} checked={!(hide.isPending ? hide.variables : s.hidden)} onChange={(e) => hide.mutate(!e.target.checked)}>
+        <Check aria-label={t.received.showOne({ name, owner: s.owner })} checked={!now.hidden} onChange={(e) => choose.mutate({ hidden: !e.target.checked })}>
           {t.received.show}
         </Check>
       </div>
-      {hide.isError && <Failure>{t.notSaved({ reason: hide.error.message })}</Failure>}
+      {s.state && <p className={`text-13 ${s.state === "stopped" ? "text-danger" : "text-muted"}`}>{t.received.states[s.state]({ owner: s.owner })}</p>}
+      {s.hasInbox && !now.hidden && (
+        <div role="group" aria-label={shareLabel(s)} className="flex flex-wrap gap-x-6">
+          <Check checked={now.inInbox} onChange={(e) => choose.mutate({ inInbox: e.target.checked })}>
+            {t.received.inInbox}
+          </Check>
+          <Check checked={now.notify} onChange={(e) => choose.mutate({ notify: e.target.checked })}>
+            {t.received.notify}
+          </Check>
+        </div>
+      )}
+      {choose.isError && <Failure>{t.notSaved({ reason: choose.error.message })}</Failure>}
     </li>
   );
 }

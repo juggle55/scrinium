@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { api, type MessagePage } from "./api";
@@ -20,6 +20,7 @@ import { FloatingButton } from "./ui/FloatingButton";
 import { IconButton } from "./ui/IconButton";
 import { SearchButton } from "./ui/SearchField";
 import { useKept } from "./useKept";
+import { useChosenShare } from "./useShares";
 import { useWrite } from "./write";
 
 const pageSize = 100;
@@ -65,7 +66,11 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   const { write, sender, isPending } = useWrite(accountId);
   const search = () => openSearch(path, "mailbox" in list ? list.mailbox : undefined);
   const title = view ? (view.account && view.view === "inbox" ? t.folders.inbox : t.views[view.view]) : mailbox ? folderLabel(mailbox) : "";
-  const where = account?.displayName ?? (phone && view ? t.frame.allAccounts : "");
+  const share = useChosenShare(list);
+  // For when it ends while the folder is open.
+  const owner = useRef("");
+  owner.current = share?.owner ?? owner.current;
+  const where = share ? t.received.fromOwner({ owner: share.owner }) : (account?.displayName ?? (phone && view ? t.frame.allAccounts : ""));
   const head = (name: string) => (
     <ListHead
       title={name}
@@ -74,7 +79,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
       actions={
         <>
           {/* A folder of one account. A view of several has no owner of its own. */}
-          {mailbox && <IconButton icon="shared" label={t.sharing.shareOne({ name })} onClick={() => showDialog({ kind: "share", target: { kind: "mailbox", id: mailbox.id, name } })} />}
+          {mailbox && !mailbox.shared && <IconButton icon="shared" label={t.sharing.shareOne({ name })} onClick={() => showDialog({ kind: "share", target: { kind: "mailbox", id: mailbox.id, name } })} />}
           {phone ? (
             <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />
           ) : (
@@ -89,10 +94,12 @@ export default function MailPage({ place, list, selected, writing }: Props) {
     </ListHead>
   );
 
-  if (writing && (accounts?.length === 0 || "waiting" in list || (mailboxes && !view && !mailbox))) {
+  // Someone may have no account, and still something that others share.
+  const nothing = accounts?.length === 0 && !mailbox?.shared && !owner.current && !(view?.view === "inbox" && summary);
+  if (writing && (nothing || "waiting" in list || (mailboxes && !view && !mailbox))) {
     return writing;
   }
-  if (accounts?.length === 0) {
+  if (nothing) {
     return (
       <Alone head={head(title)}>
         <p className="text-muted">{t.list.addAccount}</p>
@@ -108,7 +115,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   if (mailboxes && !view && !mailbox) {
     return (
       <Alone head={head(t.list.noFolder)}>
-        <p className="text-muted">{t.list.noFolderText}</p>
+        <p className="text-muted">{owner.current ? t.received.ended({ owner: owner.current }) : t.list.noFolderText}</p>
       </Alone>
     );
   }
@@ -123,7 +130,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
       head={head(title)}
       tools={<Filters filter={filter} without={view?.view === "starred" ? "starred" : undefined} />}
       // Without a second account, the dots would all be the same.
-      showAccounts={!!view && !view.account && (accounts?.length ?? 0) > 1}
+      showAccounts={!!view && !view.account && (accounts?.length ?? 0) + (summary?.shared?.length ?? 0) > 1}
       showFolders={view?.view === "starred"}
       emptyText={filter ? t.list.noMatch : view ? t.list.empty : t.list.emptyFolder}
       floating={

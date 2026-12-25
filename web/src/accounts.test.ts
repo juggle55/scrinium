@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultSender, isReadOnly, obstacle, possibleSenders } from "./accounts.ts";
-import type { Account, Sender } from "./apiTypes.ts";
+import type { Account, Mailbox, Sender } from "./apiTypes.ts";
 
 const account = (id: number, change: Partial<Account> = {}) =>
   ({ id, enabled: true, readOnly: false, senders: [{ id: id * 10, address: `${id}@x.test` }, { id: id * 10 + 1, address: `more${id}@x.test` }] as Sender[], ...change }) as Account;
@@ -34,4 +34,15 @@ test("what cannot be done with messages", () => {
   assert.equal(obstacle([here, elsewhere], accounts, true), undefined);
   assert.equal(obstacle([elsewhere], accounts, true), "readElsewhere");
   assert.equal(obstacle([elsewhere, other], accounts, true), undefined);
+});
+
+test("what cannot be done with messages that others share", () => {
+  const mailboxes = [{ id: 41, onlyRead: true }, { id: 51 }] as Mailbox[];
+  const toRead = { accountId: 4, mailboxId: 41, seen: true, seenOnServer: true };
+  const toWrite = { accountId: 5, mailboxId: 51, seen: true, seenOnServer: true };
+  assert.equal(obstacle([toRead], [account(1)], false, mailboxes), "sharedToRead");
+  assert.equal(obstacle([toRead], [account(1)], true, mailboxes), "readElsewhere");
+  assert.equal(obstacle([{ ...toRead, seen: false }], [account(1)], true, mailboxes), undefined);
+  assert.equal(obstacle([toWrite], [account(1)], false, mailboxes), undefined);
+  assert.equal(obstacle([toRead, toWrite], [account(1)], false, mailboxes), undefined);
 });

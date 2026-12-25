@@ -13,7 +13,9 @@ import { leave } from "./router";
 export function useWrite(chosen: number) {
   const accounts = useQuery(accountsQuery).data;
   const start = useMutation({ mutationFn: compose, onError: (err) => notify(err.message, true) });
-  const sender = chosen && !isReadOnly({ accountId: chosen }, accounts) ? chosen : defaultSender(accounts);
+  // What others share can be chosen, too, but nobody writes in their name.
+  const own = !accounts || accounts.some((a) => a.id === chosen);
+  const sender = chosen && own && !isReadOnly({ accountId: chosen }, accounts) ? chosen : defaultSender(accounts);
   function write(from: { accountId: number; senderId?: number } | undefined = sender === undefined ? undefined : { accountId: sender }) {
     if (!from && accounts?.length) {
       notify(t.actions.allReadOnly, true);

@@ -253,6 +253,9 @@ function Enter({ v, disabled, onEnter }: { v: Data; disabled: boolean; onEnter: 
 
 /** Why there is nothing to do, or what was done already. */
 function State({ v }: { v: Data }) {
+  if (v.state === "shared") {
+    return <p className="text-muted">{t.invitation.states.shared}</p>;
+  }
   if (v.kind === "other" || v.kind === "counter") {
     return <p className="text-muted">{v.kind === "counter" ? t.invitation.counter : t.invitation.unsupported}</p>;
   }

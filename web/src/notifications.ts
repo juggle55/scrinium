@@ -8,6 +8,8 @@ import { language, t } from "./i18n";
 import { installWay, thisDevice } from "./install";
 import { deviceName } from "./deviceName";
 import { accountsQuery, mailboxesQuery, notificationsQuery, preferencesQuery } from "./queries";
+import { unreadOfShares } from "./shared.ts";
+import { useShares } from "./useShares";
 import { queryClient } from "./session";
 
 export type NotificationState = "on" | "off" | "insecure" | "install" | "unsupported" | "denied";
@@ -96,10 +98,11 @@ export function useUnreadBadge() {
   const accounts = useQuery(accountsQuery).data;
   const mailboxes = useQuery(mailboxesQuery).data;
   const counted = new Set(accounts?.filter((a) => a.enabled && !settings?.silent.includes(a.id)).map((a) => a.id));
+  const shares = useShares();
   const loaded = settings && accounts && mailboxes;
   const unread =
     loaded && wanted && notificationState(settings) === "on"
-      ? mailboxes.reduce((sum, m) => (m.role === "inbox" && counted.has(m.accountId) ? sum + m.unread : sum), 0)
+      ? mailboxes.reduce((sum, m) => (m.role === "inbox" && counted.has(m.accountId) ? sum + m.unread : sum), unreadOfShares(shares, mailboxes))
       : 0;
   useEffect(() => {
     if (loaded) {

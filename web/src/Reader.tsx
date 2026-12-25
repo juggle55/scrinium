@@ -1,17 +1,17 @@
 import { useState, type ReactNode } from "react";
 import type { Target } from "./actions";
-import type { Account } from "./api";
 import { useLogin } from "./calendar/shown";
 import { hideToday, useTodayHidden } from "./calendar/todayHidden";
 import { CommandsContext, viewItems, type Commands } from "./commands.ts";
 import { t } from "./i18n";
 import { layoutOf } from "./place.ts";
+import { OriginTag } from "./OriginTag";
 import { useScreen } from "./screen";
 import type { MessageActions, Offered } from "./SelectionBar";
+import type { Origin } from "./shared.ts";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
 import { Menu, type MenuItem } from "./ui/Menu";
-import { Tag } from "./ui/Tag";
 import { Toolbar, ToolbarGroup } from "./ui/Toolbar";
 
 type Props = Offered & {
@@ -19,7 +19,8 @@ type Props = Offered & {
   title: string;
   /** What the actions concern: the message, or those of the conversation in this folder. */
   messages: Target[];
-  account?: Account;
+  /** Whose mail it is. */
+  origin?: Origin;
   /** What the button that closes it on phones is called. */
   back: string;
   onClose: () => void;
@@ -28,7 +29,7 @@ type Props = Offered & {
 };
 
 /** Around an open message: what can be done with it. On phones it fills the screen, with a bar on top and one at the bottom. */
-export default function Reader({ title, messages, account, back, onClose, does, changeable, seenChangeable, junkable, children }: Props) {
+export default function Reader({ title, messages, origin, back, onClose, does, changeable, seenChangeable, junkable, children }: Props) {
   const screen = useScreen();
   const phone = screen === "phone";
   const hidden = useTodayHidden();
@@ -69,11 +70,7 @@ export default function Reader({ title, messages, account, back, onClose, does, 
         <header data-bar className="box-content flex h-15 shrink-0 items-center border-b border-line bg-surface-side px-1.5">
           <IconButton icon="back" label={back} onClick={onClose} />
           <h2 className="ml-1 min-w-0 flex-1 truncate text-15 font-semibold">{title}</h2>
-          {account && (
-            <Tag color={account.color} className="max-w-[35vw]">
-              {account.displayName}
-            </Tag>
-          )}
+          {origin && <OriginTag origin={origin} className="max-w-[35vw]" />}
           <Menu items={more} label={t.blocks.more}>
             {(trigger) => <IconButton icon="more" label={t.blocks.more} disabled={more.length === 0} {...trigger} />}
           </Menu>

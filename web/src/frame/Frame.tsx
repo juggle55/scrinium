@@ -6,6 +6,7 @@ import { NewVersion } from "../NewVersion";
 import { layoutOf, type Open, type Place } from "../place.ts";
 import { closeDrawer, navigate, useDrawer } from "../router";
 import { useScreen } from "../screen";
+import type { MailShare } from "../shared.ts";
 import { BottomBar } from "../ui/BottomBar";
 import { Drawer, DrawerContent } from "../ui/Drawer";
 import { FolderRow } from "../ui/FolderRow";
@@ -22,11 +23,13 @@ type Props = {
   context: Place;
   /** The account that is chosen there, or 0 for all. */
   chosen: number;
+  /** What is chosen there of the things that others share. */
+  share?: MailShare;
   children: ReactNode;
 };
 
 /** What is around every page: the rail, the folders, on very wide screens today's events, and on phones the drawer and the parts at the bottom. */
-export default function Frame({ user, place, opened, context, chosen, children }: Props) {
+export default function Frame({ user, place, opened, context, chosen, share, children }: Props) {
   const screen = useScreen();
   const { rail, column, drawer, today, bottom } = layoutOf(screen, place.part, opened);
   const open = useDrawer();
@@ -39,13 +42,13 @@ export default function Frame({ user, place, opened, context, chosen, children }
     <div data-page={screen === "phone" && (bottom || opened === "message" || place.draft) ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
       <NewVersion />
       <div className="flex min-h-0 flex-1">
-        {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} />}
-        {column && <Column place={context} chosen={chosen} user={user} />}
+        {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} share={place.part === "mail" ? share : undefined} />}
+        {column && <Column place={context} chosen={chosen} share={share} user={user} />}
         {children}
         {today && <TodayColumn />}
       </div>
       {bottom && <Parts place={place} />}
-      {open && drawer && <FrameDrawer user={user} place={place} context={context} chosen={chosen} phone={screen === "phone"} />}
+      {open && drawer && <FrameDrawer user={user} place={place} context={context} chosen={chosen} share={share} phone={screen === "phone"} />}
     </div>
   );
 }
@@ -66,7 +69,7 @@ function Parts({ place }: { place: Place }) {
 }
 
 /** The folders where they have no column of their own. On phones, it also has what is in the rail otherwise. */
-function FrameDrawer({ user, place, context, chosen, phone }: { user: User; place: Place; context: Place; chosen: number; phone: boolean }) {
+function FrameDrawer({ user, place, context, chosen, share, phone }: Omit<Props, "opened" | "children"> & { phone: boolean }) {
   useEffect(
     () => () => {
       // The button that had the focus is gone if another page was opened. The dialog
@@ -91,11 +94,11 @@ function FrameDrawer({ user, place, context, chosen, phone }: { user: User; plac
           title={columnTitle(shown)}
           label={columnLabel(shown)}
           onClose={closeDrawer}
-          accounts={phone && mail ? <Accounts inRow chosen={place.part === "mail" ? chosen : undefined} /> : undefined}
+          accounts={phone && mail ? <Accounts inRow chosen={place.part === "mail" ? chosen : undefined} share={place.part === "mail" ? share : undefined} /> : undefined}
           foot={phone ? <FolderRow name={t.pages.settings} icon="settings" tone="plain" current={settings} onSelect={() => navigate("/settings")} /> : undefined}
         >
           {!phone && <CreateButton place={shown} chosen={chosen} className="mb-3 w-full" />}
-          <ColumnContent user={user} place={shown} chosen={chosen} />
+          <ColumnContent user={user} place={shown} chosen={chosen} share={share} />
         </DrawerContent>
       </div>
     </Drawer>

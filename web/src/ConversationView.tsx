@@ -5,7 +5,8 @@ import { middle, startAt } from "./conversations.ts";
 import { fullDateTime, shortDate } from "./format";
 import { folderLabel } from "./folders";
 import { t } from "./i18n";
-import { AccountTag, Loading, LoadFailed, MessageContent, SenderAvatar } from "./MessageView";
+import { AccountTag } from "./OriginTag";
+import { Loading, LoadFailed, MessageContent, SenderAvatar } from "./MessageView";
 import { conversationQuery, mailboxesQuery, messageQuery } from "./queries";
 import { useShortcuts } from "./shortcuts";
 
@@ -75,7 +76,7 @@ export default function ConversationView({ id }: { /** Any message of it. */ id:
                 <p className="mt-1 flex items-center gap-2 text-13 text-muted">
                   {t.conversation.count({ n: list.length })}
                   <span className="max-md:hidden">
-                    <AccountTag id={list[0].accountId} />
+                    <AccountTag of={list[0]} />
                   </span>
                 </p>
               </header>

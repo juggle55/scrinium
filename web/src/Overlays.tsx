@@ -195,7 +195,7 @@ function Folders({ messages, ordinary, disabled, onPick }: FoldersProps) {
   const [filter, setFilter] = useState("");
   const { accountId, mailboxId } = messages[0];
   const folders = sortFolders(
-    mailboxes.data?.filter((b) => b.accountId === accountId && b.id !== mailboxId && !(ordinary && b.role)) ?? [],
+    mailboxes.data?.filter((b) => b.accountId === accountId && b.id !== mailboxId && !b.onlyRead && !(ordinary && b.role)) ?? [],
   ).filter((f) => matches(f.label, f.mailbox.name, filter));
   return (
     <form

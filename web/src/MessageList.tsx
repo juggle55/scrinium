@@ -16,6 +16,7 @@ import { navigate, usePageState } from "./router";
 import Reader from "./Reader";
 import { pixels, useScreen, useTouch } from "./screen";
 import SelectionBar, { sameAccount, type MessageActions, type Offered } from "./SelectionBar";
+import { shareLabel } from "./sharing";
 import { useShortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -24,6 +25,7 @@ import { MessageRow, rowHeight as rowHeights } from "./ui/MessageRow";
 import { useKeepInPlace } from "./useKeepInPlace";
 import { focusedRow, useRowFocus } from "./useRowFocus";
 import { useSelection } from "./useSelection";
+import { useOrigin } from "./useShares";
 
 type Props = {
   /** Names what is listed. It has to begin with "messages". */
@@ -90,6 +92,7 @@ export default function MessageList({
   const touch = useTouch();
   const rowHeight = useMemo(() => pixels(phone ? rowHeights.phone : rowHeights.computer), [phone]);
   const accounts = useQuery(accountsQuery);
+  const originOf = useOrigin();
   const grouped = useQuery(preferencesQuery).data?.conversations ?? true;
   const queryKey = [...list, grouped];
   const query = useInfiniteQuery({
@@ -230,7 +233,7 @@ export default function MessageList({
   /** For a shortcut, which has no button that could be missing. */
   function ifPossible(run: (list: Target[]) => void, toggleSeen = false) {
     const list = targets();
-    const reason = obstacle(list, accounts.data, toggleSeen);
+    const reason = obstacle(list, accounts.data, toggleSeen, mailboxes.data);
     if (reason) {
       notify(t.actions[reason], true);
     } else {
@@ -238,8 +241,8 @@ export default function MessageList({
     }
   }
   const offered = (list: Target[]): Offered => {
-    const changeable = !obstacle(list, accounts.data);
-    return { changeable, seenChangeable: !obstacle(list, accounts.data, true), junkable: changeable && list.some((m) => roleOf(m) !== "junk") };
+    const changeable = !obstacle(list, accounts.data, false, mailboxes.data);
+    return { changeable, seenChangeable: !obstacle(list, accounts.data, true, mailboxes.data), junkable: changeable && list.some((m) => roleOf(m) !== "junk") };
   };
 
   function step(by: number) {
@@ -282,6 +285,7 @@ export default function MessageList({
     hidden: phone && isOpen,
   });
 
+  const openOne = current[0] ?? opened ?? together?.[0];
   const text = (what: ReactNode) => <p className="p-6 text-center text-14 text-muted">{what}</p>;
   /** In place of the messages. */
   const instead = query.isPending ? (
@@ -336,7 +340,7 @@ export default function MessageList({
               {rows.map((row) => {
                 const m = messages[row.index];
                 const { conversation: c } = m;
-                const account = accounts.data?.find((a) => a.id === m.accountId);
+                const origin = showAccounts ? originOf(m) : undefined;
                 const folder = showFolders ? mailboxes.data?.find((b) => b.id === m.mailboxId) : undefined;
                 return (
                   <li
@@ -360,7 +364,7 @@ export default function MessageList({
                       starred={m.flagged}
                       attachment={m.hasAttachments}
                       messages={c?.count}
-                      account={showAccounts && account ? { name: account.displayName, color: account.color } : undefined}
+                      account={origin && { ...origin, name: origin.shared ? shareLabel(origin.shared) : origin.name, shared: !!origin.shared }}
                       folder={folder && folderLabel(folder)}
                       current={isIn(marked)(m)}
                       onOpen={() => open(m.id)}
@@ -396,7 +400,7 @@ export default function MessageList({
         <Reader
           title={title}
           messages={current}
-          account={accounts.data?.find((a) => a.id === (current[0] ?? opened ?? together?.[0])?.accountId)}
+          origin={openOne && originOf(openOne)}
           back={fromContact ? t.contacts.backToContact : t.message.back}
           onClose={() => close()}
           does={does}

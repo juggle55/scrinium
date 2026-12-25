@@ -186,6 +186,7 @@ var (
 	EventInviteAll             = define("eventInviteAll")
 	NotYourEvent               = define("notYourEvent")
 	InvitesNotSent             = define("invitesNotSent")
+	OrganizerReadOnly          = define("organizerReadOnly")
 	WantsNotices               = define("wantsNotices")
 	NotInvited                 = define("notInvited")
 	AnswerNotSent              = define("answerNotSent")

@@ -228,7 +228,7 @@ func changeEvent[Answer any](where zoned, change func(loc *time.Location) (Answe
 	case errors.As(err, &conflict):
 		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.EventGone.Say(), Reason: refusedDeleted}}
 	case errors.As(err, &notify):
-		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.WantsNotices.Say(), Reason: refusedNotify, Notices: notify.Notices}}
+		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.WantsNotices.Say(), Reason: refusedNotify, Notices: notify.Notices, OnlySilent: notify.OnlySilent}}
 	case errors.As(err, &misfit):
 		err = &refusal{http.StatusConflict, eventRefusal{Error: phrase.EventMisfits.Say(strconv.Itoa(misfit.Count)), Reason: refusedMisfits}}
 	}
@@ -243,6 +243,9 @@ type eventRefusal struct {
 	Current *calendar.EventDetails `json:"current"`
 	// Notices are the messages that participants would get.
 	Notices []ics.Notice `json:"notices,omitempty"`
+	// OnlySilent means that nothing can be sent to them, because the account of the
+	// organizer's address is read-only.
+	OnlySilent bool `json:"onlySilent,omitempty"`
 }
 
 type refusalReason string

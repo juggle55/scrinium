@@ -13,8 +13,9 @@ SELECT CAST(COALESCE((SELECT c.id FROM dav_collections AS c JOIN users AS u ON u
         ORDER BY f.hidden, f.name COLLATE NOCASE, f.id LIMIT 1), 0) AS INTEGER) AS id;
 
 -- name: OwnAddresses :many
--- What the user can send from, the addresses of an account first.
-SELECT s.id, s.address, COALESCE(s.name, '') AS name FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
+-- The addresses of the user, those of an account first. Nothing can be sent from those of a
+-- read-only account, but they still are the user.
+SELECT s.id, s.address, COALESCE(s.name, '') AS name, a.read_only FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
 WHERE a.user_id = @user_id ORDER BY s.account_id = @first_account_id DESC, s.account_id, s.main DESC, s.id;
 
 -- name: SetInvitationCalendar :exec

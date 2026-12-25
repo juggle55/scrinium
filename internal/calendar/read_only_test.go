@@ -10,6 +10,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/invalid"
 )
 
 func (b *editBench) readOnly(on bool) {
@@ -193,4 +194,76 @@ func TestReadOnlyByServerOrUser(t *testing.T) {
 	if err := b.store.SetReadOnly(ctx, 2, list()["both"].ID, false); !errors.Is(err, davstore.ErrNoCollection) {
 		t.Errorf("of someone else: %v", err)
 	}
+}
+
+// TestInvitedInAReadOnlyAccount answers and organizes with addresses that nothing can be
+// sent from.
+func TestInvitedInAReadOnlyAccount(t *testing.T) {
+	eachEditor(t, func(b *editBench) {
+		t, ctx := b.T, context.Background()
+		b.account() // me@x.test is the sender 1
+		b.Exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (9, 1, '', 'second@x.test', '', '', '')`)
+		other := int64(b.Count(`SELECT id FROM senders WHERE account_id = 9`))
+		e, err := b.editor.Create(ctx, 1, NewEvent{CalendarID: b.calendar, SenderID: 1, Notify: SendNotices,
+			Change: ics.Change{Title: ptr("Edit party"), Times: at("2099-03-02T10:00", "2099-03-02T11:00"), Attendees: invited("bob@x.test")}}, time.UTC)
+		if err != nil || len(e.Letters) != 1 {
+			t.Fatal(e, err)
+		}
+		b.Exec(`UPDATE accounts SET read_only = 1 WHERE id = (SELECT account_id FROM senders WHERE id = 1)`)
+
+		// The user was invited, but the answer has to come from another address.
+		mail := message("REQUEST", meeting("05", "1"))
+		v := b.invitation(mail)
+		if v.Mine == nil || v.Mine.SenderID != 0 || !strings.HasPrefix(v.Mine.Address, "me") {
+			t.Fatalf("invited: %+v", v.Mine)
+		}
+		var wrong *invalid.Error
+		b.server.Changes()
+		for _, sender := range []int64{0, 1} {
+			if _, err := b.answer(mail, InvitationAnswer{Decision: Accept, SenderID: sender}); !errors.As(err, &wrong) {
+				t.Errorf("answered from %d: %v", sender, err)
+			}
+		}
+		if got := b.server.Changes(); len(got) != 0 {
+			t.Errorf("without an answer, the calendar was changed: %q", got)
+		}
+		reply, err := b.answer(mail, InvitationAnswer{Decision: Accept, SenderID: other})
+		if err != nil || reply.SenderID != other || !strings.Contains(reply.Calendar, "mailto:"+v.Mine.Address) || strings.Contains(reply.Calendar, "second@x.test") {
+			t.Fatalf("answered: %+v, %v", reply, err)
+		}
+
+		// The same later, from the calendar.
+		stored := *b.invitation(mail).Stored
+		again := EventAnswer{Decision: Maybe, ETag: stored.ETag, SenderID: 1}
+		if _, err := b.editor.Answer(ctx, 1, stored.EventID, again, time.Now(), time.UTC); !errors.As(err, &wrong) {
+			t.Errorf("answered from the read-only account: %v", err)
+		}
+		again.SenderID = other
+		if reply, err := b.editor.Answer(ctx, 1, stored.EventID, again, time.Now(), time.UTC); err != nil || reply.SenderID != other {
+			t.Errorf("answered from the calendar: %+v, %v", reply, err)
+		}
+
+		// The event of the user can change, but nobody can be told.
+		move := EventChange{Change: ics.Change{Times: at("2099-03-03T10:00", "2099-03-03T11:00")}}
+		var ask *NotifyRequired
+		if _, err := b.change(e.Event, move); !errors.As(err, &ask) || !ask.OnlySilent || len(ask.Notices) != 1 {
+			t.Errorf("asks: %v, %+v", err, ask)
+		}
+		move.Notify = SendNotices
+		if _, err := b.change(e.Event, move); !errors.As(err, &wrong) || wrong.Reason[0].Code != "organizerReadOnly" {
+			t.Errorf("told the participants: %v", err)
+		}
+		move.Notify = StaySilent
+		saved, err := b.change(e.Event, move)
+		if err != nil || len(saved.Letters) != 0 || saved.Event.Unsent != 1 || saved.Event.SenderID != 1 {
+			t.Fatalf("changed silently: %+v, %v", saved, err)
+		}
+		if _, err := b.editor.Invite(ctx, 1, saved.Event.EventID, saved.Event.ETag, false, time.Now(), time.UTC); !errors.As(err, &wrong) {
+			t.Errorf("invited: %v", err)
+		}
+		b.Exec(`UPDATE accounts SET read_only = 0`)
+		if letters, err := b.editor.Invite(ctx, 1, saved.Event.EventID, saved.Event.ETag, false, time.Now(), time.UTC); err != nil || len(letters) != 1 {
+			t.Errorf("made up for after switching back: %s, %v", letterText(letters), err)
+		}
+	})
 }

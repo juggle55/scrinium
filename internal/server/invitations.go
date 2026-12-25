@@ -126,11 +126,15 @@ type eventAnswerIn struct {
 // answerEvent changes an earlier answer from the calendar.
 func (s *server) answerEvent(ctx context.Context, in eventAnswerIn) (answeredInvitation, error) {
 	return changeEvent(in.zoned, func(loc *time.Location) (answeredInvitation, error) {
+		answer := in.Body.EventAnswer
 		owner, err := s.eventToChange(ctx, in.ID)
+		if err == nil {
+			answer.SenderID, err = s.orNone(ctx, access.Write, access.Sender, answer.SenderID)
+		}
 		if err != nil {
 			return answeredInvitation{}, err
 		}
-		reply, err := s.opts.CalendarEditor.Answer(ctx, owner, in.ID, in.Body.EventAnswer, time.Now(), loc)
+		reply, err := s.opts.CalendarEditor.Answer(ctx, owner, in.ID, answer, time.Now(), loc)
 		if err != nil {
 			return answeredInvitation{}, err
 		}

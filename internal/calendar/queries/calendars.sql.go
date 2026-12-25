@@ -77,7 +77,7 @@ func (q *Queries) InvitationCalendar(ctx context.Context, userID int64) (int64, 
 }
 
 const ownAddresses = `-- name: OwnAddresses :many
-SELECT s.id, s.address, COALESCE(s.name, '') AS name FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
+SELECT s.id, s.address, COALESCE(s.name, '') AS name, a.read_only FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
 WHERE a.user_id = ?1 ORDER BY s.account_id = ?2 DESC, s.account_id, s.main DESC, s.id
 `
 
@@ -87,12 +87,14 @@ type OwnAddressesParams struct {
 }
 
 type OwnAddressesRow struct {
-	ID      int64
-	Address string
-	Name    string
+	ID       int64
+	Address  string
+	Name     string
+	ReadOnly bool
 }
 
-// What the user can send from, the addresses of an account first.
+// The addresses of the user, those of an account first. Nothing can be sent from those of a
+// read-only account, but they still are the user.
 func (q *Queries) OwnAddresses(ctx context.Context, arg OwnAddressesParams) ([]OwnAddressesRow, error) {
 	rows, err := q.db.QueryContext(ctx, ownAddresses, arg.UserID, arg.FirstAccountID)
 	if err != nil {
@@ -102,7 +104,12 @@ func (q *Queries) OwnAddresses(ctx context.Context, arg OwnAddressesParams) ([]O
 	var items []OwnAddressesRow
 	for rows.Next() {
 		var i OwnAddressesRow
-		if err := rows.Scan(&i.ID, &i.Address, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Address,
+			&i.Name,
+			&i.ReadOnly,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

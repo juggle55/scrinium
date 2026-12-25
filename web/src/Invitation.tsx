@@ -1,14 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { notify } from "./actions";
-import AnswerButtons, { type Answer } from "./AnswerButtons";
+import AnswerButtons, { AnswerFrom, type Answer } from "./AnswerButtons";
 import { api, type Calendar, type CalendarEvent, type CalendarEventDetails, type Invitation as Data } from "./api";
 import { People, person, Text } from "./calendar/EventDetails";
 import { restoreEvent } from "./calendar/events.ts";
 import { formatDay, formatWhen, longDay } from "./calendar/format.ts";
 import { toEntry } from "./calendar/layout.ts";
 import { describeRule } from "./calendar/words.ts";
-import { possibleSenders, senderLabel } from "./accounts.ts";
 import { language, say, t } from "./i18n";
 import { Failure } from "./parts";
 import { accountsQuery, calendarsQuery, invitationQuery, outboxQuery, reloadCalendar } from "./queries";
@@ -61,14 +60,13 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   if (!e) {
     return <p>{t.invitation.unreadable}</p>;
   }
-  const senders = possibleSenders(accounts, senderId);
   const usable = calendars?.status ? calendars.calendars.filter((c) => !c.readOnly) : [];
   const reply = v.kind === "reply" ? v.answerer : null;
   const active = v.state === "new" || v.state === "same" || v.state === "newer";
   const inCalendar = !!v.version; // also if this occurrence is not
   const hasPlace = inCalendar ? !v.readOnly : usable.length > 0;
   const blocked = save.isPending || (v.doubt === "organizer" && !despite);
-  const from = v.mine ? t.invitation.from({ from: v.mine.address }) : "";
+  const from = v.mine?.senderId ? t.invitation.from({ from: v.mine.address }) : "";
 
   return (
     <>
@@ -176,20 +174,13 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
           )}
           {v.canAnswer ? (
             <>
-              {!v.mine && (
-                <div className="space-y-2">
-                  <p>{t.invitation.notInvited}</p>
-                  <label className="flex items-center gap-2">
-                    <span className="shrink-0 text-zinc-500">{t.compose.from}</span>
-                    <select className={`${field} !mt-0`} value={senderId} onChange={(x) => setSenderId(Number(x.target.value))}>
-                      {senders.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {senderLabel(s)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
+              {!v.mine?.senderId && (
+                <AnswerFrom
+                  reason={v.mine ? t.invitation.cannotSend({ address: v.mine.address }) : t.invitation.notInvited}
+                  accounts={accounts}
+                  value={senderId}
+                  onChange={setSenderId}
+                />
               )}
               <AnswerButtons
                 status={v.rescheduled ? undefined : v.mine?.status}

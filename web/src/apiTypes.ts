@@ -1629,6 +1629,10 @@ export type SavedEvent = {
 export type MyAnswer = {
   /** address is the one that was invited. */
   address: string;
+  /**
+   * senderId is where the answer comes from. It is 0 if nothing can be sent from that address,
+   * because its account is read-only. The user then has to choose.
+   */
   senderId: number;
   /** see ics.Person */
   status: string;
@@ -1741,7 +1745,7 @@ export type Invitation = {
   mine: MyAnswer | null;
   /** canAnswer is false if the organizer has no usable address. */
   canAnswer: boolean;
-  /** proposed for who was not invited */
+  /** proposed if Mine has none */
   senderId: number;
   /** in an answer */
   comment: string;
@@ -1777,7 +1781,10 @@ export type InvitationChoice = {
   keep: boolean;
   /** for the organizer */
   comment: string;
-  /** senderId is only used if the user was not invited. */
+  /**
+   * senderId is only used if the user was not invited, or if nothing can be sent from the
+   * address that was, see MyAnswer.
+   */
   senderId: number;
   /** despite confirms that the user has seen a doubt about the organizer. */
   despite: boolean;
@@ -1803,6 +1810,11 @@ export type EventChoice = {
   only: boolean;
   keep: boolean;
   comment: string;
+  /**
+   * senderId is only used if nothing can be sent from the address that was invited, see
+   * MyAnswer.
+   */
+  senderId: number;
 };
 
 /** EventAnswer is the same from the event in the calendar. */
@@ -1832,6 +1844,11 @@ export type EventRefusal = {
   current: CalendarEventDetails | null;
   /** notices are the messages that participants would get. */
   notices?: Notice[];
+  /**
+   * onlySilent means that nothing can be sent to them, because the account of the organizer's
+   * address is read-only.
+   */
+  onlySilent?: boolean;
 };
 
 /** LiveEvent says what changed. */

@@ -12,7 +12,7 @@ import { Buttons, Modal } from "./Modal";
 import SendLater from "./SendLater";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
-import { errorBox, field, primaryButton, secondaryButton } from "./ui";
+import { errorBox, field, primaryButton, secondaryButton, warningBox } from "./ui";
 
 const noticeTime = 8000;
 
@@ -75,25 +75,32 @@ export default function Overlays() {
               </li>
             ))}
           </ul>
-          {dialog.removing && <p className="mt-3 text-sm text-zinc-500">{t.notices.noUndo}</p>}
+          {dialog.onSend ? (
+            dialog.removing && <p className="mt-3 text-sm text-zinc-500">{t.notices.noUndo}</p>
+          ) : (
+            <p className={`mt-3 ${warningBox}`}>{t.notices.onlySilent}</p>
+          )}
           <div className="mt-4 flex flex-col gap-2">
             {([
               [(dialog.removing ? t.notices.removeAndSend : t.notices.send)({ n: dialog.notices.length }), dialog.onSend, primaryButton],
               [dialog.removing ? t.notices.removeSilently : t.notices.silent, dialog.onSilent, secondaryButton],
-            ] as const).map(([label, run, look], i) => (
-              <button
-                key={label}
-                type="button"
-                autoFocus={i === 0}
-                className={look}
-                onClick={() => {
-                  closeDialog();
-                  run();
-                }}
-              >
-                {label}
-              </button>
-            ))}
+            ] as const).map(
+              ([label, run, look], i) =>
+                run && (
+                  <button
+                    key={label}
+                    type="button"
+                    autoFocus={i === 0 || !dialog.onSend}
+                    className={look}
+                    onClick={() => {
+                      closeDialog();
+                      run();
+                    }}
+                  >
+                    {label}
+                  </button>
+                ),
+            )}
           </div>
           <p className="mt-2 text-xs text-zinc-500">{t.notices.silentNote}</p>
           <Buttons />

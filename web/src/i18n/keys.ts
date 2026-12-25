@@ -493,6 +493,7 @@ export type Texts = {
     answerWhich: string;
     asNew: (args: { address: string }) => string;
     before: string;
+    cannotSend: (args: { address: string }) => string;
     comment: string;
     commentLabel: string;
     counter: string;
@@ -678,6 +679,7 @@ export type Texts = {
       update: string;
     };
     noUndo: string;
+    onlySilent: string;
     quoted: (args: { text: string }) => string;
     removeAndSend: (args: { n: number }) => string;
     removeSilently: string;

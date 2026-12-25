@@ -20,7 +20,7 @@ export type Dialog =
   /** The same for an address book. */
   | { kind: "addressBook"; addressBook?: AddressBook }
   /** Asks whether participants should be told. */
-  | { kind: "notices"; notices: EventNotice[]; removing: boolean; onSend: () => void; onSilent: () => void }
+  | { kind: "notices"; notices: EventNotice[]; removing: boolean; /** Missing if nothing can be sent. */ onSend?: () => void; onSilent: () => void }
   /** Where a message comes from. */
   | { kind: "origin"; message: MessageDetail }
   /** Asks when to send a message. */

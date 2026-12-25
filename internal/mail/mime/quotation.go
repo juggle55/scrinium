@@ -176,6 +176,16 @@ func findQuotation(doc *html.Node) (first, last *html.Node) {
 	if found == nil {
 		return nil, nil
 	}
+	first, last = extent(found, what)
+	if first == nil || first.Parent != last.Parent || visibleAfter(last) || !visibleBefore(first) || forwardedText().MatchString(textOf(found, 1000)) {
+		return nil, nil
+	}
+	return first, last
+}
+
+// extent returns the first and the last of the sibling nodes that belong to a
+// quotation with its introduction, or nil if it is none after all.
+func extent(found *html.Node, what kind) (first, last *html.Node) {
 	first, last = found, found
 	switch what {
 	case container:
@@ -203,9 +213,6 @@ func findQuotation(doc *html.Node) (first, last *html.Node) {
 			}
 		}
 		last = found.Parent.LastChild
-	}
-	if first.Parent != last.Parent || visibleAfter(last) || !visibleBefore(first) || forwardedText().MatchString(textOf(found, 1000)) {
-		return nil, nil
 	}
 	return first, last
 }

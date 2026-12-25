@@ -112,6 +112,13 @@ export function leave(go: () => void) {
   });
 }
 
+/** Nobody is logged in any more. Whoever was about to leave the page finds it again after logging in. */
+export function stay() {
+  if (wanted !== undefined) {
+    wanted = 0;
+  }
+}
+
 /** The browser asks in its own words. */
 const warn = (e: Event) => e.preventDefault();
 
@@ -124,7 +131,9 @@ function moved() {
     if (asking.size === 0) {
       letGo(); // nothing would be lost any more
     }
-    leave(() => window.history.go(steps));
+    if (steps !== 0) {
+      leave(() => window.history.go(steps));
+    }
     return;
   }
   // The drawer opens and closes over the page.

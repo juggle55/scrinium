@@ -215,14 +215,33 @@ inBrowser("without the server, logging out does not close the form", "/m/1001", 
   await stored(page, api, 1, "More.");
 });
 
+/** Goes back. The page comes to the form again, and then asks: at the nth of these steps, nobody is logged in any more. */
+const leaveAndNotice = async (page, api, nth) => {
+  await page.run(`import('/src/session.ts').then((m) => {
+    let n = 0;
+    window.beforePopstate = () => ++n === ${nth} && m.setUser(null);
+    history.back();
+  })`);
+  // Not before: the answer to a request that is still on its way would close the form too early.
+  await until(page, "document.querySelector('input[type=password]')");
+  api.endSession({ silently: true });
+};
 for (const [how, end] of Object.entries({
   "is ended from elsewhere": (page, api) => api.endSession(),
   "has ended, and only storing notices it": async (page, api) => {
-    api.endSession({ silently: true });
+    // Other requests may still be on their way. None of them can be first while this one waits.
+    const go = api.slowDown();
     await page.run("history.back()");
+    await until(page, `document.querySelector('[data-state]').innerText.includes("Speichert")`);
+    api.endSession({ silently: true });
+    go();
   },
+  "has ended, and something else notices it on the way back to the form": (page, api) => leaveAndNotice(page, api, 1),
+  "has ended, and something else notices it before storing": (page, api) => leaveAndNotice(page, api, 2),
 })) {
-  inBrowser(`the text is still there when the session ${how}`, "/m/1001", { ...wide, ...never }, async (page, api) => {
+  // This listener is there before those of the page, and so it is called first.
+  const before = `${never.before} addEventListener("popstate", () => window.beforePopstate?.());`;
+  inBrowser(`the text is still there when the session ${how}`, "/m/1001", { ...wide, before }, async (page, api) => {
     await answer(page);
     await end(page, api);
     await until(page, "document.querySelector('input[type=password]')");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closeDrawer, holdPage, leave, navigate, openDrawer, pageState, readLink } from "./router.ts";
+import { closeDrawer, holdPage, leave, navigate, openDrawer, pageState, readLink, stay } from "./router.ts";
 
 test("addresses of notifications", () => {
   assert.deepEqual(readLink("/m/7"), { path: "/m/7", state: null });
@@ -159,5 +159,24 @@ test("a page that stops asking while the browser is on its way still lets it go"
     go.call(this, by);
   };
   go.call(browser.history, -1);
+  assert.equal(browser.now().path, "/");
+});
+
+test("a page stays if nobody is logged in any more when the browser is back at it", () => {
+  const browser = fakeWindow("/");
+  navigate("/form");
+  const release = holdPage(() => assert.fail("nobody is there to answer"));
+  const { go } = browser.history;
+  browser.history.go = function (by: number) {
+    browser.history.go = go;
+    release();
+    stay();
+    go.call(this, by);
+  };
+  go.call(browser.history, -1);
+  assert.equal(browser.now().path, "/form");
+  // Nothing holds it any longer, and later on, nothing is left of this.
+  stay();
+  browser.history.back();
   assert.equal(browser.now().path, "/");
 });

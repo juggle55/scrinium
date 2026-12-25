@@ -478,7 +478,7 @@ func (s *Service) storeInto(ctx context.Context, userID int64, j *job, kind *dav
 	editor := s.kinds[kind].editor
 	to, err := editor.Target(ctx, userID, id)
 	if err != nil {
-		return err
+		return named(err, kind)
 	}
 	bulk, err := editor.Bulk(ctx, userID)
 	if err != nil {
@@ -530,7 +530,7 @@ func (s *Service) storeInto(ctx context.Context, userID int64, j *job, kind *dav
 				}
 				c.path = st.known.Path
 				c.print, _ = printOf(kind, st.text)
-				return bulk.Replace(c.path, st.known.ETag, st.text)
+				return bulk.Replace(to, c.path, st.known.ETag, st.text)
 			}
 			c.path, err = bulk.Add(to, st.entry.UID, st.text)
 			if davstore.IsTaken(err) {
@@ -546,7 +546,7 @@ func (s *Service) storeInto(ctx context.Context, userID int64, j *job, kind *dav
 			return err
 		})
 		if errors.Is(err, errStopped) || ends(err) {
-			return err
+			return named(err, kind)
 		}
 		if err == nil {
 			failures = 0
@@ -614,12 +614,28 @@ func ends(err error) bool {
 	if errors.As(err, &failed) {
 		return failed.Kind != dav.Status && failed.Kind != dav.TooLarge
 	}
-	for _, all := range []error{davstore.ErrChanged, davstore.ErrNoLogin, davstore.ErrPasswordNeeded, davstore.ErrNotConfigured, davstore.ErrUnclear, context.Canceled} {
+	for _, all := range []error{davstore.ErrChanged, davstore.ErrNoLogin, davstore.ErrPasswordNeeded, davstore.ErrNotConfigured, davstore.ErrUnclear, davstore.ErrReadOnly, context.Canceled} {
 		if errors.Is(err, all) {
 			return true
 		}
 	}
 	return false
+}
+
+// ReadOnly says that a collection can only be read.
+func ReadOnly(kind *davstore.Kind) phrase.Text {
+	if kind == contacts.Kind {
+		return phrase.AddressBookReadOnly.Say()
+	}
+	return phrase.CalendarReadOnly.Say()
+}
+
+// named puts the right word for a read-only collection into err.
+func named(err error, kind *davstore.Kind) error {
+	if errors.Is(err, davstore.ErrReadOnly) {
+		return invalid.New(ReadOnly(kind))
+	}
+	return err
 }
 
 // reason says why something failed.
@@ -641,8 +657,6 @@ func reason(err error, otherwise phrase.Phrase) phrase.Text {
 		return phrase.ImportNoAnswer.Say()
 	case errors.Is(err, davstore.ErrNoCollection):
 		return phrase.ImportNoTarget.Say()
-	case errors.Is(err, davstore.ErrReadOnly):
-		return phrase.CalendarReadOnly.Say()
 	case errors.Is(err, davstore.ErrChanged), errors.Is(err, davstore.ErrNoLogin), errors.Is(err, davstore.ErrPasswordNeeded):
 		return phrase.EnterCalendarLogin.Say()
 	}
@@ -681,7 +695,7 @@ func (s *Service) undo(ctx context.Context, userID int64, j *job) error {
 		}
 		err = s.patiently(ctx, func() error { return s.takeBack(bulk, c) })
 		if errors.Is(err, errStopped) || ends(err) {
-			return err
+			return named(err, c.kind)
 		}
 		s.mu.Lock()
 		j.changes = j.changes[:len(j.changes)-1]
@@ -699,7 +713,7 @@ func (s *Service) undo(ctx context.Context, userID int64, j *job) error {
 			return err
 		}
 		if err := bulk.RemoveIfEmpty(ctx, j.made[last]); err != nil && !errors.Is(err, davstore.ErrNoCollection) && !errors.Is(err, davstore.ErrWrongName) {
-			return err
+			return named(err, j.kinds[last])
 		}
 		s.mu.Lock()
 		j.made = j.made[:last]
@@ -723,13 +737,13 @@ func (s *Service) takeBack(bulk *davstore.Bulk, c change) error {
 		c.etag = etag
 	}
 	if c.before != "" {
-		if err := bulk.Replace(c.path, c.etag, c.before); err != nil {
+		if err := bulk.Replace(c.collection, c.path, c.etag, c.before); err != nil {
 			return err
 		}
 		_, err := bulk.Flush(c.collection, []string{c.path})
 		return err
 	}
-	if err := bulk.Remove(c.path, c.etag); err != nil {
+	if err := bulk.Remove(c.collection, c.path, c.etag); err != nil {
 		return err
 	}
 	return bulk.Forget(c.collection.ID, []string{c.path})

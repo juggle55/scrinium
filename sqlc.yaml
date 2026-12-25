@@ -71,11 +71,14 @@ overrides:
       # SQLite has no booleans.
       - {column: accounts.enabled, go_type: bool}
       - {column: accounts.notify, go_type: bool}
+      - {column: accounts.read_only, go_type: bool}
       - {column: accounts.save_drafts, go_type: bool}
       - {column: accounts.save_sent, go_type: bool}
       - {column: contacts.has_photo, go_type: bool}
       - {column: dav_collections.hidden, go_type: bool}
       - {column: dav_collections.read_only, go_type: bool}
+      - {column: dav_collections.user_read_only, go_type: bool}
+      - {column: dav_collections.writable, go_type: bool}
       - {column: dav_objects.unreadable, go_type: bool}
       - {column: event_texts.repeats, go_type: bool}
       - {column: messages.flagged, go_type: bool}

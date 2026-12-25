@@ -1,19 +1,24 @@
 -- Each of these finds the ids in a JSON array, and the user that each belongs to.
--- An array has no limit, unlike a list of parameters.
+-- An array has no limit, unlike a list of parameters. writable is false if the
+-- connection to the server is only for reading, even for this user.
 
 -- name: AccountOwners :many
 SELECT id, user_id FROM accounts WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
+-- name: MailOwners :many
+-- By the id of the account.
+SELECT id, user_id, CAST(NOT read_only AS BOOLEAN) AS writable FROM accounts WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
 -- name: MailboxOwners :many
-SELECT b.id, a.user_id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+SELECT b.id, a.user_id, CAST(NOT a.read_only AS BOOLEAN) AS writable FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
 WHERE b.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: MessageOwners :many
-SELECT m.id, a.user_id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+SELECT m.id, a.user_id, CAST(NOT a.read_only AS BOOLEAN) AS writable FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: SenderOwners :many
-SELECT s.id, a.user_id FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
+SELECT s.id, a.user_id, CAST(NOT a.read_only AS BOOLEAN) AS writable FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
 WHERE s.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: DraftOwners :many
@@ -27,20 +32,23 @@ WHERE u.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 SELECT id, user_id FROM outbox WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: CalendarOwners :many
-SELECT id, user_id FROM dav_collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+SELECT id, user_id, writable FROM dav_collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: EventOwners :many
-SELECT e.object_id AS id, c.user_id FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
+SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
 WHERE e.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: CollectionOwners :many
+SELECT id, user_id, writable FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: CollectionSettingsOwners :many
 SELECT id, user_id FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: AddressBookOwners :many
-SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+SELECT id, user_id, writable FROM dav_collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: ContactOwners :many
-SELECT k.object_id AS id, c.user_id FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
 WHERE k.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: DeviceOwners :many

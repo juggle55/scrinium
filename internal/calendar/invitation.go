@@ -147,7 +147,7 @@ func (s *Store) Invitation(ctx context.Context, userID int64, mail InvitationMai
 	stored := ""
 	if len(objects) > 0 {
 		v.object = &objects[0]
-		stored, v.ReadOnly, v.CalendarID, v.Version = v.object.Data, v.object.ReadOnly, v.object.CollectionID, v.object.ETag
+		stored, v.ReadOnly, v.CalendarID, v.Version = v.object.Data, !v.object.Writable, v.object.CollectionID, v.object.ETag
 	} else if v.CalendarID, err = s.q.InvitationCalendar(ctx, userID); err != nil {
 		return nil, err
 	}

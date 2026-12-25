@@ -3,9 +3,9 @@
 // names the owner, and what follows works on their behalf: with their accounts,
 // and with queries for what is theirs.
 //
-// For now, users may do everything with what is their own, and nothing with
-// anything else. Read-only connections and shares only have to change this
-// package.
+// Users may do everything with what is their own, unless it is on a server and the
+// connection to it is only for reading. With anything else, they may do nothing.
+// Shares only have to change this package.
 package access
 
 import (
@@ -49,53 +49,86 @@ type Kind struct {
 
 func (k Kind) String() string { return k.name }
 
-// finder returns the owners of those ids in a JSON array that exist.
-type finder func(ctx context.Context, q *queries.Queries, ids string) (map[int64]int64, error)
+// owned is something that exists.
+type owned struct {
+	id, userID int64
+	// writable is false if its owner may only read it, too.
+	writable bool
+}
 
-func newKind[R ~struct{ ID, UserID int64 }](name string, find func(*queries.Queries, context.Context, string) ([]R, error)) Kind {
-	var owners finder = func(ctx context.Context, q *queries.Queries, ids string) (map[int64]int64, error) {
+// finder returns those of the ids in a JSON array that exist.
+type finder func(ctx context.Context, q *queries.Queries, ids string) ([]owned, error)
+
+func newKind[R any](name string, find func(*queries.Queries, context.Context, string) ([]R, error), see func(R) owned) Kind {
+	var owners finder = func(ctx context.Context, q *queries.Queries, ids string) (list []owned, err error) {
 		rows, err := find(q, ctx, ids)
-		owners := map[int64]int64{}
 		for _, r := range rows {
-			row := struct{ ID, UserID int64 }(r)
-			owners[row.ID] = row.UserID
+			list = append(list, see(r))
 		}
-		return owners, err
+		return list, err
 	}
 	return Kind{name, &owners}
 }
 
-var (
-	// Account is a mail account with its settings.
-	Account = newKind("account", (*queries.Queries).AccountOwners)
-	// Mailbox is a folder of an account, and what is in it.
-	Mailbox = newKind("mailbox", (*queries.Queries).MailboxOwners)
-	Message = newKind("message", (*queries.Queries).MessageOwners)
-	// Sender is an address of an account. Sending from it needs Write.
-	Sender = newKind("sender", (*queries.Queries).SenderOwners)
+// here is a kind that only Scrinium knows, so its owner may always change it.
+func here[R ~struct{ ID, UserID int64 }](name string, find func(*queries.Queries, context.Context, string) ([]R, error)) Kind {
+	return newKind(name, find, func(r R) owned {
+		row := struct{ ID, UserID int64 }(r)
+		return owned{row.ID, row.UserID, true}
+	})
+}
 
-	Draft = newKind("draft", (*queries.Queries).DraftOwners)
+type onServerRow = struct {
+	ID, UserID int64
+	Writable   bool
+}
+
+// onServer is a kind that is on a server, where the connection may be read-only.
+func onServer[R ~onServerRow](name string, find func(*queries.Queries, context.Context, string) ([]R, error)) Kind {
+	return newKind(name, find, func(r R) owned {
+		row := onServerRow(r)
+		return owned{row.ID, row.UserID, row.Writable}
+	})
+}
+
+var (
+	// Account is the connection to a mail account, with its settings.
+	Account = here("account", (*queries.Queries).AccountOwners)
+	// Mail is everything in an account on its server, with the id of the account. It
+	// is for what concerns no folder that exists, such as creating one.
+	Mail = onServer("mail", (*queries.Queries).MailOwners)
+	// Mailbox is a folder of an account, and what is in it.
+	Mailbox = onServer("mailbox", (*queries.Queries).MailboxOwners)
+	Message = onServer("message", (*queries.Queries).MessageOwners)
+	// Sender is an address of an account. Sending from it needs Write.
+	Sender = onServer("sender", (*queries.Queries).SenderOwners)
+
+	Draft = here("draft", (*queries.Queries).DraftOwners)
 	// Upload is a file that is attached to a draft.
-	Upload = newKind("upload", (*queries.Queries).UploadOwners)
-	// Outgoing is a message in the outbox.
-	Outgoing = newKind("outgoing message", (*queries.Queries).OutgoingOwners)
+	Upload = here("upload", (*queries.Queries).UploadOwners)
+	// Outgoing is a message in the outbox. Whether its account may send is asked
+	// there, because it can still be edited or discarded.
+	Outgoing = here("outgoing message", (*queries.Queries).OutgoingOwners)
 
 	// Calendar is a calendar with its name and colour, and what is in it.
-	Calendar = newKind("calendar", (*queries.Queries).CalendarOwners)
-	Event    = newKind("event", (*queries.Queries).EventOwners)
+	Calendar = onServer("calendar", (*queries.Queries).CalendarOwners)
+	Event    = onServer("event", (*queries.Queries).EventOwners)
+
+	AddressBook = onServer("address book", (*queries.Queries).AddressBookOwners)
+	Contact     = onServer("contact", (*queries.Queries).ContactOwners)
 
 	// Collection is a calendar or an address book, if it does not matter which.
-	Collection = newKind("collection", (*queries.Queries).CollectionOwners)
-
-	AddressBook = newKind("address book", (*queries.Queries).AddressBookOwners)
-	Contact     = newKind("contact", (*queries.Queries).ContactOwners)
+	Collection = onServer("collection", (*queries.Queries).CollectionOwners)
+	// CollectionSettings is what only Scrinium knows of one: whether it is shown,
+	// and whether the user wants it to be read-only.
+	CollectionSettings = here("settings of a collection", (*queries.Queries).CollectionSettingsOwners)
 
 	// Device is a browser that gets notifications.
-	Device = newKind("device", (*queries.Queries).DeviceOwners)
+	Device = here("device", (*queries.Queries).DeviceOwners)
 	// Session is a login.
-	Session = newKind("session", (*queries.Queries).SessionOwners)
+	Session = here("session", (*queries.Queries).SessionOwners)
 	// Passkey is a key that its user can log in with.
-	Passkey = newKind("passkey", (*queries.Queries).PasskeyOwners)
+	Passkey = here("passkey", (*queries.Queries).PasskeyOwners)
 )
 
 // Checker answers the questions.
@@ -111,11 +144,14 @@ func New(db *sql.DB, imports func(id string) (owner int64, ok bool)) *Checker {
 }
 
 // decide is the rule for everything.
-func decide(userID, owner int64) Grant {
-	if userID == 0 || owner != userID {
+func decide(userID int64, x owned) Grant {
+	switch {
+	case userID == 0 || x.userID != userID:
 		return Grant{}
+	case !x.writable:
+		return Grant{Owner: x.userID, Level: Read}
 	}
-	return Grant{Owner: owner, Level: Write}
+	return Grant{Owner: x.userID, Level: Write}
 }
 
 // Each returns what a user may do with several things. Those with which they may
@@ -133,9 +169,9 @@ func (c *Checker) Each(ctx context.Context, userID int64, kind Kind, ids []int64
 	if err != nil {
 		return nil, err
 	}
-	for id, owner := range owners {
-		if g := decide(userID, owner); g.Level > Nothing {
-			grants[id] = g
+	for _, x := range owners {
+		if g := decide(userID, x); g.Level > Nothing {
+			grants[x.id] = g
 		}
 	}
 	return grants, nil
@@ -157,7 +193,7 @@ func (c *Checker) AskImport(userID int64, need Level, id string) (Grant, error) 
 	if !ok {
 		return Grant{}, ErrNothing
 	}
-	return decide(userID, owner).enough(need)
+	return decide(userID, owned{userID: owner, writable: true}).enough(need)
 }
 
 func (g Grant) enough(need Level) (Grant, error) {

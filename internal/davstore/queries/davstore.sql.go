@@ -7,10 +7,11 @@ package queries
 
 import (
 	"context"
+	"database/sql"
 )
 
 const collection = `-- name: Collection :one
-SELECT id, path, name, read_only FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?
+SELECT id, path, name, writable FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?
 `
 
 type CollectionParams struct {
@@ -23,7 +24,7 @@ type CollectionRow struct {
 	ID       int64
 	Path     string
 	Name     string
-	ReadOnly bool
+	Writable bool
 }
 
 func (q *Queries) Collection(ctx context.Context, arg CollectionParams) (CollectionRow, error) {
@@ -33,7 +34,7 @@ func (q *Queries) Collection(ctx context.Context, arg CollectionParams) (Collect
 		&i.ID,
 		&i.Path,
 		&i.Name,
-		&i.ReadOnly,
+		&i.Writable,
 	)
 	return i, err
 }
@@ -80,7 +81,7 @@ func (q *Queries) CollectionNames(ctx context.Context, arg CollectionNamesParams
 }
 
 const collections = `-- name: Collections :many
-SELECT id, path, name, read_only, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? ORDER BY id
+SELECT id, path, name, writable, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? ORDER BY id
 `
 
 type CollectionsParams struct {
@@ -92,7 +93,7 @@ type CollectionsRow struct {
 	ID        int64
 	Path      string
 	Name      string
-	ReadOnly  bool
+	Writable  bool
 	SyncToken string
 	SeenToken string
 }
@@ -110,7 +111,7 @@ func (q *Queries) Collections(ctx context.Context, arg CollectionsParams) ([]Col
 			&i.ID,
 			&i.Path,
 			&i.Name,
-			&i.ReadOnly,
+			&i.Writable,
 			&i.SyncToken,
 			&i.SeenToken,
 		); err != nil {
@@ -143,6 +144,7 @@ type CollectionsAsListedRow struct {
 	ReadOnly bool
 }
 
+// As the server lists them, so without what only Scrinium knows.
 func (q *Queries) CollectionsAsListed(ctx context.Context, arg CollectionsAsListedParams) ([]CollectionsAsListedRow, error) {
 	rows, err := q.db.QueryContext(ctx, collectionsAsListed, arg.UserID, arg.Kind)
 	if err != nil {
@@ -219,6 +221,20 @@ type DeleteOtherLoginParams struct {
 
 func (q *Queries) DeleteOtherLogin(ctx context.Context, arg DeleteOtherLoginParams) error {
 	_, err := q.db.ExecContext(ctx, deleteOtherLogin, arg.UserID, arg.Username)
+	return err
+}
+
+const forgetInvitationCalendar = `-- name: ForgetInvitationCalendar :exec
+UPDATE users SET invitation_calendar = NULL WHERE id = ? AND invitation_calendar = ?
+`
+
+type ForgetInvitationCalendarParams struct {
+	ID                 int64
+	InvitationCalendar sql.NullInt64
+}
+
+func (q *Queries) ForgetInvitationCalendar(ctx context.Context, arg ForgetInvitationCalendarParams) error {
+	_, err := q.db.ExecContext(ctx, forgetInvitationCalendar, arg.ID, arg.InvitationCalendar)
 	return err
 }
 
@@ -503,6 +519,30 @@ type SetHiddenParams struct {
 func (q *Queries) SetHidden(ctx context.Context, arg SetHiddenParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setHidden,
 		arg.Hidden,
+		arg.ID,
+		arg.UserID,
+		arg.Kind,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setReadOnly = `-- name: SetReadOnly :execrows
+UPDATE dav_collections SET user_read_only = ? WHERE id = ? AND user_id = ? AND kind = ?
+`
+
+type SetReadOnlyParams struct {
+	UserReadOnly bool
+	ID           int64
+	UserID       int64
+	Kind         string
+}
+
+func (q *Queries) SetReadOnly(ctx context.Context, arg SetReadOnlyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setReadOnly,
+		arg.UserReadOnly,
 		arg.ID,
 		arg.UserID,
 		arg.Kind,

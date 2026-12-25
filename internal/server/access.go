@@ -18,6 +18,7 @@ import (
 // between nothing and something of someone else.
 var absent = map[access.Kind]error{
 	access.Account: accounts.ErrNotFound,
+	access.Mail:    accounts.ErrNotFound,
 	access.Mailbox: cache.ErrNoFolder,
 	access.Message: cache.ErrNotFound,
 
@@ -29,13 +30,30 @@ var absent = map[access.Kind]error{
 	access.Calendar: davstore.ErrNoCollection,
 	access.Event:    davstore.ErrNotFound,
 
-	access.Collection:  davstore.ErrNoCollection,
 	access.AddressBook: davstore.ErrNoCollection,
 	access.Contact:     davstore.ErrNotFound,
+
+	access.Collection:         davstore.ErrNoCollection,
+	access.CollectionSettings: davstore.ErrNoCollection,
 
 	access.Device:  push.ErrNoDevice,
 	access.Session: auth.ErrNoLogin,
 	access.Passkey: auth.ErrNoPasskey,
+}
+
+// closed has the errors for what can only be read, in the same way. They say what it
+// is, and where the user can change that.
+var closed = map[access.Kind]error{
+	access.Mail:    accounts.ErrReadOnly,
+	access.Mailbox: accounts.ErrReadOnly,
+	access.Message: accounts.ErrReadOnly,
+	access.Sender:  accounts.ErrReadOnly,
+
+	access.Calendar:    davstore.ErrReadOnly,
+	access.Event:       davstore.ErrReadOnly,
+	access.AddressBook: davstore.ErrReadOnly,
+	access.Contact:     davstore.ErrReadOnly,
+	access.Collection:  davstore.ErrReadOnly,
 }
 
 // may asks whether the user may do something with an id that came from the
@@ -47,8 +65,11 @@ func (s *server) may(ctx context.Context, need access.Level, kind access.Kind, i
 
 func (s *server) mayUser(ctx context.Context, userID int64, need access.Level, kind access.Kind, id int64) (access.Grant, error) {
 	g, err := s.access.Ask(ctx, userID, need, kind, id)
-	if errors.Is(err, access.ErrNothing) {
+	switch {
+	case errors.Is(err, access.ErrNothing):
 		err = absent[kind]
+	case errors.Is(err, access.ErrReadOnly) && closed[kind] != nil:
+		err = closed[kind]
 	}
 	return g, err
 }

@@ -20,7 +20,8 @@ type AccountOwnersRow struct {
 }
 
 // Each of these finds the ids in a JSON array, and the user that each belongs to.
-// An array has no limit, unlike a list of parameters.
+// An array has no limit, unlike a list of parameters. writable is false if the
+// connection to the server is only for reading, even for this user.
 func (q *Queries) AccountOwners(ctx context.Context, ids string) ([]AccountOwnersRow, error) {
 	rows, err := q.db.QueryContext(ctx, accountOwners, ids)
 	if err != nil {
@@ -45,12 +46,13 @@ func (q *Queries) AccountOwners(ctx context.Context, ids string) ([]AccountOwner
 }
 
 const addressBookOwners = `-- name: AddressBookOwners :many
-SELECT id, user_id FROM dav_collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT id, user_id, writable FROM dav_collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type AddressBookOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) AddressBookOwners(ctx context.Context, ids string) ([]AddressBookOwnersRow, error) {
@@ -62,7 +64,7 @@ func (q *Queries) AddressBookOwners(ctx context.Context, ids string) ([]AddressB
 	var items []AddressBookOwnersRow
 	for rows.Next() {
 		var i AddressBookOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -77,12 +79,13 @@ func (q *Queries) AddressBookOwners(ctx context.Context, ids string) ([]AddressB
 }
 
 const calendarOwners = `-- name: CalendarOwners :many
-SELECT id, user_id FROM dav_collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT id, user_id, writable FROM dav_collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type CalendarOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) CalendarOwners(ctx context.Context, ids string) ([]CalendarOwnersRow, error) {
@@ -94,7 +97,7 @@ func (q *Queries) CalendarOwners(ctx context.Context, ids string) ([]CalendarOwn
 	var items []CalendarOwnersRow
 	for rows.Next() {
 		var i CalendarOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -109,12 +112,13 @@ func (q *Queries) CalendarOwners(ctx context.Context, ids string) ([]CalendarOwn
 }
 
 const collectionOwners = `-- name: CollectionOwners :many
-SELECT id, user_id FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT id, user_id, writable FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type CollectionOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) CollectionOwners(ctx context.Context, ids string) ([]CollectionOwnersRow, error) {
@@ -126,6 +130,38 @@ func (q *Queries) CollectionOwners(ctx context.Context, ids string) ([]Collectio
 	var items []CollectionOwnersRow
 	for rows.Next() {
 		var i CollectionOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const collectionSettingsOwners = `-- name: CollectionSettingsOwners :many
+SELECT id, user_id FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type CollectionSettingsOwnersRow struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) CollectionSettingsOwners(ctx context.Context, ids string) ([]CollectionSettingsOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, collectionSettingsOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CollectionSettingsOwnersRow
+	for rows.Next() {
+		var i CollectionSettingsOwnersRow
 		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
 			return nil, err
 		}
@@ -141,13 +177,14 @@ func (q *Queries) CollectionOwners(ctx context.Context, ids string) ([]Collectio
 }
 
 const contactOwners = `-- name: ContactOwners :many
-SELECT k.object_id AS id, c.user_id FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
 WHERE k.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type ContactOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) ContactOwners(ctx context.Context, ids string) ([]ContactOwnersRow, error) {
@@ -159,7 +196,7 @@ func (q *Queries) ContactOwners(ctx context.Context, ids string) ([]ContactOwner
 	var items []ContactOwnersRow
 	for rows.Next() {
 		var i ContactOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -238,13 +275,14 @@ func (q *Queries) DraftOwners(ctx context.Context, ids string) ([]DraftOwnersRow
 }
 
 const eventOwners = `-- name: EventOwners :many
-SELECT e.object_id AS id, c.user_id FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
+SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
 WHERE e.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type EventOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) EventOwners(ctx context.Context, ids string) ([]EventOwnersRow, error) {
@@ -256,7 +294,41 @@ func (q *Queries) EventOwners(ctx context.Context, ids string) ([]EventOwnersRow
 	var items []EventOwnersRow
 	for rows.Next() {
 		var i EventOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mailOwners = `-- name: MailOwners :many
+SELECT id, user_id, CAST(NOT read_only AS BOOLEAN) AS writable FROM accounts WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type MailOwnersRow struct {
+	ID       int64
+	UserID   int64
+	Writable bool
+}
+
+// By the id of the account.
+func (q *Queries) MailOwners(ctx context.Context, ids string) ([]MailOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, mailOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MailOwnersRow
+	for rows.Next() {
+		var i MailOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -271,13 +343,14 @@ func (q *Queries) EventOwners(ctx context.Context, ids string) ([]EventOwnersRow
 }
 
 const mailboxOwners = `-- name: MailboxOwners :many
-SELECT b.id, a.user_id FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+SELECT b.id, a.user_id, CAST(NOT a.read_only AS BOOLEAN) AS writable FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
 WHERE b.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type MailboxOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) MailboxOwners(ctx context.Context, ids string) ([]MailboxOwnersRow, error) {
@@ -289,7 +362,7 @@ func (q *Queries) MailboxOwners(ctx context.Context, ids string) ([]MailboxOwner
 	var items []MailboxOwnersRow
 	for rows.Next() {
 		var i MailboxOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -304,13 +377,14 @@ func (q *Queries) MailboxOwners(ctx context.Context, ids string) ([]MailboxOwner
 }
 
 const messageOwners = `-- name: MessageOwners :many
-SELECT m.id, a.user_id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+SELECT m.id, a.user_id, CAST(NOT a.read_only AS BOOLEAN) AS writable FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type MessageOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) MessageOwners(ctx context.Context, ids string) ([]MessageOwnersRow, error) {
@@ -322,7 +396,7 @@ func (q *Queries) MessageOwners(ctx context.Context, ids string) ([]MessageOwner
 	var items []MessageOwnersRow
 	for rows.Next() {
 		var i MessageOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -401,13 +475,14 @@ func (q *Queries) PasskeyOwners(ctx context.Context, ids string) ([]PasskeyOwner
 }
 
 const senderOwners = `-- name: SenderOwners :many
-SELECT s.id, a.user_id FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
+SELECT s.id, a.user_id, CAST(NOT a.read_only AS BOOLEAN) AS writable FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
 WHERE s.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type SenderOwnersRow struct {
-	ID     int64
-	UserID int64
+	ID       int64
+	UserID   int64
+	Writable bool
 }
 
 func (q *Queries) SenderOwners(ctx context.Context, ids string) ([]SenderOwnersRow, error) {
@@ -419,7 +494,7 @@ func (q *Queries) SenderOwners(ctx context.Context, ids string) ([]SenderOwnersR
 	var items []SenderOwnersRow
 	for rows.Next() {
 		var i SenderOwnersRow
-		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

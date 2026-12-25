@@ -18,12 +18,13 @@ DELETE FROM dav_accounts WHERE user_id = ?;
 SELECT user_id FROM dav_accounts;
 
 -- name: Collections :many
-SELECT id, path, name, read_only, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? ORDER BY id;
+SELECT id, path, name, writable, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? ORDER BY id;
 
 -- name: Collection :one
-SELECT id, path, name, read_only FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?;
+SELECT id, path, name, writable FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?;
 
 -- name: CollectionsAsListed :many
+-- As the server lists them, so without what only Scrinium knows.
 SELECT path, name, color, read_only FROM dav_collections WHERE user_id = ? AND kind = ?;
 
 -- name: CollectionNames :many
@@ -40,6 +41,12 @@ DELETE FROM dav_collections WHERE user_id = ? AND path = ?;
 
 -- name: SetHidden :execrows
 UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = ?;
+
+-- name: SetReadOnly :execrows
+UPDATE dav_collections SET user_read_only = ? WHERE id = ? AND user_id = ? AND kind = ?;
+
+-- name: ForgetInvitationCalendar :exec
+UPDATE users SET invitation_calendar = NULL WHERE id = ? AND invitation_calendar = ?;
 
 -- name: SetTokens :exec
 UPDATE dav_collections SET sync_token = ?, seen_token = ? WHERE id = ?;

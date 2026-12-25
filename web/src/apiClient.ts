@@ -491,8 +491,8 @@ export const refreshCalendars = () =>
   request<void>("POST", "/api/v1/calendars/refresh");
 
 /**
- * updateCalendar hides a calendar or shows it again, which only concerns Scrinium, and
- * changes its name or colour on the server.
+ * updateCalendar hides a calendar or shows it again and makes it read-only or not, which
+ * only concerns Scrinium, and changes its name or colour on the server.
  */
 export const updateCalendar = (id: number, body: Partial<CalendarChange>) =>
   request<void>("PATCH", `/api/v1/calendars/${id}`, body);
@@ -571,8 +571,8 @@ export const refreshAddressBooks = () =>
   request<void>("POST", "/api/v1/address-books/refresh");
 
 /**
- * updateAddressBook hides an address book or shows it again, which only concerns Scrinium,
- * and changes its name on the server.
+ * updateAddressBook hides an address book or shows it again and makes it read-only or not,
+ * which only concerns Scrinium, and changes its name on the server.
  */
 export const updateAddressBook = (id: number, body: Partial<AddressBookChange>) =>
   request<void>("PATCH", `/api/v1/address-books/${id}`, body);

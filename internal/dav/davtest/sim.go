@@ -101,6 +101,13 @@ func (s *Sim) SetReadOnly(user, calendar string) {
 	s.readOnly["/c/"+user+"/"+calendar+"/"] = true
 }
 
+// SetWritable gives it back.
+func (s *Sim) SetWritable(user, calendar string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.readOnly, "/c/"+user+"/"+calendar+"/")
+}
+
 // AsServer lets a test for real servers run against the simulation, too.
 func (s *Sim) AsServer(user string) Server {
 	return Server{"Sim", address(s.URL), user, SimPassword, "/c/" + user + "/", "/c/" + user + "/"}

@@ -11,18 +11,21 @@ import (
 )
 
 const calendars = `-- name: Calendars :many
-SELECT id, name, color, read_only, hidden,
+SELECT id, name, color, writable, read_only, hidden,
+    EXISTS (SELECT 1 FROM users AS u WHERE u.id = dav_collections.user_id AND u.invitation_calendar = dav_collections.id) AS invitations,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = dav_collections.id AND o.unreadable) AS unreadable
 FROM dav_collections WHERE user_id = ? AND kind = 'calendar' ORDER BY name COLLATE NOCASE, id
 `
 
 type CalendarsRow struct {
-	ID         int64
-	Name       string
-	Color      string
-	ReadOnly   bool
-	Hidden     bool
-	Unreadable int64
+	ID          int64
+	Name        string
+	Color       string
+	Writable    bool
+	ReadOnly    bool
+	Hidden      bool
+	Invitations bool
+	Unreadable  int64
 }
 
 func (q *Queries) Calendars(ctx context.Context, userID int64) ([]CalendarsRow, error) {
@@ -38,8 +41,10 @@ func (q *Queries) Calendars(ctx context.Context, userID int64) ([]CalendarsRow, 
 			&i.ID,
 			&i.Name,
 			&i.Color,
+			&i.Writable,
 			&i.ReadOnly,
 			&i.Hidden,
+			&i.Invitations,
 			&i.Unreadable,
 		); err != nil {
 			return nil, err
@@ -57,8 +62,8 @@ func (q *Queries) Calendars(ctx context.Context, userID int64) ([]CalendarsRow, 
 
 const invitationCalendar = `-- name: InvitationCalendar :one
 SELECT CAST(COALESCE((SELECT c.id FROM dav_collections AS c JOIN users AS u ON u.invitation_calendar = c.id
-        WHERE u.id = ?1 AND c.user_id = ?1 AND NOT c.read_only),
-    (SELECT f.id FROM dav_collections AS f WHERE f.user_id = ?1 AND f.kind = 'calendar' AND NOT f.read_only
+        WHERE u.id = ?1 AND c.user_id = ?1 AND c.writable),
+    (SELECT f.id FROM dav_collections AS f WHERE f.user_id = ?1 AND f.kind = 'calendar' AND f.writable
         ORDER BY f.hidden, f.name COLLATE NOCASE, f.id LIMIT 1), 0) AS INTEGER) AS id
 `
 

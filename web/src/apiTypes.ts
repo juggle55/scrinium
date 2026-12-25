@@ -1095,6 +1095,11 @@ export type AddressBook = {
   id: number;
   name: string;
   readOnly: boolean;
+  /**
+   * serverReadOnly means that the server allows nothing else. Without it, the user has chosen
+   * that.
+   */
+  serverReadOnly: boolean;
   /** hidden address books are left out by the browser, not by the API. */
   hidden: boolean;
   contacts: number;
@@ -1117,6 +1122,7 @@ export type NewAddressBook = {
 /** AddressBookChange leaves out what stays. */
 export type AddressBookChange = {
   hidden: boolean | null;
+  readOnly: boolean | null;
   name: string | null;
 };
 
@@ -1327,10 +1333,20 @@ export type Calendar = {
   /** #rrggbb or #rrggbbaa, empty if the server has none */
   color: string;
   readOnly: boolean;
+  /**
+   * serverReadOnly means that the server allows nothing else. Without it, the user has chosen
+   * that.
+   */
+  serverReadOnly: boolean;
   /** hidden calendars are left out by the browser, not by the API. */
   hidden: boolean;
   /** unreadable counts events that Scrinium cannot read and does not show. */
   unreadable: number;
+  /**
+   * invitations is set for the calendar that the last answer to an invitation was stored in,
+   * and where the next one goes. Making it read-only ends that.
+   */
+  invitations: boolean;
 };
 
 /** NewCalendar is a calendar to create. */
@@ -1343,6 +1359,7 @@ export type NewCalendar = {
 /** CalendarChange leaves out what stays. */
 export type CalendarChange = {
   hidden: boolean | null;
+  readOnly: boolean | null;
   name: string | null;
   /** #rrggbb */
   color: string | null;

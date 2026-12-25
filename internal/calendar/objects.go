@@ -144,7 +144,7 @@ func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *ti
 		return EventDetails{}, err
 	}
 	e := EventDetails{Occurrence: toOccurrence(id, stored.CollectionID, o, loc), Details: obj.Details(o), ETag: stored.ETag}
-	e.Declined, e.Mine, e.CanFollow = own.declined(o), own.answer(e.Details), !stored.ReadOnly && own.canFollow(stored.Data, obj, o.Key)
+	e.Declined, e.Mine, e.CanFollow = own.declined(o), own.answer(e.Details), stored.Writable && own.canFollow(stored.Data, obj, o.Key)
 	if e.SenderID = own.organizes(stored.Data); e.SenderID != 0 {
 		e.Unsent = ics.Unsent(stored.Data, time.Now())
 	}

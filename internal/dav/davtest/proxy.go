@@ -18,6 +18,17 @@ type Proxy struct {
 	before, after string // methods
 	late          func(r *http.Request)
 	breaks        func(method string) (before, after bool)
+	changes       []string
+}
+
+// Changes returns the requests so far that change something on the server, as method and
+// path, and forgets them.
+func (p *Proxy) Changes() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := p.changes
+	p.changes = nil
+	return out
 }
 
 // NewProxy starts a proxy that passes everything on to s.
@@ -32,6 +43,11 @@ func NewProxy(t *testing.T, s Server) *Proxy {
 		p.mu.Lock()
 		before, after, late := p.before == r.Method || p.before == "*", p.after == r.Method, p.late
 		breaks := p.breaks
+		switch r.Method {
+		case "GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT":
+		default: // better one too many than one that nobody has thought of
+			p.changes = append(p.changes, r.Method+" "+r.URL.Path)
+		}
 		p.mu.Unlock()
 		if breaks != nil {
 			before, after = breaks(r.Method)

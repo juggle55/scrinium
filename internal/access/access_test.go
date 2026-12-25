@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/juggle55/scrinium/internal/db"
@@ -115,6 +117,63 @@ func TestEachKind(t *testing.T) {
 	if grants, err := c.Each(t.Context(), alice, Message, nil); err != nil || len(grants) != 0 {
 		t.Errorf("none: %+v, %v", grants, err)
 	}
+}
+
+// TestReadOnly is about what can only be read, although it belongs to the user, and what
+// they can still change, because only Scrinium knows it.
+func TestReadOnly(t *testing.T) {
+	database := filled(t)
+	c := New(database, nil)
+	mail, dav := []Kind{Mail, Mailbox, Message, Sender}, []Kind{Calendar, Event, AddressBook, Contact}
+	first := maps.Clone(kinds)
+	first[Mail] = first[Account]
+	check := func(what string, closed ...Kind) {
+		t.Helper()
+		for kind, begin := range first {
+			want := Grant{alice, Write}
+			if slices.Contains(closed, kind) {
+				want.Level = Read
+			}
+			g, err := c.Ask(t.Context(), alice, Read, kind, begin+1)
+			if err != nil || g != want {
+				t.Errorf("%s: %s: %+v, %v", what, kind, g, err)
+			}
+			if _, err := c.Ask(t.Context(), alice, Write, kind, begin+1); errors.Is(err, ErrReadOnly) != (want.Level == Read) {
+				t.Errorf("%s: writing to a %s: %v", what, kind, err)
+			}
+			if g, err := c.Ask(t.Context(), bob, Read, kind, begin+2); err != nil || g != (Grant{bob, Write}) {
+				t.Errorf("%s: bob's %s: %+v, %v", what, kind, g, err)
+			}
+			if _, err := c.Ask(t.Context(), bob, Read, kind, begin+1); !errors.Is(err, ErrNothing) {
+				t.Errorf("%s: bob reads a %s of alice: %v", what, kind, err)
+			}
+		}
+		for _, id := range []int64{801, 1001} {
+			_, err := c.Ask(t.Context(), alice, Write, Collection, id)
+			_, settings := c.Ask(t.Context(), alice, Write, CollectionSettings, id)
+			if errors.Is(err, ErrReadOnly) != slices.Contains(closed, Calendar) || settings != nil {
+				t.Errorf("%s: collection %d: %v, its settings: %v", what, id, err, settings)
+			}
+		}
+	}
+	set := func(query string) {
+		t.Helper()
+		if _, err := database.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("nothing")
+	set(`UPDATE accounts SET read_only = 1 WHERE user_id = 1`)
+	check("the account", mail...)
+	set(`UPDATE accounts SET read_only = 0`)
+	set(`UPDATE dav_collections SET read_only = 1 WHERE user_id = 1`)
+	check("collections, by the server", dav...)
+	set(`UPDATE dav_collections SET user_read_only = 1 WHERE user_id = 1`)
+	check("collections, by both", dav...)
+	set(`UPDATE dav_collections SET read_only = 0`)
+	check("collections, by the user", dav...)
+	set(`UPDATE dav_collections SET user_read_only = 0`)
+	check("nothing any more")
 }
 
 func TestEnough(t *testing.T) {

@@ -31,6 +31,10 @@ var (
 	ErrPasswordNeeded = errors.New("the password must be entered again")
 	// ErrUnsent means that the account still has messages to send.
 	ErrUnsent = errors.New("the account has unsent messages")
+	// ErrReadOnly means that the user has connected the account only for reading.
+	// Whoever wants to change something on its server has to look at this, also in
+	// the background: ForSync.ReadOnly.
+	ErrReadOnly = errors.New("the account is read-only")
 )
 
 // Settings is everything about an account that the user can edit, except the

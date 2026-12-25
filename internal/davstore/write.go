@@ -20,7 +20,8 @@ import (
 )
 
 var (
-	// ErrReadOnly means that the user may only read a collection.
+	// ErrReadOnly means that a collection can only be read, because the server or the
+	// user wants it so.
 	ErrReadOnly = errors.New("the collection is read-only")
 	// ErrNoVersions means that the server sends no ETag, so that a change could
 	// overwrite that of someone else.
@@ -90,8 +91,8 @@ func (d *Editor) Target(ctx context.Context, userID, id int64) (c Collection, er
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNoCollection
 	}
-	c = Collection{ID: found.ID, Path: found.Path, Name: found.Name, ReadOnly: found.ReadOnly}
-	if err == nil && c.ReadOnly {
+	c = Collection{ID: found.ID, Path: found.Path, Name: found.Name, Writable: found.Writable}
+	if err == nil && !c.Writable {
 		return c, ErrReadOnly
 	}
 	return c, err
@@ -108,7 +109,7 @@ func (d *Editor) Open(ctx context.Context, userID, id int64, etag string) (*Sess
 		return nil, o, ErrStale
 	case err != nil:
 		return nil, o, err
-	case o.ReadOnly:
+	case !o.Writable:
 		return nil, o, ErrReadOnly
 	case o.ETag == "":
 		return nil, o, ErrNoVersions
@@ -144,16 +145,16 @@ func (s *Session) CreateAgain(to Collection, uid, text string) (id int64, err er
 func (s *Session) putNew(to Collection, uid, text string) (path string, err error) {
 	if uid == "" {
 		path = dav.NewPath(to.Path, s.kind.Ending)
-		return path, s.put(path, text, "")
+		return path, s.put(to.ID, path, text, "")
 	}
 	collection := strings.TrimSuffix(to.Path, "/") + "/"
 	sum := sha256.Sum256([]byte(uid))
 	path = collection + hex.EncodeToString(sum[:16]) + s.kind.Ending
-	if err = s.put(path, text, ""); !dav.HasStatus(err, http.StatusConflict) || len(uid) > 200 || strings.ContainsAny(uid, "/\\") || strings.HasPrefix(uid, ".") {
+	if err = s.put(to.ID, path, text, ""); !dav.HasStatus(err, http.StatusConflict) || len(uid) > 200 || strings.ContainsAny(uid, "/\\") || strings.HasPrefix(uid, ".") {
 		return path, err
 	}
 	usual := collection + url.PathEscape(uid) + s.kind.Ending
-	if s.put(usual, text, "") != nil {
+	if s.put(to.ID, usual, text, "") != nil {
 		return path, err
 	}
 	return usual, nil
@@ -161,7 +162,7 @@ func (s *Session) putNew(to Collection, uid, text string) (path string, err erro
 
 // Replace stores another version of an object.
 func (s *Session) Replace(o Object, text string) error {
-	if err := s.put(o.Path, text, o.ETag); err != nil {
+	if err := s.put(o.CollectionID, o.Path, text, o.ETag); err != nil {
 		return s.explain(err, o)
 	}
 	_, err := s.saved(o.CollectionID, o.Path, text)
@@ -170,7 +171,7 @@ func (s *Session) Replace(o Object, text string) error {
 
 // Remove deletes an object.
 func (s *Session) Remove(o Object) error {
-	if err := s.remove(o.Path, o.ETag); err != nil {
+	if err := s.remove(o.CollectionID, o.Path, o.ETag); err != nil {
 		return s.explain(err, o)
 	}
 	defer s.changed()
@@ -188,7 +189,7 @@ func (s *Session) Move(o Object, to Collection, text string) (id int64, twice bo
 	if err != nil {
 		return 0, false, err
 	}
-	removed := s.remove(o.Path, o.ETag)
+	removed := s.remove(o.CollectionID, o.Path, o.ETag)
 	if removed == nil {
 		removed = s.forget(o)
 	}
@@ -206,7 +207,7 @@ func (s *Session) Split(o Object, to Collection, added, left string) (id int64, 
 		return 0, false, err
 	}
 	path := dav.NewPath(to.Path, s.kind.Ending)
-	if err := s.put(path, added, ""); err != nil {
+	if err := s.put(to.ID, path, added, ""); err != nil {
 		return 0, false, err
 	}
 	if left == "" {
@@ -214,7 +215,7 @@ func (s *Session) Split(o Object, to Collection, added, left string) (id int64, 
 	} else {
 		err = s.Replace(o, left)
 	}
-	if err != nil && !errors.Is(err, ErrUnclear) && s.takeBack(path) == nil {
+	if err != nil && !errors.Is(err, ErrUnclear) && s.takeBack(to.ID, path) == nil {
 		return 0, false, err
 	}
 	id, saved := s.saved(to.ID, path, added)
@@ -222,7 +223,7 @@ func (s *Session) Split(o Object, to Collection, added, left string) (id int64, 
 }
 
 // takeBack deletes an object that was stored a moment ago.
-func (s *Session) takeBack(path string) error {
+func (s *Session) takeBack(collectionID int64, path string) error {
 	ctx, cancel := context.WithTimeout(s.Ctx, lookTimeout)
 	defer cancel()
 	_, etag, err := s.Client.Get(ctx, path)
@@ -232,7 +233,7 @@ func (s *Session) takeBack(path string) error {
 	if err != nil {
 		return err
 	}
-	return s.remove(path, etag)
+	return s.remove(collectionID, path, etag)
 }
 
 // isCurrent returns ErrStale if the server has another version of an object.
@@ -285,8 +286,13 @@ func (s *Session) forget(o Object) error {
 }
 
 // put stores an object. Without an answer, it looks whether the object has
-// arrived.
-func (s *Session) put(path, text, ifMatch string) error {
+// arrived. Only here and in remove does something in a collection change, so both
+// ask whether that is allowed, right before: the user may have made the collection
+// read-only since the change has begun, and an import can take long.
+func (s *Session) put(collectionID int64, path, text, ifMatch string) error {
+	if err := s.store.checkWritable(s.Ctx, s.userID, s.kind, collectionID); err != nil {
+		return err
+	}
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n") // XML answers lose it
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
@@ -299,7 +305,10 @@ func (s *Session) put(path, text, ifMatch string) error {
 }
 
 // remove deletes an object, and treats a missing one as deleted.
-func (s *Session) remove(path, ifMatch string) error {
+func (s *Session) remove(collectionID int64, path, ifMatch string) error {
+	if err := s.store.checkWritable(s.Ctx, s.userID, s.kind, collectionID); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
 	err := s.Client.Delete(ctx, path, ifMatch)

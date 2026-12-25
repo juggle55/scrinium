@@ -10,6 +10,7 @@ import { layoutOf } from "../place.ts";
 import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow } from "../queries";
 import { navigate, usePageState } from "../router";
 import { pixels, useScreen } from "../screen";
+import { areaPath } from "../settings/areas.ts";
 import { openSearch } from "../Search";
 import { useShortcuts } from "../shortcuts";
 import { Button } from "../ui/Button";
@@ -40,7 +41,7 @@ export default function ContactsPage({ id }: { id?: number }) {
         ) : account.data?.configured ? (
           <>
             <p className="text-muted">{t.contacts.logIn}</p>
-            <Button kind="main" onClick={() => navigate("/settings")}>
+            <Button kind="main" onClick={() => navigate(areaPath("calendar"))}>
               {t.openSettings}
             </Button>
           </>
@@ -157,7 +158,7 @@ function Contacts({ id, ready }: { id?: number; ready: boolean }) {
           <p role="status" className={`${warningBox} mx-4.5 mb-3 py-2 max-md:mx-3.5`}>
             {say(status.lastError)} {t.contacts.outdated}{" "}
             {status.state === "stopped" && (
-              <button type="button" onClick={() => navigate("/settings")} className="underline">
+              <button type="button" onClick={() => navigate(areaPath("calendar"))} className="underline">
                 {t.openSettings}
               </button>
             )}

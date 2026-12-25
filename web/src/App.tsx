@@ -26,7 +26,8 @@ import { localeQuery, localesQuery, mailboxesQuery, preferencesQuery } from "./q
 import { usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
 import { loadUser, meKey } from "./session";
-import Settings from "./Settings";
+import { areasOf } from "./settings/areas.ts";
+import SettingsPage from "./settings/SettingsPage";
 import { useShortcuts } from "./shortcuts";
 import { colorsOf, useShown } from "./themes";
 import { errorBox } from "./ui/classes";
@@ -91,7 +92,7 @@ function Shell({ user }: { user: User }) {
   useRenewDevice();
   useUnreadBadge();
   const path = usePath();
-  const place = readPlace(path);
+  const place = readPlace(path, areasOf(user));
   const searching = /^\/search\/?$/.test(place.path);
   const draftId = Number(/^\/compose\/(\d+)$/.exec(path)?.[1]);
   // The folders stay as they were while searching and writing.
@@ -104,7 +105,7 @@ function Shell({ user }: { user: User }) {
   const inCalendar = part === "calendar" ? (state as CalendarState | null) : null;
   const inContacts = part === "contacts" ? (state as ContactState | null) : null;
   const opened: Open | undefined =
-    draftId || inCalendar?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.contact !== undefined ? "contact" : place.message !== undefined ? "message" : undefined;
+    draftId || inCalendar?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.contact !== undefined ? "contact" : place.area ? "area" : place.message !== undefined ? "message" : undefined;
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
     ...(!searching && part !== "contacts" && { "/": () => openSearch(list ? place.path : path, list && "mailbox" in list ? list.mailbox : undefined) }),
@@ -113,7 +114,6 @@ function Shell({ user }: { user: User }) {
   });
 
   const pages: Record<string, { title: string; page: ReactNode }> = {
-    "/settings": { title: t.pages.settings, page: <Settings user={user} /> },
     "/drafts": { title: t.pages.drafts, page: <Drafts /> },
     "/outbox": { title: t.pages.outbox, page: <Outbox /> },
   };
@@ -131,6 +131,8 @@ function Shell({ user }: { user: User }) {
           </Main>
         ) : part === "contacts" ? (
           <ContactsPage id={place.contact} />
+        ) : part === "settings" ? (
+          <SettingsPage user={user} place={place} />
         ) : searching ? (
           <Search selected={place.message} />
         ) : page ? (

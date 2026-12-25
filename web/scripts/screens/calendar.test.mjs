@@ -381,7 +381,7 @@ inBrowser("a login that no longer works", week, wide, async (page) => {
   await loaded(page); // what was loaded before still shows
   await until(page, "document.querySelector('main').innerText.includes('Der Server hat die Anmeldung abgelehnt.')");
   await click(page, "Einstellungen öffnen");
-  await until(page, "location.pathname === '/settings'");
+  await until(page, "location.pathname === '/settings/calendar' && heading() === 'Kalender und Kontakte'");
 }, { calendarStopped: true });
 
 inBrowser("without a login, the calendar only says so", "/calendar", wide, async (page) => {

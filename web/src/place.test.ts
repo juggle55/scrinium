@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import type { Mailbox, Role } from "./apiTypes.ts";
 import { filterQueries, knownFilter } from "./filters.ts";
 import { accountPath, breakpoints, chosenAccount, layoutOf, readPlace, showsChange, viewPath, views, type Layout, type Open, type Part, type Screen } from "./place.ts";
+import { areas, areasOf, type Area } from "./settings/areas.ts";
 
 const mailbox = (id: number, accountId: number, role: Role): Mailbox => ({ id, accountId, role, name: role, delimiter: "/", unread: 0 });
 
@@ -57,6 +58,37 @@ test("the account that is chosen in the rail follows from the address", () => {
   assert.equal(accountPath(20, mailboxes), "/account/20"); // it has no inbox yet
 });
 
+test("the areas of the settings have addresses", () => {
+  const settings = (address: string) => {
+    const { part, ...place } = readPlace(address);
+    assert.equal(part, "settings");
+    return place;
+  };
+  assert.deepEqual(settings("/settings"), { path: "/settings" });
+  assert.deepEqual(settings("/settings/"), { path: "/settings" });
+  for (const { id } of areas) {
+    assert.deepEqual(settings(`/settings/${id}`), { path: `/settings/${id}`, area: id });
+  }
+  const open = { path: "/settings/accounts", area: "accounts" };
+  assert.deepEqual(settings("/settings/accounts/new"), { ...open, account: "new", senders: false });
+  assert.deepEqual(settings("/settings/accounts/3"), { ...open, account: 3, senders: false });
+  assert.deepEqual(settings("/settings/accounts/3/senders"), { ...open, account: 3, senders: true });
+  assert.deepEqual(settings("/settings/accounts/x"), { ...open, account: 0, senders: false }); // there is none
+  // What does not exist, or what the user does not see, is the start of the settings.
+  for (const address of ["/settings/nothing", "/settings/accounts/3/nothing", "/settings/constructor"]) {
+    assert.deepEqual(settings(address), { path: "/settings" });
+  }
+  assert.deepEqual(readPlace("/settings/app", areas.filter((a) => a.id !== "app")), { part: "settings", path: "/settings" });
+});
+
+test("an area can be for some users only", () => {
+  const user = { id: 1, name: "ada", admin: false };
+  const all: Area[] = [{ id: "app", icon: "device" }, { id: "security", icon: "security", sees: (u) => u.admin }];
+  assert.deepEqual(areasOf(user, all).map((a) => a.id), ["app"]);
+  assert.deepEqual(areasOf({ ...user, admin: true }, all).map((a) => a.id), ["app", "security"]);
+  assert.deepEqual(areasOf(user), areas);
+});
+
 test("which views a change in a folder concerns", () => {
   const concerned = (role: Role | undefined) => views.filter((v) => showsChange(v, [role])).join(" ");
   assert.equal(concerned("inbox"), "inbox starred");
@@ -79,9 +111,12 @@ test("what shows where", () => {
   assert.equal(shown("medium", "mail"), "rail drawer both");
   assert.equal(shown("phone", "mail"), "drawer bottom");
   assert.equal(shown("phone", "mail", "message"), "drawer"); // a message needs the bottom for itself
-  assert.equal(shown("wide", "settings"), "rail both beside");
-  assert.equal(shown("medium", "settings"), "rail both");
+  // The areas of the settings keep their column on every computer. A phone has one page for them, and one for each.
+  assert.equal(shown("wide", "settings"), "rail column both beside");
+  assert.equal(shown("medium", "settings"), "rail column both");
+  assert.equal(shown("medium", "settings", "area"), "rail column both");
   assert.equal(shown("phone", "settings"), "drawer bottom");
+  assert.equal(shown("phone", "settings", "area"), "drawer");
   // The calendar: an event is next to it, takes its place, or fills the screen.
   assert.equal(shown("wide", "calendar", "event"), "rail column both beside");
   assert.equal(shown("large", "calendar", "event"), "rail drawer both beside");

@@ -7,6 +7,7 @@ import { layoutOf } from "../place.ts";
 import { davAccountQuery } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useScreen } from "../screen";
+import { areaPath } from "../settings/areas.ts";
 import { useShortcuts } from "../shortcuts";
 import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
@@ -58,7 +59,7 @@ export default function CalendarPage() {
         ) : account.data?.configured ? (
           <>
             <p className="text-muted">{t.calendar.logIn}</p>
-            <Button kind="main" onClick={() => navigate("/settings")}>
+            <Button kind="main" onClick={() => navigate(areaPath("calendar"))}>
               {t.openSettings}
             </Button>
           </>
@@ -208,7 +209,7 @@ function Calendar({ place, now }: { place: ReturnType<typeof useCalendarPlace>; 
           <p role="status" className={`${warningBox} m-3 py-2`}>
             {say(status.lastError)} {t.calendar.outdated}{" "}
             {status.state === "stopped" && (
-              <button type="button" onClick={() => navigate("/settings")} className="underline">
+              <button type="button" onClick={() => navigate(areaPath("calendar"))} className="underline">
                 {t.openSettings}
               </button>
             )}

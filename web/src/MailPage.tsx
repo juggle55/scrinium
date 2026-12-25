@@ -11,6 +11,7 @@ import { accountPath, chosenAccount, layoutOf, type List, type Place } from "./p
 import { accountsQuery, mailboxesQuery, messagesKey, searchKey, viewKey, viewsQuery, type SearchScope } from "./queries";
 import { navigate, pageState, usePageState } from "./router";
 import { useScreen } from "./screen";
+import { areaPath } from "./settings/areas.ts";
 import { openSearch } from "./Search";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -78,7 +79,7 @@ export default function MailPage({ place, list }: { place: Place; list: List }) 
     return (
       <Alone head={head(title)}>
         <p className="text-muted">{t.list.addAccount}</p>
-        <Button kind="main" onClick={() => navigate("/settings")}>
+        <Button kind="main" onClick={() => navigate(areaPath("accounts"))}>
           {t.openSettings}
         </Button>
       </Alone>

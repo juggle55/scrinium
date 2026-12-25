@@ -1,14 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { showDialog } from "./actions";
-import { api, needsConfirmation, type LoginEntry, type Passkey } from "./api";
-import { deviceName } from "./deviceName";
-import { dateTime } from "./format";
-import { say, t } from "./i18n";
-import { ConfirmRemoval, Failure, Labelled } from "./parts";
-import { addPasskey, explainPasskeyError, passkeysSupported } from "./passkeys";
-import { loginsQuery, passkeysQuery, reloadLogins } from "./queries";
-import { errorText, field, primaryButton, secondaryButton } from "./ui/classes";
+import { showDialog } from "../actions";
+import { api, needsConfirmation, type LoginEntry, type Passkey } from "../api";
+import { deviceName } from "../deviceName";
+import { dateTime } from "../format";
+import { say, t } from "../i18n";
+import { ConfirmRemoval, Failure } from "../parts";
+import { addPasskey, explainPasskeyError, passkeysSupported } from "../passkeys";
+import { loginsQuery, passkeysQuery, reloadLogins } from "../queries";
+import { leave } from "../router";
+import { Button } from "../ui/Button";
+import { Field, Input } from "../ui/Field";
+import { useAskFirst } from "../unsaved";
+import { card, Section } from "./Section";
 
 const thisBrowser = () => deviceName(navigator.userAgent, navigator.maxTouchPoints);
 
@@ -28,7 +32,7 @@ function useConfirmed<Args>(action: (args: Args) => Promise<unknown>, onSuccess?
 }
 
 /** Passkeys, and where the user is logged in. */
-export default function LoginSettings() {
+export default function SecurityArea() {
   return (
     <>
       <Passkeys />
@@ -52,15 +56,13 @@ function Passkeys() {
         ? t.passkeys.unsupported
         : t.passkeys.insecure;
   return (
-    <section className="space-y-3 pt-6">
-      <h2 className="text-16 font-semibold">{t.passkeys.title}</h2>
-      <p className="text-14 text-muted">{t.passkeys.about}</p>
-      {problem && <p className="text-14">{problem}</p>}
+    <Section title={t.passkeys.title} about={t.passkeys.about}>
+      {problem && <p>{problem}</p>}
       {settings.passkeys.some((p) => p.elsewhere) && !settings.problem && (
-        <p className="text-14 text-warning">{t.passkeys.moved}</p>
+        <p className="text-warning">{t.passkeys.moved}</p>
       )}
       {settings.passkeys.length > 0 && (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {settings.passkeys.map((p) => (
             <PasskeyRow key={p.id} passkey={p} />
           ))}
@@ -68,24 +70,26 @@ function Passkeys() {
       )}
       {!problem &&
         (name === undefined ? (
-          <button type="button" onClick={() => setName(thisBrowser())} className={primaryButton}>
+          <Button kind="main" icon="add" onClick={() => setName(thisBrowser())}>
             {t.passkeys.add}
-          </button>
+          </Button>
         ) : (
           <NameForm
             name={name}
             button={t.passkeys.go}
             busy={add.isPending}
             onSave={(chosen) => add.mutate(chosen)}
-            onCancel={() => {
-              add.reset();
-              setName(undefined);
-            }}
+            onCancel={() =>
+              leave(() => {
+                add.reset();
+                setName(undefined);
+              })
+            }
           />
         ))}
       {add.error && <Failure>{explainPasskeyError(add.error)}</Failure>}
-      <p className="text-14 text-muted">{t.passkeys.passwordStays}</p>
-    </section>
+      <p className="text-13 text-muted">{t.passkeys.passwordStays}</p>
+    </Section>
   );
 }
 
@@ -93,24 +97,23 @@ type NameFormProps = { name: string; button: string; busy: boolean; onSave: (nam
 
 function NameForm({ name, button, busy, onSave, onCancel }: NameFormProps) {
   const [value, setValue] = useState(name);
+  useAskFirst(value !== name, t.passkeys.discardText);
   return (
     <form
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         onSave(value);
       }}
-      className="space-y-2"
+      className="space-y-4"
     >
-      <Labelled label={t.passkeys.name}>
-        <input className={`${field} max-w-80 block`} required maxLength={60} autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
-      </Labelled>
+      <Field label={t.passkeys.name}>
+        <Input className="max-w-80" required maxLength={60} autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
+      </Field>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy} className={primaryButton}>
+        <Button kind="main" type="submit" disabled={busy}>
           {button}
-        </button>
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          {t.cancel}
-        </button>
+        </Button>
+        <Button onClick={onCancel}>{t.cancel}</Button>
       </div>
     </form>
   );
@@ -125,33 +128,27 @@ function PasskeyRow({ passkey: p }: { passkey: Passkey }) {
   });
   const remove = useConfirmed(() => api.deletePasskey(p.id));
   return (
-    <li className="rounded-control border border-line p-3 text-14">
+    <li className={card}>
       {state === "renaming" ? (
-        <NameForm name={p.name} button={t.save} busy={rename.isPending} onSave={(name) => rename.mutate(name)} onCancel={() => setState(undefined)} />
+        <NameForm name={p.name} button={t.save} busy={rename.isPending} onSave={(name) => rename.mutate(name)} onCancel={() => leave(() => setState(undefined))} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 max-md:basis-full">
-            <p className="font-medium break-words">{p.name}</p>
-            <p className="text-12 text-muted">
+            <p className="font-semibold break-words">{p.name}</p>
+            <p className="text-13 text-muted">
               {t.passkeys.added({ date: dateTime(p.createdAt) })} · {p.lastUsedAt ? t.passkeys.used({ date: dateTime(p.lastUsedAt) }) : t.passkeys.neverUsed}
               {p.elsewhere && ` · ${t.passkeys.elsewhere}`}
             </p>
           </div>
-          <button type="button" aria-label={t.passkeys.renameOne({ name: p.name })} onClick={() => setState("renaming")} className={secondaryButton}>
+          <Button aria-label={t.passkeys.renameOne({ name: p.name })} onClick={() => setState("renaming")}>
             {t.passkeys.rename}
-          </button>
-          <button
-            type="button"
-            aria-label={t.passkeys.deleteOne({ name: p.name })}
-            disabled={state === "deleting"}
-            onClick={() => setState("deleting")}
-            className={secondaryButton}
-          >
+          </Button>
+          <Button aria-label={t.passkeys.deleteOne({ name: p.name })} disabled={state === "deleting"} onClick={() => setState("deleting")}>
             {t.delete}
-          </button>
+          </Button>
         </div>
       )}
-      {p.copied && <p className={`mt-2 ${errorText}`}>{t.passkeys.copied}</p>}
+      {p.copied && <p className="mt-2 text-danger">{t.passkeys.copied}</p>}
       {rename.isError && <Failure className="mt-2">{rename.error.message}</Failure>}
       {state === "deleting" && (
         <ConfirmRemoval
@@ -173,45 +170,44 @@ function Logins() {
     return null;
   }
   return (
-    <section className="space-y-3 pt-6">
-      <h2 className="text-16 font-semibold">{t.logins.title}</h2>
-      <ul className="divide-y divide-line rounded-control border border-line text-14">
+    <Section title={t.logins.title}>
+      <ul className="divide-y divide-line-soft rounded-card border border-line">
         {list.map((l) => (
           <LoginRow key={l.id} login={l} busy={change.isPending} onChange={change.mutate} />
         ))}
       </ul>
       {list.length > 1 && (
-        <button type="button" disabled={change.isPending} onClick={() => change.mutate(api.endOtherLogins)} className={secondaryButton}>
+        <Button disabled={change.isPending} onClick={() => change.mutate(api.endOtherLogins)}>
           {t.logins.endOthers}
-        </button>
+        </Button>
       )}
       {change.isError && <Failure>{t.thatFailed({ reason: change.error.message })}</Failure>}
-      <p className="text-14 text-muted">{t.logins.note}</p>
-    </section>
+      <p className="text-13 text-muted">{t.logins.note}</p>
+    </Section>
   );
 }
 
 function LoginRow({ login: l, busy, onChange }: { login: LoginEntry; busy: boolean; onChange: (action: () => Promise<unknown>) => void }) {
   const name = (l.current ? thisBrowser() : l.deviceName || deviceName(l.userAgent, 0)) || t.logins.unnamed;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+    <li className="flex flex-wrap items-center gap-x-4 px-4 py-2.5">
       <div className="min-w-0 flex-1 max-md:basis-full">
-        <p className="break-words">
+        <p className="font-semibold break-words">
           {name}
-          {l.current && <span className="text-muted"> · {t.logins.thisDevice}</span>}
+          {l.current && <span className="font-normal text-muted"> · {t.logins.thisDevice}</span>}
         </p>
-        <p className="text-12 text-muted">
+        <p className="text-13 text-muted">
           {t.logins.since[l.method]({ date: dateTime(l.createdAt) })} · {t.logins.lastUsed({ date: dateTime(l.lastSeenAt) })}
           {l.deviceId && ` · ${t.logins.notified}`}
         </p>
       </div>
       {l.deviceId && (
-        <button type="button" disabled={busy} aria-label={t.logins.muteOne({ name })} onClick={() => onChange(() => api.removeDevice(l.deviceId!))} className="text-muted underline">
+        <button type="button" disabled={busy} aria-label={t.logins.muteOne({ name })} onClick={() => onChange(() => api.removeDevice(l.deviceId!))} className="min-h-11 text-accent underline disabled:opacity-50 max-md:min-h-12">
           {t.logins.mute}
         </button>
       )}
       {!l.current && (
-        <button type="button" disabled={busy} aria-label={t.logins.endOne({ name })} onClick={() => onChange(() => api.endLogin(l.id))} className="text-muted underline">
+        <button type="button" disabled={busy} aria-label={t.logins.endOne({ name })} onClick={() => onChange(() => api.endLogin(l.id))} className="min-h-11 text-accent underline disabled:opacity-50 max-md:min-h-12">
           {t.login.logOut}
         </button>
       )}

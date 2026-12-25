@@ -136,7 +136,9 @@ const closing = {
 };
 for (const [how, close] of Object.entries(closing)) {
   inBrowser(`the drawer closes with ${how}`, "/settings", phone, async (page) => {
-    await click(page, "Mail");
+    const mail = `all("nav").find((n) => n.getAttribute("aria-label") === "Seiten")?.querySelector("button")`;
+    await until(page, mail);
+    await ask(page, `${mail}.click()`);
     await until(page, rows);
     await ask(page, "all('[data-menu]')[0].click()");
     await until(page, drawer);

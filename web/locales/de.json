@@ -164,7 +164,8 @@
     "wrongAddress": "Dein Browser erlaubt unter dieser Adresse keine Passkeys.",
     "unknownKind": "Dieses Gerät macht eine Art von Passkey, die dein Browser nicht weitergeben kann.",
     "copied": "Von diesem Passkey gibt es vielleicht eine Kopie: Sein Zähler ist rückwärts gelaufen. Wenn du dir das nicht erklären kannst, lösche ihn und füge einen neuen hinzu.",
-    "copiedNow": "Von dem Passkey, den du gerade benutzt hast, gibt es vielleicht eine Kopie. Mehr dazu steht in den Einstellungen."
+    "copiedNow": "Von dem Passkey, den du gerade benutzt hast, gibt es vielleicht eine Kopie. Mehr dazu steht in den Einstellungen unter „Sicherheit“.",
+    "discardText": "Der Name ist noch nicht gespeichert."
   },
   "logins": {
     "title": "Wo du angemeldet bist",
@@ -216,7 +217,7 @@
     "source": "Original anzeigen",
     "download": "Herunterladen",
     "checkedBy": "Geprüft von deinem Mailserver ({server}).",
-    "notChecked": "Es gibt keine Prüfung des Absenders, auf die sich Scrinium verlassen kann. Das kannst du in den Einstellungen unter „Bilder“ einrichten.",
+    "notChecked": "Es gibt keine Prüfung des Absenders, auf die sich Scrinium verlassen kann. Das kannst du in den Einstellungen unter „Lesen und Schreiben“ einrichten.",
     "loadingImages": "Bilder werden geladen …",
     "imagesFailed": "{n, plural, =1 {Ein Bild konnte nicht geladen werden.} other {# Bilder konnten nicht geladen werden.}}",
     "text": "Text der Nachricht",
@@ -443,9 +444,38 @@
       }
     }
   },
+  "areas": {
+    "accounts": {
+      "title": "Mailkonten",
+      "about": "Konten, Adressen, Signaturen"
+    },
+    "mail": {
+      "title": "Lesen und Schreiben",
+      "about": "Unterhaltungen, Formatierung, Bilder"
+    },
+    "calendar": {
+      "title": "Kalender und Kontakte",
+      "about": "Anmeldung am Server, Import und Export"
+    },
+    "appearance": {
+      "title": "Darstellung",
+      "about": "Farbschema, hell oder dunkel, Sprache"
+    },
+    "notifications": {
+      "title": "Benachrichtigungen",
+      "about": "Neue Mails und Erinnerungen"
+    },
+    "security": {
+      "title": "Sicherheit",
+      "about": "Passkeys, und wo du angemeldet bist"
+    },
+    "app": {
+      "title": "App",
+      "about": "Scrinium installieren, Version"
+    }
+  },
   "settings": {
     "accountsFailed": "Deine Konten lassen sich nicht laden: {reason}",
-    "accounts": "Mailkonten",
     "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Mailpasswörter speichern oder lesen. Erzeuge einen mit `scrinium keygen` und setze `SCRINIUM_SECRET_KEY_FILE`; die README erklärt, wie das geht.",
     "signInFailed": "Die Anmeldung hat nicht geklappt. {reason}",
     "signedIn": "Du bist angemeldet.",
@@ -464,6 +494,7 @@
     "pause": "Pausieren",
     "resume": "Fortsetzen",
     "passwordAgain": "Bearbeite das Konto und gib es noch einmal ein.",
+    "passwordHere": "Gib es hier noch einmal ein.",
     "syncStopped": "Der Abgleich ist angehalten. Bearbeite das Konto, um es noch einmal zu versuchen.",
     "signInAgain": "Neu anmelden",
     "deleteAccount": "Konto löschen",
@@ -486,10 +517,14 @@
     "undoOff": "Aus",
     "undoSeconds": "{n, plural, other {# Sekunden}}",
     "undoNote": "So lange wartet eine Nachricht, bevor sie rausgeht, auch wenn du das Fenster schließt.",
-    "scheduledStuck": "{n, plural, =1 {Eine geplante Nachricht geht} other {# geplante Nachrichten gehen}} so nicht raus:"
+    "scheduledStuck": "{n, plural, =1 {Eine geplante Nachricht geht} other {# geplante Nachrichten gehen}} so nicht raus:",
+    "back": "Zurück zu den Einstellungen",
+    "backToAccounts": "Zurück zu den Konten",
+    "attention": "braucht deine Aufmerksamkeit",
+    "noSuchAccount": "Dieses Konto gibt es nicht, oder nicht mehr.",
+    "languageOf": "Sprache von Scrinium"
   },
   "appearance": {
-    "title": "Darstellung",
     "theme": "Farbschema",
     "mode": "Hell oder dunkel",
     "modes": {
@@ -511,7 +546,6 @@
     "remove": "{name} entfernen"
   },
   "app": {
-    "title": "App",
     "about": "Scrinium kann auf diesem Gerät ein eigenes Symbol haben und sich wie eine App öffnen.",
     "install": "Installieren",
     "ways": {
@@ -527,10 +561,11 @@
     "offline": "Entweder hat dieses Gerät keine Verbindung, oder der Server läuft nicht.",
     "tryAgain": "Noch einmal versuchen",
     "newVersion": "Es gibt eine neue Version von Scrinium.",
-    "load": "Laden"
+    "load": "Laden",
+    "installing": "Auf diesem Gerät installieren",
+    "version": "Version"
   },
   "notifications": {
-    "title": "Benachrichtigungen",
     "about": "Dieses Gerät kann neue Mails anzeigen und dich an Termine erinnern, auch wenn Scrinium geschlossen ist. Die Meldungen laufen über einen Dienst des Browserherstellers, zum Beispiel Apple, Google oder Mozilla. Er kann sie nicht lesen, sieht aber, dass und wann dein Server etwas an dieses Gerät schickt.",
     "turnOn": "Für dieses Gerät einschalten",
     "turnOff": "Für dieses Gerät ausschalten",
@@ -539,14 +574,14 @@
     "states": {
       "on": "Für dieses Gerät eingeschaltet.",
       "insecure": "Dafür braucht es eine sichere Adresse, die mit https:// beginnt. Du hast Scrinium ohne sie geöffnet.",
-      "install": "Auf diesem Gerät muss Scrinium erst installiert sein. Wie das geht, steht oben unter „App“. Öffne es dann über sein Symbol und schalte die Benachrichtigungen dort ein.",
+      "install": "Auf diesem Gerät muss Scrinium erst installiert sein. Öffne es dann über sein Symbol und schalte die Benachrichtigungen dort ein.",
       "unsupported": "Dieser Browser kann keine Benachrichtigungen von Scrinium anzeigen.",
       "denied": "Dein Browser blockiert Benachrichtigungen von Scrinium. Du kannst sie in seinen Einstellungen für diese Website erlauben, oder in den Einstellungen deines Geräts."
     },
     "notAllowed": "Ohne deine Erlaubnis kann dieses Gerät keine Benachrichtigungen anzeigen.",
     "accounts": "Neue Mails in",
     "paused": "pausiert",
-    "detail": "Sie zeigen",
+    "detail": "Benachrichtigungen zeigen",
     "details": {
       "subject": "Absender und Betreff",
       "sender": "Nur den Absender",
@@ -557,7 +592,11 @@
     "remindersNote": "Es gelten die Erinnerungen in deinen Terminen. Wenn der Kalender deines Telefons dieselben Termine zeigt, erinnert er dich wahrscheinlich schon.",
     "badge": "Zahl der ungelesenen Nachrichten am Symbol der App zeigen",
     "badgeNote": "Nicht auf jedem Gerät. Die Zahl kann eine Weile zu hoch sein, wenn du Mails in einem anderen Programm gelesen hast.",
-    "note": "Sie enden, wenn du dich abmeldest, dein Passwort änderst oder Scrinium auf dem Gerät 30 Tage lang nicht geöffnet hast."
+    "note": "Ein Gerät bekommt keine Benachrichtigungen mehr, wenn du dich dort abmeldest, dein Passwort änderst oder Scrinium dort 30 Tage lang nicht geöffnet hast.",
+    "thisDevice": "Dieses Gerät",
+    "allDevices": "Auf allen deinen Geräten",
+    "howToInstall": "So installierst du es",
+    "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Benachrichtigungen schicken. Erzeuge einen mit `scrinium keygen` und setze `SCRINIUM_SECRET_KEY_FILE`; die README erklärt, wie das geht."
   },
   "imageSettings": {
     "title": "Bilder von vertrauten Absendern",
@@ -595,7 +634,9 @@
       "gmail": "Gmail sendet nur von Adressen, die du dort unter „Senden als“ eingerichtet hast. Sonst sollen andere stattdessen deine Gmail-Adresse sehen, ohne dass du davon erfährst.",
       "microsoft": "Microsoft lehnt Adressen ab, die nicht zu deinem Postfach gehören. Bei Microsoft 365 muss ein Administrator das Senden von Aliassen erlauben, und Microsoft sagt nicht, ob das auch für Programme wie Scrinium gilt. Probiere es mit einer Nachricht an dich selbst aus."
     },
-    "scheduled": "{n, plural, =1 {Eine geplante Nachricht} other {# geplante Nachrichten}} von dieser Adresse {n, plural, =1 {geht} other {gehen}} dann nicht raus."
+    "scheduled": "{n, plural, =1 {Eine geplante Nachricht} other {# geplante Nachrichten}} von dieser Adresse {n, plural, =1 {geht} other {gehen}} dann nicht raus.",
+    "discardText": "Die Adresse ist noch nicht gespeichert.",
+    "readOnly": "Dieses Konto ist nur zum Lesen da. Von ihm wird nichts gesendet, also gibt es hier keine Adressen zu ändern."
   },
   "account": {
     "edit": "{name} bearbeiten",
@@ -636,10 +677,11 @@
     "readOnlyNote": "Scrinium ändert dann nichts im Postfach und sendet nichts von dort. Was du gelesen hast, merkt sich nur Scrinium. Andere Programme können das Postfach weiterhin ändern.",
     "isReadOnly": "Nur zum Lesen",
     "saveDrafts": "Kopien von Entwürfen im Entwurfsordner ablegen",
-    "saveDraftsNote": "Dann kannst du in anderen Programmen weiterschreiben. Wenn du das ausschaltest, löscht Scrinium seine Kopien dort."
+    "saveDraftsNote": "Dann kannst du in anderen Programmen weiterschreiben. Wenn du das ausschaltest, löscht Scrinium seine Kopien dort.",
+    "discardText": "Das Konto ist noch nicht gespeichert."
   },
   "davLogin": {
-    "title": "Kalender und Kontakte",
+    "title": "Anmeldung am Server",
     "failed": "Die Einstellungen für Kalender und Kontakte lassen sich nicht laden: {reason}",
     "notSetUp": "Kalender und Kontakte sind nicht eingerichtet. Der Administrator muss mit `SCRINIUM_DAV_URL` einen Server verbinden; die README erklärt, wie das geht.",
     "note": "Melde dich an deinem Server für Kalender und Kontakte an. Das ist nicht dein Passwort für Scrinium. Manche Server, etwa RustiCal, brauchen statt eines Passworts ein App-Token.",
@@ -662,7 +704,8 @@
     "loadingContacts": "Kontakte werden geladen …",
     "changeToContinue": "Ändere die Anmeldung, damit es weitergeht.",
     "willRetry": "Scrinium versucht es wieder.",
-    "lastSynced": "Zuletzt abgeglichen: {time}."
+    "lastSynced": "Zuletzt abgeglichen: {time}.",
+    "discardText": "Die Anmeldung ist noch nicht gespeichert."
   },
   "transfer": {
     "title": "Import und Export",
@@ -913,7 +956,7 @@
     "optional": "optional",
     "unknownPerson": "Unbekannt",
     "reminders": "Erinnerungen",
-    "noReminders": "Auf deinem Telefon oder in deinem Kalenderprogramm. Auch Scrinium kann dich erinnern: Das schaltest du in den Einstellungen ein.",
+    "noReminders": "Auf deinem Telefon oder in deinem Kalenderprogramm. Auch Scrinium kann dich erinnern: Das schaltest du in den Einstellungen unter „Benachrichtigungen“ ein.",
     "reminds": "Scrinium erinnert dich auf deinen Geräten mit Benachrichtigungen.",
     "rule": {
       "every": "{interval, plural, =1 {{unit, select, hour {Jede Stunde} day {Jeden Tag} week {Jede Woche} month {Jeden Monat} other {Jedes Jahr}}} other {Alle # {unit, select, hour {Stunden} day {Tage} week {Wochen} month {Monate} other {Jahre}}}}",

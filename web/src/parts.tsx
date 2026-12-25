@@ -1,18 +1,10 @@
 import type { ReactNode } from "react";
 import { t } from "./i18n";
-import { errorText, secondaryButton } from "./ui/classes";
+import { Button } from "./ui/Button";
+import { errorText } from "./ui/classes";
 import { Icon } from "./ui/Icon";
 
 // Small components that several pages use.
-
-export function Labelled({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block text-14 font-medium">
-      {label}
-      {children}
-    </label>
-  );
-}
 
 /** A text with code between `backquotes`. */
 export const Marked = ({ text }: { text: string }) =>
@@ -47,21 +39,14 @@ type ConfirmProps = {
 export function ConfirmRemoval({ button, removal, onKeep, children }: ConfirmProps) {
   return (
     <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-14">
-      <span className="flex-1 max-md:basis-full">
+      <span className="basis-full">
         {children}
         {removal.error && ` ${t.removalFailed({ reason: removal.error.message })}`}
       </span>
-      <button
-        type="button"
-        disabled={removal.isPending}
-        onClick={() => removal.mutate()}
-        className="rounded-control bg-danger px-3 py-2 font-medium text-on-danger disabled:opacity-60"
-      >
+      <Button kind="danger" disabled={removal.isPending} onClick={() => removal.mutate()}>
         {button}
-      </button>
-      <button type="button" onClick={onKeep} className={secondaryButton}>
-        {t.keep}
-      </button>
+      </Button>
+      <Button onClick={onKeep}>{t.keep}</Button>
     </div>
   );
 }

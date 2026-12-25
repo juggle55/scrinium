@@ -336,7 +336,7 @@ inBrowser("nothing new where all address books are read-only", "/contacts", { wi
 
 inBrowser("without a login, the page says what to do", "/contacts", wide, async (page) => {
   await click(page, "Einstellungen öffnen");
-  await until(page, "location.pathname === '/settings'");
+  await until(page, "location.pathname === '/settings/calendar' && heading() === 'Kalender und Kontakte'");
 }, { login: false });
 
 inBrowser("the drawer with the address books", "/contacts", { width: 1024 }, async (page) => {

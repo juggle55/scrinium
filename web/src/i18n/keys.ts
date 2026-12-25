@@ -6,6 +6,7 @@ export type Texts = {
     chooseMicrosoft: (args: { name: string }) => string;
     color: string;
     colorNamed: (args: { color: string }) => string;
+    discardText: string;
     edit: (args: { name: string }) => string;
     email: string;
     encryption: string;
@@ -88,12 +89,13 @@ export type Texts = {
   app: {
     about: string;
     install: string;
+    installing: string;
     load: string;
     newVersion: string;
     offline: string;
     offlineTitle: string;
-    title: string;
     tryAgain: string;
+    version: string;
     ways: {
       firefox: string;
       firefoxAndroid: string;
@@ -112,9 +114,38 @@ export type Texts = {
       system: string;
     };
     theme: string;
-    title: string;
   };
   archive: string;
+  areas: {
+    accounts: {
+      about: string;
+      title: string;
+    };
+    app: {
+      about: string;
+      title: string;
+    };
+    appearance: {
+      about: string;
+      title: string;
+    };
+    calendar: {
+      about: string;
+      title: string;
+    };
+    mail: {
+      about: string;
+      title: string;
+    };
+    notifications: {
+      about: string;
+      title: string;
+    };
+    security: {
+      about: string;
+      title: string;
+    };
+  };
   badAnswer: (args: { path: string; status: string }) => string;
   blocks: {
     close: string;
@@ -339,6 +370,7 @@ export type Texts = {
     change: string;
     changeToContinue: string;
     contacts: (args: { n: number }) => string;
+    discardText: string;
     failed: (args: { reason: string }) => string;
     lastSynced: (args: { time: string }) => string;
     loadingCalendars: string;
@@ -774,6 +806,7 @@ export type Texts = {
   notifications: {
     about: string;
     accounts: string;
+    allDevices: string;
     badge: string;
     badgeNote: string;
     detail: string;
@@ -783,6 +816,8 @@ export type Texts = {
       sender: string;
       subject: string;
     };
+    howToInstall: string;
+    noKey: string;
     notAllowed: string;
     note: string;
     paused: string;
@@ -797,7 +832,7 @@ export type Texts = {
     };
     test: string;
     testSent: string;
-    title: string;
+    thisDevice: string;
     turnOff: string;
     turnOn: string;
   };
@@ -849,6 +884,7 @@ export type Texts = {
     copied: string;
     copiedNow: string;
     deleteOne: (args: { name: string }) => string;
+    discardText: string;
     elsewhere: string;
     go: string;
     insecure: string;
@@ -952,6 +988,7 @@ export type Texts = {
   senders: {
     about: string;
     add: string;
+    discardText: string;
     editOne: (args: { address: string }) => string;
     enterName: string;
     isDefault: string;
@@ -961,6 +998,7 @@ export type Texts = {
     nameMissing: string;
     noName: string;
     open: string;
+    readOnly: string;
     reallyRemove: string;
     remove: string;
     removeOne: (args: { address: string }) => string;
@@ -974,10 +1012,12 @@ export type Texts = {
     withoutName: string;
   };
   settings: {
-    accounts: string;
     accountsFailed: (args: { reason: string }) => string;
     addAccount: string;
+    attention: string;
     automatic: string;
+    back: string;
+    backToAccounts: string;
     conversations: string;
     conversationsNote: string;
     deleteAccount: string;
@@ -985,12 +1025,15 @@ export type Texts = {
     formattingNote: string;
     language: string;
     languageNote: string;
+    languageOf: string;
     lastSynced: (args: { time: string }) => string;
     markSeen: string;
     neverSynced: string;
     noAccounts: string;
     noKey: string;
+    noSuchAccount: string;
     passwordAgain: string;
+    passwordHere: string;
     pause: string;
     permissionStays: {
       after: string;

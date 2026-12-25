@@ -10,6 +10,30 @@ import (
 	"database/sql"
 )
 
+const addSnippet = `-- name: AddSnippet :execrows
+UPDATE messages SET snippet = ?1 WHERE id = ?2 AND mailbox_id = ?3 AND uid = ?4 AND snippet IS NULL
+`
+
+type AddSnippetParams struct {
+	Snippet   sql.NullString
+	ID        int64
+	MailboxID int64
+	UID       uint32
+}
+
+func (q *Queries) AddSnippet(ctx context.Context, arg AddSnippetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addSnippet,
+		arg.Snippet,
+		arg.ID,
+		arg.MailboxID,
+		arg.UID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const clearMailbox = `-- name: ClearMailbox :exec
 DELETE FROM messages WHERE mailbox_id = ?
 `
@@ -435,7 +459,8 @@ func (q *Queries) SeenHere(ctx context.Context, ids string) ([]SeenHere, error) 
 }
 
 const setSnippet = `-- name: SetSnippet :exec
-UPDATE messages SET snippet = ? WHERE mailbox_id = ? AND uid = ?
+
+UPDATE messages SET snippet = ?1 WHERE mailbox_id = ?2 AND uid = ?3 AND snippet IS NOT ?1
 `
 
 type SetSnippetParams struct {
@@ -444,6 +469,7 @@ type SetSnippetParams struct {
 	UID       uint32
 }
 
+// The snippet is NULL until someone has looked for it, and empty if there is none.
 func (q *Queries) SetSnippet(ctx context.Context, arg SetSnippetParams) error {
 	_, err := q.db.ExecContext(ctx, setSnippet, arg.Snippet, arg.MailboxID, arg.UID)
 	return err
@@ -551,4 +577,108 @@ func (q *Queries) UpdateFlags(ctx context.Context, arg UpdateFlagsParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const withoutSnippet = `-- name: WithoutSnippet :many
+SELECT n.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, n.uid, COALESCE(n.subject, '') AS subject
+FROM (SELECT m.id, m.mailbox_id, m.uid, m.subject, m.received_at, m.snippet FROM messages AS m
+    WHERE m.mailbox_id = ?1 ORDER BY m.received_at DESC, m.id DESC LIMIT ?2) AS n JOIN mailboxes AS b ON b.id = n.mailbox_id
+WHERE n.snippet IS NULL ORDER BY n.received_at DESC, n.id DESC LIMIT ?3
+`
+
+type WithoutSnippetParams struct {
+	MailboxID int64
+	Newest    int64
+	Max       int64
+}
+
+type WithoutSnippetRow struct {
+	ID          int64
+	MailboxID   int64
+	Mailbox     string
+	UIDValidity int64
+	UID         uint32
+	Subject     string
+}
+
+// Those of the newest messages in a folder that nobody has looked at yet.
+func (q *Queries) WithoutSnippet(ctx context.Context, arg WithoutSnippetParams) ([]WithoutSnippetRow, error) {
+	rows, err := q.db.QueryContext(ctx, withoutSnippet, arg.MailboxID, arg.Newest, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WithoutSnippetRow
+	for rows.Next() {
+		var i WithoutSnippetRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MailboxID,
+			&i.Mailbox,
+			&i.UIDValidity,
+			&i.UID,
+			&i.Subject,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const withoutSnippetByID = `-- name: WithoutSnippetByID :many
+SELECT m.id, b.id AS mailbox_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, m.uid, COALESCE(m.subject, '') AS subject
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND b.account_id = ?2 AND m.snippet IS NULL
+ORDER BY m.received_at DESC, m.id DESC
+`
+
+type WithoutSnippetByIDParams struct {
+	IDs       string
+	AccountID int64
+}
+
+type WithoutSnippetByIDRow struct {
+	ID          int64
+	MailboxID   int64
+	Mailbox     string
+	UIDValidity int64
+	UID         uint32
+	Subject     string
+}
+
+func (q *Queries) WithoutSnippetByID(ctx context.Context, arg WithoutSnippetByIDParams) ([]WithoutSnippetByIDRow, error) {
+	rows, err := q.db.QueryContext(ctx, withoutSnippetByID, arg.IDs, arg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WithoutSnippetByIDRow
+	for rows.Next() {
+		var i WithoutSnippetByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MailboxID,
+			&i.Mailbox,
+			&i.UIDValidity,
+			&i.UID,
+			&i.Subject,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

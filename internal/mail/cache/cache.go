@@ -76,12 +76,13 @@ type Message struct {
 	SeenOnServer   bool `json:"seenOnServer,omitempty"`
 	Flagged        bool `json:"flagged"`
 	HasAttachments bool `json:"hasAttachments"`
-	// Snippet is the start of the text. It is empty until the message was opened once.
+	// Snippet is the start of the text. The sync fills it in later than the rest.
 	Snippet string `json:"snippet"`
 	// Conversation is missing in lists of single messages.
 	Conversation *Conversation `json:"conversation,omitempty"`
 
 	conversation int64
+	noPreview    bool // see NeedsPreview
 }
 
 // seenHere is a condition for the message m, with the user as its parameter. In the
@@ -110,7 +111,7 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 
 // messageColumns have the user as their parameter.
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
-	COALESCE(m.from_addr, ''), m.received_at, m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), COALESCE(m.conversation, -m.id)`
+	COALESCE(m.from_addr, ''), m.received_at, m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id)`
 
 // Messages lists the messages of one mailbox, or its conversations.
 func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
@@ -174,7 +175,7 @@ func (s *Store) page(ctx context.Context, before string, limit int, query string
 		var m Message
 		var server, here bool
 		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &server, &here, &m.Flagged,
-			&m.HasAttachments, &m.Snippet, &m.conversation, &m.AccountID); err != nil {
+			&m.HasAttachments, &m.Snippet, &m.noPreview, &m.conversation, &m.AccountID); err != nil {
 			return Page{}, err
 		}
 		m.Seen, m.SeenOnServer = server || here, server
@@ -240,7 +241,7 @@ func (s *Store) LocateAll(ctx context.Context, userID int64, ids []int64) ([]Loc
 		m := r.Message
 		out = append(out, Location{
 			ID: m.ID, AccountID: r.AccountID, MailboxID: m.MailboxID, Mailbox: r.Mailbox, UIDValidity: uint32(r.UIDValidity), UID: m.UID,
-			Size: m.Size.Int64, ReceivedAt: m.ReceivedAt, Flags: strings.Fields(m.Flags), HasSnippet: m.Snippet.Valid, Role: Role(r.Role),
+			Size: m.Size.Int64, ReceivedAt: m.ReceivedAt, Flags: strings.Fields(m.Flags), HasSnippet: m.Snippet.String != "", Role: Role(r.Role),
 			MessageID: m.MessageID.String, stored: m,
 		})
 	}

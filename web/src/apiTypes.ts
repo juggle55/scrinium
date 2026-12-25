@@ -590,7 +590,7 @@ export type Message = {
   seenOnServer?: boolean;
   flagged: boolean;
   hasAttachments: boolean;
-  /** snippet is the start of the text. It is empty until the message was opened once. */
+  /** snippet is the start of the text. The sync fills it in later than the rest. */
   snippet: string;
   /** conversation is missing in lists of single messages. */
   conversation?: Conversation;
@@ -1905,6 +1905,7 @@ export type EventRefusal = {
 /** LiveEvent says what changed. */
 export type LiveEvent =
   | "mailbox.changed" // with MailboxChanged
+  | "mailbox.previews" // the starts of texts in a list, with MailboxChanged
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
   | "drafts.changed" // by another program or window, without data

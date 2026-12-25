@@ -233,6 +233,22 @@ inBrowser("the folders open over the form", "/", { width: 1024, ...never }, asyn
   await until(page, path("/"));
 });
 
+inBrowser("without a list, the form itself opens the folders", "/", { width: 1024, ...never }, async (page, api) => {
+  await until(page, loaded);
+  api.drafts.push(draft());
+  await visit(page, "/drafts");
+  await until(page, "button('Potato salad')");
+  await click(page, "Potato salad");
+  await until(page, `visible(${field}) && all('[data-compose] [data-menu]').length === 1`);
+  await ask(page, `(${field}.focus(), 1)`);
+  await page.type(words);
+  await ask(page, "all('[data-menu]')[0].click()");
+  await until(page, drawer);
+  await ask(page, `[...${drawer}.querySelectorAll("nav button")].find((b) => b.innerText.trim() === "Gesendet").click()`);
+  await until(page, path("/all/sent"));
+  await stored(page, api, 7);
+});
+
 // --- the keyboard ----------------------------------------------------------------------
 
 inBrowser("shortcuts for messages do nothing while the form is open", "/", { ...wide, ...never }, async (page, api) => {
@@ -346,6 +362,13 @@ inBrowser("whoever goes on while a message is being sent stays where they are", 
   assert.equal(api.queued.size, 1);
 });
 
+inBrowser("pressing send twice sends once", "/m/1001", { ...wide, ...never }, async (page, api) => {
+  await answer(page);
+  await ask(page, "(button('Senden').click(), button('Senden').click())");
+  await until(page, `${path("/m/1001")} && ${notice}?.includes("Nachricht gesendet")`);
+  assert.equal(api.asked.filter((a) => a.startsWith("POST /messages/send")).length, 1);
+});
+
 inBrowser("sending later, from the menu next to Send", "/m/1001", { ...wide, ...never }, async (page, api) => {
   await answer(page);
   await click(page, "Anders senden");
@@ -429,6 +452,14 @@ inBrowser("a draft that is sent in another window while it is open", "/m/1001", 
   await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");
   await until(page, "document.querySelector('[data-compose] [role=alert]')?.innerText.includes('steht nur noch hier')");
   assert.equal(await page.run("location.pathname"), "/compose/7");
+  // If that fails, the form still stays.
+  api.setDown(true);
+  await click(page, "Als neuen Entwurf behalten");
+  await until(page, says("Der Scrinium-Server ist nicht erreichbar"));
+  await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");
+  await until(page, "document.querySelector('[data-compose] [role=alert]')?.innerText.includes('steht nur noch hier')");
+  assert.equal(await page.run("location.pathname"), "/compose/7");
+  api.setDown(false);
   await click(page, "Als neuen Entwurf behalten");
   await until(page, `${path("/compose/8")} && ${field}?.value.startsWith(${JSON.stringify(words)})`);
   assert.deepEqual(api.drafts.map((d) => [d.id, d.to, d.subject]), [[8, draft().to, "Potato salad"]]);

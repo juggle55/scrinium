@@ -41,3 +41,12 @@ export const choose = (page, names) =>
     input.files = data.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   })()`);
+/** Waits until the browser has asked in its own words, which may be told a moment later. */
+export const hasAsked = async (page) => {
+  const end = Date.now() + 30_000;
+  while (page.questions().length === 0) {
+    assert.ok(Date.now() < end, "the browser has not asked");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(page.questions(), ["beforeunload"]);
+};

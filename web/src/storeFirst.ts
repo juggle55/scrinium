@@ -65,12 +65,13 @@ export function useStoreFirst(id: number, held: boolean) {
   return {
     waiting,
     stuck,
-    /** Nothing has to be stored any more. */
+    /** Nothing has to be stored any more, until hold is called. */
     release: () => {
+      leaving.current = true;
       wanted.current = undefined;
       release.current?.();
     },
-    /** For every change. */
+    /** For every change, and if what was to end the form has failed. */
     hold: () => {
       if (leaving.current) {
         leaving.current = false;

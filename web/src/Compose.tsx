@@ -4,9 +4,10 @@ import { possibleSenders, senderLabel } from "./accounts.ts";
 import { canTakeBack, notify, showDialog } from "./actions";
 import { api, isNotFound, type Draft, type DraftContent } from "./api";
 import { showCaret } from "./caret.ts";
-import { attachFiles, changeFiles, closeDraft, contentOf, draftKey, keepAsNew, loadDraft, openDraft, rememberPlace, storeInTime, storing, takeBack, takePlace, uploads } from "./drafts";
+import { attachFiles, changeFiles, closeDraft, contentOf, draftKey, keepAsNew, loadDraft, openDraft, rememberPlace, storeInTime, storing, takeBack, takePlace, uploads, type Place } from "./drafts";
 import { useDrop } from "./dropFiles";
 import { fileSize } from "./format";
+import { MenuButton } from "./frame/MenuButton";
 import { t } from "./i18n";
 import { PlainText } from "./PlainText";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
@@ -33,10 +34,12 @@ type Props = {
   id: number;
   /** It is next to the calendar, as an event is, and not what the page is about. */
   aside?: boolean;
+  /** There is no list next to it whose title opens the folders. */
+  alone?: boolean;
 };
 
 /** Writes a message, in the place of what is open otherwise. Remount it to switch to another draft. */
-export default function Compose({ id, aside = false }: Props) {
+export default function Compose({ id, aside = false, alone = false }: Props) {
   const query = useQuery({
     queryKey: draftKey(id),
     queryFn: () => loadDraft(id),
@@ -70,13 +73,15 @@ export default function Compose({ id, aside = false }: Props) {
           </div>
         </div>
       )}
-      {query.data && !newer && <Editor draft={query.data} covered={covered} aside={aside} />}
+      {query.data && !newer && <Editor draft={query.data} covered={covered} aside={aside} alone={alone} />}
     </Region>
   );
 }
 
+type EditorProps = Required<Omit<Props, "id">> & { draft: Draft; /** By the keyboard, in pixels. */ covered: number };
+
 /** The form for one draft. */
-function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, in pixels. */ covered: number; aside: boolean }) {
+function Editor({ draft, covered, aside, alone }: EditorProps) {
   const { id, attachments: files } = draft;
   const queryClient = useQueryClient();
   const screen = useScreen();
@@ -120,10 +125,14 @@ function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, 
       }
       const stored = storing.closed(id);
       const changed = whatCounts(latest.current, filesNow.current) !== before;
-      if (changed && !closing.current && !canTakeBack() && storing.status(id).state !== "gone" && queryClient.getQueryData(meKey)) {
-        const goOn = () => openDraft(id);
-        const say = (failed: boolean) => !finished.current && notify(failed ? t.compose.keptHere : t.compose.stored, failed, goOn, t.compose.goOn);
-        if (storing.status(id).state === "failed") {
+      const { state } = storing.status(id);
+      if ((state === "failed" || (changed && !closing.current)) && state !== "gone" && queryClient.getQueryData(meKey)) {
+        const say = (failed: boolean) => {
+          if (failed || !canTakeBack()) {
+            notify(failed ? t.compose.keptHere : t.compose.stored, failed, () => openDraft(id), t.compose.goOn);
+          }
+        };
+        if (state === "failed") {
           say(true);
         } else if (storing.isUnsaved(id)) {
           stored.then(() => say(false), () => say(true));
@@ -172,23 +181,35 @@ function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, 
     }
   }, [id, drafts, listed, newer]);
   const gone = status.state === "gone";
-  const keep = useMutation({ mutationFn: () => keepAsNew({ ...draft, ...latest.current }), onMutate: release });
+  const keep = useMutation({ mutationFn: () => keepAsNew({ ...draft, ...latest.current }), onMutate: release, onError: hold });
 
   // --- sending and discarding --------------------------------------------------------
 
   const text = useRef<HTMLTextAreaElement>(null);
   const richPlace = useRef<Range>(undefined);
   const lastFocus = useRef<Element>(null);
+  /** For when the draft is opened again. */
+  const placeNow = (): Place => (text.current ? { plain: [text.current.selectionStart, text.current.selectionEnd] } : { rich: richPlace.current });
+  useLayoutEffect(
+    () => () => {
+      const now = placeNow();
+      const { from } = now.rich ?? {};
+      if (!finished.current && (now.plain?.[1] || from?.block || from?.offset)) {
+        rememberPlace(id, now);
+      }
+    },
+    [id],
+  );
+  const sending = useRef(false);
   const send = useMutation({
     mutationFn: async (at?: string) => {
       lastFocus.current = document.activeElement;
+      rememberPlace(id, placeNow());
       await storing.store(id);
       finished.current = true;
       return api.sendMessage({ draftId: id, at });
     },
     onSuccess: ({ outboxId, undoSeconds }, at) => {
-      const field = text.current;
-      rememberPlace(id, field ? { plain: [field.selectionStart, field.selectionEnd] } : { rich: richPlace.current });
       done();
       const undo = () => void takeBack(outboxId);
       if (at) {
@@ -198,7 +219,7 @@ function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, 
       }
     },
     onError: (err) => {
-      finished.current = false;
+      sending.current = finished.current = false;
       if (!open.current) {
         // Whoever has gone on to something else has to hear of it.
         notify(t.compose.notSent({ subject: latest.current.subject || t.noSubject, reason: err.message }), true, () => openDraft(id), t.compose.goOn);
@@ -206,13 +227,28 @@ function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, 
       }
     },
   });
+  /** Once, however often someone presses it before the page shows that. */
+  function sendAt(at?: string) {
+    if (ready && !sending.current) {
+      sending.current = true;
+      send.mutate(at);
+    }
+  }
   const discard = useMutation({
+    onMutate: () => {
+      finished.current = true;
+      release();
+    },
     mutationFn: () => (gone ? Promise.resolve() : api.deleteDraft(id).catch((err) => (isNotFound(err) ? undefined : Promise.reject(err)))),
     onSuccess: done,
+    onError: () => {
+      finished.current = false;
+      hold();
+    },
   });
   const busy = send.isPending || discard.isPending || keep.isPending;
   const ready = !busy && uploading.length === 0 && !gone;
-  const sendLater = () => showDialog({ kind: "sendLater", onPick: (at) => send.mutate(at) });
+  const sendLater = () => showDialog({ kind: "sendLater", onPick: sendAt });
   const askToDiscard = () => showDialog({ kind: "confirm", title: t.compose.discardTitle, text: t.compose.discardText, button: t.discard, run: () => discard.mutate() });
   // Nothing can be typed while it is being sent. If that fails, the user goes on where they were.
   useEffect(() => {
@@ -322,9 +358,7 @@ function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      if (ready) {
-        send.mutate(undefined);
-      }
+      sendAt();
     } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
       e.preventDefault(); // too easy to hit for something that sends
     }
@@ -346,7 +380,7 @@ function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, 
         <header data-bar className="box-content flex h-15 shrink-0 items-center gap-1 border-b border-line bg-surface-side px-1.5">
           {closeButton}
           {state}
-          <Button kind="main" disabled={!ready} aria-keyshortcuts="Control+Enter" onClick={() => send.mutate(undefined)}>
+          <Button kind="main" disabled={!ready} aria-keyshortcuts="Control+Enter" onClick={() => sendAt()}>
             {say}
           </Button>
           <Menu
@@ -362,8 +396,9 @@ function Editor({ draft, covered, aside }: { draft: Draft; /** By the keyboard, 
         </header>
       ) : (
         // Where there is little room, the state needs that of the lines between the groups.
-        <Toolbar label={t.compose.actions} className={aside || screen === "medium" ? "*:before:!hidden" : ""}>
-          <SplitButton align="left" shortcut="Control+Enter" disabled={!ready} onClick={() => send.mutate(undefined)} menuLabel={t.compose.otherWays} items={[later]} className="mr-1 ml-1 shrink-0 wide:ml-0">
+        <Toolbar label={t.compose.actions} className={aside || (screen === "medium" && !alone) ? "*:before:!hidden" : ""}>
+          {alone && <MenuButton />}
+          <SplitButton align="left" shortcut="Control+Enter" disabled={!ready} onClick={() => sendAt()} menuLabel={t.compose.otherWays} items={[later]} className="mr-1 ml-1 shrink-0 wide:ml-0">
             {say}
           </SplitButton>
           <ToolbarGroup>

@@ -118,7 +118,7 @@ function Shell({ user }: { user: User }) {
   };
   const page = pages[place.path];
   // The form takes the place of what is open, next to the same list. That is what was open before.
-  const form = place.draft && <Compose key={place.draft} id={place.draft} aside={part === "calendar"} />;
+  const form = place.draft && <Compose key={place.draft} id={place.draft} aside={part === "calendar"} alone={!!page || part === "settings"} />;
   const behind = place.draft ? readPlace((state as WritingState | null)?.writing?.path ?? "/").message : undefined;
   return (
     <>

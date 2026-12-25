@@ -69,7 +69,7 @@ export function insteadOfForm() {
   return { replace: true, over: writing?.below && (message ?? contact) !== undefined ? 1 : 0, state: stateBesideForm() };
 }
 
-/** Where the cursor was in a text that was just sent: in plain or in formatted text. */
+/** Where the cursor was in a text that was just left or sent: in plain or in formatted text. */
 export type Place = { plain?: [from: number, to: number]; rich?: Range };
 const places = new Map<number, Place>();
 export const rememberPlace = (id: number, place: Place) => places.set(id, place);

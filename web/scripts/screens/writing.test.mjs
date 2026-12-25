@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, inBrowser, phone, until, wide } from "../browser.mjs";
-import { alert, answer, atOnce, choose, field, loaded, never, notice, path, stored, words } from "../writing.mjs";
+import { alert, answer, atOnce, choose, field, hasAsked, loaded, never, notice, path, stored, words } from "../writing.mjs";
 
 const logIn = async (page) => {
   await until(page, "document.querySelector('input[type=password]')");
@@ -57,6 +57,7 @@ for (const [how, [leave, to]] of Object.entries(ways)) {
       await until(page, `${notice}.includes("Entwurf gespeichert")`);
       await click(page, "Weiterschreiben");
       await until(page, `${field}?.value.startsWith(${JSON.stringify(words)})`);
+      await until(page, `document.activeElement === ${field} && ${field}.selectionStart === ${words.length}`); // where it was
       assert.equal(await ask(page, "/\\/compose\\/1$/.test(location.pathname)"), true);
     }
     assert.deepEqual(page.questions(), []);
@@ -77,6 +78,30 @@ for (const [how, [leave, to]] of Object.entries(ways)) {
     assert.deepEqual(page.questions(), []);
   });
 }
+
+inBrowser("the back gesture of a phone stores the text and closes the form, and never asks", "/", { ...phone, ...never }, async (page, api) => {
+  await until(page, loaded);
+  await click(page, "Schreiben");
+  await until(page, "document.activeElement.ariaLabel === 'An'");
+  await ask(page, `(${field}.focus(), 1)`);
+  await page.type(words);
+  await page.run("history.back()");
+  await until(page, `${path("/")} && ${loaded}`);
+  await stored(page, api);
+  await click(page, "Weiterschreiben");
+  await until(page, `${field}?.value.startsWith(${JSON.stringify(words)})`);
+  await page.type("More. ");
+  api.setDown(true);
+  await page.run("history.back()");
+  await until(page, `${alert}?.innerText.includes("noch nicht gespeichert")`);
+  assert.ok(await ask(page, `${field}.value.startsWith(${JSON.stringify(`${words}More.`)})`));
+  api.setDown(false);
+  await page.run("history.back()");
+  await until(page, path("/"));
+  await stored(page, api, 1, "More.");
+  assert.deepEqual(page.questions(), []);
+  assert.equal(await ask(page, "!!document.querySelector('dialog[open]')"), false);
+});
 
 inBrowser("leaving all the same keeps the text, and stores it once the server is back", "/m/1001", { ...wide, ...never }, async (page, api) => {
   await answer(page);
@@ -146,7 +171,7 @@ inBrowser("closing the window right after typing stores the text", "/m/1001", { 
   await answer(page);
   await page.closeWindow();
   await stored(page, api);
-  assert.deepEqual(page.questions(), ["beforeunload"]);
+  await hasAsked(page);
 });
 
 inBrowser("closing the window without the server asks first", "/m/1001", { ...wide, ...never }, async (page, api) => {
@@ -154,7 +179,7 @@ inBrowser("closing the window without the server asks first", "/m/1001", { ...wi
   api.setDown(true);
   await page.closeWindow({ stay: true });
   await until(page, `document.querySelector('[data-state]').dataset.state === "failed"`);
-  assert.deepEqual(page.questions(), ["beforeunload"]);
+  await hasAsked(page);
   assert.ok(await ask(page, `${field}.value.startsWith(${JSON.stringify(words)})`));
 });
 

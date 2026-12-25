@@ -31,7 +31,7 @@ export const stored = async (page, api, id = 1, text = words) => {
 };
 /** Closes the form with its own button. A notice has one with the same name, which is there before the form is. */
 export async function closeForm(page) {
-  const button = "document.querySelector('[data-compose] form button[aria-label=Schließen]')";
+  const button = "document.querySelector('[data-compose] form button[aria-label=Schließen]')"; // letters: the tests run with the German interface
   await until(page, `visible(${button})`);
   await ask(page, `${button}.click()`);
 }

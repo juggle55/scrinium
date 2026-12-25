@@ -28,9 +28,12 @@ export function inBrowser(name, at, size, run, options) {
     try {
       await run(page, api);
       assert.deepEqual(page.complaints(), []);
-    } finally {
-      await page.close();
+    } catch (err) {
+      // What went wrong counts, and not what it does to closing the page.
+      await page.close().catch(() => {});
+      throw err;
     }
+    await page.close();
   });
 }
 

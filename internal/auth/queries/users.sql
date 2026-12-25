@@ -32,9 +32,6 @@ SELECT EXISTS (SELECT 1 FROM working_admins WHERE id = CAST(@id AS INTEGER) AND 
 -- name: AccountsOf :many
 SELECT id FROM accounts WHERE user_id = ? ORDER BY id;
 
--- name: UserExists :one
-SELECT EXISTS (SELECT 1 FROM users WHERE name = ?);
-
 -- name: HasUsers :one
 SELECT EXISTS (SELECT 1 FROM users);
 

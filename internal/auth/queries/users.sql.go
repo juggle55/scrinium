@@ -271,17 +271,6 @@ func (q *Queries) UserByName(ctx context.Context, name string) (UserByNameRow, e
 	return i, err
 }
 
-const userExists = `-- name: UserExists :one
-SELECT EXISTS (SELECT 1 FROM users WHERE name = ?)
-`
-
-func (q *Queries) UserExists(ctx context.Context, name string) (bool, error) {
-	row := q.db.QueryRowContext(ctx, userExists, name)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const userName = `-- name: UserName :one
 SELECT name FROM users WHERE id = ?
 `

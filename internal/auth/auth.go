@@ -101,11 +101,6 @@ func ValidatePassword(password string) error {
 	return nil
 }
 
-// UserExists reports whether a user with this name exists.
-func (s *Service) UserExists(ctx context.Context, name string) (bool, error) {
-	return s.q.UserExists(ctx, name)
-}
-
 // HasUsers reports whether anyone can log in at all.
 func (s *Service) HasUsers(ctx context.Context) (bool, error) {
 	return s.q.HasUsers(ctx)

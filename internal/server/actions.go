@@ -17,6 +17,7 @@ import (
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/quote"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 // maxActionIDs is how many messages can be changed with one request.
@@ -84,7 +85,7 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 	var target access.Grant
 	if in.Action == mailsync.Move {
 		var err error
-		if target, err = s.may(ctx, access.Write, access.Mailbox, in.MailboxID); err != nil {
+		if target, err = s.mayShared(ctx, access.Write, access.Mailbox, in.MailboxID); err != nil {
 			return nil, err
 		}
 	}
@@ -93,6 +94,7 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 		return nil, err
 	}
 	results := map[int64]mailsync.Result{}
+	shared := map[int64]bool{} // owners who are someone else
 	byOwner := map[int64][]int64{}
 	readOnly := map[int64][]int64{} // the same for what is only marked here
 	for _, id := range in.IDs {
@@ -101,12 +103,15 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrGone}
 		case g.Level < access.Write && (in.Action == mailsync.Seen || in.Action == mailsync.Unseen):
 			readOnly[g.Owner] = append(readOnly[g.Owner], id)
+		case g.Level < access.Write && g.Shared:
+			results[id] = mailsync.Result{ID: id, Err: access.ErrSharedToRead}
 		case g.Level < access.Write:
 			results[id] = mailsync.Result{ID: id, Err: accounts.ErrReadOnly}
 		case in.Action == mailsync.Move && g.Owner != target.Owner:
 			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrOtherAccount}
 		default:
 			byOwner[g.Owner] = append(byOwner[g.Owner], id)
+			shared[g.Owner] = g.Shared
 		}
 	}
 	for owner, ids := range readOnly {
@@ -119,12 +124,21 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 		}
 	}
 	for owner, ids := range byOwner {
+		var before []cache.Location
+		if shared[owner] {
+			if before, err = s.opts.Mail.LocateAll(ctx, owner, ids); err != nil {
+				return nil, err
+			}
+		}
 		done, err := s.opts.Sync.Act(ctx, mailsync.Request{
-			UserID: owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge,
+			UserID: owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID,
+			// What else the owner has marked as deleted is not for others to remove.
+			AllowExpunge: in.AllowExpunge && !shared[owner],
 		})
 		if err != nil {
 			return nil, err
 		}
+		s.recordActions(ctx, owner, in.Action, before, done)
 		for _, result := range done {
 			results[result.ID] = result
 		}
@@ -136,6 +150,23 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 	return out, nil
 }
 
+// recordActions tells the owner what someone else has done, for each folder.
+func (s *server) recordActions(ctx context.Context, owner int64, action mailsync.Action, before []cache.Location, done []mailsync.Result) {
+	worked := map[int64]bool{}
+	for _, r := range done {
+		worked[r.ID] = r.Err == nil
+	}
+	count := map[int64]int{}
+	for _, l := range before {
+		if worked[l.ID] {
+			count[l.MailboxID]++
+		}
+	}
+	for mailbox, n := range count {
+		s.record(ctx, owner, shares.Target{Kind: shares.Mailbox, ID: mailbox}, shares.Action(action), n)
+	}
+}
+
 func explainAction(err error) (text phrase.Text, code actionCode) {
 	var others *mailsync.ErrOthersDeleted
 	var connErr *connect.Error
@@ -143,6 +174,8 @@ func explainAction(err error) (text phrase.Text, code actionCode) {
 	switch {
 	case errors.Is(err, mailsync.ErrGone):
 		return phrase.Gone.Say(), ""
+	case errors.Is(err, access.ErrSharedToRead):
+		return phrase.OnlyReading.Say(), ""
 	case errors.Is(err, mailsync.ErrNoArchive):
 		return phrase.NoArchive.Say(), noArchive
 	case errors.As(err, &others):
@@ -188,6 +221,8 @@ func (s *server) setArchive(ctx context.Context, in byIDWith[archiveFolder]) err
 		return cache.ErrNoFolder
 	case errors.Is(err, mailsync.ErrHasRole):
 		return invalid.New(phrase.FolderHasRole.Say())
+	case errors.Is(err, errOnlyOwner), errors.Is(err, access.ErrReadOnly):
+		return err
 	case err != nil && !errors.Is(err, cache.ErrNoFolder) && !errors.Is(err, accounts.ErrReadOnly):
 		text, _ := explainAction(err)
 		return refuse(http.StatusBadGateway, text)

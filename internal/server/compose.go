@@ -97,7 +97,7 @@ func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Dra
 			}
 		}
 	case modeReply, modeReplyAll, modeForward:
-		_, l, m, err := s.openMessage(ctx, req.MessageID)
+		_, l, m, err := s.openMessage(ctx, s.may, req.MessageID)
 		if err != nil {
 			return d, messageError(err)
 		}

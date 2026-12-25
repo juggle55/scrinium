@@ -1,0 +1,39 @@
+package ics
+
+import (
+	"strings"
+
+	"github.com/emersion/go-ical"
+)
+
+// ForOthers says what someone may do with an event that is shared with them. open is false
+// if they must not see what it is about: a class other than PUBLIC, of any occurrence, also
+// one that nobody knows (RFC 5545, section 3.8.1.3). alone is false if somebody takes part or
+// has organized it, because a change would send messages in the owner's name. For
+// what cannot be read, both are false.
+func ForOthers(data string) (open, alone bool) {
+	defer func() {
+		if catchPanics && recover() != nil {
+			open, alone = false, false
+		}
+	}()
+	cal, err := ical.NewDecoder(strings.NewReader(data)).Decode()
+	if err != nil {
+		return false, false
+	}
+	events := 0
+	open, alone = true, true
+	for _, c := range cal.Children {
+		if c.Name != ical.CompEvent {
+			continue
+		}
+		events++
+		for _, p := range c.Props.Values(ical.PropClass) {
+			open = open && strings.EqualFold(strings.TrimSpace(p.Value), "PUBLIC")
+		}
+		if len(c.Props.Values(ical.PropAttendee))+len(c.Props.Values(ical.PropOrganizer)) > 0 {
+			alone = false
+		}
+	}
+	return open && events > 0, alone && events > 0
+}

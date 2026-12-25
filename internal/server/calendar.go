@@ -14,6 +14,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 const calendarTimeout = 20 * time.Second
@@ -179,15 +180,25 @@ func (s *server) getEvent(ctx context.Context, in occurrence) (event calendar.Ev
 	if err != nil {
 		return event, err
 	}
-	g, err := s.may(ctx, access.Read, access.Event, in.ID)
+	g, err := s.mayShared(ctx, access.Read, access.Event, in.ID)
 	if err != nil {
 		return event, err
+	}
+	alone := true
+	if g.Shared {
+		if _, alone, err = s.sharedEvent(ctx, g.Owner, in.ID); err != nil {
+			return event, err
+		}
 	}
 	load := s.opts.Calendar.Event
 	if in.Following {
 		load = s.opts.Calendar.Following
 	}
-	return load(ctx, g.Owner, in.ID, in.Key, loc)
+	event, err = load(ctx, g.Owner, in.ID, in.Key, loc)
+	if g.Shared {
+		event = forOthers(event, alone)
+	}
+	return event, err
 }
 
 // maxEvent is the size of a request with an event. Its description is the
@@ -261,25 +272,25 @@ const (
 func (s *server) createEvent(ctx context.Context, in newEventIn) (calendar.Saved, error) {
 	return changeEvent(in.zoned, func(loc *time.Location) (calendar.Saved, error) {
 		req := in.Body.Given
-		g, err := s.may(ctx, access.Write, access.Calendar, req.CalendarID)
-		if err == nil {
+		g, err := s.mayShared(ctx, access.Write, access.Calendar, req.CalendarID)
+		if err == nil && g.Shared && req.Attendees != nil && len(*req.Attendees) > 0 {
+			err = errOthersTakePart
+		}
+		if err == nil && g.Shared {
+			req.SenderID = 0
+		} else if err == nil {
 			req.SenderID, err = s.orNone(ctx, access.Write, access.Sender, req.SenderID)
 		}
 		if err != nil {
 			return calendar.Saved{}, err
 		}
-		return s.delivered(ctx, loc, in.Language)(s.opts.CalendarEditor.Create(ctx, g.Owner, req, loc))
+		saved, err := s.delivered(ctx, loc, in.Language)(s.opts.CalendarEditor.Create(ctx, g.Owner, req, loc))
+		if err == nil && g.Shared {
+			saved.Event = forOthers(saved.Event, true)
+			s.recordEvent(ctx, g, req.CalendarID, shares.Create)
+		}
+		return saved, err
 	})
-}
-
-// eventToChange asks about an event. One that is not there counts as deleted
-// meanwhile, so that the user can create it again.
-func (s *server) eventToChange(ctx context.Context, id int64) (owner int64, err error) {
-	g, err := s.may(ctx, access.Write, access.Event, id)
-	if errors.Is(err, davstore.ErrNotFound) {
-		err = &calendar.Conflict{}
-	}
-	return g.Owner, err
 }
 
 // updateEvent changes the fields that are given. Status 409 asks the user to decide,
@@ -287,17 +298,36 @@ func (s *server) eventToChange(ctx context.Context, id int64) (owner int64, err 
 func (s *server) updateEvent(ctx context.Context, in changeOf[partial[calendar.EventChange]]) (calendar.Saved, error) {
 	return changeEvent(in.zoned, func(loc *time.Location) (calendar.Saved, error) {
 		req := in.Body.Given
-		owner, err := s.eventToChange(ctx, in.ID)
-		if err == nil && req.CalendarID != 0 {
-			_, err = s.may(ctx, access.Write, access.Calendar, req.CalendarID)
+		current := func(e eventAccess) func() (calendar.EventDetails, error) {
+			return func() (calendar.EventDetails, error) {
+				key := ""
+				if req.Only {
+					key = req.Key
+				}
+				return s.opts.Calendar.Event(ctx, e.Owner, in.ID, key, loc)
+			}
 		}
-		if err == nil {
+		e, err := s.eventToChange(ctx, s.mayShared, in.ID, req.ETag)
+		if err == nil && req.CalendarID != 0 {
+			err = s.moveTo(ctx, e.Grant, access.Calendar, req.CalendarID)
+		}
+		if err == nil && e.Shared && req.Attendees != nil && len(*req.Attendees) > 0 {
+			err = errOthersTakePart
+		}
+		if err == nil && e.Shared {
+			req.SenderID = 0
+		} else if err == nil {
 			req.SenderID, err = s.orNone(ctx, access.Write, access.Sender, req.SenderID)
 		}
 		if err != nil {
-			return calendar.Saved{}, err
+			return calendar.Saved{}, s.checked(ctx, e, in.ID, current(e), err)
 		}
-		return s.delivered(ctx, loc, in.Language)(s.opts.CalendarEditor.Change(ctx, owner, in.ID, req, loc))
+		saved, err := s.delivered(ctx, loc, in.Language)(s.opts.CalendarEditor.Change(ctx, e.Owner, in.ID, req, loc))
+		if err == nil && e.Shared {
+			saved.Event = forOthers(saved.Event, true)
+			s.recordEvent(ctx, e.Grant, e.collection, shares.Change)
+		}
+		return saved, s.checked(ctx, e, in.ID, current(e), err)
 	})
 }
 
@@ -321,11 +351,21 @@ type removedEvent struct {
 
 func (s *server) deleteEvent(ctx context.Context, in changeOf[calendar.EventRemoval]) (removedEvent, error) {
 	return changeEvent(in.zoned, func(loc *time.Location) (removedEvent, error) {
-		owner, err := s.eventToChange(ctx, in.ID)
-		if err != nil {
-			return removedEvent{}, err
+		e, err := s.eventToChange(ctx, s.mayShared, in.ID, in.Body.ETag)
+		current := func() (calendar.EventDetails, error) {
+			return s.opts.Calendar.Event(ctx, e.Owner, in.ID, "", loc)
 		}
-		undo, letters, err := s.opts.CalendarEditor.Delete(ctx, owner, in.ID, in.Body, loc)
+		if err != nil {
+			return removedEvent{}, s.checked(ctx, e, in.ID, current, err)
+		}
+		undo, letters, err := s.opts.CalendarEditor.Delete(ctx, e.Owner, in.ID, in.Body, loc)
+		if e.Shared {
+			undo = "" // it would only work for the owner
+			if err != nil {
+				return removedEvent{}, s.checked(ctx, e, in.ID, current, err)
+			}
+			s.recordEvent(ctx, e.Grant, e.collection, shares.Delete)
+		}
 		return removedEvent{undo, s.sendLetters(ctx, letters, loc, in.Language)}, err
 	})
 }

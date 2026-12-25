@@ -60,7 +60,7 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 		if c.IsText() && search.Indexed(c.Text) && !c.Not {
 			match = append(match, matchTerm(c))
 		} else if c.Kind != search.In { // see searchFolders
-			sql, values := condition(userID, c)
+			sql, values := condition(s.readerOr(userID), c)
 			where, args = append(where, not(c.Not)+sql), append(args, values...)
 		}
 	}
@@ -82,7 +82,7 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 		from = "messages AS m INDEXED BY messages_by_mailbox_received"
 		in, folderArg = "m.mailbox_id = ?", folders[0]
 	}
-	args = append(append([]any{userID, folderArg}, args...), jsonList(scope.Keep))
+	args = append(append([]any{s.readerOr(userID), folderArg}, args...), jsonList(scope.Keep))
 	p, err := s.page(ctx, before, limit, `
 		SELECT `+messageColumns+`, b.account_id
 		FROM `+from+` CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
@@ -167,7 +167,7 @@ func (s *Store) MatchTexts(ctx context.Context, userID int64, f Target, uidValid
 		if c.Kind == search.In {
 			continue
 		}
-		sql, values := condition(userID, c)
+		sql, values := condition(s.readerOr(userID), c)
 		if c.Kind == search.Any {
 			if !c.Not {
 				local, localArgs = append(local, sql), append(localArgs, values...)

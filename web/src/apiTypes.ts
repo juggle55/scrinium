@@ -1927,7 +1927,94 @@ export type LiveEvent =
   | "import.changed" // the progress of an import, without data
   | "logins.changed" // logins or passkeys, without data
   | "preferences.changed" // in another window, without data
+  | "shares.changed" // of the owner or the grantee, without data
   | "session.ended"; // the last one: nobody is logged in here any more
+
+/** ShareKind is what is shared. */
+export type ShareKind =
+  | "account" // with all folders, also later ones
+  | "mailbox"
+  | "calendar"
+  | "addressbook";
+
+/** SharePermission is what someone else may do. */
+export type SharePermission =
+  | "read"
+  | "write";
+
+/** ShareAction is what someone has done with things of someone else. */
+export type ShareAction =
+  | "create"
+  | "change"
+  | "delete"
+  | "restore" // what was just deleted
+  | "seen"
+  | "unseen"
+  | "flag"
+  | "unflag"
+  | "move"
+  | "archive"
+  | "junk"
+  | "trash";
+
+/** OtherUser is another user of this Scrinium. */
+export type OtherUser = {
+  id: number;
+  name: string;
+};
+
+/** Share is what its owner sees of one. */
+export type Share = OtherUser & {
+  permission: SharePermission;
+  /** locked users keep their shares, but reach nothing. */
+  locked: boolean;
+};
+
+/**
+ * ShareLogEntry is one line of the log. It never says what a message, an event or a contact
+ * is about.
+ */
+export type ShareLogEntry = {
+  at: string;
+  who: string;
+  action: ShareAction;
+  count: number;
+  /** name is what the target was called at that time, or the folder in a whole account. */
+  name: string;
+};
+
+/** Sharing is what the owner sees in the dialog. */
+export type Sharing = {
+  shares: Share[];
+  /**
+   * onlyRead means that the connection is only for reading. Shares to write are kept, but only
+   * allow reading until that changes.
+   */
+  onlyRead: boolean;
+  log: ShareLogEntry[];
+};
+
+export type ShareChange = {
+  permission: SharePermission;
+};
+
+/** ReceivedShare is what someone sees of a share that they have got. */
+export type ReceivedShare = {
+  id: number;
+  kind: ShareKind;
+  owner: string;
+  name: string;
+  /** account is where a folder is. */
+  account?: string;
+  /** permission is what is possible now: never more than the owner's connection allows. */
+  permission: SharePermission;
+  hidden: boolean;
+};
+
+/** ReceivedShareChoice is what the grantee can choose for a share. */
+export type ReceivedShareChoice = {
+  hidden: boolean;
+};
 
 /**
  * MailboxChanged means messages, flags or unread counts of a mailbox changed, or that the

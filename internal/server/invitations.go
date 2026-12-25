@@ -19,7 +19,7 @@ import (
 
 // openInvitation finds the invitation in a message.
 func (s *server) openInvitation(ctx context.Context, messageID int64) (calendar.InvitationMail, error) {
-	_, l, m, err := s.openMessage(ctx, messageID)
+	_, l, m, err := s.openMessage(ctx, s.may, messageID)
 	if err != nil {
 		return calendar.InvitationMail{}, err
 	}
@@ -127,14 +127,14 @@ type eventAnswerIn struct {
 func (s *server) answerEvent(ctx context.Context, in eventAnswerIn) (answeredInvitation, error) {
 	return changeEvent(in.zoned, func(loc *time.Location) (answeredInvitation, error) {
 		answer := in.Body.EventAnswer
-		owner, err := s.eventToChange(ctx, in.ID)
+		e, err := s.eventToChange(ctx, s.may, in.ID, "")
 		if err == nil {
 			answer.SenderID, err = s.orNone(ctx, access.Write, access.Sender, answer.SenderID)
 		}
 		if err != nil {
 			return answeredInvitation{}, err
 		}
-		reply, err := s.opts.CalendarEditor.Answer(ctx, owner, in.ID, answer, time.Now(), loc)
+		reply, err := s.opts.CalendarEditor.Answer(ctx, e.Owner, in.ID, answer, time.Now(), loc)
 		if err != nil {
 			return answeredInvitation{}, err
 		}

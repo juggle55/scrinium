@@ -1,0 +1,147 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/juggle55/scrinium/internal/access"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/shares"
+)
+
+// listOthers returns the names of the other users, for choosing whom to share with.
+func (s *server) listOthers(ctx context.Context, _ none) ([]shares.Person, error) {
+	return s.opts.Shares.Others(ctx, userID(ctx))
+}
+
+// --- the owner's side ----------------------------------------------------------------
+
+// sharedKinds are what can be shared, by how internal/access calls it.
+var sharedKinds = map[shares.Kind]access.Kind{
+	shares.Account: access.Mail, shares.Mailbox: access.Mailbox, shares.Calendar: access.Calendar, shares.AddressBook: access.AddressBook,
+}
+
+// target is something of the user in the path.
+type target struct {
+	Kind shares.Kind `path:"kind"`
+	ID   int64       `path:"id"`
+}
+
+// toShare asks whether something belongs to the user. Nobody can pass on what others
+// share with them.
+func (s *server) toShare(ctx context.Context, in target) (owner int64, t shares.Target, err error) {
+	kind, ok := sharedKinds[in.Kind]
+	if !ok {
+		return 0, t, shares.ErrNoTarget
+	}
+	g, err := s.may(ctx, access.Read, kind, in.ID)
+	return g.Owner, shares.Target(in), err
+}
+
+// sharing is what the owner sees in the dialog.
+type sharing struct {
+	Shares []shares.Share `json:"shares"`
+	// OnlyRead means that the connection is only for reading. Shares to write are kept,
+	// but only allow reading until that changes.
+	OnlyRead bool           `json:"onlyRead"`
+	Log      []shares.Entry `json:"log"`
+}
+
+func (s *server) getShares(ctx context.Context, in target) (out sharing, err error) {
+	owner, t, err := s.toShare(ctx, in)
+	if err != nil {
+		return out, err
+	}
+	if out.Shares, out.OnlyRead, err = s.opts.Shares.Of(ctx, owner, t); err != nil {
+		return out, err
+	}
+	out.Log, err = s.opts.Shares.Log(ctx, owner, t)
+	return out, err
+}
+
+// targetFor is a share: with whom something is shared.
+type targetFor struct {
+	target
+	User int64 `path:"user"`
+}
+
+type sharePermission struct {
+	Permission shares.Permission `json:"permission"`
+}
+
+type changedShare struct {
+	targetFor
+	Body sharePermission
+}
+
+// putShare shares something with someone, or changes what they may do.
+func (s *server) putShare(ctx context.Context, in changedShare) error {
+	owner, t, err := s.toShare(ctx, in.target)
+	if err != nil {
+		return err
+	}
+	if in.Body.Permission != shares.Read && in.Body.Permission != shares.Write {
+		return errBadRequest
+	}
+	err = s.opts.Shares.Put(ctx, owner, t, in.User, in.Body.Permission)
+	if err == nil {
+		s.sharesChanged(owner, in.User)
+	}
+	return err
+}
+
+func (s *server) endShare(ctx context.Context, in targetFor) error {
+	owner, t, err := s.toShare(ctx, in.target)
+	if err != nil {
+		return err
+	}
+	err = s.opts.Shares.End(ctx, owner, t, in.User)
+	if err == nil {
+		s.sharesChanged(owner, in.User)
+	}
+	return err
+}
+
+// sharesChanged tells the browsers of the owner and of the grantee.
+func (s *server) sharesChanged(users ...int64) {
+	for _, id := range users {
+		s.opts.Events.Publish(id, events.Event{Type: events.TypeSharesChanged})
+	}
+}
+
+// record tells the owner what someone else has changed. It is done by now, so if this does
+// not work, only the log of Scrinium says so.
+func (s *server) record(ctx context.Context, owner int64, t shares.Target, action shares.Action, count int) {
+	if owner == userID(ctx) {
+		return
+	}
+	// Also if the browser has given up meanwhile.
+	if err := s.opts.Shares.Record(context.WithoutCancel(ctx), owner, userID(ctx), t, action, count); err != nil {
+		slog.Error("cannot note a change of something shared", "err", err)
+		return
+	}
+	s.sharesChanged(owner)
+}
+
+// --- the grantee's side ----------------------------------------------------------------
+
+// listReceived returns what others share with the user.
+func (s *server) listReceived(ctx context.Context, _ none) ([]shares.Received, error) {
+	return s.opts.Shares.With(ctx, userID(ctx))
+}
+
+// receivedChoice is what the grantee can choose for a share.
+type receivedChoice struct {
+	Hidden bool `json:"hidden"`
+}
+
+func (s *server) changeReceived(ctx context.Context, in byIDWith[receivedChoice]) error {
+	g, err := s.may(ctx, access.Write, access.Received, in.ID)
+	if err == nil {
+		err = s.opts.Shares.Hide(ctx, g.Owner, in.ID, in.Body.Hidden)
+	}
+	if err == nil {
+		s.sharesChanged(g.Owner) // other windows
+	}
+	return err
+}

@@ -126,7 +126,7 @@ func (s *Store) View(ctx context.Context, userID, accountID int64, v View, group
 	if v == Starred {
 		p, err = s.page(ctx, before, limit, `SELECT `+messageColumns+`, b.account_id
 			FROM messages AS m INDEXED BY messages_starred CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
-			WHERE m.flagged = 1 AND +m.mailbox_id IN (SELECT value FROM json_each(?))`, userID, jsonList(folders))
+			WHERE m.flagged = 1 AND +m.mailbox_id IN (SELECT value FROM json_each(?))`, s.readerOr(userID), jsonList(folders))
 	} else {
 		p, err = s.merged(ctx, userID, folders, grouped, before, limit)
 	}

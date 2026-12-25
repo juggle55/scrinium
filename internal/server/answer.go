@@ -26,6 +26,7 @@ import (
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
+	"github.com/juggle55/scrinium/internal/shares"
 	"github.com/juggle55/scrinium/internal/webauthn"
 )
 
@@ -180,6 +181,14 @@ func explain(err error) (status int, text phrase.Text) {
 
 	case errors.Is(err, access.ErrReadOnly):
 		return http.StatusForbidden, phrase.OnlyReading.Say()
+	case errors.Is(err, shares.ErrNoTarget), errors.Is(err, shares.ErrNoShare):
+		return http.StatusNotFound, phrase.NoShare.Say()
+	case errors.Is(err, shares.ErrNoGrantee):
+		return http.StatusNotFound, phrase.NoSuchUser.Say()
+	case errors.Is(err, shares.ErrOnlyToRead):
+		return http.StatusForbidden, phrase.OnlySharedToRead.Say()
+	case errors.Is(err, errOthersTakePart):
+		return http.StatusForbidden, phrase.OthersTakePart.Say()
 	case errors.Is(err, errOnlyOwner):
 		return http.StatusForbidden, phrase.OnlyOwner.Say()
 	case errors.Is(err, accounts.ErrReadOnly):

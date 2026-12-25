@@ -188,6 +188,11 @@ func (s *server) deleteUser(ctx context.Context, in byID) (out deletedUser, err 
 	if _, err := s.confirmed(ctx); err != nil {
 		return out, err
 	}
+	// Whoever had something of them has to notice that it is gone.
+	grantees, err := s.opts.Shares.GranteesOf(ctx, in.ID)
+	if err != nil {
+		return out, err
+	}
 	var had auth.Deleted
 	if err := s.opts.Sync.RemoveUser(in.ID, func() (accounts []int64, err error) {
 		had, err = s.opts.Auth.Delete(ctx, in.ID)
@@ -199,6 +204,7 @@ func (s *server) deleteUser(ctx context.Context, in byID) (out deletedUser, err 
 	// a request that is still running wants to store belongs to nobody any more, and
 	// no other user gets the same id.
 	s.endSessions(in.ID, had.Sessions)
+	s.sharesChanged(grantees...)
 	for _, account := range had.Accounts {
 		s.opts.Send.AccountChanged(in.ID, account)
 	}

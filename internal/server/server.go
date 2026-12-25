@@ -26,6 +26,7 @@ import (
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/push"
+	"github.com/juggle55/scrinium/internal/shares"
 	"github.com/juggle55/scrinium/internal/transfer"
 )
 
@@ -54,6 +55,7 @@ type Options struct {
 	ContactsEditor *contacts.Editor
 	// Transfer imports and exports events and contacts.
 	Transfer *transfer.Service
+	Shares   *shares.Store
 	Version  string
 	Frontend fs.FS // built single-page app (web/dist)
 

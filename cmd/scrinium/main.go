@@ -32,6 +32,7 @@ import (
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/server"
+	"github.com/juggle55/scrinium/internal/shares"
 	"github.com/juggle55/scrinium/internal/transfer"
 	"github.com/juggle55/scrinium/web"
 )
@@ -169,6 +170,7 @@ func run() error {
 			Images:          images.NewLoader(),
 			Send:            sender,
 			Devices:         devices,
+			Shares:          shares.NewStore(database),
 			Push:            notifier,
 			Calendar:        calendars,
 			Contacts:        contactStore,

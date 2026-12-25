@@ -89,10 +89,11 @@ const conversation = `-- name: Conversation :many
 SELECT m.id, m.mailbox_id, COALESCE(m.subject, '') AS subject, COALESCE(m.from_name, '') AS from_name, COALESCE(m.from_addr, '') AS from_addr,
     m.received_at, m.seen, EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?1) AS seen_here, m.flagged, m.has_attachments, CAST(COALESCE(m.conversation, -m.id) AS INTEGER) AS conversation,
     b.account_id, COALESCE(m.snippet, '') AS snippet, m.snippet IS NULL AS no_preview, COALESCE(m.message_id, '') AS message_id, COALESCE(b.role, '') AS role,
-    CAST(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE) AS BOOLEAN) AS me,
+    CAST(a.user_id = ?1 AND (COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE)) AS BOOLEAN) AS me,
     (' ' || m.flags || ' ') LIKE '% \Draft %' AS draft
-FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-WHERE m.conversation = (SELECT x.conversation FROM messages AS x WHERE x.id = ?2) OR m.id = ?2
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE (m.conversation = (SELECT x.conversation FROM messages AS x WHERE x.id = ?2) OR m.id = ?2)
+    AND (a.user_id = ?1 OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND (w.mailbox_id = b.id OR w.account_id = b.account_id)))
 ORDER BY m.received_at DESC, m.id DESC
 `
 
@@ -236,10 +237,12 @@ const members = `-- name: Members :many
 SELECT m.id, m.conversation, m.mailbox_id, COALESCE(b.role, '') AS role, COALESCE(m.message_id, '') AS message_id, m.seen, m.flagged,
     EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?1) AS seen_here,
     COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender,
-    CAST(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE) AS BOOLEAN) AS me,
+    CAST(a.user_id = ?1 AND (COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE)) AS BOOLEAN) AS me,
     (' ' || m.flags || ' ') LIKE '% \Draft %' AS draft
-FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-WHERE m.conversation IN (SELECT value FROM json_each(CAST(?2 AS TEXT))) ORDER BY m.received_at, m.id
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.conversation IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+    AND (a.user_id = ?1 OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND (w.mailbox_id = b.id OR w.account_id = b.account_id)))
+ORDER BY m.received_at, m.id
 `
 
 type MembersParams struct {
@@ -261,7 +264,8 @@ type MembersRow struct {
 	Draft        bool
 }
 
-// In the next two, the user has written what is in the Sent folder or comes from one of
+// The next two have only what the user may read: other folders of someone else's account
+// would show who writes to them. The user has written what is in the Sent folder or comes from one of
 // the account's own addresses. Drafts are also outside of their folder: Gmail's "All
 // Mail" has them, too.
 func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow, error) {

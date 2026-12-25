@@ -164,6 +164,10 @@ var (
 	// and whether the user wants it to be read-only.
 	CollectionSettings = here("settings of a collection", (*queries.Queries).CollectionSettingsOwners)
 
+	// Received is a share, with what its grantee has chosen for it. It is theirs. Its
+	// owner names it by what is shared, and with whom.
+	Received = here("received share", (*queries.Queries).ShareGrantees)
+
 	// Device is a browser that gets notifications.
 	Device = here("device", (*queries.Queries).DeviceOwners)
 	// Session is a login.

@@ -23,11 +23,11 @@ type eventInvite struct {
 // inviteAgain tells the participants about an event as it is.
 func (s *server) inviteAgain(ctx context.Context, in changeOf[eventInvite]) (answeredInvitation, error) {
 	return changeEvent(in.zoned, func(loc *time.Location) (answeredInvitation, error) {
-		owner, err := s.eventToChange(ctx, in.ID)
+		e, err := s.eventToChange(ctx, s.may, in.ID, "")
 		if err != nil {
 			return answeredInvitation{}, err
 		}
-		letters, err := s.opts.CalendarEditor.Invite(ctx, owner, in.ID, in.Body.ETag, in.Body.All, time.Now(), loc)
+		letters, err := s.opts.CalendarEditor.Invite(ctx, e.Owner, in.ID, in.Body.ETag, in.Body.All, time.Now(), loc)
 		if err != nil {
 			return answeredInvitation{}, err
 		}

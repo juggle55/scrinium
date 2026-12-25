@@ -540,6 +540,39 @@ func (q *Queries) SessionOwners(ctx context.Context, ids string) ([]SessionOwner
 	return items, nil
 }
 
+const shareGrantees = `-- name: ShareGrantees :many
+SELECT id, grantee_id AS user_id FROM working_shares WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type ShareGranteesRow struct {
+	ID     int64
+	UserID int64
+}
+
+// What the grantee has chosen for a share belongs to them, and not to its owner.
+func (q *Queries) ShareGrantees(ctx context.Context, ids string) ([]ShareGranteesRow, error) {
+	rows, err := q.db.QueryContext(ctx, shareGrantees, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShareGranteesRow
+	for rows.Next() {
+		var i ShareGranteesRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const uploadOwners = `-- name: UploadOwners :many
 SELECT u.id, d.user_id FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id
 WHERE u.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))

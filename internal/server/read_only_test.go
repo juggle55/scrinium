@@ -71,6 +71,11 @@ var whenReadOnly = map[string][]string{
 	"PUT /api/v1/admin/users/{id}/locked":      {takesNothing},
 	"PUT /api/v1/admin/users/{id}/admin":       {takesNothing},
 
+	// See TestSharesOfReadOnly.
+	"PUT /api/v1/shares/{kind}/{id}/{user}":    {"onlySharedToRead"},
+	"DELETE /api/v1/shares/{kind}/{id}/{user}": {onlyHere},
+	"PATCH /api/v1/shared/{id}":                {onlyHere},
+
 	// The settings of the account can change, also that it is read-only.
 	"POST /api/v1/accounts":                         {takesNothing},
 	"POST /api/v1/accounts/test":                    {needsServer},

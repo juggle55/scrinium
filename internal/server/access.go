@@ -11,6 +11,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	"github.com/juggle55/scrinium/internal/push"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 // absent has the errors for ids that do not exist, by kind. They are the ones of
@@ -35,6 +36,8 @@ var absent = map[access.Kind]error{
 
 	access.Collection:         davstore.ErrNoCollection,
 	access.CollectionSettings: davstore.ErrNoCollection,
+
+	access.Received: shares.ErrNoShare,
 
 	access.Device:  push.ErrNoDevice,
 	access.Session: auth.ErrNoLogin,

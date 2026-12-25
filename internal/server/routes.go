@@ -50,6 +50,13 @@ func (s *server) routes() []route {
 		{"PUT /api/v1/admin/users/{id}/locked", administrators, does(s.lockUser)},
 		{"PUT /api/v1/admin/users/{id}/admin", administrators, does(s.setAdmin)},
 
+		{"GET /api/v1/users", users, answers(s.listOthers)},
+		{"GET /api/v1/shares/{kind}/{id}", users, answers(s.getShares)},
+		{"PUT /api/v1/shares/{kind}/{id}/{user}", users, does(s.putShare)},
+		{"DELETE /api/v1/shares/{kind}/{id}/{user}", users, does(s.endShare)},
+		{"GET /api/v1/shared", users, answers(s.listReceived)},
+		{"PATCH /api/v1/shared/{id}", users, does(s.changeReceived)},
+
 		{"GET /api/v1/preferences", users, answers(s.getPreferences)},
 		{"PATCH /api/v1/preferences", users, answers(s.updatePreferences)},
 		{"GET /api/v1/notifications", users, answers(s.getNotifications)},

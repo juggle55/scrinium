@@ -16,6 +16,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 // contactError is for contacts and address books. Both share their errors with the
@@ -136,7 +137,7 @@ func (s *server) listContacts(ctx context.Context, _ none) ([]contacts.Contact, 
 }
 
 func (s *server) getContact(ctx context.Context, in byID) (c contacts.Details, err error) {
-	g, err := s.may(ctx, access.Read, access.Contact, in.ID)
+	g, err := s.mayShared(ctx, access.Read, access.Contact, in.ID)
 	if err == nil {
 		c, err = s.opts.Contacts.Contact(ctx, g.Owner, in.ID)
 	}
@@ -149,7 +150,7 @@ const latestMessages = 5
 // listContactMessages returns the latest messages from a contact and to them. The contact
 // may be someone else's one day, but the mail is always that of the user.
 func (s *server) listContactMessages(ctx context.Context, in byID) ([]cache.Exchanged, error) {
-	g, err := s.may(ctx, access.Read, access.Contact, in.ID)
+	g, err := s.mayShared(ctx, access.Read, access.Contact, in.ID)
 	if err != nil {
 		return nil, contactError(err)
 	}
@@ -163,7 +164,7 @@ func (s *server) listContactMessages(ctx context.Context, in byID) ([]cache.Exch
 func (s *server) getContactPhoto(w http.ResponseWriter, r *http.Request, in byID) {
 	var mediaType string
 	var data []byte
-	g, err := s.may(r.Context(), access.Read, access.Contact, in.ID)
+	g, err := s.mayShared(r.Context(), access.Read, access.Contact, in.ID)
 	if err == nil {
 		mediaType, data, err = s.opts.Contacts.Photo(r.Context(), g.Owner, in.ID)
 	}
@@ -198,33 +199,44 @@ type contactRefusal struct {
 
 func (s *server) createContact(ctx context.Context, in with[partial[contacts.NewContact]]) (saved contacts.Saved, err error) {
 	req := in.Body.Given
-	g, err := s.may(ctx, access.Write, access.AddressBook, req.AddressBookID)
+	g, err := s.mayShared(ctx, access.Write, access.AddressBook, req.AddressBookID)
 	if err == nil {
 		saved, err = s.opts.ContactsEditor.Create(ctx, g.Owner, req)
+	}
+	if err == nil {
+		s.recordContact(ctx, g, req.AddressBookID, shares.Create)
 	}
 	return saved, contactError(err)
 }
 
 // contactToChange asks about a contact. One that is not there counts as deleted
 // meanwhile, so that the user can create it again.
-func (s *server) contactToChange(ctx context.Context, id int64) (owner int64, err error) {
-	g, err := s.may(ctx, access.Write, access.Contact, id)
+func (s *server) contactToChange(ctx context.Context, id int64) (g access.Grant, book int64, err error) {
+	g, err = s.mayShared(ctx, access.Write, access.Contact, id)
+	if err == nil && g.Shared {
+		var o davstore.Object
+		o, err = s.opts.DAV.Object(ctx, g.Owner, contacts.Kind, id)
+		book = o.CollectionID
+	}
 	if errors.Is(err, davstore.ErrNotFound) {
 		err = &contacts.Conflict{}
 	}
-	return g.Owner, err
+	return g, book, err
 }
 
 // updateContact changes the fields that are given. Status 409 asks the user to decide,
 // see ContactRefusal.
 func (s *server) updateContact(ctx context.Context, in byIDWith[partial[contacts.ContactChange]]) (saved contacts.Saved, err error) {
 	req := in.Body.Given
-	owner, err := s.contactToChange(ctx, in.ID)
+	g, book, err := s.contactToChange(ctx, in.ID)
 	if err == nil && req.AddressBookID != 0 {
-		_, err = s.may(ctx, access.Write, access.AddressBook, req.AddressBookID)
+		err = s.moveTo(ctx, g, access.AddressBook, req.AddressBookID)
 	}
 	if err == nil {
-		saved, err = s.opts.ContactsEditor.Change(ctx, owner, in.ID, req)
+		saved, err = s.opts.ContactsEditor.Change(ctx, g.Owner, in.ID, req)
+	}
+	if err == nil {
+		s.recordContact(ctx, g, book, shares.Change)
 	}
 	return saved, contactError(err)
 }
@@ -240,9 +252,13 @@ type removedContact struct {
 }
 
 func (s *server) deleteContact(ctx context.Context, in byIDWith[contactRemoval]) (removed removedContact, err error) {
-	owner, err := s.contactToChange(ctx, in.ID)
+	g, book, err := s.contactToChange(ctx, in.ID)
 	if err == nil {
-		removed.Undo, err = s.opts.ContactsEditor.Delete(ctx, owner, in.ID, in.Body.ETag)
+		removed.Undo, err = s.opts.ContactsEditor.Delete(ctx, g.Owner, in.ID, in.Body.ETag)
+	}
+	if err == nil && g.Shared {
+		removed.Undo = "" // it would only work for the owner
+		s.recordContact(ctx, g, book, shares.Delete)
 	}
 	return removed, contactError(err)
 }

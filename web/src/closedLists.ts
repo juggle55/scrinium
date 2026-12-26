@@ -1,4 +1,5 @@
-// Which lists of what others share are closed, in the columns of the calendar and the contacts.
+// Which lists are closed in the columns of the calendar and the contacts: one's own, and one for
+// each person who shares something.
 // Only this device remembers it, until the user logs out: the names of others are in it.
 
 import { createStore } from "./store";
@@ -30,9 +31,16 @@ function store(next: string[]) {
   }
 }
 
-export const useClosedLists = closed.use;
+/** Whether a list is open, and how to change that. Without an owner, it is one's own. */
+export function useFold(kind: "calendar" | "addressbook") {
+  const now = closed.use();
+  return (owner?: string) => {
+    const name = owner === undefined ? kind : `${kind}:${owner}`;
+    return { open: !now.includes(name), onToggle: () => toggle(name) };
+  };
+}
 
-export function toggleList(name: string) {
+function toggle(name: string) {
   const now = closed.get();
   store(now.includes(name) ? now.filter((n) => n !== name) : [...now, name]);
 }

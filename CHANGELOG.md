@@ -10,8 +10,8 @@ Sharing with others (milestone M12).
   it. What you only read stays unread for the owner. What you delete goes to the owner's trash, and you
   can take it back. You always answer from your own address.
 - **Share calendars and address books,** to read or to write. They appear in Scrinium, but not on a phone
-  that syncs with Radicale. Whoever gets them needs no login to a calendar server. The list of each owner
-  can be closed.
+  that syncs with Radicale. Whoever gets them needs no login to a calendar server.
+- **The lists of calendars and address books** can be closed, yours and that of each owner.
 - **Private events** show others only that you are busy. Nobody else can change events with participants,
   because these would get messages in your name.
 - Shared contacts are found by the search and suggested while writing.

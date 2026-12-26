@@ -1,5 +1,5 @@
 import { api, type CollectionOwner } from "./api";
-import { toggleList, useClosedLists } from "./closedLists";
+import { useFold } from "./closedLists";
 import CollectionList from "./CollectionList";
 import { t, type CollectionTexts } from "./i18n";
 import { reloadShares } from "./queries";
@@ -19,13 +19,13 @@ type Props<T extends Item> = {
 
 /** The calendars or address books that others share, below one's own, by whose they are. Each list can be closed. */
 export function SharedCollections<T extends Item>({ kind, texts, items, color, hideNow }: Props<T>) {
-  const closed = useClosedLists();
+  const fold = useFold(kind);
   return byOwner(items).map(({ owner, items }) => (
     <CollectionList
       key={owner.name}
       title={t.received.fromOwner({ owner: owner.name })}
       note={owner.stopped ? t.received.states.stoppedDav({ owner: owner.name }) : undefined}
-      fold={{ open: !closed.includes(`${kind}:${owner.name}`), onToggle: () => toggleList(`${kind}:${owner.name}`) }}
+      fold={fold(owner.name)}
       texts={texts}
       items={items}
       color={color}

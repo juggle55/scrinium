@@ -66,6 +66,22 @@ for (const [size, at] of [[wide, day], [phone, day], [wide, "/contacts"]]) {
   }, shared);
 }
 
+for (const [at, title, name] of [[day, "Kalender", "Family"], ["/contacts", "Adressbücher", "Contacts"]]) {
+  inBrowser(`one's own list can be closed on ${at}, and new ones still created`, at, wide, async (page) => {
+    const fold = `${section(title)}?.querySelector("button[aria-expanded]")`;
+    await until(page, `${fold} && ${box(title, name)}`);
+    await ask(page, `${fold}.click()`);
+    await until(page, `${fold}.ariaExpanded === "false" && !${box(title, name)}`);
+    // The lists of others are not concerned.
+    assert.equal(await ask(page, `${section("Geteilt von anna")}.querySelector("button").ariaExpanded`), "true");
+    assert.equal(await ask(page, `${section(title)}.querySelectorAll("button").length`), 2);
+    await page.reload();
+    await until(page, `${fold}?.ariaExpanded === "false"`);
+    await ask(page, `[...${section(title)}.querySelectorAll("button")].at(-1).click()`);
+    await until(page, "document.querySelector('dialog[open]')");
+  }, shared);
+}
+
 inBrowser("logging out forgets which lists are closed", day, wide, async (page, api) => {
   const fold = `${section("Geteilt von anna")}?.querySelector("button[aria-expanded]")`;
   await until(page, fold);

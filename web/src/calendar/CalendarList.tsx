@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "../actions";
 import { api, type Calendar } from "../api";
+import { useFold } from "../closedLists";
 import CollectionList from "../CollectionList";
 import { SharedCollections } from "../SharedCollections";
 import { t } from "../i18n";
@@ -10,6 +11,7 @@ import { filled } from "../themes/data.ts";
 /** The calendars, below the small month. */
 export default function CalendarList() {
   const { data } = useQuery(calendarsQuery);
+  const fold = useFold("calendar");
   if (!data) {
     return null;
   }
@@ -27,6 +29,7 @@ export default function CalendarList() {
           items={data.calendars.filter((c) => !c.owner)}
           color={color}
           onHide={({ id }, hidden) => hideNow(id, hidden, () => api.updateCalendar(id, { hidden }))}
+          fold={fold()}
           onCreate={() => showDialog({ kind: "calendar" })}
           onChange={(calendar) => showDialog({ kind: "calendar", calendar })}
         />

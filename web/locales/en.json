@@ -519,6 +519,28 @@
     "now": "Send now",
     "otherTime": "Another time…"
   },
+  "unsubscribe": {
+    "button": "Unsubscribe",
+    "again": "Unsubscribe again",
+    "title": "Unsubscribe from “{name}”?",
+    "done": {
+      "oneClick": "Unsubscribed on {date}. It can take two days.",
+      "mail": "Unsubscribed by mail on {date}. It can take a few days.",
+      "page": "You opened the page for unsubscribing on {date}."
+    },
+    "oneClick": "Scrinium tells {host} that you want no more of this.",
+    "told": "{host} knows that you want no more of this. It can take two days.",
+    "mail": "A message to {address} ends it. It opens as a draft, and you send it yourself.",
+    "page": "A page of {host} opens in a new tab. You unsubscribe there.",
+    "notEncrypted": "The connection to this page is not encrypted.",
+    "notReal": "One click is not offered, because your mail server does not confirm that this message is from its sender.",
+    "noServer": "One click is not offered, because Scrinium does not know yet which mail server checks your senders.",
+    "settings": "Choose it in the settings",
+    "notSigned": "One click is not offered, because the message has no confirmed signature for it.",
+    "other": "Another way",
+    "write": "Write the message",
+    "open": "Open the page"
+  },
   "folder": {
     "menu": "More about {name}",
     "create": "New folder",

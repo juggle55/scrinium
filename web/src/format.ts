@@ -5,6 +5,7 @@ export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
 /** The same with seconds, where the exact time matters. */
+export const fullDate = (iso: string) => new Date(iso).toLocaleDateString(locale, { dateStyle: "medium" });
 export const fullDateTime = (iso: string) => new Date(iso).toLocaleString(locale);
 
 const time = (date: Date) => date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });

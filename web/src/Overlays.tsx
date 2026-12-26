@@ -17,6 +17,7 @@ import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
 import { errorBox, warningBox } from "./ui/classes";
 import { Input } from "./ui/Field";
+import { UnsubscribeDialog } from "./Unsubscribe";
 
 const noticeTime = 8000;
 
@@ -113,6 +114,7 @@ export default function Overlays() {
       {dialog?.kind === "share" && <ShareDialog target={dialog.target} />}
       {dialog?.kind === "identity" && <ConfirmIdentity run={dialog.run} />}
       {dialog?.kind === "origin" && <Origin message={dialog.message} />}
+      {dialog?.kind === "unsubscribe" && dialog.message.unsubscribe && <UnsubscribeDialog message={dialog.message} newsletter={dialog.message.unsubscribe} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
       {dialog?.kind === "shortcuts" && (

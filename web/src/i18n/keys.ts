@@ -1350,6 +1350,28 @@ export type Texts = {
     unnamed: string;
     untitled: string;
   };
+  unsubscribe: {
+    again: string;
+    button: string;
+    done: {
+      mail: (args: { date: string }) => string;
+      oneClick: (args: { date: string }) => string;
+      page: (args: { date: string }) => string;
+    };
+    mail: (args: { address: string }) => string;
+    noServer: string;
+    notEncrypted: string;
+    notReal: string;
+    notSigned: string;
+    oneClick: (args: { host: string }) => string;
+    open: string;
+    other: string;
+    page: (args: { host: string }) => string;
+    settings: string;
+    title: (args: { name: string }) => string;
+    told: (args: { host: string }) => string;
+    write: string;
+  };
   userName: string;
   users: {
     about: string;

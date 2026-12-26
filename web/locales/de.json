@@ -519,6 +519,28 @@
     "now": "Jetzt senden",
     "otherTime": "Andere Zeit …"
   },
+  "unsubscribe": {
+    "button": "Abbestellen",
+    "again": "Noch einmal abbestellen",
+    "title": "„{name}“ abbestellen?",
+    "done": {
+      "oneClick": "Abbestellt am {date}. Das kann zwei Tage dauern.",
+      "mail": "Per Mail abbestellt am {date}. Das kann ein paar Tage dauern.",
+      "page": "Die Seite zum Abbestellen hast du am {date} geöffnet."
+    },
+    "oneClick": "Scrinium teilt {host} mit, dass du nichts mehr davon willst.",
+    "told": "{host} weiß, dass du nichts mehr davon willst. Das kann zwei Tage dauern.",
+    "mail": "Eine Nachricht an {address} beendet das. Sie öffnet sich als Entwurf, und du sendest sie selbst.",
+    "page": "In einem neuen Tab öffnet sich eine Seite von {host}. Dort bestellst du ab.",
+    "notEncrypted": "Die Verbindung zu dieser Seite ist nicht verschlüsselt.",
+    "notReal": "Mit einem Klick geht es nicht, weil dein Mailserver nicht bestätigt, dass diese Nachricht von ihrem Absender stammt.",
+    "noServer": "Mit einem Klick geht es nicht, weil Scrinium noch nicht weiß, welcher Mailserver deine Absender prüft.",
+    "settings": "In den Einstellungen auswählen",
+    "notSigned": "Mit einem Klick geht es nicht, weil der Nachricht eine bestätigte Unterschrift dafür fehlt.",
+    "other": "Anderer Weg",
+    "write": "Nachricht schreiben",
+    "open": "Seite öffnen"
+  },
   "folder": {
     "menu": "Mehr zu {name}",
     "create": "Neuer Ordner",

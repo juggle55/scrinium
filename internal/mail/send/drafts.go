@@ -96,7 +96,17 @@ type Upload struct {
 
 // CreateDraft stores a new draft, with the signature of the sender above what o
 // quotes. It is listed once the user changes it.
-func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mime.Outgoing) (d Draft, err error) {
+func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mime.Outgoing) (Draft, error) {
+	return s.createDraft(ctx, userID, senderID, o, "")
+}
+
+// CreateUnsubscribing stores a draft that ends a newsletter once it is sent. A program reads
+// it, so it is plain text without a signature. list is what mime.Message.List says.
+func (s *Service) CreateUnsubscribing(ctx context.Context, userID, senderID int64, m mime.UnsubscribeMail, list string) (Draft, error) {
+	return s.createDraft(ctx, userID, senderID, mime.Outgoing{To: []mime.Address{{Addr: m.To}}, Subject: m.Subject, Text: m.Text}, list)
+}
+
+func (s *Service) createDraft(ctx context.Context, userID, senderID int64, o mime.Outgoing, unsubscribes string) (d Draft, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
 		if err := q.DeleteUntouchedDrafts(ctx, queries.DeleteUntouchedDraftsParams{UserID: userID, Before: db.Timestamp(time.Now().Add(-untouchedAge))}); err != nil {
@@ -111,6 +121,9 @@ func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mim
 			return err
 		}
 		from = from.usable()
+		if unsubscribes != "" {
+			from.signature = ""
+		}
 		text := mime.SignatureBlock(from.signature) + o.Text
 		var formatted sql.NullString
 		if o.Rich != nil {
@@ -128,7 +141,7 @@ func (s *Service) CreateDraft(ctx context.Context, userID, senderID int64, o mim
 		id, err := q.AddDraft(ctx, queries.AddDraftParams{
 			UserID: userID, AccountID: orNull(from.accountID), SenderID: orNull(from.id),
 			ToText: mime.FormatAddresses(o.To), CcText: mime.FormatAddresses(o.Cc), Subject: o.Subject, Body: text, Rich: formatted,
-			InReplyTo: o.InReplyTo, Refs: strings.Join(o.References, " "), Now: now,
+			InReplyTo: o.InReplyTo, Refs: strings.Join(o.References, " "), Now: now, Unsubscribes: unsubscribes,
 		})
 		if err != nil {
 			return err

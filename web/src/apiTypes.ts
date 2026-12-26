@@ -820,6 +820,8 @@ export type MessageDetail = {
    */
   senderListed: boolean;
   origin: MessageOrigin;
+  /** unsubscribe is missing if the message is no newsletter, or if there is no way to end it. */
+  unsubscribe?: Newsletter;
 };
 
 /** AuthServer is how the mail server of an account signs its checks of senders. */
@@ -857,6 +859,52 @@ export type Action =
   | "notJunk" // from the junk folder to the inbox
   | "trash"
   | "delete"; // for good, only in the trash
+
+/** UnsubscribeWay is how a newsletter was ended. */
+export type UnsubscribeWay =
+  | "oneClick"
+  | "mail"
+  | "page";
+
+/** Unsubscribed says when and how a user has ended a newsletter. */
+export type Unsubscribed = {
+  way: UnsubscribeWay;
+  /** RFC 3339 */
+  at: string;
+};
+
+export type OneClickObstacle =
+  | "notReal"
+  | "notSigned";
+
+/** Newsletter says how one can be ended. The user reads that before anything happens. */
+export type Newsletter = {
+  /** oneClick means that Scrinium can tell the server Host, without a page. */
+  oneClick: boolean;
+  /** obstacle says why there is no one click, although the message offers it. */
+  obstacle?: OneClickObstacle;
+  /**
+   * host is the server of the page and of one click. ASCII is the same if it has letters that
+   * can look like others.
+   */
+  host: string;
+  ascii?: string;
+  /** page is for a person, in a tab of its own. */
+  page: string;
+  /** mail is the address for a message. */
+  mail: string;
+  /** done is what the user has done about it before. */
+  done?: Unsubscribed;
+};
+
+export type UnsubscribeRequest = {
+  way: UnsubscribeWay;
+};
+
+export type UnsubscribeAnswer = {
+  /** draftId is the message to send, if that is the way. */
+  draftId?: number;
+};
 
 /** FolderPlace is the name of a folder, and what it is inside of. */
 export type FolderPlace = {

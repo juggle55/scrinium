@@ -48,6 +48,8 @@ type messageResponse struct {
 	// if the check says that it is real.
 	SenderListed bool          `json:"senderListed"`
 	Origin       messageOrigin `json:"origin"`
+	// Unsubscribe is missing if the message is no newsletter, or if there is no way to end it.
+	Unsubscribe *newsletter `json:"unsubscribe,omitempty"`
 }
 
 type attachmentResponse struct {
@@ -97,6 +99,9 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 	}
 	if l.Role == cache.Junk { // loading them tells the sender that the address is read
 		out.SenderListed = false
+	}
+	if out.Unsubscribe, err = s.describeNewsletter(ctx, g, l, m); err != nil {
+		return out, messageError(err)
 	}
 	if !m.Date.IsZero() {
 		out.Date = m.Date.UTC().Format(time.RFC3339)

@@ -177,6 +177,7 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/messages/{id}/source":       {{path: "/api/v1/messages/$message/source", code: "noMessage"}},
 	"GET /api/v1/messages/{id}/invitation":   {{path: "/api/v1/messages/$message/invitation" + inZone, code: "noMessage"}},
 	"POST /api/v1/messages/{id}/invitation":  {{path: "/api/v1/messages/$message/invitation" + inZone, body: `{"decision":"accepted","calendarId":$ownCalendar}`, code: "noMessage", writes: true}},
+	"POST /api/v1/messages/{id}/unsubscribe": {{path: "/api/v1/messages/$message/unsubscribe", body: `{"way":"oneClick"}`, code: "noMessage", writes: true}},
 	"GET /api/v1/messages/{id}/parts/{part}": {{path: "/api/v1/messages/$message/parts/1", code: "noMessage"}},
 	"GET /api/v1/messages/{id}/images/{n}":   {{path: "/api/v1/messages/$message/images/0", code: "noMessage"}},
 	"POST /api/v1/messages/actions": {

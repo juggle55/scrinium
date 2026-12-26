@@ -117,6 +117,8 @@ import type {
   SignInResult,
   Status,
   Suggestion,
+  UnsubscribeAnswer,
+  UnsubscribeRequest,
   User,
   UserInvitation,
   UserList,
@@ -455,6 +457,13 @@ export const getPartUrl = (id: number, part: string) => `/api/v1/messages/${id}/
  * so this cannot be used to fetch anything else.
  */
 export const getImageUrl = (id: number, n: string) => `/api/v1/messages/${id}/images/${encodeURIComponent(n)}`;
+
+/**
+ * unsubscribe ends a newsletter in the way that the user has chosen. Where to is only in the
+ * message, never in the request. For a page, it only notes that the user has opened it.
+ */
+export const unsubscribe = (id: number, body: UnsubscribeRequest) =>
+  request<UnsubscribeAnswer>("POST", `/api/v1/messages/${id}/unsubscribe`, body);
 
 /** messageActions changes messages. Each has its own result. */
 export const messageActions = (body: ActionRequest) =>

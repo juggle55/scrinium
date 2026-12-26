@@ -33,3 +33,11 @@ DELETE FROM image_senders WHERE user_id = ? AND address = ?;
 
 -- name: LoadsImages :one
 SELECT EXISTS (SELECT 1 FROM image_senders WHERE user_id = ? AND address = ?);
+
+-- name: Unsubscribed :one
+SELECT way, at FROM unsubscribed WHERE user_id = ? AND list = ?;
+
+-- name: SetUnsubscribed :exec
+-- That a page was opened says less than what is there already.
+INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id, list) DO UPDATE SET way = excluded.way, at = excluded.at WHERE excluded.way <> 'page' OR unsubscribed.way = 'page';

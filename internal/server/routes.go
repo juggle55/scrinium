@@ -101,6 +101,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/messages/{id}/source", users, raw(s.getSource)},
 		{"GET /api/v1/messages/{id}/parts/{part}", users, raw(s.getPart)},
 		{"GET /api/v1/messages/{id}/images/{n}", users, raw(s.getImage)},
+		{"POST /api/v1/messages/{id}/unsubscribe", users, answers(s.unsubscribe)},
 		{"POST /api/v1/messages/actions", users, answers(s.messageActions)},
 		{"PUT /api/v1/accounts/{id}/archive", users, does(s.setArchive)},
 		{"POST /api/v1/search", users, answers(s.search).upTo(maxSearch).stoppable()},

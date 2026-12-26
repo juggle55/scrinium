@@ -25,6 +25,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/unsubscribe"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/shares"
@@ -40,7 +41,9 @@ type Options struct {
 	Sync     *mailsync.Manager
 	Events   *events.Hub
 	Images   *images.Loader
-	Send     *send.Service
+	// Unsubscribe ends newsletters.
+	Unsubscribe *unsubscribe.Client
+	Send        *send.Service
 	// DAV has the logins to the calendar and contacts server.
 	DAV *davstore.Store
 	// DAVSync has to be started and closed by the caller.

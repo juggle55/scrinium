@@ -137,6 +137,23 @@ func (q *Queries) MaySend(ctx context.Context, arg MaySendParams) (bool, error) 
 	return writable, err
 }
 
+const noteUnsubscribed = `-- name: NoteUnsubscribed :exec
+INSERT INTO unsubscribed (user_id, list, way, at)
+SELECT d.user_id, d.unsubscribes, 'mail', ?1 FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = ?2 AND d.unsubscribes <> ''
+ON CONFLICT (user_id, list) DO UPDATE SET way = excluded.way, at = excluded.at
+`
+
+type NoteUnsubscribedParams struct {
+	At string
+	ID int64
+}
+
+// The draft of a message that was sent may have been for ending a newsletter.
+func (q *Queries) NoteUnsubscribed(ctx context.Context, arg NoteUnsubscribedParams) error {
+	_, err := q.db.ExecContext(ctx, noteUnsubscribed, arg.At, arg.ID)
+	return err
+}
+
 const outbox = `-- name: Outbox :many
 SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error, o.error_text, o.attempts, o.next_attempt_at, o.created_at,
     CAST(o.draft_id IS NOT NULL AND o.state <> 'sent' AS BOOLEAN) AS editable, o.send_at, COALESCE(d.sender_id, 0) AS sender_id, a.enabled, a.read_only

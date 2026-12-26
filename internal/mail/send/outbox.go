@@ -707,6 +707,9 @@ func (s *Service) attempt(ctx context.Context, id int64) (userID int64) {
 // storeSuccess removes the draft. The message goes as well, unless its copy
 // is still to be stored.
 func (s *Service) storeSuccess(ctx context.Context, m message, saveSent bool) error {
+	if err := s.q.NoteUnsubscribed(ctx, queries.NoteUnsubscribedParams{At: db.Timestamp(time.Now()), ID: m.id}); err != nil {
+		slog.Error("cannot note that a newsletter was ended", "err", err) // the message is sent all the same
+	}
 	if !saveSent {
 		return s.remove(ctx, m.userID, m.id)
 	}

@@ -16,6 +16,8 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/unsubscribe"
+	"github.com/juggle55/scrinium/internal/publicnet"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/shares"
@@ -24,6 +26,7 @@ import (
 // withMail adds the mail parts. Neither syncing nor sending is started.
 func withMail(opts Options) Options {
 	opts.Mail, opts.Events, opts.Images = cache.NewStore(opts.DB), events.NewHub(), images.NewLoader()
+	opts.Unsubscribe = unsubscribe.New(publicnet.Contains, nil)
 	opts.Sync = mailsync.NewManager(opts.Accounts, opts.Mail, opts.Events, mailsync.Options{})
 	opts.Send = send.NewService(opts.DB, opts.Accounts, opts.Sync, opts.Events, send.Options{MaxUpload: 1000})
 	box, err := secrets.New(make([]byte, 32))

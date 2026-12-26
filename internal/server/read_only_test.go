@@ -90,17 +90,18 @@ var whenReadOnly = map[string][]string{
 	"PATCH /api/v1/accounts/{id}/senders/{sender}":  {account},
 	"DELETE /api/v1/accounts/{id}/senders/{sender}": {account},
 
-	"POST /api/v1/messages/{id}/opened":     {onlyHere},
-	"POST /api/v1/messages/{id}/invitation": {needsServer},
-	"POST /api/v1/messages/actions":         {onlyHere, account, account, account, account}, // the first marks as read
-	"POST /api/v1/accounts/{id}/mailboxes":  {account},
-	"PATCH /api/v1/mailboxes/{id}":          {account},
-	"DELETE /api/v1/mailboxes/{id}":         {account},
-	"POST /api/v1/mailboxes/{id}/empty":     {account},
-	"POST /api/v1/search":                   {onlyHere},
-	"POST /api/v1/search/texts":             {needsServer},
-	"POST /api/v1/search/contacts":          {takesNothing},
-	"POST /api/v1/search/calendar":          {takesNothing},
+	"POST /api/v1/messages/{id}/opened":      {onlyHere},
+	"POST /api/v1/messages/{id}/invitation":  {needsServer},
+	"POST /api/v1/messages/{id}/unsubscribe": {needsServer},                                  // nothing changes on that one
+	"POST /api/v1/messages/actions":          {onlyHere, account, account, account, account}, // the first marks as read
+	"POST /api/v1/accounts/{id}/mailboxes":   {account},
+	"PATCH /api/v1/mailboxes/{id}":           {account},
+	"DELETE /api/v1/mailboxes/{id}":          {account},
+	"POST /api/v1/mailboxes/{id}/empty":      {account},
+	"POST /api/v1/search":                    {onlyHere},
+	"POST /api/v1/search/texts":              {needsServer},
+	"POST /api/v1/search/contacts":           {takesNothing},
+	"POST /api/v1/search/calendar":           {takesNothing},
 
 	// A draft belongs to the user, who can choose another address.
 	"POST /api/v1/drafts":             {needsServer, needsServer, account},

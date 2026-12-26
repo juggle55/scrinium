@@ -165,6 +165,8 @@ var apiTypes = []struct {
 	{"DraftRequest", newDraft{}},
 	{"RichText", rich.Doc{}},
 	{"RichBlock", rich.Block{}},
+	{"RichImage", rich.Image{}},
+	{"RichSize", rich.Size("")},
 	{"RichKind", rich.Kind("")},
 	{"RichSpan", rich.Span{}},
 	{"ConvertRequest", convertRequest{}},

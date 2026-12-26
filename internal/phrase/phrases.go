@@ -142,6 +142,7 @@ var (
 	GoneMaybeMoved  = define("goneMaybeMoved")
 	MessageTooLarge = define("messageTooLarge")
 	ImageFailed     = define("imageFailed")
+	NoImage         = define("noImage")
 	NoWayToEnd      = define("noWayToEnd")
 	EndRefused      = define("endRefused")
 	EndNoAnswer     = define("endNoAnswer")

@@ -1,6 +1,7 @@
 package rich
 
 import (
+	"cmp"
 	"html"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 func (d Doc) Text() string {
 	var out strings.Builder
 	var numbers [maxLevel + 1]int
+	images := 0
 	for i, b := range d {
 		if i > 0 {
 			out.WriteByte('\n')
@@ -36,7 +38,12 @@ func (d Doc) Text() string {
 		case Code:
 			first, next = "    ", "    "
 		}
-		for j, line := range strings.Split(b.plain(), "\n") {
+		text := b.plain()
+		if b.Image != nil {
+			images++
+			text = "[" + cmp.Or(b.Image.Alt, "image-"+strconv.Itoa(images)) + "]"
+		}
+		for j, line := range strings.Split(text, "\n") {
 			if j > 0 {
 				out.WriteByte('\n')
 				first = next
@@ -107,8 +114,12 @@ const (
 
 var listTag = map[Kind]string{Bullet: "ul", Number: "ol"}
 
+// Source says where an image is for whoever reads the HTML, and how wide it is in pixels. An
+// empty address leaves only its description.
+type Source func(*Image) (address string, width int)
+
 // HTML returns the version for other mail programs.
-func (d Doc) HTML() string {
+func (d Doc) HTML(images Source) string {
 	var out strings.Builder
 	quote := 0
 	var lists []Kind // that are open, each inside an item of the one before
@@ -131,6 +142,8 @@ func (d Doc) HTML() string {
 		}
 		content := b.html()
 		switch b.Kind {
+		case Picture:
+			out.WriteString("<p" + lineStyle + ">" + b.Image.html(images) + "</p>")
 		case Bullet, Number:
 			closeLists(b.Level + 1)
 			if len(lists) == b.Level+1 && lists[b.Level] != b.Kind {
@@ -163,6 +176,31 @@ func (d Doc) HTML() string {
 	closeLists(0)
 	out.WriteString(strings.Repeat("</blockquote>", quote))
 	return out.String()
+}
+
+func (i *Image) html(images Source) string {
+	address, natural := "", 0
+	if images != nil {
+		address, natural = images(i)
+	}
+	if address == "" {
+		if i.Alt == "" {
+			return "<br>"
+		}
+		return "[" + html.EscapeString(i.Alt) + "]"
+	}
+	width := widths[i.Size]
+	if natural > 0 {
+		width = min(width, natural)
+	}
+	style := "width:" + strconv.Itoa(width) + "px;max-width:100%;height:auto"
+	if i.Size == Full {
+		style = "width:100%;height:auto"
+		if natural > 0 {
+			style += ";max-width:" + strconv.Itoa(natural) + "px"
+		}
+	}
+	return `<img src="` + html.EscapeString(address) + `" alt="` + html.EscapeString(i.Alt) + `" width="` + strconv.Itoa(width) + `" style="` + style + `">`
 }
 
 func (b Block) html() string {

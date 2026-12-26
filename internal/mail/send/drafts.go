@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,8 +56,10 @@ type Draft struct {
 	ID int64 `json:"id"`
 	Content
 	Attachments []Upload `json:"attachments"`
-	UpdatedAt   string   `json:"updatedAt"`
-	Notice      Notice   `json:"notice"`
+	// Images are for the text, also those that were removed from it.
+	Images    []Upload `json:"images"`
+	UpdatedAt string   `json:"updatedAt"`
+	Notice    Notice   `json:"notice"`
 }
 
 // Notice is something that the user has to know about a draft.
@@ -127,7 +130,7 @@ func (s *Service) createDraft(ctx context.Context, userID, senderID int64, o mim
 		text := mime.SignatureBlock(from.signature) + o.Text
 		var formatted sql.NullString
 		if o.Rich != nil {
-			d := *o.Rich
+			d := o.Rich.KeepImages(func(*rich.Image) bool { return false }) // a new draft has none
 			if from.signature != "" {
 				if len(d) > 0 && len(d[0].Spans) == 0 {
 					d = d[1:] // the end of the line with the signature
@@ -159,6 +162,47 @@ func (s *Service) createDraft(ctx context.Context, userID, senderID int64, o mim
 
 // maxBlocks is more than the editor starts with, for what is written there.
 const maxBlocks = 4 * rich.MaxBlocks
+
+// ownImage tells whether an image is among the uploads of a draft. What the browser sends could
+// name the files of another draft, or of another user. internal/access does not see that, because
+// the ids are inside of the text.
+func (d Draft) ownImage(i *rich.Image) bool {
+	return slices.ContainsFunc(d.Images, func(u Upload) bool { return u.ID == i.Upload })
+}
+
+// size is how much of the uploads is sent, in bytes. An image that is not in the text any more
+// does not count.
+func (d Draft) size() (sum int64) {
+	for _, u := range d.Attachments {
+		sum += u.Size
+	}
+	if d.Rich == nil {
+		return sum
+	}
+	used := d.Rich.Images()
+	for _, u := range d.Images {
+		if slices.ContainsFunc(used, func(i *rich.Image) bool { return i.Upload == u.ID }) {
+			sum += u.Size
+		}
+	}
+	return sum
+}
+
+// attachImages makes attachments of the images in the text.
+func (d Draft) attachImages(ctx context.Context, q *queries.Queries) error {
+	if d.Rich == nil {
+		return nil
+	}
+	ids := []int64{}
+	for _, i := range d.Rich.Images() {
+		ids = append(ids, i.Upload)
+	}
+	list, err := json.Marshal(ids)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	return q.AttachImages(ctx, queries.AttachImagesParams{DraftID: d.ID, IDs: string(list)})
+}
 
 // store cleans a formatted text and returns what goes into the database: the
 // plain version and the structure.
@@ -229,7 +273,7 @@ func getAnyDraft(ctx context.Context, q *queries.Queries, userID, id int64) (Dra
 }
 
 func readDraft(ctx context.Context, q *queries.Queries, id int64, stored queries.AnyDraftRow, err error) (Draft, error) {
-	d := Draft{ID: id, Attachments: []Upload{}}
+	d := Draft{ID: id, Attachments: []Upload{}, Images: []Upload{}}
 	if err != nil {
 		return d, notFound(err)
 	}
@@ -248,7 +292,12 @@ func readDraft(ctx context.Context, q *queries.Queries, id int64, stored queries
 	}
 	uploads, err := q.Uploads(ctx, id)
 	for _, u := range uploads {
-		d.Attachments = append(d.Attachments, Upload(u))
+		file := Upload{ID: u.ID, Name: u.Name, Type: u.Type, Size: u.Size}
+		if u.InText {
+			d.Images = append(d.Images, file)
+		} else {
+			d.Attachments = append(d.Attachments, file)
+		}
 	}
 	return d, err
 }
@@ -280,17 +329,7 @@ func (s *Service) Drafts(ctx context.Context, userID int64) ([]Summary, error) {
 
 // UpdateDraft replaces the content of a draft.
 func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) error {
-	var formatted sql.NullString
-	if c.Rich != nil {
-		if len(*c.Rich) > maxBlocks {
-			return invalid.New(phrase.TooLong.Say())
-		}
-		var err error
-		if c.Text, formatted, err = store(c.Rich); err != nil {
-			return err
-		}
-	}
-	if len(c.Text) > maxText || len(formatted.String) > 2*maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
+	if c.Rich != nil && len(*c.Rich) > maxBlocks {
 		return invalid.New(phrase.TooLong.Say())
 	}
 	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
@@ -298,6 +337,17 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 		old, err := getDraft(ctx, q, userID, id)
 		if err != nil {
 			return err
+		}
+		var formatted sql.NullString
+		if c.Rich != nil {
+			own := c.Rich.KeepImages(old.ownImage)
+			c.Rich = &own
+			if c.Text, formatted, err = store(c.Rich); err != nil {
+				return err
+			}
+		}
+		if len(c.Text) > maxText || len(formatted.String) > 2*maxText || max(len(c.To), len(c.Cc), len(c.Bcc), len(c.Subject)) > maxFields {
+			return invalid.New(phrase.TooLong.Say())
 		}
 		from, err := getSender(ctx, q, userID, c.SenderID)
 		if err != nil {
@@ -324,6 +374,11 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 		}
 		if err := s.touch(ctx, q, id); err != nil {
 			return err
+		}
+		if c.Rich == nil {
+			if err := old.attachImages(ctx, q); err != nil {
+				return err
+			}
 		}
 		return q.UpdateDraft(ctx, queries.UpdateDraftParams{
 			AccountID: c.AccountID, SenderID: orNull(from.id), ToText: c.To, CcText: c.Cc, BccText: c.Bcc, Subject: c.Subject,
@@ -379,19 +434,71 @@ func (s *Service) AddUpload(ctx context.Context, userID, draftID int64, a mime.A
 	return u, err
 }
 
-func (s *Service) addUpload(ctx context.Context, q *queries.Queries, draftID int64, a mime.Attachment) (Upload, error) {
-	u := Upload{Name: mime.FileName(a.Name), Type: mime.AttachmentType(a.Type), Size: int64(len(a.Data))}
-	used, err := q.UploadedSize(ctx, draftID)
+// AddImage adds an image for the text of a draft. It is only part of the message once the text
+// has it, so nothing else changes yet.
+func (s *Service) AddImage(ctx context.Context, userID, draftID int64, data []byte) (u Upload, err error) {
+	image, err := mime.NewInlineImage(data)
 	if err != nil {
+		return u, invalid.New(phrase.NoImage.Say())
+	}
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := one(q.MarkEdited(ctx, queries.MarkEditedParams{UpdatedAt: db.Timestamp(time.Now()), ID: draftID, UserID: userID})); err != nil {
+			return err
+		}
+		u, err = s.addImage(ctx, q, draftID, image)
+		return err
+	})
+	return u, err
+}
+
+func (s *Service) addImage(ctx context.Context, q *queries.Queries, draftID int64, i mime.InlineImage) (Upload, error) {
+	u := Upload{Name: "image" + mime.ImageExtension(i.Type), Type: i.Type, Size: int64(len(i.Data))}
+	if err := s.checkRoom(ctx, q, draftID, u.Size); err != nil {
 		return u, err
 	}
-	if used+u.Size > s.opts.MaxUpload {
-		return u, ErrTooLarge
+	var err error
+	u.ID, err = q.AddUpload(ctx, queries.AddUploadParams{DraftID: draftID, Name: u.Name, Type: u.Type, Size: u.Size, Data: i.Data, InText: 1, Width: int64(i.Width)})
+	return u, err
+}
+
+// checkRoom returns ErrTooLarge if so many bytes more would be too much for a draft. Images that
+// were removed from the text stay for a while, and count only for a second, larger limit.
+func (s *Service) checkRoom(ctx context.Context, q *queries.Queries, draftID, size int64) error {
+	userID, err := q.DraftUser(ctx, draftID)
+	if err != nil {
+		return notFound(err)
+	}
+	d, err := getAnyDraft(ctx, q, userID, draftID)
+	if err != nil {
+		return err
+	}
+	stored := size
+	for _, u := range slices.Concat(d.Attachments, d.Images) {
+		stored += u.Size
+	}
+	if d.size()+size > s.opts.MaxUpload || stored > 2*s.opts.MaxUpload {
+		return ErrTooLarge
+	}
+	return nil
+}
+
+// File returns an upload to show it or to save it.
+func (s *Service) File(ctx context.Context, userID, id int64) (mime.Attachment, error) {
+	f, err := s.q.UploadedFile(ctx, queries.UploadedFileParams{ID: id, UserID: userID})
+	return mime.Attachment{Name: f.Name, Type: f.Type, Data: f.Data}, notFound(err)
+}
+
+func (s *Service) addUpload(ctx context.Context, q *queries.Queries, draftID int64, a mime.Attachment) (Upload, error) {
+	u := Upload{Name: mime.FileName(a.Name), Type: mime.AttachmentType(a.Type), Size: int64(len(a.Data))}
+	if err := s.checkRoom(ctx, q, draftID, u.Size); err != nil {
+		return u, err
 	}
 	data := a.Data
 	if data == nil {
 		data = []byte{} // nil would become NULL
 	}
+	var err error
 	u.ID, err = q.AddUpload(ctx, queries.AddUploadParams{DraftID: draftID, Name: u.Name, Type: u.Type, Size: u.Size, Data: data})
 	return u, err
 }

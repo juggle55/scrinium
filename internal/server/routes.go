@@ -117,6 +117,7 @@ func (s *server) routes() []route {
 		{"POST /api/v1/drafts/{id}/closed", users, does(s.closeDraft)},
 		{"POST /api/v1/drafts/convert", users, answers(s.convertText).upTo(maxDraftJSON)},
 		{"POST /api/v1/uploads", users, raw(s.upload)},
+		{"GET /api/v1/uploads/{id}", users, raw(s.getUpload)},
 		{"DELETE /api/v1/uploads/{id}", users, does(s.deleteUpload)},
 		{"POST /api/v1/messages/send", users, accepts(s.sendMessage)},
 		{"GET /api/v1/outbox", users, answers(s.listOutbox)},

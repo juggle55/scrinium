@@ -209,6 +209,7 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/drafts/{id}/closed":  {{path: "/api/v1/drafts/$draft/closed", code: "noDraft", writes: true}},
 	"POST /api/v1/drafts/convert":      nil,
 	"POST /api/v1/uploads":             {{path: "/api/v1/uploads", body: "--b\r\nContent-Disposition: form-data; name=\"draftId\"\r\n\r\n$draft\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x\"\r\n\r\nx\r\n--b--\r\n", code: "noDraft", writes: true}},
+	"GET /api/v1/uploads/{id}":         {{path: "/api/v1/uploads/$upload", code: "noDraft"}},
 	"DELETE /api/v1/uploads/{id}":      {{path: "/api/v1/uploads/$upload", code: "noDraft", writes: true}},
 	"GET /api/v1/outbox":               nil,
 	"POST /api/v1/outbox/{id}/retry":   {{path: "/api/v1/outbox/$outgoing/retry", code: "noDraft", writes: true}},

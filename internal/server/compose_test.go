@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -196,4 +198,47 @@ func TestFormatting(t *testing.T) {
 	}
 	s.call(s.alice, "POST", "/api/v1/drafts/convert", `{}`, 400)
 	s.call(s.alice, "POST", "/api/v1/drafts/convert", `{"text":"`+strings.Repeat(`x\n`, 6000)+`"}`, 400)
+}
+
+// TestImagesForTheText uploads them as the editor does, and gets them back to show them.
+func TestImagesForTheText(t *testing.T) {
+	s := newAccountServer(t, testBox(t))
+	s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201)
+	d := decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", `{}`, 201))
+	add := func(who *http.Cookie, data string) *httptest.ResponseRecorder {
+		body := fmt.Sprintf("--b\r\nContent-Disposition: form-data; name=\"draftId\"\r\n\r\n%d\r\n--b\r\nContent-Disposition: form-data; name=\"image\"; filename=\"/home/alice/Lisbon.png\"\r\nContent-Type: image/png\r\n\r\n%s\r\n--b--\r\n", d.ID, data)
+		req := httptest.NewRequest("POST", "/api/v1/uploads", strings.NewReader(body))
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		req.Header.Set("Origin", "http://"+req.Host)
+		req.AddCookie(who)
+		rec := httptest.NewRecorder()
+		s.h.ServeHTTP(rec, req)
+		return rec
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewGray(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	rec := add(s.alice, data.String())
+	u := decode[send.Upload](t, rec)
+	if rec.Code != 201 || u.Name != "image.png" || u.Type != "image/png" {
+		t.Errorf("upload: %d %+v", rec.Code, u)
+	}
+	path := fmt.Sprint("/api/v1/uploads/", u.ID)
+	got := s.call(s.alice, "GET", path, "", 200)
+	if h := got.Header(); !bytes.Equal(got.Body.Bytes(), data.Bytes()) || h.Get("Content-Type") != "image/png" || !strings.HasPrefix(h.Get("Content-Disposition"), "inline") || !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") {
+		t.Errorf("file: %v", h)
+	}
+	s.call(s.bob, "GET", path, "", 404)
+	if rec := add(s.bob, data.String()); rec.Code != 404 {
+		t.Errorf("bob: %d", rec.Code)
+	}
+	if rec := add(s.alice, `<svg xmlns="http://www.w3.org/2000/svg"/>`); rec.Code != 400 || !strings.Contains(rec.Body.String(), `"code":"noImage"`) {
+		t.Errorf("an SVG: %d %s", rec.Code, rec.Body)
+	}
+	// A file that could be a page is only saved.
+	page := decode[send.Upload](t, s.upload(s.alice, d.ID, "x.html", 10, 201))
+	if h := s.call(s.alice, "GET", fmt.Sprint("/api/v1/uploads/", page.ID), "", 200).Header(); h.Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
+		t.Errorf("a page: %v", h)
+	}
 }

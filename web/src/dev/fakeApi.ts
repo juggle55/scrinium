@@ -767,7 +767,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
           return refused(502, { error: [{ code: "endRefused", text: "news.example.org has refused it (error 404).", values: { host: "news.example.org", status: "404" } }] });
         }
         if (way === "mail") {
-          drafts.push({ id: ++lastDraft, accountId: 1, senderId: 10, to: newsletters[id].mail ?? "", cc: "", bcc: "", rich: null, subject: "unsubscribe", text: "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "" });
+          drafts.push({ id: ++lastDraft, accountId: 1, senderId: 10, to: newsletters[id].mail ?? "", cc: "", bcc: "", rich: null, subject: "unsubscribe", text: "", attachments: [], images: [], updatedAt: new Date(now).toISOString(), notice: "" });
           return { draftId: lastDraft } satisfies UnsubscribeAnswer;
         }
         newsletters[id].done = { way, at: new Date(now).toISOString() };
@@ -795,7 +795,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         const accountId = from.accountId ?? accounts.find((a) => a.id === answered?.accountId)?.id ?? 1; // nobody writes for others
         const d: Draft = {
           id: ++lastDraft, accountId, senderId: from.senderId ?? accountId * 10, to: answered && from.mode !== "forward" ? `${answered.fromName} <${answered.fromAddr}>` : "", cc: "", bcc: "", rich: null,
-          subject: answered ? `${from.mode === "forward" ? "Fwd" : "Re"}: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "",
+          subject: answered ? `${from.mode === "forward" ? "Fwd" : "Re"}: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], images: [], updatedAt: new Date(now).toISOString(), notice: "",
         };
         if (settings.formatting) {
           d.rich = toRich(d.text);

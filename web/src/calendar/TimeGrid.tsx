@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { ViewProps } from "./CalendarPage";
 import { wall } from "./dates.ts";
-import EventButton, { eventTitle } from "./EventButton";
-import { formatDay, formatHour, formatTime, longDay } from "./format.ts";
+import EventButton from "./EventButton";
+import { eventTitle, formatDay, formatHour, formatTime, longDay } from "./format.ts";
 import { dayMinutes, layoutDay, layoutRow } from "./layout.ts";
 import { t } from "../i18n";
 import { canMove } from "./move.ts";

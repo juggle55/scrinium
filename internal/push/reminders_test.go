@@ -209,6 +209,9 @@ func TestReminderTexts(t *testing.T) {
 		Start: time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), Mark: make([]byte, 32)}
 	day := calendar.Reminder{Occurrence: calendar.Occurrence{EventID: 9, Key: "20261225", AllDay: true, Start: "2026-12-25"},
 		Start: time.Date(2026, 12, 25, 0, 0, 0, 0, berlin), Mark: make([]byte, 32)}
+	birthday := calendar.Reminder{Occurrence: calendar.Occurrence{AllDay: true, Start: "2026-12-25", Title: "Anna", Birthday: &calendar.Birthday{ContactID: 7, Age: 40}}, Start: day.Start, Mark: day.Mark}
+	noAge := birthday
+	noAge.Birthday = &calendar.Birthday{ContactID: 7}
 	later := r
 	later.Start = time.Date(2026, 12, 28, 13, 30, 0, 0, time.UTC)
 	for _, tt := range []struct {
@@ -220,6 +223,9 @@ func TestReminderTexts(t *testing.T) {
 		{r, "sender", "de", "Erinnerung|Heute, 10:00|/calendar/list/2026-12-24?event=9&key=20261224T090000Z"},
 		{r, "none", "en", "Reminder|Today, 10:00|/calendar/list/2026-12-24?event=9&key=20261224T090000Z"},
 		{day, "subject", "de", "Termin|Morgen|/calendar/list/2026-12-25?event=9&key=20261225"},
+		{birthday, "subject", "en", "Birthday: Anna (40)|Tomorrow|/contacts/7"},
+		{noAge, "subject", "de", "Geburtstag: Anna|Morgen|/contacts/7"},
+		{birthday, "sender", "de", "Erinnerung|Morgen|/contacts/7"},
 		{later, "subject", "de", "Lunch|Mo, 28.12.2026, 14:30 · Room 5|/calendar/list/2026-12-28?event=9&key=20261224T090000Z"},
 	} {
 		n := aboutEvent(tt.r, target{detail: tt.detail, language: tt.language}, berlin, now)

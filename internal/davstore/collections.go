@@ -125,14 +125,15 @@ type Object struct {
 	ID, CollectionID int64
 	Path, ETag, Data string
 	Writable         bool // see Collection
+	Subscribed       bool // it is from an address, and not from the server
 }
 
 // Object returns one that lists show.
 func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) (o Object, err error) {
 	// Not in a .sql file, see notIndexed.
-	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.writable FROM `+kind.Table+` i JOIN dav_objects o ON o.id = i.object_id
+	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.writable, c.subscribed FROM `+kind.Table+` i JOIN dav_objects o ON o.id = i.object_id
 		JOIN dav_collections c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?`, id, userID).
-		Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.Writable)
+		Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.Writable, &o.Subscribed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -140,12 +141,12 @@ func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) 
 }
 
 // ObjectsByUID returns the ones with this UID that lists show, wherever they
-// are. Those that can be changed come first.
+// are on the server. Those that can be changed come first.
 func (s *Store) ObjectsByUID(ctx context.Context, userID int64, kind *Kind, uid string) (out []Object, err error) {
 	// Not in a .sql file, see notIndexed.
 	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.writable FROM dav_objects o
 		JOIN `+kind.Table+` i ON i.object_id = o.id JOIN dav_collections c ON c.id = o.collection_id
-		WHERE o.uid = ? AND c.user_id = ? AND c.kind = ? ORDER BY c.writable DESC, o.id`, uid, userID, kind.Name)
+		WHERE o.uid = ? AND c.user_id = ? AND c.kind = ? AND NOT c.subscribed ORDER BY c.writable DESC, o.id`, uid, userID, kind.Name)
 	if err != nil {
 		return nil, err
 	}

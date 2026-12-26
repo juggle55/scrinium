@@ -5,6 +5,7 @@ import { act, closeDialog, closeNotice, showDialog, useActionState, type Notice,
 import { api } from "./api";
 import ConfirmIdentity from "./ConfirmIdentity";
 import CalendarDialog from "./calendar/CalendarDialog";
+import SubscriptionDialog from "./calendar/SubscriptionDialog";
 import AddressBookDialog from "./contacts/AddressBookDialog";
 import { DeleteFolder, EmptyFolders, FolderDialog } from "./FolderDialogs";
 import { sortFolders } from "./folders";
@@ -119,6 +120,7 @@ export default function Overlays() {
       {dialog?.kind === "pickTemplate" && <PickTemplate onPick={dialog.onPick} />}
       {dialog?.kind === "saveTemplate" && <SaveTemplate content={dialog.content} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
+      {dialog?.kind === "subscription" && <SubscriptionDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
       {dialog?.kind === "shortcuts" && (
         <Modal title={t.shortcuts.title}>

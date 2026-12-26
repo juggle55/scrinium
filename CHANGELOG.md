@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.13.0
 
 Keeping order (milestone M13).
 
@@ -24,6 +24,10 @@ Keeping order (milestone M13).
   insert them where the cursor is, or start a new message with one.
 - **Move events with the mouse or a pen:** in the week and the day to another time, or by the lower edge to another end; in
   the month to another day. It asks the same as the form, and can be undone.
+- **Birthdays** of your contacts in the calendar, with the age, and a reminder on the day or the day before. Turn them on in the
+  settings, under "Calendar and contacts".
+- **Calendars from an address,** such as school holidays: enter the address of a calendar file, and Scrinium keeps it current. It needs no
+  calendar server, only shows them in Scrinium, and never loads addresses of your own network.
 - **Fixed:** an account on Dovecot 2.4 with a folder outside ASCII, such as "Büro", did not sync.
 - **Fixed:** deleting the first message of an account without a trash could fail once, and in very large accounts on slow
   servers, older messages might never have been loaded.

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { accountsQuery, davAccountQuery, mailboxesQuery, receivedQuery } from "./queries";
+import { accountsQuery, calendarsQuery, davAccountQuery, mailboxesQuery, receivedQuery } from "./queries";
 import { mailShares, originOf, shareOfFolder, type MailShare } from "./shared.ts";
 import type { List } from "./place.ts";
 
@@ -26,5 +26,7 @@ export function useOrigin() {
 export function useCollections(kind: "calendar" | "addressbook"): boolean {
   const { data } = useQuery(davAccountQuery);
   const shared = useQuery(receivedQuery).data?.some((s) => s.kind === kind && !!s.collectionId);
-  return (!!data?.configured && !!data.username) || !!shared;
+  // Birthdays and calendars from an address need no server at all.
+  const others = useQuery({ ...calendarsQuery, enabled: kind === "calendar" }).data;
+  return (!!data?.configured && !!data.username) || !!shared || (kind === "calendar" && !!others && others.calendars.length > 0);
 }

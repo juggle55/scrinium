@@ -11,7 +11,7 @@ SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person, a family or a few friends self-hosting on a
 small server.
 
-> **Status: early (milestone M12).** Mail works: several accounts, a unified
+> **Status: early (milestone M13).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
@@ -22,7 +22,9 @@ small server.
 > messages can be sent later or taken back for a few seconds. You can log in with a passkey.
 > Accounts, calendars and address books can be connected read-only. Administrators add and invite
 > others in the settings. Mail folders and accounts, calendars and address books
-> can be shared with other users of the same Scrinium.
+> can be shared with other users of the same Scrinium. Backups are made while it runs, mail folders
+> can be managed, and newsletters ended. Messages can have images in the text, and templates save typing.
+> Events can be moved with the mouse, and the calendar shows birthdays and calendars from an address.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -64,7 +66,7 @@ or tickets, AI features.
 | **M10** ✅ | Groundwork: one file per language, typed routes and SQL, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
 | **M11** ✅ | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users and invitations in the settings |
 | **M12** ✅ | Sharing: mail folders and accounts, calendars and address books, to read or to write |
-| **M13** | Keeping order: backup and restore, managing mail folders, unsubscribing from newsletters, images and templates while writing, moving events, birthdays and calendars by address |
+| **M13** ✅ | Keeping order: backup and restore, managing mail folders, unsubscribing from newsletters, images and templates while writing, moving events, birthdays and calendars by address |
 
 ## Quick start (development)
 

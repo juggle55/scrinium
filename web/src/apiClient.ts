@@ -20,9 +20,12 @@ import type {
   ArchiveFolder,
   AuthServer,
   BackupState,
+  BirthdaysChange,
+  CalendarAddress,
   CalendarChange,
   CalendarEventDetails,
   CalendarPeriod,
+  CalendarPreview,
   CalendarRemoval,
   Calendars,
   ChosenPassword,
@@ -81,6 +84,7 @@ import type {
   NewPasskey,
   NewPasskeyRequest,
   NewSender,
+  NewSubscription,
   NewTemplate,
   NewTime,
   NewUser,
@@ -117,6 +121,7 @@ import type {
   SignInResponse,
   SignInResult,
   Status,
+  SubscriptionChange,
   Suggestion,
   Template,
   TemplateContent,
@@ -589,6 +594,23 @@ export const createCalendar = (body: NewCalendar) =>
 /** refreshCalendars starts a sync and does not wait for it. */
 export const refreshCalendars = () =>
   request<void>("POST", "/api/v1/calendars/refresh");
+
+export const updateBirthdays = (body: Partial<BirthdaysChange>) =>
+  request<void>("PATCH", "/api/v1/calendars/birthdays", body);
+
+export const subscribe = (body: NewSubscription) =>
+  request<void>("POST", "/api/v1/calendars/subscriptions", body);
+
+/** lookAtAddress says what is at an address, before the user subscribes to it. */
+export const lookAtAddress = (body: CalendarAddress) =>
+  request<CalendarPreview>("POST", "/api/v1/calendars/subscriptions/look", body);
+
+/** updateSubscription changes what only Scrinium knows of the calendar. */
+export const updateSubscription = (id: number, body: Partial<SubscriptionChange>) =>
+  request<void>("PATCH", `/api/v1/calendars/subscriptions/${id}`, body);
+
+export const endSubscription = (id: number) =>
+  request<void>("DELETE", `/api/v1/calendars/subscriptions/${id}`);
 
 /**
  * updateCalendar hides a calendar or shows it again and makes it read-only or not, which

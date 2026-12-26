@@ -22,7 +22,7 @@ type Reminder struct {
 
 // Reminders returns what is due after from and not after to, by time. Calendars
 // that are hidden and events that the user has declined do not remind. Those that others
-// share remind if the user wants that, but never private events.
+// share and those from an address remind if the user wants that, but never private events.
 func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time, loc *time.Location) ([]Reminder, error) {
 	own, err := s.own(ctx, userID, 0)
 	if err != nil {
@@ -56,6 +56,11 @@ func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time,
 			out = append(out, Reminder{Occurrence: toOccurrence(stored.ID, stored.CollectionID, d.Occurrence, loc), At: d.At, Start: d.Start, End: d.End, Mark: mark(stored.UID, d)})
 		}
 	}
+	birthdays, err := s.birthdayReminders(ctx, userID, from, to, loc)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, birthdays...)
 	slices.SortStableFunc(out, func(a, b Reminder) int { return a.At.Compare(b.At) })
 	return out, nil
 }

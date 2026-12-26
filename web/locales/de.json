@@ -1138,6 +1138,41 @@
     "nothingLeft": "Heute steht nichts mehr an.",
     "tomorrow": "Morgen"
   },
+  "birthdays": {
+    "title": "Geburtstage",
+    "show": "Geburtstage deiner Kontakte im Kalender zeigen",
+    "note": "Aus allen Adressbüchern, die du nicht ausgeblendet hast. Ein Klick darauf öffnet den Kontakt.",
+    "remind": "Erinnerung",
+    "reminders": {
+      "none": "Keine",
+      "day": "Um 9:00 Uhr am selben Tag",
+      "dayBefore": "Um 9:00 Uhr am Tag davor"
+    },
+    "withAge": "{name} ({age})"
+  },
+  "subscription": {
+    "title": "Kalender von einer Adresse",
+    "about": "Etwa Schulferien oder die Spiele eines Vereins. Scrinium liest sie nur und zeigt sie nur hier, nicht auf deinen anderen Geräten.",
+    "create": "Kalender abonnieren",
+    "instead": "Oder einen Kalender von einer Adresse abonnieren",
+    "address": "Adresse des Kalenders",
+    "addressNote": "Sie beginnt mit https:// oder webcal:// und endet oft mit .ics.",
+    "look": "Weiter",
+    "found": "{n, plural, one {# Termin} other {# Termine}} bei {host}.",
+    "leftOut": "{n, plural, one {# Termin ist beschädigt und fehlt.} other {# Termine sind beschädigt und fehlen.}}",
+    "note": "Scrinium sucht mehrmals am Tag nach Änderungen. Du kannst diesen Kalender nur lesen.",
+    "subscribe": "Abonnieren",
+    "created": "Kalender „{name}“ hinzugefügt",
+    "from": "Von {host}.",
+    "loaded": "Zuletzt geladen: {time}.",
+    "outdated": "Lässt sich nicht laden. Stand: {time}",
+    "remind": "An seine Termine erinnern",
+    "remindNote": "So, wie der Kalender es vorgibt. Viele haben keine Erinnerungen.",
+    "end": "Abo beenden",
+    "endTitle": "Das Abo von „{name}“ beenden?",
+    "endText": "Der Kalender verschwindet aus Scrinium. Um ihn wiederzubekommen, brauchst du seine Adresse noch einmal.",
+    "ended": "Kalender „{name}“ entfernt"
+  },
   "addressBook": {
     "addressBooks": "Adressbücher",
     "create": "Neues Adressbuch",
@@ -1487,6 +1522,20 @@
     "nothing": "–"
   },
   "server": {
+    "feedAddress": "Gib eine Adresse ein, die mit https:// oder webcal:// beginnt.",
+    "feedPassword": "Adressen, in denen ein Benutzername oder ein Passwort steht, sind nicht möglich.",
+    "feedNotPublic": "Scrinium lädt diese Adresse nicht, weil sie in einem privaten Netz liegt.",
+    "feedNoAnswer": "{host} antwortet nicht.",
+    "feedNoHost": "{host} gibt es nicht.",
+    "feedCertificate": "Das Zertifikat von {host} ist nicht gültig.",
+    "feedSlow": "{host} braucht zu lange für eine Antwort.",
+    "feedRedirect": "{host} leitet an eine Adresse weiter, der Scrinium nicht folgt.",
+    "feedRefused": "{host} hat mit dem Fehler {status} geantwortet.",
+    "feedNoCalendar": "An dieser Adresse ist kein Kalender.",
+    "feedTooLarge": "Dieser Kalender ist zu groß. Scrinium lädt höchstens 5 MB und 10.000 Termine.",
+    "feedTooMany": "Du kannst höchstens {max} Kalender abonnieren.",
+    "feedTooOften": "Zu viele Versuche. Versuch es in einer Stunde noch einmal.",
+    "feedUnreadable": "Die Adresse lässt sich nicht mehr lesen, weil sich der geheime Schlüssel von Scrinium geändert hat. Entferne diesen Kalender und abonniere ihn neu.",
     "badRequest": "Scrinium hat diese Anfrage nicht verstanden. Vielleicht hilft es, die Seite neu zu laden.",
     "internalError": "In Scrinium ist etwas schiefgegangen. Einzelheiten stehen im Log.",
     "notLoggedIn": "Du bist nicht angemeldet.",
@@ -1760,6 +1809,8 @@
     "backupFailed": "Die Sicherung hat nicht geklappt. Im Protokoll steht mehr."
   },
   "notification": {
+    "birthday": "Geburtstag: {name}",
+    "birthdayAge": "Geburtstag: {name} ({age})",
     "one": "Neue Nachricht",
     "many": "{n} neue Nachrichten",
     "noSubject": "(kein Betreff)",

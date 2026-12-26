@@ -60,6 +60,7 @@ internal/transfer    import and export of events and contacts (M9)
 internal/contentline the lines that iCalendar and vCard consist of (M4/M5)
 internal/calendar    calendars and events (M4)
 internal/calendar/ics reading and changing events: repetitions, time zones (M4)
+internal/calendar/feeds calendars from an address (M13)
 internal/contacts    address books and contacts: suggestions, changing them (M5)
 internal/contacts/vcard reading and changing vCards (M5)
 internal/invalid     the error for input that the user has to correct
@@ -683,6 +684,38 @@ apply wherever the user is; for both, the browser sends its zone.
 - **The pointer** (`usePull.ts`): mouse and pen, from 5 pixels on. The scrolling area captures it, because the event itself is drawn anew in
   other places. The click that follows does not count. Fingers scroll and swipe.
 - **No undo after "this and all following",** and none after changed occurrences were dropped: two series do not become one again.
+
+### Birthdays (M13)
+
+- **A calculated calendar** (`calendar/birthdays.go`): it has no row in `dav_collections`, its id is 0, and that of its events, too. What
+  differs is in `Occurrence.Birthday`: the contact and the age. A click opens the contact.
+- **`contacts.birthday`** is a column of the index, because lists never read vCards. `NULL` means that nobody has looked yet, and the indexing
+  in the background (`davstore/index.go`) finds those rows. 5,000 birthdays take 6 ms for six weeks.
+- **Of which contacts:** those in address books that the user has not hidden, also of those that others share. The same name on the same day
+  counts once. The 29th of February is on the 28th in other years.
+- **RustiCal 0.20.3 has such calendars already,** one for each address book, and no standard property says so. So ours leaves out a birthday if a
+  calendar that the server lets nobody change has something with that name on this whole day, every year. If the user hides that calendar, ours has it again.
+  When a birthday is removed from a contact, RustiCal does not announce that its own event is gone; the daily comparison finds out.
+- **Reminders** are one choice for all, at 9:00 on the day or the day before (`users.birthdays_remind`).
+
+### Calendars from an address (M13)
+
+`internal/calendar/feeds` subscribes to calendar files, such as school holidays, and loads them again and again.
+
+- **They are in `dav_collections`,** marked as `subscribed` and always read-only. So the list, the periods, the search, shares, reminders and what
+  is private work as for all others. `subscriptions` has the address and the state of loading.
+- **The sync with the server leaves them alone,** and so does removing or changing the login: the queries in `davstore.sql` say `NOT subscribed`
+  wherever they are about the server. Imports, exports and invitations do not look at them either.
+- **No login is needed.** Collections belong to a row in `dav_accounts`, so such a user has one with an empty name, which counts as no login.
+- **The address can be a secret,** so it is sealed like a password. Only its host is shown and logged, and no error of `net/http` is passed on, because these
+  name the address. It cannot be shown again or changed.
+- **Only `https` and only public addresses** (`publicnet`), also after each of at most five redirects. No addresses with a password.
+  30 attempts per user and hour, 30 calendars per user.
+- **How often:** every six hours, or as the file says (`REFRESH-INTERVAL`, `X-PUBLISHED-TTL`), between one hour and a week, with `If-None-Match` and
+  `If-Modified-Since`. After errors, after one hour, two, four, up to a day. The old events stay, and the list says since when.
+- **Up to 5 MB,** also after unpacking, and 10,000 events, which take less than a second to store. `ics.ReadFile` takes the file apart; what is damaged is left
+  out and counted. Events that say the same as before keep their row and id, whatever `DTSTAMP` says.
+- **Whatever the file says, nobody has invited the user:** no answers, no participants to tell. Its alarms only remind if the user wants that.
 
 ### Contacts (M5)
 

@@ -14,6 +14,7 @@ import (
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -135,7 +136,10 @@ func explain(err error) (status int, text phrase.Text) {
 	var davServer *dav.Error
 	var notTested *push.TestError
 	var elsewhere *otherAddress
+	var feed *feeds.Error
 	switch {
+	case errors.As(err, &feed):
+		return http.StatusBadGateway, feed.Reason
 	case errors.As(err, &wrong):
 		return http.StatusBadRequest, wrong.Reason
 	case errors.Is(err, errBadRequest), errors.Is(err, cache.ErrBadCursor), errors.Is(err, cache.ErrNoView):

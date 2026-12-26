@@ -140,7 +140,7 @@ func (s *Store) Save(ctx context.Context, userID int64, username, password strin
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
 		// Another user on the server has other calendars, even at the same path.
-		if err := q.DeleteOtherLogin(ctx, queries.DeleteOtherLoginParams{UserID: userID, Username: username}); err != nil {
+		if err := q.DeleteOfOtherLogin(ctx, queries.DeleteOfOtherLoginParams{UserID: userID, Username: username}); err != nil {
 			return err
 		}
 		if err := q.SaveLogin(ctx, queries.SaveLoginParams{UserID: userID, Username: username, PasswordEnc: sealed}); err != nil {
@@ -202,9 +202,12 @@ func validate(username, password string) error {
 }
 
 // Delete forgets the login and everything loaded with it. The server is not
-// asked and keeps everything.
+// asked and keeps everything. Calendars from other addresses stay.
 func (s *Store) Delete(ctx context.Context, userID int64) error {
-	return s.q.DeleteLogin(ctx, userID)
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		return errors.Join(q.DeleteFromServer(ctx, userID), q.ForgetLogin(ctx, userID), q.DeleteUnused(ctx, userID))
+	})
 }
 
 // users returns everyone with a login.

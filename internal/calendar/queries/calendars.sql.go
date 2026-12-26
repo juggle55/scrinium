@@ -11,10 +11,11 @@ import (
 )
 
 const calendars = `-- name: Calendars :many
-SELECT id, name, color, writable, read_only, hidden,
+SELECT id, name, color, writable, read_only, hidden, subscribed, COALESCE(s.host, '') AS host, COALESCE(s.last_success, '') AS last_success,
+    COALESCE(s.error_text, '') AS error_text, COALESCE(s.left_out, 0) AS left_out, CAST(COALESCE(s.remind, 0) AS BOOLEAN) AS remind,
     EXISTS (SELECT 1 FROM users AS u WHERE u.id = dav_collections.user_id AND u.invitation_calendar = dav_collections.id) AS invitations,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = dav_collections.id AND o.unreadable) AS unreadable
-FROM dav_collections WHERE user_id = ? AND kind = 'calendar' ORDER BY name COLLATE NOCASE, id
+FROM dav_collections LEFT JOIN subscriptions AS s ON s.collection_id = dav_collections.id WHERE user_id = ? AND kind = 'calendar' ORDER BY name COLLATE NOCASE, id
 `
 
 type CalendarsRow struct {
@@ -24,6 +25,12 @@ type CalendarsRow struct {
 	Writable    bool
 	ReadOnly    bool
 	Hidden      bool
+	Subscribed  bool
+	Host        string
+	LastSuccess string
+	ErrorText   string
+	LeftOut     int64
+	Remind      bool
 	Invitations bool
 	Unreadable  int64
 }
@@ -44,6 +51,12 @@ func (q *Queries) Calendars(ctx context.Context, userID int64) ([]CalendarsRow, 
 			&i.Writable,
 			&i.ReadOnly,
 			&i.Hidden,
+			&i.Subscribed,
+			&i.Host,
+			&i.LastSuccess,
+			&i.ErrorText,
+			&i.LeftOut,
+			&i.Remind,
 			&i.Invitations,
 			&i.Unreadable,
 		); err != nil {

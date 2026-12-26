@@ -221,7 +221,7 @@ func TestOnlyTheOwnerCanRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		files, err := filepath.Glob(path + "*")
-		if err != nil || len(files) != 3 {
+		if err != nil || len(files) != 4 { // with -wal, -shm and .lock
 			t.Errorf("files = %v, %v", files, err)
 		}
 		for _, name := range files {

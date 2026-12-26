@@ -19,6 +19,8 @@ Keeping order (milestone M13).
 - **Unsubscribe from newsletters** with a button next to the sender: with one click if the message is certainly from its
   sender, otherwise by mail or on a page. Scrinium always asks first, and says afterwards when that was.
 - **Fixed:** an account on Dovecot 2.4 with a folder outside ASCII, such as "Büro", did not sync.
+- **Fixed:** deleting the first message of an account without a trash could fail once, and in very large accounts on slow
+  servers, older messages might never have been loaded.
 
 ## v0.12.0
 

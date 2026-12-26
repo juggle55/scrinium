@@ -878,6 +878,28 @@ Notes on the two servers:
 - The app sets a strict CSP, `nosniff`, `no-referrer` and `frame-ancestors
   'none'` on every response.
 
+### Unsubscribing from newsletters (M13)
+
+`internal/mail/mime/unsubscribe.go` reads the headers, `internal/mail/unsubscribe` makes the request, and
+`internal/server/unsubscribe.go` decides what is offered.
+
+- **Three ways,** from `List-Unsubscribe` (RFC 2369): one click, a mail, or a page. Nothing happens before the user has read
+  what will, and to which host.
+- **One click** (RFC 8058) is a `POST` from the server. It is only offered if the sender is real (`CheckSender`), if both headers are there
+  exactly once with one `https` address, and if a valid DKIM signature covers both. The mail server only says which domains have
+  signed, not what. So Scrinium reads that from the signatures: if a domain has several, all of them have to cover both headers,
+  because nobody knows which one is the valid one.
+- **The request** is `multipart/form-data` with the one field of the RFC, without cookies, only to public addresses, 10 seconds, and
+  without following redirects. The address is taken from the message, never from the browser. It often contains who the user is, so it is
+  in no log and no error; the host is. A user can make 20 requests in an hour, which is counted in memory.
+- **A mail** opens as a draft in plain text without a signature, because a program reads it. Only the first recipient, the subject and the text of
+  the `mailto:` link count.
+- **A page** opens in a tab of its own. Scrinium calls nothing.
+- **`unsubscribed`** has when and how, by the `List-Id` or else the address of the sender. A mail counts once it was sent:
+  the draft knows its list (`drafts.unsubscribes`). For a page, it only says that it was opened, and that never replaces one of the others.
+- **Not offered** in the junk folder, where an answer would tell that somebody reads there, nor for mail that others share. The server
+  refuses both.
+
 ### Passkeys and logins (M9)
 
 - **Checked with the standard library** (`internal/webauthn`), after sections 7.1 and 7.2 of
@@ -1852,3 +1874,5 @@ books (task 42).
 | 2026-12-26 | On Gmail, deleting a folder leaves its messages alone (M13) | Moving them to the trash first, as elsewhere, would delete them from "All Mail" and all other labels |
 | 2026-12-26 | The browser asks for one part after another when a folder is emptied or deleted (M13) | It needs no queue, shows how far it is, and whoever closes the page has stopped it |
 | 2026-12-26 | Only the owner manages and empties folders (M13) | A share is about messages. What others delete goes to the owner's trash, and nobody else should be able to empty that at once |
+| 2026-12-26 | What a DKIM signature covers is read from the message, not checked again (M13) | Checking it would need a new dependency and the DNS. If several signatures of a domain differ, there is no one click, so the result errs on the safe side |
+| 2026-12-26 | A mail for unsubscribing counts once it was sent, and a page only as opened (M13) | Otherwise the message would say something that nobody knows |

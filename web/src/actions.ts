@@ -24,6 +24,8 @@ export type Dialog =
   | { kind: "notices"; notices: EventNotice[]; removing: boolean; /** Missing if nothing can be sent. */ onSend?: () => void; onSilent: () => void }
   /** Where a message comes from. */
   | { kind: "origin"; message: MessageDetail }
+  /** Asks how to end a newsletter. */
+  | { kind: "unsubscribe"; message: MessageDetail }
   /** Asks when to send a message. */
   | { kind: "sendLater"; onPick: (at: string) => void }
   /** Asks who is there, and then goes on. */

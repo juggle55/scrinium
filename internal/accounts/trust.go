@@ -2,10 +2,13 @@ package accounts
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts/queries"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -62,4 +65,34 @@ func (s *Store) RemoveImageSender(ctx context.Context, userID int64, address str
 // the message is really from them.
 func (s *Store) LoadsImages(ctx context.Context, userID int64, address string) (bool, error) {
 	return s.q.LoadsImages(ctx, queries.LoadsImagesParams{UserID: userID, Address: strings.ToLower(address)})
+}
+
+// UnsubscribeWay is how a newsletter was ended.
+type UnsubscribeWay string
+
+const (
+	OneClick UnsubscribeWay = "oneClick"
+	ByMail   UnsubscribeWay = "mail"
+	// ByPage only means that the page was opened. Nobody knows what the user did there.
+	ByPage UnsubscribeWay = "page"
+)
+
+// Unsubscribed says when and how a user has ended a newsletter.
+type Unsubscribed struct {
+	Way UnsubscribeWay `json:"way"`
+	At  string         `json:"at"` // RFC 3339
+}
+
+// Unsubscribed returns nil if they have not. list is what mime.Message.List says.
+func (s *Store) Unsubscribed(ctx context.Context, userID int64, list string) (*Unsubscribed, error) {
+	row, err := s.q.Unsubscribed(ctx, queries.UnsubscribedParams{UserID: userID, List: list})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &Unsubscribed{UnsubscribeWay(row.Way), row.At}, err
+}
+
+// SetUnsubscribed notes it.
+func (s *Store) SetUnsubscribed(ctx context.Context, userID int64, list string, way UnsubscribeWay) error {
+	return s.q.SetUnsubscribed(ctx, queries.SetUnsubscribedParams{UserID: userID, List: list, Way: string(way), At: db.Timestamp(time.Now())})
 }

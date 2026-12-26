@@ -560,6 +560,7 @@ var everything = []string{
 	`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (?1, ?1, randomblob(32), x'', '', '', '', '')`,
 	`INSERT INTO shown_reminders (user_id, mark, expires_at) VALUES (?1, x'00', 0)`,
 	`INSERT INTO image_senders (user_id, address) VALUES (?1, 'news@example.test')`,
+	`INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?1, 'from:news@example.test', 'mail', '')`,
 
 	// The account has its sender by a trigger.
 	`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (?1, ?1, '', 'me@example.test', '', '', '')`,

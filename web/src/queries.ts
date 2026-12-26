@@ -1,5 +1,5 @@
 import { queryOptions, type DataTag } from "@tanstack/react-query";
-import { api, request, type SearchRequest, type ShareKind, type View } from "./api";
+import { api, request, type MessageDetail, type SearchRequest, type ShareKind, type View } from "./api";
 import { addLanguage } from "./i18n";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
@@ -149,3 +149,7 @@ export async function updateNow<T>(queryKey: DataTag<string[], T, Error>, change
     void queryClient.invalidateQueries({ queryKey });
   }
 }
+
+/** Open newsletters say whether they were ended, which can change with another one of the same list, or once a mail was sent. */
+export const reloadNewsletters = () =>
+  reloadQueries(queryClient, { queryKey: ["message"], predicate: (query) => !!(query.state.data as MessageDetail | undefined)?.unsubscribe });

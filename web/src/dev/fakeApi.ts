@@ -2,7 +2,7 @@
 // remembers what is done with messages, and knows only as much as the pages ask for.
 
 import { readFileSync } from "node:fs";
-import type { CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
+import type { Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
   DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
   PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
@@ -162,6 +162,12 @@ export type Options = {
   manyContacts?: number;
   /** Contacts by their id that have a photo. */
   photos?: number[];
+  /** What messages say about ending them, by their id. */
+  newsletters?: Record<number, Partial<Newsletter>>;
+  /** The server of the newsletter does not accept one click. */
+  listRefuses?: boolean;
+  /** What the mail server says about senders. */
+  senderCheck?: MessageDetail["senderCheck"];
   /** How many messages one request removes from a folder. */
   partSize?: number;
   /** Another program has marked messages as deleted, and the server removes all of them at once. */
@@ -172,7 +178,7 @@ const unchosen = { hidden: false, inInbox: false, notify: false, remind: false }
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real" }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -347,7 +353,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       to: first ? people(more.to) : [{ name: more.me, addr: accounts.find((a) => a.id === m.accountId)?.email ?? "choir@example.org" }], cc: first ? people(more.cc) : [], date: m.receivedAt,
       text: first ? sample.body.join("\n\n") : `${m.snippet}\n\n${more.greeting}\n${m.fromName}`, earlierText: "", html: m.id === 1002 ? more.html + more.htmlLine.repeat(30) : "",
       remoteImages: remoteImages && m.id === 1002 ? 2 : 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
-      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && accounts.some((a) => a.id === m.accountId && !a.readOnly), invitation: false, senderCheck: remoteImages ? "noServer" : "real", senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
+      incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && accounts.some((a) => a.id === m.accountId && !a.readOnly), invitation: false, senderCheck: remoteImages ? "noServer" : senderCheck, senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
+      ...(newsletters[m.id] && roleOf(m.mailboxId) !== "junk" && { unsubscribe: { oneClick: false, host: "", page: "", mail: "", ...newsletters[m.id] } }),
     };
   }
 
@@ -425,7 +432,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "empty": {
         const { uidNext, allowExpunge } = body as FolderToEmpty;
         if (othersDeleted && !allowExpunge) {
-          return refused(409, { error: [{ code: "othersDeleted", text: "The server can only remove all messages marked as deleted at once, and this folder has 2 more of them.", args: { count: "2" } }] });
+          return refused(409, { error: [{ code: "othersDeleted", text: "The server can only remove all messages marked as deleted at once, and this folder has 2 more of them.", values: { count: "2" } }] });
         }
         const old = inside([folder]).filter((m) => m.id < uidNext);
         old.slice(0, partSize).forEach((m) => messages.splice(messages.indexOf(m), 1));
@@ -754,6 +761,18 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "POST /mailboxes/#/empty": return manageFolder("empty", mailboxes.find((b) => b.id === id), query, body);
       case "GET /views": return summaries();
       case "GET /messages": return !counted().some((b) => b.id === Number(query.get("mailbox"))) ? undefined : page(messages.filter((m) => m.mailboxId === Number(query.get("mailbox"))), query, grouped, true);
+      case "POST /messages/#/unsubscribe": {
+        const { way } = body as UnsubscribeRequest;
+        if (way === "oneClick" && listRefuses) {
+          return refused(502, { error: [{ code: "endRefused", text: "news.example.org has refused it (error 404).", values: { host: "news.example.org", status: "404" } }] });
+        }
+        if (way === "mail") {
+          drafts.push({ id: ++lastDraft, accountId: 1, senderId: 10, to: newsletters[id].mail ?? "", cc: "", bcc: "", rich: null, subject: "unsubscribe", text: "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "" });
+          return { draftId: lastDraft } satisfies UnsubscribeAnswer;
+        }
+        newsletters[id].done = { way, at: new Date(now).toISOString() };
+        return {} satisfies UnsubscribeAnswer;
+      }
       case "POST /messages/actions": return act(body as ActionRequest);
       case "GET /messages/#": return message && detail(message);
       case "GET /messages/#/conversation": return message && conversationOf(id).map((m): ConversationMessage => ({ ...m, me: roleOf(m.mailboxId) === "sent" }));

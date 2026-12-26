@@ -864,3 +864,57 @@ func TestFormattedDraft(t *testing.T) {
 		t.Error("a plain draft is formatted")
 	}
 }
+
+// TestUnsubscribingCountsOnceSent has a newsletter end by mail, and not with the draft.
+func TestUnsubscribingCountsOnceSent(t *testing.T) {
+	for _, saveSent := range []bool{true, false} {
+		e := newEnv(t)
+		_, err := e.db.Exec(`UPDATE accounts SET save_sent = ?`, saveSent)
+		e.must(err)
+		_, err = e.db.Exec(`UPDATE senders SET signature = 'My signature'`)
+		e.must(err)
+		e.must(e.service.Start())
+		ctx := context.Background()
+		const list = "list:news.shop.test"
+		done := func() *accounts.Unsubscribed {
+			t.Helper()
+			u, err := e.store.Unsubscribed(ctx, userID, list)
+			e.must(err)
+			return u
+		}
+		create := func() int64 {
+			t.Helper()
+			d, err := e.service.CreateUnsubscribing(ctx, userID, e.sender, mime.UnsubscribeMail{To: "off@shop.test", Subject: "End", Text: "now"}, list)
+			e.must(err)
+			if d.Text != "now" || d.Subject != "End" || d.To != "off@shop.test" || d.SenderID != e.sender {
+				t.Errorf("draft %+v", d)
+			}
+			return d.ID
+		}
+		e.must(e.service.DeleteDraft(ctx, userID, create()))
+		draft := create()
+		id, err := e.service.Queue(ctx, userID, draft, When{Wait: time.Hour})
+		e.must(err)
+		if done() != nil {
+			t.Error("it counts before it was sent")
+		}
+		if _, err := e.service.Edit(ctx, userID, id); err != nil || done() != nil {
+			t.Errorf("taken back: %v %+v", err, done())
+		}
+		_, err = e.service.Queue(ctx, userID, draft, When{})
+		e.must(err)
+		e.wait("sent", empty)
+		if u := done(); u == nil || u.Way != accounts.ByMail || u.At == "" {
+			t.Errorf("sent: %+v", u)
+		}
+		// Only what was really done counts for more than a page that was opened.
+		e.must(e.store.SetUnsubscribed(ctx, userID, list, accounts.ByPage))
+		if done().Way != accounts.ByMail {
+			t.Error("the page has taken its place")
+		}
+		e.must(e.store.SetUnsubscribed(ctx, userID, list, accounts.OneClick))
+		if done().Way != accounts.OneClick {
+			t.Error("one click does not count")
+		}
+	}
+}

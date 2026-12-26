@@ -29,6 +29,7 @@ import { errorBox, warningBox } from "./ui/classes";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import { Menu } from "./ui/Menu";
+import { NewsletterLine } from "./Unsubscribe";
 
 /** One opened message. Remount it to switch to another. */
 export default function MessageView({ id }: { id: number }) {
@@ -174,7 +175,10 @@ export function MessageContent({ message: m, active, whole, among = false, showS
           (among ? <h2 className="pb-1 font-semibold break-words">{m.subject || t.noSubject}</h2> : <h1 className="mb-4.5 text-22 font-bold break-words md:mb-5.5 wide:text-26">{m.subject || t.noSubject}</h1>)}
         {among ? (
           <div className="flex items-start gap-2">
-            <Recipients message={m} />
+            <div className="min-w-0">
+              <Recipients message={m} />
+              <NewsletterLine message={m} />
+            </div>
             <div className="-mt-2.5 -mr-2 ml-auto shrink-0">
               <Menu items={[...answerItems(commands), ...viewItems(commands)]} label={t.message.actionsOf({ name: from?.name || from?.addr || t.list.noSender })}>
                 {(trigger) => <IconButton icon="more" label={t.message.actionsOf({ name: from?.name || from?.addr || t.list.noSender })} {...trigger} />}
@@ -187,6 +191,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
             <div className="min-w-0 flex-1">
               <Sender from={from} />
               <Recipients message={m} />
+              <NewsletterLine message={m} />
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <time dateTime={m.date} title={m.date && fullDateTime(m.date)} className="text-13 text-muted max-md:text-12">

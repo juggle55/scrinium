@@ -77,3 +77,9 @@ UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1 WHERE id = 
 
 -- name: Postpone :exec
 UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1, next_attempt_at = ? WHERE id = ?;
+
+-- name: NoteUnsubscribed :exec
+-- The draft of a message that was sent may have been for ending a newsletter.
+INSERT INTO unsubscribed (user_id, list, way, at)
+SELECT d.user_id, d.unsubscribes, 'mail', @at FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = @id AND d.unsubscribes <> ''
+ON CONFLICT (user_id, list) DO UPDATE SET way = excluded.way, at = excluded.at;

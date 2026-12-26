@@ -2,6 +2,7 @@ package mailsync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -49,13 +50,17 @@ type env struct {
 	account accounts.Account
 	caps    []imap.Cap // of the server, besides IDLE
 	noIdle  bool
-	gmail   atomic.Bool // says that it has labels
+	// patience is how long to wait for something, 10 seconds if it is 0.
+	patience time.Duration
+	gmail    atomic.Bool // says that it has labels
 	// onSearch runs before the server searches, if set.
 	onSearch func(*imap.SearchCriteria)
 	// onRename and onMove do the same for these. The server refuses if they return an error.
 	onRename func(from, to string) error
 	onMove   func() error
-	commands struct {
+	// afterList runs once, when the server knows its answer but has not given it yet.
+	afterList atomic.Pointer[func()]
+	commands  struct {
 		sync.Mutex
 		names []string // of folders that were created, renamed, deleted and so on
 	}
@@ -139,6 +144,14 @@ func (s searchHook) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string)
 		}
 	}
 	return s.Session.(imapserver.SessionMove).Move(w, set, dest)
+}
+
+func (s searchHook) List(w *imapserver.ListWriter, ref string, patterns []string, o *imap.ListOptions) error {
+	err := s.Session.List(w, ref, patterns, o)
+	if f := s.env.afterList.Swap(nil); f != nil {
+		(*f)()
+	}
+	return err
 }
 
 func (s searchHook) note(what string) {
@@ -276,7 +289,7 @@ func (e *env) list(mailbox string) string {
 
 func (e *env) eventually(what string, got func() string, want string) {
 	e.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(cmp.Or(e.patience, 10*time.Second))
 	for {
 		g := got()
 		if g == want {
@@ -634,4 +647,18 @@ func TestToFolders(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
+}
+
+// TestBackfillAlwaysGoesOn has it be time to look for changes again whenever a look at the
+// folders is over. Older messages still have to come.
+func TestBackfillAlwaysGoesOn(t *testing.T) {
+	e := newEnv(t)
+	e.manager.opts.Poll = time.Nanosecond
+	e.must(e.user.Create("Work", nil))
+	const n = 5 * batchSize
+	for i := range n {
+		e.deliver("Work", fmt.Sprint("m", i), "")
+	}
+	e.start(password)
+	e.eventually("messages", func() string { return fmt.Sprint(len(strings.Fields(e.list("Work")))) }, fmt.Sprint(n))
 }

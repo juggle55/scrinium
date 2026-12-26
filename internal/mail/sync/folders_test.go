@@ -355,7 +355,11 @@ func TestHoldOnlyOne(t *testing.T) {
 func TestDeleteFolder(t *testing.T) {
 	eachServer(t, func(t *testing.T, e *env) {
 		e.mustCreate("Work", "Work/Old", "Workshop", "Trash")
-		const n = 3000
+		n := 2*folderPart + 10
+		if len(e.caps) == 2 {
+			n = 3000
+			e.patience = time.Minute // for the first sync, on a slow computer
+		}
 		for i := range n {
 			e.deliver("Work", fmt.Sprint("m", i), "")
 		}
@@ -364,7 +368,7 @@ func TestDeleteFolder(t *testing.T) {
 		e.eventuallyState(Idle)
 		// Without UIDPLUS, the server removes all of these at once.
 		marked := e.client("Work")
-		e.must(marked.Store(imap.UIDSetNum(3, n), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
+		e.must(marked.Store(imap.UIDSetNum(3, imap.UID(n)), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
 		marked.Close()
 
 		c, err := e.manager.FolderContents(t.Context(), userID, e.box("Work"))
@@ -704,4 +708,33 @@ func TestAround(t *testing.T) {
 	if got := around(cache.Folder{Name: "a.b"}); got != "" {
 		t.Errorf("without folders in folders: %q", got)
 	}
+}
+
+// TestCreatingTheTrashDuringSync has a sync that asked for the folders a moment before the
+// trash was created. It must not take it away again.
+func TestCreatingTheTrashDuringSync(t *testing.T) {
+	e := newEnvWith(t, imap.CapMove, imap.CapUIDPlus)
+	e.deliver("INBOX", "one", "")
+	e.start(password)
+	e.eventuallyList("INBOX", "one*")
+	e.eventuallyState(Idle)
+	asked, release := make(chan struct{}), make(chan struct{})
+	hold := func() {
+		close(asked)
+		<-release
+	}
+	e.afterList.Store(&hold)
+	e.manager.Poke(e.account.ID)
+	<-asked
+
+	e.mustAct(Request{IDs: e.ids("one"), Action: Trash})
+	trash := e.box("Trash")
+	close(release)
+	for range 20 { // the old answer arrives now
+		time.Sleep(5 * time.Millisecond)
+		if ids, err := e.cache.FolderIDs(t.Context(), e.account.ID); err != nil || ids["Trash"] != trash {
+			t.Fatalf("the trash was %d, and is %d now, %v", trash, ids["Trash"], err)
+		}
+	}
+	e.eventuallyList("Trash", "one*")
 }

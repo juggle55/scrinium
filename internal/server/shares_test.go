@@ -73,6 +73,7 @@ var whenShared = map[string][]shareResult{
 	"GET /api/v1/messages/{id}/parts/{part}": {{works, works}},
 	"GET /api/v1/messages/{id}/images/{n}":   {{works, works}},
 	"POST /api/v1/messages/{id}/opened":      {{works, works}},
+	"POST /api/v1/messages/{id}/unsubscribe": {{owner, owner}}, // the owner's subscriptions are theirs
 	// The first marks as read, which is only remembered here for the one who reads.
 	"POST /api/v1/messages/actions": {{works, works}, {reading, works}, {reading, works}, {reading, "otherAccount"}, {reading, works}},
 	"POST /api/v1/search":           {{works, works}},

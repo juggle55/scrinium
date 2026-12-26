@@ -8,8 +8,8 @@ DELETE FROM drafts WHERE user_id = @user_id AND edited = 0 AND created_at < @bef
 DELETE FROM drafts WHERE user_id = @user_id AND superseded_by <> 0 AND superseded_at < @before;
 
 -- name: AddDraft :one
-INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at, rich)
-VALUES (@user_id, @account_id, @sender_id, @to_text, @cc_text, @subject, @body, @in_reply_to, @refs, @now, @now, @rich) RETURNING id;
+INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at, rich, unsubscribes)
+VALUES (@user_id, @account_id, @sender_id, @to_text, @cc_text, @subject, @body, @in_reply_to, @refs, @now, @now, @rich, @unsubscribes) RETURNING id;
 
 -- name: Sender :one
 SELECT s.id, s.account_id, s.address, COALESCE(s.name, '') AS name, s.signature, a.read_only

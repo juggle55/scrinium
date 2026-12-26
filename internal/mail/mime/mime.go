@@ -52,6 +52,8 @@ type Message struct {
 
 	authResults string // the topmost header, see Checks
 	unquoted    string // for Snippet, if Text comes from HTML with a quotation
+
+	unsubscribing unsubscribing // see Unsubscribe
 }
 
 // Address is a name and an email address, of which one may be empty.
@@ -111,6 +113,7 @@ func (p *parser) parse(raw []byte) *Message {
 	p.msg.DeliveredTo = append(deliveredTo(&header, "Delivered-To"), deliveredTo(&header, "X-Original-To")...)
 	p.msg.ReturnPath = strings.Trim(strings.TrimSpace(clean(header.Get("Return-Path"))), "<>")
 	p.msg.authResults = header.Get("Authentication-Results")
+	p.msg.unsubscribing = readUnsubscribing(&header)
 	p.msg.Date, _ = h.Date()
 	if ids := messageIDs(&header, "Message-Id"); len(ids) > 0 {
 		p.msg.MessageID = ids[0]

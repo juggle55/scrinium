@@ -204,3 +204,47 @@ func (q *Queries) SetDefaultSender(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, setDefaultSender, id)
 	return err
 }
+
+const setUnsubscribed = `-- name: SetUnsubscribed :exec
+INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?, ?, ?, ?)
+ON CONFLICT (user_id, list) DO UPDATE SET way = excluded.way, at = excluded.at WHERE excluded.way <> 'page' OR unsubscribed.way = 'page'
+`
+
+type SetUnsubscribedParams struct {
+	UserID int64
+	List   string
+	Way    string
+	At     string
+}
+
+// That a page was opened says less than what is there already.
+func (q *Queries) SetUnsubscribed(ctx context.Context, arg SetUnsubscribedParams) error {
+	_, err := q.db.ExecContext(ctx, setUnsubscribed,
+		arg.UserID,
+		arg.List,
+		arg.Way,
+		arg.At,
+	)
+	return err
+}
+
+const unsubscribed = `-- name: Unsubscribed :one
+SELECT way, at FROM unsubscribed WHERE user_id = ? AND list = ?
+`
+
+type UnsubscribedParams struct {
+	UserID int64
+	List   string
+}
+
+type UnsubscribedRow struct {
+	Way string
+	At  string
+}
+
+func (q *Queries) Unsubscribed(ctx context.Context, arg UnsubscribedParams) (UnsubscribedRow, error) {
+	row := q.db.QueryRowContext(ctx, unsubscribed, arg.UserID, arg.List)
+	var i UnsubscribedRow
+	err := row.Scan(&i.Way, &i.At)
+	return i, err
+}

@@ -11,22 +11,23 @@ import (
 )
 
 const addDraft = `-- name: AddDraft :one
-INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at, rich)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11) RETURNING id
+INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at, rich, unsubscribes)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12) RETURNING id
 `
 
 type AddDraftParams struct {
-	UserID    int64
-	AccountID sql.NullInt64
-	SenderID  sql.NullInt64
-	ToText    string
-	CcText    string
-	Subject   string
-	Body      string
-	InReplyTo string
-	Refs      string
-	Now       string
-	Rich      sql.NullString
+	UserID       int64
+	AccountID    sql.NullInt64
+	SenderID     sql.NullInt64
+	ToText       string
+	CcText       string
+	Subject      string
+	Body         string
+	InReplyTo    string
+	Refs         string
+	Now          string
+	Rich         sql.NullString
+	Unsubscribes string
 }
 
 func (q *Queries) AddDraft(ctx context.Context, arg AddDraftParams) (int64, error) {
@@ -42,6 +43,7 @@ func (q *Queries) AddDraft(ctx context.Context, arg AddDraftParams) (int64, erro
 		arg.Refs,
 		arg.Now,
 		arg.Rich,
+		arg.Unsubscribes,
 	)
 	var id int64
 	err := row.Scan(&id)

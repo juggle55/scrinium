@@ -70,7 +70,7 @@ func TestFolders(t *testing.T) {
 	}
 }
 
-const newsletter = `From: Shop <shop@x.test>
+const offer = `From: Shop <shop@x.test>
 To: alice@example.test
 Subject: Offer
 Authentication-Results: localhost; dkim=pass header.d=x.test; dmarc=pass header.from=x.test
@@ -80,7 +80,7 @@ Content-Type: text/html
 
 // TestNotJunk has bob say it about a message in the junk folder, which is all that he gets.
 func TestNotJunk(t *testing.T) {
-	s, ids := openServer(t, newsletter)
+	s, ids := openServer(t, offer)
 	message := func() messageResponse {
 		return decode[messageResponse](t, s.call(s.alice, "GET", fmt.Sprint("/api/v1/messages/", ids[0]), "", 200))
 	}

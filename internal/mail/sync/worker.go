@@ -616,10 +616,12 @@ func (w *worker) backfill(ctx context.Context, c *conn, box cache.SyncBox, mu sy
 	// What has arrived since the last sync is left to the next one, which also
 	// announces it.
 	_, missing = splitUIDs(missing, mark.UIDNext)
+	first := true // it goes on by one batch at least, however long the rest of the sync takes
 	for batch := range slices.Chunk(missing, batchSize) {
-		if time.Now().After(deadline) || w.previewsWanted() {
+		if !first && time.Now().After(deadline) || w.previewsWanted() {
 			return false, nil
 		}
+		first = false
 		if err := w.loadBatch(ctx, c, box.ID, batch, mu); err != nil {
 			return false, err
 		}

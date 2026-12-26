@@ -49,7 +49,8 @@ for (const [how, [leave, to]] of Object.entries(ways)) {
     await leave(page);
     await until(page, path(to));
     await stored(page, api);
-    assert.equal(await ask(page, `${field}?.value.includes(${JSON.stringify(words)}) ?? false`), false);
+    // The server has it a moment before the page knows. Going back also passes the other page once, before the form is stored.
+    await until(page, `${path(to)} && !${field}?.value.includes(${JSON.stringify(words)})`);
     // The server may copy it to the mail server now.
     await until(page, "true");
     // Whoever has closed it knows. Otherwise a button leads back.

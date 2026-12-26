@@ -51,6 +51,8 @@ func (s *server) deleteDAVAccount(ctx context.Context, _ none) error {
 type calendarsResponse struct {
 	Calendars []calendar.Calendar `json:"calendars"`
 	Status    *davstore.Status    `json:"status"` // null without a login
+	// Birthdays are the settings for that calendar, which is only in the list if it is shown.
+	Birthdays calendar.BirthdaySettings `json:"birthdays"`
 }
 
 // listCalendars returns the calendars as they were loaded last, with those that others share.
@@ -60,7 +62,11 @@ func (s *server) listCalendars(ctx context.Context, _ none) (calendarsResponse, 
 	for _, c := range list {
 		s.ownerState(c.Owner, calendar.Kind)
 	}
-	return calendarsResponse{list, s.opts.DAVSync.Status(userID(ctx), calendar.Kind)}, err
+	if err != nil {
+		return calendarsResponse{}, err
+	}
+	birthdays, err := s.opts.Calendar.Birthdays(ctx, userID(ctx))
+	return calendarsResponse{list, s.opts.DAVSync.Status(userID(ctx), calendar.Kind), birthdays}, err
 }
 
 func (s *server) createCalendar(ctx context.Context, in with[calendar.NewCalendar]) error {

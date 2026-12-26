@@ -90,6 +90,14 @@ func (n Notification) Title(title string) string {
 	return title
 }
 
+// Birthday is the title for one. The age is 0 if nobody knows it.
+func (n Notification) Birthday(name string, age int) string {
+	if age == 0 {
+		return n.l.Text("notification.birthday", locale.Args{"name": name})
+	}
+	return n.l.Text("notification.birthdayAge", locale.Args{"name": name, "age": age})
+}
+
 // Reminder is the title if a notification may not say what the event is.
 func (n Notification) Reminder() string { return n.text("reminder") }
 

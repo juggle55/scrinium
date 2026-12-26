@@ -17,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
@@ -51,6 +52,8 @@ type Options struct {
 	// DAVSync has to be started and closed by the caller.
 	DAVSync  *davstore.Syncer
 	Calendar *calendar.Store
+	// Feeds are calendars from an address. The caller starts and closes it.
+	Feeds    *feeds.Service
 	Contacts *contacts.Store
 	// Devices are the browsers that Push sends notifications to.
 	Devices *push.Store

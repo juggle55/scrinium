@@ -38,6 +38,26 @@ func ReadFile(data string, now time.Time) (out contentline.Contents) {
 	return out
 }
 
+// IsFile reports whether a text begins as a calendar does. A page that says that there is none
+// has one mistake after the other, but no calendar.
+func IsFile(data string) bool {
+	line, _, _ := strings.Cut(strings.TrimSpace(data), "\n")
+	return strings.EqualFold(strings.TrimSpace(line), "BEGIN:VCALENDAR")
+}
+
+// RefreshInterval returns how often a file wants to be loaded again (RFC 7986, section 5.7, and
+// what was there before), or 0.
+func RefreshInterval(data string) time.Duration {
+	for _, g := range contentline.Take(data, ical.CompCalendar, ical.CompEvent, ical.CompToDo, compJournal, ical.CompFreeBusy, ical.CompTimezone) {
+		for _, name := range []string{"REFRESH-INTERVAL", "X-PUBLISHED-TTL"} {
+			if d, ok := parseDuration(g.HeadValue(name)); ok && d > 0 {
+				return d
+			}
+		}
+	}
+	return 0
+}
+
 // fileEvent is one VEVENT of a file.
 type fileEvent struct {
 	block contentline.Block

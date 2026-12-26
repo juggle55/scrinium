@@ -318,3 +318,21 @@ var (
 	ImportNoAnswer  = define("importNoAnswer")
 	ImportManyFails = define("importManyFails")
 )
+
+// Calendars from an address.
+var (
+	FeedAddress     = define("feedAddress")
+	FeedPassword    = define("feedPassword")
+	FeedNotPublic   = define("feedNotPublic")
+	FeedNoAnswer    = define("feedNoAnswer")
+	FeedNoHost      = define("feedNoHost")
+	FeedCertificate = define("feedCertificate")
+	FeedSlow        = define("feedSlow")
+	FeedRedirect    = define("feedRedirect")
+	FeedRefused     = define("feedRefused")
+	FeedNoCalendar  = define("feedNoCalendar")
+	FeedTooLarge    = define("feedTooLarge")
+	FeedTooMany     = define("feedTooMany")
+	FeedTooOften    = define("feedTooOften")
+	FeedUnreadable  = define("feedUnreadable")
+)

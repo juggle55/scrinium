@@ -1,6 +1,6 @@
 import { queryOptions, type DataTag } from "@tanstack/react-query";
 import { api, request, type MessageDetail, type SearchRequest, type ShareKind, type View } from "./api";
-import { addLanguage } from "./i18n";
+import { addLanguage, t } from "./i18n";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
 
@@ -31,7 +31,14 @@ export const templatesQuery = queryOptions({ queryKey: ["templates"], queryFn: a
 export const reloadTemplates = () => void queryClient.invalidateQueries({ queryKey: templatesQuery.queryKey });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
-export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.listCalendars });
+export const calendarsQuery = queryOptions({
+  queryKey: ["calendars"],
+  queryFn: async () => {
+    const list = await api.listCalendars();
+    // The server does not know the language.
+    return { ...list, calendars: list.calendars.map((c) => (c.birthdays ? { ...c, name: t.birthdays.title } : c)) };
+  },
+});
 export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.listAddressBooks });
 export const contactsQuery = queryOptions({
   queryKey: ["contacts"],
@@ -126,6 +133,13 @@ export function reloadAccounts(): Promise<void> {
 
 export function reloadCalendar() {
   calendarKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
+}
+
+/** Contacts have changed, and birthdays come from them. */
+export function reloadBirthdays() {
+  if (queryClient.getQueryData(calendarsQuery.queryKey)?.birthdays.shown) {
+    void reloadQueries(queryClient, { queryKey: eventsKey });
+  }
 }
 
 /** Suggestions come from contacts, too. */

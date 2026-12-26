@@ -5,6 +5,7 @@ package calendar
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/calendar/queries"
@@ -75,9 +76,24 @@ type Calendar struct {
 	// Invitations is set for the calendar that the last answer to an invitation was
 	// stored in, and where the next one goes. Making it read-only ends that.
 	Invitations bool `json:"invitations"`
+	// Birthdays is set for the calendar that is made of the contacts. It has no name, and 0 as
+	// its id.
+	Birthdays bool `json:"birthdays,omitempty"`
+	// Subscription is set for a calendar that is loaded from an address.
+	Subscription *Subscription `json:"subscription,omitempty"`
 	// Owner is only set for a calendar that someone else shares. Hidden is then the choice
 	// for the share, and ReadOnly is about what the user may do.
 	Owner *davstore.Owner `json:"owner,omitempty"`
+}
+
+// Subscription is where a calendar comes from, and whether that works.
+type Subscription struct {
+	Host string `json:"host"`
+	// Remind is whether its events remind. That is up to the user, and not to the file.
+	Remind      bool   `json:"remind"`
+	LastSuccess string `json:"lastSuccess"` // RFC 3339, empty if never
+	// LastError is missing while everything works.
+	LastError phrase.Text `json:"lastError,omitempty"`
 }
 
 // Store reads calendars and events. Every method is limited to one user.
@@ -92,7 +108,8 @@ func NewStore(copy *davstore.Store) *Store {
 	return &Store{dav: copy, db: copy.DB(), q: queries.New(copy.DB())}
 }
 
-// Calendars returns the calendars as they were loaded last, and then those that others share.
+// Calendars returns the calendars as they were loaded last, then the one with birthdays if the
+// user wants it, and then those that others share.
 func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error) {
 	rows, err := s.q.Calendars(ctx, userID)
 	if err != nil {
@@ -100,8 +117,25 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 	}
 	out := []Calendar{}
 	for _, c := range rows {
-		out = append(out, Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
-			Unreadable: int(c.Unreadable), Invitations: c.Invitations})
+		calendar := Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
+			Unreadable: int(c.Unreadable), Invitations: c.Invitations}
+		if c.Subscribed {
+			calendar.Subscription = &Subscription{Host: c.Host, Remind: c.Remind, LastSuccess: c.LastSuccess}
+			calendar.Unreadable += int(c.LeftOut)
+			if c.ErrorText != "" {
+				if err := json.Unmarshal([]byte(c.ErrorText), &calendar.Subscription.LastError); err != nil {
+					return nil, err
+				}
+			}
+		}
+		out = append(out, calendar)
+	}
+	birthdays, err := s.Birthdays(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if birthdays.Shown {
+		out = append(out, Calendar{Color: birthdayColor, ReadOnly: true, ServerReadOnly: true, Hidden: birthdays.Hidden, Birthdays: true})
 	}
 	shared, err := s.q.SharedCalendars(ctx, userID)
 	for _, c := range shared {

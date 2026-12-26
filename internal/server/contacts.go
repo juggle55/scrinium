@@ -111,6 +111,7 @@ func (s *server) updateAddressBook(ctx context.Context, in byIDWith[partial[addr
 	}
 	if err == nil && req.Hidden != nil {
 		err = s.opts.Contacts.SetHidden(ctx, g.Owner, in.ID, *req.Hidden)
+		s.opts.Push.RemindersChanged(g.Owner) // of birthdays
 	}
 	if req.Hidden != nil || req.ReadOnly != nil {
 		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeContactsStatus}) // other windows

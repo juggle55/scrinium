@@ -20,6 +20,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/config"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -165,6 +166,10 @@ func run() error {
 		return fmt.Errorf("start calendar and contacts sync: %w", err)
 	}
 
+	calendarFeeds := feeds.New(davStore, box, hub, feeds.Options{})
+	defer calendarFeeds.Close()
+	calendarFeeds.Start()
+
 	var backups *backup.Keeper
 	if cfg.BackupDir != "" {
 		backups = backup.NewKeeper(cfg.DatabasePath(), cfg.BackupDir, cfg.BackupKeep)
@@ -198,6 +203,7 @@ func run() error {
 			Shares:          shareStore,
 			Push:            notifier,
 			Calendar:        calendars,
+			Feeds:           calendarFeeds,
 			Contacts:        contactStore,
 			DAV:             davStore,
 			DAVSync:         davSync,

@@ -1138,6 +1138,41 @@
     "nothingLeft": "Nothing else today.",
     "tomorrow": "Tomorrow"
   },
+  "birthdays": {
+    "title": "Birthdays",
+    "show": "Show the birthdays of your contacts in the calendar",
+    "note": "From all address books that you have not hidden. A click on one opens the contact.",
+    "remind": "Reminder",
+    "reminders": {
+      "none": "None",
+      "day": "At 9:00 on the day",
+      "dayBefore": "At 9:00 on the day before"
+    },
+    "withAge": "{name} ({age})"
+  },
+  "subscription": {
+    "title": "Calendars from an address",
+    "about": "Such as school holidays or the matches of a club. Scrinium only reads them, and shows them only here, not on your other devices.",
+    "create": "Subscribe to a calendar",
+    "instead": "Or subscribe to a calendar at an address",
+    "address": "Address of the calendar",
+    "addressNote": "It begins with https:// or webcal:// and often ends with .ics.",
+    "look": "Continue",
+    "found": "{n, plural, one {# event} other {# events}} at {host}.",
+    "leftOut": "{n, plural, one {# event is damaged and left out.} other {# events are damaged and left out.}}",
+    "note": "Scrinium looks for changes several times a day. You can only read this calendar.",
+    "subscribe": "Subscribe",
+    "created": "Calendar “{name}” added",
+    "from": "From {host}.",
+    "loaded": "Last loaded: {time}.",
+    "outdated": "Cannot be loaded. As of {time}",
+    "remind": "Remind me of its events",
+    "remindNote": "As the calendar says. Many have no reminders.",
+    "end": "Unsubscribe",
+    "endTitle": "Unsubscribe from “{name}”?",
+    "endText": "The calendar disappears from Scrinium. To get it back, you need its address again.",
+    "ended": "Calendar “{name}” removed"
+  },
   "addressBook": {
     "addressBooks": "Address books",
     "create": "New address book",
@@ -1487,6 +1522,20 @@
     "nothing": "–"
   },
   "server": {
+    "feedAddress": "Enter an address that begins with https:// or webcal://.",
+    "feedPassword": "Addresses with a user name or a password in them are not possible.",
+    "feedNotPublic": "Scrinium does not load this address, because it is in a private network.",
+    "feedNoAnswer": "{host} does not answer.",
+    "feedNoHost": "{host} does not exist.",
+    "feedCertificate": "The certificate of {host} is not valid.",
+    "feedSlow": "{host} takes too long to answer.",
+    "feedRedirect": "{host} leads to an address that Scrinium does not follow.",
+    "feedRefused": "{host} has answered with the error {status}.",
+    "feedNoCalendar": "There is no calendar at this address.",
+    "feedTooLarge": "This calendar is too large. Scrinium loads up to 5 MB and 10,000 events.",
+    "feedTooMany": "You can subscribe to at most {max} calendars.",
+    "feedTooOften": "Too many attempts. Try again in an hour.",
+    "feedUnreadable": "The address cannot be read any more, because the secret key of Scrinium has changed. Remove this calendar and subscribe to it again.",
     "badRequest": "Scrinium did not understand this request. Reloading the page may help.",
     "internalError": "Something went wrong in Scrinium. Its log has the details.",
     "notLoggedIn": "You are not logged in.",
@@ -1760,6 +1809,8 @@
     "backupFailed": "The backup did not work. The log says more."
   },
   "notification": {
+    "birthday": "Birthday: {name}",
+    "birthdayAge": "Birthday: {name} ({age})",
     "one": "New message",
     "many": "{n, plural, other {# new messages}}",
     "noSubject": "(no subject)",

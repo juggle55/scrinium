@@ -1,3 +1,4 @@
+import { showDialog } from "../actions";
 import { api, type Calendar } from "../api";
 import CollectionDialog from "../CollectionDialog";
 import { t } from "../i18n";
@@ -22,6 +23,7 @@ export default function CalendarDialog({ calendar }: { calendar?: Calendar }) {
       share={calendar && { kind: "calendar", id: calendar.id, name: calendar.name }}
       exportUrl={calendar && api.exportCalendarUrl(calendar.id)}
       onChanged={reloadCalendar}
+      instead={calendar ? undefined : { label: t.subscription.instead, run: () => showDialog({ kind: "subscription" }) }}
     />
   );
 }

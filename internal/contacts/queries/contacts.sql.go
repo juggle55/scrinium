@@ -7,11 +7,12 @@ package queries
 
 import (
 	"context"
+	"database/sql"
 )
 
 const addContact = `-- name: AddContact :exec
-INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo, birthday)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddContactParams struct {
@@ -24,6 +25,7 @@ type AddContactParams struct {
 	Organization string
 	Phones       string
 	HasPhoto     bool
+	Birthday     sql.NullString
 }
 
 func (q *Queries) AddContact(ctx context.Context, arg AddContactParams) error {
@@ -37,6 +39,7 @@ func (q *Queries) AddContact(ctx context.Context, arg AddContactParams) error {
 		arg.Organization,
 		arg.Phones,
 		arg.HasPhoto,
+		arg.Birthday,
 	)
 	return err
 }

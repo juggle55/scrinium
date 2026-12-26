@@ -155,6 +155,14 @@ export type Texts = {
       title: string;
     };
   };
+  backups: {
+    about: string;
+    failed: (args: { reason: string }) => string;
+    last: (args: { date: string; size: string }) => string;
+    none: string;
+    off: string;
+    title: string;
+  };
   badAnswer: (args: { path: string; status: string }) => string;
   blocks: {
     close: string;

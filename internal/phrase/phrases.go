@@ -51,6 +51,10 @@ var (
 	InvitationsNeedAddress = define("invitationsNeedAddress")
 	InviteOver             = define("inviteOver")
 	UserDeleted            = define("userDeleted")
+	BackupNoRoom           = define("backupNoRoom")
+	BackupNotWritable      = define("backupNotWritable")
+	BackupDamaged          = define("backupDamaged")
+	BackupFailed           = define("backupFailed")
 )
 
 // Accounts.
@@ -179,6 +183,7 @@ var (
 	Unconfirmed         = define("unconfirmed")
 	StoppedWhileSending = define("stoppedWhileSending")
 	FailedWhileSending  = define("failedWhileSending")
+	FromBackup          = define("fromBackup")
 	BadSendTime         = define("badSendTime")
 	TooLateToSend       = define("tooLateToSend")
 	WaitsForAccount     = define("waitsForAccount")

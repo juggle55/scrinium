@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/webauthn"
 )
@@ -590,22 +591,12 @@ var everything = []string{
 	`UPDATE users SET invitation_calendar = ?1, passkey_handle = randomblob(32) WHERE id = ?1`,
 }
 
-// TestDeletingAUserLeavesNothing has one row of every table for two users, and
-// deletes one of them. It reads the names of the tables from the database, so that a
-// new one is not forgotten.
-func TestDeletingAUserLeavesNothing(t *testing.T) {
-	s, database, _ := newTestService(t)
-	fill := func(userID int64) {
-		t.Helper()
-		for _, statement := range everything {
-			if _, err := database.Exec(statement, userID); err != nil {
-				t.Fatalf("%s: %v", statement, err)
-			}
-		}
-	}
+// tablesOf returns the tables with rows that belong to someone, and which of them are
+// indexes for searching.
+func tablesOf(t *testing.T, database *sql.DB) (tables, indexes []string) {
+	t.Helper()
 	rows, err := database.Query(`SELECT name, sql LIKE 'CREATE VIRTUAL%' FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
 	must(t, err)
-	var tables, indexes []string
 	for rows.Next() {
 		var name string
 		var virtual bool
@@ -620,35 +611,111 @@ func TestDeletingAUserLeavesNothing(t *testing.T) {
 		// What an index for searching consists of has no rows that belong to anyone.
 		return slices.Contains(ofEveryone, name) || slices.ContainsFunc(indexes, func(index string) bool { return strings.HasPrefix(name, index+"_") })
 	})
+	return tables, indexes
+}
+
+// contentsOf returns all rows of each table as text.
+func contentsOf(t *testing.T, database *sql.DB, tables, indexes []string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, table := range tables {
+		columns := "*"
+		if slices.Contains(indexes, table) {
+			columns = "rowid, *"
+		}
+		rows, err := database.Query(`SELECT ` + columns + ` FROM "` + table + `" ORDER BY 1`)
+		must(t, err)
+		names, err := rows.Columns()
+		must(t, err)
+		for rows.Next() {
+			values := make([]any, len(names))
+			for i := range values {
+				values[i] = new(any)
+			}
+			must(t, rows.Scan(values...))
+			for i := range values {
+				out[table] += fmt.Sprintf("%s=%v ", names[i], *values[i].(*any))
+			}
+			out[table] += "\n"
+		}
+		must(t, rows.Err())
+	}
+	return out
+}
+
+// TestEverythingComesBackFromABackup is here because of the rows in everything: a new
+// table is in the backup by itself, but has to be thought of if it must not come back.
+func TestEverythingComesBackFromABackup(t *testing.T) {
+	s, database, _ := newTestService(t)
+	fill := func(userID int64) {
+		for _, statement := range everything {
+			_, err := database.Exec(statement, userID)
+			must(t, err)
+		}
+	}
+	fill(1)
+	bob, _, err := s.Create(t.Context(), NewUser{Name: "bob", Password: testPassword})
+	must(t, err)
+	fill(bob)
+	tables, indexes := tablesOf(t, database)
+	tables = append(tables, "users")
+	want := contentsOf(t, database, tables, indexes)
+	for _, table := range []string{"sessions", "push_devices", "user_invitations"} {
+		want[table] = ""
+	}
+
+	var path string
+	must(t, database.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path))
+	dir := t.TempDir()
+	target := filepath.Join(dir, "restored.db")
+	_, err = backup.Make(t.Context(), path, filepath.Join(dir, "backup.db"), time.Now())
+	must(t, err)
+	found, err := backup.OpenFile(t.Context(), filepath.Join(dir, "backup.db"), dir)
+	must(t, err)
+	_, err = found.Restore(t.Context(), target, backup.Since{}, time.Now())
+	must(t, err)
+
+	restored, err := db.Open(t.Context(), target)
+	must(t, err)
+	defer restored.Close()
+	got := contentsOf(t, restored, tables, indexes)
+	for _, table := range tables {
+		if table == "outbox" { // held back
+			if strings.Count(got[table], "state=unclear") != 2 {
+				t.Errorf("outbox:\n%s", got[table])
+			}
+			continue
+		}
+		if got[table] != want[table] {
+			t.Errorf("%s before:\n%safterwards:\n%s", table, want[table], got[table])
+		}
+	}
+	for _, index := range indexes {
+		if _, err := restored.Exec(fmt.Sprintf(`INSERT INTO %s (%[1]s) VALUES ('integrity-check')`, index)); err != nil {
+			t.Errorf("%s: %v", index, err)
+		}
+	}
+	must(t, restored.QueryRow(`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pragma_foreign_key_check)`).Scan(new(int)))
+}
+
+// TestDeletingAUserLeavesNothing has one row of every table for two users, and
+// deletes one of them. It reads the names of the tables from the database, so that a
+// new one is not forgotten.
+func TestDeletingAUserLeavesNothing(t *testing.T) {
+	s, database, _ := newTestService(t)
+	fill := func(userID int64) {
+		t.Helper()
+		for _, statement := range everything {
+			if _, err := database.Exec(statement, userID); err != nil {
+				t.Fatalf("%s: %v", statement, err)
+			}
+		}
+	}
+	tables, indexes := tablesOf(t, database)
 	if len(tables) < 25 || len(indexes) != 4 {
 		t.Fatalf("tables = %v, indexes = %v", tables, indexes)
 	}
-	contents := func() map[string]string {
-		out := map[string]string{}
-		for _, table := range tables {
-			columns := "*"
-			if slices.Contains(indexes, table) {
-				columns = "rowid, *"
-			}
-			rows, err := database.Query(`SELECT ` + columns + ` FROM "` + table + `" ORDER BY 1`)
-			must(t, err)
-			names, err := rows.Columns()
-			must(t, err)
-			for rows.Next() {
-				values := make([]any, len(names))
-				for i := range values {
-					values[i] = new(any)
-				}
-				must(t, rows.Scan(values...))
-				for i := range values {
-					out[table] += fmt.Sprintf("%s=%v ", names[i], *values[i].(*any))
-				}
-				out[table] += "\n"
-			}
-			must(t, rows.Err())
-		}
-		return out
-	}
+	contents := func() map[string]string { return contentsOf(t, database, tables, indexes) }
 
 	fill(1)
 	before := contents()

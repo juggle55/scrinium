@@ -56,6 +56,7 @@ export function reloadLogins() {
  * again every half a minute while someone looks at it, and whenever they come back to the window.
  */
 export const usersQuery = queryOptions({ queryKey: ["users"], queryFn: api.listUsers, refetchInterval: 30_000 });
+export const backupsQuery = queryOptions({ queryKey: ["backups"], queryFn: api.getBackups, refetchInterval: 60_000 });
 export const reloadUsers = () => void reloadQueries(queryClient, { queryKey: usersQuery.queryKey });
 /** Everyone else, for choosing whom to share with. */
 export const othersQuery = queryOptions({ queryKey: ["others"], queryFn: api.listOthers });

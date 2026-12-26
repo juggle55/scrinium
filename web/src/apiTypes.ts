@@ -78,6 +78,18 @@ export type UserInvitation = {
   expiresAt: string;
 };
 
+/** BackupState is what administrators see of the backups. */
+export type BackupState = {
+  /** enabled is whether Scrinium makes backups by itself. */
+  enabled: boolean;
+  /** lastAt is empty if there is none. */
+  lastAt?: string;
+  /** of the last one, in bytes */
+  size: number;
+  /** error is why the last try has failed. It is missing if it has not. */
+  error?: ServerText;
+};
+
 /** NewUser is someone who gets access. Without a password, they get an invitation. */
 export type NewUser = {
   name: string;

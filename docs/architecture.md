@@ -70,6 +70,7 @@ internal/contain     keeps a panic from ending the program
 internal/locale      the languages, from web/locales and the data directory
 internal/access      who may read or change what, with shares (M10)
 internal/shares      shares, and the log of what others change (M12)
+internal/backup      copies of the database: making, checking and restoring them (M13)
 ```
 
 ## Stack
@@ -126,7 +127,7 @@ that needs them.
   `docs/calendar.md`.
 - Radicale does not start without a file with users. It is in its volume, and the
   first user is created before the first start.
-- Two volumes to back up: `scrinium-data` and `radicale-data`.
+- Two volumes to back up: `scrinium-data` and `radicale-data`, see [Backup](#backup-m13).
 
 ## Mail: data model and sync
 
@@ -1636,6 +1637,34 @@ books (task 42).
   with each other would send them back and forth, so what is passed on has `PassedOn` and is not passed on again.
 - **Not for shared ones:** invitations are not stored there, imports do not go there, and "meanwhile" in an invitation only looks at one's own.
 
+## Backup (M13)
+
+`internal/backup` copies the database while Scrinium runs, and puts a copy back. For users of it, see
+`docs/backup.md`.
+
+- **Making one:** `VACUUM INTO` over a connection of its own, which reads one state while others
+  write. SQLite writes into an empty file that exists already with the rights 0600. The copy says when
+  it was made (`backup_made_at` in `settings`), is checked with `integrity_check`, and gets its name last.
+- **Every night** (`Keeper`): a goroutine that looks every ten minutes whether there is a file for the last
+  night, so a missed one is made up for. Only files with exactly its own names are deleted, and only after
+  a new one is complete. After an error it waits an hour. Administrators see the state, never the files.
+- **Who uses the database:** `db.Open` holds a shared lock on `scrinium.db.lock` until it is closed,
+  `db.Reserve` an exclusive one. It is a file of its own, because closing any handle of the database would
+  end the locks of SQLite. It works between containers. Earlier versions do not know it, so `Reserve`
+  also tries to leave the WAL mode, which SQLite allows only without other connections.
+- **Restoring** works on a copy next to the database: checked, brought up to date by the migrations, changed,
+  and then exchanged by renaming. The backup itself never changes. The old database is kept; its `-wal`
+  file is moved first, because a new database must never find an old one.
+- **What does not come back** (`prepare`): logins, devices, invitations. Everything unsent in the outbox
+  becomes `unclear`. Ids jump ahead by a million, because pages that are still open remember them.
+- **What is compared** with the database that is there, if it can be read: who was locked or deleted since comes back
+  locked, unless nobody could manage the users then. Shares and administrators are only named. Users
+  are the same if id and time of creation are; if none is, it is another installation, and nothing is compared.
+- **The key** is compared by its id in the sealed values (`Box.Matches`). Nothing is opened.
+- **Radicale** is not Scrinium's to back up. If its volume is lost, `scrinium export --from` reads
+  `dav_objects` of a backup, and the user imports the file. A running Scrinium is no help then: its sync
+  empties the cache.
+
 ## Licensing notes
 
 - Scrinium is MIT.
@@ -1790,3 +1819,5 @@ books (task 42).
 | 2026-12-25 | Private events of others cannot be opened (M12) | There is nothing to see but the time, which the calendar shows already |
 | 2026-12-26 | Backups are made by Scrinium itself, with `VACUUM INTO` (M13) | It works while Scrinium runs, needs no other tool in the container, and gives one file that can be checked |
 | 2026-12-26 | Keeping order comes before new kinds of things, such as tasks (M13) | A good backup makes everything after it safer, and folders and newsletters concern everybody every day |
+| 2026-12-26 | Users who were locked or deleted since a backup come back locked (M13) | Otherwise a restore would let someone in again who was put out for a reason. Unlocking takes one click |
+| 2026-12-26 | Backups cannot be downloaded in the browser (M13) | An open session of an administrator would be enough to take everything of everybody |

@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import type { User, UserEntry } from "../api";
-import { dateTime } from "../format";
-import { t } from "../i18n";
-import { usersQuery } from "../queries";
+import { dateTime, fileSize } from "../format";
+import { say, t } from "../i18n";
+import { Marked } from "../parts";
+import { backupsQuery, usersQuery } from "../queries";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { errorBox } from "../ui/classes";
 import { EntryRow } from "../ui/EntryRow";
 import { userPath } from "./areas.ts";
 import { openBelow } from "./leave";
+import { Section } from "./Section";
 
 /** Everyone who can use this Scrinium. What can be done with them is on their pages. */
 export default function Users({ user: me }: { user: User }) {
@@ -36,7 +38,32 @@ export default function Users({ user: me }: { user: User }) {
       <Button kind="main" icon="add" data-entry={userPath("new")} onClick={() => openBelow(userPath("new"))}>
         {t.users.add}
       </Button>
+      <div className="pt-4">
+        <Backups />
+      </div>
     </div>
+  );
+}
+
+/** Whether the database is copied every night. Making and restoring backups needs a terminal. */
+function Backups() {
+  const { data, error } = useQuery(backupsQuery);
+  if (!data) {
+    return error && <p className={errorBox}>{t.backups.failed({ reason: error.message })}</p>;
+  }
+  return (
+    <Section title={t.backups.title} about={<Marked text={data.enabled ? t.backups.about : t.backups.off} />}>
+      {data.enabled && (
+        <>
+          <p data-last-backup>{data.lastAt ? t.backups.last({ date: dateTime(data.lastAt), size: fileSize(data.size) }) : t.backups.none}</p>
+          {data.error && (
+            <p role="alert" className={errorBox}>
+              <Marked text={say(data.error)} />
+            </p>
+          )}
+        </>
+      )}
+    </Section>
   );
 }
 

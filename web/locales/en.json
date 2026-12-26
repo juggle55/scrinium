@@ -218,6 +218,14 @@
     "endOthers": "Log out everywhere else",
     "note": "A login ends when you log out, change your password, or have not opened Scrinium there for 30 days. When someone logs in with a new browser, your devices with notifications tell you."
   },
+  "backups": {
+    "title": "Backup",
+    "about": "Scrinium copies its database every night. Calendars and contacts are on their own server and need their own backup.",
+    "off": "Scrinium makes no backups by itself. Whoever runs it can turn them on with `SCRINIUM_BACKUP_DIR`; the documentation explains how.",
+    "last": "Last backup: {date}, {size}",
+    "none": "There is no backup yet.",
+    "failed": "Can't load the state of the backups: {reason}"
+  },
   "users": {
     "about": "Administrators manage the users. They do not see anyone's mail, calendars or contacts.",
     "failed": "Can't load the users: {reason}",
@@ -1506,6 +1514,7 @@
     "unconfirmed": "The connection broke before the server confirmed the message. It may have been sent.",
     "stoppedWhileSending": "Scrinium stopped while the message was being handed over.",
     "failedWhileSending": "Something went wrong in Scrinium. The message may have been sent.",
+    "fromBackup": "A backup of Scrinium was restored. This message was waiting when it was made.",
     "badSendTime": "Choose a time from now on, within the next year.",
     "tooLateToSend": "Scrinium could not send this message at the time you chose, and that was more than a day ago. Decide whether it should still go out.",
     "waitsForAccount": "This will not go out while the account is paused.",
@@ -1626,7 +1635,11 @@
     "lastAdministrator": "This is the last administrator who can log in. Make someone else an administrator first.",
     "invitationsNeedAddress": "Invitations need the address that users open. Whoever runs Scrinium has to set SCRINIUM_PUBLIC_URL.",
     "inviteOver": "This invitation does not work any more. Ask an administrator of Scrinium for a new one.",
-    "userDeleted": "Scrinium has deleted everything it had of this user. Their mail stays on the mail servers, and their calendars and contacts on the calendar server. Their user on the calendar server has to be removed there."
+    "userDeleted": "Scrinium has deleted everything it had of this user. Their mail stays on the mail servers, and their calendars and contacts on the calendar server. Their user on the calendar server has to be removed there.",
+    "backupNoRoom": "There is not enough free space for a backup.",
+    "backupNotWritable": "Scrinium cannot write to the directory for backups. Whoever runs it has to check `SCRINIUM_BACKUP_DIR`.",
+    "backupDamaged": "The backup could not be read again. The database may be damaged. The earlier backups are still there; the log says more.",
+    "backupFailed": "The backup did not work. The log says more."
   },
   "notification": {
     "one": "New message",

@@ -194,19 +194,9 @@ run `systemctl --user daemon-reload`.
 
 ## Backup
 
-Two volumes belong together: `scrinium-data` and `radicale-data`. The second one
-holds the only copy of your calendars and contacts besides your phone, and Radicale's users.
-Stop the pod, so that the files fit together:
-
-```sh
-systemctl --user stop scrinium-pod
-podman volume export scrinium-data -o scrinium-data.tar
-podman volume export radicale-data -o radicale-data.tar
-systemctl --user start scrinium-pod
-```
-
-The key is in neither of them; the [README](../README.md#running-it-podman) shows
-how to save it.
+Radicale's volume `radicale-data` holds the only complete copy of your calendars and contacts besides
+your phone, and Radicale's users. [backup.md](backup.md) explains how to save it together with
+Scrinium's database, and how to go back.
 
 ## Another server
 

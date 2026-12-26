@@ -20,13 +20,14 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath \
       -ldflags "-s -w -X main.version=${VERSION}" \
       -o /out/scrinium ./cmd/scrinium \
- && mkdir -p /out/data
+ && mkdir -p /out/data /out/backups
 
 # --- 3. runtime ---------------------------------------------------------------
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/scrinium /scrinium
 # Owned by the nonroot user (65532) so a fresh named volume is writable.
 COPY --from=build --chown=65532:65532 /out/data /data
+COPY --from=build --chown=65532:65532 /out/backups /backups
 ENV SCRINIUM_DATA_DIR=/data \
     SCRINIUM_LISTEN=:8080
 VOLUME /data

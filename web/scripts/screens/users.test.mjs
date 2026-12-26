@@ -266,4 +266,16 @@ inBrowser("locking and deleting oneself end at the login", "/settings/users/1", 
   await ask(page, "document.querySelector('main [role=alert] button').click()");
   await until(page, `${login} && document.querySelector("main [role=status]").innerText.startsWith("robin ist gelöscht. ") && ${says("bleiben auf den Mailservern")}`);
 });
+
+for (const [backups, wanted, not] of [
+  ["made", ["Scrinium kopiert seine Datenbank jede Nacht", "Letzte Sicherung: ", "74,3 MB"], "nicht genug Platz"],
+  ["none", ["Es gibt noch keine Sicherung"], "Letzte Sicherung"],
+  ["failed", ["Letzte Sicherung: ", "nicht genug Platz frei"], "noch keine Sicherung"],
+  ["off", ["von selbst keine Sicherungen", "SCRINIUM_BACKUP_DIR"], "Letzte Sicherung"],
+]) {
+  inBrowser(`administrators see the backups: ${backups}`, "/settings/users", backups === "made" ? phone : wide, async (page) => {
+    await until(page, wanted.map(says).join(" && "));
+    assert.equal(await ask(page, says(not)), false);
+  }, { backups });
+}
 });

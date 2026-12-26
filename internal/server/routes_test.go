@@ -94,6 +94,7 @@ var routes = map[string][]routeCall{
 
 	// The ids are those of users. What administrators do with them is in users_test.go.
 	"GET /api/v1/admin/users":                  nil,
+	"GET /api/v1/admin/backups":                nil,
 	"POST /api/v1/admin/users":                 nil,
 	"DELETE /api/v1/admin/users/{id}":          {{path: "/api/v1/admin/users/$user", code: "onlyAdministrators", status: noAdministrator, writes: true}},
 	"POST /api/v1/admin/users/{id}/invitation": {{path: "/api/v1/admin/users/$user/invitation", code: "onlyAdministrators", status: noAdministrator, writes: true}},

@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"modernc.org/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -21,13 +23,15 @@ var migrationFS embed.FS
 
 // Open opens (or creates) the database at path and brings the schema up to date.
 func Open(ctx context.Context, path string) (*sql.DB, error) {
-	if err := protect(path); err != nil {
-		return nil, err
-	}
-	db, err := sql.Open(driverName, dsn(path))
+	lock, err := share(path) // first, or a restore could just be exchanging the file
 	if err != nil {
 		return nil, err
 	}
+	if err := protect(path); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	db := sql.OpenDB(&connector{&sqlite.Driver{}, dsn(path), lock})
 
 	// SQLite allows one writer at a time, so a single connection for everything
 	// avoids SQLITE_BUSY. That is fast enough while transactions stay short, see
@@ -47,6 +51,16 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// OpenFile opens a database as it is, without migrations and without the lock. mode
+// is that of SQLite: ro or rw. It does not create one.
+func OpenFile(path, mode string) (*sql.DB, error) {
+	db, err := sql.Open(driverName, "file:"+path+"?mode="+mode+"&_pragma=busy_timeout(1000)")
+	if err == nil {
+		db.SetMaxOpenConns(1)
+	}
+	return db, err
 }
 
 // protect creates the database, which contains mail and drafts, so that only
@@ -78,6 +92,18 @@ func SchemaVersion(ctx context.Context, db *sql.DB) (int, error) {
 	var v sql.NullInt64
 	err := db.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&v)
 	return int(v.Int64), err
+}
+
+// LatestVersion is the schema version that this Scrinium makes.
+func LatestVersion() int {
+	files, _ := fs.Glob(migrationFS, "migrations/*.sql") // the pattern is right
+	latest := 0
+	for _, file := range files {
+		num, _, _ := strings.Cut(path.Base(file), "_")
+		version, _ := strconv.Atoi(num)
+		latest = max(latest, version)
+	}
+	return latest
 }
 
 // migrate applies every migrations/NNNN_name.sql file that has not run yet,

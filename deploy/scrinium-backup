@@ -1,0 +1,24 @@
+#!/bin/sh
+# Saves Scrinium's database and Radicale's volume while both run, see docs/backup.md.
+# Files get their names when they are complete, and old ones are only deleted after that.
+set -eu
+umask 077
+
+dir=${SCRINIUM_BACKUPS:-$HOME/scrinium-backups}
+days=${SCRINIUM_BACKUP_DAYS:-14}
+day=$(date +%F)
+
+mkdir -p "$dir"
+trap 'rm -f "$dir/scrinium-$day.db.partial" "$dir/radicale-$day.tar.partial"' EXIT
+
+podman exec scrinium /scrinium backup > "$dir/scrinium-$day.db.partial"
+mv "$dir/scrinium-$day.db.partial" "$dir/scrinium-$day.db"
+
+# Radicale writes every entry into a new file first, so each is complete in the copy.
+if podman volume exists radicale-data; then
+  podman volume export radicale-data > "$dir/radicale-$day.tar.partial"
+  mv "$dir/radicale-$day.tar.partial" "$dir/radicale-$day.tar"
+fi
+
+date='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+find "$dir" -maxdepth 1 -type f \( -name "scrinium-$date.db" -o -name "radicale-$date.tar" \) -mtime "+$days" -delete

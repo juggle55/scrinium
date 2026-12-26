@@ -12,11 +12,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/config"
 	"github.com/juggle55/scrinium/internal/contacts"
@@ -58,8 +60,14 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		case "backup", "restore", "export":
+			if err := backupCommand(os.Args[1:]); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			return
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, keygen, user, version)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: backup, export, healthcheck, keygen, restore, user, version)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
@@ -154,6 +162,16 @@ func run() error {
 		return fmt.Errorf("start calendar and contacts sync: %w", err)
 	}
 
+	var backups *backup.Keeper
+	if cfg.BackupDir != "" {
+		backups = backup.NewKeeper(cfg.DatabasePath(), cfg.BackupDir, cfg.BackupKeep)
+		var keeper sync.WaitGroup
+		backupCtx, stopBackups := context.WithCancel(ctx)
+		keeper.Go(func() { backups.Run(backupCtx) })
+		defer keeper.Wait() // it cleans up behind itself
+		defer stopBackups()
+	}
+
 	contactStore := contacts.NewStore(davStore)
 	eventEditor := calendar.NewEditor(calendars, davSync)
 	eventEditor.SkipReminders = devices.SkipReminders
@@ -181,6 +199,7 @@ func run() error {
 			CalendarEditor:  eventEditor,
 			ContactsEditor:  contactEditor,
 			Transfer:        transfers,
+			Backups:         backups,
 			Version:         version,
 			Frontend:        web.Dist(),
 			InsecureCookies: cfg.InsecureCookies,

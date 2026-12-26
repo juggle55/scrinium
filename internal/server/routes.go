@@ -49,6 +49,7 @@ func (s *server) routes() []route {
 		{"POST /api/v1/admin/users/{id}/password", administrators, answers(s.resetPassword)},
 		{"PUT /api/v1/admin/users/{id}/locked", administrators, does(s.lockUser)},
 		{"PUT /api/v1/admin/users/{id}/admin", administrators, does(s.setAdmin)},
+		{"GET /api/v1/admin/backups", administrators, answers(s.getBackups)},
 
 		{"GET /api/v1/users", users, answers(s.listOthers)},
 		{"GET /api/v1/shares/{kind}/{id}", users, answers(s.getShares)},

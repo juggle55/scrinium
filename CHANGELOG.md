@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Keeping order (milestone M13).
+
+- **Backups while Scrinium runs:** `scrinium backup` copies the database and checks the copy. With
+  `SCRINIUM_BACKUP_DIR`, that happens every night, and administrators see it in the settings, under
+  "Users". A timer for the host saves Radicale's volume, too. See `docs/backup.md`.
+- **Going back:** `scrinium restore` says what is in a backup and what it would undo. Logins and unsent
+  messages do not come back to life, and who was locked since stays locked.
+- **Calendars and contacts from a backup:** `scrinium export` writes them to a file, for when the
+  calendar server has lost them.
+
 ## v0.12.0
 
 Sharing with others (milestone M12).

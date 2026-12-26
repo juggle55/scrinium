@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -279,4 +280,10 @@ func (s *server) invitationError(ctx context.Context, err error) error {
 		slog.Warn("failed invitation", "ip", s.clientIP(requestOf(ctx)))
 	}
 	return err
+}
+
+// getBackups says when the last backup was made. The backups themselves are not for the
+// browser: an open session would be enough to take everything of everybody.
+func (s *server) getBackups(context.Context, none) (backup.State, error) {
+	return s.opts.Backups.State(), nil
 }

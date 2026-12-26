@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup of Scrinium and Radicale every night
+
+[Timer]
+OnCalendar=*-*-* 04:00
+# Makes up for a night when the computer was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

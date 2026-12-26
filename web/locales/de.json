@@ -218,6 +218,14 @@
     "endOthers": "Überall sonst abmelden",
     "note": "Eine Anmeldung endet, wenn du dich abmeldest, dein Passwort änderst oder Scrinium dort 30 Tage lang nicht geöffnet hast. Meldet sich jemand mit einem neuen Browser an, sagen es dir deine Geräte mit Benachrichtigungen."
   },
+  "backups": {
+    "title": "Sicherung",
+    "about": "Scrinium kopiert seine Datenbank jede Nacht. Kalender und Kontakte liegen auf ihrem eigenen Server und brauchen eine eigene Sicherung.",
+    "off": "Scrinium macht von selbst keine Sicherungen. Wer es betreibt, kann sie mit `SCRINIUM_BACKUP_DIR` einschalten; die Dokumentation erklärt, wie das geht.",
+    "last": "Letzte Sicherung: {date}, {size}",
+    "none": "Es gibt noch keine Sicherung.",
+    "failed": "Der Stand der Sicherungen lässt sich nicht laden: {reason}"
+  },
   "users": {
     "about": "Administratoren verwalten die Benutzer. Mails, Kalender und Kontakte von anderen sehen sie nicht.",
     "failed": "Die Benutzer lassen sich nicht laden: {reason}",
@@ -1506,6 +1514,7 @@
     "unconfirmed": "Die Verbindung ist abgebrochen, bevor der Server die Nachricht bestätigt hat. Vielleicht wurde sie gesendet.",
     "stoppedWhileSending": "Scrinium wurde beendet, während die Nachricht übergeben wurde.",
     "failedWhileSending": "In Scrinium ist etwas schiefgegangen. Vielleicht wurde die Nachricht gesendet.",
+    "fromBackup": "Eine Sicherung von Scrinium wurde zurückgespielt. Als sie entstand, hat diese Nachricht gewartet.",
     "badSendTime": "Wähle eine Zeit ab jetzt, innerhalb des nächsten Jahres.",
     "tooLateToSend": "Scrinium konnte diese Nachricht nicht zu der Zeit senden, die du gewählt hast, und das ist mehr als einen Tag her. Entscheide, ob sie noch rausgehen soll.",
     "waitsForAccount": "Das geht nicht raus, solange das Konto pausiert ist.",
@@ -1626,7 +1635,11 @@
     "lastAdministrator": "Das ist der letzte Administrator, der sich anmelden kann. Mach zuerst jemand anderen zum Administrator.",
     "invitationsNeedAddress": "Einladungen brauchen die Adresse, die die Benutzer öffnen. Wer Scrinium betreibt, muss dafür SCRINIUM_PUBLIC_URL setzen.",
     "inviteOver": "Diese Einladung funktioniert nicht mehr. Bitte einen Administrator von Scrinium um eine neue.",
-    "userDeleted": "Scrinium hat alles gelöscht, was es von diesem Benutzer hatte. Seine E-Mails bleiben auf den Mailservern, seine Kalender und Kontakte auf dem Kalenderserver. Seinen Benutzer auf dem Kalenderserver musst du dort entfernen."
+    "userDeleted": "Scrinium hat alles gelöscht, was es von diesem Benutzer hatte. Seine E-Mails bleiben auf den Mailservern, seine Kalender und Kontakte auf dem Kalenderserver. Seinen Benutzer auf dem Kalenderserver musst du dort entfernen.",
+    "backupNoRoom": "Für eine Sicherung ist nicht genug Platz frei.",
+    "backupNotWritable": "Scrinium kann nicht in das Verzeichnis für Sicherungen schreiben. Wer Scrinium betreibt, muss `SCRINIUM_BACKUP_DIR` prüfen.",
+    "backupDamaged": "Die Sicherung ließ sich nicht wieder lesen. Vielleicht ist die Datenbank beschädigt. Die früheren Sicherungen sind noch da; im Protokoll steht mehr.",
+    "backupFailed": "Die Sicherung hat nicht geklappt. Im Protokoll steht mehr."
   },
   "notification": {
     "one": "Neue Nachricht",

@@ -30,6 +30,12 @@ sql:
     gen: {go: {<<: *go, out: internal/accounts/queries}}
   - engine: sqlite
     schema: internal/db/migrations
+    queries: internal/backup/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/backup/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
     queries: internal/calendar/queries
     database: *database
     rules: *rules

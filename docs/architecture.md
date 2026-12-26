@@ -1788,3 +1788,5 @@ books (task 42).
 | 2026-12-25 | Hidden shared calendars stay in the column, unlike hidden mail (M12) | A calendar is turned on and off all the time, as one's own. Otherwise the way back would lead through the settings |
 | 2026-12-25 | Hidden address books of others are not suggested, unlike one's own (M12) | Whoever hides what someone else shares does not want to meet it while writing |
 | 2026-12-25 | Private events of others cannot be opened (M12) | There is nothing to see but the time, which the calendar shows already |
+| 2026-12-26 | Backups are made by Scrinium itself, with `VACUUM INTO` (M13) | It works while Scrinium runs, needs no other tool in the container, and gives one file that can be checked |
+| 2026-12-26 | Keeping order comes before new kinds of things, such as tasks (M13) | A good backup makes everything after it safer, and folders and newsletters concern everybody every day |

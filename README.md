@@ -64,6 +64,7 @@ or tickets, AI features.
 | **M10** ✅ | Groundwork: one file per language, typed routes and SQL, access checks in one place, administrators and invitations on the server, connecting accounts, calendars and address books read-only |
 | **M11** ✅ | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users and invitations in the settings |
 | **M12** ✅ | Sharing: mail folders and accounts, calendars and address books, to read or to write |
+| **M13** | Keeping order: backup and restore, managing mail folders, unsubscribing from newsletters, images and templates while writing, moving events, birthdays and calendars by address |
 
 ## Quick start (development)
 

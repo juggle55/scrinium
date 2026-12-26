@@ -32,8 +32,13 @@ AutoUpdate=registry
 Pod=scrinium.pod
 
 # Everything Scrinium itself stores lives in this one volume. Back it up,
-# together with radicale-data.
+# together with radicale-data, see docs/backup.md.
 Volume=scrinium-data:/data
+
+# A copy of the database every night. It is on the same disk, so it does not
+# replace the backup above:
+Volume=scrinium-backups:/backups
+Environment=SCRINIUM_BACKUP_DIR=/backups
 
 # Encrypts the passwords in the database. The service does not start
 # until this secret exists.

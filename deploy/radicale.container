@@ -13,7 +13,7 @@ Pod=scrinium.pod
 # A fixed version: read Radicale's release notes before changing it.
 Image=ghcr.io/kozea/radicale:3.9.4
 
-# Calendars, contacts and the file with the users. Back it up.
+# Calendars, contacts and the file with the users. Back it up, see docs/backup.md.
 Volume=radicale-data:/var/lib/radicale
 
 # Everyone needs a password, and only sees their own calendars.

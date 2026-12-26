@@ -42,6 +42,8 @@ brief in `docs/tasks/` you were asked to carry out.
 - What belongs to a user has a reference with `ON DELETE CASCADE`, and a new table gets a
   row in `everything` in `internal/auth/users_test.go`. What is kept in memory for a
   user ends in `deleteUser` in `internal/server/users.go`.
+- What must not come back with an old backup, such as logins, ends in `prepare` in
+  `internal/backup/restore.go`.
 - New routes only through the table in `internal/server/routes.go`, with who may call
   them. The handler takes a struct and returns its answer and an error; see
   "Typed routes and queries" in `docs/architecture.md`.

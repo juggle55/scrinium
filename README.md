@@ -33,7 +33,7 @@ small server.
 - **Small footprint:** one static Go binary, one SQLite file, no Postgres, no
   Redis, no object storage. Tens of MB of RAM.
 - **Easy to run:** Podman Quadlet units for one pod: Scrinium, and Radicale for
-  calendars and contacts. Backup is copying two volumes. For mail only, one container is enough.
+  calendars and contacts. Backups are made while it runs. For mail only, one container is enough.
 - **Calendar and contacts,** stored in Radicale
   running next to Scrinium in the same pod. Phones sync with Radicale
   directly over CalDAV/CardDAV; Scrinium gives you the web interface and
@@ -115,7 +115,7 @@ systemctl --user start scrinium-pod
 ```
 
 This starts Scrinium and Radicale in one pod. [docs/calendar.md](docs/calendar.md)
-explains how to connect them and your phone, how to back up both volumes, and how to
+explains how to connect them and your phone, and how to
 **move from the single container** of earlier versions. That one keeps working; to
 run Scrinium for mail only, see the comment in `deploy/scrinium.container`.
 
@@ -125,9 +125,11 @@ run Scrinium for mail only, see the comment in `deploy/scrinium.container`.
 podman secret inspect --showsecret --format '{{.SecretData}}' scrinium-key
 ```
 
-A backup of the volume does not contain it, on purpose: whoever gets hold of
+A backup does not contain it, on purpose: whoever gets hold of
 one cannot read your mail passwords. If you lose the key, nothing else is
 lost, but every mail password has to be entered again.
+
+[docs/backup.md](docs/backup.md) explains how to back up the rest every night, and how to go back.
 
 Then create the first user. There is no default login and no setup page:
 
@@ -204,12 +206,14 @@ All settings are environment variables:
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `SCRINIUM_LISTEN` | `:8080` | HTTP listen address |
-| `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up, and the calendar and contacts server) |
+| `SCRINIUM_DATA_DIR` | `/data` | Database and cache directory (back this up, and the calendar and contacts server, see [docs/backup.md](docs/backup.md)) |
 | `SCRINIUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `SCRINIUM_MAX_UPLOAD_MB` | `25` | Limit for all attachments of a message together, 1 to 200. Many mail servers accept no more than 25 |
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts stored passwords, made with `scrinium keygen`. Without it, no accounts can be added |
 | `SCRINIUM_DAV_URL` | | Address of the calendar and contacts server as Scrinium reaches it, such as `http://localhost:5232`, see [docs/calendar.md](docs/calendar.md). Without it there are no calendar and no contacts |
+| `SCRINIUM_BACKUP_DIR` | | Directory in which Scrinium stores a copy of its database every night, see [docs/backup.md](docs/backup.md). Without it there are none |
+| `SCRINIUM_BACKUP_KEEP` | `7` | How many of them stay, 1 to 366 |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
 | `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Needed for signing in with Google or Microsoft, and for inviting users. Passkeys belong to its domain: after changing it, they have to be added again. Push services see it as the sender of notifications; without it, they see the address the browser used |
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [docs/oauth.md](docs/oauth.md) |
@@ -280,7 +284,8 @@ internal/server/     HTTP routes (all in routes.go), API, SPA serving, security 
 web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
 deploy/              Podman Quadlet units
 dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
-docs/calendar.md     setting up calendar and contacts, phones, backup
+docs/calendar.md     setting up calendar and contacts, phones
+docs/backup.md       making backups and going back
 docs/oauth.md        setting up the sign-in with Google and Microsoft
 docs/translating.md  adding or correcting a language, also without building Scrinium
 docs/architecture.md design decisions and the reasoning behind them

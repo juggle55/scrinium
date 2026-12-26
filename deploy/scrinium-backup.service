@@ -1,0 +1,11 @@
+# Saves Scrinium's database and Radicale's volume, see docs/backup.md.
+[Unit]
+Description=Backup of Scrinium and Radicale
+After=scrinium.service radicale.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/scrinium-backup
+# Where to, and for how many days:
+#Environment=SCRINIUM_BACKUPS=/mnt/backup/scrinium
+#Environment=SCRINIUM_BACKUP_DAYS=14

@@ -227,6 +227,9 @@ func (a *action) run(ctx context.Context) error {
 			return err
 		}
 	}
+	if conn, err = a.manager.opener.toChange(ctx, from.AccountID); err != nil { // see roleTarget
+		return err
+	}
 	switch {
 	case a.target.AccountID != from.AccountID:
 		return ErrOtherAccount
@@ -236,29 +239,19 @@ func (a *action) run(ctx context.Context) error {
 	return a.move(ctx, conn)
 }
 
-// roleTarget returns the folder with a role, and creates it if necessary.
+// roleTarget returns the folder with a role, and creates it if necessary. After that, the
+// connection of the opener is another one.
 func (m *Manager) roleTarget(ctx context.Context, accountID int64, role cache.Role, name string) (cache.Target, error) {
 	target, err := m.cache.RoleTarget(ctx, accountID, role)
 	if !errors.Is(err, cache.ErrNoFolder) {
 		return target, err
 	}
-	server, err := m.opener.toChange(ctx, accountID)
-	if err != nil {
-		return target, err
-	}
-	err = server.do(ctx, cache.Location{}, func(client *imapclient.Client) error {
-		c := &conn{Client: client}
-		if _, err := c.roleFolder(role, name); err != nil {
-			return err
-		}
-		folders, err := c.listFolders()
-		if err != nil {
-			return err
-		}
-		_, _, err = m.cache.SyncFolders(ctx, accountID, folders)
+	// Not while the account syncs: a sync that has just asked for the folders would take the
+	// new one away again.
+	if err := m.changeFolders(ctx, accountID, func(c *conn, _ []cache.Folder) error {
+		_, err := c.roleFolder(role, name)
 		return err
-	})
-	if err != nil {
+	}); err != nil {
 		return target, err
 	}
 	return m.cache.RoleTarget(ctx, accountID, role)

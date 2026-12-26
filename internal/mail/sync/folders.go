@@ -49,7 +49,7 @@ func (m *Manager) CreateFolder(ctx context.Context, userID, accountID, parent in
 	if err != nil {
 		return 0, "", err
 	}
-	err = m.changeFolders(ctx, userID, accountID, func(c *conn, folders []cache.Folder) error {
+	err = m.changeFolders(ctx, accountID, func(c *conn, folders []cache.Folder) error {
 		names, err := placeFor(folders, inside, name, false)
 		if err != nil {
 			return err
@@ -101,7 +101,7 @@ func (m *Manager) RenameFolder(ctx context.Context, userID, mailboxID int64, par
 	if inside == folder.Name || (cache.Folder{Name: inside, Delimiter: folder.Delimiter}).Inside(folder.Name) {
 		return ErrFolderPlace
 	}
-	return m.changeFolders(ctx, userID, accountID, func(c *conn, folders []cache.Folder) error {
+	return m.changeFolders(ctx, accountID, func(c *conn, folders []cache.Folder) error {
 		i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Name == folder.Name })
 		if i < 0 {
 			return cache.ErrNoFolder
@@ -168,16 +168,18 @@ func (m *Manager) renamedTo(ctx context.Context, accountID int64, old string, na
 // changeFolders runs change with a connection of its own and the folders on the server, while
 // nothing else syncs the account. Otherwise, a sync that has just asked for the folders would
 // take a new name for a new folder. Whatever comes of it, the cache then has what is there.
-func (m *Manager) changeFolders(ctx context.Context, userID, accountID int64, change func(c *conn, folders []cache.Folder) error) error {
+func (m *Manager) changeFolders(ctx context.Context, accountID int64, change func(c *conn, folders []cache.Folder) error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
 	defer cancel()
 	var changed []int64
+	var owner int64
 	err := m.hold(accountID, func() error {
-		c, _, done, err := m.dial(ctx, accountID)
+		c, userID, done, err := m.dial(ctx, accountID)
 		if err != nil {
 			return err
 		}
 		defer done()
+		owner = userID
 		folders, err := c.listFolders()
 		if err != nil {
 			return err
@@ -192,7 +194,9 @@ func (m *Manager) changeFolders(ctx context.Context, userID, accountID int64, ch
 		return result
 	})
 	for _, id := range append(changed, 0) { // 0 for new names, which change no folder
-		m.changed(userID, accountID, id)
+		if owner != 0 {
+			m.changed(owner, accountID, id)
+		}
 	}
 	return err
 }
@@ -423,7 +427,7 @@ func (m *Manager) DeleteFolder(ctx context.Context, userID, mailboxID int64, onl
 	if err != nil || left > 0 {
 		return left, err
 	}
-	err = m.changeFolders(ctx, userID, accountID, func(c *conn, _ []cache.Folder) error {
+	err = m.changeFolders(ctx, accountID, func(c *conn, _ []cache.Folder) error {
 		tree, err := c.tree(folder.Name)
 		if err != nil {
 			return err
@@ -507,6 +511,9 @@ func (m *Manager) clearFolder(ctx context.Context, userID, accountID int64, fold
 	}
 	trash, err := m.roleTarget(ctx, accountID, cache.Trash, "Trash")
 	if err != nil {
+		return left, err
+	}
+	if server, err = m.opener.toChange(ctx, accountID); err != nil { // see roleTarget
 		return left, err
 	}
 	err = server.do(ctx, cache.Location{Mailbox: next.name, UIDValidity: next.validity}, func(c *imapclient.Client) error {

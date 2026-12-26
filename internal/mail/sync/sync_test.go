@@ -55,7 +55,9 @@ type env struct {
 	// onRename and onMove do the same for these. The server refuses if they return an error.
 	onRename func(from, to string) error
 	onMove   func() error
-	commands struct {
+	// afterList runs once, when the server knows its answer but has not given it yet.
+	afterList atomic.Pointer[func()]
+	commands  struct {
 		sync.Mutex
 		names []string // of folders that were created, renamed, deleted and so on
 	}
@@ -139,6 +141,14 @@ func (s searchHook) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string)
 		}
 	}
 	return s.Session.(imapserver.SessionMove).Move(w, set, dest)
+}
+
+func (s searchHook) List(w *imapserver.ListWriter, ref string, patterns []string, o *imap.ListOptions) error {
+	err := s.Session.List(w, ref, patterns, o)
+	if f := s.env.afterList.Swap(nil); f != nil {
+		(*f)()
+	}
+	return err
 }
 
 func (s searchHook) note(what string) {

@@ -705,3 +705,32 @@ func TestAround(t *testing.T) {
 		t.Errorf("without folders in folders: %q", got)
 	}
 }
+
+// TestCreatingTheTrashDuringSync has a sync that asked for the folders a moment before the
+// trash was created. It must not take it away again.
+func TestCreatingTheTrashDuringSync(t *testing.T) {
+	e := newEnvWith(t, imap.CapMove, imap.CapUIDPlus)
+	e.deliver("INBOX", "one", "")
+	e.start(password)
+	e.eventuallyList("INBOX", "one*")
+	e.eventuallyState(Idle)
+	asked, release := make(chan struct{}), make(chan struct{})
+	hold := func() {
+		close(asked)
+		<-release
+	}
+	e.afterList.Store(&hold)
+	e.manager.Poke(e.account.ID)
+	<-asked
+
+	e.mustAct(Request{IDs: e.ids("one"), Action: Trash})
+	trash := e.box("Trash")
+	close(release)
+	for range 20 { // the old answer arrives now
+		time.Sleep(5 * time.Millisecond)
+		if ids, err := e.cache.FolderIDs(t.Context(), e.account.ID); err != nil || ids["Trash"] != trash {
+			t.Fatalf("the trash was %d, and is %d now, %v", trash, ids["Trash"], err)
+		}
+	}
+	e.eventuallyList("Trash", "one*")
+}

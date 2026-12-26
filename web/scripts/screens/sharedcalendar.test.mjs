@@ -26,14 +26,53 @@ describe("calendars and contacts that others share", { concurrency: 4 }, () => {
 inBrowser("shared calendars are below one's own, and can be hidden there", day, wide, async (page, api) => {
   await until(page, `${event(801)} && ${box("Geteilt von anna", "Choir")}?.checked`);
   assert.ok(await ask(page, `!!${box("Geteilt von tom", "Practice")}`));
-  // They are not Robin's to change.
-  assert.equal(await ask(page, `${section("Geteilt von anna")}.querySelectorAll("button").length`), 0);
+  // They are not Robin's to change, so the only button opens and closes the list.
+  assert.equal(await ask(page, `${section("Geteilt von anna")}.querySelectorAll("button").length`), 1);
   assert.equal(await ask(page, `${section("Kalender")}.innerText.includes("Choir")`), false);
   await ask(page, `${box("Geteilt von anna", "Choir")}.click()`);
   await until(page, `!${event(801)} && ${event(822)} && ${box("Geteilt von anna", "Choir")} && !${box("Geteilt von anna", "Choir")}.checked`);
   await ask(page, `${box("Geteilt von anna", "Choir")}.click()`);
   await until(page, event(801));
   assert.deepEqual(api.asked.filter((a) => a.startsWith("PATCH")), ['PATCH /shared/11 {"hidden":true}', 'PATCH /shared/11 {"hidden":false}']);
+}, shared);
+
+for (const [size, at] of [[wide, day], [phone, day], [wide, "/contacts"]]) {
+  inBrowser(`the list of an owner can be closed, and stays closed, at ${size.width} px on ${at}`, at, size, async (page, api) => {
+    const name = at === "/contacts" ? "Singers" : "Choir";
+    const fold = `${section("Geteilt von anna")}?.querySelector("button[aria-expanded]")`;
+    const start = async () => {
+      if (size === phone) {
+        await click(page, "Menü");
+      }
+      await until(page, fold);
+    };
+    await start();
+    assert.ok(await ask(page, `!!${box("Geteilt von anna", name)} && ${fold}.ariaExpanded === "true"`));
+    assert.ok(await ask(page, `${fold}.getBoundingClientRect().height >= ${size === phone ? 48 : 44}`));
+    await ask(page, `${fold}.click()`);
+    await until(page, `${fold}.ariaExpanded === "false" && !${box("Geteilt von anna", name)}`);
+    if (at === day) {
+      // Its events stay, and the other list is another one.
+      assert.ok(await ask(page, `!!${event(801)} && !!${box("Geteilt von tom", "Practice")}`));
+      api.share(api.received().map((r) => (r.owner === "anna" ? { ...r, state: "stopped" } : r)));
+      await until(page, `${section("Geteilt von anna")}.innerText.includes("neu verbinden")`); // that shows all the same
+    }
+    await page.reload();
+    await start();
+    assert.equal(await ask(page, `${fold}.ariaExpanded`), "false");
+    await ask(page, `${fold}.click()`);
+    await until(page, box("Geteilt von anna", name));
+    assert.equal(await ask(page, "localStorage.getItem('scrinium.closedLists')"), null);
+  }, shared);
+}
+
+inBrowser("logging out forgets which lists are closed", day, wide, async (page, api) => {
+  const fold = `${section("Geteilt von anna")}?.querySelector("button[aria-expanded]")`;
+  await until(page, fold);
+  await ask(page, `${fold}.click()`);
+  await until(page, "localStorage.getItem('scrinium.closedLists')?.includes('anna')");
+  api.endSession();
+  await until(page, "document.querySelector('input[type=password]') && !localStorage.getItem('scrinium.closedLists')");
 }, shared);
 
 inBrowser("a private event says only that someone is busy", day, wide, async (page) => {

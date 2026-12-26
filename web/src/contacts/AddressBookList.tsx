@@ -28,7 +28,7 @@ export default function AddressBookList() {
           onChange={(addressBook) => showDialog({ kind: "addressBook", addressBook })}
         />
       )}
-      <SharedCollections texts={t.addressBook} items={data.addressBooks} hideNow={({ id }, hidden, save) => hideNow(id, hidden, save)} />
+      <SharedCollections kind="addressbook" texts={t.addressBook} items={data.addressBooks} hideNow={({ id }, hidden, save) => hideNow(id, hidden, save)} />
     </>
   );
 }

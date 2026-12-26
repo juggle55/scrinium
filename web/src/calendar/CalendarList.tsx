@@ -31,7 +31,7 @@ export default function CalendarList() {
           onChange={(calendar) => showDialog({ kind: "calendar", calendar })}
         />
       )}
-      <SharedCollections texts={t.calendar} items={data.calendars} color={color} hideNow={({ id }, hidden, save) => hideNow(id, hidden, save)} />
+      <SharedCollections kind="calendar" texts={t.calendar} items={data.calendars} color={color} hideNow={({ id }, hidden, save) => hideNow(id, hidden, save)} />
     </>
   );
 }

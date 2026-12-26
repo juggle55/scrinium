@@ -43,7 +43,7 @@ for (const width of [390, 768, 1024, 1280, 1440, 1600]) {
     assert.deepEqual(see, { rail: !phone, folders: width >= 1200, list: !phone, bottom: false, floating: 0, today: width === 1600, mains: 1, form: true, tools: phone, sideways: false });
     // The bar on top has what the brief says, and nothing is cut off.
     const names = await ask(page, `[...${form}.querySelectorAll("header button, [role=toolbar] button")].filter(visible).map((b) => b.ariaLabel ?? b.innerText.trim())`);
-    assert.deepEqual(names, phone ? ["Schließen", "Senden", "Mehr"] : ["Senden", "Anders senden", "Dateien anhängen", "Formatierung", "Verwerfen", "Schließen"]);
+    assert.deepEqual(names, phone ? ["Schließen", "Senden", "Mehr"] : ["Senden", "Anders senden", "Dateien anhängen", "Formatierung", "Mehr", "Verwerfen", "Schließen"]);
     assert.equal(await ask(page, "(() => { const s = document.querySelector('[data-state]'); return s.scrollWidth <= s.clientWidth && s.scrollHeight <= s.clientHeight; })()"), true);
     assert.equal(await ask(page, "[...document.querySelectorAll('h1')].map((h) => h.textContent).join('|')"), "Re: Christmas with Grandma: who is bringing what?");
     if (!phone) {
@@ -647,12 +647,12 @@ inBrowser("what is under More on a phone", "/m/1001", { ...phone, ...never }, as
   await answer(page);
   await click(page, "Mehr");
   const items = "[...document.querySelectorAll('[role=menuitem]')].map((i) => i.innerText.trim())";
-  assert.deepEqual(await ask(page, items), ["Später senden …", "Text formatieren", "Verwerfen"]);
+  assert.deepEqual(await ask(page, items), ["Später senden …", "Text formatieren", "Vorlage einfügen", "Als Vorlage speichern", "Verwerfen"]);
   await click(page, "Text formatieren");
   await until(page, `${editor} && button('Fett')`);
   assert.ok(await ask(page, "button('Fett').closest('[data-tools]') !== null"));
   await click(page, "Mehr");
-  assert.deepEqual(await ask(page, items), ["Später senden …", "Formatierung entfernen", "Verwerfen"]);
+  assert.deepEqual(await ask(page, items), ["Später senden …", "Formatierung entfernen", "Vorlage einfügen", "Als Vorlage speichern", "Verwerfen"]);
 });
 
 for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48], ["narrow computers", { width: 768 }, 44]]) {

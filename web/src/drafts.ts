@@ -1,5 +1,5 @@
 import { notify } from "./actions";
-import { api, ApiError, isBadRequest, isNotFound, isUnauthorized, sendFile, type Address, type Draft, type DraftContent, type NewDraft, type Upload, type User } from "./api";
+import { api, ApiError, isBadRequest, isNotFound, isUnauthorized, sendFile, type Address, type Draft, type DraftContent, type NewDraft, type Template, type Upload, type User } from "./api";
 import { language, t } from "./i18n";
 import { shrink } from "./images.ts";
 import { besideForm, draftPath, readPlace } from "./place.ts";
@@ -19,6 +19,21 @@ export type PageState = { writing?: { path: string; /** That page is the entry b
 /** Creates a draft, or goes on with one from elsewhere, and opens it. */
 export async function compose(what: NewDraft) {
   openDraft((await api.createDraft({ ...what, language })).id);
+}
+
+/** The template that a new message starts with, until its form is there. */
+const starts = new Map<number, Template>();
+export function takeTemplate(id: number): Template | undefined {
+  const template = starts.get(id);
+  starts.delete(id);
+  return template;
+}
+
+/** Creates a draft, and has its form insert a template. */
+export async function composeWith(what: NewDraft, template: Template) {
+  const { id } = await api.createDraft({ ...what, language });
+  starts.set(id, template);
+  openDraft(id);
 }
 
 /** Creates a draft to somebody and opens it. */

@@ -1310,6 +1310,24 @@ export type Texts = {
     note: string;
     title: string;
   };
+  templates: {
+    about: string;
+    create: string;
+    deleteTitle: (args: { name: string }) => string;
+    edit: (args: { name: string }) => string;
+    find: string;
+    formatted: string;
+    insert: string;
+    manage: string;
+    name: string;
+    none: string;
+    remove: (args: { name: string }) => string;
+    save: string;
+    saveNote: string;
+    saved: (args: { name: string }) => string;
+    start: string;
+    title: string;
+  };
   thatFailed: (args: { reason: string }) => string;
   themes: {
     contrast: string;

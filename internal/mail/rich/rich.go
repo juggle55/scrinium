@@ -5,6 +5,7 @@ package rich
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -287,6 +288,29 @@ func (d Doc) WithoutSignature() Doc {
 		return d // none, or nothing else
 	}
 	return append(Doc{}, d[:start]...)
+}
+
+var forwardLine = regexp.MustCompile(`^-{10} .+ -{10}$`)
+
+// Own returns what somebody has written themselves: without a signature, without images, and
+// without an earlier message that is quoted or passed on.
+func (d Doc) Own() Doc {
+	out := Doc{}
+	d = d.WithoutSignature()
+	for i, b := range d {
+		text := strings.TrimSpace(b.text())
+		if b.Quote == 0 && forwardLine.MatchString(text) {
+			break
+		}
+		if b.Image != nil || b.Quote > 0 || strings.HasSuffix(text, ":") && i+1 < len(d) && d[i+1].Quote > 0 {
+			continue // "On Monday, Bob wrote:" belongs to what is quoted
+		}
+		out = append(out, b)
+	}
+	if t := strings.TrimSpace(out.Text()); t == "--" || strings.HasPrefix(t, "-- \n") {
+		return Doc{} // nothing but the signature
+	}
+	return out.trimmed()
 }
 
 // FromText makes a formatted text from a plain one, line by line.

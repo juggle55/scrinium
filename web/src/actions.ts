@@ -1,4 +1,4 @@
-import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice } from "./api";
+import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Template, type TemplateContent } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { conversationKey, mailboxesQuery, viewsQuery } from "./queries";
@@ -32,6 +32,10 @@ export type Dialog =
   | { kind: "identity"; run: () => void }
   /** With whom to share something. */
   | { kind: "share"; target: ShareTarget }
+  /** Asks for a template. */
+  | { kind: "pickTemplate"; onPick: (template: Template) => void }
+  /** Keeps a text as one. */
+  | { kind: "saveTemplate"; content: Omit<TemplateContent, "name"> }
   /** Creates a folder, or changes one. onCreated goes on with the new one. */
   | { kind: "folder"; accountId: number; folder?: Mailbox; onCreated?: (id: number) => void }
   | { kind: "deleteFolder"; folder: Mailbox }

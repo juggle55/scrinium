@@ -1028,6 +1028,29 @@ export type RichBlock = {
   image?: RichImage;
 };
 
+/** TemplateContent is what the user writes. */
+export type TemplateContent = {
+  name: string;
+  subject: string;
+  text: string;
+  /**
+   * rich is the formatted text, or null. Then the plain text is made from it. It has no
+   * images.
+   */
+  rich: RichText | null;
+};
+
+/** Template is a text to insert into a message. */
+export type Template = TemplateContent & {
+  id: number;
+};
+
+/** NewTemplate is what the user has written in the settings, or in a message. */
+export type NewTemplate = TemplateContent & {
+  /** fromMessage leaves out the signature and what is quoted. */
+  fromMessage?: boolean;
+};
+
 /** RichImage is a picture between two lines. */
 export type RichImage = {
   /**

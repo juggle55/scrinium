@@ -50,6 +50,7 @@ var fixtures = []string{
 	`INSERT INTO messages (id, mailbox_id, uid, received_at) VALUES (300 + :n, 200 + :n, 1, '')`,
 	`UPDATE senders SET id = 400 + :n WHERE account_id = 100 + :n`,
 	`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (500 + :n, :user, '', '')`,
+	`INSERT INTO templates (id, user_id, name, subject, body, updated_at) VALUES (1500 + :n, :user, '', '', '', '')`,
 	`INSERT INTO uploads (id, draft_id, name, type, size, data) VALUES (600 + :n, 500 + :n, '', '', 0, '')`,
 	`INSERT INTO outbox (id, user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at)
 		VALUES (700 + :n, :user, 100 + :n, '', '', '[]', '', '', '', '')`,
@@ -69,6 +70,7 @@ var fixtures = []string{
 var deletions = []string{
 	`DELETE FROM outbox WHERE id = 703`,
 	`DELETE FROM drafts WHERE id = 503`,
+	`DELETE FROM templates WHERE id = 1503`,
 	`DELETE FROM sessions WHERE id = 1203`,
 	`DELETE FROM passkeys WHERE id = 1403`,
 	`DELETE FROM dav_collections WHERE id IN (803, 1003)`,
@@ -76,7 +78,7 @@ var deletions = []string{
 }
 
 // kinds are all of them with where their ids begin.
-var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700, Calendar: 800, Event: 900, AddressBook: 1000, Contact: 1100, Session: 1200, Device: 1300, Passkey: 1400}
+var kinds = map[Kind]int64{Account: 100, Mailbox: 200, Message: 300, Sender: 400, Draft: 500, Upload: 600, Outgoing: 700, Calendar: 800, Event: 900, AddressBook: 1000, Contact: 1100, Session: 1200, Device: 1300, Passkey: 1400, Template: 1500}
 
 func TestEachKind(t *testing.T) {
 	c := New(filled(t), nil)

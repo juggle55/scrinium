@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { possibleSenders, senderLabel } from "./accounts.ts";
 import { canTakeBack, notify, showDialog } from "./actions";
-import { api, isNotFound, type Draft, type DraftContent } from "./api";
+import { api, isNotFound, type Draft, type DraftContent, type RichText, type Template } from "./api";
 import { showCaret } from "./caret.ts";
-import { addImage, attachFiles, changeFiles, changeImages, closeDraft, contentOf, draftKey, keepAsNew, loadDraft, openDraft, originalOf, rememberPlace, storeInTime, storing, takeBack, takePlace, uploads, type Place } from "./drafts";
+import { addImage, attachFiles, changeFiles, changeImages, closeDraft, contentOf, draftKey, keepAsNew, loadDraft, openDraft, originalOf, rememberPlace, storeInTime, storing, takeBack, takePlace, takeTemplate, uploads, type Place } from "./drafts";
 import { useDrop } from "./dropFiles";
 import { fileSize } from "./format";
 import { MenuButton } from "./frame/MenuButton";
@@ -13,7 +13,7 @@ import { PlainText } from "./PlainText";
 import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
 import Recipients from "./Recipients";
 import RichEditor, { type Images } from "./RichEditor";
-import type { Range } from "./richText.ts";
+import { paragraph, type Range } from "./richText.ts";
 import { useKeyboard, useScreen } from "./screen";
 import { sendTime } from "./SendLater";
 import { meKey } from "./session";
@@ -325,6 +325,43 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   }, [answering, place]);
   useLayoutEffect(() => showCaret(box.current!), [content.text, content.rich, covered]);
 
+  // --- templates ---------------------------------------------------------------------
+
+  const richEditor = useRef<{ insert: (doc: RichText) => void }>(null);
+  function insertTemplate(template: Template) {
+    const { subject, rich, text: plain } = latest.current;
+    if (!subject.trim() && template.subject) {
+      change({ subject: template.subject });
+    }
+    if (rich) {
+      richEditor.current?.insert(template.rich ?? template.text.split("\n").map((line) => paragraph(line)));
+      return;
+    }
+    const at = text.current?.selectionEnd ?? 0;
+    change({ text: plain.slice(0, at) + template.text + plain.slice(at) });
+    afterInsert.current = at + template.text.length;
+  }
+  const afterInsert = useRef<number>(undefined);
+  useLayoutEffect(() => {
+    if (afterInsert.current !== undefined) {
+      text.current?.focus({ preventScroll: true });
+      text.current?.setSelectionRange(afterInsert.current, afterInsert.current);
+      afterInsert.current = undefined;
+    }
+  }, [content.text]);
+  const insertLatest = useRef(insertTemplate);
+  insertLatest.current = insertTemplate;
+  useEffect(() => {
+    const template = takeTemplate(id);
+    if (template) {
+      insertLatest.current(template);
+    }
+  }, [id]);
+  const templateItems: MenuItem[] = [
+    { label: t.templates.insert, icon: "template", disabled: busy || gone, group: true, onSelect: () => showDialog({ kind: "pickTemplate", onPick: (template) => insertLatest.current(template) }) },
+    { label: t.templates.save, icon: "copy", disabled: busy, onSelect: () => showDialog({ kind: "saveTemplate", content: { subject: content.subject, text: content.text, rich: content.rich } }) },
+  ];
+
   // --- files -------------------------------------------------------------------------
 
   const picker = useRef<HTMLInputElement>(null);
@@ -408,6 +445,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
             items={[
               later,
               { ...formatting, label: content.rich ? t.editor.turnOff : t.editor.turnOn },
+              ...templateItems,
               { label: t.discard, icon: "trash", tone: "danger", disabled: busy, onSelect: askToDiscard, group: true },
             ]}
           >
@@ -427,6 +465,9 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
           </ToolbarGroup>
           {state}
           <ToolbarGroup>
+            <Menu label={t.blocks.more} items={templateItems}>
+              {(trigger) => <IconButton icon="more" label={t.blocks.more} disabled={busy} {...trigger} />}
+            </Menu>
             <IconButton icon="trash" tone="danger" label={t.discard} disabled={busy} onClick={askToDiscard} />
             {closeButton}
           </ToolbarGroup>
@@ -533,7 +574,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
           {uploading.length > 0 && t.compose.uploading}
         </p>
         {content.rich ? (
-          <RichEditor label={t.compose.text} bar={bar} value={content.rich} autoFocus={answering} place={place?.rich} onPlace={(range) => (richPlace.current = range)} onChange={(rich) => change({ rich })} images={gone ? undefined : images} />
+          <RichEditor label={t.compose.text} bar={bar} value={content.rich} autoFocus={answering} place={place?.rich} onPlace={(range) => (richPlace.current = range)} onChange={(rich) => change({ rich })} images={gone ? undefined : images} handle={richEditor} />
         ) : (
           <PlainText ref={text} label={t.compose.text} value={content.text} onChange={(text) => change({ text })} onFiles={attach} />
         )}

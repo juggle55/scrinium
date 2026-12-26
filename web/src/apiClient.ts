@@ -81,6 +81,7 @@ import type {
   NewPasskey,
   NewPasskeyRequest,
   NewSender,
+  NewTemplate,
   NewTime,
   NewUser,
   NotificationSettings,
@@ -117,6 +118,8 @@ import type {
   SignInResult,
   Status,
   Suggestion,
+  Template,
+  TemplateContent,
   UnsubscribeAnswer,
   UnsubscribeRequest,
   User,
@@ -529,6 +532,18 @@ export const convertText = (body: Partial<ConvertRequest>) =>
  * "file", or as "image" if it belongs into the text. The answer is an Upload.
  */
 export const uploadUrl = () => "/api/v1/uploads";
+
+export const listTemplates = () =>
+  request<Template[]>("GET", "/api/v1/templates");
+
+export const createTemplate = (body: NewTemplate) =>
+  request<Template>("POST", "/api/v1/templates", body);
+
+export const updateTemplate = (id: number, body: TemplateContent) =>
+  request<void>("PUT", `/api/v1/templates/${id}`, body);
+
+export const deleteTemplate = (id: number) =>
+  request<void>("DELETE", `/api/v1/templates/${id}`);
 
 /** getUpload returns a file of a draft, which the editor needs for the images in the text. */
 export const getUploadUrl = (id: number) => `/api/v1/uploads/${id}`;

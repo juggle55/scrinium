@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { api, type RichImage, type RichSize, type RichText, type Upload } from "./api";
 import { t } from "./i18n";
@@ -25,6 +25,8 @@ type Props = {
   place?: Range;
   /** Called whenever the selection moves. */
   onPlace?: (range: Range) => void;
+  /** For inserting text from outside, where the caret is. */
+  handle?: Ref<{ insert: (doc: RichText) => void }>;
   /** Without it, there are no images, as in templates. */
   images?: Images;
 };
@@ -51,7 +53,7 @@ const typingPause = 1000;
  * suggestions and input methods work, and is read from the page afterwards.
  * Everything else changes the structure.
  */
-export default function RichEditor({ value, onChange, label, bar, autoFocus, place, onPlace, images }: Props) {
+export default function RichEditor({ value, onChange, label, bar, autoFocus, place, onPlace, images, handle }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const state = useRef<State>({ doc: value, range: rich.at(0, 0) });
   const composing = useRef(false);
@@ -202,6 +204,11 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
       altField.current.focus();
     }
   });
+
+  useImperativeHandle(handle, () => ({
+    // What is selected stays: a template never replaces what was written.
+    insert: (doc) => backToText((s) => rich.insertDoc({ ...s, range: { from: s.range.to, to: s.range.to } }, doc)),
+  }));
 
   const handlers = useRef({ apply, undo, redo, readPage, tidy });
   handlers.current = { apply, undo, redo, readPage, tidy };

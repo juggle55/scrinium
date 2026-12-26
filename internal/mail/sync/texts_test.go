@@ -38,7 +38,7 @@ func (e *env) startSearch(ctx context.Context, query string, mailboxID int64) *T
 	e.t.Helper()
 	q, err := search.Parse(query, time.UTC)
 	e.must(err)
-	s, err := e.manager.SearchTexts(ctx, userID, q, mailboxID)
+	s, err := e.manager.SearchTexts(ctx, userID, userID, q, mailboxID)
 	e.must(err)
 	e.t.Cleanup(s.Cancel)
 	return s
@@ -140,7 +140,7 @@ func TestSearchTexts(t *testing.T) {
 	}
 	q, _ := search.Parse("x in:nowhere", time.UTC)
 	var wrong *invalid.Error
-	if _, err := e.manager.SearchTexts(context.Background(), userID, q, 0); !errors.As(err, &wrong) {
+	if _, err := e.manager.SearchTexts(context.Background(), userID, userID, q, 0); !errors.As(err, &wrong) {
 		t.Errorf("unknown folder: %v", err)
 	}
 
@@ -302,7 +302,7 @@ func TestSearchTextsCancelAndReplace(t *testing.T) {
 	}
 	e.manager.StopSearches()
 	q, _ := search.Parse("invoice", time.UTC)
-	if _, err := e.manager.SearchTexts(context.Background(), userID, q, 0); err == nil {
+	if _, err := e.manager.SearchTexts(context.Background(), userID, userID, q, 0); err == nil {
 		t.Error("a search started during shutdown")
 	}
 }

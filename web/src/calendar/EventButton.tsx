@@ -25,13 +25,15 @@ export default function EventButton({ entry, timeZone, selected, onOpen, filled,
       type="button"
       data-event={entry.key}
       aria-label={label}
-      aria-expanded={active}
+      aria-expanded={entry.event.busy ? undefined : active}
       title={label}
-      onClick={() => onOpen(entry)}
+      aria-disabled={entry.event.busy || undefined}
+      onClick={() => !entry.event.busy && onOpen(entry)}
       style={{ ...style, ...(filled && fill(entry.event.cancelled ? cancelled : entry.calendar.color)) }}
       className={`overflow-hidden text-left text-12 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${
         entry.event.cancelled || entry.event.declined ? "line-through" : ""
       } ${entry.event.declined ? "opacity-60" : ""
+      } ${entry.event.busy ? "cursor-default italic" : ""
       } ${active ? "ring-2 ring-focus" : ""} ${filled ? "rounded-row" : "rounded-row hover:bg-selected/50"} ${className}`}
     >
       {children}
@@ -39,4 +41,5 @@ export default function EventButton({ entry, timeZone, selected, onOpen, filled,
   );
 }
 
-export const eventTitle = (entry: Entry) => entry.event.title || t.event.noTitle;
+/** A private event of someone else says only that they are busy. */
+export const eventTitle = ({ event }: Entry) => (event.busy ? t.event.busy : event.title || t.event.noTitle);

@@ -64,7 +64,12 @@ const sharesKey = ["shares"];
 export const sharesQuery = (kind: ShareKind, id: number) => queryOptions({ queryKey: [...sharesKey, kind, id], queryFn: () => api.getShares(kind, id) });
 /** What others share with the user. */
 export const receivedQuery = queryOptions({ queryKey: ["received"], queryFn: api.listReceived });
-export const reloadShares = () => [sharesKey, receivedQuery.queryKey].forEach((queryKey) => void reloadQueries(queryClient, { queryKey }));
+/** What others share is in one's own lists, too. */
+export function reloadShares() {
+  [sharesKey, receivedQuery.queryKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages"]].forEach((queryKey) => void reloadQueries(queryClient, { queryKey }));
+  reloadCalendar();
+  reloadContacts();
+}
 export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.getDAVAccount });
 
 export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.getImport });

@@ -94,6 +94,17 @@ sidebar, like calendars.
   when you look at someone.
 - **Hidden address books** are left out of the list, but still suggested while you write.
 
+## Sharing
+
+- **Calendars and address books can be shared** with other users of the same Scrinium, to read or to write: open the
+  dialog of the calendar or address book and choose "Share".
+- **Shares appear only in Scrinium.** Scrinium works with the login of whoever shares, and Radicale knows nothing of it. So a
+  shared calendar is not in the calendar app of the other person's phone. Reminders are possible there all the same, as
+  notifications of Scrinium.
+- **What the owner's phone changes** arrives with the next sync of the owner, and then at once for everyone else.
+- **Private events** (in most programs a setting of the event) show others only that you are busy.
+- **Whoever only gets something shared** needs no user on Radicale.
+
 ## Import and export
 
 In the settings, under **Calendar and contacts**, is **Import and export**. Choose one or more files: `.ics`, `.vcf`, `.csv`

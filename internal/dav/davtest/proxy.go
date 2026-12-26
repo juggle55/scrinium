@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -19,6 +20,14 @@ type Proxy struct {
 	late          func(r *http.Request)
 	breaks        func(method string) (before, after bool)
 	changes       []string
+	users         map[string]bool
+}
+
+// Users returns who has logged in for requests that change something.
+func (p *Proxy) Users() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Sorted(maps.Keys(p.users))
 }
 
 // Changes returns the requests so far that change something on the server, as method and
@@ -34,7 +43,7 @@ func (p *Proxy) Changes() []string {
 // NewProxy starts a proxy that passes everything on to s.
 func NewProxy(t *testing.T, s Server) *Proxy {
 	t.Helper()
-	p := &Proxy{Server: s}
+	p := &Proxy{Server: s, users: map[string]bool{}}
 	pass := httputil.NewSingleHostReverseProxy(s.URL)
 	// A server may close an idle connection at the moment the next request goes
 	// out on it, and Go does not repeat a PROPFIND.
@@ -47,6 +56,8 @@ func NewProxy(t *testing.T, s Server) *Proxy {
 		case "GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT":
 		default: // better one too many than one that nobody has thought of
 			p.changes = append(p.changes, r.Method+" "+r.URL.Path)
+			user, _, _ := r.BasicAuth()
+			p.users[user] = true
 		}
 		p.mu.Unlock()
 		if breaks != nil {

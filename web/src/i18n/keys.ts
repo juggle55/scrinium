@@ -66,6 +66,7 @@ export type Texts = {
     readOnly: string;
     removeOthers: string;
     removeOthersText: (args: { reason: string }) => string;
+    sharedToRead: string;
     trashed: (args: { n: number }) => string;
     undo: string;
     whereArchive: string;
@@ -452,6 +453,7 @@ export type Texts = {
       delegated: string;
       tentative: string;
     };
+    busy: string;
     calendar: string;
     cancelled: string;
     description: string;
@@ -461,7 +463,9 @@ export type Texts = {
     link: string;
     noAnswer: string;
     noReminders: string;
+    noSharedReminders: string;
     noTitle: string;
+    onlyOwner: (args: { owner: string }) => string;
     optional: string;
     organizer: string;
     participants: string;
@@ -537,6 +541,7 @@ export type Texts = {
     lastDay: string;
     misfits: string;
     monthly: string;
+    noGuests: (args: { owner: string }) => string;
     noReminder: string;
     noZone: string;
     notAnAddress: (args: { text: string }) => string;
@@ -673,6 +678,7 @@ export type Texts = {
       outdated: string;
       over: string;
       own: string;
+      shared: string;
     };
     uninvited: string;
     unreadable: string;
@@ -972,18 +978,29 @@ export type Texts = {
   passwordUnreadable: string;
   reallyDiscard: string;
   received: {
+    ended: (args: { owner: string }) => string;
     failed: (args: { reason: string }) => string;
     fromOwner: (args: { owner: string }) => string;
+    inInbox: string;
     kinds: {
       account: string;
       addressbook: string;
       calendar: string;
       mailbox: (args: { account: string }) => string;
     };
+    label: (args: { name: string; owner: string }) => string;
+    noSender: string;
     none: string;
     note: string;
+    notify: string;
+    remind: string;
     show: string;
     showOne: (args: { name: string; owner: string }) => string;
+    states: {
+      paused: (args: { owner: string }) => string;
+      stopped: (args: { owner: string }) => string;
+      stoppedDav: (args: { owner: string }) => string;
+    };
   };
   removalFailed: (args: { reason: string }) => string;
   save: string;

@@ -4,10 +4,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
-import { calendarsQuery, davAccountQuery, eventsKey } from "../queries";
+import { calendarsQuery, eventsKey } from "../queries";
 import { besideForm } from "../place.ts";
 import { navigate, usePageState, usePath } from "../router";
 import { useScreen } from "../screen";
+import { useCollections } from "../useShares";
 import { addDays, calendarPath, dayForNew, readCalendar, startOfDay, today, visibleDays, wall, weekStart, type Day } from "./dates.ts";
 import type { PageState } from "./events";
 import { toEntry } from "./layout.ts";
@@ -29,11 +30,8 @@ export function eventsQuery(days: Day[], timeZone: string) {
   };
 }
 
-/** Whether there is a login to a calendar server. */
-export function useLogin(): boolean {
-  const { data } = useQuery(davAccountQuery);
-  return !!data?.configured && !!data.username;
-}
+/** Whether there can be calendars. */
+export const useLogin = () => useCollections("calendar");
 
 /** The events of some days, without those of hidden calendars. */
 export function useEntries(days: Day[], timeZone: string) {

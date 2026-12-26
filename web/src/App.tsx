@@ -5,6 +5,7 @@ import { ApiError, type User } from "./api";
 import CalendarPage from "./calendar/CalendarPage";
 import type { PageState as CalendarState } from "./calendar/events";
 import { forgetToday } from "./calendar/todayHidden";
+import { forgetClosedLists } from "./closedLists";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import type { PageState as ContactState } from "./contacts/edit";
@@ -32,6 +33,7 @@ import SettingsPage from "./settings/SettingsPage";
 import { useShortcuts } from "./shortcuts";
 import { colorsOf, useShown } from "./themes";
 import { errorBox } from "./ui/classes";
+import { useChosenShare } from "./useShares";
 import { useWrite } from "./write";
 
 export default function App() {
@@ -61,6 +63,7 @@ export default function App() {
   useEffect(() => {
     if (me.data === null) {
       forgetToday();
+      forgetClosedLists();
       storing.clearShelf();
       stay();
     }
@@ -106,6 +109,7 @@ function Shell({ user }: { user: User }) {
   const from = searching ? readPlace(searchedFrom(state)) : place;
   const context = from.part === place.part ? from : place;
   const chosen = chosenAccount(context.list, useQuery(mailboxesQuery).data);
+  const share = useChosenShare(context.list);
   const { write } = useWrite(chosen);
   const { list, part } = place;
   const inCalendar = part === "calendar" ? (state as CalendarState | null) : null;
@@ -129,7 +133,7 @@ function Shell({ user }: { user: User }) {
   const behind = place.draft ? readPlace((state as WritingState | null)?.writing?.path ?? "/").message : undefined;
   return (
     <>
-      <Frame user={user} place={place} opened={opened} context={context} chosen={chosen}>
+      <Frame user={user} place={place} opened={opened} context={context} chosen={chosen} share={share}>
         {part === "calendar" ? (
           <Main>
             <CalendarPage writing={form} />

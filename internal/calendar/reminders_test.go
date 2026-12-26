@@ -113,3 +113,58 @@ func TestRemindersOnRealServers(t *testing.T) {
 		}
 	})
 }
+
+// TestRemindersOfOthers is about calendars that someone else shares.
+func TestRemindersOfOthers(t *testing.T) {
+	alarm := "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM"
+	events := []string{
+		davtest.Event("open", "20260302T090000Z", "Open", "DTEND:20260302T100000Z", alarm),
+		davtest.Event("private", "20260302T110000Z", "Secret", "DTEND:20260302T120000Z", "CLASS:PRIVATE", alarm),
+	}
+	copy := storetest.Filled(t, Kind, len(events), func(i int) string { return events[i] })
+	s, database := NewStore(copy), copy.DB()
+	exec := func(query string) {
+		t.Helper()
+		if _, err := database.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var owner int64
+	if err := database.QueryRow(`SELECT user_id FROM dav_collections LIMIT 1`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO users (id, name, password_hash) VALUES (77, 'grantee', '')`)
+	exec(`INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, created_at) SELECT user_id, 77, 'calendar', id, 'read', '' FROM dav_collections LIMIT 1`)
+	day := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	of := func(user int64) string {
+		t.Helper()
+		list, err := s.Reminders(t.Context(), user, day, day.AddDate(0, 0, 1), time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var titles []string
+		for _, r := range list {
+			titles = append(titles, r.Title)
+		}
+		return strings.Join(titles, ",")
+	}
+	for _, c := range []struct{ change, want string }{
+		{`SELECT 1`, ""}, // nobody has asked for it
+		{`UPDATE shares SET remind = 1`, "Open"},
+		{`UPDATE dav_collections SET hidden = 1`, "Open"}, // that is for the owner
+		{`UPDATE shares SET hidden = 1`, ""},
+		{`UPDATE shares SET hidden = 0`, "Open"},
+		{`UPDATE users SET locked = 1 WHERE id = 77`, ""},
+		{`UPDATE users SET locked = 0 WHERE id = 77`, "Open"},
+		{`DELETE FROM shares`, ""},
+	} {
+		exec(c.change)
+		if got := of(77); got != c.want {
+			t.Errorf("%s: %q, want %q", c.change, got, c.want)
+		}
+	}
+	exec(`UPDATE dav_collections SET hidden = 0`)
+	if got := of(owner); got != "Open,Secret" {
+		t.Errorf("the owner gets %q", got)
+	}
+}

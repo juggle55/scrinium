@@ -260,6 +260,11 @@ func (s *Store) targetIDs(ctx context.Context, userID, accountID int64) ([]int64
 	return s.q.DevicesToNotify(ctx, queries.DevicesToNotifyParams{Now: db.Timestamp(time.Now()), UserID: userID, AccountID: accountID})
 }
 
+// others returns who else wants to hear of new mail in an account that is shared with them.
+func (s *Store) others(ctx context.Context, accountID int64) ([]int64, error) {
+	return s.q.OthersToNotify(ctx, accountID)
+}
+
 // deviceOf returns the device of a session, or ErrNoDevice.
 func (s *Store) deviceOf(ctx context.Context, userID, sessionID int64) (id int64, err error) {
 	id, err = s.q.DeviceOf(ctx, queries.DeviceOfParams{UserID: userID, SessionID: sessionID})

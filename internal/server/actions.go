@@ -93,12 +93,22 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 	if err != nil {
 		return nil, err
 	}
+	back, err := s.movedBack(ctx, target, in.MailboxID, in.IDs)
+	if err != nil {
+		return nil, err
+	}
 	results := map[int64]mailsync.Result{}
-	shared := map[int64]bool{} // owners who are someone else
-	byOwner := map[int64][]int64{}
+	type group struct {
+		owner        int64
+		shared, back bool
+	}
+	groups := map[group][]int64{}
 	readOnly := map[int64][]int64{} // the same for what is only marked here
 	for _, id := range in.IDs {
 		switch g := grants[id]; {
+		case back[id]: // from wherever it went
+			key := group{target.Owner, true, true}
+			groups[key] = append(groups[key], id)
 		case g.Level == access.Nothing:
 			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrGone}
 		case g.Level < access.Write && (in.Action == mailsync.Seen || in.Action == mailsync.Unseen):
@@ -110,8 +120,8 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 		case in.Action == mailsync.Move && g.Owner != target.Owner:
 			results[id] = mailsync.Result{ID: id, Err: mailsync.ErrOtherAccount}
 		default:
-			byOwner[g.Owner] = append(byOwner[g.Owner], id)
-			shared[g.Owner] = g.Shared
+			key := group{g.Owner, g.Shared, false}
+			groups[key] = append(groups[key], id)
 		}
 	}
 	for owner, ids := range readOnly {
@@ -123,47 +133,52 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 			results[result.ID] = result
 		}
 	}
-	for owner, ids := range byOwner {
-		var before []cache.Location
-		if shared[owner] {
-			if before, err = s.opts.Mail.LocateAll(ctx, owner, ids); err != nil {
-				return nil, err
-			}
+	for g, ids := range groups {
+		r := mailsync.Request{UserID: g.owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge}
+		var done []mailsync.Result
+		var err error
+		if g.shared {
+			done, err = s.changeShared(ctx, r, g.back)
+		} else {
+			done, err = s.opts.Sync.Act(ctx, r)
 		}
-		done, err := s.opts.Sync.Act(ctx, mailsync.Request{
-			UserID: owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID,
-			// What else the owner has marked as deleted is not for others to remove.
-			AllowExpunge: in.AllowExpunge && !shared[owner],
-		})
 		if err != nil {
 			return nil, err
 		}
-		s.recordActions(ctx, owner, in.Action, before, done)
 		for _, result := range done {
 			results[result.ID] = result
 		}
 	}
-	out := make([]mailsync.Result, len(in.IDs))
-	for i, id := range in.IDs {
-		out[i] = results[id]
+	out := make([]mailsync.Result, 0, len(in.IDs))
+	for _, id := range in.IDs {
+		out = append(out, results[id])
 	}
 	return out, nil
 }
 
-// recordActions tells the owner what someone else has done, for each folder.
-func (s *server) recordActions(ctx context.Context, owner int64, action mailsync.Action, before []cache.Location, done []mailsync.Result) {
+// recordActions tells the owner what someone else has done, for each folder. What was taken
+// back belongs to the folder where it is again.
+func (s *server) recordActions(ctx context.Context, r mailsync.Request, before []cache.Location, done []mailsync.Result, back bool) {
 	worked := map[int64]bool{}
-	for _, r := range done {
-		worked[r.ID] = r.Err == nil
+	for _, x := range done {
+		worked[x.ID] = x.Err == nil
 	}
 	count := map[int64]int{}
 	for _, l := range before {
-		if worked[l.ID] {
+		switch {
+		case !worked[l.ID]:
+		case back:
+			count[r.MailboxID]++
+		default:
 			count[l.MailboxID]++
 		}
 	}
+	action := shares.Action(r.Action)
+	if back {
+		action = shares.Restore
+	}
 	for mailbox, n := range count {
-		s.record(ctx, owner, shares.Target{Kind: shares.Mailbox, ID: mailbox}, shares.Action(action), n)
+		s.record(ctx, r.UserID, shares.Target{Kind: shares.Mailbox, ID: mailbox}, action, n)
 	}
 }
 
@@ -176,6 +191,12 @@ func explainAction(err error) (text phrase.Text, code actionCode) {
 		return phrase.Gone.Say(), ""
 	case errors.Is(err, access.ErrSharedToRead):
 		return phrase.OnlyReading.Say(), ""
+	case errors.Is(err, mailsync.ErrOwnerHasNoArchive):
+		return phrase.OwnerHasNoArchive.Say(), ""
+	case errors.Is(err, mailsync.ErrOwnerHasDeleted):
+		return phrase.OwnerHasDeleted.Say(), ""
+	case errors.Is(err, mailsync.ErrOwnerHasToConnect):
+		return phrase.OwnerHasToConnect.Say(), ""
 	case errors.Is(err, mailsync.ErrNoArchive):
 		return phrase.NoArchive.Say(), noArchive
 	case errors.As(err, &others):

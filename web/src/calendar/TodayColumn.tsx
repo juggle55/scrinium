@@ -60,7 +60,7 @@ function Events() {
 }
 
 /** In the week, as from the search. Going back leads to the message. */
-const open = ({ event }: Entry, day: Day) => navigate(calendarPath("week", day), { state: { event: { id: event.eventId, key: event.key } } satisfies PageState });
+const open = ({ event }: Entry, day: Day) => navigate(calendarPath("week", day), { state: event.busy ? null : ({ event: { id: event.eventId, key: event.key } } satisfies PageState) });
 
 /** All of it is plain text: it comes from whoever has sent the event. */
 function Row({ entry, over, time, label, onOpen }: { entry: Entry; over: boolean; time: string; label: string; onOpen: () => void }) {

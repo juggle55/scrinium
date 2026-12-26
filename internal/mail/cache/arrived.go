@@ -11,10 +11,11 @@ import (
 
 // Arrival is what a notification says about a new message.
 type Arrival struct {
-	ID      int64
-	Sender  string // name or address
-	Address string
-	Subject string
+	ID        int64
+	Sender    string // name or address
+	Address   string
+	Subject   string
+	MailboxID int64
 }
 
 // Unknown returns the messages that are not in the cache yet, neither in this
@@ -56,14 +57,14 @@ func (s *Store) IDs(ctx context.Context, mailboxID int64, messages []Envelope) (
 	return ids, nil
 }
 
-// StillNew returns those of the messages that are unread and in the inbox,
-// newest first.
-func (s *Store) StillNew(ctx context.Context, accountID int64, ids []int64) (list []Arrival, err error) {
+// StillNew returns those of the messages that a user has not read and that are in the
+// inbox, newest first. The account can be someone else's.
+func (s *Store) StillNew(ctx context.Context, userID, accountID int64, ids []int64) (list []Arrival, err error) {
 	wanted, err := json.Marshal(ids)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.StillNew(ctx, queries.StillNewParams{IDs: string(wanted), AccountID: accountID})
+	rows, err := s.q.StillNew(ctx, queries.StillNewParams{IDs: string(wanted), AccountID: accountID, UserID: userID})
 	for _, m := range rows {
 		list = append(list, Arrival(m))
 	}

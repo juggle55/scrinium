@@ -543,6 +543,10 @@ export type Mailbox = {
   delimiter: string;
   role: Role;
   unread: number;
+  /** shared means that it belongs to someone else. ReceivedShare says to whom. */
+  shared?: boolean;
+  /** onlyRead is only set for shared ones. The user's own accounts say it themselves. */
+  onlyRead?: boolean;
 };
 
 /**
@@ -564,12 +568,31 @@ export type ViewSummary = {
   unread: number;
   /** accounts are those that have something to show there. */
   accounts: ViewAccount[];
+  /** shared are the inboxes of others that the user wants among their own. */
+  shared?: ViewFolder[];
 };
 
 /** ViewAccount is the part that an account has in a view. */
 export type ViewAccount = {
   accountId: number;
   unread: number;
+};
+
+/** ViewFolder is one folder in a view. */
+export type ViewFolder = {
+  mailboxId: number;
+  unread: number;
+};
+
+/**
+ * CollectionOwner says whose a collection is that is shared with the user, and by which
+ * share.
+ */
+export type CollectionOwner = {
+  name: string;
+  shareId: number;
+  /** stopped means that they have to connect it again. Until then, nothing new arrives. */
+  stopped?: boolean;
 };
 
 /** Message is one line in a message list. */
@@ -1181,6 +1204,11 @@ export type AddressBook = {
   contacts: number;
   /** unreadable counts contacts that Scrinium cannot read and does not show. */
   unreadable: number;
+  /**
+   * owner is only set for one that someone else shares. Hidden is then the choice for the
+   * share, and readOnly is about what the user may do.
+   */
+  owner?: CollectionOwner;
 };
 
 /** addressBooks has the address books as they were loaded last. */
@@ -1434,6 +1462,11 @@ export type Calendar = {
    * and where the next one goes. Making it read-only ends that.
    */
   invitations: boolean;
+  /**
+   * owner is only set for a calendar that someone else shares. Hidden is then the choice for
+   * the share, and readOnly is about what the user may do.
+   */
+  owner?: CollectionOwner;
 };
 
 /** NewCalendar is a calendar to create. */
@@ -1501,6 +1534,8 @@ export type CalendarEvent = {
   declined: boolean;
   /** incomplete means that Scrinium does not calculate the other occurrences. */
   incomplete: boolean;
+  /** busy is a private event of someone else. Only its time is there, and it cannot be opened. */
+  busy?: boolean;
 };
 
 /** CalendarPeriod is the answer to what takes place in a period. */
@@ -1767,7 +1802,8 @@ export type InvitationState =
   | "own" // the user is the organizer
   | "gone" // cancelled, and not in the calendar
   | "others" // cancelled for others only
-  | "nothing"; // only to look at
+  | "nothing" // only to look at
+  | "shared"; // the same, in the mail of someone else
 
 /** InvitationDoubt is a reason not to believe a message. */
 export type InvitationDoubt =
@@ -1999,7 +2035,7 @@ export type ShareChange = {
 };
 
 /** ReceivedShare is what someone sees of a share that they have got. */
-export type ReceivedShare = {
+export type ReceivedShare = ReceivedShareChoice & {
   id: number;
   kind: ShareKind;
   owner: string;
@@ -2008,12 +2044,37 @@ export type ReceivedShare = {
   account?: string;
   /** permission is what is possible now: never more than the owner's connection allows. */
   permission: SharePermission;
-  hidden: boolean;
+  /**
+   * accountId is the account that is shared, or that the folder is in. mailboxId is the
+   * folder, if only that is shared.
+   */
+  accountId?: number;
+  mailboxId?: number;
+  /** collectionId is a calendar or an address book. */
+  collectionId?: number;
+  color: string;
+  /** hasInbox means that InInbox and Notify are about something. */
+  hasInbox: boolean;
+  state?: ReceivedShareState;
 };
+
+/**
+ * ReceivedShareState is what keeps a shared account from being current. The reason is not
+ * for others.
+ */
+export type ReceivedShareState =
+  | ""
+  | "paused" // by the owner
+  | "stopped"; // the owner has to connect it again
 
 /** ReceivedShareChoice is what the grantee can choose for a share. */
 export type ReceivedShareChoice = {
   hidden: boolean;
+  /** inInbox adds the inbox to all inboxes, and Notify tells about new mail in it. */
+  inInbox: boolean;
+  notify: boolean;
+  /** remind is about the events of a calendar. */
+  remind: boolean;
 };
 
 /**

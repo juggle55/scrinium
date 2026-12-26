@@ -12,9 +12,11 @@ import { fileSize, fullDateTime, longDate, nameList, shortDate } from "./format"
 import { fill, fixHeights, hasEarlier, page, placeholder, printEarlier, printPage, printText } from "./frame.ts";
 import { t } from "./i18n";
 import Invitation from "./Invitation";
+import { AccountTag } from "./OriginTag";
+import { useCollections, useOrigin } from "./useShares";
 import MessageFrame from "./MessageFrame";
 import { printFrame } from "./print";
-import { accountsQuery, davAccountQuery, imageSendersQuery, messageQuery } from "./queries";
+import { accountsQuery, imageSendersQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { useScreen } from "./screen";
 import { areaPath } from "./settings/areas.ts";
@@ -27,7 +29,6 @@ import { errorBox, warningBox } from "./ui/classes";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import { Menu } from "./ui/Menu";
-import { Tag } from "./ui/Tag";
 
 /** One opened message. Remount it to switch to another. */
 export default function MessageView({ id }: { id: number }) {
@@ -128,8 +129,11 @@ export function MessageContent({ message: m, active, whole, among = false, showS
   usePrintKey(active ? print : undefined);
 
   const start = useMutation({ mutationFn: compose, onError: (err) => notify(err.message, true) });
+  const accounts = useQuery(accountsQuery).data;
   const answer = (mode: "reply" | "replyAll" | "forward" | "continue") => {
-    if (!start.isPending) {
+    if (accounts?.length === 0) {
+      notify(t.received.noSender, true); // whoever has only what others share
+    } else if (!start.isPending) {
       start.mutate({ mode, messageId: m.id });
     }
   };
@@ -162,6 +166,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
   }, [active, commands, publish]);
 
   const from = m.from[0];
+  const origin = useOrigin()(m);
   return (
     <>
       <header className={`px-5 text-14 md:px-6 wide:px-10 ${among ? "pb-2" : "pt-4.5 pb-4 md:pt-7 md:pb-5"}`}>
@@ -187,7 +192,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
               <time dateTime={m.date} title={m.date && fullDateTime(m.date)} className="text-13 text-muted max-md:text-12">
                 {m.date && (phone ? shortDate(m.date) : longDate(m.date))}
               </time>
-              {!phone && <AccountTag id={m.accountId} />}
+              {!phone && <AccountTag of={m} />}
             </div>
           </div>
         )}
@@ -215,7 +220,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
                   {t.message.always}
                 </button>
               )}
-              {m.senderCheck === "noServer" && (
+              {m.senderCheck === "noServer" && !origin?.shared && (
                 <button type="button" onClick={() => navigate(areaPath("mail"))} className="shrink-0 text-12 underline">
                   {t.message.alwaysSettings}
                 </button>
@@ -273,15 +278,9 @@ export function SenderAvatar({ from, size }: { from?: Address; size: number }) {
   return <Avatar initials={initials({ name, ...splitName(name) })} name={from?.addr.toLowerCase() || name} photo={photo} size={size} />;
 }
 
-export function AccountTag({ id }: { id: number }) {
-  const accounts = useQuery(accountsQuery).data;
-  const account = accounts?.find((a) => a.id === id);
-  return account && <Tag color={account.color}>{account.displayName}</Tag>;
-}
-
 /** The address is always visible: anyone can choose any name. */
 function Sender({ from }: { from?: Address }) {
-  const canShow = !!useQuery(davAccountQuery).data?.username;
+  const canShow = useCollections("addressbook");
   if (!from) {
     return <p className="font-bold">{t.list.noSender}</p>;
   }
@@ -364,7 +363,7 @@ function usePrintKey(print: (() => void) | undefined) {
 }
 
 function Addresses({ label, list }: { label: string; list: Address[] }) {
-  const canShow = !!useQuery(davAccountQuery).data?.username;
+  const canShow = useCollections("addressbook");
   if (list.length === 0) {
     return null;
   }

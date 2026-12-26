@@ -179,3 +179,54 @@ func (q *Queries) IndexContactWords(ctx context.Context, arg IndexContactWordsPa
 	_, err := q.db.ExecContext(ctx, indexContactWords, arg.ObjectID, arg.Words)
 	return err
 }
+
+const sharedAddressBooks = `-- name: SharedAddressBooks :many
+SELECT c.id, c.name, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner,
+    (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts
+FROM working_shares AS w JOIN dav_collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
+WHERE w.grantee_id = ?1 AND w.kind = 'addressbook' ORDER BY o.name, c.name COLLATE NOCASE, c.id
+`
+
+type SharedAddressBooksRow struct {
+	ID       int64
+	Name     string
+	Writable bool
+	Hidden   bool
+	ShareID  int64
+	OwnerID  int64
+	Owner    string
+	Contacts int64
+}
+
+// What others share with a user, also what they hide.
+func (q *Queries) SharedAddressBooks(ctx context.Context, userID int64) ([]SharedAddressBooksRow, error) {
+	rows, err := q.db.QueryContext(ctx, sharedAddressBooks, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharedAddressBooksRow
+	for rows.Next() {
+		var i SharedAddressBooksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Writable,
+			&i.Hidden,
+			&i.ShareID,
+			&i.OwnerID,
+			&i.Owner,
+			&i.Contacts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

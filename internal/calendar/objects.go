@@ -30,6 +30,8 @@ type Occurrence struct {
 	Declined bool `json:"declined"`
 	// Incomplete means that Scrinium does not calculate the other occurrences.
 	Incomplete bool `json:"incomplete"`
+	// Busy is a private event of someone else. Only its time is there, and it cannot be opened.
+	Busy bool `json:"busy,omitempty"`
 
 	start, end time.Time
 }
@@ -41,7 +43,8 @@ type Period struct {
 	Truncated bool `json:"truncated"`
 }
 
-// Events returns what takes place between from and to, for someone in loc.
+// Events returns what takes place between from and to, for someone in loc, also in the
+// calendars that others share.
 func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, loc *time.Location) (Period, error) {
 	own, err := s.own(ctx, userID, 0)
 	if err != nil {
@@ -58,8 +61,18 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 		if err != nil {
 			continue // cannot happen, it was readable before
 		}
+		open := true
+		if stored.Shared {
+			open, _ = ics.ForOthers(stored.Data)
+		}
 		for _, o := range obj.Expand(from, to, loc, budget) {
 			event := toOccurrence(stored.ID, stored.CollectionID, o, loc)
+			if !open {
+				if !event.Cancelled {
+					out.Events = append(out.Events, event.busy())
+				}
+				continue
+			}
 			event.Declined = own.declined(o)
 			out.Events = append(out.Events, event)
 		}
@@ -78,6 +91,12 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 		return strings.Compare(a.Title, b.Title)
 	})
 	return out, nil
+}
+
+// busy leaves only the time. The key is made of it, because the original start of one that was
+// moved says more.
+func (o Occurrence) busy() Occurrence {
+	return Occurrence{EventID: o.EventID, CalendarID: o.CalendarID, Key: o.Start, Start: o.Start, End: o.End, AllDay: o.AllDay, Busy: true, start: o.start, end: o.end}
 }
 
 func toOccurrence(eventID, calendarID int64, o ics.Occurrence, loc *time.Location) Occurrence {

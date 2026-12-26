@@ -18,6 +18,13 @@ SELECT id, name, writable, read_only, hidden,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = c.id AND o.unreadable) AS unreadable
 FROM dav_collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY name COLLATE NOCASE, id;
 
+-- name: SharedAddressBooks :many
+-- What others share with a user, also what they hide.
+SELECT c.id, c.name, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner,
+    (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts
+FROM working_shares AS w JOIN dav_collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
+WHERE w.grantee_id = @user_id AND w.kind = 'addressbook' ORDER BY o.name, c.name COLLATE NOCASE, c.id;
+
 -- name: ContactAddresses :many
 -- The addresses that someone can write to, the preferred one first.
 SELECT e.addr FROM contact_emails AS e JOIN contacts AS k ON k.object_id = e.object_id JOIN dav_collections AS c ON c.id = k.collection_id

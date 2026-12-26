@@ -60,12 +60,15 @@ func (q *Queries) DeleteMailbox(ctx context.Context, id int64) error {
 const foldersToSearch = `-- name: FoldersToSearch :many
 SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, '') AS delimiter, COALESCE(b.role, '') AS role
 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-WHERE a.user_id = ?1 AND iif(CAST(?2 AS INTEGER) = 0, a.enabled, b.id = ?2)
+WHERE iif(CAST(?1 AS INTEGER) = 0,
+    a.enabled AND (a.user_id = ?2 OR EXISTS (SELECT 1 FROM working_shares AS s
+        WHERE s.grantee_id = ?2 AND NOT s.hidden AND (s.mailbox_id = b.id OR s.account_id = b.account_id))),
+    a.user_id = ?2 AND b.id = ?1)
 `
 
 type FoldersToSearchParams struct {
-	UserID    int64
 	MailboxID int64
+	UserID    int64
 }
 
 type FoldersToSearchRow struct {
@@ -76,9 +79,10 @@ type FoldersToSearchRow struct {
 	Role      string
 }
 
-// All folders of the enabled accounts, or only the one with an id if that is not 0.
+// All folders of the enabled accounts, with what others share, or only the one with an id if that is
+// not 0. The user is the owner of that one.
 func (q *Queries) FoldersToSearch(ctx context.Context, arg FoldersToSearchParams) ([]FoldersToSearchRow, error) {
-	rows, err := q.db.QueryContext(ctx, foldersToSearch, arg.UserID, arg.MailboxID)
+	rows, err := q.db.QueryContext(ctx, foldersToSearch, arg.MailboxID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -328,6 +332,95 @@ func (q *Queries) SetBookmark(ctx context.Context, arg SetBookmarkParams) error 
 		arg.ID,
 	)
 	return err
+}
+
+const sharedInboxes = `-- name: SharedInboxes :many
+SELECT b.id, (SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?1)) AS unread
+FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
+WHERE a.enabled AND b.role = 'inbox' AND EXISTS (SELECT 1 FROM working_shares AS s
+    WHERE s.grantee_id = ?1 AND s.in_inbox AND NOT s.hidden AND (s.mailbox_id = b.id OR s.account_id = b.account_id)) ORDER BY b.id
+`
+
+type SharedInboxesRow struct {
+	ID     int64
+	Unread int64
+}
+
+// Those of them that the user wants among all inboxes.
+func (q *Queries) SharedInboxes(ctx context.Context, userID int64) ([]SharedInboxesRow, error) {
+	rows, err := q.db.QueryContext(ctx, sharedInboxes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharedInboxesRow
+	for rows.Next() {
+		var i SharedInboxesRow
+		if err := rows.Scan(&i.ID, &i.Unread); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sharedMailboxes = `-- name: SharedMailboxes :many
+SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, '') AS delimiter, COALESCE(b.role, '') AS role,
+    CAST(MAX(s.permission = 'write') AND NOT a.read_only AS BOOLEAN) AS writable,
+    (SELECT COUNT(*) FROM messages AS m WHERE m.mailbox_id = b.id AND m.seen = 0
+        AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?1)) AS unread
+FROM working_shares AS s JOIN mailboxes AS b ON s.mailbox_id = b.id OR s.account_id = b.account_id JOIN accounts AS a ON a.id = b.account_id
+WHERE s.grantee_id = ?1 AND NOT s.hidden GROUP BY b.id ORDER BY b.account_id, b.name
+`
+
+type SharedMailboxesRow struct {
+	ID        int64
+	AccountID int64
+	Name      string
+	Delimiter string
+	Role      string
+	Writable  bool
+	Unread    int64
+}
+
+// The folders that others share with a user, unless they hide them. One can be shared alone and with
+// its whole account; it is there once, with the more generous of the two.
+func (q *Queries) SharedMailboxes(ctx context.Context, userID int64) ([]SharedMailboxesRow, error) {
+	rows, err := q.db.QueryContext(ctx, sharedMailboxes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SharedMailboxesRow
+	for rows.Next() {
+		var i SharedMailboxesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Name,
+			&i.Delimiter,
+			&i.Role,
+			&i.Writable,
+			&i.Unread,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const startValidity = `-- name: StartValidity :exec

@@ -70,7 +70,7 @@ function Plan({ current }: { current: Import }) {
   const [choices, setChoices] = useState<Record<number, Choice>>({});
   const [replace, setReplace] = useState(false);
   const ready = !!calendars && !!books;
-  const places = (s: ImportSource): Place[] => ((s.kind === "events" ? calendars : books) ?? []).filter((p) => !p.readOnly);
+  const places = (s: ImportSource): Place[] => ((s.kind === "events" ? calendars : books) ?? []).filter((p) => !p.readOnly && !p.owner);
   const targets: ImportTarget[] = current.sources.map((s, i) => targetFor(s, places(s), choices[i], i, t.transfer.unnamed));
   const somewhere = targets.some((x) => x.collectionId || x.newName);
   const preview = useQuery({

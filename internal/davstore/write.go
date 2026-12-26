@@ -47,12 +47,22 @@ type Editor struct {
 	store *Store
 	sync  *Syncer
 	kind  *Kind
-	trash trash
+	trash *trash
+	// by is who works with what belongs to someone else, or 0. See By.
+	by int64
 }
 
 // NewEditor returns an Editor. It starts a sync after each change.
 func NewEditor(store *Store, sync *Syncer, kind *Kind) *Editor {
-	return &Editor{store: store, sync: sync, kind: kind, trash: trash{deleted: map[string]deletedObject{}}}
+	return &Editor{store: store, sync: sync, kind: kind, trash: &trash{deleted: map[string]deletedObject{}}}
+}
+
+// By returns an Editor for someone who changes what others share with them. The methods still
+// take the owner, but what is deleted can only be taken back by the one who has done it.
+func (d *Editor) By(userID int64) *Editor {
+	other := *d
+	other.by = userID
+	return &other
 }
 
 const (

@@ -49,7 +49,7 @@ type TextSearch struct {
 	Accounts []int64        // that are searched
 	Events   chan TextEvent // closed at the end
 
-	userID int64 // whose search it is
+	userID int64 // who searches
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	done   chan struct{}
@@ -68,9 +68,10 @@ func (t *TextSearch) Cancel() { t.cancel(nil) }
 
 // SearchTexts lets the mail servers search the texts of a user's messages. A
 // search of the same user that is still running ends. The caller must cancel
-// the search or ctx in the end.
-func (m *Manager) SearchTexts(ctx context.Context, userID int64, q search.Query, mailboxID int64) (*TextSearch, error) {
-	folders, err := m.cache.TextFolders(ctx, userID, q, mailboxID)
+// the search or ctx in the end. owner is whose folder it is, or the user for all
+// folders, which has those that others share.
+func (m *Manager) SearchTexts(ctx context.Context, userID, owner int64, q search.Query, mailboxID int64) (*TextSearch, error) {
+	folders, err := m.cache.TextFolders(ctx, owner, q, mailboxID)
 	if err != nil {
 		return nil, err
 	}
@@ -198,6 +199,9 @@ func (m *Manager) forgetTexts(accountID int64) {
 // search can take long, and must not hold up opening messages or syncing.
 func (m *Manager) searchAccount(ctx context.Context, t *TextSearch, accountID int64, folders []cache.Target, q search.Query) (incomplete bool, err error) {
 	account, err := m.accounts.ForSync(ctx, accountID)
+	if account.UserID != 0 && account.UserID != t.userID {
+		defer func() { err = ForOthers(err) }()
+	}
 	if err != nil {
 		return false, err
 	}
@@ -302,6 +306,8 @@ func textError(ctx context.Context, accountID int64, err error) phrase.Text {
 		return nil // nobody will see it
 	case errors.Is(err, accounts.ErrNotFound):
 		return phrase.SearchAccountDeleted.Say()
+	case errors.Is(err, ErrOwnerHasToConnect):
+		return phrase.OwnerHasToConnect.Say()
 	case errors.As(err, &refused):
 		return refused.Message
 	case errors.Is(err, errTooSlow), errors.Is(err, context.DeadlineExceeded):

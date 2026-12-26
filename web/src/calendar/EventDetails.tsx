@@ -8,9 +8,10 @@ import { fullDateTime } from "../format";
 import { Panel } from "../frame/Panel";
 import { language, say, t } from "../i18n";
 import { Failure, Lock } from "../parts";
-import { accountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, reloadCalendar } from "../queries";
+import { accountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, receivedQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { useScreen } from "../screen";
+import { collectionLabel } from "../sharing";
 import { Button } from "../ui/Button";
 import { errorBox, errorText, warningBox } from "../ui/classes";
 import { Dot } from "../ui/Dot";
@@ -32,12 +33,16 @@ type Props = {
   onEdit: (scope: Scope) => void;
 };
 
-/** Whether Scrinium reminds the user, too. */
-function RemindsHere() {
+/** Whether Scrinium reminds the user, too. For a calendar of someone else, that depends on the share. */
+function RemindsHere({ share }: { share?: number }) {
+  const received = useQuery({ ...receivedQuery, enabled: share !== undefined }).data?.find((s) => s.id === share);
   const wanted = useQuery(preferencesQuery).data?.reminders;
   const devices = useQuery(notificationsQuery).data?.devices;
   if (wanted === undefined || !devices) {
     return null;
+  }
+  if (share !== undefined && !received?.remind) {
+    return <span className="text-muted">{t.event.noSharedReminders}</span>;
   }
   return <span className="text-muted">{wanted && devices.length > 0 ? t.event.reminds : t.event.noReminders}</span>;
 }
@@ -57,6 +62,8 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
   });
   const calendar = calendars.find((c) => c.id === event.data?.calendarId);
   const gone = isNotFound(event.error);
+  // A change would send messages in the owner's name.
+  const othersInvite = !!calendar?.owner && !!event.data && (!!event.data.organizer || event.data.attendees.length > 0);
   return (
     <Panel
       ref={panel}
@@ -69,6 +76,7 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
         event.data &&
         calendar &&
         !calendar.readOnly &&
+        !othersInvite &&
         !gone && (
           <>
             <IconButton icon="drafts" label={t.form.change} onClick={() => chooseScope(t.form.editWhich, event.data, onEdit)} />
@@ -122,7 +130,7 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
         <Row label={t.event.calendar}>
           <span className="flex items-center gap-2">
             <Dot color={filled(calendar.color).backgroundColor} size={10} />
-            <span className="min-w-0 break-words">{calendar.name}</span>
+            <span className="min-w-0 break-words">{collectionLabel(calendar)}</span>
             {calendar.readOnly && <Lock label={t.davLogin.readOnly} />}
           </span>
         </Row>
@@ -154,10 +162,11 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
                 <li key={i}>{r.at ? fullDateTime(r.at) : describeReminder(r.secondsBefore)}</li>
               ))}
             </ul>
-            {!e.cancelled && !e.declined && !calendar.hidden && <RemindsHere />}
+            {!e.cancelled && !e.declined && !calendar.hidden && <RemindsHere share={calendar.owner?.shareId} />}
           </Row>
         )}
       </dl>
+      {calendar.owner && !calendar.readOnly && (e.organizer || e.attendees.length > 0) && <p className="text-muted">{t.event.onlyOwner({ owner: calendar.owner.name })}</p>}
       {!calendar.readOnly && !!e.senderId && e.attendees.length > 1 && <Invites key={`${e.etag} invites`} event={e} timeZone={timeZone} />}
       {!calendar.readOnly && !e.cancelled && <MyAnswer key={e.etag} event={e} timeZone={timeZone} />}
     </div>

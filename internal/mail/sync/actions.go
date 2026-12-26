@@ -63,7 +63,8 @@ func (e *ErrOthersDeleted) Error() string {
 
 // Request is an action on messages of one user.
 type Request struct {
-	UserID       int64
+	UserID       int64 // whose messages they are
+	ActorID      int64 // who does it, if that is someone else
 	IDs          []int64
 	Action       Action
 	MailboxID    int64 // only for Move
@@ -359,13 +360,13 @@ func (a *action) setFlag(ctx context.Context, conn *openConn) error {
 			}
 		}
 		changed, err := a.manager.cache.UpdateFlags(ctx, from.MailboxID, updates)
-		if err == nil && a.Action == Unseen { // from when the account was read-only
+		if err == nil && a.Action == Unseen { // from when it could only be read
 			ids := make([]int64, len(messages))
 			for i, l := range messages {
 				ids[i] = l.ID
 			}
 			var here bool
-			here, err = a.manager.cache.MarkHere(ctx, a.UserID, ids, false)
+			here, err = a.manager.cache.MarkHere(ctx, cmp.Or(a.ActorID, a.UserID), ids, false)
 			changed = changed || here
 		}
 		if changed {

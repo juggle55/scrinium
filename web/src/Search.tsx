@@ -17,6 +17,7 @@ import { errorText } from "./ui/classes";
 import { IconButton } from "./ui/IconButton";
 import { SearchField } from "./ui/SearchField";
 import { useKept } from "./useKept";
+import { useShares } from "./useShares";
 
 const typingDelay = 200;
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -50,6 +51,7 @@ export default function Search({ selected, writing }: { selected?: number; writi
   const { query, from } = state;
   const phone = useScreen() === "phone";
   const accounts = useQuery(accountsQuery).data;
+  const shares = useShares();
   const mailbox = useQuery(mailboxesQuery).data?.find((m) => m.id === state.mailbox);
   const only = state.only === "here" && !state.mailbox ? undefined : state.only;
   const mailboxId = only === "here" ? state.mailbox : undefined;
@@ -167,7 +169,7 @@ export default function Search({ selected, writing }: { selected?: number; writi
       onLeave={leave}
       title={t.search}
       head={head}
-      showAccounts={!mailboxId && (accounts?.length ?? 0) > 1}
+      showAccounts={!mailboxId && (accounts?.length ?? 0) + shares.length > 1}
       showFolders
       keepInPlace
       above={!only && <Best found={found} onAll={(only) => change({ only })} />}
@@ -209,7 +211,8 @@ function emptyText({ state }: TextSearch): string {
 /** Offers to search message texts and tells how that is going. */
 function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () => void; onCancel: () => void }) {
   const accounts = useQuery(accountsQuery).data;
-  const name = (id: number) => accounts?.find((a) => a.id === id)?.displayName ?? t.searching.anAccount;
+  const shares = useShares();
+  const name = (id: number) => accounts?.find((a) => a.id === id)?.displayName ?? shares.find((s) => s.accountId === id)?.owner ?? t.searching.anAccount;
   const { state, searching, errors, incomplete, found, stopped } = search;
   const running = state === "running";
   return (

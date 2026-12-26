@@ -1,22 +1,24 @@
 // What can be done with the mail accounts. This file needs nothing of the browser.
 
-import type { Account, Message, Sender } from "./apiTypes.ts";
+import type { Account, Mailbox, Message, Sender } from "./apiTypes.ts";
 
 /** Whether nothing can change in the account of a message, or be sent from it. */
 export const isReadOnly = (m: { accountId: number }, accounts: Account[] | undefined): boolean => !!accounts?.find((a) => a.id === m.accountId)?.readOnly;
 
-type Concerned = Pick<Message, "accountId" | "seen" | "seenOnServer">;
+type Concerned = Pick<Message, "accountId" | "seen" | "seenOnServer"> & { mailboxId?: number };
 
 /**
  * What keeps an action from doing anything with these messages: a key of t.actions, or undefined if it is possible with
  * some of them. toggleSeen is for marking them as read or unread, which Scrinium can remember by itself.
  */
-export function obstacle(messages: Concerned[], accounts: Account[] | undefined, toggleSeen = false): "readOnly" | "readElsewhere" | undefined {
-  if (messages.length === 0 || messages.some((m) => !isReadOnly(m, accounts))) {
+export function obstacle(messages: Concerned[], accounts: Account[] | undefined, toggleSeen = false, mailboxes?: Mailbox[]): "readOnly" | "sharedToRead" | "readElsewhere" | undefined {
+  // What others share says it for each folder.
+  const sharedToRead = (m: Concerned) => !!mailboxes?.find((b) => b.id === m.mailboxId)?.onlyRead;
+  if (messages.length === 0 || messages.some((m) => !isReadOnly(m, accounts) && !sharedToRead(m))) {
     return undefined;
   }
   if (!toggleSeen) {
-    return "readOnly";
+    return messages.every(sharedToRead) ? "sharedToRead" : "readOnly";
   }
   return messages.some((m) => !m.seen || !m.seenOnServer) ? undefined : "readElsewhere";
 }

@@ -5,7 +5,10 @@ import (
 	"log/slog"
 
 	"github.com/juggle55/scrinium/internal/access"
+	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/events"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/shares"
 )
 
@@ -127,18 +130,29 @@ func (s *server) record(ctx context.Context, owner int64, t shares.Target, actio
 
 // listReceived returns what others share with the user.
 func (s *server) listReceived(ctx context.Context, _ none) ([]shares.Received, error) {
-	return s.opts.Shares.With(ctx, userID(ctx))
+	list, err := s.opts.Shares.With(ctx, userID(ctx))
+	for i, x := range list {
+		if x.AccountID != 0 && x.State == shares.Working && s.opts.Sync.Status(x.AccountID).State == mailsync.Stopped {
+			list[i].State = shares.Stopped
+		}
+		if x.Kind == shares.Calendar && s.davStopped(x.OwnerID, calendar.Kind) || x.Kind == shares.AddressBook && s.davStopped(x.OwnerID, contacts.Kind) {
+			list[i].State = shares.Stopped
+		}
+	}
+	return list, err
 }
 
-// receivedChoice is what the grantee can choose for a share.
-type receivedChoice struct {
-	Hidden bool `json:"hidden"`
-}
-
-func (s *server) changeReceived(ctx context.Context, in byIDWith[receivedChoice]) error {
+func (s *server) changeReceived(ctx context.Context, in byIDWith[partial[shares.Choice]]) error {
 	g, err := s.may(ctx, access.Write, access.Received, in.ID)
+	if err != nil {
+		return err
+	}
+	c, err := s.opts.Shares.Choice(ctx, g.Owner, in.ID)
 	if err == nil {
-		err = s.opts.Shares.Hide(ctx, g.Owner, in.ID, in.Body.Hidden)
+		err = in.Body.over(&c)
+	}
+	if err == nil {
+		err = s.opts.Shares.Choose(ctx, g.Owner, in.ID, c)
 	}
 	if err == nil {
 		s.sharesChanged(g.Owner) // other windows

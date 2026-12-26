@@ -549,27 +549,30 @@ func (q *Queries) SetSnippet(ctx context.Context, arg SetSnippetParams) error {
 }
 
 const stillNew = `-- name: StillNew :many
-SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject
-FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject, m.mailbox_id
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND b.account_id = ?2 AND b.role = 'inbox' AND NOT m.seen
-    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?3)
 ORDER BY m.received_at DESC, m.id DESC
 `
 
 type StillNewParams struct {
 	IDs       string
 	AccountID int64
+	UserID    int64
 }
 
 type StillNewRow struct {
-	ID      int64
-	Sender  string
-	Address string
-	Subject string
+	ID        int64
+	Sender    string
+	Address   string
+	Subject   string
+	MailboxID int64
 }
 
+// For the user who is told about them, who need not be the owner.
 func (q *Queries) StillNew(ctx context.Context, arg StillNewParams) ([]StillNewRow, error) {
-	rows, err := q.db.QueryContext(ctx, stillNew, arg.IDs, arg.AccountID)
+	rows, err := q.db.QueryContext(ctx, stillNew, arg.IDs, arg.AccountID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -582,6 +585,7 @@ func (q *Queries) StillNew(ctx context.Context, arg StillNewParams) ([]StillNewR
 			&i.Sender,
 			&i.Address,
 			&i.Subject,
+			&i.MailboxID,
 		); err != nil {
 			return nil, err
 		}

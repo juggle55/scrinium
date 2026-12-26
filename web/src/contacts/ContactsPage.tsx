@@ -8,7 +8,8 @@ import { locale, say, t } from "../i18n";
 import { ListHead } from "../ListHead";
 import { Marked } from "../parts";
 import { besideForm, layoutOf } from "../place.ts";
-import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow } from "../queries";
+import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow, receivedQuery } from "../queries";
+import { useCollections } from "../useShares";
 import { navigate, usePageState } from "../router";
 import { pixels, useScreen } from "../screen";
 import { areaPath } from "../settings/areas.ts";
@@ -35,8 +36,10 @@ type Props = { id?: number; /** The form for a message, in the place of the cont
 /** All contacts, and the open one with this id. */
 export default function ContactsPage({ id, writing }: Props) {
   const account = useQuery(davAccountQuery);
-  const usable = account.data?.configured && account.data.username;
-  if (account.isError || (account.data && !usable)) {
+  const usable = useCollections("addressbook");
+  const shares = useQuery(receivedQuery);
+  // Not before it is known that nobody shares an address book either.
+  if (!usable && (account.isError || (account.data && !shares.isPending))) {
     return writing || (
       <Alone>
         {account.isError ? (
@@ -56,7 +59,7 @@ export default function ContactsPage({ id, writing }: Props) {
       </Alone>
     );
   }
-  return <Contacts id={id} writing={writing} ready={!!usable} />;
+  return <Contacts id={id} writing={writing} ready={usable} />;
 }
 
 /** The page without contacts. */

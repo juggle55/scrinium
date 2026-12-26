@@ -18,22 +18,22 @@ import (
 )
 
 // openInvitation finds the invitation in a message.
-func (s *server) openInvitation(ctx context.Context, messageID int64) (calendar.InvitationMail, error) {
-	_, l, m, err := s.openMessage(ctx, s.may, messageID)
+func (s *server) openInvitation(ctx context.Context, may asking, messageID int64) (g access.Grant, out calendar.InvitationMail, err error) {
+	g, l, m, err := s.openMessage(ctx, may, messageID)
 	if err != nil {
-		return calendar.InvitationMail{}, err
+		return g, out, err
 	}
-	out := calendar.InvitationMail{AccountID: l.AccountID}
+	out.AccountID = l.AccountID
 	var ok bool
 	if out.Data, out.Method, ok = m.Invitation(); !ok {
-		return out, cache.ErrNotFound
+		return g, out, cache.ErrNotFound
 	}
 	if len(m.From) > 0 {
 		out.From = m.From[0].Addr
 	}
 	list, err := s.opts.Accounts.List(ctx, userID(ctx))
 	out.SenderID = answerFrom(list, l.AccountID, m).ID
-	return out, err
+	return g, out, err
 }
 
 // answerFrom returns the address that an answer to a message comes from. Nothing can be
@@ -52,15 +52,18 @@ type invitationIn struct {
 }
 
 // getInvitation compares the invitation in a message with the calendar. Like
-// every GET request, it changes nothing.
+// every GET request, it changes nothing. One in the mail of someone else is only shown.
 func (s *server) getInvitation(ctx context.Context, in invitationIn) (v calendar.Invitation, err error) {
 	loc, err := timeZone(in.TimeZone)
 	if err != nil {
 		return v, err
 	}
-	mail, err := s.openInvitation(ctx, in.ID)
+	g, mail, err := s.openInvitation(ctx, s.mayShared, in.ID)
 	if err != nil {
 		return v, messageError(err)
+	}
+	if g.Shared {
+		return calendar.InvitationForOthers(mail, loc), nil
 	}
 	return found(s.opts.Calendar.Invitation(ctx, userID(ctx), mail, time.Now(), loc))
 }
@@ -93,7 +96,7 @@ func (s *server) answerInvitation(ctx context.Context, in invitationAnswerIn) (o
 	if err != nil {
 		return out, err
 	}
-	mail, err := s.openInvitation(ctx, in.ID)
+	_, mail, err := s.openInvitation(ctx, s.may, in.ID)
 	if err != nil {
 		return out, messageError(err)
 	}

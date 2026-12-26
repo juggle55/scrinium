@@ -4,12 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"os"
-	"regexp"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,99 +15,16 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
-// commandLog stands in front of a mail server and writes down what Scrinium asks
-// it for.
-type commandLog struct {
-	port int
-	mu   sync.Mutex
-	all  []string
-}
-
-var tagged = regexp.MustCompile(`(?m)^T\d+ ([^\r\n]*)\r?$`)
+// commandLog writes down what the mail server is asked for.
+type commandLog struct{ *imaptest.Log }
 
 func recordCommands(t *testing.T, server string) *commandLog {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	log := &commandLog{port: l.Addr().(*net.TCPAddr).Port}
-	var conns sync.WaitGroup
-	t.Cleanup(func() { l.Close(); conns.Wait() })
-	conns.Go(func() {
-		for {
-			client, err := l.Accept()
-			if err != nil {
-				return
-			}
-			conns.Go(func() {
-				defer client.Close()
-				to, err := net.Dial("tcp", server)
-				if err != nil {
-					return
-				}
-				defer to.Close()
-				conns.Go(func() {
-					io.Copy(client, to) //nolint:errcheck
-					client.Close()
-				})
-				var line []byte
-				buf := make([]byte, 32<<10)
-				for {
-					n, err := client.Read(buf)
-					line = append(line, buf[:n]...)
-					if end := strings.LastIndexByte(string(line), '\n') + 1; end > 0 {
-						log.add(string(line[:end]))
-						line = line[end:]
-					}
-					if _, writeErr := to.Write(buf[:n]); err != nil || writeErr != nil {
-						return
-					}
-				}
-			})
-		}
-	})
-	return log
-}
-
-func (l *commandLog) add(text string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for _, m := range tagged.FindAllStringSubmatch(text, -1) {
-		l.all = append(l.all, m[1])
-	}
-}
-
-func (l *commandLog) commands() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]string(nil), l.all...)
-}
-
-// harmless are the commands that change nothing. FETCH is one of them if it does not
-// load a body without PEEK, which marks a message as read. SELECT is not, because the
-// server then forgets which messages are new.
-var harmless = regexp.MustCompile(`^(CAPABILITY|LOGIN|AUTHENTICATE|ENABLE|ID|NOOP|LOGOUT|LIST|STATUS|EXAMINE|UNSELECT|IDLE|(UID )?(SEARCH|FETCH))\b`)
-
-// onlyRead checks everything that the server was asked for so far.
-func (l *commandLog) onlyRead(t *testing.T) {
-	t.Helper()
-	all := l.commands()
-	bodies := 0
-	for _, c := range all {
-		if strings.Contains(c, "BODY.PEEK[") {
-			bodies++
-		}
-		if !harmless.MatchString(c) || strings.Contains(strings.ReplaceAll(c, "BODY.PEEK[", ""), "BODY[") || strings.Contains(c, "RFC822") && !strings.Contains(c, "RFC822.SIZE") {
-			t.Errorf("the server was asked for %s", c)
-		}
-	}
-	if bodies == 0 {
-		t.Errorf("no message was loaded: %q", all)
-	}
+	return &commandLog{imaptest.Record(t, server)}
 }
 
 // eachReadOnly runs a test with an account that is only read, on the server in memory and
@@ -145,7 +57,7 @@ func eachReadOnly(t *testing.T, test func(e *env, log *commandLog, other *imapcl
 		put("Work", "three")
 		e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
 			Email: "alice@example.test", Username: user, Enabled: true, SaveSent: true, SaveDrafts: true, ReadOnly: true,
-			IMAPHost: "127.0.0.1", IMAPPort: log.port, IMAPSecurity: connect.None,
+			IMAPHost: "127.0.0.1", IMAPPort: log.Port, IMAPSecurity: connect.None,
 		}, pass)
 		e.must(err)
 		e.must(e.manager.Start())
@@ -201,7 +113,7 @@ func TestReadOnlyAccountIsOnlyRead(t *testing.T) {
 		e.must(err)
 		q, err := search.Parse("calendar", time.UTC)
 		e.must(err)
-		texts, err := e.manager.SearchTexts(ctx, userID, q, 0)
+		texts, err := e.manager.SearchTexts(ctx, userID, userID, q, 0)
 		e.must(err)
 		for event := range texts.Events {
 			if event.Error != nil {
@@ -253,7 +165,7 @@ func TestReadOnlyAccountIsOnlyRead(t *testing.T) {
 		if n := e.unread("INBOX"); n != 2 {
 			t.Errorf("%d unread after a new message", n)
 		}
-		log.onlyRead(t)
+		log.OnlyRead(t)
 		for mailbox, want := range map[string]string{"INBOX": "one* two* four*", "Work": "three*"} {
 			if got := subjectsIn(e, other, mailbox); got != want {
 				t.Errorf("%s on the server: %s", mailbox, got)
@@ -337,7 +249,7 @@ func TestAccountBecomesReadOnly(t *testing.T) {
 	}
 	var err error
 	e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
-		Email: "alice@example.test", Username: username, Enabled: true, IMAPHost: "127.0.0.1", IMAPPort: log.port, IMAPSecurity: connect.None,
+		Email: "alice@example.test", Username: username, Enabled: true, IMAPHost: "127.0.0.1", IMAPPort: log.Port, IMAPSecurity: connect.None,
 		SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None,
 	}, password)
 	e.must(err)
@@ -353,8 +265,8 @@ func TestAccountBecomesReadOnly(t *testing.T) {
 		e.eventuallyState(Idle)
 	}
 	changes := func() (n int) {
-		for _, c := range log.commands() {
-			if !harmless.MatchString(c) {
+		for _, c := range log.Commands() {
+			if !imaptest.Harmless(c) {
 				n++
 			}
 		}
@@ -382,7 +294,7 @@ func TestAccountBecomesReadOnly(t *testing.T) {
 		t.Errorf("deleting a draft over an earlier connection: %v", err)
 	}
 	if n := changes() - before; n != 0 {
-		t.Errorf("%d commands that change something: %q", n, log.commands())
+		t.Errorf("%d commands that change something: %q", n, log.Commands())
 	}
 
 	// What was read meanwhile stays read, until the user says something else.

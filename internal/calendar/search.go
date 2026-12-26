@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
@@ -20,13 +21,14 @@ type match struct {
 	// stands for the event or the series.
 	keys        map[string]bool
 	repeats     bool
+	shared      bool      // by someone else
 	first, last time.Time // last is zero without an end
 }
 
 // Search finds events with all words of the query: first what takes place from
 // today on, the nearest first, and then what is over, the latest first. A
 // series is there once, with its next or last date. Hidden calendars are left
-// out. more means that there are others.
+// out, and private events of others are not found. more means that there are others.
 func (s *Store) Search(ctx context.Context, userID int64, q search.Query, now time.Time, loc *time.Location, limit int) (found []Occurrence, more bool, err error) {
 	if q = q.Words(true); q == nil {
 		return []Occurrence{}, false, nil
@@ -115,7 +117,7 @@ func period(q search.Query) (from, to time.Time) {
 }
 
 func (s *Store) matches(ctx context.Context, userID int64, q search.Query, from, to time.Time) ([]match, error) {
-	where, args := []string{"c.user_id = ?", "c.kind = 'calendar'", "NOT c.hidden"}, []any{userID}
+	where, args := []string{davstore.Searchable, "c.kind = 'calendar'"}, []any{userID, userID, userID}
 	for _, c := range q {
 		if c.Kind != search.Any {
 			continue
@@ -133,7 +135,7 @@ func (s *Store) matches(ctx context.Context, userID int64, q search.Query, from,
 		where, args = append(where, "e.first_at < ?"), append(args, to.Unix())
 	}
 	// Not in a .sql file, because the conditions depend on the query.
-	rows, err := s.db.QueryContext(ctx, `SELECT t.object_id, e.collection_id, t.key, t.repeats, e.first_at, e.last_at FROM event_texts AS t
+	rows, err := s.db.QueryContext(ctx, `SELECT t.object_id, e.collection_id, t.key, t.repeats, e.first_at, e.last_at, c.user_id <> ? FROM event_texts AS t
 		JOIN events AS e ON e.object_id = t.object_id JOIN dav_collections AS c ON c.id = e.collection_id
 		WHERE `+strings.Join(where, " AND ")+` ORDER BY t.object_id`, args...)
 	if err != nil {
@@ -146,7 +148,7 @@ func (s *Store) matches(ctx context.Context, userID int64, q search.Query, from,
 		var key string
 		var first int64
 		var last sql.NullInt64
-		if err := rows.Scan(&m.id, &m.calendarID, &key, &m.repeats, &first, &last); err != nil {
+		if err := rows.Scan(&m.id, &m.calendarID, &key, &m.repeats, &first, &last, &m.shared); err != nil {
 			return nil, err
 		}
 		if n := len(out); n > 0 && out[n-1].id == m.id {
@@ -178,6 +180,11 @@ func (r reader) read(ctx context.Context, m match) (Occurrence, bool, error) {
 	}
 	if err != nil {
 		return Occurrence{}, false, err
+	}
+	if m.shared {
+		if open, _ := ics.ForOthers(data); !open {
+			return Occurrence{}, false, nil // not even that there is one
+		}
 	}
 	obj, err := ics.Parse(data)
 	if err != nil {

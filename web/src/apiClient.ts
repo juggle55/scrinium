@@ -272,7 +272,7 @@ export const endShare = (kind: ShareKind, id: number, user: number) =>
 export const listReceived = () =>
   request<ReceivedShare[]>("GET", "/api/v1/shared");
 
-export const changeReceived = (id: number, body: ReceivedShareChoice) =>
+export const changeReceived = (id: number, body: Partial<ReceivedShareChoice>) =>
   request<void>("PATCH", `/api/v1/shared/${id}`, body);
 
 export const getPreferences = () =>
@@ -520,7 +520,10 @@ export const discardOutbox = (id: number) =>
 export const suggestAddresses = (query: { q: string }) =>
   request<Suggestion[]>("GET", withQuery("/api/v1/addresses", query));
 
-/** listCalendars returns the calendars as they were loaded last. */
+/**
+ * listCalendars returns the calendars as they were loaded last, with those that others
+ * share. Someone without a login can have some of these.
+ */
 export const listCalendars = () =>
   request<Calendars>("GET", "/api/v1/calendars");
 
@@ -578,7 +581,7 @@ export const inviteAgain = (id: number, body: EventInvite, query: { timeZone: st
 
 /**
  * getInvitation compares the invitation in a message with the calendar. Like every GET
- * request, it changes nothing.
+ * request, it changes nothing. One in the mail of someone else is only shown.
  */
 export const getInvitation = (id: number, query: { timeZone: string }) =>
   request<Invitation>("GET", withQuery(`/api/v1/messages/${id}/invitation`, query));
@@ -600,7 +603,10 @@ export const saveDAVAccount = (body: DAVLogin) =>
 export const deleteDAVAccount = () =>
   request<void>("DELETE", "/api/v1/dav/account");
 
-/** listAddressBooks returns the address books as they were loaded last. */
+/**
+ * listAddressBooks returns the address books as they were loaded last, with those that
+ * others share.
+ */
 export const listAddressBooks = () =>
   request<AddressBooks>("GET", "/api/v1/address-books");
 
@@ -621,7 +627,10 @@ export const updateAddressBook = (id: number, body: Partial<AddressBookChange>) 
 export const deleteAddressBook = (id: number, body: AddressBookRemoval) =>
   request<void>("DELETE", `/api/v1/address-books/${id}`, body);
 
-/** listContacts returns all contacts of all address books, also of hidden ones. */
+/**
+ * listContacts returns all contacts of all address books, also of hidden ones, and those
+ * that others share.
+ */
 export const listContacts = () =>
   request<Contact[]>("GET", "/api/v1/contacts");
 

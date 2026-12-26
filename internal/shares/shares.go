@@ -71,8 +71,38 @@ type Received struct {
 	Account string `json:"account,omitempty"`
 	// Permission is what is possible now: never more than the owner's connection allows.
 	Permission Permission `json:"permission"`
-	Hidden     bool       `json:"hidden"`
+	Choice
+	// AccountID is the account that is shared, or that the folder is in. MailboxID is the
+	// folder, if only that is shared.
+	AccountID int64 `json:"accountId,omitempty"`
+	MailboxID int64 `json:"mailboxId,omitempty"`
+	// CollectionID is a calendar or an address book.
+	CollectionID int64  `json:"collectionId,omitempty"`
+	OwnerID      int64  `json:"-"`
+	Color        string `json:"color"`
+	// HasInbox means that InInbox and Notify are about something.
+	HasInbox bool  `json:"hasInbox"`
+	State    State `json:"state,omitempty"`
 }
+
+// Choice is what the grantee can choose for a share.
+type Choice struct {
+	Hidden bool `json:"hidden"`
+	// InInbox adds the inbox to all inboxes, and Notify tells about new mail in it.
+	InInbox bool `json:"inInbox"`
+	Notify  bool `json:"notify"`
+	// Remind is about the events of a calendar.
+	Remind bool `json:"remind"`
+}
+
+// State is what keeps a shared account from being current. The reason is not for others.
+type State string
+
+const (
+	Working State = ""
+	Paused  State = "paused"  // by the owner
+	Stopped State = "stopped" // the owner has to connect it again
+)
 
 // Store reads and changes shares.
 type Store struct {
@@ -186,14 +216,30 @@ func (s *Store) With(ctx context.Context, userID int64) ([]Received, error) {
 		if r.Writable {
 			p = Write
 		}
-		list = append(list, Received{ID: r.ID, Kind: Kind(r.Kind), Owner: r.Owner, Name: r.Title, Account: r.Account, Permission: p, Hidden: r.Hidden})
+		state := Working
+		if !r.Enabled {
+			state = Paused
+		}
+		list = append(list, Received{
+			ID: r.ID, Kind: Kind(r.Kind), Owner: r.Owner, Name: r.Title, Account: r.Account, Permission: p, Choice: Choice{r.Hidden, r.InInbox, r.Notify, r.Remind},
+			AccountID: r.AccountID, MailboxID: r.MailboxID, Color: r.Color, HasInbox: r.HasInbox, State: state, CollectionID: r.CollectionID, OwnerID: r.OwnerID,
+		})
 	}
 	return list, err
 }
 
-// Hide is a choice of the grantee. The share stays.
-func (s *Store) Hide(ctx context.Context, userID, id int64, hidden bool) error {
-	n, err := s.q.HideShare(ctx, queries.HideShareParams{Hidden: hidden, ID: id, UserID: userID})
+// Choice returns what a grantee has chosen.
+func (s *Store) Choice(ctx context.Context, userID, id int64) (Choice, error) {
+	c, err := s.q.Choice(ctx, queries.ChoiceParams{ID: id, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNoShare
+	}
+	return Choice(c), err
+}
+
+// Choose stores it. The share stays as it is.
+func (s *Store) Choose(ctx context.Context, userID, id int64, c Choice) error {
+	n, err := s.q.SetChoice(ctx, queries.SetChoiceParams{Hidden: c.Hidden, InInbox: c.InInbox, Notify: c.Notify, Remind: c.Remind, ID: id, UserID: userID})
 	if err == nil && n == 0 {
 		return ErrNoShare
 	}

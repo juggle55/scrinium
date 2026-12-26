@@ -80,8 +80,11 @@ func TestSharing(t *testing.T) {
 		if r.Name != want || r.Owner != "alice" || r.Permission != Write || r.Hidden || (r.Account != "") != (r.Kind == Mailbox) {
 			t.Errorf("%+v", r)
 		}
-		must(t, s.Hide(ctx, bob, r.ID, true))
-		if err := s.Hide(ctx, carol, r.ID, true); !errors.Is(err, ErrNoShare) {
+		must(t, s.Choose(ctx, bob, r.ID, Choice{Hidden: true, Notify: true}))
+		if c, err := s.Choice(ctx, bob, r.ID); err != nil || c != (Choice{Hidden: true, Notify: true}) {
+			t.Errorf("%+v, %v", c, err)
+		}
+		if err := s.Choose(ctx, carol, r.ID, Choice{}); !errors.Is(err, ErrNoShare) {
 			t.Errorf("hiding what someone else got: %v", err)
 		}
 	}

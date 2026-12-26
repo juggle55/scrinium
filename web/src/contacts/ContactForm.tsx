@@ -9,6 +9,8 @@ import { say, t } from "../i18n";
 import { Failure } from "../parts";
 import { reloadContacts } from "../queries";
 import { useKeyboard } from "../screen";
+import { sameOwner } from "../shared.ts";
+import { collectionLabel } from "../sharing";
 import { Button } from "../ui/Button";
 import { errorBox } from "../ui/classes";
 import { Field, Input, Select, TextArea } from "../ui/Field";
@@ -60,14 +62,14 @@ export default function ContactForm(props: Props) {
   if (writable.length === 0) {
     body = null; // the address books are loading
   } else if (restored) {
-    body = <Fields {...props} close={close} addressBooks={writable} input={restored} />;
+    body = <Fields {...props} close={close} addressBooks={restored.contact ? sameOwner(writable, restored.contact.addressBookId) : writable} input={restored} />;
   } else if (form.edit === undefined) {
     const book = writable.find((b) => b.id === lastBook) ?? writable.find((b) => !b.hidden) ?? writable[0];
     const values = newValues(book.id, form.prefill);
     body = <Fields {...props} close={close} addressBooks={writable} input={{ before: values, values }} />;
   } else if (contact.data) {
     const values = toValues(contact.data);
-    body = <Fields {...props} close={close} addressBooks={writable} input={{ before: values, values, contact: contact.data }} />;
+    body = <Fields {...props} close={close} addressBooks={sameOwner(writable, contact.data.addressBookId)} input={{ before: values, values, contact: contact.data }} />;
   } else if (contact.isError) {
     body = (
       <p role="alert" className={`${errorBox} m-5`}>
@@ -179,7 +181,7 @@ function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props &
             <Select value={v.addressBookId} onChange={(e) => set({ addressBookId: Number(e.target.value) })}>
               {addressBooks.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name}
+                  {collectionLabel(b)}
                 </option>
               ))}
             </Select>

@@ -74,6 +74,7 @@ type server struct {
 	opts    Options
 	access  *access.Checker
 	signIns *oauth.SignIns
+	moves   moves
 }
 
 // New returns the root HTTP handler.

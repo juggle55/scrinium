@@ -208,6 +208,12 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusNotFound, phrase.NoFolder.Say()
 	case errors.Is(err, cache.ErrNotFound):
 		return http.StatusNotFound, phrase.NoMessage.Say()
+	case errors.Is(err, mailsync.ErrOwnerHasToConnect):
+		return http.StatusBadGateway, phrase.OwnerHasToConnect.Say()
+	case errors.Is(err, davstore.ErrOwnerHasToConnect):
+		return http.StatusBadGateway, phrase.OwnerHasToConnectDAV.Say()
+	case errors.Is(err, davstore.ErrServerFailed):
+		return http.StatusBadGateway, phrase.OwnersServerFailed.Say()
 	case errors.Is(err, mailsync.ErrGone):
 		return http.StatusNotFound, phrase.GoneMaybeMoved.Say()
 	case errors.Is(err, mailsync.ErrTooLarge):

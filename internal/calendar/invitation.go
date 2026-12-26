@@ -46,6 +46,7 @@ const (
 	InvitationGone     InvitationState = "gone"    // cancelled, and not in the calendar
 	InvitationOthers   InvitationState = "others"  // cancelled for others only
 	InvitationNothing  InvitationState = "nothing" // only to look at
+	InvitationShared   InvitationState = "shared"  // the same, in the mail of someone else
 )
 
 // Doubt is a reason not to believe a message.
@@ -112,9 +113,8 @@ type Invitation struct {
 	object  *davstore.Object
 }
 
-// Invitation reads a message and compares it with the calendar. It changes
-// nothing.
-func (s *Store) Invitation(ctx context.Context, userID int64, mail InvitationMail, now time.Time, loc *time.Location) (*Invitation, error) {
+// readInvitation reads what a message says. The object is nil if there is nothing to go on with.
+func readInvitation(mail InvitationMail, loc *time.Location) (*Invitation, *ics.Object) {
 	v := &Invitation{Kind: ics.MethodOther, State: InvitationNothing, Changes: []ChangedField{}, Meanwhile: []Occurrence{}, From: mail.From, SenderID: mail.SenderID}
 	message, err := ics.ReadInvitation(mail.Data, mail.Method)
 	if err != nil {
@@ -130,6 +130,25 @@ func (s *Store) Invitation(ctx context.Context, userID int64, mail InvitationMai
 	if !message.Whole() {
 		v.Count = obj.Count()
 	}
+	return v, obj
+}
+
+// InvitationForOthers is an invitation in mail that someone else shares. It is not compared with
+// any calendar, and only the owner can answer it.
+func InvitationForOthers(mail InvitationMail, loc *time.Location) Invitation {
+	v, _ := readInvitation(mail, loc)
+	v.State, v.SenderID = InvitationShared, 0
+	return *v
+}
+
+// Invitation reads a message and compares it with the calendar. It changes
+// nothing.
+func (s *Store) Invitation(ctx context.Context, userID int64, mail InvitationMail, now time.Time, loc *time.Location) (*Invitation, error) {
+	v, obj := readInvitation(mail, loc)
+	if obj == nil {
+		return v, nil
+	}
+	message := v.message
 	own, err := s.own(ctx, userID, mail.AccountID)
 	if err != nil {
 		return nil, err
@@ -255,7 +274,7 @@ func (s *Store) meanwhile(ctx context.Context, userID int64, v *Invitation, now 
 	}
 	hidden := map[int64]bool{}
 	for _, c := range calendars {
-		hidden[c.ID] = c.Hidden
+		hidden[c.ID] = c.Hidden || c.Owner != nil // the user need not be there
 	}
 	for _, o := range period.Events {
 		if !hidden[o.CalendarID] && !o.Cancelled && !o.Declined && (v.object == nil || o.EventID != v.object.ID) && len(out) < maxMeanwhile {

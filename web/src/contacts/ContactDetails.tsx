@@ -13,6 +13,7 @@ import { Lock } from "../parts";
 import { layoutOf } from "../place.ts";
 import { accountsQuery, contactMessagesQuery, contactQuery } from "../queries";
 import { useScreen } from "../screen";
+import { collectionLabel } from "../sharing";
 import { Button, LinkButton } from "../ui/Button";
 import { errorBox } from "../ui/classes";
 import { Icon } from "../ui/Icon";
@@ -186,7 +187,7 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
         {addressBook && (
           <Row label={t.contactForm.addressBook}>
             <span className="flex items-center gap-2">
-              <span className="min-w-0 break-words">{addressBook.name}</span>
+              <span className="min-w-0 break-words">{collectionLabel(addressBook)}</span>
               {addressBook.readOnly && <Lock label={t.davLogin.readOnly} />}
             </span>
           </Row>

@@ -97,7 +97,9 @@ func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Dra
 			}
 		}
 	case modeReply, modeReplyAll, modeForward:
-		_, l, m, err := s.openMessage(ctx, s.may, req.MessageID)
+		// What others share can be answered, too, but only in the user's own name: from their
+		// default address, because the message was not for them.
+		_, l, m, err := s.openMessage(ctx, s.mayShared, req.MessageID)
 		if err != nil {
 			return d, messageError(err)
 		}

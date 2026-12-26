@@ -42,6 +42,10 @@ type Mailbox struct {
 	Delimiter string `json:"delimiter"` // separates parent folders in Name
 	Role      Role   `json:"role"`
 	Unread    int    `json:"unread"`
+	// Shared means that it belongs to someone else. ReceivedShare says to whom.
+	Shared bool `json:"shared,omitempty"`
+	// OnlyRead is only set for shared ones. The user's own accounts say it themselves.
+	OnlyRead bool `json:"onlyRead,omitempty"`
 }
 
 // Role is what a folder is for.
@@ -110,7 +114,8 @@ func (s *Store) ReadBy(userID int64) *Store {
 
 func (s *Store) readerOr(owner int64) int64 { return cmp.Or(s.reader, owner) }
 
-// Mailboxes lists the folders of all accounts of a user.
+// Mailboxes lists the folders of all accounts of a user, and then those that others share
+// with them.
 func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) {
 	rows, err := s.q.Mailboxes(ctx, userID)
 	if err != nil {
@@ -120,7 +125,13 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 	for _, b := range rows {
 		list = append(list, Mailbox{ID: b.ID, AccountID: b.AccountID, Name: b.Name, Delimiter: b.Delimiter, Role: Role(b.Role), Unread: int(b.Unread)})
 	}
-	return list, nil
+	shared, err := s.q.SharedMailboxes(ctx, userID)
+	for _, b := range shared {
+		list = append(list, Mailbox{
+			ID: b.ID, AccountID: b.AccountID, Name: b.Name, Delimiter: b.Delimiter, Role: Role(b.Role), Unread: int(b.Unread), Shared: true, OnlyRead: !b.Writable,
+		})
+	}
+	return list, err
 }
 
 // messageColumns have the user as their parameter.

@@ -4,7 +4,7 @@ import { MenuButton } from "../frame/MenuButton";
 import { say, t } from "../i18n";
 import { Marked } from "../parts";
 import { layoutOf } from "../place.ts";
-import { davAccountQuery } from "../queries";
+import { davAccountQuery, receivedQuery } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useScreen } from "../screen";
 import { areaPath } from "../settings/areas.ts";
@@ -20,7 +20,7 @@ import { type PageState } from "./events.ts";
 import type { Entry } from "./layout.ts";
 import List from "./List";
 import Month from "./Month";
-import { eventsQuery, firstWeekday, useCalendarPlace, useEntries, useNewEvent, useNow } from "./shown";
+import { eventsQuery, firstWeekday, useCalendarPlace, useEntries, useLogin, useNewEvent, useNow } from "./shown";
 import TimeGrid from "./TimeGrid";
 import { useSwipe } from "./useSwipe";
 
@@ -52,8 +52,10 @@ export default function CalendarPage({ writing }: Props) {
   }, [complete, !writing, view, day]);
 
   const account = useQuery(davAccountQuery);
-  const usable = account.data?.configured && account.data.username;
-  if (account.isError || (account.data && !usable)) {
+  const usable = useLogin();
+  const shares = useQuery(receivedQuery);
+  // Not before it is known that nobody shares a calendar either.
+  if (!usable && (account.isError || (account.data && !shares.isPending))) {
     return writing || (
       <Alone>
         {account.isError ? (
@@ -151,7 +153,7 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
     selected,
     onOpen: (entry) => {
       const event = { id: entry.event.eventId, key: entry.event.key };
-      if (selected !== entry.key) {
+      if (selected !== entry.key && !entry.event.busy) {
         show({ event }, opened);
       }
     },

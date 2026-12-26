@@ -19,7 +19,7 @@ type Props = {
   /** How many messages the conversation has. */
   messages?: number;
   /** Only in views of several accounts. */
-  account?: { name: string; color: string };
+  account?: { name: string; color: string; shared?: boolean };
   /** The folder, in views where messages are from several. */
   folder?: string;
   current?: boolean;

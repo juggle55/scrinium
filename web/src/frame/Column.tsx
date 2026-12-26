@@ -14,21 +14,22 @@ import { accountsQuery } from "../queries";
 import { navigate } from "../router";
 import { useScreen } from "../screen";
 import { AreaColumn } from "../settings/AreaList";
+import type { MailShare } from "../shared.ts";
 import { Dot } from "../ui/Dot";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
 import { SplitButton } from "../ui/SplitButton";
 import { useWrite } from "../write";
-import { AccountFolders, AllFolders } from "./Folders";
+import { AccountFolders, AllFolders, SharedFolders } from "./Folders";
 
-type Props = { user: User; place: Place; /** The account chosen in the rail, or 0. */ chosen: number };
+type Props = { user: User; place: Place; /** The account chosen in the rail, or 0. */ chosen: number; share?: MailShare };
 
 /** What the column is about, as its title and for screen readers. */
 export const columnTitle = ({ part }: Place) => (part === "mail" ? "Scrinium" : t.pages[part]);
 export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calendar.calendars : part === "contacts" ? t.addressBook.addressBooks : part === "settings" ? t.pages.settings : t.frame.folders);
 
 /** The folders, or what the other parts have in their place. */
-export function ColumnContent({ user, place, chosen }: Props) {
+export function ColumnContent({ user, place, chosen, share }: Props) {
   const accounts = useQuery(accountsQuery).data;
   const phone = useScreen() === "phone";
   if (place.part === "calendar") {
@@ -46,6 +47,9 @@ export function ColumnContent({ user, place, chosen }: Props) {
   if (place.part === "settings") {
     return <AreaColumn user={user} place={place} />;
   }
+  if (share) {
+    return <SharedFolders share={share} place={place} />;
+  }
   if (accounts?.length === 0) {
     return <p className="px-2.5 py-2 text-14 text-muted">{t.pages.noAccounts}</p>;
   }
@@ -54,7 +58,7 @@ export function ColumnContent({ user, place, chosen }: Props) {
 }
 
 /** Beside the rail, where there is room. */
-export function Column({ place, chosen, user }: Props) {
+export function Column({ place, chosen, share, user }: Props) {
   return (
     <nav aria-label={columnLabel(place)} className="flex w-68 shrink-0 flex-col border-r border-line bg-surface-side">
       <div className="flex shrink-0 items-center px-3 pt-3 pb-1.5">
@@ -63,14 +67,14 @@ export function Column({ place, chosen, user }: Props) {
       </div>
       <CreateButton place={place} chosen={chosen} className="mx-3 mb-3.5 shrink-0" />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        <ColumnContent user={user} place={place} chosen={chosen} />
+        <ColumnContent user={user} place={place} chosen={chosen} share={share} />
       </div>
     </nav>
   );
 }
 
 /** What the part is for: a new message, event or contact. */
-export function CreateButton({ place, chosen, className }: Omit<Props, "user"> & { className?: string }): ReactNode {
+export function CreateButton({ place, chosen, className }: Omit<Props, "user" | "share"> & { className?: string }): ReactNode {
   switch (place.part) {
     case "mail":
       return <WriteButton chosen={chosen} className={className} />;

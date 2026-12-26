@@ -10,6 +10,8 @@ import { Failure } from "../parts";
 import { accountsQuery, outboxQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { useKeyboard } from "../screen";
+import { sameOwner } from "../shared.ts";
+import { collectionLabel } from "../sharing";
 import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
@@ -63,14 +65,14 @@ export default function EventForm(props: Props) {
   if (writable.length === 0) {
     body = null; // the calendars are loading
   } else if (restored) {
-    body = <Fields {...props} close={close} calendars={writable} input={restored} />;
+    body = <Fields {...props} close={close} calendars={restored.event ? sameOwner(writable, restored.event.calendarId) : writable} input={restored} />;
   } else if (!edit) {
     const calendar = writable.find((c) => c.id === lastCalendar) ?? writable.find((c) => !c.hidden) ?? writable[0];
     const values = newValues(form.day ?? today(Date.now(), timeZone), form.minutes ?? 9 * 60, timeZone, calendar.id);
     body = <Fields {...props} close={close} calendars={writable} input={{ before: values, values }} />;
   } else if (event.data) {
     const values = toValues(event.data, timeZone);
-    body = <Fields {...props} close={close} calendars={writable} input={{ before: values, values, event: event.data }} />;
+    body = <Fields {...props} close={close} calendars={sameOwner(writable, event.data.calendarId)} input={{ before: values, values, event: event.data }} />;
   } else if (event.isError) {
     body = (
       <p role="alert" className={`${errorBox} m-5`}>
@@ -101,7 +103,9 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
   const [typed, setTyped] = useState("");
   const [tried, setTried] = useState(false); // to save something that is not an address
   const left = takePeople(typed, true);
-  const values = left.people.length > 0 ? { ...v, people: addPeople(v.people, left.people) } : v;
+  /** Nobody invites in the name of someone else. */
+  const owner = calendars.find((c) => c.id === v.calendarId)?.owner;
+  const values = owner ? { ...v, people: [] } : left.people.length > 0 ? { ...v, people: addPeople(v.people, left.people) } : v;
   const accounts = useQuery(accountsQuery).data;
   const senders = possibleSenders(accounts, v.senderId);
   // The address from before may be one of a read-only account by now.
@@ -160,7 +164,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
           return;
         }
         setTried(true);
-        if (left.rest) {
+        if (left.rest && !owner) {
           return; // the form says that it is not an address
         }
         if (edit && !isDirty(first.before, values)) {
@@ -207,7 +211,9 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
           />
           {!v.allDay && <TimeZone value={v.timeZone} known={[first.before.timeZone, timeZone]} onChange={(zone) => set({ timeZone: zone })} />}
           {repeatable && <Repetition v={v} set={set} rule={first.event?.recurrence ?? ""} keep={first.before.unit === "keep"} timeZone={timeZone} />}
-          {edit?.only ? (
+          {owner ? (
+            <p className="text-muted">{t.form.noGuests({ owner: owner.name })}</p>
+          ) : edit?.only ? (
             v.people.length > 0 && <p className="text-muted">{t.form.peopleOfSeries}</p>
           ) : (
             <>
@@ -255,7 +261,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
           <Select value={v.calendarId} disabled={edit?.only} onChange={(e) => set({ calendarId: Number(e.target.value) })}>
             {calendars.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {collectionLabel(c)}
               </option>
             ))}
           </Select>

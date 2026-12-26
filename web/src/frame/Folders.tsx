@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Account, Role, View } from "../api";
+import type { Account, Mailbox, Role, View } from "../api";
 import { sortFolders } from "../folders";
 import { say, t } from "../i18n";
 import { Lock } from "../parts";
@@ -7,9 +7,13 @@ import { mailboxPath, viewPath, views, type Place } from "../place.ts";
 import { accountsQuery, draftsQuery, mailboxesQuery, outboxQuery, viewsQuery } from "../queries";
 import { navigate } from "../router";
 import { accountPath } from "../settings/areas.ts";
+import { foldersOf, shareOfFolder, type MailShare } from "../shared.ts";
+import { shareLabel } from "../sharing";
 import { createStore } from "../store";
 import { Dot } from "../ui/Dot";
 import { FolderRow } from "../ui/FolderRow";
+import { Icon } from "../ui/Icon";
+import { useShares } from "../useShares";
 import { hasProblem, useStatuses } from "./Rail";
 
 const storageKey = "scrinium.openFolders";
@@ -42,7 +46,9 @@ export function AllFolders({ place }: { place: Place }) {
   const summaries = useQuery(viewsQuery).data ?? [];
   const drafts = useQuery(draftsQuery).data?.length ?? 0;
   const open = opened.use();
-  const several = accounts.filter((a) => a.enabled).length > 1;
+  const mailboxes = useQuery(mailboxesQuery).data;
+  const shares = useShares();
+  const several = accounts.filter((a) => a.enabled).length + (summaries.find((s) => s.view === "inbox")?.shared?.length ?? 0) > 1;
   const list = place.list && "view" in place.list ? place.list : undefined;
 
   const shown = views.filter((v) => summaries.some((s) => s.view === v) || v === "inbox" || (v === "drafts" && (drafts > 0 || place.path === "/drafts")));
@@ -55,7 +61,9 @@ export function AllFolders({ place }: { place: Place }) {
         const path = view === "drafts" ? "/drafts" : viewPath(view);
         const count = view === "drafts" ? drafts : (summary?.unread ?? 0);
         const parts = several ? (summary?.accounts ?? []) : [];
-        const isOpen = open.includes(view) && parts.length > 0;
+        const shared = several ? (summary?.shared ?? []) : [];
+        const canOpen = parts.length + shared.length > 0;
+        const isOpen = open.includes(view) && canOpen;
         return (
           <div key={view}>
             <FolderRow
@@ -68,7 +76,7 @@ export function AllFolders({ place }: { place: Place }) {
               current={place.path === path || (!isOpen && list?.view === view)}
               onSelect={() => navigate(path)}
               open={isOpen}
-              onToggle={parts.length > 0 ? () => toggle(view) : undefined}
+              onToggle={canOpen ? () => toggle(view) : undefined}
             />
             {isOpen &&
               parts.map((p) => {
@@ -87,6 +95,27 @@ export function AllFolders({ place }: { place: Place }) {
                       onSelect={() => navigate(viewPath(view, p.accountId))}
                     >
                       {account.readOnly && <Lock label={t.account.isReadOnly} />}
+                    </FolderRow>
+                  )
+                );
+              })}
+            {isOpen &&
+              shared.map((b) => {
+                const share = shareOfFolder(b.mailboxId, mailboxes, shares);
+                return (
+                  share && (
+                    <FolderRow
+                      key={`s${b.mailboxId}`}
+                      name={share.owner}
+                      color={share.color}
+                      count={b.unread}
+                      countLabel={t.pages.unread({ n: b.unread })}
+                      countKind="strong"
+                      depth={1}
+                      current={place.path === mailboxPath(b.mailboxId)}
+                      onSelect={() => navigate(mailboxPath(b.mailboxId))}
+                    >
+                      <Shared label={shareLabel(share)} />
                     </FolderRow>
                   )
                 );
@@ -178,7 +207,42 @@ export function AccountFolders({ account, place }: { account: Account; place: Pl
         {status?.state === "paused" && <span className="font-normal">{t.pages.paused}</span>}
       </h2>
       <Problem account={account} />
-      {sortFolders(mailboxes.filter((m) => m.accountId === account.id)).map(({ mailbox, label, depth }) => (
+      <Tree folders={mailboxes.filter((m) => m.accountId === account.id && !m.shared)} place={place} />
+    </section>
+  );
+}
+
+/** The folders that someone else shares: all of an account, or a single one. */
+export function SharedFolders({ share, place }: { share: MailShare; place: Place }) {
+  const mailboxes = useQuery(mailboxesQuery).data;
+  return (
+    <section aria-label={shareLabel(share)}>
+      <h2 className="flex min-h-8 items-center gap-2 px-2.5 pb-1 text-12 font-semibold text-muted">
+        <Dot color={share.color} />
+        <span className="min-w-0 flex-1 truncate" title={shareLabel(share)}>
+          {share.mailboxId ? share.account : share.name}
+        </span>
+        {share.permission === "read" && <Lock label={t.sharing.permissions.read} />}
+        {share.state === "paused" && <span className="font-normal">{t.pages.paused}</span>}
+      </h2>
+      <p className="px-2.5 pb-1.5 text-12 text-muted">{t.received.fromOwner({ owner: share.owner })}</p>
+      {share.state === "stopped" && <p className="px-2.5 py-1.5 text-12 text-danger">{t.received.states.stopped({ owner: share.owner })}</p>}
+      <Tree folders={foldersOf(share, mailboxes)} place={place} />
+    </section>
+  );
+}
+
+/** Marks what belongs to someone else. */
+const Shared = ({ label }: { label: string }) => (
+  <span title={label} className="shrink-0 text-muted">
+    <Icon name="shared" size={14} label={label} />
+  </span>
+);
+
+function Tree({ folders, place }: { folders: Mailbox[]; place: Place }) {
+  return (
+    <>
+      {sortFolders(folders).map(({ mailbox, label, depth }) => (
         <FolderRow
           key={mailbox.id}
           name={label}
@@ -192,6 +256,6 @@ export function AccountFolders({ account, place }: { account: Account; place: Pl
           onSelect={() => navigate(mailboxPath(mailbox.id))}
         />
       ))}
-    </section>
+    </>
   );
 }

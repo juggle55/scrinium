@@ -62,7 +62,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   if (!e) {
     return <p>{t.invitation.unreadable}</p>;
   }
-  const usable = calendars?.status ? calendars.calendars.filter((c) => !c.readOnly) : [];
+  const usable = calendars?.status ? calendars.calendars.filter((c) => !c.readOnly && !c.owner) : [];
   const reply = v.kind === "reply" ? v.answerer : null;
   const active = v.state === "new" || v.state === "same" || v.state === "newer";
   const inCalendar = !!v.version; // also if this occurrence is not
@@ -253,6 +253,9 @@ function Enter({ v, disabled, onEnter }: { v: Data; disabled: boolean; onEnter: 
 
 /** Why there is nothing to do, or what was done already. */
 function State({ v }: { v: Data }) {
+  if (v.state === "shared") {
+    return <p className="text-muted">{t.invitation.states.shared}</p>;
+  }
   if (v.kind === "other" || v.kind === "counter") {
     return <p className="text-muted">{v.kind === "counter" ? t.invitation.counter : t.invitation.unsupported}</p>;
   }

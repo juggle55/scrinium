@@ -100,11 +100,30 @@ func (s Server) imap(ctx context.Context, updates *imapclient.UnilateralDataHand
 	defer stop()
 
 	client, err := s.loginIMAP(conn, updates)
+	if err == nil {
+		err = allowUTF8(client)
+	}
 	if err != nil {
 		conn.Close()
 		return nil, s.explain(ctx, err)
 	}
 	return client, nil
+}
+
+// allowUTF8 makes the server take names of folders in UTF-8, which is how go-imap writes them
+// for a server with IMAP4rev2. Dovecot has that, but refuses to open a folder with an umlaut
+// before ENABLE. It is not IMAP4rev2 that is switched on, because Dovecot then answers with
+// VANISHED, which go-imap does not know.
+func allowUTF8(c *imapclient.Client) error {
+	if caps := c.Caps(); !caps.Has(imap.CapIMAP4rev2) || !caps.Has(imap.CapUTF8Accept) {
+		return nil
+	}
+	_, err := c.Enable(imap.CapUTF8Accept).Wait()
+	var refused *imap.Error
+	if errors.As(err, &refused) {
+		return nil
+	}
+	return err
 }
 
 func (s Server) loginIMAP(conn net.Conn, updates *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {

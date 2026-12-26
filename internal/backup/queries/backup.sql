@@ -21,7 +21,8 @@ FROM shares AS s JOIN users AS o ON o.id = s.owner_id JOIN users AS g ON g.id = 
 -- name: Sealed :many
 -- Everything that needs the secret key, apart from what a restore removes or Scrinium makes anew.
 SELECT CAST(secret_enc AS BLOB) AS sealed FROM accounts WHERE secret_enc IS NOT NULL
-UNION ALL SELECT password_enc FROM dav_accounts;
+UNION ALL SELECT password_enc FROM dav_accounts WHERE username <> ''
+UNION ALL SELECT address_enc FROM subscriptions;
 
 -- name: LockUser :exec
 UPDATE users SET locked = 1 WHERE id = ?;

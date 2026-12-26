@@ -28,10 +28,12 @@ type Props = {
   exportUrl?: string;
   /** Called after each change. */
   onChanged: () => void;
+  /** Leads to another dialog. */
+  instead?: { label: string; run: () => void };
 };
 
 /** Creates a calendar or an address book, or changes and deletes one. */
-export default function CollectionDialog({ texts, before, serverReadOnly = false, readOnlyEnds, onSave, onRemove, share, exportUrl, onChanged }: Props) {
+export default function CollectionDialog({ texts, before, serverReadOnly = false, readOnlyEnds, onSave, onRemove, share, exportUrl, onChanged, instead }: Props) {
   const [name, setName] = useState(before.name);
   const [color, setColor] = useState(before.color);
   const [readOnly, setReadOnly] = useState(before.readOnly);
@@ -105,6 +107,18 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
             className="text-14 font-medium text-danger hover:underline"
           >
             {texts.remove}
+          </button>
+        )}
+        {instead && (
+          <button
+            type="button"
+            onClick={() => {
+              closeDialog();
+              instead.run();
+            }}
+            className="block min-h-11 text-left text-14 font-medium text-accent hover:underline"
+          >
+            {instead.label}
           </button>
         )}
         <Buttons>

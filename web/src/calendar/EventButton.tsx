@@ -2,7 +2,6 @@ import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { describe } from "./format.ts";
 import type { Entry } from "./layout.ts";
 import { cancelled, filled as fill } from "../themes/data.ts";
-import { t } from "../i18n";
 
 type Props = {
   entry: Entry;
@@ -28,7 +27,7 @@ export default function EventButton({ entry, timeZone, selected, onOpen, onGrab,
       data-event={entry.key}
       data-pending={entry.pending}
       aria-label={label}
-      aria-expanded={entry.event.busy ? undefined : active}
+      aria-expanded={entry.event.busy || entry.event.birthday ? undefined : active}
       title={label}
       aria-disabled={entry.event.busy || undefined}
       // The first click has opened it, and what is here now is something else.
@@ -45,6 +44,3 @@ export default function EventButton({ entry, timeZone, selected, onOpen, onGrab,
     </button>
   );
 }
-
-/** A private event of someone else says only that they are busy. */
-export const eventTitle = ({ event }: Entry) => (event.busy ? t.event.busy : event.title || t.event.noTitle);

@@ -4,8 +4,11 @@ import { api, type Calendar } from "../api";
 import { useFold } from "../closedLists";
 import CollectionList from "../CollectionList";
 import { SharedCollections } from "../SharedCollections";
+import { fullDateTime } from "../format";
 import { t } from "../i18n";
 import { calendarsQuery, updateNow } from "../queries";
+import { navigate } from "../router";
+import { areaPath } from "../settings/areas.ts";
 import { filled } from "../themes/data.ts";
 
 /** The calendars, below the small month. */
@@ -15,23 +18,31 @@ export default function CalendarList() {
   if (!data) {
     return null;
   }
+  const own = data.calendars.filter((c) => !c.owner);
   /** Shows it at once, and what the server says later. */
   const hideNow = (id: number, hidden: boolean, save: () => Promise<unknown>) =>
     updateNow(calendarsQuery.queryKey, (old) => ({ ...old, calendars: old.calendars.map((c) => (c.id === id ? { ...c, hidden } : c)) }), save);
   const color = (c: Calendar) => filled(c.color).backgroundColor;
   return (
     <>
-      {/* Without a login, there are none of one's own. */}
-      {data.status && (
+      {/* Without a login, only those that need no server. */}
+      {(data.status || own.length > 0) && (
         <CollectionList
           title={t.calendar.calendars}
           texts={t.calendar}
-          items={data.calendars.filter((c) => !c.owner)}
+          items={own}
           color={color}
-          onHide={({ id }, hidden) => hideNow(id, hidden, () => api.updateCalendar(id, { hidden }))}
+          onHide={({ id, birthdays }, hidden) => hideNow(id, hidden, () => (birthdays ? api.updateBirthdays({ hidden }) : api.updateCalendar(id, { hidden })))}
           fold={fold()}
-          onCreate={() => showDialog({ kind: "calendar" })}
-          onChange={(calendar) => showDialog({ kind: "calendar", calendar })}
+          onCreate={() => showDialog({ kind: data.status ? "calendar" : "subscription" })}
+          onChange={(calendar) => {
+            if (calendar.birthdays) {
+              navigate(areaPath("calendar"));
+            } else {
+              showDialog({ kind: calendar.subscription ? "subscription" : "calendar", calendar });
+            }
+          }}
+          trouble={({ subscription }) => (subscription?.lastError ? t.subscription.outdated({ time: fullDateTime(subscription.lastSuccess) }) : undefined)}
         />
       )}
       <SharedCollections kind="calendar" texts={t.calendar} items={data.calendars} color={color} hideNow={({ id }, hidden, save) => hideNow(id, hidden, save)} />

@@ -60,7 +60,8 @@ func (q *Queries) EventData(ctx context.Context, id int64) (string, error) {
 }
 
 const eventsBetween = `-- name: EventsBetween :many
-SELECT o.id, o.collection_id, o.data, CAST(c.user_id <> ?1 AS BOOLEAN) AS shared FROM dav_collections AS c
+SELECT o.id, o.collection_id, o.data, CAST(c.user_id <> ?1 AS BOOLEAN) AS shared, c.subscribed,
+    CAST(c.user_id = ?1 AND c.read_only AND NOT c.subscribed AND NOT c.hidden AS BOOLEAN) AS made_by_server FROM dav_collections AS c
 JOIN events AS e ON e.collection_id = c.id JOIN dav_objects AS o ON o.id = e.object_id
 WHERE (c.user_id = ?1 OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden)) AND c.kind = 'calendar' AND e.first_at < ?2 AND (e.last_at IS NULL OR e.last_at >= CAST(?3 AS INTEGER)) ORDER BY o.id
 `
@@ -76,6 +77,8 @@ type EventsBetweenRow struct {
 	CollectionID int64
 	Data         string
 	Shared       bool
+	Subscribed   bool
+	MadeByServer bool
 }
 
 // With those that others share, unless the user hides them.
@@ -93,6 +96,8 @@ func (q *Queries) EventsBetween(ctx context.Context, arg EventsBetweenParams) ([
 			&i.CollectionID,
 			&i.Data,
 			&i.Shared,
+			&i.Subscribed,
+			&i.MadeByServer,
 		); err != nil {
 			return nil, err
 		}
@@ -110,7 +115,7 @@ func (q *Queries) EventsBetween(ctx context.Context, arg EventsBetweenParams) ([
 const eventsWithAlarms = `-- name: EventsWithAlarms :many
 SELECT o.id, o.collection_id, o.uid, o.data, CAST(c.user_id <> ?1 AS BOOLEAN) AS shared FROM dav_collections AS c
 JOIN events AS e ON e.collection_id = c.id JOIN dav_objects AS o ON o.id = e.object_id
-WHERE ((c.user_id = ?1 AND NOT c.hidden) OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden AND w.remind)) AND c.kind = 'calendar' AND e.first_at < ?2 AND (e.last_at IS NULL OR e.last_at >= CAST(?3 AS INTEGER))
+WHERE ((c.user_id = ?1 AND NOT c.hidden AND NOT EXISTS (SELECT 1 FROM subscriptions AS s WHERE s.collection_id = c.id AND NOT s.remind)) OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden AND w.remind)) AND c.kind = 'calendar' AND e.first_at < ?2 AND (e.last_at IS NULL OR e.last_at >= CAST(?3 AS INTEGER))
     AND instr(o.data, 'BEGIN:VALARM') > 0
 `
 
@@ -128,7 +133,7 @@ type EventsWithAlarmsRow struct {
 	Shared       bool
 }
 
-// Those that others share only if the user wants that.
+// Those that others share and those from an address only if the user wants that.
 func (q *Queries) EventsWithAlarms(ctx context.Context, arg EventsWithAlarmsParams) ([]EventsWithAlarmsRow, error) {
 	rows, err := q.db.QueryContext(ctx, eventsWithAlarms, arg.UserID, arg.Before, arg.From)
 	if err != nil {

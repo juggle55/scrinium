@@ -213,6 +213,7 @@ func (s *server) deleteUser(ctx context.Context, in byID) (out deletedUser, err 
 	s.opts.Transfer.Forget(in.ID)
 	s.opts.Unsubscribe.Forget(in.ID)
 	s.opts.CalendarEditor.Forget(in.ID)
+	s.opts.Feeds.Forget(in.ID)
 	s.opts.ContactsEditor.Forget(in.ID)
 	return deletedUser{phrase.UserDeleted.Say()}, nil
 }

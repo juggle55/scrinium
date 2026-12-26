@@ -577,6 +577,7 @@ var everything = []string{
 
 	`INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?1, 'me', x'')`,
 	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (?1, ?1, 'calendar', '/c/', '', '', 0)`,
+	`INSERT INTO subscriptions (collection_id, address_enc, host, next_at) VALUES (?1, x'', '', 0)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (?1 * 10, ?1, '/c/e', '', '', ''), (?1 * 10 + 1, ?1, '/c/p', '', '', '')`,
 	`INSERT INTO events (object_id, collection_id, first_at) VALUES (?1 * 10, ?1, 0)`,
 	`INSERT INTO event_texts (id, object_id, key, repeats) VALUES (?1, ?1 * 10, '', 0)`,

@@ -20,6 +20,8 @@ type Props<T extends Item> = {
   /** Both are missing for what others share. */
   onCreate?: () => void;
   onChange?: (item: T) => void;
+  /** What is wrong with one, below its name. */
+  trouble?: (item: T) => string | undefined;
   /** Below the title, also while the list is closed. */
   note?: string;
   /** The title opens and closes the list. */
@@ -27,7 +29,7 @@ type Props<T extends Item> = {
 };
 
 /** Calendars or address books in the column, to hide, show and change them. */
-export default function CollectionList<T extends Item>({ title, texts, items, color, onHide, onCreate, onChange, note, fold }: Props<T>) {
+export default function CollectionList<T extends Item>({ title, texts, items, color, onHide, onCreate, onChange, trouble, note, fold }: Props<T>) {
   const hide = useMutation({ mutationFn: ({ item, hidden }: { item: T; hidden: boolean }) => onHide(item, hidden) });
   const { open, onToggle } = fold;
   return (
@@ -45,19 +47,22 @@ export default function CollectionList<T extends Item>({ title, texts, items, co
       </div>
       {note && <p className={`px-2.5 pb-1 text-12 ${errorText}`}>{note}</p>}
       {(open ? items : []).map((item) => (
-        <div key={item.id} className="flex items-center rounded-row pl-2.5 hover:bg-selected/50">
-          <Check checked={!item.hidden} onChange={(e) => hide.mutate({ item, hidden: !e.target.checked })} className="flex-1">
-            {color && <Dot color={color(item)} size={10} />}
-            <span className={`min-w-0 truncate ${item.hidden ? "text-muted" : ""}`} title={item.name}>
-              {item.name}
-            </span>
-          </Check>
-          {item.readOnly && <Lock label={t.davLogin.readOnly} />}
-          {onChange ? (
-            <IconButton icon="drafts" iconSize={16} label={texts.changeOne({ name: item.name })} tone="plain" onClick={() => onChange(item)} />
-          ) : (
-            item.readOnly && <span className="w-3" />
-          )}
+        <div key={item.id}>
+          <div className="flex items-center rounded-row pl-2.5 hover:bg-selected/50">
+            <Check checked={!item.hidden} onChange={(e) => hide.mutate({ item, hidden: !e.target.checked })} className="flex-1">
+              {color && <Dot color={color(item)} size={10} />}
+              <span className={`min-w-0 truncate ${item.hidden ? "text-muted" : ""}`} title={item.name}>
+                {item.name}
+              </span>
+            </Check>
+            {item.readOnly && <Lock label={t.davLogin.readOnly} />}
+            {onChange ? (
+              <IconButton icon="drafts" iconSize={16} label={texts.changeOne({ name: item.name })} tone="plain" onClick={() => onChange(item)} />
+            ) : (
+              item.readOnly && <span className="w-3" />
+            )}
+          </div>
+          {trouble?.(item) && <p className={`pr-2.5 pb-1 pl-9 text-12 ${errorText}`}>{trouble(item)}</p>}
         </div>
       ))}
       {hide.isError && (

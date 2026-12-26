@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { contactPath } from "../contacts/edit.ts";
 import { MenuButton } from "../frame/MenuButton";
 import { say, t } from "../i18n";
 import { Marked } from "../parts";
 import { layoutOf } from "../place.ts";
-import { davAccountQuery, receivedQuery } from "../queries";
+import { calendarsQuery, davAccountQuery, receivedQuery } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useScreen } from "../screen";
 import { areaPath } from "../settings/areas.ts";
@@ -59,8 +60,9 @@ export default function CalendarPage({ writing }: Props) {
   const account = useQuery(davAccountQuery);
   const usable = useLogin();
   const shares = useQuery(receivedQuery);
+  const others = useQuery(calendarsQuery);
   // Not before it is known that nobody shares a calendar either.
-  if (!usable && (account.isError || (account.data && !shares.isPending))) {
+  if (!usable && (account.isError || (account.data && !shares.isPending && !others.isPending))) {
     return writing || (
       <Alone>
         {account.isError ? (
@@ -169,6 +171,10 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
     timeZone,
     selected,
     onOpen: (entry) => {
+      if (entry.event.birthday) {
+        navigate(contactPath(entry.event.birthday.contactId));
+        return;
+      }
       const event = { id: entry.event.eventId, key: entry.event.key };
       if (selected !== entry.key && !entry.event.busy) {
         show({ event }, opened);

@@ -18,6 +18,8 @@ export type Dialog =
   | { kind: "choose"; title: string; options: { label: string; run: () => void }[]; onCancel?: () => void }
   /** Without a calendar, it creates one. */
   | { kind: "calendar"; calendar?: Calendar }
+  /** A calendar from an address. Without one, it subscribes to it. */
+  | { kind: "subscription"; calendar?: Calendar }
   /** The same for an address book. */
   | { kind: "addressBook"; addressBook?: AddressBook }
   /** Asks whether participants should be told. */

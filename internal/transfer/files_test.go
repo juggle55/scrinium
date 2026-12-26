@@ -111,11 +111,11 @@ func TestDecode(t *testing.T) {
 		little.Write([]byte{byte(u), byte(u >> 8)})
 	}
 	for name, data := range map[string]string{"utf-8": want, "mark": "\xef\xbb\xbf" + want, "utf-16": little.String(), "windows": "FN:J\xf6rg \x80", "control": "FN:J\x0börg\x00 €"} {
-		if got := decode([]byte(data)); got != want {
+		if got := Decode([]byte(data)); got != want {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	if got := decode([]byte("a\rb")); got != "a\nb" {
+	if got := Decode([]byte("a\rb")); got != "a\nb" {
 		t.Errorf("%q", got)
 	}
 }

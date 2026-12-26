@@ -246,6 +246,12 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/calendars/$calendar", body: `{"hidden":true}`, code: "noCalendar", writes: true},
 		{path: "/api/v1/calendars/$calendar", body: `{"name":"x"}`, code: "noCalendar", writes: true},
 	},
+	"PATCH /api/v1/calendars/birthdays":           nil,
+	"POST /api/v1/calendars/subscriptions":        nil,
+	"POST /api/v1/calendars/subscriptions/look":   nil,
+	"PATCH /api/v1/calendars/subscriptions/{id}":  {{path: "/api/v1/calendars/subscriptions/$calendar", body: `{"name":"x"}`, code: "noCalendar", writes: true}},
+	"DELETE /api/v1/calendars/subscriptions/{id}": {{path: "/api/v1/calendars/subscriptions/$calendar", code: "noCalendar", writes: true}},
+
 	"DELETE /api/v1/calendars/{id}":     {{path: "/api/v1/calendars/$calendar", body: `{"name":"Work"}`, code: "noCalendar", writes: true}},
 	"POST /api/v1/calendars/refresh":    nil,
 	"GET /api/v1/calendars/{id}/export": {{path: "/api/v1/calendars/$calendar/export", code: "noCalendar"}},

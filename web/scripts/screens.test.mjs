@@ -8,6 +8,7 @@ import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } fr
 import "./screens/calendar.test.mjs";
 import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
+import "./screens/feeds.test.mjs";
 import "./screens/folders.test.mjs";
 import "./screens/images.test.mjs";
 import "./screens/invite.test.mjs";

@@ -165,6 +165,18 @@ export type Texts = {
     title: string;
   };
   badAnswer: (args: { path: string; status: string }) => string;
+  birthdays: {
+    note: string;
+    remind: string;
+    reminders: {
+      day: string;
+      dayBefore: string;
+      none: string;
+    };
+    show: string;
+    title: string;
+    withAge: (args: { name: string; age: string }) => string;
+  };
   blocks: {
     close: string;
     download: (args: { name: string }) => string;
@@ -1314,6 +1326,29 @@ export type Texts = {
       write: string;
     };
     note: string;
+    title: string;
+  };
+  subscription: {
+    about: string;
+    address: string;
+    addressNote: string;
+    create: string;
+    created: (args: { name: string }) => string;
+    end: string;
+    endText: string;
+    endTitle: (args: { name: string }) => string;
+    ended: (args: { name: string }) => string;
+    found: (args: { n: number; host: string }) => string;
+    from: (args: { host: string }) => string;
+    instead: string;
+    leftOut: (args: { n: number }) => string;
+    loaded: (args: { time: string }) => string;
+    look: string;
+    note: string;
+    outdated: (args: { time: string }) => string;
+    remind: string;
+    remindNote: string;
+    subscribe: string;
     title: string;
   };
   templates: {

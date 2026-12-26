@@ -21,6 +21,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
@@ -224,6 +225,15 @@ var apiTypes = []struct {
 	{"SavedContact", contacts.Saved{}},
 	{"ContactRefusal", contactRefusal{}},
 	{"Calendar", calendar.Calendar{}},
+	{"CalendarSubscription", calendar.Subscription{}},
+	{"CalendarAddress", feeds.Address{}},
+	{"CalendarPreview", feeds.Preview{}},
+	{"NewSubscription", feeds.NewSubscription{}},
+	{"SubscriptionChange", feeds.Change{}},
+	{"BirthdayReminder", calendar.BirthdayReminder("")},
+	{"BirthdaySettings", calendar.BirthdaySettings{}},
+	{"BirthdaysChange", birthdaysChange{}},
+	{"Birthday", calendar.Birthday{}},
 	{"NewCalendar", calendar.NewCalendar{}},
 	{"CalendarChange", calendarChange{}},
 	{"CalendarRemoval", calendarRemoval{}},

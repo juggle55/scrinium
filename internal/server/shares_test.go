@@ -84,15 +84,17 @@ var whenShared = map[string][]shareResult{
 	"POST /api/v1/messages/{id}/invitation": {{owner, owner}},
 	"POST /api/v1/drafts":                   {{works, works}, {works, works}, {reading, owner}},
 
-	"PATCH /api/v1/calendars/{id}":             {{owner, owner}, {reading, owner}},
-	"DELETE /api/v1/calendars/{id}":            {{reading, owner}},
-	"GET /api/v1/calendars/{id}/export":        {{owner, owner}}, // it has private events
-	"POST /api/v1/calendar/events":             {{reading, works}},
-	"GET /api/v1/calendar/events/{id}":         {{works, works}, {noSeries, noSeries}},
-	"PUT /api/v1/calendar/events/{id}":         {{reading, works}, {reading, noSeries}, {reading, owner}},
-	"DELETE /api/v1/calendar/events/{id}":      {{reading, works}},
-	"POST /api/v1/calendar/events/{id}/answer": {{reading, owner}},
-	"POST /api/v1/calendar/events/{id}/invite": {{reading, owner}},
+	"PATCH /api/v1/calendars/{id}":                {{owner, owner}, {reading, owner}},
+	"PATCH /api/v1/calendars/subscriptions/{id}":  {{owner, owner}},
+	"DELETE /api/v1/calendars/subscriptions/{id}": {{owner, owner}},
+	"DELETE /api/v1/calendars/{id}":               {{reading, owner}},
+	"GET /api/v1/calendars/{id}/export":           {{owner, owner}}, // it has private events
+	"POST /api/v1/calendar/events":                {{reading, works}},
+	"GET /api/v1/calendar/events/{id}":            {{works, works}, {noSeries, noSeries}},
+	"PUT /api/v1/calendar/events/{id}":            {{reading, works}, {reading, noSeries}, {reading, owner}},
+	"DELETE /api/v1/calendar/events/{id}":         {{reading, works}},
+	"POST /api/v1/calendar/events/{id}/answer":    {{reading, owner}},
+	"POST /api/v1/calendar/events/{id}/invite":    {{reading, owner}},
 
 	"PATCH /api/v1/address-books/{id}":      {{owner, owner}, {reading, owner}},
 	"DELETE /api/v1/address-books/{id}":     {{reading, owner}},

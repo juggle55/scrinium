@@ -42,6 +42,12 @@ sql:
     gen: {go: {<<: *go, out: internal/calendar/queries}}
   - engine: sqlite
     schema: internal/db/migrations
+    queries: internal/calendar/feeds/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/calendar/feeds/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
     queries: internal/contacts/queries
     database: *database
     rules: *rules
@@ -95,6 +101,7 @@ overrides:
       - {column: contacts.has_photo, go_type: bool}
       - {column: dav_collections.hidden, go_type: bool}
       - {column: dav_collections.read_only, go_type: bool}
+      - {column: dav_collections.subscribed, go_type: bool}
       - {column: dav_collections.user_read_only, go_type: bool}
       - {column: dav_collections.writable, go_type: bool}
       - {column: dav_objects.unreadable, go_type: bool}
@@ -111,6 +118,9 @@ overrides:
       - {column: shares.notify, go_type: bool}
       - {column: shares.remind, go_type: bool}
       - {column: users.admin, go_type: bool}
+      - {column: subscriptions.remind, go_type: bool}
+      - {column: users.birthdays, go_type: bool}
+      - {column: users.birthdays_hidden, go_type: bool}
       - {column: users.conversations, go_type: bool}
       - {column: users.formatting, go_type: bool}
       - {column: users.locked, go_type: bool}
@@ -126,4 +136,5 @@ overrides:
       - {column: outbox.attempts, go_type: int}
       - {column: passkeys.algorithm, go_type: {import: github.com/juggle55/scrinium/internal/webauthn, type: Algorithm}}
       - {column: passkeys.counter, go_type: uint32}
+      - {column: subscriptions.failures, go_type: int}
       - {column: users.undo_seconds, go_type: int}

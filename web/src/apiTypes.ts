@@ -1620,10 +1620,89 @@ export type Calendar = {
    */
   invitations: boolean;
   /**
+   * birthdays is set for the calendar that is made of the contacts. It has no name, and 0 as
+   * its id.
+   */
+  birthdays?: boolean;
+  /** subscription is set for a calendar that is loaded from an address. */
+  subscription?: CalendarSubscription;
+  /**
    * owner is only set for a calendar that someone else shares. Hidden is then the choice for
    * the share, and readOnly is about what the user may do.
    */
   owner?: CollectionOwner;
+};
+
+/** CalendarSubscription is where a calendar comes from, and whether that works. */
+export type CalendarSubscription = {
+  host: string;
+  /** remind is whether its events remind. That is up to the user, and not to the file. */
+  remind: boolean;
+  /** RFC 3339, empty if never */
+  lastSuccess: string;
+  /** lastError is missing while everything works. */
+  lastError?: ServerText;
+};
+
+/** CalendarAddress is what the user has entered. */
+export type CalendarAddress = {
+  address: string;
+};
+
+/** CalendarPreview is what is at an address. */
+export type CalendarPreview = {
+  /** from the file, or else the host */
+  name: string;
+  /** #rrggbb, or empty */
+  color: string;
+  host: string;
+  events: number;
+  /** leftOut counts events that are damaged. */
+  leftOut: number;
+};
+
+/** NewSubscription is a calendar to subscribe to. */
+export type NewSubscription = {
+  address: string;
+  name: string;
+  /** #rrggbb */
+  color: string;
+};
+
+/** SubscriptionChange leaves out what stays. */
+export type SubscriptionChange = {
+  name: string | null;
+  /** #rrggbb */
+  color: string | null;
+  remind: boolean | null;
+};
+
+/** BirthdayReminder is when to remind of a birthday, always at nine o'clock. */
+export type BirthdayReminder =
+  | ""
+  | "day"
+  | "dayBefore";
+
+/** BirthdaySettings is whether the user wants to see birthdays. */
+export type BirthdaySettings = {
+  shown: boolean;
+  /** hidden is like that of other calendars. */
+  hidden: boolean;
+  remind: BirthdayReminder;
+};
+
+/** BirthdaysChange leaves out what stays. */
+export type BirthdaysChange = {
+  shown: boolean | null;
+  hidden: boolean | null;
+  remind: BirthdayReminder | null;
+};
+
+/** Birthday is what differs in an occurrence that is one. Its title is only the name. */
+export type Birthday = {
+  contactId: number;
+  /** age is 0 if nobody knows it, and on the day of the birth. */
+  age: number;
 };
 
 /** NewCalendar is a calendar to create. */
@@ -1668,6 +1747,8 @@ export type Calendars = {
   calendars: Calendar[];
   /** null without a login */
   status: DAVStatus | null;
+  /** birthdays are the settings for that calendar, which is only in the list if it is shown. */
+  birthdays: BirthdaySettings;
 };
 
 /** CalendarEvent is one time an event takes place, as lists show it. */
@@ -1698,6 +1779,11 @@ export type CalendarEvent = {
    * someone else has organized it, or it is shared and has participants. Only lists say so.
    */
   fixed?: boolean;
+  /**
+   * birthday is set for those that are made of the contacts. They cannot be opened, but the
+   * contact can.
+   */
+  birthday?: Birthday;
 };
 
 /** CalendarPeriod is the answer to what takes place in a period. */

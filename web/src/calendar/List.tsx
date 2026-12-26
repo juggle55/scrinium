@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ViewProps } from "./CalendarPage";
-import EventButton, { eventTitle } from "./EventButton";
-import { formatDay, formatTimeOn, longDay } from "./format.ts";
+import EventButton from "./EventButton";
+import { eventTitle, formatDay, formatTimeOn, longDay } from "./format.ts";
 import { eventsOn } from "./layout.ts";
 import { t } from "../i18n";
 import { filled } from "../themes/data.ts";

@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
-  outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShareLog, reloadShares, reloadUsers, viewsQuery,
+  outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadBirthdays, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShareLog, reloadShares, reloadUsers, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -47,8 +47,14 @@ export function useLiveUpdates() {
       on("calendar.changed", reloadCalendar);
       // It can be that of someone who shares a calendar.
       on("calendar.status", () => [calendarsQuery.queryKey, receivedQuery.queryKey].forEach((queryKey) => void reloadQueries(queryClient, { queryKey })));
-      on("contacts.changed", reloadContacts);
-      on("contacts.status", () => reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey }));
+      on("contacts.changed", () => {
+        reloadContacts();
+        reloadBirthdays();
+      });
+      on("contacts.status", () => {
+        reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey });
+        reloadBirthdays(); // an address book can be hidden now
+      });
       on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));
       on("logins.changed", reloadLogins);
       on("shares.changed", reloadShares);

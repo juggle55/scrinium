@@ -35,6 +35,9 @@ type Occurrence struct {
 	// Fixed means that the user cannot move it, although they may write in the calendar: someone
 	// else has organized it, or it is shared and has participants. Only lists say so.
 	Fixed bool `json:"fixed,omitempty"`
+	// Birthday is set for those that are made of the contacts. They cannot be opened, but the
+	// contact can.
+	Birthday *Birthday `json:"birthday,omitempty"`
 
 	start, end time.Time
 }
@@ -59,6 +62,7 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 	}
 
 	out, budget := Period{Events: []Occurrence{}}, ics.NewBudget()
+	byServer := known{}
 	for _, stored := range objects {
 		obj, err := ics.Parse(stored.Data)
 		if err != nil {
@@ -79,11 +83,25 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 				}
 				continue
 			}
-			event.Declined, event.Fixed = own.declined(o), fixed
+			event.Declined, event.Fixed = !stored.Subscribed && own.declined(o), fixed
+			if stored.MadeByServer {
+				byServer.add(event, stored.Data)
+			}
 			out.Events = append(out.Events, event)
 		}
 	}
 	out.Truncated = budget.Exceeded
+	settings, err := s.Birthdays(ctx, userID)
+	if err != nil {
+		return Period{}, err
+	}
+	if settings.Shown {
+		list, err := s.birthdays(ctx, userID, from, to, loc)
+		if err != nil {
+			return Period{}, err
+		}
+		out.Events = append(out.Events, slices.DeleteFunc(list, byServer.has)...)
+	}
 	slices.SortStableFunc(out.Events, func(a, b Occurrence) int {
 		if c := a.start.Compare(b.start); c != 0 {
 			return c
@@ -169,6 +187,9 @@ func (s *Store) Event(ctx context.Context, userID, id int64, key string, loc *ti
 		return EventDetails{}, err
 	}
 	e := EventDetails{Occurrence: toOccurrence(id, stored.CollectionID, o, loc), Details: obj.Details(o), ETag: stored.ETag}
+	if stored.Subscribed {
+		return e, nil // whatever the file says, nobody has invited the user
+	}
 	e.Declined, e.Mine, e.CanFollow = own.declined(o), own.answer(e.Details), stored.Writable && own.canFollow(stored.Data, obj, o.Key)
 	if e.SenderID = own.organizes(stored.Data).senderID; e.SenderID != 0 {
 		e.Unsent = ics.Unsent(stored.Data, time.Now())

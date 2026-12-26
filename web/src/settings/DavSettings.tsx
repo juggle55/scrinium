@@ -149,7 +149,7 @@ function Login({ account, onEdit }: { account: DAVAccount; onEdit: () => void })
         loading={t.davLogin.loadingCalendars}
         none={t.davLogin.noCalendars}
       >
-        {calendars.data?.calendars.filter((c) => !c.owner).map((c) => (
+        {calendars.data?.calendars.filter((c) => !c.owner && !c.subscription && !c.birthdays).map((c) => (
           <Collection
             key={c.id}
             name={c.name}

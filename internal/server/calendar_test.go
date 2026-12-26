@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -40,6 +41,7 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 	}
 	s.t.Cleanup(y.Close)
 	s.opts.DAVSync = y
+	s.opts.Feeds = feeds.New(s.opts.DAV, box, s.opts.Events, feeds.Options{}) // not started
 	s.opts.CalendarEditor = calendar.NewEditor(s.opts.Calendar, y)
 	s.opts.ContactsEditor = contacts.NewEditor(s.opts.Contacts, y)
 	s.opts.Transfer = transfer.NewService(s.opts.DAV, y, s.opts.Events, s.opts.CalendarEditor, s.opts.ContactsEditor)
@@ -100,7 +102,7 @@ func TestCalendarLogin(t *testing.T) {
 	if a := login(s.alice); !a.Configured || a.Username != "" {
 		t.Errorf("before the login: %+v", a)
 	}
-	if body := s.call(s.alice, "GET", "/api/v1/calendars", "", 200).Body.String(); body != `{"calendars":[],"status":null}`+"\n" {
+	if body := s.call(s.alice, "GET", "/api/v1/calendars", "", 200).Body.String(); body != `{"calendars":[],"status":null,"birthdays":{"shown":false,"hidden":false,"remind":""}}`+"\n" {
 		t.Errorf("before the login: %q", body)
 	}
 	s.call(s.alice, "POST", refresh, "", 204)

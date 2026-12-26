@@ -45,13 +45,17 @@ export function formatWhen({ event, firstDay, lastDay }: Entry, timeZone: string
     : f.formatRange(Date.parse(event.start), Date.parse(event.end));
 }
 
+/** A private event of someone else says only that they are busy, and a birthday how old someone is. */
+export const eventTitle = ({ event }: Entry) =>
+  event.busy ? t.event.busy : event.birthday?.age ? t.birthdays.withAge({ name: event.title, age: String(event.birthday.age) }) : event.title || t.event.noTitle;
+
 /** For screen readers: day, time, title, calendar. */
 export function describe(entry: Entry, timeZone: string): string {
   const { event, calendar } = entry;
   return [
     formatWhen(entry, timeZone),
     event.allDay && t.calendar.isAllDay,
-    event.busy ? t.event.busy : event.title || t.event.noTitle,
+    eventTitle(entry),
     event.cancelled && t.calendar.isCancelled,
     event.declined && t.calendar.isDeclined,
     collectionLabel(calendar),

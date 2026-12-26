@@ -23,7 +23,7 @@ var Kind = &davstore.Kind{
 	Content:     dav.AddressBooks,
 	Read:        read,
 	Table:       "contacts",
-	Indexed:     `SELECT 1 FROM contact_search WHERE rowid = i.object_id`,
+	Indexed:     `SELECT 1 FROM contact_search WHERE rowid = i.object_id AND i.birthday IS NOT NULL`,
 	Stamp:       vcard.Stamp,
 	ContentType: "text/vcard; charset=utf-8",
 	Ending:      ".vcf",
@@ -57,6 +57,7 @@ func read(data string) (uid string, index davstore.Index, err error) {
 		if err := q.AddContact(ctx, queries.AddContactParams{
 			ObjectID: objectID, CollectionID: collectionID, Name: c.Name, FirstName: c.First, LastName: c.Last, Nickname: c.Nickname,
 			Organization: c.Affiliation(), Phones: string(phones), HasPhoto: c.HasPhoto(),
+			Birthday: sql.NullString{String: c.Birthday, Valid: true},
 		}); err != nil {
 			return err
 		}

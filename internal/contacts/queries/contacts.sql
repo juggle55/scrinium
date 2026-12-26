@@ -1,6 +1,6 @@
 -- name: AddContact :exec
-INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo, birthday)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AddContactEmail :exec
 INSERT INTO contact_emails (object_id, position, addr, domain) VALUES (?, ?, ?, ?);

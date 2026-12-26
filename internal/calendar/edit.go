@@ -292,7 +292,8 @@ type NewCalendar struct {
 
 var validColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-func checkLook(name, color *string) error {
+// CheckLook checks a name and a colour, and cleans the name. Nil stays as it is.
+func CheckLook(name, color *string) error {
 	if name != nil {
 		clean, ok := davstore.CleanName(*name)
 		if !ok {
@@ -308,7 +309,7 @@ func checkLook(name, color *string) error {
 
 // CreateCalendar adds a calendar where the user has theirs.
 func (d *Editor) CreateCalendar(ctx context.Context, userID int64, c NewCalendar) (id int64, err error) {
-	if err := checkLook(&c.Name, &c.Color); err != nil {
+	if err := CheckLook(&c.Name, &c.Color); err != nil {
 		return 0, err
 	}
 	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
@@ -318,7 +319,7 @@ func (d *Editor) CreateCalendar(ctx context.Context, userID int64, c NewCalendar
 
 // ChangeCalendar changes the name or the colour. Nil stays as it is.
 func (d *Editor) ChangeCalendar(ctx context.Context, userID, id int64, name, color *string) error {
-	if err := checkLook(name, color); err != nil {
+	if err := CheckLook(name, color); err != nil {
 		return err
 	}
 	return d.dav.ChangeCollection(ctx, userID, id, name, color)

@@ -228,8 +228,14 @@ func aboutEvent(r calendar.Reminder, t target, zone *time.Location, now time.Tim
 		day = r.Occurrence.Start
 	}
 	n.Path = "/calendar/list/" + day + "?" + url.Values{"event": {fmt.Sprint(r.EventID)}, "key": {r.Key}}.Encode()
+	if r.Birthday != nil {
+		n.Path = fmt.Sprintf("/contacts/%d", r.Birthday.ContactID)
+	}
 	if auth.NotifyDetail(t.detail) == auth.NotifySubject {
 		n.Title = shorten(w.Title(r.Title), maxTitle)
+		if r.Birthday != nil {
+			n.Title = shorten(w.Birthday(r.Title, r.Birthday.Age), maxTitle)
+		}
 		if place := shorten(r.Location, maxTitle); place != "" {
 			n.Body += " · " + place
 		}

@@ -1,35 +1,60 @@
+-- An account without a user name is no login. It only holds calendars from other addresses,
+-- see migration 0033.
+
 -- name: Login :one
-SELECT username, password_enc FROM dav_accounts WHERE user_id = ?;
+SELECT username, password_enc FROM dav_accounts WHERE user_id = ? AND username <> '';
 
 -- name: LoginIsStill :one
-SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE user_id = ? AND password_enc = ?);
+SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE user_id = ? AND username <> '' AND password_enc = ?);
 
--- name: DeleteOtherLogin :exec
-DELETE FROM dav_accounts WHERE user_id = ? AND username <> ?;
+-- name: DeleteOfOtherLogin :exec
+DELETE FROM dav_collections WHERE user_id = CAST(@user_id AS INTEGER) AND NOT subscribed
+    AND NOT EXISTS (SELECT 1 FROM dav_accounts AS a WHERE a.user_id = @user_id AND a.username = CAST(@username AS TEXT));
 
 -- name: SaveLogin :exec
 INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?, ?, ?)
-ON CONFLICT (user_id) DO UPDATE SET password_enc = excluded.password_enc;
+ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, password_enc = excluded.password_enc;
 
--- name: DeleteLogin :exec
-DELETE FROM dav_accounts WHERE user_id = ?;
+-- name: DeleteFromServer :exec
+DELETE FROM dav_collections WHERE user_id = ? AND NOT subscribed;
+
+-- name: ForgetLogin :exec
+UPDATE dav_accounts SET username = '', password_enc = x'' WHERE user_id = ?;
+
+-- name: AddWithoutLogin :exec
+INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?, '', x'') ON CONFLICT (user_id) DO NOTHING;
+
+-- name: DeleteUnused :exec
+DELETE FROM dav_accounts WHERE dav_accounts.user_id = ? AND username = ''
+    AND NOT EXISTS (SELECT 1 FROM dav_collections AS c WHERE c.user_id = dav_accounts.user_id);
+
+-- name: AddSubscribed :one
+INSERT INTO dav_collections (user_id, kind, path, name, color, read_only, subscribed) VALUES (?, ?, ?, ?, ?, 1, 1) RETURNING id;
+
+-- name: DeleteSubscribed :execrows
+DELETE FROM dav_collections WHERE id = ? AND user_id = ? AND subscribed;
+
+-- name: ChangeSubscribed :execrows
+-- What is NULL stays.
+UPDATE dav_collections SET name = COALESCE(sqlc.narg('name'), name), color = COALESCE(sqlc.narg('color'), color)
+WHERE id = @id AND user_id = @user_id AND subscribed;
 
 -- name: UsersWithLogin :many
-SELECT user_id FROM dav_accounts;
+SELECT user_id FROM dav_accounts WHERE username <> '';
 
 -- name: Collections :many
-SELECT id, path, name, writable, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? ORDER BY id;
+SELECT id, path, name, writable, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed ORDER BY id;
 
 -- name: Collection :one
 SELECT id, path, name, writable FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?;
 
 -- name: CollectionsAsListed :many
 -- As the server lists them, so without what only Scrinium knows.
-SELECT path, name, color, read_only FROM dav_collections WHERE user_id = ? AND kind = ?;
+SELECT path, name, color, read_only FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed;
 
 -- name: CollectionNames :many
--- All of a kind, or only the one with an id if that is not 0.
-SELECT id, name, color FROM dav_collections WHERE user_id = @user_id AND kind = @kind AND (CAST(@id AS INTEGER) = 0 OR id = @id)
+-- All of a kind on the server, or only the one with an id if that is not 0.
+SELECT id, name, color FROM dav_collections WHERE user_id = @user_id AND kind = @kind AND NOT subscribed AND (CAST(@id AS INTEGER) = 0 OR id = @id)
 ORDER BY name COLLATE NOCASE, id;
 
 -- name: PutCollection :exec
@@ -73,7 +98,7 @@ SELECT id, data FROM dav_objects WHERE collection_id = @collection_id AND id > @
 
 -- name: KnownObjects :many
 SELECT o.uid, o.id, o.collection_id, o.path, o.etag FROM dav_objects AS o
-JOIN dav_collections AS c ON c.id = o.collection_id WHERE c.user_id = ? AND c.kind = ? AND o.uid <> '' ORDER BY o.id;
+JOIN dav_collections AS c ON c.id = o.collection_id WHERE c.user_id = ? AND c.kind = ? AND NOT c.subscribed AND o.uid <> '' ORDER BY o.id;
 
 -- name: ObjectData :one
 SELECT o.data FROM dav_objects AS o JOIN dav_collections AS c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?;

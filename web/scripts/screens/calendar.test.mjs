@@ -382,6 +382,25 @@ inBrowser("pulling an event to another day and time, and undo", week, wide, asyn
   assert.deepEqual(at(api, 5), ["2026-12-24T06:30-07:15"]);
 });
 
+inBrowser("undo says so when the event is back, and it can be moved again at once", week, wide, async (page, api) => {
+  await pull(page, breakfast, 0, 1);
+  await until(page, "button('Rückgängig')");
+  await settled(page);
+  const go = api.slowDown("GET /calendar/events");
+  const lists = () => api.asked.filter((a) => a === "GET /calendar/events").length;
+  const before = lists();
+  await click(page, "Rückgängig");
+  while (lists() === before) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(await ask(page, "document.body.innerText.includes('wieder an seinem alten Platz')"), false);
+  go();
+  await until(page, "document.body.innerText.includes('wieder an seinem alten Platz')");
+  await pull(page, breakfast, 0, 2);
+  await until(page, "button('Rückgängig')");
+  assert.deepEqual(at(api, 5), ["2026-12-24T08:30-09:15"]);
+});
+
 inBrowser("the lower edge of an event moves only its end", week, wide, async (page, api) => {
   await pull(page, breakfast, 0, 1, "end");
   await until(page, "button('Rückgängig')");

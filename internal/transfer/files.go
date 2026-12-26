@@ -90,7 +90,7 @@ func (r *reader) file(f Upload, unpack bool) error {
 		return r.zip(f)
 	}
 	name := cleanName(f.Name)
-	text := decode(f.Data)
+	text := Decode(f.Data)
 	head := strings.ToUpper(text[:min(len(text), 4096)])
 	switch {
 	case strings.Contains(head, "BEGIN:VCALENDAR"):
@@ -206,9 +206,9 @@ func cut(s string, length int) string {
 	return string([]rune(s)[:length])
 }
 
-// decode returns the text of a file. Without a mark, what is not UTF-8 comes
+// Decode returns the text of a file. Without a mark, what is not UTF-8 comes
 // from an old Windows, unless its lines say what they are.
-func decode(data []byte) string {
+func Decode(data []byte) string {
 	var order binary.ByteOrder
 	switch {
 	case bytes.HasPrefix(data, []byte("\xef\xbb\xbf")):

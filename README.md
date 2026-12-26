@@ -25,6 +25,7 @@ small server.
 > can be shared with other users of the same Scrinium. Backups are made while it runs, mail folders
 > can be managed, and newsletters ended. Messages can have images in the text, and templates save typing.
 > Events can be moved with the mouse, and the calendar shows birthdays and calendars from an address.
+> Lists of tasks are on the calendar server, too.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals

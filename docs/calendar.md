@@ -78,6 +78,19 @@ too.
 - Calendars that you may only read offer none of this. You can make others read-only, too: with the
   pencil next to their name. Only Scrinium cares about that; your phone can still change them.
 
+## Tasks
+
+A list of tasks is a calendar on the server that holds only tasks. Create the first one in the settings,
+under **Calendar and contacts**. From then on, there is a page for tasks next to the calendar. Lists that
+another program has created show without that.
+
+- **On the phone,** a CalDAV program for tasks shows the same lists, such as Tasks.org or jtx Board with DAVx⁵ on Android.
+- **A repeating task** moves to its next date when you tick it off. Dates that have gone by are skipped.
+- **Due tasks show in the calendar,** above the hours. The settings can turn that off.
+- **"Make a task of it"** in the menu of a message takes its subject, and a link that finds the message again after it was moved.
+  The link has the address of your Scrinium and the `Message-ID`, and is stored on the calendar server with the task.
+- **Some servers store less.** Open-Xchange, for example, keeps no repetitions in some versions. Scrinium says so when it happens.
+
 ## Contacts
 
 Press `c` or use **New contact**. In a message, a click on the sender or a recipient
@@ -118,7 +131,8 @@ choose where it goes, and whether entries that differ are replaced.
   thousand can take many minutes. You can leave the page meanwhile.
 - **If it breaks off,** what was stored stays. Go on, or choose the same file again.
 - **Undo** is possible for an hour, unless Scrinium restarts. What has changed since stays.
-- **Not imported:** tasks, and columns of a table that Scrinium does not know. It names both.
+- **Tasks** in a file go into a list of tasks, apart from its events.
+- **Not imported:** columns of a table that Scrinium does not know. It names them.
 - **Birthdays like 3/4/1990** in a table can mean March or April. If no other row makes it clear,
   the date goes into the note.
 

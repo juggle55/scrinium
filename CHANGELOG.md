@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.14.0
+
+Less to do by hand (milestone M14, in progress).
+
+- **Tasks** as a part of their own, next to the calendar: what is due today, soon, all of it, each list, and what is done. Type a line and
+  press `Enter` to add one, and tick it off with one click, which can be undone. Create the first list in the settings, under "Calendar and contacts".
+- **On the calendar server,** so programs for tasks on phones have the same lists. They can be shared, exported, imported and only read, like calendars.
+- **Due dates, reminders, repetition, priorities, notes and tasks that belong to another one.** A repeating task moves to its next date.
+- **In the calendar,** due tasks show above the hours, with a box to tick. That can be turned off.
+- **"Make a task of it"** in the menu of a message keeps its subject and a link back, which works after the message was moved.
+- **The search** finds tasks, too.
+
 ## v0.13.0
 
 Keeping order (milestone M13).

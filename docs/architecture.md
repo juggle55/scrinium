@@ -738,6 +738,14 @@ apply wherever the user is; for both, the browser sends its zone.
 - **Moving to another list** takes everything below along. Deleting does not: those that belong to it stay.
 - **Of others,** private tasks only show that they are there. Someone cannot move a task to which one belongs that they do not see.
 - **Reminders** are those of the date that is due now. The next one is not known before.
+- **The pages** (`web/src/tasks`) load all that is to do at once and sort it into views in the browser (`tasks.ts`). They draw 200 rows, and more on request.
+  The part shows as soon as there is a list, one's own or a shared one, so whoever uses no tasks sees nothing of them.
+- **Ticking off** shows at once, and the row stays marked until the lists are loaded again (`edit.ts`). A second click meanwhile does nothing.
+- **The form** sends only what differs, as for events. Another day only puts off a task that repeats weekly; for months and years the rule is about the
+  day, so it is sent again.
+- **In the calendar,** a due task is an entry above the hours with a second button (`Entry.task`), also if it has a time. It cannot be pulled to another day.
+- **A task made of a message** has the address `/message/<Message-ID>`. `GET /messages/find` looks for it among one's own accounts. Tasks from the mail of others get no link,
+  because only the owner's accounts would find it.
 - 5,000 tasks take 30 ms: `GET /api/v1/tasks` reads all that are not done, and the last 200 that are.
 
 ### Contacts (M5)

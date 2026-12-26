@@ -271,6 +271,23 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/calendar/events/{id}/answer": {{path: "/api/v1/calendar/events/$event/answer" + inZone, body: `{"etag":"$eventVersion","decision":"accepted"}`, code: "eventGone", status: deletedElsewhere, writes: true}},
 	"POST /api/v1/calendar/events/{id}/invite": {{path: "/api/v1/calendar/events/$event/invite" + inZone, body: `{"etag":"$eventVersion","all":true}`, code: "eventGone", status: deletedElsewhere, writes: true}},
 
+	"GET /api/v1/tasks/lists":   nil,
+	"POST /api/v1/tasks/lists":  nil,
+	"GET /api/v1/tasks":         nil,
+	"POST /api/v1/search/tasks": nil,
+	"POST /api/v1/tasks": {
+		{path: "/api/v1/tasks" + inZone, body: `{"listId":$calendar,"title":"x"}`, code: "noCalendar", writes: true},
+		{path: "/api/v1/tasks" + inZone, body: `{"listId":$ownCalendar,"parentId":$task,"title":"x"}`, code: "noTask", writes: true},
+	},
+	"POST /api/v1/tasks/undo": {{path: "/api/v1/tasks/undo" + inZone, body: `{"undo":"$taskUndo"}`, code: "eventUndoTooLate", status: deletedElsewhere, writes: true}},
+	"GET /api/v1/tasks/{id}":  {{path: "/api/v1/tasks/$task" + inZone, code: "noTask"}},
+	"PUT /api/v1/tasks/{id}": {
+		{path: "/api/v1/tasks/$task" + inZone, body: `{"etag":"$taskVersion","done":true}`, code: "taskGone", status: deletedElsewhere, writes: true},
+		{path: "/api/v1/tasks/$ownTask" + inZone, body: `{"etag":"$ownTaskVersion","listId":$calendar}`, code: "noCalendar", writes: true},
+		{path: "/api/v1/tasks/$ownTask" + inZone, body: `{"etag":"$ownTaskVersion","parentId":$task}`, code: "noTask", writes: true},
+	},
+	"DELETE /api/v1/tasks/{id}": {{path: "/api/v1/tasks/$task" + inZone, body: `{"etag":"$taskVersion"}`, code: "taskGone", status: deletedElsewhere, writes: true}},
+
 	"POST /api/v1/search/contacts": nil,
 	"GET /api/v1/address-books":    nil,
 	"POST /api/v1/address-books":   nil,
@@ -452,6 +469,13 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		put("event", e.EventID)
 		put("eventVersion", inJSON(e.ETag))
 		put("eventUndo", decode[removedEvent](t, s.call(who, "DELETE", fmt.Sprintf("/api/v1/calendar/events/%d%s", gone.EventID, inZone), fmt.Sprintf(`{"etag":%q}`, gone.ETag), 200)).Undo)
+		task := func() calendar.TaskDetails {
+			return decode[calendar.SavedTask](t, s.call(who, "POST", "/api/v1/tasks"+inZone, fmt.Sprintf(`{"listId":%d,"title":"%s-secret"}`, work, name), 201)).Task
+		}
+		todo, over := task(), task()
+		put("task", todo.ID)
+		put("taskVersion", inJSON(todo.ETag))
+		put("taskUndo", decode[removedTask](t, s.call(who, "DELETE", fmt.Sprintf("/api/v1/tasks/%d%s", over.ID, inZone), fmt.Sprintf(`{"etag":%q}`, over.ETag), 200)).Undo)
 		contact := func() contacts.Details {
 			return decode[contacts.Saved](t, s.call(who, "POST", "/api/v1/contacts", fmt.Sprintf(`{"addressBookId":%d,"firstName":"%s-secret"}`, book, name), 201)).Contact
 		}
@@ -595,7 +619,7 @@ func TestEveryHandlerAsks(t *testing.T) {
 		if strings.Contains(c.path, "$ownImport") {
 			c.status, c.code = importOver, "importGone"
 		}
-		if strings.Contains(c.path, "$ownEvent") || strings.Contains(c.path, "$ownContact") {
+		if strings.Contains(c.path, "$ownEvent") || strings.Contains(c.path, "$ownTask") || strings.Contains(c.path, "$ownContact") {
 			c.status = deletedElsewhere
 		}
 		c.refused(t, s.request(s.alice, pattern, c, alice.with(alice)))

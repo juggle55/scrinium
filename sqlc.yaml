@@ -99,9 +99,12 @@ overrides:
       - {column: accounts.save_drafts, go_type: bool}
       - {column: accounts.save_sent, go_type: bool}
       - {column: contacts.has_photo, go_type: bool}
+      - {column: dav_collections.events, go_type: bool}
       - {column: dav_collections.hidden, go_type: bool}
       - {column: dav_collections.read_only, go_type: bool}
+      - {column: dav_collections.repeats_lost, go_type: bool}
       - {column: dav_collections.subscribed, go_type: bool}
+      - {column: dav_collections.tasks, go_type: bool}
       - {column: dav_collections.user_read_only, go_type: bool}
       - {column: dav_collections.writable, go_type: bool}
       - {column: dav_objects.unreadable, go_type: bool}
@@ -117,6 +120,7 @@ overrides:
       - {column: shares.in_inbox, go_type: bool}
       - {column: shares.notify, go_type: bool}
       - {column: shares.remind, go_type: bool}
+      - {column: tasks.done, go_type: bool}
       - {column: users.admin, go_type: bool}
       - {column: subscriptions.remind, go_type: bool}
       - {column: users.birthdays, go_type: bool}

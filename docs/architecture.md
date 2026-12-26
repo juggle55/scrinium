@@ -644,6 +644,7 @@ sent. Only then update the cache.
 | `dav_collections` | calendars and address books: path, name, colour, both sync tokens, whether the user hides it, and whether the server or the user makes it [read-only](#read-only-connections-m10) |
 | `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
 | `events` | first and last moment of the whole series, indexed |
+| `tasks`, `task_search` | one row per task: whether it is done, and to which one it belongs; title and notes for searching |
 | `contacts`, `contact_emails` | name, organisation; email addresses with their domain, indexed for suggestions |
 | `contact_words` | FTS5 index of names, nicknames and organisations, without accents |
 | `event_texts`, `event_search` | what searches look at, one row per event and per occurrence that was changed on its own |
@@ -719,6 +720,25 @@ apply wherever the user is; for both, the browser sends its zone.
 - **Up to 5 MB,** also after unpacking, and 10,000 events, which take less than a second to store. `ics.ReadFile` takes the file apart; what is damaged is left
   out and counted. Events that say the same as before keep their row and id, whatever `DTSTAMP` says.
 - **Whatever the file says, nobody has invited the user:** no answers, no participants to tell. Its alarms only remind if the user wants that.
+
+### Tasks (M14)
+
+- **A task is a `VTODO` in a calendar.** `dav_collections.events` and `tasks` say what a calendar can hold, as its `supported-calendar-component-set` does. A list
+  of tasks is one that holds nothing else. It is left out wherever it is about events, and `davstore.Kind.Fits` refuses the wrong use, because Radicale 3.9.4 and
+  RustiCal 0.20.3 would store an event there. How a list looks, hiding, sharing, exporting and deleting it goes through the routes of calendars.
+- **Two views of one kind:** `calendar.TaskKind` has a table of its own, but is synced as `calendar.Kind` (`Of`). An object has a row in `events` or in `tasks`.
+  Tasks that were stored before M14 are read once in the background (`tasks_to_read`).
+- **Reading** (`ics/task.go`) treats a `VTODO` as an event whose start is `DTSTART`, or else `DUE`. So the rule, exceptions, zones and reminders are the same code.
+- **Repeating tasks** are stored in two ways by others. Tasks.org moves the only date on; jtx Board and Thunderbird keep the series and store what was done as occurrences of
+  their own. Scrinium reads both: a task is due at the first date that is not done. It writes the first way, so what is stored is an ordinary task for everyone.
+  Dates that have gone by are skipped, `COUNT` goes down with them, and the last date is really done. New ones have a `DTSTART`, because jtx Board repeats nothing without it.
+- **What the server keeps** is compared with what was sent, after every change. Open-Xchange stores only simple tasks: some versions refuse a repetition, others leave it out.
+  The user is told, and `repeats_lost` remembers it until a repetition was stored. There is no list of servers.
+- **Undo** works for every change, not only for deleting, because a click is enough to be done with something.
+- **Moving to another list** takes everything below along. Deleting does not: those that belong to it stay.
+- **Of others,** private tasks only show that they are there. Someone cannot move a task to which one belongs that they do not see.
+- **Reminders** are those of the date that is due now. The next one is not known before.
+- 5,000 tasks take 30 ms: `GET /api/v1/tasks` reads all that are not done, and the last 200 that are.
 
 ### Contacts (M5)
 
@@ -1955,4 +1975,5 @@ books (task 42).
 | 2026-12-26 | Images are lines of their own, in three sizes (M13) | It fits into the flat structure, looks the same in every mail program, and works with a keyboard |
 | 2026-12-26 | Images are made smaller in the browser, not on the server (M13) | Go's standard library neither reads WebP nor turns photos the right way round, and the place where a photo was taken stays on the device, unless someone attaches the original |
 | 2026-12-26 | Tasks, putting mail away and rules live on the calendar and mail servers, and Scrinium only stores what they cannot (M14) | Phones and other programs have the same, and nothing is lost if Scrinium is |
+| 2026-12-26 | A repeating task moves to its next date when it is done, and its finished dates are not kept (M14) | All programs understand what is stored then. The drawback is that they do not show among what is done |
 | 2026-12-26 | Rules never forward mail to other addresses (M14) | Whoever gets into Scrinium for a minute could otherwise read all mail from then on |

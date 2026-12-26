@@ -96,6 +96,11 @@ var whenShared = map[string][]shareResult{
 	"POST /api/v1/calendar/events/{id}/answer":    {{reading, owner}},
 	"POST /api/v1/calendar/events/{id}/invite":    {{reading, owner}},
 
+	"POST /api/v1/tasks":        {{reading, works}, {owner, owner}}, // nothing of one belongs to something of another
+	"GET /api/v1/tasks/{id}":    {{works, works}},
+	"PUT /api/v1/tasks/{id}":    {{reading, works}, {reading, owner}, {owner, owner}},
+	"DELETE /api/v1/tasks/{id}": {{reading, works}},
+
 	"PATCH /api/v1/address-books/{id}":      {{owner, owner}, {reading, owner}},
 	"DELETE /api/v1/address-books/{id}":     {{reading, owner}},
 	"GET /api/v1/address-books/{id}/export": {{owner, owner}},
@@ -111,7 +116,7 @@ var whenShared = map[string][]shareResult{
 }
 
 // canBeShared finds ids in a call that a share can be about.
-var canBeShared = regexp.MustCompile(`\$(account|mailbox|message|calendar|event|book|contact)\b`)
+var canBeShared = regexp.MustCompile(`\$(account|mailbox|message|calendar|event|task|book|contact)\b`)
 
 // shareWith shares everything of alice with bob, as she does it.
 func (s *accountServer) shareWith(alice, bob things, p shares.Permission) {

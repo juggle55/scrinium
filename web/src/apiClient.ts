@@ -60,6 +60,7 @@ import type {
   FolderToEmpty,
   FoundContacts,
   FoundEvents,
+  FoundTasks,
   ImageSender,
   Import,
   ImportPreview,
@@ -85,6 +86,7 @@ import type {
   NewPasskeyRequest,
   NewSender,
   NewSubscription,
+  NewTask,
   NewTemplate,
   NewTime,
   NewUser,
@@ -106,8 +108,10 @@ import type {
   ReceivedShareChoice,
   RemovedContact,
   RemovedEvent,
+  RemovedTask,
   SavedContact,
   SavedEvent,
+  SavedTask,
   SearchElsewhereRequest,
   SearchRequest,
   SendRequest,
@@ -123,6 +127,11 @@ import type {
   Status,
   SubscriptionChange,
   Suggestion,
+  TaskChange,
+  TaskDetails,
+  TaskLists,
+  TaskRemoval,
+  Tasks,
   Template,
   TemplateContent,
   UnsubscribeAnswer,
@@ -498,6 +507,10 @@ export const searchTextsUrl = () => "/api/v1/search/texts";
 export const searchContacts = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
   request<FoundContacts>("POST", "/api/v1/search/contacts", body, signal);
 
+/** searchTasks finds up to 200 tasks, without those that are hidden. */
+export const searchTasks = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
+  request<FoundTasks>("POST", "/api/v1/search/tasks", body, signal);
+
 /** searchCalendar finds up to 200 events, without those that are hidden. */
 export const searchCalendar = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
   request<FoundEvents>("POST", "/api/v1/search/calendar", body, signal);
@@ -656,6 +669,40 @@ export const answerEvent = (id: number, body: EventAnswer, query: { timeZone: st
 /** inviteAgain tells the participants about an event as it is. */
 export const inviteAgain = (id: number, body: EventInvite, query: { timeZone: string; language?: string }) =>
   request<AnsweredInvitation>("POST", withQuery(`/api/v1/calendar/events/${id}/invite`, query), body);
+
+export const listTaskLists = () =>
+  request<TaskLists>("GET", "/api/v1/tasks/lists");
+
+export const createTaskList = (body: NewCalendar) =>
+  request<void>("POST", "/api/v1/tasks/lists", body);
+
+/**
+ * listTasks returns all tasks that are not done, the most urgent first, or the last 200 that
+ * are.
+ */
+export const listTasks = (query: { done?: boolean; timeZone: string }) =>
+  request<Tasks>("GET", withQuery("/api/v1/tasks", query));
+
+export const createTask = (body: Partial<NewTask>, query: { timeZone: string }) =>
+  request<SavedTask>("POST", withQuery("/api/v1/tasks", query), body);
+
+/** undoTask takes back the last change of a task, or brings back one that was deleted. */
+export const undoTask = (body: RemovedTask, query: { timeZone: string }) =>
+  request<SavedTask>("POST", withQuery("/api/v1/tasks/undo", query), body);
+
+export const getTask = (id: number, query: { timeZone: string }) =>
+  request<TaskDetails>("GET", withQuery(`/api/v1/tasks/${id}`, query));
+
+/**
+ * updateTask changes the fields that are given. Status 409 means that someone else was
+ * faster.
+ */
+export const updateTask = (id: number, body: Partial<TaskChange>, query: { timeZone: string }) =>
+  request<SavedTask>("PUT", withQuery(`/api/v1/tasks/${id}`, query), body);
+
+/** deleteTask removes a task. Those that belong to it stay. */
+export const deleteTask = (id: number, body: TaskRemoval, query: { timeZone: string }) =>
+  request<RemovedTask>("DELETE", withQuery(`/api/v1/tasks/${id}`, query), body);
 
 /**
  * getInvitation compares the invitation in a message with the calendar. Like every GET

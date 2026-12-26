@@ -139,6 +139,13 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/calendar/events/{id}/answer":    {oneCalendar},
 	"POST /api/v1/calendar/events/{id}/invite":    {oneCalendar},
 
+	"POST /api/v1/tasks/lists":  {takesNothing},
+	"POST /api/v1/search/tasks": {takesNothing},
+	"POST /api/v1/tasks":        {oneCalendar, oneCalendar},
+	"POST /api/v1/tasks/undo":   {oneCalendar},
+	"PUT /api/v1/tasks/{id}":    {oneCalendar, oneCalendar, oneCalendar},
+	"DELETE /api/v1/tasks/{id}": {oneCalendar},
+
 	"POST /api/v1/address-books":         {takesNothing},
 	"POST /api/v1/address-books/refresh": {takesNothing},
 	"PATCH /api/v1/address-books/{id}":   {onlyHere, addressBook},

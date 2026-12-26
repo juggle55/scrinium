@@ -101,6 +101,14 @@ func (n Notification) Birthday(name string, age int) string {
 // Reminder is the title if a notification may not say what the event is.
 func (n Notification) Reminder() string { return n.text("reminder") }
 
+// TaskReminder is the same for a task.
+func (n Notification) TaskReminder() string { return n.text("taskReminder") }
+
+// Due says when a task is due.
+func (n Notification) Due(when string) string {
+	return n.l.Text("notification.due", locale.Args{"when": when})
+}
+
 func (n Notification) about(what, title, when string) string {
 	return n.l.Text("notification."+what, locale.Args{"title": n.Title(title), "when": when})
 }

@@ -24,6 +24,9 @@ var (
 	// ErrReadOnly means that a collection can only be read, because the server or the
 	// user wants it so.
 	ErrReadOnly = errors.New("the collection is read-only")
+	// ErrWrongUse means that a calendar is only for tasks, or only for events. Servers may
+	// accept them all the same.
+	ErrWrongUse = errors.New("the calendar cannot hold such an object")
 	// ErrNoVersions means that the server sends no ETag, so that a change could
 	// overwrite that of someone else.
 	ErrNoVersions = errors.New("the server has no ETag for the object")
@@ -46,7 +49,8 @@ var (
 type Editor struct {
 	store *Store
 	sync  *Syncer
-	kind  *Kind
+	kind  *Kind // the one that is synced
+	view  *Kind // the objects that it changes, usually the same
 	trash *trash
 	// by is who works with what belongs to someone else, or 0. See By.
 	by int64
@@ -54,7 +58,11 @@ type Editor struct {
 
 // NewEditor returns an Editor. It starts a sync after each change.
 func NewEditor(store *Store, sync *Syncer, kind *Kind) *Editor {
-	return &Editor{store: store, sync: sync, kind: kind, trash: &trash{deleted: map[string]deletedObject{}}}
+	view := kind
+	if kind.Of != nil {
+		kind = kind.Of
+	}
+	return &Editor{store: store, sync: sync, kind: kind, view: view, trash: &trash{deleted: map[string]deletedObject{}}}
 }
 
 // By returns an Editor for someone who changes what others share with them. The methods still
@@ -96,13 +104,21 @@ func (s *Session) changed() {
 // Refresh starts a sync, if the copy is known to be behind.
 func (d *Editor) Refresh(userID int64) { d.sync.Now(userID, d.kind) }
 
-// Target returns a collection to write into.
+// Target returns a collection to write objects into.
 func (d *Editor) Target(ctx context.Context, userID, id int64) (c Collection, err error) {
+	c, err = d.collection(ctx, userID, id)
+	if err == nil && d.view.Fits != nil && !d.view.Fits(c) {
+		err = ErrWrongUse
+	}
+	return c, err
+}
+
+func (d *Editor) collection(ctx context.Context, userID, id int64) (c Collection, err error) {
 	found, err := d.store.q.Collection(ctx, queries.CollectionParams{ID: id, UserID: userID, Kind: d.kind.Name})
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNoCollection
 	}
-	c = Collection{ID: found.ID, Path: found.Path, Name: found.Name, Writable: found.Writable}
+	c = Collection{ID: found.ID, Path: found.Path, Name: found.Name, Writable: found.Writable, Events: found.Events, Tasks: found.Tasks}
 	if err == nil && !c.Writable {
 		return c, ErrReadOnly
 	}
@@ -114,7 +130,7 @@ func (d *Editor) Target(ctx context.Context, userID, id int64) (c Collection, er
 // Open loads an object for a change and makes sure that it is the version which
 // the user saw. If not, the error is ErrStale.
 func (d *Editor) Open(ctx context.Context, userID, id int64, etag string) (*Session, Object, error) {
-	o, err := d.store.Object(ctx, userID, d.kind, id)
+	o, err := d.store.Object(ctx, userID, d.view, id)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, o, ErrStale
@@ -483,7 +499,7 @@ func samePath(a, b string) bool {
 
 // ChangeCollection changes the name or the colour. Nil stays as it is.
 func (d *Editor) ChangeCollection(ctx context.Context, userID, id int64, name, color *string) error {
-	t, err := d.Target(ctx, userID, id)
+	t, err := d.collection(ctx, userID, id)
 	if err != nil {
 		return err
 	}
@@ -495,7 +511,7 @@ func (d *Editor) ChangeCollection(ctx context.Context, userID, id int64, name, c
 // DeleteCollection removes a collection with everything in it. The name has to
 // be right, because this cannot be undone. If not, the error is ErrWrongName.
 func (d *Editor) DeleteCollection(ctx context.Context, userID, id int64, name string) error {
-	t, err := d.Target(ctx, userID, id)
+	t, err := d.collection(ctx, userID, id)
 	if err != nil {
 		return err
 	}

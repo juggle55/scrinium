@@ -11,7 +11,12 @@ import (
 // one that nobody knows (RFC 5545, section 3.8.1.3). alone is false if somebody takes part or
 // has organized it, because a change would send messages in the owner's name. For
 // what cannot be read, both are false.
-func ForOthers(data string) (open, alone bool) {
+func ForOthers(data string) (open, alone bool) { return forOthers(data, ical.CompEvent) }
+
+// TaskForOthers is the same for a task.
+func TaskForOthers(data string) (open, alone bool) { return forOthers(data, ical.CompToDo) }
+
+func forOthers(data, component string) (open, alone bool) {
 	defer func() {
 		if catchPanics && recover() != nil {
 			open, alone = false, false
@@ -21,17 +26,17 @@ func ForOthers(data string) (open, alone bool) {
 	if err != nil {
 		return false, false
 	}
-	events := 0
+	found := 0
 	open, alone = true, true
 	// Apple's programs write this for all of an object, if the server is one of theirs.
 	for _, p := range cal.Props.Values("X-CALENDARSERVER-ACCESS") {
 		open = open && strings.EqualFold(strings.TrimSpace(p.Value), "PUBLIC")
 	}
 	for _, c := range cal.Children {
-		if c.Name != ical.CompEvent {
+		if c.Name != component {
 			continue
 		}
-		events++
+		found++
 		for _, p := range c.Props.Values(ical.PropClass) {
 			open = open && strings.EqualFold(strings.TrimSpace(p.Value), "PUBLIC")
 		}
@@ -39,5 +44,5 @@ func ForOthers(data string) (open, alone bool) {
 			alone = false
 		}
 	}
-	return open && events > 0, alone && events > 0
+	return open && found > 0, alone && found > 0
 }

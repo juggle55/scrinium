@@ -205,6 +205,8 @@ and leave out `radicale.container`. Scrinium is tested with Radicale and with
 [RustiCal](https://github.com/lennart-k/rustical), which needs an app token instead
 of the password.
 
+- Not every server stores all of a task. Open-Xchange has no repeating ones, for example. Scrinium says so when
+  the server leaves something out.
 - If the server is on another machine, use `https://`. With `http://`, passwords
   cross the network without encryption, and Scrinium warns about it in the log.
 - Scrinium only sends passwords to this address. If the server points to another

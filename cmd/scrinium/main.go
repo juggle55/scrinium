@@ -208,6 +208,7 @@ func run() error {
 			DAV:             davStore,
 			DAVSync:         davSync,
 			CalendarEditor:  eventEditor,
+			TaskEditor:      calendar.NewTaskEditor(calendars, davSync),
 			ContactsEditor:  contactEditor,
 			Transfer:        transfers,
 			Backups:         backups,

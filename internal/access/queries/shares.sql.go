@@ -184,7 +184,7 @@ type ObjectSharesRow struct {
 	Writable bool
 }
 
-// Events and contacts.
+// Events, tasks and contacts.
 func (q *Queries) ObjectShares(ctx context.Context, arg ObjectSharesParams) ([]ObjectSharesRow, error) {
 	rows, err := q.db.QueryContext(ctx, objectShares, arg.UserID, arg.IDs)
 	if err != nil {

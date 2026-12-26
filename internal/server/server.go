@@ -60,6 +60,8 @@ type Options struct {
 	Push    *push.Service
 	// CalendarEditor changes events and calendars.
 	CalendarEditor *calendar.Editor
+	// TaskEditor changes tasks and their lists.
+	TaskEditor *calendar.TaskEditor
 	// ContactsEditor changes contacts and address books.
 	ContactsEditor *contacts.Editor
 	// Transfer imports and exports events and contacts.

@@ -279,6 +279,23 @@ var apiTypes = []struct {
 	{"EventRefusalReason", refusalReason("")},
 	{"EventRefusal", eventRefusal{}},
 
+	{"TaskList", calendar.TaskList{}},
+	{"TaskLists", taskLists{}},
+	{"TaskPriority", ics.Priority("")},
+	{"Task", calendar.Task{}},
+	{"Tasks", tasksResponse{}},
+	{"TaskDue", ics.TaskDue{}},
+	{"TaskText", ics.TaskDetails{}},
+	{"TaskDetails", calendar.TaskDetails{}},
+	{"TaskFields", ics.TaskChange{}},
+	{"NewTask", calendar.NewTask{}},
+	{"TaskChange", calendar.TaskChange{}},
+	{"SavedTask", calendar.SavedTask{}},
+	{"TaskRemoval", taskRemoval{}},
+	{"RemovedTask", removedTask{}},
+	{"FoundTasks", foundTasks{}},
+	{"TaskRefusal", taskRefusal{}},
+
 	{"LiveEvent", events.Type("")},
 
 	{"ShareKind", shares.Kind("")},

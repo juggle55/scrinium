@@ -32,6 +32,7 @@ var absent = map[access.Kind]error{
 
 	access.Calendar: davstore.ErrNoCollection,
 	access.Event:    davstore.ErrNotFound,
+	access.Task:     davstore.ErrNotFound,
 
 	access.AddressBook: davstore.ErrNoCollection,
 	access.Contact:     davstore.ErrNotFound,
@@ -56,6 +57,7 @@ var closed = map[access.Kind]error{
 
 	access.Calendar:    davstore.ErrReadOnly,
 	access.Event:       davstore.ErrReadOnly,
+	access.Task:        davstore.ErrReadOnly,
 	access.AddressBook: davstore.ErrReadOnly,
 	access.Contact:     davstore.ErrReadOnly,
 	access.Collection:  davstore.ErrReadOnly,

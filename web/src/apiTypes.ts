@@ -2197,6 +2197,168 @@ export type EventRefusal = {
   onlySilent?: boolean;
 };
 
+/** TaskList is a calendar that can hold tasks. Most hold nothing else. */
+export type TaskList = {
+  id: number;
+  name: string;
+  /** like that of a calendar */
+  color: string;
+  /** open is how many tasks there are to do. */
+  open: number;
+  readOnly: boolean;
+  serverReadOnly: boolean;
+  hidden: boolean;
+  unreadable: number;
+  /** withEvents means that it is among the calendars, too. */
+  withEvents: boolean;
+  /**
+   * noRepeats means that the server does not store repeating tasks: it has refused one,
+   * or left out the repetition.
+   */
+  noRepeats: boolean;
+  /** owner is only set for a list that someone else shares, see Calendar. */
+  owner?: CollectionOwner;
+};
+
+/** TaskLists has the lists as they were loaded last. */
+export type TaskLists = {
+  lists: TaskList[];
+  /** null without a login */
+  status: DAVStatus | null;
+};
+
+/** TaskPriority is what programs show. The numbers of iCalendar go from 1 to 9. */
+export type TaskPriority =
+  | ""
+  | "high"
+  | "medium"
+  | "low";
+
+/** Task is a task as lists show it. */
+export type Task = {
+  id: number;
+  listId: number;
+  /** parentId is the task in the same list that it belongs to, or 0. */
+  parentId: number;
+  /** etag names the version, see TaskChange. */
+  etag: string;
+  title: string;
+  /**
+   * due is an RFC 3339 time in UTC, or a day like 2026-01-31 if allDay is set. It is empty
+   * without a due date.
+   */
+  due: string;
+  allDay: boolean;
+  priority: TaskPriority;
+  /** repeats means that it moves to its next date when it is done. */
+  repeats: boolean;
+  done: boolean;
+  /** doneAt is an RFC 3339 time, or empty if nobody knows. */
+  doneAt?: string;
+  /** hasNotes is whether there is more to read. */
+  hasNotes: boolean;
+  /** busy is a private task of someone else. Nothing else is there, and it cannot be opened. */
+  busy?: boolean;
+};
+
+export type Tasks = {
+  tasks: Task[];
+};
+
+/** TaskDue is when a task has to be done, in its own time zone. */
+export type TaskDue = {
+  /** at looks like 2026-01-31T10:00, or like 2026-01-31 for a day. It is empty without a date. */
+  at: string;
+  allDay: boolean;
+  /** timeZone is like that of Times. */
+  timeZone: string;
+};
+
+/** TaskText is what lists do not show. */
+export type TaskText = {
+  notes: string;
+  /** url is empty unless it is a web address. */
+  url: string;
+  /** when is the due date as the task states it. */
+  when: TaskDue;
+  /** recurrence is the RRULE of the series, or empty. */
+  recurrence: string;
+  /** reminders count from the due date. */
+  reminders: Reminder[];
+};
+
+/** TaskDetails is everything about a task. */
+export type TaskDetails = Task & TaskText;
+
+/** TaskFields is what the user wants to be different. Nil fields stay as they are. */
+export type TaskFields = {
+  title: string | null;
+  notes: string | null;
+  due: TaskDue | null;
+  priority: TaskPriority | null;
+  /** repeat needs a due date. */
+  repeat: EventRepeat | null;
+  /** reminder counts from the due date. */
+  reminder: EventReminder | null;
+  /** done of a repeating task means the date that is due. The task then moves to its next one. */
+  done: boolean | null;
+};
+
+/** NewTask is a task to create. */
+export type NewTask = TaskFields & {
+  listId: number;
+  /** parentId is a task in the same list that it belongs to, or 0. */
+  parentId?: number;
+};
+
+/** TaskChange is what the user changed. */
+export type TaskChange = TaskFields & {
+  /** etag is the one of the task when the user saw it. */
+  etag: string;
+  /** listId moves the task to another list, with those that belong to it. 0 leaves it. */
+  listId?: number;
+  /** parentId is a task in the same list that it belongs to, or 0 for none. Nil leaves it. */
+  parentId: number | null;
+};
+
+/** SavedTask is a task after a change. */
+export type SavedTask = {
+  task: TaskDetails;
+  /**
+   * undo brings back what was there before, for a short time. It is empty if that is not
+   * possible.
+   */
+  undo: string;
+  /** warning is missing if everything worked. The server may not store all of a task. */
+  warning?: ServerText;
+};
+
+export type TaskRemoval = {
+  etag: string;
+};
+
+export type RemovedTask = {
+  /** undo brings the task back for a short time. */
+  undo: string;
+};
+
+/** FoundTasks are the tasks that a search has found: first those to do. */
+export type FoundTasks = {
+  tasks: Task[];
+  /** there are too many to return all */
+  more: boolean;
+  /** see foundContacts */
+  skipped: boolean;
+};
+
+/** TaskRefusal is the answer with status 409 if a task is no longer as the user saw it. */
+export type TaskRefusal = {
+  error: ServerText;
+  reason: EventRefusalReason;
+  /** current is what the task looks like now, if it was changed. */
+  current: TaskDetails | null;
+};
+
 /** LiveEvent says what changed. */
 export type LiveEvent =
   | "mailbox.changed" // with MailboxChanged

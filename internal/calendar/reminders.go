@@ -12,7 +12,11 @@ import (
 
 // Reminder is due at a time.
 type Reminder struct {
+	// Occurrence is the event. Of a task, it only has the title and whether it is due on a day.
 	Occurrence
+	// TaskID is set for a task. NoDate means that it has no due date, but a reminder of its own.
+	TaskID     int64
+	NoDate     bool
 	At         time.Time
 	Start, End time.Time
 	// Mark stays the same until the event or the reminder moves, also if the
@@ -60,7 +64,11 @@ func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time,
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, birthdays...)
+	tasks, err := s.taskReminders(ctx, userID, from, to, loc)
+	if err != nil {
+		return nil, err
+	}
+	out = append(append(out, birthdays...), tasks...)
 	slices.SortStableFunc(out, func(a, b Reminder) int { return a.At.Compare(b.At) })
 	return out, nil
 }

@@ -41,6 +41,10 @@ SELECT id, user_id, writable FROM dav_collections WHERE kind = 'calendar' AND id
 SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
 WHERE e.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
+-- name: TaskOwners :many
+SELECT t.object_id AS id, c.user_id, c.writable FROM tasks AS t JOIN dav_collections AS c ON c.id = t.collection_id
+WHERE t.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
 -- name: CollectionOwners :many
 SELECT id, user_id, writable FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 

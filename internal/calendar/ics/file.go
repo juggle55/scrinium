@@ -237,7 +237,7 @@ func zoneNames(c *contentline.Component) map[string]bool {
 	return out
 }
 
-// Print is the same for two objects with the same events. When they were
+// Print is the same for two objects with the same events and tasks. When they were
 // written does not count: Google says the time of the export.
 func Print(data string) (sum contentline.Print, ok bool) {
 	cal, err := contentline.Read(data, ical.CompCalendar)
@@ -249,7 +249,7 @@ func Print(data string) (sum contentline.Print, ok bool) {
 
 func printAll(cal *contentline.Component) contentline.Print {
 	events := &contentline.Component{Name: ical.CompCalendar}
-	for _, c := range cal.Children(ical.CompEvent) {
+	for _, c := range eventsAndTasks(cal) {
 		events.Parts = append(events.Parts, contentline.Part{Child: c})
 	}
 	return print(events)

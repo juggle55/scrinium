@@ -34,6 +34,9 @@ type Sim struct {
 	// Hook runs before each request with a password, outside of the lock. If it
 	// returns true, it has answered itself. Method and path are in r.
 	Hook func(w http.ResponseWriter, r *http.Request, body string) bool
+	// Simplify is what a server makes of an object that does not store all of it, such as the
+	// repetition of a task. It can be nil.
+	Simplify func(data string) string
 	// NoSync answers like a server without sync tokens.
 	NoSync bool
 	// PageSize limits how many changes come at once, 0 means all.
@@ -259,6 +262,9 @@ func (s *Sim) serveObject(w http.ResponseWriter, r *http.Request, body string) {
 	case r.Method == "PUT" && c.hasUID(name, body):
 		http.Error(w, "no", http.StatusConflict)
 	case r.Method == "PUT":
+		if s.Simplify != nil {
+			body = s.Simplify(body)
+		}
 		s.put(c, name, body)
 		w.WriteHeader(http.StatusCreated)
 	default:
@@ -369,6 +375,12 @@ func Event(uid, start, title string, extra ...string) string {
 	lines := append([]string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Scrinium//Test//EN", "BEGIN:VEVENT", "UID:" + uid,
 		"DTSTAMP:20260101T000000Z", "DTSTART:" + start, "SUMMARY:" + title}, extra...)
 	return strings.Join(append(lines, "END:VEVENT", "END:VCALENDAR", ""), "\r\n")
+}
+
+// Task returns an object with one task.
+func Task(uid, title string, extra ...string) string {
+	return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Scrinium//Test//EN\r\nBEGIN:VTODO\r\nUID:" + uid + "\r\nDTSTAMP:20260101T000000Z\r\nSUMMARY:" + title + "\r\n" +
+		strings.Join(append(extra, ""), "\r\n") + "END:VTODO\r\nEND:VCALENDAR\r\n"
 }
 
 // Contact returns a simple contact. extra are more lines, such as an EMAIL.

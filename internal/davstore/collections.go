@@ -16,6 +16,7 @@ type Collection struct {
 	Path                 string
 	Name                 string
 	Writable             bool // both the server and the user want it so
+	Events, Tasks        bool // what it can hold, see dav.Collection
 	syncToken, seenToken string
 }
 
@@ -38,7 +39,7 @@ func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kin
 	}
 	stored := map[string]dav.Collection{}
 	for _, c := range rows {
-		stored[c.Path] = dav.Collection{Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly}
+		stored[c.Path] = dav.Collection{Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly, Events: c.Events, Tasks: c.Tasks}
 	}
 	for _, c := range list {
 		c.SyncToken = "" // belongs to the objects, see Syncer
@@ -49,7 +50,7 @@ func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kin
 		}
 		changed = true
 		if err := q.PutCollection(ctx, queries.PutCollectionParams{
-			UserID: userID, Kind: kind.Name, Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly,
+			UserID: userID, Kind: kind.Name, Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly, Events: c.Events, Tasks: c.Tasks,
 		}); err != nil {
 			return false, err
 		}
@@ -197,9 +198,13 @@ func putObject(ctx context.Context, tx *sql.Tx, kind *Kind, collectionID int64, 
 
 // unlist deletes what lists and searches know about an object.
 func unlist(ctx context.Context, tx *sql.Tx, kind *Kind, id int64) error {
-	// Not in a .sql file, see notIndexed.
-	_, err := tx.ExecContext(ctx, `DELETE FROM `+kind.Table+` WHERE object_id = ?`, id)
-	return err
+	for _, table := range append([]string{kind.Table}, kind.Others...) {
+		// Not in a .sql file, see notIndexed.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE object_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func deleteObject(ctx context.Context, tx *sql.Tx, collectionID int64, path string) error {

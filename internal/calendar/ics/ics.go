@@ -57,7 +57,10 @@ type Event struct {
 // The fuzz test wants to see it.
 var catchPanics = true
 
-var errNoStart = errors.New("event without a start")
+var (
+	errNoStart    = errors.New("event without a start")
+	errNoCalendar = errors.New("not a valid calendar object")
+)
 
 // Parse reads an object. It returns an object without events if it holds
 // something else, such as a task. Errors never contain contents.
@@ -69,7 +72,7 @@ func Parse(data string) (obj *Object, err error) {
 	}()
 	cal, err := ical.NewDecoder(strings.NewReader(data)).Decode()
 	if err != nil {
-		return nil, errors.New("not a valid calendar object") // err may quote it
+		return nil, errNoCalendar // err may quote it
 	}
 	zones := newZones(cal)
 	obj = &Object{}

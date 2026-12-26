@@ -107,6 +107,7 @@ func (s *server) routes() []route {
 		{"POST /api/v1/search", users, answers(s.search).upTo(maxSearch).stoppable()},
 		{"POST /api/v1/search/texts", users, raw(s.searchTexts).upTo(maxSearch)},
 		{"POST /api/v1/search/contacts", users, answers(s.searchContacts).stoppable()},
+		{"POST /api/v1/search/tasks", users, answers(s.searchTasks).stoppable()},
 		{"POST /api/v1/search/calendar", users, answers(s.searchCalendar).stoppable()},
 
 		{"GET /api/v1/drafts", users, answers(s.listDrafts)},
@@ -149,6 +150,14 @@ func (s *server) routes() []route {
 		{"DELETE /api/v1/calendar/events/{id}", users, answers(s.deleteEvent).upTo(maxEvent)},
 		{"POST /api/v1/calendar/events/{id}/answer", users, answers(s.answerEvent).upTo(maxEvent)},
 		{"POST /api/v1/calendar/events/{id}/invite", users, answers(s.inviteAgain).upTo(maxEvent)},
+		{"GET /api/v1/tasks/lists", users, answers(s.listTaskLists)},
+		{"POST /api/v1/tasks/lists", users, does(s.createTaskList)},
+		{"GET /api/v1/tasks", users, answers(s.listTasks)},
+		{"POST /api/v1/tasks", users, creates(s.createTask).upTo(maxEvent)},
+		{"POST /api/v1/tasks/undo", users, answers(s.undoTask)},
+		{"GET /api/v1/tasks/{id}", users, answers(s.getTask)},
+		{"PUT /api/v1/tasks/{id}", users, answers(s.updateTask).upTo(maxEvent)},
+		{"DELETE /api/v1/tasks/{id}", users, answers(s.deleteTask)},
 		{"GET /api/v1/messages/{id}/invitation", users, answers(s.getInvitation)},
 		{"POST /api/v1/messages/{id}/invitation", users, answers(s.answerInvitation)},
 		{"GET /api/v1/dav/account", users, answers(s.getDAVAccount)}, // calendars and contacts

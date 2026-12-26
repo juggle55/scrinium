@@ -71,7 +71,7 @@ func (q *Queries) ChangeSubscribed(ctx context.Context, arg ChangeSubscribedPara
 }
 
 const collection = `-- name: Collection :one
-SELECT id, path, name, writable FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?
+SELECT id, path, name, writable, events, tasks FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?
 `
 
 type CollectionParams struct {
@@ -85,6 +85,8 @@ type CollectionRow struct {
 	Path     string
 	Name     string
 	Writable bool
+	Events   bool
+	Tasks    bool
 }
 
 func (q *Queries) Collection(ctx context.Context, arg CollectionParams) (CollectionRow, error) {
@@ -95,6 +97,8 @@ func (q *Queries) Collection(ctx context.Context, arg CollectionParams) (Collect
 		&i.Path,
 		&i.Name,
 		&i.Writable,
+		&i.Events,
+		&i.Tasks,
 	)
 	return i, err
 }
@@ -189,7 +193,7 @@ func (q *Queries) Collections(ctx context.Context, arg CollectionsParams) ([]Col
 }
 
 const collectionsAsListed = `-- name: CollectionsAsListed :many
-SELECT path, name, color, read_only FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed
+SELECT path, name, color, read_only, events, tasks FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed
 `
 
 type CollectionsAsListedParams struct {
@@ -202,6 +206,8 @@ type CollectionsAsListedRow struct {
 	Name     string
 	Color    string
 	ReadOnly bool
+	Events   bool
+	Tasks    bool
 }
 
 // As the server lists them, so without what only Scrinium knows.
@@ -219,6 +225,8 @@ func (q *Queries) CollectionsAsListed(ctx context.Context, arg CollectionsAsList
 			&i.Name,
 			&i.Color,
 			&i.ReadOnly,
+			&i.Events,
+			&i.Tasks,
 		); err != nil {
 			return nil, err
 		}
@@ -535,8 +543,8 @@ func (q *Queries) ObjectsAfter(ctx context.Context, arg ObjectsAfterParams) ([]O
 }
 
 const putCollection = `-- name: PutCollection :exec
-INSERT INTO dav_collections (user_id, kind, path, name, color, read_only) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (user_id, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only
+INSERT INTO dav_collections (user_id, kind, path, name, color, read_only, events, tasks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only, events = excluded.events, tasks = excluded.tasks
 `
 
 type PutCollectionParams struct {
@@ -546,6 +554,8 @@ type PutCollectionParams struct {
 	Name     string
 	Color    string
 	ReadOnly bool
+	Events   bool
+	Tasks    bool
 }
 
 func (q *Queries) PutCollection(ctx context.Context, arg PutCollectionParams) error {
@@ -556,6 +566,8 @@ func (q *Queries) PutCollection(ctx context.Context, arg PutCollectionParams) er
 		arg.Name,
 		arg.Color,
 		arg.ReadOnly,
+		arg.Events,
+		arg.Tasks,
 	)
 	return err
 }

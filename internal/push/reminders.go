@@ -1,6 +1,7 @@
 package push
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -223,6 +224,9 @@ func (s *Service) sendReminder(u remindedUser, r calendar.Reminder, now time.Tim
 func aboutEvent(r calendar.Reminder, t target, zone *time.Location, now time.Time) notification {
 	w, start := phrase.NotificationIn(t.language), r.Start.In(zone)
 	n := notification{Tag: fmt.Sprintf("event-%x", r.Mark[:8]), Language: t.language, Title: w.Reminder(), Body: w.When(start, now.In(zone), r.AllDay)}
+	if r.TaskID != 0 {
+		return aboutTask(r, n, t, w)
+	}
 	day := start.Format(time.DateOnly)
 	if r.AllDay {
 		day = r.Occurrence.Start
@@ -239,6 +243,18 @@ func aboutEvent(r calendar.Reminder, t target, zone *time.Location, now time.Tim
 		if place := shorten(r.Location, maxTitle); place != "" {
 			n.Body += " · " + place
 		}
+	}
+	return n
+}
+
+// aboutTask is aboutEvent for a task. n says when it is due.
+func aboutTask(r calendar.Reminder, n notification, t target, w phrase.Notification) notification {
+	n.Tag, n.Title, n.Path = fmt.Sprintf("task-%x", r.Mark[:8]), w.TaskReminder(), fmt.Sprintf("/tasks/%d", r.TaskID)
+	if n.Body = w.Due(n.Body); r.NoDate {
+		n.Body = ""
+	}
+	if auth.NotifyDetail(t.detail) == auth.NotifySubject {
+		n.Title = shorten(cmp.Or(r.Title, n.Title), maxTitle)
 	}
 	return n
 }

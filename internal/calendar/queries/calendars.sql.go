@@ -15,7 +15,7 @@ SELECT id, name, color, writable, read_only, hidden, subscribed, COALESCE(s.host
     COALESCE(s.error_text, '') AS error_text, COALESCE(s.left_out, 0) AS left_out, CAST(COALESCE(s.remind, 0) AS BOOLEAN) AS remind,
     EXISTS (SELECT 1 FROM users AS u WHERE u.id = dav_collections.user_id AND u.invitation_calendar = dav_collections.id) AS invitations,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = dav_collections.id AND o.unreadable) AS unreadable
-FROM dav_collections LEFT JOIN subscriptions AS s ON s.collection_id = dav_collections.id WHERE user_id = ? AND kind = 'calendar' ORDER BY name COLLATE NOCASE, id
+FROM dav_collections LEFT JOIN subscriptions AS s ON s.collection_id = dav_collections.id WHERE user_id = ? AND kind = 'calendar' AND events ORDER BY name COLLATE NOCASE, id
 `
 
 type CalendarsRow struct {
@@ -75,8 +75,8 @@ func (q *Queries) Calendars(ctx context.Context, userID int64) ([]CalendarsRow, 
 
 const invitationCalendar = `-- name: InvitationCalendar :one
 SELECT CAST(COALESCE((SELECT c.id FROM dav_collections AS c JOIN users AS u ON u.invitation_calendar = c.id
-        WHERE u.id = ?1 AND c.user_id = ?1 AND c.writable),
-    (SELECT f.id FROM dav_collections AS f WHERE f.user_id = ?1 AND f.kind = 'calendar' AND f.writable
+        WHERE u.id = ?1 AND c.user_id = ?1 AND c.writable AND c.events),
+    (SELECT f.id FROM dav_collections AS f WHERE f.user_id = ?1 AND f.kind = 'calendar' AND f.writable AND f.events
         ORDER BY f.hidden, f.name COLLATE NOCASE, f.id LIMIT 1), 0) AS INTEGER) AS id
 `
 
@@ -153,7 +153,7 @@ func (q *Queries) SetInvitationCalendar(ctx context.Context, arg SetInvitationCa
 const sharedCalendars = `-- name: SharedCalendars :many
 SELECT c.id, c.name, c.color, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner
 FROM working_shares AS w JOIN dav_collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
-WHERE w.grantee_id = ?1 AND w.kind = 'calendar' ORDER BY o.name, c.name COLLATE NOCASE, c.id
+WHERE w.grantee_id = ?1 AND w.kind = 'calendar' AND c.events ORDER BY o.name, c.name COLLATE NOCASE, c.id
 `
 
 type SharedCalendarsRow struct {

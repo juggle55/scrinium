@@ -1506,6 +1506,7 @@
     "unconfirmed": "Die Verbindung ist abgebrochen, bevor der Server die Nachricht bestätigt hat. Vielleicht wurde sie gesendet.",
     "stoppedWhileSending": "Scrinium wurde beendet, während die Nachricht übergeben wurde.",
     "failedWhileSending": "In Scrinium ist etwas schiefgegangen. Vielleicht wurde die Nachricht gesendet.",
+    "fromBackup": "Eine Sicherung von Scrinium wurde zurückgespielt. Als sie entstand, hat diese Nachricht gewartet.",
     "badSendTime": "Wähle eine Zeit ab jetzt, innerhalb des nächsten Jahres.",
     "tooLateToSend": "Scrinium konnte diese Nachricht nicht zu der Zeit senden, die du gewählt hast, und das ist mehr als einen Tag her. Entscheide, ob sie noch rausgehen soll.",
     "waitsForAccount": "Das geht nicht raus, solange das Konto pausiert ist.",

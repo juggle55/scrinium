@@ -179,6 +179,7 @@ var (
 	Unconfirmed         = define("unconfirmed")
 	StoppedWhileSending = define("stoppedWhileSending")
 	FailedWhileSending  = define("failedWhileSending")
+	FromBackup          = define("fromBackup")
 	BadSendTime         = define("badSendTime")
 	TooLateToSend       = define("tooLateToSend")
 	WaitsForAccount     = define("waitsForAccount")

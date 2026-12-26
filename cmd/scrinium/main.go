@@ -58,8 +58,14 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		case "backup", "restore", "export":
+			if err := backupCommand(os.Args[1:]); err != nil {
+				fmt.Fprintln(os.Stderr, "error:", err)
+				os.Exit(1)
+			}
+			return
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (known: healthcheck, keygen, user, version)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (known: backup, export, healthcheck, keygen, restore, user, version)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}

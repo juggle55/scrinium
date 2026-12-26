@@ -215,6 +215,8 @@ func TestChangingTasks(t *testing.T) {
 		"not repeated any more": {aTask("SUMMARY:Milk", "DTSTART;VALUE=DATE:20260105", "DUE;VALUE=DATE:20260105", "RRULE:FREQ=DAILY"), TaskChange{Repeat: &Repeat{}}, "Milk 2026-01-05", "", "DTSTART"},
 		"put off":               {aTask("SUMMARY:Milk", "DUE;VALUE=DATE:20260105", "RRULE:FREQ=WEEKLY;BYDAY=MO"), TaskChange{Due: day}, "Milk 2026-01-12 again", "RRULE:FREQ=WEEKLY;BYDAY=MO", ""},
 		"reminder":              {aTask("SUMMARY:Milk", "DUE:20260105T100000Z"), TaskChange{Reminder: &ReminderChange{&minutes}}, "Milk 2026-01-05 11:00", "TRIGGER;RELATED=END:-PT15M", ""},
+		"an address":            {plain, TaskChange{URL: text("https://x.test/message/a%40b")}, "Milk", "URL:https://x.test/message/a%40b", ""},
+		"no address":            {aTask("SUMMARY:Milk", "URL:https://x.test/"), TaskChange{URL: text("")}, "Milk", "", "URL"},
 		"below another":         {plain, TaskChange{Parent: text("p,q")}, "Milk of p,q", `RELATED-TO:p\,q`, ""},
 		"below no other":        {aTask("SUMMARY:Milk", "RELATED-TO:p", "RELATED-TO;RELTYPE=SIBLING:s"), TaskChange{Parent: text("")}, "Milk", "RELTYPE=SIBLING", "RELATED-TO:p"},
 	} {
@@ -243,7 +245,7 @@ func TestChangingTasks(t *testing.T) {
 		"no title": {plain, TaskChange{Title: text(" ")}}, "a long title": {plain, TaskChange{Title: text(strings.Repeat("x", 1001))}},
 		"a wrong day": {plain, TaskChange{Due: &TaskDue{At: "2026-02-30", AllDay: true}}}, "a wrong zone": {plain, TaskChange{Due: &TaskDue{At: "2026-01-12T10:00", TimeZone: "Mars/Base"}}},
 		"a rule without a date": {plain, TaskChange{Repeat: daily}}, "a reminder without a date": {plain, TaskChange{Reminder: &ReminderChange{&minutes}}},
-		"no date for a rule": {aTask("SUMMARY:x", "DUE:20260105T100000Z", "RRULE:FREQ=DAILY"), TaskChange{Due: &TaskDue{}}}, "a priority": {plain, TaskChange{Priority: &wrong}},
+		"no date for a rule": {aTask("SUMMARY:x", "DUE:20260105T100000Z", "RRULE:FREQ=DAILY"), TaskChange{Due: &TaskDue{}}}, "a priority": {plain, TaskChange{Priority: &wrong}}, "a script as an address": {plain, TaskChange{URL: text("javascript:alert(1)")}},
 	} {
 		_, err := EditTask(tt.data, tt.change, saturday, time.UTC)
 		var said *invalid.Error

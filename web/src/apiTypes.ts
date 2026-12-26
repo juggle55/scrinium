@@ -299,6 +299,8 @@ export type Preferences = {
    */
   theme: string;
   colorMode: ColorMode;
+  /** tasksInCalendar shows tasks in the calendar on the day they are due. */
+  tasksInCalendar: boolean;
 };
 
 /**
@@ -783,6 +785,8 @@ export type MessageOrigin = {
 export type MessageDetail = {
   id: number;
   mailboxId: number;
+  /** ref is its Message-ID, which stays the same wherever it is moved. It can be empty. */
+  ref: string;
   accountId: number;
   subject: string;
   from: Address[];
@@ -1254,7 +1258,8 @@ export type ImportState =
 /** ImportSourceKind says what a file has. */
 export type ImportSourceKind =
   | "events"
-  | "contacts";
+  | "contacts"
+  | "tasks";
 
 /** ImportSource is what goes into one calendar or address book. */
 export type ImportSource = {
@@ -2197,6 +2202,12 @@ export type EventRefusal = {
   onlySilent?: boolean;
 };
 
+/** MessagePlace is where a message is now. */
+export type MessagePlace = {
+  id: number;
+  mailboxId: number;
+};
+
 /** TaskList is a calendar that can hold tasks. Most hold nothing else. */
 export type TaskList = {
   id: number;
@@ -2296,6 +2307,8 @@ export type TaskFields = {
   notes: string | null;
   due: TaskDue | null;
   priority: TaskPriority | null;
+  /** url is a web address, such as that of the message that the task is about. */
+  url: string | null;
   /** repeat needs a due date. */
   repeat: EventRepeat | null;
   /** reminder counts from the due date. */

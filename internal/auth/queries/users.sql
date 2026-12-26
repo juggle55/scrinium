@@ -49,13 +49,13 @@ SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?);
 
 -- name: Preferences :one
 SELECT mark_seen_on_open, language, contact_order, notify_detail, formatting, conversations, reminders, unread_badge, undo_seconds,
-    theme, color_mode
+    theme, color_mode, tasks_in_calendar
 FROM users WHERE id = ?;
 
 -- name: SetPreferences :exec
 UPDATE users SET undo_seconds = @undo_seconds, mark_seen_on_open = @mark_seen_on_open, language = @language,
     contact_order = @contact_order, notify_detail = @notify_detail, unread_badge = @unread_badge,
-    conversations = @conversations, formatting = @formatting, theme = @theme, color_mode = @color_mode,
+    conversations = @conversations, formatting = @formatting, theme = @theme, color_mode = @color_mode, tasks_in_calendar = @tasks_in_calendar,
     -- What was due before is not made up for.
     reminders_since = iif(@reminders AND NOT reminders, CAST(@now AS INTEGER), reminders_since), reminders = @reminders
 WHERE id = @id;

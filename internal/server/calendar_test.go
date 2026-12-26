@@ -45,7 +45,7 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 	s.opts.CalendarEditor = calendar.NewEditor(s.opts.Calendar, y)
 	s.opts.TaskEditor = calendar.NewTaskEditor(s.opts.Calendar, y)
 	s.opts.ContactsEditor = contacts.NewEditor(s.opts.Contacts, y)
-	s.opts.Transfer = transfer.NewService(s.opts.DAV, y, s.opts.Events, s.opts.CalendarEditor, s.opts.ContactsEditor)
+	s.opts.Transfer = transfer.NewService(s.opts.DAV, y, s.opts.Events, s.opts.CalendarEditor, s.opts.TaskEditor, s.opts.ContactsEditor)
 	s.t.Cleanup(s.opts.Transfer.Close)
 	s.h = New(s.opts)
 }

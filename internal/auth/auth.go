@@ -276,6 +276,8 @@ type Preferences struct {
 	// are, and takes the default for others.
 	Theme     string    `json:"theme"`
 	ColorMode ColorMode `json:"colorMode"`
+	// TasksInCalendar shows tasks in the calendar on the day they are due.
+	TasksInCalendar bool `json:"tasksInCalendar"`
 }
 
 // Preferences returns what a user has chosen.
@@ -285,7 +287,7 @@ func (s *Service) Preferences(ctx context.Context, userID int64) (Preferences, e
 		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: ContactOrder(p.ContactOrder),
 		NotifyDetail: NotifyDetail(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
 		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
-		Theme: p.Theme, ColorMode: ColorMode(p.ColorMode),
+		Theme: p.Theme, ColorMode: ColorMode(p.ColorMode), TasksInCalendar: p.TasksInCalendar,
 	}, err
 }
 
@@ -312,7 +314,7 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: string(p.ContactOrder),
 		NotifyDetail: string(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
 		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
-		Theme: p.Theme, ColorMode: string(p.ColorMode),
+		Theme: p.Theme, ColorMode: string(p.ColorMode), TasksInCalendar: p.TasksInCalendar,
 		Now: s.now().Unix(), ID: userID,
 	})
 }

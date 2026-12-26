@@ -18,8 +18,10 @@ import (
 
 // messageResponse is an opened message.
 type messageResponse struct {
-	ID        int64          `json:"id"`
-	MailboxID int64          `json:"mailboxId"`
+	ID        int64 `json:"id"`
+	MailboxID int64 `json:"mailboxId"`
+	// Ref is its Message-ID, which stays the same wherever it is moved. It can be empty.
+	Ref       string         `json:"ref"`
 	AccountID int64          `json:"accountId"`
 	Subject   string         `json:"subject"`
 	From      []mime.Address `json:"from"`
@@ -59,6 +61,22 @@ type attachmentResponse struct {
 	Size int    `json:"size"` // bytes
 }
 
+type messageRef struct {
+	Ref string `query:"ref"`
+}
+
+// messagePlace is where a message is now.
+type messagePlace struct {
+	ID        int64 `json:"id"`
+	MailboxID int64 `json:"mailboxId"`
+}
+
+// findMessage looks for a message of the user by its Message-ID, for a task that was made of it.
+func (s *server) findMessage(ctx context.Context, in messageRef) (out messagePlace, err error) {
+	out.ID, out.MailboxID, err = s.opts.Mail.FindByMessageID(ctx, userID(ctx), in.Ref)
+	return out, messageError(err)
+}
+
 // asking is may or mayShared.
 type asking func(ctx context.Context, need access.Level, kind access.Kind, id int64) (access.Grant, error)
 
@@ -87,7 +105,7 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 		return messageResponse{}, messageError(err)
 	}
 	out := messageResponse{
-		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID,
+		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID, Ref: m.MessageID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
 		HTML: m.HTML, RemoteImages: len(m.RemoteImages),
 		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts && g.Level == access.Write && !g.Shared,

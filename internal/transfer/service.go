@@ -42,6 +42,7 @@ type SourceKind string
 const (
 	Events   SourceKind = "events"
 	Contacts SourceKind = "contacts"
+	Tasks    SourceKind = "tasks"
 )
 
 // Source is what goes into one calendar or address book.
@@ -113,12 +114,15 @@ type Service struct {
 
 // NewService returns a Service. It has to be closed before the sync and the
 // database.
-func NewService(store *davstore.Store, syncer *davstore.Syncer, hub *events.Hub, cals *calendar.Editor, books *contacts.Editor) *Service {
+func NewService(store *davstore.Store, syncer *davstore.Syncer, hub *events.Hub, cals *calendar.Editor, tasks *calendar.TaskEditor, books *contacts.Editor) *Service {
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{store: store, hub: hub, ctx: ctx, stop: stop, jobs: map[int64]*job{}, Waits: []time.Duration{time.Second, 5 * time.Second, 15 * time.Second}, SyncEvery: 3 * time.Minute,
 		kinds: map[*davstore.Kind]kindTools{
 			calendar.Kind: {davstore.NewEditor(store, syncer, calendar.Kind), func(ctx context.Context, userID int64, t Target) (int64, error) {
 				return cals.CreateCalendar(ctx, userID, calendar.NewCalendar{Name: t.NewName, Color: t.Color})
+			}},
+			calendar.TaskKind: {davstore.NewEditor(store, syncer, calendar.TaskKind), func(ctx context.Context, userID int64, t Target) (int64, error) {
+				return tasks.CreateList(ctx, userID, calendar.NewCalendar{Name: t.NewName, Color: t.Color})
 			}},
 			contacts.Kind: {davstore.NewEditor(store, syncer, contacts.Kind), func(ctx context.Context, userID int64, t Target) (int64, error) {
 				return books.CreateAddressBook(ctx, userID, t.NewName)
@@ -199,8 +203,11 @@ func (s *Service) Read(userID int64, files []Upload) (*Import, error) {
 	j := &job{sources: sources, view: Import{ID: rand.Text(), State: Ready, Sources: []Source{}, Problems: []contentline.Problem{}, Refused: []contentline.Problem{}}}
 	for _, src := range sources {
 		kind := Contacts
-		if src.kind == calendar.Kind {
+		switch src.kind {
+		case calendar.Kind:
 			kind = Events
+		case calendar.TaskKind:
+			kind = Tasks
 		}
 		view := Source{Name: src.Name, Color: src.Color, Kind: kind, Entries: len(src.Entries), Problems: len(src.Problems), Others: src.Others, Columns: src.columns}
 		if view.Columns == nil {

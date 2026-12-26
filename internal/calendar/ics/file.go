@@ -29,11 +29,20 @@ const (
 // ReadFile takes a file with any number of events apart into objects that can be
 // stored. Nobody is invited or answered by storing them, whatever the server
 // does by itself.
-func ReadFile(data string, now time.Time) (out contentline.Contents) {
+func ReadFile(data string, now time.Time) contentline.Contents {
+	return readFile(data, ical.CompEvent, now)
+}
+
+// ReadTasks does the same for the tasks in a file.
+func ReadTasks(data string, now time.Time) contentline.Contents {
+	return readFile(data, ical.CompToDo, now)
+}
+
+func readFile(data, component string, now time.Time) (out contentline.Contents) {
 	for _, g := range contentline.Take(data, ical.CompCalendar, ical.CompEvent, ical.CompToDo, compJournal, ical.CompFreeBusy, ical.CompTimezone) {
 		out.Name = cmp.Or(out.Name, g.HeadValue(propCalendarName))
 		out.Color = cmp.Or(out.Color, g.HeadValue(propCalendarColor))
-		readGroup(g, now, &out)
+		readGroup(g, component, now, &out)
 	}
 	return out
 }
@@ -58,7 +67,7 @@ func RefreshInterval(data string) time.Duration {
 	return 0
 }
 
-// fileEvent is one VEVENT of a file.
+// fileEvent is one VEVENT or VTODO of a file.
 type fileEvent struct {
 	block contentline.Block
 	c     *contentline.Component
@@ -75,20 +84,24 @@ func titleOf(c *contentline.Component) string {
 	return shorten(contentline.Line(contentline.Unescape(c.Value(ical.PropSummary))), 100)
 }
 
-func readGroup(g contentline.Group, now time.Time, out *contentline.Contents) {
+func readGroup(g contentline.Group, component string, now time.Time, out *contentline.Contents) {
 	zones := map[string]*contentline.Component{}
 	byUID := map[string][]fileEvent{}
 	var order []string
 	for _, b := range g.Blocks {
 		switch b.Name {
-		case ical.CompEvent:
+		case component:
+		case ical.CompEvent, ical.CompToDo:
+			continue // ReadFile or ReadTasks has them
 		case ical.CompTimezone:
 			if c, err := contentline.Read(b.Text, b.Name); err == nil && !b.Broken {
 				zones[c.Value(ical.PropTimezoneID)] = c
 			}
 			continue
 		default:
-			out.Others++
+			if component == ical.CompEvent {
+				out.Others++
+			}
 			continue
 		}
 		c, err := contentline.Read(b.Text, b.Name)
@@ -170,10 +183,18 @@ func join(list []fileEvent, g contentline.Group, zones map[string]*contentline.C
 	if len(entry.Text) > maxSize {
 		return nil, append(problems, first.problem(phrase.ImportTooLarge))
 	}
-	if obj, err := Parse(entry.Text); err != nil || obj.UID != entry.UID {
+	if first.c.Name == ical.CompToDo {
+		if task, err := ParseTask(entry.Text); err != nil || task == nil || task.UID != entry.UID {
+			return nil, append(problems, first.problem(phrase.ImportDamaged))
+		}
+		if missing {
+			if e, err := newTaskEditor(entry.Text, now); err == nil && e.addZones() == nil {
+				entry.Text = e.cal.String()
+			}
+		}
+	} else if obj, err := Parse(entry.Text); err != nil || obj.UID != entry.UID {
 		return nil, append(problems, first.problem(phrase.ImportDamaged))
-	}
-	if missing {
+	} else if missing {
 		if e, err := newEditor(entry.Text, now); err == nil && e.addZones() == nil {
 			entry.Text = e.cal.String()
 		}

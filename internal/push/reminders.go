@@ -249,7 +249,7 @@ func aboutEvent(r calendar.Reminder, t target, zone *time.Location, now time.Tim
 
 // aboutTask is aboutEvent for a task. n says when it is due.
 func aboutTask(r calendar.Reminder, n notification, t target, w phrase.Notification) notification {
-	n.Tag, n.Title, n.Path = fmt.Sprintf("task-%x", r.Mark[:8]), w.TaskReminder(), fmt.Sprintf("/tasks/%d", r.TaskID)
+	n.Tag, n.Title, n.Path = fmt.Sprintf("task-%x", r.Mark[:8]), w.TaskReminder(), fmt.Sprintf("/tasks/today/t/%d", r.TaskID)
 	if n.Body = w.Due(n.Body); r.NoDate {
 		n.Body = ""
 	}

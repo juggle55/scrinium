@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,7 +30,7 @@ type bench struct {
 func newBench(t *testing.T, address string) *bench {
 	t.Helper()
 	b := storetest.New(t, address, calendar.Kind, contacts.Kind)
-	s := NewService(b.Store, b.Sync, events.NewHub(), calendar.NewEditor(calendar.NewStore(b.Store), b.Sync), contacts.NewEditor(contacts.NewStore(b.Store), b.Sync))
+	s := NewService(b.Store, b.Sync, events.NewHub(), calendar.NewEditor(calendar.NewStore(b.Store), b.Sync), calendar.NewTaskEditor(calendar.NewStore(b.Store), b.Sync), contacts.NewEditor(contacts.NewStore(b.Store), b.Sync))
 	s.Waits = []time.Duration{time.Millisecond, 10 * time.Millisecond}
 	t.Cleanup(s.Close)
 	return &bench{b, s}
@@ -546,5 +547,45 @@ func TestEverything(t *testing.T) {
 	}
 	if _, err := b.s.Collection(context.Background(), 2, calendar.Kind, into.CollectionID, time.Now()); err == nil {
 		t.Error("another user's calendar")
+	}
+}
+
+// TestImportTasks has a file with events and tasks, as an export of a calendar with both.
+func TestImportTasks(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "work", "Work")
+	b := newBench(t, sim.URL)
+	b.Login(1, "alice", davtest.SimPassword)
+	work := b.collection(calendar.Kind, "Work")
+	b.Settle()
+	task := davtest.Task("t1", "Bins", "DUE;VALUE=DATE:20260301", "RRULE:FREQ=WEEKLY", "X-OTHER:kept")
+	file := strings.Replace(davtest.Event("e1", "20260302T090000Z", "Meeting"), "END:VCALENDAR\r\n", "", 1) + task[strings.Index(task, "BEGIN:VTODO"):]
+	i := b.read(file)
+	if len(i.Sources) != 2 || i.Sources[0].Kind != Events || i.Sources[1].Kind != Tasks || i.Sources[1].Entries != 1 || i.Sources[0].Others != 0 {
+		t.Fatalf("%+v", i.Sources)
+	}
+	into, list := Target{CollectionID: work}, Target{NewName: "Todo", Color: "#112233"}
+	if got := b.preview(i, into, list); got != "1 new 0 same 0 different 0 elsewhere 0 twice, 1 new 0 same 0 different 0 elsewhere 0 twice" {
+		t.Error(got)
+	}
+	b.start(i, false, into, list)
+	b.Settle()
+	todo := b.collection(calendar.Kind, "Todo")
+	out := b.export(calendar.Kind, todo)
+	if !strings.Contains(out, "SUMMARY:Bins") || !strings.Contains(out, "X-OTHER:kept") || strings.Contains(out, "Meeting") || b.Count(`SELECT COUNT(*) FROM tasks`) != 1 {
+		t.Errorf("%s", out)
+	}
+	// The export of the list is the same again, and a change in it is one.
+	again := Target{CollectionID: todo}
+	if got := b.preview(b.read(out), again); got != "0 new 1 same 0 different 0 elsewhere 0 twice" {
+		t.Error(got)
+	}
+	if got := b.preview(b.read(strings.Replace(out, "Bins", "Paper", 1)), again); got != "0 new 0 same 1 different 0 elsewhere 0 twice" {
+		t.Error(got)
+	}
+	// A list of tasks takes no events.
+	b.Exec(fmt.Sprintf(`UPDATE dav_collections SET events = 0 WHERE id = %d`, todo))
+	if _, err := b.s.Preview(context.Background(), 1, b.read(file).ID, []Target{again, again}); !errors.Is(err, davstore.ErrWrongUse) {
+		t.Errorf("%v", err)
 	}
 }

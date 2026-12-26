@@ -76,6 +76,7 @@ import type {
   Mailbox,
   MessageDetail,
   MessagePage,
+  MessagePlace,
   NewAccount,
   NewAddressBook,
   NewCalendar,
@@ -447,6 +448,13 @@ export const listViews = () =>
 /** viewMessages is listMessages for a view across accounts, such as all inboxes. */
 export const viewMessages = (view: View, query: { account: number; before?: string; limit?: number; grouped?: boolean }) =>
   request<MessagePage>("GET", withQuery(`/api/v1/views/${encodeURIComponent(view)}`, query));
+
+/**
+ * findMessage looks for a message of the user by its Message-ID, for a task that was made of
+ * it.
+ */
+export const findMessage = (query: { ref: string }) =>
+  request<MessagePlace>("GET", withQuery("/api/v1/messages/find", query));
 
 export const getMessage = (id: number) =>
   request<MessageDetail>("GET", `/api/v1/messages/${id}`);

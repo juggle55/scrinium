@@ -183,8 +183,9 @@ func run() error {
 	contactStore := contacts.NewStore(davStore)
 	eventEditor := calendar.NewEditor(calendars, davSync)
 	eventEditor.SkipReminders = devices.SkipReminders
+	taskEditor := calendar.NewTaskEditor(calendars, davSync)
 	contactEditor := contacts.NewEditor(contactStore, davSync)
-	transfers := transfer.NewService(davStore, davSync, hub, eventEditor, contactEditor)
+	transfers := transfer.NewService(davStore, davSync, hub, eventEditor, taskEditor, contactEditor)
 	defer transfers.Close() // before the sync
 	srv := &http.Server{
 		Addr: cfg.Listen,
@@ -208,7 +209,7 @@ func run() error {
 			DAV:             davStore,
 			DAVSync:         davSync,
 			CalendarEditor:  eventEditor,
-			TaskEditor:      calendar.NewTaskEditor(calendars, davSync),
+			TaskEditor:      taskEditor,
 			ContactsEditor:  contactEditor,
 			Transfer:        transfers,
 			Backups:         backups,

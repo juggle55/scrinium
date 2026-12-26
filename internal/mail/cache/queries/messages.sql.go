@@ -274,6 +274,29 @@ func (q *Queries) MarkUnseenHere(ctx context.Context, arg MarkUnseenHereParams) 
 	return result.RowsAffected()
 }
 
+const messageByMessageID = `-- name: MessageByMessageID :one
+SELECT m.id, m.mailbox_id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE a.user_id = ?1 AND a.enabled AND m.message_id = CAST(?2 AS TEXT) ORDER BY COALESCE(b.role, '') IN ('trash', 'junk'), COALESCE(b.role, '') = 'archive', m.id LIMIT 1
+`
+
+type MessageByMessageIDParams struct {
+	UserID    int64
+	MessageID string
+}
+
+type MessageByMessageIDRow struct {
+	ID        int64
+	MailboxID int64
+}
+
+// One of the copies of a message, of the user's own accounts. Those that were thrown away come last.
+func (q *Queries) MessageByMessageID(ctx context.Context, arg MessageByMessageIDParams) (MessageByMessageIDRow, error) {
+	row := q.db.QueryRowContext(ctx, messageByMessageID, arg.UserID, arg.MessageID)
+	var i MessageByMessageIDRow
+	err := row.Scan(&i.ID, &i.MailboxID)
+	return i, err
+}
+
 const messageID = `-- name: MessageID :one
 SELECT id FROM messages WHERE mailbox_id = ? AND uid = ?
 `

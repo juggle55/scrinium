@@ -45,8 +45,11 @@ type step struct {
 	text  string
 }
 
+// inCalendars is whether something is an event or a task.
+func inCalendars(kind *davstore.Kind) bool { return kind == calendar.Kind || kind == calendar.TaskKind }
+
 func printOf(kind *davstore.Kind, data string) (contentline.Print, bool) {
-	if kind == calendar.Kind {
+	if inCalendars(kind) {
 		return ics.Print(data)
 	}
 	return vcard.Print(data)
@@ -138,7 +141,7 @@ func (c *comparison) find(ctx context.Context, entry *contentline.Entry) (found 
 		}
 		elsewhere = true
 	}
-	if elsewhere || !entry.Invented || c.collection == 0 || c.kind == calendar.Kind {
+	if elsewhere || !entry.Invented || c.collection == 0 || inCalendars(c.kind) {
 		return nil, elsewhere, nil
 	}
 	if c.people == nil {
@@ -176,7 +179,7 @@ func (c *comparison) compare(ctx context.Context, entry *contentline.Entry, k da
 		return false, "", err
 	}
 	want, text := entry.Print, entry.Text
-	if entry.Invented && c.kind != calendar.Kind {
+	if entry.Invented && !inCalendars(c.kind) {
 		// It is the person that has been found, whatever its UID is.
 		if card, err := vcard.Parse(data); err == nil && card.UID != "" && card.UID != entry.UID {
 			text = vcard.WithUID(text, card.UID)

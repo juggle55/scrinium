@@ -101,6 +101,11 @@ ORDER BY m.received_at DESC, m.id DESC;
 SELECT EXISTS (SELECT 1 FROM json_each(CAST(@uids AS TEXT))
     WHERE value NOT IN (SELECT uid FROM messages WHERE mailbox_id = @mailbox_id));
 
+-- name: MessageByMessageID :one
+-- One of the copies of a message, of the user's own accounts. Those that were thrown away come last.
+SELECT m.id, m.mailbox_id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE a.user_id = @user_id AND a.enabled AND m.message_id = CAST(@message_id AS TEXT) ORDER BY COALESCE(b.role, '') IN ('trash', 'junk'), COALESCE(b.role, '') = 'archive', m.id LIMIT 1;
+
 -- name: Exchanged :many
 -- Messages from or to one of some addresses, newest first, with all their copies. The index only finds
 -- candidates, because it also has those whose address is a part of a longer one. As in Store.Search, the

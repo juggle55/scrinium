@@ -229,9 +229,9 @@ func TestReminderTexts(t *testing.T) {
 		{birthday, "subject", "en", "Birthday: Anna (40)|Tomorrow|/contacts/7"},
 		{noAge, "subject", "de", "Geburtstag: Anna|Morgen|/contacts/7"},
 		{birthday, "sender", "de", "Erinnerung|Morgen|/contacts/7"},
-		{task, "subject", "en", "Bins|Due: Tomorrow|/tasks/5"},
-		{task, "sender", "de", "Aufgabe|Fällig: Morgen|/tasks/5"},
-		{noDate, "subject", "de", "Bins||/tasks/5"},
+		{task, "subject", "en", "Bins|Due: Tomorrow|/tasks/today/t/5"},
+		{task, "sender", "de", "Aufgabe|Fällig: Morgen|/tasks/today/t/5"},
+		{noDate, "subject", "de", "Bins||/tasks/today/t/5"},
 		{later, "subject", "de", "Lunch|Mo, 28.12.2026, 14:30 · Room 5|/calendar/list/2026-12-28?event=9&key=20261224T090000Z"},
 	} {
 		n := aboutEvent(tt.r, target{detail: tt.detail, language: tt.language}, berlin, now)

@@ -95,6 +95,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/messages", users, answers(s.listMessages)},
 		{"GET /api/v1/views", users, answers(s.listViews)},
 		{"GET /api/v1/views/{view}", users, answers(s.viewMessages)},
+		{"GET /api/v1/messages/find", users, answers(s.findMessage)},
 		{"GET /api/v1/messages/{id}", users, answers(s.getMessage)},
 		{"POST /api/v1/messages/{id}/opened", users, does(s.messageOpened)},
 		{"GET /api/v1/messages/{id}/conversation", users, answers(s.getConversation)},

@@ -124,6 +124,7 @@ overrides:
       - {column: users.admin, go_type: bool}
       - {column: subscriptions.remind, go_type: bool}
       - {column: users.birthdays, go_type: bool}
+      - {column: users.tasks_in_calendar, go_type: bool}
       - {column: users.birthdays_hidden, go_type: bool}
       - {column: users.conversations, go_type: bool}
       - {column: users.formatting, go_type: bool}

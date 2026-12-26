@@ -1,6 +1,7 @@
 package ics
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ type TaskChange struct {
 	Notes    *string   `json:"notes"`
 	Due      *TaskDue  `json:"due"`
 	Priority *Priority `json:"priority"`
+	// URL is a web address, such as that of the message that the task is about.
+	URL *string `json:"url"`
 	// Repeat needs a due date.
 	Repeat *Repeat `json:"repeat"`
 	// Reminder counts from the due date.
@@ -121,6 +124,11 @@ func (e *taskEditor) change(c TaskChange, loc *time.Location) error {
 	if err := setTexts(part, c); err != nil {
 		return err
 	}
+	if c.URL != nil {
+		if err := setURL(part, *c.URL); err != nil {
+			return err
+		}
+	}
 	if c.Priority != nil && *c.Priority != x.priority() {
 		number, ok := map[Priority]int{NoPriority: 0, High: 1, Medium: 5, Low: 9}[*c.Priority]
 		switch {
@@ -179,6 +187,20 @@ func setTexts(part *contentline.Component, c TaskChange) error {
 			part.Set(contentline.TextProp(ical.PropDescription, notes))
 		}
 	}
+	return nil
+}
+
+// setURL only takes web addresses: programs open them with a click.
+func setURL(part *contentline.Component, address string) error {
+	if address == "" {
+		part.Remove(ical.PropURL)
+		return nil
+	}
+	u, err := url.Parse(address)
+	if err != nil || len(address) > maxTitle || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return invalid.New(phrase.BadRequest.Say())
+	}
+	part.Set(contentline.NewProp(ical.PropURL, u.String()))
 	return nil
 }
 

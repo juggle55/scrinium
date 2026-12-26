@@ -279,6 +279,7 @@ var apiTypes = []struct {
 	{"EventRefusalReason", refusalReason("")},
 	{"EventRefusal", eventRefusal{}},
 
+	{"MessagePlace", messagePlace{}},
 	{"TaskList", calendar.TaskList{}},
 	{"TaskLists", taskLists{}},
 	{"TaskPriority", ics.Priority("")},

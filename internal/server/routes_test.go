@@ -170,6 +170,7 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/mailboxes/{id}/contents": {{path: "/api/v1/mailboxes/$mailbox/contents", code: "noFolder"}},
 	"POST /api/v1/mailboxes/{id}/empty":   {{path: "/api/v1/mailboxes/$mailbox/empty", body: `{"uidValidity":1,"uidNext":9}`, code: "noFolder", writes: true}},
 	"GET /api/v1/messages":                {{path: "/api/v1/messages?mailbox=$mailbox", code: "noFolder"}},
+	"GET /api/v1/messages/find":           nil, // only one's own, see TestFindMessage
 	"GET /api/v1/messages/{id}": {
 		{path: "/api/v1/messages/$message", code: "noMessage"},
 	},

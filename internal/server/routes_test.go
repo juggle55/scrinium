@@ -26,6 +26,7 @@ import (
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/send"
+	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/oauth/oauthtest"
 	"github.com/juggle55/scrinium/internal/transfer"
@@ -209,6 +210,11 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/drafts/{id}/closed":  {{path: "/api/v1/drafts/$draft/closed", code: "noDraft", writes: true}},
 	"POST /api/v1/drafts/convert":      nil,
 	"POST /api/v1/uploads":             {{path: "/api/v1/uploads", body: "--b\r\nContent-Disposition: form-data; name=\"draftId\"\r\n\r\n$draft\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x\"\r\n\r\nx\r\n--b--\r\n", code: "noDraft", writes: true}},
+	"GET /api/v1/templates":            nil,
+	"POST /api/v1/templates":           nil,
+	"PUT /api/v1/templates/{id}":       {{path: "/api/v1/templates/$template", body: `{"name":"x"}`, code: "noTemplate", writes: true}},
+	"DELETE /api/v1/templates/{id}":    {{path: "/api/v1/templates/$template", code: "noTemplate", writes: true}},
+	"GET /api/v1/uploads/{id}":         {{path: "/api/v1/uploads/$upload", code: "noDraft"}},
 	"DELETE /api/v1/uploads/{id}":      {{path: "/api/v1/uploads/$upload", code: "noDraft", writes: true}},
 	"GET /api/v1/outbox":               nil,
 	"POST /api/v1/outbox/{id}/retry":   {{path: "/api/v1/outbox/$outgoing/retry", code: "noDraft", writes: true}},
@@ -415,6 +421,7 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		put("outgoing", decode[sendResponse](t, s.call(who, "POST", "/api/v1/messages/send", fmt.Sprintf(`{"draftId":%d}`, draft()), 202)).OutboxID)
 		d := draft()
 		put("draft", d)
+		put("template", decode[templates.Template](t, s.call(who, "POST", "/api/v1/templates", fmt.Sprintf(`{"name":"%s-secret"}`, name), 201)).ID)
 		put("upload", decode[send.Upload](t, s.upload(who, d, "a.txt", 10, 201)).ID)
 
 		s.call(who, "PUT", "/api/v1/notifications/device", deviceBody(t, "https://push.test/"+name), 204)

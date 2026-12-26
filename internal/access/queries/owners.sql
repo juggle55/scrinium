@@ -24,6 +24,9 @@ WHERE s.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 -- name: DraftOwners :many
 SELECT id, user_id FROM drafts WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
+-- name: TemplateOwners :many
+SELECT id, user_id FROM templates WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
 -- name: UploadOwners :many
 SELECT u.id, d.user_id FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id
 WHERE u.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));

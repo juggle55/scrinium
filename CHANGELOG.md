@@ -18,6 +18,10 @@ Keeping order (milestone M13).
   mail server if it listens to that. Images of junk are never loaded without asking.
 - **Unsubscribe from newsletters** with a button next to the sender: with one click if the message is certainly from its
   sender, otherwise by mail or on a page. Scrinium always asks first, and says afterwards when that was.
+- **Images in the text** of a message: with a button, by pasting or by dropping them where they belong, with a description
+  and in three sizes. They are made smaller before, which also removes the place where a photo was taken.
+- **Templates** for texts that you need again and again: write them in the settings or keep a message as one, and
+  insert them where the cursor is, or start a new message with one.
 - **Fixed:** an account on Dovecot 2.4 with a folder outside ASCII, such as "Büro", did not sync.
 - **Fixed:** deleting the first message of an account without a trash could fail once, and in very large accounts on slow
   servers, older messages might never have been loaded.

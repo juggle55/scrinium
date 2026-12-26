@@ -3,13 +3,18 @@ package mime
 import (
 	"bytes"
 	"errors"
-	"io"
+	"image"
+	_ "image/gif" // for NewInlineImage
+	_ "image/jpeg"
+	_ "image/png"
 	"net/mail"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/emersion/go-message"
 	gomail "github.com/emersion/go-message/mail"
 	"github.com/emersion/go-message/textproto"
 
@@ -31,6 +36,8 @@ type Outgoing struct {
 	InReplyTo   string
 	References  []string
 	Attachments []Attachment
+	// Images are those in Rich, by their uploads. Others are not sent.
+	Images []InlineImage
 	// Calendar is an iCalendar object that says the same as the text, for
 	// programs. Method is the one inside of it.
 	Calendar, Method string
@@ -42,6 +49,40 @@ type Attachment struct {
 	Type string
 	Data []byte
 }
+
+// InlineImage is an image in the text.
+type InlineImage struct {
+	Upload int64
+	Type   string // PNG, JPEG or GIF
+	Width  int    // in pixels
+	Data   []byte
+}
+
+// NewInlineImage checks a file that should be shown in a text. The data decide what it is: other
+// programs show it without asking. SVG is not among them, because it can contain scripts, and
+// neither is WebP, which old programs do not know.
+func NewInlineImage(data []byte) (InlineImage, error) {
+	mediaType, _ := TypeOf(data)
+	if imageExtensions[mediaType] == "" {
+		return InlineImage{}, ErrNoImage
+	}
+	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > maxImageSide || config.Height > maxImageSide || config.Width*config.Height > maxImagePixels {
+		return InlineImage{}, ErrNoImage
+	}
+	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil { // cut off, for example
+		return InlineImage{}, ErrNoImage
+	}
+	return InlineImage{Type: mediaType, Width: config.Width, Data: data}, nil
+}
+
+const (
+	maxImageSide   = 20_000
+	maxImagePixels = 50_000_000 // more than cameras make; decoding takes four bytes for each
+)
+
+// ErrNoImage means that a file cannot be shown in a text.
+var ErrNoImage = errors.New("not an image that a message can show")
 
 // NewMessageID returns an id for a message sent from an address.
 func NewMessageID(from string) (string, error) {
@@ -77,109 +118,130 @@ func (o Outgoing) Build() ([]byte, error) {
 	h.SetAddressList("From", toMail([]Address{o.From}))
 	h.SetDate(o.Date)
 
-	var out bytes.Buffer
 	text := strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n").Replace(o.Text)
 	if !strings.HasSuffix(text, "\r\n") {
 		text += "\r\n"
 	}
-	// The same in other forms, the best one last.
-	versions := []version{{"text/plain", text, map[string]string{"charset": "utf-8"}}}
+	body := textPart("text/plain", text, nil)
 	if o.Calendar != "" {
-		versions = append(versions, version{"text/calendar", o.Calendar, map[string]string{"charset": "utf-8", "method": o.Method}})
+		// The same in other forms, the best one last.
+		body = part{mediaType: "multipart/alternative", parts: []part{body, textPart("text/calendar", o.Calendar, map[string]string{"method": o.Method})}}
 	} else if o.Rich != nil && !o.Rich.IsPlain() {
-		versions = append(versions, version{"text/html", "<!DOCTYPE html>\n<html><body>\n" + o.Rich.HTML() + "\n</body></html>\n", map[string]string{"charset": "utf-8"}})
+		body = part{mediaType: "multipart/alternative", parts: []part{body, o.formattedPart()}}
 	}
-	if len(versions) > 1 && len(o.Attachments) == 0 {
-		w, err := gomail.CreateInlineWriter(&out, h) // multipart/alternative
-		if err != nil {
-			return nil, err
+	if len(o.Attachments) > 0 {
+		body = part{mediaType: "multipart/mixed", parts: []part{body}}
+		for _, a := range o.Attachments {
+			name := FileName(a.Name)
+			if len(Disposition(false, name)) > 900 { // lines end at 998 characters
+				runes := []rune(name)
+				name = string(runes[:50]) + "…" + string(runes[len(runes)-20:])
+			}
+			body.parts = append(body.parts, part{mediaType: AttachmentType(a.Type), disposition: Disposition(false, name), data: a.Data})
 		}
-		if err := writeVersions(w, versions); err != nil {
-			return nil, err
-		}
-		return out.Bytes(), nil
 	}
-	if len(o.Attachments) == 0 {
-		h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
-		w, err := gomail.CreateSingleInlineWriter(&out, h)
-		if err != nil {
-			return nil, err
-		}
-		if err := write(w, []byte(text)); err != nil {
-			return nil, err
-		}
-		return out.Bytes(), nil
+	var out bytes.Buffer
+	if len(body.parts) == 0 {
+		body.disposition = "" // it is the whole message
 	}
-
-	w, err := gomail.CreateWriter(&out, h)
+	body.describe(&h.Header)
+	w, err := message.CreateWriter(&out, h.Header)
 	if err != nil {
 		return nil, err
 	}
-	if len(versions) > 1 {
-		inline, err := w.CreateInline()
-		if err != nil {
-			return nil, err
-		}
-		if err := writeVersions(inline, versions); err != nil {
-			return nil, err
-		}
-	} else {
-		var th gomail.InlineHeader
-		th.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
-		part, err := w.CreateSingleInline(th)
-		if err != nil {
-			return nil, err
-		}
-		if err := write(part, []byte(text)); err != nil {
-			return nil, err
-		}
-	}
-	for _, a := range o.Attachments {
-		var ah gomail.AttachmentHeader
-		ah.SetContentType(AttachmentType(a.Type), nil)
-		name := FileName(a.Name)
-		if len(Disposition(false, name)) > 900 { // lines end at 998 characters
-			runes := []rune(name)
-			name = string(runes[:50]) + "…" + string(runes[len(runes)-20:])
-		}
-		ah.Set("Content-Disposition", Disposition(false, name))
-		part, err := w.CreateAttachment(ah)
-		if err != nil {
-			return nil, err
-		}
-		if err := write(part, a.Data); err != nil {
-			return nil, err
-		}
-	}
-	if err := w.Close(); err != nil {
+	if err := body.write(w); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
 }
 
-type version struct {
-	mediaType, text string
-	params          map[string]string
+// formattedPart is the formatted text, together with the images in it if there are any.
+func (o Outgoing) formattedPart() part {
+	var images []part
+	known := map[int64]string{}
+	formatted := o.Rich.HTML(func(i *rich.Image) (address string, width int) {
+		at := slices.IndexFunc(o.Images, func(x InlineImage) bool { return x.Upload == i.Upload })
+		if at < 0 {
+			return "", 0
+		}
+		image := o.Images[at]
+		if known[i.Upload] == "" {
+			// Neither the name nor the id says anything about where the image comes from.
+			name := "image-" + strconv.Itoa(len(images)+1)
+			known[i.Upload] = name + "." + o.MessageID
+			images = append(images, part{
+				mediaType: image.Type, disposition: Disposition(true, name+imageExtensions[image.Type]), id: known[i.Upload], data: image.Data,
+			})
+		}
+		return "cid:" + known[i.Upload], image.Width
+	})
+	text := textPart("text/html", "<!DOCTYPE html>\n<html><body>\n"+formatted+"\n</body></html>\n", nil)
+	if len(images) == 0 {
+		return text
+	}
+	return part{mediaType: "multipart/related", params: map[string]string{"type": "text/html"}, parts: append([]part{text}, images...)}
 }
 
-func writeVersions(w *gomail.InlineWriter, list []version) error {
-	for _, v := range list {
-		var h gomail.InlineHeader
-		h.SetContentType(v.mediaType, v.params)
-		part, err := w.CreatePart(h)
+// imageExtensions are for the images that a message can have in its text.
+var imageExtensions = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif"}
+
+// ImageExtension is what the name of an image in a text ends with.
+func ImageExtension(mediaType string) string { return imageExtensions[mediaType] }
+
+// part is a node of the message: either parts or data.
+type part struct {
+	mediaType   string
+	params      map[string]string
+	disposition string
+	id          string // without angle brackets
+	encoding    string
+	data        []byte
+	parts       []part
+}
+
+func textPart(mediaType, text string, params map[string]string) part {
+	all := map[string]string{"charset": "utf-8"}
+	for key, value := range params {
+		all[key] = value
+	}
+	return part{mediaType: mediaType, params: all, disposition: "inline", encoding: "quoted-printable", data: []byte(text)}
+}
+
+// describe writes the header fields of a part.
+func (p part) describe(h *message.Header) {
+	h.SetContentType(p.mediaType, p.params)
+	if p.id != "" {
+		h.Set("Content-Id", "<"+p.id+">")
+	}
+	if p.disposition != "" {
+		h.Set("Content-Disposition", p.disposition)
+	}
+	if len(p.parts) == 0 {
+		encoding := p.encoding
+		if encoding == "" {
+			encoding = "base64"
+		}
+		h.Set("Content-Transfer-Encoding", encoding)
+	}
+}
+
+func (p part) write(w *message.Writer) error {
+	if len(p.parts) == 0 {
+		if _, err := w.Write(p.data); err != nil {
+			return err
+		}
+		return w.Close()
+	}
+	for _, inner := range p.parts {
+		var h message.Header
+		inner.describe(&h)
+		next, err := w.CreatePart(h)
 		if err != nil {
 			return err
 		}
-		if err := write(part, []byte(v.text)); err != nil {
+		if err := inner.write(next); err != nil {
 			return err
 		}
-	}
-	return w.Close()
-}
-
-func write(w io.WriteCloser, data []byte) error {
-	if _, err := w.Write(data); err != nil {
-		return err
 	}
 	return w.Close()
 }
@@ -379,24 +441,38 @@ func Reply(m *Message, all bool, own []string, l *locale.Language) Outgoing {
 		intro = l.Text("quote.wroteOn", locale.Args{"who": who, "date": m.Date.Format(l.Text("quote.wroteDate", nil))})
 	}
 	o.Text = "\n\n" + intro + "\n" + quote(withoutSignature(m.Text))
-	if quoted := formatted(m); quoted != nil {
+	if quoted := formatted(m, quotedImages(l)); quoted != nil {
 		d := append(rich.FromText("\n\n"+intro), quoted.WithoutSignature().Quoted()...)
 		o.Rich = &d
 	}
 	return o
 }
 
-// formatted returns a message for quoting, or nil if it is plain text or too
-// long for the editor. Images are not part of it.
-func formatted(m *Message) rich.Doc {
+// formatted returns a message as formatted text, or nil if it is plain text or too
+// long for the editor.
+func formatted(m *Message, images rich.Finder) rich.Doc {
 	if m.HTML == "" {
 		return nil
 	}
-	d := rich.FromHTML(m.HTML)
+	d := rich.FromHTML(m.HTML, images)
 	if len(d) == 0 || len(d) > rich.MaxBlocks || d.IsPlain() {
 		return nil
 	}
 	return d
+}
+
+// quotedImages says where the images of a quoted message were. Those from the internet are not
+// worth mentioning: most of them are lines, logos and trackers of newsletters.
+func quotedImages(l *locale.Language) rich.Finder {
+	return func(address, alt string) (*rich.Image, string) {
+		if !strings.HasPrefix(address, "part:") {
+			return nil, ""
+		}
+		if alt = strings.Join(strings.Fields(clean(alt)), " "); alt == "" {
+			return nil, l.Text("quote.image", nil)
+		}
+		return nil, l.Text("quote.imageOf", locale.Args{"what": alt})
+	}
 }
 
 func quote(text string) string {
@@ -433,7 +509,7 @@ func Forward(m *Message, l *locale.Language) Outgoing {
 	head := out.String()
 	out.WriteString("\n" + strings.TrimRight(m.Text, " \r\n") + "\n")
 	o.Text = out.String()
-	if passed := formatted(m); passed != nil {
+	if passed := formatted(m, quotedImages(l)); passed != nil {
 		d := append(rich.FromText(head), passed...)
 		o.Rich = &d
 	}

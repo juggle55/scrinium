@@ -181,6 +181,12 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) (err error) {
 		q := s.q.WithTx(tx)
+		// Images can be back in the text that did not count when others were added.
+		if d, err := getDraft(ctx, q, userID, draftID); err != nil {
+			return err
+		} else if d.size() > s.opts.MaxUpload {
+			return ErrTooLarge
+		}
 		if id, err = queue(ctx, q, userID, draftID); err != nil {
 			return err
 		}
@@ -258,7 +264,7 @@ func finish(ctx context.Context, q *queries.Queries, userID int64, d Draft) (l f
 		return l, accounts.ErrReadOnly
 	}
 	l.References = strings.Fields(answers.Refs)
-	l.Attachments, err = attachments(ctx, q, d.ID)
+	l.Attachments, l.Images, err = files(ctx, q, d.ID)
 	return l, err
 }
 
@@ -360,12 +366,17 @@ func (s *Service) buildNow(ctx context.Context, m *message) error {
 	})
 }
 
-func attachments(ctx context.Context, q *queries.Queries, draftID int64) (list []mime.Attachment, err error) {
-	files, err := q.UploadedFiles(ctx, draftID)
-	for _, f := range files {
-		list = append(list, mime.Attachment{Name: f.Name, Type: f.Type, Data: f.Data})
+// files returns the attachments of a draft, and the images for its text.
+func files(ctx context.Context, q *queries.Queries, draftID int64) (list []mime.Attachment, images []mime.InlineImage, err error) {
+	all, err := q.UploadedFiles(ctx, draftID)
+	for _, f := range all {
+		if f.InText {
+			images = append(images, mime.InlineImage{Upload: f.ID, Type: f.Type, Width: int(f.Width), Data: f.Data})
+		} else {
+			list = append(list, mime.Attachment{Name: f.Name, Type: f.Type, Data: f.Data})
+		}
 	}
-	return list, err
+	return list, images, err
 }
 
 // parseAddresses puts where in front of a problem.

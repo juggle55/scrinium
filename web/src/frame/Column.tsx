@@ -10,7 +10,7 @@ import { NewContactButton } from "../contacts/NewContactButton";
 import { t } from "../i18n";
 import { useLogout } from "../logout";
 import type { Place } from "../place.ts";
-import { accountsQuery } from "../queries";
+import { accountsQuery, templatesQuery } from "../queries";
 import { navigate } from "../router";
 import { useScreen } from "../screen";
 import { AreaColumn } from "../settings/AreaList";
@@ -91,6 +91,7 @@ export function CreateButton({ place, chosen, className }: Omit<Props, "user" | 
 function WriteButton({ chosen, className }: { chosen: number; className?: string }): ReactNode {
   const accounts = useQuery(accountsQuery).data;
   const { sender, write, isPending, isError } = useWrite(chosen);
+  const hasTemplates = (useQuery(templatesQuery).data?.length ?? 0) > 0;
   if (sender === undefined) {
     return null;
   }
@@ -101,15 +102,16 @@ function WriteButton({ chosen, className }: { chosen: number; className?: string
       shortcut="c"
       disabled={isPending}
       onClick={() => write()}
-      items={
-        senders.length > 1
+      items={[
+        ...(senders.length > 1
           ? senders.map((s) => ({
               label: senderLabel(s),
               mark: <Dot color={accounts?.find((a) => a.id === s.accountId)?.color ?? ""} />,
               onSelect: () => write({ accountId: s.accountId, senderId: s.id }),
             }))
-          : []
-      }
+          : []),
+        ...(hasTemplates ? [{ label: t.templates.start, icon: "template" as const, group: true, onSelect: () => showDialog({ kind: "pickTemplate", onPick: (template) => write(undefined, template) }) }] : []),
+      ]}
       menuLabel={t.frame.writeFrom}
       className={className}
     >

@@ -3,10 +3,13 @@ package mime
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 
 	gomail "github.com/emersion/go-message/mail"
 	"github.com/emersion/go-message/textproto"
+
+	"github.com/juggle55/scrinium/internal/mail/rich"
 )
 
 // ErrNotWhole means that a part of a draft would be lost by going on with it.
@@ -42,10 +45,13 @@ func (o Outgoing) BuildDraft(r Recipients) ([]byte, error) {
 type Unfinished struct {
 	Outgoing
 	Typed Recipients
+	// InText are the images in Rich by where they were in the message, see rich.Image.Part. They
+	// have no uploads yet.
+	InText map[string]InlineImage
 }
 
-// ReadDraft reads a draft of any program, for going on with it. Images from
-// inside the text become attachments.
+// ReadDraft reads a draft of any program, for going on with it. Images from inside the text
+// that Scrinium cannot send there become attachments.
 func ReadDraft(raw []byte) (Unfinished, error) {
 	p := parser{msg: &Message{}, unflow: true}
 	header, _ := p.split(raw)
@@ -61,8 +67,25 @@ func ReadDraft(raw []byte) (Unfinished, error) {
 	d := Unfinished{Typed: Recipients{To: typed(m.To), Cc: typed(m.Cc), Bcc: typed(addresses(&h, "Bcc"))}}
 	d.MessageID, d.Date, d.Subject, d.References = m.MessageID, m.Date, m.Subject, m.References
 	d.Text = strings.TrimSuffix(m.Text, "\n")
-	if r := formatted(m); r != nil {
+	d.InText = map[string]InlineImage{}
+	if r := formatted(m, func(address, alt string) (*rich.Image, string) {
+		id, _ := strings.CutPrefix(address, "part:")
+		i := slices.IndexFunc(m.Parts, func(p Part) bool { return p.ID == id })
+		if id == address || i < 0 {
+			return nil, ""
+		}
+		if _, ok := d.InText[id]; !ok {
+			image, err := NewInlineImage(m.Parts[i].Data)
+			if err != nil {
+				return nil, ""
+			}
+			d.InText[id] = image
+		}
+		return &rich.Image{Part: id, Alt: alt}, ""
+	}); r != nil {
 		d.Rich = &r
+	} else {
+		clear(d.InText)
 	}
 	if len(m.From) > 0 {
 		d.From = m.From[0]
@@ -71,6 +94,9 @@ func ReadDraft(raw []byte) (Unfinished, error) {
 		d.InReplyTo = m.InReplyTo[0]
 	}
 	for _, part := range m.Parts {
+		if _, ok := d.InText[part.ID]; ok {
+			continue
+		}
 		d.Attachments = append(d.Attachments, Attachment{Name: part.Name, Type: AttachmentType(part.Type), Data: part.Data})
 	}
 	return d, nil

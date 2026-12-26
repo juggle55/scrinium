@@ -13,6 +13,7 @@ import { Buttons, Modal } from "./Modal";
 import SendLater from "./SendLater";
 import ShareDialog from "./ShareDialog";
 import { accountsQuery, mailboxesQuery } from "./queries";
+import { PickTemplate, SaveTemplate } from "./Templates";
 import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
 import { errorBox, warningBox } from "./ui/classes";
@@ -115,6 +116,8 @@ export default function Overlays() {
       {dialog?.kind === "identity" && <ConfirmIdentity run={dialog.run} />}
       {dialog?.kind === "origin" && <Origin message={dialog.message} />}
       {dialog?.kind === "unsubscribe" && dialog.message.unsubscribe && <UnsubscribeDialog message={dialog.message} newsletter={dialog.message.unsubscribe} />}
+      {dialog?.kind === "pickTemplate" && <PickTemplate onPick={dialog.onPick} />}
+      {dialog?.kind === "saveTemplate" && <SaveTemplate content={dialog.content} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
       {dialog?.kind === "shortcuts" && (

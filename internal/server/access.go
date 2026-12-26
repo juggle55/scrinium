@@ -10,6 +10,7 @@ import (
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/send"
+	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/shares"
 )
@@ -26,6 +27,7 @@ var absent = map[access.Kind]error{
 	access.Sender:   accounts.ErrNoSender,
 	access.Draft:    send.ErrNotFound,
 	access.Upload:   send.ErrNotFound,
+	access.Template: templates.ErrNotFound,
 	access.Outgoing: send.ErrNotFound,
 
 	access.Calendar: davstore.ErrNoCollection,

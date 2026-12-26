@@ -23,6 +23,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -181,6 +182,8 @@ func explain(err error) (status int, text phrase.Text) {
 
 	case errors.Is(err, access.ErrReadOnly):
 		return http.StatusForbidden, phrase.OnlyReading.Say()
+	case errors.Is(err, templates.ErrNotFound):
+		return http.StatusNotFound, phrase.NoTemplate.Say()
 	case errors.Is(err, shares.ErrNoTarget), errors.Is(err, shares.ErrNoShare):
 		return http.StatusNotFound, phrase.NoShare.Say()
 	case errors.Is(err, shares.ErrNoGrantee):

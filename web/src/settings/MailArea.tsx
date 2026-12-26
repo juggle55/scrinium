@@ -3,6 +3,7 @@ import { Failure } from "../parts";
 import { Check, Field, Select } from "../ui/Field";
 import ImageSettings from "./ImageSettings";
 import { Section } from "./Section";
+import TemplateSettings from "./TemplateSettings";
 import { usePreferences } from "./usePreferences";
 
 /** How messages are read and written. */
@@ -38,6 +39,7 @@ export default function MailArea() {
           </Select>
         </Field>
       </Section>
+      <TemplateSettings formatting={preferences.formatting} />
       <ImageSettings />
     </>
   );

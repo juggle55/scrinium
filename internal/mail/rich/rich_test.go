@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +39,9 @@ func show(d Doc) string {
 			}
 			line += text
 		}
+		if b.Image != nil {
+			line += fmt.Sprintf("%s%d %q %s", b.Image.Part, b.Image.Upload, b.Image.Alt, b.Image.Size)
+		}
 		out = append(out, strings.ReplaceAll(line, "\n", "⏎"))
 	}
 	return strings.Join(out, "|")
@@ -47,7 +51,7 @@ func line(kind Kind, quote, level int, spans ...Span) Block {
 	if spans == nil {
 		spans = []Span{}
 	}
-	return Block{kind, quote, level, spans}
+	return Block{Kind: kind, Quote: quote, Level: level, Spans: spans}
 }
 
 var sample = Doc{
@@ -88,10 +92,10 @@ if a &lt; b {
 <ul style="margin:0 0 0 1.5em;padding:0"><li>quoted
 </li></ul><blockquote type="cite" style="margin:0 0 0 0.8ex;border-left:2px solid #ccc;padding-left:1ex"><p style="margin:0">deeper</p>
 </blockquote></blockquote>`
-	if got := sample.HTML(); got != html {
+	if got := sample.HTML(nil); got != html {
 		t.Errorf("html\n%s\nwant\n%s", got, html)
 	}
-	if got := show(FromHTML(html)); got != show(sample) {
+	if got := show(FromHTML(html, nil)); got != show(sample) {
 		t.Errorf("back\n%s\nwant\n%s", got, show(sample))
 	}
 	if sample.IsPlain() || !(Doc{line(Paragraph, 1, 0, Span{Text: "x"})}).IsPlain() {
@@ -157,7 +161,7 @@ func TestReading(t *testing.T) {
 			"text:a *b*|bullet:c|number l1:d"},
 		"LibreOffice": {`<html><head><style type="text/css">p { x }</style></head><body lang="de-DE"><p style="line-height: 100%">a <i>b</i></p><ol><li><p style="x">c</p></li></ol></body></html>`, "text:a /b/|number:c"},
 	} {
-		if got := show(FromHTML(tt[0])); got != tt[1] {
+		if got := show(FromHTML(tt[0], nil)); got != tt[1] {
 			t.Errorf("%s:\ngot  %s\nwant %s", name, got, tt[1])
 		}
 	}
@@ -175,9 +179,19 @@ func randomDoc(r *rand.Rand) Doc {
 			}
 			b.Spans = append(b.Spans, s)
 		}
+		if r.Intn(6) == 0 {
+			b.Kind, b.Image = Picture, &Image{Upload: int64(1 + r.Intn(3)), Alt: words[r.Intn(len(words))], Size: []Size{Small, Medium, Full}[r.Intn(3)]}
+		}
 		d = append(d, b)
 	}
 	return Clean(d)
+}
+
+func source(i *Image) (string, int) { return fmt.Sprint("cid:", i.Upload), 3000 }
+
+func find(address, alt string) (*Image, string) {
+	id, _ := strconv.ParseInt(strings.TrimPrefix(address, "cid:"), 10, 64)
+	return &Image{Upload: id, Alt: alt}, ""
 }
 
 // What is written comes back the same, also through the sanitizer of others.
@@ -187,8 +201,8 @@ func TestThereAndBack(t *testing.T) {
 		if again := Clean(d); !reflect.DeepEqual(again, d) && show(again) != show(d) {
 			t.Fatalf("seed %d: cleaning changes\n%s\nto\n%s", seed, show(d), show(again))
 		}
-		if back := FromHTML(d.HTML()); show(back) != show(d) {
-			t.Fatalf("seed %d:\n%s\nbecomes\n%s\nhtml %s", seed, show(d), show(back), d.HTML())
+		if back := FromHTML(d.HTML(source), find); show(back) != show(d) {
+			t.Fatalf("seed %d:\n%s\nbecomes\n%s\nhtml %s", seed, show(d), show(back), d.HTML(source))
 		}
 		if d.IsPlain() && !strings.Contains(d.Text(), ">") {
 			if back := FromText(d.Text()); back.Text() != d.Text() {
@@ -200,11 +214,12 @@ func TestThereAndBack(t *testing.T) {
 
 func FuzzFromHTML(f *testing.F) {
 	f.Add("<p>a<b>b</b></p><ul><li>c")
-	f.Add(sample.HTML())
+	f.Add(sample.HTML(nil))
+	f.Add(`<ul><li>a<img src="cid:1" alt="x" width="200"><br>b<li><img src="cid:2"></ul><blockquote><p><img src="cid:3" style="width:100%">c</p></blockquote>`)
 	f.Fuzz(func(t *testing.T, text string) {
-		d := FromHTML(text)
-		once := d.HTML()
-		if back := FromHTML(once); show(back) != show(d) {
+		d := FromHTML(text, find)
+		once := d.HTML(source)
+		if back := FromHTML(once, find); show(back) != show(d) {
 			t.Errorf("%q:\n%s\nbecomes\n%s", text, show(d), show(back))
 		}
 		d.Text()
@@ -229,12 +244,64 @@ func TestWithoutSignature(t *testing.T) {
 func TestHostileHTML(t *testing.T) {
 	for _, part := range []string{"<b><p>", "<div>", "<a href='https://x.test'><b><i>", "<table><tr><td>", "<ul><li>", "<blockquote>", "<p style='mso-list:l0 level1'><span>", "<br>", "<pre>\n", "&nbsp; "} {
 		start := time.Now()
-		d := FromHTML(strings.Repeat(part, 1_000_000/len(part)) + "x")
-		size := len(d.HTML()) + len(d.Text())
+		d := FromHTML(strings.Repeat(part, 1_000_000/len(part))+"x", nil)
+		size := len(d.HTML(nil)) + len(d.Text())
 		if took := time.Since(start); took > 3*time.Second || size > 20<<20 {
 			t.Errorf("%q: %v, %d bytes", part, took, size)
 		} else if took > 300*time.Millisecond {
 			t.Logf("%q: %v", part, took)
 		}
+	}
+}
+
+func TestImages(t *testing.T) {
+	for name, tt := range map[string][2]string{
+		"between lines":    {`<p>a</p><p><img src="cid:1" alt="A  cat" width="200"></p><p>b</p>`, `text:a|image:1 "A cat" small|text:b`},
+		"inside of a line": {`<p>a <img src="cid:1" width=400> b</p>`, `text:a|image:1 "" medium|text:b`},
+		"Thunderbird":      {`<p>a<br></p><p><img src="cid:1" alt="" width="1200" height="800"><br></p><p>b</p>`, `text:a|image:1 "" full|text:b`},
+		"Apple Mail":       {`<div>a<br><br><img id="x" src="cid:1" apple-inline="yes"><br><br>b</div>`, `text:a⏎|image:1 "" full|text:⏎b`},
+		"Outlook":          {`<p class=MsoNormal><span style='mso-no-proof:yes'><img width=192 height=100 style='width:2.0in' src="cid:1" alt="Logo"></span><o:p></o:p></p><p class=MsoNormal>b</p>`, `image:1 "Logo" small|text:b`},
+		"in a list":        {`<ul><li>a<img src="cid:1"></li><li><img src="cid:2"></li><li>b</li></ul>`, `bullet:a|image:1 "" full|image:2 "" full|bullet:b`},
+		"quoted":           {`<blockquote><img src="cid:1" style="width:100%"></blockquote>x`, `image q1:1 "" full|text:x`},
+		"in a table":       {`<table><tr><td><img src="cid:1"></td><td>a</td></tr></table>`, `image:1 "" full|text:a`},
+		"two in a line":    {`<p><img src="cid:1"><img src="cid:2"></p>`, `image:1 "" full|image:2 "" full`},
+		"only a break":     {`<p><br><img src="cid:1"></p>`, `image:1 "" full`},
+	} {
+		if got := show(FromHTML(tt[0], find)); got != tt[1] {
+			t.Errorf("%s:\ngot  %s\nwant %s", name, got, tt[1])
+		}
+	}
+	d := Doc{line(Paragraph, 0, 0, Span{Text: "a"}), {Kind: Picture, Image: &Image{Upload: 1, Alt: `"A" <cat>`, Size: Medium}}, {Kind: Picture, Quote: 1, Image: &Image{Upload: 2, Size: Full}}}
+	if got := d.Text(); got != "a\n[\"A\" <cat>]\n> [image-2]" {
+		t.Errorf("plain: %q", got)
+	}
+	small := func(i *Image) (string, int) {
+		if i.Upload == 2 {
+			return "", 0
+		}
+		return "cid:x", 300
+	}
+	if got, want := d.HTML(small), `<p style="margin:0">a</p>
+<p style="margin:0"><img src="cid:x" alt="&#34;A&#34; &lt;cat&gt;" width="300" style="width:300px;max-width:100%;height:auto"></p>
+<blockquote type="cite" style="margin:0 0 0 0.8ex;border-left:2px solid #ccc;padding-left:1ex"><p style="margin:0"><br></p>
+</blockquote>`; got != want {
+		t.Errorf("html\n%s\nwant\n%s", got, want)
+	}
+	if d.IsPlain() || len(d.Images()) != 2 || len(d.KeepImages(func(i *Image) bool { return i.Upload == 2 })) != 2 {
+		t.Error("the images are not found")
+	}
+
+	// Whatever a browser sends.
+	var wild Doc
+	if err := json.Unmarshal([]byte(`[{"kind":"image","spans":[{"text":"x"}],"level":3,"image":{"upload":7,"alt":" a\n\u0000b ","size":"huge","Part":"1.2"}},
+		{"kind":"image"},{"kind":"image","image":{"upload":-1}},{"kind":"text","image":{"upload":1},"spans":[]}]`), &wild); err != nil {
+		t.Fatal(err)
+	}
+	if got := show(Clean(wild)); got != `image:7 "a b" medium|text:` {
+		t.Errorf("clean: %s", got)
+	}
+	long := Clean(Doc{{Kind: Picture, Image: &Image{Upload: 1, Alt: strings.Repeat("ä", 600)}}})
+	if n := len([]rune(long[0].Image.Alt)); n != maxAlt {
+		t.Errorf("a description of %d characters", n)
 	}
 }

@@ -27,6 +27,9 @@ FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 
 SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice
 FROM drafts WHERE id = ? AND user_id = ?;
 
+-- name: DraftUser :one
+SELECT user_id FROM drafts WHERE id = ?;
+
 -- name: Drafts :many
 SELECT id, COALESCE(account_id, 0) AS account_id, to_text, subject, updated_at AS at, 0 AS message_id, notice,
     CAST(COALESCE((SELECT MAX(o.id) FROM drafts AS o WHERE o.superseded_by = drafts.id), 0) AS INTEGER) AS replaces, '' AS to_json
@@ -68,16 +71,23 @@ UPDATE drafts SET edited = 1, updated_at = ?
 WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
 
 -- name: Uploads :many
-SELECT id, name, type, size FROM uploads WHERE draft_id = ? ORDER BY id;
+SELECT id, name, type, size, CAST(in_text AS BOOLEAN) AS in_text FROM uploads WHERE draft_id = ? ORDER BY id;
 
 -- name: UploadedFiles :many
-SELECT name, type, data FROM uploads WHERE draft_id = ? ORDER BY id;
+SELECT id, name, type, data, CAST(in_text AS BOOLEAN) AS in_text, width FROM uploads WHERE draft_id = ? ORDER BY id;
 
--- name: UploadedSize :one
-SELECT CAST(COALESCE(SUM(size), 0) AS INTEGER) AS size FROM uploads WHERE draft_id = ?;
+-- name: UploadedFile :one
+SELECT u.name, u.type, u.data, CAST(u.in_text AS BOOLEAN) AS in_text FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id WHERE u.id = ? AND d.user_id = ?;
 
 -- name: AddUpload :one
-INSERT INTO uploads (draft_id, name, type, size, data) VALUES (?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO uploads (draft_id, name, type, size, data, in_text, width) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id;
+
+-- name: AttachImages :exec
+-- Without formatting, a text has no images. Those it had are files from now on.
+UPDATE uploads SET in_text = 0 WHERE draft_id = @draft_id AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: SetText :exec
+UPDATE drafts SET body = ?, rich = ? WHERE id = ?;
 
 -- name: DeleteUpload :one
 DELETE FROM uploads WHERE uploads.id = ? AND uploads.draft_id IN (SELECT drafts.id FROM drafts WHERE drafts.user_id = ?

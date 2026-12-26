@@ -25,7 +25,7 @@ export function useDrop(onFiles: ((files: File[]) => void) | undefined) {
     onDragOver: (e: DragEvent) => hasFiles(e) && onFiles && e.preventDefault(),
     onDrop: (e: DragEvent) => {
       setOver(false);
-      if (hasFiles(e) && onFiles) {
+      if (hasFiles(e) && onFiles && !e.defaultPrevented) { // otherwise the text has taken them
         e.preventDefault();
         onFiles([...e.dataTransfer.files]);
       }

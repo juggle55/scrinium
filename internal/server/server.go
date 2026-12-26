@@ -25,6 +25,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/mail/unsubscribe"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/push"
@@ -34,13 +35,14 @@ import (
 
 // Options are the dependencies the HTTP layer needs.
 type Options struct {
-	DB       *sql.DB
-	Auth     *auth.Service
-	Accounts *accounts.Store
-	Mail     *cache.Store
-	Sync     *mailsync.Manager
-	Events   *events.Hub
-	Images   *images.Loader
+	DB        *sql.DB
+	Auth      *auth.Service
+	Accounts  *accounts.Store
+	Mail      *cache.Store
+	Sync      *mailsync.Manager
+	Events    *events.Hub
+	Images    *images.Loader
+	Templates *templates.Store
 	// Unsubscribe ends newsletters.
 	Unsubscribe *unsubscribe.Client
 	Send        *send.Service

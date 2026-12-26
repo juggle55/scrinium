@@ -145,6 +145,8 @@ var (
 	Sender = onServer("sender", (*queries.Queries).SenderOwners)
 
 	Draft = here("draft", (*queries.Queries).DraftOwners)
+	// Template is a text for messages.
+	Template = here("template", (*queries.Queries).TemplateOwners)
 	// Upload is a file that is attached to a draft.
 	Upload = here("upload", (*queries.Queries).UploadOwners)
 	// Outgoing is a message in the outbox. Whether its account may send is asked

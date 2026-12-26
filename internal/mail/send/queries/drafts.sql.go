@@ -51,7 +51,7 @@ func (q *Queries) AddDraft(ctx context.Context, arg AddDraftParams) (int64, erro
 }
 
 const addUpload = `-- name: AddUpload :one
-INSERT INTO uploads (draft_id, name, type, size, data) VALUES (?, ?, ?, ?, ?) RETURNING id
+INSERT INTO uploads (draft_id, name, type, size, data, in_text, width) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
 `
 
 type AddUploadParams struct {
@@ -60,6 +60,8 @@ type AddUploadParams struct {
 	Type    string
 	Size    int64
 	Data    []byte
+	InText  int64
+	Width   int64
 }
 
 func (q *Queries) AddUpload(ctx context.Context, arg AddUploadParams) (int64, error) {
@@ -69,6 +71,8 @@ func (q *Queries) AddUpload(ctx context.Context, arg AddUploadParams) (int64, er
 		arg.Type,
 		arg.Size,
 		arg.Data,
+		arg.InText,
+		arg.Width,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -115,6 +119,21 @@ func (q *Queries) AnyDraft(ctx context.Context, arg AnyDraftParams) (AnyDraftRow
 		&i.Notice,
 	)
 	return i, err
+}
+
+const attachImages = `-- name: AttachImages :exec
+UPDATE uploads SET in_text = 0 WHERE draft_id = ?1 AND id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+`
+
+type AttachImagesParams struct {
+	DraftID int64
+	IDs     string
+}
+
+// Without formatting, a text has no images. Those it had are files from now on.
+func (q *Queries) AttachImages(ctx context.Context, arg AttachImagesParams) error {
+	_, err := q.db.ExecContext(ctx, attachImages, arg.DraftID, arg.IDs)
+	return err
 }
 
 const closeDraft = `-- name: CloseDraft :execrows
@@ -198,6 +217,17 @@ func (q *Queries) DeleteUpload(ctx context.Context, arg DeleteUploadParams) (int
 	var draft_id int64
 	err := row.Scan(&draft_id)
 	return draft_id, err
+}
+
+const draftUser = `-- name: DraftUser :one
+SELECT user_id FROM drafts WHERE id = ?
+`
+
+func (q *Queries) DraftUser(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, draftUser, id)
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
 }
 
 const drafts = `-- name: Drafts :many
@@ -381,6 +411,21 @@ func (q *Queries) Sender(ctx context.Context, arg SenderParams) (SenderRow, erro
 	return i, err
 }
 
+const setText = `-- name: SetText :exec
+UPDATE drafts SET body = ?, rich = ? WHERE id = ?
+`
+
+type SetTextParams struct {
+	Body string
+	Rich sql.NullString
+	ID   int64
+}
+
+func (q *Queries) SetText(ctx context.Context, arg SetTextParams) error {
+	_, err := q.db.ExecContext(ctx, setText, arg.Body, arg.Rich, arg.ID)
+	return err
+}
+
 const supersededBy = `-- name: SupersededBy :one
 SELECT superseded_by FROM drafts WHERE id = ? AND user_id = ?
 `
@@ -451,14 +496,45 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) error 
 	return err
 }
 
+const uploadedFile = `-- name: UploadedFile :one
+SELECT u.name, u.type, u.data, CAST(u.in_text AS BOOLEAN) AS in_text FROM uploads AS u JOIN drafts AS d ON d.id = u.draft_id WHERE u.id = ? AND d.user_id = ?
+`
+
+type UploadedFileParams struct {
+	ID     int64
+	UserID int64
+}
+
+type UploadedFileRow struct {
+	Name   string
+	Type   string
+	Data   []byte
+	InText bool
+}
+
+func (q *Queries) UploadedFile(ctx context.Context, arg UploadedFileParams) (UploadedFileRow, error) {
+	row := q.db.QueryRowContext(ctx, uploadedFile, arg.ID, arg.UserID)
+	var i UploadedFileRow
+	err := row.Scan(
+		&i.Name,
+		&i.Type,
+		&i.Data,
+		&i.InText,
+	)
+	return i, err
+}
+
 const uploadedFiles = `-- name: UploadedFiles :many
-SELECT name, type, data FROM uploads WHERE draft_id = ? ORDER BY id
+SELECT id, name, type, data, CAST(in_text AS BOOLEAN) AS in_text, width FROM uploads WHERE draft_id = ? ORDER BY id
 `
 
 type UploadedFilesRow struct {
-	Name string
-	Type string
-	Data []byte
+	ID     int64
+	Name   string
+	Type   string
+	Data   []byte
+	InText bool
+	Width  int64
 }
 
 func (q *Queries) UploadedFiles(ctx context.Context, draftID int64) ([]UploadedFilesRow, error) {
@@ -470,7 +546,14 @@ func (q *Queries) UploadedFiles(ctx context.Context, draftID int64) ([]UploadedF
 	var items []UploadedFilesRow
 	for rows.Next() {
 		var i UploadedFilesRow
-		if err := rows.Scan(&i.Name, &i.Type, &i.Data); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Type,
+			&i.Data,
+			&i.InText,
+			&i.Width,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -484,26 +567,16 @@ func (q *Queries) UploadedFiles(ctx context.Context, draftID int64) ([]UploadedF
 	return items, nil
 }
 
-const uploadedSize = `-- name: UploadedSize :one
-SELECT CAST(COALESCE(SUM(size), 0) AS INTEGER) AS size FROM uploads WHERE draft_id = ?
-`
-
-func (q *Queries) UploadedSize(ctx context.Context, draftID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, uploadedSize, draftID)
-	var size int64
-	err := row.Scan(&size)
-	return size, err
-}
-
 const uploads = `-- name: Uploads :many
-SELECT id, name, type, size FROM uploads WHERE draft_id = ? ORDER BY id
+SELECT id, name, type, size, CAST(in_text AS BOOLEAN) AS in_text FROM uploads WHERE draft_id = ? ORDER BY id
 `
 
 type UploadsRow struct {
-	ID   int64
-	Name string
-	Type string
-	Size int64
+	ID     int64
+	Name   string
+	Type   string
+	Size   int64
+	InText bool
 }
 
 func (q *Queries) Uploads(ctx context.Context, draftID int64) ([]UploadsRow, error) {
@@ -520,6 +593,7 @@ func (q *Queries) Uploads(ctx context.Context, draftID int64) ([]UploadsRow, err
 			&i.Name,
 			&i.Type,
 			&i.Size,
+			&i.InText,
 		); err != nil {
 			return nil, err
 		}

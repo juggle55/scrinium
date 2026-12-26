@@ -445,7 +445,7 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 		}
 		o := mime.Outgoing{MessageID: d.messageID, Date: date, From: mime.Address{Name: from.name, Addr: from.address},
 			Subject: d.Subject, Text: d.Text, Rich: d.Rich, InReplyTo: d.inReplyTo, References: strings.Fields(d.refs)}
-		if o.Attachments, err = attachments(ctx, q, d.ID); err != nil {
+		if o.Attachments, o.Images, err = files(ctx, q, d.ID); err != nil {
 			return err
 		}
 		if raw, err = o.BuildDraft(mime.Recipients{To: d.To, Cc: d.Cc, Bcc: d.Bcc}); err != nil {
@@ -629,6 +629,9 @@ func (s *Service) adopt(ctx context.Context, q *queries.Queries, userID, account
 	for _, a := range u.Attachments {
 		size += int64(len(a.Data))
 	}
+	for _, i := range u.InText {
+		size += int64(len(i.Data))
+	}
 	if size > s.opts.MaxUpload {
 		return 0, ErrTooLarge
 	}
@@ -659,10 +662,35 @@ func (s *Service) adopt(ctx context.Context, q *queries.Queries, userID, account
 			return 0, err
 		}
 	}
+	if len(u.InText) > 0 {
+		if err := s.adoptImages(ctx, q, id, u); err != nil {
+			return 0, err
+		}
+	}
 	return id, q.AddAdoptedCopy(ctx, queries.AddAdoptedCopyParams{
 		AccountID: accountID, DraftID: known(id), MessageID: messageID, Digest: v.digest,
 		Mailbox: v.place.Mailbox, UIDValidity: v.place.UIDValidity, UID: v.place.UID,
 	})
+}
+
+// adoptImages stores the images of a text, which are known by their uploads from then on.
+func (s *Service) adoptImages(ctx context.Context, q *queries.Queries, id int64, u mime.Unfinished) error {
+	uploads := map[string]int64{}
+	for _, i := range u.Rich.Images() {
+		if uploads[i.Part] == 0 {
+			stored, err := s.addImage(ctx, q, id, u.InText[i.Part])
+			if err != nil {
+				return err
+			}
+			uploads[i.Part] = stored.ID
+		}
+		i.Upload = uploads[i.Part]
+	}
+	text, formatted, err := store(u.Rich)
+	if err != nil {
+		return err
+	}
+	return q.SetText(ctx, queries.SetTextParams{Body: text, Rich: formatted, ID: id})
 }
 
 // senderOf finds the address that a draft was written from, or 0 if the account

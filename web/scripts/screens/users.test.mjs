@@ -233,9 +233,15 @@ inBrowser("whoever has become an administrator sees the area when they open the 
 }, { admins: ["tom"] });
 
 inBrowser("someone who is gone meanwhile", "/settings/users/2", wide, async (page, api) => {
-  await until(page, "button('Sperren')");
-  api.people.splice(1, 1);
+  // They go while the request is on its way. Before that, the page could notice it by itself,
+  // because the live connection loads everything once more.
+  const go = api.slowDown("PUT /admin/users/2/locked");
   await click(page, "Sperren");
+  while (sent(api, "PUT /admin/users/2/locked").length === 0) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  api.people.splice(1, 1);
+  go();
   await until(page, says("Diesen Benutzer gibt es nicht, oder nicht mehr."));
 });
 

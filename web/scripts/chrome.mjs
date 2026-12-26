@@ -242,7 +242,7 @@ export class Page {
 
   /** Presses a key with the codes that a keyboard sends: "Escape", "Tab", "e". */
   async press(key, { shift = false, ctrl = false } = {}) {
-    const codes = { Escape: 27, Tab: 9, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
+    const codes = { Escape: 27, Tab: 9, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, PageUp: 33, PageDown: 34, Backspace: 8, Delete: 46 };
     const text = ctrl ? undefined : key.length === 1 ? key : key === "Enter" ? "\r" : undefined;
     const event = { key, windowsVirtualKeyCode: codes[key] ?? key.toUpperCase().charCodeAt(0), modifiers: (shift ? 8 : 0) + (ctrl ? 2 : 0) };
     await this.#send("Input.dispatchKeyEvent", { ...event, type: text ? "keyDown" : "rawKeyDown", text });

@@ -178,7 +178,7 @@ func (s *server) convertText(_ context.Context, in with[partial[convertRequest]]
 	case req.Rich != nil:
 		d = rich.Clean(*req.Rich)
 	case req.HTML != nil:
-		d = rich.FromHTML(*req.HTML)
+		d = rich.FromHTML(*req.HTML, nil)
 	case req.Text != nil:
 		d = rich.FromText(*req.Text)
 	default:
@@ -231,53 +231,71 @@ func (s *server) closeDraft(ctx context.Context, in byID) error {
 	return s.opts.Send.CloseDraft(ctx, g.Owner, in.ID)
 }
 
-// upload attaches a file to a draft. The form has the field "draftId",
-// followed by the file as "file". The answer is an Upload.
+// upload attaches a file to a draft. The form has the field "draftId", and then the file as
+// "file", or as "image" if it belongs into the text. The answer is an Upload.
 func (s *server) upload(w http.ResponseWriter, r *http.Request, _ none) {
 	limit := s.opts.Send.MaxUpload()
 	r.Body = http.MaxBytesReader(w, r.Body, limit+64<<10)
-	a, draftID, err := readUpload(r, limit)
+	a, draftID, inText, err := readUpload(r, limit)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	var u send.Upload
 	g, err := s.may(r.Context(), access.Write, access.Draft, draftID)
-	if err == nil {
+	if err == nil && inText {
+		u, err = s.opts.Send.AddImage(r.Context(), g.Owner, draftID, a.Data)
+	} else if err == nil {
 		u, err = s.opts.Send.AddUpload(r.Context(), g.Owner, draftID, a)
 	}
 	respond(w, http.StatusCreated, u, err)
 }
 
-func readUpload(r *http.Request, limit int64) (a mime.Attachment, draftID int64, err error) {
+func readUpload(r *http.Request, limit int64) (a mime.Attachment, draftID int64, inText bool, err error) {
 	form, err := r.MultipartReader()
 	if err != nil {
-		return a, 0, errBadRequest
+		return a, 0, false, errBadRequest
 	}
 	field, err := form.NextPart()
 	if err != nil || field.FormName() != "draftId" {
-		return a, 0, errBadRequest
+		return a, 0, false, errBadRequest
 	}
 	text, err := io.ReadAll(io.LimitReader(field, 20))
 	if err != nil {
-		return a, 0, errBadRequest
+		return a, 0, false, errBadRequest
 	}
 	if draftID, err = strconv.ParseInt(string(text), 10, 64); err != nil {
-		return a, 0, errBadRequest
+		return a, 0, false, errBadRequest
 	}
 	file, err := form.NextPart()
-	if err != nil || file.FormName() != "file" {
-		return a, 0, errBadRequest
+	if err != nil || file.FormName() != "file" && file.FormName() != "image" {
+		return a, 0, false, errBadRequest
 	}
+	inText = file.FormName() == "image"
 	a.Name, a.Type = file.FileName(), file.Header.Get("Content-Type")
 	a.Data, err = io.ReadAll(io.LimitReader(file, limit+1))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) || int64(len(a.Data)) > limit {
-		return a, 0, send.ErrTooLarge
+		return a, 0, false, send.ErrTooLarge
 	} else if err != nil {
-		return a, 0, errBadRequest // the upload was interrupted
+		return a, 0, false, errBadRequest // the upload was interrupted
 	}
-	return a, draftID, nil
+	return a, draftID, inText, nil
+}
+
+// getUpload returns a file of a draft, which the editor needs for the images in the text.
+func (s *server) getUpload(w http.ResponseWriter, r *http.Request, in byID) {
+	var f mime.Attachment
+	g, err := s.may(r.Context(), access.Read, access.Upload, in.ID)
+	if err == nil {
+		f, err = s.opts.Send.File(r.Context(), g.Owner, in.ID)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	mediaType, image := mime.TypeOf(f.Data)
+	writeData(w, mediaType, mime.Disposition(image, f.Name), "private, max-age=3600", f.Data)
 }
 
 func (s *server) deleteUpload(ctx context.Context, in byID) error {

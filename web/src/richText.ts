@@ -3,7 +3,7 @@
 // page. Blocks that stay the same stay the same objects, so that only the
 // others have to be drawn again.
 
-import type { RichBlock, RichKind, RichSpan, RichText } from "./apiTypes.ts";
+import type { RichBlock, RichImage, RichKind, RichSpan, RichText } from "./apiTypes.ts";
 
 export type Point = { block: number; offset: number };
 /** In order. */
@@ -55,6 +55,7 @@ export function cut(b: RichBlock, from: number, to = Infinity): RichSpan[] {
   return out;
 }
 
+/** A line with other text. Not for images, which have none. */
 const make = (like: RichBlock, spans: RichSpan[], kind = like.kind): RichBlock => ({
   kind,
   ...(like.quote && { quote: like.quote }),
@@ -70,6 +71,39 @@ const change = (doc: RichText, { from, to }: Range, f: (b: RichBlock, i: number)
 
 export const paragraph = (text = ""): RichBlock => ({ kind: "text", spans: text ? [{ text }] : [] });
 
+export const isImage = (b: RichBlock | undefined) => b?.kind === "image";
+export const imageBlock = (upload: number, like?: RichBlock): RichBlock => ({ kind: "image", ...(like?.quote && { quote: like.quote }), spans: [], image: { upload, size: "medium" } });
+
+/** The image that is chosen: the caret is on it, and nothing else is selected. */
+export const chosenImage = (doc: RichText, range: Range): RichImage | undefined => (isCaret(range) ? doc[range.from.block]?.image : undefined);
+
+export const changeImage = ({ doc, range }: State, block: number, patch: Partial<RichImage>): State => ({
+  doc: doc.map((b, i) => (i === block && b.image ? { ...b, image: { ...b.image, ...patch } } : b)),
+  range,
+});
+
+/** The end of a line, or an image. */
+const endOf = (doc: RichText, block: number) => at(block, lengthOf(doc[block]));
+
+/** Removes the chosen image with its line. */
+export function deleteImage({ doc, range }: State): State {
+  const { block } = range.from;
+  if (!isImage(doc[block])) {
+    return { doc, range };
+  }
+  const rest = replace(doc, block, block, []);
+  return rest.length === 0 ? { doc: [paragraph()], range: at(0, 0) } : { doc: rest, range: block > 0 ? endOf(rest, block - 1) : at(0, 0) };
+}
+
+/** Puts images in front of a line, or below the last one. */
+export function insertBefore({ doc }: State, insert: RichText, block: number): State {
+  const next = [...doc.slice(0, block), ...insert, ...doc.slice(block)];
+  return withLastLine({ doc: next, range: endOf(next, block + insert.length - 1) });
+}
+
+/** Below an image at the end, there has to be a line to go on writing. */
+const withLastLine = ({ doc, range }: State): State => ({ doc: isImage(doc[doc.length - 1]) ? [...doc, paragraph()] : doc, range });
+
 /** Keeps a place inside of the text. */
 export function clamp(doc: RichText, { block, offset }: Point): Point {
   const b = Math.min(Math.max(block, 0), doc.length - 1);
@@ -82,8 +116,9 @@ export function removeRange({ doc, range }: State): State {
   if (isCaret(range)) {
     return { doc, range };
   }
-  const first = doc[from.block];
-  const joined = make(first, [...cut(first, 0, from.offset), ...cut(doc[to.block], to.offset)]);
+  const [first, last] = [doc[from.block], doc[to.block]];
+  // An image at either end goes as well.
+  const joined = make(isImage(first) ? (isImage(last) ? paragraph() : last) : first, [...cut(first, 0, from.offset), ...cut(last, to.offset)]);
   return { doc: replace(doc, from.block, to.block, [joined]), range: at(from.block, from.offset) };
 }
 
@@ -105,15 +140,26 @@ export function insertText(state: State, text: string, looks?: Looks): State {
   const { doc, range } = removeRange(state);
   const { block, offset } = range.from;
   const b = doc[block];
+  if (isImage(b)) {
+    return insertText(splitBlock({ doc, range }), text, style);
+  }
   const next = make(b, [...cut(b, 0, offset), { text, ...style }, ...cut(b, offset)]);
   return { doc: replace(doc, block, block, [next]), range: at(block, offset + text.length) };
 }
 
-/** Enter. In an empty item or quotation, it leads out of it. */
-export function splitBlock(state: State): State {
+/** Enter. In an empty item or quotation, it leads out of it. Next to an image, it makes a line below it, or above. */
+export function splitBlock(state: State, above = false): State {
   const { doc, range } = removeRange(state);
   const { block, offset } = range.from;
   const b = doc[block];
+  if (isImage(b)) {
+    const next = doc[block + 1] as RichBlock | undefined;
+    if (!above && next?.kind === "text" && !next.quote === !b.quote && lengthOf(next) === 0) {
+      return { doc, range: at(block + 1, 0) }; // there is an empty one already
+    }
+    const line = { ...paragraph(), ...(b.quote && { quote: b.quote }) };
+    return { doc: replace(doc, block, block, above ? [line, b] : [b, line]), range: at(above ? block : block + 1, 0) };
+  }
   if (lengthOf(b) === 0 && (b.kind !== "text" || b.quote)) {
     return { doc: replace(doc, block, block, [lessOf(b)]), range };
   }
@@ -136,6 +182,9 @@ function lessOf(b: RichBlock): RichBlock {
 /** Deletes backwards from a caret, if that is more than removing characters. */
 export function deleteAtStart({ doc, range }: State): State {
   const { block } = range.from;
+  if (isImage(doc[block])) {
+    return deleteImage({ doc, range });
+  }
   const less = lessOf(doc[block]);
   if (less !== doc[block]) {
     return { doc: replace(doc, block, block, [less]), range };
@@ -144,6 +193,9 @@ export function deleteAtStart({ doc, range }: State): State {
     return { doc, range };
   }
   const before = lengthOf(doc[block - 1]);
+  if (isImage(doc[block - 1])) { // once more removes it
+    return { doc: lengthOf(doc[block]) === 0 ? replace(doc, block, block, []) : doc, range: at(block - 1, 0) };
+  }
   if (before === 0) {
     return { doc: replace(doc, block - 1, block - 1, []), range: at(block - 1, 0) };
   }
@@ -165,7 +217,7 @@ function restyle({ doc, range }: State, edit: (s: RichSpan) => RichSpan): State 
   return {
     doc: change(doc, range, (b, i) => {
       const [from, to] = inside(range, i);
-      return b.kind === "code" ? b : make(b, [...cut(b, 0, from), ...cut(b, from, to).map(edit), ...cut(b, to)]);
+      return b.kind === "code" || isImage(b) ? b : make(b, [...cut(b, 0, from), ...cut(b, from, to).map(edit), ...cut(b, to)]);
     }),
     range,
   };
@@ -190,13 +242,13 @@ export function setLink(state: State, link: string): State {
   if (!isCaret(range)) {
     return restyle(state, (s) => ({ ...s, link: link || undefined }));
   }
-  return { doc: change(doc, range, (b) => make(b, b.spans.map((s) => (s.link === old ? { ...s, link: link || undefined } : s)))), range };
+  return { doc: change(doc, range, (b) => isImage(b) ? b : make(b, b.spans.map((s) => (s.link === old ? { ...s, link: link || undefined } : s)))), range };
 }
 
 /** Gives the lines this kind, or makes them ordinary if all have it. */
 export function toggleKind({ doc, range }: State, kind: RichKind): State {
-  const all = doc.slice(range.from.block, range.to.block + 1).every((b) => b.kind === kind);
-  return { doc: change(doc, range, (b) => make(b, b.spans, all ? "text" : kind)), range };
+  const all = doc.slice(range.from.block, range.to.block + 1).every((b) => b.kind === kind || isImage(b));
+  return { doc: change(doc, range, (b) => (isImage(b) ? b : make(b, b.spans, all ? "text" : kind))), range };
 }
 
 export function toggleQuote({ doc, range }: State): State {
@@ -227,6 +279,17 @@ export function insertDoc(state: State, insert: RichText): State {
   const empty = lengthOf(b) === 0;
   const [first, last] = [insert[0], insert[insert.length - 1]];
   const quoted = insert.map((x) => (b.quote ? { ...x, quote: b.quote + (x.quote ?? 0) } : x));
+  if (isImage(b) || isImage(first) || isImage(last)) {
+    // What does not join a line stays below or above it.
+    const before = isImage(b) ? [b] : isImage(first) ? (offset > 0 ? [make(b, cut(b, 0, offset))] : []) : [make(empty && b.kind === "text" ? quoted[0] : b, [...cut(b, 0, offset), ...first.spans])];
+    const rest = isImage(b) ? [] : cut(b, offset);
+    const joinsEnd = !isImage(last) && (insert.length > 1 || isImage(b));
+    const middle = quoted.slice(isImage(b) || isImage(first) ? 0 : 1, joinsEnd ? -1 : undefined);
+    const after = joinsEnd ? [make(quoted[quoted.length - 1], [...last.spans, ...rest])] : rest.length > 0 ? [make(b, rest)] : [];
+    const all = [...before, ...middle, ...after];
+    const end = before.length + middle.length - (joinsEnd ? 0 : 1);
+    return withLastLine({ doc: replace(doc, block, block, all), range: at(block + end, isImage(last) ? 0 : lengthOf(last)) });
+  }
   if (insert.length === 1) {
     const only = make(empty && b.kind === "text" ? quoted[0] : b, [...cut(b, 0, offset), ...first.spans, ...cut(b, offset)]);
     return { doc: replace(doc, block, block, [only]), range: at(block, offset + lengthOf(first)) };
@@ -238,7 +301,7 @@ export function insertDoc(state: State, insert: RichText): State {
 
 /** The part of a text in a range, as a text of its own. */
 export function copyRange(doc: RichText, range: Range): RichText {
-  return doc.slice(range.from.block, range.to.block + 1).map((b, i) => make(b, cut(b, ...inside(range, i + range.from.block))));
+  return doc.slice(range.from.block, range.to.block + 1).map((b, i) => (isImage(b) ? b : make(b, cut(b, ...inside(range, i + range.from.block)))));
 }
 
 /** Numbers and bullets in front of items. */
@@ -269,11 +332,17 @@ export function cleanLink(input: string): string {
   return /^(https?:\/\/[^\s/]\S*|mailto:\S+)$/i.test(link) && link.length <= 2000 && URL.canParse(link) ? link : "";
 }
 
-/** Takes from elsewhere only what the structure has. */
-export function cleanDoc(value: unknown): RichText {
+/** Takes from elsewhere only what the structure has, and only images that are uploads of this draft. */
+export function cleanDoc(value: unknown, images: ReadonlySet<number> = new Set()): RichText {
   const kinds: RichKind[] = ["text", "heading", "code", "bullet", "number"];
   const number = (x: unknown, most: number) => (Number.isInteger(x) && (x as number) > 0 ? Math.min(x as number, most) : 0);
-  return (Array.isArray(value) ? value : []).slice(0, 5000).map((b: Partial<RichBlock> | null) => {
+  return (Array.isArray(value) ? value : []).slice(0, 5000).flatMap((b: Partial<RichBlock> | null) => {
+    if (b?.kind === "image") {
+      const { upload, alt, size } = b.image ?? {};
+      return typeof upload === "number" && images.has(upload)
+        ? { ...imageBlock(upload, { ...paragraph(), quote: number(b.quote, 10) }), image: { upload, ...(typeof alt === "string" && { alt }), size: size === "small" || size === "full" ? size : ("medium" as const) } }
+        : [];
+    }
     const like = { kind: kinds.find((k) => k === b?.kind) ?? "text", quote: number(b?.quote, 10), level: number(b?.level, 5), spans: [] };
     const spans = (Array.isArray(b?.spans) ? b.spans : []).map((s: Partial<RichSpan> | null) => ({
       text: typeof s?.text === "string" ? s.text : "", bold: s?.bold === true, italic: s?.italic === true, strike: s?.strike === true, code: s?.code === true,

@@ -60,6 +60,12 @@ sql:
     gen: {go: {<<: *go, out: internal/mail/send/queries}}
   - engine: sqlite
     schema: internal/db/migrations
+    queries: internal/mail/templates/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/mail/templates/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
     queries: internal/push/queries
     database: *database
     rules: *rules

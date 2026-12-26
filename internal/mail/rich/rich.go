@@ -5,6 +5,7 @@ package rich
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -21,7 +22,33 @@ type Block struct {
 	// Level is how deep the list is inside of others, only for items.
 	Level int    `json:"level,omitempty"`
 	Spans []Span `json:"spans"`
+	// Image is only there for an image, which has no text.
+	Image *Image `json:"image,omitempty"`
 }
+
+// Image is a picture between two lines.
+type Image struct {
+	// Upload is a file of the same draft. Whoever stores or sends a text has to see to that,
+	// see KeepImages.
+	Upload int64 `json:"upload"`
+	// Alt says what can be seen, for whoever cannot see it. It can be empty.
+	Alt  string `json:"alt,omitempty"`
+	Size Size   `json:"size"`
+	// Part is where the image is in a message that was read. It is never stored.
+	Part string `json:"-"`
+}
+
+// Size is how wide an image is shown.
+type Size string
+
+const (
+	Small  Size = "small"
+	Medium Size = "medium"
+	Full   Size = "full" // as wide as the text
+)
+
+// widths are in pixels. The one of Full is for programs that do not know any other.
+var widths = map[Size]int{Small: 200, Medium: 400, Full: 600}
 
 // Kind is what a block is.
 type Kind string
@@ -32,6 +59,7 @@ const (
 	Code      Kind = "code"   // a line in a fixed font
 	Bullet    Kind = "bullet" // an item of a list
 	Number    Kind = "number" // an item of a numbered list
+	Picture   Kind = "image"
 )
 
 // Span is text that looks the same everywhere. A line feed in it is a new line
@@ -52,6 +80,7 @@ const (
 	maxQuote  = 10
 	maxLevel  = 5
 	maxLink   = 2000
+	maxAlt    = 500
 )
 
 func (k Kind) isItem() bool { return k == Bullet || k == Number }
@@ -66,6 +95,13 @@ func (s Span) looksLike(t Span) bool {
 func Clean(d Doc) Doc {
 	out := Doc{}
 	for _, b := range d {
+		if b.Kind == Picture {
+			if image := b.Image.clean(); image != nil {
+				out = append(out, Block{Kind: Picture, Quote: min(max(b.Quote, 0), maxQuote), Spans: []Span{}, Image: image})
+			}
+			continue
+		}
+		b.Image = nil
 		switch b.Kind {
 		case Heading, Code, Bullet, Number:
 		default:
@@ -103,6 +139,42 @@ func Clean(d Doc) Doc {
 			continue
 		}
 		out = append(out, b)
+	}
+	return out
+}
+
+// clean returns nil if there is no image.
+func (i *Image) clean() *Image {
+	if i == nil || i.Upload <= 0 && i.Part == "" {
+		return nil
+	}
+	out := *i
+	alt := []rune(strings.Join(strings.Fields(cleanText(i.Alt)), " "))
+	out.Alt = strings.TrimSpace(string(alt[:min(len(alt), maxAlt)]))
+	if widths[out.Size] == 0 {
+		out.Size = Medium
+	}
+	return &out
+}
+
+// Images returns all of them. The same one can be there several times.
+func (d Doc) Images() (out []*Image) {
+	for _, b := range d {
+		if b.Image != nil {
+			out = append(out, b.Image)
+		}
+	}
+	return out
+}
+
+// KeepImages leaves out the images for which keep is false. What a browser sends can name the
+// files of someone else.
+func (d Doc) KeepImages(keep func(*Image) bool) Doc {
+	out := Doc{}
+	for _, b := range d {
+		if b.Image == nil || keep(b.Image) {
+			out = append(out, b)
+		}
 	}
 	return out
 }
@@ -216,6 +288,29 @@ func (d Doc) WithoutSignature() Doc {
 		return d // none, or nothing else
 	}
 	return append(Doc{}, d[:start]...)
+}
+
+var forwardLine = regexp.MustCompile(`^-{10} .+ -{10}$`)
+
+// Own returns what somebody has written themselves: without a signature, without images, and
+// without an earlier message that is quoted or passed on.
+func (d Doc) Own() Doc {
+	out := Doc{}
+	d = d.WithoutSignature()
+	for i, b := range d {
+		text := strings.TrimSpace(b.text())
+		if b.Quote == 0 && forwardLine.MatchString(text) {
+			break
+		}
+		if b.Image != nil || b.Quote > 0 || strings.HasSuffix(text, ":") && i+1 < len(d) && d[i+1].Quote > 0 {
+			continue // "On Monday, Bob wrote:" belongs to what is quoted
+		}
+		out = append(out, b)
+	}
+	if t := strings.TrimSpace(out.Text()); t == "--" || strings.HasPrefix(t, "-- \n") {
+		return Doc{} // nothing but the signature
+	}
+	return out.trimmed()
 }
 
 // FromText makes a formatted text from a plain one, line by line.

@@ -57,8 +57,11 @@ export const ask = async (page, expression) => {
 /** The helpers are asked for each time: the page may be loaded again while this waits. */
 export const until = (page, expression) => page.until(expression, withHelpers);
 export const click = async (page, name) => {
-  await until(page, `button(${JSON.stringify(name)})`);
-  await page.run(`button(${JSON.stringify(name)}).click()`);
+  const button = `button(${JSON.stringify(name)})`;
+  do {
+    await until(page, button);
+    // It may have been drawn again since, or be gone for a moment.
+  } while (!(await page.run(`(() => { const b = ${button}; b?.click(); return !!b; })()`)));
 };
 /** Clicks as a mouse or a finger does, in the middle of something. */
 export const press = async (page, element) => {

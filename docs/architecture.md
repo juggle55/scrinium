@@ -365,6 +365,31 @@ Lists show the start of each text. The sync loads it after the message itself
 - An account cannot be deleted while it has messages in the outbox.
 - Only ASCII addresses work. Others need SMTPUTF8 or IDNA.
 
+### Images in the text (M13)
+
+- **A block of its own** in `rich.Doc` (`image`), between two lines: the upload, a description, and one of three sizes. A line of
+  text never has an image in it, so nothing has to flow around it.
+- **Uploads with `in_text`** are images for the text, the others are attachments. `NewInlineImage` judges PNG, JPEG and GIF by their data
+  and decodes them once. SVG can contain scripts, and WebP is unknown to old programs.
+- **Only images of the same draft count:** `ownImage` in `internal/mail/send` leaves out all others when a text is stored.
+  `internal/access` cannot see that, because the ids are inside of the text.
+- **Removed images stay** until the draft goes, so that undo can bring them back. The limit for attachments counts only what will be sent;
+  everything together may be twice as large. Sending checks it once more.
+- **The message:** `multipart/related` around the HTML, inside of `multipart/alternative`, and with attachments inside of `multipart/mixed`.
+  Names and ids are made anew (`image-1.jpg`). The plain version has the description in brackets.
+- **Made smaller in the browser** (`web/src/images.ts`): 1600 pixels at the longer side, and always written anew, which removes the EXIF
+  data. Animated GIFs stay as they are. The original stays in the memory of the page, for attaching it instead.
+- **In the editor,** the line of an image is `contenteditable=false`, and choosing it selects the line as a whole. Arrow keys stop at images
+  because the editor sees to that: browsers jump over them. What is typed at one goes below it.
+- **Drafts of other programs** come back with their images in place. What cannot be shown there becomes an attachment.
+- **Quoted messages** have a word where an image was, but only for images that were part of the message, not for those from the internet.
+
+### Templates (M13)
+
+- `internal/mail/templates`: a name, a subject and a text, up to 100 for each user. They exist nowhere else, so they are in SQLite.
+- Saving a message as one leaves out the signature, images, and what is quoted or passed on (`rich.Doc.Own`).
+- Inserting happens in the browser, at the cursor. It never replaces anything, and fills in the subject only if there is none.
+
 ### Drafts on the mail server (M9)
 
 The draft in SQLite is the one that counts. `send/copies.go` keeps a copy in the Drafts folder,
@@ -1876,3 +1901,5 @@ books (task 42).
 | 2026-12-26 | Only the owner manages and empties folders (M13) | A share is about messages. What others delete goes to the owner's trash, and nobody else should be able to empty that at once |
 | 2026-12-26 | What a DKIM signature covers is read from the message, not checked again (M13) | Checking it would need a new dependency and the DNS. If several signatures of a domain differ, there is no one click, so the result errs on the safe side |
 | 2026-12-26 | A mail for unsubscribing counts once it was sent, and a page only as opened (M13) | Otherwise the message would say something that nobody knows |
+| 2026-12-26 | Images are lines of their own, in three sizes (M13) | It fits into the flat structure, looks the same in every mail program, and works with a keyboard |
+| 2026-12-26 | Images are made smaller in the browser, not on the server (M13) | Go's standard library neither reads WebP nor turns photos the right way round, and the place where a photo was taken stays on the device, unless someone attaches the original |

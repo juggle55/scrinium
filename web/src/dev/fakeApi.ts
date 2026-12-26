@@ -2,7 +2,7 @@
 // remembers what is done with messages, and knows only as much as the pages ask for.
 
 import { readFileSync } from "node:fs";
-import type { Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
+import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
   DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
   PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
@@ -168,6 +168,7 @@ export type Options = {
   listRefuses?: boolean;
   /** What the mail server says about senders. */
   senderCheck?: MessageDetail["senderCheck"];
+  templates?: Template[];
   /** How many messages one request removes from a folder. */
   partSize?: number;
   /** Another program has marked messages as deleted, and the server removes all of them at once. */
@@ -178,7 +179,7 @@ const unchosen = { hidden: false, inInbox: false, notify: false, remind: false }
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real" }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [] }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -281,6 +282,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   /** The server cannot be reached. */
   let down = false;
   /** Requests that begin like this wait. */
+  const pictures = new Map<number, { type: string; data: Uint8Array }>();
   let slow: { what: string; until: Promise<void> } | undefined;
   let outbox: OutboxItem[] = [];
   let refreshes = 0;
@@ -767,7 +769,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
           return refused(502, { error: [{ code: "endRefused", text: "news.example.org has refused it (error 404).", values: { host: "news.example.org", status: "404" } }] });
         }
         if (way === "mail") {
-          drafts.push({ id: ++lastDraft, accountId: 1, senderId: 10, to: newsletters[id].mail ?? "", cc: "", bcc: "", rich: null, subject: "unsubscribe", text: "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "" });
+          drafts.push({ id: ++lastDraft, accountId: 1, senderId: 10, to: newsletters[id].mail ?? "", cc: "", bcc: "", rich: null, subject: "unsubscribe", text: "", attachments: [], images: [], updatedAt: new Date(now).toISOString(), notice: "" });
           return { draftId: lastDraft } satisfies UnsubscribeAnswer;
         }
         newsletters[id].done = { way, at: new Date(now).toISOString() };
@@ -785,6 +787,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "POST /search": return search(body as SearchRequest);
       case "POST /search/contacts": return { contacts: contacts.filter((c) => c.name.toLowerCase().includes((body as SearchRequest).query.toLowerCase())).map(listed), more: false, skipped: false } satisfies FoundContacts;
       case "POST /search/calendar": return { events: [], more: false, skipped: false } satisfies FoundEvents;
+      case "GET /templates": return templates;
+      case "POST /templates": {
+        const { fromMessage: _, ...content } = body as NewTemplate;
+        templates.push({ ...content, id: ++lastId });
+        return templates.at(-1);
+      }
+      case "PUT /templates/#": Object.assign(templates.find((x) => x.id === id)!, body); return null;
+      case "DELETE /templates/#": templates.splice(templates.findIndex((x) => x.id === id), 1); return null;
       case "GET /drafts": return [
         ...drafts.filter((d) => d.edited && !superseded.has(d.id)).map(({ id, accountId, to, subject, updatedAt, notice, replaces }) => ({ id, accountId, to, subject, updatedAt, notice, ...(replaces && { replaces }) })),
         ...messages.filter((m) => m.id === foreign && !accounts[0].readOnly).map((m) => ({ id: 0, accountId: 1, to: more.waiting.to, subject: m.subject, updatedAt: m.receivedAt, messageId: m.id, notice: "" as const })),
@@ -795,7 +805,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         const accountId = from.accountId ?? accounts.find((a) => a.id === answered?.accountId)?.id ?? 1; // nobody writes for others
         const d: Draft = {
           id: ++lastDraft, accountId, senderId: from.senderId ?? accountId * 10, to: answered && from.mode !== "forward" ? `${answered.fromName} <${answered.fromAddr}>` : "", cc: "", bcc: "", rich: null,
-          subject: answered ? `${from.mode === "forward" ? "Fwd" : "Re"}: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], updatedAt: new Date(now).toISOString(), notice: "",
+          subject: answered ? `${from.mode === "forward" ? "Fwd" : "Re"}: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], images: [], updatedAt: new Date(now).toISOString(), notice: "",
         };
         if (settings.formatting) {
           d.rich = toRich(d.text);
@@ -1000,6 +1010,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     drafts,
     /** What waits to be sent, by its number. */
     queued,
+    templates,
+    /** The images in texts, by their uploads. */
+    pictures,
     /** Takes a draft away, as another window that sends or discards it. */
     remove,
     /** Another window takes a message back. */
@@ -1092,19 +1105,40 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         res.on("close", () => streams.delete(res));
         return true;
       }
+      const image = /^\/uploads\/(\d+)$/.exec(path);
+      if (image && req.method === "GET") {
+        const found = pictures.get(Number(image[1]));
+        res.writeHead(found ? 200 : 404, { "Content-Type": found?.type ?? "text/plain" }).end(found?.data as unknown as string); // it takes bytes, too
+        return true;
+      }
       let text = "";
-      req.on("data", (part) => (text += part.toString()));
+      const parts: Uint8Array[] = [];
+      req.on("data", (part) => parts.push(part as Uint8Array));
       req.on("end", () => {
+        const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
+        text = new TextDecoder().decode(all);
         if (path === "/uploads") {
           const draftId = Number(/name="draftId"\r\n\r\n(\d+)/.exec(text)?.[1]);
           const [, name, content] = /filename="([^"]+)"[^]*?\r\n\r\n([^]*)\r\n--/.exec(text) ?? [];
           asked.push(`POST /uploads ${name}`);
           void (slow?.until ?? Promise.resolve()).then(() => {
             const d = drafts.find((d) => d.id === draftId);
+            const inText = text.includes('name="image"');
             const upload: Upload = { id: ++lastId, name, type: "text/plain", size: content.length };
+            if (d && inText) {
+              const type = /Content-Type: (image\/\w+)/.exec(text)?.[1] ?? "";
+              const bytes = new TextDecoder("latin1").decode(all); // one character for each
+              const start = bytes.indexOf("\r\n\r\n", bytes.indexOf('name="image"')) + 4;
+              const data = all.subarray(start, bytes.lastIndexOf("\r\n--"));
+              Object.assign(upload, { name: `image.${type === "image/jpeg" ? "jpg" : type.slice(6)}`, type, size: data.length });
+              pictures.set(upload.id, { type, data });
+              d.images = [...d.images, upload];
+            } else if (d) {
+              d.attachments = [...d.attachments, upload];
+            }
             if (d) {
               d.edited = true;
-              d.attachments = [...d.attachments, upload];
             }
             res.writeHead(d ? 201 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(d ? upload : { error: [{ code: "notFound", text: "no such draft" }] }));
           });

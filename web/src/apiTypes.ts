@@ -1024,7 +1024,50 @@ export type RichBlock = {
   /** level is how deep the list is inside of others, only for items. */
   level?: number;
   spans: RichSpan[];
+  /** image is only there for an image, which has no text. */
+  image?: RichImage;
 };
+
+/** TemplateContent is what the user writes. */
+export type TemplateContent = {
+  name: string;
+  subject: string;
+  text: string;
+  /**
+   * rich is the formatted text, or null. Then the plain text is made from it. It has no
+   * images.
+   */
+  rich: RichText | null;
+};
+
+/** Template is a text to insert into a message. */
+export type Template = TemplateContent & {
+  id: number;
+};
+
+/** NewTemplate is what the user has written in the settings, or in a message. */
+export type NewTemplate = TemplateContent & {
+  /** fromMessage leaves out the signature and what is quoted. */
+  fromMessage?: boolean;
+};
+
+/** RichImage is a picture between two lines. */
+export type RichImage = {
+  /**
+   * upload is a file of the same draft. Whoever stores or sends a text has to see to that,
+   * see KeepImages.
+   */
+  upload: number;
+  /** alt says what can be seen, for whoever cannot see it. It can be empty. */
+  alt?: string;
+  size: RichSize;
+};
+
+/** RichSize is how wide an image is shown. */
+export type RichSize =
+  | "small"
+  | "medium"
+  | "full"; // as wide as the text
 
 /** RichKind is what a block is. */
 export type RichKind =
@@ -1032,7 +1075,8 @@ export type RichKind =
   | "heading"
   | "code" // a line in a fixed font
   | "bullet" // an item of a list
-  | "number"; // an item of a numbered list
+  | "number" // an item of a numbered list
+  | "image";
 
 /**
  * RichSpan is text that looks the same everywhere. A line feed in it is a new line in the
@@ -1092,6 +1136,8 @@ export type Upload = {
 export type Draft = DraftContent & {
   id: number;
   attachments: Upload[];
+  /** images are for the text, also those that were removed from it. */
+  images: Upload[];
   updatedAt: string;
   notice: DraftNotice;
 };

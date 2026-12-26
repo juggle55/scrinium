@@ -27,6 +27,8 @@ export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryF
 export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
 /** What is unread in the views across accounts, for the menu. */
 export const viewsQuery = queryOptions({ queryKey: ["views"], queryFn: api.listViews });
+export const templatesQuery = queryOptions({ queryKey: ["templates"], queryFn: api.listTemplates });
+export const reloadTemplates = () => void queryClient.invalidateQueries({ queryKey: templatesQuery.queryKey });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
 export const calendarsQuery = queryOptions({ queryKey: ["calendars"], queryFn: api.listCalendars });

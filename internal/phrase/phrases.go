@@ -51,6 +51,10 @@ var (
 	InvitationsNeedAddress = define("invitationsNeedAddress")
 	InviteOver             = define("inviteOver")
 	UserDeleted            = define("userDeleted")
+	BackupNoRoom           = define("backupNoRoom")
+	BackupNotWritable      = define("backupNotWritable")
+	BackupDamaged          = define("backupDamaged")
+	BackupFailed           = define("backupFailed")
 )
 
 // Accounts.

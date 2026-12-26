@@ -42,3 +42,21 @@ func TestLoadAuthSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadBackups(t *testing.T) {
+	t.Setenv("SCRINIUM_DATA_DIR", t.TempDir())
+	if cfg, err := Load(); err != nil || cfg.BackupDir != "" || cfg.BackupKeep != 7 {
+		t.Errorf("%q, %d, %v", cfg.BackupDir, cfg.BackupKeep, err)
+	}
+	t.Setenv("SCRINIUM_BACKUP_DIR", "/backups")
+	t.Setenv("SCRINIUM_BACKUP_KEEP", "30")
+	if cfg, err := Load(); err != nil || cfg.BackupDir != "/backups" || cfg.BackupKeep != 30 {
+		t.Errorf("%q, %d, %v", cfg.BackupDir, cfg.BackupKeep, err)
+	}
+	for _, bad := range []string{"0", "-1", "367", "many"} {
+		t.Setenv("SCRINIUM_BACKUP_KEEP", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}

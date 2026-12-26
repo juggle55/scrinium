@@ -19,6 +19,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/contacts"
@@ -58,6 +59,7 @@ var apiTypes = []struct {
 	{"UserEntry", auth.UserEntry{}},
 	{"UserList", userList{}},
 	{"UserInvitation", userInvitation{}},
+	{"BackupState", backup.State{}},
 	{"NewUser", newUser{}},
 	{"CreatedUser", createdUser{}},
 	{"PasswordReset", passwordReset{}},

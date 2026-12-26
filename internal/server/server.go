@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -55,6 +56,8 @@ type Options struct {
 	ContactsEditor *contacts.Editor
 	// Transfer imports and exports events and contacts.
 	Transfer *transfer.Service
+	// Backups is nil if Scrinium makes none by itself.
+	Backups *backup.Keeper
 	// Shares needs a shares.Watcher, which the caller starts and closes.
 	Shares   *shares.Store
 	Version  string

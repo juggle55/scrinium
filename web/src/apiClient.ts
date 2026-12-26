@@ -19,6 +19,7 @@ import type {
   AnsweredInvitation,
   ArchiveFolder,
   AuthServer,
+  BackupState,
   CalendarChange,
   CalendarEventDetails,
   CalendarPeriod,
@@ -253,6 +254,13 @@ export const lockUser = (id: number, body: UserLock) =>
  */
 export const setAdmin = (id: number, body: UserRole) =>
   request<void>("PUT", `/api/v1/admin/users/${id}/admin`, body);
+
+/**
+ * getBackups says when the last backup was made. The backups themselves are not for the
+ * browser: an open session would be enough to take everything of everybody.
+ */
+export const getBackups = () =>
+  request<BackupState>("GET", "/api/v1/admin/backups");
 
 /** listOthers returns the names of the other users, for choosing whom to share with. */
 export const listOthers = () =>

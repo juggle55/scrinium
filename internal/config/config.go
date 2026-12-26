@@ -60,6 +60,10 @@ type Config struct {
 	// DAVURL is the calendar server as Scrinium reaches it (SCRINIUM_DAV_URL).
 	// nil means no calendar.
 	DAVURL *url.URL
+	// BackupDir is where a backup is stored every night (SCRINIUM_BACKUP_DIR), and
+	// BackupKeep how many of them stay (SCRINIUM_BACKUP_KEEP). Empty means none.
+	BackupDir  string
+	BackupKeep int
 }
 
 // Load reads the environment and makes sure the data directory exists.
@@ -69,6 +73,7 @@ func Load() (Config, error) {
 		DataDir: env("SCRINIUM_DATA_DIR", DefaultDataDir),
 
 		SecretKeyFile: env("SCRINIUM_SECRET_KEY_FILE", ""),
+		BackupDir:     env("SCRINIUM_BACKUP_DIR", ""),
 	}
 	if err := cfg.LogLevel.UnmarshalText([]byte(env("SCRINIUM_LOG_LEVEL", "info"))); err != nil {
 		return Config{}, fmt.Errorf("SCRINIUM_LOG_LEVEL: %w", err)
@@ -85,6 +90,9 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("SCRINIUM_MAX_UPLOAD_MB: must be a number from 1 to 200")
 	}
 	cfg.MaxUpload = int64(megabytes) * 1_000_000
+	if cfg.BackupKeep, err = strconv.Atoi(env("SCRINIUM_BACKUP_KEEP", "7")); err != nil || cfg.BackupKeep < 1 || cfg.BackupKeep > 366 {
+		return Config{}, fmt.Errorf("SCRINIUM_BACKUP_KEEP: must be a number from 1 to 366")
+	}
 	if err := cfg.loadOAuth(); err != nil {
 		return Config{}, err
 	}

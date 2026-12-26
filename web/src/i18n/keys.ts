@@ -503,6 +503,43 @@ export type Texts = {
     unknownPerson: string;
     when: string;
   };
+  folder: {
+    asIs: string;
+    change: string;
+    create: string;
+    createButton: string;
+    created: (args: { name: string }) => string;
+    deleteButton: string;
+    deleteTitle: (args: { name: string }) => string;
+    deleted: (args: { name: string }) => string;
+    edit: string;
+    empty: string;
+    emptyTitle: {
+      junk: string;
+      trash: string;
+    };
+    forGood: (args: { n: number }) => string;
+    inside: string;
+    isEmpty: string;
+    labelOnly: (args: { n: number }) => string;
+    looking: string;
+    menu: (args: { name: string }) => string;
+    moved: (args: { name: string }) => string;
+    name: string;
+    noUndo: string;
+    nothing: string;
+    ofAccount: (args: { account: string; n: number }) => string;
+    progress: (args: { done: string; all: number }) => string;
+    renamed: (args: { name: string }) => string;
+    sharedWith: (args: { names: string }) => string;
+    stop: string;
+    stuck: string;
+    toTrash: (args: { n: number }) => string;
+    top: string;
+    undone: string;
+    withInside: (args: { n: number; names: string }) => string;
+    working: string;
+  };
   folders: {
     archive: string;
     drafts: string;
@@ -820,6 +857,7 @@ export type Texts = {
     loadingImages: string;
     noText: string;
     notChecked: string;
+    notJunk: string;
     notReal: {
       failed: string;
       unknown: string;

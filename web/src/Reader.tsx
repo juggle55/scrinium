@@ -7,7 +7,7 @@ import { t } from "./i18n";
 import { layoutOf } from "./place.ts";
 import { OriginTag } from "./OriginTag";
 import { useScreen } from "./screen";
-import type { MessageActions, Offered } from "./SelectionBar";
+import { junkItem, type MessageActions, type Offered } from "./SelectionBar";
 import type { Origin } from "./shared.ts";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
@@ -29,7 +29,7 @@ type Props = Offered & {
 };
 
 /** Around an open message: what can be done with it. On phones it fills the screen, with a bar on top and one at the bottom. */
-export default function Reader({ title, messages, origin, back, onClose, does, changeable, seenChangeable, junkable, children }: Props) {
+export default function Reader({ title, messages, origin, back, onClose, does, changeable, seenChangeable, isJunk, children }: Props) {
   const screen = useScreen();
   const phone = screen === "phone";
   const hidden = useTodayHidden();
@@ -59,7 +59,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
   const more: MenuItem[] = [
     ...(loaded && seenChangeable ? [{ label: unread ? t.list.markAsRead : t.list.markAsUnread, icon: "envelope", shortcut: "u", onSelect: () => does.toggleSeen(messages) } satisfies MenuItem] : []),
     ...(loaded && changeable ? [{ label: t.move, icon: "move", onSelect: () => does.move(messages) } satisfies MenuItem] : []),
-    ...(phone && loaded && junkable ? [{ label: t.message.junk, icon: "junk", tone: "junk", onSelect: () => does.junk(messages) } satisfies MenuItem] : []),
+    ...(phone && loaded && changeable ? [{ ...junkItem(isJunk), onSelect: () => does.junk(messages) } satisfies MenuItem] : []),
     ...(commands ? viewItems(commands) : []),
     ...(offersToday ? [{ label: t.calendar.showToday, icon: "calendar", tone: "calendar", group: true, onSelect: () => hideToday(false) } satisfies MenuItem] : []),
   ];
@@ -82,7 +82,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
           {changeable && (
             <ToolbarGroup>
               {archive}
-              <IconButton icon="junk" tone="junk" label={t.message.junk} shortcut="!" disabled={!junkable} onClick={() => does.junk(messages)} />
+              <IconButton {...junkItem(isJunk)} disabled={!loaded} onClick={() => does.junk(messages)} />
               {remove}
             </ToolbarGroup>
           )}

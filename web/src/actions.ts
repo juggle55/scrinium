@@ -1,4 +1,4 @@
-import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Message, type MessageDetail, type Notice as EventNotice } from "./api";
+import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { conversationKey, mailboxesQuery, viewsQuery } from "./queries";
@@ -30,6 +30,11 @@ export type Dialog =
   | { kind: "identity"; run: () => void }
   /** With whom to share something. */
   | { kind: "share"; target: ShareTarget }
+  /** Creates a folder, or changes one. onCreated goes on with the new one. */
+  | { kind: "folder"; accountId: number; folder?: Mailbox; onCreated?: (id: number) => void }
+  | { kind: "deleteFolder"; folder: Mailbox }
+  /** Empties the trash or the junk folder, of one account or of several. */
+  | { kind: "emptyFolders"; folders: Mailbox[] }
   | { kind: "shortcuts" };
 
 /** What the server has not confirmed yet, or what the lists do not show yet. */
@@ -99,6 +104,8 @@ const mailbox = (id?: number) => queryClient.getQueryData(mailboxesQuery.queryKe
 export async function act(messages: Target[], action: Action, options: Options = {}) {
   if (action === "archive" || action === "junk") {
     messages = messages.filter((m) => roleOf(m) !== action);
+  } else if (action === "notJunk") {
+    messages = messages.filter((m) => roleOf(m) === "junk");
   }
   if (messages.length === 0) {
     return;
@@ -120,12 +127,12 @@ export async function act(messages: Target[], action: Action, options: Options =
   const kept = { ...mine, ids: done };
   update({ pending: store.get().pending.map((p) => (p === mine ? kept : p)) });
   report(messages, action, options, results, failure);
-  await reload();
+  await reloadMail();
   update({ pending: store.get().pending.filter((p) => p !== kept) });
 }
 
 /** Loads what is on screen again, even if the live connection is down. */
-async function reload() {
+export async function reloadMail() {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["messages"] }),
     queryClient.invalidateQueries({ queryKey: conversationKey }),
@@ -202,7 +209,7 @@ async function undo(results: ActionResult[]) {
       }
     }
   }
-  await reload();
+  await reloadMail();
   if (failed > 0) {
     notify(t.actions.notMovedBack({ n: failed, reason }), true);
   } else {

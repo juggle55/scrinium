@@ -1,5 +1,5 @@
 import type { Mailbox } from "./api";
-import { t } from "./i18n";
+import { t } from "./i18n/index.ts";
 
 const order = ["inbox", "drafts", "sent", "archive", "junk", "trash"];
 
@@ -21,6 +21,25 @@ export function sortFolders(mailboxes: Mailbox[]): Folder[] {
 
 export function folderLabel(m: Mailbox): string {
   return m.role ? t.folders[m.role] : folderPath(m).join(" / ");
+}
+
+/** The name of a folder without those around it. */
+export const leafName = (m: Mailbox) => folderPath(m).at(-1)!;
+
+/** The id of what a folder is inside of, 0 for the top, or undefined if the server only has a name there, and no folder. */
+export function parentOf(m: Mailbox, mailboxes: Mailbox[]): number | undefined {
+  if (folderPath(m).length === 1) {
+    return 0;
+  }
+  const around = m.name.slice(0, m.name.lastIndexOf(m.delimiter));
+  return mailboxes.find((b) => b.accountId === m.accountId && b.name === around)?.id;
+}
+
+/** What a folder can be inside of: not itself, nor the trash and others that are emptied or that programs fill. */
+export function possibleParents(mailboxes: Mailbox[], folder?: Mailbox): Folder[] {
+  const now = folder && parentOf(folder, mailboxes);
+  const within = (b: Mailbox) => !!folder && (b.id === folder.id || b.name.startsWith(folder.name + folder.delimiter));
+  return sortFolders(mailboxes.filter((b) => b.delimiter && !within(b) && (!b.role || b.role === "archive" || b.id === now)));
 }
 
 /** Many servers put every folder below the inbox, which says nothing. */

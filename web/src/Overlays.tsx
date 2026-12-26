@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Origin from "./Origin";
-import { act, closeDialog, closeNotice, useActionState, type Notice, type Target } from "./actions";
+import { act, closeDialog, closeNotice, showDialog, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
 import ConfirmIdentity from "./ConfirmIdentity";
 import CalendarDialog from "./calendar/CalendarDialog";
 import AddressBookDialog from "./contacts/AddressBookDialog";
+import { DeleteFolder, EmptyFolders, FolderDialog } from "./FolderDialogs";
 import { sortFolders } from "./folders";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
@@ -29,6 +30,9 @@ export default function Overlays() {
         {notice && <NoticeBox key={notice.key} notice={notice} />}
       </div>
       {dialog?.kind === "move" && <Move messages={dialog.messages} onDone={dialog.onDone} />}
+      {dialog?.kind === "folder" && <FolderDialog accountId={dialog.accountId} folder={dialog.folder} onCreated={dialog.onCreated} />}
+      {dialog?.kind === "deleteFolder" && <DeleteFolder folder={dialog.folder} />}
+      {dialog?.kind === "emptyFolders" && <EmptyFolders folders={dialog.folders} />}
       {dialog?.kind === "archive" && <PickArchive messages={dialog.messages} />}
       {dialog?.kind === "confirm" && (
         <Modal title={dialog.title}>
@@ -239,17 +243,35 @@ function matches(label: string, name: string, filter: string): boolean {
 }
 
 function Move({ messages, onDone }: { messages: Target[]; onDone: () => void }) {
+  const { accountId } = messages[0];
+  const mine = useQuery(accountsQuery).data?.some((a) => a.id === accountId); // nobody creates folders for others
+  const moveTo = (mailboxId: number) => {
+    onDone();
+    void act(messages, "move", { mailboxId });
+  };
   return (
     <Modal title={t.actions.moveTo({ n: messages.length })}>
       <Folders
         messages={messages}
         onPick={(mailboxId) => {
           closeDialog();
-          onDone();
-          void act(messages, "move", { mailboxId });
+          moveTo(mailboxId);
         }}
       />
-      <Buttons />
+      <Buttons>
+        {mine && (
+          <Button
+            icon="add"
+            className="order-first mr-auto"
+            onClick={() => {
+              closeDialog();
+              showDialog({ kind: "folder", accountId, onCreated: moveTo });
+            }}
+          >
+            {t.folder.create}
+          </Button>
+        )}
+      </Buttons>
     </Modal>
   );
 }

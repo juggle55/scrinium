@@ -63,6 +63,13 @@ export default function MailPage({ place, list, selected, writing }: Props) {
     return view ? api.viewMessages(view.view, { account: view.account, ...page }) : api.listMessages({ mailbox: scope.mailboxId ?? 0, ...page });
   }
 
+  /** The trash or the junk folder that is shown, or those of all accounts. Only one's own. */
+  const toEmpty = (mailboxes ?? []).filter((b) => {
+    const owner = accounts?.find((a) => a.id === b.accountId);
+    const shown = view ? view.view === b.role && (view.account ? view.account === b.accountId : owner?.enabled) : b.id === mailbox?.id;
+    return shown && !b.shared && owner && !owner.readOnly && (b.role === "trash" || b.role === "junk");
+  });
+
   const { write, sender, isPending } = useWrite(accountId);
   const search = () => openSearch(path, "mailbox" in list ? list.mailbox : undefined);
   const title = view ? (view.account && view.view === "inbox" ? t.folders.inbox : t.views[view.view]) : mailbox ? folderLabel(mailbox) : "";
@@ -78,6 +85,11 @@ export default function MailPage({ place, list, selected, writing }: Props) {
       below={selected !== undefined || !!writing}
       actions={
         <>
+          {toEmpty.length > 0 && (
+            <Chip aria-haspopup="dialog" className="mr-2 self-center" onClick={() => showDialog({ kind: "emptyFolders", folders: toEmpty })}>
+              {t.folder.empty}
+            </Chip>
+          )}
           {/* A folder of one account. A view of several has no owner of its own. */}
           {mailbox && !mailbox.shared && <IconButton icon="shared" label={t.sharing.shareOne({ name })} onClick={() => showDialog({ kind: "share", target: { kind: "mailbox", id: mailbox.id, name } })} />}
           {phone ? (

@@ -14,6 +14,7 @@ import { FolderRow } from "../ui/FolderRow";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { icons, type IconName } from "../ui/icons.ts";
+import { Menu } from "../ui/Menu";
 import { MessageRow } from "../ui/MessageRow";
 import { PersonRow } from "../ui/PersonRow";
 import { RailItem } from "../ui/RailItem";
@@ -124,6 +125,7 @@ function Gallery() {
         <div className={line}>
           <Filters />
           <Chip pressed={false} disabled>{folders.own}</Chip>
+          <Chip>{actions.delete}</Chip>
         </div>
         <SearchField label={sample.search} />
         <SearchField label={sample.search} defaultValue="Lisbon" />
@@ -173,6 +175,18 @@ function Gallery() {
         <FolderRow name={folders.own} icon="folder" count={3} depth={1} onSelect={none}>
           <Icon name="lock" size={14} className="ml-2 text-muted" />
         </FolderRow>
+        <FolderRow
+          name={folders.own}
+          icon="folder"
+          count={3}
+          onSelect={none}
+          menu={
+            <Menu label={actions.menu} items={[{ label: actions.delete, icon: "trash", tone: "danger", onSelect: none }]}>
+              {(trigger) => <IconButton icon="more" label={actions.menu} iconSize={16} {...trigger} />}
+            </Menu>
+          }
+        />
+        <FolderRow name={folders.archive} icon="archive" tone="archive" count={3} onSelect={none} menu={null} />
       </Part>
       <Part title="MessageRow" className="space-y-0.5">
         {messages.slice(0, 5).map(({ account, ...m }, i) => (

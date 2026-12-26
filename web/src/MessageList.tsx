@@ -207,6 +207,7 @@ export default function MessageList({
   }
 
   const roleOf = (m: Target) => mailboxes.data?.find((b) => b.id === m.mailboxId)?.role;
+  const inJunk = (list: Target[]) => list.length > 0 && list.every((m) => roleOf(m) === "junk");
   const does: MessageActions = {
     archive: (list) => {
       if (list.some((m) => roleOf(m) !== "archive")) {
@@ -215,9 +216,9 @@ export default function MessageList({
       }
     },
     junk: (list) => {
-      if (list.some((m) => roleOf(m) !== "junk")) {
+      if (list.length > 0) {
         leave(list);
-        void act(list, "junk");
+        void act(list, inJunk(list) ? "notJunk" : "junk");
       }
     },
     remove: (list) => remove(list, () => leave(list)),
@@ -242,7 +243,7 @@ export default function MessageList({
   }
   const offered = (list: Target[]): Offered => {
     const changeable = !obstacle(list, accounts.data, false, mailboxes.data);
-    return { changeable, seenChangeable: !obstacle(list, accounts.data, true, mailboxes.data), junkable: changeable && list.some((m) => roleOf(m) !== "junk") };
+    return { changeable, seenChangeable: !obstacle(list, accounts.data, true, mailboxes.data), isJunk: inJunk(list) };
   };
 
   function step(by: number) {

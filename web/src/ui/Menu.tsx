@@ -36,6 +36,8 @@ type Props = {
   align?: "left" | "right";
   /** Opens upwards, for bars at the bottom. */
   above?: boolean;
+  /** For a narrow column, which would cut off a wider menu. */
+  narrow?: boolean;
   /** As wide as what is around the button at least. */
   className?: string;
 };
@@ -44,7 +46,7 @@ type Props = {
  * A button with a menu. Arrow keys, Home, End and the first letter move in it.
  * Escape, Tab and a click elsewhere close it, and the focus goes back to the button.
  */
-export function Menu({ items, label, children, align = "right", above = false, className = "" }: Props) {
+export function Menu({ items, label, children, align = "right", above = false, narrow = false, className = "" }: Props) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const around = useRef<HTMLDivElement>(null);
@@ -103,7 +105,7 @@ export function Menu({ items, label, children, align = "right", above = false, c
           role="menu"
           aria-label={label}
           onKeyDown={onKeyDown}
-          className={`absolute z-30 max-h-[min(24rem,70vh)] w-max max-w-72 min-w-48 overflow-y-auto rounded-rail border border-line-strong bg-surface-raised p-1 text-14 text-text shadow-float max-md:text-15 ${
+          className={`absolute z-30 max-h-[min(24rem,70vh)] w-max min-w-48 ${narrow ? "max-w-58" : "max-w-72"} overflow-y-auto rounded-rail border border-line-strong bg-surface-raised p-1 text-14 text-text shadow-float max-md:text-15 ${
             align === "right" ? "right-0" : "left-0"
           } ${above ? "bottom-full mb-1" : "top-full mt-1"}`}
         >

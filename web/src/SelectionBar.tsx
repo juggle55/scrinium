@@ -12,9 +12,13 @@ export type Offered = {
   changeable: boolean;
   /** Whether they can be marked as read or unread. */
   seenChangeable: boolean;
-  /** Whether they can go to the junk folder. */
-  junkable: boolean;
+  /** Whether all are in the junk folder, so that the same button takes them out of it. */
+  isJunk: boolean;
 };
+
+/** Moves messages into the junk folder, or out of it. */
+export const junkItem = (isJunk: boolean) =>
+  isJunk ? ({ label: t.message.notJunk, icon: "inbox", tone: "inbox", shortcut: "!" } as const) : ({ label: t.message.junk, icon: "junk", tone: "junk", shortcut: "!" } as const);
 
 export const sameAccount = (list: Target[]) => list.every((m) => m.accountId === list[0].accountId);
 
@@ -32,7 +36,7 @@ type Props = Offered & {
 };
 
 /** In place of the filters while messages are selected: selects all, and changes the selected ones. */
-export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, onEnd, does, changeable, seenChangeable, junkable }: Props) {
+export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, onEnd, does, changeable, seenChangeable, isJunk }: Props) {
   const unread = chosen.some((m) => !m.seen);
   const seen: MenuItem = { label: unread ? t.list.markAsRead : t.list.markAsUnread, icon: "envelope", shortcut: "u", onSelect: () => does.toggleSeen(chosen) };
   const items: MenuItem[] = [
@@ -43,7 +47,7 @@ export default function SelectionBar({ chosen, count, loaded, more, onToggleAll,
           { label: sameAccount(chosen) ? t.move : t.list.moveOneAccount, icon: "move", disabled: !sameAccount(chosen), onSelect: () => does.move(chosen) } satisfies MenuItem,
         ]
       : []),
-    ...(junkable ? [{ label: t.message.junk, icon: "junk", tone: "junk", shortcut: "!", onSelect: () => does.junk(chosen) } satisfies MenuItem] : []),
+    ...(changeable ? [{ ...junkItem(isJunk), onSelect: () => does.junk(chosen) } satisfies MenuItem] : []),
   ];
   return (
     <div className="@container flex h-13 shrink-0 items-center gap-1 pr-2.5 pl-1.5">

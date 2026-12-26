@@ -89,3 +89,35 @@ func TestDovecot(t *testing.T) {
 		t.Errorf("roles = %s", roles)
 	}
 }
+
+// TestDovecotFolderNames is about names outside ASCII, which Dovecot only takes in UTF-8 after
+// ENABLE. Without it, the whole account does not sync.
+func TestDovecotFolderNames(t *testing.T) {
+	const addr = "localhost:31143"
+	if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+		conn.Close()
+	} else if os.Getenv("SCRINIUM_TEST_DOVECOT") == "" {
+		t.Skip("Dovecot is not running, start it with: make services-up")
+	}
+	e := newEnv(t)
+	user := fmt.Sprint("names", time.Now().UnixNano())
+	c, err := connect.IMAP(t.Context(), connect.Server{Host: "localhost", Port: 31143, Security: connect.None, Username: user, Password: "pass"}, nil)
+	e.must(err)
+	defer c.Close()
+	names := []string{"Büro & Co", "日本", "&AOk-"}
+	for _, name := range names {
+		e.must(c.Create(name, nil).Wait())
+	}
+	e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
+		Email: "x@example.test", Username: user, Enabled: true,
+		IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None,
+		SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None,
+	}, "pass")
+	e.must(err)
+	e.must(e.manager.Start())
+	t.Cleanup(e.manager.Close)
+	e.eventuallyState(Idle)
+	for _, name := range names {
+		e.box(name) // it is there
+	}
+}

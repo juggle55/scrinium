@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/emersion/go-imap/v2"
@@ -28,6 +29,7 @@ const (
 	Move    Action = "move"
 	Archive Action = "archive"
 	Junk    Action = "junk"
+	NotJunk Action = "notJunk" // from the junk folder to the inbox
 	Trash   Action = "trash"
 	Delete  Action = "delete" // for good, only in the trash
 )
@@ -211,6 +213,13 @@ func (a *action) run(ctx context.Context) error {
 		}
 	case Junk:
 		if a.target, err = a.manager.roleTarget(ctx, from.AccountID, cache.Junk, "Junk"); err != nil {
+			return err
+		}
+	case NotJunk:
+		if from.Role != cache.Junk {
+			return nil // nobody says that it is
+		}
+		if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, cache.Inbox); err != nil {
 			return err
 		}
 	case Trash:
@@ -459,32 +468,79 @@ func (a *action) move(ctx context.Context, conn *openConn) error {
 		if err != nil || len(messages) == 0 {
 			return err
 		}
-		var validity uint32
-		var dest []imap.UID
-		if c.Caps().Has(imap.CapMove) {
-			data, err := c.Move(uids, a.target.Name).Wait()
-			if err != nil {
-				a.manager.Poke(from.AccountID) // it may have moved some
-				return finalError{err}
-			}
-			validity, dest = data.UIDValidity, destUIDs(data.SourceUIDs, data.DestUIDs, uids)
-		} else {
-			// Not Client.Move: it sends all commands at once, so the messages
-			// would be lost if the server refuses to copy them.
+		if !c.Caps().Has(imap.CapMove) {
 			if err := a.checkExpunge(c, uids); err != nil {
 				return err
 			}
-			data, err := c.Copy(uids, a.target.Name).Wait()
-			if err != nil {
-				return finalError{err}
-			}
-			validity, dest = data.UIDValidity, destUIDs(data.SourceUIDs, data.DestUIDs, uids)
-			if err := expunge(c, uids); err != nil {
-				a.manager.Poke(from.AccountID) // shows the copies
-				return finalError{fmt.Errorf("%w: %w", ErrNotRemoved, err)}
-			}
+		}
+		unlearn, err := teach(conn, uids, from.Role, a.target.Role)
+		if err != nil {
+			return err
+		}
+		validity, dest, err := transfer(c, uids, a.target.Name)
+		if err != nil {
+			unlearn()
+			a.manager.Poke(from.AccountID) // some may be there already
+			return finalError{err}
 		}
 		return a.moved(ctx, conn, messages, validity, dest)
+	})
+}
+
+// transfer moves messages of the open folder to another one. Without MOVE, that removes
+// everything that is marked as deleted, see othersDeleted.
+func transfer(c *imapclient.Client, uids imap.UIDSet, to string) (validity uint32, dest []imap.UID, err error) {
+	if c.Caps().Has(imap.CapMove) {
+		data, err := c.Move(uids, to).Wait()
+		if err != nil {
+			return 0, nil, err
+		}
+		return data.UIDValidity, destUIDs(data.SourceUIDs, data.DestUIDs, uids), nil
+	}
+	// Not Client.Move: it sends all commands at once, so the messages
+	// would be lost if the server refuses to copy them.
+	data, err := c.Copy(uids, to).Wait()
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := expunge(c, uids); err != nil {
+		return 0, nil, fmt.Errorf("%w: %w", ErrNotRemoved, err)
+	}
+	return data.UIDValidity, destUIDs(data.SourceUIDs, data.DestUIDs, uids), nil
+}
+
+// teach marks messages of the open folder as junk or not, because the filters of some
+// servers learn from that. What is about to go to the trash says nothing. A server that
+// refuses it still moves the messages. The function that it returns takes it back.
+func teach(conn *openConn, uids imap.UIDSet, from, to cache.Role) (undo func(), err error) {
+	is, isNot := imap.FlagJunk, imap.FlagNotJunk
+	switch {
+	case from == to || to == cache.Trash || from != cache.Junk && to != cache.Junk:
+		return func() {}, nil
+	case to != cache.Junk:
+		is, isNot = isNot, is
+	}
+	mark := func(op imap.StoreFlagsOp, flag imap.Flag) error {
+		if !conn.canKeep(flag) {
+			return nil
+		}
+		err := conn.client.Store(uids, &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{flag}}, nil).Close()
+		var refused *imap.Error
+		if errors.As(err, &refused) {
+			return nil
+		}
+		return err
+	}
+	if err := errors.Join(mark(imap.StoreFlagsDel, isNot), mark(imap.StoreFlagsAdd, is)); err != nil {
+		return nil, err
+	}
+	return func() { mark(imap.StoreFlagsDel, is) }, nil //nolint:errcheck // the first error counts
+}
+
+// canKeep says whether the selected folder stores a keyword.
+func (c *openConn) canKeep(flag imap.Flag) bool {
+	return slices.ContainsFunc(c.keeps, func(f imap.Flag) bool {
+		return f == imap.FlagWildcard || strings.EqualFold(string(f), string(flag))
 	})
 }
 

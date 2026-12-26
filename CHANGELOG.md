@@ -11,6 +11,12 @@ Keeping order (milestone M13).
   messages do not come back to life, and who was locked since stays locked.
 - **Calendars and contacts from a backup:** `scrinium export` writes them to a file, for when the
   calendar server has lost them.
+- **Mail folders:** create, rename, move and delete them, from a menu at each folder of an account. A renamed folder
+  keeps its shares. The messages of a deleted one go to the trash; on Gmail, they stay in "All Mail".
+- **Empty the trash and the junk folder** at once, of one account or of all. What arrives meanwhile stays.
+- **"Not junk"** moves a message from the junk folder to the inbox, with the same key `!`, and tells the filter of the
+  mail server if it listens to that. Images of junk are never loaded without asking.
+- **Fixed:** an account on Dovecot 2.4 with a folder outside ASCII, such as "Büro", did not sync.
 
 ## v0.12.0
 

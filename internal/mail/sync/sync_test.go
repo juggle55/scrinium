@@ -1,6 +1,7 @@
 package mailsync
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -48,8 +49,16 @@ type env struct {
 	account accounts.Account
 	caps    []imap.Cap // of the server, besides IDLE
 	noIdle  bool
+	gmail   atomic.Bool // says that it has labels
 	// onSearch runs before the server searches, if set.
 	onSearch func(*imap.SearchCriteria)
+	// onRename and onMove do the same for these. The server refuses if they return an error.
+	onRename func(from, to string) error
+	onMove   func() error
+	commands struct {
+		sync.Mutex
+		names []string // of folders that were created, renamed, deleted and so on
+	}
 
 	// badSearch replaces what the server answers to searches, if set.
 	badSearch atomic.Pointer[string]
@@ -83,6 +92,10 @@ type badConn struct {
 var searchAnswer = regexp.MustCompile(`\* SEARCH[^\r]*`)
 
 func (c badConn) Write(b []byte) (int, error) {
+	if c.env.gmail.Load() {
+		_, err := c.Conn.Write(bytes.ReplaceAll(b, []byte("CAPABILITY IMAP4rev1"), []byte("CAPABILITY IMAP4rev1 X-GM-EXT-1")))
+		return len(b), err
+	}
 	if bad := c.env.badSearch.Load(); bad != nil {
 		_, err := c.Conn.Write(searchAnswer.ReplaceAllLiteral(b, []byte(*bad)))
 		return len(b), err
@@ -120,7 +133,43 @@ type searchHook struct {
 }
 
 func (s searchHook) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string) error {
+	if f := s.env.onMove; f != nil {
+		if err := f(); err != nil {
+			return err
+		}
+	}
 	return s.Session.(imapserver.SessionMove).Move(w, set, dest)
+}
+
+func (s searchHook) note(what string) {
+	s.env.commands.Lock()
+	defer s.env.commands.Unlock()
+	s.env.commands.names = append(s.env.commands.names, what)
+}
+
+func (s searchHook) Create(name string, o *imap.CreateOptions) error {
+	s.note("create " + name)
+	return s.Session.Create(name, o)
+}
+
+func (s searchHook) Delete(name string) error {
+	s.note("delete " + name)
+	return s.Session.Delete(name)
+}
+
+func (s searchHook) Subscribe(name string) error {
+	s.note("subscribe " + name)
+	return s.Session.Subscribe(name)
+}
+
+func (s searchHook) Rename(from, to string, o *imap.RenameOptions) error {
+	s.note("rename " + from + " to " + to)
+	if f := s.env.onRename; f != nil {
+		if err := f(from, to); err != nil {
+			return err
+		}
+	}
+	return s.Session.Rename(from, to, o)
 }
 
 func (s searchHook) Search(kind imapserver.NumKind, c *imap.SearchCriteria, o *imap.SearchOptions) (*imap.SearchData, error) {

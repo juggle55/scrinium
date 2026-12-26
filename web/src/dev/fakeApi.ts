@@ -2,7 +2,7 @@
 // remembers what is done with messages, and knows only as much as the pages ask for.
 
 import { readFileSync } from "node:fs";
-import type {
+import type { CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
   DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
   PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
@@ -162,13 +162,17 @@ export type Options = {
   manyContacts?: number;
   /** Contacts by their id that have a photo. */
   photos?: number[];
+  /** How many messages one request removes from a folder. */
+  partSize?: number;
+  /** Another program has marked messages as deleted, and the server removes all of them at once. */
+  othersDeleted?: boolean;
 };
 
 const unchosen = { hidden: false, inInbox: false, notify: false, remind: false };
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [] }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -361,7 +365,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         case "flag": case "unflag": m.flagged = action === "flag"; return { id, ok: true };
         case "delete": messages.splice(messages.indexOf(m), 1); return { id, ok: true };
         default: {
-          const to = action === "move" ? mailboxId : mailboxes.find((b) => b.accountId === m.accountId && b.role === action)?.id;
+          const to = action === "move" ? mailboxId : mailboxes.find((b) => b.accountId === m.accountId && b.role === (action === "notJunk" ? "inbox" : action))?.id;
           if (!to) {
             return { id, ok: false, code: "noArchive" as const };
           }
@@ -373,6 +377,63 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     });
     changed.forEach((id) => publish("mailbox.changed", { accountId: 1, mailboxId: id }));
     return { results };
+  }
+
+  /** A folder and those inside. */
+  const treeOf = (folder: Mailbox) => mailboxes.filter((b) => b.accountId === folder.accountId && (b === folder || b.name.startsWith(`${folder.name}/`)));
+  const inside = (folders: Mailbox[]) => messages.filter((m) => folders.some((b) => b.id === m.mailboxId));
+
+  /** What changes folders. Undefined if there is none with the id. */
+  function manageFolder(what: string, folder: Mailbox | undefined, query: URLSearchParams, body: unknown): unknown {
+    if (!folder) {
+      return undefined;
+    }
+    const tree = treeOf(folder);
+    const place = (accountId: number, { name, parentId }: FolderPlace) => {
+      const parent = parentId === undefined ? folder.name.split("/").slice(0, -1).join("/") : mailboxes.find((b) => b.id === parentId)?.name;
+      const full = [parent, name.trim()].filter(Boolean).join("/");
+      return mailboxes.some((b) => b.accountId === accountId && b.name === full && b !== folder) || name.includes("/") ? undefined : full;
+    };
+    switch (what) {
+      case "rename": {
+        const name = place(folder.accountId, body as FolderPlace);
+        if (!name) {
+          return refused(400, { error: text("folderExists", "There is already a folder with this name.") });
+        }
+        const before = folder.name;
+        tree.forEach((b) => (b.name = name + b.name.slice(before.length)));
+        break;
+      }
+      case "contents":
+        return {
+          messages: inside(tree).length, inside: tree.filter((b) => b !== folder).map((b) => b.name.slice(folder.name.length + 1)), keepsMessages: google.includes(folder.accountId), uidValidity: 1, uidNext: last + 1,
+          sharedWith: tree.flatMap((b) => shares.get(`mailbox/${b.id}`) ?? []).map((s) => s.name),
+        } satisfies FolderContents;
+      case "delete": {
+        const full = inside(tree);
+        if (full.length > 0 && query.get("withMessages") !== "1") {
+          return refused(409, { error: text("folderNotEmpty", "There are messages in this folder by now, so it stays.") });
+        }
+        const part = full.slice(0, partSize);
+        part.forEach((m) => (m.mailboxId = box(folder.accountId, "trash")));
+        if (part.length === full.length) {
+          tree.forEach((b) => mailboxes.splice(mailboxes.indexOf(b), 1));
+        }
+        publish("mailbox.changed", { accountId: folder.accountId, mailboxId: 0 });
+        return { left: full.length - part.length } satisfies FolderProgress;
+      }
+      case "empty": {
+        const { uidNext, allowExpunge } = body as FolderToEmpty;
+        if (othersDeleted && !allowExpunge) {
+          return refused(409, { error: [{ code: "othersDeleted", text: "The server can only remove all messages marked as deleted at once, and this folder has 2 more of them.", args: { count: "2" } }] });
+        }
+        const old = inside([folder]).filter((m) => m.id < uidNext);
+        old.slice(0, partSize).forEach((m) => messages.splice(messages.indexOf(m), 1));
+        return { left: Math.max(0, old.length - partSize) } satisfies FolderProgress;
+      }
+    }
+    publish("mailbox.changed", { accountId: folder.accountId, mailboxId: folder.id });
+    return null;
   }
 
   function publish(event: string, data: unknown) {
@@ -678,6 +739,19 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         accounts.filter((a) => a.enabled).forEach((a) => publish("account.status", { ...status(a.id), state: "syncing" }));
         return null;
       case "GET /mailboxes": return counted();
+      case "POST /accounts/#/mailboxes": {
+        const { name, parentId } = body as FolderPlace;
+        const full = [mailboxes.find((b) => b.id === parentId)?.name, name.trim()].filter(Boolean).join("/");
+        if (mailboxes.some((b) => b.accountId === id && b.name === full)) {
+          return refused(400, { error: text("folderExists", "There is already a folder with this name.") });
+        }
+        mailboxes.push({ id: ++lastId + 5000, accountId: id, name: full, delimiter: "/", role: "", unread: 0 });
+        return { id: lastId + 5000, role: "" } satisfies CreatedFolder;
+      }
+      case "PATCH /mailboxes/#": return manageFolder("rename", mailboxes.find((b) => b.id === id), query, body);
+      case "DELETE /mailboxes/#": return manageFolder("delete", mailboxes.find((b) => b.id === id), query, body);
+      case "GET /mailboxes/#/contents": return manageFolder("contents", mailboxes.find((b) => b.id === id), query, body);
+      case "POST /mailboxes/#/empty": return manageFolder("empty", mailboxes.find((b) => b.id === id), query, body);
       case "GET /views": return summaries();
       case "GET /messages": return !counted().some((b) => b.id === Number(query.get("mailbox"))) ? undefined : page(messages.filter((m) => m.mailboxId === Number(query.get("mailbox"))), query, grouped, true);
       case "POST /messages/actions": return act(body as ActionRequest);
@@ -892,6 +966,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   }
 
   return {
+    /** To look at, and to change behind the back of the browser. */
+    mailboxes,
     asked,
     publish,
     messages,

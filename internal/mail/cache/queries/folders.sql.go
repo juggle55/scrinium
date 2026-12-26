@@ -255,6 +255,74 @@ func (q *Queries) PutMailbox(ctx context.Context, arg PutMailboxParams) (int64, 
 	return id, err
 }
 
+const renameArchiveFolder = `-- name: RenameArchiveFolder :exec
+UPDATE accounts SET archive_folder = CAST(?1 AS TEXT) || substr(archive_folder, length(?2) + 1)
+WHERE id = ?3 AND (archive_folder = ?2 OR substr(archive_folder, 1, length(?4)) = ?4)
+`
+
+type RenameArchiveFolderParams struct {
+	NewName   string
+	OldName   string
+	AccountID int64
+	Prefix    string
+}
+
+func (q *Queries) RenameArchiveFolder(ctx context.Context, arg RenameArchiveFolderParams) error {
+	_, err := q.db.ExecContext(ctx, renameArchiveFolder,
+		arg.NewName,
+		arg.OldName,
+		arg.AccountID,
+		arg.Prefix,
+	)
+	return err
+}
+
+const renameDraftCopies = `-- name: RenameDraftCopies :exec
+UPDATE draft_copies SET mailbox = CAST(?1 AS TEXT) || substr(mailbox, length(?2) + 1)
+WHERE account_id = ?3 AND (mailbox = ?2 OR substr(mailbox, 1, length(?4)) = ?4)
+`
+
+type RenameDraftCopiesParams struct {
+	NewName   string
+	OldName   string
+	AccountID int64
+	Prefix    string
+}
+
+// Where the copies of drafts are on the server.
+func (q *Queries) RenameDraftCopies(ctx context.Context, arg RenameDraftCopiesParams) error {
+	_, err := q.db.ExecContext(ctx, renameDraftCopies,
+		arg.NewName,
+		arg.OldName,
+		arg.AccountID,
+		arg.Prefix,
+	)
+	return err
+}
+
+const renameMailboxes = `-- name: RenameMailboxes :exec
+UPDATE mailboxes SET name = CAST(?1 AS TEXT) || substr(name, length(?2) + 1)
+WHERE account_id = ?3 AND (name = ?2 OR substr(name, 1, length(?4)) = ?4)
+`
+
+type RenameMailboxesParams struct {
+	NewName   string
+	OldName   string
+	AccountID int64
+	Prefix    string
+}
+
+// A folder and those inside of it, whose names begin with prefix. They keep their ids.
+func (q *Queries) RenameMailboxes(ctx context.Context, arg RenameMailboxesParams) error {
+	_, err := q.db.ExecContext(ctx, renameMailboxes,
+		arg.NewName,
+		arg.OldName,
+		arg.AccountID,
+		arg.Prefix,
+	)
+	return err
+}
+
 const roleTarget = `-- name: RoleTarget :one
 SELECT id, account_id, name, COALESCE(role, '') AS role FROM mailboxes WHERE account_id = ? AND role = CAST(? AS TEXT) ORDER BY id
 `

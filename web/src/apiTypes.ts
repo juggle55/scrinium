@@ -854,8 +854,59 @@ export type Action =
   | "move"
   | "archive"
   | "junk"
+  | "notJunk" // from the junk folder to the inbox
   | "trash"
   | "delete"; // for good, only in the trash
+
+/** FolderPlace is the name of a folder, and what it is inside of. */
+export type FolderPlace = {
+  name: string;
+  /**
+   * parentId is another folder of the account, or 0 for the top. Without it, a folder stays
+   * where it is.
+   */
+  parentId?: number;
+};
+
+export type CreatedFolder = {
+  id: number;
+  /** role is what the folder is for, if its name says so. */
+  role: Role;
+};
+
+/** FolderContents is what the user has to know before a folder is deleted or emptied. */
+export type FolderContents = {
+  /** messages are those in the folder and in the folders inside. */
+  messages: number;
+  /** inside are the names of the folders inside. */
+  inside: string[];
+  /** sharedWith are the names of those who lose the folder, or one inside. */
+  sharedWith: string[];
+  /** keepsMessages means that the server has them elsewhere, too, as Gmail does. */
+  keepsMessages: boolean;
+  /** uidValidity and uidNext go back with the request to empty it. */
+  uidValidity: number;
+  uidNext: number;
+};
+
+/**
+ * FolderProgress says how many messages are left. The browser asks again until there are
+ * none.
+ */
+export type FolderProgress = {
+  left: number;
+};
+
+/**
+ * FolderToEmpty says which messages the user has agreed to delete: those from before the
+ * question.
+ */
+export type FolderToEmpty = {
+  uidValidity: number;
+  uidNext: number;
+  /** allowExpunge confirms the code othersDeleted. */
+  allowExpunge?: boolean;
+};
 
 /** ActionRequest changes up to 1000 messages. */
 export type ActionRequest = {
@@ -2004,6 +2055,7 @@ export type ShareAction =
   | "move"
   | "archive"
   | "junk"
+  | "notJunk"
   | "trash";
 
 /** OtherUser is another user of this Scrinium. */

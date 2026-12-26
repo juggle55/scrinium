@@ -5,6 +5,7 @@ package shares
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -253,6 +254,17 @@ func (s *Store) GranteesOf(ctx context.Context, owner int64) ([]int64, error) {
 
 // --- the log ---------------------------------------------------------------------------
 
+// OfFolders returns the names of those with whom any of some folders is shared by itself. That
+// ends with the folder, unlike the share of a whole account.
+func (s *Store) OfFolders(ctx context.Context, owner int64, ids []int64) ([]string, error) {
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.q.MailboxGrantees(ctx, queries.MailboxGranteesParams{OwnerID: owner, IDs: string(list)})
+	return append([]string{}, names...), err
+}
+
 // Action is what someone has done with things of someone else.
 type Action string
 
@@ -269,6 +281,7 @@ const (
 	Move    Action = "move"
 	Archive Action = "archive"
 	Junk    Action = "junk"
+	NotJunk Action = "notJunk"
 	Trash   Action = "trash"
 )
 

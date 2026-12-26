@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 
 type Props = ComponentProps<"button"> & {
-  /** Whether it is chosen. */
-  pressed: boolean;
+  /** Whether it is chosen. Without it, it does something instead. */
+  pressed?: boolean;
 };
 
 /**

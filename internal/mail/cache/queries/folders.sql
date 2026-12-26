@@ -111,3 +111,17 @@ SELECT account_id FROM mailboxes WHERE id = ?;
 
 -- name: LastSynced :one
 SELECT CAST(COALESCE(MAX(last_synced_at), '') AS TEXT) AS at FROM mailboxes WHERE account_id = ?;
+
+-- name: RenameMailboxes :exec
+-- A folder and those inside of it, whose names begin with prefix. They keep their ids.
+UPDATE mailboxes SET name = CAST(@new_name AS TEXT) || substr(name, length(@old_name) + 1)
+WHERE account_id = @account_id AND (name = @old_name OR substr(name, 1, length(@prefix)) = @prefix);
+
+-- name: RenameArchiveFolder :exec
+UPDATE accounts SET archive_folder = CAST(@new_name AS TEXT) || substr(archive_folder, length(@old_name) + 1)
+WHERE id = @account_id AND (archive_folder = @old_name OR substr(archive_folder, 1, length(@prefix)) = @prefix);
+
+-- name: RenameDraftCopies :exec
+-- Where the copies of drafts are on the server.
+UPDATE draft_copies SET mailbox = CAST(@new_name AS TEXT) || substr(mailbox, length(@old_name) + 1)
+WHERE account_id = @account_id AND (mailbox = @old_name OR substr(mailbox, 1, length(@prefix)) = @prefix);

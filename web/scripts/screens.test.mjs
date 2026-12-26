@@ -8,6 +8,7 @@ import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } fr
 import "./screens/calendar.test.mjs";
 import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
+import "./screens/folders.test.mjs";
 import "./screens/invite.test.mjs";
 import "./screens/settings.test.mjs";
 import "./screens/sharedcalendar.test.mjs";
@@ -110,7 +111,7 @@ inBrowser("an account in the rail shows its own folders, also after a reload", "
   const own = async () => {
     await until(page, "current(rail()) === 'Personal' && current(folders()) === 'Posteingang'");
     const names = await ask(page, "[...folders().querySelectorAll('span[title]')].map((s) => s.title)");
-    assert.deepEqual(names.slice(1), ["Posteingang", "Entwürfe", "Gesendet", "Archiv", "Spam", "Papierkorb", "Bills", "2025", "2026", "Travel"]);
+    assert.deepEqual(names.slice(1), ["Posteingang", "Entwürfe", "Gesendet", "Archiv", "Spam", "Papierkorb", "Bills", "2025", "2026", "Travel", "Neuer Ordner"]);
   };
   await own();
   assert.equal(await ask(page, "location.pathname"), "/mailbox/100");

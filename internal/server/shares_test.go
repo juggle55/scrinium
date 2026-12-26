@@ -58,6 +58,13 @@ var whenShared = map[string][]shareResult{
 	"PUT /api/v1/shares/{kind}/{id}/{user}":    {{owner, owner}},
 	"DELETE /api/v1/shares/{kind}/{id}/{user}": {{owner, owner}},
 
+	// What becomes of a folder is up to the owner, also if others may change what is in it.
+	"POST /api/v1/accounts/{id}/mailboxes": {{reading, owner}},
+	"PATCH /api/v1/mailboxes/{id}":         {{reading, owner}},
+	"DELETE /api/v1/mailboxes/{id}":        {{reading, owner}},
+	"GET /api/v1/mailboxes/{id}/contents":  {{owner, owner}},
+	"POST /api/v1/mailboxes/{id}/empty":    {{reading, owner}},
+
 	"GET /api/v1/messages":                   {{works, works}},
 	"GET /api/v1/views/{view}":               {{works, works}},
 	"GET /api/v1/messages/{id}":              {{works, works}},
@@ -67,7 +74,7 @@ var whenShared = map[string][]shareResult{
 	"GET /api/v1/messages/{id}/images/{n}":   {{works, works}},
 	"POST /api/v1/messages/{id}/opened":      {{works, works}},
 	// The first marks as read, which is only remembered here for the one who reads.
-	"POST /api/v1/messages/actions": {{works, works}, {reading, works}, {reading, "otherAccount"}, {reading, works}},
+	"POST /api/v1/messages/actions": {{works, works}, {reading, works}, {reading, works}, {reading, "otherAccount"}, {reading, works}},
 	"POST /api/v1/search":           {{works, works}},
 	"POST /api/v1/search/texts":     {{works, works}},
 	// It is only shown. Answering would be in the owner's name, and so would be going on with a

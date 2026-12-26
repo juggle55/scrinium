@@ -68,6 +68,7 @@ type Manager struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	workers map[int64]*handle
+	held    map[int64]chan struct{} // accounts whose worker has to wait, see hold
 	opener  *opener
 
 	watching sync.WaitGroup // see watch
@@ -106,7 +107,7 @@ func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, o
 		opts.PreviewTimeout = time.Minute
 	}
 	return &Manager{accounts: accounts, cache: cache, hub: hub, opts: opts, opener: newOpener(accounts),
-		workers: map[int64]*handle{}, texts: map[int64]*TextSearch{}, statuses: map[int64]Status{}, previews: map[int64]*previewQueue{}}
+		workers: map[int64]*handle{}, held: map[int64]chan struct{}{}, texts: map[int64]*TextSearch{}, statuses: map[int64]Status{}, previews: map[int64]*previewQueue{}}
 }
 
 // Start starts a worker for every enabled account.
@@ -229,10 +230,42 @@ func (m *Manager) Refresh(accountID int64) {
 func (m *Manager) Change(accountID int64, change func() error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.awaitHeld(accountID)
 	m.halt(accountID)
 	err := change()
 	m.resume(accountID)
 	return err
+}
+
+// hold is Change for what waits for a mail server: meanwhile, everything goes on for the
+// other accounts.
+func (m *Manager) hold(accountID int64, change func() error) error {
+	m.mu.Lock()
+	m.awaitHeld(accountID)
+	over := make(chan struct{})
+	m.held[accountID] = over
+	m.halt(accountID)
+	m.mu.Unlock()
+
+	defer func() { // also after a panic
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.held, accountID)
+		close(over)
+		m.resume(accountID)
+	}()
+	return change()
+}
+
+// awaitHeld waits until nobody holds an account. The caller has the lock, which is free
+// meanwhile.
+func (m *Manager) awaitHeld(accountID int64) {
+	for m.held[accountID] != nil {
+		over := m.held[accountID]
+		m.mu.Unlock()
+		<-over
+		m.mu.Lock()
+	}
 }
 
 // RemoveUser stops the workers of all accounts of a user and runs remove, which
@@ -286,6 +319,9 @@ func (m *Manager) resume(accountID int64) {
 }
 
 func (m *Manager) start(accountID int64) {
+	if m.held[accountID] != nil {
+		return // whoever holds it does that afterwards
+	}
 	account, err := m.accounts.ForSync(m.ctx, accountID)
 	last := m.Status(accountID).LastSuccess
 	if last == "" { // first time since the program started

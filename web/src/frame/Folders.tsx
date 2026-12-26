@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { showDialog } from "../actions";
 import type { Account, Mailbox, Role, View } from "../api";
 import { sortFolders } from "../folders";
 import { say, t } from "../i18n";
@@ -13,6 +14,8 @@ import { createStore } from "../store";
 import { Dot } from "../ui/Dot";
 import { FolderRow } from "../ui/FolderRow";
 import { Icon } from "../ui/Icon";
+import { IconButton } from "../ui/IconButton";
+import { Menu, type MenuItem } from "../ui/Menu";
 import { useShares } from "../useShares";
 import { hasProblem, useStatuses } from "./Rail";
 
@@ -207,7 +210,8 @@ export function AccountFolders({ account, place }: { account: Account; place: Pl
         {status?.state === "paused" && <span className="font-normal">{t.pages.paused}</span>}
       </h2>
       <Problem account={account} />
-      <Tree folders={mailboxes.filter((m) => m.accountId === account.id && !m.shared)} place={place} />
+      <Tree folders={mailboxes.filter((m) => m.accountId === account.id && !m.shared)} place={place} editable={!account.readOnly} />
+      {!account.readOnly && <FolderRow name={t.folder.create} icon="add" tone="plain" onSelect={() => showDialog({ kind: "folder", accountId: account.id })} />}
     </section>
   );
 }
@@ -239,7 +243,24 @@ const Shared = ({ label }: { label: string }) => (
   </span>
 );
 
-function Tree({ folders, place }: { folders: Mailbox[]; place: Place }) {
+/** What can be done with a folder. One with a purpose stays as it is, but the trash and the junk folder can be emptied. */
+function FolderMenu({ folder, name }: { folder: Mailbox; name: string }) {
+  const items: MenuItem[] = folder.role
+    ? [{ label: t.folder.empty, icon: "trash", tone: "danger", onSelect: () => showDialog({ kind: "emptyFolders", folders: [folder] }) }]
+    : [
+        { label: t.folder.edit, icon: "drafts", onSelect: () => showDialog({ kind: "folder", accountId: folder.accountId, folder }) },
+        { label: t.sharing.share, icon: "shared", onSelect: () => showDialog({ kind: "share", target: { kind: "mailbox", id: folder.id, name } }) },
+        { label: t.folder.deleteButton, icon: "trash", tone: "danger", group: true, onSelect: () => showDialog({ kind: "deleteFolder", folder }) },
+      ];
+  return (
+    <Menu narrow items={items} label={t.folder.menu({ name })}>
+      {(trigger) => <IconButton icon="more" label={t.folder.menu({ name })} iconSize={16} {...trigger} />}
+    </Menu>
+  );
+}
+
+function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place: Place; editable?: boolean }) {
+  const menu = (folder: Mailbox, name: string) => (!folder.role || folder.role === "trash" || folder.role === "junk" ? <FolderMenu folder={folder} name={name} /> : null);
   return (
     <>
       {sortFolders(folders).map(({ mailbox, label, depth }) => (
@@ -254,6 +275,7 @@ function Tree({ folders, place }: { folders: Mailbox[]; place: Place }) {
           countKind={mailbox.role === "inbox" ? "badge" : "strong"}
           current={place.path === mailboxPath(mailbox.id)}
           onSelect={() => navigate(mailboxPath(mailbox.id))}
+          menu={editable ? menu(mailbox, label) : undefined}
         />
       ))}
     </>

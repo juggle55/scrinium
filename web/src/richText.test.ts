@@ -128,6 +128,8 @@ test("images are lines of their own", () => {
 
   check("writing goes on below", "!1]/b", (s) => r.insertText(s, "x"), "!1/x]/b");
   check("Enter makes a line below", "!1]/b", r.splitBlock, "!1/]/b");
+  check("or uses an empty one", "!1]/", r.splitBlock, "!1/]");
+  check("so does writing", "!1]/", (s) => r.insertText(s, "x"), "!1/x]");
   check("or above", "!1]/b", (s) => r.splitBlock(s, true), "]/!1/b");
   check("Backspace behind it only chooses it", "a/!1/]b", r.deleteAtStart, "a/!1]/b");
   check("an empty line behind it goes", "a/!1/]/b", r.deleteAtStart, "a/!1]/b");

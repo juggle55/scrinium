@@ -495,7 +495,23 @@
     "turnOn": "Text formatieren",
     "turnOffTitle": "Als einfachen Text schreiben?",
     "turnOffText": "Die Formatierung dieser Nachricht geht verloren. Das lässt sich nicht rückgängig machen.",
-    "turnOff": "Formatierung entfernen"
+    "turnOff": "Formatierung entfernen",
+    "image": "Bild",
+    "chosenImage": "Das ausgewählte Bild",
+    "alt": "Was das Bild zeigt",
+    "altNote": "Für alle, die es nicht sehen können. Das kann leer bleiben.",
+    "size": "Größe",
+    "sizes": {
+      "small": "Klein",
+      "medium": "Mittel",
+      "full": "So breit wie der Text"
+    },
+    "original": "Original anhängen",
+    "removeImage": "Bild entfernen",
+    "imageChosen": "Bild: {what}. Strg+K beschreibt es, die Eingabetaste führt darunter weiter, Entf entfernt es.",
+    "noAlt": "ohne Beschreibung",
+    "noImage": "Diese Datei ist kein Bild, das sich im Text zeigen lässt.",
+    "turnOffImages": "Die Bilder werden zu Anhängen."
   },
   "outbox": {
     "draftsFailed": "Deine Entwürfe lassen sich nicht laden: {reason}",

@@ -281,6 +281,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   /** The server cannot be reached. */
   let down = false;
   /** Requests that begin like this wait. */
+  const pictures = new Map<number, { type: string; data: Uint8Array }>();
   let slow: { what: string; until: Promise<void> } | undefined;
   let outbox: OutboxItem[] = [];
   let refreshes = 0;
@@ -1000,6 +1001,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     drafts,
     /** What waits to be sent, by its number. */
     queued,
+    /** The images in texts, by their uploads. */
+    pictures,
     /** Takes a draft away, as another window that sends or discards it. */
     remove,
     /** Another window takes a message back. */
@@ -1092,19 +1095,40 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         res.on("close", () => streams.delete(res));
         return true;
       }
+      const image = /^\/uploads\/(\d+)$/.exec(path);
+      if (image && req.method === "GET") {
+        const found = pictures.get(Number(image[1]));
+        res.writeHead(found ? 200 : 404, { "Content-Type": found?.type ?? "text/plain" }).end(found?.data as unknown as string); // it takes bytes, too
+        return true;
+      }
       let text = "";
-      req.on("data", (part) => (text += part.toString()));
+      const parts: Uint8Array[] = [];
+      req.on("data", (part) => parts.push(part as Uint8Array));
       req.on("end", () => {
+        const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
+        text = new TextDecoder().decode(all);
         if (path === "/uploads") {
           const draftId = Number(/name="draftId"\r\n\r\n(\d+)/.exec(text)?.[1]);
           const [, name, content] = /filename="([^"]+)"[^]*?\r\n\r\n([^]*)\r\n--/.exec(text) ?? [];
           asked.push(`POST /uploads ${name}`);
           void (slow?.until ?? Promise.resolve()).then(() => {
             const d = drafts.find((d) => d.id === draftId);
+            const inText = text.includes('name="image"');
             const upload: Upload = { id: ++lastId, name, type: "text/plain", size: content.length };
+            if (d && inText) {
+              const type = /Content-Type: (image\/\w+)/.exec(text)?.[1] ?? "";
+              const bytes = new TextDecoder("latin1").decode(all); // one character for each
+              const start = bytes.indexOf("\r\n\r\n", bytes.indexOf('name="image"')) + 4;
+              const data = all.subarray(start, bytes.lastIndexOf("\r\n--"));
+              Object.assign(upload, { name: `image.${type === "image/jpeg" ? "jpg" : type.slice(6)}`, type, size: data.length });
+              pictures.set(upload.id, { type, data });
+              d.images = [...d.images, upload];
+            } else if (d) {
+              d.attachments = [...d.attachments, upload];
+            }
             if (d) {
               d.edited = true;
-              d.attachments = [...d.attachments, upload];
             }
             res.writeHead(d ? 201 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(d ? upload : { error: [{ code: "notFound", text: "no such draft" }] }));
           });

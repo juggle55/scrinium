@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type RichText } from "./api";
+import { api, type RichImage, type RichSize, type RichText, type Upload } from "./api";
 import { t } from "./i18n";
-import { isTidy, order, pointAt, read, redraw, render, select, selection, touch } from "./richDom.ts";
+import { isPicture } from "./images.ts";
+import { atEdge, gapAt, isTidy, markImage, order, pointAt, read, redraw, render, select, selection, touch } from "./richDom.ts";
 import * as rich from "./richText.ts";
 import type { Looks, Mark, Range, State } from "./richText.ts";
 import { Button } from "./ui/Button";
 import { errorText } from "./ui/classes";
-import { Input } from "./ui/Field";
+import { Input, Select } from "./ui/Field";
 import { moveFocus } from "./ui/focus.ts";
 import { IconButton } from "./ui/IconButton";
 import type { IconName } from "./ui/icons.ts";
@@ -24,6 +25,19 @@ type Props = {
   place?: Range;
   /** Called whenever the selection moves. */
   onPlace?: (range: Range) => void;
+  /** Without it, there are no images, as in templates. */
+  images?: Images;
+};
+
+export type Images = {
+  /** Those that the text can have. */
+  own: Upload[];
+  /** Makes an image smaller and stores it. Returns nothing if that did not work, which the form says. */
+  add: (file: File) => Promise<Upload | undefined>;
+  /** Attaches the original of an image, if it is still here. */
+  original: (upload: number) => (() => void) | undefined;
+  /** Something is over the text that would be dropped into it, and not attached. */
+  onDrag: (over: boolean) => void;
 };
 
 /** For copying within Scrinium. Other programs get text and HTML. */
@@ -37,7 +51,7 @@ const typingPause = 1000;
  * suggestions and input methods work, and is read from the page afterwards.
  * Everything else changes the structure.
  */
-export default function RichEditor({ value, onChange, label, bar, autoFocus, place, onPlace }: Props) {
+export default function RichEditor({ value, onChange, label, bar, autoFocus, place, onPlace, images }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const state = useRef<State>({ doc: value, range: rich.at(0, 0) });
   const composing = useRef(false);
@@ -49,6 +63,13 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
   const [, setTurn] = useState(0); // draws the buttons again
   const [link, setLink] = useState<{ text: string; range: Range; bad?: boolean }>();
   const [failed, setFailed] = useState("");
+  const [gap, setGap] = useState<number>();
+  const picker = useRef<HTMLInputElement>(null);
+  const altField = useRef<HTMLInputElement>(null);
+  /** What a new image shows is asked for at once, as soon as its bar is there. */
+  const describe = useRef(false);
+  const latestImages = useRef(images);
+  latestImages.current = images;
   const latest = useRef(onChange);
   latest.current = onChange;
   const latestPlace = useRef(onPlace);
@@ -107,6 +128,42 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
   const undo = () => travel("undo", "redo");
   const redo = () => travel("redo", "undo");
 
+  /** Puts images where the caret is by then, or in front of a line, one after the other. */
+  async function addImages(files: File[], block?: number) {
+    setFailed("");
+    let added = 0;
+    for (const file of files) {
+      const upload = await latestImages.current?.add(file);
+      if (!upload || !root.current) {
+        continue; // the form has gone, or says what is wrong
+      }
+      const image = [rich.imageBlock(upload.id)];
+      const where = block === undefined ? undefined : Math.min(block + added, state.current.doc.length);
+      apply((s) => (where === undefined ? rich.insertDoc(s, image) : rich.insertBefore(s, image, where)));
+      added++;
+    }
+    if (added === 1) {
+      describe.current = true;
+      setTurn((n) => n + 1);
+    }
+  }
+
+  /** Changes the chosen image, while the focus is somewhere else. */
+  function changeImage(patch: Partial<RichImage>, typing = false) {
+    const next = rich.changeImage(state.current, state.current.range.from.block, patch);
+    remember(typing);
+    latest.current(next.doc);
+    show(next, false);
+  }
+  /** From the bar back into the text. */
+  function backToText(change?: (s: State) => State) {
+    root.current!.focus({ preventScroll: true });
+    select(root.current!, state.current.range);
+    if (change) {
+      apply(change);
+    }
+  }
+
   /** Takes over what the browser has changed by itself. */
   function readPage() {
     const records = observer.current?.takeRecords() ?? [];
@@ -136,6 +193,16 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     }
   }
 
+  const chosen = rich.chosenImage(state.current.doc, range);
+  useLayoutEffect(() => {
+    markImage(root.current!, chosen ? range.from.block : -1);
+    observer.current?.takeRecords(); // that was not the browser
+    if (describe.current && altField.current) {
+      describe.current = false;
+      altField.current.focus();
+    }
+  });
+
   const handlers = useRef({ apply, undo, redo, readPage, tidy });
   handlers.current = { apply, undo, redo, readPage, tidy };
 
@@ -157,7 +224,9 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
         return; // read afterwards
       }
       const { doc } = state.current;
-      const [target] = e.getTargetRanges();
+      // A chosen image is selected as a whole, but what is written goes below it.
+      const now = selection(page, doc);
+      const [target] = now && rich.chosenImage(doc, now) ? [] : e.getTargetRanges();
       const where = target
         ? order(pointAt(page, target.startContainer, target.startOffset, doc), pointAt(page, target.endContainer, target.endOffset, doc))
         : (selection(page, doc) ?? state.current.range);
@@ -172,7 +241,7 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
         case "insertText": {
           const special = looks.current;
           const inLink = rich.linkAt(doc, where) !== "";
-          if (!special && !inLink && rich.isCaret(where) && rich.lengthOf(doc[where.from.block]) > 0) {
+          if (!special && !inLink && rich.isCaret(where) && !rich.isImage(doc[where.from.block]) && rich.lengthOf(doc[where.from.block]) > 0) {
             return; // the browser does it
           }
           return run((s) => rich.insertText(at(s), text, special), true);
@@ -182,7 +251,7 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
         case "insertParagraph":
           return run((s) => rich.splitBlock(s));
         case "insertLineBreak":
-          return run((s) => rich.insertText(s, "\n"));
+          return run((s) => (rich.chosenImage(s.doc, s.range) ? rich.splitBlock(s, true) : rich.insertText(s, "\n")));
         case "formatBold":
           return run((s) => rich.toggleMark(s, "bold"));
         case "formatItalic":
@@ -200,7 +269,13 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
       }
       if (e.inputType.startsWith("delete")) {
         const caret = selection(page, doc);
+        if (caret && rich.chosenImage(doc, caret)) {
+          return run((s) => rich.deleteImage(s));
+        }
         const backwards = /Backward$/.test(e.inputType);
+        if (caret && rich.isCaret(caret) && /Forward$/.test(e.inputType) && caret.from.offset === rich.lengthOf(doc[caret.from.block]) && rich.isImage(doc[caret.from.block + 1])) {
+          return run((s) => ({ ...rich.deleteImage({ ...s, range: rich.at(caret.from.block + 1, 0) }), range: caret }));
+        }
         if (caret && rich.isCaret(caret) && backwards && caret.from.offset === 0) {
           return run((s) => rich.deleteAtStart(s));
         }
@@ -257,6 +332,12 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     const data = e.clipboardData;
     const plain = data.getData("text/plain");
     const own = data.getData(ownType);
+    // Word and others add a picture of the text. The text itself is what was meant.
+    const pictures = [...data.files].filter((f) => isPicture(f.type));
+    if (images && !own && pictures.length > 0 && !plain.trim()) {
+      void addImages(pictures);
+      return;
+    }
     const html = data.getData("text/html");
     const asText = () => apply((s) => rich.insertDoc(s, plain.replaceAll("\r\n", "\n").split("\n").map((line) => rich.paragraph(line.replaceAll("\t", "    ")))));
     const code = state.current.doc[state.current.range.from.block]?.kind === "code";
@@ -267,7 +348,7 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     }
     if (own) {
       try {
-        const doc = rich.cleanDoc(JSON.parse(own));
+        const doc = rich.cleanDoc(JSON.parse(own), new Set(images?.own.map((u) => u.id)));
         apply((s) => rich.insertDoc(s, doc));
         return;
       } catch {
@@ -288,19 +369,42 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
 
   function copy(e: React.ClipboardEvent, remove: boolean) {
     const now = selection(root.current!, state.current.doc);
-    if (!now || rich.isCaret(now)) {
+    if (!now || (rich.isCaret(now) && !rich.chosenImage(state.current.doc, now))) {
       return;
     }
     e.preventDefault();
     const part = rich.copyRange(state.current.doc, now);
     const page = document.createElement("div");
     render(page, part);
-    e.clipboardData.setData("text/plain", part.map(rich.textOf).join("\n"));
+    page.querySelectorAll("img").forEach((image) => image.replaceWith(image.alt)); // the file is only here
+    e.clipboardData.setData("text/plain", part.map((b) => b.image?.alt ?? rich.textOf(b)).join("\n"));
     e.clipboardData.setData("text/html", page.innerHTML);
     e.clipboardData.setData(ownType, JSON.stringify(part));
     if (remove) {
-      apply(rich.removeRange);
+      apply((s) => (rich.chosenImage(s.doc, s.range) ? rich.deleteImage(s) : rich.removeRange(s)));
     }
+  }
+
+  /** Arrow keys choose an image on their way, because browsers jump over it. */
+  function step(key: string): Range | undefined {
+    const { doc } = state.current;
+    const now = selection(root.current!, doc) ?? state.current.range;
+    if (!rich.isCaret(now) || !/^Arrow/.test(key)) {
+      return undefined;
+    }
+    const { block, offset } = now.from;
+    const back = key === "ArrowLeft" || key === "ArrowUp";
+    const next = block + (back ? -1 : 1);
+    const target = doc[next] as RichText[number] | undefined;
+    if (rich.isImage(doc[block])) {
+      return target ? rich.at(next, back ? rich.lengthOf(target) : 0) : now;
+    }
+    if (!rich.isImage(target)) {
+      return undefined;
+    }
+    const leaves =
+      key === "ArrowLeft" ? offset === 0 : key === "ArrowRight" ? offset === rich.lengthOf(doc[block]) : atEdge(root.current!.childNodes[block] as HTMLElement, back);
+    return leaves ? rich.at(next, 0) : undefined;
   }
 
   function mark(m: Mark) {
@@ -345,6 +449,14 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     if (e.nativeEvent.isComposing) {
       return;
     }
+    const target = e.shiftKey || command || e.altKey ? undefined : step(e.key);
+    if (target) {
+      run(() => {
+        select(root.current!, target);
+        (root.current!.childNodes[target.from.block] as HTMLElement).scrollIntoView({ block: "nearest" });
+      });
+      return;
+    }
     if (command && key === "z") {
       run(e.shiftKey ? redo : undo);
     } else if (command && key === "y") {
@@ -354,7 +466,7 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     } else if (command && !e.shiftKey && key === "i") {
       run(() => mark("italic"));
     } else if (command && !e.shiftKey && key === "k") {
-      run(openLink);
+      run(() => (altField.current ? altField.current.focus() : openLink()));
     } else if (e.key === "Tab" && !command && now.doc.slice(now.range.from.block, now.range.to.block + 1).every((b) => rich.isItem(b.kind))) {
       // Elsewhere, Tab leads to the next field as usual. Escape and Tab do so here.
       if (!leaving.current) {
@@ -380,7 +492,36 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     { label: t.editor.numbers, on: is("number"), icon: "numbers", run: () => apply((s) => rich.toggleKind(s, "number")) },
     { label: t.editor.quote, on: lines.every((b) => b.quote), icon: "quote", run: () => apply(rich.toggleQuote) },
     { label: t.editor.code, on: is("code"), icon: "code", run: () => apply((s) => rich.toggleKind(s, "code")) },
+    ...(images ? [{ label: t.editor.image, on: false, icon: "image" as const, run: () => picker.current?.click() }] : []),
   ];
+  const original = chosen && images?.original(chosen.upload);
+
+  // Images that are dropped onto the text go between two lines. Other files, and those next to it, are attached.
+  const dropsHere = (e: React.DragEvent) => !!images && e.dataTransfer.items.length > 0 && [...e.dataTransfer.items].every((i) => i.kind === "file" && isPicture(i.type));
+  const drag = {
+    onDragOver: (e: React.DragEvent) => {
+      if (dropsHere(e)) {
+        e.preventDefault();
+        images?.onDrag(true);
+        setGap(gapAt(root.current!, e.clientY).top);
+      }
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        images?.onDrag(false);
+        setGap(undefined);
+      }
+    },
+    onDrop: (e: React.DragEvent) => {
+      const here = gap !== undefined;
+      images?.onDrag(false);
+      setGap(undefined);
+      if (here) {
+        e.preventDefault(); // the form does not attach them
+        void addImages([...e.dataTransfer.files], gapAt(root.current!, e.clientY).block);
+      }
+    },
+  };
   return (
     <div className="flex min-h-40 flex-1 flex-col gap-2">
       {bar &&
@@ -423,6 +564,65 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
                 )}
               </div>
             )}
+            {chosen && (
+              <div
+                role="group"
+                aria-label={t.editor.chosenImage}
+                data-image-bar
+                className="flex flex-wrap items-center gap-2 px-1 py-2 text-14"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" || (e.key === "Enter" && e.target instanceof HTMLInputElement)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    backToText();
+                  }
+                }}
+              >
+                <Input
+                  ref={altField}
+                  type="text"
+                  maxLength={500}
+                  aria-label={t.editor.alt}
+                  placeholder={t.editor.alt}
+                  title={t.editor.altNote}
+                  className="!w-auto min-w-40 flex-1"
+                  value={chosen.alt ?? ""}
+                  onChange={(e) => changeImage({ alt: e.target.value }, true)}
+                />
+                <Select aria-label={t.editor.size} className="!w-auto" value={chosen.size} onChange={(e) => changeImage({ size: e.target.value as RichSize })}>
+                  {(["small", "medium", "full"] as const).map((size) => (
+                    <option key={size} value={size}>
+                      {t.editor.sizes[size]}
+                    </option>
+                  ))}
+                </Select>
+                {original && (
+                  <Button
+                    onClick={() => {
+                      backToText(rich.deleteImage);
+                      original();
+                    }}
+                  >
+                    {t.editor.original}
+                  </Button>
+                )}
+                <IconButton icon="trash" tone="danger" label={t.editor.removeImage} onClick={() => backToText(rich.deleteImage)} />
+              </div>
+            )}
+            {images && (
+              <input
+                ref={picker}
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                multiple
+                hidden
+                data-image-picker
+                onChange={(e) => {
+                  void addImages([...(e.target.files ?? [])]);
+                  e.target.value = "";
+                }}
+              />
+            )}
             <div role="toolbar" aria-label={t.editor.label} onKeyDown={moveFocus} className="flex overflow-x-auto [scrollbar-width:none]">
               {buttons.map((b) => (
                 <IconButton
@@ -444,6 +644,11 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
           {failed}
         </p>
       )}
+      <p role="status" className="sr-only">
+        {chosen && t.editor.imageChosen({ what: chosen.alt || t.editor.noAlt })}
+      </p>
+      <div className="relative flex flex-1 flex-col" {...drag}>
+        {gap !== undefined && <div aria-hidden data-gap className="pointer-events-none absolute inset-x-2 z-10 h-0.75 -translate-y-1/2 rounded-full bg-accent" style={{ top: gap }} />}
       <div
         ref={root}
         contentEditable
@@ -457,8 +662,18 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
         onPaste={(e) => void paste(e)}
         onCopy={(e) => copy(e, false)}
         onCut={(e) => copy(e, true)}
+        onPointerDown={(e) => {
+          const line = e.target instanceof HTMLImageElement ? e.target.parentElement : null;
+          if (line?.dataset.kind === "image") {
+            e.preventDefault();
+            root.current!.focus({ preventScroll: true });
+            select(root.current!, rich.at([...root.current!.childNodes].indexOf(line), 0));
+          }
+        }}
+        onMouseDown={(e) => e.target instanceof HTMLImageElement && e.preventDefault()}
         className="flex-1 rounded-control border border-line-strong bg-surface-raised px-3 py-2.5 text-16 text-text md:text-14"
       />
+      </div>
     </div>
   );
 }

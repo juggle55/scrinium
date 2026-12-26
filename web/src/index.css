@@ -172,6 +172,30 @@
     background-color: color-mix(in srgb, currentColor 7%, transparent);
     padding-inline: calc(var(--inset, 0rem) + 0.5rem) 0.5rem;
   }
+  > [data-kind="image"] {
+    padding-block: 0.25rem;
+    line-height: 0;
+    img {
+      max-width: 100%;
+      max-height: 70vh;
+      border-radius: 0.25rem;
+      cursor: pointer;
+    }
+    &[data-size="small"] img {
+      max-width: min(100%, 200px);
+    }
+    &[data-size="medium"] img {
+      max-width: min(100%, 400px);
+    }
+    &[data-chosen] img {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    &::selection,
+    img::selection {
+      background-color: transparent;
+    }
+  }
   > :is([data-kind="bullet"], [data-kind="number"]) {
     padding-left: calc(var(--inset, 0rem) + 1.8rem + var(--level, 0) * 1.5rem);
   }

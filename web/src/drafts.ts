@@ -1,6 +1,7 @@
 import { notify } from "./actions";
 import { api, ApiError, isBadRequest, isNotFound, isUnauthorized, sendFile, type Address, type Draft, type DraftContent, type NewDraft, type Upload, type User } from "./api";
 import { language, t } from "./i18n";
+import { shrink } from "./images.ts";
 import { besideForm, draftPath, readPlace } from "./place.ts";
 import { draftsQuery, outboxQuery } from "./queries";
 import type { Range } from "./richText.ts";
@@ -237,6 +238,44 @@ export const draftKey = (id: number) => ["draft", id];
 /** What an open form shows as attached. */
 export const changeFiles = (draftId: number, change: (files: Upload[]) => Upload[]) =>
   queryClient.setQueryData<Draft>(draftKey(draftId), (old) => old && { ...old, attachments: change(old.attachments) });
+
+export const changeImages = (draftId: number, change: (images: Upload[]) => Upload[]) =>
+  queryClient.setQueryData<Draft>(draftKey(draftId), (old) => old && { ...old, images: change(old.images) });
+
+/** The files that images were made of, by their uploads, until the page is loaded again. */
+const originals = new Map<number, File>();
+export const originalOf = (upload: number) => originals.get(upload);
+
+/** Stores an image for the text of a draft, smaller than it was. */
+export async function addImage(draftId: number, file: File, onError: (text: string) => void): Promise<Upload | undefined> {
+  const key = ++lastKey;
+  const controller = new AbortController();
+  const remove = () => uploads.set(uploads.get().filter((u) => u.key !== key));
+  const cancel = () => {
+    controller.abort();
+    remove();
+  };
+  uploads.set([...uploads.get(), { key, draftId, name: file.name, size: file.size, progress: 0, cancel }]);
+  try {
+    const small = await shrink(file).catch(() => {
+      throw new Error(t.editor.noImage);
+    });
+    controller.signal.throwIfAborted();
+    const form = new FormData();
+    form.append("draftId", String(draftId));
+    form.append("image", small, "image"); // the name could say more than the picture
+    const upload = await sendFile<Upload>(api.uploadUrl(), form, (progress) => uploads.set(uploads.get().map((u) => (u.key === key ? { ...u, progress } : u))), controller.signal);
+    originals.set(upload.id, file);
+    changeImages(draftId, (old) => [...old, upload]);
+    return upload;
+  } catch (err) {
+    if (!controller.signal.aborted) {
+      onError(`${file.name}: ${(err as Error).message}`);
+    }
+  } finally {
+    remove();
+  }
+}
 
 /** Attaches files to a draft, one after the other. */
 export async function attachFiles(draftId: number, files: File[], onError: (text: string) => void) {

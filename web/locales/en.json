@@ -495,7 +495,23 @@
     "turnOn": "Format the text",
     "turnOffTitle": "Write in plain text?",
     "turnOffText": "The formatting of this message gets lost. This cannot be undone.",
-    "turnOff": "Remove formatting"
+    "turnOff": "Remove formatting",
+    "image": "Image",
+    "chosenImage": "The chosen image",
+    "alt": "What the image shows",
+    "altNote": "For everyone who cannot see it. It can be left empty.",
+    "size": "Size",
+    "sizes": {
+      "small": "Small",
+      "medium": "Medium",
+      "full": "As wide as the text"
+    },
+    "original": "Attach original",
+    "removeImage": "Remove the image",
+    "imageChosen": "Image: {what}. Ctrl+K describes it, Enter goes on below it, Delete removes it.",
+    "noAlt": "without a description",
+    "noImage": "This file is not an image that can be shown in the text.",
+    "turnOffImages": "The images become attachments."
   },
   "outbox": {
     "draftsFailed": "Can't load your drafts: {reason}",

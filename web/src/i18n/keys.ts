@@ -436,21 +436,37 @@ export type Texts = {
   edit: string;
   editor: {
     address: string;
+    alt: string;
+    altNote: string;
     apply: string;
     badAddress: string;
     bold: string;
     bullets: string;
+    chosenImage: string;
     code: string;
     heading: string;
+    image: string;
+    imageChosen: (args: { what: string }) => string;
     italic: string;
     label: string;
     link: string;
+    noAlt: string;
+    noImage: string;
     noLink: string;
     numbers: string;
+    original: string;
     pastedPlain: (args: { reason: string }) => string;
     quote: string;
+    removeImage: string;
+    size: string;
+    sizes: {
+      full: string;
+      medium: string;
+      small: string;
+    };
     strike: string;
     turnOff: string;
+    turnOffImages: string;
     turnOffText: string;
     turnOffTitle: string;
     turnOn: string;

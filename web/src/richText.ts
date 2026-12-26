@@ -141,7 +141,7 @@ export function insertText(state: State, text: string, looks?: Looks): State {
   const { block, offset } = range.from;
   const b = doc[block];
   if (isImage(b)) {
-    return { doc: replace(doc, block, block, [b, { ...paragraph(), ...(b.quote && { quote: b.quote }), spans: merge([{ text, ...style }]) }]), range: at(block + 1, text.length) };
+    return insertText(splitBlock({ doc, range }), text, style);
   }
   const next = make(b, [...cut(b, 0, offset), { text, ...style }, ...cut(b, offset)]);
   return { doc: replace(doc, block, block, [next]), range: at(block, offset + text.length) };
@@ -153,6 +153,10 @@ export function splitBlock(state: State, above = false): State {
   const { block, offset } = range.from;
   const b = doc[block];
   if (isImage(b)) {
+    const next = doc[block + 1] as RichBlock | undefined;
+    if (!above && next?.kind === "text" && !next.quote === !b.quote && lengthOf(next) === 0) {
+      return { doc, range: at(block + 1, 0) }; // there is an empty one already
+    }
     const line = { ...paragraph(), ...(b.quote && { quote: b.quote }) };
     return { doc: replace(doc, block, block, above ? [line, b] : [b, line]), range: at(above ? block : block + 1, 0) };
   }

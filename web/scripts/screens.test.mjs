@@ -9,6 +9,7 @@ import "./screens/calendar.test.mjs";
 import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
 import "./screens/folders.test.mjs";
+import "./screens/images.test.mjs";
 import "./screens/invite.test.mjs";
 import "./screens/newsletters.test.mjs";
 import "./screens/settings.test.mjs";

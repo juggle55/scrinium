@@ -23,6 +23,10 @@ func ForOthers(data string) (open, alone bool) {
 	}
 	events := 0
 	open, alone = true, true
+	// Apple's programs write this for all of an object, if the server is one of theirs.
+	for _, p := range cal.Props.Values("X-CALENDARSERVER-ACCESS") {
+		open = open && strings.EqualFold(strings.TrimSpace(p.Value), "PUBLIC")
+	}
 	for _, c := range cal.Children {
 		if c.Name != ical.CompEvent {
 			continue

@@ -32,6 +32,8 @@ func ForOthers(err error) error {
 		return nil
 	case errors.Is(err, accounts.ErrReadOnly):
 		return err // access has the words for that
+	case errors.Is(err, ErrNotRemoved):
+		return ErrNotRemoved // without what the server has said
 	case errors.Is(err, ErrNoArchive):
 		return ErrOwnerHasNoArchive
 	case errors.As(err, &others):

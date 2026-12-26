@@ -151,3 +151,12 @@ func TestNewsBetweenTwoWhoShare(t *testing.T) {
 		t.Errorf("alice has heard %d, bob %d", a, b)
 	}
 }
+
+// TestNewsAfterAFailure keeps what could not be passed on.
+func TestNewsAfterAFailure(t *testing.T) {
+	w := &Watcher{news: map[news]bool{{owner: alice, kind: events.TypeCalendarChanged}: true}, altered: map[int64]bool{}}
+	w.keep(map[news]bool{{owner: bob, kind: events.TypeContactsChanged}: true}, map[int64]bool{10: true})
+	if len(w.news) != 2 || !w.altered[10] {
+		t.Errorf("%v, %v", w.news, w.altered)
+	}
+}

@@ -287,7 +287,7 @@
     "means": {
       "account": "Others see this account in Scrinium: all folders, also those that you add later. Scrinium uses your login for that. Nobody can send in your name.",
       "mailbox": "Others see this folder in Scrinium, and no other one. Scrinium uses your login for that. Nobody can send in your name.",
-      "calendar": "Others see this calendar in Scrinium, but not in the calendar app of their phone. Scrinium uses your login for that. Private events stay hidden, and only you can change events with participants: nobody can send in your name.",
+      "calendar": "Others see this calendar in Scrinium, but not in the calendar app of their phone. Scrinium uses your login for that. Of private events they only see that you are busy, and only you can change events with participants: nobody can send in your name.",
       "addressbook": "Others see this address book in Scrinium, but not in the contacts of their phone. Scrinium uses your login for that."
     },
     "write": {

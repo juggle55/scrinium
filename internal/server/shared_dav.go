@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/calendar"
@@ -33,6 +34,10 @@ func (s *server) sharedEvent(ctx context.Context, owner, id int64) (o davstore.O
 // invite.
 func forOthers(e calendar.EventDetails, alone bool) calendar.EventDetails {
 	e.Mine, e.SenderID, e.Unsent, e.Declined = nil, 0, 0, false
+	e.Attendees = slices.Clone(e.Attendees)
+	for i := range e.Attendees {
+		e.Attendees[i].Told = "" // what the owner still has to tell them
+	}
 	e.CanFollow = e.CanFollow && alone
 	return e
 }
@@ -123,10 +128,7 @@ func (s *server) davStopped(owner int64, kind *davstore.Kind) bool {
 
 // forDAVReader takes out of an error what only concerns the owner.
 func forDAVReader(g access.Grant, err error) error {
-	if g.Shared {
-		return davstore.ForOthers(err)
-	}
-	return err
+	return hideCause(g, err, davstore.ForOthers)
 }
 
 // ownerOfDeleted finds whose something is that the user wants to bring back. If it belongs to

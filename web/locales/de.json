@@ -287,7 +287,7 @@
     "means": {
       "account": "Andere sehen dieses Konto in Scrinium: alle Ordner, auch die, die du später anlegst. Scrinium benutzt dafür deine Anmeldung. In deinem Namen senden kann niemand.",
       "mailbox": "Andere sehen diesen Ordner in Scrinium, und keinen anderen. Scrinium benutzt dafür deine Anmeldung. In deinem Namen senden kann niemand.",
-      "calendar": "Andere sehen diesen Kalender in Scrinium, aber nicht in der Kalender-App ihres Handys. Scrinium benutzt dafür deine Anmeldung. Private Termine bleiben verborgen, und Termine mit Teilnehmenden kannst nur du ändern: In deinem Namen senden kann niemand.",
+      "calendar": "Andere sehen diesen Kalender in Scrinium, aber nicht in der Kalender-App ihres Handys. Scrinium benutzt dafür deine Anmeldung. Bei privaten Terminen sehen sie nur, dass du beschäftigt bist, und Termine mit Teilnehmenden kannst nur du ändern: In deinem Namen senden kann niemand.",
       "addressbook": "Andere sehen dieses Adressbuch in Scrinium, aber nicht in den Kontakten ihres Handys. Scrinium benutzt dafür deine Anmeldung."
     },
     "write": {

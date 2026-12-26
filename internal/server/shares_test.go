@@ -366,8 +366,11 @@ func TestSharedEventsOfOthers(t *testing.T) {
 	none("private", "DELETE", fmt.Sprintf(`{"etag":"%s"}`, etag), 409)
 	s.call(s.alice, "GET", path, "", 200)
 
-	store("ORGANIZER:mailto:alice@example.test\r\nATTENDEE:mailto:x@x.test\r\n")
-	if got := s.call(s.bob, "GET", path, "", 200).Body.String(); !strings.Contains(got, `"mine":null`) || !strings.Contains(got, `"senderId":0`) {
+	store("ORGANIZER:mailto:alice@example.test\r\nATTENDEE;X-SCRINIUM-SENT=NO:mailto:x@x.test\r\n")
+	if got := s.call(s.alice, "GET", path, "", 200).Body.String(); !strings.Contains(got, `"told":"nothing"`) && !strings.Contains(got, `"told":"old"`) {
+		t.Errorf("alice has told nobody: %s", got)
+	}
+	if got := s.call(s.bob, "GET", path, "", 200).Body.String(); !strings.Contains(got, `"mine":null`) || !strings.Contains(got, `"senderId":0`) || strings.Count(got, `"told":""`) != strings.Count(got, `"told":`) {
 		t.Errorf("with participants: %s", got)
 	}
 	for _, method := range []string{"PUT", "DELETE"} {

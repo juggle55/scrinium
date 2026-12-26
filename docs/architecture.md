@@ -1572,7 +1572,7 @@ books (task 42).
 - **What a share does not show:**
   - Messages of a conversation in folders that are not shared. The queries in `internal/mail/cache` ask for that
     themselves; `ReadBy` tells them who reads, also for what counts as read.
-  - Private events (`ics.ForOthers`), of which one occurrence is enough: they are like events that do not exist, also in the
+  - Private events (`ics.ForOthers`, by `CLASS` and by what Apple's programs write), of which one occurrence is enough: they are like events that do not exist, also in the
     answer to a conflict. Only the list of a period has them, as busy. Whole calendars and address books cannot be exported.
   - The owner's answer to an invitation, and the address that they invite from.
 - **What nobody does for the owner:** change events with participants, answer invitations, write from their addresses, choose the
@@ -1583,7 +1583,8 @@ books (task 42).
 - **The log** has a row for each folder or collection of a change, with the name at that time. What comes with a whole account
   is in the log of the account, with the name of the folder. If writing it fails, the change is done all the same, and the
   log of the server says so.
-- **Live updates:** `shares.changed` goes to the owner and the grantee. `shares.Watcher` compares what everybody sees after
+- **Live updates:** `shares.logged` tells the owner that someone else has changed something, which only concerns the log.
+  `shares.changed` goes to the owner and the grantee. `shares.Watcher` compares what everybody sees after
   any event, because a share can also end with a folder that is gone from the mail server, or change with the connection.
 - **In the browser:** `ShareDialog.tsx`, opened from the account in the settings, the head of a folder, and the dialogs of calendars
   and address books. Every change counts at once. "Shared with you" is an area of the settings.
@@ -1618,7 +1619,7 @@ books (task 42).
   contacts are nowhere: not in the calendar, the search, the suggestions or the reminders. What the owner hides is only hidden for the owner.
 - **Without a login** to a calendar server there are still shares: `status` is null then, and the pages show what others share
   (`useCollections` in `web/src/useShares.ts`).
-- **The list of each owner** in the column can be closed (`closedLists.ts`), which changes nothing about what shows. The device remembers
+- **The lists in the column** can be closed, one's own and that of each owner (`closedLists.ts`), which changes nothing about what shows. The device remembers
   it until the user logs out, because the names of others are in it.
 - **Everything comes from the copy of the owner.** `davstore.Listed` and `Searchable` are the conditions for it in queries that are put
   together, and `working_shares` in the others.

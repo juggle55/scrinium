@@ -3,6 +3,7 @@ package shares
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
@@ -92,6 +93,14 @@ func (w *Watcher) hear(userID int64, e events.Event) {
 	}
 }
 
+// keep puts back what could not be passed on, for the next look.
+func (w *Watcher) keep(heard map[news]bool, altered map[int64]bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	maps.Copy(w.news, heard)
+	maps.Copy(w.altered, altered)
+}
+
 func (w *Watcher) Close() {
 	w.stop()
 	w.done.Wait()
@@ -141,6 +150,7 @@ func (w *Watcher) run(ctx context.Context, known map[int64]seen) {
 			w.mu.Unlock()
 			now, err := w.look(ctx)
 			if err != nil {
+				w.keep(heard, altered)
 				return err
 			}
 			who := changed(known, now)

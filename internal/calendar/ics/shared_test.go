@@ -24,6 +24,8 @@ func TestForOthers(t *testing.T) {
 		{"one occurrence with a participant", event("RRULE:FREQ=DAILY\r\n") + event("RECURRENCE-ID:20260106T090000Z\r\nATTENDEE:mailto:x@x.test\r\n"), true, false},
 		{"an organizer", event("ORGANIZER:mailto:x@x.test\r\n"), true, false},
 		{"no event", "", false, false},
+		{"how Apple's calendar server says it", "X-CALENDARSERVER-ACCESS:CONFIDENTIAL\r\n" + event(""), false, true},
+		{"the same for everyone", "X-CALENDARSERVER-ACCESS:PUBLIC\r\n" + event(""), true, true},
 	} {
 		open, alone := ForOthers("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\n" + test.events + "END:VCALENDAR\r\n")
 		if open != test.open || alone != test.alone {

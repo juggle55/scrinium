@@ -29,7 +29,7 @@ func (l literal) Size() int64 { return l.size }
 // waits until they are synced.
 func openServer(t *testing.T, messages ...string) (s *accountServer, ids []int64) {
 	t.Helper()
-	return openServerThrough(t, func(addr string) int {
+	return openServerThrough(t, nil, func(addr string) int {
 		_, port, _ := net.SplitHostPort(addr)
 		n, _ := strconv.Atoi(port)
 		return n
@@ -37,7 +37,8 @@ func openServer(t *testing.T, messages ...string) (s *accountServer, ids []int64
 }
 
 // openServerThrough connects to the port that through returns for the address of the server.
-func openServerThrough(t *testing.T, through func(addr string) int, messages ...string) (s *accountServer, ids []int64) {
+// caps is what the server can do, or nil for all that it knows.
+func openServerThrough(t *testing.T, caps imap.CapSet, through func(addr string) int, messages ...string) (s *accountServer, ids []int64) {
 	t.Helper()
 	user := imapmemserver.NewUser("alice", mailPassword)
 	if err := user.Create("INBOX", nil); err != nil {
@@ -55,7 +56,7 @@ func openServerThrough(t *testing.T, through func(addr string) int, messages ...
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 			return mem.NewSession(), nil, nil
 		},
-		InsecureAuth: true, Logger: log.New(io.Discard, "", 0),
+		Caps: caps, InsecureAuth: true, Logger: log.New(io.Discard, "", 0),
 	})
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

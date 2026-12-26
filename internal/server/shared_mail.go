@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -104,15 +105,16 @@ func (s *server) changeShared(ctx context.Context, r mailsync.Request, back bool
 	if err != nil {
 		return nil, err
 	}
+	owner := access.Grant{Owner: r.UserID, Shared: true}
 	r.ActorID = userID(ctx)
 	r.AllowExpunge = false // what else the owner has marked as deleted is not for others to remove
 	done, err := s.opts.Sync.Act(ctx, r)
 	if err != nil {
-		return nil, mailsync.ForOthers(err)
+		return nil, forReader(owner, err)
 	}
 	var moved []int64
 	for i, x := range done {
-		done[i].Err = mailsync.ForOthers(x.Err)
+		done[i].Err = forReader(owner, x.Err)
 		if x.MovedFrom != 0 {
 			moved = append(moved, x.ID)
 		}
@@ -131,9 +133,17 @@ func (s *server) changeShared(ctx context.Context, r mailsync.Request, back bool
 }
 
 // forReader takes out of an error what only concerns the owner.
-func forReader(g access.Grant, err error) error {
-	if g.Shared {
-		return mailsync.ForOthers(err)
+func forReader(g access.Grant, err error) error { return hideCause(g, err, mailsync.ForOthers) }
+
+// hideCause runs hide on an error about something shared. Whoever runs Scrinium finds the cause
+// in its log.
+func hideCause(g access.Grant, err error, hide func(error) error) error {
+	if err == nil || !g.Shared {
+		return err
 	}
-	return err
+	hidden := hide(err)
+	if hidden != err { //nolint:errorlint // whether it is the same one
+		slog.Warn("something shared does not work", "owner", g.Owner, "err", err)
+	}
+	return hidden
 }

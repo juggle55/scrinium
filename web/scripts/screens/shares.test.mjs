@@ -29,7 +29,7 @@ describe("sharing", { concurrency: 4 }, () => {
 const places = {
   "account/1": ["/settings/accounts", async (page) => click(page, "Personal teilen"), "alle Ordner, auch die, die du später anlegst"],
   "mailbox/150": ["/mailbox/150", async (page) => click(page, "Bills teilen"), "Andere sehen diesen Ordner in Scrinium, und keinen anderen."],
-  "calendar/1": ["/calendar", async (page) => { await click(page, "Kalender Family ändern"); await until(page, dialog); await press(page, "Teilen"); }, "Private Termine bleiben verborgen"],
+  "calendar/1": ["/calendar", async (page) => { await click(page, "Kalender Family ändern"); await until(page, dialog); await press(page, "Teilen"); }, "Bei privaten Terminen sehen sie nur, dass du beschäftigt bist"],
   "addressbook/1": ["/contacts", async (page) => { await click(page, "Adressbuch Contacts ändern"); await until(page, dialog); await press(page, "Teilen"); }, "aber nicht in den Kontakten ihres Handys"],
 };
 for (const [key, [path, start, says]] of Object.entries(places)) {

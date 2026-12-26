@@ -64,6 +64,8 @@ const sharesKey = ["shares"];
 export const sharesQuery = (kind: ShareKind, id: number) => queryOptions({ queryKey: [...sharesKey, kind, id], queryFn: () => api.getShares(kind, id) });
 /** What others share with the user. */
 export const receivedQuery = queryOptions({ queryKey: ["received"], queryFn: api.listReceived });
+/** What others have changed, in the dialog of the owner. */
+export const reloadShareLog = () => void reloadQueries(queryClient, { queryKey: sharesKey });
 /** What others share is in one's own lists, too. */
 export function reloadShares() {
   [sharesKey, receivedQuery.queryKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages"]].forEach((queryKey) => void reloadQueries(queryClient, { queryKey }));

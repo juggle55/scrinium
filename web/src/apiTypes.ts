@@ -1964,6 +1964,7 @@ export type LiveEvent =
   | "logins.changed" // logins or passkeys, without data
   | "preferences.changed" // in another window, without data
   | "shares.changed" // of the owner or the grantee, without data
+  | "shares.logged" // someone has changed something of the user, without data
   | "session.ended"; // the last one: nobody is logged in here any more
 
 /** ShareKind is what is shared. */

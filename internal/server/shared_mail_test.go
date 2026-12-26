@@ -1,15 +1,25 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/calendar"
+	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/imaptest"
 	"github.com/juggle55/scrinium/internal/mail/send"
@@ -59,7 +69,7 @@ func (s *accountServer) entries(path string) string {
 // TestReadingSharedMailChangesNothing records what the server is asked for.
 func TestReadingSharedMailChangesNothing(t *testing.T) {
 	var log *imaptest.Log
-	s, ids := openServerThrough(t, func(addr string) int {
+	s, ids := openServerThrough(t, nil, func(addr string) int {
 		log = imaptest.Record(t, addr)
 		return log.Port
 	}, withParts, mailWith("two")+strings.Repeat(" and more", 100)+" needle")
@@ -322,6 +332,7 @@ func TestAnsweringSharedMail(t *testing.T) {
 
 // TestTroubleOfTheOwner says to others only that there is some.
 func TestTroubleOfTheOwner(t *testing.T) {
+	logged := captureLog(t)
 	s, ids := openServer(t, mailWith("one"))
 	s.shareInbox(shares.Account, shares.Write)
 	account := s.received(s.bob)[0].AccountID
@@ -344,7 +355,93 @@ func TestTroubleOfTheOwner(t *testing.T) {
 			t.Errorf("%s: %s", what, got)
 		}
 	}
+	if got := logged.String(); !strings.Contains(got, "something shared does not work") {
+		t.Errorf("the log says nothing about the cause: %s", got)
+	}
 	if got := s.call(s.alice, "GET", one, "", 502).Body.String(); strings.Contains(got, "ownerHasToConnect") {
 		t.Errorf("alice needs to know more: %s", got)
+	}
+}
+
+// captureLog returns what is logged during a test.
+func captureLog(t *testing.T) *lockedBuffer {
+	t.Helper()
+	b, before := &lockedBuffer{}, slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(b, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	return b
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// TestTheLogIsAnnouncedAlone keeps the browsers of the owner from loading everything again
+// for each change of someone else.
+func TestTheLogIsAnnouncedAlone(t *testing.T) {
+	s, ids := openServer(t, mailWith("one"))
+	s.shareInbox(shares.Mailbox, shares.Write)
+	ofAlice, cancel := s.opts.Events.Subscribe(1)
+	defer cancel()
+	s.act(s.bob, "flag", 0, ids[0])
+	seen := map[events.Type]int{}
+	for deadline := time.After(20 * time.Second); seen[events.TypeShareLogged] == 0; {
+		select {
+		case e := <-ofAlice:
+			seen[e.Type]++
+		case <-deadline:
+			t.Fatalf("got %v", seen)
+		}
+	}
+	if seen[events.TypeSharesChanged] != 0 || seen[events.TypeMailboxChanged] == 0 {
+		t.Errorf("got %v", seen)
+	}
+}
+
+// TestOthersDoNotRemoveWhatIsOnlyMarked has a server that can only remove everything at once that is
+// marked as deleted. The owner can agree to that, and nobody else.
+func TestOthersDoNotRemoveWhatIsOnlyMarked(t *testing.T) {
+	var addr string
+	s, ids := openServerThrough(t, imap.CapSet{imap.CapIMAP4rev1: {}}, func(a string) int {
+		addr = a
+		_, port, _ := net.SplitHostPort(a)
+		n, _ := strconv.Atoi(port)
+		return n
+	}, mailWith("one"), mailWith("two"))
+	s.shareInbox(shares.Mailbox, shares.Write)
+	other, err := imapclient.DialInsecure(addr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if err := errors.Join(other.Login("alice", mailPassword).Wait(), func() error { _, err := other.Select("INBOX", nil).Wait(); return err }(),
+		other.Store(imap.UIDSetNum(2), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close()); err != nil {
+		t.Fatal(err)
+	}
+	trash := func(who *http.Cookie) actionResult {
+		t.Helper()
+		return decode[actionResults](t, s.call(who, "POST", "/api/v1/messages/actions", fmt.Sprintf(`{"ids":[%d],"action":"trash","allowExpunge":true}`, ids[0]), 200)).Results[0]
+	}
+	if r := trash(s.bob); r.OK || r.Code != "" || r.Error[0].Code != "ownerHasDeleted" {
+		t.Errorf("bob: %+v", r)
+	}
+	if data, err := other.Select("INBOX", nil).Wait(); err != nil || data.NumMessages != 2 {
+		t.Errorf("%+v, %v", data, err)
+	}
+	if r := trash(s.alice); !r.OK {
+		t.Errorf("alice: %+v", r)
 	}
 }

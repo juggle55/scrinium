@@ -123,7 +123,8 @@ func (s *server) record(ctx context.Context, owner int64, t shares.Target, actio
 		slog.Error("cannot note a change of something shared", "err", err)
 		return
 	}
-	s.sharesChanged(owner)
+	// The share itself is as before, so that the browsers need not load everything again.
+	s.opts.Events.Publish(owner, events.Event{Type: events.TypeShareLogged})
 }
 
 // --- the grantee's side ----------------------------------------------------------------

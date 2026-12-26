@@ -149,7 +149,7 @@ type Member struct {
 
 // newestOnly leaves one message of each conversation in the folder.
 const newestOnly = ` AND NOT EXISTS (SELECT 1 FROM messages AS n
-	WHERE n.conversation = m.conversation AND n.mailbox_id = m.mailbox_id AND (n.received_at, n.id) > (m.received_at, m.id))`
+	WHERE n.conversation = m.conversation AND n.mailbox_id = m.mailbox_id AND (n.listed_at, n.id) > (m.listed_at, m.id))`
 
 // describe fills in the conversations of a page. With members, they are the
 // messages in the folder of each.

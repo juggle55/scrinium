@@ -69,6 +69,7 @@
     "sent": "Gesendet",
     "archive": "Archiv",
     "junk": "Spam",
+    "later": "Später",
     "trash": "Papierkorb"
   },
   "views": {
@@ -1800,6 +1801,9 @@
     "stoppedWhileSending": "Scrinium wurde beendet, während die Nachricht übergeben wurde.",
     "failedWhileSending": "In Scrinium ist etwas schiefgegangen. Vielleicht wurde die Nachricht gesendet.",
     "fromBackup": "Eine Sicherung von Scrinium wurde zurückgespielt. Als sie entstand, hat diese Nachricht gewartet.",
+    "remindsTooEarly": "Wähle für die Erinnerung eine Zeit nach dem Senden.",
+    "alreadyAnswered": "Auf diese Nachricht hat schon jemand geantwortet.",
+    "notSentByUser": "Nur eine Nachricht, die du gesendet hast, kann auf eine Antwort warten.",
     "badSendTime": "Wähle eine Zeit ab jetzt, innerhalb des nächsten Jahres.",
     "tooLateToSend": "Scrinium konnte diese Nachricht nicht zu der Zeit senden, die du gewählt hast, und das ist mehr als einen Tag her. Entscheide, ob sie noch rausgehen soll.",
     "waitsForAccount": "Das geht nicht raus, solange das Konto pausiert ist.",
@@ -1970,6 +1974,9 @@
     "tentative": "Sagt mit Vorbehalt zu: {title} · {when}",
     "declined": "Sagt ab: {title} · {when}",
     "newLogin": "Neue Anmeldung: {device}",
+    "back": "Wieder da: {sender}",
+    "backMany": "{n, plural, one {Eine Nachricht ist wieder da} other {# Nachrichten sind wieder da}}",
+    "unanswered": "{n, plural, one {Dir hat noch niemand geantwortet} other {Auf # deiner Nachrichten hat noch niemand geantwortet}}",
     "newLoginText": "Warst du das nicht? Melde das Gerät in den Einstellungen ab und ändere dein Passwort.",
     "unknownBrowser": "ein unbekannter Browser"
   },

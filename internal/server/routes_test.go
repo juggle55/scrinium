@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
@@ -67,6 +68,9 @@ const (
 	// Before anything is known about an id.
 	noAdministrator = http.StatusForbidden
 )
+
+// inAMonth is a time that can be chosen.
+var inAMonth = time.Now().AddDate(0, 1, 0).UTC().Format(time.RFC3339)
 
 // routes has every route of the API. Those without calls take no id. A route
 // that takes one needs a call for each place where an id can be.
@@ -189,8 +193,12 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"move","mailboxId":$ownMailbox}`, code: "gone", status: oneByOne, writes: true},
 		{path: "/api/v1/messages/actions", body: `{"ids":[$ownMessage],"action":"move","mailboxId":$mailbox}`, code: "noFolder", writes: true},
 	},
-	"GET /api/v1/views":        nil,
-	"GET /api/v1/views/{view}": {{path: "/api/v1/views/inbox?account=$account", code: "noAccount"}},
+	"GET /api/v1/later":                  nil,
+	"POST /api/v1/later":                 {{path: "/api/v1/later", body: `{"ids":[$message],"at":"` + inAMonth + `"}`, code: "gone", status: oneByOne, writes: true}},
+	"PUT /api/v1/messages/{id}/await":    {{path: "/api/v1/messages/$message/await", body: `{"at":"` + inAMonth + `"}`, code: "noMessage", writes: true}},
+	"DELETE /api/v1/messages/{id}/await": {{path: "/api/v1/messages/$message/await", code: "noMessage", writes: true}},
+	"GET /api/v1/views":                  nil,
+	"GET /api/v1/views/{view}":           {{path: "/api/v1/views/inbox?account=$account", code: "noAccount"}},
 	"POST /api/v1/search": {
 		{path: "/api/v1/search", body: `{"query":"x","mailboxId":$mailbox}`, code: "noFolder"},
 		{path: "/api/v1/search", body: `{"query":"nothing","keep":[$message]}`, status: oneByOne},

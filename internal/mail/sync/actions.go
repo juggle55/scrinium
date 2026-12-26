@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
@@ -32,6 +33,12 @@ const (
 	NotJunk Action = "notJunk" // from the junk folder to the inbox
 	Trash   Action = "trash"
 	Delete  Action = "delete" // for good, only in the trash
+)
+
+// These two are for package later. They are no constants, because those are what browsers can ask for.
+var (
+	PutAway = Action("putAway") // to the folder for later
+	Return  = Action("return")  // from there to MailboxID, or to the inbox if that is 0 or gone
 )
 
 // maxLookups limits searching for moved messages one by one.
@@ -71,6 +78,10 @@ type Request struct {
 	Action       Action
 	MailboxID    int64 // only for Move
 	AllowExpunge bool  // the user agreed to ErrOthersDeleted
+	// Unread are those that become unread, only for Return.
+	Unread []int64
+	// ReturnedAt is where they stand in the lists after Return.
+	ReturnedAt time.Time
 }
 
 // Result tells what became of a message.
@@ -90,6 +101,11 @@ func (m *Manager) Act(ctx context.Context, r Request) ([]Result, error) {
 		return nil, err
 	}
 	var target cache.Target
+	if r.Action == Return && r.MailboxID != 0 {
+		if target, err = m.cache.Target(ctx, r.UserID, r.MailboxID); err != nil && !errors.Is(err, cache.ErrNoFolder) {
+			return nil, err
+		}
+	}
 	if r.Action == Move {
 		if target, err = m.cache.Target(ctx, r.UserID, r.MailboxID); err != nil {
 			return nil, err
@@ -214,6 +230,19 @@ func (a *action) run(ctx context.Context) error {
 	case Junk:
 		if a.target, err = a.manager.roleTarget(ctx, from.AccountID, cache.Junk, "Junk"); err != nil {
 			return err
+		}
+	case PutAway:
+		if a.target, err = a.manager.laterFolder(ctx, from.AccountID); err != nil {
+			return err
+		}
+	case Return:
+		if from.Role != cache.Later {
+			return ErrGone // someone was faster
+		}
+		if a.target.ID == 0 || a.target.Role == cache.Later {
+			if a.target, err = a.manager.cache.RoleTarget(ctx, from.AccountID, cache.Inbox); err != nil {
+				return err
+			}
 		}
 	case NotJunk:
 		if from.Role != cache.Junk {
@@ -466,6 +495,14 @@ func (a *action) move(ctx context.Context, conn *openConn) error {
 				return err
 			}
 		}
+		if a.Action == Return {
+			if err := a.markUnread(c, messages); err != nil {
+				return err
+			}
+			if messages, uids, err = a.withoutCopies(ctx, conn, messages, uids); err != nil || len(messages) == 0 {
+				return err
+			}
+		}
 		unlearn, err := teach(conn, uids, from.Role, a.target.Role)
 		if err != nil {
 			return err
@@ -576,7 +613,7 @@ func (a *action) moved(ctx context.Context, conn *openConn, messages []cache.Loc
 			unknown = append(unknown, l)
 		}
 	}
-	if err := a.manager.cache.Move(ctx, known, a.target, validity, uids); err != nil {
+	if err := a.manager.cache.Move(ctx, known, a.target, validity, uids, a.ReturnedAt); err != nil {
 		slog.Warn("cannot follow moved messages", "account", from.AccountID, "err", err)
 		known, unknown = nil, messages
 	}

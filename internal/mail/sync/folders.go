@@ -89,7 +89,7 @@ func (m *Manager) RenameFolder(ctx context.Context, userID, mailboxID int64, par
 	if err != nil {
 		return err
 	}
-	if folder.Role != "" {
+	if folder.Role != "" && folder.Role != cache.Later { // that one is known by its id
 		return ErrHasRole
 	}
 	inside := around(folder)

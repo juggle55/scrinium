@@ -11,8 +11,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/mail/cache/queries"
@@ -59,6 +61,7 @@ const (
 	Trash    Role = "trash"
 	Junk     Role = "junk"
 	Archive  Role = "archive"
+	Later    Role = "later" // for messages that were put away, see package later
 )
 
 // Address is a name and an email address.
@@ -76,6 +79,8 @@ type Message struct {
 	FromName   string `json:"fromName"`
 	FromAddr   string `json:"fromAddr"`
 	ReceivedAt string `json:"receivedAt"`
+	// ReturnedAt is set after the message was put away. Then it stands in the lists where that puts it.
+	ReturnedAt string `json:"returnedAt,omitempty"`
 	// Seen means that the server or this user says so, see MarkHere.
 	Seen bool `json:"seen"`
 	// SeenOnServer is what the server says. In a read-only account, only the others
@@ -136,7 +141,7 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 
 // messageColumns have the user as their parameter.
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
-	COALESCE(m.from_addr, ''), m.received_at, m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id)`
+	COALESCE(m.from_addr, ''), m.received_at, COALESCE(m.returned_at, ''), m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id)`
 
 // Messages lists the messages of one mailbox, or its conversations.
 func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
@@ -162,34 +167,49 @@ func (s *Store) folder(ctx context.Context, userID, mailboxID int64, grouped boo
 	if grouped {
 		query += newestOnly
 	}
-	return s.page(ctx, before, limit, query, s.readerOr(userID), mailboxID)
+	return s.page(ctx, listed, before, limit, query, s.readerOr(userID), mailboxID)
 }
 
 // cut makes a page of messages, of which the ones after limit only tell that
 // there are more.
-func cut(messages []Message, limit int) Page {
+func cut(messages []Message, by order, limit int) Page {
 	p := Page{Messages: messages}
 	if len(messages) > limit {
 		p.Messages = messages[:limit]
 		last := messages[limit-1]
-		p.NextCursor = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s|%d", last.ReceivedAt, last.ID))
+		p.NextCursor = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s|%d", by.of(last), last.ID))
 	}
 	return p
+}
+
+// order is what a list is sorted by, always the newest first. Each has an index.
+type order string
+
+const (
+	received order = "received_at" // for searches
+	listed   order = "listed_at"   // the same, but what was put away stands where it came back
+)
+
+func (o order) of(m Message) string {
+	if o == listed {
+		return cmp.Or(m.ReturnedAt, m.ReceivedAt)
+	}
+	return m.ReceivedAt
 }
 
 // page adds the place in the list to a query for messageColumns and the account. These
 // queries are not in a .sql file, because a search puts its conditions together, and
 // so do the lists: with or without conversations, from the start or a later place.
-func (s *Store) page(ctx context.Context, before string, limit int, query string, args ...any) (Page, error) {
+func (s *Store) page(ctx context.Context, by order, before string, limit int, query string, args ...any) (Page, error) {
 	if before != "" {
-		receivedAt, id, err := parseCursor(before)
+		at, id, err := parseCursor(before)
 		if err != nil {
 			return Page{}, err
 		}
-		query += ` AND (m.received_at, m.id) < (?, ?)`
-		args = append(args, receivedAt, id)
+		query += ` AND (m.` + string(by) + `, m.id) < (?, ?)`
+		args = append(args, at, id)
 	}
-	query += ` ORDER BY m.received_at DESC, m.id DESC LIMIT ?`
+	query += ` ORDER BY m.` + string(by) + ` DESC, m.id DESC LIMIT ?`
 	rows, err := s.db.QueryContext(ctx, query, append(args, limit+1)...)
 	if err != nil {
 		return Page{}, err
@@ -199,26 +219,26 @@ func (s *Store) page(ctx context.Context, before string, limit int, query string
 	for rows.Next() {
 		var m Message
 		var server, here bool
-		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &server, &here, &m.Flagged,
+		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &m.ReturnedAt, &server, &here, &m.Flagged,
 			&m.HasAttachments, &m.Snippet, &m.noPreview, &m.conversation, &m.AccountID); err != nil {
 			return Page{}, err
 		}
 		m.Seen, m.SeenOnServer = server || here, server
 		list = append(list, m)
 	}
-	return cut(list, limit), rows.Err()
+	return cut(list, by, limit), rows.Err()
 }
 
-func parseCursor(cursor string) (receivedAt string, id int64, err error) {
+func parseCursor(cursor string) (at string, id int64, err error) {
 	b, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
 		return "", 0, ErrBadCursor
 	}
-	receivedAt, num, ok := strings.Cut(string(b), "|")
+	at, num, ok := strings.Cut(string(b), "|")
 	if id, err = strconv.ParseInt(num, 10, 64); err != nil || !ok {
 		return "", 0, ErrBadCursor
 	}
-	return receivedAt, id, nil
+	return at, id, nil
 }
 
 // Location is where a message is on the server, with what is cached about it.
@@ -241,6 +261,13 @@ type Location struct {
 
 // Seen reports whether the message is marked as read on the server.
 func (l Location) Seen() bool { return l.Flags.has(`\Seen`) }
+
+// Unseen returns the same message, but not read.
+func (l Location) Unseen() Location {
+	l.Flags = slices.DeleteFunc(slices.Clone(l.Flags), func(f string) bool { return strings.EqualFold(f, `\Seen`) })
+	l.stored.Flags, l.stored.Seen = l.Flags.String(), false
+	return l
+}
 
 // Locate finds a message of a user.
 func (s *Store) Locate(ctx context.Context, userID, id int64) (Location, error) {
@@ -311,10 +338,26 @@ func (s *Store) SetArchive(ctx context.Context, t Target) error {
 	})
 }
 
+// SetLater makes a folder the one for what is put away, by its name. It gets its role with the
+// next look at the folders.
+func (s *Store) SetLater(ctx context.Context, accountID int64, name string) error {
+	return s.q.SetLaterFolder(ctx, queries.SetLaterFolderParams{LaterFolder: text(name), ID: accountID})
+}
+
+// ByID lists messages of a user in no particular order. Unknown ones are left out.
+func (s *Store) ByID(ctx context.Context, userID int64, ids []int64) ([]Message, error) {
+	p, err := s.page(ctx, received, "", len(ids), `SELECT `+messageColumns+`, b.account_id
+		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+		WHERE a.user_id = ? AND +m.id IN (SELECT value FROM json_each(?))`, s.readerOr(userID), userID, jsonList(ids))
+	return p.Messages, err
+}
+
 // Move records that messages were moved to another folder, where they have
 // new UIDs. They keep their ids. A sync may have noticed parts of the move
 // already: it may have removed the message, or stored it again with a new id.
-func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidValidity uint32, uids map[int64]uint32) error {
+//
+// What leaves the folder for later is not due any more. returned is set if it is back in time.
+func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidValidity uint32, uids map[int64]uint32, returned time.Time) error {
 	// Only matters if the folder was never synced. Otherwise it is the same.
 	if err := s.StartValidity(ctx, to.ID, uidValidity); err != nil {
 		return err
@@ -333,7 +376,15 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 		for _, l := range messages {
 			m := l.stored
 			m.MailboxID, m.UID = to.ID, uids[m.ID]
-			if _, err := q.ReplaceMessage(ctx, queries.ReplaceMessageParams(m)); err != nil {
+			if !returned.IsZero() {
+				m.ReturnedAt = text(formatTime(returned))
+			}
+			if _, err := q.ReplaceMessage(ctx, replacement(m)); err != nil {
+				return err
+			}
+		}
+		if to.Role != Later && returned.IsZero() {
+			if err := q.ForgetLater(ctx, jsonList(ids)); err != nil {
 				return err
 			}
 		}
@@ -344,6 +395,16 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 		}
 		return nil
 	})
+}
+
+// replacement has everything but listed_at, which SQLite makes.
+func replacement(m queries.Message) queries.ReplaceMessageParams {
+	return queries.ReplaceMessageParams{
+		ID: m.ID, MailboxID: m.MailboxID, UID: m.UID, ModSeq: m.ModSeq, MessageID: m.MessageID, InReplyTo: m.InReplyTo, ThreadKey: m.ThreadKey,
+		Subject: m.Subject, FromName: m.FromName, FromAddr: m.FromAddr, ToJSON: m.ToJSON, CcJSON: m.CcJSON, SentAt: m.SentAt, ReceivedAt: m.ReceivedAt,
+		Size: m.Size, Flags: m.Flags, Seen: m.Seen, Flagged: m.Flagged, HasAttachments: m.HasAttachments, Snippet: m.Snippet, Conversation: m.Conversation,
+		ReturnedAt: m.ReturnedAt, Automatic: m.Automatic,
+	}
 }
 
 // MarkHere remembers that a user has read messages, or has not, without the server

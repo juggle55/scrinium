@@ -7,8 +7,8 @@ WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND a.user_id = 
 
 -- name: ReplaceMessage :execrows
 INSERT OR REPLACE INTO messages (id, mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: SeenHere :many
 -- Who has read messages without the server knowing it.
@@ -22,8 +22,8 @@ DELETE FROM seen_here WHERE user_id = ? AND message_id = ?;
 
 -- name: SaveMessage :execrows
 INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (mailbox_id, uid) DO UPDATE SET
     modseq = excluded.modseq, flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
 WHERE flags <> excluded.flags;
@@ -95,6 +95,16 @@ FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND b.account_id = @account_id AND b.role = 'inbox' AND NOT m.seen
     AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = @user_id)
 ORDER BY m.received_at DESC, m.id DESC;
+
+-- name: Arrivals :many
+-- The same for messages wherever they are, also if they were read.
+SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject, m.mailbox_id
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND a.user_id = @user_id ORDER BY m.received_at DESC, m.id DESC;
+
+-- name: ForgetLater :exec
+-- A message that is moved out of the folder for later does not come back any more.
+DELETE FROM later WHERE state <> 'back' AND cached_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: MissesUIDs :one
 -- Whether any of the UIDs is not in the cache.

@@ -573,6 +573,7 @@ export type Texts = {
     drafts: string;
     inbox: string;
     junk: string;
+    later: string;
     sent: string;
     trash: string;
   };

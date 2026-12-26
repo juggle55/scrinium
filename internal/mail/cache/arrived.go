@@ -70,3 +70,13 @@ func (s *Store) StillNew(ctx context.Context, userID, accountID int64, ids []int
 	}
 	return list, err
 }
+
+// Arrivals describes messages in the same way, wherever they are and whether they were read or
+// not, newest first.
+func (s *Store) Arrivals(ctx context.Context, userID int64, ids []int64) (list []Arrival, err error) {
+	rows, err := s.q.Arrivals(ctx, queries.ArrivalsParams{IDs: jsonList(ids), UserID: userID})
+	for _, m := range rows {
+		list = append(list, Arrival(m))
+	}
+	return list, err
+}

@@ -19,6 +19,7 @@ import type {
   AnsweredInvitation,
   ArchiveFolder,
   AuthServer,
+  AwaitRequest,
   BackupState,
   BirthdaysChange,
   CalendarAddress,
@@ -70,6 +71,8 @@ import type {
   InvitationAnswer,
   InvitationToken,
   InvitedUser,
+  LaterList,
+  LaterRequest,
   Locale,
   LoginEntry,
   LoginRequest,
@@ -493,6 +496,25 @@ export const unsubscribe = (id: number, body: UnsubscribeRequest) =>
 /** messageActions changes messages. Each has its own result. */
 export const messageActions = (body: ActionRequest) =>
   request<ActionResults>("POST", "/api/v1/messages/actions", body);
+
+/** listLater has what the user has put away, and their messages that wait for an answer. */
+export const listLater = () =>
+  request<LaterList>("GET", "/api/v1/later");
+
+/**
+ * putAway moves messages to the folder for later. Each has its own result, and is taken back
+ * by moving it to where it was. That is only for the user's own accounts.
+ */
+export const putAway = (body: LaterRequest) =>
+  request<ActionResults>("POST", "/api/v1/later", body);
+
+/** awaitAnswer reminds the user of a message that they have sent, unless someone answers it. */
+export const awaitAnswer = (id: number, body: AwaitRequest) =>
+  request<void>("PUT", `/api/v1/messages/${id}/await`, body);
+
+/** endAwait stops waiting for an answer. */
+export const endAwait = (id: number) =>
+  request<void>("DELETE", `/api/v1/messages/${id}/await`);
 
 /** setArchive picks the folder for archived messages. */
 export const setArchive = (id: number, body: ArchiveFolder) =>

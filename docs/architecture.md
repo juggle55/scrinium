@@ -447,6 +447,30 @@ part, over a connection of its own. One job per account runs at a time.
   closing the window changes nothing. Undo and sending take the same lock, so it either comes
   back or is sent. Answers to invitations and messages to participants do not wait.
 
+### Later, and waiting for an answer (M14)
+
+`internal/mail/later` decides when, `mailsync/later.go` moves the messages.
+
+- **A folder "Later" on the mail server** has what was put away, so it is away on the phone, too. The first use creates it, or takes one with this name.
+  Its name is in `accounts.later_folder`, and it has the role `later`, but can be renamed. If another program renames it, it is known by its `UIDVALIDITY`
+  together with a `Message-ID` that was put there. Most servers give several folders the same `UIDVALIDITY`, so neither is enough alone.
+- **The table `later`** says when a message comes back and where to, and nothing about what it is. It names the message by its id in the cache, which moving keeps,
+  and by its `Message-ID` for when the cache had to load it again. A message in the folder without a row has no time, and stays.
+- **The row is written before the message moves,** and `returning` before it moves back. If the connection breaks after that, the server is asked: is it still in the folder,
+  or at home? Without `MOVE`, it can be in both. Then only the copy in the folder goes. So nothing comes back twice, and nothing is forgotten because the cache lacks it.
+- **What another program does counts:** a message that is not in the folder any more when it is due is forgotten. If the whole folder is gone, that takes a day longer.
+- **In the lists,** a message stands where it came back (`messages.returned_at`). Lists are sorted by `listed_at`, a virtual column with indexes, which costs nothing measurable
+  with 100,000 messages. Searches are still by `received_at`. A row in `later` keeps the time for 30 days, for a cache that is loaded again.
+- **Unread** becomes only the newest message of each conversation. All that is due together is one notification for each account.
+- **An answer brings it back at once,** if it has arrived since (`later.since`, with a minute for a clock that is behind). A message that another program only moves to
+  another folder looks new, too, but has an older date.
+- **Waiting** (`awaited`) is about the `Message-ID` of a message that was sent, which stays in the Sent folder. An answer names it in `In-Reply-To`, or names a message that the user
+  has written after it. The choice is kept with the draft, and counts from when the message is really sent.
+- **Nobody has answered** if a program has: `Auto-Submitted`, `Precedence` (but not `list`), and reports about delivery (`messages.automatic`). The user's own messages do not count either.
+  Messages from before the update are taken for those of people.
+- **Only in the user's own accounts,** and never in one that is only read. If an account is paused or becomes read-only, everything waits.
+- 1,000 messages that are due at the same time are back after 0.1 s on a server in memory, with 100 for each command.
+
 ### Search (M2)
 
 **Subject, people and snippet** are searched in SQLite while the user types:

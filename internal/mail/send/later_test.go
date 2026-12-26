@@ -255,3 +255,71 @@ func TestLettersDoNotWait(t *testing.T) {
 		t.Errorf("waits until %v, %v", at, err)
 	}
 }
+
+// TestWaitsForAnAnswer looks at what sending leaves behind for package later.
+func TestWaitsForAnAnswer(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.must(e.service.Start())
+	awaited := func() (due []time.Time) {
+		rows, err := e.db.Query(`SELECT due_at FROM awaited WHERE account_id = ? AND message_id <> '' ORDER BY id`, e.account)
+		e.must(err)
+		defer rows.Close()
+		for rows.Next() {
+			var s string
+			e.must(rows.Scan(&s))
+			at, err := time.Parse(time.RFC3339, s)
+			e.must(err)
+			due = append(due, at)
+		}
+		return due
+	}
+	remind := func(r *Remind) int64 {
+		id := e.draft("bob@x.test")
+		e.must(e.service.UpdateDraft(ctx, userID, id, Content{SenderID: e.sender, To: "bob@x.test", Subject: "?", Remind: r}))
+		d, err := e.service.Draft(ctx, userID, id)
+		e.must(err)
+		if (d.Remind == nil) != (r == nil) {
+			t.Fatalf("stored %+v, not %+v", d.Remind, r)
+		}
+		return id
+	}
+	const threeDays = 3 * 24 * 3600
+	for _, r := range []*Remind{nil, {AfterSeconds: threeDays}} {
+		_, err := e.service.Queue(ctx, userID, remind(r), When{})
+		e.must(err)
+		e.wait("sent", empty)
+	}
+	if due := awaited(); len(due) != 1 || time.Until(due[0].Add(-threeDays*time.Second)).Abs() > 5*time.Second {
+		t.Errorf("%v", due)
+	}
+	// It counts from when it is really sent.
+	later := time.Now().Add(1200 * time.Millisecond)
+	_, err := e.service.Queue(ctx, userID, remind(&Remind{AfterSeconds: threeDays}), When{At: later})
+	e.must(err)
+	if len(awaited()) != 1 {
+		t.Error("it waits before it was sent")
+	}
+	e.wait("sent", empty)
+	if due := awaited(); len(due) != 2 || due[1].Before(later.Add(threeDays*time.Second).Truncate(time.Millisecond)) {
+		t.Errorf("%v, sent at %v", due, later)
+	}
+	// Never before that.
+	at := time.Now().Add(time.Hour)
+	id := remind(&Remind{At: at.Format(time.RFC3339)})
+	var wrong *invalid.Error
+	if _, err := e.service.Queue(ctx, userID, id, When{At: at.Add(time.Hour)}); !errors.As(err, &wrong) {
+		t.Error(err)
+	}
+	for _, r := range []Remind{{AfterSeconds: -1}, {AfterSeconds: 1 << 40}, {At: "tomorrow"}} {
+		if err := e.service.UpdateDraft(ctx, userID, id, Content{SenderID: e.sender, Remind: &r}); !errors.As(err, &wrong) {
+			t.Errorf("%+v: %v", r, err)
+		}
+	}
+	_, err = e.service.Queue(ctx, userID, id, When{})
+	e.must(err)
+	e.wait("sent", empty)
+	if due := awaited(); len(due) != 3 || !due[2].Equal(at.Truncate(time.Second)) {
+		t.Errorf("%v", due)
+	}
+}

@@ -31,6 +31,7 @@ import (
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/later"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/mail/send"
@@ -176,8 +177,14 @@ var apiTypes = []struct {
 	{"RichSpan", rich.Span{}},
 	{"ConvertRequest", convertRequest{}},
 	{"ConvertedText", converted{}},
+	{"Remind", send.Remind{}},
 	{"DraftContent", send.Content{}},
 	{"Upload", send.Upload{}},
+	{"LaterList", later.List{}},
+	{"AwayMessage", later.Away{}},
+	{"WaitingMessage", later.Waiting{}},
+	{"LaterRequest", laterRequest{}},
+	{"AwaitRequest", awaitRequest{}},
 	{"Draft", send.Draft{}},
 	{"DraftSummary", send.Summary{}},
 	{"DraftNotice", send.Notice("")},

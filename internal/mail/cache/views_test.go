@@ -250,3 +250,32 @@ func BenchmarkViews(b *testing.B) {
 	run("menu, all starred", func() error { _, err := e.store.Views(ctx, 1); return err })
 	run("starred, all of them", func() error { _, err := e.store.View(ctx, 1, 0, Starred, true, "", 100); return err })
 }
+
+// TestReturnedStandsWhereItCameBack pages through lists with messages that were put away.
+func TestReturnedStandsWhereItCameBack(t *testing.T) {
+	e := convEnv(t)
+	for i := range 7 {
+		e.save("1/INBOX", letter(i+1, fmt.Sprint("m", i+1), `\Flagged`))
+	}
+	e.save("2/INBOX", letter(5, "other", `\Flagged`))
+	back := func(subject string, minute int64) {
+		if _, err := e.db.Exec(`UPDATE messages SET returned_at = ? WHERE subject = ?`, formatTime(time.Unix(minute*60+30, 0)), subject); err != nil {
+			t.Fatal(err)
+		}
+	}
+	back("m1", 9)
+	back("m2", 4)
+	const want = "m1 m7 m6 other m5 m2 m4 m3"
+	for _, v := range []View{AllInboxes, Starred} {
+		for _, grouped := range []bool{false, true} {
+			got := e.viewSubjects(1, 0, v, grouped)
+			if alt := strings.Replace(got, "m5 other", "other m5", 1); alt != want {
+				t.Errorf("%s, grouped %v: %q, want %q", v, grouped, got, want)
+			}
+		}
+	}
+	// A search is by when they arrived.
+	if got, err := e.search(1, "m", Scope{}); err != nil || !strings.HasSuffix(got, "m2,m1") {
+		t.Errorf("search: %q, %v", got, err)
+	}
+}

@@ -52,6 +52,21 @@ func (n Notification) Many(count int, senders []string) (title, text string) {
 	return title, strings.Join(names, ", ")
 }
 
+// Back returns title and text about messages that were put away. Those of a single one are like
+// those of a new one, with a word in front.
+func (n Notification) Back(count int, sender, subject string) (title, text string) {
+	if count == 1 && sender != "" {
+		return n.l.Text("notification.back", locale.Args{"sender": sender}), subject
+	}
+	return "Scrinium", n.l.Text("notification.backMany", locale.Args{"n": count})
+}
+
+// Unanswered does the same for messages that nobody has answered. Without a subject, it does not say
+// what they are about.
+func (n Notification) Unanswered(count int, subject string) (title, text string) {
+	return n.l.Text("notification.unanswered", locale.Args{"n": count}), subject
+}
+
 // NewLogin returns title and text about a login with a new browser.
 func (n Notification) NewLogin(device string) (title, text string) {
 	if device == "" {

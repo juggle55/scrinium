@@ -154,6 +154,17 @@ func (q *Queries) LastSynced(ctx context.Context, accountID int64) (string, erro
 	return at, err
 }
 
+const laterFolder = `-- name: LaterFolder :one
+SELECT COALESCE(later_folder, '') AS later_folder FROM accounts WHERE id = ?
+`
+
+func (q *Queries) LaterFolder(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, laterFolder, id)
+	var later_folder string
+	err := row.Scan(&later_folder)
+	return later_folder, err
+}
+
 const mailboxAccount = `-- name: MailboxAccount :one
 SELECT account_id FROM mailboxes WHERE id = ?
 `
@@ -300,6 +311,28 @@ func (q *Queries) RenameDraftCopies(ctx context.Context, arg RenameDraftCopiesPa
 	return err
 }
 
+const renameLaterFolder = `-- name: RenameLaterFolder :exec
+UPDATE accounts SET later_folder = CAST(?1 AS TEXT) || substr(later_folder, length(?2) + 1)
+WHERE id = ?3 AND (later_folder = ?2 OR substr(later_folder, 1, length(?4)) = ?4)
+`
+
+type RenameLaterFolderParams struct {
+	NewName   string
+	OldName   string
+	AccountID int64
+	Prefix    string
+}
+
+func (q *Queries) RenameLaterFolder(ctx context.Context, arg RenameLaterFolderParams) error {
+	_, err := q.db.ExecContext(ctx, renameLaterFolder,
+		arg.NewName,
+		arg.OldName,
+		arg.AccountID,
+		arg.Prefix,
+	)
+	return err
+}
+
 const renameMailboxes = `-- name: RenameMailboxes :exec
 UPDATE mailboxes SET name = CAST(?1 AS TEXT) || substr(name, length(?2) + 1)
 WHERE account_id = ?3 AND (name = ?2 OR substr(name, 1, length(?4)) = ?4)
@@ -399,6 +432,20 @@ func (q *Queries) SetBookmark(ctx context.Context, arg SetBookmarkParams) error 
 		arg.LastSyncedAt,
 		arg.ID,
 	)
+	return err
+}
+
+const setLaterFolder = `-- name: SetLaterFolder :exec
+UPDATE accounts SET later_folder = ? WHERE id = ?
+`
+
+type SetLaterFolderParams struct {
+	LaterFolder sql.NullString
+	ID          int64
+}
+
+func (q *Queries) SetLaterFolder(ctx context.Context, arg SetLaterFolderParams) error {
+	_, err := q.db.ExecContext(ctx, setLaterFolder, arg.LaterFolder, arg.ID)
 	return err
 }
 

@@ -52,6 +52,8 @@ type Envelope struct {
 	Size           int64
 	Flags          Flags
 	HasAttachments bool
+	// Automatic means that a program has written it, such as a holiday reply.
+	Automatic bool
 	// Invitation is where a calendar object with a method is, as IMAP counts
 	// parts. It is not stored, only used for notifications.
 	Invitation []int
@@ -71,7 +73,7 @@ func (f Flags) String() string { return strings.Join(f, " ") }
 
 // SyncFolders makes the cached folders match the server's. It returns all
 // folders and the ids of those that appeared, disappeared or changed. The
-// folder the user picked for archiving gets that role.
+// folder the user picked for archiving gets that role, and so does the one for later.
 func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Folder) (boxes []SyncBox, changed []int64, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
@@ -86,6 +88,14 @@ func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Fold
 				}
 			}
 			folders[i].Role = Archive
+		}
+
+		later, err := q.LaterFolder(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(folders, func(f Folder) bool { return f.Name == later }); i >= 0 && folders[i].Role == "" {
+			folders[i].Role = Later
 		}
 
 		old, err := syncBoxes(ctx, q, accountID)
@@ -207,7 +217,7 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 			Subject: text(m.Subject), FromName: text(m.From.Name), FromAddr: text(m.From.Addr),
 			ToJSON: text(addressJSON(m.To)), CcJSON: text(addressJSON(m.Cc)),
 			SentAt: orNull(sent), ReceivedAt: formatTime(m.ReceivedAt), Size: number(m.Size),
-			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments,
+			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments, Automatic: m.Automatic,
 		})
 	})
 	if err != nil || !changed {

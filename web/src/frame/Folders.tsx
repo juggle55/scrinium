@@ -190,8 +190,8 @@ function Problem({ account, named = false }: { account: Account; named?: boolean
   );
 }
 
-const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive"> = {
-  inbox: "inbox", sent: "sent", drafts: "drafts", trash: "trash", junk: "junk", archive: "archive",
+const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive" | "outbox"> = {
+  inbox: "inbox", sent: "sent", drafts: "drafts", trash: "trash", junk: "junk", archive: "archive", later: "outbox",
 };
 
 /** The folders of one account, its own ones as a tree. */
@@ -268,7 +268,7 @@ function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place:
           key={mailbox.id}
           name={label}
           icon={mailbox.role ? icons[mailbox.role] : "folder"}
-          tone={mailbox.role || "folder"}
+          tone={mailbox.role && mailbox.role !== "later" ? mailbox.role : "folder"}
           depth={depth}
           count={mailbox.unread}
           countLabel={t.pages.unread({ n: mailbox.unread })}

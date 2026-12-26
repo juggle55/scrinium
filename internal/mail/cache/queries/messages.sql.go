@@ -34,6 +34,55 @@ func (q *Queries) AddSnippet(ctx context.Context, arg AddSnippetParams) (int64, 
 	return result.RowsAffected()
 }
 
+const arrivals = `-- name: Arrivals :many
+SELECT m.id, COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender, COALESCE(m.from_addr, '') AS address, COALESCE(m.subject, '') AS subject, m.mailbox_id
+FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND a.user_id = ?2 ORDER BY m.received_at DESC, m.id DESC
+`
+
+type ArrivalsParams struct {
+	IDs    string
+	UserID int64
+}
+
+type ArrivalsRow struct {
+	ID        int64
+	Sender    string
+	Address   string
+	Subject   string
+	MailboxID int64
+}
+
+// The same for messages wherever they are, also if they were read.
+func (q *Queries) Arrivals(ctx context.Context, arg ArrivalsParams) ([]ArrivalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, arrivals, arg.IDs, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArrivalsRow
+	for rows.Next() {
+		var i ArrivalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sender,
+			&i.Address,
+			&i.Subject,
+			&i.MailboxID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearMailbox = `-- name: ClearMailbox :exec
 DELETE FROM messages WHERE mailbox_id = ?
 `
@@ -141,6 +190,16 @@ func (q *Queries) Exchanged(ctx context.Context, arg ExchangedParams) ([]Exchang
 	return items, nil
 }
 
+const forgetLater = `-- name: ForgetLater :exec
+DELETE FROM later WHERE state <> 'back' AND cached_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+// A message that is moved out of the folder for later does not come back any more.
+func (q *Queries) ForgetLater(ctx context.Context, ids string) error {
+	_, err := q.db.ExecContext(ctx, forgetLater, ids)
+	return err
+}
+
 const isKnown = `-- name: IsKnown :one
 SELECT CAST(EXISTS (SELECT 1 FROM messages WHERE messages.mailbox_id = ?1 AND messages.uid = ?2)
     OR CAST(?3 AS TEXT) <> '' AND EXISTS (
@@ -172,7 +231,7 @@ func (q *Queries) IsKnown(ctx context.Context, arg IsKnownParams) (bool, error) 
 
 const locate = `-- name: Locate :many
 
-SELECT m.id, m.mailbox_id, m.uid, m.modseq, m.message_id, m.in_reply_to, m.thread_key, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.sent_at, m.received_at, m.size, m.flags, m.seen, m.flagged, m.has_attachments, m.snippet, m.conversation, b.account_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, COALESCE(b.role, '') AS role
+SELECT m.id, m.mailbox_id, m.uid, m.modseq, m.message_id, m.in_reply_to, m.thread_key, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.sent_at, m.received_at, m.size, m.flags, m.seen, m.flagged, m.has_attachments, m.snippet, m.conversation, m.returned_at, m.listed_at, m.automatic, b.account_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, COALESCE(b.role, '') AS role
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND a.user_id = ?2 ORDER BY m.id
 `
@@ -222,6 +281,9 @@ func (q *Queries) Locate(ctx context.Context, arg LocateParams) ([]LocateRow, er
 			&i.Message.HasAttachments,
 			&i.Message.Snippet,
 			&i.Message.Conversation,
+			&i.Message.ReturnedAt,
+			&i.Message.ListedAt,
+			&i.Message.Automatic,
 			&i.AccountID,
 			&i.Mailbox,
 			&i.UIDValidity,
@@ -379,8 +441,8 @@ func (q *Queries) Newest(ctx context.Context, arg NewestParams) ([]NewestRow, er
 
 const replaceMessage = `-- name: ReplaceMessage :execrows
 INSERT OR REPLACE INTO messages (id, mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ReplaceMessageParams struct {
@@ -405,6 +467,8 @@ type ReplaceMessageParams struct {
 	HasAttachments bool
 	Snippet        sql.NullString
 	Conversation   sql.NullInt64
+	ReturnedAt     sql.NullString
+	Automatic      bool
 }
 
 func (q *Queries) ReplaceMessage(ctx context.Context, arg ReplaceMessageParams) (int64, error) {
@@ -430,6 +494,8 @@ func (q *Queries) ReplaceMessage(ctx context.Context, arg ReplaceMessageParams) 
 		arg.HasAttachments,
 		arg.Snippet,
 		arg.Conversation,
+		arg.ReturnedAt,
+		arg.Automatic,
 	)
 	if err != nil {
 		return 0, err
@@ -471,8 +537,8 @@ func (q *Queries) SaveAddress(ctx context.Context, arg SaveAddressParams) (int64
 
 const saveMessage = `-- name: SaveMessage :execrows
 INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (mailbox_id, uid) DO UPDATE SET
     modseq = excluded.modseq, flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
 WHERE flags <> excluded.flags
@@ -497,6 +563,7 @@ type SaveMessageParams struct {
 	Seen           bool
 	Flagged        bool
 	HasAttachments bool
+	Automatic      bool
 }
 
 func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64, error) {
@@ -519,6 +586,7 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64
 		arg.Seen,
 		arg.Flagged,
 		arg.HasAttachments,
+		arg.Automatic,
 	)
 	if err != nil {
 		return 0, err

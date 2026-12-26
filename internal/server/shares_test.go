@@ -75,9 +75,12 @@ var whenShared = map[string][]shareResult{
 	"POST /api/v1/messages/{id}/opened":      {{works, works}},
 	"POST /api/v1/messages/{id}/unsubscribe": {{owner, owner}}, // the owner's subscriptions are theirs
 	// The first marks as read, which is only remembered here for the one who reads.
-	"POST /api/v1/messages/actions": {{works, works}, {reading, works}, {reading, works}, {reading, "otherAccount"}, {reading, works}},
-	"POST /api/v1/search":           {{works, works}},
-	"POST /api/v1/search/texts":     {{works, works}},
+	"POST /api/v1/messages/actions":      {{works, works}, {reading, works}, {reading, works}, {reading, "otherAccount"}, {reading, works}},
+	"POST /api/v1/later":                 {{owner, owner}},
+	"PUT /api/v1/messages/{id}/await":    {{reading, owner}},
+	"DELETE /api/v1/messages/{id}/await": {{reading, owner}},
+	"POST /api/v1/search":                {{works, works}},
+	"POST /api/v1/search/texts":          {{works, works}},
 	// It is only shown. Answering would be in the owner's name, and so would be going on with a
 	// draft. A reply is in the name of the one who writes it.
 	"GET /api/v1/messages/{id}/invitation":  {{works, works}},

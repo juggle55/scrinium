@@ -28,6 +28,7 @@ const (
 	TypePreviewsLoaded     Type = "mailbox.previews"    // the starts of texts in a list, with MailboxChanged
 	TypeAccountStatus      Type = "account.status"      // with the Status of package mailsync
 	TypeOutboxChanged      Type = "outbox.changed"      // without data
+	TypeLaterChanged       Type = "later.changed"       // what was put away, or waits for an answer, without data
 	TypeDraftsChanged      Type = "drafts.changed"      // by another program or window, without data
 	TypeCalendarChanged    Type = "calendar.changed"    // calendars or events, without data
 	TypeCalendarStatus     Type = "calendar.status"     // the state of the sync, without data

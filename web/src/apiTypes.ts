@@ -545,7 +545,8 @@ export type Role =
   | "drafts"
   | "trash"
   | "junk"
-  | "archive";
+  | "archive"
+  | "later"; // for messages that were put away, see package later
 
 /** Mailbox is a folder as shown in the sidebar. */
 export type Mailbox = {
@@ -618,6 +619,11 @@ export type Message = {
   fromName: string;
   fromAddr: string;
   receivedAt: string;
+  /**
+   * returnedAt is set after the message was put away. Then it stands in the lists where that
+   * puts it.
+   */
+  returnedAt?: string;
   /** seen means that the server or this user says so, see MarkHere. */
   seen: boolean;
   /**
@@ -1113,6 +1119,14 @@ export type ConvertedText = {
   plain: boolean;
 };
 
+/** Remind says when to remind the user of a message that nobody has answered. */
+export type Remind = {
+  /** afterSeconds counts from when the message is really sent. */
+  afterSeconds?: number;
+  /** at is a time instead (RFC 3339). */
+  at?: string;
+};
+
 /** DraftContent is what the user edits. Addresses are kept as typed. */
 export type DraftContent = {
   /** 0 if the account was deleted; otherwise that of the sender */
@@ -1126,6 +1140,8 @@ export type DraftContent = {
   text: string;
   /** rich is the formatted text, or null. Then the plain text is made from it. */
   rich: RichText | null;
+  /** remind is missing if the user does not wait for an answer. */
+  remind?: Remind;
 };
 
 /** Upload is a file attached to a draft. */
@@ -1134,6 +1150,42 @@ export type Upload = {
   name: string;
   type: string;
   size: number;
+};
+
+/** LaterList is what a user has put off. */
+export type LaterList = {
+  /** away has what comes back first at the top, and at the end what has no time. */
+  away: AwayMessage[];
+  waiting: WaitingMessage[];
+};
+
+/** AwayMessage is a message that was put away. */
+export type AwayMessage = Message & {
+  /** dueAt is when it comes back (RFC 3339). It is missing if another program has put it there. */
+  dueAt?: string;
+  /** homeId is the folder that it comes back to. Without one, that is the inbox. */
+  homeId?: number;
+};
+
+/** WaitingMessage is a message that the user has sent and that nobody has answered yet. */
+export type WaitingMessage = Message & {
+  dueAt: string;
+  /** reminded means that the user was told, and that it goes on until they end it. */
+  reminded: boolean;
+};
+
+/**
+ * LaterRequest puts up to 1000 messages away until a time (RFC 3339), or gives those that
+ * are away another one.
+ */
+export type LaterRequest = {
+  ids: number[];
+  at: string;
+};
+
+/** AwaitRequest says when to remind the user if nobody has answered (RFC 3339). */
+export type AwaitRequest = {
+  at: string;
 };
 
 /** Draft is an unfinished message. */
@@ -2378,6 +2430,7 @@ export type LiveEvent =
   | "mailbox.previews" // the starts of texts in a list, with MailboxChanged
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
+  | "later.changed" // what was put away, or waits for an answer, without data
   | "drafts.changed" // by another program or window, without data
   | "calendar.changed" // calendars or events, without data
   | "calendar.status" // the state of the sync, without data

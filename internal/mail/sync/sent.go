@@ -88,7 +88,12 @@ func (c *conn) roleFolder(role cache.Role, name string) (string, error) {
 	if i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Role == role }); i >= 0 {
 		return folders[i].Name, nil
 	}
-	if err = c.Create(name, nil).Wait(); err != nil {
+	return c.createFolder(name, folders)
+}
+
+// createFolder creates a folder at the top, or below the inbox if the server only allows that.
+func (c *conn) createFolder(name string, folders []cache.Folder) (string, error) {
+	if err := c.Create(name, nil).Wait(); err != nil {
 		// Some servers only allow folders below the inbox.
 		i := slices.IndexFunc(folders, func(f cache.Folder) bool { return f.Role == cache.Inbox && f.Delimiter != "" })
 		if i < 0 {

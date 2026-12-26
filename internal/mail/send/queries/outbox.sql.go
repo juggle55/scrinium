@@ -10,6 +10,27 @@ import (
 	"database/sql"
 )
 
+const awaitAnswer = `-- name: AwaitAnswer :execrows
+INSERT INTO awaited (account_id, message_id, due_at)
+SELECT o.account_id, o.message_id, iif(d.remind_at <> '', d.remind_at, strftime('%Y-%m-%dT%H:%M:%fZ', CAST(?1 AS TEXT), '+' || d.remind_after || ' seconds'))
+FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = ?2 AND (d.remind_at <> '' OR d.remind_after > 0)
+ON CONFLICT (account_id, message_id) DO NOTHING
+`
+
+type AwaitAnswerParams struct {
+	Now string
+	ID  int64
+}
+
+// The user wants to be reminded if nobody answers the message that was sent.
+func (q *Queries) AwaitAnswer(ctx context.Context, arg AwaitAnswerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, awaitAnswer, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteDraftOf = `-- name: DeleteDraftOf :exec
 DELETE FROM drafts WHERE drafts.id = (SELECT o.draft_id FROM outbox AS o WHERE o.id = ? AND o.user_id = ?)
 `

@@ -69,6 +69,7 @@
     "sent": "Sent",
     "archive": "Archive",
     "junk": "Junk",
+    "later": "Later",
     "trash": "Trash"
   },
   "views": {
@@ -1800,6 +1801,9 @@
     "stoppedWhileSending": "Scrinium stopped while the message was being handed over.",
     "failedWhileSending": "Something went wrong in Scrinium. The message may have been sent.",
     "fromBackup": "A backup of Scrinium was restored. This message was waiting when it was made.",
+    "remindsTooEarly": "Choose a time for the reminder that is after sending.",
+    "alreadyAnswered": "Someone has already answered this message.",
+    "notSentByUser": "Only a message that you have sent can wait for an answer.",
     "badSendTime": "Choose a time from now on, within the next year.",
     "tooLateToSend": "Scrinium could not send this message at the time you chose, and that was more than a day ago. Decide whether it should still go out.",
     "waitsForAccount": "This will not go out while the account is paused.",
@@ -1970,6 +1974,9 @@
     "tentative": "Accepts tentatively: {title} · {when}",
     "declined": "Declines: {title} · {when}",
     "newLogin": "New login: {device}",
+    "back": "Back: {sender}",
+    "backMany": "{n, plural, one {A message is back} other {# messages are back}}",
+    "unanswered": "{n, plural, one {Nobody has answered you yet} other {Nobody has answered # of your messages yet}}",
     "newLoginText": "Was it not you? Log the device out in the settings, and change your password.",
     "unknownBrowser": "an unknown browser"
   },

@@ -306,7 +306,7 @@ func TestMovingKeepsTheConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.Move(t.Context(), []Location{l}, Target{ID: e.boxes["1/Archive"], AccountID: 1}, 1, map[int64]uint32{id: 9}); err != nil {
+	if err := e.store.Move(t.Context(), []Location{l}, Target{ID: e.boxes["1/Archive"], AccountID: 1}, 1, map[int64]uint32{id: 9}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.groups(); got != "1 9" {

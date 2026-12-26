@@ -355,7 +355,7 @@ func TestHoldOnlyOne(t *testing.T) {
 func TestDeleteFolder(t *testing.T) {
 	eachServer(t, func(t *testing.T, e *env) {
 		e.mustCreate("Work", "Work/Old", "Workshop", "Trash")
-		const n = 2*folderPart + 10
+		const n = 3000
 		for i := range n {
 			e.deliver("Work", fmt.Sprint("m", i), "")
 		}

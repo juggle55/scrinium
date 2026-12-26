@@ -551,7 +551,8 @@
     "manage": "Manage",
     "save": "Save as template",
     "saveNote": "The signature, images and quoted messages are left out.",
-    "saved": "Template “{name}” saved"
+    "saved": "Template “{name}” saved",
+    "discardText": "The template has not been saved."
   },
   "unsubscribe": {
     "button": "Unsubscribe",

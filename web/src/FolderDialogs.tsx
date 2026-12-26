@@ -219,16 +219,24 @@ export function EmptyFolders({ folders }: { folders: Mailbox[] }) {
   const accounts = useQuery(accountsQuery).data;
   const contents = useContents(folders);
   const { left, run } = useParts();
-  const [allow, setAllow] = useState(false); // see "othersDeleted"
+  const [refused, setRefused] = useState<number>(); // the folder with "othersDeleted"
+  const allow = refused !== undefined;
   const role = folders[0].role === "junk" ? "junk" : "trash";
   const all = contents.data?.reduce((n, c) => n + c.messages, 0) ?? 0;
   const empty = useMutation({
-    mutationFn: async (allowExpunge: boolean) => {
+    mutationFn: async (allowed?: number) => {
       const list = contents.data!.filter((c) => c.messages > 0);
       for (const [i, c] of list.entries()) {
         const later = list.slice(i + 1).reduce((n, x) => n + x.messages, 0);
-        if (!(await run(() => api.emptyFolder(c.id, { uidValidity: c.uidValidity, uidNext: c.uidNext, allowExpunge }), later))) {
-          return false;
+        // Whoever has agreed for one folder has not seen what is in the next one.
+        const allowExpunge = c.id === allowed;
+        try {
+          if (!(await run(() => api.emptyFolder(c.id, { uidValidity: c.uidValidity, uidNext: c.uidNext, allowExpunge }), later))) {
+            return false;
+          }
+        } catch (err) {
+          setRefused(err instanceof ApiError && err.code === "othersDeleted" ? c.id : undefined);
+          throw err;
         }
       }
       return true;
@@ -239,7 +247,6 @@ export function EmptyFolders({ folders }: { folders: Mailbox[] }) {
         notify(t.actions.deleted({ n: all }));
       }
     },
-    onError: (err) => setAllow(err instanceof ApiError && err.code === "othersDeleted"),
     onSettled: () => reloadMail(),
   });
   const error = contents.error ?? empty.error;
@@ -266,7 +273,7 @@ export function EmptyFolders({ folders }: { folders: Mailbox[] }) {
       )}
       <Buttons close={empty.isPending ? t.folder.stop : all === 0 && contents.data ? t.close : t.cancel}>
         {all > 0 && !empty.isPending && (
-          <Button kind="danger" autoFocus onClick={() => empty.mutate(allow)}>
+          <Button kind="danger" autoFocus onClick={() => empty.mutate(refused)}>
             {allow ? t.actions.goOn : t.folder.empty}
           </Button>
         )}

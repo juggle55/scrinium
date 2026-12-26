@@ -551,7 +551,8 @@
     "manage": "Verwalten",
     "save": "Als Vorlage speichern",
     "saveNote": "Signatur, Bilder und zitierte Nachrichten bleiben weg.",
-    "saved": "Vorlage „{name}“ gespeichert"
+    "saved": "Vorlage „{name}“ gespeichert",
+    "discardText": "Die Vorlage ist noch nicht gespeichert."
   },
   "unsubscribe": {
     "button": "Abbestellen",

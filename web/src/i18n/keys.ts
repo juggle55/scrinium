@@ -1355,6 +1355,7 @@ export type Texts = {
     about: string;
     create: string;
     deleteTitle: (args: { name: string }) => string;
+    discardText: string;
     edit: (args: { name: string }) => string;
     find: string;
     formatted: string;

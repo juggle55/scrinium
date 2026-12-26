@@ -58,7 +58,7 @@ func (k *Keeper) State() State {
 	k.mu.Lock()
 	out.Error = k.failed
 	k.mu.Unlock()
-	names, err := k.names()
+	names, err := k.names(k.now())
 	if err != nil && out.Error == nil {
 		out.Error = explain(err)
 	}
@@ -111,7 +111,7 @@ func (k *Keeper) look(ctx context.Context) {
 }
 
 func (k *Keeper) makeDue(ctx context.Context, now time.Time) (made string, err error) {
-	names, err := k.names()
+	names, err := k.names(now)
 	if err != nil {
 		return "", err
 	}
@@ -149,9 +149,10 @@ func isOwn(name string) bool {
 	return err == nil
 }
 
-// names returns the backups in the directory, the oldest first.
-func (k *Keeper) names() ([]string, error) {
-	return k.list(isOwn)
+// names returns the backups in the directory, the oldest first. Those with a date that is still
+// to come are from a time when the clock was wrong. They stay, but do not stand for a night.
+func (k *Keeper) names(now time.Time) ([]string, error) {
+	return k.list(func(name string) bool { return isOwn(name) && name <= nameFor(now) })
 }
 
 func (k *Keeper) list(want func(name string) bool) (names []string, err error) {

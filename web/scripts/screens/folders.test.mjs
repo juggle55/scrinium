@@ -115,6 +115,29 @@ inBrowser("the junk folder asks before other messages go, too", "/mailbox/104", 
   assert.equal(api.messages.some((m) => m.mailboxId === 104), false);
 }, { othersDeleted: true });
 
+inBrowser("agreeing for one trash is not agreeing for the next", "/all/trash", wide, async (page, api) => {
+  await until(page, "button('Leeren')");
+  for (const [i, m] of api.messages.filter((m) => m.mailboxId === 100).slice(0, 4).entries()) {
+    m.mailboxId = i < 2 ? 105 : 205;
+  }
+  const left = (id) => api.messages.filter((m) => m.mailboxId === id).length;
+  await click(page, "Leeren");
+  await until(page, said("endgültig gelöscht"));
+  await inDialog(page, "Leeren");
+  await until(page, said("Wenn du fortfährst"));
+  await inDialog(page, "Fortfahren");
+  // It asks again, for the second one.
+  while (left(105) > 0) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  await until(page, said("Wenn du fortfährst"));
+  assert.ok(left(205) > 0);
+  await inDialog(page, "Fortfahren");
+  while (left(205) > 0) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}, { othersDeleted: true });
+
 inBrowser("in the junk folder, the same key says that something is not junk", "/mailbox/100", wide, async (page, api) => {
   await until(page, "document.querySelector('li[data-message=\"1002\"]')");
   await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");

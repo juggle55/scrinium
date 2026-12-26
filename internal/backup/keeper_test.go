@@ -112,3 +112,22 @@ func TestKeeperSaysWhatWentWrong(t *testing.T) {
 		t.Errorf("without a directory: %+v", s)
 	}
 }
+
+// The clock was wrong once. That must not end the backups until this day comes.
+func TestKeeperAfterAWrongClock(t *testing.T) {
+	k, names := newKeeper(t)
+	for _, step := range []struct{ at, want string }{
+		{"2026-12-30 04:00", "12-30"},
+		{"2026-12-20 04:00", "12-20 12-30"},
+		{"2026-12-20 05:00", "12-20 12-30"},
+		{"2026-12-21 04:00", "12-20 12-21 12-30"},
+		{"2026-12-22 04:00", "12-20 12-21 12-22 12-30"},
+		{"2026-12-23 04:00", "12-21 12-22 12-23 12-30"},
+	} {
+		k.now = func() time.Time { at, _ := time.Parse("2006-01-02 15:04", step.at); return at }
+		k.look(t.Context())
+		if got := names(); got != step.want {
+			t.Errorf("%s: %s, want %s", step.at, got, step.want)
+		}
+	}
+}

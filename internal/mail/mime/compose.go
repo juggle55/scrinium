@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/color"
 	_ "image/gif" // for NewInlineImage
 	_ "image/jpeg"
 	_ "image/png"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/emersion/go-message"
@@ -67,9 +69,13 @@ func NewInlineImage(data []byte) (InlineImage, error) {
 		return InlineImage{}, ErrNoImage
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > maxImageSide || config.Height > maxImageSide || config.Width*config.Height > maxImagePixels {
+	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > maxImageSide || config.Height > maxImageSide || config.Width*config.Height > maxImageMemory/pixelSize(config.ColorModel) {
 		return InlineImage{}, ErrNoImage
 	}
+	// A small file can be a large image. One at a time, so that many of them do not need the
+	// memory of a small server.
+	decoding.Lock()
+	defer decoding.Unlock()
 	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil { // cut off, for example
 		return InlineImage{}, ErrNoImage
 	}
@@ -78,8 +84,19 @@ func NewInlineImage(data []byte) (InlineImage, error) {
 
 const (
 	maxImageSide   = 20_000
-	maxImagePixels = 50_000_000 // more than cameras make; decoding takes four bytes for each
+	maxImageMemory = 200_000_000 // bytes, for 50 million ordinary pixels: more than cameras make
 )
+
+var decoding sync.Mutex
+
+// pixelSize is how many bytes a pixel takes at most when an image is decoded.
+func pixelSize(m color.Model) int {
+	switch m {
+	case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
+		return 8
+	}
+	return 4
+}
 
 // ErrNoImage means that a file cannot be shown in a text.
 var ErrNoImage = errors.New("not an image that a message can show")

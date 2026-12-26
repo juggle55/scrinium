@@ -41,6 +41,20 @@ func TestNewInlineImage(t *testing.T) {
 			t.Errorf("half a %s is an image", format)
 		}
 	}
+	// With 16 bits for each colour, the same number of pixels needs twice the memory.
+	deep := func(side int) []byte {
+		var b bytes.Buffer
+		if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&b, image.NewNRGBA64(image.Rect(0, 0, side, side))); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	if _, err := NewInlineImage(deep(1000)); err != nil {
+		t.Error(err)
+	}
+	if _, err := NewInlineImage(deep(5100)); err == nil {
+		t.Error("an image that needs more than 200 MB")
+	}
 	huge := picture(t, "png", 1, 1)
 	copy(huge[16:24], []byte{0, 1, 0, 0, 0, 1, 0, 0}) // 65536 x 65536
 	for name, data := range map[string]string{

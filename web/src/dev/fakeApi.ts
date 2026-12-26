@@ -436,10 +436,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }
       case "empty": {
         const { uidNext, allowExpunge } = body as FolderToEmpty;
-        if (othersDeleted && !allowExpunge) {
+        const old = inside([folder]).filter((m) => m.id < uidNext);
+        if (othersDeleted && !allowExpunge && old.length > 0) {
           return refused(409, { error: [{ code: "othersDeleted", text: "The server can only remove all messages marked as deleted at once, and this folder has 2 more of them.", values: { count: "2" } }] });
         }
-        const old = inside([folder]).filter((m) => m.id < uidNext);
         old.slice(0, partSize).forEach((m) => messages.splice(messages.indexOf(m), 1));
         return { left: Math.max(0, old.length - partSize) } satisfies FolderProgress;
       }

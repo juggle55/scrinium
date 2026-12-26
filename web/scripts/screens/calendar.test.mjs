@@ -343,6 +343,216 @@ inBrowser("a series from one event on", week, wide, async (page, api) => {
   assert.deepEqual([following, only], [true, false]);
 });
 
+/** The middle of the event, its lower edge, and the size of an hour and of a day in the week. */
+const placeOf = (page, key) => ask(page, `(() => {
+  const r = ${event(key)}.getBoundingClientRect();
+  const day = document.querySelectorAll("[data-view] .relative.border-l")[1]?.getBoundingClientRect().width ?? 0;
+  return { x: r.x + r.width / 2, y: r.y + Math.min(12, r.height / 2), end: r.bottom - 2, hour: 48, day };
+})()`);
+const breakfast = "5:";
+const meetings = "2:2026-12-22T09:00:00.000Z";
+const at = (api, id) => api.events.filter((e) => e.eventId === id).map((e) => `${e.start.slice(0, 16)}-${e.end.slice(11, 16)}`);
+const puts = (api) => api.asked.filter((a) => a.startsWith("PUT /calendar/events/")).map((a) => JSON.parse(a.slice(a.indexOf("{"))));
+/** Pulls an event by days and hours, and lets it go. */
+const pull = async (page, key, days, hours, edge = "y") => {
+  await until(page, event(key));
+  const p = await placeOf(page, key);
+  await page.mouse(["down", p.x, p[edge]], ["move", p.x + 3, p[edge] + 5], ["move", p.x + days * p.day, p[edge] + hours * p.hour], ["up", p.x + days * p.day, p[edge] + hours * p.hour]);
+};
+const settled = (page) => until(page, "!document.querySelector('[data-pending]') && !document.querySelector('.cursor-grabbing')");
+
+inBrowser("pulling an event to another day and time, and undo", week, wide, async (page, api) => {
+  await until(page, event(breakfast));
+  const p = await placeOf(page, breakfast);
+  await page.mouse(["down", p.x, p.y], ["move", p.x + 4, p.y + 8], ["move", p.x + p.day, p.y + 2 * p.hour]);
+  // It shows where it would go, before anything is stored.
+  await until(page, `document.querySelector('[data-pending]')?.innerText.includes("09:30") && document.querySelector(".cursor-grabbing")`);
+  const there = await placeOf(page, breakfast);
+  assert.ok(Math.abs(there.y - p.y - 2 * p.hour) < 2 && there.x > p.x + p.day / 2, JSON.stringify([p, there]));
+  assert.equal(puts(api).length, 0);
+  await page.mouse(["up", p.x + p.day, p.y + 2 * p.hour]);
+  await until(page, "button('Rückgängig') && document.body.innerText.includes('Termin verschoben')");
+  await settled(page);
+  assert.deepEqual(at(api, 5), ["2026-12-25T08:30-09:15"]);
+  assert.deepEqual(puts(api).map((b) => [b.times, b.title, b.repeat, b.only]), [[{ allDay: false, start: "2026-12-25T09:30", end: "2026-12-25T10:15", timeZone: "Europe/Berlin" }, undefined, undefined, false]]);
+  // Letting go was no click: neither on the event nor on the free time below.
+  assert.equal(await ask(page, `!!${panel}`), false);
+  await click(page, "Rückgängig");
+  await until(page, "document.body.innerText.includes('wieder an seinem alten Platz')");
+  assert.deepEqual(at(api, 5), ["2026-12-24T06:30-07:15"]);
+});
+
+inBrowser("the lower edge of an event moves only its end", week, wide, async (page, api) => {
+  await pull(page, breakfast, 0, 1, "end");
+  await until(page, "button('Rückgängig')");
+  assert.deepEqual(at(api, 5), ["2026-12-24T06:30-08:15"]);
+  await settled(page);
+  await pull(page, breakfast, 0, -6, "end");
+  await until(page, `${event(breakfast)}.getBoundingClientRect().height < 24`);
+  await settled(page);
+  assert.deepEqual(at(api, 5), ["2026-12-24T06:30-06:45"]);
+});
+
+inBrowser("a click, a double click and a hand that shakes change nothing", week, wide, async (page, api) => {
+  await until(page, event(breakfast));
+  const p = await placeOf(page, breakfast);
+  await page.mouse(["down", p.x, p.y], ["move", p.x + 2, p.y + 3], ["up", p.x + 2, p.y + 3]);
+  await until(page, `${title} === "Breakfast with Lea"`);
+  await page.press("Escape");
+  await until(page, `!${panel}`);
+  await page.mouse(["down", p.x, p.y], ["up", p.x, p.y], ["down", p.x, p.y], ["up", p.x, p.y]);
+  await until(page, `${title} === "Breakfast with Lea"`);
+  // Away and back to where it was.
+  const again = await placeOf(page, breakfast);
+  await page.mouse(["down", again.x, again.y], ["move", again.x, again.y + 90], ["move", again.x, again.y], ["up", again.x, again.y]);
+  await settled(page);
+  assert.equal(puts(api).length, 0);
+});
+
+inBrowser("Escape gives up, and leaves what is open", week, wide, async (page, api) => {
+  await openEvent(page, "6:");
+  const p = await placeOf(page, breakfast);
+  await page.mouse(["down", p.x, p.y], ["move", p.x, p.y + 100]);
+  await until(page, "document.querySelector('[data-pending]')");
+  await page.press("Escape");
+  await settled(page);
+  await page.mouse(["up", p.x, p.y]);
+  assert.equal(await ask(page, title), "Wrapping presents");
+  assert.equal(puts(api).length, 0);
+  // The next click counts again.
+  await press(page, event(breakfast));
+  await until(page, `${title} === "Breakfast with Lea"`);
+});
+
+inBrowser("one of a series, all of them, and nothing after all", week, wide, async (page, api) => {
+  const before = at(api, 2);
+  await pull(page, meetings, 1, 1);
+  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Alle Termine')");
+  assert.equal(await ask(page, "document.querySelector('[data-pending]')?.innerText.includes('11:00')"), true);
+  await page.press("Escape");
+  await settled(page);
+  assert.equal(puts(api).length, 0);
+  assert.deepEqual(at(api, 2), before);
+
+  await pull(page, meetings, 1, 1);
+  await click(page, "Nur diesen Termin");
+  await until(page, "button('Rückgängig')");
+  await settled(page);
+  assert.equal(at(api, 2).filter((x, i) => x !== before[i]).length, 1);
+  assert.deepEqual([puts(api)[0].only, puts(api)[0].key, puts(api)[0].repeat], [true, "2026-12-22T09:00:00.000Z", undefined]);
+  await click(page, "Rückgängig");
+  await until(page, "document.body.innerText.includes('wieder an seinem alten Platz')");
+  assert.deepEqual(at(api, 2), before);
+  await settled(page);
+
+  await pull(page, meetings, 1, 0);
+  await click(page, "Alle Termine");
+  await until(page, "document.body.innerText.includes('Termin verschoben')");
+  await settled(page);
+  const all = puts(api).at(-1);
+  // The first one of the series goes one day further, and so does the rule.
+  assert.deepEqual([all.only, all.times.start, all.repeat.weekdays], [false, "2026-11-11T10:00", [2]]);
+  assert.ok(at(api, 2).includes("2026-12-23T09:00-10:30") && at(api, 2).every((x, i) => x !== before[i]));
+  await click(page, "Rückgängig");
+  await until(page, "document.body.innerText.includes('wieder an seinem alten Platz')");
+  assert.deepEqual(at(api, 2), before);
+});
+
+inBrowser("this one and all after it have no way back", week, wide, async (page, api) => {
+  await pull(page, meetings, 0, 1);
+  await click(page, "Diesen und alle folgenden");
+  await until(page, "document.body.innerText.includes('Termin verschoben')");
+  assert.equal(await ask(page, "!!button('Rückgängig')"), false);
+  assert.deepEqual([puts(api)[0].following, puts(api)[0].times.start], [true, "2026-12-22T11:00"]);
+});
+
+inBrowser("participants are asked about, also on the way back", week, wide, async (page, api) => {
+  const lunch = api.events.find((e) => e.eventId === 5);
+  const person = (addr) => ({ name: "", addr, status: "accepted", optional: false, comment: "", told: "current" });
+  Object.assign(lunch, { senderId: 10, organizer: person("robin@example.org"), attendees: [person("robin@example.org"), person("lea@example.org")] });
+  await pull(page, breakfast, 1, 0);
+  await until(page, "document.querySelector('dialog[open]')?.innerText.includes('lea@example.org')");
+  await click(page, "Abbrechen");
+  await settled(page);
+  assert.deepEqual(at(api, 5), ["2026-12-24T06:30-07:15"]);
+  await pull(page, breakfast, 1, 0);
+  await click(page, "Speichern und 1 Nachricht senden");
+  await until(page, "button('Rückgängig')");
+  assert.deepEqual(puts(api).map((b) => b.notify), ["", "", "send"]);
+  assert.deepEqual(at(api, 5), ["2026-12-25T06:30-07:15"]);
+  await settled(page);
+  await click(page, "Rückgängig");
+  await click(page, "Speichern, ohne zu senden");
+  await until(page, "document.body.innerText.includes('wieder an seinem alten Platz')");
+  assert.deepEqual(at(api, 5), ["2026-12-24T06:30-07:15"]);
+});
+
+inBrowser("someone else has changed the event meanwhile", week, wide, async (page, api) => {
+  await until(page, event(breakfast));
+  const theirs = api.events.find((e) => e.eventId === 5);
+  Object.assign(theirs, { etag: "7", start: "2026-12-24T06:45:00.000Z", times: { ...theirs.times, start: "2026-12-24T07:45" } }); // and nobody has said so
+  await pull(page, breakfast, 1, 0);
+  await until(page, "document.body.innerText.includes('Nicht verschoben. Der Termin wurde inzwischen geändert.')");
+  assert.equal(puts(api).length, 0);
+  await settled(page);
+  await pull(page, breakfast, 1, 0);
+  await until(page, "button('Rückgängig')");
+  await settled(page);
+  theirs.etag = "20";
+  await click(page, "Rückgängig");
+  await until(page, "document.body.innerText.includes('Nicht zurückverschoben.')");
+  assert.deepEqual(at(api, 5), ["2026-12-25T06:45-07:15"]);
+});
+
+inBrowser("what cannot be moved: read-only calendars, and what others organize", week, wide, async (page, api) => {
+  for (const key of [grandma, "4:", "821:2026-12-24T13:00:00Z", "802:"]) {
+    await until(page, event(key));
+    await ask(page, `${event(key)}.scrollIntoView({ block: "center" })`);
+    const p = await placeOf(page, key);
+    await page.mouse(["down", p.x, p.y], ["move", p.x - 60, p.y + 60]);
+    await until(page, "document.querySelector('.cursor-not-allowed')");
+    assert.equal(await ask(page, "!!document.querySelector('[data-pending]')"), false, key);
+    await page.mouse(["up", p.x - 60, p.y + 60]);
+    await until(page, "!document.querySelector('.cursor-not-allowed')");
+    assert.equal(await ask(page, `!!${panel}`), false, key);
+    assert.equal(await ask(page, `!!${event(key)}.querySelector("[data-edge]")`), false, key);
+  }
+  assert.equal(puts(api).length, 0);
+}, { sharedCalendars: true });
+
+inBrowser("the hours scroll along near the edge", week, { width: 1440, height: 600 }, async (page, api) => {
+  await until(page, event(breakfast));
+  const p = await placeOf(page, breakfast);
+  await page.mouse(["down", p.x, p.y], ["move", p.x, p.y + 60], ["move", p.x, 596]);
+  await until(page, `(() => { const s = document.querySelector("[data-view] > div"); return s.scrollTop + s.clientHeight >= s.scrollHeight - 1; })()`);
+  await page.mouse(["up", p.x, 596]);
+  await until(page, "button('Rückgängig')");
+  const [start] = at(api, 5);
+  assert.ok(start > "2026-12-24T21:00" && start < "2026-12-24T23:00", start);
+});
+
+inBrowser("in the month, an event goes to another day and keeps its time", "/calendar/month/2026-12-24", wide, async (page, api) => {
+  await until(page, event(breakfast));
+  const cell = (day) => ask(page, `(() => { const r = [...document.querySelectorAll("[data-view] button")].find((b) => b.ariaLabel?.includes("${day}")).getBoundingClientRect(); return [r.x + r.width / 2, r.y + 50]; })()`);
+  const p = await placeOf(page, breakfast);
+  const [x, y] = await cell("16. Dezember 2026");
+  await page.mouse(["down", p.x, p.y], ["move", p.x - 20, p.y], ["move", x, y]);
+  await until(page, "document.querySelector('[data-pending]')");
+  await page.mouse(["up", x, y]);
+  await until(page, "button('Rückgängig')");
+  await settled(page);
+  assert.deepEqual(at(api, 5), ["2026-12-16T06:30-07:15"]);
+  assert.equal(await ask(page, `!!${panel}`), false);
+});
+
+inBrowser("a finger does not move events", "/calendar/day/2026-12-24", phone, async (page, api) => {
+  await until(page, event(breakfast));
+  const p = await placeOf(page, breakfast);
+  await page.swipe([p.x, p.y], [p.x, p.y + 100]);
+  assert.equal(await ask(page, "!!document.querySelector('[data-pending]')"), false);
+  assert.equal(puts(api).length, 0);
+});
+
 inBrowser("answering an invitation", week, wide, async (page, api) => {
   await openEvent(page, grandma);
   assert.ok(await ask(page, `${panel}.innerText.includes("Lea Bennett") && ${panel}.innerText.includes("vielleicht")`));

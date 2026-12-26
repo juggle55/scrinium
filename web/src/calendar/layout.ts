@@ -15,6 +15,8 @@ export type Entry = {
   lastDay: Day;
   /** Whole days, or at least 24 hours: a bar instead of a box between hours. */
   long: boolean;
+  /** It is being moved, and shows where it would go. */
+  pending?: boolean;
 };
 
 export function toEntry(event: CalendarEvent, calendar: Calendar, zone: string): Entry {
@@ -125,6 +127,8 @@ export function layoutRow(entries: Entry[], days: Day[]): Bar[] {
     .filter((b) => b.first <= b.last)
     .sort(
       (a, b) =>
+        // What is being moved must stay in view.
+        Number(!!b.entry.pending) - Number(!!a.entry.pending) ||
         a.first - b.first ||
         Number(b.entry.long) - Number(a.entry.long) ||
         (a.entry.long ? b.last - a.last : a.entry.start.minutes - b.entry.start.minutes),

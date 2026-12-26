@@ -127,6 +127,8 @@ export class Page {
   #chrome;
   #session;
   #context;
+  #pressed = false;
+  #downs = { at: "", count: 0 };
 
   constructor(chrome, session, context) {
     this.#chrome = chrome;
@@ -258,6 +260,23 @@ export class Page {
     await this.#send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     await this.#send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
     await this.#send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+
+  /** What a mouse does, one thing after the other: ["down", x, y], ["move", x, y], ["up", x, y]. */
+  async mouse(...steps) {
+    const types = { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" };
+    for (const [what, x, y] of steps) {
+      this.#pressed = what === "down" || (what === "move" && this.#pressed);
+      if (what === "down") {
+        // Twice at the same place is a double click.
+        const at = `${x} ${y}`;
+        this.#downs = { at, count: this.#downs.at === at ? this.#downs.count + 1 : 1 };
+      } else if (what === "move") {
+        this.#downs.at = "";
+      }
+      const button = what === "move" && !this.#pressed ? "none" : "left";
+      await this.#send("Input.dispatchMouseEvent", { type: types[what], x, y, button, buttons: this.#pressed ? 1 : 0, clickCount: what === "move" ? 0 : this.#downs.count, pointerType: "mouse" });
+    }
   }
 
   /** Moves a finger from one place to another, as [x, y]. */

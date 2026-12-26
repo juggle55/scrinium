@@ -97,12 +97,21 @@ export function wall(ms: number, zone: string): Wall {
  * The moment when a day begins. That is not always midnight: in some places
  * the clocks jump from 0:00 to 1:00.
  */
-export function startOfDay(day: Day, zone: string): number {
-  const midnight = toUTC(day);
-  const before = shown(midnight - dayLength, zone) - (midnight - dayLength);
-  const after = shown(midnight + dayLength, zone) - (midnight + dayLength);
-  const matches = [midnight - before, midnight - after].filter((ms) => shown(ms, zone) === midnight);
-  return matches.length > 0 ? Math.min(...matches) : midnight - before;
+export const startOfDay = (day: Day, zone: string): number => momentOf({ day, minutes: 0 }, zone);
+
+/** The moment when a clock in the zone shows this. If it skips that time, the clock is as much later. */
+export function momentOf({ day, minutes }: Wall, zone: string): number {
+  const local = toUTC(day) + minutes * 60_000;
+  const before = shown(local - dayLength, zone) - (local - dayLength);
+  const after = shown(local + dayLength, zone) - (local + dayLength);
+  const matches = [local - before, local - after].filter((ms) => shown(ms, zone) === local);
+  return matches.length > 0 ? Math.min(...matches) : local - before;
+}
+
+/** The same clock some minutes later, also on other days. */
+export function later({ day, minutes }: Wall, by: number): Wall {
+  const all = minutes + by;
+  return { day: addDays(day, Math.floor(all / 1440)), minutes: ((all % 1440) + 1440) % 1440 };
 }
 
 export const today = (now: number, zone: string): Day => wall(now, zone).day;

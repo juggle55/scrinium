@@ -32,7 +32,7 @@ export type Input = { before: Values; values: Values; event?: CalendarEventDetai
 export const eventKeeper = createKeeper<Input>();
 
 /** Asks which events of a series are meant. canFollow offers this one and all after it. */
-export function chooseScope(title: string, { repeats, canFollow }: { repeats: boolean; canFollow: boolean }, run: (scope: Scope) => void) {
+export function chooseScope(title: string, { repeats, canFollow }: { repeats: boolean; canFollow: boolean }, run: (scope: Scope) => void, onCancel?: () => void) {
   if (!repeats) {
     run({ only: false });
     return;
@@ -45,6 +45,7 @@ export function chooseScope(title: string, { repeats, canFollow }: { repeats: bo
       ...(canFollow ? [{ label: t.form.following, run: () => run({ only: false, following: true }) }] : []),
       { label: t.form.allEvents, run: () => run({ only: false }) },
     ],
+    onCancel,
   });
 }
 

@@ -80,7 +80,7 @@ func TestBuildWithImages(t *testing.T) {
 	show := func(upload int64) rich.Block {
 		return rich.Block{Kind: rich.Picture, Image: &rich.Image{Upload: upload, Alt: "A cat", Size: rich.Small}}
 	}
-	one, two := InlineImage{4711, "image/jpeg", 300, picture(t, "jpeg", 300, 2)}, InlineImage{4712, "image/png", 100, picture(t, "png", 100, 2)}
+	one, two := InlineImage{987654321, "image/jpeg", 300, picture(t, "jpeg", 300, 2)}, InlineImage{987654322, "image/png", 100, picture(t, "png", 100, 2)}
 	file := Attachment{Name: "a.pdf", Type: "application/pdf", Data: []byte("x")}
 	for _, c := range []struct {
 		name  string
@@ -89,11 +89,11 @@ func TestBuildWithImages(t *testing.T) {
 		want  string
 	}{
 		{"text only", rich.Doc{text}, nil, "alternative(plain html)"},
-		{"images", rich.Doc{text, show(4712), show(4711)}, nil, "alternative(plain related(html image/png image/jpeg))"},
-		{"the same one twice", rich.Doc{show(4711), show(4711)}, nil, "alternative(plain related(html image/jpeg))"},
+		{"images", rich.Doc{text, show(987654322), show(987654321)}, nil, "alternative(plain related(html image/png image/jpeg))"},
+		{"the same one twice", rich.Doc{show(987654321), show(987654321)}, nil, "alternative(plain related(html image/jpeg))"},
 		{"one that is gone", rich.Doc{show(1)}, nil, "alternative(plain html)"},
 		{"attachments", rich.Doc{text}, []Attachment{file}, "mixed(alternative(plain html) pdf)"},
-		{"both", rich.Doc{text, show(4711)}, []Attachment{file}, "mixed(alternative(plain related(html image/jpeg)) pdf)"},
+		{"both", rich.Doc{text, show(987654321)}, []Attachment{file}, "mixed(alternative(plain related(html image/jpeg)) pdf)"},
 	} {
 		o := Outgoing{MessageID: "id@x.test", Date: time.Now(), From: Address{Addr: "a@x.test"}, To: []Address{{Addr: "b@x.test"}}, Text: c.text.Text(), Rich: &c.text, Images: []InlineImage{one, two}, Attachments: c.files}
 		raw, err := o.Build()
@@ -103,7 +103,7 @@ func TestBuildWithImages(t *testing.T) {
 		if got := outline(t, raw); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
-		if strings.Contains(string(raw), "471") {
+		if strings.Contains(string(raw), "98765432") {
 			t.Errorf("%s: it tells the number of the upload", c.name)
 		}
 		m := Parse(raw)

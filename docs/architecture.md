@@ -1902,4 +1902,4 @@ books (task 42).
 | 2026-12-26 | What a DKIM signature covers is read from the message, not checked again (M13) | Checking it would need a new dependency and the DNS. If several signatures of a domain differ, there is no one click, so the result errs on the safe side |
 | 2026-12-26 | A mail for unsubscribing counts once it was sent, and a page only as opened (M13) | Otherwise the message would say something that nobody knows |
 | 2026-12-26 | Images are lines of their own, in three sizes (M13) | It fits into the flat structure, looks the same in every mail program, and works with a keyboard |
-| 2026-12-26 | Images are made smaller in the browser, not on the server (M13) | Go's standard library neither reads WebP nor turns photos the right way round, and the place where a photo was taken never leaves the device |
+| 2026-12-26 | Images are made smaller in the browser, not on the server (M13) | Go's standard library neither reads WebP nor turns photos the right way round, and the place where a photo was taken stays on the device, unless someone attaches the original |

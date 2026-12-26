@@ -165,3 +165,24 @@ func TestQuotedImages(t *testing.T) {
 		t.Errorf("reply: %q", got)
 	}
 }
+
+func TestFiftyImages(t *testing.T) {
+	o := Outgoing{MessageID: "id@x.test", Date: time.Now(), From: Address{Addr: "a@x.test"}, Rich: &rich.Doc{}, Text: "x"}
+	for i := range 50 {
+		o.Images = append(o.Images, InlineImage{int64(i + 1), "image/png", i + 1, picture(t, "png", i+1, 1)})
+		*o.Rich = append(*o.Rich, rich.Block{Kind: rich.Picture, Image: &rich.Image{Upload: int64(i + 1), Size: rich.Full}})
+	}
+	raw, err := o.BuildDraft(Recipients{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := ReadDraft(raw)
+	if err != nil || len(d.InText) != 50 || len(d.Attachments) != 0 {
+		t.Fatalf("%d images, %d attachments, %v", len(d.InText), len(d.Attachments), err)
+	}
+	for n, i := range d.Rich.Images() { // in the same order
+		if d.InText[i.Part].Width != n+1 {
+			t.Errorf("image %d is %d pixels wide", n+1, d.InText[i.Part].Width)
+		}
+	}
+}

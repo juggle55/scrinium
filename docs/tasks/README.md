@@ -53,6 +53,11 @@ previous one.
 | 40 | [Sharing: tables and managing shares](40-sharing.md) | M12 |
 | 41 | [Shared mail](41-shared-mail.md) | M12 |
 | 42 | [Shared calendars and address books](42-shared-calendars.md) | M12 |
+| 47 | [Backup and restore](47-backup.md) | M13 |
+| 48 | [Folders, junk and an empty trash](48-folders.md) | M13 |
+| 49 | [Unsubscribing from newsletters](49-unsubscribe.md) | M13 |
+| 50 | [Images in the text, and templates](50-images-templates.md) | M13 |
+| 51 | [Calendar: moving events, birthdays and other calendars](51-calendar-hands-on.md) | M13 |
 
 **The order is that of the table, not of the numbers:** 43 to 46 were written later and come
 before 39. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has

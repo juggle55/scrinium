@@ -48,15 +48,14 @@ const helpers = `
   window.subjects = () => all("[data-list] li[data-message]").map((li) => li.querySelector("button > span:nth-child(2)").innerText);
   window.heading = () => all("h1").map((h) => h.innerText).join("|");
   true`;
+const withHelpers = "(window.visible || (" + `(() => { ${helpers.replace(/true$/, "")} })()` + ", true))";
 /** Asks the page, which may have been loaded again. */
 export const ask = async (page, expression) => {
-  await page.run("window.visible || (" + `(() => { ${helpers.replace(/true$/, "")} })()` + ", true)");
+  await page.run(withHelpers);
   return page.run(expression);
 };
-export const until = async (page, expression) => {
-  await ask(page, "true");
-  await page.until(expression);
-};
+/** The helpers are asked for each time: the page may be loaded again while this waits. */
+export const until = (page, expression) => page.until(expression, withHelpers);
 export const click = async (page, name) => {
   await until(page, `button(${JSON.stringify(name)})`);
   await page.run(`button(${JSON.stringify(name)}).click()`);

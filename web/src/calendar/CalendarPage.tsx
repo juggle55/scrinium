@@ -8,6 +8,7 @@ import { layoutOf } from "../place.ts";
 import { calendarsQuery, davAccountQuery, receivedQuery } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useScreen } from "../screen";
+import { openTask } from "../tasks/useTasks.ts";
 import { areaPath } from "../settings/areas.ts";
 import { useShortcuts } from "../shortcuts";
 import { Button } from "../ui/Button";
@@ -172,6 +173,10 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
     timeZone,
     selected,
     onOpen: (entry) => {
+      if (entry.task) {
+        openTask("today", entry.task.id, { back: true });
+        return;
+      }
       if (entry.event.birthday) {
         navigate(contactPath(entry.event.birthday.contactId));
         return;

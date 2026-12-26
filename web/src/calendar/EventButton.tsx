@@ -1,5 +1,7 @@
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
-import { describe } from "./format.ts";
+import { describe, formatTime } from "./format.ts";
+import { tick, useMarked } from "../tasks/edit.ts";
+import { Tick } from "../tasks/TaskRow";
 import type { Entry } from "./layout.ts";
 import { cancelled, filled as fill } from "../themes/data.ts";
 
@@ -17,8 +19,39 @@ type Props = {
   children: ReactNode;
 };
 
-/** An event in any view. Its label tells screen readers everything. */
-export default function EventButton({ entry, timeZone, selected, onOpen, onGrab, filled, className = "", style, children }: Props) {
+/** An event in any view, or a task on the day it is due. Its label tells screen readers everything. */
+export default function EventButton(props: Props) {
+  return props.entry.task ? <TaskButton {...props} /> : <Button {...props} />;
+}
+
+/** Two buttons: one opens it, and one ticks it off. It is above the hours, where everything is filled. */
+function TaskButton({ entry, timeZone, onOpen, className = "", style, children }: Props) {
+  const task = entry.task!;
+  const label = describe(entry, timeZone);
+  const marked = useMarked().get(task.id);
+  return (
+    <div
+      data-event={entry.key}
+      data-due={task.id}
+      title={label}
+      style={{ ...style, ...fill(entry.calendar.color) }}
+      className={`flex overflow-hidden text-12 ${className}`}
+    >
+      <Tick small title={task.title} done={!!marked} priority={task.priority} disabled={entry.calendar.readOnly || marked !== undefined} onTick={() => void tick(task)} />
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => onOpen(entry)}
+        className={`min-w-0 flex-1 truncate pl-0.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${marked ? "line-through" : ""}`}
+      >
+        {!task.allDay ? `${formatTime(task.due, timeZone)} ` : ""}
+        {children}
+      </button>
+    </div>
+  );
+}
+
+function Button({ entry, timeZone, selected, onOpen, onGrab, filled, className = "", style, children }: Props) {
   const label = describe(entry, timeZone);
   const active = selected === entry.key;
   return (

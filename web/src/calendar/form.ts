@@ -35,6 +35,9 @@ export type Values = {
   senderId: number;
 };
 
+/** The fields about repeating, for tasks, too. */
+export type RepeatValues = Pick<Values, "startDay" | "unit" | "interval" | "weekdays" | "monthly" | "ends" | "until" | "count">;
+
 /** The zone of an event that only the event itself describes. */
 export const ownZone = "own";
 
@@ -43,7 +46,7 @@ export const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Numbe
 export const toTime = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-const noRepeat = (day: Day) => ({
+export const noRepeat = (day: Day) => ({
   unit: "" as const,
   interval: 1,
   weekdays: [weekday(day) - 1],
@@ -154,7 +157,7 @@ export function toRepeat(recurrence: string, start: Day, zone: string): Partial<
 }
 
 /** The repetition for a sentence, or nothing for "keep". */
-export function toRule(v: Values, formatDay: (day: Day) => string): Rule | undefined {
+export function toRule(v: RepeatValues, formatDay: (day: Day) => string): Rule | undefined {
   if (v.unit === "keep" || v.unit === "") {
     return undefined;
   }
@@ -201,7 +204,7 @@ const toTimes = (v: Values): EventTimes =>
     ? { allDay: true, start: v.startDay, end: addDays(v.endDay, 1), timeZone: "" }
     : { allDay: false, start: `${v.startDay}T${v.startTime}`, end: `${v.endDay}T${v.endTime}`, timeZone: v.timeZone };
 
-const toEventRepeat = (v: Values): EventRepeat => ({
+export const toEventRepeat = (v: RepeatValues): EventRepeat => ({
   unit: v.unit === "keep" ? "" : v.unit,
   interval: v.interval,
   weekdays: v.weekdays,
@@ -261,7 +264,7 @@ export const concernsOthers = (before: Values, now: Values): boolean =>
   before.people.length + now.people.length > 0 && Object.keys(changes(before, now)).some((key) => key !== "reminder" && key !== "calendarId");
 
 /** Without the fields that have no meaning for the chosen repetition. */
-const visibleRepeat = (v: Values) =>
+export const visibleRepeat = (v: RepeatValues) =>
   v.unit === "keep" || v.unit === ""
     ? v.unit
     : {

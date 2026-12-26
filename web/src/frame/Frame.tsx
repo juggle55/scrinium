@@ -11,6 +11,7 @@ import { BottomBar } from "../ui/BottomBar";
 import { Drawer, DrawerContent } from "../ui/Drawer";
 import { FolderRow } from "../ui/FolderRow";
 import { Column, ColumnContent, columnLabel, columnTitle, CreateButton } from "./Column";
+import { useHasTasks } from "../tasks/useTasks.ts";
 import { Accounts, Rail, useUnread } from "./Rail";
 
 type Props = {
@@ -56,12 +57,14 @@ export default function Frame({ user, place, opened, context, chosen, share, chi
 /** At the bottom of phones. */
 function Parts({ place }: { place: Place }) {
   const unread = useUnread();
+  const hasTasks = useHasTasks();
   return (
     <BottomBar
       label={t.frame.parts}
       parts={[
         { part: "mail", icon: "inbox", label: t.frame.mail, current: place.part === "mail", count: unread, countLabel: t.pages.unread({ n: unread }), onSelect: () => navigate("/") },
         { part: "calendar", icon: "calendar", label: t.pages.calendar, current: place.part === "calendar", onSelect: () => navigate("/calendar") },
+        ...(hasTasks || place.part === "tasks" ? [{ part: "tasks" as const, icon: "tasks" as const, label: t.pages.tasks, current: place.part === "tasks", onSelect: () => navigate("/tasks/today") }] : []),
         { part: "contacts", icon: "contacts", label: t.pages.contacts, current: place.part === "contacts", onSelect: () => navigate("/contacts") },
       ]}
     />

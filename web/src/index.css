@@ -95,9 +95,11 @@
   --color-mail: var(--mail);
   --color-calendar: var(--calendar);
   --color-contacts: var(--contacts);
+  --color-tasks: var(--tasks);
   --color-mail-text: var(--mail-text);
   --color-calendar-text: var(--calendar-text);
   --color-contacts-text: var(--contacts-text);
+  --color-tasks-text: var(--tasks-text);
   --color-folder-inbox: var(--folder-inbox);
   --color-folder-starred: var(--folder-starred);
   --color-folder-sent: var(--folder-sent);

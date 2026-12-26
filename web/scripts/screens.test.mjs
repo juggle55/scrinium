@@ -17,6 +17,7 @@ import "./screens/settings.test.mjs";
 import "./screens/sharedcalendar.test.mjs";
 import "./screens/sharedmail.test.mjs";
 import "./screens/shares.test.mjs";
+import "./screens/tasks.test.mjs";
 import "./screens/templates.test.mjs";
 import "./screens/users.test.mjs";
 import "./screens/writing.test.mjs";

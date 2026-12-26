@@ -4,18 +4,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
-import { calendarsQuery, eventsKey } from "../queries";
+import { calendarsQuery, eventsKey, preferencesQuery } from "../queries";
+import { dueDay } from "../tasks/tasks.ts";
+import { useOpenTasks } from "../tasks/useTasks.ts";
 import { besideForm } from "../place.ts";
 import { navigate, usePageState, usePath } from "../router";
 import { useScreen } from "../screen";
 import { useCollections } from "../useShares";
 import { addDays, calendarPath, dayForNew, readCalendar, startOfDay, today, visibleDays, wall, weekStart, type Day } from "./dates.ts";
 import type { PageState } from "./events";
-import { toEntry } from "./layout.ts";
+import { taskEntry, toEntry } from "./layout.ts";
+import { currentZone } from "./zone.ts";
 
 export const firstWeekday = weekStart(navigator.language);
-/** Asked each time, because it can change while the page is open. */
-export const currentZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+export { currentZone };
 
 const eventsStaleTime = 5 * 60_000; // changes are announced, see live.ts
 
@@ -39,13 +41,25 @@ export function useEntries(days: Day[], timeZone: string) {
   const calendars = useQuery({ ...calendarsQuery, enabled });
   const events = useQuery({ ...eventsQuery(days, timeZone), enabled });
   const list = calendars.data?.calendars;
+  // Those that are due on these days, unless the user wants them only in their own part.
+  const { tasks, lists } = useOpenTasks(!!useQuery(preferencesQuery).data?.tasksInCalendar);
+  const due = useMemo(
+    () =>
+      tasks.flatMap((x) => {
+        const day = dueDay(x, timeZone);
+        const list = lists.find((l) => l.id === x.listId);
+        return day && list && !x.busy && day >= days[0] && day <= days.at(-1)! ? [taskEntry(x, list, day)] : [];
+      }),
+    [tasks, lists, days, timeZone],
+  );
   const entries = useMemo(() => {
     const shown = new Map(list?.filter((c) => !c.hidden).map((c) => [c.id, c]));
-    return (events.data?.events ?? []).flatMap((e) => {
+    const dates = (events.data?.events ?? []).flatMap((e) => {
       const calendar = shown.get(e.calendarId);
       return calendar ? [toEntry(e, calendar, timeZone)] : [];
     });
-  }, [events.data, list, timeZone]);
+    return due.length > 0 ? [...dates, ...due] : dates;
+  }, [events.data, list, timeZone, due]);
   return { calendars, events, entries };
 }
 

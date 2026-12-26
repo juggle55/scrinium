@@ -10,6 +10,7 @@ import { firstFolder, type MailShare } from "../shared.ts";
 import { shareLabel } from "../sharing";
 import { Avatar } from "../ui/Avatar";
 import { moveFocus } from "../ui/focus.ts";
+import { useHasTasks } from "../tasks/useTasks.ts";
 import { RailItem, RailLine } from "../ui/RailItem";
 import { useShares } from "../useShares";
 
@@ -108,6 +109,7 @@ export function Accounts({ chosen, share, inRow = false, stops = true }: Account
 /** The narrow bar on the left. Tab leads to what is chosen, and the arrow keys to the rest. */
 export function Rail({ part, chosen, share }: { part: Part; chosen?: number; share?: MailShare }) {
   const statuses = useStatuses();
+  const hasTasks = useHasTasks();
   const login = !!useQuery(davAccountQuery).data?.username;
   const calendars = useQuery({ ...calendarsQuery, enabled: login }).data;
   const refresh = useMutation({
@@ -117,7 +119,7 @@ export function Rail({ part, chosen, share }: { part: Part; chosen?: number; sha
   });
   const syncing = calendars?.status?.state === "syncing" || [...statuses.values()].some((s) => s.state === "syncing");
   const page = (name: Exclude<Part, "mail">) => (
-    <RailItem icon={name} tone={name === "settings" ? "plain" : name} label={t.pages[name]} current={part === name} tabIndex={part === name ? undefined : -1} onClick={() => navigate(`/${name}`)} />
+    <RailItem icon={name} tone={name === "settings" ? "plain" : name} label={t.pages[name]} current={part === name} tabIndex={part === name ? undefined : -1} onClick={() => navigate(name === "tasks" ? "/tasks/today" : `/${name}`)} />
   );
   return (
     <nav aria-label={t.frame.rail} onKeyDown={moveFocus} className="flex w-16 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-surface-rail pt-3 pb-3 box-content [&>span]:my-0.5">
@@ -128,6 +130,7 @@ export function Rail({ part, chosen, share }: { part: Part; chosen?: number; sha
       </div>
       <div className="flex-1" />
       {page("calendar")}
+      {(hasTasks || part === "tasks") && page("tasks")}
       {page("contacts")}
       <RailLine />
       {page("settings")}

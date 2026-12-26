@@ -9,6 +9,8 @@ import { OriginTag } from "./OriginTag";
 import { useScreen } from "./screen";
 import { junkItem, type MessageActions, type Offered } from "./SelectionBar";
 import type { Origin } from "./shared.ts";
+import { taskFrom } from "./tasks/fromMessage.ts";
+import { useHasTasks } from "./tasks/useTasks.ts";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
 import { Menu, type MenuItem } from "./ui/Menu";
@@ -34,6 +36,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
   const phone = screen === "phone";
   const hidden = useTodayHidden();
   const login = useLogin();
+  const hasTasks = useHasTasks();
   const offersToday = hidden && login && layoutOf(screen, "mail", "message").today;
   const [commands, setCommands] = useState<Commands>();
   const loaded = messages.length > 0;
@@ -61,6 +64,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
     ...(loaded && changeable ? [{ label: t.move, icon: "move", onSelect: () => does.move(messages) } satisfies MenuItem] : []),
     ...(phone && loaded && changeable ? [{ ...junkItem(isJunk), onSelect: () => does.junk(messages) } satisfies MenuItem] : []),
     ...(commands ? viewItems(commands) : []),
+    ...(loaded && hasTasks ? [{ label: t.tasks.fromMessage, icon: "tasks", tone: "tasks", group: true, onSelect: () => void taskFrom(messages[0]) } satisfies MenuItem] : []),
     ...(offersToday ? [{ label: t.calendar.showToday, icon: "calendar", tone: "calendar", group: true, onSelect: () => hideToday(false) } satisfies MenuItem] : []),
   ];
 

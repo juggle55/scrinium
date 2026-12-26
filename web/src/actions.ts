@@ -1,4 +1,4 @@
-import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Template, type TemplateContent } from "./api";
+import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type TaskList, type Template, type TemplateContent } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { conversationKey, mailboxesQuery, viewsQuery } from "./queries";
@@ -18,6 +18,8 @@ export type Dialog =
   | { kind: "choose"; title: string; options: { label: string; run: () => void }[]; onCancel?: () => void }
   /** Without a calendar, it creates one. */
   | { kind: "calendar"; calendar?: Calendar }
+  /** The same for a list of tasks. */
+  | { kind: "taskList"; list?: TaskList }
   /** A calendar from an address. Without one, it subscribes to it. */
   | { kind: "subscription"; calendar?: Calendar }
   /** The same for an address book. */

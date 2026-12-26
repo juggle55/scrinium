@@ -1,4 +1,4 @@
-// Which lists are closed in the columns of the calendar and the contacts: one's own, and one for
+// Which lists are closed in the columns of the calendar, the tasks and the contacts: one's own, and one for
 // each person who shares something.
 // Only this device remembers it, until the user logs out: the names of others are in it.
 
@@ -32,7 +32,7 @@ function store(next: string[]) {
 }
 
 /** Whether a list is open, and how to change that. Without an owner, it is one's own. */
-export function useFold(kind: "calendar" | "addressbook") {
+export function useFold(kind: "calendar" | "tasks" | "addressbook") {
   const now = closed.use();
   return (owner?: string) => {
     const name = owner === undefined ? kind : `${kind}:${owner}`;

@@ -1,7 +1,7 @@
 // Where events go on the page, without React.
 
 import { addDays, daysBetween, wall, type Day, type Wall } from "./dates.ts";
-import type { Calendar, CalendarEvent } from "../api";
+import type { Calendar, CalendarEvent, Task, TaskList } from "../api";
 
 /** An event with everything needed to draw it. */
 export type Entry = {
@@ -17,7 +17,18 @@ export type Entry = {
   long: boolean;
   /** It is being moved, and shows where it would go. */
   pending?: boolean;
+  /** It is no event, but a task on the day it is due. */
+  task?: Task;
 };
+
+/** A task above the hours, also if it has a time. */
+export function taskEntry(task: Task, list: TaskList, day: Day): Entry {
+  const event: CalendarEvent = {
+    eventId: 0, calendarId: list.id, key: `task:${task.id}`, start: day, end: addDays(day, 1), allDay: true, title: task.title, location: "", repeats: task.repeats, cancelled: false, declined: false, incomplete: false, fixed: true,
+  };
+  const calendar: Calendar = { id: list.id, name: list.name, color: list.color, readOnly: list.readOnly, serverReadOnly: list.serverReadOnly, hidden: list.hidden, unreadable: 0, invitations: false, owner: list.owner };
+  return { ...toEntry(event, calendar, "UTC"), task };
+}
 
 export function toEntry(event: CalendarEvent, calendar: Calendar, zone: string): Entry {
   const base = { key: `${event.eventId}:${event.key}`, event, calendar };

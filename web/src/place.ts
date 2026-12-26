@@ -1,10 +1,11 @@
 // What an address shows, and what has its place where. This file needs nothing of the browser.
 
 import type { Mailbox, Role, View } from "./apiTypes.ts";
+import { readTasks, viewPath as taskViewPath } from "./tasks/tasks.ts";
 import { areaPath, areas, type Area, type AreaId } from "./settings/areas.ts";
 
 /** The parts of Scrinium. */
-export type Part = "mail" | "calendar" | "contacts" | "settings";
+export type Part = "mail" | "calendar" | "tasks" | "contacts" | "settings";
 
 /** The kinds of folders, in the order of the menu. */
 export const views: View[] = ["inbox", "starred", "sent", "drafts", "archive", "junk", "trash"];
@@ -27,6 +28,8 @@ export type Place = {
   message?: number;
   /** The open contact. */
   contact?: number;
+  /** The open task. */
+  task?: number;
   /** The open area of the settings. */
   area?: AreaId;
   /** The account that is open there, or a new one. 0 is one that cannot exist. */
@@ -59,7 +62,7 @@ export function readPlace(address: string, seen = areas): Place {
 }
 
 function readPage(address: string, seen: Area[]): Place {
-  const part = /^\/(calendar|contacts|settings)(\/|$)/.exec(address)?.[1] as Part | undefined;
+  const part = /^\/(calendar|tasks|contacts|settings)(\/|$)/.exec(address)?.[1] as Part | undefined;
   if (part === "settings") {
     const [, name, one, senders] = /^\/settings\/([\w-]+)(?:\/([\w-]+)(\/senders)?)?\/?$/.exec(address) ?? [];
     const area = seen.find((a) => a.id === name)?.id;
@@ -71,6 +74,10 @@ function readPage(address: string, seen: Area[]): Place {
       ...(area === "users" && one && !senders && { user: whom }),
       ...(area === "accounts" && one && { account: whom, senders: !!senders }),
     };
+  }
+  if (part === "tasks") {
+    const { view, task } = readTasks(address);
+    return { part, path: taskViewPath(view), ...(task && { task }) };
   }
   if (part) {
     const contact = id(/^\/contacts\/(\d+)\/?$/.exec(address)?.[1]);
@@ -122,7 +129,7 @@ export type Screen = "phone" | "medium" | "large" | "wide" | "widest";
 export const breakpoints = { medium: 48, large: 64, wide: 75, widest: 100 };
 
 /** What is open on a page and needs all of a phone. */
-export type Open = "message" | "event" | "contact" | "form" | "area";
+export type Open = "message" | "event" | "task" | "contact" | "form" | "area";
 
 export type Layout = {
   /** The narrow bar on the left. */

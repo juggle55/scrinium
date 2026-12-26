@@ -1026,6 +1026,7 @@ export type Texts = {
     settings: string;
     stuck: (args: { n: number }) => string;
     syncing: string;
+    tasks: string;
     unread: (args: { n: number }) => string;
     waiting: (args: { n: number }) => string;
   };
@@ -1299,10 +1300,12 @@ export type Texts = {
   shortcuts: {
     inCalendar: string;
     inContacts: string;
+    inTasks: string;
     keys: {
       archive: string;
       closeContact: string;
       closeEvent: string;
+      closeTask: string;
       delete: string;
       escape: string;
       filterContacts: string;
@@ -1312,6 +1315,7 @@ export type Texts = {
       junk: string;
       newContact: string;
       newEvent: string;
+      newTask: string;
       period: string;
       reply: string;
       replyAll: string;
@@ -1321,6 +1325,8 @@ export type Texts = {
       step: string;
       stepContact: string;
       stepInside: string;
+      stepTask: string;
+      tickTask: string;
       today: string;
       views: string;
       write: string;
@@ -1350,6 +1356,114 @@ export type Texts = {
     remindNote: string;
     subscribe: string;
     title: string;
+  };
+  taskList: {
+    change: string;
+    changeOne: (args: { name: string }) => string;
+    create: string;
+    hidden: string;
+    hide: string;
+    lists: string;
+    more: (args: { name: string }) => string;
+    name: string;
+    readOnly: string;
+    readOnlyNote: string;
+    remove: string;
+    removeForGood: string;
+    removeText: (args: { name: string }) => string;
+    removed: (args: { name: string }) => string;
+    save: string;
+    serverReadOnly: string;
+    show: string;
+    typeName: string;
+  };
+  tasks: {
+    add: string;
+    addInto: string;
+    adding: string;
+    allDay: string;
+    back: string;
+    below: (args: { title: string }) => string;
+    change: string;
+    check: (args: { title: string }) => string;
+    count: (args: { n: number }) => string;
+    create: string;
+    createFirst: string;
+    created: string;
+    discardText: string;
+    discarded: string;
+    doneOn: (args: { date: string }) => string;
+    due: string;
+    dueOn: (args: { date: string }) => string;
+    dueTime: string;
+    failed: (args: { reason: string }) => string;
+    finding: string;
+    fromMessage: string;
+    gone: string;
+    goneText: string;
+    groups: {
+      later: string;
+      noDate: string;
+      overdue: string;
+      today: string;
+    };
+    hasDue: string;
+    highPriority: string;
+    inCalendar: string;
+    isDone: (args: { title: string }) => string;
+    isOpen: (args: { title: string }) => string;
+    link: string;
+    list: string;
+    markDone: string;
+    mediumPriority: string;
+    messageGone: string;
+    nextOn: (args: { date: string }) => string;
+    noDue: string;
+    noList: string;
+    noParent: string;
+    noRepeats: string;
+    noWritable: string;
+    none: {
+      all: string;
+      done: string;
+      list: string;
+      soon: string;
+      today: string;
+    };
+    notCreated: (args: { reason: string }) => string;
+    notDone: (args: { reason: string }) => string;
+    notes: string;
+    openAgain: string;
+    outdated: string;
+    overdueOn: (args: { date: string }) => string;
+    parent: string;
+    priorities: {
+      high: string;
+      low: string;
+      medium: string;
+      none: string;
+    };
+    priority: string;
+    private: string;
+    remindDayBefore: (args: { time: string }) => string;
+    remindOnDay: (args: { time: string }) => string;
+    removed: string;
+    repeats: string;
+    restored: string;
+    saved: string;
+    settingsAbout: string;
+    showMessage: string;
+    showMore: (args: { n: string }) => string;
+    title: string;
+    uncheck: (args: { title: string }) => string;
+    views: {
+      all: string;
+      done: string;
+      soon: string;
+      today: string;
+    };
+    waiting: (args: { n: number }) => string;
+    what: string;
   };
   templates: {
     about: string;
@@ -1392,6 +1506,7 @@ export type Texts = {
     isDifferent: (args: { n: number }) => string;
     isInOtherBook: (args: { n: number }) => string;
     isInOtherCalendar: (args: { n: number }) => string;
+    isInOtherList: (args: { n: number }) => string;
     isNew: (args: { n: number }) => string;
     isSame: (args: { n: number }) => string;
     isTwice: (args: { n: number }) => string;
@@ -1402,6 +1517,7 @@ export type Texts = {
     more: (args: { n: number }) => string;
     newAddressBook: (args: { name: string }) => string;
     newCalendar: (args: { name: string }) => string;
+    newTaskList: (args: { name: string }) => string;
     noMail: string;
     nothing: string;
     others: (args: { n: number }) => string;
@@ -1418,6 +1534,7 @@ export type Texts = {
     start: (args: { n: number }) => string;
     stop: string;
     stopped: string;
+    tasks: (args: { n: number }) => string;
     title: string;
     undo: string;
     undoNote: string;

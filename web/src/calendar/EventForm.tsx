@@ -19,7 +19,7 @@ import { useUnsaved } from "../unsaved";
 import { isDay, today, weekday } from "./dates.ts";
 import { takePeople, addPeople } from "../people.ts";
 import { eventKeeper, type FormState, type Input as Entered } from "./events.ts";
-import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type Values } from "./form.ts";
+import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type RepeatValues, type Values } from "./form.ts";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import Participants from "./Participants";
 import { describeReminder, describeRule, nthWeekday, sayRule } from "./words.ts";
@@ -90,7 +90,7 @@ export default function EventForm(props: Props) {
 /** Where the last new event went, until the page is loaded again. */
 let lastCalendar: number | undefined;
 
-const reminders = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080].map((minutes) => minutes * 60);
+export const reminders = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080].map((minutes) => minutes * 60);
 const browserZones = Intl.supportedValuesOf("timeZone");
 
 function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: Props & { input: Entered; /** What the button on top does. */ close: RefObject<() => void> }) {
@@ -335,7 +335,7 @@ function DayAndTime({ label, timeLabel, day, time, min, allDay, onChange }: DayA
 }
 
 /** Keeps what the user is typing until it is a date: browsers report years such as 0002. */
-function DateInput({ value, min, label, onChange }: { value: string; min?: string; label?: string; onChange: (day: string) => void }) {
+export function DateInput({ value, min, label, onChange }: { value: string; min?: string; label?: string; onChange: (day: string) => void }) {
   const [typed, setTyped] = useState(value);
   const shown = useRef(value);
   if (shown.current !== value) {
@@ -360,7 +360,7 @@ function DateInput({ value, min, label, onChange }: { value: string; min?: strin
   );
 }
 
-function TimeZone({ value, known, onChange }: { value: string; known: string[]; onChange: (zone: string) => void }) {
+export function TimeZone({ value, known, onChange }: { value: string; known: string[]; onChange: (zone: string) => void }) {
   const zones = useMemo(() => [...new Set([...known, "UTC", ...browserZones])], [known.join()]);
   const label = (zone: string) => (zone === ownZone ? t.form.ownZone : zone === "" ? t.form.noZone : zone.replaceAll("_", " "));
   return (
@@ -376,9 +376,9 @@ function TimeZone({ value, known, onChange }: { value: string; known: string[]; 
   );
 }
 
-type RepetitionProps = { v: Values; set: (patch: Partial<Values>) => void; rule: string; keep: boolean; timeZone: string };
+type RepetitionProps = { v: RepeatValues; set: (patch: Partial<RepeatValues>) => void; rule: string; keep: boolean; timeZone: string };
 
-function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
+export function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
   const day = weekday(v.startDay) - 1;
   // 2024-01-01 was a Monday.
   const dayName = (i: number, style: "long" | "short") => formatDay(`2024-01-0${i + 1}`, { weekday: style });

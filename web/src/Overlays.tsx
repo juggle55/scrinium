@@ -15,7 +15,8 @@ import SendLater from "./SendLater";
 import ShareDialog from "./ShareDialog";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { PickTemplate, SaveTemplate } from "./Templates";
-import { calendarShortcuts, contactShortcuts, shortcuts } from "./shortcuts";
+import TaskListDialog from "./tasks/TaskListDialog";
+import { calendarShortcuts, contactShortcuts, shortcuts, taskShortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
 import { errorBox, warningBox } from "./ui/classes";
 import { Input } from "./ui/Field";
@@ -120,6 +121,7 @@ export default function Overlays() {
       {dialog?.kind === "pickTemplate" && <PickTemplate onPick={dialog.onPick} />}
       {dialog?.kind === "saveTemplate" && <SaveTemplate content={dialog.content} />}
       {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
+      {dialog?.kind === "taskList" && <TaskListDialog list={dialog.list} />}
       {dialog?.kind === "subscription" && <SubscriptionDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
       {dialog?.kind === "shortcuts" && (
@@ -128,6 +130,8 @@ export default function Overlays() {
           <p className="text-12 text-muted">{t.shortcuts.note}</p>
           <h3 className="text-14 font-semibold">{t.shortcuts.inCalendar}</h3>
           <ShortcutList list={calendarShortcuts} />
+          <h3 className="text-14 font-semibold">{t.shortcuts.inTasks}</h3>
+          <ShortcutList list={taskShortcuts} />
           <h3 className="text-14 font-semibold">{t.shortcuts.inContacts}</h3>
           <ShortcutList list={contactShortcuts} />
           <Buttons close={t.close} />

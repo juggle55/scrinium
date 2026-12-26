@@ -39,6 +39,14 @@ export const contactShortcuts: Shortcut[] = [
   ["Esc", "closeContact"],
 ];
 
+/** Only on the pages with tasks. */
+export const taskShortcuts: Shortcut[] = [
+  ["c", "newTask"],
+  ["j / k", "stepTask"],
+  ["e", "tickTask"],
+  ["Esc", "closeTask"],
+];
+
 const repeatable = "jk";
 /** On some keyboards these need Alt or AltGr. */
 const special = "#?/!";

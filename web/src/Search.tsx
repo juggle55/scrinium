@@ -17,6 +17,7 @@ import { errorText } from "./ui/classes";
 import { IconButton } from "./ui/IconButton";
 import { SearchField } from "./ui/SearchField";
 import { useKept } from "./useKept";
+import { useHasTasks } from "./tasks/useTasks.ts";
 import { useShares } from "./useShares";
 
 const typingDelay = 200;
@@ -50,12 +51,13 @@ export default function Search({ selected, writing }: { selected?: number; writi
   const state: SearchState = { query: "", from: "/", ...usePageState<SearchState>() };
   const { query, from } = state;
   const phone = useScreen() === "phone";
+  const hasTasks = useHasTasks();
   const accounts = useQuery(accountsQuery).data;
   const shares = useShares();
   const mailbox = useQuery(mailboxesQuery).data?.find((m) => m.id === state.mailbox);
   const only = state.only === "here" && !state.mailbox ? undefined : state.only;
   const mailboxId = only === "here" ? state.mailbox : undefined;
-  const inMail = only !== "contacts" && only !== "calendar";
+  const inMail = only !== "contacts" && only !== "calendar" && only !== "tasks";
   const found = useFound(query, only !== "here" && only !== "mail");
 
   const input = useRef<HTMLInputElement>(null);
@@ -146,6 +148,7 @@ export default function Search({ selected, writing }: { selected?: number; writi
           {mailbox && <option value="here">{t.searching.only({ folder: folderLabel(mailbox) })}</option>}
           <option value="contacts">{t.pages.contacts}</option>
           <option value="calendar">{t.pages.calendar}</option>
+          {hasTasks && <option value="tasks">{t.pages.tasks}</option>}
         </select>
       </div>
       {query !== "" && inMail && <Texts search={texts.search} onStart={() => void texts.start()} onCancel={texts.cancel} />}

@@ -15,7 +15,7 @@ const inSteps = (minutes: number) => Math.round(minutes / step) * step;
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
 
 /** Whether the user may move an event. */
-export const canMove = ({ event, calendar }: Entry) => !calendar.readOnly && !event.busy && !event.fixed;
+export const canMove = ({ event, calendar, task }: Entry) => !task && !calendar.readOnly && !event.busy && !event.fixed;
 
 const wallLength = ({ start, end }: { start: Wall; end: Wall }) => daysBetween(start.day, end.day) * 1440 + end.minutes - start.minutes;
 

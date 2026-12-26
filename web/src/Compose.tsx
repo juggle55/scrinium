@@ -406,6 +406,9 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const formatting: MenuItem = { label: t.editor.label, icon: "formatting", disabled: format.isPending || busy, onSelect: () => format.mutate() };
   const later: MenuItem = { label: t.compose.later, icon: "outbox", disabled: !ready, onSelect: sendLater };
+  const discardItem: MenuItem = { label: t.discard, icon: "trash", tone: "danger", disabled: busy, onSelect: askToDiscard, group: true };
+  /** There is little room for the bar, so that what is needed less is in its menu. */
+  const narrow = aside || (screen === "medium" && !alone);
   const say = send.isPending ? t.compose.sending : t.compose.send;
   const attachButton = <IconButton icon="attachment" label={t.compose.attach} disabled={busy || gone} onClick={() => picker.current?.click()} />;
   const closeButton = <IconButton icon="close" label={t.close} disabled={busy} onClick={close} />;
@@ -446,7 +449,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
               later,
               { ...formatting, label: content.rich ? t.editor.turnOff : t.editor.turnOn },
               ...templateItems,
-              { label: t.discard, icon: "trash", tone: "danger", disabled: busy, onSelect: askToDiscard, group: true },
+              discardItem,
             ]}
           >
             {(trigger) => <IconButton icon="more" label={t.blocks.more} disabled={busy} {...trigger} />}
@@ -454,7 +457,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
         </header>
       ) : (
         // Where there is little room, the state needs that of the lines between the groups.
-        <Toolbar label={t.compose.actions} className={aside || (screen === "medium" && !alone) ? "*:before:!hidden" : ""}>
+        <Toolbar label={t.compose.actions} className={narrow ? "*:before:!hidden" : ""}>
           {alone && <MenuButton />}
           <SplitButton align="left" shortcut="Control+Enter" disabled={!ready} onClick={() => sendAt()} menuLabel={t.compose.otherWays} items={[later]} className="mr-1 ml-1 shrink-0 wide:ml-0">
             {say}
@@ -465,10 +468,10 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
           </ToolbarGroup>
           {state}
           <ToolbarGroup>
-            <Menu label={t.blocks.more} items={templateItems}>
+            <Menu label={t.blocks.more} items={narrow ? [...templateItems, discardItem] : templateItems}>
               {(trigger) => <IconButton icon="more" label={t.blocks.more} disabled={busy} {...trigger} />}
             </Menu>
-            <IconButton icon="trash" tone="danger" label={t.discard} disabled={busy} onClick={askToDiscard} />
+            {!narrow && <IconButton icon="trash" tone="danger" label={t.discard} disabled={busy} onClick={askToDiscard} />}
             {closeButton}
           </ToolbarGroup>
         </Toolbar>

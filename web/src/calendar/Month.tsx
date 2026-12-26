@@ -46,6 +46,7 @@ export default function Month({ days, entries, month, onPull, onDrop, ...props }
       const { top, bottom } = scroller.current!.getBoundingClientRect();
       return [top, bottom];
     },
+    onOpen: props.onOpen,
     onPull,
     onDrop,
   });

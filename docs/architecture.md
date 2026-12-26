@@ -1954,3 +1954,5 @@ books (task 42).
 | 2026-12-26 | A mail for unsubscribing counts once it was sent, and a page only as opened (M13) | Otherwise the message would say something that nobody knows |
 | 2026-12-26 | Images are lines of their own, in three sizes (M13) | It fits into the flat structure, looks the same in every mail program, and works with a keyboard |
 | 2026-12-26 | Images are made smaller in the browser, not on the server (M13) | Go's standard library neither reads WebP nor turns photos the right way round, and the place where a photo was taken stays on the device, unless someone attaches the original |
+| 2026-12-26 | Tasks, putting mail away and rules live on the calendar and mail servers, and Scrinium only stores what they cannot (M14) | Phones and other programs have the same, and nothing is lost if Scrinium is |
+| 2026-12-26 | Rules never forward mail to other addresses (M14) | Whoever gets into Scrinium for a minute could otherwise read all mail from then on |

@@ -59,6 +59,11 @@ previous one.
 | 50 | [Images in the text, and templates](50-images-templates.md) | M13 |
 | 51 | [Calendar: moving events, birthdays and other calendars](51-calendar-hands-on.md) | M13 |
 | 52 | [Calendar: moving events by touch](52-moving-by-touch.md) | M13 |
+| 53 | [Tasks](53-tasks.md) | M14 |
+| 54 | [Later: putting mail away, and waiting for an answer](54-later.md) | M14 |
+| 55 | [Rules and holiday replies on the mail server](55-rules.md) | M14 |
+| 56 | [Contacts: groups, photos and duplicates](56-contacts-in-order.md) | M14 |
+| 57 | [Fewer clicks](57-fewer-clicks.md) | M14 |
 
 **The order is that of the table, not of the numbers:** 43 to 46 were written later and come
 before 39. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has

@@ -178,12 +178,12 @@ export class Page {
     return result.value;
   }
 
-  /** Waits until an expression is true. */
-  async until(expression) {
+  /** Waits until an expression is true. What it needs on the page goes into `first`, which is evaluated before it each time. */
+  async until(expression, first = "true") {
     const end = Date.now() + patience;
     for (;;) {
       // A page that is being loaded has no context to ask.
-      if (await this.run(`!!(${expression})`).catch(() => false)) {
+      if (await this.run(`${first} && !!(${expression})`).catch(() => false)) {
         return;
       }
       if (Date.now() > end) {

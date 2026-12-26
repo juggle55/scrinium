@@ -319,7 +319,8 @@ inBrowser("a text that the server refuses stays, and says why", "/m/1001", { ...
   await ask(page, `${subject}.select()`);
   await page.type("Short");
   await page.run("history.back()");
-  await until(page, path("/m/1001"));
+  // The address is already this one while the browser is on its way back to the form.
+  await until(page, `${path("/m/1001")} && !${field}`);
   assert.equal(api.drafts[0].subject, "Short");
 });
 

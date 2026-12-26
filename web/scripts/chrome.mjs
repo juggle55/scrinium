@@ -128,6 +128,7 @@ export class Page {
   #session;
   #context;
   #pressed = false;
+  #fingers = 0;
   #downs = { at: "", count: 0 };
 
   constructor(chrome, session, context) {
@@ -287,6 +288,16 @@ export class Page {
       await this.#send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(share) });
     }
     await this.#send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  /** What fingers do, one thing after the other: where all of them are on the page, as [x, y]. None is left after []. */
+  async fingers(...steps) {
+    for (const places of steps) {
+      const touchPoints = places.map(([x, y], id) => ({ x, y, id }));
+      const type = touchPoints.length > this.#fingers ? "touchStart" : touchPoints.length < this.#fingers ? "touchEnd" : "touchMove";
+      this.#fingers = touchPoints.length;
+      await this.#send("Input.dispatchTouchEvent", { type, touchPoints });
+    }
   }
 
   /** A picture as PNG. */

@@ -682,7 +682,10 @@ apply wherever the user is; for both, the browser sends its zone.
 - **`fixed`** in the list of events says that someone else has organized it, or that it is shared and has participants. The server checks
   each change as always.
 - **The pointer** (`usePull.ts`): mouse and pen, from 5 pixels on. The scrolling area captures it, because the event itself is drawn anew in
-  other places. The click that follows does not count. Fingers scroll and swipe.
+  other places. The click that follows does not count.
+- **A finger** scrolls and swipes, unless it stays on an event for 0.4 seconds first. Then the event is lifted, and a label at the top says
+  where it would go. A second finger gives up. All touches go to the element where they began, even when it has left the page because
+  the event is drawn in another day. So `holdTouch` listens there, or the browser would scroll after all.
 - **No undo after "this and all following",** and none after changed occurrences were dropped: two series do not become one again.
 
 ### Birthdays (M13)

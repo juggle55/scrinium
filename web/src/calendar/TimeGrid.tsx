@@ -36,6 +36,7 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
     },
     // Bars stay above the hours, wherever those are.
     area: (entry) => (entry.long ? undefined : [head.current!.getBoundingClientRect().bottom, scroller.current!.getBoundingClientRect().bottom]),
+    onOpen,
     onPull,
     onDrop,
   });

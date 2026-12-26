@@ -545,12 +545,151 @@ inBrowser("in the month, an event goes to another day and keeps its time", "/cal
   assert.equal(await ask(page, `!!${panel}`), false);
 });
 
-inBrowser("a finger does not move events", "/calendar/day/2026-12-24", phone, async (page, api) => {
+const pushes = `{
+  const push = history.pushState;
+  window.pushed = [];
+  history.pushState = function (state, title, path) { pushed.push(path); push.call(this, state, title, path); };
+}`;
+const lifted = "document.querySelector('[data-lifted] [data-pending]')";
+const calm = (page) => until(page, "!document.querySelector('[data-pending], [data-lifted], [data-target]')");
+/** Holds a finger on an event until it is lifted. It says where. */
+const lift = async (page, key) => {
+  await until(page, event(key));
+  await ask(page, `${event(key)}.scrollIntoView({ block: "center" })`);
+  const p = await placeOf(page, key);
+  await page.fingers([[p.x, p.y]]);
+  await until(page, lifted);
+  return p;
+};
+const scrolled = (page) => ask(page, "document.querySelector('[data-view] > div').scrollTop");
+
+inBrowser("an event that a finger holds goes to another day and time, and back", week, { ...phone, before: pushes }, async (page, api) => {
+  const p = await lift(page, breakfast);
+  const top = await scrolled(page);
+  assert.equal(await ask(page, "document.querySelector('[data-target]').innerText"), "Do., 24. Dez., 07:30–08:15 Uhr");
+  // Over the next day and further: the element where the touch began is gone by then.
+  await page.fingers([[p.x + 20, p.y + 20]], [[p.x + p.day, p.y + p.hour]]);
+  await until(page, "document.querySelector('[data-target]')?.innerText === 'Fr., 25. Dez., 08:30–09:15 Uhr'");
+  await page.fingers([[p.x + p.day, p.y + 1.5 * p.hour]], [[p.x + p.day, p.y + 2 * p.hour]]);
+  await until(page, "document.querySelector('[data-target]')?.innerText === 'Fr., 25. Dez., 09:30–10:15 Uhr'");
+  assert.equal(await scrolled(page), top);
+  assert.equal(puts(api).length, 0);
+  await page.fingers([]);
+  await until(page, "button('Rückgängig')");
+  await calm(page);
+  assert.deepEqual(at(api, 5), ["2026-12-25T08:30-09:15"]);
+  // It was no swipe, and no tap either.
+  assert.deepEqual([await page.run("pushed.length"), await ask(page, `!!${panel}`)], [0, false]);
+  await click(page, "Rückgängig");
+  await until(page, "document.body.innerText.includes('wieder an seinem alten Platz')");
+  assert.deepEqual(at(api, 5), ["2026-12-24T06:30-07:15"]);
+});
+
+inBrowser("sideways within the same day, a finger that holds an event does not swipe", "/calendar/day/2026-12-24", { ...phone, before: pushes }, async (page, api) => {
+  const p = await lift(page, breakfast);
+  await page.fingers([[p.x - 50, p.y]], [[p.x - 140, p.y + 4]], []);
+  await calm(page);
+  assert.deepEqual([await page.run("pushed.length"), puts(api).length, await ask(page, `!!${panel}`)], [0, 0, false]);
+});
+
+inBrowser("a finger that does not stay scrolls, and a tap opens, also a slow one", "/calendar/day/2026-12-24", phone, async (page, api) => {
   await until(page, event(breakfast));
   const p = await placeOf(page, breakfast);
-  await page.swipe([p.x, p.y], [p.x, p.y + 100]);
-  assert.equal(await ask(page, "!!document.querySelector('[data-pending]')"), false);
+  const top = await scrolled(page);
+  await page.swipe([p.x, p.y + 60], [p.x, p.y - 60]);
+  await until(page, `document.querySelector('[data-view] > div').scrollTop > ${top}`);
+  assert.equal(await ask(page, `!!${lifted}`), false);
+  // It rolls on for a while, and a finger would only stop it.
+  await page.run(`new Promise((resolve) => {
+    const s = document.querySelector("[data-view] > div");
+    let [last, same] = [-1, 0];
+    const look = () => {
+      same = s.scrollTop === last ? same + 1 : 0;
+      last = s.scrollTop;
+      return same > 10 ? resolve() : requestAnimationFrame(look);
+    };
+    look();
+  })`);
+  // The quick one first: right after another tap at the same place, it would be a double click.
+  await ask(page, `${event(breakfast)}.scrollIntoView({ block: "center" })`);
+  const again = await placeOf(page, breakfast);
+  await page.fingers([[again.x, again.y]], []);
+  await until(page, `${title} === "Breakfast with Lea"`);
+  await page.run("history.back()");
+  await until(page, `!${panel}`);
+  await lift(page, breakfast);
+  await page.fingers([]);
+  await until(page, `${title} === "Breakfast with Lea"`);
   assert.equal(puts(api).length, 0);
+});
+
+inBrowser("a second finger gives up, and so does the way back", week, phone, async (page, api) => {
+  let p = await lift(page, breakfast);
+  await page.fingers([[p.x, p.y + 90]]);
+  await until(page, "document.querySelector('[data-target]')?.innerText.includes('09:')");
+  await page.fingers([[p.x, p.y + 90], [p.x + 80, p.y + 200]]);
+  await calm(page);
+  await page.fingers([[p.x, p.y + 120], [p.x + 80, p.y + 200]], []);
+  p = await lift(page, breakfast);
+  await page.fingers([[p.x, p.y + 90]], [[p.x, p.y]], []);
+  await calm(page);
+  assert.deepEqual([puts(api).length, await ask(page, `!!${panel}`)], [0, false]);
+  assert.deepEqual(at(api, 5), ["2026-12-24T06:30-07:15"]);
+});
+
+inBrowser("what cannot be moved is not lifted", week, phone, async (page, api) => {
+  await until(page, event(grandma));
+  await ask(page, `${event(grandma)}.scrollIntoView({ block: "center" })`);
+  const p = await placeOf(page, grandma);
+  await page.fingers([[p.x, p.y]]);
+  await new Promise((resolve) => setTimeout(resolve, 700)); // longer than it takes to lift one
+  assert.equal(await ask(page, `!!${lifted}`), false);
+  await page.fingers([]);
+  assert.equal(puts(api).length, 0);
+});
+
+inBrowser("a finger asks the same about a series", "/calendar/week/2026-12-22", phone, async (page, api) => {
+  const before = at(api, 2);
+  const p = await lift(page, meetings);
+  await page.fingers([[p.x, p.y + 20]], [[p.x, p.y + p.hour]], []);
+  await click(page, "Nur diesen Termin");
+  await until(page, "button('Rückgängig')");
+  await calm(page);
+  assert.equal(at(api, 2).filter((x, i) => x !== before[i]).length, 1);
+});
+
+for (const [name, size] of Object.entries({ phone, tablet: { width: 1024, height: 768 } })) {
+  inBrowser(`in the month, a finger takes an event to another day: ${name}`, "/calendar/month/2026-12-24", size, async (page, api) => {
+    const p = await lift(page, breakfast);
+    const [x, y] = await ask(page, `(() => { const r = [...document.querySelectorAll("[data-view] button")].find((b) => b.ariaLabel?.includes("16. Dezember 2026")).getBoundingClientRect(); return [r.x + r.width / 2, r.y + 40]; })()`);
+    await page.fingers([[p.x - 20, p.y]], [[x, y]]);
+    await until(page, "document.querySelector('[data-target]')?.innerText.startsWith('Mi., 16. Dez.')");
+    await page.fingers([]);
+    await until(page, "button('Rückgängig')");
+    await calm(page);
+    assert.deepEqual(at(api, 5), ["2026-12-16T06:30-07:15"]);
+  }, { events: [5] });
+}
+
+inBrowser("on a tablet, the lower edge moves all of the event", week, { width: 1024, height: 768 }, async (page, api) => {
+  await until(page, event(breakfast));
+  const p = await placeOf(page, breakfast);
+  await page.fingers([[p.x, p.end]]);
+  await until(page, lifted);
+  await page.fingers([[p.x, p.end + 20]], [[p.x, p.end + p.hour]], []);
+  await until(page, "button('Rückgängig')");
+  await calm(page);
+  assert.deepEqual(at(api, 5), ["2026-12-24T07:30-08:15"]);
+});
+
+inBrowser("the hours scroll along under a finger", "/calendar/day/2026-12-24", phone, async (page, api) => {
+  const p = await lift(page, breakfast);
+  const bottom = await ask(page, "document.querySelector('[data-view] > div').getBoundingClientRect().bottom");
+  await page.fingers([[p.x, p.y + 60]], [[p.x, bottom - 6]]);
+  await until(page, `(() => { const s = document.querySelector("[data-view] > div"); return s.scrollTop + s.clientHeight >= s.scrollHeight - 1; })()`);
+  await page.fingers([]);
+  await until(page, "button('Rückgängig')");
+  assert.ok(at(api, 5)[0] > "2026-12-24T19:00", at(api, 5)[0]);
 });
 
 inBrowser("answering an invitation", week, wide, async (page, api) => {
@@ -599,11 +738,6 @@ inBrowser("without a login, the calendar only says so", "/calendar", wide, async
   assert.deepEqual(await ask(page, `[heading(), !!${small}, !!button("Neuer Termin")]`), ["Kalender", false, false]);
 }, { login: false });
 
-const pushes = `{
-  const push = history.pushState;
-  window.pushed = [];
-  history.pushState = function (state, title, path) { pushed.push(path); push.call(this, state, title, path); };
-}`;
 inBrowser("a finger leads through the days on a phone", week, { ...phone, before: pushes }, async (page) => {
   await loaded(page);
   await page.swipe([300, 600], [90, 610]);

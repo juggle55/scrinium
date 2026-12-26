@@ -273,6 +273,34 @@ Lists show the start of each text. The sync loads it after the message itself
   the one the user picked (`accounts.archive_folder`); on Gmail it is "All
   Mail". Deleting for good only works inside the trash.
 
+### Folders, emptying and "not junk" (M13)
+
+`internal/mail/sync/folders.go`, `internal/server/folders.go`, and in the browser `FolderDialogs.tsx`.
+
+- **A folder that is renamed or moved here keeps its id,** and so do those inside, with their messages, shares and
+  what was read here. After the server has confirmed, `cache.Rename` changes the names in one transaction, also
+  that of the chosen archive and the places of draft copies. A folder that another program renames is still a new one.
+- **Nothing else syncs the account meanwhile:** `Manager.hold` stops its worker, as `Change` does, but leaves the other
+  accounts alone while the mail server is asked. If the connection breaks after `RENAME`, a new one asks which name
+  exists.
+- **At the top, there are two names,** `Work` and `INBOX/Work`, because some servers only allow the second. The page
+  shows no difference, so neither may exist.
+- **Folders with a purpose** are neither renamed nor deleted here. No folder is renamed to a name that would give it a purpose,
+  because that could not be taken back.
+- **Deleting** moves the messages to the trash first, and only removes folders that are empty then. **On Gmail** the messages stay
+  where they are: a folder is a label there, and moving them to the trash would take them out of "All Mail", too.
+- **In parts:** deleting and emptying take 500 messages for each request and answer how many are left. The browser asks again,
+  shows the progress, and stops when the dialog is closed. Nothing goes on in the background.
+- **Emptying** takes only what is below the `UIDNEXT` of the moment when the question was shown. What arrives later stays.
+- The numbers in the dialogs come from the server (`GET /mailboxes/{id}/contents`), because the cache may not have
+  everything yet.
+- `DELETE /mailboxes/{id}` refuses a folder with messages unless `withMessages` is set, so that a new folder can be taken back without a risk.
+- **Junk:** moving into the junk folder sets `$Junk`, and moving out of it `$NotJunk`, if the folder keeps keywords
+  (`PERMANENTFLAGS`). That holds for every move, so undo teaches a filter the opposite again. Messages that go to the trash
+  say nothing. Images in the junk folder are never loaded without asking.
+- **Names in UTF-8:** go-imap writes them like that as soon as a server has IMAP4rev2, so `connect.IMAP` sends `ENABLE UTF8=ACCEPT`.
+  Without it, Dovecot 2.4 does not open a folder with an umlaut.
+
 ### Writing and sending
 
 - **Drafts** and their attachments live in SQLite and are saved two seconds
@@ -1532,8 +1560,8 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
   Radicale.
 - `shares` has owner, kind, target (an account, mailbox or collection), grantee
   and permission. Everything is `ON DELETE CASCADE`, so a deleted account,
-  folder, collection or user ends its shares. A renamed folder is a new folder
-  and loses them, as it loses its cache.
+  folder, collection or user ends its shares. A folder that another
+  program renames is a new folder and loses them, as it loses its cache.
 - **One package decides who may do what: `internal/access`** (task 33, M10,
   before there are shares). Every handler
   that takes an id from the browser asks it, instead of filtering by
@@ -1821,3 +1849,6 @@ books (task 42).
 | 2026-12-26 | Keeping order comes before new kinds of things, such as tasks (M13) | A good backup makes everything after it safer, and folders and newsletters concern everybody every day |
 | 2026-12-26 | Users who were locked or deleted since a backup come back locked (M13) | Otherwise a restore would let someone in again who was put out for a reason. Unlocking takes one click |
 | 2026-12-26 | Backups cannot be downloaded in the browser (M13) | An open session of an administrator would be enough to take everything of everybody |
+| 2026-12-26 | On Gmail, deleting a folder leaves its messages alone (M13) | Moving them to the trash first, as elsewhere, would delete them from "All Mail" and all other labels |
+| 2026-12-26 | The browser asks for one part after another when a folder is emptied or deleted (M13) | It needs no queue, shows how far it is, and whoever closes the page has stopped it |
+| 2026-12-26 | Only the owner manages and empties folders (M13) | A share is about messages. What others delete goes to the owner's trash, and nobody else should be able to empty that at once |

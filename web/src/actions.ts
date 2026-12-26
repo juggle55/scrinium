@@ -14,14 +14,14 @@ export type Notice = { key: number; text: string; failed: boolean; undo?: () => 
 export type Dialog =
   | { kind: "move"; messages: Target[]; onDone: () => void }
   | { kind: "archive"; messages: Target[] }
-  | { kind: "confirm"; title: string; text: string; button: string; run: () => void }
-  | { kind: "choose"; title: string; options: { label: string; run: () => void }[] }
+  | { kind: "confirm"; title: string; text: string; button: string; run: () => void; onCancel?: () => void }
+  | { kind: "choose"; title: string; options: { label: string; run: () => void }[]; onCancel?: () => void }
   /** Without a calendar, it creates one. */
   | { kind: "calendar"; calendar?: Calendar }
   /** The same for an address book. */
   | { kind: "addressBook"; addressBook?: AddressBook }
   /** Asks whether participants should be told. */
-  | { kind: "notices"; notices: EventNotice[]; removing: boolean; /** Missing if nothing can be sent. */ onSend?: () => void; onSilent: () => void }
+  | { kind: "notices"; notices: EventNotice[]; removing: boolean; /** Missing if nothing can be sent. */ onSend?: () => void; onSilent: () => void; onCancel?: () => void }
   /** Where a message comes from. */
   | { kind: "origin"; message: MessageDetail }
   /** Asks how to end a newsletter. */
@@ -57,6 +57,14 @@ export const useActionState = store.use;
 
 export const showDialog = (dialog: Dialog) => update({ dialogs: [...store.get().dialogs, dialog] });
 export const closeDialog = () => update({ dialogs: store.get().dialogs.slice(1) });
+/** Closes it without an answer. */
+export function cancelDialog() {
+  const [dialog] = store.get().dialogs;
+  closeDialog();
+  if (dialog && "onCancel" in dialog) {
+    dialog.onCancel?.();
+  }
+}
 export const closeNotice = () => update({ notice: undefined });
 
 /** Says what has happened, at the bottom of the page. */

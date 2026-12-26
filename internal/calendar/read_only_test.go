@@ -267,3 +267,32 @@ func TestInvitedInAReadOnlyAccount(t *testing.T) {
 		}
 	})
 }
+
+// TestWhatCannotBeMoved is about lists: who has organized something decides.
+func TestWhatCannotBeMoved(t *testing.T) {
+	eachEditor(t, func(b *editBench) {
+		b.account()
+		event := func(name string, lines ...string) string {
+			return davtest.Event("fixed-"+name, "20260105T090000Z", "Edit "+name, append(lines, "DTEND:20260105T100000Z")...)
+		}
+		b.put("alone.ics", event("alone"))
+		b.put("mine.ics", event("mine", "ORGANIZER:mailto:me@x.test", "ATTENDEE:mailto:you@x.test"))
+		b.put("plus.ics", event("plus", "ORGANIZER:MAILTO:ME+work@x.test", "ATTENDEE:mailto:you@x.test"))
+		b.put("theirs.ics", event("theirs", "ORGANIZER:mailto:boss@x.test", "ATTENDEE:mailto:me@x.test"))
+		b.Now(1)
+		b.Settle()
+		p, err := b.store.Events(context.Background(), 1, time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 6, 0, 0, 0, 0, time.UTC), time.UTC)
+		if err != nil {
+			b.T.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, e := range p.Events {
+			got[e.Title] = e.Fixed
+		}
+		for name, want := range map[string]bool{"alone": false, "mine": false, "plus": false, "theirs": true} {
+			if fixed, ok := got["Edit "+name]; !ok || fixed != want {
+				b.T.Errorf("%s: %v, there: %v", name, fixed, ok)
+			}
+		}
+	})
+}

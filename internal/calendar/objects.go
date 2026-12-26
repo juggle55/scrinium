@@ -32,6 +32,9 @@ type Occurrence struct {
 	Incomplete bool `json:"incomplete"`
 	// Busy is a private event of someone else. Only its time is there, and it cannot be opened.
 	Busy bool `json:"busy,omitempty"`
+	// Fixed means that the user cannot move it, although they may write in the calendar: someone
+	// else has organized it, or it is shared and has participants. Only lists say so.
+	Fixed bool `json:"fixed,omitempty"`
 
 	start, end time.Time
 }
@@ -61,9 +64,12 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 		if err != nil {
 			continue // cannot happen, it was readable before
 		}
-		open := true
+		by := obj.Organizer()
+		open, fixed := true, by != "" && !own.has(by)
 		if stored.Shared {
-			open, _ = ics.ForOthers(stored.Data)
+			var alone bool
+			open, alone = ics.ForOthers(stored.Data)
+			fixed = !alone
 		}
 		for _, o := range obj.Expand(from, to, loc, budget) {
 			event := toOccurrence(stored.ID, stored.CollectionID, o, loc)
@@ -73,7 +79,7 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 				}
 				continue
 			}
-			event.Declined = own.declined(o)
+			event.Declined, event.Fixed = own.declined(o), fixed
 			out.Events = append(out.Events, event)
 		}
 	}

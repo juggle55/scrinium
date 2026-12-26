@@ -669,6 +669,21 @@ IANA name, then its Windows name (the table is generated from the Unicode CLDR),
 then in the event's own `VTIMEZONE`. Whole days are dates, and times without a zone
 apply wherever the user is; for both, the browser sends its zone.
 
+### Moving events with a pointer (M13)
+
+- **It is a change like in the form.** `moveEvent.ts` loads the event, asks which of a series are meant, pulls the values of the form
+  (`pullValues`) and sends `changes`, with the ETag it has just seen. If the times are not those on the page, it stops there.
+- **What counts is how far it was pulled, on the clock of the event.** So an event in New York keeps its zone, a series goes as far
+  as the one that was pulled, with all its weekdays, and the change of the clocks does not shift anything.
+- **Rules that the form cannot show** (`unit: "keep"`) cannot be shifted to other days. Single events of them can.
+- **Until the server has answered,** the page shows a calculated event in the new place, marked as `pending`. All of the layout is as for
+  any other. It stays until the lists are new, so nothing jumps back.
+- **`fixed`** in the list of events says that someone else has organized it, or that it is shared and has participants. The server checks
+  each change as always.
+- **The pointer** (`usePull.ts`): mouse and pen, from 5 pixels on. The scrolling area captures it, because the event itself is drawn anew in
+  other places. The click that follows does not count. Fingers scroll and swipe.
+- **No undo after "this and all following",** and none after changed occurrences were dropped: two series do not become one again.
+
 ### Contacts (M5)
 
 - **Reading** accepts vCard 2.1, 3.0 and 4.0 as Apple, Google, Outlook, Thunderbird and

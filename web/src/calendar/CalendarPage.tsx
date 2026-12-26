@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MenuButton } from "../frame/MenuButton";
 import { say, t } from "../i18n";
@@ -18,6 +18,8 @@ import EventDetails from "./EventDetails";
 import EventForm from "./EventForm";
 import { type PageState } from "./events.ts";
 import type { Entry } from "./layout.ts";
+import { moved, type Pull } from "./move.ts";
+import { moveEvent } from "./moveEvent";
 import List from "./List";
 import Month from "./Month";
 import { eventsQuery, firstWeekday, useCalendarPlace, useEntries, useLogin, useNewEvent, useNow } from "./shown";
@@ -37,6 +39,9 @@ export type ViewProps = {
   onDay: (day: Day) => void;
   /** Creates an event. Missing if there is no calendar to write into. */
   onNew?: (day: Day, minutes: number) => void;
+  /** An event is being pulled somewhere, or not any more. Missing while the last one is stored. */
+  onPull?: (entry: Entry, pull?: Pull) => void;
+  onDrop?: (entry: Entry, pull: Pull) => void;
 };
 
 type Props = { /** The form for a message, in the place of an event. */ writing?: ReactNode };
@@ -144,9 +149,21 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
 
   const status = calendars.data?.status;
   const loading = !events.data ? !events.isError : status?.state === "syncing";
+  // Where an event would go. It stays there until the server has answered and the list is new.
+  const [target, setTarget] = useState<{ entry: Entry; stored: boolean }>();
+  const shown = useMemo(() => (target ? entries.map((e) => (e.key === target.entry.key ? target.entry : e)) : entries), [entries, target]);
+  const onPull = (entry: Entry, pull?: Pull) => setTarget(pull && { entry: moved(entry, pull, timeZone), stored: false });
+  const onDrop = async (entry: Entry, pull: Pull) => {
+    setTarget({ entry: moved(entry, pull, timeZone), stored: true });
+    const event = await moveEvent(entry.event, pull, timeZone);
+    setTarget(undefined);
+    if (event && selected === entry.key) {
+      show({ event: { id: event.eventId, key: event.key } }, true);
+    }
+  };
   const props: ViewProps = {
     days,
-    entries,
+    entries: shown,
     today: present,
     now,
     timeZone,
@@ -159,6 +176,7 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
     },
     onDay: (d) => go("day", d),
     onNew: createAt,
+    ...(!target?.stored && { onPull, onDrop: (entry, pull) => void onDrop(entry, pull) }),
   };
   const panel = writing || (open ? (
     <EventDetails

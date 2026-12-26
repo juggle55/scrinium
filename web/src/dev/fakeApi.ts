@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
-  DraftSummary, EventAnswer, EventChange, EventRemoval, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
+  DraftSummary, EventAnswer, EventChange, EventRefusal, EventRemoval, EventTimes, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
   PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
 } from "../apiTypes.ts";
 import { startOfDay, wall } from "../calendar/dates.ts";
@@ -526,7 +526,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         location: "", description: "", cancelled: false, ...e, title: long && e.eventId === 1 ? `${e.title} ${word}` : e.title, start, end, key: weeks ? start : "", allDay, repeats: weeks > 0, declined: false, incomplete: false,
         url: "", timeZone: allDay ? "" : zone, recurrence: weeks ? "FREQ=WEEKLY" : "", organizer: organizer ? person(...organizer, "") : null, attendees: attendees.map((a) => person(...a)),
         reminders: reminders.map((secondsBefore) => ({ secondsBefore })), times: { allDay, start: allDay ? start : local(start), end: allDay ? end : local(end), timeZone: allDay ? "" : zone },
-        etag: "1", mine: mine ? { address: accounts[0]?.email ?? "", senderId: 10, status: mine } : null, senderId: 0, canFollow: weeks > 0 && i > 0, unsent: 0,
+        etag: "1", mine: mine ? { address: accounts[0]?.email ?? "", senderId: 10, status: mine } : null, fixed: !!organizer, senderId: 0, canFollow: weeks > 0 && i > 0, unsent: 0,
       };
     });
   });
@@ -937,7 +937,32 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return change(e, body as NewEvent);
       }
       case "GET /calendar/events/#": return found(Number(path.split("/").at(-1)), query.get("key"));
-      case "PUT /calendar/events/#": return change(found(Number(path.split("/").at(-1)), (body as EventChange).key)!, body as EventChange);
+      case "PUT /calendar/events/#": {
+        const { etag, key, only, following, notify, times } = body as EventChange;
+        const e = found(Number(path.split("/").at(-1)), only || following ? key : null) ?? found(Number(path.split("/").at(-1)), null);
+        if (e?.etag !== etag) {
+          return refused(409, { error: text("eventConflict", "Someone else has changed it."), reason: e ? "changed" : "deleted", current: e ?? null } satisfies EventRefusal);
+        }
+        const others = e.senderId ? e.attendees.filter((a) => a.addr !== e.organizer?.addr) : [];
+        if (times && !notify && others.length > 0) {
+          return refused(409, { error: text("eventConflict", "The participants have to know."), reason: "notify", current: null, notices: others.map(({ name, addr }) => ({ name, addr, kind: "update" })) } satisfies EventRefusal);
+        }
+        if (times && !times.allDay && !only) {
+          // The others of the series go as far as this one.
+          const by = (start: keyof Pick<EventTimes, "start" | "end">) => Date.parse(moment(times[start], times.timeZone)) - Date.parse(e[start]);
+          const [first, last] = [by("start"), by("end")];
+          events.filter((x) => x !== e && x.eventId === e.eventId && x.start > e.start).forEach((x) => {
+            const [start, end] = [new Date(Date.parse(x.start) + first).toISOString(), new Date(Date.parse(x.end) + last).toISOString()];
+            Object.assign(x, { start, end, key: start, times: { ...times, start: local(start), end: local(end) } });
+          });
+        }
+        events.forEach((x) => x.eventId === e.eventId && (x.etag = String(Number(etag) + 1)));
+        const saved = change(e, body as EventChange);
+        if (e.repeats && !only) {
+          e.key = e.start;
+        }
+        return saved;
+      }
       case "DELETE /calendar/events/#": {
         const { key, only } = body as EventRemoval;
         removed = events.filter((e) => e.eventId === Number(path.split("/").at(-1)) && (!only || e.key === key));

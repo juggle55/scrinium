@@ -139,6 +139,18 @@ func OrganizerOf(data string) (addr, sentBy string) {
 	return "", ""
 }
 
+// Organizer returns the address of the organizer, or nothing.
+func (o *Object) Organizer() string {
+	for _, e := range slices.Concat(o.events, o.changed) {
+		if p := e.props.Get(ical.PropOrganizer); p != nil {
+			if addr := mailAddress(p.Value); addr != "" {
+				return addr
+			}
+		}
+	}
+	return ""
+}
+
 func mailAddress(value string) string {
 	value = strings.Trim(strings.TrimSpace(value), `"`)
 	if len(value) > 7 && strings.EqualFold(value[:7], "mailto:") {

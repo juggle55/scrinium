@@ -134,6 +134,9 @@ func TestReadingASharedCalendar(t *testing.T) {
 		if o := got[1]; !o.Busy || o.End != "2026-03-03T10:00:00Z" || o.Repeats || o.Key != o.Start {
 			t.Errorf("a private event: %+v", o)
 		}
+		if got[0].Fixed {
+			t.Error("without participants, it can be moved")
+		}
 		find := func(who *http.Cookie, query string) string {
 			t.Helper()
 			f := decode[foundEvents](t, s.call(who, "POST", "/api/v1/search/calendar", fmt.Sprintf(`{"query":%q,"timeZone":"UTC"}`, query), 200))

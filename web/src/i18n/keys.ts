@@ -572,6 +572,7 @@ export type Texts = {
     changeAll: string;
     changeFollowing: string;
     changeOne: string;
+    changedMeanwhile: string;
     conflict: string;
     create: string;
     createAgain: string;
@@ -591,6 +592,7 @@ export type Texts = {
     endTime: string;
     ends: string;
     every: string;
+    fixedRule: string;
     following: string;
     foreign: (args: { organizer: string }) => string;
     goneText: string;
@@ -603,10 +605,14 @@ export type Texts = {
     lastDay: string;
     misfits: string;
     monthly: string;
+    moved: string;
+    movedBack: string;
     noGuests: (args: { owner: string }) => string;
     noReminder: string;
     noZone: string;
     notAnAddress: (args: { text: string }) => string;
+    notMoved: (args: { reason: string }) => string;
+    notMovedBack: (args: { reason: string }) => string;
     notRemoved: (args: { reason: string }) => string;
     notRestored: (args: { reason: string }) => string;
     nothing: string;

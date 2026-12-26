@@ -1693,6 +1693,11 @@ export type CalendarEvent = {
   incomplete: boolean;
   /** busy is a private event of someone else. Only its time is there, and it cannot be opened. */
   busy?: boolean;
+  /**
+   * fixed means that the user cannot move it, although they may write in the calendar:
+   * someone else has organized it, or it is shared and has participants. Only lists say so.
+   */
+  fixed?: boolean;
 };
 
 /** CalendarPeriod is the answer to what takes place in a period. */

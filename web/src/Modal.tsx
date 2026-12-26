@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { closeDialog } from "./actions";
+import { cancelDialog } from "./actions";
 import { t } from "./i18n";
 import { Button } from "./ui/Button";
 
@@ -17,9 +17,9 @@ export function Modal({ title, children }: { title: string; children: ReactNode 
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault(); // React removes it
-        closeDialog();
+        cancelDialog();
       }}
-      onClick={(e) => e.target === ref.current && closeDialog()}
+      onClick={(e) => e.target === ref.current && cancelDialog()}
       className="m-auto w-full max-w-[min(28rem,calc(100%-2rem))] rounded-card bg-surface-raised p-0 text-text shadow-float backdrop:bg-shade/45"
     >
       <div className="space-y-4 p-5">
@@ -33,7 +33,7 @@ export function Modal({ title, children }: { title: string; children: ReactNode 
 export function Buttons({ close = t.cancel, children }: { close?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      <Button onClick={closeDialog}>{close}</Button>
+      <Button onClick={cancelDialog}>{close}</Button>
       {children}
     </div>
   );

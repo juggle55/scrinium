@@ -38,8 +38,9 @@ export type Values = {
 /** The zone of an event that only the event itself describes. */
 export const ownZone = "own";
 
-const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-const toTime = (minutes: number) =>
+export const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+/** 570 becomes 09:30. */
+export const toTime = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
 const noRepeat = (day: Day) => ({

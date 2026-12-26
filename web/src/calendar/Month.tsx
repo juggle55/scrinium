@@ -7,6 +7,7 @@ import { layoutRow, limitLanes } from "./layout.ts";
 import { t } from "../i18n";
 import { filled } from "../themes/data.ts";
 import { Dot } from "../ui/Dot";
+import { usePull } from "./usePull";
 
 const laneHeight = 20;
 const numberHeight = 26;
@@ -15,7 +16,8 @@ const newEventTime = 9 * 60;
 const columns = "1.75rem repeat(7, minmax(0, 1fr))";
 
 /** Six weeks. How many events each day shows depends on the height. */
-export default function Month({ days, entries, month, ...props }: ViewProps & { month: string }) {
+export default function Month({ days, entries, month, onPull, onDrop, ...props }: ViewProps & { month: string }) {
+  const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [lanes, setLanes] = useState(3);
   useLayoutEffect(() => {
@@ -33,9 +35,23 @@ export default function Month({ days, entries, month, ...props }: ViewProps & { 
       }),
     [days, entries],
   );
+  const pull = usePull({
+    scroller,
+    spot: (x, y) => {
+      const { left, top, width, height } = body.current!.getBoundingClientRect();
+      const place = (share: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(share * count)));
+      return { day: place((y - top) / height, 6) * 7 + place((x - left - numbersWidth) / (width - numbersWidth), 7), minutes: 0 };
+    },
+    area: () => {
+      const { top, bottom } = scroller.current!.getBoundingClientRect();
+      return [top, bottom];
+    },
+    onPull,
+    onDrop,
+  });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto max-md:pb-22">
+    <div ref={scroller} className={`flex min-h-0 flex-1 flex-col overflow-y-auto max-md:pb-22 ${pull.className}`}>
       <div aria-hidden className="grid shrink-0 py-1 text-center text-12 text-muted" style={{ gridTemplateColumns: columns }}>
         <span />
         {days.slice(0, 7).map((day) => (
@@ -44,17 +60,17 @@ export default function Month({ days, entries, month, ...props }: ViewProps & { 
       </div>
       <div ref={body} className="grid min-h-[24rem] flex-1 grid-rows-6">
         {weeks.map(({ week, bars }) => (
-          <Week key={week[0]} week={week} month={month} {...props} {...limitLanes(bars, lanes, 7)} lanes={lanes} />
+          <Week key={week[0]} week={week} month={month} {...props} onGrab={pull.grab} {...limitLanes(bars, lanes, 7)} lanes={lanes} />
         ))}
       </div>
     </div>
   );
 }
 
-type WeekProps = Omit<ViewProps, "days" | "entries"> &
-  ReturnType<typeof limitLanes> & { week: string[]; month: string; lanes: number };
+type WeekProps = Omit<ViewProps, "days" | "entries" | "onPull" | "onDrop"> &
+  ReturnType<typeof limitLanes> & { week: string[]; month: string; lanes: number; onGrab: ReturnType<typeof usePull>["grab"] };
 
-function Week({ week, month, visible, more, lanes, today, timeZone, selected, onOpen, onDay, onNew }: WeekProps) {
+function Week({ week, month, visible, more, lanes, today, timeZone, selected, onOpen, onGrab, onDay, onNew }: WeekProps) {
   return (
     <div
       className="relative grid min-h-0 overflow-hidden border-t border-line"
@@ -62,7 +78,7 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
       onClick={(e) => {
         const { left, width } = e.currentTarget.getBoundingClientRect();
         const column = Math.floor(((e.clientX - left - numbersWidth) / (width - numbersWidth)) * 7);
-        if (e.target === e.currentTarget && week[column]) {
+        if (e.target === e.currentTarget && e.detail < 2 && week[column]) {
           onNew?.(week[column], newEventTime);
         }
       }}
@@ -107,7 +123,7 @@ function Week({ week, month, visible, more, lanes, today, timeZone, selected, on
               <EventButton
                 key={entry.key}
                 entry={entry}
-                {...{ timeZone, selected, onOpen }}
+                {...{ timeZone, selected, onOpen, onGrab }}
                 filled={entry.long}
                 className={`relative z-[1] mb-0.5 px-1 leading-[18px] ${
                   entry.long

@@ -58,6 +58,7 @@ previous one.
 | 49 | [Unsubscribing from newsletters](49-unsubscribe.md) | M13 |
 | 50 | [Images in the text, and templates](50-images-templates.md) | M13 |
 | 51 | [Calendar: moving events, birthdays and other calendars](51-calendar-hands-on.md) | M13 |
+| 52 | [Calendar: moving events by touch](52-moving-by-touch.md) | M13 |
 
 **The order is that of the table, not of the numbers:** 43 to 46 were written later and come
 before 39. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has

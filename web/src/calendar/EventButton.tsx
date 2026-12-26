@@ -37,6 +37,8 @@ export default function EventButton({ entry, timeZone, selected, onOpen, onGrab,
       className={`overflow-hidden text-left text-12 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus ${
         entry.event.cancelled || entry.event.declined ? "line-through" : ""
       } ${entry.event.declined || entry.pending ? "opacity-60" : ""
+      } ${entry.pending ? "in-data-lifted:opacity-90 in-data-lifted:shadow-float in-data-lifted:ring-2 in-data-lifted:ring-accent" : ""
+      } ${onGrab ? "select-none [-webkit-touch-callout:none]" : ""
       } ${entry.event.busy ? "cursor-default italic" : ""
       } ${active ? "ring-2 ring-focus" : ""} ${filled ? "rounded-row" : "rounded-row hover:bg-selected/50"} ${className}`}
     >

@@ -18,6 +18,7 @@ import { calendarPath, move, visibleDays, wall, type Day, type View } from "./da
 import EventDetails from "./EventDetails";
 import EventForm from "./EventForm";
 import { type PageState } from "./events.ts";
+import { formatWhen } from "./format.ts";
 import type { Entry } from "./layout.ts";
 import { moved, type Pull } from "./move.ts";
 import { moveEvent } from "./moveEvent";
@@ -40,8 +41,8 @@ export type ViewProps = {
   onDay: (day: Day) => void;
   /** Creates an event. Missing if there is no calendar to write into. */
   onNew?: (day: Day, minutes: number) => void;
-  /** An event is being pulled somewhere, or not any more. Missing while the last one is stored. */
-  onPull?: (entry: Entry, pull?: Pull) => void;
+  /** An event is being pulled somewhere, perhaps by a finger, or not any more. Missing while the last one is stored. */
+  onPull?: (entry: Entry, pull?: Pull, finger?: boolean) => void;
   onDrop?: (entry: Entry, pull: Pull) => void;
 };
 
@@ -152,9 +153,9 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
   const status = calendars.data?.status;
   const loading = !events.data ? !events.isError : status?.state === "syncing";
   // Where an event would go. It stays there until the server has answered and the list is new.
-  const [target, setTarget] = useState<{ entry: Entry; stored: boolean }>();
+  const [target, setTarget] = useState<{ entry: Entry; stored: boolean; finger?: boolean }>();
   const shown = useMemo(() => (target ? entries.map((e) => (e.key === target.entry.key ? target.entry : e)) : entries), [entries, target]);
-  const onPull = (entry: Entry, pull?: Pull) => setTarget(pull && { entry: moved(entry, pull, timeZone), stored: false });
+  const onPull = (entry: Entry, pull?: Pull, finger?: boolean) => setTarget(pull && { entry: moved(entry, pull, timeZone), stored: false, finger });
   const onDrop = async (entry: Entry, pull: Pull) => {
     setTarget({ entry: moved(entry, pull, timeZone), stored: true });
     const event = await moveEvent(entry.event, pull, timeZone);
@@ -252,7 +253,7 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
         )}
       </div>
       <div className="flex min-h-0 flex-1">
-        <div ref={surface} data-view={view} className={`relative min-h-0 min-w-0 flex-1 flex-col bg-surface-list ${opened && !beside ? "hidden" : "flex"}`}>
+        <div ref={surface} data-view={view} data-lifted={target?.finger || undefined} className={`relative min-h-0 min-w-0 flex-1 flex-col bg-surface-list ${opened && !beside ? "hidden" : "flex"}`}>
           {view === "month" ? (
             // On phones, days are too small to hit a free place.
             <Month {...props} onNew={narrow ? undefined : props.onNew} month={day.slice(0, 7)} />
@@ -260,6 +261,12 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
             <List {...props} loading={loading} />
           ) : (
             <TimeGrid {...props} />
+          )}
+          {target?.finger && (
+            // The finger is on what the event says.
+            <p aria-hidden data-target className="pointer-events-none absolute inset-x-4 top-2 z-30 mx-auto w-fit rounded-control border border-line-strong bg-surface-raised px-3 py-1.5 text-center text-14 font-medium shadow-float">
+              {formatWhen(target.entry, timeZone, true)}
+            </p>
           )}
           {narrow && createNext && (
             <FloatingButton icon="add" data-floating aria-keyshortcuts="c" onClick={createNext}>

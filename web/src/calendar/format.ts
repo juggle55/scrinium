@@ -33,9 +33,9 @@ export const formatTime = (iso: string, timeZone: string) => format({ timeStyle:
 export const formatHour = (hour: number) =>
   format({ hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2026, 0, 1, hour));
 
-/** When an event takes place, in full. */
-export function formatWhen({ event, firstDay, lastDay }: Entry, timeZone: string): string {
-  const options = { weekday: "short", day: "numeric", month: "long", year: "numeric" } as const;
+/** When an event takes place, in full, or short and without the year. */
+export function formatWhen({ event, firstDay, lastDay }: Entry, timeZone: string, short = false): string {
+  const options: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", ...(short ? { month: "short" } : { month: "long", year: "numeric" }) };
   if (event.allDay) {
     return firstDay === lastDay ? formatDay(firstDay, options) : formatDays(firstDay, lastDay, options);
   }

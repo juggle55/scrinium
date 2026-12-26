@@ -87,6 +87,7 @@ const effects: Record<Action, Omit<Pending, "ids">> = {
   move: { hidden: true },
   archive: { hidden: true },
   junk: { hidden: true },
+  notJunk: { hidden: true },
   trash: { hidden: true },
   delete: { hidden: true },
 };
@@ -165,6 +166,7 @@ function report(messages: Target[], action: Action, options: Options, results: A
     const texts: Partial<Record<Action, string>> = {
       archive: t.actions.archived({ n: count }),
       junk: t.actions.junked({ n: count }),
+      notJunk: t.actions.notJunked({ n: count }),
       trash: t.actions.trashed({ n: count }),
       delete: t.actions.deleted({ n: count }),
       move: target ? t.actions.moved({ n: count, folder: folderLabel(target) }) : t.actions.movedElsewhere({ n: count }),

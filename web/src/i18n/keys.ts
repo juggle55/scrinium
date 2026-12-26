@@ -61,6 +61,7 @@ export type Texts = {
     noOtherFolder: string;
     noUndo: string;
     notChanged: (args: { n: number; reason: string }) => string;
+    notJunked: (args: { n: number }) => string;
     notMovedBack: (args: { n: number; reason: string }) => string;
     readElsewhere: string;
     readOnly: string;
@@ -1176,6 +1177,7 @@ export type Texts = {
       flag: string;
       junk: string;
       move: string;
+      notJunk: string;
       restore: string;
       seen: string;
       trash: string;

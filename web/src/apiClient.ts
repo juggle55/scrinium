@@ -36,6 +36,7 @@ import type {
   ConversationMessage,
   ConvertRequest,
   ConvertedText,
+  CreatedFolder,
   CreatedUser,
   CurrentImport,
   DAVAccount,
@@ -50,6 +51,10 @@ import type {
   EventChange,
   EventInvite,
   EventRemoval,
+  FolderContents,
+  FolderPlace,
+  FolderProgress,
+  FolderToEmpty,
   FoundContacts,
   FoundEvents,
   ImageSender,
@@ -389,6 +394,22 @@ export const finishSignInUrl = (query: { state?: string; code?: string; error?: 
 
 export const listMailboxes = () =>
   request<Mailbox[]>("GET", "/api/v1/mailboxes");
+
+export const createFolder = (id: number, body: FolderPlace) =>
+  request<CreatedFolder>("POST", `/api/v1/accounts/${id}/mailboxes`, body);
+
+/** renameFolder gives a folder another name or another place. */
+export const renameFolder = (id: number, body: FolderPlace) =>
+  request<void>("PATCH", `/api/v1/mailboxes/${id}`, body);
+
+export const deleteFolder = (id: number, query: { withMessages?: boolean } = {}) =>
+  request<FolderProgress>("DELETE", withQuery(`/api/v1/mailboxes/${id}`, query));
+
+export const getFolderContents = (id: number) =>
+  request<FolderContents>("GET", `/api/v1/mailboxes/${id}/contents`);
+
+export const emptyFolder = (id: number, body: FolderToEmpty) =>
+  request<FolderProgress>("POST", `/api/v1/mailboxes/${id}/empty`, body);
 
 /**
  * listMessages returns a page of a folder, the newest messages first. Grouped lists have one

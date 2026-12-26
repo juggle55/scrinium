@@ -92,7 +92,11 @@ var whenReadOnly = map[string][]string{
 
 	"POST /api/v1/messages/{id}/opened":     {onlyHere},
 	"POST /api/v1/messages/{id}/invitation": {needsServer},
-	"POST /api/v1/messages/actions":         {onlyHere, account, account, account}, // the first marks as read
+	"POST /api/v1/messages/actions":         {onlyHere, account, account, account, account}, // the first marks as read
+	"POST /api/v1/accounts/{id}/mailboxes":  {account},
+	"PATCH /api/v1/mailboxes/{id}":          {account},
+	"DELETE /api/v1/mailboxes/{id}":         {account},
+	"POST /api/v1/mailboxes/{id}/empty":     {account},
 	"POST /api/v1/search":                   {onlyHere},
 	"POST /api/v1/search/texts":             {needsServer},
 	"POST /api/v1/search/contacts":          {takesNothing},

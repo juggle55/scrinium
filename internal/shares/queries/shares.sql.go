@@ -367,6 +367,40 @@ func (q *Queries) LogOf(ctx context.Context, arg LogOfParams) ([]LogOfRow, error
 	return items, nil
 }
 
+const mailboxGrantees = `-- name: MailboxGrantees :many
+SELECT DISTINCT u.name FROM shares AS s JOIN users AS u ON u.id = s.grantee_id
+WHERE s.owner_id = ?1 AND s.mailbox_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT))) ORDER BY u.name
+`
+
+type MailboxGranteesParams struct {
+	OwnerID int64
+	IDs     string
+}
+
+// With whom any of some folders is shared by itself, not with its whole account.
+func (q *Queries) MailboxGrantees(ctx context.Context, arg MailboxGranteesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, mailboxGrantees, arg.OwnerID, arg.IDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mailboxTarget = `-- name: MailboxTarget :one
 SELECT b.name, a.read_only FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE b.id = ?1 AND a.user_id = ?2
 `

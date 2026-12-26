@@ -87,6 +87,11 @@ func (s *server) routes() []route {
 		{"GET /api/v1/oauth/callback", anyone, raw(s.finishSignIn)}, // checks the session itself, see oauthCallback
 
 		{"GET /api/v1/mailboxes", users, answers(s.listMailboxes)},
+		{"POST /api/v1/accounts/{id}/mailboxes", users, creates(s.createFolder)},
+		{"PATCH /api/v1/mailboxes/{id}", users, does(s.renameFolder)},
+		{"DELETE /api/v1/mailboxes/{id}", users, answers(s.deleteFolder)},
+		{"GET /api/v1/mailboxes/{id}/contents", users, answers(s.getFolderContents)},
+		{"POST /api/v1/mailboxes/{id}/empty", users, answers(s.emptyFolder)},
 		{"GET /api/v1/messages", users, answers(s.listMessages)},
 		{"GET /api/v1/views", users, answers(s.listViews)},
 		{"GET /api/v1/views/{view}", users, answers(s.viewMessages)},

@@ -154,7 +154,21 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/oauth/callback":          nil, // the state in it only counts for the session that started
 
 	"GET /api/v1/mailboxes": nil,
-	"GET /api/v1/messages":  {{path: "/api/v1/messages?mailbox=$mailbox", code: "noFolder"}},
+	"POST /api/v1/accounts/{id}/mailboxes": {
+		{path: "/api/v1/accounts/$account/mailboxes", body: `{"name":"x"}`, code: "noAccount", writes: true},
+		{path: "/api/v1/accounts/$ownAccount/mailboxes", body: `{"name":"x","parentId":$mailbox}`, code: "noFolder", writes: true},
+	},
+	"PATCH /api/v1/mailboxes/{id}": {
+		{path: "/api/v1/mailboxes/$mailbox", body: `{"name":"x"}`, code: "noFolder", writes: true},
+		{path: "/api/v1/mailboxes/$ownMailbox", body: `{"name":"x","parentId":$mailbox}`, code: "noFolder", writes: true},
+	},
+	"DELETE /api/v1/mailboxes/{id}": {
+		{path: "/api/v1/mailboxes/$mailbox", code: "noFolder", writes: true},
+		{path: "/api/v1/mailboxes/$mailbox?withMessages=1", code: "noFolder", writes: true},
+	},
+	"GET /api/v1/mailboxes/{id}/contents": {{path: "/api/v1/mailboxes/$mailbox/contents", code: "noFolder"}},
+	"POST /api/v1/mailboxes/{id}/empty":   {{path: "/api/v1/mailboxes/$mailbox/empty", body: `{"uidValidity":1,"uidNext":9}`, code: "noFolder", writes: true}},
+	"GET /api/v1/messages":                {{path: "/api/v1/messages?mailbox=$mailbox", code: "noFolder"}},
 	"GET /api/v1/messages/{id}": {
 		{path: "/api/v1/messages/$message", code: "noMessage"},
 	},
@@ -168,6 +182,7 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/messages/actions": {
 		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"seen"}`, code: "gone", status: oneByOne, writes: true},
 		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"trash"}`, code: "gone", status: oneByOne, writes: true},
+		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"notJunk"}`, code: "gone", status: oneByOne, writes: true},
 		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"move","mailboxId":$ownMailbox}`, code: "gone", status: oneByOne, writes: true},
 		{path: "/api/v1/messages/actions", body: `{"ids":[$ownMessage],"action":"move","mailboxId":$mailbox}`, code: "noFolder", writes: true},
 	},

@@ -95,17 +95,25 @@ func toFolders(list []*imap.ListData) []cache.Folder {
 		if f.Role != "" {
 			continue
 		}
-		// Only at the top or directly below the inbox: "Projects/Archive" is
-		// an ordinary folder.
-		name := f.Name
-		if f.Delimiter != "" && len(name) > 6 && strings.EqualFold(name[:6], "INBOX"+f.Delimiter) {
-			name = name[6:]
-		}
-		if role := roleNames()[strings.ToLower(name)]; role != "" && !taken[role] {
+		if role := roleByName(f.Name, f.Delimiter); role != "" && !taken[role] {
 			f.Role, taken[role] = role, true
 		}
 	}
 	return folders
+}
+
+// roleByName returns what a folder is for if only its name says so. That counts only at the
+// top or directly below the inbox: "Projects/Archive" is an ordinary folder.
+func roleByName(name, delimiter string) cache.Role {
+	return roleNames()[strings.ToLower(name[len(belowInbox(name, delimiter)):])]
+}
+
+// belowInbox returns the "INBOX." that a name begins with, or "".
+func belowInbox(name, delimiter string) string {
+	if delimiter != "" && len(name) > 6 && strings.EqualFold(name[:6], "INBOX"+delimiter) {
+		return name[:6]
+	}
+	return ""
 }
 
 // references is not part of the envelope, so it is fetched as a header.

@@ -187,6 +187,7 @@ type openConn struct {
 	examine  bool // the account is read-only, so its folders are opened like that
 	selected string
 	validity uint32
+	keeps    []imap.Flag // what can be stored in the selected folder
 	idle     *time.Timer
 }
 
@@ -272,7 +273,7 @@ func (c *openConn) try(ctx context.Context, l cache.Location, f func(*imapclient
 		if err != nil {
 			return err
 		}
-		c.selected, c.validity = l.Mailbox, sel.UIDValidity
+		c.selected, c.validity, c.keeps = l.Mailbox, sel.UIDValidity, sel.PermanentFlags
 	}
 	if c.validity != l.UIDValidity {
 		return ErrGone // the next sync notices, too

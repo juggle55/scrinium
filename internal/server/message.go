@@ -95,6 +95,9 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 	if err := s.describeSender(ctx, g.Owner, &out, m); err != nil {
 		return out, messageError(err)
 	}
+	if l.Role == cache.Junk { // loading them tells the sender that the address is read
+		out.SenderListed = false
+	}
 	if !m.Date.IsZero() {
 		out.Date = m.Date.UTC().Format(time.RFC3339)
 	}

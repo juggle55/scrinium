@@ -87,3 +87,8 @@ FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
     LEFT JOIN accounts AS a ON a.id = s.account_id
     LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
     LEFT JOIN dav_collections AS c ON c.id = s.collection_id;
+
+-- name: MailboxGrantees :many
+-- With whom any of some folders is shared by itself, not with its whole account.
+SELECT DISTINCT u.name FROM shares AS s JOIN users AS u ON u.id = s.grantee_id
+WHERE s.owner_id = @owner_id AND s.mailbox_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) ORDER BY u.name;

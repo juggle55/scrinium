@@ -35,6 +35,8 @@ Less to do by hand (milestone M14, in progress).
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is
   uploaded with a tap anywhere on its button.
 - Several new tasks can be typed one after the other without waiting. If one could not be added, the message names it.
+- **Mark all as read** in the menu of a folder, and of the inboxes of all accounts together. It means all that is there, also what is not loaded yet, but nothing that
+  arrives meanwhile, and can be undone.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

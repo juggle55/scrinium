@@ -94,6 +94,8 @@ func (s *server) routes() []route {
 		{"DELETE /api/v1/mailboxes/{id}", users, answers(s.deleteFolder)},
 		{"GET /api/v1/mailboxes/{id}/contents", users, answers(s.getFolderContents)},
 		{"POST /api/v1/mailboxes/{id}/empty", users, answers(s.emptyFolder)},
+		{"POST /api/v1/mailboxes/{id}/seen", users, answers(s.markFolder)},
+		{"POST /api/v1/mailboxes/{id}/unseen", users, does(s.unmarkFolder).upTo(maxUnmarkJSON)},
 		{"GET /api/v1/messages", users, answers(s.listMessages)},
 		{"GET /api/v1/views", users, answers(s.listViews)},
 		{"GET /api/v1/views/{view}", users, answers(s.viewMessages)},

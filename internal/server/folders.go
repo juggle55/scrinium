@@ -13,10 +13,11 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 // This file changes the folders themselves. Only their owner does that, also if someone else
-// may change everything in them.
+// may change everything in them. Marking all of one as read is for everyone who may read it.
 
 // folderPlace is the name of a folder, and what it is inside of.
 type folderPlace struct {
@@ -169,6 +170,90 @@ func (s *server) emptyFolder(ctx context.Context, in byIDWith[folderToEmpty]) (o
 	}
 	out.Left, err = s.opts.Sync.EmptyFolder(ctx, folder.Owner, in.ID, uint32(validity), uint32(next), in.Body.AllowExpunge)
 	return out, folderError(err)
+}
+
+// folderLimit says which messages of a folder are meant: those from before the user asked. The
+// first request goes without it, and the next ones say what the answer said.
+type folderLimit struct {
+	UIDValidity int64 `json:"uidValidity"`
+	UIDNext     int64 `json:"uidNext"`
+}
+
+// folderMarked is a part of the messages that were marked as read. The browser asks again until
+// none is left.
+type folderMarked struct {
+	UIDValidity int64 `json:"uidValidity"`
+	UIDNext     int64 `json:"uidNext"`
+	// UIDs are those that were unread. They go back to take it back.
+	UIDs []int64 `json:"uids"`
+	Left int     `json:"left"`
+}
+
+// folderUnmark takes back one part.
+type folderUnmark struct {
+	UIDValidity int64   `json:"uidValidity"`
+	UIDs        []int64 `json:"uids"`
+}
+
+const maxUnmarkJSON = 32 << 10 // mailsync.SeenPart numbers of ten digits
+
+func isUID(n int64) bool { return n >= 0 && n <= math.MaxUint32 }
+
+// markFolder marks everything in a folder as read. Who may only read it does that for
+// themselves, and the mail server hears nothing of it.
+func (s *server) markFolder(ctx context.Context, in byIDWith[folderLimit]) (out folderMarked, err error) {
+	g, err := s.mayShared(ctx, access.Read, access.Mailbox, in.ID)
+	if err != nil {
+		return out, err
+	}
+	if !isUID(in.Body.UIDValidity) || !isUID(in.Body.UIDNext) {
+		return out, errBadRequest
+	}
+	limit := mailsync.Limit{UIDValidity: uint32(in.Body.UIDValidity), UIDNext: uint32(in.Body.UIDNext)}
+	mark := s.opts.Sync.MarkFolder
+	if g.Level < access.Write {
+		mark = s.opts.Sync.MarkFolderHere
+	}
+	marked, err := mark(ctx, g.Owner, userID(ctx), in.ID, limit)
+	if err != nil {
+		return out, folderError(forReader(g, err))
+	}
+	if g.Shared && g.Level == access.Write && len(marked.UIDs) > 0 {
+		s.record(ctx, g.Owner, shares.Target{Kind: shares.Mailbox, ID: in.ID}, shares.Seen, len(marked.UIDs))
+	}
+	out = folderMarked{UIDValidity: int64(marked.UIDValidity), UIDNext: int64(marked.UIDNext), UIDs: make([]int64, len(marked.UIDs)), Left: marked.Left}
+	for i, uid := range marked.UIDs {
+		out.UIDs[i] = int64(uid)
+	}
+	return out, nil
+}
+
+// unmarkFolder takes back a part of markFolder.
+func (s *server) unmarkFolder(ctx context.Context, in byIDWith[folderUnmark]) error {
+	g, err := s.mayShared(ctx, access.Read, access.Mailbox, in.ID)
+	if err != nil {
+		return err
+	}
+	if !isUID(in.Body.UIDValidity) || len(in.Body.UIDs) == 0 || len(in.Body.UIDs) > mailsync.SeenPart {
+		return errBadRequest
+	}
+	uids := make([]uint32, len(in.Body.UIDs))
+	for i, uid := range in.Body.UIDs {
+		if uid == 0 || !isUID(uid) {
+			return errBadRequest
+		}
+		uids[i] = uint32(uid)
+	}
+	if g.Level < access.Write {
+		return folderError(s.opts.Sync.UnmarkFolderHere(ctx, g.Owner, userID(ctx), in.ID, uint32(in.Body.UIDValidity), uids))
+	}
+	if err := s.opts.Sync.UnmarkFolder(ctx, g.Owner, in.ID, uint32(in.Body.UIDValidity), uids); err != nil {
+		return folderError(forReader(g, err))
+	}
+	if g.Shared {
+		s.record(ctx, g.Owner, shares.Target{Kind: shares.Mailbox, ID: in.ID}, shares.Unseen, len(uids))
+	}
+	return nil
 }
 
 // folderError explains why a folder was not changed. What the server says about it is for the

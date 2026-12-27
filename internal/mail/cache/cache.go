@@ -419,6 +419,47 @@ func (s *Store) MarkHere(ctx context.Context, userID int64, ids []int64, seen bo
 	})
 }
 
+// SeenHere returns the UIDs of what a user has read in a folder without the server knowing it.
+func (s *Store) SeenHere(ctx context.Context, userID, mailboxID int64) (map[uint32]bool, error) {
+	uids, err := s.q.SeenHereIn(ctx, queries.SeenHereInParams{MailboxID: mailboxID, UserID: userID})
+	out := make(map[uint32]bool, len(uids))
+	for _, uid := range uids {
+		out[uid] = true
+	}
+	return out, err
+}
+
+// Reach returns the UIDVALIDITY of a folder, and the UID after the last message that is here.
+func (s *Store) Reach(ctx context.Context, mailboxID int64) (validity, next uint32, err error) {
+	r, err := s.q.FolderReach(ctx, mailboxID)
+	return uint32(r.UIDValidity), uint32(r.UIDNext), err
+}
+
+// MarkFolderHere is MarkHere for the unread messages of a folder with a UID below before, but not
+// for more than limit of them. It returns their UIDs, and how many are left.
+func (s *Store) MarkFolderHere(ctx context.Context, userID, mailboxID int64, validity, before uint32, limit int) (uids []uint32, left int, err error) {
+	uids, err = s.q.UnreadIn(ctx, queries.UnreadInParams{MailboxID: mailboxID, UIDValidity: int64(validity), Before: before, UserID: userID})
+	if err != nil {
+		return nil, 0, err
+	}
+	left = max(0, len(uids)-limit)
+	uids = uids[:len(uids)-left]
+	list, err := json.Marshal(uids)
+	if err != nil {
+		return nil, 0, err
+	}
+	return uids, left, s.q.MarkAllSeenHere(ctx, queries.MarkAllSeenHereParams{UserID: userID, MailboxID: mailboxID, UIDs: string(list)})
+}
+
+// UnmarkFolderHere takes that back.
+func (s *Store) UnmarkFolderHere(ctx context.Context, userID, mailboxID int64, validity uint32, uids []uint32) error {
+	list, err := json.Marshal(uids)
+	if err != nil {
+		return err
+	}
+	return s.q.MarkAllUnseenHere(ctx, queries.MarkAllUnseenHereParams{UserID: userID, MailboxID: mailboxID, UIDValidity: int64(validity), UIDs: string(list)})
+}
+
 // SetSnippet stores the start of a message's text.
 func (s *Store) SetSnippet(ctx context.Context, l Location, snippet string) error {
 	return s.q.SetSnippet(ctx, queries.SetSnippetParams{Snippet: text(snippet), MailboxID: l.MailboxID, UID: l.UID})

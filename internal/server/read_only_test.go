@@ -102,6 +102,8 @@ var whenReadOnly = map[string][]string{
 	"PATCH /api/v1/mailboxes/{id}":           {account},
 	"DELETE /api/v1/mailboxes/{id}":          {account},
 	"POST /api/v1/mailboxes/{id}/empty":      {account},
+	"POST /api/v1/mailboxes/{id}/seen":       {onlyHere},
+	"POST /api/v1/mailboxes/{id}/unseen":     {onlyHere},
 	"POST /api/v1/search":                    {onlyHere},
 	"POST /api/v1/search/texts":              {needsServer},
 	"POST /api/v1/search/contacts":           {takesNothing},

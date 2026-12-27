@@ -33,6 +33,13 @@ type Props = {
 /** A folder, or a kind of folder with an arrow that opens it per account.
  *  On computers, the field behind the chosen one is 4 px less high than the row. */
 export function FolderRow({ name, icon, tone = "folder", color, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, open = false, onToggle, depth = 0, children, menu }: Props) {
+  // With an arrow, it is in front of that, so that all arrows are below each other. A mouse finds it in the place of the number.
+  const both = !!onToggle && menu !== undefined;
+  const room = (
+    <div className={`-ml-1 w-11 shrink-0 font-normal max-md:w-12 ${both ? "[@media(hover:hover)]:absolute [@media(hover:hover)]:right-9" : ""} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:has-[[role=menu]]:opacity-100`}>
+      {menu}
+    </div>
+  );
   return (
     <div
       className={`group/row relative isolate flex h-11 has-[[role=menu]]:z-10 items-center before:absolute before:inset-x-0 before:inset-y-0.5 before:-z-1 before:rounded-row max-md:h-12 max-md:before:inset-y-0 ${
@@ -54,11 +61,12 @@ export function FolderRow({ name, icon, tone = "folder", color, count = 0, count
         </span>
         {children}
         {count > 0 && (
-          <Count kind={countKind} label={countLabel} className="ml-auto">
+          <Count kind={countKind} label={countLabel} className={`ml-auto ${both ? "[@media(hover:hover)]:group-hover/row:opacity-0 [@media(hover:hover)]:group-has-[[aria-haspopup]:focus-visible]/row:opacity-0 [@media(hover:hover)]:group-has-[[role=menu]]/row:opacity-0" : ""}`}>
             {count}
           </Count>
         )}
       </button>
+      {both && room}
       {onToggle && (
         <button
           type="button"
@@ -70,11 +78,7 @@ export function FolderRow({ name, icon, tone = "folder", color, count = 0, count
           <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />
         </button>
       )}
-      {menu !== undefined && (
-        <div className="-ml-1 w-11 shrink-0 font-normal max-md:w-12 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:has-[[role=menu]]:opacity-100">
-          {menu}
-        </div>
-      )}
+      {!onToggle && menu !== undefined && room}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // remembers what is done with messages, and knows only as much as the pages ask for.
 
 import { readFileSync } from "node:fs";
-import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
+import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderLimit, FolderMarked, FolderProgress, FolderToEmpty, FolderUnmark,
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactGroup, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVStatus, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
   DraftSummary, DuplicateContacts, BirthdaySettings, BirthdaysChange, CalendarPreview, CalendarAddress, NewSubscription, SubscriptionChange, EventAnswer, EventChange, EventRefusal, EventRemoval, EventTimes, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
   PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, RenamedFolder, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
@@ -475,6 +475,18 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         old.slice(0, partSize).forEach((m) => messages.splice(messages.indexOf(m), 1));
         return { left: Math.max(0, old.length - partSize) } satisfies FolderProgress;
       }
+      case "mark": {
+        const uidNext = (body as FolderLimit).uidNext || Math.max(...messages.map((m) => m.id)) + 1;
+        const unread = inside([folder]).filter((m) => !m.seen && m.id < uidNext);
+        const part = unread.slice(0, partSize);
+        part.forEach((m) => (m.seen = true));
+        publish("mailbox.changed", { accountId: folder.accountId, mailboxId: folder.id });
+        return { uidValidity: 1, uidNext, uids: part.map((m) => m.id), left: unread.length - part.length } satisfies FolderMarked;
+      }
+      case "unmark":
+        inside([folder]).filter((m) => (body as FolderUnmark).uids.includes(m.id)).forEach((m) => (m.seen = false));
+        publish("mailbox.changed", { accountId: folder.accountId, mailboxId: folder.id });
+        return null;
     }
     publish("mailbox.changed", { accountId: folder.accountId, mailboxId: folder.id });
     return (rulesStay ? { warning: text("rulesNotFollowed", "The folder has its new name, but the rules that use it could not be changed. Until you change them, they leave mail where it is.") } : {}) satisfies RenamedFolder;
@@ -853,6 +865,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "DELETE /mailboxes/#": return manageFolder("delete", mailboxes.find((b) => b.id === id), query, body);
       case "GET /mailboxes/#/contents": return manageFolder("contents", mailboxes.find((b) => b.id === id), query, body);
       case "POST /mailboxes/#/empty": return manageFolder("empty", mailboxes.find((b) => b.id === id), query, body);
+      case "POST /mailboxes/#/seen": return manageFolder("mark", mailboxes.find((b) => b.id === id), query, body);
+      case "POST /mailboxes/#/unseen": return manageFolder("unmark", mailboxes.find((b) => b.id === id), query, body);
       case "GET /views": return summaries();
       case "GET /messages": return !counted().some((b) => b.id === Number(query.get("mailbox"))) ? undefined : page(messages.filter((m) => m.mailboxId === Number(query.get("mailbox"))), query, grouped, true);
       case "POST /messages/#/unsubscribe": {

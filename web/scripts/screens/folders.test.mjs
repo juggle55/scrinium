@@ -8,7 +8,8 @@ import { notice, path } from "../writing.mjs";
 const dialog = "[...document.querySelectorAll('dialog[open]')].at(-1)";
 const said = (text) => `${dialog}?.innerText.includes(${JSON.stringify(text)})`;
 const inDialog = (page, name) => ask(page, `[...${dialog}.querySelectorAll("button")].find((b) => b.innerText.trim() === ${JSON.stringify(name)}).click()`);
-const names = `[...document.querySelectorAll("nav[aria-label=Ordner] section button[aria-label^='Mehr zu'], dialog [aria-label^='Mehr zu']")].map((b) => b.ariaLabel.slice(8))`;
+const markAll = "Alles als gelesen";
+const names = `[...document.querySelectorAll("nav[aria-label=Ordner] button[aria-label^='Mehr zu'], dialog button[aria-label^='Mehr zu']")].map((b) => b.ariaLabel.slice(8))`;
 const has = (name, yes = true) => `${names}.includes(${JSON.stringify(name)}) === ${yes}`;
 const calls = (api, start) => api.asked.filter((a) => a.startsWith(start));
 /** Opens the menu of a folder, and picks something. */
@@ -80,8 +81,9 @@ inBrowser("deleting the open folder says what happens, and goes on in the inbox"
 }, { partSize: 2 });
 
 inBrowser("a folder of Gmail only loses its label", "/mailbox/150", wide, async (page) => {
-  await until(page, "document.querySelector('[aria-label^=\"Mehr zu\"]')");
-  const name = await ask(page, `${names}.find((n) => !["Spam", "Papierkorb"].includes(n))`);
+  const own = `${names}.find((n) => !/^(Posteing[aä]nge?|Entwürfe|Gesendet|Archiv|Spam|Papierkorb|Markiert)$/.test(n))`;
+  await until(page, own);
+  const name = await ask(page, own);
   await pick(page, name, "Ordner löschen");
   await until(page, said("in „Alle Nachrichten“"));
 }, { google: [1] });
@@ -171,13 +173,23 @@ inBrowser("a message is moved to a new folder", "/mailbox/100/m/1001", wide, asy
   assert.ok(api.messages.some((m) => m.mailboxId === folder.id));
 });
 
-inBrowser("read-only accounts and shared folders offer none of it", "/mailbox/105", wide, async (page) => {
-  await until(page, "folders()?.innerText.includes('Papierkorb')");
-  assert.equal(await ask(page, `!!button("Leeren") || !!button("Neuer Ordner") || ${names}.length > 0`), false);
+inBrowser("read-only accounts and shared folders can only be marked as read", "/mailbox/105", wide, async (page) => {
+  /** What the menu of a folder offers. */
+  const offers = async (folder) => {
+    await until(page, has(folder));
+    await ask(page, `document.querySelector(${JSON.stringify(`[aria-label="Mehr zu ${folder}"][aria-haspopup]`)}).click()`);
+    await until(page, "document.querySelector('[role=menu]')");
+    const items = await ask(page, "[...document.querySelectorAll('[role=menuitem]')].map((i) => i.innerText.trim())");
+    await page.press("Escape");
+    await until(page, "!document.querySelector('[role=menu]')");
+    return items;
+  };
+  assert.deepEqual(await offers("Papierkorb"), [markAll]);
+  assert.equal(await ask(page, `!!button("Leeren") || !!button("Neuer Ordner")`), false);
   await click(page, "Choir office, geteilt von anna");
-  await until(page, path("/mailbox/800"));
-  await until(page, "folders()?.innerText.includes('Geteilt von anna')");
-  assert.equal(await ask(page, `!!button("Leeren") || !!button("Neuer Ordner") || ${names}.length > 0`), false);
+  await until(page, `${path("/mailbox/800")} && folders()?.innerText.includes('Geteilt von anna')`);
+  assert.deepEqual(await offers("Papierkorb"), [markAll]);
+  assert.equal(await ask(page, `!!button("Leeren") || !!button("Neuer Ordner")`), false);
 }, { readOnly: [1], sharedMail: true });
 
 inBrowser("on phones, the drawer has the menus", "/mailbox/100", phone, async (page) => {
@@ -192,5 +204,66 @@ inBrowser("on phones, the drawer has the menus", "/mailbox/100", phone, async (p
   await until(page, has("Reisen"));
   // The menu can be seen without a mouse.
   assert.equal(await ask(page, `getComputedStyle(document.querySelector("[aria-label='Mehr zu Reisen']").closest("div").parentElement).opacity`), "1");
+});
+
+const unreadIn = (api, ...ids) => api.messages.filter((m) => ids.includes(m.mailboxId) && !m.seen).map((m) => m.id).sort();
+
+inBrowser("everything in a folder is marked as read, and only that is taken back", "/mailbox/100", wide, async (page, api) => {
+  await until(page, "subjects().length > 0");
+  const before = unreadIn(api, 100);
+  const elsewhere = unreadIn(api, 200);
+  assert.ok(before.length > 1 && elsewhere.length > 0, `${before} ${elsewhere}`);
+  await pick(page, "Posteingang", markAll);
+  await until(page, `${notice}?.includes("${before.length} Nachrichten als gelesen markiert") && button("Rückgängig")`);
+  assert.deepEqual([unreadIn(api, 100), unreadIn(api, 200)], [[], elsewhere]);
+  await click(page, "Rückgängig");
+  await until(page, `${notice}?.includes("${before.length} Nachrichten wieder ungelesen")`);
+  assert.deepEqual(unreadIn(api, 100), before);
+}, { partSize: 1 });
+
+inBrowser("the inboxes of all accounts are marked together, each up to what was there", "/", wide, async (page, api) => {
+  await until(page, "subjects().length > 0");
+  const all = unreadIn(api, 100, 200, 300);
+  await pick(page, "Posteingänge", markAll);
+  await until(page, `${notice}?.includes("${all.length} Nachrichten als gelesen markiert") && button("Rückgängig")`);
+  assert.deepEqual(unreadIn(api, 100, 200, 300), []);
+  // Each folder begins without a limit, and goes on with the one it got.
+  const limits = calls(api, "POST /mailboxes/100/seen").map((c) => JSON.parse(c.slice(c.indexOf("{"))).uidNext);
+  assert.ok(limits.length > 1 && limits[0] === 0 && limits.slice(1).every((l) => l > 0 && l === limits[1]), String(limits));
+  // The arrow and the menu are both there, next to each other.
+  await pick(page, "Posteingänge", markAll);
+  await until(page, `${notice}?.includes("Hier ist nichts ungelesen")`);
+}, { partSize: 1 });
+
+let answers = 0;
+inBrowser("if the server gives up halfway, it says how many are left", "/mailbox/100", wide, async (page, api) => {
+  await until(page, "subjects().length > 0");
+  const before = unreadIn(api, 100);
+  await pick(page, "Posteingang", markAll);
+  await until(page, `${notice}?.includes("Nachricht als gelesen markiert.") && ${notice}.includes("noch übrig")`);
+  assert.equal(unreadIn(api, 100).length, before.length - 1);
+  await click(page, "Rückgängig");
+  await until(page, `${notice}?.includes("wieder ungelesen")`);
+  assert.deepEqual(unreadIn(api, 100), before);
+}, { partSize: 1, failing: { includes: (asked) => asked === "POST /mailboxes/100/seen" && ++answers > 1 } });
+
+inBrowser("a folder that can only be read has nothing else in its menu", "/mailbox/900", wide, async (page, api) => {
+  await until(page, "subjects().length > 0");
+  api.messages.filter((m) => m.mailboxId === 900).forEach((m) => (m.seen = false));
+  await until(page, has("Bills"));
+  await ask(page, `document.querySelector('[aria-label="Mehr zu Bills"][aria-haspopup]').click()`);
+  await until(page, "document.querySelector('[role=menu]')");
+  assert.deepEqual(await ask(page, `[...document.querySelectorAll("[role=menuitem]")].map((i) => i.innerText.trim())`), [markAll]);
+  await ask(page, "document.querySelector('[role=menuitem]').click()");
+  await until(page, `${notice}?.includes("als gelesen markiert")`);
+  assert.deepEqual(unreadIn(api, 900), []);
+}, { sharedMail: true });
+
+inBrowser("a finger finds the menu of the inbox", "/", phone, async (page) => {
+  await until(page, "document.querySelector('[data-menu]')");
+  await ask(page, "all('[data-menu]')[0].click()");
+  await until(page, drawer);
+  await pick(page, "Posteingänge", markAll);
+  await until(page, `${notice}?.includes("als gelesen markiert")`);
 });
 });

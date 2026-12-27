@@ -296,6 +296,11 @@ Lists show the start of each text. The sync loads it after the message itself
 - The numbers in the dialogs come from the server (`GET /mailboxes/{id}/contents`), because the cache may not have
   everything yet.
 - `DELETE /mailboxes/{id}` refuses a folder with messages unless `withMessages` is set, so that a new folder can be taken back without a risk.
+- **Marking all as read** (`internal/mail/sync/seen.go`, in the browser `markAll.ts`) asks the server what is unread, so it is all of the folder and
+  not what the cache has. 2,000 messages for each request, only below the `UIDNEXT` of the first one. The answer names the UIDs that were unread; the
+  browser keeps them and sends them back for undo, so the server remembers nothing. If the connection breaks after `STORE`, the second
+  try goes on with the same UIDs: they are read by then, and a new search would leave them out of the undo. Who may only read a folder marks
+  what is in the cache for themselves (`seen_here`). 20,000 messages take 2 to 3 seconds on Dovecot.
 - **Junk:** moving into the junk folder sets `$Junk`, and moving out of it `$NotJunk`, if the folder keeps keywords
   (`PERMANENTFLAGS`). That holds for every move, so undo teaches a filter the opposite again. Messages that go to the trash
   say nothing. Images in the junk folder are never loaded without asking.

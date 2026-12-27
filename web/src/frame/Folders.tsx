@@ -6,6 +6,7 @@ import { sortFolders } from "../folders";
 import { pickedTime } from "../format";
 import { say, t } from "../i18n";
 import { together } from "../later";
+import { markAll } from "../markAll";
 import { Lock } from "../parts";
 import { mailboxPath, viewPath, views, type Place } from "../place.ts";
 import { accountsQuery, draftsQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, viewsQuery } from "../queries";
@@ -57,6 +58,11 @@ export function AllFolders({ place }: { place: Place }) {
   const shares = useShares();
   const several = accounts.filter((a) => a.enabled).length + (summaries.find((s) => s.view === "inbox")?.shared?.length ?? 0) > 1;
   const list = place.list && "view" in place.list ? place.list : undefined;
+  const enabled = new Set(accounts.filter((a) => a.enabled).map((a) => a.id));
+  const inboxes = [
+    ...(mailboxes ?? []).filter((b) => b.role === "inbox" && !b.shared && enabled.has(b.accountId)).map((b) => b.id),
+    ...(summaries.find((s) => s.view === "inbox")?.shared ?? []).map((b) => b.mailboxId),
+  ];
 
   const shown = views.filter((v) => summaries.some((s) => s.view === v) || v === "inbox" || (v === "drafts" && (drafts > 0 || place.path === "/drafts")));
   return (
@@ -84,6 +90,7 @@ export function AllFolders({ place }: { place: Place }) {
               onSelect={() => navigate(path)}
               open={isOpen}
               onToggle={canOpen ? () => toggle(view) : undefined}
+              menu={view !== "inbox" ? undefined : inboxes.length > 0 && summaries.length > 0 ? <InboxMenu name={t.views[view]} ids={inboxes} /> : null}
             />
             {isOpen &&
               parts.map((p) => {
@@ -287,27 +294,44 @@ const Shared = ({ label }: { label: string }) => (
   </span>
 );
 
-/** What can be done with a folder. One with a purpose stays as it is, but the trash and the junk folder can be emptied, and the one for later renamed. */
-function FolderMenu({ folder, name }: { folder: Mailbox; name: string }) {
+const markItem = (ids: number[]): MenuItem => ({ label: t.actions.markAll, icon: "check", onSelect: () => void markAll(ids) });
+
+/** What can be done with the inboxes of all accounts together. */
+function InboxMenu({ name, ids }: { name: string; ids: number[] }) {
+  return (
+    <Menu narrow items={[markItem(ids)]} label={t.folder.menu({ name })}>
+      {(trigger) => <IconButton icon="more" label={t.folder.menu({ name })} iconSize={16} {...trigger} />}
+    </Menu>
+  );
+}
+
+/**
+ * What can be done with a folder. One with a purpose stays as it is, but the trash and the junk folder can be emptied, and
+ * the one for later renamed. Without editable, it can only be marked as read.
+ */
+function FolderMenu({ folder, name, editable }: { folder: Mailbox; name: string; editable: boolean }) {
   const edit: MenuItem = { label: t.folder.edit, icon: "drafts", onSelect: () => showDialog({ kind: "folder", accountId: folder.accountId, folder }) };
-  const items: MenuItem[] = folder.role === "later"
+  const own: MenuItem[] = !editable
+    ? []
+    : folder.role === "later"
     ? [edit]
+    : folder.role === "trash" || folder.role === "junk"
+    ? [{ label: t.folder.empty, icon: "trash", tone: "danger", group: true, onSelect: () => showDialog({ kind: "emptyFolders", folders: [folder] }) }]
     : folder.role
-    ? [{ label: t.folder.empty, icon: "trash", tone: "danger", onSelect: () => showDialog({ kind: "emptyFolders", folders: [folder] }) }]
+    ? []
     : [
         edit,
         { label: t.sharing.share, icon: "shared", onSelect: () => showDialog({ kind: "share", target: { kind: "mailbox", id: folder.id, name } }) },
         { label: t.folder.deleteButton, icon: "trash", tone: "danger", group: true, onSelect: () => showDialog({ kind: "deleteFolder", folder }) },
       ];
   return (
-    <Menu narrow items={items} label={t.folder.menu({ name })}>
+    <Menu narrow items={[markItem([folder.id]), ...own]} label={t.folder.menu({ name })}>
       {(trigger) => <IconButton icon="more" label={t.folder.menu({ name })} iconSize={16} {...trigger} />}
     </Menu>
   );
 }
 
 function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place: Place; editable?: boolean }) {
-  const menu = (folder: Mailbox, name: string) => (!folder.role || folder.role === "later" || folder.role === "trash" || folder.role === "junk" ? <FolderMenu folder={folder} name={name} /> : null);
   return (
     <>
       {sortFolders(folders).map(({ mailbox, label, depth }) => (
@@ -322,7 +346,7 @@ function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place:
           countKind={mailbox.role === "inbox" ? "badge" : "strong"}
           current={place.path === mailboxPath(mailbox.id)}
           onSelect={() => navigate(mailboxPath(mailbox.id))}
-          menu={editable ? menu(mailbox, label) : undefined}
+          menu={<FolderMenu folder={mailbox} name={label} editable={editable} />}
         />
       ))}
     </>

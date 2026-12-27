@@ -21,14 +21,14 @@ inBrowser("each share has a button in the rail, with its folders beside it", "/"
   await click(page, office);
   await until(page, `${path("/mailbox/800")} && ${there(8001, 8002)}`);
   assert.equal(await ask(page, "current(rail())"), "Choir office");
-  const names = await ask(page, `[...folders().querySelectorAll("section button")].map((b) => b.innerText.split("\\n")[0])`);
+  const names = await ask(page, `[...folders().querySelectorAll("section button:not([aria-haspopup])")].map((b) => b.innerText.split("\\n")[0])`);
   assert.deepEqual(names, ["Posteingang", "Entwürfe", "Gesendet", "Spam", "Papierkorb"]);
   assert.ok(await ask(page, `folders().innerText.includes("Geteilt von anna")`));
   assert.equal(await ask(page, "!!button('Posteingang teilen')"), false); // it is not Robin's to share
 
   await click(page, bills);
   await until(page, `${path("/mailbox/900")} && ${there(9001)}`);
-  assert.equal(await ask(page, `folders().querySelectorAll("section button").length`), 1);
+  assert.equal(await ask(page, `folders().querySelectorAll("section button:not([aria-haspopup])").length`), 1);
 }, mail);
 
 inBrowser("what is only to be read offers no changes, and says why", "/mailbox/900/m/9001", wide, async (page, api) => {

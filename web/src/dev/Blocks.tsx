@@ -187,6 +187,20 @@ function Gallery() {
           }
         />
         <FolderRow name={folders.archive} icon="archive" tone="archive" count={3} onSelect={none} menu={null} />
+        <FolderRow
+          name={folders.inbox}
+          icon="inbox"
+          tone="inbox"
+          count={3}
+          countKind="badge"
+          onSelect={none}
+          onToggle={none}
+          menu={
+            <Menu label={actions.menu} items={[{ label: actions.delete, icon: "trash", tone: "danger", onSelect: none }]}>
+              {(trigger) => <IconButton icon="more" label={actions.menu} iconSize={16} {...trigger} />}
+            </Menu>
+          }
+        />
       </Part>
       <Part title="MessageRow" className="space-y-0.5">
         {messages.slice(0, 5).map(({ account, ...m }, i) => (

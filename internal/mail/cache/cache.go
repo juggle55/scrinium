@@ -31,9 +31,10 @@ type Store struct {
 	q  *queries.Queries
 	// reader is 0 for the owner, see ReadBy.
 	reader int64
+	left   *leavers // shared with the Store of every reader
 }
 
-func NewStore(db *sql.DB) *Store { return &Store{db: db, q: queries.New(db)} }
+func NewStore(db *sql.DB) *Store { return &Store{db: db, q: queries.New(db), left: &leavers{}} }
 
 // Mailbox is a folder as shown in the sidebar.
 type Mailbox struct {
@@ -361,7 +362,8 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 	for i, l := range messages {
 		ids[i] = l.ID
 	}
-	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		s.left.add(messages) // in here, because there is only one transaction at a time
 		q := queries.New(db.Prepare(tx))
 		readers, err := q.SeenHere(ctx, jsonList(ids)) // they go with the old row
 		if err != nil {
@@ -390,6 +392,10 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 		}
 		return nil
 	})
+	if err != nil {
+		s.left.forget(messages)
+	}
+	return err
 }
 
 // replacement has everything but listed_at, which SQLite makes.

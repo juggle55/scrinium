@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, type MessagePage } from "./api";
 import { AllFound, Best, useFound, type Elsewhere } from "./Found";
+import { currentZone } from "./calendar/zone.ts";
 import { folderLabel } from "./folders";
 import { t } from "./i18n";
 import { ListHead } from "./ListHead";
@@ -9,7 +10,6 @@ import MessageList from "./MessageList";
 import { accountsQuery, mailboxesQuery, searchKey } from "./queries";
 import { stateBesideForm } from "./drafts";
 import { navigate, usePageState } from "./router";
-import { useScreen } from "./screen";
 import { useShortcuts } from "./shortcuts";
 import { useTextSearch, type TextSearch } from "./textSearch";
 import { Button } from "./ui/Button";
@@ -21,7 +21,6 @@ import { useHasTasks } from "./tasks/useTasks.ts";
 import { useShares } from "./useShares";
 
 const typingDelay = 200;
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Kept in the browser history, so that search terms are not in the address. */
 type SearchState = {
@@ -50,7 +49,6 @@ export const searchedFrom = (state: unknown) => (state as Partial<SearchState> |
 export default function Search({ selected, writing }: { selected?: number; writing?: ReactNode }) {
   const state: SearchState = { query: "", from: "/", ...usePageState<SearchState>() };
   const { query, from } = state;
-  const phone = useScreen() === "phone";
   const hasTasks = useHasTasks();
   const accounts = useQuery(accountsQuery).data;
   const shares = useShares();
@@ -89,16 +87,14 @@ export default function Search({ selected, writing }: { selected?: number; writi
 
   useShortcuts({
     "/": () => input.current?.select(),
-    // With results, the list decides what Escape closes.
-    ...(query === "" && !writing && { Escape: leave }),
   });
 
   const search = JSON.stringify([query, mailboxId]);
   const kept = useKept(search, writing ? undefined : selected); // another search need not keep what is being answered
   const load = (before: string, signal: AbortSignal): Promise<MessagePage> =>
-    api.search({ query, mailboxId, timeZone, before, limit: 100, keep: kept.ids() }, signal);
+    api.search({ query, mailboxId, timeZone: currentZone(), before, limit: 100, keep: kept.ids() }, signal);
 
-  const texts = useTextSearch({ query, mailboxId, timeZone }, kept.texts);
+  const texts = useTextSearch({ query, mailboxId, timeZone: currentZone() }, kept.texts);
   // Enter may come before the last letters are searched for.
   const [startFor, setStartFor] = useState<string>();
   useEffect(() => {
@@ -154,19 +150,15 @@ export default function Search({ selected, writing }: { selected?: number; writi
       {query !== "" && inMail && <Texts search={texts.search} onStart={() => void texts.start()} onCancel={texts.cancel} />}
     </>
   );
-  if (query === "" || !inMail) {
-    return (
-      <Beside head={head} title={t.search} phone={phone} writing={writing}>
-        {query === "" ? <Help /> : <AllFound key={only} only={only as Elsewhere} found={found} />}
-      </Beside>
-    );
-  }
+  const other = query === "" ? <Help /> : !inMail && <AllFound key={only} only={only as Elsewhere} found={found} />;
+  // Always the same list: another one would take the focus out of the field while someone types.
   return (
     <MessageList
       queryKey={searchKey(query, { mailboxId })}
       load={load}
       placeholder={keepPreviousData}
       path="/search"
+      other={other || undefined}
       selected={selected}
       writing={writing}
       onLeave={leave}
@@ -178,24 +170,6 @@ export default function Search({ selected, writing }: { selected?: number; writi
       above={!only && <Best found={found} onAll={(only) => change({ only })} />}
       emptyText={emptyText(texts.search)}
     />
-  );
-}
-
-/** What is no list of messages, in the same place. */
-function Beside({ head, title, phone, writing, children }: { head: ReactNode; title: string; phone: boolean; writing: ReactNode; children: ReactNode }) {
-  return (
-    <>
-      <div
-        data-list
-        role={phone && !writing ? "main" : "region"}
-        aria-label={title}
-        className={`${phone && writing ? "hidden" : "flex"} min-h-0 w-full min-w-0 flex-col bg-surface-list md:box-content md:w-[clamp(18rem,36%,25rem)] md:shrink-0 md:border-r md:border-line wide:w-100 min-[100rem]:w-110`}
-      >
-        {head}
-        {children}
-      </div>
-      {writing || (!phone && <main className="min-w-0 flex-1 bg-surface-read" />)}
-    </>
   );
 }
 

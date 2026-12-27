@@ -1,6 +1,6 @@
 // Package locale has the languages: every text and every word that belongs to
 // one is in web/locales, or in the data directory of whoever runs Scrinium. See
-// "Languages" in docs/architecture.md and docs/translating.md.
+// docs/architecture/languages.md and docs/translating.md.
 package locale
 
 import (

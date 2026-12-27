@@ -3,7 +3,6 @@ package cache
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/juggle55/scrinium/internal/mail/cache/queries"
@@ -60,11 +59,7 @@ func (s *Store) IDs(ctx context.Context, mailboxID int64, messages []Envelope) (
 // StillNew returns those of the messages that a user has not read and that are in the
 // inbox, newest first. The account can be someone else's.
 func (s *Store) StillNew(ctx context.Context, userID, accountID int64, ids []int64) (list []Arrival, err error) {
-	wanted, err := json.Marshal(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.q.StillNew(ctx, queries.StillNewParams{IDs: string(wanted), AccountID: accountID, UserID: userID})
+	rows, err := s.q.StillNew(ctx, queries.StillNewParams{IDs: jsonList(ids), AccountID: accountID, UserID: userID})
 	for _, m := range rows {
 		list = append(list, Arrival(m))
 	}

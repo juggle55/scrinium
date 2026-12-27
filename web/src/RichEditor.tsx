@@ -1,14 +1,14 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { api, type RichImage, type RichSize, type RichText, type Upload } from "./api";
+import { api, type RichImage, type RichText, type Upload } from "./api";
 import { t } from "./i18n";
 import { isPicture } from "./images.ts";
-import { atEdge, gapAt, isTidy, markImage, order, pointAt, read, redraw, render, select, selection, touch } from "./richDom.ts";
+import { ImageBar, LinkBar } from "./RichBars";
+import { gapAt, isTidy, markImage, read, redraw, render, select, selection, touch } from "./richDom.ts";
+import { ownType, step, toClipboard, wantedBy } from "./richInput.ts";
 import * as rich from "./richText.ts";
 import type { Looks, Mark, Range, State } from "./richText.ts";
-import { Button } from "./ui/Button";
 import { errorText } from "./ui/classes";
-import { Input, Select } from "./ui/Field";
 import { moveFocus } from "./ui/focus.ts";
 import { IconButton } from "./ui/IconButton";
 import type { IconName } from "./ui/icons.ts";
@@ -42,8 +42,6 @@ export type Images = {
   onDrag: (over: boolean) => void;
 };
 
-/** For copying within Scrinium. Other programs get text and HTML. */
-const ownType = "application/x-scrinium-text+json";
 const maxSteps = 200;
 const typingPause = 1000;
 
@@ -230,65 +228,16 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
       if (e.isComposing || composing.current || !e.cancelable) {
         return; // read afterwards
       }
-      const { doc } = state.current;
-      // A chosen image is selected as a whole, but what is written goes below it.
-      const now = selection(page, doc);
-      const [target] = now && rich.chosenImage(doc, now) ? [] : e.getTargetRanges();
-      const where = target
-        ? order(pointAt(page, target.startContainer, target.startOffset, doc), pointAt(page, target.endContainer, target.endOffset, doc))
-        : (selection(page, doc) ?? state.current.range);
-      const at = (s: State): State => ({ ...s, range: where });
-      const { apply } = handlers.current;
-      const text = e.data ?? e.dataTransfer?.getData("text/plain") ?? "";
-      const run = (f: (s: State) => State, typing = false) => {
-        e.preventDefault();
-        apply(f, typing);
-      };
-      switch (e.inputType) {
-        case "insertText": {
-          const special = looks.current;
-          const inLink = rich.linkAt(doc, where) !== "";
-          if (!special && !inLink && rich.isCaret(where) && !rich.isImage(doc[where.from.block]) && rich.lengthOf(doc[where.from.block]) > 0) {
-            return; // the browser does it
-          }
-          return run((s) => rich.insertText(at(s), text, special), true);
-        }
-        case "insertReplacementText":
-          return run((s) => rich.insertText(at(s), text));
-        case "insertParagraph":
-          return run((s) => rich.splitBlock(s));
-        case "insertLineBreak":
-          return run((s) => (rich.chosenImage(s.doc, s.range) ? rich.splitBlock(s, true) : rich.insertText(s, "\n")));
-        case "formatBold":
-          return run((s) => rich.toggleMark(s, "bold"));
-        case "formatItalic":
-          return run((s) => rich.toggleMark(s, "italic"));
-        case "formatStrikeThrough":
-          return run((s) => rich.toggleMark(s, "strike"));
-        case "historyUndo":
-          e.preventDefault();
-          return handlers.current.undo();
-        case "historyRedo":
-          e.preventDefault();
-          return handlers.current.redo();
-        case "insertCompositionText":
-          return;
+      const wanted = wantedBy(e, page, state.current, looks.current);
+      if (!wanted) {
+        return; // the browser does it
       }
-      if (e.inputType.startsWith("delete")) {
-        const caret = selection(page, doc);
-        if (caret && rich.chosenImage(doc, caret)) {
-          return run((s) => rich.deleteImage(s));
-        }
-        const backwards = /Backward$/.test(e.inputType);
-        if (caret && rich.isCaret(caret) && /Forward$/.test(e.inputType) && caret.from.offset === rich.lengthOf(doc[caret.from.block]) && rich.isImage(doc[caret.from.block + 1])) {
-          return run((s) => ({ ...rich.deleteImage({ ...s, range: rich.at(caret.from.block + 1, 0) }), range: caret }));
-        }
-        if (caret && rich.isCaret(caret) && backwards && caret.from.offset === 0) {
-          return run((s) => rich.deleteAtStart(s));
-        }
-        return run((s) => rich.removeRange(at(s)), true);
+      e.preventDefault();
+      if (wanted === "undo" || wanted === "redo") {
+        handlers.current[wanted]();
+      } else if (wanted !== "nothing") {
+        handlers.current.apply(wanted.change, wanted.typing);
       }
-      e.preventDefault(); // underlining, colours, dropping and whatever else there is
     };
     const input = () => handlers.current.readPage();
     const start = () => (composing.current = true);
@@ -381,37 +330,10 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     }
     e.preventDefault();
     const part = rich.copyRange(state.current.doc, now);
-    const page = document.createElement("div");
-    render(page, part);
-    page.querySelectorAll("img").forEach((image) => image.replaceWith(image.alt)); // the file is only here
-    e.clipboardData.setData("text/plain", part.map((b) => b.image?.alt ?? rich.textOf(b)).join("\n"));
-    e.clipboardData.setData("text/html", page.innerHTML);
-    e.clipboardData.setData(ownType, JSON.stringify(part));
+    toClipboard(e.clipboardData, part);
     if (remove) {
       apply((s) => (rich.chosenImage(s.doc, s.range) ? rich.deleteImage(s) : rich.removeRange(s)));
     }
-  }
-
-  /** Arrow keys choose an image on their way, because browsers jump over it. */
-  function step(key: string): Range | undefined {
-    const { doc } = state.current;
-    const now = selection(root.current!, doc) ?? state.current.range;
-    if (!rich.isCaret(now) || !/^Arrow/.test(key)) {
-      return undefined;
-    }
-    const { block, offset } = now.from;
-    const back = key === "ArrowLeft" || key === "ArrowUp";
-    const next = block + (back ? -1 : 1);
-    const target = doc[next] as RichText[number] | undefined;
-    if (rich.isImage(doc[block])) {
-      return target ? rich.at(next, back ? rich.lengthOf(target) : 0) : now;
-    }
-    if (!rich.isImage(target)) {
-      return undefined;
-    }
-    const leaves =
-      key === "ArrowLeft" ? offset === 0 : key === "ArrowRight" ? offset === rich.lengthOf(doc[block]) : atEdge(root.current!.childNodes[block] as HTMLElement, back);
-    return leaves ? rich.at(next, 0) : undefined;
   }
 
   function mark(m: Mark) {
@@ -456,7 +378,7 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     if (e.nativeEvent.isComposing) {
       return;
     }
-    const target = e.shiftKey || command || e.altKey ? undefined : step(e.key);
+    const target = e.shiftKey || command || e.altKey ? undefined : step(root.current!, now, e.key);
     if (target) {
       run(() => {
         select(root.current!, target);
@@ -535,86 +457,33 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
         createPortal(
           <>
             {link && (
-              <div
-                className="flex flex-wrap items-center gap-2 px-1 py-2 text-14"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    finishLink(link.text);
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    setLink(undefined);
-                    root.current!.focus();
-                    select(root.current!, link.range);
-                  }
+              <LinkBar
+                address={link.text}
+                bad={!!link.bad}
+                onChange={(text) => setLink({ ...link, text, bad: false })}
+                onDone={finishLink}
+                onCancel={() => {
+                  setLink(undefined);
+                  root.current!.focus();
+                  select(root.current!, link.range);
                 }}
-              >
-                <Input
-                  autoFocus
-                  type="text"
-                  inputMode="url"
-                  autoCapitalize="none"
-                  aria-label={t.editor.address}
-                  placeholder={t.editor.address}
-                  aria-invalid={link.bad}
-                  className="!w-auto min-w-40 flex-1"
-                  value={link.text}
-                  onChange={(e) => setLink({ ...link, text: e.target.value, bad: false })}
-                />
-                <Button onClick={() => finishLink(link.text)}>{t.editor.apply}</Button>
-                <Button onClick={() => finishLink("")}>{t.editor.noLink}</Button>
-                {link.bad && (
-                  <span role="alert" className={errorText}>
-                    {t.editor.badAddress}
-                  </span>
-                )}
-              </div>
+              />
             )}
             {chosen && (
-              <div
-                role="group"
-                aria-label={t.editor.chosenImage}
-                data-image-bar
-                className="flex flex-wrap items-center gap-2 px-1 py-2 text-14"
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" || (e.key === "Enter" && e.target instanceof HTMLInputElement)) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    backToText();
-                  }
-                }}
-              >
-                <Input
-                  ref={altField}
-                  type="text"
-                  maxLength={500}
-                  aria-label={t.editor.alt}
-                  placeholder={t.editor.alt}
-                  title={t.editor.altNote}
-                  className="!w-auto min-w-40 flex-1"
-                  value={chosen.alt ?? ""}
-                  onChange={(e) => changeImage({ alt: e.target.value }, true)}
-                />
-                <Select aria-label={t.editor.size} className="!w-auto" value={chosen.size} onChange={(e) => changeImage({ size: e.target.value as RichSize })}>
-                  {(["small", "medium", "full"] as const).map((size) => (
-                    <option key={size} value={size}>
-                      {t.editor.sizes[size]}
-                    </option>
-                  ))}
-                </Select>
-                {original && (
-                  <Button
-                    onClick={() => {
-                      backToText(rich.deleteImage);
-                      original();
-                    }}
-                  >
-                    {t.editor.original}
-                  </Button>
-                )}
-                <IconButton icon="trash" tone="danger" label={t.editor.removeImage} onClick={() => backToText(rich.deleteImage)} />
-              </div>
+              <ImageBar
+                image={chosen}
+                altField={altField}
+                onChange={changeImage}
+                onDone={() => backToText()}
+                onRemove={() => backToText(rich.deleteImage)}
+                onOriginal={
+                  original &&
+                  (() => {
+                    backToText(rich.deleteImage);
+                    original();
+                  })
+                }
+              />
             )}
             {images && (
               <input
@@ -656,30 +525,30 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
       </p>
       <div className="relative flex flex-1 flex-col" {...drag}>
         {gap !== undefined && <div aria-hidden data-gap className="pointer-events-none absolute inset-x-2 z-10 h-0.75 -translate-y-1/2 rounded-full bg-accent" style={{ top: gap }} />}
-      <div
-        ref={root}
-        contentEditable
-        suppressContentEditableWarning
-        role="textbox"
-        aria-multiline="true"
-        aria-label={label}
-        spellCheck
-        data-editor
-        onKeyDown={onKeyDown}
-        onPaste={(e) => void paste(e)}
-        onCopy={(e) => copy(e, false)}
-        onCut={(e) => copy(e, true)}
-        onPointerDown={(e) => {
-          const line = e.target instanceof HTMLImageElement ? e.target.parentElement : null;
-          if (line?.dataset.kind === "image") {
-            e.preventDefault();
-            root.current!.focus({ preventScroll: true });
-            select(root.current!, rich.at([...root.current!.childNodes].indexOf(line), 0));
-          }
-        }}
-        onMouseDown={(e) => e.target instanceof HTMLImageElement && e.preventDefault()}
-        className="flex-1 rounded-control border border-line-strong bg-surface-raised px-3 py-2.5 text-16 text-text md:text-14"
-      />
+        <div
+          ref={root}
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label={label}
+          spellCheck
+          data-editor
+          onKeyDown={onKeyDown}
+          onPaste={(e) => void paste(e)}
+          onCopy={(e) => copy(e, false)}
+          onCut={(e) => copy(e, true)}
+          onPointerDown={(e) => {
+            const line = e.target instanceof HTMLImageElement ? e.target.parentElement : null;
+            if (line?.dataset.kind === "image") {
+              e.preventDefault();
+              root.current!.focus({ preventScroll: true });
+              select(root.current!, rich.at([...root.current!.childNodes].indexOf(line), 0));
+            }
+          }}
+          onMouseDown={(e) => e.target instanceof HTMLImageElement && e.preventDefault()}
+          className="flex-1 rounded-control border border-line-strong bg-surface-raised px-3 py-2.5 text-16 text-text md:text-14"
+        />
       </div>
     </div>
   );

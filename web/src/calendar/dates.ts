@@ -10,7 +10,7 @@ export type Wall = { day: Day; minutes: number };
 export type View = "month" | "week" | "day" | "list";
 
 const dayLength = 86_400_000;
-export const listDays = 30;
+const listDays = 30;
 
 const toUTC = (day: Day) => Date.parse(`${day}T00:00:00Z`);
 const fromUTC = (ms: number): Day => new Date(ms).toISOString().slice(0, 10);

@@ -3,7 +3,8 @@
 import { createHash } from "node:crypto";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
-import { fakeApi, now } from "../src/dev/fakeApi.ts";
+import { fakeApi } from "../src/dev/fakeApi.ts";
+import { now } from "../src/dev/fakeData.ts";
 import { slow } from "./chrome.mjs";
 
 /** The clock of the page stands at the time of the made-up data, and goes on from there. */

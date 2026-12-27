@@ -192,7 +192,9 @@ func (c routeCall) with(t *testing.T, want string, code int, body string) {
 // TestRoutesWithAShare is the second half of TestRoutesWithIDsOfSomeoneElse: bob calls every
 // route with the ids of alice, who shares everything that can be shared.
 func TestRoutesWithAShare(t *testing.T) {
+	t.Parallel()
 	t.Run("read", func(t *testing.T) {
+		t.Parallel()
 		s, alice, bob := newRouteServer(t)
 		changes := &davChanges{}
 		s.sim.Hook = changes.hook
@@ -221,6 +223,7 @@ func TestRoutesWithAShare(t *testing.T) {
 		}
 	})
 	t.Run("write", func(t *testing.T) {
+		t.Parallel()
 		shared, alice, bob := newRouteServer(t)
 		shared.shareWith(alice, bob, shares.Write)
 		before := dump(t, shared.db)
@@ -271,6 +274,7 @@ func (s *accountServer) shareInbox(kind shares.Kind, p shares.Permission) (path 
 
 // TestSharedMail reads and changes shared messages on a mail server.
 func TestSharedMail(t *testing.T) {
+	t.Parallel()
 	const marked = "From: anna@x.test\nTo: alice@example.test\nSubject: Marked-4711\nMessage-ID: <1@x.test>\n\nHello 4711"
 	for _, kind := range []shares.Kind{shares.Mailbox, shares.Account} {
 		t.Run(string(kind), func(t *testing.T) {
@@ -334,6 +338,7 @@ func TestSharedMail(t *testing.T) {
 // TestConversationsStayInSharedFolders is about what a list says of messages in folders that
 // are not shared.
 func TestConversationsStayInSharedFolders(t *testing.T) {
+	t.Parallel()
 	s, alice, bob := newRouteServer(t)
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -376,6 +381,7 @@ func TestConversationsStayInSharedFolders(t *testing.T) {
 
 // TestSharedEventsOfOthers is about private events, and those with participants.
 func TestSharedEventsOfOthers(t *testing.T) {
+	t.Parallel()
 	s, alice, bob := newRouteServer(t)
 	s.shareWith(alice, bob, shares.Write)
 	path := alice.fill("/api/v1/calendar/events/$event") + inZone
@@ -438,6 +444,7 @@ func TestSharedEventsOfOthers(t *testing.T) {
 
 // TestSharesOfReadOnly changes the connection before and after sharing.
 func TestSharesOfReadOnly(t *testing.T) {
+	t.Parallel()
 	s, alice, bob := newRouteServer(t)
 	s.shareWith(alice, bob, shares.Write)
 	received := func() string { return s.call(s.bob, "GET", "/api/v1/shared", "", 200).Body.String() }
@@ -464,6 +471,7 @@ func TestSharesOfReadOnly(t *testing.T) {
 
 // TestWithWhom is about the other users, and who can be given something.
 func TestWithWhom(t *testing.T) {
+	t.Parallel()
 	s, alice, bob := newRouteServer(t)
 	if got := s.call(s.alice, "GET", "/api/v1/users", "", 200).Body.String(); strings.TrimSpace(got) != `[{"id":2,"name":"bob"},{"id":3,"name":"carol"}]` {
 		t.Errorf("others: %s", got)
@@ -498,6 +506,7 @@ func TestWithWhom(t *testing.T) {
 
 // TestMarkSharedFolder marks a folder of someone else as read: for oneself, or for everyone.
 func TestMarkSharedFolder(t *testing.T) {
+	t.Parallel()
 	message := func(n int) string {
 		return fmt.Sprintf("From: anna@x.test\nTo: alice@example.test\nSubject: m%d\nMessage-ID: <%d@x.test>\n\nHello", n, n)
 	}

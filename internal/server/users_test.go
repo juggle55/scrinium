@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/db"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -76,6 +77,7 @@ func tokenOf(t *testing.T, i *userInvitation) string {
 // TestAdminRoutesNeedAnAdministrator asks each route of the table, and some that
 // nobody has thought about.
 func TestAdminRoutesNeedAnAdministrator(t *testing.T) {
+	t.Parallel()
 	s := newUserServer(t)
 	srv := newServer(s.opts)
 	answer := func(w http.ResponseWriter, _ *http.Request, _ none) { w.Write([]byte("open")) } //nolint:errcheck
@@ -114,6 +116,7 @@ func TestAdminRoutesNeedAnAdministrator(t *testing.T) {
 }
 
 func TestUsersAPI(t *testing.T) {
+	t.Parallel()
 	s := newUserServer(t)
 	if u := s.users(); len(u) != 2 || !u["alice"].Admin || !u["alice"].LastAdmin || u["alice"].LastSeenAt == "" || u["bob"].Admin || u["bob"].Locked || u["bob"].InvitedUntil != "" {
 		t.Errorf("users = %+v", u)
@@ -161,6 +164,7 @@ func TestUsersAPI(t *testing.T) {
 // TestAdministratorsConfirmAgain is about what would let someone else in for good, or
 // cannot be taken back.
 func TestAdministratorsConfirmAgain(t *testing.T) {
+	t.Parallel()
 	s := newUserServer(t)
 	need := []struct {
 		method, path, body string
@@ -205,6 +209,7 @@ func TestAdministratorsConfirmAgain(t *testing.T) {
 
 // Two administrators take it from each other at the same time.
 func TestTwoAdministratorsAtOnce(t *testing.T) {
+	t.Parallel()
 	s := newUserServer(t)
 	for round, c := range []struct{ method, path, body string }{
 		{"PUT", "/admin", `{"admin":false}`}, {"PUT", "/locked", `{"locked":true}`}, {"DELETE", "", ""}, {"POST", "/password", `{}`},
@@ -213,9 +218,7 @@ func TestTwoAdministratorsAtOnce(t *testing.T) {
 		var ids [2]int64
 		for i := range ids {
 			name := fmt.Sprintf("user%d.%d", round, i)
-			if err := s.opts.Auth.AddUser(t.Context(), name, "correct horse battery"); err != nil {
-				t.Fatal(err)
-			}
+			authtest.AddUser(t, s.db, name)
 			cookies[i] = s.login(name)
 			ids[i] = decode[auth.User](t, s.call(cookies[i], "GET", "/api/v1/auth/me", "", 200)).ID
 			s.confirm(cookies[i])
@@ -322,6 +325,7 @@ func TestInvitationsToScrinium(t *testing.T) {
 }
 
 func TestNoInvitationsWithoutAnAddress(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	s.confirm(s.alice)
 	list := decode[userList](t, s.call(s.alice, "GET", adminPath+"users", "", 200))
@@ -339,6 +343,7 @@ func TestNoInvitationsWithoutAnAddress(t *testing.T) {
 }
 
 func TestLockingAPI(t *testing.T) {
+	t.Parallel()
 	s := newUserServer(t)
 	srv := httptest.NewServer(s.h)
 	t.Cleanup(srv.Close)
@@ -371,6 +376,7 @@ func TestLockingAPI(t *testing.T) {
 }
 
 func TestChangePasswordAPI(t *testing.T) {
+	t.Parallel()
 	s := newUserServer(t)
 	srv := httptest.NewServer(s.h)
 	t.Cleanup(srv.Close)
@@ -402,6 +408,7 @@ func TestChangePasswordAPI(t *testing.T) {
 // TestDeletingAUserAPI is about what is in memory. For the database, see
 // TestDeletingAUserLeavesNothing in package auth.
 func TestDeletingAUserAPI(t *testing.T) {
+	t.Parallel()
 	s, _, bob := newRouteServer(t)
 	account := decode[struct{ ID int64 }](t, s.call(s.bob, "POST", "/api/v1/accounts",
 		strings.NewReplacer("IMAP.example.test ", "127.0.0.1", "993", "1", "alice@", "bob@").Replace(newAccount), 201)).ID

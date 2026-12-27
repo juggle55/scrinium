@@ -2,8 +2,9 @@
 
 Scrinium is a small self-hosted mail, calendar and contacts web app: Go
 backend, SQLite, React frontend embedded in the binary, shipped as one
-container. Read `docs/architecture.md` before larger changes, and the task
-brief in `docs/tasks/` you were asked to carry out.
+container. Before larger changes, read `docs/architecture.md`, the
+pages in `docs/architecture/` about what you change, and the task brief in
+`docs/tasks/` you were asked to carry out.
 
 ## Commands
 
@@ -32,8 +33,8 @@ brief in `docs/tasks/` you were asked to carry out.
   file, never edit a released one.
 - New queries go into the `.sql` files in the folder `queries` of their package, for
   sqlc, unless they are put together at runtime: those need a comment that says why.
-  Never edit the generated code. What sqlc gets wrong is in "Typed routes and
-  queries" in `docs/architecture.md`.
+  Never edit the generated code. What sqlc gets wrong is in
+  `docs/architecture/api.md`.
 - Every handler that takes an id from the browser, in the path, the query or the
   body, asks `internal/access` first (`may` in `internal/server/access.go`) and
   goes on with the owner it names, not with the user. A new kind of id gets a
@@ -46,7 +47,7 @@ brief in `docs/tasks/` you were asked to carry out.
   `internal/backup/restore.go`.
 - New routes only through the table in `internal/server/routes.go`, with who may call
   them. The handler takes a struct and returns its answer and an error; see
-  "Typed routes and queries" in `docs/architecture.md`.
+  `docs/architecture/api.md`.
 - Every new route gets an entry in the route test
   (`internal/server/routes_test.go`), with a call for each id that it takes.
 - The browser calls the API only through `web/src/apiClient.ts`, which `make types`
@@ -69,6 +70,8 @@ brief in `docs/tasks/` you were asked to carry out.
   `web/locales`, English in `en.json` and the same in `de.json`, with "du". Run
   `make types` after changing `en.json`. What the server says also needs a code in
   `internal/phrase/phrases.go`. See `docs/translating.md`.
+- Users in tests come from `authtest.AddUser`, whose password is checked at once. A test that shares
+  nothing with others begins with `t.Parallel()`.
 - Tests use the GreenMail dev server for IMAP behaviour; add Dovecot when
   testing CONDSTORE/QRESYNC.
 - DAV client changes must pass against both Radicale and RustiCal. Use only

@@ -63,9 +63,9 @@ export function toEntry(event: CalendarEvent, calendar: Calendar, zone: string):
 
 export const dayMinutes = 24 * 60;
 /** Shorter events are drawn this long, so that the title fits. */
-export const minMinutes = 25;
+const minMinutes = 25;
 
-export type Box = {
+type Box = {
   entry: Entry;
   /** Minutes on the clock since midnight. */
   from: number;

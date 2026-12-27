@@ -19,7 +19,8 @@ type Props = {
   serverReadOnly?: boolean;
   /** What else ends if it becomes read-only. */
   readOnlyEnds?: string;
-  onSave: (now: Look) => Promise<unknown>;
+  /** Gets what has changed, too. */
+  onSave: (now: Look, changed: Partial<Look>) => Promise<unknown>;
   /** Missing for a new one. */
   onRemove?: (name: string) => Promise<unknown>;
   /** What to share. */
@@ -42,10 +43,16 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
     onChanged();
     closeDialog();
   };
-  const save = useMutation({ mutationFn: () => onSave({ name: readOnly && before.readOnly ? before.name : name.trim(), color: readOnly && before.readOnly ? before.color : color, readOnly }), onSuccess: done });
-  const unchanged = !!onRemove && name.trim() === before.name && color === before.color && readOnly === before.readOnly;
-  // It can change together with the switch, but not while it stays on.
+  // Name and colour can change together with the switch, but not while it stays on.
   const fixed = readOnly && before.readOnly;
+  const now: Look = fixed ? before : { name: name.trim(), color, readOnly };
+  const changed: Partial<Look> = {
+    ...(now.name !== before.name && { name: now.name }),
+    ...(now.color !== before.color && { color: now.color }),
+    ...(now.readOnly !== before.readOnly && { readOnly: now.readOnly }),
+  };
+  const save = useMutation({ mutationFn: () => onSave(now, changed), onSuccess: done });
+  const unchanged = !!onRemove && Object.keys(changed).length === 0;
 
   if (onRemove && removing) {
     return <Removal texts={texts} name={before.name} onRemove={onRemove} onDone={done} />;

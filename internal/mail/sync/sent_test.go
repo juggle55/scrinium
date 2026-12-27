@@ -2,10 +2,11 @@ package mailsync
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 )
 
 const sentMessage = "Message-ID: <sent@test>\r\nFrom: alice@example.test\r\nTo: Zoe <zoe@x.test>\r\nSubject: sent\r\n\r\nHello\r\n"
@@ -38,26 +39,16 @@ func TestSaveSentUsesTheExistingFolder(t *testing.T) {
 }
 
 func TestSaveSentOnRealServers(t *testing.T) {
-	for _, s := range []struct {
-		env, user, password string
-		port                int
-	}{
-		{"SCRINIUM_TEST_GREENMAIL", "", "x", 3143}, {"SCRINIUM_TEST_DOVECOT", "", "pass", 31143},
-	} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			e := newEnv(t)
-			e.addr.Port = s.port
-			e.start(s.password)
-			_, err := e.db.Exec(`UPDATE accounts SET username = ?`, "sent-"+strings.ReplaceAll(time.Now().Format("150405.000000"), ".", ""))
-			e.must(err)
-			for range 2 {
-				e.must(e.manager.SaveSent(context.Background(), e.account.ID, []byte(sentMessage), "sent@test"))
-			}
-			e.manager.Refresh(e.account.ID)
-			e.eventuallyList("Sent", "sent")
-		})
-	}
+	imaptest.EachServer(t, "sent", func(t *testing.T, s imaptest.Server) {
+		e := newEnv(t)
+		e.addr.Port = s.Port
+		e.start(s.Password)
+		_, err := e.db.Exec(`UPDATE accounts SET username = ?`, "sent-"+strings.ReplaceAll(time.Now().Format("150405.000000"), ".", ""))
+		e.must(err)
+		for range 2 {
+			e.must(e.manager.SaveSent(context.Background(), e.account.ID, []byte(sentMessage), "sent@test"))
+		}
+		e.manager.Refresh(e.account.ID)
+		e.eventuallyList("Sent", "sent")
+	})
 }

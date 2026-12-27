@@ -55,15 +55,6 @@ func (s *Service) UserID(ctx context.Context, name string) (int64, error) {
 	return found.ID, err
 }
 
-// AddUser creates a user with a password.
-func (s *Service) AddUser(ctx context.Context, name, password string) error {
-	if err := ValidatePassword(password); err != nil {
-		return err
-	}
-	_, _, err := s.Create(ctx, NewUser{Name: name, Password: password})
-	return err
-}
-
 // NewUser is someone who gets access to Scrinium.
 type NewUser struct {
 	Name string

@@ -3,26 +3,14 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, drawer, happens, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { field, fill, panel, pick } from "../panel.mjs";
 
 const rows = "document.querySelectorAll('[data-list] li[data-contact]').length > 0";
 const names = "all('[data-list] li[data-contact]').map((li) => li.querySelector('button > span:last-child > span').innerText)";
-const panel = "document.querySelector('[data-panel]')";
 const latest = "all('[data-latest]')";
 const status = "document.querySelector('body [role=status].fixed').innerText";
 const loaded = (page) => until(page, `${panel}?.querySelector("dl")`);
 const row = (id) => `document.querySelector('[data-list] li[data-contact="${id}"] button')`;
-const field = (name) => `[...${panel}.querySelectorAll("label")].find((l) => l.innerText.startsWith("${name}")).querySelector("input, select, textarea")`;
-/** Replaces what is in a field, as typing does. */
-const fill = async (page, name, text) => {
-  await until(page, field(name));
-  await ask(page, `(${field(name)}.focus(), ${field(name)}.select())`);
-  await page.type(text);
-};
-const pick = (page, name, value) => ask(page, `(() => {
-  const field = ${field(name)};
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "${value}");
-  field.dispatchEvent(new Event("change", { bubbles: true }));
-})()`);
 /** What the browser has asked for, without "GET /". */
 const sent = (api, start) => api.asked.filter((a) => a.startsWith(start)).map((a) => JSON.parse(a.slice(start.length)));
 
@@ -238,6 +226,26 @@ inBrowser("shortcuts of the contacts", "/contacts", wide, async (page) => {
   await page.press("Escape");
   await until(page, "!document.querySelector('dialog[open]')");
 });
+
+for (const [name, size] of Object.entries({ computers: wide, phones: phone })) {
+  inBrowser(`the search takes what is typed after a pause, on ${name}`, "/search", size, async (page) => {
+    const field = "document.querySelector('input[type=search]')";
+    const word = async (text, seen) => {
+      await page.type(text);
+      await until(page, seen);
+      assert.ok(await ask(page, `document.activeElement === ${field}`), text);
+    };
+    await until(page, `document.activeElement === ${field}`);
+    await word("ben", "subjects().length > 0");
+    await word("nett", `subjects().length > 0 && ${field}.value === "bennett"`);
+    // Nothing, and then something else.
+    await ask(page, `${field}.select()`);
+    await page.press("Delete");
+    await until(page, "subjects().length === 0");
+    assert.ok(await ask(page, `document.activeElement === ${field}`));
+    await word("autumn", "subjects().includes('Autumn break')");
+  });
+}
 
 inBrowser("the filter leads to the search for everything, and back", "/contacts/6", wide, async (page) => {
   await until(page, rows);

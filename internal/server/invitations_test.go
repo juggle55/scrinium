@@ -52,6 +52,7 @@ func invitationMails() map[string]string {
 }
 
 func TestInvitationsAPI(t *testing.T) {
+	t.Parallel()
 	mails := invitationMails()
 	var names, raw []string
 	for name, m := range mails {

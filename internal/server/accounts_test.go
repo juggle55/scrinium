@@ -18,6 +18,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -66,9 +67,7 @@ func newAccountServer(t *testing.T, box *secrets.Box) *accountServer {
 
 func (s *accountServer) addUser(name string) *http.Cookie {
 	s.t.Helper()
-	if err := s.opts.Auth.AddUser(context.Background(), name, "correct horse battery"); err != nil {
-		s.t.Fatal(err)
-	}
+	authtest.AddUser(s.t, s.db, name)
 	rec := do(s.h, "POST", "/api/v1/auth/login", strings.Replace(goodLogin, "alice", name, 1), nil)
 	return rec.Result().Cookies()[0]
 }
@@ -96,6 +95,7 @@ func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 }
 
 func TestAccountLifecycle(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	if body := s.call(s.alice, "GET", "/api/v1/accounts", "", 200).Body.String(); body != "[]\n" {
 		t.Errorf("empty list = %q, want []", body)
@@ -137,6 +137,7 @@ func TestAccountLifecycle(t *testing.T) {
 }
 
 func TestOtherUsersAccountsAreNotFound(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
@@ -172,6 +173,7 @@ func withoutPassword(id int64, change map[string]any) string {
 }
 
 func TestStoredPasswordStaysWithItsServer(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
@@ -191,6 +193,7 @@ func TestStoredPasswordStaysWithItsServer(t *testing.T) {
 }
 
 func TestAccountValidation(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	for _, change := range []map[string]any{
 		{"email": "nonsense"}, {"email": "A <a@example.test>"}, {"username": ""}, {"color": "red"},
@@ -213,6 +216,7 @@ func TestAccountValidation(t *testing.T) {
 }
 
 func TestAccountsWithoutOrWithOtherKey(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
@@ -252,6 +256,7 @@ func TestAccountsWithoutOrWithOtherKey(t *testing.T) {
 type testResult struct{ IMAP, SMTP connectionResult }
 
 func TestConnectionTestReportsEachServer(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

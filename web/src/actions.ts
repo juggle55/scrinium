@@ -12,7 +12,7 @@ export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "
 
 export type Notice = { key: number; text: string; failed: boolean; undo?: () => void; undoLabel?: string; /** Shows it for exactly this time. */ seconds?: number };
 
-export type Dialog =
+type Dialog =
   | { kind: "move"; messages: Target[]; onDone: () => void }
   | { kind: "archive"; messages: Target[] }
   | { kind: "confirm"; title: string; text: string; button: string; run: () => void; onCancel?: () => void }

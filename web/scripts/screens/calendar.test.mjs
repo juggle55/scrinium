@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { panel, pick } from "../panel.mjs";
 
 const grandma = "1:";
 const event = (key) => `document.querySelector('[data-view] [data-event="${key}"]')`;
-const panel = "document.querySelector('[data-panel]')";
 const title = "all('[data-panel] h1, [data-panel] h2').at(-1)?.innerText";
 const small = "document.querySelector('[role=grid]')";
 const said = "document.querySelector('[data-bar] ~ [role=status], [data-bar] [role=status]').textContent";
@@ -307,14 +307,8 @@ inBrowser("participants, time zone and repetition in the form", week, wide, asyn
   await page.press("c");
   await until(page, "document.activeElement.maxLength === 250");
   await page.type("Chess");
-  /** Chooses something in the field with this name. */
-  const pick = (name, value) => ask(page, `(() => {
-    const field = [...${panel}.querySelectorAll("label")].find((l) => l.innerText.startsWith("${name}")).querySelector("select");
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "${value}");
-    field.dispatchEvent(new Event("change", { bubbles: true }));
-  })()`);
-  await pick("Zeitzone", "America/New_York");
-  await pick("Wiederholen", "week");
+  await pick(page, "Zeitzone", "America/New_York");
+  await pick(page, "Wiederholen", "week");
   const weekday = (name) => `${panel}.querySelector("button[aria-label=${name}]")`;
   await until(page, weekday("Freitag"));
   await page.run(`${weekday("Freitag")}.click()`);

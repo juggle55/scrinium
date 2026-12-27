@@ -11,9 +11,9 @@ export default function AddressBookDialog({ addressBook }: { addressBook?: Addre
       texts={t.addressBook}
       before={before}
       serverReadOnly={addressBook?.serverReadOnly}
-      onSave={({ name, readOnly }) =>
+      onSave={({ name }, changed) =>
         addressBook
-          ? api.updateAddressBook(addressBook.id, { ...(name !== before.name && { name }), ...(readOnly !== before.readOnly && { readOnly }) })
+          ? api.updateAddressBook(addressBook.id, changed)
           : api.createAddressBook({ name })
       }
       onRemove={addressBook && ((name) => api.deleteAddressBook(addressBook.id, { name }))}

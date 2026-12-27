@@ -4,6 +4,7 @@ import { api, type TaskList } from "../api";
 import { useFold } from "../closedLists";
 import { useNow } from "../calendar/shown";
 import { currentZone } from "../calendar/zone.ts";
+import { FoldSection } from "../FoldSection";
 import { t } from "../i18n";
 import { Lock } from "../parts";
 import { reloadShares, taskListsQuery, updateNow } from "../queries";
@@ -12,9 +13,7 @@ import { besideForm } from "../place.ts";
 import { byOwner } from "../shared.ts";
 import { filled } from "../themes/data.ts";
 import { Button } from "../ui/Button";
-import { errorText } from "../ui/classes";
 import { FolderRow } from "../ui/FolderRow";
-import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
 import { readTasks, viewPath, waitingToday, type TaskView } from "./tasks.ts";
@@ -49,25 +48,13 @@ export function TaskColumn() {
   const waiting = waitingToday(tasks, now, currentZone());
   const own = data?.lists.filter((l) => !l.owner) ?? [];
   const lists = (title: string, items: TaskList[], owner?: string, note?: string) => {
-    const { open, onToggle } = fold(owner);
+    const create = !owner && data?.status ? { label: t.taskList.create, run: () => showDialog({ kind: "taskList" }) } : undefined;
     return (
-      <section key={title} aria-label={title} className="pt-2">
-        <div className="flex items-center justify-between">
-          <h2 className="min-w-0 flex-1 text-13 font-semibold text-muted">
-            <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 w-full items-center gap-2 rounded-row px-2.5 text-left hover:bg-selected/50 max-md:min-h-12">
-              <span className="min-w-0 flex-1 truncate" title={title}>
-                {title}
-              </span>
-              <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />
-            </button>
-          </h2>
-          {!owner && data?.status && <IconButton icon="add" iconSize={18} label={t.taskList.create} tone="plain" onClick={() => showDialog({ kind: "taskList" })} />}
-        </div>
-        {note && <p className={`px-2.5 pb-1 text-12 ${errorText}`}>{note}</p>}
-        {(open ? items : []).map((l) => (
+      <FoldSection key={title} title={title} fold={fold(owner)} create={create} note={note}>
+        {items.map((l) => (
           <ListRow key={l.id} list={l} current={view === l.id} />
         ))}
-      </section>
+      </FoldSection>
     );
   };
   return (

@@ -13,7 +13,6 @@ import (
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
-	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -96,28 +95,13 @@ func (s *server) updateAddressBook(ctx context.Context, in byIDWith[partial[addr
 	if req == (addressBookChange{}) {
 		return errBadRequest
 	}
-	g, err := s.collectionToChange(ctx, access.AddressBook, in.ID, req.Name != nil, req.ReadOnly)
-	if err != nil {
-		return contactError(err)
+	var look func(owner int64) error
+	if req.Name != nil {
+		look = func(owner int64) error {
+			return s.opts.ContactsEditor.RenameAddressBook(ctx, owner, in.ID, *req.Name)
+		}
 	}
-	// The name in between, as in updateCalendar.
-	if req.ReadOnly != nil && !*req.ReadOnly {
-		err = s.opts.Contacts.SetReadOnly(ctx, g.Owner, in.ID, false)
-	}
-	if err == nil && req.Name != nil {
-		err = s.opts.ContactsEditor.RenameAddressBook(ctx, g.Owner, in.ID, *req.Name)
-	}
-	if err == nil && req.ReadOnly != nil && *req.ReadOnly {
-		err = s.opts.Contacts.SetReadOnly(ctx, g.Owner, in.ID, true)
-	}
-	if err == nil && req.Hidden != nil {
-		err = s.opts.Contacts.SetHidden(ctx, g.Owner, in.ID, *req.Hidden)
-		s.opts.Push.RemindersChanged(g.Owner) // of birthdays
-	}
-	if req.Hidden != nil || req.ReadOnly != nil {
-		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeContactsStatus}) // other windows
-	}
-	return contactError(err)
+	return contactError(s.changeCollection(ctx, access.AddressBook, contacts.Kind, in.ID, req.Hidden, req.ReadOnly, look))
 }
 
 // addressBookRemoval repeats the name, because this cannot be undone.

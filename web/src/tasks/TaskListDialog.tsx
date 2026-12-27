@@ -14,9 +14,9 @@ export default function TaskListDialog({ list }: { list?: TaskList }) {
       texts={t.taskList}
       before={before}
       serverReadOnly={list?.serverReadOnly}
-      onSave={({ name, color = before.color, readOnly }) =>
+      onSave={({ name, color = before.color }, changed) =>
         list
-          ? api.updateCalendar(list.id, { ...(name !== before.name && { name }), ...(color !== before.color && { color }), ...(readOnly !== before.readOnly && { readOnly }) })
+          ? api.updateCalendar(list.id, changed)
           : api.createTaskList({ name, color })
       }
       // One that also has events is deleted where these are.

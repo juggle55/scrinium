@@ -2,25 +2,14 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { field, fill, panel, pick } from "../panel.mjs";
 
 const rows = "all('[data-task]').length > 0";
 const titles = "all('[data-task]').map((li) => li.querySelector('button:last-of-type > span').innerText)";
 const row = (id) => `document.querySelector('[data-task="${id}"]')`;
 const box = (id) => `${row(id)}.querySelector('[role=checkbox]')`;
-const panel = "document.querySelector('[data-panel]')";
 const loaded = (page) => until(page, `${panel}?.querySelector("form")`);
-const field = (name) => `[...${panel}.querySelectorAll("label")].find((l) => l.innerText.trim().startsWith("${name}"))?.querySelector("input, select, textarea")`;
-const fill = async (page, name, text) => {
-  await until(page, field(name));
-  await ask(page, `(${field(name)}.focus(), ${field(name)}.select())`);
-  await page.type(text);
-};
-const pick = (page, name, value) => ask(page, `(() => {
-  const field = ${field(name)};
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "${value}");
-  field.dispatchEvent(new Event("change", { bubbles: true }));
-})()`);
 const notice = "document.querySelector('body [role=status].fixed')?.innerText ?? ''";
 const headings = "all('[data-tasks] h2').map((h) => h.innerText)";
 /** What the browser has sent, without the path. */
@@ -329,6 +318,23 @@ inBrowser("the search finds tasks", "/search", wide, async (page) => {
   await page.press("Escape");
   await until(page, "location.pathname === '/search'");
 }, T);
+
+inBrowser("after travelling, the search asks for the days of the new time zone", "/search", wide, async (page, api) => {
+  await until(page, "document.activeElement.type === 'search'");
+  await page.type("parish");
+  await until(page, `!!${row(2)}`);
+  await page.travel("Asia/Tokyo");
+  await page.type(" hall");
+  await happens(() => ["/search", "/search/tasks", "/search/contacts", "/search/calendar"].every((path) => sent(api, `POST ${path}`).at(-1)?.query === "parish hall"));
+  for (const path of ["/search", "/search/tasks", "/search/contacts", "/search/calendar"]) {
+    const [before, after] = [sent(api, `POST ${path}`)[0], sent(api, `POST ${path}`).at(-1)];
+    assert.deepEqual([before.timeZone, after.timeZone], ["Europe/Berlin", "Asia/Tokyo"], path);
+  }
+}, T);
+
+inBrowser("times of reminders look as they do where the user is", "/tasks/today/t/7", { ...wide, language: "en-GB" }, async (page) => {
+  await until(page, "[...document.querySelectorAll('option')].some((o) => o.text === 'At 09:00 on that day')");
+}, { ...T, language: "en" });
 
 inBrowser("a long list", "/tasks/list/71", wide, async (page) => {
   await until(page, rows);

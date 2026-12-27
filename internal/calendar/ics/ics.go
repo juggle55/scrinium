@@ -24,6 +24,14 @@ type Object struct {
 	changed []*Event
 }
 
+// whole is the event itself, or its changed occurrences if there is nothing else.
+func (o *Object) whole() []*Event {
+	if len(o.events) == 0 {
+		return o.changed
+	}
+	return o.events
+}
+
 // moment is a time as an event states it.
 type moment struct {
 	wall time.Time

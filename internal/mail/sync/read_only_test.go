@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -68,16 +67,9 @@ func eachReadOnly(t *testing.T, test func(e *env, log *commandLog, other *imapcl
 		test(e, log, other, put)
 	}
 	t.Run("in memory", func(t *testing.T) { run(t, "", username, password) })
-	for _, s := range []struct{ env, addr, pass string }{
-		{"SCRINIUM_TEST_GREENMAIL", "localhost:3143", "x"}, {"SCRINIUM_TEST_DOVECOT", "localhost:31143", "pass"},
-	} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			run(t, s.addr, fmt.Sprint("readonly", time.Now().UnixNano()), s.pass)
-		})
-	}
+	imaptest.EachServer(t, "readonly", func(t *testing.T, s imaptest.Server) {
+		run(t, s.Addr, s.User, s.Password)
+	})
 }
 
 // unread returns how many messages of a folder count as unread.

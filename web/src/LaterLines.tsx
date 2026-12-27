@@ -11,7 +11,7 @@ import { Icon } from "./ui/Icon";
 import type { IconName } from "./ui/icons.ts";
 
 /** Asks for another time for something that is away. */
-export const askForTime = (messages: Target[]) => showDialog({ kind: "putAway", onPick: (at) => void putAway(messages, at) });
+const askForTime = (messages: Target[]) => showDialog({ kind: "putAway", onPick: (at) => void putAway(messages, at) });
 
 /** Back to where it was, or to the inbox if nobody knows. */
 export function bringBack({ accountId, homeId, members }: AwayEntry, mailboxes: Mailbox[] | undefined) {

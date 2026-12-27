@@ -3,8 +3,8 @@ package contacts
 import (
 	"context"
 	"strings"
-	"unicode"
 
+	"github.com/juggle55/scrinium/internal/contacts/vcard"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/search"
 )
@@ -57,7 +57,7 @@ func conditions(q search.Query, columns ...string) (sql string, args []any) {
 // start: 0170 is +49 170 for everyone else.
 func takeNumber(q search.Query) (number string, n int) {
 	for n < len(q) && !q[n].Not && !strings.ContainsFunc(q[n].Text, func(r rune) bool { return !strings.ContainsRune("0123456789+()/.- ", r) }) {
-		number += digits(q[n].Text)
+		number += vcard.Digits(q[n].Text)
 		n++
 	}
 	if number = strings.TrimLeft(number, "0"); len(number) < 2 {
@@ -70,16 +70,7 @@ func takeNumber(q search.Query) (number string, n int) {
 func digitsOf(numbers []string) string {
 	out := make([]string, len(numbers))
 	for i, n := range numbers {
-		out[i] = digits(n)
+		out[i] = vcard.Digits(n)
 	}
 	return strings.Join(out, "\n")
-}
-
-func digits(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r > unicode.MaxASCII || !unicode.IsDigit(r) {
-			return -1
-		}
-		return r
-	}, s)
 }

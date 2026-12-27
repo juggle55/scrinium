@@ -23,6 +23,7 @@ import (
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 // Outgoing is a message to be sent. Blind copies are not part of it.
@@ -319,13 +320,13 @@ func ParseAddresses(input string) ([]Address, error) {
 	for _, item := range splitAddresses(input) {
 		a, err := mail.ParseAddress(item)
 		if err != nil {
-			return nil, &AddressError{phrase.NotAnAddress.Say(shorten(item))}
+			return nil, &AddressError{phrase.NotAnAddress.Say(quote.Shorten(item, maxQuoted))}
 		}
 		if strings.ContainsFunc(a.Address, func(r rune) bool { return r > 127 }) {
-			return nil, &AddressError{phrase.SpecialCharacters.Say(shorten(a.Address))}
+			return nil, &AddressError{phrase.SpecialCharacters.Say(quote.Shorten(a.Address, maxQuoted))}
 		}
 		if !validAddr.MatchString(a.Address) {
-			return nil, &AddressError{phrase.NotAnAddress.Say(shorten(item))}
+			return nil, &AddressError{phrase.NotAnAddress.Say(quote.Shorten(item, maxQuoted))}
 		}
 		if !slices.ContainsFunc(list, func(b Address) bool { return strings.EqualFold(a.Address, b.Addr) }) {
 			list = append(list, Address{Name: clean(a.Name), Addr: a.Address})
@@ -334,12 +335,8 @@ func ParseAddresses(input string) ([]Address, error) {
 	return list, nil
 }
 
-func shorten(s string) string {
-	if r := []rune(s); len(r) > 100 {
-		return string(r[:100]) + "…"
-	}
-	return s
-}
+// maxQuoted is how much of an address an error repeats.
+const maxQuoted = 100
 
 // splitAddresses cuts at commas, semicolons and line breaks outside quotes.
 func splitAddresses(input string) (items []string) {
@@ -457,7 +454,7 @@ func Reply(m *Message, all bool, own []string, l *locale.Language) Outgoing {
 	if !m.Date.IsZero() {
 		intro = l.Text("quote.wroteOn", locale.Args{"who": who, "date": m.Date.Format(l.Text("quote.wroteDate", nil))})
 	}
-	o.Text = "\n\n" + intro + "\n" + quote(withoutSignature(m.Text))
+	o.Text = "\n\n" + intro + "\n" + quoted(withoutSignature(m.Text))
 	if quoted := formatted(m, quotedImages(l)); quoted != nil {
 		d := append(rich.FromText("\n\n"+intro), quoted.WithoutSignature().Quoted()...)
 		o.Rich = &d
@@ -492,7 +489,7 @@ func quotedImages(l *locale.Language) rich.Finder {
 	}
 }
 
-func quote(text string) string {
+func quoted(text string) string {
 	var out strings.Builder
 	for line := range strings.SplitSeq(strings.TrimRight(text, " \r\n"), "\n") {
 		line = strings.TrimRight(line, " \r")

@@ -41,7 +41,7 @@ summary { cursor: pointer; margin: 12px 0; font: 13px system-ui, sans-serif; col
 ${style}</style></head><body>${body}</body></html>`;
 
 /** What is printed above the text. All of it comes from strangers. */
-export type PrintHead = { subject: string; lines: [label: string, value: string][] };
+type PrintHead = { subject: string; lines: [label: string, value: string][] };
 
 /** The page for printing. body is HTML from the server, or text that was escaped. */
 export function printPage({ subject, lines }: PrintHead, body: string): string {

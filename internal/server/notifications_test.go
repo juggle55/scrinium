@@ -25,6 +25,7 @@ func deviceBody(t *testing.T, endpoint string) string {
 }
 
 func TestNotificationSettings(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	account, _ := s.addMail(s.alice, "a", 1)
 	get := func() notificationSettings {
@@ -80,6 +81,7 @@ func TestNotificationSettings(t *testing.T) {
 // After logging out, nothing may arrive at this browser any more, whoever uses
 // it next.
 func TestLogoutEndsNotifications(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	body := deviceBody(t, "https://push.test/x")
 	count := func() (n int) {
@@ -100,6 +102,7 @@ func TestLogoutEndsNotifications(t *testing.T) {
 }
 
 func TestNotificationsWithoutKey(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, nil)
 	s.opts.Devices = push.NewStore(s.db, nil)
 	s.h = New(s.opts)
@@ -110,6 +113,7 @@ func TestNotificationsWithoutKey(t *testing.T) {
 }
 
 func TestVisibility(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	alice := int64(1)
 	s.call(s.alice, "POST", "/api/v1/visibility", `{"page":"p","visible":true}`, 204)
@@ -135,6 +139,7 @@ func TestVisibility(t *testing.T) {
 
 // TestActOnNotification presses the buttons of a notification, also when the message is somewhere else by then.
 func TestActOnNotification(t *testing.T) {
+	t.Parallel()
 	var messages []string
 	for i := range 4 {
 		messages = append(messages, fmt.Sprintf("From: anna@x.test\nTo: alice@example.test\nSubject: m%d\nMessage-ID: <%d@x.test>\n\nHello", i, i))

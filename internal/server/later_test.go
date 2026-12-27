@@ -10,6 +10,7 @@ import (
 )
 
 func TestLater(t *testing.T) {
+	t.Parallel()
 	const from = "From: %s@x.test\nTo: alice@example.test\nSubject: %s\nMessage-ID: <%s@x.test>\n\nHi"
 	s, ids := openServer(t, fmt.Sprintf(from, "anna", "Rent", "a"), fmt.Sprintf(from, "bob", "Lunch", "b"))
 	at := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)

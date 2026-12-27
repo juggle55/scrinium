@@ -25,8 +25,8 @@ func TestTransaction(t *testing.T) {
 	failure := errors.New("no")
 	for _, want := range []error{failure, nil} {
 		err := Transaction(ctx, database, func(tx *sql.Tx) error {
-			if changed, err := Changed(tx.Exec(`INSERT INTO users (name, password_hash) VALUES ('alice', 'x')`)); err != nil || !changed {
-				t.Errorf("insert: %v, %v", changed, err)
+			if _, err := tx.Exec(`INSERT INTO users (name, password_hash) VALUES ('alice', 'x')`); err != nil {
+				t.Errorf("insert: %v", err)
 			}
 			return want
 		})
@@ -36,12 +36,6 @@ func TestTransaction(t *testing.T) {
 		if n := users(); (n == 1) != (want == nil) {
 			t.Errorf("%d users after %v", n, want)
 		}
-	}
-	if changed, err := Changed(database.Exec(`DELETE FROM users WHERE name = 'bob'`)); err != nil || changed {
-		t.Errorf("delete: %v, %v", changed, err)
-	}
-	if _, err := Changed(database.Exec(`nonsense`)); err == nil {
-		t.Error("the error was lost")
 	}
 }
 
@@ -71,8 +65,8 @@ func TestPrepared(t *testing.T) {
 	if err := Transaction(t.Context(), database, func(tx *sql.Tx) error {
 		p := Prepare(tx)
 		for i, name := range []string{"alice", "bob", "carol"} {
-			if changed, err := Changed(p.ExecContext(t.Context(), add, name)); err != nil || !changed {
-				t.Errorf("%s: %v, %v", name, changed, err)
+			if _, err := p.ExecContext(t.Context(), add, name); err != nil {
+				t.Errorf("%s: %v", name, err)
 			}
 			var id int
 			if err := p.QueryRowContext(t.Context(), find, name).Scan(&id); err != nil || id != i+1 {

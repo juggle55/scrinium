@@ -592,14 +592,9 @@ func Answer(stored, key string, only bool, me, status string, now time.Time) (st
 // Reply writes the message to the organizer (RFC 5546, 3.2.3). It has no other
 // participants, and nothing of what the user has added.
 func (i *Invitation) Reply(me, status, comment string, now time.Time) (string, error) {
-	cal := &contentline.Component{Name: ical.CompCalendar}
-	cal.Add(contentline.NewProp(ical.PropVersion, "2.0"))
-	cal.Add(contentline.NewProp(ical.PropProductID, "-//Scrinium//Scrinium//EN"))
+	cal := newCalendar(productID)
 	cal.Add(contentline.NewProp(propMethod, "REPLY"))
-	about := i.obj.events
-	if len(about) == 0 {
-		about = i.obj.changed
-	}
+	about := i.obj.whole()
 	used := map[string]bool{}
 	for _, event := range about {
 		c := i.components[event]

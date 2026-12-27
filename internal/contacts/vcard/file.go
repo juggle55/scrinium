@@ -115,12 +115,7 @@ func Traits(data string) (out []string) {
 		out = append(out, name+"\n"+strings.ToLower(e.Value))
 	}
 	for _, e := range c.Phones {
-		digits := strings.Map(func(r rune) rune {
-			if r < '0' || r > '9' {
-				return -1
-			}
-			return r
-		}, e.Value)
+		digits := Digits(e.Value)
 		// Without the country or the zero before the city.
 		if len(digits) >= 4 {
 			out = append(out, name+"\n"+digits[max(0, len(digits)-8):])

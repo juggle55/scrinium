@@ -3,7 +3,7 @@
 // web/locales/testdata.json.
 
 /** How a message uses an argument. Only that of a plural has to be a number. */
-export type ArgKind = "text" | "select" | "plural";
+type ArgKind = "text" | "select" | "plural";
 export type Args = Record<string, string | number>;
 export type Message = { parts: Part[]; args: Map<string, ArgKind> };
 type Part = string | { name: string; kind: ArgKind; cases: Map<string, Part[]> };

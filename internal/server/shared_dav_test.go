@@ -107,6 +107,7 @@ func titles(list []calendar.Occurrence) string {
 
 // TestReadingASharedCalendar has a series, and private events of each kind.
 func TestReadingASharedCalendar(t *testing.T) {
+	t.Parallel()
 	eachSharedDAV(t, func(s *sharedDAV) {
 		t := s.t
 		uid := func(n int) string { return fmt.Sprintf("read-%d-%d", n, time.Now().UnixNano()) }
@@ -181,6 +182,7 @@ func TestReadingASharedCalendar(t *testing.T) {
 
 // TestChangingASharedCalendar goes through everything that bob can do with events.
 func TestChangingASharedCalendar(t *testing.T) {
+	t.Parallel()
 	eachSharedDAV(t, func(s *sharedDAV) {
 		t := s.t
 		log := s.share(shares.Calendar, s.team, "write")
@@ -247,6 +249,7 @@ func (s *sharedDAV) log(path string) string {
 
 // TestSharedAddressBook is about contacts, and who is suggested.
 func TestSharedAddressBook(t *testing.T) {
+	t.Parallel()
 	eachSharedDAV(t, func(s *sharedDAV) {
 		t := s.t
 		suggested := func(who *http.Cookie) int {
@@ -300,6 +303,7 @@ func TestSharedAddressBook(t *testing.T) {
 
 // TestTroubleWithTheCalendarServer says to others only that there is some.
 func TestTroubleWithTheCalendarServer(t *testing.T) {
+	t.Parallel()
 	sim := davtest.NewSim(t)
 	sim.Set("alice", "a", "Work")
 	s := newAccountServer(t, testBox(t))

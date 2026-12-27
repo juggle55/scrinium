@@ -9,6 +9,7 @@ import (
 )
 
 func TestSPA(t *testing.T) {
+	t.Parallel()
 	dist := fstest.MapFS{
 		"index.html":          {Data: []byte("<html>app</html>")},
 		"assets/app-1a2b.js":  {Data: []byte("console.log(1)")},
@@ -62,6 +63,7 @@ func TestSPA(t *testing.T) {
 }
 
 func TestSPAWithoutBuiltFrontend(t *testing.T) {
+	t.Parallel()
 	h := spa(fstest.MapFS{".gitkeep": {}})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
@@ -71,6 +73,7 @@ func TestSPAWithoutBuiltFrontend(t *testing.T) {
 }
 
 func TestUnknownAPIRouteIsJSON404(t *testing.T) {
+	t.Parallel()
 	h := newTestServer(t, Options{})
 	rec := do(h, "GET", "/api/v1/nope", "", loginCookie(t, h))
 	if rec.Code != http.StatusNotFound {

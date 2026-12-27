@@ -23,7 +23,7 @@ export const plain = (s: string) => s.toLowerCase().toUpperCase().toLowerCase().
 const digits = (s: string) => s.replace(/\D/g, "");
 
 /** A contact with what the filter compares. */
-export type Searchable = { contact: Contact; text: string; phones: string[] };
+type Searchable = { contact: Contact; text: string; phones: string[] };
 
 export const searchable = (contact: Contact): Searchable => ({
   contact,

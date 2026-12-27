@@ -8,6 +8,7 @@ import (
 )
 
 func TestMessageActions(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	account, inbox := s.addMail(s.alice, "a", 2)
 	other, _ := s.addMail(s.bob, "bob", 1)

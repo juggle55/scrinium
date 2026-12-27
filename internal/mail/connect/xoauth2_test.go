@@ -10,8 +10,8 @@ import (
 )
 
 func TestNotConnectedIsTriedAgain(t *testing.T) {
-	againPause = time.Millisecond
-	t.Cleanup(func() { againPause = time.Second })
+	AgainPause = time.Millisecond
+	t.Cleanup(func() { AgainPause = time.Second })
 	s := Server{Host: "example.com", Port: 993, Security: TLS}
 	refusal := func(kind imap.StatusResponseType, text string) error {
 		return &imap.Error{Type: kind, Text: text}

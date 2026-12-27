@@ -24,6 +24,7 @@ import (
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 const (
@@ -169,7 +170,7 @@ func (r *reader) add(s source, name string) {
 	if s.Name == "" {
 		s.Name = name
 	}
-	if s.Name = strings.TrimSpace(cut(s.Name, davstore.MaxCollectionName)); !validColor(s.Color) {
+	if s.Name = strings.TrimSpace(quote.Cut(s.Name, davstore.MaxCollectionName)); !validColor(s.Color) {
 		s.Color = ""
 	} else {
 		s.Color = s.Color[:7] // Apple adds how opaque it is
@@ -198,13 +199,6 @@ func cleanName(name string) string {
 		return ""
 	}
 	return name
-}
-
-func cut(s string, length int) string {
-	if utf8.RuneCountInString(s) <= length {
-		return s
-	}
-	return string([]rune(s)[:length])
 }
 
 // Decode returns the text of a file. Without a mark, what is not UTF-8 comes

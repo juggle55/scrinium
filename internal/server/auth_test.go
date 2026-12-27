@@ -12,6 +12,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/db"
 )
 
@@ -30,9 +31,7 @@ func newTestServer(t *testing.T, opts Options) http.Handler {
 		opts.Accounts = accounts.NewStore(database, testBox(t))
 	}
 	opts.Frontend = fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}}
-	if err := opts.Auth.AddUser(context.Background(), "alice", "correct horse battery"); err != nil {
-		t.Fatal(err)
-	}
+	authtest.AddUser(t, database, "alice")
 	return New(withMail(opts))
 }
 
@@ -62,6 +61,7 @@ func loginCookie(t *testing.T, h http.Handler) *http.Cookie {
 }
 
 func TestLoginLogout(t *testing.T) {
+	t.Parallel()
 	h := newTestServer(t, Options{})
 
 	cookie := loginCookie(t, h)
@@ -89,6 +89,7 @@ func TestLoginLogout(t *testing.T) {
 }
 
 func TestInsecureCookies(t *testing.T) {
+	t.Parallel()
 	h := newTestServer(t, Options{InsecureCookies: true})
 	cookie := loginCookie(t, h)
 	if cookie.Secure {
@@ -100,6 +101,7 @@ func TestInsecureCookies(t *testing.T) {
 }
 
 func TestEverythingButLoginNeedsASession(t *testing.T) {
+	t.Parallel()
 	h := newTestServer(t, Options{})
 	for _, route := range []string{
 		"GET /api/v1/status", "GET /api/v1/auth/me", "GET /api/v1/accounts", "POST /api/v1/accounts",
@@ -122,6 +124,7 @@ func TestEverythingButLoginNeedsASession(t *testing.T) {
 }
 
 func TestFailedLogins(t *testing.T) {
+	t.Parallel()
 	h := newTestServer(t, Options{})
 	wrong := do(h, "POST", "/api/v1/auth/login", `{"name":"alice","password":"wrong"}`, nil)
 	unknown := do(h, "POST", "/api/v1/auth/login", `{"name":"nobody","password":"wrong"}`, nil)
@@ -147,6 +150,7 @@ func TestFailedLogins(t *testing.T) {
 }
 
 func TestCSRF(t *testing.T) {
+	t.Parallel()
 	h := newTestServer(t, Options{})
 	tests := []struct {
 		name, host, origin, referer string
@@ -184,6 +188,7 @@ func TestCSRF(t *testing.T) {
 }
 
 func TestClientIP(t *testing.T) {
+	t.Parallel()
 	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
 	tests := []struct {
 		name, remote string

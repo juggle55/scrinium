@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type NotificationSettings } from "./api";
+import { currentZone } from "./calendar/zone.ts";
 import { language, t } from "./i18n";
 import { notify } from "./actions";
 import { failedButton, installWay, thisDevice } from "./install";
@@ -13,7 +14,7 @@ import { unreadOfShares } from "./shared.ts";
 import { useShares } from "./useShares";
 import { queryClient } from "./session";
 
-export type NotificationState = "on" | "off" | "insecure" | "install" | "unsupported" | "denied";
+type NotificationState = "on" | "off" | "insecure" | "install" | "unsupported" | "denied";
 
 export function notificationState(settings: NotificationSettings): NotificationState {
   const way = installWay(thisDevice(false));
@@ -35,7 +36,6 @@ const base64url = (data: ArrayBuffer) =>
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 
-const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** What the server knows from this window. Reminders of whole days depend on it. */
 let sentZone: string | undefined;
 
@@ -56,9 +56,9 @@ async function register(publicKey: string) {
     subscription: { endpoint, p256dh: keys.p256dh ?? "", auth: keys.auth ?? "" },
     name: deviceName(navigator.userAgent, navigator.maxTouchPoints),
     language,
-    timeZone: zone(),
+    timeZone: currentZone(),
   });
-  sentZone = zone();
+  sentZone = currentZone();
 }
 
 /** Has to be called by a click: iPhones do not ask for permission otherwise. */
@@ -70,7 +70,7 @@ export async function turnOn(publicKey: string) {
 }
 
 /** Browsers can change their address at any time, so tell the server with every start. */
-export async function renewDevice() {
+async function renewDevice() {
   const settings = await queryClient.fetchQuery(notificationsQuery);
   if (notificationState(settings) === "on") {
     await register(settings.publicKey);
@@ -82,7 +82,7 @@ export function useRenewDevice() {
   useEffect(() => {
     const renew = () => void renewDevice().catch((err: unknown) => console.warn("notifications:", err));
     const back = () => {
-      if (document.visibilityState === "visible" && sentZone && sentZone !== zone()) {
+      if (document.visibilityState === "visible" && sentZone && sentZone !== currentZone()) {
         renew();
       }
     };

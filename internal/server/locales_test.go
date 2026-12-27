@@ -18,6 +18,7 @@ import (
 )
 
 func TestLocales(t *testing.T) {
+	t.Parallel()
 	handler := New(Options{Frontend: fstest.MapFS{"index.html": {Data: []byte("page")}}})
 	get := func(path, etag string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", path, nil)
@@ -48,6 +49,7 @@ func TestLocales(t *testing.T) {
 // TestPseudoLanguage reads what the server writes by itself in a language in
 // which every text is in brackets. What is outside of them is in the code.
 func TestPseudoLanguage(t *testing.T) {
+	t.Parallel()
 	data, _ := locale.In("en").JSON()
 	var content map[string]any
 	if err := json.Unmarshal(data, &content); err != nil {

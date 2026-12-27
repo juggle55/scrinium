@@ -12,6 +12,7 @@ import (
 )
 
 func TestSendingLaterAPI(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	if !a.SaveDrafts {
@@ -58,6 +59,7 @@ func TestSendingLaterAPI(t *testing.T) {
 }
 
 func TestGoingOnWithAMessageInDrafts(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, "Message-ID: <d@test>\nFrom: Alice <alice@example.test>\nTo: bob@x.test\nSubject: From elsewhere\n\nHi")
 	body := fmt.Sprintf(`{"mode":"continue","messageId":%d}`, ids[0])
 	s.call(s.alice, "POST", "/api/v1/drafts", body, 400) // it is in the inbox

@@ -45,9 +45,7 @@ func CreateTask(uid string, c TaskChange, now time.Time) (string, error) {
 	task.Add(contentline.NewProp(ical.PropDateTimeStamp, stamp(now)))
 	task.Add(contentline.NewProp(ical.PropCreated, stamp(now)))
 	task.Add(contentline.NewProp(ical.PropLastModified, stamp(now)))
-	cal := &contentline.Component{Name: ical.CompCalendar}
-	cal.Add(contentline.NewProp(ical.PropVersion, "2.0"))
-	cal.Add(contentline.NewProp(ical.PropProductID, "-//Scrinium//Scrinium//EN"))
+	cal := newCalendar(productID)
 	cal.Parts = append(cal.Parts, contentline.Part{Child: task})
 	if c.Title == nil {
 		c.Title = new(string)
@@ -498,12 +496,6 @@ func Kept(sent, stored string) (repeats, reminders, parent bool) {
 	}
 	x, y := a.Now(time.UTC), b.Now(time.UTC)
 	return !x.Repeats || y.Repeats, len(x.now.alarms) <= len(y.now.alarms), x.Parent == y.Parent
-}
-
-// HasTask is whether an object is a task.
-func HasTask(data string) bool {
-	t, err := ParseTask(data)
-	return err == nil && t != nil
 }
 
 // Repeats tells whether a text has a repeating task.

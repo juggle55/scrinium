@@ -215,23 +215,6 @@ func (q *Queries) SharedTaskLists(ctx context.Context, userID int64) ([]SharedTa
 	return items, nil
 }
 
-const taskData = `-- name: TaskData :one
-SELECT o.etag, o.data, t.parent FROM dav_objects AS o JOIN tasks AS t ON t.object_id = o.id WHERE o.id = ?
-`
-
-type TaskDataRow struct {
-	Etag   string
-	Data   string
-	Parent string
-}
-
-func (q *Queries) TaskData(ctx context.Context, id int64) (TaskDataRow, error) {
-	row := q.db.QueryRowContext(ctx, taskData, id)
-	var i TaskDataRow
-	err := row.Scan(&i.Etag, &i.Data, &i.Parent)
-	return i, err
-}
-
 const taskFamily = `-- name: TaskFamily :many
 SELECT o.id, o.uid, t.parent FROM tasks AS t JOIN dav_objects AS o ON o.id = t.object_id WHERE t.collection_id = ? AND t.parent <> '' ORDER BY o.id
 `

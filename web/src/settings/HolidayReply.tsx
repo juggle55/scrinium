@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNow } from "../calendar/shown";
 import type { Account, HolidayReply as Reply, RulesPage } from "../api";
+import { currentZone } from "../calendar/zone.ts";
 import { t } from "../i18n";
 import { Failure } from "../parts";
 import { leave } from "../router";
@@ -113,7 +114,7 @@ function ReplyForm({ account, reply, running, canEnd, onClose }: FormProps) {
             {moment("from", t.away.from, t.away.fromNote)}
             {moment("until", t.away.to, t.away.toNote)}
           </div>
-          <p className="text-13 text-muted">{t.later.zone({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}</p>
+          <p className="text-13 text-muted">{t.later.zone({ zone: currentZone() })}</p>
         </>
       ) : (
         <p className="text-muted">{t.away.noPeriod}</p>

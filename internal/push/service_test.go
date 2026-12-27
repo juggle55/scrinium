@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
@@ -46,7 +48,7 @@ type env struct {
 	inbox    int64
 	uid      uint32
 	part     []int // where new messages have an invitation
-	log      *bytes.Buffer
+	log      *locked
 
 	remote *httptest.Server
 	mu     sync.Mutex
@@ -67,16 +69,13 @@ func testBox(t *testing.T, seed byte) *secrets.Box {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, hub: events.NewHub(), browser: newBrowser(t), log: &bytes.Buffer{}}
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&locked{w: e.log}, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	e := &env{t: t, hub: events.NewHub(), browser: newBrowser(t), log: logged}
 	var err error
 	e.db, err = db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	e.must(err)
 	t.Cleanup(func() { e.db.Close() })
 	e.auth, e.mail, e.store = auth.New(e.db), cache.NewStore(e.db), NewStore(e.db, testBox(t, 1))
-	e.must(e.auth.AddUser(t.Context(), "alice", "correct horse battery"))
+	authtest.AddUser(t, e.db, "alice")
 	e.exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (5, 1, 'a', 'a@x.test', 'x', 'x', 'a')`)
 	e.exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (7, 5, 'INBOX', 'inbox'), (8, 5, 'Junk', 'junk')`)
 	e.inbox = 7
@@ -91,15 +90,30 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
+// logged is what all tests have logged, because they run side by side. Nothing secret may be in it,
+// whichever test it comes from.
+var logged = &locked{}
+
 type locked struct {
 	mu sync.Mutex
-	w  io.Writer
+	b  bytes.Buffer
 }
 
 func (l *locked) Write(b []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.w.Write(b)
+	return l.b.Write(b)
+}
+
+func (l *locked) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func TestMain(m *testing.M) {
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	os.Exit(m.Run())
 }
 
 func (e *env) options() Options {
@@ -208,7 +222,7 @@ func (e *env) texts() string {
 
 func (e *env) eventually(want string) {
 	e.t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); e.texts() != want; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); e.texts() != want; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			e.t.Fatalf("got\n%s\nwant\n%s\nlog %s", e.texts(), want, e.log)
 		}
@@ -232,6 +246,7 @@ func (e *env) devices() int {
 }
 
 func TestNewMail(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ids := e.deliver("Ada: Lunch?")
 	first := fmt.Sprintf("Ada|Lunch?|/m/%d", ids[0])
@@ -245,8 +260,9 @@ func TestNewMail(t *testing.T) {
 
 // TestOnlyTheOwnerIsNotified has a second user with a browser of their own.
 func TestOnlyTheOwnerIsNotified(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
-	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
+	authtest.AddUser(t, e.db, "bob")
 	session, err := e.auth.Login(t.Context(), "bob", "correct horse battery", auth.Client{IP: netip.MustParseAddr("1.2.3.4")})
 	e.must(err)
 	key, secret := e.browser.keys()
@@ -270,6 +286,7 @@ func TestOnlyTheOwnerIsNotified(t *testing.T) {
 }
 
 func TestFiveHundredAreOne(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.deliver(strings.Split(strings.Repeat("Ada: x\n", 499)+"Ada: x", "\n")...)
 	e.eventually("500 new messages|Ada|/")
@@ -277,6 +294,7 @@ func TestFiveHundredAreOne(t *testing.T) {
 }
 
 func TestHowMuchIsSaid(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ detail, language, one, two string }{
 		{"subject", "", "Ada|Hi", "2 new messages|Ada"},
 		{"sender", "de", "Ada|Neue Nachricht", "2 neue Nachrichten|Ada"},
@@ -305,6 +323,7 @@ func (e *env) buttons() string {
 }
 
 func TestButtons(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	first := e.deliver("Ada: One")[0]
 	want := fmt.Sprintf("Ada|One|/m/%d", first)
@@ -335,6 +354,7 @@ func TestButtons(t *testing.T) {
 }
 
 func TestTooLongForButtons(t *testing.T) {
+	t.Parallel()
 	n := notification{Title: strings.Repeat("x", maxText-200), Path: "/m/1", Language: "de"}
 	list := make([]cache.Arrival, maxMarked)
 	for i := range list {
@@ -353,6 +373,7 @@ func TestTooLongForButtons(t *testing.T) {
 }
 
 func TestWhatDoesNotNotify(t *testing.T) {
+	t.Parallel()
 	for name, prepare := range map[string]func(e *env, ids []int64){
 		"read meanwhile":     func(e *env, ids []int64) { e.exec(`UPDATE messages SET seen = 1`) },
 		"read only here":     func(e *env, ids []int64) { e.seenHere(1, ids...) },
@@ -367,6 +388,7 @@ func TestWhatDoesNotNotify(t *testing.T) {
 		"device was removed": func(e *env, ids []int64) { e.must(e.store.Remove(t.Context(), 1, 1)) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			e := newEnv(t)
 			// Prevents that anything is sent before the preparation is done.
 			closePage := e.hub.OpenPage(1, "p")
@@ -388,8 +410,9 @@ func (e *env) seenHere(userID int64, ids ...int64) {
 
 // TestNumberWithoutWhatWasReadHere is about the number on the icon.
 func TestNumberWithoutWhatWasReadHere(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
-	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
+	authtest.AddUser(t, e.db, "bob")
 	closePage := e.hub.OpenPage(1, "p")
 	e.hub.SetVisible(1, "p", true)
 	ids := e.deliver("Ada: a", "Bob: b", "Cy: c")
@@ -403,6 +426,7 @@ func TestNumberWithoutWhatWasReadHere(t *testing.T) {
 }
 
 func TestWaitsWhileTheUserIsThere(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	defer e.hub.OpenPage(1, "p")()
 	e.hub.SetVisible(1, "p", true)
@@ -420,6 +444,7 @@ func TestWaitsWhileTheUserIsThere(t *testing.T) {
 }
 
 func TestAnswersOfThePushService(t *testing.T) {
+	t.Parallel()
 	status := func(codes ...int) func(int, http.ResponseWriter, *http.Request) {
 		return func(call int, w http.ResponseWriter, _ *http.Request) {
 			if call <= len(codes) {
@@ -457,6 +482,7 @@ func TestAnswersOfThePushService(t *testing.T) {
 		}, 1, false, 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newEnv(t)
 			e.answer = tt.answer
 			start := time.Now()
@@ -487,6 +513,7 @@ func TestAnswersOfThePushService(t *testing.T) {
 }
 
 func TestNoAnswerAndPrivateAddresses(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	opts := e.options()
 	opts.Allowed = nil // as it really is
@@ -509,6 +536,7 @@ func TestNoAnswerAndPrivateAddresses(t *testing.T) {
 }
 
 func TestRegister(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	// Again from the same browser, with a new address.
 	e.must(e.register(e.session, "/new"))
@@ -552,6 +580,7 @@ func TestRegister(t *testing.T) {
 }
 
 func TestSecretKeys(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	before, err := e.store.PublicKey(t.Context())
 	e.must(err)
@@ -571,6 +600,7 @@ func TestSecretKeys(t *testing.T) {
 
 // What strangers write is cut, so that every notification fits.
 func TestLongTexts(t *testing.T) {
+	t.Parallel()
 	for _, r := range []string{"<", "ä", "😀", "\u202e", "\x00", "\n"} {
 		long := strings.Repeat(r, 1000)
 		for _, list := range [][]cache.Arrival{{{ID: 1 << 60, Sender: long, Subject: long}}, {{ID: 1 << 60, Sender: long}, {Sender: long + "a"}, {Sender: "b" + long}}} {
@@ -590,8 +620,9 @@ func TestLongTexts(t *testing.T) {
 // TestSharedInbox tells bob about mail in the inbox of alice, as long as he wants that and may
 // read it.
 func TestSharedInbox(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
-	e.must(e.auth.AddUser(t.Context(), "bob", "correct horse battery"))
+	authtest.AddUser(t, e.db, "bob")
 	session, err := e.auth.Login(t.Context(), "bob", "correct horse battery", auth.Client{IP: netip.MustParseAddr("1.2.3.4")})
 	e.must(err)
 	key, secret := e.browser.keys()
@@ -643,6 +674,7 @@ func TestSharedInbox(t *testing.T) {
 }
 
 func TestLater(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ detail, language, back, several, unanswered string }{
 		{"subject", "", "Back: Ada|Hi", "Scrinium|2 messages are back", "Nobody has answered you yet|Hi"},
 		{"sender", "de", "Wieder da: Ada|", "Scrinium|2 Nachrichten sind wieder da", "Dir hat noch niemand geantwortet|"},

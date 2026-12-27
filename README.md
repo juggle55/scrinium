@@ -273,47 +273,19 @@ a server does not answer in time, try again later.
 ## Project layout
 
 ```
-cmd/scrinium/      main: config, startup, graceful shutdown, healthcheck, keygen and user commands
-internal/accounts/   mail accounts of each user
-internal/auth/       users, password hashing, sessions, login limiter
-internal/calendar/   calendars and events: reading and changing them
-internal/config/     environment variables
-internal/contacts/   address books and contacts, reading and changing them, suggestions
-internal/contain/    keeps a panic from ending the program
-internal/contentline/ the lines that iCalendar and vCard consist of
-internal/dav/        CalDAV and CardDAV client
-internal/davstore/   login, sync, copy and writing for calendar and contacts
-internal/transfer/   import and export of events and contacts
-internal/db/         SQLite connection, embedded migrations (append-only)
-internal/events/     live updates for the browsers of a user
-internal/invalid/    the error for input that the user has to correct
-internal/mail/cache/ folders and message envelopes in SQLite
-internal/mail/connect/ logging in to IMAP and SMTP servers, readable errors
-internal/mail/images/ loading remote images
-internal/mail/mime/  parsing and building messages, sanitizing HTML
-internal/mail/rich/  the structure of formatted text, as HTML and plain text
-internal/mail/send/  drafts, outbox, sending over SMTP
-internal/mail/sync/  IMAP sync engine: one worker per account; opening messages
-internal/oauth/      signing in at mail providers
-internal/phrase/     everything the server says to users, for translating it
-internal/publicnet/  connecting to addresses from strangers without exposing the network
-internal/push/       notifications on phones and computers (Web Push)
-internal/quote/      makes texts from other servers safe to show
-internal/retry/      when to try again after a failure
-internal/search/     reading search queries, asking the indexes
-internal/secrets/    encryption of stored passwords and tokens
-internal/shares/     what users share with each other, and the log of what others change
-internal/server/     HTTP routes (all in routes.go), API, SPA serving, security headers
-web/                 React + Vite + Tailwind frontend, embedded via web/embed.go
-deploy/              Podman Quadlet units
-dev/                 test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
-docs/calendar.md     setting up calendar and contacts, phones
-docs/backup.md       making backups and going back
-docs/oauth.md        setting up the sign-in with Google and Microsoft
-docs/translating.md  adding or correcting a language, also without building Scrinium
-docs/architecture.md design decisions and the reasoning behind them
-docs/ui-plan.md      the plan for the new interface (M11)
-docs/tasks/          task briefs for the next steps, one pull request each
+cmd/scrinium/         main: config, startup, graceful shutdown, healthcheck, keygen and user commands
+internal/             the backend, see the packages in docs/architecture.md
+web/                  React + Vite + Tailwind frontend, embedded via web/embed.go
+deploy/               Podman Quadlet units
+dev/                  test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
+docs/calendar.md      setting up calendar and contacts, phones
+docs/backup.md        making backups and going back
+docs/oauth.md         setting up the sign-in with Google and Microsoft
+docs/translating.md   adding or correcting a language, also without building Scrinium
+docs/architecture.md  design decisions, the packages and the reasoning behind them
+docs/architecture/    how each part works, one page per topic
+docs/ui-plan.md       the plan for the new interface (M11)
+docs/tasks/           task briefs for the next steps, one pull request each
 ```
 
 ## Acknowledgements

@@ -33,7 +33,7 @@ func newTestService(t *testing.T) (*Service, *sql.DB, *clock) {
 	c := &clock{t: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
 	s := New(database)
 	s.now, s.limiter.now = c.now, c.now
-	if err := s.AddUser(context.Background(), "Alice", testPassword); err != nil {
+	if err := addUser(context.Background(), s, "Alice", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	return s, database, c
@@ -81,13 +81,13 @@ func TestVerifyReadsParametersFromHash(t *testing.T) {
 func TestAddUserRejectsBadInput(t *testing.T) {
 	s, _, _ := newTestService(t)
 	ctx := context.Background()
-	if err := s.AddUser(ctx, "ALICE", testPassword); !errors.Is(err, ErrUserExists) {
+	if err := addUser(ctx, s, "ALICE", testPassword); !errors.Is(err, ErrUserExists) {
 		t.Errorf("same name in other case: %v, want ErrUserExists", err)
 	}
-	if err := s.AddUser(ctx, "bob", "short"); err == nil {
+	if err := addUser(ctx, s, "bob", "short"); err == nil {
 		t.Error("short password accepted")
 	}
-	if err := s.AddUser(ctx, "b b", testPassword); err == nil {
+	if err := addUser(ctx, s, "b b", testPassword); err == nil {
 		t.Error("name with a space accepted")
 	}
 }
@@ -216,4 +216,10 @@ func TestLoginIsRateLimited(t *testing.T) {
 	}
 	c.advance(limited.RetryAfter)
 	mustLogin(t, s)
+}
+
+// addUser is Create without what most tests do not need.
+func addUser(ctx context.Context, s *Service, name, password string) error {
+	_, _, err := s.Create(ctx, NewUser{Name: name, Password: password})
+	return err
 }

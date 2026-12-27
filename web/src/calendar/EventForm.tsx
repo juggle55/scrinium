@@ -1,28 +1,28 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { possibleSenders, senderLabel } from "../accounts.ts";
 import { notify, showDialog } from "../actions";
-import { api, ApiError, isNotFound, type Calendar, type CalendarEventDetails, type EventRefusal, type SavedEvent } from "../api";
-import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
-import { Panel } from "../frame/Panel";
+import { api, ApiError, type Calendar, type CalendarEventDetails, type EventRefusal, type SavedEvent } from "../api";
+import type { Attempt, Compared } from "../Decision";
 import { language, say, t } from "../i18n";
 import { Failure } from "../parts";
+import { FormPanel, NotLoaded, NotSaved, PanelForm, type Close } from "../PanelForm";
 import { accountsQuery, outboxQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
-import { useKeyboard } from "../screen";
 import { sameOwner } from "../shared.ts";
 import { collectionLabel } from "../sharing";
-import { Button } from "../ui/Button";
-import { errorBox, warningBox } from "../ui/classes";
+import { warningBox } from "../ui/classes";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
 import { useUnsaved } from "../unsaved";
-import { isDay, today, weekday } from "./dates.ts";
+import { isDay, today } from "./dates.ts";
 import { takePeople, addPeople } from "../people.ts";
 import { eventKeeper, type FormState, type Input as Entered } from "./events.ts";
-import { changes, concernsOthers, draftValues, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type RepeatValues, type Values } from "./form.ts";
+import { changes, concernsOthers, draftValues, isDirty, moveStart, newValues, ownZone, toNewEvent, toRule, toValues, type Values } from "./form.ts";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import Participants from "./Participants";
-import { describeReminder, describeRule, nthWeekday, sayRule } from "./words.ts";
+import { ReminderField } from "./ReminderField";
+import { DateInput, Repetition, TimeZone } from "./TimeFields";
+import { describeReminder, describeRule, sayRule } from "./words.ts";
 
 type Props = {
   form: FormState;
@@ -49,14 +49,7 @@ export default function EventForm(props: Props) {
     staleTime: Infinity,
     gcTime: 0,
   });
-  // The bar on top asks the form, which knows whether something would be lost.
   const close = useRef(() => props.onDone());
-  const covered = useKeyboard();
-  useEffect(() => {
-    if (covered > 0) {
-      document.activeElement?.scrollIntoView({ block: "nearest" });
-    }
-  }, [covered]);
   const writable = calendars.filter((c) => !c.readOnly);
   const known = restored?.event ?? event.data;
   const heading = !edit ? t.form.create : !known?.repeats ? t.form.change : edit.only ? t.form.changeOne : edit.following ? t.form.changeFollowing : t.form.changeAll;
@@ -75,16 +68,12 @@ export default function EventForm(props: Props) {
     const values = toValues(event.data, timeZone);
     body = <Fields {...props} close={close} calendars={sameOwner(writable, event.data.calendarId)} input={{ before: values, values, event: event.data }} />;
   } else if (event.isError) {
-    body = (
-      <p role="alert" className={`${errorBox} m-5`}>
-        {isNotFound(event.error) ? t.event.gone : event.error.message}
-      </p>
-    );
+    body = <NotLoaded error={event.error} gone={t.event.gone} />;
   }
   return (
-    <Panel label={heading} named heads back={t.calendar.back} onClose={() => close.current()} covered={covered}>
+    <FormPanel label={heading} back={t.calendar.back} close={close}>
       {body}
-    </Panel>
+    </FormPanel>
   );
 }
 
@@ -97,10 +86,8 @@ export function calendarForNew(calendars: Calendar[]): Calendar | undefined {
   return writable.find((c) => c.id === lastCalendar) ?? writable.find((c) => !c.hidden) ?? writable[0];
 }
 
-export const reminders = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080].map((minutes) => minutes * 60);
-const browserZones = Intl.supportedValuesOf("timeZone");
 
-function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: Props & { input: Entered; /** What the button on top does. */ close: RefObject<() => void> }) {
+function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: Props & { input: Entered; close: Close }) {
   // The first values stay, even if the page draws this again with others.
   const [first] = useState(input);
   const [v, setValues] = useState(input.values);
@@ -163,13 +150,8 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
   const repeatable = !edit?.only;
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (save.isPending) {
-          return;
-        }
+    <PanelForm
+      onSave={() => {
         setTried(true);
         if (left.rest && !owner) {
           return; // the form says that it is not an address
@@ -180,132 +162,95 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
         }
         save.mutate({});
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented) {
-          e.preventDefault();
-          cancel(onDone);
-        } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault();
-          e.currentTarget.requestSubmit();
-        }
-      }}
+      onCancel={() => cancel(onDone)}
+      saving={save.isPending}
+      label={!foreign && concernsOthers(first.before, values) ? t.form.saveAndSend : t.form.save}
+      blocked={!!refusal}
     >
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        {foreign && <p className={warningBox}>{t.form.foreign({ organizer: first.event?.organizer?.addr ?? "" })}</p>}
-        <fieldset disabled={foreign} hidden={foreign} className="space-y-4">
-          <Field label={t.form.title}>
-            <Input autoFocus maxLength={250} value={v.title} onChange={(e) => set({ title: e.target.value })} />
-          </Field>
-          <Check checked={v.allDay} onChange={(e) => set({ allDay: e.target.checked })}>
-            {t.form.allDay}
-          </Check>
-          <DayAndTime
-            label={t.form.start}
-            timeLabel={t.form.startTime}
-            day={v.startDay}
-            time={v.startTime}
-            allDay={v.allDay}
-            onChange={(day, time) => setValues((old) => moveStart(old, day, time))}
-          />
-          <DayAndTime
-            label={t.form.end}
-            timeLabel={t.form.endTime}
-            day={v.endDay}
-            time={v.endTime}
-            min={v.startDay}
-            allDay={v.allDay}
-            onChange={(endDay, endTime) => isDay(endDay) && endTime && set({ endDay, endTime })}
-          />
-          {!v.allDay && <TimeZone value={v.timeZone} known={[first.before.timeZone, timeZone]} onChange={(zone) => set({ timeZone: zone })} />}
-          {repeatable && <Repetition v={v} set={set} rule={first.event?.recurrence ?? ""} keep={first.before.unit === "keep"} timeZone={timeZone} />}
-          {owner ? (
-            <p className="text-muted">{t.form.noGuests({ owner: owner.name })}</p>
-          ) : edit?.only ? (
-            v.people.length > 0 && <p className="text-muted">{t.form.peopleOfSeries}</p>
-          ) : (
-            <>
-              <Participants people={v.people} typed={typed} onTyped={setTyped} onChange={(people) => set({ people })} />
-              {tried && left.rest && <Failure>{t.form.notAnAddress({ text: left.rest })}</Failure>}
-              {values.people.length > 0 &&
-                (known || senders.length < 2 ? (
-                  <p className="break-words text-muted">{t.form.invitesFrom({ address: first.event?.organizer?.addr || senders.find((s) => s.id === senderId)?.address || "" })}</p>
-                ) : (
-                  <Field label={t.form.inviteFrom}>
-                    <Select value={senderId} onChange={(e) => set({ senderId: Number(e.target.value) })}>
-                      {senders.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {senderLabel(s)}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                ))}
-            </>
-          )}
-        </fieldset>
-        <Field label={t.form.reminder}>
-          <Select
-            value={v.reminder}
-            onChange={(e) => set({ reminder: /^-?\d+$/.test(e.target.value) ? Number(e.target.value) : (e.target.value as "none" | "keep") })}
-          >
-            {first.before.reminder === "keep" ? (
-              <option value="keep">{t.form.keepReminder}</option>
-            ) : (
-              <>
-                <option value="none">{t.form.noReminder}</option>
-                {[...new Set([...reminders, ...(typeof first.before.reminder === "number" ? [first.before.reminder] : [])])]
-                  .sort((a, b) => a - b)
-                  .map((seconds) => (
-                    <option key={seconds} value={seconds}>
-                      {describeReminder(seconds)}
-                    </option>
-                  ))}
-              </>
-            )}
-          </Select>
+      {foreign && <p className={warningBox}>{t.form.foreign({ organizer: first.event?.organizer?.addr ?? "" })}</p>}
+      <fieldset disabled={foreign} hidden={foreign} className="space-y-4">
+        <Field label={t.form.title}>
+          <Input autoFocus maxLength={250} value={v.title} onChange={(e) => set({ title: e.target.value })} />
         </Field>
-        <Field label={t.event.calendar}>
-          <Select value={v.calendarId} disabled={edit?.only} onChange={(e) => set({ calendarId: Number(e.target.value) })}>
-            {calendars.map((c) => (
-              <option key={c.id} value={c.id}>
-                {collectionLabel(c)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <fieldset disabled={foreign} hidden={foreign} className="space-y-4">
-          <Field label={t.event.place}>
-            <Input maxLength={250} value={v.location} onChange={(e) => set({ location: e.target.value })} />
-          </Field>
-          <Field label={t.event.description}>
-            <TextArea rows={4} value={v.description} onChange={(e) => set({ description: e.target.value })} />
-          </Field>
-        </fieldset>
-
-        {refusal ? (
-          <Decision
-            refusal={refusal}
-            goneText={t.form.goneText}
-            busy={save.isPending}
-            onKeep={() => {
-              reloadCalendar();
-              done(refusal.current ?? undefined);
-            }}
-            onSave={(attempt) => save.mutate({ ...save.variables, ...attempt })}
-          >
-            {refusal.current && <Comparison fields={compare({ before: first.before, mine: values, current: refusal.current, calendars, timeZone })} />}
-          </Decision>
+        <Check checked={v.allDay} onChange={(e) => set({ allDay: e.target.checked })}>
+          {t.form.allDay}
+        </Check>
+        <DayAndTime
+          label={t.form.start}
+          timeLabel={t.form.startTime}
+          day={v.startDay}
+          time={v.startTime}
+          allDay={v.allDay}
+          onChange={(day, time) => setValues((old) => moveStart(old, day, time))}
+        />
+        <DayAndTime
+          label={t.form.end}
+          timeLabel={t.form.endTime}
+          day={v.endDay}
+          time={v.endTime}
+          min={v.startDay}
+          allDay={v.allDay}
+          onChange={(endDay, endTime) => isDay(endDay) && endTime && set({ endDay, endTime })}
+        />
+        {!v.allDay && <TimeZone value={v.timeZone} known={[first.before.timeZone, timeZone]} onChange={(zone) => set({ timeZone: zone })} />}
+        {repeatable && <Repetition v={v} set={set} rule={first.event?.recurrence ?? ""} keep={first.before.unit === "keep"} timeZone={timeZone} />}
+        {owner ? (
+          <p className="text-muted">{t.form.noGuests({ owner: owner.name })}</p>
+        ) : edit?.only ? (
+          v.people.length > 0 && <p className="text-muted">{t.form.peopleOfSeries}</p>
         ) : (
-          save.isError && refused?.reason !== "notify" && <Failure>{save.error.message}</Failure>
+          <>
+            <Participants people={v.people} typed={typed} onTyped={setTyped} onChange={(people) => set({ people })} />
+            {tried && left.rest && <Failure>{t.form.notAnAddress({ text: left.rest })}</Failure>}
+            {values.people.length > 0 &&
+              (known || senders.length < 2 ? (
+                <p className="break-words text-muted">{t.form.invitesFrom({ address: first.event?.organizer?.addr || senders.find((s) => s.id === senderId)?.address || "" })}</p>
+              ) : (
+                <Field label={t.form.inviteFrom}>
+                  <Select value={senderId} onChange={(e) => set({ senderId: Number(e.target.value) })}>
+                    {senders.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {senderLabel(s)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ))}
+          </>
         )}
-      </div>
-      <div data-buttons className="flex shrink-0 justify-end gap-2 border-t border-line px-5 py-3">
-        <Button onClick={() => cancel(onDone)}>{t.cancel}</Button>
-        <Button kind="main" type="submit" disabled={save.isPending || !!refusal}>
-          {save.isPending ? t.form.saving : !foreign && concernsOthers(first.before, values) ? t.form.saveAndSend : t.form.save}
-        </Button>
-      </div>
-    </form>
+      </fieldset>
+      <ReminderField value={v.reminder} before={first.before.reminder} onChange={(reminder) => set({ reminder })} />
+      <Field label={t.event.calendar}>
+        <Select value={v.calendarId} disabled={edit?.only} onChange={(e) => set({ calendarId: Number(e.target.value) })}>
+          {calendars.map((c) => (
+            <option key={c.id} value={c.id}>
+              {collectionLabel(c)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <fieldset disabled={foreign} hidden={foreign} className="space-y-4">
+        <Field label={t.event.place}>
+          <Input maxLength={250} value={v.location} onChange={(e) => set({ location: e.target.value })} />
+        </Field>
+        <Field label={t.event.description}>
+          <TextArea rows={4} value={v.description} onChange={(e) => set({ description: e.target.value })} />
+        </Field>
+      </fieldset>
+
+      {refused?.reason !== "notify" && (
+        <NotSaved
+          save={save}
+          refusal={refusal}
+          goneText={t.form.goneText}
+          onKeep={() => {
+            reloadCalendar();
+            done(refusal?.current ?? undefined);
+          }}
+          compare={(current) => compare({ before: first.before, mine: values, current, calendars, timeZone })}
+        />
+      )}
+    </PanelForm>
   );
 }
 
@@ -338,145 +283,6 @@ function DayAndTime({ label, timeLabel, day, time, min, allDay, onChange }: DayA
         />
       )}
     </div>
-  );
-}
-
-/** Keeps what the user is typing until it is a date: browsers report years such as 0002. */
-export function DateInput({ value, min, label, onChange }: { value: string; min?: string; label?: string; onChange: (day: string) => void }) {
-  const [typed, setTyped] = useState(value);
-  const shown = useRef(value);
-  if (shown.current !== value) {
-    shown.current = value;
-    setTyped(value);
-  }
-  return (
-    <Input
-      type="date"
-      required
-      aria-label={label}
-      min={min}
-      value={typed}
-      onChange={(e) => {
-        setTyped(e.target.value);
-        if (isDay(e.target.value)) {
-          shown.current = e.target.value;
-          onChange(e.target.value);
-        }
-      }}
-    />
-  );
-}
-
-export function TimeZone({ value, known, onChange }: { value: string; known: string[]; onChange: (zone: string) => void }) {
-  const zones = useMemo(() => [...new Set([...known, "UTC", ...browserZones])], [known.join()]);
-  const label = (zone: string) => (zone === ownZone ? t.form.ownZone : zone === "" ? t.form.noZone : zone.replaceAll("_", " "));
-  return (
-    <Field label={t.form.timeZone}>
-      <Select value={value} onChange={(e) => onChange(e.target.value)}>
-        {zones.map((zone) => (
-          <option key={zone} value={zone}>
-            {label(zone)}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
-}
-
-type RepetitionProps = { v: RepeatValues; set: (patch: Partial<RepeatValues>) => void; rule: string; keep: boolean; timeZone: string };
-
-export function Repetition({ v, set, rule, keep, timeZone }: RepetitionProps) {
-  const day = weekday(v.startDay) - 1;
-  // 2024-01-01 was a Monday.
-  const dayName = (i: number, style: "long" | "short") => formatDay(`2024-01-0${i + 1}`, { weekday: style });
-  const number = (text: string) => Math.min(999, Math.max(1, Math.floor(Number(text)) || 1));
-  return (
-    <fieldset className="space-y-3">
-      <Field label={t.form.repeat}>
-        <Select value={v.unit} onChange={(e) => set({ unit: e.target.value as Values["unit"] })}>
-          {keep && <option value="keep">{t.form.keepRepeat({ rule: describeRule(rule, timeZone, (d) => formatDay(d, longDay)) })}</option>}
-          {(["", "day", "week", "month", "year"] as const).map((unit) => (
-            <option key={unit} value={unit}>
-              {t.form.units[unit || "none"]}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      {v.unit !== "" && v.unit !== "keep" && (
-        <div className="space-y-3 border-l-2 border-line pl-3">
-          <label className="flex items-center gap-2 font-medium">
-            {t.form.every}
-            <Input
-              type="number"
-              min={1}
-              max={999}
-              value={v.interval}
-              onChange={(e) => set({ interval: number(e.target.value) })}
-              className="!w-20"
-            />
-            {t.form.unitsAfter[v.unit]}
-          </label>
-          {v.unit === "week" && (
-            <div role="group" aria-label={t.form.onDays} className="flex flex-wrap gap-1">
-              {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-                const chosen = v.weekdays.includes(i);
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={dayName(i, "long")}
-                    aria-pressed={chosen}
-                    onClick={() => {
-                      const weekdays = chosen ? v.weekdays.filter((d) => d !== i) : [...v.weekdays, i];
-                      set({ weekdays: weekdays.length > 0 ? weekdays : [day] });
-                    }}
-                    className="h-11 min-w-11 flex-1 rounded-control border border-line-strong px-1 text-13 max-md:h-12 aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
-                  >
-                    {dayName(i, "short")}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {v.unit === "month" && (
-            <Select
-              aria-label={t.form.monthly}
-              value={v.monthly}
-              onChange={(e) => set({ monthly: e.target.value as Values["monthly"] })}
-            >
-              {monthlyChoices(v.startDay).map((choice) => (
-                <option key={choice} value={choice}>
-                  {choice === "date"
-                    ? t.form.sameDate({ day: String(Number(v.startDay.slice(8))) })
-                    : t.form.sameWeekday({ weekday: nthWeekday(choice === "lastWeekday" ? -1 : (position(v.startDay) as 1 | 2 | 3 | 4), day) })}
-                </option>
-              ))}
-            </Select>
-          )}
-          <Field label={t.form.ends}>
-            <Select value={v.ends} onChange={(e) => set({ ends: e.target.value as Values["ends"] })}>
-              {(["never", "until", "count"] as const).map((kind) => (
-                <option key={kind} value={kind}>
-                  {t.form.endKinds[kind]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {v.ends === "until" && <DateInput label={t.form.lastDay} min={v.startDay} value={v.until} onChange={(until) => set({ until })} />}
-          {v.ends === "count" && (
-            <Input
-              type="number"
-              min={1}
-              max={999}
-              aria-label={t.form.times}
-              value={v.count}
-              onChange={(e) => set({ count: number(e.target.value) })}
-            />
-          )}
-          <p className="text-muted">{sayRule(toRule(v, (d) => formatDay(d, longDay)))}</p>
-        </div>
-      )}
-    </fieldset>
   );
 }
 

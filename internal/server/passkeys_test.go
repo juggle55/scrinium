@@ -43,6 +43,7 @@ func (s *accountServer) askPasskey() webauthn.Bytes {
 }
 
 func TestPasskeysAPI(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	const path = "/api/v1/auth/passkeys"
 	s.call(s.alice, "POST", path+"/options", "", 403)
@@ -95,6 +96,7 @@ func (s *accountServer) login(name string) *http.Cookie {
 }
 
 func TestWherePasskeysWork(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ public, host, scheme, code string }{
 		{"", "mail.example.org", "https", ""},
 		{"", "localhost:8080", "http", ""},
@@ -165,6 +167,7 @@ func openPage(t *testing.T, url string, cookie *http.Cookie) (next func() string
 }
 
 func TestEndingLoginsAPI(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	srv := httptest.NewServer(s.h)
 	t.Cleanup(srv.Close) // after the pages have gone

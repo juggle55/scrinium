@@ -39,6 +39,7 @@ func (s *accountServer) waitAddressBooks(who *http.Cookie, state davstore.State,
 }
 
 func TestContacts(t *testing.T) {
+	t.Parallel()
 	sim := davtest.NewSim(t)
 	sim.NoCalendars = true
 	sim.SetBook("alice", "b", "Friends")
@@ -78,6 +79,7 @@ func TestContacts(t *testing.T) {
 // TestContactMessages is about whose contact and whose mail it is. Which messages are found
 // is in the tests of package cache.
 func TestContactMessages(t *testing.T) {
+	t.Parallel()
 	s, _, _ := newRouteServer(t)
 	save := func(who *http.Cookie, name string, list ...cache.Envelope) int64 {
 		_, inbox := s.addMail(who, name, 0)
@@ -115,6 +117,7 @@ func TestContactMessages(t *testing.T) {
 }
 
 func TestContactEditing(t *testing.T) {
+	t.Parallel()
 	sim := davtest.NewSim(t)
 	sim.SetBook("alice", "b", "Friends")
 	sim.SetBook("alice", "r", "Company")

@@ -9,7 +9,7 @@ export type TaskView = "today" | "soon" | "all" | "done" | number;
 const named = ["today", "soon", "all", "done"] as const;
 
 /** How many days "soon" has, from tomorrow on. */
-export const soonDays = 14;
+const soonDays = 14;
 
 export const viewPath = (view: TaskView) => (typeof view === "number" ? `/tasks/list/${view}` : `/tasks/${view}`);
 export const taskPath = (view: TaskView, id: number) => `${viewPath(view)}/t/${id}`;

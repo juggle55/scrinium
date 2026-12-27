@@ -1,27 +1,31 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { possibleSenders, senderLabel } from "./accounts.ts";
-import { canTakeBack, notify, showDialog } from "./actions";
-import { api, isNotFound, type Address, type Draft, type DraftContent, type RichText, type Template } from "./api";
+import { notify, showDialog } from "./actions";
+import { api, isNotFound, type Address, type Draft, type DraftContent } from "./api";
 import { showCaret } from "./caret.ts";
-import { addImage, attachFiles, changeFiles, changeImages, closeDraft, contentOf, draftKey, formatAddress, keepAsNew, loadDraft, openDraft, originalOf, rememberPlace, storeInTime, storing, takeBack, takePlace, takeTemplate, uploads, type Place } from "./drafts";
+import { Line, Notice, State } from "./compose/parts";
+import { useFiles } from "./compose/useFiles";
+import { useFormat } from "./compose/useFormat";
+import { useLeaving } from "./compose/useLeaving";
+import { useTemplates } from "./compose/useTemplates";
+import { closeDraft, contentOf, draftKey, formatAddress, keepAsNew, loadDraft, openDraft, rememberPlace, storeInTime, storing, takeBack, takePlace, type Place } from "./drafts";
 import { useDrop } from "./dropFiles";
 import { fileSize, pickedTime } from "./format";
 import { MenuButton } from "./frame/MenuButton";
 import { t } from "./i18n";
 import { PlainText } from "./PlainText";
-import { accountsQuery, draftsQuery, outboxQuery, statusQuery } from "./queries";
+import { accountsQuery, draftsQuery, outboxQuery } from "./queries";
 import Recipients from "./Recipients";
-import RichEditor, { type Images } from "./RichEditor";
-import { paragraph, type Range } from "./richText.ts";
+import RichEditor from "./RichEditor";
+import type { Range } from "./richText.ts";
 import { useKeyboard, useScreen } from "./screen";
 import { daysOf } from "./sendLater.ts";
-import { meKey } from "./session";
 import { exchangeInRich, exchangeSignature } from "./signature";
 import { useStoreFirst } from "./storeFirst";
 import { Attachment } from "./ui/Attachment";
 import { Button } from "./ui/Button";
-import { errorBox, warningBox } from "./ui/classes";
+import { errorBox } from "./ui/classes";
 import { Dot } from "./ui/Dot";
 import { Input, Select } from "./ui/Field";
 import { Icon } from "./ui/Icon";
@@ -87,11 +91,8 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   const screen = useScreen();
   const phone = screen === "phone";
   const accounts = useQuery(accountsQuery);
-  const limit = useQuery(statusQuery).data?.maxUploadBytes ?? Infinity;
   const [content, setContent] = useState<DraftContent>(() => contentOf(draft));
   const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
-  const uploading = uploads.use().filter((u) => u.draftId === id);
-  const [uploadError, setUploadError] = useState("");
   const status = storing.useStatus(id);
   const unsaved = storing.isUnsaved(id);
   const { waiting, stuck, release, hold } = useStoreFirst(id, unsaved);
@@ -105,53 +106,12 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
     setContent(latest.current);
   }
 
-  // --- leaving -----------------------------------------------------------------------
-
-  const open = useRef(true);
-  /** Sent or discarded, or on the way: there is nothing to store or to say when the form goes. */
-  const finished = useRef(false);
-  /** The user has closed it with its button. */
-  const closing = useRef(false);
   const filesNow = useRef(files);
   filesNow.current = files;
-  useEffect(() => {
-    const before = whatCounts(latest.current, filesNow.current);
-    open.current = true;
-    storing.opened(id);
-    return () => {
-      open.current = false;
-      if (finished.current) {
-        return;
-      }
-      const stored = storing.closed(id);
-      const changed = whatCounts(latest.current, filesNow.current) !== before;
-      const { state } = storing.status(id);
-      if ((state === "failed" || (changed && !closing.current)) && state !== "gone" && queryClient.getQueryData(meKey)) {
-        const say = (failed: boolean) => {
-          if (failed || !canTakeBack()) {
-            notify(failed ? t.compose.keptHere : t.compose.stored, failed, () => openDraft(id), t.compose.goOn);
-          }
-        };
-        if (state === "failed") {
-          say(true);
-        } else if (storing.isUnsaved(id)) {
-          stored.then(() => say(false), () => say(true));
-        } else {
-          say(false);
-        }
-      }
-      stored.catch(() => {}); // it is tried again
-    };
-  }, [id]);
-  function close() {
-    closing.current = true;
-    closeDraft();
-  }
-  useEffect(() => {
-    if (stuck) {
-      closing.current = false;
-    }
-  }, [stuck]);
+
+  // --- leaving -----------------------------------------------------------------------
+
+  const { open, finished, close } = useLeaving(id, latest, filesNow, !!stuck);
 
   function done() {
     finished.current = true;
@@ -163,6 +123,8 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
       closeDraft();
     }
   }
+
+  const { attach, detach, uploading, uploadError, images, intoText } = useFiles(id, filesNow, draft.images, open);
 
   // --- what other windows and programs do --------------------------------------------
 
@@ -277,35 +239,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
     }
   }
 
-  const format = useMutation({
-    mutationFn: async () => {
-      const { text, rich } = latest.current;
-      if (!rich) {
-        const converted = (await api.convertText({ text })).rich;
-        if (latest.current.text === text) {
-          change({ rich: converted });
-        }
-        return;
-      }
-      const converted = await api.convertText({ rich });
-      // The server does the same with the uploads when it gets the text.
-      const shown = new Set(rich.flatMap((b) => (b.image ? [b.image.upload] : [])));
-      const turnOff = () => {
-        const files = queryClient.getQueryData<Draft>(draftKey(id))?.images.filter((u) => shown.has(u.id)) ?? [];
-        change({ text: converted.text, rich: null });
-        changeImages(id, (old) => old.filter((u) => !shown.has(u.id)));
-        changeFiles(id, (old) => [...old, ...files]);
-      };
-      if (latest.current.rich !== rich) {
-        return; // something was typed meanwhile
-      }
-      if (converted.plain) {
-        turnOff();
-      } else {
-        showDialog({ kind: "confirm", title: t.editor.turnOffTitle, text: `${t.editor.turnOffText}${shown.size > 0 ? ` ${t.editor.turnOffImages}` : ""}`, button: t.editor.turnOff, run: turnOff });
-      }
-    },
-  });
+  const format = useFormat(id, latest, change);
 
   const [place] = useState(() => takePlace(id));
   const answering = useRef(draft.to !== "").current;
@@ -327,65 +261,11 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
 
   // --- templates ---------------------------------------------------------------------
 
-  const richEditor = useRef<{ insert: (doc: RichText) => void }>(null);
-  function insertTemplate(template: Template) {
-    const { subject, rich, text: plain } = latest.current;
-    if (!subject.trim() && template.subject) {
-      change({ subject: template.subject });
-    }
-    if (rich) {
-      richEditor.current?.insert(template.rich ?? template.text.split("\n").map((line) => paragraph(line)));
-      return;
-    }
-    const at = text.current?.selectionEnd ?? 0;
-    change({ text: plain.slice(0, at) + template.text + plain.slice(at) });
-    afterInsert.current = at + template.text.length;
-  }
-  const afterInsert = useRef<number>(undefined);
-  useLayoutEffect(() => {
-    if (afterInsert.current !== undefined) {
-      text.current?.focus({ preventScroll: true });
-      text.current?.setSelectionRange(afterInsert.current, afterInsert.current);
-      afterInsert.current = undefined;
-    }
-  }, [content.text]);
-  const insertLatest = useRef(insertTemplate);
-  insertLatest.current = insertTemplate;
-  useEffect(() => {
-    const template = takeTemplate(id);
-    if (template) {
-      insertLatest.current(template);
-    }
-  }, [id]);
-  const templateItems: MenuItem[] = [
-    { label: t.templates.insert, icon: "template", disabled: busy || gone, group: true, onSelect: () => showDialog({ kind: "pickTemplate", onPick: (template) => insertLatest.current(template) }) },
-    { label: t.templates.save, icon: "copy", disabled: busy, onSelect: () => showDialog({ kind: "saveTemplate", content: { subject: content.subject, text: content.text, rich: content.rich } }) },
-  ];
+  const { richEditor, items: templateItems } = useTemplates({ id, content, latest, change, text, disabled: busy, gone });
 
   // --- files -------------------------------------------------------------------------
 
   const picker = useRef<HTMLInputElement>(null);
-  const attach = useCallback(
-    (chosen: File[]) => {
-      setUploadError("");
-      const total = [...filesNow.current, ...uploads.get().filter((u) => u.draftId === id), ...chosen].reduce((sum, f) => sum + f.size, 0);
-      if (total > limit) {
-        setUploadError(t.compose.tooLarge({ limit: fileSize(limit), total: fileSize(total) }));
-      } else if (chosen.length > 0) {
-        void attachFiles(id, chosen, (error) => (open.current ? setUploadError(error) : notify(error, true)));
-      }
-    },
-    [id, limit],
-  );
-  async function detach(file: number) {
-    setUploadError("");
-    try {
-      await api.deleteUpload(file);
-      changeFiles(id, (old) => old.filter((f) => f.id !== file));
-    } catch (err) {
-      setUploadError((err as Error).message);
-    }
-  }
   /** A large group, whose people do not see each other. */
   function hide(people: Address[]) {
     const { bcc } = latest.current;
@@ -395,20 +275,6 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
     setShowCopies(true);
   }
   const drop = useDrop(ready || uploading.length > 0 ? attach : undefined);
-  const [intoText, setIntoText] = useState(false);
-  const images: Images = {
-    own: draft.images,
-    add: (file) => {
-      setUploadError("");
-      return addImage(id, file, (error) => (open.current ? setUploadError(error) : notify(error, true)));
-    },
-    original: (upload) => {
-      const file = originalOf(upload);
-      return file && (() => attach([file]));
-    },
-    onDrag: setIntoText,
-  };
-
   // --- how it looks ------------------------------------------------------------------
 
   const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -625,55 +491,3 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
 
 const textButton = "min-h-11 shrink-0 px-1 text-13 underline max-md:min-h-12";
 const fileWidth = "max-w-full max-md:w-full md:max-w-80 md:min-w-52.5";
-
-/** To find out whether anything was changed. */
-const whatCounts = (content: DraftContent, files: { id: number }[]) => JSON.stringify([content, files.map((f) => f.id)]);
-
-/** The state of the draft. Not every time it is stored is worth telling, only the first one, and when it fails. */
-function State({ status, waiting }: { status: "saved" | "changed" | "failed" | "refused" | "gone"; waiting: boolean }) {
-  const failed = status === "failed" || status === "refused" || status === "gone";
-  const [said, setSaid] = useState("");
-  const changed = useRef(false);
-  useEffect(() => {
-    if (status === "changed") {
-      changed.current = true;
-    } else if (failed) {
-      setSaid(status === "failed" ? t.compose.notSaved : t.compose.notSavedShort);
-      changed.current = true;
-    } else if (changed.current) {
-      setSaid(t.compose.saved);
-    }
-  }, [status, failed]);
-  const text = failed && !waiting ? t.compose.notSavedShort : status === "saved" ? t.compose.saved : t.compose.saving;
-  return (
-    <span className="min-w-0 flex-1 px-1 text-right text-12 max-md:text-left max-md:text-13 wide:px-1.5">
-      <span aria-hidden title={status === "failed" ? t.compose.notSaved : text} data-state={status} className={`line-clamp-2 ${failed && !waiting ? "font-semibold text-danger" : "text-muted"}`}>
-        {text}
-      </span>
-      <span role="status" className="sr-only">
-        {said}
-      </span>
-    </span>
-  );
-}
-
-/** What the user has to know about the draft. */
-function Notice({ button, onClick, children }: { button?: string; onClick?: () => void; children: ReactNode }) {
-  return (
-    <div role="status" className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${warningBox}`}>
-      <span className="min-w-48 flex-1">{children}</span>
-      {button && <Button onClick={onClick}>{button}</Button>}
-    </div>
-  );
-}
-
-function Line({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 max-md:gap-2">
-      <span aria-hidden className="w-14 shrink-0 text-14 text-muted">
-        {label}
-      </span>
-      {children}
-    </div>
-  );
-}

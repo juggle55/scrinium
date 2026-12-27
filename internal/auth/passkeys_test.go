@@ -49,7 +49,7 @@ func use(t *testing.T, s *Service, p *webauthntest.Passkey, change ...func(*weba
 func newPasskeyService(t *testing.T) (*Service, *sql.DB, *clock) {
 	t.Helper()
 	s, database, c := newTestService(t)
-	must(t, s.AddUser(t.Context(), "bob", testPassword))
+	must(t, addUser(t.Context(), s, "bob", testPassword))
 	s.challenges.now = c.now
 	return s, database, c
 }

@@ -10,7 +10,6 @@ import (
 	"log"
 	"log/slog"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,6 +27,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/secrets"
@@ -403,18 +403,11 @@ func foreignVersion(id, subject string) string {
 func eachServer(t *testing.T, test func(t *testing.T, b *box)) {
 	t.Run("uidplus", func(t *testing.T) { test(t, newBox(t, imap.CapUIDPlus)) })
 	t.Run("without uidplus", func(t *testing.T) { test(t, newBox(t)) })
-	for _, s := range []struct{ env, addr, pass string }{
-		{"SCRINIUM_TEST_GREENMAIL", "localhost:3143", "x"}, {"SCRINIUM_TEST_DOVECOT", "localhost:31143", "pass"},
-	} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			b := &box{addr: s.addr, user: fmt.Sprint("drafts", time.Now().UnixNano()), pass: s.pass, folder: "Drafts"}
-			b.connect(t)
-			test(t, b)
-		})
-	}
+	imaptest.EachServer(t, "drafts", func(t *testing.T, s imaptest.Server) {
+		b := &box{addr: s.Addr, user: s.User, pass: s.Password, folder: "Drafts"}
+		b.connect(t)
+		test(t, b)
+	})
 }
 
 func TestCopyIsMadeReplacedAndDeleted(t *testing.T) {

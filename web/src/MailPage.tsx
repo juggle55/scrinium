@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { api, type MessagePage } from "./api";
+import { currentZone } from "./calendar/zone.ts";
 import { filterQueries, knownFilter, type Filter, type FilterState } from "./filters.ts";
 import { folderLabel } from "./folders";
 import { useStatuses } from "./frame/Rail";
@@ -24,7 +25,6 @@ import { useChosenShare } from "./useShares";
 import { useWrite } from "./write";
 
 const pageSize = 100;
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 type Props = {
   place: Place;
@@ -57,7 +57,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   const kept = useKept(JSON.stringify([query, scope]), selected);
   function load(before: string, signal: AbortSignal, grouped: boolean): Promise<MessagePage> {
     if (query) {
-      return api.search({ query, ...scope, timeZone, before, limit: pageSize, keep: kept.ids() }, signal);
+      return api.search({ query, ...scope, timeZone: currentZone(), before, limit: pageSize, keep: kept.ids() }, signal);
     }
     const page = { before, grouped, limit: pageSize };
     return view ? api.viewMessages(view.view, { account: view.account, ...page }) : api.listMessages({ mailbox: scope.mailboxId ?? 0, ...page });

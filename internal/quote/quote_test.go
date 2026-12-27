@@ -17,3 +17,16 @@ func TestLine(t *testing.T) {
 		}
 	}
 }
+
+func TestShorten(t *testing.T) {
+	for _, tt := range []struct{ text, cut, shorten string }{
+		{"", "", ""}, {"Käse", "Käse", "Käse"}, {"Käsebrot", "Käse", "Käse…"}, {"🧀🧀🧀🧀🧀", "🧀🧀🧀🧀", "🧀🧀🧀🧀…"},
+	} {
+		if got := Cut(tt.text, 4); got != tt.cut {
+			t.Errorf("Cut(%q) = %q", tt.text, got)
+		}
+		if got := Shorten(tt.text, 4); got != tt.shorten {
+			t.Errorf("Shorten(%q) = %q", tt.text, got)
+		}
+	}
+}

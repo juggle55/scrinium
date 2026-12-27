@@ -195,6 +195,7 @@ func TestCalendarLogin(t *testing.T) {
 }
 
 func TestCalendarEvents(t *testing.T) {
+	t.Parallel()
 	sim := davtest.NewSim(t)
 	sim.Set("alice", "a", "Work")
 	sim.Put("alice", "a", "one", davtest.Event("one", "20260102T090000Z", "Series", "RRULE:FREQ=DAILY;COUNT=3", "DESCRIPTION:<b>x</b>", "LOCATION:here"))
@@ -246,6 +247,7 @@ func TestCalendarEvents(t *testing.T) {
 }
 
 func TestCalendarNotUsable(t *testing.T) {
+	t.Parallel()
 	sim := davtest.NewSim(t)
 	sim.Set("alice", "a", "Work")
 	s := newAccountServer(t, testBox(t))
@@ -277,6 +279,7 @@ func TestCalendarNotUsable(t *testing.T) {
 }
 
 func TestCalendarsOnRealServers(t *testing.T) {
+	t.Parallel()
 	davtest.Each(t, "carol", func(t *testing.T, d davtest.Server) {
 		s := newAccountServer(t, testBox(t))
 		s.withCalendar(testBox(t), d.URL.String())
@@ -293,6 +296,7 @@ func TestCalendarsOnRealServers(t *testing.T) {
 }
 
 func TestCalendarEditing(t *testing.T) {
+	t.Parallel()
 	sim := davtest.NewSim(t)
 	sim.Set("alice", "a", "Work")
 	sim.Set("alice", "r", "Holidays")

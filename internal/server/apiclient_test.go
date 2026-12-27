@@ -203,6 +203,7 @@ import type {
 // TestNoPathsByHand makes sure that the frontend calls the API only through
 // apiClient.ts. The tests there may have paths.
 func TestNoPathsByHand(t *testing.T) {
+	t.Parallel()
 	root := os.DirFS("../../web/src")
 	files := 0
 	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {

@@ -62,7 +62,8 @@ func NotConnected(err *imap.Error) bool {
 
 const againTries = 4
 
-var againPause = time.Second
+// AgainPause is between the tries. Only tests change it.
+var AgainPause = time.Second
 
 // dialAgain gives ErrNotConnected a few more chances.
 func dialAgain[C any](ctx context.Context, s Server, dial func(Server) (C, error)) (C, error) {
@@ -79,7 +80,7 @@ func dialAgain[C any](ctx context.Context, s Server, dial func(Server) (C, error
 		select {
 		case <-ctx.Done():
 			return client, err
-		case <-time.After(againPause):
+		case <-time.After(AgainPause):
 		}
 	}
 }

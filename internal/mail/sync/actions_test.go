@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 )
 
 // eachServer runs a test with everything a server can offer for moving.
@@ -351,64 +351,55 @@ func TestAllMailIsTheArchiveOfGmail(t *testing.T) {
 }
 
 func TestActionsOnRealServers(t *testing.T) {
-	for _, s := range []struct {
-		env, password string
-		port          int
-	}{{"SCRINIUM_TEST_GREENMAIL", "x", 3143}, {"SCRINIUM_TEST_DOVECOT", "pass", 31143}} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			e := newEnv(t)
-			user := fmt.Sprint("act", time.Now().UnixNano())
-			c, err := imapclient.DialInsecure(fmt.Sprintf("localhost:%d", s.port), nil)
+	imaptest.EachServer(t, "act", func(t *testing.T, s imaptest.Server) {
+		e := newEnv(t)
+		c, err := imapclient.DialInsecure(s.Addr, nil)
+		e.must(err)
+		defer c.Close()
+		e.must(c.Login(s.User, s.Password).Wait())
+		for i := range 4 {
+			body := fmt.Sprintf("From: bob@x.test\r\nMessage-ID: <%d@x.test>\r\nSubject: m%d\r\n\r\nHello\r\n", i, i)
+			cmd := c.Append("INBOX", int64(len(body)), nil)
+			_, err := cmd.Write([]byte(body))
 			e.must(err)
-			defer c.Close()
-			e.must(c.Login(user, s.password).Wait())
-			for i := range 4 {
-				body := fmt.Sprintf("From: bob@x.test\r\nMessage-ID: <%d@x.test>\r\nSubject: m%d\r\n\r\nHello\r\n", i, i)
-				cmd := c.Append("INBOX", int64(len(body)), nil)
-				_, err := cmd.Write([]byte(body))
-				e.must(err)
-				e.must(cmd.Close())
-				_, err = cmd.Wait()
-				e.must(err)
+			e.must(cmd.Close())
+			_, err = cmd.Wait()
+			e.must(err)
+		}
+		e.addr.Port = s.Port
+		e.startAs(s.User, s.Password)
+		e.eventuallyList("INBOX", "m3* m2* m1* m0*")
+		e.eventuallyState(Idle)
+		server := func(mailbox, want string) {
+			t.Helper()
+			if got := subjectsIn(e, c, mailbox); got != want {
+				t.Errorf("%s = %q, want %q", mailbox, got, want)
 			}
-			e.addr.Port = s.port
-			e.startAs(user, s.password)
-			e.eventuallyList("INBOX", "m3* m2* m1* m0*")
-			e.eventuallyState(Idle)
-			server := func(mailbox, want string) {
-				t.Helper()
-				if got := subjectsIn(e, c, mailbox); got != want {
-					t.Errorf("%s = %q, want %q", mailbox, got, want)
-				}
-			}
+		}
 
-			all, inbox := e.ids("m0", "m1", "m2", "m3"), e.box("INBOX")
-			e.mustAct(Request{Action: Flag, IDs: all[:2]})
-			e.mustAct(Request{Action: Seen, IDs: all[1:3]})
-			server("INBOX", "m0!* m1! m2 m3*")
-			for _, r := range e.mustAct(Request{Action: Trash, IDs: []int64{all[0], all[1], all[3]}}) {
-				if r.MovedFrom != inbox {
-					t.Errorf("cannot be undone: %+v", r)
-				}
+		all, inbox := e.ids("m0", "m1", "m2", "m3"), e.box("INBOX")
+		e.mustAct(Request{Action: Flag, IDs: all[:2]})
+		e.mustAct(Request{Action: Seen, IDs: all[1:3]})
+		server("INBOX", "m0!* m1! m2 m3*")
+		for _, r := range e.mustAct(Request{Action: Trash, IDs: []int64{all[0], all[1], all[3]}}) {
+			if r.MovedFrom != inbox {
+				t.Errorf("cannot be undone: %+v", r)
 			}
-			server("INBOX", "m2")
-			server("Trash", "m0!* m1! m3*")
-			e.mustAct(Request{Action: Delete, IDs: all[1:2]})
-			server("Trash", "m0!* m3*")
-			e.mustAct(Request{Action: Move, MailboxID: inbox, IDs: []int64{all[0], all[3]}})
-			server("INBOX", "m2 m0!* m3*")
-			e.must(e.manager.CreateArchive(context.Background(), userID, e.account.ID))
-			e.mustAct(Request{Action: Archive, IDs: all[2:3]})
-			server("Archive", "m2")
-			e.eventuallyList("INBOX", "m3* m0*")
-			if got := e.ids("m0", "m2", "m3"); !slices.Equal(got, []int64{all[0], all[2], all[3]}) {
-				t.Errorf("ids changed: %v, before %v", got, all)
-			}
-		})
-	}
+		}
+		server("INBOX", "m2")
+		server("Trash", "m0!* m1! m3*")
+		e.mustAct(Request{Action: Delete, IDs: all[1:2]})
+		server("Trash", "m0!* m3*")
+		e.mustAct(Request{Action: Move, MailboxID: inbox, IDs: []int64{all[0], all[3]}})
+		server("INBOX", "m2 m0!* m3*")
+		e.must(e.manager.CreateArchive(context.Background(), userID, e.account.ID))
+		e.mustAct(Request{Action: Archive, IDs: all[2:3]})
+		server("Archive", "m2")
+		e.eventuallyList("INBOX", "m3* m0*")
+		if got := e.ids("m0", "m2", "m3"); !slices.Equal(got, []int64{all[0], all[2], all[3]}) {
+			t.Errorf("ids changed: %v, before %v", got, all)
+		}
+	})
 }
 
 func TestLookup(t *testing.T) {

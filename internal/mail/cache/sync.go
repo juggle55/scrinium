@@ -292,11 +292,7 @@ func (s *Store) each(ctx context.Context, n int, run func(q *queries.Queries, i 
 
 // Delete removes messages that are gone from the server.
 func (s *Store) Delete(ctx context.Context, mailboxID int64, uids []uint32) error {
-	list, err := json.Marshal(uids)
-	if err != nil {
-		return err
-	}
-	return s.q.DeleteMessages(ctx, queries.DeleteMessagesParams{MailboxID: mailboxID, UIDs: string(list)})
+	return s.q.DeleteMessages(ctx, queries.DeleteMessagesParams{MailboxID: mailboxID, UIDs: jsonList(uids)})
 }
 
 // Forget does the same for a folder by its name, if it is still the one that the

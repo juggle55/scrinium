@@ -1,10 +1,14 @@
 package connect
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -110,6 +114,7 @@ var protocols = []struct {
 }{
 	{"imap", startIMAP, connectIMAP},
 	{"smtp", startSMTP, connectSMTP},
+	{"sieve", startSieve, connectSieve},
 }
 
 func connectIMAP(ctx context.Context, s Server) error {
@@ -126,6 +131,67 @@ func connectSMTP(ctx context.Context, s Server) error {
 		c.Close()
 	}
 	return err
+}
+
+func connectSieve(ctx context.Context, s Server) error {
+	c, err := Sieve(ctx, s)
+	if err == nil {
+		c.Close()
+	}
+	return err
+}
+
+// startSieve starts a server that knows the login and nothing else.
+func startSieve(t *testing.T, l net.Listener, startTLS *tls.Config, insecureAuth bool) {
+	serve := func(conn net.Conn) {
+		defer func() { conn.Close() }()
+		_, secure := conn.(*tls.Conn)
+		in := bufio.NewReader(conn)
+		caps := func() {
+			sasl, offer := "", ""
+			if secure || insecureAuth {
+				sasl = "PLAIN"
+			}
+			if !secure && startTLS != nil {
+				offer = "\"STARTTLS\"\r\n"
+			}
+			fmt.Fprintf(conn, "\"SIEVE\" \"fileinto\"\r\n\"SASL\" \"%s\"\r\n%sOK\r\n", sasl, offer)
+		}
+		caps()
+		for {
+			line, err := in.ReadString('\n')
+			if err != nil {
+				return
+			}
+			switch command, rest, _ := strings.Cut(strings.TrimSpace(line), " "); command {
+			case "STARTTLS":
+				io.WriteString(conn, "OK\r\n") //nolint:errcheck
+				conn = tls.Server(conn, startTLS)
+				in, secure = bufio.NewReader(conn), true
+				caps()
+			case "AUTHENTICATE":
+				got, _ := base64.StdEncoding.DecodeString(strings.Trim(strings.TrimPrefix(rest, `"PLAIN" `), `"`))
+				if string(got) == "\x00"+user+"\x00"+password {
+					io.WriteString(conn, "OK\r\n") //nolint:errcheck
+				} else {
+					fmt.Fprintf(conn, "NO \"App password required, got %s\"\r\n", bytes.TrimPrefix(got, []byte("\x00"+user+"\x00")))
+				}
+			case "CAPABILITY":
+				caps()
+			default:
+				return
+			}
+		}
+	}
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go serve(conn)
+		}
+	}()
 }
 
 func wantKind(t *testing.T, err error, kind Kind, text string) {
@@ -241,6 +307,9 @@ func TestGreenMail(t *testing.T) {
 	defer cancel()
 	for _, p := range protocols {
 		port := map[string]int{"imap": 3143, "smtp": 3025}[p.name]
+		if port == 0 {
+			continue // it has no rules
+		}
 		s := Server{Host: "localhost", Port: port, Security: None, Username: user, Password: password}
 		if err := p.connect(ctx, s); err != nil {
 			t.Errorf("%s: %v", p.name, err)

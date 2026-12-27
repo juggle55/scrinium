@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
 
 const settings = "/settings/calendar";
 const says = (text) => `document.querySelector("main").innerText.includes(${JSON.stringify(text)})`;
@@ -25,6 +25,7 @@ inBrowser("birthdays are turned on in the settings", settings, wide, async (page
   await until(page, "document.querySelector('main select')");
   await choose(page, "document.querySelector('main select')", "dayBefore");
   await until(page, "document.querySelector('main select').value === 'dayBefore'");
+  await happens(() => sent(api, "PATCH /calendars/birthdays").length > 1);
   assert.deepEqual(sent(api, "PATCH /calendars/birthdays"), [{ shown: true }, { remind: "dayBefore" }]);
 });
 
@@ -79,6 +80,8 @@ inBrowser("changing and ending a subscription, from the column of the calendar",
   await click(page, "Speichern");
   await until(page, `!${dialog}`);
   assert.deepEqual(sent(api, "PATCH /calendars/subscriptions/60"), [{ remind: true }]);
+  // The dialog shows what the list knows when it opens.
+  await until(page, "(import('/src/session.ts').then((m) => (window.known = JSON.stringify(m.queryClient.getQueryData(['calendars'])))), window.known?.includes('\"remind\":true'))");
   await click(page, "Kalender School holidays ändern");
   await until(page, `${check("An seine Termine erinnern")}?.checked`);
   await click(page, "Abo beenden");

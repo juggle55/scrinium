@@ -1584,9 +1584,15 @@ dark. All of it is built.
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
-for a time, only for something to happen. Everything but the mail has its tests in
+for a time, only for something to happen; the only exception is `quiet`, which waits until a page asks for nothing more. Everything but the mail has its tests in
 `screens/`, which run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
+
+The pages show a change before the server has heard of it, and CI is several times slower than most computers. So what a test
+wants to see in the made-up server goes into `happens`, not right into an `assert`. To find tests that look too early, set
+`SCRINIUM_TEST_SLOW` to a number: pages run six times slower, and each answer is late by a time that depends on its address and
+on that number. Another number gives another order, and the same one the same order again. For a new page, run its file with two or three numbers:
+`cd web && SCRINIUM_TEST_SLOW=1 node --test scripts/screens/later.test.mjs`.
 
 ## Users and administrators (M10, M11)
 

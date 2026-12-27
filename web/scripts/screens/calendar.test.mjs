@@ -896,7 +896,7 @@ inBrowser("only from 1600 px on, and only next to a message", "/", huge, async (
   await page.resize({ width: 1599 });
   await until(page, `!${today}`);
   await page.resize(huge);
-  await until(page, today);
+  await until(page, `${today} && button("Antworten") && !button("Antworten").disabled`);
   await page.press("r");
   // They stay next to the answer, so that nothing moves.
   await until(page, `location.pathname.startsWith("/compose/") && document.activeElement.matches("textarea") && ${today}`);

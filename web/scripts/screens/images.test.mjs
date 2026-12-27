@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe } from "node:test";
-import { ask, click, inBrowser, phone, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, until, wide } from "../browser.mjs";
 import { field, never, stored } from "../writing.mjs";
 
 const editor = "document.querySelector('[data-editor]')";
@@ -149,6 +149,7 @@ inBrowser("with the mouse: choosing, another size, the original instead", "/mail
   await click(page, "Original anhängen");
   await shows(page, "ab", "[ medium]", "");
   await until(page, "document.querySelector('[aria-label=\"Anhänge\"]')?.innerText.includes('cat.png')");
+  await happens(() => api.drafts[0].attachments.length > 0);
   assert.deepEqual(api.drafts[0].attachments.map((a) => a.name), ["cat.png"]);
 }, formatted);
 
@@ -185,7 +186,7 @@ inBrowser("dropping onto the text shows where, and next to it attaches", "/mailb
   await until(page, "document.querySelector('[data-drop]')");
   await page.dragFiles([file], ...beside, "drop");
   await until(page, "document.querySelector('[aria-label=\"Anhänge\"]')?.innerText.includes('small.png')");
-  assert.equal(api.drafts[0].attachments.length, 1);
+  await happens(() => api.drafts[0].attachments.length === 1);
 }, formatted);
 
 inBrowser("what is no image says so, and turning formatting off keeps the images as files", "/mailbox/100", none, async (page, api) => {

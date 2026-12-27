@@ -14,6 +14,10 @@ export const findChrome = () => names.find((name) => name && spawnSync(name, ["-
 /** How long something may take before a test gives up. Computers in CI can be slow. */
 const patience = Number(process.env.PATIENCE ?? 30_000);
 
+/** A number in SCRINIUM_TEST_SLOW makes pages and answers slow, as in CI or worse, so that tests fail which look before
+ * something has happened. With another number, the answers come in another order. */
+export const slow = process.env.SCRINIUM_TEST_SLOW;
+
 export class Chrome {
   #process;
   #socket;
@@ -150,6 +154,9 @@ export class Page {
     await this.#send("Runtime.enable");
     await this.#send("Emulation.setTimezoneOverride", { timezoneId: "Europe/Berlin" });
     await this.#send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    if (slow) {
+      await this.#send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    }
     if (before) {
       await this.#send("Page.addScriptToEvaluateOnNewDocument", { source: before });
     }

@@ -1,8 +1,10 @@
 // Serves the pages with the made-up API, for tests and pictures in a real browser.
 
+import { createHash } from "node:crypto";
 import { createServer } from "vite";
 import { fileURLToPath } from "node:url";
 import { fakeApi, now } from "../src/dev/fakeApi.ts";
+import { slow } from "./chrome.mjs";
 
 /** The clock of the page stands at the time of the made-up data, and goes on from there. */
 const clock = `{
@@ -31,8 +33,11 @@ export async function serve() {
         name: "fake-api",
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
-            if (!apis.get(req.headers.host.split(".")[0])?.handle(req, res)) {
-              next();
+            const answer = () => apis.get(req.headers.host.split(".")[0])?.handle(req, res) || next();
+            if (slow && req.url.startsWith("/api/")) {
+              setTimeout(answer, 50 + (createHash("sha256").update(`${slow} ${req.method} ${req.url}`).digest().readUInt16BE() % 400));
+            } else {
+              answer();
             }
           });
         },

@@ -2042,3 +2042,4 @@ books (task 42).
 | 2026-12-26 | Tasks, putting mail away and rules live on the calendar and mail servers, and Scrinium only stores what they cannot (M14) | Phones and other programs have the same, and nothing is lost if Scrinium is |
 | 2026-12-26 | A repeating task moves to its next date when it is done, and its finished dates are not kept (M14) | All programs understand what is stored then. The drawback is that they do not show among what is done |
 | 2026-12-26 | Rules never forward mail to other addresses (M14) | Whoever gets into Scrinium for a minute could otherwise read all mail from then on |
+| 2026-12-27 | The image `latest` is the last release, and `edge` is `main` | Both wrote to `latest` before, so updating by itself could install unfinished work, or go back to an older version after the database was updated |

@@ -163,8 +163,17 @@ calendars or contacts. What a command changes reaches open pages within half a m
 Everyone changes their own password in the settings, under "Security".
 
 It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
-Container images are published to `ghcr.io/<owner>/scrinium` by the CI
-workflow on every push to `main` and on `v*` tags.
+
+Container images are published to `ghcr.io/juggle55/scrinium` by the CI workflow:
+
+| Tag | |
+|-----|---|
+| `latest` | The last release. The unit files use it, and `podman auto-update` installs the next one |
+| `0.13.0` | This release, and never another one |
+| `edge` | What is in `main` right now, to try new things out. It may have mistakes |
+
+Every version can update the database, and an older one may not be able to use it any more. So make a backup before you change to
+`edge`, and only go back to `latest` once there is a release that is newer.
 
 ### Notifications
 

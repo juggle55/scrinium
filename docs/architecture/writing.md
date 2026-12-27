@@ -30,7 +30,7 @@
   - `rich.FromHTML` reads messages to be quoted and what the user pastes. Images are left out and
     tables become text. More than 5000 lines are quoted as plain text. Writing HTML and
     reading it back gives the same text, which a fuzz test checks.
-  - **The editor** (`RichEditor.tsx`) needs no package. `richText.ts` changes the structure and
+  - **The editor** (`RichEditor.tsx`) needs no package. `richInput.ts` says what a key or an event is about, `richText.ts` changes the structure and
     knows nothing of the page; `richDom.ts` draws it node by node and reads it back. The
     browser only does ordinary typing and input methods by itself, and the changed lines are
     read afterwards. It was tried in Chromium only.

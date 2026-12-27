@@ -74,6 +74,8 @@ dark. All of it is built.
   (`swipe.ts`, `useSwipe.ts`). Some browsers go back when a finger moves to the right anywhere on
   the page, so between the edges the calendar keeps the movement for itself. A finger that starts
   within 32 px of an edge belongs to the phone.
+- **The forms for events, tasks and contacts** share `PanelForm.tsx`: the panel, the keys, the buttons that stay in
+  view, and what the user can do if something was not saved. The lists in the columns share `FoldSection.tsx`.
 - **The keyboard of a phone** lies over the page. `useKeyboard` says how much of it is covered, and
   the form ends above that, so its buttons stay in reach.
 - **Today's events next to the mail** (`TodayColumn`): from 1600 px on, next to an open message.
@@ -185,7 +187,8 @@ dark. All of it is built.
 
 **Tests in a real browser:** `web/scripts/screens.test.mjs` opens the pages in a Chrome or
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
-serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data. Nothing in it waits
+serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data, with the parts for users, contacts,
+calendars, tasks and others next to it. Nothing in it waits
 for a time, only for something to happen; the only exception is `quiet`, which waits until a page asks for nothing more. Everything but the mail has its tests in
 `screens/`, which run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.

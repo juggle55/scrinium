@@ -70,6 +70,8 @@ pages in `docs/architecture/` about what you change, and the task brief in
   `web/locales`, English in `en.json` and the same in `de.json`, with "du". Run
   `make types` after changing `en.json`. What the server says also needs a code in
   `internal/phrase/phrases.go`. See `docs/translating.md`.
+- Users in tests come from `authtest.AddUser`, whose password is checked at once. A test that shares
+  nothing with others begins with `t.Parallel()`.
 - Tests use the GreenMail dev server for IMAP behaviour; add Dovecot when
   testing CONDSTORE/QRESYNC.
 - DAV client changes must pass against both Radicale and RustiCal. Use only

@@ -3,24 +3,13 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, drawer, happens, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { field, fill, panel, pick } from "../panel.mjs";
 
 const rows = "all('[data-task]').length > 0";
 const titles = "all('[data-task]').map((li) => li.querySelector('button:last-of-type > span').innerText)";
 const row = (id) => `document.querySelector('[data-task="${id}"]')`;
 const box = (id) => `${row(id)}.querySelector('[role=checkbox]')`;
-const panel = "document.querySelector('[data-panel]')";
 const loaded = (page) => until(page, `${panel}?.querySelector("form")`);
-const field = (name) => `[...${panel}.querySelectorAll("label")].find((l) => l.innerText.trim().startsWith("${name}"))?.querySelector("input, select, textarea")`;
-const fill = async (page, name, text) => {
-  await until(page, field(name));
-  await ask(page, `(${field(name)}.focus(), ${field(name)}.select())`);
-  await page.type(text);
-};
-const pick = (page, name, value) => ask(page, `(() => {
-  const field = ${field(name)};
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, "${value}");
-  field.dispatchEvent(new Event("change", { bubbles: true }));
-})()`);
 const notice = "document.querySelector('body [role=status].fixed')?.innerText ?? ''";
 const headings = "all('[data-tasks] h2').map((h) => h.innerText)";
 /** What the browser has sent, without the path. */

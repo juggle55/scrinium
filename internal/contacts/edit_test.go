@@ -3,6 +3,7 @@ package contacts
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"slices"
@@ -154,6 +155,32 @@ func TestEditContacts(t *testing.T) {
 		if contentType, data, err := b.store.Photo(ctx, 1, pia.ID); err != nil || contentType != "image/jpeg" || len(data) != 3000 {
 			t.Errorf("photo: %s, %d bytes, %v", contentType, len(data), err)
 		}
+		// As long as the version allows, photos come back as they were sent.
+		b.put("four.vcf", "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:four\r\nFN:Vier\r\nEND:VCARD\r\n")
+		b.Now(1)
+		b.Settle()
+		picture := "\xff\xd8\xff\xe0" + strings.Repeat("photo;,", 9000)
+		encoded := base64.StdEncoding.EncodeToString([]byte(picture))
+		for _, name := range []string{"Vier", "Pia"} {
+			c := b.contact(name)
+			with, err := b.change(c, ContactChange{Change: vcard.Change{Photo: &encoded}})
+			if err != nil || !with.Contact.HasPhoto {
+				t.Fatalf("%s: %+v %v", name, with, err)
+			}
+			if _, data, err := b.store.Photo(ctx, 1, c.ID); err != nil || string(data) != picture {
+				t.Errorf("%s: %d bytes, %v", name, len(data), err)
+			}
+			if name == "Pia" {
+				saved = with
+			} else {
+				if without, err := b.change(with.Contact, ContactChange{Change: vcard.Change{Photo: ptr("")}}); err != nil || without.Contact.HasPhoto {
+					t.Errorf("removed: %+v %v", without, err)
+				} else if _, err := b.remove(without.Contact); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		pia = b.contact("Pia")
 		if _, _, err := b.store.Photo(ctx, 2, pia.ID); !errors.Is(err, davstore.ErrNotFound) {
 			t.Errorf("photo of others: %v", err)
 		}

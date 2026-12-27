@@ -33,13 +33,19 @@ import type {
   Confirmation,
   ConfirmedServer,
   Contact,
+  ContactCategory,
   ContactChange,
   ContactDetails,
+  ContactGroup,
+  ContactGroupChange,
+  ContactMerger,
   ContactMessage,
+  ContactPair,
   ContactRemoval,
   ConversationMessage,
   ConvertRequest,
   ConvertedText,
+  CreatedContactGroup,
   CreatedFolder,
   CreatedUser,
   CurrentImport,
@@ -50,6 +56,7 @@ import type {
   DraftContent,
   DraftRequest,
   DraftSummary,
+  DuplicateContacts,
   EditResponse,
   EventAnswer,
   EventChange,
@@ -77,6 +84,8 @@ import type {
   LoginEntry,
   LoginRequest,
   Mailbox,
+  MergePreview,
+  MergedContact,
   MessageDetail,
   MessagePage,
   MessagePlace,
@@ -84,6 +93,7 @@ import type {
   NewAddressBook,
   NewCalendar,
   NewContact,
+  NewContactGroup,
   NewDevice,
   NewEvent,
   NewPasskey,
@@ -141,6 +151,7 @@ import type {
   Tasks,
   Template,
   TemplateContent,
+  UndoneMerge,
   UnsubscribeAnswer,
   UnsubscribeRequest,
   User,
@@ -821,6 +832,45 @@ export const updateContact = (id: number, body: Partial<ContactChange>) =>
 
 export const deleteContact = (id: number, body: ContactRemoval) =>
   request<RemovedContact>("DELETE", `/api/v1/contacts/${id}`, body);
+
+export const setContactCategory = (id: number, body: ContactCategory) =>
+  request<void>("PUT", `/api/v1/contacts/${id}/category`, body);
+
+export const listDuplicates = () =>
+  request<DuplicateContacts[]>("GET", "/api/v1/contacts/duplicates");
+
+export const notDuplicates = (body: ContactPair) =>
+  request<void>("POST", "/api/v1/contacts/duplicates/ignore", body);
+
+export const mergeContacts = (body: ContactMerger) =>
+  request<MergedContact>("POST", "/api/v1/contacts/merge", body);
+
+/** previewMerge says what one contact would be made of two, without changing anything. */
+export const previewMerge = (body: ContactMerger) =>
+  request<MergePreview>("POST", "/api/v1/contacts/merge/preview", body);
+
+export const undoMerge = (body: RemovedContact) =>
+  request<UndoneMerge>("POST", "/api/v1/contacts/merge/undo", body);
+
+/**
+ * listContactGroups returns all groups, also those of hidden address books, and those that
+ * others share.
+ */
+export const listContactGroups = () =>
+  request<ContactGroup[]>("GET", "/api/v1/contact-groups");
+
+export const createContactGroup = (body: NewContactGroup) =>
+  request<CreatedContactGroup>("POST", "/api/v1/contact-groups", body);
+
+export const undoDeleteContactGroup = (body: RemovedContact) =>
+  request<void>("POST", "/api/v1/contact-groups/undo", body);
+
+/** updateContactGroup changes the name or the members. There is no conflict, see GroupChange. */
+export const updateContactGroup = (id: number, body: ContactGroupChange) =>
+  request<void>("PUT", `/api/v1/contact-groups/${id}`, body);
+
+export const deleteContactGroup = (id: number) =>
+  request<RemovedContact>("DELETE", `/api/v1/contact-groups/${id}`);
 
 /**
  * listContactMessages returns the latest messages from a contact and to them. The contact

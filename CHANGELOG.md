@@ -23,6 +23,15 @@ Less to do by hand (milestone M14, in progress).
 - **What other programs have set up stays:** Scrinium asks before its rules take the place of theirs, and can use both. Renaming a folder changes the rules that use it.
 - A folder with `&` in its name no longer keeps an account on Dovecot 2.4 from syncing. One that Scrinium has created there is really called
   `&-`, and shows like that now: give it its name again.
+- **Photos of contacts** can be chosen, taken with the camera of a phone, or removed in the form of the contact. They are cut to a small square,
+  and where a photo was taken is removed.
+- **Groups of contacts** below the address books: those that iPhones, DAVx5 and Nextcloud have made, and new ones. Add and remove members there or in the contact.
+  Deleting a group never deletes a contact.
+- **Write to a group** from its list, or type its name as a recipient or as a participant of an event. From 20 people on, Scrinium asks whether they may see each other.
+- **Duplicate contacts:** Scrinium lists those with the same address, number or name, and makes one of two. You choose where they differ, see the result first, and can
+  undo it. All addresses, numbers and notes are kept. "Not the same" is remembered.
+- Changes of the same event or contact that arrive together no longer get lost on RustiCal.
+- Photos of contacts in vCard 4.0 on Radicale show now.
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is
   uploaded with a tap anywhere on its button.
 - Several new tasks can be typed one after the other without waiting. If one could not be added, the message names it.

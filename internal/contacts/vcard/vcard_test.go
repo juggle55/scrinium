@@ -175,6 +175,14 @@ func TestPhotos(t *testing.T) {
 	}
 }
 
+// Radicale 3.9.4 escapes the address of a photo as if it were a text.
+func TestPhotoOfRadicale(t *testing.T) {
+	c := parse(t, card("VERSION:4.0", "FN:x", `PHOTO:data:image/png\;base64\,`+testPhoto()))
+	if contentType, data := c.Photo(); !c.HasPhoto() || contentType != "image/png" || base64.StdEncoding.EncodeToString(data) != testPhoto() {
+		t.Errorf("%s, %d bytes", contentType, len(data))
+	}
+}
+
 func TestLimits(t *testing.T) {
 	start := time.Now()
 	c := parse(t, card("FN:x", strings.TrimSuffix(strings.Repeat("EMAIL:a\r\nEMAIL:b@example.org\r\n", 100_000), "\r\n"), "N:"+strings.Repeat(";", 1_000_000),

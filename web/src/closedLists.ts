@@ -32,7 +32,7 @@ function store(next: string[]) {
 }
 
 /** Whether a list is open, and how to change that. Without an owner, it is one's own. */
-export function useFold(kind: "calendar" | "tasks" | "addressbook") {
+export function useFold(kind: "calendar" | "tasks" | "addressbook" | "groups") {
   const now = closed.use();
   return (owner?: string) => {
     const name = owner === undefined ? kind : `${kind}:${owner}`;

@@ -19,11 +19,15 @@ import (
 
 // Kind describes address books and contacts for the sync.
 var Kind = &davstore.Kind{
-	Name:        "addressbook",
-	Content:     dav.AddressBooks,
-	Read:        read,
-	Table:       "contacts",
-	Indexed:     `SELECT 1 FROM contact_search WHERE rowid = i.object_id AND i.birthday IS NOT NULL`,
+	Name:    "addressbook",
+	Content: dav.AddressBooks,
+	Read:    read,
+	Table:   "contacts",
+	Indexed: `SELECT 1 FROM contact_search WHERE rowid = i.object_id AND i.birthday IS NOT NULL AND i.uid IS NOT NULL`,
+	Others:  []string{"contact_groups"},
+	// Groups were only kept before 0039.
+	Unread: `SELECT o.id AS object_id FROM dav_objects AS o JOIN dav_collections AS c ON c.id = o.collection_id WHERE c.kind = 'addressbook' AND NOT o.unreadable
+		AND NOT EXISTS (SELECT 1 FROM contacts WHERE object_id = o.id) AND NOT EXISTS (SELECT 1 FROM contact_groups WHERE object_id = o.id)`,
 	Stamp:       vcard.Stamp,
 	ContentType: "text/vcard; charset=utf-8",
 	Ending:      ".vcf",
@@ -35,14 +39,16 @@ var Kind = &davstore.Kind{
 	NotLoaded:     phrase.ContactsNotLoaded.Say(),
 }
 
-// read finds what lists and suggestions need. Lists of contacts are only kept.
+// read finds what lists and suggestions need.
 func read(data string) (uid string, index davstore.Index, err error) {
 	c, err := vcard.Parse(data)
 	if err != nil {
 		return "", nil, err
 	}
 	if c.Group {
-		return c.UID, nil, nil
+		return c.UID, func(ctx context.Context, tx *sql.Tx, collectionID, objectID int64) error {
+			return indexGroup(ctx, queries.New(tx), collectionID, objectID, c)
+		}, nil
 	}
 	return c.UID, func(ctx context.Context, tx *sql.Tx, collectionID, objectID int64) error {
 		numbers := []string{}
@@ -57,9 +63,14 @@ func read(data string) (uid string, index davstore.Index, err error) {
 		if err := q.AddContact(ctx, queries.AddContactParams{
 			ObjectID: objectID, CollectionID: collectionID, Name: c.Name, FirstName: c.First, LastName: c.Last, Nickname: c.Nickname,
 			Organization: c.Affiliation(), Phones: string(phones), HasPhoto: c.HasPhoto(),
-			Birthday: sql.NullString{String: c.Birthday, Valid: true},
+			Birthday: sql.NullString{String: c.Birthday, Valid: true}, UID: sql.NullString{String: vcard.Ref(c.UID), Valid: true},
 		}); err != nil {
 			return err
+		}
+		for _, name := range c.Categories {
+			if err := q.AddCategory(ctx, queries.AddCategoryParams{ObjectID: objectID, Name: name}); err != nil {
+				return err
+			}
 		}
 		words := strings.Join([]string{c.Name, c.First, c.Last, c.Nickname, c.Affiliation()}, " ")
 		if err := q.IndexContactWords(ctx, queries.IndexContactWordsParams{ObjectID: objectID, Words: words}); err != nil {
@@ -214,6 +225,10 @@ func (s *Store) Contact(ctx context.Context, userID, id int64) (Details, error) 
 	if err != nil {
 		return Details{}, err
 	}
+	return details(o, c), nil
+}
+
+func details(o davstore.Object, c *vcard.Card) Details {
 	for _, list := range []*[]vcard.Entry{&c.Emails, &c.Phones, &c.Websites} {
 		if *list == nil {
 			*list = []vcard.Entry{} // [] in JSON
@@ -222,7 +237,7 @@ func (s *Store) Contact(ctx context.Context, userID, id int64) (Details, error) 
 	if c.Addresses == nil {
 		c.Addresses = []vcard.Address{}
 	}
-	return Details{o.ID, o.CollectionID, o.ETag, c.HasPhoto(), *c}, nil
+	return Details{o.ID, o.CollectionID, o.ETag, c.HasPhoto(), *c}
 }
 
 // Addresses returns the mail addresses of a contact that someone can write to, the

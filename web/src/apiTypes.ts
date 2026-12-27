@@ -1761,6 +1761,11 @@ export type ContactFieldsChange = {
   phones: ContactEntryChange[];
   websites: ContactEntryChange[];
   addresses: PostalAddressChange[];
+  /**
+   * photo is a JPEG, PNG or GIF in base64, or empty to remove the photo. Whoever calls this
+   * has looked at it.
+   */
+  photo: string | null;
 };
 
 /** NewContact is a contact to create. */
@@ -1799,6 +1804,120 @@ export type ContactRefusal = {
   reason: EventRefusalReason;
   /** current is what the contact looks like now, if it was changed. */
   current: ContactDetails | null;
+};
+
+/** ContactGroup is a list of contacts. */
+export type ContactGroup = {
+  /**
+   * id is 0 for a group that is only a name in each of its contacts. There is one of each
+   * name.
+   */
+  id: number;
+  /** 0 like the id */
+  addressBookId: number;
+  name: string;
+  /** members are contacts that the user sees. */
+  members: number[];
+  /** addresses are members that are no contacts. */
+  addresses: string[];
+  /** unknown counts members that are not there, or that others do not share. */
+  unknown: number;
+};
+
+/** NewContactGroup is a group to create. */
+export type NewContactGroup = {
+  addressBookId: number;
+  name: string;
+  members: number[];
+};
+
+/**
+ * ContactGroupChange is what should be different. Others may have changed the group
+ * meanwhile: only this changes, so that nobody has to decide.
+ */
+export type ContactGroupChange = {
+  /** empty leaves it */
+  name?: string;
+  add?: number[];
+  remove?: number[];
+  /** forgetUnknown removes the members that the owner has no contact for. */
+  forgetUnknown?: boolean;
+};
+
+/** CreatedContactGroup is a group that was just created. */
+export type CreatedContactGroup = {
+  id: number;
+};
+
+/** ContactCategory says whether a contact is in a group that is only a name. */
+export type ContactCategory = {
+  name: string;
+  member: boolean;
+};
+
+/** SameInContacts is where two contacts are the same. */
+export type SameInContacts =
+  | "email"
+  | "phone"
+  | "name";
+
+/** DuplicateContacts is two contacts that may be the same. */
+export type DuplicateContacts = {
+  contact: number;
+  other: number;
+  /** same is what they have in common. */
+  same: SameInContacts[];
+};
+
+/** ContactPair is two contacts that are not the same. */
+export type ContactPair = {
+  contact: number;
+  other: number;
+};
+
+/**
+ * MergeTake says what of the contact that goes is better than what the one that stays has.
+ * What only one of them has is always kept.
+ */
+export type MergeTake = {
+  name: boolean;
+  nickname: boolean;
+  /** with the department */
+  organization: boolean;
+  title: boolean;
+  birthday: boolean;
+  photo: boolean;
+};
+
+/** ContactMerger is two contacts that should become one. */
+export type ContactMerger = {
+  /**
+   * keep stays, in its address book. Remove goes into it. Both have the version that the user
+   * saw.
+   */
+  keep: number;
+  keepEtag: string;
+  remove: number;
+  removeEtag: string;
+  take: MergeTake;
+};
+
+/** MergePreview is what one contact would be made of two. */
+export type MergePreview = {
+  contact: ContactDetails;
+  /** dropped are lines that have no place in it. */
+  dropped: string[];
+};
+
+/** MergedContact is one contact that was made of two. */
+export type MergedContact = SavedContact & {
+  /** undo is for UndoMerge. It is empty if the other one is still there. */
+  undo?: string;
+};
+
+/** UndoneMerge says if something is not as before. */
+export type UndoneMerge = {
+  warning?: ServerText;
 };
 
 /** Calendar is a calendar on the server. */

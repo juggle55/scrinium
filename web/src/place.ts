@@ -28,6 +28,8 @@ export type Place = {
   message?: number;
   /** The open contact. */
   contact?: number;
+  /** Contacts that look the same are open. */
+  duplicates?: true;
   /** The open task. */
   task?: number;
   /** The open area of the settings. */
@@ -81,7 +83,7 @@ function readPage(address: string, seen: Area[]): Place {
   }
   if (part) {
     const contact = id(/^\/contacts\/(\d+)\/?$/.exec(address)?.[1]);
-    return { part, path: `/${part}`, ...(contact && { contact }) };
+    return { part, path: `/${part}`, ...(contact && { contact }), ...(/^\/contacts\/duplicates\/?$/.test(address) && { duplicates: true }) };
   }
   const [, before, opened] = /^(.*?)(?:\/m\/(\d+))?\/?$/.exec(address)!;
   const message = id(opened);

@@ -35,6 +35,11 @@ type Change struct {
 	Phones       []EntryChange   `json:"phones"`
 	Websites     []EntryChange   `json:"websites"`
 	Addresses    []AddressChange `json:"addresses"`
+	// Photo is a JPEG, PNG or GIF in base64, or empty to remove the photo. Whoever calls this has
+	// looked at it.
+	Photo *string `json:"photo"`
+	// Category puts the contact into a group that is only a name in its contacts, or takes it out.
+	Category *CategoryChange `json:"-"`
 }
 
 // EntryChange changes, adds or removes one entry.
@@ -83,16 +88,24 @@ func Create(uid string, c Change, now time.Time) (string, error) {
 // Edit changes a contact. Everything else stays as it was written. uid is for
 // contacts without one.
 func Edit(data, uid string, c Change, now time.Time) (string, error) {
+	e, err := open(data)
+	if err != nil {
+		return "", err
+	}
+	return e.edit(uid, c, now)
+}
+
+func open(data string) (*editor, error) {
 	if len(data) > maxSize {
-		return "", ErrTooLarge
+		return nil, ErrTooLarge
 	}
 	card, err := contentline.Read(data, contentline.Card)
 	if err != nil {
-		return "", ErrNotEditable
+		return nil, ErrNotEditable
 	}
 	e := &editor{card: card, before: readCard(card), ids: map[*ical.Prop]string{}}
 	if e.before.Group {
-		return "", ErrNotEditable
+		return nil, ErrNotEditable
 	}
 	for _, p := range card.Parts {
 		if p.Prop != nil {
@@ -101,11 +114,11 @@ func Edit(data, uid string, c Change, now time.Time) (string, error) {
 	}
 	if isOld(card) {
 		if err := e.upgrade(); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	e.isNew = strings.TrimSpace(card.Value("VERSION")) == "4.0"
-	return e.edit(uid, c, now)
+	return e, nil
 }
 
 // editor changes a card of version 3.0 or 4.0.
@@ -118,7 +131,7 @@ type editor struct {
 }
 
 func (e *editor) edit(uid string, c Change, now time.Time) (string, error) {
-	for _, step := range []func(Change) error{e.names, e.texts, e.entries, e.addresses} {
+	for _, step := range []func(Change) error{e.names, e.texts, e.entries, e.addresses, e.photo, e.categories} {
 		if err := step(c); err != nil {
 			return "", err
 		}
@@ -259,6 +272,37 @@ func (e *editor) birthday(day string) error {
 	}
 	e.removeAll("BDAY")
 	e.card.Add(p)
+	return nil
+}
+
+// photo replaces the photo, or removes it.
+func (e *editor) photo(c Change) error {
+	if c.Photo == nil {
+		return nil
+	}
+	contentType, _ := decodePhoto(*c.Photo)
+	if *c.Photo != "" && contentType == "" {
+		return invalid.New(phrase.BadPhoto.Say())
+	}
+	at := slices.IndexFunc(e.card.Parts, func(p contentline.Part) bool { return p.Prop != nil && p.Prop.Name == "PHOTO" })
+	// What Apple writes next to it is about the old one. How it was cut is in the line itself.
+	e.removeWhere(func(p contentline.Part) bool {
+		return p.Prop.Name == "PHOTO" || p.Prop.Name == "X-IMAGEHASH" || p.Prop.Name == "X-IMAGETYPE"
+	})
+	if *c.Photo == "" {
+		return nil
+	}
+	p := contentline.NewProp("PHOTO", *c.Photo)
+	if e.isNew {
+		p.Value = "data:" + contentType + ";base64," + *c.Photo
+	} else {
+		p.Params.Set("ENCODING", "b")
+		p.Params.Set("TYPE", strings.ToUpper(strings.TrimPrefix(contentType, "image/")))
+	}
+	if at < 0 || at > len(e.card.Parts) {
+		at = len(e.card.Parts)
+	}
+	e.card.Insert(at, contentline.NewPart(p))
 	return nil
 }
 

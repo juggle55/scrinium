@@ -419,6 +419,75 @@ inBrowser("photos in the list and in a contact", "/contacts/1", wide, async (pag
   assert.equal(await ask(page, `!!${panel}.querySelector("img").closest("[aria-hidden=true]")`), false);
 }, { photos: [1] });
 
+/** Makes a picture in the page and chooses it: red, with a blue square in the middle. */
+const choosePhoto = async (page, width, height, type = "image/jpeg") => {
+  await until(page, "document.querySelector('form input[type=file]')");
+  await page.run(`(async () => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: ${width}, height: ${height} });
+  const c = canvas.getContext("2d");
+  const side = Math.min(${width}, ${height});
+  c.fillStyle = "#c00"; c.fillRect(0, 0, ${width}, ${height});
+  c.fillStyle = "#00c"; c.fillRect((${width} - side) / 2, (${height} - side) / 2, side, side);
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+  const data = new DataTransfer();
+  data.items.add(new File([${JSON.stringify(type)} === "image/jpeg" ? await new Promise((r) => canvas.toBlob(r, "image/jpeg")) : ${JSON.stringify(type)} === "image/png" ? blob : "no photo"], "x", { type: ${JSON.stringify(type)} }));
+  const input = document.querySelector("form input[type=file]");
+  input.files = data.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+})()`);
+};
+const portrait = "document.querySelector('form fieldset img')";
+const puts = (api) => api.asked.filter((a) => a.startsWith("PUT /contacts/1 ")).map((a) => JSON.parse(a.slice(16)));
+
+for (const size of [wide, phone]) {
+  inBrowser(`a photo is chosen, cut and removed at ${size.width} px`, "/contacts/1", size, async (page, api) => {
+    await loaded(page);
+    await click(page, "Kontakt ändern");
+    await until(page, "button('Foto auswählen …')");
+    assert.equal(await ask(page, "!!button('Foto entfernen')"), false);
+    await choosePhoto(page, 1600, 900);
+    await until(page, `${portrait}?.naturalWidth === 512 && ${portrait}.naturalHeight === 512`);
+    // Only the middle is left of it.
+    const corner = await page.run(`(() => { const c = document.createElement("canvas").getContext("2d"); c.drawImage(${portrait}, 0, 0); return [...c.getImageData(2, 2, 1, 1).data]; })()`);
+    assert.ok(corner[0] < 40 && corner[2] > 160, String(corner));
+    await click(page, "Speichern");
+    await until(page, `${panel}?.querySelector("img[alt='Foto von Anna Bennett']")?.src.includes("#")`);
+    const [{ photo, ...rest }] = puts(api);
+    assert.deepEqual(rest, { etag: "1" });
+    const data = Buffer.from(photo, "base64");
+    assert.ok(data.length < 100_000 && data[0] === 0xff && data[1] === 0xd8 && !data.includes("Exif"));
+    await click(page, "Kontakt ändern");
+    await click(page, "Foto entfernen");
+    await until(page, `!${portrait}`);
+    await click(page, "Speichern");
+    await until(page, `${panel}?.innerText.includes("Anna Bennett") && !${panel}.querySelector("img")`);
+    assert.deepEqual(puts(api)[1], { etag: "2", photo: "" });
+  });
+}
+
+inBrowser("a new contact gets a small photo as it is, and no other file", "/contacts", wide, async (page, api) => {
+  await click(page, "Neuer Kontakt");
+  await fill(page, "Vorname", "Ada");
+  await choosePhoto(page, 60, 40, "image/svg+xml");
+  await until(page, "document.querySelector('form [role=alert]')?.innerText.includes('kein Foto')");
+  await choosePhoto(page, 60, 40, "image/png");
+  await until(page, `${portrait}?.naturalWidth === 40 && !document.querySelector("form [role=alert]")`);
+  await click(page, "Speichern");
+  await until(page, "heading() === 'Ada'");
+  const [created] = api.asked.filter((a) => a.startsWith("POST /contacts ")).map((a) => JSON.parse(a.slice(14)));
+  assert.ok(created.photo.startsWith("/9j/"));
+});
+
+inBrowser("a photo that was changed on both sides is a decision", "/contacts/1", wide, async (page, api) => {
+  await loaded(page);
+  await click(page, "Kontakt ändern");
+  await choosePhoto(page, 100, 100);
+  await until(page, portrait);
+  Object.assign(api.contacts[0], { etag: "9", hasPhoto: true });
+  await click(page, "Speichern");
+  await until(page, "document.querySelector('form').innerText.includes('das neue') && document.querySelector('form').innerText.includes('vorhanden')");
+});
+
 inBrowser("the sender of a message leads to the contact", "/m/1001", wide, async (page) => {
   await until(page, "document.body.innerText.includes('Hi everyone')");
   await ask(page, "all('main button').find((b) => b.innerText.startsWith('Anna Bennett')).click()");

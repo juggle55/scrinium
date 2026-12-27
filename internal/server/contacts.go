@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"net/http"
@@ -202,9 +203,33 @@ type contactRefusal struct {
 	Current *contacts.Details `json:"current"`
 }
 
+// maxPhoto is larger than what the pages make, 512 pixels with less than 100 kB.
+const maxPhoto = 300_000
+
+// checkPhoto looks at a photo as at an image in a message: other programs show it without asking.
+func checkPhoto(photo *string) error {
+	if photo == nil || *photo == "" {
+		return nil
+	}
+	data, err := base64.StdEncoding.Strict().DecodeString(*photo)
+	if err == nil && len(data) > maxPhoto {
+		err = mime.ErrNoImage
+	}
+	if err == nil {
+		_, err = mime.NewInlineImage(data)
+	}
+	if err != nil {
+		return refuse(http.StatusBadRequest, phrase.BadPhoto.Say())
+	}
+	return nil
+}
+
 func (s *server) createContact(ctx context.Context, in with[partial[contacts.NewContact]]) (saved contacts.Saved, err error) {
 	req := in.Body.Given
 	g, err := s.mayShared(ctx, access.Write, access.AddressBook, req.AddressBookID)
+	if err == nil {
+		err = checkPhoto(req.Photo)
+	}
 	if err == nil {
 		saved, err = s.opts.ContactsEditor.Create(ctx, g.Owner, req)
 		err = forDAVReader(g, err)
@@ -237,6 +262,9 @@ func (s *server) updateContact(ctx context.Context, in byIDWith[partial[contacts
 	g, book, err := s.contactToChange(ctx, in.ID)
 	if err == nil && req.AddressBookID != 0 {
 		err = s.moveTo(ctx, g, access.AddressBook, req.AddressBookID)
+	}
+	if err == nil {
+		err = checkPhoto(req.Photo)
 	}
 	if err == nil {
 		saved, err = s.opts.ContactsEditor.Change(ctx, g.Owner, in.ID, req)

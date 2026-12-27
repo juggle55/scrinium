@@ -31,6 +31,14 @@ test("sends only what differs", () => {
   assert.ok(isDirty(before, { ...before, emails: [first] }));
 });
 
+test("a photo is only sent if there is another one, or none any more", () => {
+  const before = toValues({ ...ada, hasPhoto: true });
+  assert.deepEqual(changes(before, { ...before, photo: "/9j/" }), { photo: "/9j/" });
+  assert.deepEqual(changes(before, { ...before, photo: "" }), { photo: "" });
+  assert.equal(toNewContact({ ...newValues(2), photo: "/9j/" }).photo, "/9j/");
+  assert.equal("photo" in toNewContact(newValues(2)), false);
+});
+
 test("birthdays", () => {
   assert.equal(toBirthday({ birthDay: "", birthMonth: "", birthYear: "" }), "");
   assert.equal(toBirthday({ birthDay: "1", birthMonth: "2", birthYear: "" }), "--02-01");

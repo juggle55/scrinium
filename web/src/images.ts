@@ -41,8 +41,39 @@ export async function shrink(file: File): Promise<Blob> {
   }
 }
 
-const encode = (canvas: HTMLCanvasElement, type: string) =>
-  new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob?.type === type ? resolve(blob) : reject(new Error("no image"))), type, quality));
+const encode = (canvas: HTMLCanvasElement, type: string, how = quality) =>
+  new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob?.type === type ? resolve(blob) : reject(new Error("no image"))), type, how));
+
+/** Of a photo of a contact, in pixels and in bytes: each change sends it with everything else. */
+const portraitSide = 512;
+const portraitSize = 100_000;
+
+/** Cuts the middle out of a picture, for a contact. The result is a JPEG in base64. */
+export async function portrait(file: File): Promise<string> {
+  if (!isPicture(file.type)) {
+    throw new Error("no image");
+  }
+  const picture = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const cut = Math.min(picture.width, picture.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = Math.min(portraitSide, cut);
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "white"; // behind what can be seen through, which a JPEG cannot have
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(picture, (picture.width - cut) / 2, (picture.height - cut) / 2, cut, cut, 0, 0, canvas.width, canvas.height);
+    for (const how of [quality, 0.7, 0.5, 0.3, 0.1]) {
+      const blob = await encode(canvas, "image/jpeg", how);
+      if (blob.size < portraitSize) {
+        return btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""));
+      }
+    }
+    throw new Error("too large");
+  } finally {
+    picture.close();
+  }
+}
 
 function seesThrough(context: CanvasRenderingContext2D): boolean {
   const { data } = context.getImageData(0, 0, context.canvas.width, context.canvas.height);

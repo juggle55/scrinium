@@ -1,8 +1,13 @@
 package server
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"image"
+	imagepng "image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -161,6 +166,26 @@ func TestContactEditing(t *testing.T) {
 	if changed.Note != "x" || changed.Name != "Ada" {
 		t.Errorf("%+v", changed)
 	}
+	var small, large bytes.Buffer
+	noise := image.NewRGBA(image.Rect(0, 0, 400, 400))
+	rand.Read(noise.Pix) //nolint:errcheck // never fails
+	if err := errors.Join(imagepng.Encode(&small, image.NewGray(image.Rect(0, 0, 40, 40))), imagepng.Encode(&large, noise)); err != nil {
+		t.Fatal(err)
+	}
+	for what, data := range map[string][]byte{"no image": []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 600)), "SVG": []byte("<svg/>"), "half": small.Bytes()[:60], "too large": large.Bytes()} {
+		for method, at := range map[string]string{"PUT": one, "POST": path} {
+			rec := s.call(s.alice, method, at, fmt.Sprintf(`{"etag":%q,"addressBookId":%d,"firstName":"Ada","photo":%q}`, changed.ETag, book, base64.StdEncoding.EncodeToString(data)), 400)
+			if !strings.Contains(rec.Body.String(), "badPhoto") {
+				t.Errorf("%s: %s", what, rec.Body)
+			}
+		}
+	}
+	changed = decode[contacts.Saved](t, s.call(s.alice, "PUT", one, change(changed.ETag, fmt.Sprintf(`,"photo":%q`, base64.StdEncoding.EncodeToString(small.Bytes()))), 200)).Contact
+	if got := s.call(s.alice, "GET", one+"/photo", "", 200); !changed.HasPhoto || !bytes.Equal(got.Body.Bytes(), small.Bytes()) {
+		t.Errorf("another photo: %+v", changed)
+	}
+	changed = decode[contacts.Saved](t, s.call(s.alice, "PUT", one, change(changed.ETag, `,"photo":""`), 200)).Contact
+	s.call(s.alice, "GET", one+"/photo", "", 404)
 	refused := func(what string, who *http.Cookie, method, body string, reason refusalReason, current bool) {
 		t.Helper()
 		got := decode[contactRefusal](t, s.call(who, method, one, body, 409))

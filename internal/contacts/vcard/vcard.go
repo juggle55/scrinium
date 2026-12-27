@@ -24,6 +24,10 @@ type Card struct {
 	UID string `json:"-"` // may be missing
 	// Group means that this is a list of other contacts.
 	Group bool `json:"-"`
+	// Members are those of a group: a UID as Ref returns it, or an address after "mailto:".
+	Members []string `json:"-"`
+	// Categories are the names of groups that other programs write into each contact.
+	Categories []string `json:"-"`
 	// Name is what to show. It is only empty if there is nothing to take one
 	// from.
 	Name     string `json:"name"`
@@ -96,13 +100,15 @@ type Address struct {
 }
 
 const (
-	maxSize  = 10 << 20
-	maxList  = 100  // entries of one sort
-	maxText  = 300  // characters in one line
-	maxEntry = 2000 // such as a long address of a website
-	maxNote  = 100_000
-	oldCard  = "2.1"
-	appleOwn = "_$!<" // begins the names that programs translate
+	maxSize = 10 << 20
+	maxList = 100 // entries of one sort
+	// maxMembers is of a group.
+	maxMembers = 10_000
+	maxText    = 300  // characters in one line
+	maxEntry   = 2000 // such as a long address of a website
+	maxNote    = 100_000
+	oldCard    = "2.1"
+	appleOwn   = "_$!<" // begins the names that programs translate
 )
 
 // ErrTooLarge means that the contact is larger than Scrinium reads.
@@ -147,11 +153,12 @@ func idOf(p contentline.Part) string {
 // reader collects what is in a card.
 type reader struct {
 	Card
-	old    bool              // version 2.1
-	labels map[string]string // by group
-	parts  [5]string         // of the name
-	ranks  map[*[]Entry][]int
-	homes  []int // ranks of the addresses
+	old     bool              // version 2.1
+	labels  map[string]string // by group
+	parts   [5]string         // of the name
+	ranks   map[*[]Entry][]int
+	homes   []int // ranks of the addresses
+	members map[string]bool
 }
 
 func (r *reader) read(part contentline.Part) {
@@ -192,10 +199,27 @@ func (r *reader) read(part contentline.Part) {
 		first(&r.Birthday, birthday(p))
 	case "NOTE":
 		first(&r.Note, cut(strings.TrimSpace(contentline.Clean(r.text(p))), maxNote))
+	case "MEMBER", "X-ADDRESSBOOKSERVER-MEMBER":
+		if m := member(r.text(p)); m != "" && len(r.Members) < maxMembers && !r.members[m] {
+			if r.members == nil {
+				r.members = map[string]bool{}
+			}
+			r.members[m] = true
+			r.Members = append(r.Members, m)
+		}
+	case "CATEGORIES":
+		for _, name := range split(r.raw(p), ',') {
+			if name = cut(contentline.Line(r.unescape(name)), maxText); name != "" && name != everyone && len(r.Categories) < maxList && !slices.Contains(r.Categories, name) {
+				r.Categories = append(r.Categories, name)
+			}
+		}
 	case "PHOTO":
 		first(&r.photo, embedded(p))
 	}
 }
+
+// everyone is what Google writes into each contact.
+const everyone = "myContacts"
 
 // Schemes that some programs write in front of the value.
 const (
@@ -493,7 +517,8 @@ func embedded(p *ical.Prop) string {
 	value := strings.TrimSpace(p.Value)
 	if len(value) >= 5 && strings.EqualFold(value[:5], "data:") {
 		head, data, _ := strings.Cut(value, ",")
-		if !strings.HasSuffix(strings.ToLower(head), ";base64") {
+		// Radicale writes "\;" and "\,", as if it were a text.
+		if head = strings.ReplaceAll(head, `\`, ""); !strings.HasSuffix(strings.ToLower(head), ";base64") {
 			return ""
 		}
 		return data

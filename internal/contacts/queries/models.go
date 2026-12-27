@@ -3,3 +3,9 @@
 //   sqlc v1.32.0
 
 package queries
+
+type ContactGroup struct {
+	ObjectID     int64
+	CollectionID int64
+	Name         string
+}

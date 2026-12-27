@@ -6,6 +6,8 @@ import type { User } from "../api";
 import { JumpMonth, NewEventButton } from "../calendar/CalendarColumn";
 import CalendarList from "../calendar/CalendarList";
 import AddressBookList from "../contacts/AddressBookList";
+import { DuplicatesRow } from "../contacts/Duplicates";
+import GroupList from "../contacts/GroupList";
 import { NewContactButton } from "../contacts/NewContactButton";
 import { t } from "../i18n";
 import { useLogout } from "../logout";
@@ -46,7 +48,13 @@ export function ColumnContent({ user, place, chosen, share }: Props) {
     return <TaskColumn />;
   }
   if (place.part === "contacts") {
-    return <AddressBookList />;
+    return (
+      <>
+        <AddressBookList />
+        <GroupList elsewhere={place.duplicates} />
+        <DuplicatesRow current={!!place.duplicates} />
+      </>
+    );
   }
   if (place.part === "settings") {
     return <AreaColumn user={user} place={place} />;

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { possibleSenders, senderLabel } from "./accounts.ts";
 import { canTakeBack, notify, showDialog } from "./actions";
-import { api, isNotFound, type Draft, type DraftContent, type RichText, type Template } from "./api";
+import { api, isNotFound, type Address, type Draft, type DraftContent, type RichText, type Template } from "./api";
 import { showCaret } from "./caret.ts";
-import { addImage, attachFiles, changeFiles, changeImages, closeDraft, contentOf, draftKey, keepAsNew, loadDraft, openDraft, originalOf, rememberPlace, storeInTime, storing, takeBack, takePlace, takeTemplate, uploads, type Place } from "./drafts";
+import { addImage, attachFiles, changeFiles, changeImages, closeDraft, contentOf, draftKey, formatAddress, keepAsNew, loadDraft, openDraft, originalOf, rememberPlace, storeInTime, storing, takeBack, takePlace, takeTemplate, uploads, type Place } from "./drafts";
 import { useDrop } from "./dropFiles";
 import { fileSize, pickedTime } from "./format";
 import { MenuButton } from "./frame/MenuButton";
@@ -386,6 +386,14 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
       setUploadError((err as Error).message);
     }
   }
+  /** A large group, whose people do not see each other. */
+  function hide(people: Address[]) {
+    const { bcc } = latest.current;
+    const more = people.filter(({ addr }) => !bcc.toLowerCase().includes(addr.toLowerCase()));
+    const before = bcc.trim() && !/[,;]\s*$/.test(bcc) ? `${bcc}, ` : bcc;
+    change({ bcc: before + more.map((p) => `${formatAddress(p)}, `).join("") });
+    setShowCopies(true);
+  }
   const drop = useDrop(ready || uploading.length > 0 ? attach : undefined);
   const [intoText, setIntoText] = useState(false);
   const images: Images = {
@@ -537,7 +545,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
           )}
         </Line>
         <Line label={t.compose.to}>
-          <Recipients label={t.compose.to} value={content.to} autoFocus={!answering && !place} onChange={(to) => change({ to })} />
+          <Recipients label={t.compose.to} value={content.to} autoFocus={!answering && !place} onChange={(to) => change({ to })} onHide={hide} />
           {!showCopies && (
             <button type="button" onClick={() => setShowCopies(true)} className="min-h-11 shrink-0 px-1 text-13 text-muted underline max-md:min-h-12">
               {t.compose.copies}
@@ -547,7 +555,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
         {showCopies && (
           <>
             <Line label={t.compose.cc}>
-              <Recipients label={t.compose.cc} value={content.cc} onChange={(cc) => change({ cc })} />
+              <Recipients label={t.compose.cc} value={content.cc} onChange={(cc) => change({ cc })} onHide={hide} />
             </Line>
             <Line label={t.compose.bcc}>
               <Recipients label={t.compose.bcc} value={content.bcc} onChange={(bcc) => change({ bcc })} />

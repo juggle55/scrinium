@@ -6,9 +6,10 @@ import { formatDay } from "../calendar/format.ts";
 import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
 import { Panel } from "../frame/Panel";
 import { say, t } from "../i18n";
+import { portrait } from "../images";
 import { Failure } from "../parts";
 import { reloadContacts } from "../queries";
-import { useKeyboard } from "../screen";
+import { useKeyboard, useTouch } from "../screen";
 import { sameOwner } from "../shared.ts";
 import { collectionLabel } from "../sharing";
 import { Button } from "../ui/Button";
@@ -16,6 +17,7 @@ import { errorBox } from "../ui/classes";
 import { Field, Input, Select, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
 import { useUnsaved } from "../unsaved";
+import Avatar from "./Avatar";
 import { addressLines } from "./contacts.ts";
 import { birthday } from "./ContactDetails";
 import { changed, contactKeeper, type FormState, type Input as Entered } from "./edit.ts";
@@ -158,6 +160,7 @@ function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props &
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 md:px-6 wide:px-10">
         <div className="max-w-2xl space-y-6">
+          <Photo v={v} set={set} contact={first.contact} />
           <div className="grid gap-4 sm:grid-cols-2">
             {rare("prefix", t.contactForm.prefix)}
             {text("firstName", t.contactForm.firstName, { autoFocus: !prefill })}
@@ -218,6 +221,56 @@ function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props &
         </div>
       </div>
     </form>
+  );
+}
+
+/** The photo as it will be, and ways to change it. */
+function Photo({ v, set, contact }: { v: Values; set: (patch: Partial<Values>) => void; contact?: ContactDetails }) {
+  const touch = useTouch();
+  const [failed, setFailed] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const has = v.photo === null ? v.hasPhoto : v.photo !== "";
+  const take = async (file: File | undefined) => {
+    if (file) {
+      try {
+        set({ photo: await portrait(file) });
+        setFailed(false);
+      } catch {
+        setFailed(true);
+      }
+    }
+  };
+  const input = (ref: RefObject<HTMLInputElement | null>, capture?: "environment") => (
+    <input
+      ref={ref}
+      type="file"
+      hidden
+      accept="image/jpeg,image/png,image/webp,image/gif"
+      capture={capture}
+      onChange={(e) => {
+        void take(e.target.files?.[0]);
+        e.target.value = ""; // so that the same file can be chosen again
+      }}
+    />
+  );
+  const person = { id: contact?.id ?? 0, name: contact?.name ?? "", firstName: v.firstName, lastName: v.lastName, hasPhoto: has };
+  return (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">{t.contactForm.photo}</legend>
+      <div className="flex items-center gap-4">
+        <Avatar contact={person} address={contact?.emails[0]?.value} size={80} version={contact?.etag} src={v.photo ? `data:image/jpeg;base64,${v.photo}` : undefined} label={t.contactForm.photo} />
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button onClick={() => picker.current?.click()}>{t.contactForm.choosePhoto}</Button>
+          {touch && <Button onClick={() => camera.current?.click()}>{t.contactForm.takePhoto}</Button>}
+          {has && <Button onClick={() => set({ photo: v.hasPhoto ? "" : null })}>{t.contactForm.removePhoto}</Button>}
+        </div>
+      </div>
+      {input(picker)}
+      {input(camera, "environment")}
+      {v.photo && <p className="mt-2 text-13 text-muted">{t.contactForm.photoNote}</p>}
+      {failed && <Failure className="mt-2">{t.contactForm.noPhoto}</Failure>}
+    </fieldset>
   );
 }
 
@@ -392,6 +445,7 @@ function compare(before: Values, mine: Values, there: Values, addressBooks: Addr
     [f.department, (v) => v.department],
     [f.title, (v) => v.title],
     [f.birthday, (v) => showBirthday(toBirthday(v))],
+    [f.photo, (v) => f.photoStates[v.photo ? "new" : v.photo === null && v.hasPhoto ? "there" : "none"]],
     [f.note, (v) => v.note.trim()],
     [f.addressBook, (v) => addressBooks.find((b) => b.id === v.addressBookId)?.name ?? ""],
   ];

@@ -18,6 +18,9 @@ export type Values = Record<TextField, string> &
     birthDay: string;
     birthMonth: string;
     birthYear: string;
+    hasPhoto: boolean;
+    /** A new one, a JPEG in base64. Empty removes the one that is there, and null leaves it. */
+    photo: string | null;
   };
 
 export const textFields = [
@@ -49,6 +52,8 @@ export function newValues(addressBookId: number, prefill: { firstName?: string; 
     birthDay: "",
     birthMonth: "",
     birthYear: "",
+    hasPhoto: false,
+    photo: null,
     emails: [newEntry("", prefill.email)],
     phones: [newEntry("mobile")],
     websites: [],
@@ -65,6 +70,8 @@ export function toValues(c: ContactDetails): Values {
     birthDay: day && String(Number(day)),
     birthMonth: month && String(Number(month)),
     birthYear: year === "-" ? "" : year,
+    hasPhoto: c.hasPhoto,
+    photo: null,
     emails: entries(c.emails),
     phones: entries(c.phones),
     websites: entries(c.websites),
@@ -114,6 +121,9 @@ export function changes(before: Values, now: Values): Partial<ContactChange> {
   }
   if (toBirthday(before) !== toBirthday(now)) {
     out.birthday = toBirthday(now);
+  }
+  if (before.photo !== now.photo) {
+    out.photo = now.photo;
   }
   if (before.addressBookId !== now.addressBookId) {
     out.addressBookId = now.addressBookId;

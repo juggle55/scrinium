@@ -750,6 +750,10 @@ apply wherever the user is; for both, the browser sends its zone.
 - **A finger** scrolls and swipes, unless it stays on an event for 0.4 seconds first. Then the event is lifted, and a label at the top says
   where it would go. A second finger gives up. All touches go to the element where they began, even when it has left the page because
   the event is drawn in another day. So `holdTouch` listens there, or the browser would scroll after all.
+- **Pulling over free time makes a new event** (`draw` in `usePull.ts`, `draftOf` in `move.ts`), with the same edges, scrolling, `Escape` and holding. It has all steps of
+  15 minutes that the pointer has touched, up or down, also over midnight; in the month, whole days. What the page shows is an entry with `drawn`, like one
+  that is being moved, and nothing is stored: letting go opens the form with these times. A finger that only stays makes one of the usual length, like a
+  click. An hour that the clock leaves out has no length, so the times are those that exist. On phones, this works in the month, too, where days are too small for a click.
 - **No undo after "this and all following",** and none after changed occurrences were dropped: two series do not become one again.
 
 ### Birthdays (M13)

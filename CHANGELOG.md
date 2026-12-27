@@ -37,6 +37,8 @@ Less to do by hand (milestone M14, in progress).
 - Several new tasks can be typed one after the other without waiting. If one could not be added, the message names it.
 - **Mark all as read** in the menu of a folder, and of the inboxes of all accounts together. It means all that is there, also what is not loaded yet, but nothing that
   arrives meanwhile, and can be undone.
+- **Pull over free time in the calendar** to create an event with this start and end: in the day and the week in steps of 15 minutes, in the month over several days. A finger
+  has to stay there for a moment first. A click still makes an event of one hour.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

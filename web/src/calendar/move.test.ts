@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { momentOf, later } from "./dates.ts";
-import { changes, newValues, toRepeat, type Values } from "./form.ts";
+import { daysFrom, momentOf, later } from "./dates.ts";
+import { changes, draftValues, newValues, toRepeat, type Values } from "./form.ts";
 import { layoutRow, limitLanes, toEntry } from "./layout.ts";
-import { canMove, moved, pullOf, pullValues, type Pull, type Spot } from "./move.ts";
+import { canMove, draftOf, drawnEntry, moved, pullOf, pullValues, type Pull, type Spot } from "./move.ts";
 import type { Calendar, CalendarEvent } from "../api";
 
 const berlin = "Europe/Berlin";
@@ -107,4 +107,52 @@ test("what is moved stays in view on a full day", () => {
   list.push(moved(entry("2026-12-22T08:00:00Z", "2026-12-22T09:00:00Z"), by(2), berlin));
   const { visible } = limitLanes(layoutRow(list, ["2026-12-24"]), 2, 1);
   assert.deepEqual(visible.map((b) => b.entry.pending), [true]);
+});
+
+/** What pulling over free time makes, in a week from a day on. */
+const drawn = (from: Spot, to?: Spot, { first = "2026-12-21", allDay = false } = {}) => {
+  const { start, end } = draftOf(daysFrom(first, 7), from, to, allDay, berlin);
+  const clock = ({ day, minutes }: { day: string; minutes: number }) => `${day.slice(5)} ${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  return `${clock(start)}, ${clock(end)}`;
+};
+
+test("a new event has all steps that were touched, up or down", () => {
+  assert.equal(drawn(at(3, 547), at(3, 640)), "12-24 9:00, 12-24 10:45");
+  assert.equal(drawn(at(3, 640), at(3, 547)), "12-24 9:00, 12-24 10:45");
+  assert.equal(drawn(at(3, 547), at(3, 552)), "12-24 9:00, 12-24 9:15");
+  assert.equal(drawn(at(3, 547)), "12-24 9:00, 12-24 10:00"); // a finger that only stays there: the same as a click
+  assert.equal(drawn(at(3, 578)), "12-24 9:30, 12-24 10:30");
+});
+
+test("a new event reaches the end of the day, over midnight, and over days", () => {
+  assert.equal(drawn(at(3, 1300), at(3, 2000)), "12-24 21:30, 12-25 0:00");
+  assert.equal(drawn(at(3, 100), at(3, -50)), "12-24 0:00, 12-24 1:45");
+  assert.equal(drawn(at(3, 1380), at(4, 50)), "12-24 23:00, 12-25 1:00");
+  assert.equal(drawn(at(4, 50), at(3, 1380)), "12-24 23:00, 12-25 1:00");
+  assert.equal(drawn(at(3, 1430)), "12-24 23:30, 12-25 0:30");
+  const calendar = { id: 3, color: "#123" } as Calendar;
+  const long = drawnEntry(draftOf(daysFrom("2026-12-21", 7), at(1, 600), at(3, 600), false, berlin), calendar, berlin);
+  assert.deepEqual([long.long, long.drawn, long.firstDay, long.lastDay], [true, true, "2026-12-22", "2026-12-24"]);
+  assert.equal(drawn(at(4), at(1), { allDay: true }), "12-22 0:00, 12-25 0:00");
+  const whole = drawnEntry(draftOf(daysFrom("2026-12-21", 7), at(4), at(1), true, berlin), calendar, berlin);
+  assert.deepEqual([whole.event.start, whole.event.end, whole.lastDay], ["2026-12-22", "2026-12-26", "2026-12-25"]);
+});
+
+test("a new event when the clocks change", () => {
+  const first = "2026-03-23";
+  assert.equal(drawn(at(6, 90), at(6, 230), { first }), "03-29 1:30, 03-29 4:00");
+  // From two to three, there is nothing on this day.
+  assert.equal(drawn(at(6, 125), at(6, 160), { first }), "03-29 3:00, 03-29 3:45");
+  assert.equal(drawn(at(6, 165), at(6, 170), { first }), "03-29 3:45, 03-29 4:00");
+  assert.equal(drawn(at(6, 90), at(6, 170), { first: "2026-10-19" }), "10-25 1:30, 10-25 3:00");
+});
+
+test("the form for what was pulled", () => {
+  const days = daysFrom("2026-12-21", 7);
+  const fresh = newValues("2026-12-01", 540, berlin, 3);
+  const timed = draftValues(fresh, draftOf(days, at(3, 1380), at(4, 50), false, berlin));
+  assert.deepEqual([timed.startDay, timed.startTime, timed.endDay, timed.endTime, timed.allDay], ["2026-12-24", "23:00", "2026-12-25", "01:00", false]);
+  assert.deepEqual(timed.weekdays, newValues("2026-12-24", 540, berlin, 3).weekdays);
+  const whole = draftValues(fresh, draftOf(days, at(1), at(3), true, berlin));
+  assert.deepEqual([whole.startDay, whole.endDay, whole.allDay, whole.startTime], ["2026-12-22", "2026-12-24", true, "09:00"]);
 });

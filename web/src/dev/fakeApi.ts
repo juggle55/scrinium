@@ -178,6 +178,8 @@ export type Options = {
   calendarStopped?: boolean;
   /** Address books by their id that can only be read. */
   readOnlyBooks?: number[];
+  /** No calendar can be changed. */
+  onlyCalendarsToRead?: boolean;
   /** So many more contacts, for a long list. */
   manyContacts?: number;
   /** Groups of contacts. With the id 0, one is only a name in its contacts. */
@@ -208,7 +210,7 @@ const unchosen = { hidden: false, inInbox: false, notify: false, remind: false }
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -554,7 +556,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       .map(({ id, mailboxId, accountId, subject, receivedAt }) => ({ id, mailboxId, accountId, subject, receivedAt, sent: roleOf(mailboxId) === "sent" }));
   }
   const calendars: Calendar[] = more.calendars.map((name, i) => ({
-    id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: i === 2, serverReadOnly: i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
+    id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: onlyCalendarsToRead || i === 2, serverReadOnly: onlyCalendarsToRead || i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
   }));
   const davStatus = (): DAVStatus | null =>
     login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null;

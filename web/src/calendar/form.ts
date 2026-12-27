@@ -2,6 +2,7 @@
 
 import type { CalendarEventDetails, EventFields, EventRepeat, EventTimes, MonthlyRepeat, NewEvent, Participant, RepeatUnit } from "../api";
 import { addDays, daysBetween, isDay, weekday, type Day } from "./dates.ts";
+import type { Draft } from "./move.ts";
 import { parseRule, type Rule } from "./words.ts";
 
 /** The form as the user sees it. */
@@ -77,6 +78,16 @@ export function newValues(day: Day, minutes: number, timeZone: string, calendarI
     senderId: 0,
   };
 }
+
+/** A new event at a time that was pulled. */
+export const draftValues = (v: Values, { start, end, allDay }: Draft): Values => ({
+  ...v,
+  allDay,
+  startDay: start.day,
+  endDay: end.day,
+  ...(!allDay && { startTime: toTime(start.minutes), endTime: toTime(end.minutes) }),
+  ...noRepeat(start.day),
+});
 
 /** The event as it is. userZone is for dates in rules of events without a zone. */
 export function toValues(e: CalendarEventDetails, userZone: string): Values {

@@ -19,7 +19,7 @@ import { useUnsaved } from "../unsaved";
 import { isDay, today, weekday } from "./dates.ts";
 import { takePeople, addPeople } from "../people.ts";
 import { eventKeeper, type FormState, type Input as Entered } from "./events.ts";
-import { changes, concernsOthers, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type RepeatValues, type Values } from "./form.ts";
+import { changes, concernsOthers, draftValues, isDirty, monthlyChoices, moveStart, newValues, ownZone, position, toNewEvent, toRule, toValues, type RepeatValues, type Values } from "./form.ts";
 import { formatDay, formatTime, longDay } from "./format.ts";
 import Participants from "./Participants";
 import { describeReminder, describeRule, nthWeekday, sayRule } from "./words.ts";
@@ -67,8 +67,9 @@ export default function EventForm(props: Props) {
   } else if (restored) {
     body = <Fields {...props} close={close} calendars={restored.event ? sameOwner(writable, restored.event.calendarId) : writable} input={restored} />;
   } else if (!edit) {
-    const calendar = writable.find((c) => c.id === lastCalendar) ?? writable.find((c) => !c.hidden) ?? writable[0];
-    const values = newValues(form.day ?? today(Date.now(), timeZone), form.minutes ?? 9 * 60, timeZone, calendar.id);
+    const calendar = calendarForNew(writable)!;
+    const fresh = newValues(form.day ?? today(Date.now(), timeZone), form.minutes ?? 9 * 60, timeZone, calendar.id);
+    const values = form.draft ? draftValues(fresh, form.draft) : fresh;
     body = <Fields {...props} close={close} calendars={writable} input={{ before: values, values }} />;
   } else if (event.data) {
     const values = toValues(event.data, timeZone);
@@ -89,6 +90,12 @@ export default function EventForm(props: Props) {
 
 /** Where the last new event went, until the page is loaded again. */
 let lastCalendar: number | undefined;
+
+/** Where a new event goes, unless the user chooses another one. Undefined if there is no calendar to write into. */
+export function calendarForNew(calendars: Calendar[]): Calendar | undefined {
+  const writable = calendars.filter((c) => !c.readOnly);
+  return writable.find((c) => c.id === lastCalendar) ?? writable.find((c) => !c.hidden) ?? writable[0];
+}
 
 export const reminders = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080].map((minutes) => minutes * 60);
 const browserZones = Intl.supportedValuesOf("timeZone");

@@ -16,7 +16,7 @@ const newEventTime = 9 * 60;
 const columns = "1.75rem repeat(7, minmax(0, 1fr))";
 
 /** Six weeks. How many events each day shows depends on the height. */
-export default function Month({ days, entries, month, onPull, onDrop, ...props }: ViewProps & { month: string }) {
+export default function Month({ days, entries, month, onPull, onDrop, onDraw, onDrawn, ...props }: ViewProps & { month: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [lanes, setLanes] = useState(3);
@@ -49,6 +49,8 @@ export default function Month({ days, entries, month, onPull, onDrop, ...props }
     onOpen: props.onOpen,
     onPull,
     onDrop,
+    onDraw,
+    onDrawn,
   });
 
   return (
@@ -61,21 +63,22 @@ export default function Month({ days, entries, month, onPull, onDrop, ...props }
       </div>
       <div ref={body} className="grid min-h-[24rem] flex-1 grid-rows-6">
         {weeks.map(({ week, bars }) => (
-          <Week key={week[0]} week={week} month={month} {...props} onGrab={pull.grab} {...limitLanes(bars, lanes, 7)} lanes={lanes} />
+          <Week key={week[0]} week={week} month={month} {...props} onGrab={pull.grab} onHold={onDraw && pull.draw} {...limitLanes(bars, lanes, 7)} lanes={lanes} />
         ))}
       </div>
     </div>
   );
 }
 
-type WeekProps = Omit<ViewProps, "days" | "entries" | "onPull" | "onDrop"> &
-  ReturnType<typeof limitLanes> & { week: string[]; month: string; lanes: number; onGrab: ReturnType<typeof usePull>["grab"] };
+type WeekProps = Omit<ViewProps, "days" | "entries" | "onPull" | "onDrop" | "onDraw" | "onDrawn"> &
+  ReturnType<typeof limitLanes> & { week: string[]; month: string; lanes: number; onGrab: ReturnType<typeof usePull>["grab"]; onHold?: ReturnType<typeof usePull>["draw"] };
 
-function Week({ week, month, visible, more, lanes, today, timeZone, selected, onOpen, onGrab, onDay, onNew }: WeekProps) {
+function Week({ week, month, visible, more, lanes, today, timeZone, selected, onOpen, onGrab, onHold, onDay, onNew }: WeekProps) {
   return (
     <div
-      className="relative grid min-h-0 overflow-hidden border-t border-line"
+      className={`relative grid min-h-0 overflow-hidden border-t border-line ${onHold ? "select-none [-webkit-touch-callout:none]" : ""}`}
       style={{ gridTemplateColumns: columns, gridTemplateRows: `${numberHeight}px`, gridAutoRows: laneHeight }}
+      onPointerDown={onHold}
       onClick={(e) => {
         const { left, width } = e.currentTarget.getBoundingClientRect();
         const column = Math.floor(((e.clientX - left - numbersWidth) / (width - numbersWidth)) * 7);

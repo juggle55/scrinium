@@ -8,6 +8,7 @@ import { queryClient } from "../session";
 import { createKeeper } from "../unsaved";
 import type { Day } from "./dates.ts";
 import type { Values } from "./form.ts";
+import type { Draft } from "./move.ts";
 
 /** Which events of a series a change is for. Without both, all of them. */
 export type Scope = { only: boolean; following?: boolean };
@@ -17,6 +18,8 @@ export type FormState = {
   /** A new event, */
   day?: Day;
   minutes?: number;
+  /** or one that begins and ends as it was pulled, */
+  draft?: Draft;
   /** or a change. */
   edit?: { id: number; key: string } & Scope;
   /** Input that was not saved when the form was closed, see eventKeeper. */

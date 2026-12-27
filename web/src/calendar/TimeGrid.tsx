@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { ViewProps } from "./CalendarPage";
 import { wall } from "./dates.ts";
 import EventButton from "./EventButton";
-import { eventTitle, formatDay, formatHour, formatTime, longDay } from "./format.ts";
+import { eventTitle, formatDay, formatHour, formatTime, formatTimes, longDay } from "./format.ts";
 import { dayMinutes, layoutDay, layoutRow } from "./layout.ts";
 import { t } from "../i18n";
 import { canMove } from "./move.ts";
@@ -15,7 +15,7 @@ const hoursWidth = 60; // 3.75rem
 const pixels = (minutes: number) => (minutes / 60) * hourHeight;
 
 /** One or more days with the hours down the side. */
-export default function TimeGrid({ days, entries, today, now, timeZone, selected, onOpen, onDay, onNew, onPull, onDrop }: ViewProps) {
+export default function TimeGrid({ days, entries, today, now, timeZone, selected, onOpen, onDay, onNew, onPull, onDrop, onDraw, onDrawn }: ViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     scroller.current!.scrollTop = firstHour * hourHeight;
@@ -35,10 +35,12 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
       return { day: Math.min(days.length - 1, Math.max(0, column)), minutes: ((y - top) / hourHeight) * 60 };
     },
     // Bars stay above the hours, wherever those are.
-    area: (entry) => (entry.long ? undefined : [head.current!.getBoundingClientRect().bottom, scroller.current!.getBoundingClientRect().bottom]),
+    area: (entry) => (entry?.long ? undefined : [head.current!.getBoundingClientRect().bottom, scroller.current!.getBoundingClientRect().bottom]),
     onOpen,
     onPull,
     onDrop,
+    onDraw,
+    onDrawn,
   });
   const common = { timeZone, selected, onOpen, onGrab: pull.grab };
 
@@ -100,8 +102,9 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
         {days.map((day, i) => (
           <div
             key={day}
-            className="relative border-l border-line bg-[linear-gradient(to_bottom,var(--line)_1px,transparent_1px)]"
+            className={`relative border-l border-line bg-[linear-gradient(to_bottom,var(--line)_1px,transparent_1px)] ${onDraw ? "select-none [-webkit-touch-callout:none]" : ""}`}
             style={{ backgroundSize: `100% ${hourHeight}px` }}
+            onPointerDown={pull.draw}
             // The button and "c" do the same for the keyboard.
             onClick={(e) => {
               if (e.target === e.currentTarget && e.detail < 2) {
@@ -132,8 +135,8 @@ export default function TimeGrid({ days, entries, today, now, timeZone, selected
                   width: `calc(${100 / b.columns}% - 2px)`,
                 }}
               >
-                <span className="w-full shrink-0 truncate font-medium">{eventTitle(b.entry)}</span>
-                {b.to - b.from >= 40 && (
+                <span className="w-full shrink-0 truncate font-medium">{b.entry.drawn ? formatTimes(b.entry.event.start, b.entry.event.end, timeZone) : eventTitle(b.entry)}</span>
+                {b.to - b.from >= 40 && !b.entry.drawn && (
                   <span className="w-full truncate">
                     {formatTime(b.entry.event.start, timeZone)}
                     {b.entry.event.location && ` · ${b.entry.event.location}`}

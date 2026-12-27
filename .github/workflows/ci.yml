@@ -112,8 +112,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          # "latest" is the last release: the action adds it by itself to a version that is no
+          # pre-release, and to nothing else. "edge" is main.
+          flavor: latest=auto
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=edge,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=sha
       - uses: docker/build-push-action@v6

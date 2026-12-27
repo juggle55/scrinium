@@ -22,6 +22,7 @@ After=network-online.target
 
 [Container]
 ContainerName=scrinium
+# The last release. ":edge" is what is being worked on, see the README.
 Image=ghcr.io/juggle55/scrinium:latest
 AutoUpdate=registry
 

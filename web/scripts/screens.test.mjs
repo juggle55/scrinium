@@ -18,6 +18,7 @@ import "./screens/later.test.mjs";
 import "./screens/newsletters.test.mjs";
 import "./screens/rules.test.mjs";
 import "./screens/settings.test.mjs";
+import "./screens/setup.test.mjs";
 import "./screens/sharedcalendar.test.mjs";
 import "./screens/sharedmail.test.mjs";
 import "./screens/shares.test.mjs";

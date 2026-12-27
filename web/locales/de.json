@@ -41,6 +41,14 @@
     "passkey": "Mit einem Passkey anmelden",
     "wrongPasskey": "Dieser Passkey wurde nicht angenommen. Versuche es noch einmal oder nimm dein Passwort."
   },
+  "setup": {
+    "title": "Scrinium einrichten",
+    "text": "Es gibt noch keinen Benutzer. Der erste verwaltet Scrinium und kann später andere einladen.",
+    "code": "Einrichtungscode",
+    "codeNote": "Er steht im Log von Scrinium. In einem Container zeigt ihn `podman logs scrinium` oder `docker logs scrinium`. Nach jedem Start gibt es einen neuen, der letzte zählt.",
+    "nameNote": "Zum Anmelden, zum Beispiel „ich“. Ohne Leerzeichen und Umlaute.",
+    "go": "Anlegen und anmelden"
+  },
   "joining": {
     "title": "Hallo, {name}",
     "text": "Wähle ein Passwort für Scrinium. Damit und mit deinem Benutzernamen {name} meldest du dich ab jetzt an.",
@@ -2231,6 +2239,9 @@
     "lastAdministrator": "Das ist der letzte Administrator, der sich anmelden kann. Mach zuerst jemand anderen zum Administrator.",
     "invitationsNeedAddress": "Einladungen brauchen die Adresse, die die Benutzer öffnen. Wer Scrinium betreibt, muss dafür SCRINIUM_PUBLIC_URL setzen.",
     "inviteOver": "Diese Einladung funktioniert nicht mehr. Bitte einen Administrator von Scrinium um eine neue.",
+    "setupNeeded": "Es gibt noch keinen Benutzer. Der erste wird mit dem Code aus dem Log von Scrinium angelegt.",
+    "setupOver": "Es gibt schon einen Benutzer, also ist die Einrichtung abgeschlossen. Melde dich an, oder bitte einen Administrator von Scrinium um eine Einladung.",
+    "wrongSetupCode": "Das ist nicht der Einrichtungscode. Er steht im Log von Scrinium, nach jedem Start ein neuer.",
     "userDeleted": "Scrinium hat alles gelöscht, was es von diesem Benutzer hatte. Seine E-Mails bleiben auf den Mailservern, seine Kalender und Kontakte auf dem Kalenderserver. Seinen Benutzer auf dem Kalenderserver musst du dort entfernen.",
     "backupNoRoom": "Für eine Sicherung ist nicht genug Platz frei.",
     "backupNotWritable": "Scrinium kann nicht in das Verzeichnis für Sicherungen schreiben. Wer Scrinium betreibt, muss `SCRINIUM_BACKUP_DIR` prüfen.",

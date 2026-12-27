@@ -41,6 +41,8 @@ Less to do by hand (milestone M14).
   has to stay there for a moment first. A click still makes an event of one hour.
 - **Buttons in notifications:** archive a new message or mark it as read, and be reminded again in 10 minutes, without opening Scrinium. In Chrome, Edge and Firefox;
   Safari and iPhones have no such buttons.
+- **Create the first user in the browser.** A new installation shows a page for it, and asks for the code in the log of the container, so that nobody else can be faster.
+  `scrinium user add` still works.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

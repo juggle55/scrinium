@@ -148,6 +148,14 @@ export type ChosenPassword = {
   password: string;
 };
 
+/** FirstUser is who begins with a new installation. */
+export type FirstUser = {
+  /** the one in the log */
+  code: string;
+  name: string;
+  password: string;
+};
+
 /** LoginMethod is how someone has logged in. */
 export type LoginMethod =
   | "password"

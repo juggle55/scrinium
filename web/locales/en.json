@@ -41,6 +41,14 @@
     "passkey": "Log in with a passkey",
     "wrongPasskey": "This passkey was not accepted. Try again, or use your password."
   },
+  "setup": {
+    "title": "Set up Scrinium",
+    "text": "There is no user yet. The first one manages Scrinium, and can invite others later.",
+    "code": "Setup code",
+    "codeNote": "It is in the log of Scrinium. In a container, `podman logs scrinium` or `docker logs scrinium` shows it. There is a new one with every start: the last one counts.",
+    "nameNote": "For logging in, such as “me”. Without spaces.",
+    "go": "Create and log in"
+  },
   "joining": {
     "title": "Hello, {name}",
     "text": "Choose a password for Scrinium. From now on, you log in with it and your user name, {name}.",
@@ -2231,6 +2239,9 @@
     "lastAdministrator": "This is the last administrator who can log in. Make someone else an administrator first.",
     "invitationsNeedAddress": "Invitations need the address that users open. Whoever runs Scrinium has to set SCRINIUM_PUBLIC_URL.",
     "inviteOver": "This invitation does not work any more. Ask an administrator of Scrinium for a new one.",
+    "setupNeeded": "There is no user yet. The first one is created with the code in the log of Scrinium.",
+    "setupOver": "There is a user already, so the setup is over. Log in, or ask an administrator of Scrinium for an invitation.",
+    "wrongSetupCode": "This is not the setup code. It is in the log of Scrinium, and a new one with every start.",
     "userDeleted": "Scrinium has deleted everything it had of this user. Their mail stays on the mail servers, and their calendars and contacts on the calendar server. Their user on the calendar server has to be removed there.",
     "backupNoRoom": "There is not enough free space for a backup.",
     "backupNotWritable": "Scrinium cannot write to the directory for backups. Whoever runs it has to check `SCRINIUM_BACKUP_DIR`.",

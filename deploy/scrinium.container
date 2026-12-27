@@ -10,7 +10,7 @@
 #   systemctl --user daemon-reload
 #   systemctl --user start scrinium-pod
 #   loginctl enable-linger "$USER"   # keep it running after you log out
-#   podman exec -it scrinium /scrinium user add me   # create your login, as an administrator
+#   podman logs scrinium 2>&1 | grep setup_code | tail -1   # then open Scrinium, and create your login with it
 #
 # Updates: `podman auto-update` (or enable podman-auto-update.timer) pulls a
 # newer image and restarts the service.

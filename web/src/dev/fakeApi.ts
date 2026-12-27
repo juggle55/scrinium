@@ -2,7 +2,7 @@
 // remembers what is done with messages, and knows only as much as the pages ask for.
 
 import { readFileSync } from "node:fs";
-import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderLimit, FolderMarked, FolderProgress, FolderToEmpty, FolderUnmark,
+import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderLimit, FolderMarked, FolderProgress, FolderToEmpty, FolderUnmark, FirstUser,
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactGroup, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVStatus, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
   DraftSummary, DuplicateContacts, BirthdaySettings, BirthdaysChange, CalendarPreview, CalendarAddress, NewSubscription, SubscriptionChange, EventAnswer, EventChange, EventRefusal, EventRemoval, EventTimes, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
   PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, RenamedFolder, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
@@ -156,6 +156,8 @@ export type Options = {
   lists?: Record<number, string>;
   /** Nobody is logged in at first. */
   loggedOut?: boolean;
+  /** There is no user yet, and this is the code for the first one. */
+  setupCode?: string;
   /** Whoever tries a password or an invitation has to wait. */
   tooManyAttempts?: boolean;
   /** Requests that fail, such as "PATCH /preferences". */
@@ -210,7 +212,7 @@ const unchosen = { hidden: false, inInbox: false, notify: false, remind: false }
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -645,7 +647,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     publish("calendar.changed", {});
     return { event: e } satisfies SavedEvent;
   }
-  let loggedOut = out;
+  let loggedOut = out || setupCode !== "";
   const shares = new Map(Object.entries(given));
   const people = ["robin", ...Object.keys(others)].map((name, i) => ({
     id: i + 1, name, admin: admins.includes(name), locked: others[name] === "locked",
@@ -758,7 +760,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     if (failing.includes(`${method} ${path}`)) {
       return refused(500, { error: text("internalError", "Something went wrong on the server.") });
     }
-    if (loggedOut && !/^\/(auth|invite)(\/|$)/.test(path)) {
+    if (loggedOut && !/^\/(auth|invite|setup)(\/|$)/.test(path)) {
       return refused(401, { error: text("notLoggedIn", "Not logged in.") });
     }
     const aboutLater = later.answer(method, path, body);
@@ -806,7 +808,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       return null;
     }
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
-      case "GET /auth/me": return loggedOut ? refused(401, { error: text("notLoggedIn", "Not logged in.") }) : whoAmI();
+      case "GET /auth/me": return !loggedOut ? whoAmI() : refused(401, { error: setupCode ? text("setupNeeded", "There is no user yet.") : text("notLoggedIn", "Not logged in.") });
       case "GET /preferences": return settings;
       case "GET /users": return people.filter((u) => u.id !== mine && !u.locked).map(({ id, name }): OtherUser => ({ id, name }));
       case "GET /shared": return received;
@@ -978,6 +980,26 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         mine = people.find((u) => u.name === (body as LoginRequest).name)?.id ?? 1;
         loggedOut = false;
         return whoAmI();
+      case "POST /setup": {
+        const { code, name, password } = body as FirstUser;
+        if (!setupCode) {
+          return refused(404, { error: text("setupOver", "There is a user already.") });
+        }
+        if (tooManyAttempts) {
+          return wait();
+        }
+        if (code.replace(/[^\w]/g, "").toUpperCase() !== setupCode.replaceAll("-", "")) {
+          return refused(403, { error: text("wrongSetupCode", "This is not the setup code.") });
+        }
+        if (password.length < 12) {
+          return refused(400, { error: text("passwordTooShort", "Too short.") });
+        }
+        people[0].name = name;
+        mine = people[0].id;
+        setupCode = "";
+        loggedOut = false;
+        return whoAmI();
+      }
       case "POST /invite/name": {
         const u = invited((body as InvitationToken).token);
         return tooManyAttempts ? wait() : !u ? inviteOver() : u.locked ? userLocked() : ({ name: u.name } satisfies InvitedUser);

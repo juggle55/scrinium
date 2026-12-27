@@ -23,6 +23,8 @@ import { Button } from "./ui/Button";
 /** What takes the place of the token in the history, so that a reload shows the same. */
 type PageState = { invite?: "over" | "done" };
 
+/** Shows the welcome to whoever has just chosen their password, with the offer of a passkey. */
+export const welcome = () => forget("done");
 const forget = (invite: PageState["invite"]) => navigate("/invite", { replace: true, state: { invite } satisfies PageState });
 const enter = () => navigate("/", { replace: true });
 

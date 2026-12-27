@@ -75,6 +75,7 @@ var apiTypes = []struct {
 	{"InvitationToken", invitationToken{}},
 	{"InvitedUser", invitedUser{}},
 	{"ChosenPassword", chosenPassword{}},
+	{"FirstUser", firstUser{}},
 	{"LoginMethod", auth.Method("")},
 	{"LoginEntry", auth.Login{}},
 	{"Passkey", auth.Passkey{}},

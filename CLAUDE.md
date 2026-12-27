@@ -58,7 +58,8 @@ brief in `docs/tasks/` you were asked to carry out.
   `web/scripts/screens.test.mjs`. A page belongs into the frame of `web/src/frame`.
 - Use the building blocks of `web/src/ui` before writing new markup, and show a new one
   with its states on `/dev/ui` (`make dev-web`).
-- Never log passwords, tokens or message contents.
+- Never log passwords, tokens or message contents. The only exception is the setup code while there is
+  no user, see `sayHowToBegin` in `cmd/scrinium/main.go`.
 - Do not copy code from Cypht (LGPL-2.1). Kurrier (MIT) code may be copied
   with its copyright notice.
 - API routes live under `/api/v1/`, return JSON, and use camelCase fields.

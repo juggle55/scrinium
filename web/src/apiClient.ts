@@ -62,6 +62,7 @@ import type {
   EventChange,
   EventInvite,
   EventRemoval,
+  FirstUser,
   FolderContents,
   FolderLimit,
   FolderMarked,
@@ -248,6 +249,13 @@ export const deletePasskey = (id: number) =>
 /** changePassword is for users themselves. It ends all their other logins. */
 export const changePassword = (body: PasswordChange) =>
   request<void>("POST", "/api/v1/password", body);
+
+/**
+ * setUp creates the first user and logs them in. Without a session, every other route says
+ * whether that is still to be done.
+ */
+export const setUp = (body: FirstUser) =>
+  request<User>("POST", "/api/v1/setup", body);
 
 /** acceptUserInvitation sets the password and logs in. */
 export const acceptUserInvitation = (body: ChosenPassword) =>

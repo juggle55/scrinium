@@ -970,8 +970,9 @@ Notes on the two servers:
 
 ## Security
 
-- **Login:** users are created on the command line (`scrinium user add`) or by
-  [administrators](#users-and-administrators-m10-m11) in the settings, and log in
+- **Login:** the first user is created in the browser with a code from the log, or on the command
+  line (`scrinium user add`), and the others there or by
+  [administrators](#users-and-administrators-m10-m11) in the settings. They log in
   with a password (Argon2id, RFC 9106's second recommended option)
   or with a [passkey](#passkeys-and-logins-m9). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
@@ -1702,6 +1703,14 @@ pages do is under [The interface](#the-interface-m11).
   only there do they learn it. To everyone else they look like any other user, also in
   how long the answer takes. Nothing else changes: their mail is still synced, and scheduled
   messages still go out.
+- **The first user** can be created in the browser (`internal/auth/setup.go`, `web/src/Setup.tsx`), as well as with `scrinium user add`. While there is nobody, every route answers 401 with the code
+  `setupNeeded`, and the page shows the setup in place of the login.
+  - Whoever finds the address first must not become the administrator. So it takes a **setup code** with 60 bits, which is only in memory and in the log. There is a new one with every start.
+    With `SCRINIUM_PUBLIC_URL`, the log also has a link with the code after the `#`.
+  - **It is the only secret that is ever logged,** whatever `SCRINIUM_LOG_LEVEL` is. Whoever can read the log can usually also run commands in the container and create a user there, and with the first
+    user the code is worth nothing.
+  - Wrong codes count as failed logins of an address. The check that there is nobody and the new user are in one transaction, so two requests at once, or a request and the command line, make one
+    first user. After that, the route says that the setup is over.
 - **An invitation** is a link that is valid for seven days and sets the password, once. There is one for
   each user at most (`user_invitations`): a new one ends the one before. So does a new password from
   elsewhere, because the link could replace it. Only its hash is stored, so the link is shown
@@ -2098,3 +2107,4 @@ books (task 42).
 | 2026-12-26 | A repeating task moves to its next date when it is done, and its finished dates are not kept (M14) | All programs understand what is stored then. The drawback is that they do not show among what is done |
 | 2026-12-26 | Rules never forward mail to other addresses (M14) | Whoever gets into Scrinium for a minute could otherwise read all mail from then on |
 | 2026-12-27 | The image `latest` is the last release, and `edge` is `main` | Both wrote to `latest` before, so updating by itself could install unfinished work, or go back to an older version after the database was updated |
+| 2026-12-27 | The first user can be created in the browser, with a code that is only in the log | Needs no command in the container. A page without a code, or one that is open for some minutes after the start, would let a stranger be faster. The drawback is a secret in the log, which is worth nothing once there is a user |

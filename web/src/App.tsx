@@ -28,9 +28,10 @@ import { besideForm, chosenAccount, readPlace, type Open } from "./place.ts";
 import { localeQuery, localesQuery, mailboxesQuery, preferencesQuery } from "./queries";
 import { stay, usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
-import { loadUser, meKey } from "./session";
+import { loadUser, meKey, needsSetup } from "./session";
 import { areasOf } from "./settings/areas.ts";
 import SettingsPage from "./settings/SettingsPage";
+import Setup from "./Setup";
 import { useShortcuts } from "./shortcuts";
 import { FindMessage } from "./tasks/FindMessage";
 import { refOf } from "./tasks/message.ts";
@@ -47,6 +48,7 @@ export default function App() {
   const invited = /^\/invite\/?$/.test(usePath());
   const preferences = useQuery({ ...preferencesQuery, enabled: !!me.data });
   const locales = useQuery(localesQuery);
+  const setup = needsSetup.use();
   const loading = me.isPending || (!!me.data && preferences.isPending);
   const wanted = pickLanguage(preferences.data?.language ?? "", navigator.languages, locales.data ?? []);
   const texts = useQuery({ ...localeQuery(wanted), enabled: !loading && locales.isSuccess });
@@ -100,7 +102,7 @@ export default function App() {
   if (invited) {
     return <Invite user={me.data} />;
   }
-  return me.data === null ? <Login /> : <Shell user={me.data} />;
+  return me.data === null ? setup ? <Setup /> : <Login /> : <Shell user={me.data} />;
 }
 
 function Shell({ user }: { user: User }) {

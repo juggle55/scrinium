@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -84,6 +85,22 @@ func main() {
 	}
 }
 
+// sayHowToBegin writes the code for the first user into the log, whatever its level: without the
+// code, nobody could begin in the browser. Nothing else that opens a door is ever logged. This one opens it
+// for whoever can run commands here anyway, and nothing at all once there is a user.
+func sayHowToBegin(ctx context.Context, users *auth.Service, cfg config.Config) error {
+	code, err := users.OpenSetup(ctx)
+	if err != nil || code == "" {
+		return err
+	}
+	about := []any{"setup_code", code}
+	if cfg.PublicURL != "" {
+		about = append(about, "link", strings.TrimSuffix(cfg.PublicURL, "/")+"/setup#"+code)
+	}
+	slog.Log(ctx, max(cfg.LogLevel, slog.LevelWarn), "there is no user yet: open Scrinium in a browser and enter this code, or run: scrinium user add <name>", about...)
+	return nil
+}
+
 func run() error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -120,10 +137,8 @@ func run() error {
 
 	authService := auth.New(database)
 	go authService.RunCleanup(ctx)
-	if ok, err := authService.HasUsers(ctx); err != nil {
+	if err := sayHowToBegin(ctx, authService, cfg); err != nil {
 		return err
-	} else if !ok {
-		slog.Warn("nobody can log in yet, create a user with: scrinium user add <name>")
 	}
 
 	var providers []*oauth.Provider

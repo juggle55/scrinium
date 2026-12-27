@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -65,6 +66,7 @@ type Service struct {
 	// challenges are what passkeys were asked to sign.
 	challenges *challenges
 	hashing    chan struct{}
+	setupCode  atomic.Pointer[string] // nil if there is a user, see setup.go
 	now        func() time.Time
 }
 

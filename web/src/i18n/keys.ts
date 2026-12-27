@@ -156,6 +156,24 @@ export type Texts = {
       title: string;
     };
   };
+  awaiting: {
+    after: (args: { n: number }) => string;
+    change: string;
+    followUp: string;
+    head: string;
+    menu: string;
+    note: string;
+    otherTime: string;
+    remindThen: string;
+    reminded: string;
+    remove: string;
+    set: (args: { time: string }) => string;
+    stop: string;
+    stopped: string;
+    title: string;
+    waits: (args: { time: string }) => string;
+    whenAfter: (args: { n: number }) => string;
+  };
   backups: {
     about: string;
     failed: (args: { reason: string }) => string;
@@ -1019,6 +1037,7 @@ export type Texts = {
     contacts: string;
     draftCount: (args: { n: number }) => string;
     drafts: string;
+    later: string;
     newMessage: string;
     newMessageFailed: string;
     noAccounts: string;
@@ -1059,6 +1078,35 @@ export type Texts = {
   };
   password: string;
   passwordUnreadable: string;
+  putAway: {
+    back: string;
+    bringBack: string;
+    button: string;
+    cameBack: (args: { time: string; date: string }) => string;
+    changed: (args: { n: number; time: string }) => string;
+    comesBack: (args: { time: string }) => string;
+    count: (args: { n: number }) => string;
+    done: (args: { n: number; time: string }) => string;
+    empty: string;
+    emptyHint: string;
+    evening: string;
+    failed: (args: { reason: string }) => string;
+    headAway: string;
+    headNoTime: string;
+    headNoTimeNote: string;
+    menu: string;
+    noTime: string;
+    noTimeText: string;
+    notHere: string;
+    note: string;
+    otherTime: string;
+    setTime: string;
+    title: string;
+    tomorrow: string;
+    untilThen: string;
+    week: string;
+    weekend: string;
+  };
   reallyDiscard: string;
   received: {
     ended: (args: { owner: string }) => string;
@@ -1318,6 +1366,7 @@ export type Texts = {
       newEvent: string;
       newTask: string;
       period: string;
+      putAway: string;
       reply: string;
       replyAll: string;
       search: string;

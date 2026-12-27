@@ -16,6 +16,7 @@ import { MenuButton } from "./frame/MenuButton";
 import { language, pickLanguage, setLanguage, t } from "./i18n";
 import { saveOfflinePage } from "./install";
 import Invite from "./Invite";
+import Later from "./LaterPage";
 import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import { lookOf } from "./look.ts";
@@ -131,6 +132,7 @@ function Shell({ user }: { user: User }) {
 
   const pages: Record<string, { title: string; page: ReactNode }> = {
     "/drafts": { title: t.pages.drafts, page: <Drafts /> },
+    "/later": { title: t.pages.later, page: <Later /> },
     "/outbox": { title: t.pages.outbox, page: <Outbox /> },
   };
   const page = pages[place.path];

@@ -47,7 +47,7 @@ export const mailboxPath = (id: number) => `/mailbox/${id}`;
 
 const id = (text: string | undefined) => (text ? Number(text) : undefined);
 /** Pages of the mail without a list of messages, or with one of their own. */
-const pages = /^\/(search|drafts|outbox)(\/|$)/;
+const pages = /^\/(search|drafts|outbox|later)(\/|$)/;
 
 const written = /\/compose\/(\d+)\/?$/;
 /** The address of the page that a form for writing is on: "/mailbox/5" for "/mailbox/5/compose/7". */

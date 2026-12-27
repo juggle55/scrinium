@@ -31,6 +31,8 @@ export const templatesQuery = queryOptions({ queryKey: ["templates"], queryFn: a
 export const reloadTemplates = () => void queryClient.invalidateQueries({ queryKey: templatesQuery.queryKey });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
 export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
+/** What was put away, and what waits for an answer. */
+export const laterQuery = queryOptions({ queryKey: ["later"], queryFn: api.listLater });
 export const calendarsQuery = queryOptions({
   queryKey: ["calendars"],
   queryFn: async () => {

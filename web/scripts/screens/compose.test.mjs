@@ -647,12 +647,12 @@ inBrowser("what is under More on a phone", "/m/1001", { ...phone, ...never }, as
   await answer(page);
   await click(page, "Mehr");
   const items = "[...document.querySelectorAll('[role=menuitem]')].map((i) => i.innerText.trim())";
-  assert.deepEqual(await ask(page, items), ["Später senden …", "Text formatieren", "Vorlage einfügen", "Als Vorlage speichern", "Verwerfen"]);
+  assert.deepEqual(await ask(page, items), ["Später senden …", "Erinnern, wenn niemand antwortet …", "Text formatieren", "Vorlage einfügen", "Als Vorlage speichern", "Verwerfen"]);
   await click(page, "Text formatieren");
   await until(page, `${editor} && button('Fett')`);
   assert.ok(await ask(page, "button('Fett').closest('[data-tools]') !== null"));
   await click(page, "Mehr");
-  assert.deepEqual(await ask(page, items), ["Später senden …", "Formatierung entfernen", "Vorlage einfügen", "Als Vorlage speichern", "Verwerfen"]);
+  assert.deepEqual(await ask(page, items), ["Später senden …", "Erinnern, wenn niemand antwortet …", "Formatierung entfernen", "Vorlage einfügen", "Als Vorlage speichern", "Verwerfen"]);
 });
 
 for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48], ["narrow computers", { width: 768 }, 44]]) {

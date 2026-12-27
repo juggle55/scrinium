@@ -14,9 +14,11 @@ import { t } from "./i18n";
 import Invitation from "./Invitation";
 import { AccountTag } from "./OriginTag";
 import { useCollections, useOrigin } from "./useShares";
+import { askToRemind, isSent, useWaiting } from "./later";
+import { WaitingLine } from "./LaterLines";
 import MessageFrame from "./MessageFrame";
 import { printFrame } from "./print";
-import { accountsQuery, imageSendersQuery, messageQuery } from "./queries";
+import { accountsQuery, imageSendersQuery, mailboxesQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { useScreen } from "./screen";
 import { areaPath } from "./settings/areas.ts";
@@ -139,6 +141,9 @@ export function MessageContent({ message: m, active, whole, among = false, showS
     }
   };
   useShortcuts(active && !m.draft ? { r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") } : {});
+  const mailboxes = useQuery(mailboxesQuery).data;
+  const waiting = useWaiting(m.id);
+  const canWait = !waiting && isSent(m, accounts, mailboxes);
   const latest = useRef<Commands["run"]>(undefined);
   latest.current = (what) => {
     switch (what) {
@@ -148,6 +153,8 @@ export function MessageContent({ message: m, active, whole, among = false, showS
         return setPlain(!plain);
       case "print":
         return print();
+      case "remind":
+        return askToRemind(m.id);
       case "original":
         return showDialog({ kind: "origin", message: m });
       default:
@@ -155,8 +162,8 @@ export function MessageContent({ message: m, active, whole, among = false, showS
     }
   };
   const commands = useMemo<Commands>(
-    () => ({ draft: m.draft, several: m.to.length + m.cc.length > 1, busy: start.isPending, plain: m.html === "" ? undefined : plain, run: (what) => latest.current?.(what) }),
-    [m, plain, start.isPending],
+    () => ({ draft: m.draft, canWait, several: m.to.length + m.cc.length > 1, busy: start.isPending, plain: m.html === "" ? undefined : plain, run: (what) => latest.current?.(what) }),
+    [m, plain, start.isPending, canWait],
   );
   const publish = useContext(CommandsContext);
   useEffect(() => {
@@ -203,6 +210,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
         )}
       </header>
 
+      {waiting && <WaitingLine message={waiting} />}
       {m.invitation && <Invitation messageId={m.id} />}
       {m.incomplete && (
         <p className={`mx-5 mb-4 md:mx-6 wide:mx-10 ${warningBox}`}>

@@ -10,6 +10,7 @@ import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeR
 import { addDays, startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
 import { palette } from "../themes/data.ts";
+import { fakeLater } from "./fakeLater.ts";
 import { fakeTasks, placeOf, refOf, type MadeUpTask } from "./fakeTasks.ts";
 
 // Of node:http, only what is needed: there are no types for Node here.
@@ -142,6 +143,8 @@ export type Options = {
   tasks?: boolean | "shared";
   /** So many more in the first list. */
   manyTasks?: number;
+  /** Something was put away, and something waits for an answer. */
+  later?: boolean;
   /** Nobody is logged in at first. */
   loggedOut?: boolean;
   /** Whoever tries a password or an invitation has to wait. */
@@ -190,7 +193,7 @@ const unchosen = { hidden: false, inInbox: false, notify: false, remind: false }
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0 }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -544,6 +547,22 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     return `${day}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   };
   const moment = (text: string, zone: string) => new Date(startOfDay(text.slice(0, 10), zone) + (Number(text.slice(11, 13)) * 60 + Number(text.slice(14, 16))) * 60_000).toISOString();
+  const later = fakeLater({
+    messages, mailboxes, refused, conversation: (id) => (together.includes(id) ? 1 : -id),
+    changed: (ids) => {
+      ids.forEach((mailboxId) => publish("mailbox.changed", { accountId: 1, mailboxId }));
+      publish("later.changed", {});
+    },
+  });
+  if (withLater) {
+    const [photos, planning, , minutes] = messages.filter((m) => m.id > 1128);
+    const at = (days: number, clock: number) => new Date(startOfDay("2026-12-24", "Europe/Berlin") + days * day + clock * hour).toISOString();
+    later.putAway({ ids: [1006], at: at(4, 8) });
+    later.putAway({ ids: [1002], at: at(1, 8) });
+    minutes.mailboxId = later.folderOf(minutes.accountId); // by another program
+    later.wait(photos.id, at(-1, 8), true);
+    later.wait(planning.id, at(3, 8));
+  }
   const toDo = fakeTasks(withTasks ? more.tasks.map((x, i) => (long && i === 1 ? { ...x, title: `${x.title} ${word}`, notes: word } : x)) : [], {
     lists: taskLists, received: () => ofOthers("calendar").filter(isTaskList), many: manyTasks, status: davStatus, color: palette[4], publish, refused, moment, now,
   });
@@ -708,6 +727,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     }
     if (loggedOut && !/^\/(auth|invite)(\/|$)/.test(path)) {
       return refused(401, { error: text("notLoggedIn", "Not logged in.") });
+    }
+    const aboutLater = later.answer(method, path, body);
+    if (aboutLater) {
+      return aboutLater.body;
     }
     const aboutTasks = toDo.answer(method, path, query, body);
     if (aboutTasks) {

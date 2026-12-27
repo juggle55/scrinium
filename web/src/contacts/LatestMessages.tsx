@@ -53,7 +53,7 @@ export default function LatestMessages({ contact }: { contact: ContactDetails })
 }
 
 /** In its folder, with the way back to the contact. */
-const open = (m: ContactMessage) => navigate(`${mailboxPath(m.mailboxId)}/m/${m.id}`, { state: { fromContact: true } satisfies OpenedFrom });
+const open = (m: ContactMessage) => navigate(`${mailboxPath(m.mailboxId)}/m/${m.id}`, { state: { openedFrom: "contact" } satisfies OpenedFrom });
 
 function Row({ message: m, account }: { message: ContactMessage; account?: { displayName: string; color: string } }) {
   return (

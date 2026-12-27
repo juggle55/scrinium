@@ -452,6 +452,7 @@ part, over a connection of its own. One job per account runs at a time.
 `internal/mail/later` decides when, `mailsync/later.go` moves the messages.
 
 - **A folder "Later" on the mail server** has what was put away, so it is away on the phone, too. The first use creates it, or takes one with this name.
+  Creating a folder ends the connections of the account, so whoever needs the same one waits for it, and reading and flags try again (`targetOr`, `dropped`).
   Its name is in `accounts.later_folder`, and it has the role `later`, but can be renamed. If another program renames it, it is known by its `UIDVALIDITY`
   together with a `Message-ID` that was put there. Most servers give several folders the same `UIDVALIDITY`, so neither is enough alone.
 - **The table `later`** says when a message comes back and where to, and nothing about what it is. It names the message by its id in the cache, which moving keeps,
@@ -470,6 +471,9 @@ part, over a connection of its own. One job per account runs at a time.
   Messages from before the update are taken for those of people.
 - **Only in the user's own accounts,** and never in one that is only read. If an account is paused or becomes read-only, everything waits.
 - 1,000 messages that are due at the same time are back after 0.1 s on a server in memory, with 100 for each command.
+- **The pages:** `/later` lists all of it (`LaterPage.tsx`), and the folder of an account shows when each message comes back in the place of its date. The browser
+  calculates the times to choose from (`sendLater.ts`), as for sending later. Messages of a conversation that were put away together are one line (`conversationId`).
+  Undoing is an ordinary move back. "Follow up" is a reply to all on one's own message, which goes to the same recipients.
 
 ### Search (M2)
 

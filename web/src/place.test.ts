@@ -18,7 +18,7 @@ test("addresses of the mail", () => {
   assert.deepEqual(readPlace("/all/sent/3/m/7"), { part: "mail", list: { view: "sent", account: 3 }, path: "/all/sent/3", message: 7 });
   assert.deepEqual(readPlace("/all/inbox"), readPlace("/"));
   assert.deepEqual(readPlace("/account/3"), { part: "mail", list: { waiting: 3 }, path: "/account/3", message: undefined });
-  for (const page of ["/drafts", "/outbox", "/search"]) {
+  for (const page of ["/drafts", "/outbox", "/later", "/search"]) {
     assert.deepEqual(readPlace(page), { part: "mail", path: page, message: undefined });
   }
   assert.deepEqual(readPlace("/search/m/7"), { part: "mail", path: "/search", message: 7 });
@@ -37,6 +37,7 @@ test("the form for writing keeps the place it was opened from", () => {
     ["/search/m/9/", "/search/compose/7", "/search"],
     ["/drafts", "/drafts/compose/7", "/drafts"],
     ["/outbox", "/outbox/compose/7", "/outbox"],
+    ["/later", "/later/compose/7", "/later"],
     ["/contacts/3", "/contacts/3/compose/7", "/contacts/3"],
     ["/calendar/week/2026-12-24", "/calendar/week/2026-12-24/compose/7", "/calendar/week/2026-12-24"],
     ["/settings/accounts/3", "/settings/accounts/3/compose/7", "/settings/accounts/3"],

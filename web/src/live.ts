@@ -4,7 +4,7 @@ import { checkVersion } from "./install";
 import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
-  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, mailboxesQuery,
+  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, laterQuery, mailboxesQuery,
   outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadBirthdays, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShareLog, reloadShares, reloadUsers, taskListsQuery, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
@@ -63,6 +63,7 @@ export function useLiveUpdates() {
       // Someone has logged this browser out. Nothing may stay on the screen.
       on("session.ended", () => setUser(null));
       on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));
+      on("later.changed", () => reloadQueries(queryClient, { queryKey: laterQuery.queryKey }));
       on("outbox.changed", () => {
         reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
         reloadNewsletters();
@@ -140,6 +141,10 @@ function reloader(client: QueryClient) {
         await reloadQueries(client, { queryKey: mailboxesQuery.queryKey });
       }
       const boxes = client.getQueryData(mailboxesQuery.queryKey);
+      // Other programs move messages there, and out of it. What waits for an answer is listed once its copy is among what was sent.
+      if (more && [...changed].some((id) => id === "all" || ["later", "sent"].includes(boxes?.find((b) => b.id === id)?.role ?? ""))) {
+        await reloadQueries(client, { queryKey: laterQuery.queryKey });
+      }
       // Other programs store drafts there.
       if (more && [...changed].some((id) => boxes?.find((b) => b.id === id)?.role === "drafts")) {
         await reloadQueries(client, { queryKey: draftsQuery.queryKey });

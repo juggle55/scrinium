@@ -12,6 +12,7 @@ import "./screens/feeds.test.mjs";
 import "./screens/folders.test.mjs";
 import "./screens/images.test.mjs";
 import "./screens/invite.test.mjs";
+import "./screens/later.test.mjs";
 import "./screens/newsletters.test.mjs";
 import "./screens/settings.test.mjs";
 import "./screens/sharedcalendar.test.mjs";

@@ -4,10 +4,11 @@ import { useLogin } from "./calendar/shown";
 import { hideToday, useTodayHidden } from "./calendar/todayHidden";
 import { CommandsContext, viewItems, type Commands } from "./commands.ts";
 import { t } from "./i18n";
+import { AwayLine } from "./LaterLines";
 import { layoutOf } from "./place.ts";
 import { OriginTag } from "./OriginTag";
 import { useScreen } from "./screen";
-import { junkItem, type MessageActions, type Offered } from "./SelectionBar";
+import { junkItem, putAwayItem, type MessageActions, type Offered } from "./SelectionBar";
 import type { Origin } from "./shared.ts";
 import { taskFrom } from "./tasks/fromMessage.ts";
 import { useHasTasks } from "./tasks/useTasks.ts";
@@ -31,7 +32,7 @@ type Props = Offered & {
 };
 
 /** Around an open message: what can be done with it. On phones it fills the screen, with a bar on top and one at the bottom. */
-export default function Reader({ title, messages, origin, back, onClose, does, changeable, seenChangeable, isJunk, children }: Props) {
+export default function Reader({ title, messages, origin, back, onClose, does, changeable, seenChangeable, isJunk, canPutAway, children }: Props) {
   const screen = useScreen();
   const phone = screen === "phone";
   const hidden = useTodayHidden();
@@ -62,6 +63,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
   const more: MenuItem[] = [
     ...(loaded && seenChangeable ? [{ label: unread ? t.list.markAsRead : t.list.markAsUnread, icon: "envelope", shortcut: "u", onSelect: () => does.toggleSeen(messages) } satisfies MenuItem] : []),
     ...(loaded && changeable ? [{ label: t.move, icon: "move", onSelect: () => does.move(messages) } satisfies MenuItem] : []),
+    ...(loaded && canPutAway ? [{ ...putAwayItem(), onSelect: () => does.putAway(messages) } satisfies MenuItem] : []),
     ...(phone && loaded && changeable ? [{ ...junkItem(isJunk), onSelect: () => does.junk(messages) } satisfies MenuItem] : []),
     ...(commands ? viewItems(commands) : []),
     ...(loaded && hasTasks ? [{ label: t.tasks.fromMessage, icon: "tasks", tone: "tasks", group: true, onSelect: () => void taskFrom(messages[0]) } satisfies MenuItem] : []),
@@ -69,7 +71,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
   ];
 
   return (
-    <main aria-label={t.message.label} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-read">
+    <main aria-label={t.message.label} className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-surface-read">
       {phone ? (
         <header data-bar className="box-content flex h-15 shrink-0 items-center border-b border-line bg-surface-side px-1.5">
           <IconButton icon="back" label={back} onClick={onClose} />
@@ -86,12 +88,15 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
           {changeable && (
             <ToolbarGroup>
               {archive}
+              {/* Where there is little room, it is only in the menu. */}
+              {canPutAway && <IconButton icon="outbox" label={t.putAway.button} shortcut="z" className="@max-[34rem]:hidden" disabled={!loaded} onClick={() => does.putAway(messages)} />}
               <IconButton {...junkItem(isJunk)} disabled={!loaded} onClick={() => does.junk(messages)} />
               {remove}
             </ToolbarGroup>
           )}
         </Toolbar>
       )}
+      <AwayLine messages={messages} />
       <CommandsContext value={setCommands}>{children}</CommandsContext>
       {phone && (
         <Toolbar label={t.message.actions} bottom>

@@ -4,8 +4,7 @@ import { isReadOnly } from "./accounts.ts";
 import { api, type OutboxItem } from "./api";
 import { showDialog } from "./actions";
 import { compose, openDraft } from "./drafts";
-import { dateTime } from "./format";
-import { sendTime } from "./SendLater";
+import { dateTime, pickedTime } from "./format";
 import { say, t } from "./i18n";
 import { accountsQuery, draftsQuery, outboxQuery } from "./queries";
 import { Button } from "./ui/Button";
@@ -95,7 +94,7 @@ function describe(item: OutboxItem): string {
       if (item.error) {
         return t.outbox.nextTry({ time: dateTime(item.nextAttemptAt) });
       }
-      return item.scheduledAt ? t.outbox.scheduled({ time: sendTime(new Date(item.scheduledAt)) }) : t.outbox.waiting;
+      return item.scheduledAt ? t.outbox.scheduled({ time: pickedTime(item.scheduledAt) }) : t.outbox.waiting;
   }
 }
 

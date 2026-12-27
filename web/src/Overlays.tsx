@@ -11,7 +11,7 @@ import { DeleteFolder, EmptyFolders, FolderDialog } from "./FolderDialogs";
 import { sortFolders } from "./folders";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
-import SendLater from "./SendLater";
+import { PutAway, RemindMe, SendLater } from "./SendLater";
 import ShareDialog from "./ShareDialog";
 import { accountsQuery, mailboxesQuery } from "./queries";
 import { PickTemplate, SaveTemplate } from "./Templates";
@@ -114,6 +114,8 @@ export default function Overlays() {
         </Modal>
       )}
       {dialog?.kind === "sendLater" && <SendLater onPick={dialog.onPick} />}
+      {dialog?.kind === "putAway" && <PutAway onPick={dialog.onPick} />}
+      {dialog?.kind === "remindMe" && <RemindMe onPick={dialog.onPick} />}
       {dialog?.kind === "share" && <ShareDialog target={dialog.target} />}
       {dialog?.kind === "identity" && <ConfirmIdentity run={dialog.run} />}
       {dialog?.kind === "origin" && <Origin message={dialog.message} />}

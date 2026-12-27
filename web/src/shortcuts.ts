@@ -11,6 +11,7 @@ export const shortcuts: Shortcut[] = [
   ["Esc", "escape"],
   ["x", "select"],
   ["e", "archive"],
+  ["z", "putAway"],
   ["!", "junk"],
   ["#", "delete"],
   ["u", "seen"],

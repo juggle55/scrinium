@@ -11,6 +11,11 @@ Less to do by hand (milestone M14, in progress).
 - **In the calendar,** due tasks show above the hours, with a box to tick. That can be turned off.
 - **"Make a task of it"** in the menu of a message keeps its subject and a link back, which works after the message was moved.
 - **The search** finds tasks, too.
+- **Put mail away until later** with a button, the menu or the key `z`: until this evening, tomorrow, the weekend, next week, or any time. It moves to a folder
+  "Later" on the mail server, so it is away on your phone, too. When it is due, it comes back to where it was, unread and at the top of the list, with a
+  notification. An answer brings it back at once.
+- **"Remind me if nobody answers"** while writing, or later in the menu of a message that you have sent. "Follow up" writes to the same people again.
+- **"Later" in the menu** lists what is put away and what waits for an answer, and changes the time of each.
 
 ## v0.13.0
 

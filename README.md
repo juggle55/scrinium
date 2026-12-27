@@ -69,6 +69,7 @@ or tickets, AI features.
 | **M12** ✅ | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 | **M13** ✅ | Keeping order: backup and restore, managing mail folders, unsubscribing from newsletters, images and templates while writing, moving events, birthdays and calendars by address |
 | **M14** | Less to do by hand: tasks, putting mail away until later, rules and holiday replies on the mail server, groups and photos of contacts, and fewer clicks |
+| **M15** | Tidying up: the code, the data structures and the database looked at afresh, running it with Docker, and a new README |
 
 ## Quick start (development)
 

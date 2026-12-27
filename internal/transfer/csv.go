@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/contentline"
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 // The columns of the tables that Google and Outlook write. Outlook translates
@@ -200,7 +201,7 @@ func readCSV(text string, now time.Time) (out contentline.Contents, unknown []st
 	}
 	for i, c := range t.columns {
 		if !c.known() && t.used[i] && c.name != "" {
-			unknown = append(unknown, cut(c.name, 60))
+			unknown = append(unknown, quote.Cut(c.name, 60))
 		}
 	}
 	return out, unknown, true
@@ -316,7 +317,7 @@ func (t *table) nameOf(f field) string {
 // addGroup adds what Google's columns with the same number say.
 func addGroup(c *vcard.Change, sort string, cells map[string]string) {
 	text := strings.TrimSpace(strings.TrimPrefix(cells["label"]+cells["type"], "* ")) // the star marks the preferred one
-	label := vcard.LabelChange{Text: cut(text, 50)}
+	label := vcard.LabelChange{Text: quote.Cut(text, 50)}
 	if kind, known := knownColumns().labels[strings.ToLower(text)]; known {
 		label = vcard.LabelChange{Kind: kind}
 	}

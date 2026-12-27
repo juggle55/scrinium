@@ -26,8 +26,25 @@ func Line(text string, secrets ...string) string {
 		return r
 	}, strings.ToValidUTF8(text, ""))
 	text = strings.Join(strings.Fields(text), " ")
-	if r := []rune(text); len(r) > maxLength {
-		text = string(r[:maxLength]) + "…"
+	return Shorten(text, maxLength)
+}
+
+// Shorten cuts a text that has more letters than that, and shows that something is missing.
+func Shorten(text string, length int) string {
+	if short := Cut(text, length); short != text {
+		return short + "…"
+	}
+	return text
+}
+
+// Cut is Shorten for what is stored: nothing shows that there was more.
+func Cut(text string, length int) string {
+	n := 0
+	for i := range text {
+		if n == length {
+			return text[:i]
+		}
+		n++
 	}
 	return text
 }

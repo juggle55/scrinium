@@ -14,6 +14,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/contentline"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 const (
@@ -81,7 +82,7 @@ func titleOf(c *contentline.Component) string {
 	if c == nil {
 		return ""
 	}
-	return shorten(contentline.Line(contentline.Unescape(c.Value(ical.PropSummary))), 100)
+	return quote.Shorten(contentline.Line(contentline.Unescape(c.Value(ical.PropSummary))), 100)
 }
 
 func readGroup(g contentline.Group, component string, now time.Time, out *contentline.Contents) {
@@ -132,9 +133,7 @@ func readGroup(g contentline.Group, component string, now time.Time, out *conten
 func join(list []fileEvent, g contentline.Group, zones map[string]*contentline.Component, now time.Time) (entry *contentline.Entry, problems []contentline.Problem) {
 	first := list[0]
 	entry = &contentline.Entry{UID: first.c.Value(ical.PropUID)}
-	cal := &contentline.Component{Name: ical.CompCalendar}
-	cal.Add(contentline.NewProp(ical.PropVersion, "2.0"))
-	cal.Add(contentline.NewProp(ical.PropProductID, cmp.Or(g.HeadValue(ical.PropProductID), "-//Scrinium//Scrinium//EN")))
+	cal := newCalendar(cmp.Or(g.HeadValue(ical.PropProductID), productID))
 	if scale := g.HeadValue(ical.PropCalendarScale); scale != "" {
 		cal.Add(contentline.NewProp(ical.PropCalendarScale, scale))
 	}
@@ -344,9 +343,7 @@ func (f *File) Look(data string) {
 
 // Begin writes what comes before the events.
 func (f *File) Begin(w io.Writer) error {
-	head := &contentline.Component{Name: ical.CompCalendar}
-	head.Add(contentline.NewProp(ical.PropVersion, "2.0"))
-	head.Add(contentline.NewProp(ical.PropProductID, "-//Scrinium//Scrinium//EN"))
+	head := newCalendar(productID)
 	head.Add(contentline.TextProp(propCalendarName, f.Name))
 	if f.Color != "" {
 		head.Add(contentline.TextProp(propCalendarColor, f.Color))

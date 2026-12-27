@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/contentline"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 // The user's own invitations. What every participant knows is written next to
@@ -612,9 +613,7 @@ func (n Notice) Message(before, after string, now time.Time) (method, text strin
 	if n.Kind == NoticeCancel {
 		method = "CANCEL"
 	}
-	cal := &contentline.Component{Name: ical.CompCalendar}
-	cal.Add(contentline.NewProp(ical.PropVersion, "2.0"))
-	cal.Add(contentline.NewProp(ical.PropProductID, "-//Scrinium//Scrinium//EN"))
+	cal := newCalendar(productID)
 	cal.Add(contentline.NewProp(propMethod, method))
 
 	var about []*Event
@@ -631,9 +630,7 @@ func (n Notice) Message(before, after string, now time.Time) (method, text strin
 	case n.only != nil:
 		sequence = e.lastSequence()
 	default:
-		if about = e.obj.events; len(about) == 0 {
-			about = e.obj.changed
-		}
+		about = e.obj.whole()
 		sequence = e.lastSequence() + 1
 		if after != "" {
 			now, err := newEditor(after, now)
@@ -851,10 +848,7 @@ func (i *Invitation) Enter(stored, addr string, now time.Time) (string, error) {
 	if !ok || addr == "" {
 		return "", ErrNoInvitation
 	}
-	about := i.obj.events
-	if len(about) == 0 {
-		about = i.obj.changed
-	}
+	about := i.obj.whole()
 	enter := func(c, message *contentline.Component) {
 		v := versionOf(message)
 		if p := attendee(c, addr); p != nil {
@@ -882,7 +876,7 @@ func (i *Invitation) Enter(stored, addr string, now time.Time) (string, error) {
 				delete(params, "RSVP")
 				delete(params, paramComment)
 				if comment != "" {
-					params.Set(paramComment, quotable(shorten(comment, 300)))
+					params.Set(paramComment, quotable(quote.Shorten(comment, 300)))
 				}
 			})
 		})
@@ -908,11 +902,4 @@ func (i *Invitation) Enter(stored, addr string, now time.Time) (string, error) {
 		enter(c, message)
 	}
 	return e.result()
-}
-
-func shorten(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n]) + "…"
-	}
-	return s
 }

@@ -111,6 +111,16 @@ const (
 	maxYear        = 2200
 )
 
+// productID says which program has written a calendar.
+const productID = "-//Scrinium//Scrinium//EN"
+
+func newCalendar(product string) *contentline.Component {
+	cal := &contentline.Component{Name: ical.CompCalendar}
+	cal.Add(contentline.NewProp(ical.PropVersion, "2.0"))
+	cal.Add(contentline.NewProp(ical.PropProductID, product))
+	return cal
+}
+
 // Create writes a new event.
 func Create(uid string, c Change, now time.Time) (string, error) {
 	if c.Times == nil {
@@ -120,9 +130,7 @@ func Create(uid string, c Change, now time.Time) (string, error) {
 	event.Add(contentline.NewProp(ical.PropUID, uid))
 	event.Add(contentline.NewProp(ical.PropDateTimeStamp, stamp(now)))
 	event.Add(contentline.NewProp(ical.PropCreated, stamp(now)))
-	cal := &contentline.Component{Name: ical.CompCalendar}
-	cal.Add(contentline.NewProp(ical.PropVersion, "2.0"))
-	cal.Add(contentline.NewProp(ical.PropProductID, "-//Scrinium//Scrinium//EN"))
+	cal := newCalendar(productID)
 	cal.Parts = append(cal.Parts, contentline.Part{Child: event})
 	e := &editor{cal: cal, obj: &Object{UID: uid}, now: now}
 	if err := e.change(event, nil, c); err != nil {

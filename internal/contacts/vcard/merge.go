@@ -46,13 +46,16 @@ func EndOfNumber(number string) string {
 }
 
 // digits leaves out zeros at the start, which only some write.
-func digits(number string) string {
-	return strings.TrimLeft(strings.Map(func(r rune) rune {
+func digits(number string) string { return strings.TrimLeft(Digits(number), "0") }
+
+// Digits are the digits of a phone number.
+func Digits(number string) string {
+	return strings.Map(func(r rune) rune {
 		if r < '0' || r > '9' {
 			return -1
 		}
 		return r
-	}, number), "0")
+	}, number)
 }
 
 // Merge makes one contact of two: keep with everything that only other has. dropped is what has no

@@ -16,6 +16,7 @@ import (
 	"github.com/emersion/go-ical"
 
 	"github.com/juggle55/scrinium/internal/contentline"
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 // Card is a contact. Every text is valid UTF-8 without control characters, and
@@ -389,12 +390,8 @@ func join(separator string, list ...string) string {
 }
 
 func cut(s string, length int) string {
-	n := 0
-	for i := range s {
-		if n == length {
-			return strings.TrimSpace(s[:i])
-		}
-		n++
+	if short := quote.Cut(s, length); short != s {
+		return strings.TrimSpace(short)
 	}
 	return s
 }

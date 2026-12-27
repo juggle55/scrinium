@@ -33,6 +33,7 @@ import (
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/publicnet"
+	"github.com/juggle55/scrinium/internal/quote"
 	"github.com/juggle55/scrinium/internal/retry"
 	"github.com/juggle55/scrinium/internal/secrets"
 	"github.com/juggle55/scrinium/internal/transfer"
@@ -272,7 +273,7 @@ func read(data []byte, now time.Time) (out contents, err error) {
 			return &Error{phrase.FeedTooLarge.Say()}
 		}
 		out.color, out.leftOut = fullColor.FindString(found.Color), len(found.Problems)
-		out.name, _ = davstore.CleanName(shorten(found.Name))
+		out.name, _ = davstore.CleanName(quote.Cut(found.Name, davstore.MaxCollectionName))
 		seen := map[string]int{}
 		for _, e := range found.Entries {
 			// The UID can be anything, also something that is no path.
@@ -289,14 +290,6 @@ func read(data []byte, now time.Time) (out contents, err error) {
 		return nil
 	})
 	return out, err
-}
-
-// shorten makes a name fit that the user could not enter.
-func shorten(name string) string {
-	if r := []rune(name); len(r) > davstore.MaxCollectionName {
-		return string(r[:davstore.MaxCollectionName])
-	}
-	return name
 }
 
 // --- keeping them current --------------------------------------------------------------

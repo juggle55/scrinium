@@ -10,6 +10,8 @@ import (
 
 	"github.com/emersion/go-message"
 	"golang.org/x/net/idna"
+
+	"github.com/juggle55/scrinium/internal/quote"
 )
 
 // Newsletters say in their header how to end them: List-Unsubscribe (RFC 2369) has
@@ -236,23 +238,16 @@ func readMailto(rest string) *UnsubscribeMail {
 		value = strings.ToValidUTF8(value, "")
 		switch strings.ToLower(name) {
 		case "subject":
-			m.Subject = shortText(clean(strings.NewReplacer("\r", " ", "\n", " ").Replace(value)))
+			m.Subject = quote.Cut(clean(strings.NewReplacer("\r", " ", "\n", " ").Replace(value)), maxMailText)
 		case "body":
 			var lines []string
 			for line := range strings.SplitSeq(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(value), "\n") {
 				lines = append(lines, clean(line))
 			}
-			m.Text = shortText(strings.TrimSpace(strings.Join(lines, "\n")))
+			m.Text = quote.Cut(strings.TrimSpace(strings.Join(lines, "\n")), maxMailText)
 		}
 	}
 	return m
-}
-
-func shortText(s string) string {
-	if r := []rune(s); len(r) > maxMailText {
-		return string(r[:maxMailText])
-	}
-	return s
 }
 
 // readSignatures returns by whom a message claims to be signed, and what that covers.

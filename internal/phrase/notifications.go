@@ -67,6 +67,14 @@ func (n Notification) Unanswered(count int, subject string) (title, text string)
 	return n.l.Text("notification.unanswered", locale.Args{"n": count}), subject
 }
 
+// Archive, MarkRead and Later are buttons, and have to be short.
+func (n Notification) Archive() string  { return n.text("archive") }
+func (n Notification) MarkRead() string { return n.text("markRead") }
+func (n Notification) Later() string    { return n.text("later") }
+
+// Failed is for when a button did not work.
+func (n Notification) Failed() string { return n.text("failed") }
+
 // NewLogin returns title and text about a login with a new browser.
 func (n Notification) NewLogin(device string) (title, text string) {
 	if device == "" {

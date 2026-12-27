@@ -558,7 +558,7 @@ var everything = []string{
 	`INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, x'00', '')`,
 	`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (?1, randomblob(32), '', '')`,
 	`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (?1, ?1, randomblob(32), x'', '', '', '', '')`,
-	`INSERT INTO shown_reminders (user_id, mark, expires_at) VALUES (?1, x'00', 0)`,
+	`INSERT INTO shown_reminders (user_id, mark, at, again_at, expires_at) VALUES (?1, x'00', 0, 0, 0)`,
 	`INSERT INTO image_senders (user_id, address) VALUES (?1, 'news@example.test')`,
 	`INSERT INTO templates (user_id, name, subject, body, updated_at) VALUES (?1, 'Thanks', '', '', '')`,
 	`INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?1, 'from:news@example.test', 'mail', '')`,

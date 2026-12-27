@@ -2,7 +2,7 @@
 
 ## v0.14.0
 
-Less to do by hand (milestone M14, in progress).
+Less to do by hand (milestone M14).
 
 - **Tasks** as a part of their own, next to the calendar: what is due today, soon, all of it, each list, and what is done. Type a line and
   press `Enter` to add one, and tick it off with one click, which can be undone. Create the first list in the settings, under "Calendar and contacts".
@@ -35,6 +35,12 @@ Less to do by hand (milestone M14, in progress).
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is
   uploaded with a tap anywhere on its button.
 - Several new tasks can be typed one after the other without waiting. If one could not be added, the message names it.
+- **Mark all as read** in the menu of a folder, and of the inboxes of all accounts together. It means all that is there, also what is not loaded yet, but nothing that
+  arrives meanwhile, and can be undone.
+- **Pull over free time in the calendar** to create an event with this start and end: in the day and the week in steps of 15 minutes, in the month over several days. A finger
+  has to stay there for a moment first. A click still makes an event of one hour.
+- **Buttons in notifications:** archive a new message or mark it as read, and be reminded again in 10 minutes, without opening Scrinium. In Chrome, Edge and Firefox;
+  Safari and iPhones have no such buttons.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

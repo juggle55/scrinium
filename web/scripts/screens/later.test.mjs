@@ -216,8 +216,8 @@ inBrowser("the folder for later can be renamed, and shows that name", "/mailbox/
   await until(page, button);
   await ask(page, `${button}.click()`);
   await until(page, "all('[role=menuitem]').length > 0");
-  assert.equal(await ask(page, "all('[role=menuitem]').length"), 1);
-  await ask(page, "all('[role=menuitem]')[0].click()");
+  assert.deepEqual(await ask(page, "all('[role=menuitem]').map((i) => i.innerText.trim())"), ["Alles als gelesen", "Name oder Ort ändern"]);
+  await ask(page, "all('[role=menuitem]')[1].click()");
   await until(page, `${dialog}?.querySelector("input")`);
   await ask(page, `(${dialog}.querySelector("input").focus(), ${dialog}.querySelector("input").select())`);
   await page.type("Snoozed");

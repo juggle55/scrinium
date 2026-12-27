@@ -58,6 +58,8 @@ type env struct {
 	// onRename and onMove do the same for these. The server refuses if they return an error.
 	onRename func(from, to string) error
 	onMove   func() error
+	// onStore runs after flags were changed.
+	onStore func(flags *imap.StoreFlags) error
 	// afterList runs once, when the server knows its answer but has not given it yet.
 	afterList atomic.Pointer[func()]
 	commands  struct {
@@ -144,6 +146,14 @@ func (s searchHook) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string)
 		}
 	}
 	return s.Session.(imapserver.SessionMove).Move(w, set, dest)
+}
+
+func (s searchHook) Store(w *imapserver.FetchWriter, set imap.NumSet, flags *imap.StoreFlags, o *imap.StoreOptions) error {
+	err := s.Session.Store(w, set, flags, o)
+	if f := s.env.onStore; f != nil && err == nil {
+		err = f(flags)
+	}
+	return err
 }
 
 func (s searchHook) List(w *imapserver.ListWriter, ref string, patterns []string, o *imap.ListOptions) error {

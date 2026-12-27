@@ -674,6 +674,13 @@
     "movedBack": "{n, plural, =1 {Message} other {# messages}} moved back",
     "notChanged": "{n, plural, =1 {Message} other {# messages}} not changed. {reason}",
     "notMovedBack": "{n, plural, =1 {Message} other {# messages}} not moved back. {reason}",
+    "markAll": "Mark all as read",
+    "marking": "{done, plural, other {#}} of {all, plural, other {# messages}} marked as read…",
+    "markedRead": "{n, plural, =1 {Message} other {# messages}} marked as read",
+    "markedUnread": "{n, plural, =1 {Message} other {# messages}} unread again",
+    "notMarked": "{n, plural, one {# message is} other {# messages are}} left. {reason}",
+    "markingFailed": "Not everything could be marked as read. {reason}",
+    "noneUnread": "Nothing is unread here.",
     "undo": "Undo",
     "removeOthers": "Remove other messages, too?",
     "removeOthersText": "{reason} If you go on, those are deleted for good. Another mail program marked them, usually because you deleted them there.",
@@ -942,6 +949,11 @@
     "turnOff": "Turn off for this device",
     "test": "Send a test",
     "testSent": "Sent. It should appear in a moment.",
+    "didNotWork": {
+      "archive": "The button in the notification did not work: the message is not archived.",
+      "seen": "The button in the notification did not work: nothing was marked as read.",
+      "later": "The button in the notification did not work: you will not be reminded again."
+    },
     "states": {
       "on": "Turned on for this device.",
       "insecure": "This needs a secure address that starts with https://. You have opened Scrinium without one.",
@@ -2118,6 +2130,7 @@
     "eventNeverHappens": "With this repetition, the event never takes place.",
     "eventNotMovable": "This event repeats in an unusual way, so Scrinium cannot move all of it. Choose another repetition, or change only single events.",
     "eventReminder": "This reminder is not valid.",
+    "noReminder": "This reminder does not exist any more.",
     "eventOnlyOne": "A single event of a series cannot repeat.",
     "eventNotEditable": "Scrinium cannot change this event safely. Use the program that created it.",
     "eventMisfits": "Events that were changed on their own and no longer fit into the series: {count}.",
@@ -2254,7 +2267,11 @@
     "backMany": "{n, plural, one {A message is back} other {# messages are back}}",
     "unanswered": "{n, plural, one {Nobody has answered you yet} other {Nobody has answered # of your messages yet}}",
     "newLoginText": "Was it not you? Log the device out in the settings, and change your password.",
-    "unknownBrowser": "an unknown browser"
+    "unknownBrowser": "an unknown browser",
+    "archive": "Archive",
+    "markRead": "Mark as read",
+    "later": "In 10 minutes",
+    "failed": "That did not work. Tap here to open it."
   },
   "answer": {
     "accepted": {

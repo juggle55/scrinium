@@ -78,6 +78,8 @@ type Request struct {
 	Action       Action
 	MailboxID    int64 // only for Move
 	AllowExpunge bool  // the user agreed to ErrOthersDeleted
+	// OnlyIn is the folder where a message has to be still. Nothing happens to one that is elsewhere.
+	OnlyIn int64
 	// Unread are those that become unread, only for Return.
 	Unread []int64
 	// ReturnedAt is where they stand in the lists after Return.
@@ -209,6 +211,9 @@ type action struct {
 
 func (a *action) run(ctx context.Context) error {
 	from := a.messages[0]
+	if a.OnlyIn != 0 && from.MailboxID != a.OnlyIn {
+		return nil
+	}
 	conn, err := a.manager.opener.toChange(ctx, from.AccountID)
 	if err != nil {
 		return err

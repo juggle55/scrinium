@@ -5,7 +5,8 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type NotificationSettings } from "./api";
 import { language, t } from "./i18n";
-import { installWay, thisDevice } from "./install";
+import { notify } from "./actions";
+import { failedButton, installWay, thisDevice } from "./install";
 import { deviceName } from "./deviceName";
 import { accountsQuery, mailboxesQuery, notificationsQuery, preferencesQuery } from "./queries";
 import { unreadOfShares } from "./shared.ts";
@@ -89,6 +90,17 @@ export function useRenewDevice() {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, []);
+}
+
+/** Says that a button in a notification did not work. The service worker has opened what it is about. */
+export function useFailedButton() {
+  const failed = failedButton.use();
+  useEffect(() => {
+    if (failed) {
+      failedButton.set(undefined);
+      notify(t.notifications.didNotWork[failed], true);
+    }
+  }, [failed]);
 }
 
 /** Keeps the number on the app's icon current while Scrinium is open. The service worker does it otherwise. */

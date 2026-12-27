@@ -17,6 +17,8 @@ export type Entry = {
   long: boolean;
   /** It is being moved, and shows where it would go. */
   pending?: boolean;
+  /** It is no event yet: the time that is being pulled for a new one. */
+  drawn?: boolean;
   /** It is no event, but a task on the day it is due. */
   task?: Task;
 };

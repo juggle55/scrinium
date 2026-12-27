@@ -32,6 +32,7 @@ const patience = 300 * time.Millisecond
 
 // env is a user with one account and a browser, and a push service.
 type env struct {
+	repeated int // reminders that come a second time
 	t        *testing.T
 	db       *sql.DB
 	auth     *auth.Service
@@ -291,6 +292,66 @@ func TestHowMuchIsSaid(t *testing.T) {
 	}
 }
 
+// buttons returns the buttons of the last notification, and what they are for.
+func (e *env) buttons() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	n := e.got[len(e.got)-1]
+	var out []string
+	for _, a := range n.Actions {
+		out = append(out, a.Action+"="+a.Title)
+	}
+	return fmt.Sprint(strings.Join(out, " "), " ", n.Messages, " in ", n.Mailbox)
+}
+
+func TestButtons(t *testing.T) {
+	e := newEnv(t)
+	first := e.deliver("Ada: One")[0]
+	want := fmt.Sprintf("Ada|One|/m/%d", first)
+	e.eventually(want)
+	if got := e.buttons(); got != fmt.Sprintf("seen=Mark as read [%d] in 7", first) {
+		t.Errorf("without an archive folder: %s", got)
+	}
+	e.exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (9, 5, 'Archive', 'archive')`)
+	e.exec(`UPDATE users SET language = 'de'`)
+	second := e.deliver("Ada: Two")[0]
+	want += fmt.Sprintf("\nAda|Two|/m/%d", second)
+	e.eventually(want)
+	if got := e.buttons(); got != fmt.Sprintf("archive=Archivieren seen=Gelesen [%d] in 7", second) {
+		t.Errorf("one: %s", got)
+	}
+	ids := e.deliver("Ada: Three", "Bob: Four")
+	want += "\n2 neue Nachrichten|Bob, Ada|/"
+	e.eventually(want)
+	if got := e.buttons(); got != fmt.Sprintf("seen=Gelesen [%d %d] in 7", ids[1], ids[0]) {
+		t.Errorf("two: %s", got)
+	}
+	e.exec(`UPDATE accounts SET read_only = 1`)
+	third := e.deliver("Ada: Five")[0]
+	e.eventually(want + fmt.Sprintf("\nAda|Five|/m/%d", third))
+	if got := e.buttons(); got != fmt.Sprintf("seen=Gelesen [%d] in 7", third) {
+		t.Errorf("read-only: %s", got)
+	}
+}
+
+func TestTooLongForButtons(t *testing.T) {
+	n := notification{Title: strings.Repeat("x", maxText-200), Path: "/m/1", Language: "de"}
+	list := make([]cache.Arrival, maxMarked)
+	for i := range list {
+		list[i] = cache.Arrival{ID: 1<<53 + int64(i), MailboxID: 7}
+	}
+	n.offer(list, false)
+	text, err := n.text()
+	if err != nil || len(text) > maxText || strings.Contains(string(text), "actions") || !strings.Contains(string(text), `"path":"/m/1"`) {
+		t.Errorf("%d bytes, %v", len(text), err)
+	}
+	n = notification{}
+	n.offer(append(list, cache.Arrival{ID: 1}), false)
+	if n.Actions != nil {
+		t.Errorf("for more than %d messages: %+v", maxMarked, n)
+	}
+}
+
 func TestWhatDoesNotNotify(t *testing.T) {
 	for name, prepare := range map[string]func(e *env, ids []int64){
 		"read meanwhile":     func(e *env, ids []int64) { e.exec(`UPDATE messages SET seen = 1`) },
@@ -514,7 +575,11 @@ func TestLongTexts(t *testing.T) {
 		long := strings.Repeat(r, 1000)
 		for _, list := range [][]cache.Arrival{{{ID: 1 << 60, Sender: long, Subject: long}}, {{ID: 1 << 60, Sender: long}, {Sender: long + "a"}, {Sender: "b" + long}}} {
 			n := about(list, nil, target{detail: "subject", language: "de"})
-			text, _ := json.Marshal(n)
+			n.offer(list, true)
+			text, err := n.text()
+			if err != nil {
+				t.Fatal(err)
+			}
 			if len(text) > maxText || strings.ContainsAny(n.Title+n.Body, "\x00\n\u202e") {
 				t.Errorf("%q: %d bytes, %q", r, len(text), n.Title)
 			}
@@ -549,6 +614,9 @@ func TestSharedInbox(t *testing.T) {
 		e.exec(`UPDATE shares SET notify = 1`)
 		id := e.deliver("Ada: Lunch?")[0]
 		e.eventually(fmt.Sprintf("Ada|Lunch?|/mailbox/7/m/%d", id))
+		if got := e.buttons(); got != fmt.Sprintf("seen=Mark as read [%d] in 7", id) {
+			t.Errorf("shared to read: %s", got)
+		}
 		if e.unread == nil || *e.unread != 2 {
 			t.Errorf("the number is %v", e.unread)
 		}

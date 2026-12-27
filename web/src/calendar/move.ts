@@ -1,6 +1,7 @@
-// Moving events with a pointer, without React.
+// Moving events with a pointer, and pulling new ones, without React.
 
-import { addDays, daysBetween, later, momentOf, type Wall } from "./dates.ts";
+import type { Calendar } from "../api";
+import { addDays, daysBetween, later, momentOf, wall, type Day, type Wall } from "./dates.ts";
 import { minutesOf, moveStart, toTime, type Values } from "./form.ts";
 import { toEntry, type Entry } from "./layout.ts";
 
@@ -34,6 +35,33 @@ export function pullOf(entry: Entry, edge: Pull["edge"], from: Spot, to: Spot): 
 }
 
 export const isStill = (pull: Pull) => pull.days === 0 && pull.minutes === 0;
+
+/** The time of a new event. Of whole days, end is the last one. */
+export type Draft = { start: Wall; end: Wall; allDay: boolean };
+
+/**
+ * The time from one place to another, whichever comes first: all steps that the pointer has touched, or all days. Without
+ * a second place, it is what a click would make of the first one.
+ */
+export function draftOf(days: Day[], from: Spot, to: Spot | undefined, allDay: boolean, zone: string): Draft {
+  const [a, b] = [from, to ?? from].sort((x, y) => x.day - y.day || x.minutes - y.minutes);
+  if (allDay) {
+    return { allDay, start: { day: days[a.day], minutes: 0 }, end: { day: days[b.day], minutes: 0 } };
+  }
+  const place = ({ day, minutes }: Spot, size: number): Wall => ({ day: days[day], minutes: Math.floor(between(0, minutes, 1439) / size) * size });
+  const start = momentOf(place(a, to ? step : 30), zone);
+  const end = momentOf(later(place(b, to ? step : 30), to ? step : 60), zone);
+  // An hour that the clock leaves out has no length.
+  return { allDay, start: wall(start, zone), end: wall(end > start ? end : start + step * 60_000, zone) };
+}
+
+/** What the page shows of it. */
+export function drawnEntry({ start, end, allDay }: Draft, calendar: Calendar, zone: string): Entry {
+  const iso = (at: Wall) => new Date(momentOf(at, zone)).toISOString();
+  const times = allDay ? { start: start.day, end: addDays(end.day, 1) } : { start: iso(start), end: iso(end) };
+  const event = { eventId: 0, calendarId: calendar.id, key: "new", ...times, allDay, title: "", location: "", repeats: false, cancelled: false, declined: false, incomplete: false, fixed: true };
+  return { ...toEntry(event, calendar, zone), pending: true, drawn: true };
+}
 
 /** The event as it would be, for the page. */
 export function moved(entry: Entry, pull: Pull, zone: string): Entry {

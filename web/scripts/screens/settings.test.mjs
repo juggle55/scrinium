@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { notice } from "../writing.mjs";
 import { areas, at, dialog, discard, entry, field, nav, open, pick, sent, stay, type } from "../settings.mjs";
 
 describe("the settings", { concurrency: 4 }, () => {
@@ -502,4 +503,9 @@ for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48
     }
   }, { notified: true, imageSenders: ["travel@example.org"], nameless: [3] });
 }
+
+inBrowser("a button in a notification that did not work: the page says so, in the language of the user", "/inbox/m/1001?failed=archive", wide, async (page) => {
+  await until(page, `${notice}?.includes("Die Nachricht ist nicht archiviert") && location.search === "" && location.pathname === "/inbox/m/1001"`);
+  await until(page, "document.body.innerText.includes('Hi everyone')");
+});
 });

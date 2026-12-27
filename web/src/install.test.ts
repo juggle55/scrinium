@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { installWay, offlinePage, scriptOf } from "./install.ts";
+import { failedAction, installWay, offlinePage, scriptOf } from "./install.ts";
 import { addLanguage, setLanguage } from "./i18n/index.ts";
 
 const agents = {
@@ -97,8 +97,11 @@ test("the service worker steps in only if a page cannot be loaded", async () => 
 
 type Window = { focused: boolean; name: string };
 
+type Answer = { status: number; body?: unknown } | "no network";
+type Setting = { windows?: Window[]; badge?: "works" | "refused"; answer?: Answer; /** openWindow comes too late. */ late?: boolean };
+
 /** Runs sw.js, sends it an event, and returns what it did. */
-async function dispatch(name: string, event: object, windows: Window[] = [], badge: "works" | "refused" = "works") {
+async function dispatch(name: string, event: object, { windows = [], badge = "works", answer, late = false }: Setting = {}) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const did: unknown[] = [];
   const jobs: Promise<unknown>[] = [];
@@ -107,12 +110,22 @@ async function dispatch(name: string, event: object, windows: Window[] = [], bad
     postMessage: (message: { open: string }) => did.push(`${w.name} opens ${message.open}`),
     focus: async () => did.push(`${w.name} focused`),
   }));
+  const show = async (title: string, { body, tag, data, actions = [], renotify }: { body?: string; tag?: string; data: { path?: string }; actions?: { title: string }[]; renotify?: boolean }) =>
+    did.push([title, body, tag, data.path, ...actions.map((a) => `[${a.title}]`), ...(renotify ? ["again"] : [])].join("|"));
   vm.runInNewContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), {
     self: {
       addEventListener: (name: string, handle: (event: unknown) => void) => (handlers[name] = handle),
-      registration: { showNotification: async (title: string, { body, tag, data }: { body?: string; tag?: string; data: { path?: string } }) => did.push([title, body, tag, data.path].join("|")) },
+      registration: { showNotification: show },
       navigator: badge && { setAppBadge: async (n: number) => (badge === "refused" ? Promise.reject(new Error()) : did.push(`badge ${n}`)) },
-      clients: { matchAll: async () => list, openWindow: async (path: string) => did.push(`new window ${path}`) },
+      clients: { matchAll: async () => list, openWindow: async (path: string) => (late ? Promise.reject(new Error("no click")) : did.push(`new window ${path}`)) },
+    },
+    fetch: async (path: string, { method, body, headers }: { method: string; body: string; headers: Record<string, string> }) => {
+      did.push(`${method} ${path} ${body}`);
+      assert.equal(headers["Content-Type"], "application/json");
+      if (!answer || answer === "no network") {
+        throw new TypeError("no network");
+      }
+      return { ok: answer.status < 300, json: async () => answer.body };
     },
   });
   handlers[name]({ ...event, waitUntil: (job: Promise<unknown>) => jobs.push(job) });
@@ -130,16 +143,54 @@ test("every push message becomes a notification", async () => {
 
 test("a click opens the message in a window that is there, or in a new one", async () => {
   const notification = { close: () => undefined, data: { path: "/m/7" } };
-  const click = (windows: Window[]) => dispatch("notificationclick", { notification }, windows);
+  const click = (windows: Window[]) => dispatch("notificationclick", { notification }, { windows });
   assert.equal(await click([]), "new window /m/7");
   assert.equal(await click([{ focused: false, name: "a" }, { focused: true, name: "b" }]), "b opens /m/7, b focused");
   assert.equal(await click([{ focused: false, name: "a" }]), "a opens /m/7, a focused");
 });
 
 test("the number on the icon comes with a notification, if the browser has one", async () => {
-  const push = (unread: unknown, badge?: "refused") => dispatch("push", { data: { json: () => ({ title: "Ada", unread }) } }, [], badge);
+  const push = (unread: unknown, badge?: "refused") => dispatch("push", { data: { json: () => ({ title: "Ada", unread }) } }, { badge });
   assert.equal(await push(3), "Ada|||, badge 3");
   assert.equal(await push(0), "Ada|||, badge 0");
   assert.equal(await push(undefined), "Ada|||");
   assert.equal(await push(3, "refused"), "Ada|||");
+});
+
+const message = { path: "/m/7", messages: [7], mailbox: 3, title: "Ada", failed: "That did not work." };
+const press = (action: string, setting: Setting, data: object = message) => dispatch("notificationclick", { action, notification: { close: () => undefined, data } }, setting);
+
+test("a notification has the buttons that the server names, and one that comes again says so", async () => {
+  const actions = [{ action: "archive", title: "Archive" }, { action: "seen", title: "Mark as read" }];
+  const push = (more: object) => dispatch("push", { data: { json: () => ({ title: "Ada", body: "Hi", path: "/m/7", tag: "mail-7", ...more }) } });
+  assert.equal(await push({ actions }), "Ada|Hi|mail-7|/m/7|[Archive]|[Mark as read]");
+  assert.equal(await push({ again: true }), "Ada|Hi|mail-7|/m/7|again");
+  assert.equal(await push({ again: true, tag: undefined }), "Ada|Hi||/m/7"); // browsers refuse that without a tag
+});
+
+test("the buttons of a notification ask the server, and open nothing", async () => {
+  assert.equal(await press("archive", { answer: { status: 200, body: { unread: 2 } } }), 'POST /api/v1/notifications/messages {"messages":[7],"mailbox":3,"action":"archive"}, badge 2');
+  assert.equal(await press("seen", { answer: { status: 200, body: {} } }), 'POST /api/v1/notifications/messages {"messages":[7],"mailbox":3,"action":"seen"}');
+  assert.equal(await press("later", { answer: { status: 204 } }, { path: "/calendar/list/2026-12-24?event=5", mark: "ab" }), 'POST /api/v1/notifications/again {"mark":"ab"}');
+});
+
+test("a button that does not work opens the message, and never does nothing", async () => {
+  const asked = 'POST /api/v1/notifications/messages {"messages":[7],"mailbox":3,"action":"archive"}, ';
+  for (const answer of [{ status: 401 }, { status: 502 }, "no network"] as const) {
+    assert.equal(await press("archive", { answer }), `${asked}new window /m/7?failed=archive`);
+    assert.equal(await press("archive", { answer, windows: [{ focused: true, name: "a" }] }), `${asked}a opens /m/7?failed=archive, a focused`);
+    assert.equal(await press("archive", { answer, late: true }), `${asked}Ada|That did not work.||/m/7`);
+  }
+  assert.match(await press("later", { answer: { status: 404 } }, { path: "/calendar/list/2026-12-24?event=5", mark: "ab" }), /new window \/calendar\/list\/2026-12-24\?event=5&failed=later$/);
+});
+
+test("the page knows from a link which button did not work", () => {
+  assert.deepEqual(["/m/7", "/m/7?failed=seen", "/calendar/list/2026-12-24?event=5&key=&failed=later", "/m/7?failed=toString", "?failed=archive"].map(failedAction), [undefined, "seen", "later", undefined, "archive"]);
+});
+
+test("the service worker uses addresses that the API has", () => {
+  const client = readFileSync(new URL("./apiClient.ts", import.meta.url), "utf8");
+  const used = [...readFileSync(new URL("../public/sw.js", import.meta.url), "utf8").matchAll(/"(\/api\/v1\/[^"]+)"/g)].map((m) => m[1]);
+  assert.equal(used.length, 2);
+  used.forEach((path) => assert.ok(client.includes(`"POST", "${path}"`), path));
 });

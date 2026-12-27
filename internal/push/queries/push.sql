@@ -86,7 +86,23 @@ WHERE u.reminders AND EXISTS (SELECT 1 FROM push_devices AS d JOIN sessions AS s
 ORDER BY u.id;
 
 -- name: MarkShown :execrows
-INSERT OR IGNORE INTO shown_reminders (user_id, mark, expires_at) VALUES (?, ?, ?);
+INSERT OR IGNORE INTO shown_reminders (user_id, mark, at, expires_at) VALUES (?, ?, ?, ?);
+
+-- name: RemindAgain :execrows
+UPDATE shown_reminders SET again_at = @again_at, expires_at = MAX(expires_at, CAST(@expires_at AS INTEGER)) WHERE user_id = @user_id AND mark = @mark AND at > 0;
+
+-- name: RemindersAgain :many
+SELECT mark, at, again_at FROM shown_reminders WHERE user_id = ? AND again_at > 0 ORDER BY again_at, mark;
+
+-- name: TakeReminderAgain :execrows
+UPDATE shown_reminders SET again_at = 0 WHERE user_id = ? AND mark = ? AND again_at = ?;
+
+-- name: MayArchive :one
+-- Whether a user can move messages of an inbox to the archive: it has one, and is not only to be read.
+SELECT EXISTS (SELECT 1 FROM accounts AS a JOIN mailboxes AS b ON b.account_id = a.id AND b.role = 'archive'
+    WHERE a.id = @account_id AND NOT a.read_only AND (a.user_id = @user_id OR EXISTS (
+        SELECT 1 FROM working_shares AS w LEFT JOIN mailboxes AS i ON i.id = w.mailbox_id
+        WHERE w.grantee_id = @user_id AND w.permission = 'write' AND (w.account_id = a.id OR (i.account_id = a.id AND i.role = 'inbox')))));
 
 -- name: SetRemindersChecked :exec
 UPDATE users SET reminders_checked_at = ? WHERE id = ?;

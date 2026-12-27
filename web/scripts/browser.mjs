@@ -41,7 +41,9 @@ export function inBrowser(name, at, size, run, options) {
 const helpers = `
   window.visible = (el) => !!el && el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 1;
   window.all = (selector) => [...document.querySelectorAll(selector)].filter(visible);
-  window.button = (name) => all("button, a[href]").find((b) => (b.getAttribute("aria-label") ?? b.innerText).split("\\n").some((line) => line.trim().startsWith(name)));
+  // The one with exactly this name, or else one that begins with it.
+  const named = (says) => all("button, a[href]").find((b) => (b.getAttribute("aria-label") ?? b.innerText).split("\\n").some((line) => says(line.trim())));
+  window.button = (name) => named((line) => line === name) ?? named((line) => line.startsWith(name));
   window.rail = () => all("nav").find((n) => n.getAttribute("aria-label") === "Konten und Seiten");
   window.folders = () => all("nav").find((n) => n.getAttribute("aria-label") === "Ordner");
   window.current = (nav) => [...(nav?.querySelectorAll("[aria-current=page]") ?? [])].map((b) => (b.getAttribute("aria-label") ?? b.querySelector("span[title]")?.title ?? b.innerText).split(",")[0]).join("|");

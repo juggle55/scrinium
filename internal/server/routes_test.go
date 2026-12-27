@@ -175,6 +175,8 @@ var routes = map[string][]routeCall{
 	},
 	"GET /api/v1/mailboxes/{id}/contents": {{path: "/api/v1/mailboxes/$mailbox/contents", code: "noFolder"}},
 	"POST /api/v1/mailboxes/{id}/empty":   {{path: "/api/v1/mailboxes/$mailbox/empty", body: `{"uidValidity":1,"uidNext":9}`, code: "noFolder", writes: true}},
+	"POST /api/v1/mailboxes/{id}/seen":    {{path: "/api/v1/mailboxes/$mailbox/seen", body: `{"uidValidity":0,"uidNext":0}`, code: "noFolder", writes: true}},
+	"POST /api/v1/mailboxes/{id}/unseen":  {{path: "/api/v1/mailboxes/$mailbox/unseen", body: `{"uidValidity":1,"uids":[1]}`, code: "noFolder", writes: true}},
 	"GET /api/v1/messages":                {{path: "/api/v1/messages?mailbox=$mailbox", code: "noFolder"}},
 	"GET /api/v1/messages/find":           nil, // only one's own, see TestFindMessage
 	"GET /api/v1/messages/{id}": {
@@ -244,6 +246,11 @@ var routes = map[string][]routeCall{
 	"PUT /api/v1/notifications/device": nil, // the one of the session
 	"POST /api/v1/notifications/test":  nil, // the same
 
+	"POST /api/v1/notifications/messages": {
+		{path: "/api/v1/notifications/messages", body: `{"messages":[$ownMessage],"mailbox":$mailbox,"action":"seen"}`, code: "noFolder", writes: true},
+		{path: "/api/v1/notifications/messages", body: `{"messages":[$message],"mailbox":$ownMailbox,"action":"seen"}`, status: oneByOne, writes: true},
+	},
+	"POST /api/v1/notifications/again":          nil, // finds only one's own, see TestReminderAgain
 	"DELETE /api/v1/notifications/devices/{id}": {{path: "/api/v1/notifications/devices/$device", status: nothingToDo, writes: true}},
 	"PUT /api/v1/notifications/accounts/{id}":   {{path: "/api/v1/notifications/accounts/$account", body: `{"notify":false}`, status: nothingToDo, writes: true}},
 

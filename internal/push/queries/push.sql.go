@@ -190,21 +190,47 @@ func (q *Queries) ForgetSubscription(ctx context.Context, arg ForgetSubscription
 }
 
 const markShown = `-- name: MarkShown :execrows
-INSERT OR IGNORE INTO shown_reminders (user_id, mark, expires_at) VALUES (?, ?, ?)
+INSERT OR IGNORE INTO shown_reminders (user_id, mark, at, expires_at) VALUES (?, ?, ?, ?)
 `
 
 type MarkShownParams struct {
 	UserID    int64
 	Mark      []byte
+	At        int64
 	ExpiresAt int64
 }
 
 func (q *Queries) MarkShown(ctx context.Context, arg MarkShownParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markShown, arg.UserID, arg.Mark, arg.ExpiresAt)
+	result, err := q.db.ExecContext(ctx, markShown,
+		arg.UserID,
+		arg.Mark,
+		arg.At,
+		arg.ExpiresAt,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const mayArchive = `-- name: MayArchive :one
+SELECT EXISTS (SELECT 1 FROM accounts AS a JOIN mailboxes AS b ON b.account_id = a.id AND b.role = 'archive'
+    WHERE a.id = ?1 AND NOT a.read_only AND (a.user_id = ?2 OR EXISTS (
+        SELECT 1 FROM working_shares AS w LEFT JOIN mailboxes AS i ON i.id = w.mailbox_id
+        WHERE w.grantee_id = ?2 AND w.permission = 'write' AND (w.account_id = a.id OR (i.account_id = a.id AND i.role = 'inbox')))))
+`
+
+type MayArchiveParams struct {
+	AccountID int64
+	UserID    int64
+}
+
+// Whether a user can move messages of an inbox to the archive: it has one, and is not only to be read.
+func (q *Queries) MayArchive(ctx context.Context, arg MayArchiveParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, mayArchive, arg.AccountID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const othersToNotify = `-- name: OthersToNotify :many
@@ -268,6 +294,30 @@ func (q *Queries) PutDevice(ctx context.Context, arg PutDeviceParams) error {
 	return err
 }
 
+const remindAgain = `-- name: RemindAgain :execrows
+UPDATE shown_reminders SET again_at = ?1, expires_at = MAX(expires_at, CAST(?2 AS INTEGER)) WHERE user_id = ?3 AND mark = ?4 AND at > 0
+`
+
+type RemindAgainParams struct {
+	AgainAt   int64
+	ExpiresAt int64
+	UserID    int64
+	Mark      []byte
+}
+
+func (q *Queries) RemindAgain(ctx context.Context, arg RemindAgainParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, remindAgain,
+		arg.AgainAt,
+		arg.ExpiresAt,
+		arg.UserID,
+		arg.Mark,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const remindedUsers = `-- name: RemindedUsers :many
 SELECT u.id, u.time_zone, u.reminders_checked_at, u.reminders_since FROM users AS u
 WHERE u.reminders AND EXISTS (SELECT 1 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ?1 AND d.user_id = u.id)
@@ -296,6 +346,39 @@ func (q *Queries) RemindedUsers(ctx context.Context, now string) ([]RemindedUser
 			&i.RemindersCheckedAt,
 			&i.RemindersSince,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const remindersAgain = `-- name: RemindersAgain :many
+SELECT mark, at, again_at FROM shown_reminders WHERE user_id = ? AND again_at > 0 ORDER BY again_at, mark
+`
+
+type RemindersAgainRow struct {
+	Mark    []byte
+	At      int64
+	AgainAt int64
+}
+
+func (q *Queries) RemindersAgain(ctx context.Context, userID int64) ([]RemindersAgainRow, error) {
+	rows, err := q.db.QueryContext(ctx, remindersAgain, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RemindersAgainRow
+	for rows.Next() {
+		var i RemindersAgainRow
+		if err := rows.Scan(&i.Mark, &i.At, &i.AgainAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -419,6 +502,24 @@ type StartRemindersParams struct {
 func (q *Queries) StartReminders(ctx context.Context, arg StartRemindersParams) error {
 	_, err := q.db.ExecContext(ctx, startReminders, arg.TimeZone, arg.Now, arg.UserID)
 	return err
+}
+
+const takeReminderAgain = `-- name: TakeReminderAgain :execrows
+UPDATE shown_reminders SET again_at = 0 WHERE user_id = ? AND mark = ? AND again_at = ?
+`
+
+type TakeReminderAgainParams struct {
+	UserID  int64
+	Mark    []byte
+	AgainAt int64
+}
+
+func (q *Queries) TakeReminderAgain(ctx context.Context, arg TakeReminderAgainParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, takeReminderAgain, arg.UserID, arg.Mark, arg.AgainAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const target = `-- name: Target :one

@@ -20,11 +20,26 @@ export const newVersion = createStore(false);
 /** Whether a provider has just sent the browser back. Without the accounts, the sign-in was started before the areas had addresses. */
 export const isReturn = ({ pathname, search }: { pathname: string; search: string }) => /^\/settings(\/accounts)?\/?$/.test(pathname) && search === "?signin";
 
+type Button = keyof typeof t.notifications.didNotWork;
+
+/** The button of a notification that did not work, until the page has said so. That needs a login, and the language of the user. */
+export const failedButton = createStore<Button | undefined>(undefined);
+
+/** The same, if a link is about one. */
+export function failedAction(link: string): Button | undefined {
+  const failed = new URLSearchParams(link.split("?")[1]).get("failed");
+  return failed === "archive" || failed === "seen" || failed === "later" ? failed : undefined;
+}
+
 /** Once, before anything is rendered: browsers make the offer early. */
 export function startApp() {
   const { pathname, search } = window.location;
   if (isReturn(window.location)) {
     navigate("/settings/accounts", { replace: true, state: {} }); // what is after the "?" goes away, too
+  }
+  if (failedAction(search)) {
+    navigate(pathname, { replace: true, state: {} });
+    failedButton.set(failedAction(search));
   }
   if (pathname.startsWith("/calendar/") && search) {
     navigate(pathname, { replace: true, state: {} }); // closing the event leads here
@@ -41,6 +56,7 @@ export function startApp() {
     navigator.serviceWorker.addEventListener("message", (e: MessageEvent<{ open?: string }>) => {
       if (e.data.open?.startsWith("/")) {
         followLink(e.data.open);
+        failedButton.set(failedAction(e.data.open));
       }
     });
     navigator.serviceWorker.register("/sw.js").catch((err: unknown) => console.warn("no service worker:", err));

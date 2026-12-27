@@ -17,11 +17,11 @@ import { FloatingButton } from "../ui/FloatingButton";
 import { CalendarBar } from "./Bar";
 import { calendarPath, move, visibleDays, wall, type Day, type View } from "./dates.ts";
 import EventDetails from "./EventDetails";
-import EventForm from "./EventForm";
+import EventForm, { calendarForNew } from "./EventForm";
 import { type PageState } from "./events.ts";
 import { formatWhen } from "./format.ts";
 import type { Entry } from "./layout.ts";
-import { moved, type Pull } from "./move.ts";
+import { draftOf, drawnEntry, moved, type Pull, type Spot } from "./move.ts";
 import { moveEvent } from "./moveEvent";
 import List from "./List";
 import Month from "./Month";
@@ -45,6 +45,13 @@ export type ViewProps = {
   /** An event is being pulled somewhere, perhaps by a finger, or not any more. Missing while the last one is stored. */
   onPull?: (entry: Entry, pull?: Pull, finger?: boolean) => void;
   onDrop?: (entry: Entry, pull: Pull) => void;
+  /**
+   * The time of a new event is being pulled from one place to another, or not any more. Without a second place, it
+   * has the usual length. Missing if there is no calendar to write into.
+   */
+  onDraw?: (from?: Spot, to?: Spot, finger?: boolean) => void;
+  /** It was let go there. */
+  onDrawn?: (from: Spot, to?: Spot) => void;
 };
 
 type Props = { /** The form for a message, in the place of an event. */ writing?: ReactNode };
@@ -130,7 +137,7 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
     lastOpen.current = selected;
   }, [selected]);
 
-  const { createAt, createNext } = useNewEvent(place);
+  const { createAt, createDraft, createNext } = useNewEvent(place);
   const show = (state: PageState, replace = false, at: Day = day) => navigate(calendarPath(view, at), { replace, state });
   const go = (nextView: View, nextDay: Day) => navigate(calendarPath(nextView, nextDay));
   const step = (direction: 1 | -1) => go(view, move(view, day, direction, narrow));
@@ -155,7 +162,17 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
   const loading = !events.data ? !events.isError : status?.state === "syncing";
   // Where an event would go. It stays there until the server has answered and the list is new.
   const [target, setTarget] = useState<{ entry: Entry; stored: boolean; finger?: boolean }>();
-  const shown = useMemo(() => (target ? entries.map((e) => (e.key === target.entry.key ? target.entry : e)) : entries), [entries, target]);
+  const shown = useMemo(
+    () => (!target ? entries : target.entry.drawn ? [...entries, target.entry] : entries.map((e) => (e.key === target.entry.key ? target.entry : e))),
+    [entries, target],
+  );
+  const draft = (from: Spot, to?: Spot) => draftOf(days, from, to, view === "month", timeZone);
+  const onDraw = (from?: Spot, to?: Spot, finger?: boolean) => {
+    const calendar = calendarForNew(list ?? []);
+    const entry = from && calendar && drawnEntry(draft(from, to), calendar, timeZone);
+    // The pointer moves more often than the time.
+    setTarget((now) => (entry && now && now.entry.event.start === entry.event.start && now.entry.event.end === entry.event.end ? now : entry && { entry, stored: false, finger }));
+  };
   const onPull = (entry: Entry, pull?: Pull, finger?: boolean) => setTarget(pull && { entry: moved(entry, pull, timeZone), stored: false, finger });
   const onDrop = async (entry: Entry, pull: Pull) => {
     setTarget({ entry: moved(entry, pull, timeZone), stored: true });
@@ -189,6 +206,7 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
     onDay: (d) => go("day", d),
     onNew: createAt,
     ...(!target?.stored && { onPull, onDrop: (entry, pull) => void onDrop(entry, pull) }),
+    ...(!target?.stored && createDraft && { onDraw, onDrawn: (from, to) => createDraft(draft(from, to)) }),
   };
   const panel = writing || (open ? (
     <EventDetails

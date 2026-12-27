@@ -29,6 +29,10 @@ export const longDay = { weekday: "long", day: "numeric", month: "long", year: "
 
 export const formatTime = (iso: string, timeZone: string) => format({ timeStyle: "short", timeZone }).format(Date.parse(iso));
 
+/** From when to when, with the days if there are two. */
+export const formatTimes = (start: string, end: string, timeZone: string) =>
+  format({ hour: "numeric", minute: "2-digit", timeZone }).formatRange(Date.parse(start), Date.parse(end));
+
 /** The label of a line between the hours. */
 export const formatHour = (hour: number) =>
   format({ hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2026, 0, 1, hour));
@@ -46,8 +50,8 @@ export function formatWhen({ event, firstDay, lastDay }: Entry, timeZone: string
 }
 
 /** A private event of someone else says only that they are busy, and a birthday how old someone is. */
-export const eventTitle = ({ event }: Entry) =>
-  event.busy ? t.event.busy : event.birthday?.age ? t.birthdays.withAge({ name: event.title, age: String(event.birthday.age) }) : event.title || t.event.noTitle;
+export const eventTitle = ({ event, drawn }: Entry) =>
+  drawn ? t.form.create : event.busy ? t.event.busy : event.birthday?.age ? t.birthdays.withAge({ name: event.title, age: String(event.birthday.age) }) : event.title || t.event.noTitle;
 
 /** For screen readers: day, time, title, calendar. */
 export function describe(entry: Entry, timeZone: string): string {

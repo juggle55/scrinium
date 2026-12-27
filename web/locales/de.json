@@ -674,6 +674,13 @@
     "movedBack": "{n, plural, =1 {Nachricht} other {# Nachrichten}} zurückverschoben",
     "notChanged": "{n, plural, =1 {Nachricht} other {# Nachrichten}} nicht geändert. {reason}",
     "notMovedBack": "{n, plural, =1 {Nachricht} other {# Nachrichten}} nicht zurückverschoben. {reason}",
+    "markAll": "Alles als gelesen",
+    "marking": "{done, plural, other {#}} von {all, plural, other {# Nachrichten}} als gelesen markiert…",
+    "markedRead": "{n, plural, =1 {Nachricht} other {# Nachrichten}} als gelesen markiert",
+    "markedUnread": "{n, plural, =1 {Nachricht} other {# Nachrichten}} wieder ungelesen",
+    "notMarked": "{n, plural, one {# Nachricht ist} other {# Nachrichten sind}} noch übrig. {reason}",
+    "markingFailed": "Nicht alles ließ sich als gelesen markieren. {reason}",
+    "noneUnread": "Hier ist nichts ungelesen.",
     "undo": "Rückgängig",
     "removeOthers": "Auch andere Nachrichten entfernen?",
     "removeOthersText": "{reason} Wenn du fortfährst, werden diese endgültig gelöscht. Ein anderes Mailprogramm hat sie markiert, meistens weil du sie dort gelöscht hast.",
@@ -942,6 +949,11 @@
     "turnOff": "Für dieses Gerät ausschalten",
     "test": "Zum Test eine schicken",
     "testSent": "Abgeschickt. Sie sollte gleich erscheinen.",
+    "didNotWork": {
+      "archive": "Der Knopf in der Benachrichtigung hat nicht funktioniert: Die Nachricht ist nicht archiviert.",
+      "seen": "Der Knopf in der Benachrichtigung hat nicht funktioniert: Es ist nichts als gelesen markiert.",
+      "later": "Der Knopf in der Benachrichtigung hat nicht funktioniert: Du wirst nicht noch einmal erinnert."
+    },
     "states": {
       "on": "Für dieses Gerät eingeschaltet.",
       "insecure": "Dafür braucht es eine sichere Adresse, die mit https:// beginnt. Du hast Scrinium ohne sie geöffnet.",
@@ -2118,6 +2130,7 @@
     "eventNeverHappens": "Mit dieser Wiederholung findet der Termin nie statt.",
     "eventNotMovable": "Dieser Termin wiederholt sich auf ungewöhnliche Weise, deshalb kann Scrinium ihn nicht im Ganzen verschieben. Wähle eine andere Wiederholung oder ändere nur einzelne Termine.",
     "eventReminder": "Diese Erinnerung ist ungültig.",
+    "noReminder": "Diese Erinnerung gibt es nicht mehr.",
     "eventOnlyOne": "Ein einzelner Termin einer Serie kann sich nicht wiederholen.",
     "eventNotEditable": "Scrinium kann diesen Termin nicht sicher ändern. Nimm dafür das Programm, das ihn erstellt hat.",
     "eventMisfits": "Einzeln geänderte Termine, die nicht mehr in die Serie passen: {count}.",
@@ -2254,7 +2267,11 @@
     "backMany": "{n, plural, one {Eine Nachricht ist wieder da} other {# Nachrichten sind wieder da}}",
     "unanswered": "{n, plural, one {Dir hat noch niemand geantwortet} other {Auf # deiner Nachrichten hat noch niemand geantwortet}}",
     "newLoginText": "Warst du das nicht? Melde das Gerät in den Einstellungen ab und ändere dein Passwort.",
-    "unknownBrowser": "ein unbekannter Browser"
+    "unknownBrowser": "ein unbekannter Browser",
+    "archive": "Archivieren",
+    "markRead": "Gelesen",
+    "later": "In 10 Minuten",
+    "failed": "Das hat nicht geklappt. Tippe hier, um es zu öffnen."
   },
   "answer": {
     "accepted": {

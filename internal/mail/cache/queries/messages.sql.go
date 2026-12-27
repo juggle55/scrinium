@@ -190,6 +190,24 @@ func (q *Queries) Exchanged(ctx context.Context, arg ExchangedParams) ([]Exchang
 	return items, nil
 }
 
+const folderReach = `-- name: FolderReach :one
+SELECT CAST(COALESCE(b.uidvalidity, 0) AS INTEGER) AS uidvalidity, CAST(COALESCE((SELECT MAX(m.uid) FROM messages AS m WHERE m.mailbox_id = b.id), 0) + 1 AS INTEGER) AS uidnext
+FROM mailboxes AS b WHERE b.id = ?
+`
+
+type FolderReachRow struct {
+	UIDValidity int64
+	UIDNext     int64
+}
+
+// The UID after the last one that is here.
+func (q *Queries) FolderReach(ctx context.Context, id int64) (FolderReachRow, error) {
+	row := q.db.QueryRowContext(ctx, folderReach, id)
+	var i FolderReachRow
+	err := row.Scan(&i.UIDValidity, &i.UIDNext)
+	return i, err
+}
+
 const forgetLater = `-- name: ForgetLater :exec
 DELETE FROM later WHERE state <> 'back' AND cached_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
@@ -300,6 +318,45 @@ func (q *Queries) Locate(ctx context.Context, arg LocateParams) ([]LocateRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const markAllSeenHere = `-- name: MarkAllSeenHere :exec
+INSERT OR IGNORE INTO seen_here (user_id, message_id)
+SELECT CAST(?1 AS INTEGER), m.id FROM messages AS m WHERE m.mailbox_id = ?2 AND m.uid IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+`
+
+type MarkAllSeenHereParams struct {
+	UserID    int64
+	MailboxID int64
+	UIDs      string
+}
+
+func (q *Queries) MarkAllSeenHere(ctx context.Context, arg MarkAllSeenHereParams) error {
+	_, err := q.db.ExecContext(ctx, markAllSeenHere, arg.UserID, arg.MailboxID, arg.UIDs)
+	return err
+}
+
+const markAllUnseenHere = `-- name: MarkAllUnseenHere :exec
+DELETE FROM seen_here WHERE user_id = ?1 AND message_id IN (
+    SELECT m.id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+    WHERE m.mailbox_id = ?2 AND COALESCE(b.uidvalidity, 0) = CAST(?3 AS INTEGER) AND m.uid IN (SELECT value FROM json_each(CAST(?4 AS TEXT))))
+`
+
+type MarkAllUnseenHereParams struct {
+	UserID      int64
+	MailboxID   int64
+	UIDValidity int64
+	UIDs        string
+}
+
+func (q *Queries) MarkAllUnseenHere(ctx context.Context, arg MarkAllUnseenHereParams) error {
+	_, err := q.db.ExecContext(ctx, markAllUnseenHere,
+		arg.UserID,
+		arg.MailboxID,
+		arg.UIDValidity,
+		arg.UIDs,
+	)
+	return err
 }
 
 const markSeenHere = `-- name: MarkSeenHere :execrows
@@ -622,6 +679,39 @@ func (q *Queries) SeenHere(ctx context.Context, ids string) ([]SeenHere, error) 
 	return items, nil
 }
 
+const seenHereIn = `-- name: SeenHereIn :many
+SELECT m.uid FROM seen_here AS h JOIN messages AS m ON m.id = h.message_id WHERE m.mailbox_id = ? AND h.user_id = ?
+`
+
+type SeenHereInParams struct {
+	MailboxID int64
+	UserID    int64
+}
+
+// What a user has read in a folder without the server knowing it.
+func (q *Queries) SeenHereIn(ctx context.Context, arg SeenHereInParams) ([]uint32, error) {
+	rows, err := q.db.QueryContext(ctx, seenHereIn, arg.MailboxID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uint32
+	for rows.Next() {
+		var uid uint32
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		items = append(items, uid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setSnippet = `-- name: SetSnippet :exec
 
 UPDATE messages SET snippet = ?1 WHERE mailbox_id = ?2 AND uid = ?3 AND snippet IS NOT ?1
@@ -697,6 +787,48 @@ SELECT uid FROM messages WHERE mailbox_id = ?
 
 func (q *Queries) UIDs(ctx context.Context, mailboxID int64) ([]uint32, error) {
 	rows, err := q.db.QueryContext(ctx, uIDs, mailboxID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uint32
+	for rows.Next() {
+		var uid uint32
+		if err := rows.Scan(&uid); err != nil {
+			return nil, err
+		}
+		items = append(items, uid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unreadIn = `-- name: UnreadIn :many
+SELECT m.uid FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+WHERE m.mailbox_id = ?1 AND COALESCE(b.uidvalidity, 0) = CAST(?2 AS INTEGER) AND m.uid < ?3 AND NOT m.seen
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?4)
+ORDER BY m.uid
+`
+
+type UnreadInParams struct {
+	MailboxID   int64
+	UIDValidity int64
+	Before      uint32
+	UserID      int64
+}
+
+func (q *Queries) UnreadIn(ctx context.Context, arg UnreadInParams) ([]uint32, error) {
+	rows, err := q.db.QueryContext(ctx, unreadIn,
+		arg.MailboxID,
+		arg.UIDValidity,
+		arg.Before,
+		arg.UserID,
+	)
 	if err != nil {
 		return nil, err
 	}

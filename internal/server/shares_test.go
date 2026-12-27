@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -50,6 +51,7 @@ var whenShared = map[string][]shareResult{
 	"PUT /api/v1/accounts/{id}/auth-server":         {{likeNothing, likeNothing}},
 	"POST /api/v1/oauth/{provider}/start":           {{likeNothing, likeNothing}},
 	"PUT /api/v1/notifications/accounts/{id}":       {{likeNothing, likeNothing}},
+	"POST /api/v1/notifications/messages":           {{works, works}, {works, works}},
 	"PUT /api/v1/accounts/{id}/archive":             {{reading, owner}, {reading, owner}, {reading, owner}},
 	"POST /api/v1/accounts/{id}/senders":            {{reading, owner}},
 	"PATCH /api/v1/accounts/{id}/senders/{sender}":  {{likeNothing, likeNothing}},
@@ -66,6 +68,9 @@ var whenShared = map[string][]shareResult{
 	"DELETE /api/v1/mailboxes/{id}":        {{reading, owner}},
 	"GET /api/v1/mailboxes/{id}/contents":  {{owner, owner}},
 	"POST /api/v1/mailboxes/{id}/empty":    {{reading, owner}},
+	// Everyone reads for themselves, or for all if they may change what is in it.
+	"POST /api/v1/mailboxes/{id}/seen":   {{works, works}},
+	"POST /api/v1/mailboxes/{id}/unseen": {{works, works}},
 
 	"GET /api/v1/messages":                   {{works, works}},
 	"GET /api/v1/views/{view}":               {{works, works}},
@@ -489,4 +494,59 @@ func TestWithWhom(t *testing.T) {
 	if got := decode[sharing](t, s.call(s.alice, "GET", strings.TrimSuffix(path, "/"), "", 200)); len(got.Shares) != 1 || !got.Shares[0].Locked {
 		t.Errorf("a locked user keeps the share: %+v", got)
 	}
+}
+
+// TestMarkSharedFolder marks a folder of someone else as read: for oneself, or for everyone.
+func TestMarkSharedFolder(t *testing.T) {
+	message := func(n int) string {
+		return fmt.Sprintf("From: anna@x.test\nTo: alice@example.test\nSubject: m%d\nMessage-ID: <%d@x.test>\n\nHello", n, n)
+	}
+	s, ids := sharedAccount(t, message(1), message(2))
+	path := s.shareInbox(shares.Mailbox, shares.Read)
+	box := fmt.Sprint("/api/v1/mailboxes/", s.inbox()[0].MailboxID)
+	mark := func() folderMarked {
+		t.Helper()
+		return decode[folderMarked](t, s.call(s.bob, "POST", box+"/seen", `{"uidValidity":0,"uidNext":0}`, 200))
+	}
+	unmark := func(m folderMarked) {
+		t.Helper()
+		body, err := json.Marshal(folderUnmark{UIDValidity: m.UIDValidity, UIDs: m.UIDs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.call(s.bob, "POST", box+"/unseen", string(body), 204)
+	}
+	unread := func(cookie *http.Cookie) int {
+		t.Helper()
+		return s.folders(cookie)["INBOX"].Unread
+	}
+	m := mark()
+	if len(m.UIDs) != 2 || m.Left != 0 || unread(s.bob) != 0 || unread(s.alice) != 2 || s.seen(ids[0]) {
+		t.Errorf("%+v, unread: %d for bob, %d for alice", m, unread(s.bob), unread(s.alice))
+	}
+	if again := mark(); len(again.UIDs) != 0 {
+		t.Errorf("again: %+v", again)
+	}
+	unmark(m)
+	if unread(s.bob) != 2 {
+		t.Errorf("taken back: %d are unread", unread(s.bob))
+	}
+
+	s.shareInbox(shares.Mailbox, shares.Write)
+	m = mark()
+	if len(m.UIDs) != 2 || unread(s.alice) != 0 {
+		t.Errorf("for everyone: %+v, %d unread for alice", m, unread(s.alice))
+	}
+	unmark(m)
+	if unread(s.alice) != 2 {
+		t.Errorf("taken back: %d unread for alice", unread(s.alice))
+	}
+	log := decode[sharing](t, s.call(s.alice, "GET", path, "", 200)).Log
+	if len(log) != 2 || log[0].Action != shares.Unseen || log[1].Action != shares.Seen || log[1].Count != 2 || log[1].Who != "bob" {
+		t.Errorf("log = %+v", log)
+	}
+	for _, body := range []string{`{"uidValidity":1,"uids":[]}`, `{"uidValidity":1,"uids":[0]}`, `{"uidValidity":-1,"uids":[1]}`, `{"uidValidity":1,"uids":[4294967296]}`} {
+		s.call(s.bob, "POST", box+"/unseen", body, 400)
+	}
+	s.call(s.bob, "POST", box+"/seen", `{"uidValidity":1,"uidNext":4294967296}`, 400)
 }

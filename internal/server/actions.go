@@ -30,6 +30,8 @@ type actionRequest struct {
 	MailboxID int64           `json:"mailboxId,omitempty"` // only for move
 	// AllowExpunge confirms the code othersDeleted.
 	AllowExpunge bool `json:"allowExpunge,omitempty"`
+
+	onlyIn int64 // see mailsync.Request
 }
 
 type actionResult struct {
@@ -138,7 +140,7 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 		}
 	}
 	for g, ids := range groups {
-		r := mailsync.Request{UserID: g.owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge}
+		r := mailsync.Request{UserID: g.owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge, OnlyIn: in.onlyIn}
 		var done []mailsync.Result
 		var err error
 		if g.shared {

@@ -42,10 +42,12 @@ self.addEventListener("push", (event) => {
   } catch {
     // Shows the name only.
   }
-  const { title, body, path, tag, lang, unread } = message;
+  const { title, body, path, tag, lang, unread, again, actions = [], messages, mailbox, mark, failed } = message;
+  // The data stays with the notification, perhaps until a newer version of this file gets the click.
+  const data = { path, messages, mailbox, mark, failed, title, lang };
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(title || "Scrinium", { body, tag, lang, icon: "/icon-192.png", data: { path } }),
+      self.registration.showNotification(title || "Scrinium", { body, tag, lang, icon: "/icon-192.png", data, actions, renotify: !!again && !!tag }),
       showUnread(unread),
     ]),
   );
@@ -53,8 +55,36 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(open(event.notification.data?.path ?? "/"));
+  const data = event.notification.data ?? {};
+  event.waitUntil(event.action ? act(event.action, data) : open(data.path ?? "/"));
 });
+
+/**
+ * What a button does. The browser adds the login, as it does for the pages. There are ids in the notification, and
+ * nothing else. The addresses are those of apiClient.ts, which this file cannot use; a test compares them.
+ */
+async function act(action, { path = "/", messages, mailbox, mark, failed, title, lang }) {
+  try {
+    const later = action === "later";
+    const response = await fetch(later ? "/api/v1/notifications/again" : "/api/v1/notifications/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(later ? { mark } : { messages, mailbox, action }),
+    });
+    if (response.ok) {
+      return later ? undefined : showUnread((await response.json()).unread);
+    }
+  } catch {
+    // No network, or no server.
+  }
+  // Never silently nothing: the page says that it did not work (web/src/install.ts).
+  try {
+    await open(`${path}${path.includes("?") ? "&" : "?"}failed=${encodeURIComponent(action)}`);
+  } catch {
+    // It has taken so long that the browser does not count it as a click any more.
+    await self.registration.showNotification(title || "Scrinium", { body: failed, lang, icon: "/icon-192.png", data: { path } });
+  }
+}
 
 /** The number on the icon. Not every browser has one, and nothing depends on it. */
 async function showUnread(unread) {

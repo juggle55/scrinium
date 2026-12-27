@@ -361,6 +361,28 @@ export type PageVisibility = {
   visible: boolean;
 };
 
+/**
+ * NotificationAction is a button in a notification about messages. The service worker sends
+ * it, see web/public/sw.js.
+ */
+export type NotificationAction = {
+  messages: number[];
+  /** mailbox is where they were when the notification was made. */
+  mailbox: number;
+  /** action is "archive" or "seen". */
+  action: Action;
+};
+
+/** UnreadNumber is for the icon. It is missing if the user wants none there. */
+export type UnreadNumber = {
+  unread?: number;
+};
+
+/** ReminderMark names a reminder that was shown. */
+export type ReminderMark = {
+  mark: string;
+};
+
 /** Security says how a connection is encrypted. */
 export type Security =
   | "tls" // from the first byte
@@ -1105,6 +1127,33 @@ export type FolderToEmpty = {
   uidNext: number;
   /** allowExpunge confirms the code othersDeleted. */
   allowExpunge?: boolean;
+};
+
+/**
+ * FolderLimit says which messages of a folder are meant: those from before the user asked.
+ * The first request goes without it, and the next ones say what the answer said.
+ */
+export type FolderLimit = {
+  uidValidity: number;
+  uidNext: number;
+};
+
+/**
+ * FolderMarked is a part of the messages that were marked as read. The browser asks again
+ * until none is left.
+ */
+export type FolderMarked = {
+  uidValidity: number;
+  uidNext: number;
+  /** uids are those that were unread. They go back to take it back. */
+  uids: number[];
+  left: number;
+};
+
+/** FolderUnmark takes back one part. */
+export type FolderUnmark = {
+  uidValidity: number;
+  uids: number[];
 };
 
 /** ActionRequest changes up to 1000 messages. */

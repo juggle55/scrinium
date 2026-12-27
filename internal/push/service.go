@@ -23,6 +23,7 @@ import (
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/publicnet"
+	"github.com/juggle55/scrinium/internal/push/queries"
 	"github.com/juggle55/scrinium/internal/quote"
 )
 
@@ -249,6 +250,10 @@ func (s *Service) announce(a audience, messages []mailsync.Arrival) error {
 	if err != nil || len(list) == 0 {
 		return err
 	}
+	mayArchive, err := s.store.q.MayArchive(s.ctx, queries.MayArchiveParams{AccountID: a.accountID, UserID: a.userID})
+	if err != nil {
+		return err
+	}
 	var event *mailEvent
 	if len(list) == 1 && !a.shared { // an invitation of someone else has nothing to do with one's calendar
 		event = s.readInvitation(a.userID, a.accountID, list[0], messages)
@@ -259,6 +264,7 @@ func (s *Service) announce(a audience, messages []mailsync.Arrival) error {
 		s.start("sending", func() error {
 			return s.deliver(id, time.Time{}, func(t target) notification {
 				n := about(list, event, t)
+				n.offer(list, mayArchive)
 				if a.shared { // it may not be among all inboxes
 					n.Path = fmt.Sprintf("/mailbox/%d", list[0].MailboxID)
 					if len(list) == 1 {
@@ -345,6 +351,68 @@ type notification struct {
 	Language string `json:"lang"`
 	// Unread is the number for the icon. It is missing if the user wants none.
 	Unread *int `json:"unread,omitempty"`
+	// Again means that it takes the place of one with the same tag as if it were new.
+	Again bool `json:"again,omitempty"`
+
+	// Actions are the buttons, as far as the browser has any. What they need are ids, and nothing that
+	// logs in: the service worker has the session of the browser.
+	Actions []button `json:"actions,omitempty"`
+	// Messages are the ids that the buttons are for, in the folder Mailbox.
+	Messages []int64 `json:"messages,omitempty"`
+	Mailbox  int64   `json:"mailbox,omitempty"`
+	// Mark is the reminder that they are for, see RemindAgain.
+	Mark string `json:"mark,omitempty"`
+	// Failed is the text for when a button did not work, and no page can be opened to say so.
+	Failed string `json:"failed,omitempty"`
+}
+
+// button is one in a notification. Browsers show two at most.
+type button struct {
+	Action string `json:"action"` // one of the constants below, which web/public/sw.js knows
+	Title  string `json:"title"`
+}
+
+const (
+	archive     = "archive"
+	markSeen    = "seen"
+	remindLater = "later"
+	// maxMarked is how many messages one notification can mark as read. With more ids, it could get too long.
+	maxMarked = 50
+)
+
+// offer adds the buttons for messages in an inbox.
+func (n *notification) offer(list []cache.Arrival, mayArchive bool) {
+	if len(list) > maxMarked {
+		return
+	}
+	w := phrase.NotificationIn(n.Language)
+	n.Failed, n.Mailbox = w.Failed(), list[0].MailboxID
+	for _, m := range list {
+		n.Messages = append(n.Messages, m.ID)
+	}
+	if len(list) == 1 && mayArchive {
+		n.Actions = append(n.Actions, button{archive, w.Archive()})
+	}
+	n.Actions = append(n.Actions, button{markSeen, w.MarkRead()})
+}
+
+// text is what is sent. If it gets too long, it goes without the buttons.
+func (n notification) text() ([]byte, error) {
+	text, err := marshal(n)
+	if err == nil && len(text) > maxText {
+		n.Actions, n.Messages, n.Mailbox, n.Mark, n.Failed = nil, nil, 0, "", ""
+		return marshal(n)
+	}
+	return text, err
+}
+
+// marshal is json.Marshal without "\u003c" for "<", which nobody needs here and which takes room.
+func marshal(n notification) ([]byte, error) {
+	var out bytes.Buffer
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	err := e.Encode(n)
+	return bytes.TrimSpace(out.Bytes()), err
 }
 
 func about(list []cache.Arrival, event *mailEvent, t target) notification {
@@ -445,7 +513,7 @@ func (s *Service) send(ctx context.Context, id int64, lifetime time.Duration, te
 	if t.unread >= 0 {
 		n.Unread = &t.unread
 	}
-	content, err := json.Marshal(n)
+	content, err := n.text()
 	if err != nil {
 		return r, err
 	}

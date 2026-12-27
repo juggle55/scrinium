@@ -564,6 +564,77 @@ inBrowser("in the month, an event goes to another day and keeps its time", "/cal
   assert.equal(await ask(page, `!!${panel}`), false);
 });
 
+/** Where a time is on the page, in a column of the week or the day. It has to be in view. */
+const spotAt = (page, column, hours) => ask(page, `(() => {
+  const r = document.querySelectorAll("[data-view] .relative.border-l")[${column}].getBoundingClientRect();
+  return [r.x + r.width - 8, r.y + ${hours * 48}];
+})()`);
+const drawn = "document.querySelector('[data-event=\"0:new\"]')";
+/** What the form says: from when to when. */
+const times = (page) => ask(page, `[...${panel}.querySelectorAll("input[type=date], input[type=time]")].map((i) => i.value).join(" ")`);
+const formOpen = (page) => until(page, `${panel}?.querySelector("form input[type=date]")`);
+
+inBrowser("pulling over free time opens the form with these times, up as well as down", week, wide, async (page, api) => {
+  await until(page, event(breakfast));
+  const [x, from] = await spotAt(page, 4, 14.05);
+  const [, to] = await spotAt(page, 4, 15.8);
+  await page.mouse(["down", x, from], ["move", x, from + 8], ["move", x, to]);
+  await until(page, `${drawn}?.innerText.replace(/\\s/g, " ") === "14:00–16:00 Uhr" && document.querySelector(".cursor-crosshair")`);
+  assert.equal(await ask(page, `!!${panel}`), false);
+  await page.mouse(["up", x, to]);
+  await formOpen(page);
+  assert.equal(await times(page), "2026-12-25 14:00 2026-12-25 16:00");
+  assert.equal(await ask(page, `!!${drawn}`), false);
+
+  // Again, while the form is open: its own time goes. From below, over midnight, and across an event.
+  const [x2, low] = await spotAt(page, 4, 9.1);
+  const [x1, high] = await spotAt(page, 3, 12.1);
+  await page.mouse(["down", x2, low], ["move", x2, low - 9], ["move", x1, high]);
+  await until(page, `${drawn}`);
+  await page.mouse(["up", x1, high]);
+  await until(page, `${panel}.querySelector("input[type=time]").value === "12:00"`);
+  assert.equal(await times(page), "2026-12-24 12:00 2026-12-25 09:15");
+  // Giving up leaves nothing behind.
+  await click(page, "Abbrechen");
+  await until(page, `!${panel} && !${drawn}`);
+  assert.equal(api.asked.some((a) => a.startsWith("POST /calendar/events")), false);
+});
+
+inBrowser("Escape gives up a new event, and a click makes one of the usual length", week, wide, async (page) => {
+  await until(page, event(breakfast));
+  const [x, y] = await spotAt(page, 4, 14.05);
+  await page.mouse(["down", x, y], ["move", x, y + 60]);
+  await until(page, drawn);
+  await page.press("Escape");
+  await until(page, `!${drawn} && !document.querySelector(".cursor-crosshair")`);
+  await page.mouse(["up", x, y + 60]);
+  assert.equal(await ask(page, `!!${panel}`), false);
+  await page.mouse(["move", x, y], ["down", x, y], ["up", x, y]);
+  await formOpen(page);
+  assert.equal(await times(page), "2026-12-25 14:00 2026-12-25 15:00");
+});
+
+inBrowser("in the month, pulling over days makes an event of whole days", "/calendar/month/2026-12-24", wide, async (page) => {
+  await until(page, event(breakfast));
+  const cell = (day) => ask(page, `(() => { const r = [...document.querySelectorAll("[data-view] button")].find((b) => b.ariaLabel?.includes("${day}")).getBoundingClientRect(); return [r.x + r.width / 2, r.y + 95]; })()`);
+  const [x, y] = await cell("18. Dezember 2026");
+  const [x2, y2] = await cell("15. Dezember 2026");
+  await page.mouse(["down", x, y], ["move", x - 20, y], ["move", x2, y2]);
+  await until(page, `${drawn}?.innerText === "Neuer Termin"`);
+  await page.mouse(["up", x2, y2]);
+  await formOpen(page);
+  assert.equal(await times(page), "2026-12-15 2026-12-18");
+});
+
+inBrowser("without a calendar to write into, there is nothing to pull", week, wide, async (page) => {
+  await until(page, event(breakfast));
+  const [x, y] = await spotAt(page, 4, 14.05);
+  await page.mouse(["down", x, y], ["move", x, y + 60]);
+  assert.equal(await ask(page, `!!${drawn} || !!document.querySelector(".cursor-crosshair")`), false);
+  await page.mouse(["up", x, y + 60]);
+  assert.equal(await ask(page, `!!${panel}`), false);
+}, { onlyCalendarsToRead: true });
+
 const pushes = `{
   const push = history.pushState;
   window.pushed = [];
@@ -602,6 +673,50 @@ inBrowser("an event that a finger holds goes to another day and time, and back",
   await click(page, "Rückgängig");
   await until(page, "document.body.innerText.includes('wieder an seinem alten Platz')");
   assert.deepEqual(at(api, 5), ["2026-12-24T06:30-07:15"]);
+});
+
+inBrowser("a finger that stays on free time pulls a new event, and one that does not scrolls", "/calendar/day/2026-12-25", { ...phone, before: pushes }, async (page) => {
+  await until(page, "document.querySelector('[data-view] > div').scrollTop > 0 && document.querySelector('[data-floating]') && document.querySelector('[data-view]').innerText.includes('Christmas')"); // which moves the hours down
+  const [x, y] = await spotAt(page, 0, 11.1);
+  await page.fingers([[x, y]]);
+  await until(page, `${drawn} && document.querySelector('[data-target]')?.innerText === "Fr., 25. Dez., 11:00–12:00 Uhr"`);
+  const top = await scrolled(page);
+  await page.fingers([[x - 40, y + 60]], [[x - 90, y + 2.5 * 48]]);
+  await until(page, `document.querySelector('[data-target]')?.innerText === "Fr., 25. Dez., 11:00–13:45 Uhr"`);
+  assert.equal(await scrolled(page), top);
+  await page.fingers([]);
+  await formOpen(page);
+  assert.equal(await times(page), "2026-12-25 11:00 2026-12-25 13:45");
+  await page.run("history.back()");
+  await until(page, `!${panel} && document.querySelector("[data-floating]")`);
+
+  // Only staying there is as good as a click.
+  const [x1, y1] = await spotAt(page, 0, 11.1);
+  await page.fingers([[x1, y1]]);
+  await until(page, drawn);
+  await page.fingers([]);
+  await formOpen(page);
+  assert.equal(await times(page), "2026-12-25 11:00 2026-12-25 12:00");
+  await page.run("history.back()");
+  await until(page, `!${panel} && document.querySelector("[data-floating]")`);
+
+  const before = await scrolled(page);
+  const [x2, y2] = await spotAt(page, 0, 14);
+  await page.swipe([x2, y2], [x2, y2 - 120]);
+  await until(page, `document.querySelector('[data-view] > div').scrollTop > ${before}`);
+  assert.equal(await ask(page, `!!${drawn} || !!${panel}`), false);
+});
+
+inBrowser("on phones, a finger that stays pulls over the days of the month", "/calendar/month/2026-12-24", phone, async (page) => {
+  await until(page, "document.querySelectorAll('[data-view] button').length > 40 && document.querySelector('[data-floating]')");
+  const cell = (day) => ask(page, `(() => { const r = [...document.querySelectorAll("[data-view] button")].find((b) => b.ariaLabel?.includes("${day}")).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height + 40]; })()`);
+  const [x, y] = await cell(" 1. Dezember 2026");
+  const [x2] = await cell(" 3. Dezember 2026");
+  await page.fingers([[x, y]]);
+  await until(page, drawn);
+  await page.fingers([[x + 20, y]], [[x2, y]], []);
+  await formOpen(page);
+  assert.equal(await times(page), "2026-12-01 2026-12-03");
 });
 
 inBrowser("sideways within the same day, a finger that holds an event does not swipe", "/calendar/day/2026-12-24", { ...phone, before: pushes }, async (page, api) => {

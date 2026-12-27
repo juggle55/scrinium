@@ -63,6 +63,8 @@ func (s *server) routes() []route {
 		{"GET /api/v1/notifications", users, answers(s.getNotifications)},
 		{"PUT /api/v1/notifications/device", users, does(s.registerDevice)},
 		{"POST /api/v1/notifications/test", users, does(s.testDevice)},
+		{"POST /api/v1/notifications/messages", users, answers(s.actOnNotification)},
+		{"POST /api/v1/notifications/again", users, does(s.remindAgain)},
 		{"DELETE /api/v1/notifications/devices/{id}", users, does(s.removeDevice)},
 		{"PUT /api/v1/notifications/accounts/{id}", users, does(s.setAccountNotify)},
 
@@ -94,6 +96,8 @@ func (s *server) routes() []route {
 		{"DELETE /api/v1/mailboxes/{id}", users, answers(s.deleteFolder)},
 		{"GET /api/v1/mailboxes/{id}/contents", users, answers(s.getFolderContents)},
 		{"POST /api/v1/mailboxes/{id}/empty", users, answers(s.emptyFolder)},
+		{"POST /api/v1/mailboxes/{id}/seen", users, answers(s.markFolder)},
+		{"POST /api/v1/mailboxes/{id}/unseen", users, does(s.unmarkFolder).upTo(maxUnmarkJSON)},
 		{"GET /api/v1/messages", users, answers(s.listMessages)},
 		{"GET /api/v1/views", users, answers(s.listViews)},
 		{"GET /api/v1/views/{view}", users, answers(s.viewMessages)},

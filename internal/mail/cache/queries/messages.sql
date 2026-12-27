@@ -20,6 +20,30 @@ INSERT OR IGNORE INTO seen_here (user_id, message_id) VALUES (?, ?);
 -- name: MarkUnseenHere :execrows
 DELETE FROM seen_here WHERE user_id = ? AND message_id = ?;
 
+-- name: SeenHereIn :many
+-- What a user has read in a folder without the server knowing it.
+SELECT m.uid FROM seen_here AS h JOIN messages AS m ON m.id = h.message_id WHERE m.mailbox_id = ? AND h.user_id = ?;
+
+-- name: FolderReach :one
+-- The UID after the last one that is here.
+SELECT CAST(COALESCE(b.uidvalidity, 0) AS INTEGER) AS uidvalidity, CAST(COALESCE((SELECT MAX(m.uid) FROM messages AS m WHERE m.mailbox_id = b.id), 0) + 1 AS INTEGER) AS uidnext
+FROM mailboxes AS b WHERE b.id = ?;
+
+-- name: UnreadIn :many
+SELECT m.uid FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+WHERE m.mailbox_id = @mailbox_id AND COALESCE(b.uidvalidity, 0) = CAST(@uidvalidity AS INTEGER) AND m.uid < @before AND NOT m.seen
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = @user_id)
+ORDER BY m.uid;
+
+-- name: MarkAllSeenHere :exec
+INSERT OR IGNORE INTO seen_here (user_id, message_id)
+SELECT CAST(@user_id AS INTEGER), m.id FROM messages AS m WHERE m.mailbox_id = @mailbox_id AND m.uid IN (SELECT value FROM json_each(CAST(@uids AS TEXT)));
+
+-- name: MarkAllUnseenHere :exec
+DELETE FROM seen_here WHERE user_id = @user_id AND message_id IN (
+    SELECT m.id FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
+    WHERE m.mailbox_id = @mailbox_id AND COALESCE(b.uidvalidity, 0) = CAST(@uidvalidity AS INTEGER) AND m.uid IN (SELECT value FROM json_each(CAST(@uids AS TEXT))));
+
 -- name: SaveMessage :execrows
 INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
     to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, automatic)

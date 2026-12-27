@@ -296,6 +296,11 @@ Lists show the start of each text. The sync loads it after the message itself
 - The numbers in the dialogs come from the server (`GET /mailboxes/{id}/contents`), because the cache may not have
   everything yet.
 - `DELETE /mailboxes/{id}` refuses a folder with messages unless `withMessages` is set, so that a new folder can be taken back without a risk.
+- **Marking all as read** (`internal/mail/sync/seen.go`, in the browser `markAll.ts`) asks the server what is unread, so it is all of the folder and
+  not what the cache has. 2,000 messages for each request, only below the `UIDNEXT` of the first one. The answer names the UIDs that were unread; the
+  browser keeps them and sends them back for undo, so the server remembers nothing. If the connection breaks after `STORE`, the second
+  try goes on with the same UIDs: they are read by then, and a new search would leave them out of the undo. Who may only read a folder marks
+  what is in the cache for themselves (`seen_here`). 20,000 messages take 2 to 3 seconds on Dovecot.
 - **Junk:** moving into the junk folder sets `$Junk`, and moving out of it `$NotJunk`, if the folder keeps keywords
   (`PERMANENTFLAGS`). That holds for every move, so undo teaches a filter the opposite again. Messages that go to the trash
   say nothing. Images in the junk folder are never loaded without asking.
@@ -745,6 +750,10 @@ apply wherever the user is; for both, the browser sends its zone.
 - **A finger** scrolls and swipes, unless it stays on an event for 0.4 seconds first. Then the event is lifted, and a label at the top says
   where it would go. A second finger gives up. All touches go to the element where they began, even when it has left the page because
   the event is drawn in another day. So `holdTouch` listens there, or the browser would scroll after all.
+- **Pulling over free time makes a new event** (`draw` in `usePull.ts`, `draftOf` in `move.ts`), with the same edges, scrolling, `Escape` and holding. It has all steps of
+  15 minutes that the pointer has touched, up or down, also over midnight; in the month, whole days. What the page shows is an entry with `drawn`, like one
+  that is being moved, and nothing is stored: letting go opens the form with these times. A finger that only stays makes one of the usual length, like a
+  click. An hour that the clock leaves out has no length, so the times are those that exist. On phones, this works in the month, too, where days are too small for a click.
 - **No undo after "this and all following",** and none after changed occurrences were dropped: two series do not become one again.
 
 ### Birthdays (M13)
@@ -1174,6 +1183,24 @@ Notes on the two servers:
   So a notification stays although the message was read elsewhere.
 - The text is written by the server in the user's language (`internal/phrase`), because the
   service worker has no translations. It still never stores mail, events or contacts.
+
+### Buttons in notifications (M14)
+
+- **One new message** has "Archive" and "Mark as read", several have only the second, up to 50 of them. "Archive" is missing if the account has no archive folder or can only
+  be read. A reminder has "In 10 minutes".
+- **The push message has ids and the texts of the buttons,** nothing else, and nothing that logs in. The service worker calls
+  `POST /api/v1/notifications/messages` or `/again`, and the browser adds its login. These two addresses are written into `sw.js`, which cannot use `apiClient.ts`; a test
+  compares them. If a notification gets too long for a push, it goes without buttons.
+- **Archiving happens only from the folder where the message was then** (`OnlyIn`). If someone has put it elsewhere, or deleted it, that stays so and counts as done. So pressing
+  twice, or on two devices, does no harm.
+- **If it does not work** (logged out, no network, refused), the service worker opens the message with `?failed=`, and the page says what did not work as soon as someone is logged
+  in. If the browser does not let it open a page any more, because the answer took too long, the notification comes back and says so.
+- **"In 10 minutes"** is in the database (`again_at` in `shown_reminders`), so a restart does not lose it. When it is due, the reminder is looked up again by its hash: of an event
+  that was moved, deleted or cancelled meanwhile, there is nothing to say. It goes to all devices of the user.
+- **Which browsers have buttons** (December 2026): Chrome and Edge, on computers and Android, show two. Firefox has them since version 152. Safari has none, neither on Macs nor
+  on iPhones; there, everything is as before.
+- `sw.js` replaces itself at once, so a click can reach a newer version than the one that has shown the notification. All that it needs is with the notification, and old ones
+  only have a path.
 
 ### Reminders
 

@@ -14,6 +14,7 @@ import { useCollections } from "../useShares";
 import { addDays, calendarPath, dayForNew, readCalendar, startOfDay, today, visibleDays, wall, weekStart, type Day } from "./dates.ts";
 import type { PageState } from "./events";
 import { taskEntry, toEntry } from "./layout.ts";
+import type { Draft } from "./move.ts";
 import { currentZone } from "./zone.ts";
 
 export const firstWeekday = weekStart(navigator.language);
@@ -83,9 +84,11 @@ export function useNewEvent(place: ReturnType<typeof useCalendarPlace>) {
     return {};
   }
   const createAt = (newDay: Day, minutes: number) => navigate(calendarPath(view, day), { replace: !!(event || form), state: { form: { day: newDay, minutes } } satisfies PageState });
+  /** At a time that was pulled. */
+  const createDraft = (draft: Draft) => navigate(calendarPath(view, day), { replace: !!(event || form), state: { form: { draft } } satisfies PageState });
   /** On the day that is in view, at the next full hour. */
   const createNext = () => createAt(dayForNew(view, day, days, present), (Math.floor(wall(Date.now(), timeZone).minutes / 60) + 1) * 60);
-  return { createAt, createNext };
+  return { createAt, createDraft, createNext };
 }
 
 /** The time, new with every minute and when someone looks at the page again, such as after the computer slept. */

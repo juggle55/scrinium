@@ -274,6 +274,7 @@ var (
 	EventNeverHappens = define("eventNeverHappens")
 	EventNotMovable   = define("eventNotMovable")
 	EventReminder     = define("eventReminder")
+	NoReminder        = define("noReminder")
 	EventOnlyOne      = define("eventOnlyOne")
 	EventNotEditable  = define("eventNotEditable")
 	EventMisfits      = define("eventMisfits")

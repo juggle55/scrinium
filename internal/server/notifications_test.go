@@ -4,11 +4,14 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/juggle55/scrinium/internal/push"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 func deviceBody(t *testing.T, endpoint string) string {
@@ -128,4 +131,65 @@ func TestVisibility(t *testing.T) {
 	if s.opts.Events.Visible(alice) {
 		t.Error("visible after closing")
 	}
+}
+
+// TestActOnNotification presses the buttons of a notification, also when the message is somewhere else by then.
+func TestActOnNotification(t *testing.T) {
+	var messages []string
+	for i := range 4 {
+		messages = append(messages, fmt.Sprintf("From: anna@x.test\nTo: alice@example.test\nSubject: m%d\nMessage-ID: <%d@x.test>\n\nHello", i, i))
+	}
+	s, ids := sharedAccount(t, messages...)
+	account, inbox := s.inbox()[0].AccountID, s.inbox()[0].MailboxID
+	for _, name := range []string{"Archive", "Work"} {
+		s.call(s.alice, "POST", fmt.Sprintf("/api/v1/accounts/%d/mailboxes", account), fmt.Sprintf(`{"name":%q}`, name), 201)
+	}
+	s.call(s.alice, "PUT", "/api/v1/notifications/device", deviceBody(t, "https://push.test/x"), 204)
+	press := func(who *http.Cookie, action string, status int, ids ...int64) unreadNumber {
+		t.Helper()
+		list, _ := json.Marshal(ids)
+		rec := s.call(who, "POST", "/api/v1/notifications/messages", fmt.Sprintf(`{"messages":%s,"mailbox":%d,"action":%q}`, list, inbox, action), status)
+		if status != 200 {
+			return unreadNumber{}
+		}
+		return decode[unreadNumber](t, rec)
+	}
+	place := func(id int64) (name string) {
+		t.Helper()
+		if err := s.db.QueryRow(`SELECT b.name FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id WHERE m.id = ?`, id).Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	if out := press(s.alice, "archive", 200, ids[0]); place(ids[0]) != "Archive" || out.Unread == nil || *out.Unread != 3 {
+		t.Errorf("it is in %s, %v are unread", place(ids[0]), out.Unread)
+	}
+	press(s.alice, "archive", 200, ids[0]) // twice
+	if place(ids[0]) != "Archive" {
+		t.Errorf("it is in %s", place(ids[0]))
+	}
+	s.act(s.alice, "move", s.folders(s.alice)["Work"].ID, ids[1])
+	press(s.alice, "archive", 200, ids[1])
+	if place(ids[1]) != "Work" {
+		t.Errorf("it was put into another folder, and is in %s", place(ids[1]))
+	}
+	press(s.alice, "seen", 200, ids[2], ids[3], 4711) // the last one is gone
+	if !s.seen(ids[2]) || !s.seen(ids[3]) {
+		t.Error("they are not read")
+	}
+
+	// Bob may read, and then change things.
+	press(s.bob, "seen", 404, ids[2])
+	s.shareInbox(shares.Mailbox, shares.Read)
+	press(s.bob, "archive", 502, ids[2])
+	press(s.bob, "seen", 200, ids[2])
+	s.shareInbox(shares.Mailbox, shares.Write)
+	if out := press(s.bob, "archive", 200, ids[2]); place(ids[2]) != "Archive" || out.Unread != nil {
+		t.Errorf("it is in %s", place(ids[2]))
+	}
+
+	press(s.alice, "trash", 400, ids[3])
+	press(s.alice, "seen", 400)
+	s.call(nil, "POST", "/api/v1/notifications/messages", `{}`, 401)
+	s.call(s.alice, "POST", "/api/v1/notifications/again", `{"mark":"00"}`, 404)
 }

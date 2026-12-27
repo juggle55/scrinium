@@ -63,9 +63,12 @@ import type {
   EventInvite,
   EventRemoval,
   FolderContents,
+  FolderLimit,
+  FolderMarked,
   FolderPlace,
   FolderProgress,
   FolderToEmpty,
+  FolderUnmark,
   FoundContacts,
   FoundEvents,
   FoundTasks,
@@ -104,6 +107,7 @@ import type {
   NewTemplate,
   NewTime,
   NewUser,
+  NotificationAction,
   NotificationSettings,
   OtherUser,
   OutboxItem,
@@ -120,6 +124,7 @@ import type {
   Provider,
   ReceivedShare,
   ReceivedShareChoice,
+  ReminderMark,
   RemovedContact,
   RemovedEvent,
   RemovedTask,
@@ -152,6 +157,7 @@ import type {
   Template,
   TemplateContent,
   UndoneMerge,
+  UnreadNumber,
   UnsubscribeAnswer,
   UnsubscribeRequest,
   User,
@@ -343,6 +349,18 @@ export const registerDevice = (body: NewDevice) =>
 export const testDevice = () =>
   request<void>("POST", "/api/v1/notifications/test");
 
+/**
+ * actOnNotification archives messages or marks them as read. It may be long ago that the
+ * notification was shown. What has gone somewhere else since then stays there, and nothing
+ * is wrong with that.
+ */
+export const actOnNotification = (body: NotificationAction) =>
+  request<UnreadNumber>("POST", "/api/v1/notifications/messages", body);
+
+/** remindAgain shows a reminder of the user once more in ten minutes. */
+export const remindAgain = (body: ReminderMark) =>
+  request<void>("POST", "/api/v1/notifications/again", body);
+
 export const removeDevice = (id: number) =>
   request<void>("DELETE", `/api/v1/notifications/devices/${id}`);
 
@@ -458,6 +476,17 @@ export const getFolderContents = (id: number) =>
 
 export const emptyFolder = (id: number, body: FolderToEmpty) =>
   request<FolderProgress>("POST", `/api/v1/mailboxes/${id}/empty`, body);
+
+/**
+ * markFolder marks everything in a folder as read. Who may only read it does that for
+ * themselves, and the mail server hears nothing of it.
+ */
+export const markFolder = (id: number, body: FolderLimit) =>
+  request<FolderMarked>("POST", `/api/v1/mailboxes/${id}/seen`, body);
+
+/** unmarkFolder takes back a part of markFolder. */
+export const unmarkFolder = (id: number, body: FolderUnmark) =>
+  request<void>("POST", `/api/v1/mailboxes/${id}/unseen`, body);
 
 /**
  * listMessages returns a page of a folder, the newest messages first. Grouped lists have one

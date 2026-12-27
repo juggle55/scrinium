@@ -3,10 +3,14 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
 )
 
@@ -118,4 +122,60 @@ const maxPageName = 64
 func (s *server) setVisibility(ctx context.Context, in with[pageVisibility]) error {
 	s.opts.Events.SetVisible(userID(ctx), in.Body.Page, in.Body.Visible)
 	return nil
+}
+
+// notificationAction is a button in a notification about messages. The service worker sends it, see
+// web/public/sw.js.
+type notificationAction struct {
+	Messages []int64 `json:"messages"`
+	// Mailbox is where they were when the notification was made.
+	Mailbox int64 `json:"mailbox"`
+	// Action is "archive" or "seen".
+	Action mailsync.Action `json:"action"`
+}
+
+// unreadNumber is for the icon. It is missing if the user wants none there.
+type unreadNumber struct {
+	Unread *int `json:"unread,omitempty"`
+}
+
+// actOnNotification archives messages or marks them as read. It may be long ago that the
+// notification was shown. What has gone somewhere else since then stays there, and nothing is wrong with that.
+func (s *server) actOnNotification(ctx context.Context, in with[notificationAction]) (out unreadNumber, err error) {
+	b := in.Body
+	if len(b.Messages) == 0 || len(b.Messages) > maxActionIDs || (b.Action != mailsync.Archive && b.Action != mailsync.Seen) {
+		return out, errBadRequest
+	}
+	if _, err := s.mayShared(ctx, access.Read, access.Mailbox, b.Mailbox); err != nil {
+		return out, err
+	}
+	results, err := s.act(ctx, actionRequest{IDs: b.Messages, Action: b.Action, onlyIn: b.Mailbox})
+	if err != nil {
+		return out, err
+	}
+	for _, r := range results {
+		if r.Err != nil && !errors.Is(r.Err, mailsync.ErrGone) {
+			text, _ := explainAction(r.Err)
+			return out, refuse(http.StatusBadGateway, text)
+		}
+	}
+	session, owner, err := s.session(ctx)
+	if err == nil {
+		out.Unread, err = s.opts.Devices.Unread(ctx, owner, session)
+	}
+	return out, err
+}
+
+// reminderMark names a reminder that was shown.
+type reminderMark struct {
+	Mark string `json:"mark"`
+}
+
+// remindAgain shows a reminder of the user once more in ten minutes.
+func (s *server) remindAgain(ctx context.Context, in with[reminderMark]) error {
+	err := s.opts.Push.RemindAgain(ctx, userID(ctx), in.Body.Mark, time.Now())
+	if errors.Is(err, push.ErrNoReminder) {
+		return refuse(http.StatusNotFound, phrase.NoReminder.Say())
+	}
+	return err
 }

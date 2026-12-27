@@ -55,6 +55,11 @@ export type Texts = {
     findFolder: string;
     goOn: string;
     junked: (args: { n: number }) => string;
+    markAll: string;
+    markedRead: (args: { n: number }) => string;
+    markedUnread: (args: { n: number }) => string;
+    marking: (args: { done: number; all: number }) => string;
+    markingFailed: (args: { reason: string }) => string;
     moveTo: (args: { n: number }) => string;
     moved: (args: { n: number; folder: string }) => string;
     movedBack: (args: { n: number }) => string;
@@ -63,8 +68,10 @@ export type Texts = {
     noArchiveHere: string;
     noOtherFolder: string;
     noUndo: string;
+    noneUnread: string;
     notChanged: (args: { n: number; reason: string }) => string;
     notJunked: (args: { n: number }) => string;
+    notMarked: (args: { n: number; reason: string }) => string;
     notMovedBack: (args: { n: number; reason: string }) => string;
     readElsewhere: string;
     readOnly: string;
@@ -1100,6 +1107,11 @@ export type Texts = {
       none: string;
       sender: string;
       subject: string;
+    };
+    didNotWork: {
+      archive: string;
+      later: string;
+      seen: string;
     };
     howToInstall: string;
     noKey: string;

@@ -21,7 +21,7 @@ import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import { lookOf } from "./look.ts";
 import MailPage from "./MailPage";
-import { useRenewDevice, useUnreadBadge } from "./notifications";
+import { useFailedButton, useRenewDevice, useUnreadBadge } from "./notifications";
 import { Drafts, Outbox } from "./Outbox";
 import Overlays from "./Overlays";
 import { besideForm, chosenAccount, readPlace, type Open } from "./place.ts";
@@ -107,6 +107,7 @@ function Shell({ user }: { user: User }) {
   useLiveUpdates();
   useRenewDevice();
   useUnreadBadge();
+  useFailedButton();
   const path = usePath();
   const place = readPlace(path, areasOf(user));
   const searching = /^\/search\/?$/.test(place.path);

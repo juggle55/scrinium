@@ -3,6 +3,19 @@ import type { ViewProps } from "./CalendarPage";
 import type { Entry } from "./layout.ts";
 import { canMove, isStill, pullOf, type Pull, type Spot } from "./move.ts";
 
+/** What usePull does with a pointer from when it goes down. */
+type Grasp = {
+  finger: boolean;
+  /** What the pointer looks like. */
+  cursor: string;
+  /** Without it, only the cursor changes. */
+  follow?: (at: Spot) => void;
+  /** From where to where the view scrolls along. */
+  area: () => [top: number, bottom: number] | undefined;
+  /** It was let go, or given up. left says whether the pointer has moved. */
+  end: (drop: boolean, left: boolean) => void;
+};
+
 /** A click may shake this much. */
 const threshold = 5;
 /** A finger scrolls and swipes. It moves an event after it has stayed on it for so many milliseconds, and shakes more. */
@@ -13,15 +26,15 @@ const margin = 32;
 const fingerMargin = 56;
 const fastest = 14;
 
-type Options = Pick<ViewProps, "onPull" | "onDrop" | "onOpen"> & {
+type Options = Pick<ViewProps, "onPull" | "onDrop" | "onOpen" | "onDraw" | "onDrawn"> & {
   scroller: RefObject<HTMLElement | null>;
   /** The place under the pointer, also if that is next to the view. */
   spot: (x: number, y: number) => Spot;
-  /** From where to where the view scrolls along, if it helps this event. */
-  area: (entry: Entry) => [top: number, bottom: number] | undefined;
+  /** From where to where the view scrolls along, if it helps this event, or a new one. */
+  area: (entry?: Entry) => [top: number, bottom: number] | undefined;
 };
 
-/** Lets a mouse or a pen move events, and a finger that is held on them. */
+/** Lets a mouse or a pen move events and pull new ones over free time, and a finger that is held there. */
 export function usePull(options: Options) {
   const latest = useRef(options);
   latest.current = options;
@@ -39,34 +52,78 @@ export function usePull(options: Options) {
     if (e.button !== 0 || e.ctrlKey || !e.isPrimary || !latest.current.onPull) {
       return;
     }
-    const { pointerId, clientX, clientY } = e;
     const finger = e.pointerType === "touch";
     // The lower edge is too small for a finger.
     const edge = !finger && (e.target as Element).closest("[data-edge]") ? "end" : "move";
-    const from = latest.current.spot(clientX, clientY);
+    const from = latest.current.spot(e.clientX, e.clientY);
     const movable = canMove(entry);
     if (finger && !movable) {
       return; // there is no cursor to say so
     }
+    let pull: Pull | undefined; // since it has begun
+    begin(e, {
+      finger,
+      cursor: !movable ? "cursor-not-allowed" : edge === "end" ? "cursor-ns-resize" : "cursor-grabbing",
+      area: () => latest.current.area(entry),
+      follow: movable
+        ? (at) => {
+            const next = pullOf(entry, edge, from, at);
+            if (next.days !== pull?.days || next.minutes !== pull.minutes) {
+              pull = next;
+              latest.current.onPull?.(entry, next, finger);
+            }
+          }
+        : undefined,
+      end: (drop, left) => {
+        if (drop && pull && !isStill(pull)) {
+          latest.current.onDrop?.(entry, pull);
+        } else {
+          latest.current.onPull?.(entry);
+          if (drop && finger && !left) {
+            latest.current.onOpen(entry); // it was only a slow tap
+          }
+        }
+      },
+    });
+  };
+
+  /** Pulls a new event, from a pointer that goes down on free time. */
+  const draw = (e: ReactPointerEvent) => {
+    if (e.target !== e.currentTarget || e.button !== 0 || e.ctrlKey || !e.isPrimary || !latest.current.onDraw) {
+      return;
+    }
+    const finger = e.pointerType === "touch";
+    const from = latest.current.spot(e.clientX, e.clientY);
+    let to: Spot | undefined; // as long as a finger only stays, it is an event of the usual length
+    begin(e, {
+      finger,
+      cursor: "cursor-crosshair",
+      area: () => latest.current.area(),
+      follow: (at) => {
+        const near = Math.abs(at.minutes - from.minutes) < 10 && at.day === from.day;
+        to = finger && !to && near ? undefined : at;
+        latest.current.onDraw?.(from, to, finger);
+      },
+      end: (drop) => {
+        latest.current.onDraw?.();
+        if (drop) {
+          latest.current.onDrawn?.(from, to);
+        }
+      },
+    });
+  };
+
+  const begin = (e: ReactPointerEvent, { finger, cursor, follow: go, area, end: finish }: Grasp) => {
+    const { pointerId, clientX, clientY } = e;
     const life = new AbortController();
     const listen = { signal: life.signal, capture: true };
     let [x, y] = [clientX, clientY];
-    let pull: Pull | undefined; // since it has begun
     let frame = 0;
-
-    const follow = () => {
-      if (movable) {
-        const next = pullOf(entry, edge, from, latest.current.spot(x, y));
-        if (next.days !== pull?.days || next.minutes !== pull.minutes) {
-          pull = next;
-          latest.current.onPull?.(entry, next, finger);
-        }
-      }
-    };
+    const follow = () => go?.(latest.current.spot(x, y));
     const close = finger ? fingerMargin : margin;
     const scrollAlong = () => {
       const element = latest.current.scroller.current;
-      const [top, bottom] = latest.current.area(entry) ?? [];
+      const [top, bottom] = area() ?? [];
       if (element && top !== undefined && bottom !== undefined) {
         // Only towards the edge: many events are close to it when they are grabbed.
         const depth = y < clientY ? Math.min(0, y - top - close) : Math.max(0, y - bottom + close);
@@ -78,14 +135,14 @@ export function usePull(options: Options) {
       }
       frame = requestAnimationFrame(scrollAlong);
     };
-    const begin = () => {
+    const start = () => {
       // Also outside of the window. The event itself may be drawn anew somewhere else.
       latest.current.scroller.current?.setPointerCapture(pointerId);
-      setClassName(`select-none ${!movable ? "cursor-not-allowed" : edge === "end" ? "cursor-ns-resize" : "cursor-grabbing"}`);
+      setClassName(`select-none ${cursor}`);
       if (!finger) {
         ignoreClick();
       }
-      if (movable) {
+      if (go) {
         frame = requestAnimationFrame(scrollAlong);
       }
     };
@@ -101,14 +158,7 @@ export function usePull(options: Options) {
         return;
       }
       setClassName("");
-      if (drop && pull && !isStill(pull)) {
-        latest.current.onDrop?.(entry, pull);
-      } else {
-        latest.current.onPull?.(entry);
-        if (drop && finger && !left) {
-          latest.current.onOpen(entry); // it was only a slow tap
-        }
-      }
+      finish(drop, left);
     };
     giveUp.current(); // of one that was never let go
     giveUp.current = () => end(false);
@@ -116,7 +166,7 @@ export function usePull(options: Options) {
       holdTouch(e.target as Element, () => begun);
       timer = window.setTimeout(() => {
         begun = true;
-        begin();
+        start();
         follow();
         navigator.vibrate?.(10); // not on iPhones
       }, hold);
@@ -142,7 +192,7 @@ export function usePull(options: Options) {
         }
         if (!begun) {
           begun = true;
-          begin();
+          start();
         }
       }
       if (begun) {
@@ -168,11 +218,11 @@ export function usePull(options: Options) {
       }
     }, listen);
   };
-  return { grab, className };
+  return { grab, draw, className };
 }
 
 /**
- * Keeps a finger from scrolling, swiping and clicking from when it holds an event until it is gone. All of a touch goes to
+ * Keeps a finger from scrolling, swiping and clicking from when it holds something until it is gone. All of a touch goes to
  * the element where it began, even when that is no longer on the page because the event is drawn in another day.
  */
 function holdTouch(target: Element, holds: () => boolean) {

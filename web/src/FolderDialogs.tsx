@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { closeDialog, notify, reloadMail } from "./actions";
-import { api, ApiError, type FolderContents, type Mailbox } from "./api";
+import { api, ApiError, type CreatedFolder, type FolderContents, type Mailbox } from "./api";
 import { folderLabel, leafName, parentOf, possibleParents } from "./folders";
-import { locale, t } from "./i18n";
+import { locale, say, t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { mailboxPath } from "./place.ts";
 import { accountsQuery, mailboxesQuery } from "./queries";
@@ -27,12 +27,12 @@ export function FolderDialog({ accountId, folder, onCreated }: { accountId: numb
   const save = useMutation({
     mutationFn: async () => {
       if (folder) {
-        await api.renameFolder(folder.id, { name, ...place(parent) });
-        return undefined;
+        // Rules on the mail server that name the folder can fail to follow.
+        return { warning: say((await api.renameFolder(folder.id, { name, ...place(parent) })).warning) };
       }
-      return api.createFolder(accountId, { name, ...place(parent) });
+      return { created: await api.createFolder(accountId, { name, ...place(parent) }) };
     },
-    onSuccess: async (created) => {
+    onSuccess: async ({ created, warning }: { created?: CreatedFolder; warning?: string }) => {
       closeDialog();
       await reloadMail();
       if (created && onCreated) {
@@ -40,6 +40,8 @@ export function FolderDialog({ accountId, folder, onCreated }: { accountId: numb
       } else if (created) {
         // One that has a purpose by its name stays.
         notify(t.folder.created({ name: name.trim() }), false, created.role ? undefined : () => void takeBack(() => api.deleteFolder(created.id)));
+      } else if (warning) {
+        notify(warning, true);
       } else if (folder) {
         const back = before.parent === asIs && parent !== asIs ? undefined : () => void takeBack(() => api.renameFolder(folder.id, { name: before.name, ...place(before.parent) }));
         notify(name.trim() === before.name ? t.folder.moved({ name: before.name }) : t.folder.renamed({ name: name.trim() }), false, back);

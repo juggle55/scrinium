@@ -101,30 +101,30 @@ func (s Server) imap(ctx context.Context, updates *imapclient.UnilateralDataHand
 	defer stop()
 
 	client, err := s.loginIMAP(conn, updates)
-	if err == nil {
-		err = allowUTF8(client)
-	}
 	if err != nil {
 		conn.Close()
 		return nil, s.explain(ctx, err)
 	}
+	useRev1(client)
 	return client, nil
 }
 
-// allowUTF8 makes the server take names of folders in UTF-8, which is how go-imap writes them
-// for a server with IMAP4rev2. Dovecot has that, but refuses to open a folder with an umlaut
-// before ENABLE. It is not IMAP4rev2 that is switched on, because Dovecot then answers with
-// VANISHED, which go-imap does not know.
-func allowUTF8(c *imapclient.Client) error {
-	if caps := c.Caps(); !caps.Has(imap.CapIMAP4rev2) || !caps.Has(imap.CapUTF8Accept) {
-		return nil
+// useRev1 keeps to IMAP4rev1 where a server has both, as every client does that does not switch the
+// new one on. go-imap begins to write names of folders in UTF-8 as soon as it sees IMAP4rev2, which
+// Dovecot refuses before ENABLE. After it, go-imap still takes "&" for the start of UTF-7, so that
+// one folder "Rock & Roll" would keep the account from syncing. IMAP4rev1 has UTF-7 everywhere.
+func useRev1(c *imapclient.Client) {
+	caps := c.Caps() // the set that go-imap looks at, and not a copy
+	if !caps.Has(imap.CapIMAP4rev1) || !caps.Has(imap.CapIMAP4rev2) {
+		return
 	}
-	_, err := c.Enable(imap.CapUTF8Accept).Wait()
-	var refused *imap.Error
-	if errors.As(err, &refused) {
-		return nil
+	for _, implied := range []imap.Cap{
+		imap.CapNamespace, imap.CapUnselect, imap.CapUIDPlus, imap.CapESearch, imap.CapSearchRes, imap.CapEnable, imap.CapIdle,
+		imap.CapSASLIR, imap.CapListExtended, imap.CapListStatus, imap.CapMove, imap.CapLiteralMinus, imap.CapStatusSize, imap.CapChildren,
+	} {
+		caps[implied] = struct{}{}
 	}
-	return err
+	delete(caps, imap.CapIMAP4rev2)
 }
 
 func (s Server) loginIMAP(conn net.Conn, updates *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {

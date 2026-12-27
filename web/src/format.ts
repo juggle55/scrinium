@@ -55,6 +55,8 @@ export function longDate(iso: string, now = new Date()): string {
 
 /** Names in one sentence: "Ada, Bob and Cy". */
 export const nameList = (names: string[]) => new Intl.ListFormat(locale, { type: "conjunction" }).format(names);
+/** The same with "or" in it. */
+export const oneOf = (names: string[]) => new Intl.ListFormat(locale, { type: "disjunction" }).format(names);
 
 export function fileSize(bytes: number): string {
   if (bytes < 1000) {

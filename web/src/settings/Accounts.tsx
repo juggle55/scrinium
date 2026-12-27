@@ -12,7 +12,9 @@ import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
 import { IconButton } from "../ui/IconButton";
 import { AccountTrouble } from "./AccountTrouble";
-import { accountPath, sendersPath } from "./areas.ts";
+import { accountPath, rulesPath, sendersPath } from "./areas.ts";
+import { replyText, stateOf } from "../rules.ts";
+import { useNow } from "../calendar/shown";
 import { nameless } from "./attention";
 import { openBelow } from "./leave";
 import { permissionPage } from "../presets";
@@ -73,6 +75,7 @@ function Entry({ account }: { account: Account }) {
     mutationFn: () => api.updateAccount(account.id, { enabled: !account.enabled }),
     onSettled: () => void reloadAccounts(),
   });
+  const now = useNow();
   const unnamed = nameless(account);
   const stayNameless = useMutation({
     mutationFn: (id: number) => api.updateSender(account.id, id, { name: "" }),
@@ -96,6 +99,11 @@ function Entry({ account }: { account: Account }) {
             {account.email} · {account.imapHost}
           </p>
           {sync && <p className="text-13 text-muted">{describe(sync)}</p>}
+          {stateOf(account.autoReply, now) !== "off" && (
+            <p className="text-13">
+              {t.away.heading}: {replyText(account.autoReply, now)}
+            </p>
+          )}
         </div>
       </div>
       <AccountTrouble account={account} />
@@ -127,6 +135,11 @@ function Entry({ account }: { account: Account }) {
             {t.senders.open}
           </Button>
         )}
+        {!account.readOnly && (
+          <Button data-entry={rulesPath(account.id)} onClick={() => openBelow(rulesPath(account.id))}>
+            {t.rules.open}
+          </Button>
+        )}
         <Button aria-label={t.sharing.shareOne({ name: account.displayName })} onClick={() => showDialog({ kind: "share", target: { kind: "account", id: account.id, name: account.displayName } })}>
           {t.sharing.share}
         </Button>
@@ -136,6 +149,7 @@ function Entry({ account }: { account: Account }) {
       {confirming && (
         <ConfirmRemoval button={t.settings.deleteAccount} removal={remove} onKeep={() => setConfirming(false)}>
           {t.settings.reallyDelete}
+          {account.hasRules && ` ${t.rules.stayOnServer}`}
           {permissionPage(account) && (
             <>
               {" "}

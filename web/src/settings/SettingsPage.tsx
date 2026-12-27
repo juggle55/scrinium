@@ -44,7 +44,7 @@ export default function SettingsPage({ user, place }: { user: User; place: Place
     return <AreaPage user={user} />;
   }
   if (place.account !== undefined) {
-    return <AccountPage key={`${place.account} ${place.senders}`} id={place.account} senders={place.senders} />;
+    return <AccountPage key={`${place.account} ${place.detail}`} id={place.account} detail={place.detail} />;
   }
   if (place.user !== undefined) {
     return <UserPage key={place.user} id={place.user} me={user} />;
@@ -61,10 +61,10 @@ export default function SettingsPage({ user, place }: { user: User; place: Place
 }
 
 /** Whoever chooses an area gets to its heading, and back in a list to the entry they came from. */
-function useFocus({ path: area, account, user, senders }: Place) {
+function useFocus({ path: area, account, user, detail }: Place) {
   // Not from usePath, which can know of another page before this one shows it.
   const one = account ?? user;
-  const path = one === undefined ? area : senders ? `${area}/${one}/senders` : `${area}/${one}`;
+  const path = [area, one, detail].filter((part) => part !== undefined).join("/");
   const before = useRef<string>(undefined);
   useEffect(() => {
     const from = before.current;

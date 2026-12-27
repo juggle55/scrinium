@@ -1,6 +1,7 @@
 package mailsync
 
 import (
+	"bufio"
 	"fmt"
 	"net"
 	"os"
@@ -90,8 +91,8 @@ func TestDovecot(t *testing.T) {
 	}
 }
 
-// TestDovecotFolderNames is about names outside ASCII, which Dovecot only takes in UTF-8 after
-// ENABLE. Without it, the whole account does not sync.
+// TestDovecotFolderNames is about names outside ASCII and those with "&". If one cannot be read, the
+// whole account does not sync.
 func TestDovecotFolderNames(t *testing.T) {
 	const addr = "localhost:31143"
 	if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
@@ -104,9 +105,38 @@ func TestDovecotFolderNames(t *testing.T) {
 	c, err := connect.IMAP(t.Context(), connect.Server{Host: "localhost", Port: 31143, Security: connect.None, Username: user, Password: "pass"}, nil)
 	e.must(err)
 	defer c.Close()
-	names := []string{"Büro & Co", "日本", "&AOk-"}
-	for _, name := range names {
+	// Some come from another program, as it writes them.
+	conn, err := net.Dial("tcp", addr)
+	e.must(err)
+	defer conn.Close()
+	other := bufio.NewReader(conn)
+	ask := func(command string) (answer string) {
+		t.Helper()
+		_, err := fmt.Fprintf(conn, "x %s\r\n", command)
+		e.must(err)
+		for {
+			line, err := other.ReadString('\n')
+			e.must(err)
+			if answer += line; strings.HasPrefix(line, "x ") {
+				if !strings.HasPrefix(line, "x OK") {
+					t.Fatalf("%s: %s", command, line)
+				}
+				return answer
+			}
+		}
+	}
+	ask("LOGIN " + user + " pass")
+	ask(`CREATE "Rock &- Roll"`)
+	ask(`CREATE "Caf&AOk-"`)
+	names := []string{"Rock & Roll", "Café", "Büro & Co", "日本", "&AOk-"}
+	for _, name := range names[2:] {
 		e.must(c.Create(name, nil).Wait())
+	}
+	list := ask(`LIST "" "*"`)
+	for _, name := range []string{`"B&APw-ro &- Co"`, `&ZeVnLA-`, `&-AOk-`} {
+		if !strings.Contains(list, name) {
+			t.Errorf("others do not see %s:\n%s", name, list)
+		}
 	}
 	e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
 		Email: "x@example.test", Username: user, Enabled: true,

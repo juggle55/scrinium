@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, laterQuery, mailboxesQuery,
-  outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadBirthdays, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShareLog, reloadShares, reloadUsers, taskListsQuery, viewsQuery,
+  outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadBirthdays, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShareLog, reloadShares, reloadUsers, reloadRules, taskListsQuery, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -64,6 +64,10 @@ export function useLiveUpdates() {
       on("session.ended", () => setUser(null));
       on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));
       on("later.changed", () => reloadQueries(queryClient, { queryKey: laterQuery.queryKey }));
+      on("rules.changed", () => {
+        reloadQueries(queryClient, { queryKey: accountsQuery.queryKey });
+        reloadRules();
+      });
       on("outbox.changed", () => {
         reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
         reloadNewsletters();

@@ -28,6 +28,8 @@ Less to do by hand (milestone M14, in progress).
 - **Groups of contacts** below the address books: those that iPhones, DAVx5 and Nextcloud have made, and new ones. Add and remove members there or in the contact.
   Deleting a group never deletes a contact.
 - **Write to a group** from its list, or type its name as a recipient or as a participant of an event. From 20 people on, Scrinium asks whether they may see each other.
+- **Duplicate contacts:** Scrinium lists those with the same address, number or name, and makes one of two. You choose where they differ, see the result first, and can
+  undo it. All addresses, numbers and notes are kept. "Not the same" is remembered.
 - Changes of the same event or contact that arrive together no longer get lost on RustiCal.
 - Photos of contacts in vCard 4.0 on Radicale show now.
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is

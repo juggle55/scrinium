@@ -845,6 +845,13 @@ apply wherever the user is; for both, the browser sends its zone.
   A group only gets contacts of its own owner, and `access.ContactGroup` says who may change it.
 - **Writing to a group** happens in the browser (`contacts/groups.ts`), which has the contacts anyway: one address of each, the preferred one. From 20 on, it asks whether they
   may see each other, and otherwise uses Bcc. A group that is a member of another one counts as unknown.
+- **Duplicates** (M14, `duplicates.go`) are contacts in one's own address books that can be changed, with the same address, number or name. Numbers are compared by their
+  last digits, so that 0170 is +49 170, and names without case, accents and the order of their words. What more than five share, such as the number of a company, says nothing.
+  5,000 contacts take about 20 ms. `not_duplicates` remembers by UID which pairs are none, so it outlives the copy of the contacts.
+- **Making one of two** (`vcard/merge.go`): the one that stays gets everything that only the other one has, also lines that Scrinium does not know, and keeps its UID. Where both
+  have a name, a birthday and the like, the user chooses. What has no place, such as a second title, is listed before anything happens (`merge/preview`).
+- **The order of the steps:** the one that stays is written, the other one deleted, both with their ETag, and then groups get the one that stays. If something breaks, there is
+  more than needed, and the page says so. Undo takes the same steps back. Nobody can merge what others share, because that would take a contact away from its owner.
 - **Two changes at once:** RustiCal 0.20.3 accepts two of the same version if they arrive together. So `davstore` sends those of one object one after the other (`oneAtATime`).
 - **Radicale 3.9.4 escapes the `;` and `,`** in the `data:` address of a photo in version 4.0. Scrinium reads both.
 - **The list** is loaded as a whole, then sorted and filtered in the browser, which draws

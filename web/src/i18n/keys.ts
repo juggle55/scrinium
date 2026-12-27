@@ -505,6 +505,45 @@ export type Texts = {
   };
   delete: string;
   discard: string;
+  duplicates: {
+    about: string;
+    back: string;
+    button: string;
+    choose: string;
+    compare: string;
+    comparePair: (args: { one: string; other: string }) => string;
+    count: (args: { n: number }) => string;
+    different: string;
+    differentPair: (args: { one: string; other: string }) => string;
+    done: (args: { name: string }) => string;
+    dropped: string;
+    failed: (args: { reason: string }) => string;
+    fields: {
+      birthday: string;
+      book: string;
+      name: string;
+      nickname: string;
+      organization: string;
+      photo: string;
+      title: string;
+    };
+    first: string;
+    gone: string;
+    merge: string;
+    none: string;
+    photoOf: (args: { n: number }) => string;
+    remembered: string;
+    result: string;
+    resultNote: string;
+    same: {
+      email: string;
+      name: string;
+      phone: string;
+    };
+    second: string;
+    title: string;
+    undone: string;
+  };
   edit: string;
   editor: {
     address: string;

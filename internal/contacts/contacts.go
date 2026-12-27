@@ -225,6 +225,10 @@ func (s *Store) Contact(ctx context.Context, userID, id int64) (Details, error) 
 	if err != nil {
 		return Details{}, err
 	}
+	return details(o, c), nil
+}
+
+func details(o davstore.Object, c *vcard.Card) Details {
 	for _, list := range []*[]vcard.Entry{&c.Emails, &c.Phones, &c.Websites} {
 		if *list == nil {
 			*list = []vcard.Entry{} // [] in JSON
@@ -233,7 +237,7 @@ func (s *Store) Contact(ctx context.Context, userID, id int64) (Details, error) 
 	if c.Addresses == nil {
 		c.Addresses = []vcard.Address{}
 	}
-	return Details{o.ID, o.CollectionID, o.ETag, c.HasPhoto(), *c}, nil
+	return Details{o.ID, o.CollectionID, o.ETag, c.HasPhoto(), *c}
 }
 
 // Addresses returns the mail addresses of a contact that someone can write to, the

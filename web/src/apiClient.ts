@@ -38,7 +38,9 @@ import type {
   ContactDetails,
   ContactGroup,
   ContactGroupChange,
+  ContactMerger,
   ContactMessage,
+  ContactPair,
   ContactRemoval,
   ConversationMessage,
   ConvertRequest,
@@ -54,6 +56,7 @@ import type {
   DraftContent,
   DraftRequest,
   DraftSummary,
+  DuplicateContacts,
   EditResponse,
   EventAnswer,
   EventChange,
@@ -81,6 +84,8 @@ import type {
   LoginEntry,
   LoginRequest,
   Mailbox,
+  MergePreview,
+  MergedContact,
   MessageDetail,
   MessagePage,
   MessagePlace,
@@ -146,6 +151,7 @@ import type {
   Tasks,
   Template,
   TemplateContent,
+  UndoneMerge,
   UnsubscribeAnswer,
   UnsubscribeRequest,
   User,
@@ -829,6 +835,22 @@ export const deleteContact = (id: number, body: ContactRemoval) =>
 
 export const setContactCategory = (id: number, body: ContactCategory) =>
   request<void>("PUT", `/api/v1/contacts/${id}/category`, body);
+
+export const listDuplicates = () =>
+  request<DuplicateContacts[]>("GET", "/api/v1/contacts/duplicates");
+
+export const notDuplicates = (body: ContactPair) =>
+  request<void>("POST", "/api/v1/contacts/duplicates/ignore", body);
+
+export const mergeContacts = (body: ContactMerger) =>
+  request<MergedContact>("POST", "/api/v1/contacts/merge", body);
+
+/** previewMerge says what one contact would be made of two, without changing anything. */
+export const previewMerge = (body: ContactMerger) =>
+  request<MergePreview>("POST", "/api/v1/contacts/merge/preview", body);
+
+export const undoMerge = (body: RemovedContact) =>
+  request<UndoneMerge>("POST", "/api/v1/contacts/merge/undo", body);
 
 /**
  * listContactGroups returns all groups, also those of hidden address books, and those that

@@ -31,13 +31,14 @@ import ContactForm from "./ContactForm";
 import { chooseGroup, useChosenGroup, useWriteToGroup } from "./changeGroups";
 import { useGroupItems } from "./GroupList";
 import { filterContacts, searchable, secondLine, sortContacts } from "./contacts.ts";
+import Duplicates from "./Duplicates";
 import { contactPath, openForm, type PageState } from "./edit.ts";
 import { useNewContact } from "./NewContactButton";
 
-type Props = { id?: number; /** The form for a message, in the place of the contact. */ writing?: ReactNode };
+type Props = { id?: number; /** Those that look the same are open, in the place of a contact. */ duplicates?: boolean; /** The form for a message, in the place of the contact. */ writing?: ReactNode };
 
 /** All contacts, and the open one with this id. */
-export default function ContactsPage({ id, writing }: Props) {
+export default function ContactsPage({ id, duplicates, writing }: Props) {
   const account = useQuery(davAccountQuery);
   const usable = useCollections("addressbook");
   const shares = useQuery(receivedQuery);
@@ -62,7 +63,7 @@ export default function ContactsPage({ id, writing }: Props) {
       </Alone>
     );
   }
-  return <Contacts id={id} writing={writing} ready={usable} />;
+  return <Contacts id={id} duplicates={duplicates} writing={writing} ready={usable} />;
 }
 
 /** The page without contacts. */
@@ -73,7 +74,7 @@ const Alone = ({ children }: { children: ReactNode }) => (
   </main>
 );
 
-function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
+function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: boolean }) {
   const screen = useScreen();
   const phone = screen === "phone";
   const { column, beside } = layoutOf(screen, "contacts");
@@ -95,7 +96,7 @@ function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
   const found = useMemo(() => filterContacts(sorted, filter), [sorted, filter]);
 
   const create = useNewContact();
-  const open = id !== undefined || !!form || !!writing;
+  const open = id !== undefined || duplicates || !!form || !!writing;
   const close = () => (back ? window.history.back() : navigate("/contacts"));
   /** Another contact instead of the open one does not change where back leads. */
   const show = (next: number) =>
@@ -226,6 +227,8 @@ function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
         />
       ) : id !== undefined ? (
         <ContactDetails key={id} id={id} addressBooks={list ?? []} fromSearch={back} onClose={close} onEdit={() => openForm({ edit: id })} />
+      ) : duplicates ? (
+        <Duplicates addressBooks={list ?? []} onClose={close} />
       ) : (
         beside && <main className="flex min-w-0 flex-1 items-center justify-center bg-surface-read p-6 text-center text-14 text-muted">{total > 0 && t.contacts.pickOne}</main>
       )}

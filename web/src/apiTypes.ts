@@ -1855,6 +1855,71 @@ export type ContactCategory = {
   member: boolean;
 };
 
+/** SameInContacts is where two contacts are the same. */
+export type SameInContacts =
+  | "email"
+  | "phone"
+  | "name";
+
+/** DuplicateContacts is two contacts that may be the same. */
+export type DuplicateContacts = {
+  contact: number;
+  other: number;
+  /** same is what they have in common. */
+  same: SameInContacts[];
+};
+
+/** ContactPair is two contacts that are not the same. */
+export type ContactPair = {
+  contact: number;
+  other: number;
+};
+
+/**
+ * MergeTake says what of the contact that goes is better than what the one that stays has.
+ * What only one of them has is always kept.
+ */
+export type MergeTake = {
+  name: boolean;
+  nickname: boolean;
+  /** with the department */
+  organization: boolean;
+  title: boolean;
+  birthday: boolean;
+  photo: boolean;
+};
+
+/** ContactMerger is two contacts that should become one. */
+export type ContactMerger = {
+  /**
+   * keep stays, in its address book. Remove goes into it. Both have the version that the user
+   * saw.
+   */
+  keep: number;
+  keepEtag: string;
+  remove: number;
+  removeEtag: string;
+  take: MergeTake;
+};
+
+/** MergePreview is what one contact would be made of two. */
+export type MergePreview = {
+  contact: ContactDetails;
+  /** dropped are lines that have no place in it. */
+  dropped: string[];
+};
+
+/** MergedContact is one contact that was made of two. */
+export type MergedContact = SavedContact & {
+  /** undo is for UndoMerge. It is empty if the other one is still there. */
+  undo?: string;
+};
+
+/** UndoneMerge says if something is not as before. */
+export type UndoneMerge = {
+  warning?: ServerText;
+};
+
 /** Calendar is a calendar on the server. */
 export type Calendar = {
   id: number;

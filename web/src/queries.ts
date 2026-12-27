@@ -60,6 +60,8 @@ export const contactsQuery = queryOptions({
 });
 /** Groups of contacts, with the ids of their members. */
 export const groupsQuery = queryOptions({ queryKey: ["contactGroups"], queryFn: api.listContactGroups, staleTime: 5 * 60_000 }); // as for contacts
+/** Contacts that look the same. */
+export const duplicatesQuery = queryOptions({ queryKey: ["duplicates"], queryFn: api.listDuplicates, staleTime: 5 * 60_000 });
 export const contactKey = ["contact"];
 export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
 const contactMessagesKey = ["contactMessages"];
@@ -172,7 +174,7 @@ export function reloadBirthdays() {
 
 /** Suggestions come from contacts, too. */
 export const suggestionsKey = ["addresses"];
-const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, groupsQuery.queryKey, contactKey, contactMessagesKey, foundContactsKey, suggestionsKey];
+const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, groupsQuery.queryKey, duplicatesQuery.queryKey, contactKey, contactMessagesKey, foundContactsKey, suggestionsKey];
 
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));

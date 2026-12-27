@@ -88,16 +88,24 @@ func Create(uid string, c Change, now time.Time) (string, error) {
 // Edit changes a contact. Everything else stays as it was written. uid is for
 // contacts without one.
 func Edit(data, uid string, c Change, now time.Time) (string, error) {
+	e, err := open(data)
+	if err != nil {
+		return "", err
+	}
+	return e.edit(uid, c, now)
+}
+
+func open(data string) (*editor, error) {
 	if len(data) > maxSize {
-		return "", ErrTooLarge
+		return nil, ErrTooLarge
 	}
 	card, err := contentline.Read(data, contentline.Card)
 	if err != nil {
-		return "", ErrNotEditable
+		return nil, ErrNotEditable
 	}
 	e := &editor{card: card, before: readCard(card), ids: map[*ical.Prop]string{}}
 	if e.before.Group {
-		return "", ErrNotEditable
+		return nil, ErrNotEditable
 	}
 	for _, p := range card.Parts {
 		if p.Prop != nil {
@@ -106,11 +114,11 @@ func Edit(data, uid string, c Change, now time.Time) (string, error) {
 	}
 	if isOld(card) {
 		if err := e.upgrade(); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	e.isNew = strings.TrimSpace(card.Value("VERSION")) == "4.0"
-	return e.edit(uid, c, now)
+	return e, nil
 }
 
 // editor changes a card of version 3.0 or 4.0.

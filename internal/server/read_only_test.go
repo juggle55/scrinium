@@ -150,19 +150,23 @@ var whenReadOnly = map[string][]string{
 	"PUT /api/v1/tasks/{id}":    {oneCalendar, oneCalendar, oneCalendar},
 	"DELETE /api/v1/tasks/{id}": {oneCalendar},
 
-	"POST /api/v1/address-books":         {takesNothing},
-	"POST /api/v1/address-books/refresh": {takesNothing},
-	"PATCH /api/v1/address-books/{id}":   {onlyHere, addressBook},
-	"DELETE /api/v1/address-books/{id}":  {addressBook},
-	"POST /api/v1/contacts":              {addressBook},
-	"POST /api/v1/contacts/undo":         {addressBook},
-	"PUT /api/v1/contacts/{id}":          {addressBook},
-	"DELETE /api/v1/contacts/{id}":       {addressBook},
-	"PUT /api/v1/contacts/{id}/category": {addressBook},
-	"POST /api/v1/contact-groups":        {addressBook, addressBook},
-	"POST /api/v1/contact-groups/undo":   {addressBook},
-	"PUT /api/v1/contact-groups/{id}":    {addressBook, addressBook, addressBook},
-	"DELETE /api/v1/contact-groups/{id}": {addressBook},
+	"POST /api/v1/address-books":              {takesNothing},
+	"POST /api/v1/address-books/refresh":      {takesNothing},
+	"PATCH /api/v1/address-books/{id}":        {onlyHere, addressBook},
+	"DELETE /api/v1/address-books/{id}":       {addressBook},
+	"POST /api/v1/contacts":                   {addressBook},
+	"POST /api/v1/contacts/undo":              {addressBook},
+	"PUT /api/v1/contacts/{id}":               {addressBook},
+	"DELETE /api/v1/contacts/{id}":            {addressBook},
+	"PUT /api/v1/contacts/{id}/category":      {addressBook},
+	"POST /api/v1/contacts/duplicates/ignore": {addressBook, addressBook},
+	"POST /api/v1/contacts/merge":             {addressBook, addressBook},
+	"POST /api/v1/contacts/merge/preview":     {addressBook, addressBook},
+	"POST /api/v1/contacts/merge/undo":        {addressBook},
+	"POST /api/v1/contact-groups":             {addressBook, addressBook},
+	"POST /api/v1/contact-groups/undo":        {addressBook},
+	"PUT /api/v1/contact-groups/{id}":         {addressBook, addressBook, addressBook},
+	"DELETE /api/v1/contact-groups/{id}":      {addressBook},
 
 	"POST /api/v1/import":              {takesNothing},
 	"POST /api/v1/import/{id}/preview": {oneCalendar},
@@ -510,7 +514,7 @@ func TestReadOnlyImportNamesTheKind(t *testing.T) {
 		t.Error(rec.Body)
 	}
 	list := decode[addressBooksResponse](t, s.call(s.alice, "GET", "/api/v1/address-books", "", 200)).AddressBooks
-	if want := (contacts.AddressBook{ID: list[0].ID, Name: "Friends", ReadOnly: true, Contacts: 1}); list[0] != want {
+	if want := (contacts.AddressBook{ID: list[0].ID, Name: "Friends", ReadOnly: true, Contacts: 2}); list[0] != want {
 		t.Errorf("address book: %+v", list[0])
 	}
 }

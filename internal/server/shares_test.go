@@ -116,6 +116,10 @@ var whenShared = map[string][]shareResult{
 	"PUT /api/v1/contacts/{id}":             {{reading, works}, {reading, owner}},
 	"DELETE /api/v1/contacts/{id}":          {{reading, works}},
 	"PUT /api/v1/contacts/{id}/category":    {{reading, works}},
+	// It would take a contact away from its owner.
+	"POST /api/v1/contacts/duplicates/ignore": {{reading, owner}, {reading, owner}},
+	"POST /api/v1/contacts/merge":             {{reading, owner}, {reading, owner}},
+	"POST /api/v1/contacts/merge/preview":     {{reading, owner}, {reading, owner}},
 	// Members are of the same owner as the group.
 	"POST /api/v1/contact-groups":        {{reading, works}, {"groupMembers", "groupMembers"}},
 	"PUT /api/v1/contact-groups/{id}":    {{reading, works}, {"groupMembers", "groupMembers"}, {"groupMembers", "groupMembers"}},

@@ -58,6 +58,7 @@ test("addresses of the other parts", () => {
   assert.deepEqual(readPlace("/contacts/7"), { part: "contacts", path: "/contacts", contact: 7 });
   assert.deepEqual(readPlace("/contacts/7/"), readPlace("/contacts/7"));
   assert.deepEqual(readPlace("/contacts/x"), readPlace("/contacts"));
+  assert.deepEqual(readPlace("/contacts/duplicates"), { part: "contacts", path: "/contacts", duplicates: true });
   assert.equal(readPlace("/settings").part, "settings");
   assert.equal(readPlace("/calendars").part, "mail");
 });

@@ -6,6 +6,7 @@ import type { User } from "../api";
 import { JumpMonth, NewEventButton } from "../calendar/CalendarColumn";
 import CalendarList from "../calendar/CalendarList";
 import AddressBookList from "../contacts/AddressBookList";
+import { DuplicatesRow } from "../contacts/Duplicates";
 import GroupList from "../contacts/GroupList";
 import { NewContactButton } from "../contacts/NewContactButton";
 import { t } from "../i18n";
@@ -50,7 +51,8 @@ export function ColumnContent({ user, place, chosen, share }: Props) {
     return (
       <>
         <AddressBookList />
-        <GroupList />
+        <GroupList elsewhere={place.duplicates} />
+        <DuplicatesRow current={!!place.duplicates} />
       </>
     );
   }

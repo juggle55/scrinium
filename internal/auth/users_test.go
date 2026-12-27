@@ -590,6 +590,7 @@ var everything = []string{
 	`INSERT INTO tasks_to_read (object_id) VALUES (?1 * 10 + 2)`,
 	`INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo) VALUES (?1 * 10 + 1, ?1, 'Friend', '', '', '', '', '[]', 0)`,
 	`INSERT INTO contact_emails (object_id, position, addr, domain) VALUES (?1 * 10 + 1, 0, 'friend@example.test', 'example.test')`,
+	`INSERT INTO not_duplicates (user_id, uid, other) VALUES (?1, 'a', 'b')`,
 	`INSERT INTO contact_categories (object_id, name) VALUES (?1 * 10 + 1, 'Choir')`,
 	`INSERT INTO contact_groups (object_id, collection_id, name) VALUES (?1 * 10 + 1, ?1, 'Choir')`,
 	`INSERT INTO contact_group_members (group_id, position, uid, addr) VALUES (?1 * 10 + 1, 0, 'x', '')`,

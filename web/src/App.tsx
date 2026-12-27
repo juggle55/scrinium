@@ -122,7 +122,7 @@ function Shell({ user }: { user: User }) {
   const inTasks = part === "tasks" ? (state as TaskState | null) : null;
   const inContacts = part === "contacts" ? (state as ContactState | null) : null;
   const opened: Open | undefined =
-    place.draft || inCalendar?.form || inTasks?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.task !== undefined ? "task" : place.contact !== undefined ? "contact" : place.area ? "area" : place.message !== undefined ? "message" : undefined;
+    place.draft || inCalendar?.form || inTasks?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.task !== undefined ? "task" : place.contact !== undefined || place.duplicates ? "contact" : place.area ? "area" : place.message !== undefined ? "message" : undefined;
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
     ...(!searching && part !== "contacts" && { "/": () => openSearch(list ? place.path : besideForm(path), list && "mailbox" in list ? list.mailbox : undefined) }),
@@ -152,7 +152,7 @@ function Shell({ user }: { user: User }) {
         ) : ref !== undefined ? (
           <FindMessage messageRef={ref} />
         ) : part === "contacts" ? (
-          <ContactsPage id={place.contact} writing={form} />
+          <ContactsPage id={place.contact} duplicates={place.duplicates} writing={form} />
         ) : form && (part === "settings" || page) ? (
           form
         ) : part === "settings" ? (

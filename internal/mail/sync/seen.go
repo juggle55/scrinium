@@ -127,27 +127,8 @@ func (m *Manager) changeFlags(ctx context.Context, accountID int64, f func(*open
 
 // storeSeen changes messages of the open folder on the server, and then in the cache.
 func (m *Manager) storeSeen(ctx context.Context, c *imapclient.Client, mailboxID int64, uids []imap.UID, seen bool) error {
-	op := imap.StoreFlagsAdd
-	if !seen {
-		op = imap.StoreFlagsDel
-	}
 	for some := range slices.Chunk(uids, seenCommand) {
-		set := imap.UIDSetNum(some...)
-		if err := c.Store(set, &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close(); err != nil {
-			return err
-		}
-		// What the server says now, which may include changes made elsewhere.
-		fetched, err := c.Fetch(set, &imap.FetchOptions{UID: true, Flags: true}).Collect()
-		if err != nil {
-			return err
-		}
-		var updates []cache.FlagUpdate
-		for _, f := range fetched {
-			if f.UID != 0 {
-				updates = append(updates, cache.FlagUpdate{UID: uint32(f.UID), Flags: toFlags(f.Flags)})
-			}
-		}
-		if _, err := m.cache.UpdateFlags(ctx, mailboxID, updates); err != nil {
+		if _, err := m.storeFlag(ctx, c, mailboxID, imap.UIDSetNum(some...), imap.FlagSeen, seen); err != nil {
 			return err
 		}
 	}

@@ -407,28 +407,11 @@ func (a *action) setFlag(ctx context.Context, conn *openConn) error {
 		if err != nil || len(messages) == 0 {
 			return err
 		}
-		store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}
-		if a.Action == Unseen || a.Action == Unflag {
-			store.Op = imap.StoreFlagsDel
-		}
+		flag := imap.FlagSeen
 		if a.Action == Flag || a.Action == Unflag {
-			store.Flags[0] = imap.FlagFlagged
+			flag = imap.FlagFlagged
 		}
-		if err := c.Store(uids, store, nil).Close(); err != nil {
-			return err
-		}
-		// What the server says now, which may include changes made elsewhere.
-		fetched, err := c.Fetch(uids, &imap.FetchOptions{UID: true, Flags: true}).Collect()
-		if err != nil {
-			return err
-		}
-		var updates []cache.FlagUpdate
-		for _, f := range fetched {
-			if f.UID != 0 {
-				updates = append(updates, cache.FlagUpdate{UID: uint32(f.UID), Flags: toFlags(f.Flags)})
-			}
-		}
-		changed, err := a.manager.cache.UpdateFlags(ctx, from.MailboxID, updates)
+		changed, err := a.manager.storeFlag(ctx, c, from.MailboxID, uids, flag, a.Action == Seen || a.Action == Flag)
 		if err == nil && a.Action == Unseen { // from when it could only be read
 			ids := make([]int64, len(messages))
 			for i, l := range messages {
@@ -443,6 +426,29 @@ func (a *action) setFlag(ctx context.Context, conn *openConn) error {
 		}
 		return err
 	})
+}
+
+// storeFlag sets or removes a flag of messages in the open folder on the server, and then in the cache.
+func (m *Manager) storeFlag(ctx context.Context, c *imapclient.Client, mailboxID int64, uids imap.UIDSet, flag imap.Flag, set bool) (changed bool, err error) {
+	op := imap.StoreFlagsAdd
+	if !set {
+		op = imap.StoreFlagsDel
+	}
+	if err := c.Store(uids, &imap.StoreFlags{Op: op, Silent: true, Flags: []imap.Flag{flag}}, nil).Close(); err != nil {
+		return false, err
+	}
+	// What the server says now, which may include changes made elsewhere.
+	fetched, err := c.Fetch(uids, &imap.FetchOptions{UID: true, Flags: true}).Collect()
+	if err != nil {
+		return false, err
+	}
+	var updates []cache.FlagUpdate
+	for _, f := range fetched {
+		if f.UID != 0 {
+			updates = append(updates, cache.FlagUpdate{UID: uint32(f.UID), Flags: toFlags(f.Flags)})
+		}
+	}
+	return m.cache.UpdateFlags(ctx, mailboxID, updates)
 }
 
 // remove deletes messages for good.

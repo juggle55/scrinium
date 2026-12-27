@@ -113,6 +113,9 @@ import type {
   RemovedContact,
   RemovedEvent,
   RemovedTask,
+  RenamedFolder,
+  RulesChange,
+  RulesPage,
   SavedContact,
   SavedEvent,
   SavedTask,
@@ -374,6 +377,17 @@ export const getAuthServer = (id: number) =>
 export const setAuthServer = (id: number, body: ConfirmedServer) =>
   request<void>("PUT", `/api/v1/accounts/${id}/auth-server`, body);
 
+/**
+ * getRules asks the mail server for the rules of an account. Looking is only for those who
+ * may change them, because rules say a lot about their owner.
+ */
+export const getRules = (id: number) =>
+  request<RulesPage>("GET", `/api/v1/accounts/${id}/rules`);
+
+/** putRules replaces the rules of an account and its holiday reply. */
+export const putRules = (id: number, body: RulesChange) =>
+  request<RulesPage>("PUT", `/api/v1/accounts/${id}/rules`, body);
+
 export const addSender = (id: number, body: NewSender) =>
   request<Sender>("POST", `/api/v1/accounts/${id}/senders`, body);
 
@@ -423,7 +437,7 @@ export const createFolder = (id: number, body: FolderPlace) =>
 
 /** renameFolder gives a folder another name or another place. */
 export const renameFolder = (id: number, body: FolderPlace) =>
-  request<void>("PATCH", `/api/v1/mailboxes/${id}`, body);
+  request<RenamedFolder>("PATCH", `/api/v1/mailboxes/${id}`, body);
 
 export const deleteFolder = (id: number, query: { withMessages?: boolean } = {}) =>
   request<FolderProgress>("DELETE", withQuery(`/api/v1/mailboxes/${id}`, query));

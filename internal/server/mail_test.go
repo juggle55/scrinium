@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/later"
+	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/mail/templates"
@@ -40,6 +41,7 @@ func withMail(opts Options) Options {
 	opts.Shares = shares.NewStore(opts.DB)
 	opts.Push = push.NewService(opts.Devices, opts.Mail, nil, opts.Events, push.Options{})
 	opts.Later = later.NewService(opts.DB, opts.Mail, opts.Sync, opts.Push, opts.Events, later.Options{})
+	opts.Rules = rules.NewService(opts.Accounts, opts.Mail, opts.Events)
 	return opts
 }
 

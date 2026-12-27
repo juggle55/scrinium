@@ -11,7 +11,9 @@
 # Dovecot (mail; has the IMAP extensions that GreenMail lacks, such as
 # CONDSTORE and SPECIAL-USE): any user name with the password "pass",
 # everything is lost when the container is removed.
-#   IMAP     localhost:31143 (plain)
+#   IMAP         localhost:31143 (plain)
+#   ManageSieve  localhost:34190 (plain), for rules and holiday replies
+#   LMTP         localhost:31024 (TLS), for mail that they sort. Replies go to GreenMail.
 #
 # Radicale (calendars, contacts; the default server): users "alice", "bob", "carol",
 # "dave", "erin" and "frank" with the password "pass", data is kept in the named volume
@@ -37,6 +39,17 @@ data:
     dave:pass
     erin:pass
     frank:pass
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scrinium-services-dovecot
+data:
+  dovecot.conf: |
+    dovecot_config_version = 2.4.3
+    !include /etc/dovecot/dovecot.conf
+    auth_allow_cleartext = yes
+    submission_host = localhost:3025
 ---
 apiVersion: v1
 kind: Pod
@@ -65,6 +78,7 @@ spec:
 
     - name: dovecot
       image: docker.io/dovecot/dovecot:2.4.5
+      args: ["/dovecot/sbin/dovecot", "-F", "-c", "/etc/scrinium/dovecot.conf"]
       env:
         - name: USER_PASSWORD
           value: "{PLAIN}pass"
@@ -74,6 +88,13 @@ spec:
       ports:
         - containerPort: 31143
           hostPort: 31143
+        - containerPort: 34190
+          hostPort: 34190
+        - containerPort: 31024
+          hostPort: 31024
+      volumeMounts:
+        - name: dovecot-conf
+          mountPath: /etc/scrinium
 
     - name: radicale
       image: ghcr.io/kozea/radicale:3.9.4
@@ -102,6 +123,9 @@ spec:
           mountPath: /var/lib/rustical
 
   volumes:
+    - name: dovecot-conf
+      configMap:
+        name: scrinium-services-dovecot
     - name: radicale-users
       configMap:
         name: scrinium-services-radicale

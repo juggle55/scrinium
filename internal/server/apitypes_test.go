@@ -34,6 +34,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/later"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/rich"
+	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/mail/templates"
@@ -157,6 +158,18 @@ var apiTypes = []struct {
 	{"FolderPlace", folderPlace{}},
 	{"CreatedFolder", createdFolder{}},
 	{"FolderContents", folderContents{}},
+	{"RenamedFolder", renamedFolder{}},
+	{"RulesPage", rules.Page{}},
+	{"RulesChange", rules.Change{}},
+	{"RulesContent", rules.Content{}},
+	{"Rule", rules.Rule{}},
+	{"RuleCondition", rules.Condition{}},
+	{"RuleField", rules.Field("")},
+	{"RuleMatch", rules.Match("")},
+	{"RuleActions", rules.Then{}},
+	{"RuleFeatures", rules.Features{}},
+	{"HolidayReply", rules.Reply{}},
+	{"AutoReply", accounts.AutoReply{}},
 	{"FolderProgress", folderProgress{}},
 	{"FolderToEmpty", folderToEmpty{}},
 	{"ActionRequest", actionRequest{}},

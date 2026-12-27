@@ -40,7 +40,7 @@ func TestFolders(t *testing.T) {
 	s.call(s.alice, "POST", path+"/empty", `{"uidValidity":-1,"uidNext":9}`, 400)
 	s.call(s.alice, "POST", path+"/empty", `{"uidValidity":1,"uidNext":4294967296}`, 400)
 
-	s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"name":"Paid","parentId":%d}`, work), 204)
+	s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"name":"Paid","parentId":%d}`, work), 200)
 	if b := s.folders(s.bob)["Work/Paid"]; b.ID != inside || !b.Shared {
 		t.Errorf("bob's folders: %+v", s.folders(s.bob))
 	}

@@ -57,6 +57,26 @@ var (
 	BackupFailed           = define("backupFailed")
 )
 
+// Rules on the mail server.
+var (
+	TooManyRules     = define("tooManyRules")
+	BadRule          = define("badRule")
+	BadRuleText      = define("badRuleText")
+	RuleDoesNothing  = define("ruleDoesNothing")
+	BadReply         = define("badReply")
+	ReplyEndsEarly   = define("replyEndsEarly")
+	ReplyNeedsText   = define("replyNeedsText")
+	RulesUnsupported = define("rulesUnsupported")
+	RulesOfProvider  = define("rulesOfProvider")
+	RulesLack        = define("rulesLack")
+	RulesNoTrash     = define("rulesNoTrash")
+	RulesChanged     = define("rulesChanged")
+	RulesByHand      = define("rulesByHand")
+	RulesOther       = define("rulesOther")
+	RulesRefused     = define("rulesRefused")
+	RulesNotFollowed = define("rulesNotFollowed")
+)
+
 // Accounts.
 var (
 	NoAccount           = define("noAccount")

@@ -25,6 +25,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/later"
+	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/mail/templates"
@@ -50,6 +51,8 @@ type Options struct {
 	Send        *send.Service
 	// Later has to be started and closed by the caller.
 	Later *later.Service
+	// Rules are on the mail servers. The caller closes it.
+	Rules *rules.Service
 	// DAV has the logins to the calendar and contacts server.
 	DAV *davstore.Store
 	// DAVSync has to be started and closed by the caller.

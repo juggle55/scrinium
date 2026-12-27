@@ -59,6 +59,10 @@ type Settings struct {
 	// ReadOnly changes nothing in the mailbox and sends nothing. The SMTP server can
 	// be missing then; one from before stays as it is.
 	ReadOnly bool `json:"readOnly"`
+	// The server for rules (ManageSieve). What is empty is that of IMAP, or usual.
+	SieveHost     string           `json:"sieveHost,omitempty"`
+	SievePort     int              `json:"sievePort,omitempty"`
+	SieveSecurity connect.Security `json:"sieveSecurity,omitempty"`
 }
 
 // Account is a stored account. The password is never part of it.
@@ -78,6 +82,16 @@ type Account struct {
 	// AuthServer is the confirmed name with which the mail server signs its checks
 	// of senders. It is empty without one, and "-" for a server without a name.
 	AuthServer string `json:"authServer"`
+	// HasRules means that Scrinium has stored rules on the server.
+	HasRules bool `json:"hasRules"`
+	// AutoReply is missing while no reply is switched on. It is what Scrinium has seen last.
+	AutoReply *AutoReply `json:"autoReply,omitempty"`
+}
+
+// AutoReply is when everyone who writes gets a reply. An empty time is an open end.
+type AutoReply struct {
+	From  string `json:"from,omitempty"`
+	Until string `json:"until,omitempty"`
 }
 
 // AuthMethod is how an account logs in to its servers.
@@ -124,8 +138,12 @@ func (s *Store) account(r queries.AccountRow) Account {
 			IMAPHost: r.IMAPHost, IMAPPort: r.IMAPPort, IMAPSecurity: connect.Security(r.IMAPSecurity),
 			SMTPHost: r.SMTPHost, SMTPPort: r.SMTPPort, SMTPSecurity: connect.Security(r.SMTPSecurity),
 			Username: r.Username, Enabled: r.Enabled, SaveSent: r.SaveSent, SaveDrafts: r.SaveDrafts, ReadOnly: r.ReadOnly,
+			SieveHost: r.SieveHost, SievePort: int(r.SievePort), SieveSecurity: connect.Security(r.SieveSecurity),
 		},
-		AuthMethod: AuthMethod(r.AuthMethod), Provider: r.OauthProvider, AuthServer: r.AuthServer,
+		AuthMethod: AuthMethod(r.AuthMethod), Provider: r.OauthProvider, AuthServer: r.AuthServer, HasRules: r.HasRules,
+	}
+	if r.ReplyOn {
+		a.AutoReply = &AutoReply{r.ReplyFrom, r.ReplyUntil}
 	}
 	usable := s.box.Matches(r.SecretEnc)
 	a.HasPassword = usable && a.AuthMethod == Password
@@ -191,6 +209,7 @@ func (s *Store) create(ctx context.Context, userID int64, in Settings, sec secre
 			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
 			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
 			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts, ReadOnly: in.ReadOnly,
+			SieveHost: in.SieveHost, SievePort: int64(in.SievePort), SieveSecurity: string(in.SieveSecurity),
 		})
 		if err != nil {
 			return err
@@ -253,6 +272,7 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
 			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
 			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts, ReadOnly: in.ReadOnly,
+			SieveHost: in.SieveHost, SievePort: int64(in.SievePort), SieveSecurity: string(in.SieveSecurity),
 			UpdatedAt: db.Timestamp(time.Now()), ID: id,
 		}); err != nil {
 			return err
@@ -338,6 +358,9 @@ type ForSync struct {
 	ReadOnly bool // see ErrReadOnly
 	IMAP     connect.Server
 	SMTP     connect.Server // not for a read-only account
+	// Sieve is for rules, and empty where Scrinium cannot change them: not for a read-only
+	// account, nor for one of an OAuth provider, none of which has such a server.
+	Sieve connect.Server
 }
 
 // ForSync returns an account of any user. It is not for use by the API. If
@@ -356,6 +379,9 @@ func (s *Store) ForSync(ctx context.Context, id int64) (out ForSync, err error) 
 	out.Enabled, out.SaveSent, out.ReadOnly = a.Enabled, a.SaveSent, a.ReadOnly
 	l, err := s.login(a, sealed)
 	out.IMAP, out.SMTP = a.imapServer(l), a.smtpServer(l)
+	if a.AuthMethod == Password && !a.ReadOnly {
+		out.Sieve = a.sieveServer(l)
+	}
 	return out, err
 }
 
@@ -395,6 +421,35 @@ func (in Settings) smtpServer(l login) connect.Server {
 	return connect.Server{Host: in.SMTPHost, Port: in.SMTPPort, Security: in.SMTPSecurity, Username: in.Username, Password: l.password, Token: l.token}
 }
 
+const sievePort = 4190
+
+func (in Settings) sieveServer(l login) connect.Server {
+	s := connect.Server{Host: in.SieveHost, Port: in.SievePort, Security: in.SieveSecurity, Username: in.Username, Password: l.password}
+	if s.Host == "" {
+		s.Host = in.IMAPHost
+	}
+	if s.Port == 0 {
+		s.Port = sievePort
+	}
+	if s.Security == "" {
+		// The password only goes out unencrypted where the user has allowed that already.
+		if s.Security = connect.StartTLS; in.IMAPSecurity == connect.None {
+			s.Security = connect.None
+		}
+	}
+	return s
+}
+
+// SetRules remembers what was seen in the script on the server. It tells whether that is new.
+func (s *Store) SetRules(ctx context.Context, id int64, has bool, reply *AutoReply) (changed bool, err error) {
+	p := queries.SetRulesParams{HasRules: has, ID: id}
+	if reply != nil {
+		p.ReplyOn, p.ReplyFrom, p.ReplyUntil = true, reply.From, reply.Until
+	}
+	n, err := s.q.SetRules(ctx, p)
+	return n > 0, err
+}
+
 // secret is a password, or a refresh token of a provider.
 type secret struct {
 	value    string
@@ -428,6 +483,7 @@ func text(s string) sql.NullString { return sql.NullString{String: s, Valid: tru
 func (in Settings) sameConnection(other Settings) bool {
 	return in.IMAPHost == other.IMAPHost && in.IMAPPort == other.IMAPPort && in.IMAPSecurity == other.IMAPSecurity &&
 		in.SMTPHost == other.SMTPHost && in.SMTPPort == other.SMTPPort && in.SMTPSecurity == other.SMTPSecurity &&
+		in.SieveHost == other.SieveHost && in.SievePort == other.SievePort && in.SieveSecurity == other.SieveSecurity &&
 		in.Username == other.Username
 }
 
@@ -446,6 +502,7 @@ func (in *Settings) normalize() error {
 	in.Color = strings.ToLower(in.Color)
 	in.IMAPHost = strings.ToLower(strings.TrimSpace(in.IMAPHost))
 	in.SMTPHost = strings.ToLower(strings.TrimSpace(in.SMTPHost))
+	in.SieveHost = strings.ToLower(strings.TrimSpace(in.SieveHost))
 	if in.DisplayName == "" {
 		in.DisplayName = in.Email
 	}
@@ -493,7 +550,17 @@ func (in *Settings) normalize() error {
 			return invalid.New(phrase.BadSecurity.Say(s.name))
 		}
 	}
-	return nil
+	switch {
+	case in.SieveHost != "" && !validHost.MatchString(in.SieveHost):
+		return invalid.New(phrase.BadHost.Say("ManageSieve"))
+	case in.SievePort < 0 || in.SievePort > 65535:
+		return invalid.New(phrase.BadPort.Say("ManageSieve"))
+	}
+	switch in.SieveSecurity {
+	case "", connect.TLS, connect.StartTLS, connect.None:
+		return nil
+	}
+	return invalid.New(phrase.BadSecurity.Say("ManageSieve"))
 }
 
 func checkPassword(password string) error {

@@ -402,6 +402,10 @@ export type AccountSettings = {
    * then; one from before stays as it is.
    */
   readOnly: boolean;
+  /** The server for rules (ManageSieve). What is empty is that of IMAP, or usual. */
+  sieveHost?: string;
+  sievePort?: number;
+  sieveSecurity?: Security;
 };
 
 /** NewAccount is an account and its password. */
@@ -467,6 +471,10 @@ export type Account = AccountSettings & {
    * It is empty without one, and "-" for a server without a name.
    */
   authServer: string;
+  /** hasRules means that Scrinium has stored rules on the server. */
+  hasRules: boolean;
+  /** autoReply is missing while no reply is switched on. It is what Scrinium has seen last. */
+  autoReply?: AutoReply;
 };
 
 /** AccountTest is what to try. Without a password, the stored one of the account is used. */
@@ -830,6 +838,8 @@ export type MessageDetail = {
    */
   senderListed: boolean;
   origin: MessageOrigin;
+  /** listId is of the mailing list or newsletter, for making a rule of it. */
+  listId?: string;
   /** unsubscribe is missing if the message is no newsletter, or if there is no way to end it. */
   unsubscribe?: Newsletter;
 };
@@ -945,6 +955,137 @@ export type FolderContents = {
   /** uidValidity and uidNext go back with the request to empty it. */
   uidValidity: number;
   uidNext: number;
+};
+
+/** RenamedFolder says what did not follow. */
+export type RenamedFolder = {
+  warning?: ServerText;
+};
+
+/** RulesPage is what the user sees of an account. */
+export type RulesPage = RulesContent & {
+  /** problem says why there is nothing: the server has no rules, or cannot be reached. */
+  problem?: ServerText;
+  /** version goes back with a change. It is empty if there is no script of Scrinium yet. */
+  version: string;
+  features: RuleFeatures;
+  /** active means that the rules count. Another program can have chosen another script. */
+  active: boolean;
+  /** other is the script of another program that counts at the moment. */
+  other?: string;
+  /**
+   * byHand is the script of Scrinium if someone has changed it elsewhere. The rules are those
+   * from before.
+   */
+  byHand?: string;
+  /** missing are folders that rules use and that do not exist. */
+  missing: string[];
+};
+
+/** RulesChange is what the user wants to have. */
+export type RulesChange = RulesContent & {
+  version: string;
+  /** replaceByHand agrees to lose what was changed elsewhere. */
+  replaceByHand?: boolean;
+  /**
+   * replaceOther agrees that the script of another program does not count any more. It stays
+   * on the server.
+   */
+  replaceOther?: boolean;
+};
+
+/** RulesContent is everything that a user can set. */
+export type RulesContent = {
+  /** rules are carried out from the first to the last. */
+  rules: Rule[];
+  reply: HolidayReply;
+  /**
+   * include is the script of another program that goes on after the rules. It is empty without
+   * one.
+   */
+  include: string;
+};
+
+/** Rule is what to do with a message, and when. */
+export type Rule = {
+  off: boolean;
+  /** any means that one of the conditions is enough. Otherwise, all have to be true. */
+  any: boolean;
+  if: RuleCondition[];
+  then: RuleActions;
+};
+
+/** RuleCondition is one of a rule. */
+export type RuleCondition = {
+  field: RuleField;
+  /** match and Text are for the fields that have a text. */
+  match?: RuleMatch;
+  text?: string;
+  /** size is in kilobytes, for larger. */
+  size?: number;
+};
+
+/** RuleField is what a condition looks at. */
+export type RuleField =
+  | "sender"
+  | "recipient"
+  | "subject"
+  | "list" // the List-Id of a mailing list or newsletter
+  | "larger"
+  | "attachment";
+
+/** RuleMatch is how a condition compares texts. Upper and lower case are the same. */
+export type RuleMatch =
+  | "contains"
+  | "is"
+  | "begins";
+
+/** RuleActions is what happens to a message. */
+export type RuleActions = {
+  /**
+   * folder is where it goes, by the name that the server uses. If the folder is gone, nothing
+   * of the rule happens.
+   */
+  folder?: string;
+  /** trash moves it to the trash instead. */
+  trash: boolean;
+  read: boolean;
+  star: boolean;
+  /** stop means that the rules after this one do not count for it. */
+  stop: boolean;
+};
+
+/**
+ * RuleFeatures are what a server can do. Nothing else goes into a script, because it would
+ * refuse that.
+ */
+export type RuleFeatures = {
+  move: boolean;
+  flags: boolean;
+  attachments: boolean;
+  reply: boolean;
+  /** period means that a reply can begin and end by itself. */
+  period: boolean;
+  /** include means that the script of another program can go on after ours. */
+  include: boolean;
+};
+
+/** HolidayReply is what everyone gets who writes while the user is away. */
+export type HolidayReply = {
+  on: boolean;
+  /** from and Until are moments (RFC 3339). Without one, it is open at that end. */
+  from?: string;
+  until?: string;
+  subject: string;
+  text: string;
+  /** days have to pass until the same sender gets it again. */
+  days: number;
+};
+
+/** AutoReply is when everyone who writes gets a reply. An empty time is an open end. */
+export type AutoReply = {
+  from?: string;
+  until?: string;
 };
 
 /**
@@ -2435,6 +2576,7 @@ export type LiveEvent =
   | "mailbox.previews" // the starts of texts in a list, with MailboxChanged
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
+  | "rules.changed" // whether an account has rules or a holiday reply, without data
   | "later.changed" // what was put away, or waits for an answer, without data
   | "drafts.changed" // by another program or window, without data
   | "calendar.changed" // calendars or events, without data

@@ -63,6 +63,9 @@ func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountC
 		a, err = s.opts.Accounts.Update(ctx, owner, in.ID, edit, in.Body.Given.Password)
 		return err
 	})
+	if err == nil && in.Body.Given.Email != "" {
+		s.opts.Rules.SendersChanged(userID(ctx), in.ID)
+	}
 	return a, err
 }
 
@@ -93,7 +96,11 @@ func (s *server) addSender(ctx context.Context, in byIDWith[accounts.NewSender])
 	if err != nil {
 		return sender, err
 	}
-	return s.opts.Accounts.AddSender(ctx, g.Owner, in.ID, in.Body)
+	sender, err = s.opts.Accounts.AddSender(ctx, g.Owner, in.ID, in.Body)
+	if err == nil {
+		s.opts.Rules.SendersChanged(g.Owner, in.ID)
+	}
+	return sender, err
 }
 
 type senderOf struct {
@@ -112,7 +119,11 @@ func (s *server) updateSender(ctx context.Context, in senderChangeIn) (sender ac
 	if err != nil {
 		return sender, err
 	}
-	return s.opts.Accounts.ChangeSender(ctx, owner, in.ID, in.Sender, in.Body)
+	sender, err = s.opts.Accounts.ChangeSender(ctx, owner, in.ID, in.Sender, in.Body)
+	if err == nil && (in.Body.Name != nil || in.Body.Default != nil) {
+		s.opts.Rules.SendersChanged(owner, in.ID)
+	}
+	return sender, err
 }
 
 func (s *server) deleteSender(ctx context.Context, in senderOf) error {
@@ -122,6 +133,9 @@ func (s *server) deleteSender(ctx context.Context, in senderOf) error {
 	}
 	err = s.opts.Accounts.RemoveSender(ctx, owner, in.ID, in.Sender)
 	s.opts.Send.AccountChanged(owner, in.ID)
+	if err == nil {
+		s.opts.Rules.SendersChanged(owner, in.ID)
+	}
 	return err
 }
 

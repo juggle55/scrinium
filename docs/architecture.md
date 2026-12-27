@@ -475,6 +475,29 @@ part, over a connection of its own. One job per account runs at a time.
   calculates the times to choose from (`sendLater.ts`), as for sending later. Messages of a conversation that were put away together are one line (`conversationId`).
   Undoing is an ordinary move back. "Follow up" is a reply to all on one's own message, which goes to the same recipients.
 
+### Rules and holiday replies (M14)
+
+`internal/mail/managesieve` speaks ManageSieve (RFC 5804), and `internal/mail/rules` writes and reads the script.
+
+- **The mail server sorts and answers,** also when Scrinium is off. That needs Sieve, which Dovecot, Cyrus and Stalwart have. Gmail and Outlook.com do not; there, and
+  where nothing answers, `GET /api/v1/accounts/{id}/rules` says so as `problem`.
+- **The connection** goes to the host of IMAP, port 4190, with `STARTTLS` and the same login. All three can be changed in the account, for which the password has to be
+  entered again. It is only unencrypted if IMAP is, too. What a server sends has limits, and what it said before the encryption is thrown away. It connects when someone
+  looks at the rules or changes something, and not all the time.
+- **The script `scrinium` is the only place of the rules:** as Sieve, and as JSON in a comment, with a checksum of both. If the checksum does not fit, someone has changed
+  it. Then the page gets the script (`byHand`), and it is only replaced after the user has agreed (`replaceByHand`). The version of a page is a hash of the script, so that
+  of two pages only the first one wins.
+- **The database only has what must not wait for that server:** whether there are rules, and when a reply is on (`accounts.has_rules`, `reply_on`). It is what was seen last.
+- **A script of another program is never deleted.** If one is active, the user decides whether ours goes on with it (`include`, at the end) or takes its place.
+- **What users type is only ever a string.** `quote` is the only way into the script. The script never has `require "variables"` or `"encoded-character"`, so `${}` means
+  nothing. A test takes 10,000 random texts in every field through a reader of its own, and 60 through Dovecot.
+- **A folder that is gone** would end the whole script for a message, and with it the holiday reply. So every rule asks for its folder first (`mailboxexists`), and the page
+  names what is missing. Renaming a folder in Scrinium changes the rules; if that fails, there is a warning.
+- **The reply comes first,** because a rule can end the script. It is sent once in so many days, never to lists and programs, which `vacation` takes care of. Its `:handle`
+  stays while only the words change, and is a new one for a new period. All sender addresses of the account count, also those that are added later.
+- **There is no forwarding, on purpose:** whoever gets into Scrinium for a minute could read all mail from then on.
+- **Not verified:** Cyrus, Stalwart, Open-Xchange and real providers.
+
 ### Search (M2)
 
 **Subject, people and snippet** are searched in SQLite while the user types:

@@ -69,6 +69,9 @@ func (m *Message) List() string {
 	return ""
 }
 
+// ListID is what the header List-Id names, in lower case, or empty.
+func (m *Message) ListID() string { return m.unsubscribing.list }
+
 // Unsubscribe returns the ways to end a newsletter. server is the one that the user has
 // confirmed. One click needs a sender that is real, and a valid signature of both headers
 // (RFC 8058, section 4).

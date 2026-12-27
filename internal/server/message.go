@@ -50,6 +50,8 @@ type messageResponse struct {
 	// if the check says that it is real.
 	SenderListed bool          `json:"senderListed"`
 	Origin       messageOrigin `json:"origin"`
+	// ListID is of the mailing list or newsletter, for making a rule of it.
+	ListID string `json:"listId,omitempty"`
 	// Unsubscribe is missing if the message is no newsletter, or if there is no way to end it.
 	Unsubscribe *newsletter `json:"unsubscribe,omitempty"`
 }
@@ -108,7 +110,7 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 		ID: l.ID, MailboxID: l.MailboxID, AccountID: l.AccountID, Ref: m.MessageID,
 		Subject: m.Subject, From: m.From, To: m.To, Cc: m.Cc, Date: l.ReceivedAt,
 		HTML: m.HTML, RemoteImages: len(m.RemoteImages),
-		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, Draft: l.Role == cache.Drafts && g.Level == access.Write && !g.Shared,
+		Attachments: []attachmentResponse{}, Incomplete: m.Incomplete, ListID: m.ListID(), Draft: l.Role == cache.Drafts && g.Level == access.Write && !g.Shared,
 	}
 	out.Text, out.EarlierText = m.Earlier()
 	_, _, out.Invitation = m.Invitation()

@@ -20,6 +20,7 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
+	"github.com/juggle55/scrinium/internal/mail/managesieve"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/quote"
 )
@@ -221,6 +222,37 @@ func (s Server) authSMTP(client *smtp.Client) error {
 	}
 }
 
+// Sieve connects to the server for scripts and logs in, always with a password. ctx covers the
+// whole time that the client is used: it closes the connection when it ends.
+func Sieve(ctx context.Context, s Server) (*managesieve.Client, error) {
+	conn, _, err := s.dial(ctx, "")
+	if err != nil {
+		return nil, s.explain(ctx, err)
+	}
+	client, err := s.loginSieve(conn)
+	if err != nil {
+		conn.Close()
+		return nil, s.explain(ctx, err)
+	}
+	return client, nil
+}
+
+func (s Server) loginSieve(conn net.Conn) (*managesieve.Client, error) {
+	client, err := managesieve.New(conn)
+	if err != nil {
+		return nil, err
+	}
+	if s.Security == StartTLS {
+		if err := client.StartTLS(s.tlsConfig("")); err != nil {
+			return nil, err
+		}
+	}
+	if !client.OffersPlain() {
+		return nil, errNoAuth
+	}
+	return client, client.Login(s.Username, s.Password)
+}
+
 // dial opens the connection, including the TLS handshake for Security TLS.
 // Until stop is called, the connection is closed when ctx ends, which also
 // aborts reads inside the mail libraries.
@@ -262,9 +294,10 @@ func (s Server) explain(ctx context.Context, err error) *Error {
 		netErr   net.Error
 		imapErr  *imap.Error
 		smtpErr  *smtp.SMTPError
+		sieveErr *managesieve.Refused
 	)
 	switch {
-	case errors.Is(err, errNoStartTLS):
+	case errors.Is(err, errNoStartTLS), errors.Is(err, managesieve.ErrNoStartTLS):
 		e.Kind, e.Message = Encryption, phrase.NoStartTLS.Say()
 	case errors.Is(err, errNoAuth):
 		e.Kind, e.Message = Encryption, phrase.NoPasswordLogin.Say()
@@ -290,6 +323,10 @@ func (s Server) explain(ctx context.Context, err error) *Error {
 		e.Kind, e.Message = Login, phrase.Join(phrase.LoginRefused.Say(), s.Quote(smtpErr.Message))
 	case errors.As(err, &smtpErr):
 		e.Kind, e.Message = Other, phrase.Join(phrase.NoLoginNow.Say(), s.Quote(smtpErr.Message))
+	case errors.As(err, &sieveErr) && (sieveErr.Bye || sieveErr.Code == "TRYLATER"):
+		e.Kind, e.Message = Other, phrase.Join(phrase.NoLoginNow.Say(), s.Quote(sieveErr.Text))
+	case errors.As(err, &sieveErr):
+		e.Kind, e.Message = Login, phrase.Join(phrase.LoginRefused.Say(), s.Quote(sieveErr.Text))
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
 		e.Kind, e.Message = NotFound, phrase.NoSuchHost.Say(s.Host)
 	case errors.Is(err, syscall.ECONNREFUSED):

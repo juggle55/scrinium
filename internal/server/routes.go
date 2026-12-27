@@ -75,6 +75,8 @@ func (s *server) routes() []route {
 		{"GET /api/v1/accounts/{id}/status", users, answers(s.accountStatus)},
 		{"GET /api/v1/accounts/{id}/auth-server", users, answers(s.getAuthServer)},
 		{"PUT /api/v1/accounts/{id}/auth-server", users, does(s.setAuthServer)},
+		{"GET /api/v1/accounts/{id}/rules", users, answers(s.getRules)},
+		{"PUT /api/v1/accounts/{id}/rules", users, answers(s.putRules).upTo(maxRulesJSON)},
 		{"POST /api/v1/accounts/{id}/senders", users, creates(s.addSender).upTo(maxSenderJSON)},
 		{"PATCH /api/v1/accounts/{id}/senders/{sender}", users, answers(s.updateSender).upTo(maxSenderJSON)},
 		{"DELETE /api/v1/accounts/{id}/senders/{sender}", users, does(s.deleteSender)},
@@ -88,7 +90,7 @@ func (s *server) routes() []route {
 
 		{"GET /api/v1/mailboxes", users, answers(s.listMailboxes)},
 		{"POST /api/v1/accounts/{id}/mailboxes", users, creates(s.createFolder)},
-		{"PATCH /api/v1/mailboxes/{id}", users, does(s.renameFolder)},
+		{"PATCH /api/v1/mailboxes/{id}", users, answers(s.renameFolder)},
 		{"DELETE /api/v1/mailboxes/{id}", users, answers(s.deleteFolder)},
 		{"GET /api/v1/mailboxes/{id}/contents", users, answers(s.getFolderContents)},
 		{"POST /api/v1/mailboxes/{id}/empty", users, answers(s.emptyFolder)},

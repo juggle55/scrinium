@@ -218,7 +218,7 @@ apply wherever the user is; for both, the browser sends its zone.
   letters of their own. They never read the raw text: with 5000 contacts, 500 of them
   with photos of 1 MB, and 20,000 addresses from mail, they take 4 to 15 ms. Contacts in
   hidden address books are suggested, too.
-- **Changing** works like for events: `vcard/edit.go` replaces single lines of the raw
+- **Changing** works like for events: `vcard/edit.go` and `entries.go` replace single lines of the raw
   text. The browser only sends what the user has changed. Each email address, number and
   the like has an ID made of its line, so that a change finds it again even after
   someone else has changed other parts. If a line goes, those of its group that only
@@ -290,7 +290,8 @@ apply wherever the user is; for both, the browser sends its zone.
   participant, spelled as in the invitation.
 - **The path of a stored invitation** depends on its `UID`. RustiCal remembers deleted
   events and takes their `UID` only at the same path again.
-- **Inviting** (`calendar/ics/organize.go`, `calendar/organize.go`):
+- **Inviting** (`calendar/ics/organize.go` for who is invited, `versions.go`, `notices.go`, `messages.go` and
+  `answers.go` next to it for who knows what, and `calendar/organize.go`):
   - **What everyone knows** is written next to their name in the event:
     `X-SCRINIUM-SENT` has the `SEQUENCE` and short hashes of time, texts and deleted
     occurrences as they were told last, or `NO`. `X-SCRINIUM-ANSWERED` has the version of

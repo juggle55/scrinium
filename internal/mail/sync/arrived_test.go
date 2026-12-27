@@ -3,7 +3,6 @@ package mailsync
 import (
 	"fmt"
 	"log/slog"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +13,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 )
 
 // arrivals collects the subjects of what the sync announces, in order.
@@ -117,24 +117,15 @@ func TestArrivals(t *testing.T) {
 }
 
 func TestArrivalsOnRealServers(t *testing.T) {
-	for _, s := range []struct {
-		env, password string
-		port          int
-	}{{"SCRINIUM_TEST_GREENMAIL", "x", 3143}, {"SCRINIUM_TEST_DOVECOT", "pass", 31143}} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			e := newEnv(t)
-			user := fmt.Sprint("arrive", time.Now().UnixNano())
-			c, err := imapclient.DialInsecure(fmt.Sprintf("localhost:%d", s.port), nil)
-			e.must(err)
-			defer c.Close()
-			e.must(c.Login(user, s.password).Wait())
-			e.addr.Port = s.port
-			testArrivals(t, e, c, user, s.password)
-		})
-	}
+	imaptest.EachServer(t, "arrive", func(t *testing.T, s imaptest.Server) {
+		e := newEnv(t)
+		c, err := imapclient.DialInsecure(s.Addr, nil)
+		e.must(err)
+		defer c.Close()
+		e.must(c.Login(s.User, s.Password).Wait())
+		e.addr.Port = s.Port
+		testArrivals(t, e, c, s.User, s.Password)
+	})
 }
 
 // All UIDs change, for example after the provider has moved to a new server.
@@ -208,24 +199,15 @@ func TestBurst(t *testing.T) {
 }
 
 func TestBurstOnRealServers(t *testing.T) {
-	for _, s := range []struct {
-		env, password string
-		port          int
-	}{{"SCRINIUM_TEST_GREENMAIL", "x", 3143}, {"SCRINIUM_TEST_DOVECOT", "pass", 31143}} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			e := newEnv(t)
-			user := fmt.Sprint("burst", time.Now().UnixNano())
-			c, err := imapclient.DialInsecure(fmt.Sprintf("localhost:%d", s.port), nil)
-			e.must(err)
-			defer c.Close()
-			e.must(c.Login(user, s.password).Wait())
-			e.addr.Port = s.port
-			testBurst(t, e, c, user, s.password)
-		})
-	}
+	imaptest.EachServer(t, "burst", func(t *testing.T, s imaptest.Server) {
+		e := newEnv(t)
+		c, err := imapclient.DialInsecure(s.Addr, nil)
+		e.must(err)
+		defer c.Close()
+		e.must(c.Login(s.User, s.Password).Wait())
+		e.addr.Port = s.Port
+		testBurst(t, e, c, s.User, s.Password)
+	})
 }
 
 // Mail can arrive while older messages are loaded, or while the inbox is synced.

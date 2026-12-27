@@ -3,7 +3,6 @@ package mailsync
 import (
 	"encoding/base64"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +10,8 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 )
 
 const calendarText = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nSUMMARY:Büro\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -81,22 +82,13 @@ func TestInvitationParts(t *testing.T) {
 }
 
 func TestInvitationPartsOnRealServers(t *testing.T) {
-	for _, s := range []struct {
-		env, password string
-		port          int
-	}{{"SCRINIUM_TEST_GREENMAIL", "x", 3143}, {"SCRINIUM_TEST_DOVECOT", "pass", 31143}} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			e := newEnv(t)
-			user := fmt.Sprint("invite", time.Now().UnixNano())
-			c, err := imapclient.DialInsecure(fmt.Sprintf("localhost:%d", s.port), nil)
-			e.must(err)
-			defer c.Close()
-			e.must(c.Login(user, s.password).Wait())
-			e.addr.Port = s.port
-			testInvitations(t, e, c, user, s.password)
-		})
-	}
+	imaptest.EachServer(t, "invite", func(t *testing.T, s imaptest.Server) {
+		e := newEnv(t)
+		c, err := imapclient.DialInsecure(s.Addr, nil)
+		e.must(err)
+		defer c.Close()
+		e.must(c.Login(s.User, s.Password).Wait())
+		e.addr.Port = s.Port
+		testInvitations(t, e, c, s.User, s.Password)
+	})
 }

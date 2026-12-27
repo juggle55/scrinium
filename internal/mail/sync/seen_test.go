@@ -13,6 +13,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 )
 
 // markAll marks a folder as read like the browser, and returns every answer. between runs after each.
@@ -185,99 +186,91 @@ func TestMarkFolderOnServers(t *testing.T) {
 	if os.Getenv("SCRINIUM_TEST_MANY") != "" {
 		n = 20_000
 	}
-	for _, server := range []struct {
-		name, setting string
-		port          int
-	}{{"Dovecot", "SCRINIUM_TEST_DOVECOT", 31143}, {"GreenMail", "SCRINIUM_TEST_GREENMAIL", 3143}} {
-		t.Run(server.name, func(t *testing.T) {
-			if os.Getenv(server.setting) == "" {
-				t.Skip("it is not running, start it with: make services-up")
-			}
-			t.Parallel()
-			e := newEnv(t)
-			e.patience = 5 * time.Minute
-			user := fmt.Sprintf("seen%d@example.test", time.Now().UnixNano()) // mailboxes outlive the test
-			at := connect.Server{Host: "localhost", Port: server.port, Security: connect.None, Username: user, Password: "pass"}
-			deliver := func(k int, prefix string) {
-				t.Helper()
-				c, err := connect.IMAP(t.Context(), at, nil)
-				e.must(err)
-				defer c.Close()
-				// Several commands at once, or this would take most of the time.
-				for first := 0; first < k; first += 100 {
-					var waiting []func() error
-					for i := first; i < min(k, first+100); i++ {
-						body := fmt.Sprintf("From: bob@example.test\r\nMessage-ID: <%s%d@test>\r\nSubject: %s%d\r\n\r\nHello\r\n", prefix, i, prefix, i)
-						cmd := c.Append("INBOX", int64(len(body)), nil)
-						_, err := cmd.Write([]byte(body))
-						e.must(err)
-						e.must(cmd.Close())
-						waiting = append(waiting, func() error { _, err := cmd.Wait(); return err })
-					}
-					for _, wait := range waiting {
-						e.must(wait())
-					}
+	imaptest.EachServer(t, "seen", func(t *testing.T, server imaptest.Server) {
+		t.Parallel()
+		e := newEnv(t)
+		e.patience = 5 * time.Minute
+		user := server.User + "@example.test"
+		at := connect.Server{Host: "localhost", Port: server.Port, Security: connect.None, Username: user, Password: "pass"}
+		deliver := func(k int, prefix string) {
+			t.Helper()
+			c, err := connect.IMAP(t.Context(), at, nil)
+			e.must(err)
+			defer c.Close()
+			// Several commands at once, or this would take most of the time.
+			for first := 0; first < k; first += 100 {
+				var waiting []func() error
+				for i := first; i < min(k, first+100); i++ {
+					body := fmt.Sprintf("From: bob@example.test\r\nMessage-ID: <%s%d@test>\r\nSubject: %s%d\r\n\r\nHello\r\n", prefix, i, prefix, i)
+					cmd := c.Append("INBOX", int64(len(body)), nil)
+					_, err := cmd.Write([]byte(body))
+					e.must(err)
+					e.must(cmd.Close())
+					waiting = append(waiting, func() error { _, err := cmd.Wait(); return err })
+				}
+				for _, wait := range waiting {
+					e.must(wait())
 				}
 			}
-			deliver(n, "m")
-			// GreenMail drops connections that wait beside a folder with so many messages, so each time it is a new one.
-			open := func() *imapclient.Client {
-				t.Helper()
-				c, err := connect.IMAP(t.Context(), at, nil)
-				e.must(err)
-				_, err = c.Select("INBOX", nil).Wait()
-				e.must(err)
-				return c
-			}
-			unread := func() int {
-				t.Helper()
-				reader := open()
-				defer reader.Close()
-				uids, err := searchUIDs(reader, &imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen}})
-				e.must(err)
-				return len(uids)
-			}
-			reader := open()
-			e.must(reader.Store(imap.UIDSetNum(3, 5, 8), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close())
-			reader.Close()
-			var err error
-			e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
-				Email: user, Username: user, Enabled: true,
-				IMAPHost: "localhost", IMAPPort: server.port, IMAPSecurity: connect.None,
-				SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None,
-			}, "pass")
+		}
+		deliver(n, "m")
+		// GreenMail drops connections that wait beside a folder with so many messages, so each time it is a new one.
+		open := func() *imapclient.Client {
+			t.Helper()
+			c, err := connect.IMAP(t.Context(), at, nil)
 			e.must(err)
-			e.must(e.manager.Start())
-			t.Cleanup(e.manager.Close)
-			e.eventually("the folder", func() string {
-				return fmt.Sprint(e.db.QueryRow(`SELECT 1 FROM mailboxes WHERE name = 'INBOX'`).Scan(new(int)))
-			}, "<nil>")
+			_, err = c.Select("INBOX", nil).Wait()
+			e.must(err)
+			return c
+		}
+		unread := func() int {
+			t.Helper()
+			reader := open()
+			defer reader.Close()
+			uids, err := searchUIDs(reader, &imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen}})
+			e.must(err)
+			return len(uids)
+		}
+		reader := open()
+		e.must(reader.Store(imap.UIDSetNum(3, 5, 8), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close())
+		reader.Close()
+		var err error
+		e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
+			Email: user, Username: user, Enabled: true,
+			IMAPHost: "localhost", IMAPPort: server.Port, IMAPSecurity: connect.None,
+			SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None,
+		}, "pass")
+		e.must(err)
+		e.must(e.manager.Start())
+		t.Cleanup(e.manager.Close)
+		e.eventually("the folder", func() string {
+			return fmt.Sprint(e.db.QueryRow(`SELECT 1 FROM mailboxes WHERE name = 'INBOX'`).Scan(new(int)))
+		}, "<nil>")
 
-			// The cache need not have all of them yet.
-			start := time.Now()
-			parts, err := e.markAll(e.box("INBOX"), func() { deliver(1, "late") })
-			if err != nil || len(parts) != (n-3+SeenPart-1)/SeenPart {
-				t.Fatalf("%d parts, %v", len(parts), err)
-			}
-			t.Logf("%d messages in %v", n, time.Since(start))
-			if got := unread(); got != len(parts) {
-				t.Errorf("%d are unread on the server, want %d", got, len(parts))
-			}
-			// GreenMail ends every connection that waits for news of a folder with some thousand messages, so
-			// that it never gets into the cache as a whole.
-			cached := n < 10_000 || server.name != "GreenMail"
-			if cached {
-				e.eventually("unread", func() string { return fmt.Sprint(e.unread("INBOX")) }, fmt.Sprint(len(parts)))
-			}
-			start = time.Now()
-			e.unmark(e.box("INBOX"), parts)
-			t.Logf("back in %v", time.Since(start))
-			if got := unread(); got != n-3+len(parts) {
-				t.Errorf("%d are unread after taking it back, want %d", got, n-3+len(parts))
-			}
-			if cached {
-				e.eventually("unread again", func() string { return fmt.Sprint(e.unread("INBOX")) }, fmt.Sprint(n-3+len(parts)))
-			}
-		})
-	}
+		// The cache need not have all of them yet.
+		start := time.Now()
+		parts, err := e.markAll(e.box("INBOX"), func() { deliver(1, "late") })
+		if err != nil || len(parts) != (n-3+SeenPart-1)/SeenPart {
+			t.Fatalf("%d parts, %v", len(parts), err)
+		}
+		t.Logf("%d messages in %v", n, time.Since(start))
+		if got := unread(); got != len(parts) {
+			t.Errorf("%d are unread on the server, want %d", got, len(parts))
+		}
+		// GreenMail ends every connection that waits for news of a folder with some thousand messages, so
+		// that it never gets into the cache as a whole.
+		cached := n < 10_000 || server.Name != "GreenMail"
+		if cached {
+			e.eventually("unread", func() string { return fmt.Sprint(e.unread("INBOX")) }, fmt.Sprint(len(parts)))
+		}
+		start = time.Now()
+		e.unmark(e.box("INBOX"), parts)
+		t.Logf("back in %v", time.Since(start))
+		if got := unread(); got != n-3+len(parts) {
+			t.Errorf("%d are unread after taking it back, want %d", got, n-3+len(parts))
+		}
+		if cached {
+			e.eventually("unread again", func() string { return fmt.Sprint(e.unread("INBOX")) }, fmt.Sprint(n-3+len(parts)))
+		}
+	})
 }

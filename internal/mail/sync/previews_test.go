@@ -140,16 +140,9 @@ func onEachServer(t *testing.T, test func(e *env, log *commandLog, user, pass st
 		})
 	}
 	t.Run("in memory", func(t *testing.T) { run(t, "", username, password) })
-	for _, s := range []struct{ env, addr, pass string }{
-		{"SCRINIUM_TEST_GREENMAIL", "localhost:3143", "x"}, {"SCRINIUM_TEST_DOVECOT", "localhost:31143", "pass"},
-	} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			run(t, s.addr, fmt.Sprint("previews", time.Now().UnixNano()), s.pass)
-		})
-	}
+	imaptest.EachServer(t, "previews", func(t *testing.T, s imaptest.Server) {
+		run(t, s.Addr, s.User, s.Password)
+	})
 }
 
 var partial = regexp.MustCompile(`^UID FETCH \S+ \(UID BODY\.PEEK\[[0-9.]*(TEXT)?\]<(\d+)\.(\d+)>\)$`)

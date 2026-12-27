@@ -9,7 +9,6 @@ import (
 	"io"
 	"log"
 	"net"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -28,6 +27,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/imaptest"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
@@ -149,18 +149,10 @@ func eachServer(t *testing.T, test func(b *bench)) {
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); test(newBench(t, caps)) })
 	}
-	for _, s := range []struct {
-		env, password string
-		port          int
-	}{{"SCRINIUM_TEST_GREENMAIL", "x", 3143}, {"SCRINIUM_TEST_DOVECOT", "pass", 31143}} {
-		t.Run(s.env, func(t *testing.T) {
-			if os.Getenv(s.env) == "" {
-				t.Skip("not running")
-			}
-			t.Parallel()
-			test(benchAt(t, fmt.Sprintf("localhost:%d", s.port), fmt.Sprint("later", time.Now().UnixNano()), s.password))
-		})
-	}
+	imaptest.EachServer(t, "later", func(t *testing.T, s imaptest.Server) {
+		t.Parallel()
+		test(benchAt(t, s.Addr, s.User, s.Password))
+	})
 }
 
 func newBench(t *testing.T, caps []imap.Cap) *bench {

@@ -6,8 +6,7 @@ the plan has to answer, and the answers so far. Open questions are marked
 
 The designs are on a design canvas of the project's owner (private, ask them for
 access): <https://claude.ai/artifact/X4zFp4jDQdpn1wvGaR3RS7>. Coding agents cannot
-open it, so everything they need is written here, in "The interface" in
-`docs/architecture.md` and in tasks 37 and 38.
+open it, so everything they need is written here, in `docs/architecture/interface.md` and in tasks 37 and 38.
 
 What is already decided stays: one app for mail, calendar and contacts, the
 unified inbox, keyboard shortcuts, the installable app, conversations (task 25),
@@ -47,8 +46,7 @@ folder column) was close second.
 
 ## 4. Mail
 
-**Built** (task 38), with the form for writing (task 46). "The interface" in
-`docs/architecture.md` says how.
+**Built** (task 38), with the form for writing (task 46). `docs/architecture/interface.md` says how.
 
 **Decided:**
 
@@ -70,7 +68,7 @@ whole screen. Today's events stay next to it on very wide screens.
 ## 5. Calendar and contacts
 
 **Built:** the calendar (task 43), with today's events next to the mail, and the contacts (task 44), with
-the latest messages of a person. "The interface" in `docs/architecture.md` says how.
+the latest messages of a person. `docs/architecture/interface.md` says how.
 
 **Decided (25 December), tasks 43 and 44:**
 
@@ -111,7 +109,7 @@ settings (45), the form for writing (46), then the users in the settings (39).
 
 ## 10. Settings
 
-**Built** (task 45). "The interface" in `docs/architecture.md` says how. The users (task 39) are built, too, and with them all of M11.
+**Built** (task 45). `docs/architecture/interface.md` says how. The users (task 39) are built, too, and with them all of M11.
 
 **Decided (25 December):** separate areas instead of one long page, such as accounts,
 appearance, notifications, and users for administrators (task 39). Task 45 has the list.

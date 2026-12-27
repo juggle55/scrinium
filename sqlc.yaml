@@ -1,4 +1,4 @@
-# What sqlc generates, see "Typed routes and queries" in docs/architecture.md.
+# What sqlc generates, see docs/architecture/api.md.
 # Run "make sqlc" after changing this file, a query or a migration.
 version: "2"
 sql:

@@ -1761,6 +1761,11 @@ export type ContactFieldsChange = {
   phones: ContactEntryChange[];
   websites: ContactEntryChange[];
   addresses: PostalAddressChange[];
+  /**
+   * photo is a JPEG, PNG or GIF in base64, or empty to remove the photo. Whoever calls this
+   * has looked at it.
+   */
+  photo: string | null;
 };
 
 /** NewContact is a contact to create. */

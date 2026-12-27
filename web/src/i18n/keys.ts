@@ -374,6 +374,7 @@ export type Texts = {
     addresses: string;
     birthday: string;
     change: string;
+    choosePhoto: string;
     city: string;
     code: string;
     country: string;
@@ -402,18 +403,28 @@ export type Texts = {
     middleName: string;
     month: string;
     nickname: string;
+    noPhoto: string;
     note: string;
     organization: string;
     phone: string;
     phones: string;
+    photo: string;
+    photoNote: string;
+    photoStates: {
+      new: string;
+      none: string;
+      there: string;
+    };
     prefix: string;
     region: string;
     removeEntry: (args: { what: string }) => string;
+    removePhoto: string;
     removed: string;
     restored: string;
     saved: string;
     street: string;
     suffix: string;
+    takePhoto: string;
     title: string;
     website: string;
     websites: string;

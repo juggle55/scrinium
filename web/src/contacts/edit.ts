@@ -9,6 +9,7 @@ import { queryClient } from "../session";
 import { createKeeper } from "../unsaved";
 import { findByAddress, splitName } from "./contacts.ts";
 import type { Values } from "./form.ts";
+import { photoChanged } from "./known";
 
 /** What the form is for. It belongs to an entry in the history: "back" closes it. */
 export type FormState = {
@@ -38,6 +39,7 @@ export const openForm = (form: FormState, replace = false) =>
 /** After a change, the page shows the result at once and not the old contact. */
 export function changed(contact: ContactDetails) {
   queryClient.setQueryData([...contactKey, contact.id], contact);
+  photoChanged(contact);
   reloadContacts();
 }
 

@@ -1,6 +1,7 @@
 package vcard
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"reflect"
@@ -231,6 +232,38 @@ func TestCreate(t *testing.T) {
 	for _, data := range []string{"", "x", card("FN:x", "KIND:group")} {
 		if _, err := Edit(data, "1", Change{}, editTime); !errors.Is(err, ErrNotEditable) {
 			t.Errorf("%q: %v", data, err)
+		}
+	}
+}
+
+func TestEditPhoto(t *testing.T) {
+	photo := testPhoto()
+	for _, p := range programs(base64.StdEncoding.EncodeToString([]byte("\xff\xd8\xff\xe0old photo"))) {
+		out := edit(t, p.data, Change{Photo: &photo})
+		got := parse(t, out)
+		if contentType, data := got.Photo(); contentType != "image/png" || base64.StdEncoding.EncodeToString(data) != photo || strings.Count(out, "PHOTO") != 1 {
+			t.Errorf("%s: %s, %d bytes", p.name, contentType, len(data))
+		}
+		if old := parse(t, p.data); len(got.Emails) != len(old.Emails) || len(got.Phones) != len(old.Phones) || got.Name != old.Name {
+			t.Errorf("%s: something else has changed:\n%s", p.name, out)
+		}
+		if out = edit(t, out, Change{Photo: ptr("")}); strings.Contains(out, "PHOTO") || parse(t, out).HasPhoto() {
+			t.Errorf("%s: still a photo:\n%s", p.name, out)
+		}
+	}
+	// What belongs to the old one goes with it, and the line stays where it was.
+	data := card("VERSION:3.0", "N:B;A;;;", "FN:A B", "UID:1", "PHOTO;X-ABCROP-RECTANGLE=ABClipRect_1&0&0&9&9&x==;ENCODING=b;TYPE=JPEG:/9j/", "X-IMAGEHASH:abc", "X-IMAGETYPE:PHOTO", "X-OWN:1", "TEL:1")
+	added, gone := differences(edit(t, data, Change{Photo: &photo}), data)
+	if len(gone) != 3 || len(added) != 1 || !strings.HasPrefix(added[0], "PHOTO;ENCODING=b;TYPE=PNG:") {
+		t.Errorf("%q %q", gone, added)
+	}
+	if out := edit(t, card("VERSION:4.0", "FN:x"), Change{Photo: &photo}); !strings.Contains(strings.ReplaceAll(out, "\r\n ", ""), "PHOTO:data:image/png;base64,"+photo) {
+		t.Errorf("version 4.0:\n%s", out)
+	}
+	for _, bad := range []string{"!", "AAAA", base64.StdEncoding.EncodeToString([]byte("<svg/>"))} {
+		var wrong *invalid.Error
+		if _, err := Edit(card("FN:x"), "1", Change{Photo: &bad}, editTime); !errors.As(err, &wrong) {
+			t.Errorf("%q: %v", bad, err)
 		}
 	}
 }

@@ -1508,6 +1508,17 @@
     "sent": "Sent"
   },
   "contactForm": {
+    "photo": "Photo",
+    "choosePhoto": "Choose a photo…",
+    "takePhoto": "Take a photo…",
+    "removePhoto": "Remove photo",
+    "photoNote": "The middle of it is used, as a small square. Where it was taken is removed.",
+    "noPhoto": "This file is not a photo that your browser can read.",
+    "photoStates": {
+      "none": "none",
+      "there": "there is one",
+      "new": "the new one"
+    },
     "create": "New contact",
     "change": "Change contact",
     "firstName": "First name",
@@ -2066,6 +2077,7 @@
     "noAddressBook": "This address book does not exist any more.",
     "contactNeedsName": "Enter a name, an organisation or an email address.",
     "contactBirthday": "This birthday is not valid.",
+    "badPhoto": "This is not a photo that Scrinium can use.",
     "contactTooMany": "A contact can have at most {count} entries of one sort.",
     "contactNotEditable": "Scrinium cannot change this contact safely. Use the program that created it.",
     "contactConflict": "This contact was changed somewhere else meanwhile.",

@@ -320,6 +320,7 @@ var (
 	NoAddressBook       = define("noAddressBook")
 	ContactNeedsName    = define("contactNeedsName")
 	ContactBirthday     = define("contactBirthday")
+	BadPhoto            = define("badPhoto")
 	ContactTooMany      = define("contactTooMany")
 	ContactNotEditable  = define("contactNotEditable")
 	ContactConflict     = define("contactConflict")

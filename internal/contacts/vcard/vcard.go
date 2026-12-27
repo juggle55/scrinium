@@ -493,7 +493,8 @@ func embedded(p *ical.Prop) string {
 	value := strings.TrimSpace(p.Value)
 	if len(value) >= 5 && strings.EqualFold(value[:5], "data:") {
 		head, data, _ := strings.Cut(value, ",")
-		if !strings.HasSuffix(strings.ToLower(head), ";base64") {
+		// Radicale writes "\;" and "\,", as if it were a text.
+		if head = strings.ReplaceAll(head, `\`, ""); !strings.HasSuffix(strings.ToLower(head), ";base64") {
 			return ""
 		}
 		return data

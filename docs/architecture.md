@@ -833,6 +833,10 @@ apply wherever the user is; for both, the browser sends its zone.
 - **Photos** stay in the raw text and have an endpoint of their own. Only JPEG, PNG, GIF
   and WebP by their content are sent, with the policy for attachments. Links are never
   loaded. The browser may keep photos, but has to ask each time whether it may show them.
+- **Changing a photo** (M14) is part of the form, because every change writes the whole contact anyway: one request, one version to compare. The browser cuts the middle
+  out (`portrait` in `images.ts`): 512 pixels, a JPEG below 100 kB, without what the camera has noted. The server looks at it as at an image in a message. Only the line of
+  the photo changes, in the form of the version, and what Apple writes next to it (`X-IMAGEHASH`, `X-IMAGETYPE`) goes.
+- **Radicale 3.9.4 escapes the `;` and `,`** in the `data:` address of a photo in version 4.0. Scrinium reads both.
 - **The list** is loaded as a whole, then sorted and filtered in the browser, which draws
   only the rows on screen. With 5000 contacts that is 1.2 MB in 25 ms, and the filter
   takes at most 6 ms.

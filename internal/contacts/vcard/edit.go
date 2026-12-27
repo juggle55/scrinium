@@ -35,6 +35,9 @@ type Change struct {
 	Phones       []EntryChange   `json:"phones"`
 	Websites     []EntryChange   `json:"websites"`
 	Addresses    []AddressChange `json:"addresses"`
+	// Photo is a JPEG, PNG or GIF in base64, or empty to remove the photo. Whoever calls this has
+	// looked at it.
+	Photo *string `json:"photo"`
 }
 
 // EntryChange changes, adds or removes one entry.
@@ -118,7 +121,7 @@ type editor struct {
 }
 
 func (e *editor) edit(uid string, c Change, now time.Time) (string, error) {
-	for _, step := range []func(Change) error{e.names, e.texts, e.entries, e.addresses} {
+	for _, step := range []func(Change) error{e.names, e.texts, e.entries, e.addresses, e.photo} {
 		if err := step(c); err != nil {
 			return "", err
 		}
@@ -259,6 +262,37 @@ func (e *editor) birthday(day string) error {
 	}
 	e.removeAll("BDAY")
 	e.card.Add(p)
+	return nil
+}
+
+// photo replaces the photo, or removes it.
+func (e *editor) photo(c Change) error {
+	if c.Photo == nil {
+		return nil
+	}
+	contentType, _ := decodePhoto(*c.Photo)
+	if *c.Photo != "" && contentType == "" {
+		return invalid.New(phrase.BadPhoto.Say())
+	}
+	at := slices.IndexFunc(e.card.Parts, func(p contentline.Part) bool { return p.Prop != nil && p.Prop.Name == "PHOTO" })
+	// What Apple writes next to it is about the old one. How it was cut is in the line itself.
+	e.removeWhere(func(p contentline.Part) bool {
+		return p.Prop.Name == "PHOTO" || p.Prop.Name == "X-IMAGEHASH" || p.Prop.Name == "X-IMAGETYPE"
+	})
+	if *c.Photo == "" {
+		return nil
+	}
+	p := contentline.NewProp("PHOTO", *c.Photo)
+	if e.isNew {
+		p.Value = "data:" + contentType + ";base64," + *c.Photo
+	} else {
+		p.Params.Set("ENCODING", "b")
+		p.Params.Set("TYPE", strings.ToUpper(strings.TrimPrefix(contentType, "image/")))
+	}
+	if at < 0 || at > len(e.card.Parts) {
+		at = len(e.card.Parts)
+	}
+	e.card.Insert(at, contentline.NewPart(p))
 	return nil
 }
 

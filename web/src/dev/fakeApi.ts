@@ -505,8 +505,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   let removedContact: ContactDetails | undefined;
   /** Takes over what the form has sent. */
   function changeContact(c: ContactDetails, change: Partial<ContactChange>): SavedContact {
-    const { emails = [], phones = [], websites = [], addresses = [], addressBookId, etag: _, ...rest } = change;
-    Object.assign(c, rest, addressBookId && { addressBookId });
+    const { emails = [], phones = [], websites = [], addresses = [], addressBookId, etag: _, photo, ...rest } = change;
+    Object.assign(c, rest, photo !== undefined && { hasPhoto: photo !== "" }, addressBookId && { addressBookId });
     const merge = <T extends { id: string }>(list: T[], changes: (Partial<T> & { id: string; remove: boolean })[]) => [
       ...list.flatMap((e) => {
         const now = changes.find((x) => x.id === e.id);

@@ -23,6 +23,9 @@ Less to do by hand (milestone M14, in progress).
 - **What other programs have set up stays:** Scrinium asks before its rules take the place of theirs, and can use both. Renaming a folder changes the rules that use it.
 - A folder with `&` in its name no longer keeps an account on Dovecot 2.4 from syncing. One that Scrinium has created there is really called
   `&-`, and shows like that now: give it its name again.
+- **Photos of contacts** can be chosen, taken with the camera of a phone, or removed in the form of the contact. They are cut to a small square,
+  and where a photo was taken is removed.
+- Photos of contacts in vCard 4.0 on Radicale show now.
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is
   uploaded with a tap anywhere on its button.
 - Several new tasks can be typed one after the other without waiting. If one could not be added, the message names it.

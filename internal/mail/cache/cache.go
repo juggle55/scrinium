@@ -8,7 +8,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -283,11 +282,7 @@ func (s *Store) Locate(ctx context.Context, userID, id int64) (Location, error) 
 
 // LocateAll finds messages of a user. Unknown ones are left out.
 func (s *Store) LocateAll(ctx context.Context, userID int64, ids []int64) ([]Location, error) {
-	list, err := json.Marshal(ids)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.q.Locate(ctx, queries.LocateParams{IDs: string(list), UserID: userID})
+	rows, err := s.q.Locate(ctx, queries.LocateParams{IDs: jsonList(ids), UserID: userID})
 	var out []Location
 	for _, r := range rows {
 		m := r.Message
@@ -444,20 +439,12 @@ func (s *Store) MarkFolderHere(ctx context.Context, userID, mailboxID int64, val
 	}
 	left = max(0, len(uids)-limit)
 	uids = uids[:len(uids)-left]
-	list, err := json.Marshal(uids)
-	if err != nil {
-		return nil, 0, err
-	}
-	return uids, left, s.q.MarkAllSeenHere(ctx, queries.MarkAllSeenHereParams{UserID: userID, MailboxID: mailboxID, UIDs: string(list)})
+	return uids, left, s.q.MarkAllSeenHere(ctx, queries.MarkAllSeenHereParams{UserID: userID, MailboxID: mailboxID, UIDs: jsonList(uids)})
 }
 
 // UnmarkFolderHere takes that back.
 func (s *Store) UnmarkFolderHere(ctx context.Context, userID, mailboxID int64, validity uint32, uids []uint32) error {
-	list, err := json.Marshal(uids)
-	if err != nil {
-		return err
-	}
-	return s.q.MarkAllUnseenHere(ctx, queries.MarkAllUnseenHereParams{UserID: userID, MailboxID: mailboxID, UIDValidity: int64(validity), UIDs: string(list)})
+	return s.q.MarkAllUnseenHere(ctx, queries.MarkAllUnseenHereParams{UserID: userID, MailboxID: mailboxID, UIDValidity: int64(validity), UIDs: jsonList(uids)})
 }
 
 // SetSnippet stores the start of a message's text.

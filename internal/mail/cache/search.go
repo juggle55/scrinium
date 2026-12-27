@@ -316,9 +316,10 @@ func like(c search.Condition) (sql string, args []any) {
 	return "(" + strings.Join(parts, " OR ") + ")", args
 }
 
-func jsonList(ids []int64) string {
+// jsonList is how a query takes a list of ids.
+func jsonList[ID int64 | uint32](ids []ID) string {
 	if ids == nil {
-		ids = []int64{}
+		ids = []ID{}
 	}
 	b, _ := json.Marshal(ids) // cannot fail for numbers
 	return string(b)

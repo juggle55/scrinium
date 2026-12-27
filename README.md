@@ -83,11 +83,11 @@ make services-up # start throwaway test servers: GreenMail and Dovecot (mail, ru
 make rustical-user  # once: create the RustiCal user "dev" and print an app token for the tests
 make seed        # put a few test messages into alice@example.test
 
-SCRINIUM_DATA_DIR=./.data go run ./cmd/scrinium user add me   # once: create your login, as an administrator
-
 make dev-api     # terminal 1: Go server on http://localhost:8080
 make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 ```
+
+The first time, create your login there, with the setup code that terminal 1 shows.
 
 Then add the GreenMail account in the settings, under "Mail accounts": `alice@example.test` as address
 and user name, any password, server `localhost`, IMAP port 3143, SMTP port
@@ -138,7 +138,14 @@ lost, but every mail password has to be entered again.
 
 [docs/backup.md](docs/backup.md) explains how to back up the rest every night, and how to go back.
 
-Then create the first user. There is no default login and no setup page:
+Then create the first user. Open Scrinium in a browser and enter the setup code, a name and a password. The code is
+in the log, so that nobody else can do that before you, and there is a new one with every start:
+
+```sh
+podman logs scrinium 2>&1 | grep setup_code | tail -1
+```
+
+Or do it on the command line, without the browser:
 
 ```sh
 podman exec -it scrinium /scrinium user add me

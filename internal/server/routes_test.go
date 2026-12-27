@@ -94,6 +94,7 @@ var routes = map[string][]routeCall{
 	"DELETE /api/v1/auth/sessions/{id}":  {{path: "/api/v1/auth/sessions/$login", code: "noSuchLogin", writes: true}},
 
 	"POST /api/v1/password":    nil,
+	"POST /api/v1/setup":       nil, // there is nobody yet, see TestSetup
 	"POST /api/v1/invite":      nil, // the token says who it is
 	"POST /api/v1/invite/name": nil,
 

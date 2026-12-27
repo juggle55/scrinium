@@ -12,8 +12,8 @@ export const nothingChosen: Chosen = { password: "", again: "" };
 type Props = {
   value: Chosen;
   onChange: (value: Chosen) => void;
-  /** Whose password it is, for the browser that offers to store it. */
-  user: string;
+  /** Whose password it is, for the browser that offers to store it. Without it, the form has a field for the name. */
+  user?: string;
   /** Of the first field, and of the one below it. */
   labels: { first: string; again: string };
   note?: ReactNode;
@@ -29,7 +29,7 @@ export function NewPassword({ value: { password, again }, onChange, user, labels
   return (
     <>
       {/* Without it, browsers store the password under no name, or a wrong one. */}
-      <input type="text" name="username" autoComplete="username" value={user} readOnly hidden />
+      {user !== undefined && <input type="text" name="username" autoComplete="username" value={user} readOnly hidden />}
       <Field label={labels.first} note={note ?? t.newPassword.note({ n: String(least) })}>
         <Input type="password" name="new-password" autoComplete="new-password" required minLength={least} autoFocus={autoFocus} value={password} onChange={(e) => onChange({ password: e.target.value, again })} />
       </Field>

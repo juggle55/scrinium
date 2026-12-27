@@ -47,6 +47,13 @@ func userID(ctx context.Context) int64 { return currentUser(ctx).ID }
 func (s *server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, err := s.authenticate(r.Context())
+		if errors.Is(err, auth.ErrNoSession) {
+			if needed, setupErr := s.opts.Auth.NeedsSetup(r.Context()); setupErr != nil {
+				err = setupErr
+			} else if needed {
+				err = refuse(http.StatusUnauthorized, phrase.SetupNeeded.Say())
+			}
+		}
 		if err != nil {
 			fail(w, err)
 			return
@@ -91,6 +98,31 @@ func (s *server) login(ctx context.Context, in with[loginRequest]) (user auth.Us
 	if err != nil {
 		return user, s.loginError(ctx, err, phrase.WrongLogin)
 	}
+	s.loggedIn(ctx, session)
+	return session.User, nil
+}
+
+// firstUser is who begins with a new installation.
+type firstUser struct {
+	Code     string `json:"code"` // the one in the log
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
+// setUp creates the first user and logs them in. Without a session, every other route says whether
+// that is still to be done.
+func (s *server) setUp(ctx context.Context, in with[firstUser]) (user auth.User, err error) {
+	session, err := s.opts.Auth.Setup(ctx, in.Body.Code, strings.TrimSpace(in.Body.Name), in.Body.Password, s.client(ctx))
+	switch {
+	case errors.Is(err, auth.ErrNoSetup):
+		return user, refuse(http.StatusNotFound, phrase.SetupOver.Say())
+	case errors.Is(err, auth.ErrSetupCode):
+		slog.Warn("failed setup", "ip", s.clientIP(requestOf(ctx)))
+		return user, refuse(http.StatusForbidden, phrase.WrongSetupCode.Say())
+	case err != nil:
+		return user, err
+	}
+	slog.Info("the first user was created")
 	s.loggedIn(ctx, session)
 	return session.User, nil
 }

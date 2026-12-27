@@ -54,6 +54,7 @@ var whenReadOnly = map[string][]string{
 	"DELETE /api/v1/auth/sessions":              {takesNothing},
 	"DELETE /api/v1/auth/sessions/{id}":         {takesNothing},
 	"POST /api/v1/password":                     {takesNothing},
+	"POST /api/v1/setup":                        {takesNothing},
 	"POST /api/v1/invite":                       {takesNothing},
 	"POST /api/v1/invite/name":                  {takesNothing},
 	"POST /api/v1/visibility":                   {takesNothing},

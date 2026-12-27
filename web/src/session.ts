@@ -7,12 +7,16 @@ export const meKey = ["me"];
 /** What the login page says to someone who has ended their own access. */
 export const farewell = createStore("");
 
+/** Whether there is no user at all yet. Known once loadUser has answered null. */
+export const needsSetup = createStore(false);
+
 /** Loads the logged-in user, or null. */
 export async function loadUser(): Promise<User | null> {
   try {
     return await api.me();
   } catch (err) {
     if (isUnauthorized(err)) {
+      needsSetup.set((err as ApiError).code === "setupNeeded");
       return null;
     }
     throw err;

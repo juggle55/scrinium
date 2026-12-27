@@ -38,6 +38,7 @@ func (s *server) routes() []route {
 		{"DELETE /api/v1/auth/passkeys/{id}", users, does(s.deletePasskey)},
 
 		{"POST /api/v1/password", users, does(s.changePassword)},
+		{"POST /api/v1/setup", anyone, answers(s.setUp)},                 // needs the code in the log, and ends with the first user
 		{"POST /api/v1/invite", anyone, answers(s.acceptUserInvitation)}, // the token in it says who it is
 		{"POST /api/v1/invite/name", anyone, answers(s.readUserInvitation)},
 

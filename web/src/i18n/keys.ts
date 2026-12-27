@@ -1504,6 +1504,14 @@ export type Texts = {
     undoSeconds: (args: { n: number }) => string;
     writing: string;
   };
+  setup: {
+    code: string;
+    codeNote: string;
+    go: string;
+    nameNote: string;
+    text: string;
+    title: string;
+  };
   sharing: {
     actions: {
       archive: string;

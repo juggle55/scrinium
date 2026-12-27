@@ -36,6 +36,7 @@ func (s *accountServer) upload(who *http.Cookie, draftID int64, name string, siz
 }
 
 func TestReplyAndForwardDrafts(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, "Message-ID: <a@test>\n"+withParts)
 	reply := decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"mode":"reply","messageId":%d}`, ids[0]), 201))
 	if reply.To != "Bob <bob@example.test>" || reply.Subject != "Re: Parts" || !strings.HasSuffix(reply.Text, "Bob <bob@example.test> wrote:\n> Hi\n") ||
@@ -55,6 +56,7 @@ func TestReplyAndForwardDrafts(t *testing.T) {
 }
 
 func TestDraftsAndOutboxAPI(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	if !a.SaveSent {
@@ -118,6 +120,7 @@ func TestDraftsAndOutboxAPI(t *testing.T) {
 }
 
 func TestSendersAPI(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t,
 		"From: bob@x.test\nTo: Shop+1 <shop+1@example.test>, alice+x@example.test\nCc: carol@x.test\nSubject: A\n\nHi\n\n-- \nBob",
 		"From: bob@x.test\nTo: list@x.test\nDelivered-To: shop@example.test\nSubject: B\n\nHi")
@@ -169,6 +172,7 @@ func TestSendersAPI(t *testing.T) {
 }
 
 func TestFormatting(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, "From: bob@x.test\nSubject: x\nContent-Type: text/html\n\n<p>I <b>like</b> it</p>")
 	create := func(body string) send.Draft {
 		t.Helper()
@@ -202,6 +206,7 @@ func TestFormatting(t *testing.T) {
 
 // TestImagesForTheText uploads them as the editor does, and gets them back to show them.
 func TestImagesForTheText(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201)
 	d := decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", `{}`, 201))

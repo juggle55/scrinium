@@ -364,6 +364,7 @@ var serverAreas = []string{"server", "notification", "answer", "invite", "quote"
 // TestAPITexts tells the frontend which texts there are, and what each needs, so
 // that a wrong key or a missing value does not compile.
 func TestAPITexts(t *testing.T) {
+	t.Parallel()
 	english := locale.Current().BuiltIn()
 	out := generatedNote + "\nexport type Texts = {\n"
 	var open []string // the objects we are in

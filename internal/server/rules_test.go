@@ -12,6 +12,7 @@ import (
 
 // What happens on the server is tested in package rules.
 func TestRulesAPI(t *testing.T) {
+	t.Parallel()
 	s, _ := openServer(t, "Subject: a\n\nx")
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

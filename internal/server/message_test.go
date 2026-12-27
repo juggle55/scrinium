@@ -131,6 +131,7 @@ Content-Disposition: attachment; filename="B` + "\u00fc" + `ro.html"
 `
 
 func TestOpenMessage(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, withParts, "Subject: second\n\ntext\n")
 	path := fmt.Sprint("/api/v1/messages/", ids[0])
 
@@ -184,6 +185,7 @@ func TestOpenMessage(t *testing.T) {
 }
 
 func TestPreferences(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, "Subject: one\n\ntext\n")
 	const prefs = "/api/v1/preferences"
 	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); !p.MarkSeenOnOpen {

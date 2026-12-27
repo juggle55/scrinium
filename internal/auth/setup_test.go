@@ -94,7 +94,7 @@ func TestNoSetup(t *testing.T) {
 // TestSetupAfterTheCommandLine creates a user in another process, while the page is open.
 func TestSetupAfterTheCommandLine(t *testing.T) {
 	s, database, _, code := newInstallation(t)
-	must(t, New(database).AddUser(t.Context(), "alice", testPassword))
+	must(t, addUser(t.Context(), New(database), "alice", testPassword))
 	if _, err := s.Setup(t.Context(), code, "me", testPassword, Client{IP: testIP}); !errors.Is(err, ErrNoSetup) || s.needs(t) {
 		t.Errorf("%v", err)
 	}
@@ -107,7 +107,7 @@ func TestSetupTwiceAtOnce(t *testing.T) {
 	for i := range errs {
 		wg.Go(func() {
 			if i == 0 { // the command line
-				errs[i] = New(database).AddUser(context.Background(), "x0", testPassword)
+				errs[i] = addUser(context.Background(), New(database), "x0", testPassword)
 				return
 			}
 			_, errs[i] = s.Setup(context.Background(), code, "x"+string(rune('0'+i)), testPassword, Client{IP: addr(i)})

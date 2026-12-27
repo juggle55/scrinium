@@ -373,6 +373,7 @@ var routes = map[string][]routeCall{
 
 // TestEveryRouteIsInTheTable compares the table with that of the server.
 func TestEveryRouteIsInTheTable(t *testing.T) {
+	t.Parallel()
 	known := map[string]bool{}
 	for _, rt := range newServer(Options{}).routes() {
 		pattern := rt.pattern
@@ -601,6 +602,7 @@ var idInAnswer = regexp.MustCompile(`"id":\d+`)
 // someone else: bob calls every route with the ids of alice. Then he becomes an
 // administrator, which must not change anything.
 func TestRoutesWithIDsOfSomeoneElse(t *testing.T) {
+	t.Parallel()
 	s, alice, bob := newRouteServer(t)
 	ofAlice, cancel := s.opts.Events.Subscribe(1)
 	defer cancel()
@@ -646,6 +648,7 @@ func TestRoutesWithIDsOfSomeoneElse(t *testing.T) {
 // knows nobody. A handler that forgot to ask, and only relies on a query for the
 // user's own, would go on.
 func TestEveryHandlerAsks(t *testing.T) {
+	t.Parallel()
 	s, alice, _ := newRouteServer(t)
 	empty, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "empty.db"))
 	if err != nil {
@@ -751,6 +754,7 @@ func difference(before, after string) string {
 // TestSomeoneElsesSender is about ids that are left out if they do not count,
 // because the user may have removed the address meanwhile.
 func TestSomeoneElsesSender(t *testing.T) {
+	t.Parallel()
 	s, alice, bob := newRouteServer(t)
 	ids := alice.with(bob)
 	d := decode[send.Draft](t, s.call(s.bob, "POST", "/api/v1/drafts", ids.fill(`{"accountId":$account}`), 201))
@@ -778,6 +782,7 @@ func TestSomeoneElsesSender(t *testing.T) {
 
 // TestLiveUpdatesReachOnlyTheOwner changes something of each kind.
 func TestLiveUpdatesReachOnlyTheOwner(t *testing.T) {
+	t.Parallel()
 	s, alice, _ := newRouteServer(t)
 	ofAlice, cancelAlice := s.opts.Events.Subscribe(1)
 	defer cancelAlice()

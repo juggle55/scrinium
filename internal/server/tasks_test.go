@@ -26,6 +26,7 @@ func (s *sharedDAV) tasks(who *http.Cookie, list int64) []calendar.Task {
 
 // TestSharedTasks has private tasks, of which others only see that they are there.
 func TestSharedTasks(t *testing.T) {
+	t.Parallel()
 	eachSharedDAV(t, func(s *sharedDAV) {
 		t := s.t
 		// The calendars of real servers take no tasks, so this needs a list.
@@ -93,6 +94,7 @@ func TestSharedTasks(t *testing.T) {
 }
 
 func TestTaskLists(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	sim := davtest.NewSim(t)
 	sim.Set("alice", "work", "Work")

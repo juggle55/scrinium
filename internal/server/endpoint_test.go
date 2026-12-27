@@ -16,6 +16,7 @@ import (
 
 // TestRoutesFit reads the whole table, as the start does.
 func TestRoutesFit(t *testing.T) {
+	t.Parallel()
 	for _, rt := range newServer(Options{}).routes() {
 		if err := rt.check(); err != nil {
 			t.Error(err)
@@ -50,6 +51,7 @@ func takes[In any]() endpoint { return does(func(context.Context, In) error { re
 
 // TestWrongParameters is about mistakes that would only show as an empty string.
 func TestWrongParameters(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		pattern string
 		endpoint
@@ -86,6 +88,7 @@ func TestWrongParameters(t *testing.T) {
 
 // TestInput reads everything that a handler can take.
 func TestInput(t *testing.T) {
+	t.Parallel()
 	type input struct {
 		ID      int64  `path:"id"`
 		Part    string `path:"part"`
@@ -130,6 +133,7 @@ func TestInput(t *testing.T) {
 }
 
 func TestPartial(t *testing.T) {
+	t.Parallel()
 	stored := loginRequest{Name: "alice", Password: "old"}
 	var p partial[loginRequest]
 	if err := json.Unmarshal([]byte(`{"password":"new"}`), &p); err != nil || p.Given != (loginRequest{Password: "new"}) {
@@ -145,6 +149,7 @@ func TestPartial(t *testing.T) {
 
 // TestWrongRouteStopsTheStart is the same as TestWrongParameters for the whole server.
 func TestWrongRouteStopsTheStart(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if message := fmt.Sprint(recover()); !strings.Contains(message, "GET /x/{Id}: server.byID has no field for {Id}") {
 			t.Errorf("it starts, or says %q", message)
@@ -157,6 +162,7 @@ func TestWrongRouteStopsTheStart(t *testing.T) {
 // TestOnlyTheTableRegisters makes sure that no route goes past the table, and that
 // each entry gets its requests.
 func TestOnlyTheTableRegisters(t *testing.T) {
+	t.Parallel()
 	paths, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -193,6 +199,7 @@ func TestOnlyTheTableRegisters(t *testing.T) {
 
 // TestCallers asks each route without a session, and from the page of someone else.
 func TestCallers(t *testing.T) {
+	t.Parallel()
 	h := newTestServer(t, Options{})
 	cookie := loginCookie(t, h)
 	open := map[string]bool{}

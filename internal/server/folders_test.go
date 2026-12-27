@@ -11,6 +11,7 @@ import (
 
 // TestFolders goes through the life of a folder that bob gets to change.
 func TestFolders(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, mailWith("one"), mailWith("two"))
 	account := s.folders(s.alice)["INBOX"].AccountID
 	create := func(body string, status int) createdFolder {
@@ -80,6 +81,7 @@ Content-Type: text/html
 
 // TestNotJunk has bob say it about a message in the junk folder, which is all that he gets.
 func TestNotJunk(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, offer)
 	message := func() messageResponse {
 		return decode[messageResponse](t, s.call(s.alice, "GET", fmt.Sprint("/api/v1/messages/", ids[0]), "", 200))

@@ -215,6 +215,7 @@ func (s *accountServer) everythingReadOnly(who *http.Cookie, x things, on bool) 
 // TestEveryRouteRefusesWhatIsReadOnly takes the routes from the table of the server, and
 // calls each of them with what the user has made read-only a moment ago.
 func TestEveryRouteRefusesWhatIsReadOnly(t *testing.T) {
+	t.Parallel()
 	s, alice, _ := newRouteServer(t)
 	changes := &davChanges{}
 	s.sim.Hook = changes.hook
@@ -286,6 +287,7 @@ func TestEveryRouteRefusesWhatIsReadOnly(t *testing.T) {
 
 // TestSwitchingBack is about what works again without entering anything.
 func TestSwitchingBack(t *testing.T) {
+	t.Parallel()
 	s, alice, _ := newRouteServer(t)
 	get := func() accounts.Account {
 		t.Helper()
@@ -326,6 +328,7 @@ func TestSwitchingBack(t *testing.T) {
 
 // TestReadOnlyAccountWithoutSMTP is about adding an account that never sends.
 func TestReadOnlyAccountWithoutSMTP(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	body := func(change map[string]any) string {
 		m := map[string]any{"email": "alice@example.test", "username": "alice", "password": mailPassword,
@@ -363,6 +366,7 @@ func TestReadOnlyAccountWithoutSMTP(t *testing.T) {
 // TestNoSenderFromAReadOnlyAccount answers and forwards its messages, and starts new
 // ones.
 func TestNoSenderFromAReadOnlyAccount(t *testing.T) {
+	t.Parallel()
 	invitation := "From: bob@x.test\nTo: alice@example.test\nSubject: Invitation\nContent-Type: text/calendar; method=REQUEST\n\n" + googleEvent
 	s, ids := openServer(t, "From: bob@x.test\nTo: alice@example.test\nSubject: Hi\n\nHello", invitation)
 	sim := davtest.NewSim(t)
@@ -456,6 +460,7 @@ func TestNoSenderFromAReadOnlyAccount(t *testing.T) {
 // TestReadingInAReadOnlyAccount opens messages as the browser does, with the setting on
 // and off.
 func TestReadingInAReadOnlyAccount(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, "Subject: one\n\nx", "Subject: two\n\nx", "Subject: three\n\nx")
 	id := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].ID
 	s.call(s.alice, "PATCH", fmt.Sprint("/api/v1/accounts/", id), `{"readOnly":true}`, 200)
@@ -511,6 +516,7 @@ func TestReadingInAReadOnlyAccount(t *testing.T) {
 // TestReadOnlyImportNamesTheKind is about the words: the same check is for calendars and
 // address books.
 func TestReadOnlyImportNamesTheKind(t *testing.T) {
+	t.Parallel()
 	s, alice, _ := newRouteServer(t)
 	s.call(s.alice, "PATCH", alice.fill("/api/v1/address-books/$book"), `{"readOnly":true}`, 204)
 	i := decode[transfer.Import](t, s.uploadImport(s.alice, 201, davtest.Contact("a", "Ann")))

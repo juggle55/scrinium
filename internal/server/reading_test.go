@@ -11,6 +11,7 @@ import (
 )
 
 func TestReadingAPI(t *testing.T) {
+	t.Parallel()
 	const (
 		signed = "Return-Path: <bounce@shop.test>\nAuthentication-Results: mx.own.test; dmarc=pass header.from=shop.test; spf=pass\n"
 		html   = "From: Shop <News@shop.test>\nSubject: Re: x\nContent-Type: text/html\n\n<p>Answer</p><img src=\"http://shop.test/a.png\"><blockquote type=\"cite\">Earlier</blockquote><script>evil()</script>"

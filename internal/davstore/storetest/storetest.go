@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -44,9 +44,7 @@ func New(t *testing.T, address string, kinds ...*davstore.Kind) *Bench {
 	}
 	t.Cleanup(func() { database.Close() })
 	for _, name := range []string{"one", "two"} {
-		if err := auth.New(database).AddUser(context.Background(), name, "correct horse battery"); err != nil {
-			t.Fatal(err)
-		}
+		authtest.AddUser(t, database, name)
 	}
 	box, err := secrets.New(make([]byte, 32))
 	if err != nil {

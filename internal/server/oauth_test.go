@@ -14,12 +14,16 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/accounts"
+	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/oauth/oauthtest"
 )
 
-func TestMain(m *testing.M) { oauthtest.Main(m) }
+func TestMain(m *testing.M) {
+	connect.AgainPause = 20 * time.Millisecond
+	oauthtest.Main(m)
+}
 
 const gmailAlice, gmailBob = "alice@gmail.test", "bob@gmail.test"
 
@@ -231,6 +235,7 @@ func stateOf(t *testing.T, page string) string {
 }
 
 func TestCallbackBelongsToTheSession(t *testing.T) {
+	t.Parallel()
 	oauthtest.Each(t, testCallbackBelongsToTheSession)
 }
 
@@ -275,6 +280,7 @@ func (s *signInServer) addPassword(user, host string) int64 {
 }
 
 func TestSwitchingFromAnAppPasswordAndBack(t *testing.T) {
+	t.Parallel()
 	oauthtest.Each(t, testSwitchingFromAnAppPasswordAndBack)
 }
 
@@ -311,6 +317,7 @@ func testSwitchingFromAnAppPasswordAndBack(t *testing.T, provider string) {
 }
 
 func TestSignInAgainAfterThePermissionEnded(t *testing.T) {
+	t.Parallel()
 	oauthtest.Each(t, testSignInAgainAfterThePermissionEnded)
 }
 

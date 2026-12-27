@@ -16,6 +16,7 @@ import (
 
 // TestCalendarsFromAnAddress is about a user without a login, who also shares such a calendar.
 func TestCalendarsFromAnAddress(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), "")
 	private := strings.Replace(davtest.Event("2", "20260303T090000Z", "Secret party", "DTEND:20260303T100000Z"), "SUMMARY", "CLASS:PRIVATE\r\nSUMMARY", 1)
@@ -70,6 +71,7 @@ func TestCalendarsFromAnAddress(t *testing.T) {
 }
 
 func TestBirthdaySettings(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), "")
 	const path = "/api/v1/calendars/birthdays"

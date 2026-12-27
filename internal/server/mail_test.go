@@ -85,6 +85,7 @@ func (s *accountServer) subjects(who *http.Cookie, path string) (out []string) {
 }
 
 func TestMessageLists(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	first, inbox := s.addMail(s.alice, "a", 5)
 	second, _ := s.addMail(s.alice, "b", 4)
@@ -122,6 +123,7 @@ func TestMessageLists(t *testing.T) {
 }
 
 func TestViewsAPI(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	first, _ := s.addMail(s.alice, "a", 5)
 	second, _ := s.addMail(s.alice, "b", 4)
@@ -168,6 +170,7 @@ func TestViewsAPI(t *testing.T) {
 }
 
 func TestAnotherServerClearsTheCache(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	id, _ := s.addMail(s.alice, "a", 3)
 	path := fmt.Sprint("/api/v1/accounts/", id)
@@ -182,6 +185,7 @@ func TestAnotherServerClearsTheCache(t *testing.T) {
 }
 
 func TestAccountStatus(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	id, _ := s.addMail(s.alice, "a", 1)
 	path := fmt.Sprintf("/api/v1/accounts/%d/status", id)
@@ -192,6 +196,7 @@ func TestAccountStatus(t *testing.T) {
 }
 
 func TestEventStream(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	hub := events.NewHub()
 	opts := withMail(s.opts)
@@ -232,6 +237,7 @@ func TestEventStream(t *testing.T) {
 }
 
 func TestConversationsAPI(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	_, inbox := s.addMail(s.alice, "a", 1)
 	list := []cache.Envelope{{UID: 11, MessageID: "x", ThreadKey: "x", Subject: "one", ReceivedAt: time.Unix(9000, 0)},
@@ -259,6 +265,7 @@ func TestConversationsAPI(t *testing.T) {
 
 // Every list asks for the previews that are missing in it, and so does a conversation.
 func TestListsAskForPreviews(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, "Subject: first\n\nHello\n")
 	state := func() (text string) {
 		t.Helper()

@@ -28,6 +28,7 @@ func raw(t *testing.T, text string) []byte {
 
 // The example in RFC 8291, section 5 and appendix A.
 func TestEncryptionExample(t *testing.T) {
+	t.Parallel()
 	key, err := ecdh.P256().NewPrivateKey(raw(t, "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"))
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +103,7 @@ func (b browser) decrypt(t *testing.T, body []byte) string {
 }
 
 func TestEncryptPads(t *testing.T) {
+	t.Parallel()
 	b := newBrowser(t)
 	for length, size := range map[int]int{0: 1024, 1: 1024, 1023: 1024, 1024: 2048, maxText: 2048} {
 		text := strings.Repeat("ä", length/2) + strings.Repeat("x", length%2)
@@ -122,6 +124,7 @@ func TestEncryptPads(t *testing.T) {
 }
 
 func TestSignature(t *testing.T) {
+	t.Parallel()
 	s, err := newSigner()
 	if err != nil {
 		t.Fatal(err)

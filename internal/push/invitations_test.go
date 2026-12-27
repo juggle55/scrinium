@@ -27,6 +27,7 @@ func itip(method, organizer, more string) string {
 }
 
 func TestInvitationTexts(t *testing.T) {
+	t.Parallel()
 	const me = "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:a@x.test\n"
 	stored := "ORGANIZER;CN=Ada:mailto:x@y.test\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:a@x.test\r\n"
 	mine := "ORGANIZER:mailto:a@x.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:x@y.test\r\n"

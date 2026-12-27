@@ -112,6 +112,7 @@ func (q *quick) want(minutes int, want string) {
 }
 
 func TestReminderOnce(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	q := e.quick()
 	e.put("a", "One", q.base.Add(60*time.Minute), "")
@@ -141,6 +142,7 @@ func TestReminderOnce(t *testing.T) {
 
 // TestReminderAgain is the button "In 10 minutes".
 func TestReminderAgain(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	q := e.quick()
 	e.put("a", "One", q.base.Add(15*time.Minute), "")
@@ -195,6 +197,7 @@ func TestReminderAgain(t *testing.T) {
 
 // TestReminderAgainTooLate is about a server that was off when it was due.
 func TestReminderAgainTooLate(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	q := e.quick()
 	e.put("a", "One", q.base.Add(15*time.Minute), "")
@@ -213,6 +216,7 @@ func TestReminderAgainTooLate(t *testing.T) {
 }
 
 func TestRemindersAfterAPause(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	q := e.quick()
 	q.sorted = true
@@ -227,6 +231,7 @@ func TestRemindersAfterAPause(t *testing.T) {
 }
 
 func TestTurningRemindersOn(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	e.reminders(false)
 	now := time.Now()
@@ -252,6 +257,7 @@ func TestTurningRemindersOn(t *testing.T) {
 
 // The real thing, with a clock that runs.
 func TestRemindersInTime(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	e.service.Start(nil)
 	e.hub.SetVisible(1, "p", true)
@@ -274,6 +280,7 @@ func TestRemindersInTime(t *testing.T) {
 }
 
 func TestReminderTexts(t *testing.T) {
+	t.Parallel()
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
 		t.Fatal(err)
@@ -317,6 +324,7 @@ func TestReminderTexts(t *testing.T) {
 
 // A push service that comes back after the event has begun must not get it.
 func TestReminderIsNotSentTooLate(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	e.answer = func(_ int, w http.ResponseWriter, r *http.Request) {
 		if ttl := r.Header.Get("TTL"); len(ttl) > 1 {
@@ -334,6 +342,7 @@ func TestReminderIsNotSentTooLate(t *testing.T) {
 }
 
 func TestTooManyReminders(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	q := e.quick()
 	for i := range maxPerHour + 10 {
@@ -349,6 +358,7 @@ func TestTooManyReminders(t *testing.T) {
 
 // The number for the icon counts what is unread in the inboxes that notify.
 func TestUnreadBadge(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.deliver("Ada: a", "Bob: b", "Cy: c")
 	e.eventually("3 new messages|Cy, Bob, Ada|/")
@@ -374,6 +384,7 @@ func TestUnreadBadge(t *testing.T) {
 // The rest of a divided series is another event. What was shown before does not
 // come again.
 func TestRemindersOfADividedSeries(t *testing.T) {
+	t.Parallel()
 	e := remindEnv(t)
 	q := e.quick()
 	start := q.base.Add(60 * time.Minute)

@@ -42,6 +42,7 @@ func (s *accountServer) uploadImport(who *http.Cookie, want int, files ...string
 }
 
 func TestImportAndExport(t *testing.T) {
+	t.Parallel()
 	sim := davtest.NewSim(t)
 	sim.Set("alice", "a", "Work: all/of it")
 	s := newAccountServer(t, testBox(t))

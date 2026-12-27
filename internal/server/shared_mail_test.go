@@ -68,6 +68,7 @@ func (s *accountServer) entries(path string) string {
 
 // TestReadingSharedMailChangesNothing records what the server is asked for.
 func TestReadingSharedMailChangesNothing(t *testing.T) {
+	t.Parallel()
 	var log *imaptest.Log
 	s, ids := openServerThrough(t, nil, func(addr string) int {
 		log = imaptest.Record(t, addr)
@@ -132,6 +133,7 @@ func (s *accountServer) textHits(who *http.Cookie, query string, mailbox int64) 
 
 // TestUndoInASharedFolder moves messages where bob cannot follow them.
 func TestUndoInASharedFolder(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, mailWith("one"), mailWith("two"), mailWith("three"))
 	carol := s.addUser("carol")
 	path := s.shareInbox(shares.Mailbox, shares.Write)
@@ -208,6 +210,7 @@ func TestUndoInASharedFolder(t *testing.T) {
 
 // TestUnreadAgainAfterMoreIsAllowed is about what bob has read before he could write.
 func TestUnreadAgainAfterMoreIsAllowed(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, mailWith("one"))
 	s.shareInbox(shares.Mailbox, shares.Read)
 	s.call(s.bob, "POST", fmt.Sprintf("/api/v1/messages/%d/opened", ids[0]), "", 204)
@@ -225,6 +228,7 @@ func TestUnreadAgainAfterMoreIsAllowed(t *testing.T) {
 
 // TestSharedMailAmongOnesOwn is about the switches for all inboxes, and about hiding.
 func TestSharedMailAmongOnesOwn(t *testing.T) {
+	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	first, inbox := s.addMail(s.alice, "alice", 3)
 	s.addMail(s.bob, "bob", 2)
@@ -299,6 +303,7 @@ func TestSharedMailAmongOnesOwn(t *testing.T) {
 
 // TestAnsweringSharedMail is about whose name is on what bob writes.
 func TestAnsweringSharedMail(t *testing.T) {
+	t.Parallel()
 	const invitation = "From: anna@x.test\nTo: alice@example.test\nSubject: Party\nMessage-ID: <p@x.test>\nContent-Type: text/calendar; method=REQUEST\n\n" +
 		"BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:x\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:p1\nDTSTAMP:20260101T000000Z\nDTSTART:20300101T100000Z\nDTEND:20300101T110000Z\nSUMMARY:Party\n" +
 		"ORGANIZER:mailto:anna@x.test\nATTENDEE:mailto:alice@example.test\nEND:VEVENT\nEND:VCALENDAR\n"
@@ -392,6 +397,7 @@ func (l *lockedBuffer) String() string {
 // TestTheLogIsAnnouncedAlone keeps the browsers of the owner from loading everything again
 // for each change of someone else.
 func TestTheLogIsAnnouncedAlone(t *testing.T) {
+	t.Parallel()
 	s, ids := openServer(t, mailWith("one"))
 	s.shareInbox(shares.Mailbox, shares.Write)
 	ofAlice, cancel := s.opts.Events.Subscribe(1)
@@ -414,6 +420,7 @@ func TestTheLogIsAnnouncedAlone(t *testing.T) {
 // TestOthersDoNotRemoveWhatIsOnlyMarked has a server that can only remove everything at once that is
 // marked as deleted. The owner can agree to that, and nobody else.
 func TestOthersDoNotRemoveWhatIsOnlyMarked(t *testing.T) {
+	t.Parallel()
 	var addr string
 	s, ids := openServerThrough(t, imap.CapSet{imap.CapIMAP4rev1: {}}, func(a string) int {
 		addr = a

@@ -3,6 +3,7 @@ package push
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -97,7 +98,7 @@ func (q *quick) settled() {
 		q.mu.Lock()
 		n := len(q.got)
 		q.mu.Unlock()
-		if n >= shown || time.Now().After(deadline) {
+		if n >= shown+q.repeated || time.Now().After(deadline) {
 			return
 		}
 	}
@@ -136,6 +137,79 @@ func TestReminderOnce(t *testing.T) {
 	// Cancelled before it is due.
 	e.put("b", "Two", q.base.Add(90*time.Minute), "STATUS:CANCELLED\r\n")
 	q.want(80, "One Moved")
+}
+
+// TestReminderAgain is the button "In 10 minutes".
+func TestReminderAgain(t *testing.T) {
+	e := remindEnv(t)
+	q := e.quick()
+	e.put("a", "One", q.base.Add(15*time.Minute), "")
+	e.put("b", "Two", q.base.Add(16*time.Minute), "")
+	q.want(0, "One")
+	q.want(1, "One Two")
+	mark := func(i int) string {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if n := e.got[i]; len(n.Actions) != 1 || n.Actions[0] != (button{"later", "In 10 minutes"}) || n.Again != (i > 1) {
+			t.Errorf("%+v", n)
+		}
+		return e.got[i].Mark
+	}
+	again := func(i, minutes int) error {
+		return e.service.RemindAgain(t.Context(), 1, mark(i), q.base.Add(time.Duration(minutes)*time.Minute))
+	}
+	one := mark(0)
+	e.must(again(0, 2))
+	e.must(again(0, 2)) // on another device, too
+	q.want(11, "One Two")
+	q.known = map[int64]*reminders{} // a restart
+	e.repeated++
+	q.want(12, "One Two One")
+	q.want(13, "One Two One")
+	if mark(2) != one {
+		t.Error("the second one has another mark")
+	}
+	// Once more, and as often as the user likes. By then, the event has begun.
+	e.must(again(2, 13))
+	e.repeated++
+	q.want(23, "One Two One One")
+
+	// Moved meanwhile: the new time has a reminder of its own.
+	e.must(again(1, 24))
+	e.put("b", "Two", q.base.Add(90*time.Minute), "")
+	q.want(34, "One Two One One")
+	// Deleted.
+	e.must(again(3, 35))
+	e.exec(`DELETE FROM dav_objects WHERE uid = 'a'`)
+	q.want(45, "One Two One One")
+
+	for _, bad := range []string{"", "00", "x", strings.ToUpper(one) + "00"} {
+		if err := e.service.RemindAgain(t.Context(), 1, bad, q.base); !errors.Is(err, ErrNoReminder) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if err := e.service.RemindAgain(t.Context(), 2, one, q.base); !errors.Is(err, ErrNoReminder) {
+		t.Errorf("someone else: %v", err)
+	}
+}
+
+// TestReminderAgainTooLate is about a server that was off when it was due.
+func TestReminderAgainTooLate(t *testing.T) {
+	e := remindEnv(t)
+	q := e.quick()
+	e.put("a", "One", q.base.Add(15*time.Minute), "")
+	q.want(0, "One")
+	e.mu.Lock()
+	mark := e.got[0].Mark
+	e.mu.Unlock()
+	e.must(e.service.RemindAgain(t.Context(), 1, mark, q.base))
+	q.known = map[int64]*reminders{}
+	q.want(60, "One")
+	var left int
+	e.must(e.db.QueryRow(`SELECT COUNT(*) FROM shown_reminders WHERE again_at > 0`).Scan(&left))
+	if left != 0 {
+		t.Error("it would come some day")
+	}
 }
 
 func TestRemindersAfterAPause(t *testing.T) {

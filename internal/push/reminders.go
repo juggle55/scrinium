@@ -1,8 +1,11 @@
 package push
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -26,7 +29,12 @@ const (
 	longestSleep = time.Minute
 	// maxPerHour protects from calendars with nonsense.
 	maxPerHour = 30
+	// AgainAfter is how long "In 10 minutes" waits. The text in web/locales says so, too.
+	AgainAfter = 10 * time.Minute
 )
+
+// ErrNoReminder means that a reminder is not known, or not any more.
+var ErrNoReminder = errors.New("no such reminder")
 
 // reminders is what is known about one user.
 type reminders struct {
@@ -121,8 +129,20 @@ func (s *Service) checkReminders(known map[int64]*reminders, now time.Time) time
 			}
 			delete(known, u.id)
 			next = soon
-		} else if r := known[u.id]; len(r.next) > 0 && r.next[0].At.Before(next) {
+			continue
+		}
+		if r := known[u.id]; len(r.next) > 0 && r.next[0].At.Before(next) {
 			next = r.next[0].At
+		}
+		again, err := s.remindAgain(u, now)
+		if err != nil {
+			if s.ctx.Err() == nil {
+				slog.Warn("cannot look for reminders", "user", u.id, "err", err)
+			}
+			again = soon
+		}
+		if !again.IsZero() && again.Before(next) {
+			next = again
 		}
 	}
 	return next
@@ -172,7 +192,7 @@ func (s *Service) remindUser(known map[int64]*reminders, u remindedUser, now tim
 		}
 		if first {
 			r.sent = append(r.sent, now)
-			if err := s.sendReminder(u, next, now); err != nil {
+			if err := s.sendReminder(u, next, now, false); err != nil {
 				return err
 			}
 		}
@@ -181,6 +201,57 @@ func (s *Service) remindUser(known map[int64]*reminders, u remindedUser, now tim
 	}
 	r.next = r.next[due:]
 	return s.store.setChecked(s.ctx, u.id, now)
+}
+
+// remindAgain sends what the user wanted to hear of once more and is due, and returns when the next one is.
+func (s *Service) remindAgain(u remindedUser, now time.Time) (next time.Time, err error) {
+	list, err := s.store.q.RemindersAgain(s.ctx, u.id)
+	if err != nil {
+		return next, err
+	}
+	for _, a := range list {
+		at, again := time.Unix(a.At, 0), time.Unix(a.AgainAt, 0)
+		if again.After(now) {
+			return again, nil
+		}
+		// Written down first, as above.
+		n, err := s.store.q.TakeReminderAgain(s.ctx, queries.TakeReminderAgainParams{UserID: u.id, Mark: a.Mark, AgainAt: a.AgainAt})
+		if err != nil || n == 0 {
+			return next, err
+		}
+		// It is gone if the event was moved, cancelled or deleted meanwhile, or the task is done. A day more on
+		// both sides, because whole days are due by the time zone, which can be another one now.
+		found, err := s.calendar.Reminders(s.ctx, u.id, at.AddDate(0, 0, -1), at.AddDate(0, 0, 1), u.zone)
+		if err != nil {
+			return next, err
+		}
+		i := slices.IndexFunc(found, func(r calendar.Reminder) bool { return bytes.Equal(r.Mark, a.Mark) })
+		if i < 0 || again.Before(now.Add(-late)) && !found[i].Start.After(now) {
+			continue
+		}
+		if err := s.sendReminder(u, found[i], now, true); err != nil {
+			return next, err
+		}
+	}
+	return next, nil
+}
+
+// RemindAgain shows a reminder once more after AgainAfter. mark is what its notification had.
+func (s *Service) RemindAgain(ctx context.Context, userID int64, mark string, now time.Time) error {
+	raw, err := hex.DecodeString(mark)
+	if err != nil {
+		return ErrNoReminder
+	}
+	again := now.Add(AgainAfter)
+	n, err := s.store.q.RemindAgain(ctx, queries.RemindAgainParams{AgainAt: again.Unix(), ExpiresAt: again.Add(48 * time.Hour).Unix(), UserID: userID, Mark: raw})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNoReminder
+	}
+	s.RemindersChanged(userID)
+	return nil
 }
 
 // SkipReminders notes that the reminders of an event until now were shown, before
@@ -200,7 +271,8 @@ func (s *Store) SkipReminders(ctx context.Context, userID int64, text string, un
 	return nil
 }
 
-func (s *Service) sendReminder(u remindedUser, r calendar.Reminder, now time.Time) error {
+// again means that it was shown before, and that devices that still show it should tell the user anew.
+func (s *Service) sendReminder(u remindedUser, r calendar.Reminder, now time.Time, again bool) error {
 	devices, err := s.store.targetIDs(s.ctx, u.id, 0)
 	if err != nil {
 		return err
@@ -215,7 +287,11 @@ func (s *Service) sendReminder(u remindedUser, r calendar.Reminder, now time.Tim
 	defer s.mu.Unlock()
 	for _, id := range devices {
 		s.start("reminding", func() error {
-			return s.deliver(id, useful, func(t target) notification { return aboutEvent(r, t, u.zone, time.Now()) })
+			return s.deliver(id, useful, func(t target) notification {
+				n := aboutEvent(r, t, u.zone, time.Now())
+				n.Again = again
+				return n
+			})
 		})
 	}
 	return nil
@@ -223,7 +299,8 @@ func (s *Service) sendReminder(u remindedUser, r calendar.Reminder, now time.Tim
 
 func aboutEvent(r calendar.Reminder, t target, zone *time.Location, now time.Time) notification {
 	w, start := phrase.NotificationIn(t.language), r.Start.In(zone)
-	n := notification{Tag: fmt.Sprintf("event-%x", r.Mark[:8]), Language: t.language, Title: w.Reminder(), Body: w.When(start, now.In(zone), r.AllDay)}
+	n := notification{Tag: fmt.Sprintf("event-%x", r.Mark[:8]), Language: t.language, Title: w.Reminder(), Body: w.When(start, now.In(zone), r.AllDay),
+		Mark: hex.EncodeToString(r.Mark), Failed: w.Failed(), Actions: []button{{remindLater, w.Later()}}}
 	if r.TaskID != 0 {
 		return aboutTask(r, n, t, w)
 	}
@@ -290,7 +367,7 @@ func (s *Store) markShown(ctx context.Context, userID int64, r calendar.Reminder
 	if r.End.After(expires) {
 		expires = r.End
 	}
-	n, err := s.q.MarkShown(ctx, queries.MarkShownParams{UserID: userID, Mark: r.Mark, ExpiresAt: expires.Add(48 * time.Hour).Unix()})
+	n, err := s.q.MarkShown(ctx, queries.MarkShownParams{UserID: userID, Mark: r.Mark, At: r.At.Unix(), ExpiresAt: expires.Add(48 * time.Hour).Unix()})
 	return n > 0, err
 }
 

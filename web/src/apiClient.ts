@@ -107,6 +107,7 @@ import type {
   NewTemplate,
   NewTime,
   NewUser,
+  NotificationAction,
   NotificationSettings,
   OtherUser,
   OutboxItem,
@@ -123,6 +124,7 @@ import type {
   Provider,
   ReceivedShare,
   ReceivedShareChoice,
+  ReminderMark,
   RemovedContact,
   RemovedEvent,
   RemovedTask,
@@ -155,6 +157,7 @@ import type {
   Template,
   TemplateContent,
   UndoneMerge,
+  UnreadNumber,
   UnsubscribeAnswer,
   UnsubscribeRequest,
   User,
@@ -345,6 +348,18 @@ export const registerDevice = (body: NewDevice) =>
 /** testDevice sends a notification to the browser that asks. */
 export const testDevice = () =>
   request<void>("POST", "/api/v1/notifications/test");
+
+/**
+ * actOnNotification archives messages or marks them as read. It may be long ago that the
+ * notification was shown. What has gone somewhere else since then stays there, and nothing
+ * is wrong with that.
+ */
+export const actOnNotification = (body: NotificationAction) =>
+  request<UnreadNumber>("POST", "/api/v1/notifications/messages", body);
+
+/** remindAgain shows a reminder of the user once more in ten minutes. */
+export const remindAgain = (body: ReminderMark) =>
+  request<void>("POST", "/api/v1/notifications/again", body);
 
 export const removeDevice = (id: number) =>
   request<void>("DELETE", `/api/v1/notifications/devices/${id}`);

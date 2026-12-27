@@ -63,6 +63,8 @@ func (s *server) routes() []route {
 		{"GET /api/v1/notifications", users, answers(s.getNotifications)},
 		{"PUT /api/v1/notifications/device", users, does(s.registerDevice)},
 		{"POST /api/v1/notifications/test", users, does(s.testDevice)},
+		{"POST /api/v1/notifications/messages", users, answers(s.actOnNotification)},
+		{"POST /api/v1/notifications/again", users, does(s.remindAgain)},
 		{"DELETE /api/v1/notifications/devices/{id}", users, does(s.removeDevice)},
 		{"PUT /api/v1/notifications/accounts/{id}", users, does(s.setAccountNotify)},
 

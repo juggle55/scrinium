@@ -361,6 +361,28 @@ export type PageVisibility = {
   visible: boolean;
 };
 
+/**
+ * NotificationAction is a button in a notification about messages. The service worker sends
+ * it, see web/public/sw.js.
+ */
+export type NotificationAction = {
+  messages: number[];
+  /** mailbox is where they were when the notification was made. */
+  mailbox: number;
+  /** action is "archive" or "seen". */
+  action: Action;
+};
+
+/** UnreadNumber is for the icon. It is missing if the user wants none there. */
+export type UnreadNumber = {
+  unread?: number;
+};
+
+/** ReminderMark names a reminder that was shown. */
+export type ReminderMark = {
+  mark: string;
+};
+
 /** Security says how a connection is encrypted. */
 export type Security =
   | "tls" // from the first byte

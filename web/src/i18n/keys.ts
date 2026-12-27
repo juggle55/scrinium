@@ -1108,6 +1108,11 @@ export type Texts = {
       sender: string;
       subject: string;
     };
+    didNotWork: {
+      archive: string;
+      later: string;
+      seen: string;
+    };
     howToInstall: string;
     noKey: string;
     notAllowed: string;

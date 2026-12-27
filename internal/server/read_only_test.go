@@ -62,6 +62,8 @@ var whenReadOnly = map[string][]string{
 	"DELETE /api/v1/image-senders":              {takesNothing},
 	"PUT /api/v1/notifications/device":          {takesNothing},
 	"POST /api/v1/notifications/test":           {takesNothing},
+	"POST /api/v1/notifications/messages":       {onlyHere, onlyHere}, // marking as read
+	"POST /api/v1/notifications/again":          {takesNothing},
 	"DELETE /api/v1/notifications/devices/{id}": {takesNothing},
 
 	"POST /api/v1/admin/users":                 {takesNothing},

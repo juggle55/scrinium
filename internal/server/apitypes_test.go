@@ -99,6 +99,9 @@ var apiTypes = []struct {
 	{"NewDevice", push.NewDevice{}},
 	{"AccountNotify", accountNotify{}},
 	{"PageVisibility", pageVisibility{}},
+	{"NotificationAction", notificationAction{}},
+	{"UnreadNumber", unreadNumber{}},
+	{"ReminderMark", reminderMark{}},
 
 	{"Security", connect.Security("")},
 	{"AuthMethod", accounts.AuthMethod("")},

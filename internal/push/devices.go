@@ -303,6 +303,22 @@ func (s *Store) target(ctx context.Context, id int64) (t target, err error) {
 	return t, err
 }
 
+// Unread is the number for the icon of the browser with this session. It is nil if the user wants none.
+func (s *Store) Unread(ctx context.Context, userID, sessionID int64) (*int, error) {
+	id, err := s.deviceOf(ctx, userID, sessionID)
+	if errors.Is(err, ErrNoDevice) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.target(ctx, id)
+	if errors.Is(err, ErrNoDevice) || t.unread < 0 {
+		return nil, nil
+	}
+	return &t.unread, err
+}
+
 func (s *Store) forget(ctx context.Context, t target) error {
 	hash := sha256.Sum256([]byte(t.endpoint.String()))
 	return s.q.ForgetSubscription(ctx, queries.ForgetSubscriptionParams{ID: t.id, EndpointHash: hash[:]})

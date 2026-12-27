@@ -1184,6 +1184,24 @@ Notes on the two servers:
 - The text is written by the server in the user's language (`internal/phrase`), because the
   service worker has no translations. It still never stores mail, events or contacts.
 
+### Buttons in notifications (M14)
+
+- **One new message** has "Archive" and "Mark as read", several have only the second, up to 50 of them. "Archive" is missing if the account has no archive folder or can only
+  be read. A reminder has "In 10 minutes".
+- **The push message has ids and the texts of the buttons,** nothing else, and nothing that logs in. The service worker calls
+  `POST /api/v1/notifications/messages` or `/again`, and the browser adds its login. These two addresses are written into `sw.js`, which cannot use `apiClient.ts`; a test
+  compares them. If a notification gets too long for a push, it goes without buttons.
+- **Archiving happens only from the folder where the message was then** (`OnlyIn`). If someone has put it elsewhere, or deleted it, that stays so and counts as done. So pressing
+  twice, or on two devices, does no harm.
+- **If it does not work** (logged out, no network, refused), the service worker opens the message with `?failed=`, and the page says what did not work as soon as someone is logged
+  in. If the browser does not let it open a page any more, because the answer took too long, the notification comes back and says so.
+- **"In 10 minutes"** is in the database (`again_at` in `shown_reminders`), so a restart does not lose it. When it is due, the reminder is looked up again by its hash: of an event
+  that was moved, deleted or cancelled meanwhile, there is nothing to say. It goes to all devices of the user.
+- **Which browsers have buttons** (December 2026): Chrome and Edge, on computers and Android, show two. Firefox has them since version 152. Safari has none, neither on Macs nor
+  on iPhones; there, everything is as before.
+- `sw.js` replaces itself at once, so a click can reach a newer version than the one that has shown the notification. All that it needs is with the notification, and old ones
+  only have a path.
+
 ### Reminders
 
 - **What counts** are the alarms in the events (`ics/remind.go`), except those that send mail or

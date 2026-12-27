@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { canPutAway, obstacle } from "./accounts.ts";
-import { act, applyPending, isAway, notify, putAway, remove, showDialog, useActionState, type Target } from "./actions";
+import { applyPending, notify, useActionState, type Target } from "./actions";
 import { isBadRequest, type MessagePage } from "./api";
 import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversations.ts";
 import ConversationView from "./ConversationView";
@@ -11,11 +10,11 @@ import { t } from "./i18n";
 import MessageView from "./MessageView";
 import { folderLabel } from "./folders";
 import { useTimes } from "./later";
-import { accountsQuery, conversationQuery, mailboxesQuery, messageQuery, preferencesQuery } from "./queries";
+import { conversationQuery, mailboxesQuery, messageQuery, preferencesQuery } from "./queries";
 import { navigate, usePageState } from "./router";
 import Reader from "./Reader";
 import { pixels, useScreen, useTouch } from "./screen";
-import SelectionBar, { sameAccount, type MessageActions, type Offered } from "./SelectionBar";
+import SelectionBar from "./SelectionBar";
 import { shareLabel } from "./sharing";
 import { useShortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
@@ -23,6 +22,7 @@ import { Chip } from "./ui/Chip";
 import { errorBox } from "./ui/classes";
 import { MessageRow, rowHeight as rowHeights } from "./ui/MessageRow";
 import { useKeepInPlace } from "./useKeepInPlace";
+import { useMessageActions } from "./useMessageActions";
 import { focusedRow, useRowFocus } from "./useRowFocus";
 import { useSelection } from "./useSelection";
 import { useOrigin } from "./useShares";
@@ -94,7 +94,6 @@ export default function MessageList({
   const phone = useScreen() === "phone";
   const touch = useTouch();
   const rowHeight = useMemo(() => pixels(phone ? rowHeights.phone : rowHeights.computer), [phone]);
-  const accounts = useQuery(accountsQuery);
   const originOf = useOrigin();
   const grouped = useQuery(preferencesQuery).data?.conversations ?? true;
   const queryKey = [...list, grouped];
@@ -210,60 +209,8 @@ export default function MessageList({
     }
   }
 
-  const roleOf = (m: Target) => mailboxes.data?.find((b) => b.id === m.mailboxId)?.role;
-  const inJunk = (list: Target[]) => list.length > 0 && list.every((m) => roleOf(m) === "junk");
-  const does: MessageActions = {
-    archive: (list) => {
-      if (list.some((m) => roleOf(m) !== "archive")) {
-        leave(list);
-        void act(list, "archive");
-      }
-    },
-    junk: (list) => {
-      if (list.length > 0) {
-        leave(list);
-        void act(list, inJunk(list) ? "notJunk" : "junk");
-      }
-    },
-    remove: (list) => remove(list, () => leave(list)),
-    move: (list) => {
-      if (list.length > 0 && sameAccount(list)) {
-        showDialog({ kind: "move", messages: list, onDone: () => leave(list) });
-      }
-    },
-    putAway: (list) => {
-      if (list.length > 0) {
-        showDialog({
-          kind: "putAway",
-          onPick: (at) => {
-            if (list.every(isAway)) {
-              endSelection(); // they stay where they are
-            } else {
-              leave(list);
-            }
-            void putAway(list, at);
-          },
-        });
-      }
-    },
-    toggleSeen: (list) => void act(list, list.some((m) => !m.seen) ? "seen" : "unseen"),
-    toggleFlag: (list) => void act(list, list.some((m) => !m.flagged) ? "flag" : "unflag"),
-  };
-
-  /** For a shortcut, which has no button that could be missing. */
-  function ifPossible(run: (list: Target[]) => void, toggleSeen = false) {
-    const list = targets();
-    const reason = obstacle(list, accounts.data, toggleSeen, mailboxes.data);
-    if (reason) {
-      notify(t.actions[reason], true);
-    } else {
-      run(list);
-    }
-  }
-  const offered = (list: Target[]): Offered => {
-    const changeable = !obstacle(list, accounts.data, false, mailboxes.data);
-    return { changeable, seenChangeable: !obstacle(list, accounts.data, true, mailboxes.data), isJunk: inJunk(list), canPutAway: changeable && canPutAway(list, accounts.data, mailboxes.data) };
-  };
+  const { does, ifPossible, offered } = useMessageActions({ leave, endSelection });
+  const shortcut = (run: (list: Target[]) => void, toggleSeen = false) => () => ifPossible(targets(), run, toggleSeen);
 
   function step(by: number) {
     const index = messages.findIndex(isIn(selected));
@@ -282,12 +229,12 @@ export default function MessageList({
         selection.toggle(id);
       }
     },
-    e: () => ifPossible(does.archive),
-    z: () => ifPossible((list) => (canPutAway(list, accounts.data, mailboxes.data) ? does.putAway(list) : notify(t.putAway.notHere, true))),
-    "!": () => ifPossible(does.junk),
-    "#": () => ifPossible(does.remove),
-    u: () => ifPossible(does.toggleSeen, true),
-    s: () => ifPossible(does.toggleFlag),
+    e: shortcut(does.archive),
+    z: shortcut((list) => (offered(list).canPutAway ? does.putAway(list) : notify(t.putAway.notHere, true))),
+    "!": shortcut(does.junk),
+    "#": shortcut(does.remove),
+    u: shortcut(does.toggleSeen, true),
+    s: shortcut(does.toggleFlag),
   };
   useShortcuts({
     Escape: () => (selecting ? endSelection() : selected !== undefined ? close() : !writing && onLeave?.()),

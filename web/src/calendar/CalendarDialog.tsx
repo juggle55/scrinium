@@ -14,9 +14,9 @@ export default function CalendarDialog({ calendar }: { calendar?: Calendar }) {
       before={before}
       serverReadOnly={calendar?.serverReadOnly}
       readOnlyEnds={calendar?.invitations ? t.calendar.invitationsEnd : undefined}
-      onSave={({ name, color = before.color, readOnly }) =>
+      onSave={({ name, color = before.color }, changed) =>
         calendar
-          ? api.updateCalendar(calendar.id, { ...(name !== before.name && { name }), ...(color !== before.color && { color }), ...(readOnly !== before.readOnly && { readOnly }) })
+          ? api.updateCalendar(calendar.id, changed)
           : api.createCalendar({ name, color })
       }
       onRemove={calendar && ((name) => api.deleteCalendar(calendar.id, { name }))}

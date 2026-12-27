@@ -115,13 +115,18 @@ var whenShared = map[string][]shareResult{
 	"GET /api/v1/contacts/{id}/photo":       {{noPhoto, noPhoto}},
 	"PUT /api/v1/contacts/{id}":             {{reading, works}, {reading, owner}},
 	"DELETE /api/v1/contacts/{id}":          {{reading, works}},
+	"PUT /api/v1/contacts/{id}/category":    {{reading, works}},
+	// Members are of the same owner as the group.
+	"POST /api/v1/contact-groups":        {{reading, works}, {"groupMembers", "groupMembers"}},
+	"PUT /api/v1/contact-groups/{id}":    {{reading, works}, {"groupMembers", "groupMembers"}, {"groupMembers", "groupMembers"}},
+	"DELETE /api/v1/contact-groups/{id}": {{reading, works}},
 
 	"POST /api/v1/import/{id}/preview": {{likeNothing, likeNothing}, {reading, owner}},
 	"POST /api/v1/import/{id}/start":   {{likeNothing, likeNothing}, {reading, owner}},
 }
 
 // canBeShared finds ids in a call that a share can be about.
-var canBeShared = regexp.MustCompile(`\$(account|mailbox|message|calendar|event|task|book|contact)\b`)
+var canBeShared = regexp.MustCompile(`\$(account|mailbox|message|calendar|event|task|book|contact|group)\b`)
 
 // shareWith shares everything of alice with bob, as she does it.
 func (s *accountServer) shareWith(alice, bob things, p shares.Permission) {

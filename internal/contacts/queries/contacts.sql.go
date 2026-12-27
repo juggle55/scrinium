@@ -11,8 +11,8 @@ import (
 )
 
 const addContact = `-- name: AddContact :exec
-INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo, birthday)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo, birthday, uid)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddContactParams struct {
@@ -26,6 +26,7 @@ type AddContactParams struct {
 	Phones       string
 	HasPhoto     bool
 	Birthday     sql.NullString
+	UID          sql.NullString
 }
 
 func (q *Queries) AddContact(ctx context.Context, arg AddContactParams) error {
@@ -40,6 +41,7 @@ func (q *Queries) AddContact(ctx context.Context, arg AddContactParams) error {
 		arg.Phones,
 		arg.HasPhoto,
 		arg.Birthday,
+		arg.UID,
 	)
 	return err
 }

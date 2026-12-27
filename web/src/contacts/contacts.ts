@@ -19,7 +19,7 @@ export function sortContacts(list: Contact[], order: ContactOrder, locale: strin
  * of writing them are the same. Letters with a stroke are letters of their own, as
  * in the suggestions.
  */
-const plain = (s: string) => s.toLowerCase().toUpperCase().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+export const plain = (s: string) => s.toLowerCase().toUpperCase().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const digits = (s: string) => s.replace(/\D/g, "");
 
 /** A contact with what the filter compares. */

@@ -1,10 +1,16 @@
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, type Address } from "./api";
+import { api, type Address, type ContactGroup } from "./api";
+import { askWhoSees, loadPeople } from "./contacts/changeGroups";
+import { groupKey, matchGroups, sortGroups } from "./contacts/groups.ts";
 import { formatAddress } from "./drafts";
+import { notify } from "./actions";
+import { locale, t } from "./i18n";
 import { lastEntry } from "./people.ts";
-import { suggestionsKey } from "./queries";
+import { groupsQuery, suggestionsKey } from "./queries";
 import { fieldClass } from "./ui/Field";
+import { Icon } from "./ui/Icon";
+import { useCollections } from "./useShares";
 
 type Props = {
   label: string;
@@ -13,10 +19,15 @@ type Props = {
   placeholder?: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
+  /** Puts people where the others do not see them. Without it, nobody asks. */
+  onHide?: (people: Address[]) => void;
 };
 
+/** Groups come first, but leave room for people. */
+const mostGroups = 3;
+
 /** Addresses separated by commas, with suggestions for the last one. */
-export default function Recipients({ label, value, autoFocus, placeholder, onChange, onBlur }: Props) {
+export default function Recipients({ label, value, autoFocus, placeholder, onChange, onBlur, onHide }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0); // -1: none
   const start = lastEntry(value);
@@ -28,12 +39,42 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
     placeholderData: (previous) => previous,
     retry: false,
   });
-  const list = open && typed !== "" ? (query.data ?? []) : [];
+  const known = useQuery({ ...groupsQuery, enabled: useCollections("addressbook") && open }).data;
+  const groups = open && known ? sortGroups(matchGroups(known, typed), locale).slice(0, mostGroups) : [];
+  const list: (Address | ContactGroup)[] = open && typed !== "" ? [...groups, ...(query.data ?? [])] : [];
   const listId = `suggestions-${label}`;
 
-  function choose(address: Address) {
-    onChange(`${value.slice(0, start)}${start > 0 ? " " : ""}${formatAddress(address)}, `);
+  /** What is typed now, for when a group has arrived. */
+  const latest = useRef(value);
+  latest.current = value;
+  function choose(what: Address | ContactGroup) {
     setOpen(false);
+    if ("members" in what) {
+      void chooseGroup(what);
+    } else {
+      onChange(`${value.slice(0, start)}${start > 0 ? " " : ""}${formatAddress(what)}, `);
+    }
+  }
+  async function chooseGroup(group: ContactGroup) {
+    try {
+      const people = await loadPeople(group);
+      const write = (hidden: boolean) => {
+        const before = latest.current.slice(0, lastEntry(latest.current));
+        const there = before.toLowerCase();
+        const more = hidden ? [] : people.filter(({ addr }) => !there.includes(addr.toLowerCase()));
+        onChange(`${before}${before ? " " : ""}${more.map((p) => `${formatAddress(p)}, `).join("")}`);
+        if (hidden) {
+          onHide?.(people);
+        }
+      };
+      if (people.length > 0 && onHide) {
+        askWhoSees(people, write);
+      } else if (people.length > 0) {
+        write(false);
+      }
+    } catch (err) {
+      notify(t.contacts.failed({ reason: (err as Error).message }), true);
+    }
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -88,7 +129,7 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
         >
           {list.map((a, i) => (
             <li
-              key={a.addr}
+              key={"members" in a ? groupKey(a) : a.addr}
               id={`${listId}-${i}`}
               role="option"
               aria-selected={i === active}
@@ -98,8 +139,9 @@ export default function Recipients({ label, value, autoFocus, placeholder, onCha
               }}
               className={`flex min-h-11 cursor-pointer items-center gap-1.5 px-3 max-md:min-h-13 max-md:flex-col max-md:items-start max-md:justify-center max-md:gap-0 max-md:text-15 ${i === active ? "bg-selected" : ""}`}
             >
+              {"members" in a && <Icon name="users" size={18} className="shrink-0 max-md:hidden" />}
               {a.name && <span className="max-w-[60%] shrink-0 truncate max-md:max-w-full">{a.name} </span>}
-              <span className="max-w-full min-w-0 truncate text-muted max-md:text-13">{a.addr}</span>
+              <span className="max-w-full min-w-0 truncate text-muted max-md:text-13">{"members" in a ? t.groups.people({ n: a.members.length + a.addresses.length }) : a.addr}</span>
             </li>
           ))}
         </ul>

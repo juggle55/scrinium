@@ -1,17 +1,18 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { defaultSender } from "../accounts.ts";
-import { notify } from "../actions";
-import { isNotFound, type AddressBook, type ContactDetails as Details, type ContactLabel } from "../api";
+import { notify, showDialog } from "../actions";
+import { isNotFound, type AddressBook, type ContactDetails as Details, type ContactGroup, type ContactLabel } from "../api";
 import { formatDay, longDay } from "../calendar/format.ts";
 import { findLinks } from "../calendar/words.ts";
 import { copy } from "../copy";
 import { composeTo } from "../drafts";
 import { Panel } from "../frame/Panel";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 import { Lock } from "../parts";
 import { layoutOf } from "../place.ts";
-import { accountsQuery, contactMessagesQuery, contactQuery } from "../queries";
+import { accountsQuery, contactMessagesQuery, contactQuery, contactsQuery, groupsQuery } from "../queries";
+import { navigate } from "../router";
 import { useScreen } from "../screen";
 import { queryClient } from "../session";
 import { collectionLabel } from "../sharing";
@@ -21,6 +22,8 @@ import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
 import Avatar from "./Avatar";
+import { chooseGroup, useBooks } from "./changeGroups";
+import { canChange, groupKey, sortGroups } from "./groups.ts";
 import { addressLines, mailAddresses, phoneLink, position, websiteLink } from "./contacts.ts";
 import { removeContact } from "./edit.ts";
 import LatestMessages from "./LatestMessages";
@@ -102,7 +105,7 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
       if (sender === undefined) {
         throw new Error(t.contacts.noAccount);
       }
-      return composeTo(sender, { name: c.name === addr ? "" : c.name, addr });
+      return composeTo(sender, [{ name: c.name === addr ? "" : c.name, addr }]);
     },
     onError: (err) => notify(t.contacts.writeFailed({ reason: err.message }), true),
   });
@@ -185,6 +188,7 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
             </span>
           </Row>
         )}
+        <Groups contact={c} />
         {addressBook && (
           <Row label={t.contactForm.addressBook}>
             <span className="flex items-center gap-2">
@@ -195,6 +199,33 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
         )}
       </dl>
     </div>
+  );
+}
+
+/** The groups that a contact is in. Each leads to its list. */
+function Groups({ contact }: { contact: Details }) {
+  const groups = useQuery(groupsQuery).data ?? [];
+  const entry = useQuery(contactsQuery).data?.find((c) => c.id === contact.id);
+  const books = useBooks();
+  const own = sortGroups(groups.filter((g) => g.members.includes(contact.id)), locale);
+  const show = (g: ContactGroup) => {
+    chooseGroup(g);
+    navigate("/contacts");
+  };
+  const editable = !!entry && groups.some((g) => canChange(g, entry, books));
+  return (
+    (own.length > 0 || editable) && (
+      <Row label={t.groups.of}>
+        <span className="flex flex-wrap items-center gap-x-3">
+          {own.map((g) => (
+            <button key={groupKey(g)} type="button" onClick={() => show(g)} className={`min-h-11 max-w-full text-left wrap-anywhere max-md:min-h-12 ${link}`}>
+              {g.name}
+            </button>
+          ))}
+          {editable && <IconButton icon="drafts" iconSize={16} tone="plain" label={t.groups.change} onClick={() => showDialog({ kind: "groupsOf", contact: entry })}/>}
+        </span>
+      </Row>
+    )
   );
 }
 

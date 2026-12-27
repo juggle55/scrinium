@@ -836,6 +836,16 @@ apply wherever the user is; for both, the browser sends its zone.
 - **Changing a photo** (M14) is part of the form, because every change writes the whole contact anyway: one request, one version to compare. The browser cuts the middle
   out (`portrait` in `images.ts`): 512 pixels, a JPEG below 100 kB, without what the camera has noted. The server looks at it as at an image in a message. Only the line of
   the photo changes, in the form of the version, and what Apple writes next to it (`X-IMAGEHASH`, `X-IMAGETYPE`) goes.
+- **Groups** (M14, `groups.go`, `vcard/group.go`) are written in two ways, and both are in one list. One is a vCard of its own that names its members by their UID
+  (`X-ADDRESSBOOKSERVER-MEMBER`, or `MEMBER` in version 4.0): Apple and DAVx5. The other is a name in the `CATEGORIES` of each contact: Nextcloud, and DAVx5 if it is set so.
+  New ones are the first, because another name is then one change. A group that is only a name has the id 0 and says so; it is changed in its contacts.
+- **The index** (`contact_groups`, `contact_group_members`, `contact_categories`, `contacts.uid`) is read from the vCards. UIDs are compared without `urn:uuid:` and case.
+  Members can be in another address book of the same owner. Those that are not there are kept and counted. What was stored before 0039 is read once in the background.
+- **Changing a group never asks what to do about a conflict.** The browser sends who comes and who goes, and the server does that to the newest version, up to five times.
+  A group only gets contacts of its own owner, and `access.ContactGroup` says who may change it.
+- **Writing to a group** happens in the browser (`contacts/groups.ts`), which has the contacts anyway: one address of each, the preferred one. From 20 on, it asks whether they
+  may see each other, and otherwise uses Bcc. A group that is a member of another one counts as unknown.
+- **Two changes at once:** RustiCal 0.20.3 accepts two of the same version if they arrive together. So `davstore` sends those of one object one after the other (`oneAtATime`).
 - **Radicale 3.9.4 escapes the `;` and `,`** in the `data:` address of a photo in version 4.0. Scrinium reads both.
 - **The list** is loaded as a whole, then sorted and filtered in the browser, which draws
   only the rows on screen. With 5000 contacts that is 1.2 MB in 25 ms, and the filter

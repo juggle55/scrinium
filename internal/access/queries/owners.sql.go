@@ -176,6 +176,40 @@ func (q *Queries) CollectionSettingsOwners(ctx context.Context, ids string) ([]C
 	return items, nil
 }
 
+const contactGroupOwners = `-- name: ContactGroupOwners :many
+SELECT g.object_id AS id, c.user_id, c.writable FROM contact_groups AS g JOIN dav_collections AS c ON c.id = g.collection_id
+WHERE g.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type ContactGroupOwnersRow struct {
+	ID       int64
+	UserID   int64
+	Writable bool
+}
+
+func (q *Queries) ContactGroupOwners(ctx context.Context, ids string) ([]ContactGroupOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, contactGroupOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContactGroupOwnersRow
+	for rows.Next() {
+		var i ContactGroupOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const contactOwners = `-- name: ContactOwners :many
 SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
 WHERE k.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))

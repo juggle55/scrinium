@@ -182,6 +182,12 @@ func (s *server) routes() []route {
 		{"GET /api/v1/contacts/{id}", users, answers(s.getContact)},
 		{"PUT /api/v1/contacts/{id}", users, answers(s.updateContact).upTo(maxContact)},
 		{"DELETE /api/v1/contacts/{id}", users, answers(s.deleteContact).upTo(maxContact)},
+		{"PUT /api/v1/contacts/{id}/category", users, does(s.setContactCategory)},
+		{"GET /api/v1/contact-groups", users, answers(s.listContactGroups)},
+		{"POST /api/v1/contact-groups", users, creates(s.createContactGroup)},
+		{"POST /api/v1/contact-groups/undo", users, does(s.undoDeleteContactGroup)},
+		{"PUT /api/v1/contact-groups/{id}", users, does(s.updateContactGroup)},
+		{"DELETE /api/v1/contact-groups/{id}", users, answers(s.deleteContactGroup)},
 		{"GET /api/v1/contacts/{id}/messages", users, answers(s.listContactMessages)},
 		{"GET /api/v1/contacts/{id}/photo", users, raw(s.getContactPhoto)},
 

@@ -1806,6 +1806,55 @@ export type ContactRefusal = {
   current: ContactDetails | null;
 };
 
+/** ContactGroup is a list of contacts. */
+export type ContactGroup = {
+  /**
+   * id is 0 for a group that is only a name in each of its contacts. There is one of each
+   * name.
+   */
+  id: number;
+  /** 0 like the id */
+  addressBookId: number;
+  name: string;
+  /** members are contacts that the user sees. */
+  members: number[];
+  /** addresses are members that are no contacts. */
+  addresses: string[];
+  /** unknown counts members that are not there, or that others do not share. */
+  unknown: number;
+};
+
+/** NewContactGroup is a group to create. */
+export type NewContactGroup = {
+  addressBookId: number;
+  name: string;
+  members: number[];
+};
+
+/**
+ * ContactGroupChange is what should be different. Others may have changed the group
+ * meanwhile: only this changes, so that nobody has to decide.
+ */
+export type ContactGroupChange = {
+  /** empty leaves it */
+  name?: string;
+  add?: number[];
+  remove?: number[];
+  /** forgetUnknown removes the members that the owner has no contact for. */
+  forgetUnknown?: boolean;
+};
+
+/** CreatedContactGroup is a group that was just created. */
+export type CreatedContactGroup = {
+  id: number;
+};
+
+/** ContactCategory says whether a contact is in a group that is only a name. */
+export type ContactCategory = {
+  name: string;
+  member: boolean;
+};
+
 /** Calendar is a calendar on the server. */
 export type Calendar = {
   id: number;

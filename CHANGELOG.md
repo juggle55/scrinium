@@ -25,6 +25,10 @@ Less to do by hand (milestone M14, in progress).
   `&-`, and shows like that now: give it its name again.
 - **Photos of contacts** can be chosen, taken with the camera of a phone, or removed in the form of the contact. They are cut to a small square,
   and where a photo was taken is removed.
+- **Groups of contacts** below the address books: those that iPhones, DAVx5 and Nextcloud have made, and new ones. Add and remove members there or in the contact.
+  Deleting a group never deletes a contact.
+- **Write to a group** from its list, or type its name as a recipient or as a participant of an event. From 20 people on, Scrinium asks whether they may see each other.
+- Changes of the same event or contact that arrive together no longer get lost on RustiCal.
 - Photos of contacts in vCard 4.0 on Radicale show now.
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is
   uploaded with a tap anywhere on its button.

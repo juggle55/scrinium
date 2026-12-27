@@ -10,6 +10,7 @@ import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
 import "./screens/feeds.test.mjs";
 import "./screens/folders.test.mjs";
+import "./screens/groups.test.mjs";
 import "./screens/images.test.mjs";
 import "./screens/invite.test.mjs";
 import "./screens/later.test.mjs";

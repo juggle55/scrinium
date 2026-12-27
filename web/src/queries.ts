@@ -58,6 +58,8 @@ export const contactsQuery = queryOptions({
   queryFn: api.listContacts,
   staleTime: 5 * 60_000, // changes are announced, see live.ts
 });
+/** Groups of contacts, with the ids of their members. */
+export const groupsQuery = queryOptions({ queryKey: ["contactGroups"], queryFn: api.listContactGroups, staleTime: 5 * 60_000 }); // as for contacts
 export const contactKey = ["contact"];
 export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
 const contactMessagesKey = ["contactMessages"];
@@ -170,7 +172,7 @@ export function reloadBirthdays() {
 
 /** Suggestions come from contacts, too. */
 export const suggestionsKey = ["addresses"];
-const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, contactKey, contactMessagesKey, foundContactsKey, suggestionsKey];
+const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, groupsQuery.queryKey, contactKey, contactMessagesKey, foundContactsKey, suggestionsKey];
 
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));

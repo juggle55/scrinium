@@ -46,19 +46,20 @@ type Saved struct {
 // Editor changes contacts and address books: first on the server, then in the
 // copy.
 type Editor struct {
-	store *Store
-	dav   *davstore.Editor
+	store  *Store
+	dav    *davstore.Editor
+	groups *davstore.Editor
 }
 
 // NewEditor returns an Editor. It starts a sync after each change.
 func NewEditor(store *Store, sync *davstore.Syncer) *Editor {
-	return &Editor{store, davstore.NewEditor(store.dav, sync, Kind)}
+	return &Editor{store, davstore.NewEditor(store.dav, sync, Kind), davstore.NewEditor(store.dav, sync, groupKind)}
 }
 
 // By returns an Editor for someone who changes what others share with them, see davstore.
 func (d *Editor) By(userID int64) *Editor {
 	other := *d
-	other.dav = d.dav.By(userID)
+	other.dav, other.groups = d.dav.By(userID), d.groups.By(userID)
 	return &other
 }
 
@@ -68,7 +69,10 @@ func (d *Editor) Deleted(userID int64, undo string) (owner, collectionID int64, 
 }
 
 // Forget drops what is kept for Undo of a user who was deleted.
-func (d *Editor) Forget(userID int64) { d.dav.Forget(userID) }
+func (d *Editor) Forget(userID int64) {
+	d.dav.Forget(userID)
+	d.groups.Forget(userID)
+}
 
 // Create stores a new contact.
 func (d *Editor) Create(ctx context.Context, userID int64, c NewContact) (Saved, error) {

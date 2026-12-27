@@ -34,8 +34,9 @@ var absent = map[access.Kind]error{
 	access.Event:    davstore.ErrNotFound,
 	access.Task:     davstore.ErrNotFound,
 
-	access.AddressBook: davstore.ErrNoCollection,
-	access.Contact:     davstore.ErrNotFound,
+	access.AddressBook:  davstore.ErrNoCollection,
+	access.Contact:      davstore.ErrNotFound,
+	access.ContactGroup: errNoGroup,
 
 	access.Collection:         davstore.ErrNoCollection,
 	access.CollectionSettings: davstore.ErrNoCollection,
@@ -55,12 +56,13 @@ var closed = map[access.Kind]error{
 	access.Message: accounts.ErrReadOnly,
 	access.Sender:  accounts.ErrReadOnly,
 
-	access.Calendar:    davstore.ErrReadOnly,
-	access.Event:       davstore.ErrReadOnly,
-	access.Task:        davstore.ErrReadOnly,
-	access.AddressBook: davstore.ErrReadOnly,
-	access.Contact:     davstore.ErrReadOnly,
-	access.Collection:  davstore.ErrReadOnly,
+	access.Calendar:     davstore.ErrReadOnly,
+	access.Event:        davstore.ErrReadOnly,
+	access.Task:         davstore.ErrReadOnly,
+	access.AddressBook:  davstore.ErrReadOnly,
+	access.Contact:      davstore.ErrReadOnly,
+	access.ContactGroup: davstore.ErrReadOnly,
+	access.Collection:   davstore.ErrReadOnly,
 }
 
 // errOnlyOwner means that something is shared with the user, and that this is not part of

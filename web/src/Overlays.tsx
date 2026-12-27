@@ -7,6 +7,7 @@ import ConfirmIdentity from "./ConfirmIdentity";
 import CalendarDialog from "./calendar/CalendarDialog";
 import SubscriptionDialog from "./calendar/SubscriptionDialog";
 import AddressBookDialog from "./contacts/AddressBookDialog";
+import { GroupDialog, GroupMembers, GroupsOf } from "./contacts/GroupDialogs";
 import { DeleteFolder, EmptyFolders, FolderDialog } from "./FolderDialogs";
 import { sortFolders } from "./folders";
 import { t } from "./i18n";
@@ -126,6 +127,9 @@ export default function Overlays() {
       {dialog?.kind === "taskList" && <TaskListDialog list={dialog.list} />}
       {dialog?.kind === "subscription" && <SubscriptionDialog calendar={dialog.calendar} />}
       {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
+      {dialog?.kind === "group" && <GroupDialog group={dialog.group} />}
+      {dialog?.kind === "groupMembers" && <GroupMembers group={dialog.group} />}
+      {dialog?.kind === "groupsOf" && <GroupsOf contact={dialog.contact} />}
       {dialog?.kind === "shortcuts" && (
         <Modal title={t.shortcuts.title}>
           <ShortcutList list={shortcuts} />

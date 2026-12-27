@@ -158,6 +158,11 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/contacts/undo":         {addressBook},
 	"PUT /api/v1/contacts/{id}":          {addressBook},
 	"DELETE /api/v1/contacts/{id}":       {addressBook},
+	"PUT /api/v1/contacts/{id}/category": {addressBook},
+	"POST /api/v1/contact-groups":        {addressBook, addressBook},
+	"POST /api/v1/contact-groups/undo":   {addressBook},
+	"PUT /api/v1/contact-groups/{id}":    {addressBook, addressBook, addressBook},
+	"DELETE /api/v1/contact-groups/{id}": {addressBook},
 
 	"POST /api/v1/import":              {takesNothing},
 	"POST /api/v1/import/{id}/preview": {oneCalendar},

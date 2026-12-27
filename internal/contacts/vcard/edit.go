@@ -38,6 +38,8 @@ type Change struct {
 	// Photo is a JPEG, PNG or GIF in base64, or empty to remove the photo. Whoever calls this has
 	// looked at it.
 	Photo *string `json:"photo"`
+	// Category puts the contact into a group that is only a name in its contacts, or takes it out.
+	Category *CategoryChange `json:"-"`
 }
 
 // EntryChange changes, adds or removes one entry.
@@ -121,7 +123,7 @@ type editor struct {
 }
 
 func (e *editor) edit(uid string, c Change, now time.Time) (string, error) {
-	for _, step := range []func(Change) error{e.names, e.texts, e.entries, e.addresses, e.photo} {
+	for _, step := range []func(Change) error{e.names, e.texts, e.entries, e.addresses, e.photo, e.categories} {
 		if err := step(c); err != nil {
 			return "", err
 		}

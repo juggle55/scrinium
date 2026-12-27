@@ -33,13 +33,17 @@ import type {
   Confirmation,
   ConfirmedServer,
   Contact,
+  ContactCategory,
   ContactChange,
   ContactDetails,
+  ContactGroup,
+  ContactGroupChange,
   ContactMessage,
   ContactRemoval,
   ConversationMessage,
   ConvertRequest,
   ConvertedText,
+  CreatedContactGroup,
   CreatedFolder,
   CreatedUser,
   CurrentImport,
@@ -84,6 +88,7 @@ import type {
   NewAddressBook,
   NewCalendar,
   NewContact,
+  NewContactGroup,
   NewDevice,
   NewEvent,
   NewPasskey,
@@ -821,6 +826,29 @@ export const updateContact = (id: number, body: Partial<ContactChange>) =>
 
 export const deleteContact = (id: number, body: ContactRemoval) =>
   request<RemovedContact>("DELETE", `/api/v1/contacts/${id}`, body);
+
+export const setContactCategory = (id: number, body: ContactCategory) =>
+  request<void>("PUT", `/api/v1/contacts/${id}/category`, body);
+
+/**
+ * listContactGroups returns all groups, also those of hidden address books, and those that
+ * others share.
+ */
+export const listContactGroups = () =>
+  request<ContactGroup[]>("GET", "/api/v1/contact-groups");
+
+export const createContactGroup = (body: NewContactGroup) =>
+  request<CreatedContactGroup>("POST", "/api/v1/contact-groups", body);
+
+export const undoDeleteContactGroup = (body: RemovedContact) =>
+  request<void>("POST", "/api/v1/contact-groups/undo", body);
+
+/** updateContactGroup changes the name or the members. There is no conflict, see GroupChange. */
+export const updateContactGroup = (id: number, body: ContactGroupChange) =>
+  request<void>("PUT", `/api/v1/contact-groups/${id}`, body);
+
+export const deleteContactGroup = (id: number) =>
+  request<RemovedContact>("DELETE", `/api/v1/contact-groups/${id}`);
 
 /**
  * listContactMessages returns the latest messages from a contact and to them. The contact

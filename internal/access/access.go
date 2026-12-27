@@ -162,6 +162,9 @@ var (
 	AddressBook = shareable(onServer("address book", (*queries.Queries).AddressBookOwners), (*queries.Queries).CollectionShares)
 	Contact     = shareable(onServer("contact", (*queries.Queries).ContactOwners), (*queries.Queries).ObjectShares)
 
+	// ContactGroup is a list of contacts, which is an object of its own.
+	ContactGroup = shareable(onServer("group of contacts", (*queries.Queries).ContactGroupOwners), (*queries.Queries).ObjectShares)
+
 	// Collection is a calendar or an address book, if it does not matter which.
 	Collection = shareable(onServer("collection", (*queries.Queries).CollectionOwners), (*queries.Queries).CollectionShares)
 	// CollectionSettings is what only Scrinium knows of one: whether it is shown,

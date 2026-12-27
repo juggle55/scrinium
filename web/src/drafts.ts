@@ -36,10 +36,10 @@ export async function composeWith(what: NewDraft, template: Template) {
   openDraft(id);
 }
 
-/** Creates a draft to somebody and opens it. */
-export async function composeTo(accountId: number, to: Address) {
+/** Creates a draft to some people and opens it. If they are hidden, they do not see each other. */
+export async function composeTo(accountId: number, people: Address[], hidden = false) {
   const draft = await api.createDraft({ mode: "new", accountId, language });
-  await api.updateDraft(draft.id, { ...contentOf(draft), to: `${formatAddress(to)}, ` });
+  await api.updateDraft(draft.id, { ...contentOf(draft), [hidden ? "bcc" : "to"]: people.map((p) => `${formatAddress(p)}, `).join("") });
   openDraft(draft.id);
 }
 

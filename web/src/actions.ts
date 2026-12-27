@@ -1,4 +1,4 @@
-import { api, type Action, type ActionResult, type ActionResults, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Remind, type TaskList, type Template, type TemplateContent } from "./api";
+import { api, type Action, type ActionResult, type ActionResults, type AddressBook, type Calendar, type Contact, type ContactGroup, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Remind, type TaskList, type Template, type TemplateContent } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { pickedTime } from "./format";
@@ -25,6 +25,12 @@ export type Dialog =
   | { kind: "subscription"; calendar?: Calendar }
   /** The same for an address book. */
   | { kind: "addressBook"; addressBook?: AddressBook }
+  /** Creates a group of contacts, or gives one another name. */
+  | { kind: "group"; group?: ContactGroup }
+  /** Who is in a group. */
+  | { kind: "groupMembers"; group: ContactGroup }
+  /** Which groups a contact is in. */
+  | { kind: "groupsOf"; contact: Contact }
   /** Asks whether participants should be told. */
   | { kind: "notices"; notices: EventNotice[]; removing: boolean; /** Missing if nothing can be sent. */ onSend?: () => void; onSilent: () => void; onCancel?: () => void }
   /** Where a message comes from. */

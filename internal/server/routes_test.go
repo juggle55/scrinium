@@ -319,7 +319,20 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/contacts/$contact", body: `{"etag":"$contactVersion","firstName":"x"}`, code: "contactGone", status: deletedElsewhere, writes: true},
 		{path: "/api/v1/contacts/$ownContact", body: `{"etag":"$ownContactVersion","addressBookId":$book,"firstName":"x"}`, code: "noAddressBook", writes: true},
 	},
-	"DELETE /api/v1/contacts/{id}": {{path: "/api/v1/contacts/$contact", body: `{"etag":"$contactVersion"}`, code: "contactGone", status: deletedElsewhere, writes: true}},
+	"PUT /api/v1/contacts/{id}/category": {{path: "/api/v1/contacts/$contact/category", body: `{"name":"x","member":true}`, code: "contactGone", status: deletedElsewhere, writes: true}},
+	"GET /api/v1/contact-groups":         nil,
+	"POST /api/v1/contact-groups": {
+		{path: "/api/v1/contact-groups", body: `{"addressBookId":$book,"name":"x"}`, code: "noAddressBook", writes: true},
+		{path: "/api/v1/contact-groups", body: `{"addressBookId":$ownBook,"name":"x","members":[$contact]}`, code: "noContact", writes: true},
+	},
+	"POST /api/v1/contact-groups/undo": {{path: "/api/v1/contact-groups/undo", body: `{"undo":"$groupUndo"}`, code: "eventUndoTooLate", status: deletedElsewhere, writes: true}},
+	"PUT /api/v1/contact-groups/{id}": {
+		{path: "/api/v1/contact-groups/$group", body: `{"name":"x"}`, code: "noGroup", writes: true},
+		{path: "/api/v1/contact-groups/$ownGroup", body: `{"add":[$contact]}`, code: "noContact", writes: true},
+		{path: "/api/v1/contact-groups/$ownGroup", body: `{"remove":[$contact]}`, code: "noContact", writes: true},
+	},
+	"DELETE /api/v1/contact-groups/{id}": {{path: "/api/v1/contact-groups/$group", code: "noGroup", writes: true}},
+	"DELETE /api/v1/contacts/{id}":       {{path: "/api/v1/contacts/$contact", body: `{"etag":"$contactVersion"}`, code: "contactGone", status: deletedElsewhere, writes: true}},
 
 	"GET /api/v1/export":  nil,
 	"GET /api/v1/import":  nil,
@@ -494,6 +507,11 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		put("contact", c.ID)
 		put("contactVersion", inJSON(c.ETag))
 		put("contactUndo", decode[removedContact](t, s.call(who, "DELETE", fmt.Sprint("/api/v1/contacts/", removed.ID), fmt.Sprintf(`{"etag":%q}`, removed.ETag), 200)).Undo)
+		group := func() int64 {
+			return decode[createdGroup](t, s.call(who, "POST", "/api/v1/contact-groups", fmt.Sprintf(`{"addressBookId":%d,"name":"%s-secret","members":[%d]}`, book, name, c.ID), 201)).ID
+		}
+		put("group", group())
+		put("groupUndo", decode[removedContact](t, s.call(who, "DELETE", fmt.Sprint("/api/v1/contact-groups/", group()), "", 200)).Undo)
 		put("import", decode[transfer.Import](t, s.uploadImport(who, 201, davtest.Event("i", "20260105T090000Z", "Imported"))).ID)
 		return x
 	}

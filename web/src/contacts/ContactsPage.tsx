@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { notify } from "../actions";
-import { api, type Contact, type ContactOrder } from "../api";
+import { api, type Contact, type ContactGroup, type ContactOrder } from "../api";
 import { insteadOfForm } from "../drafts";
 import { locale, say, t } from "../i18n";
 import { ListHead } from "../ListHead";
@@ -21,12 +21,15 @@ import { errorBox, warningBox } from "../ui/classes";
 import { FloatingButton } from "../ui/FloatingButton";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
+import { Menu } from "../ui/Menu";
 import { PersonRow, personRowHeight } from "../ui/PersonRow";
 import { SearchField } from "../ui/SearchField";
 import { useRowFocus } from "../useRowFocus";
 import Avatar from "./Avatar";
 import ContactDetails from "./ContactDetails";
 import ContactForm from "./ContactForm";
+import { chooseGroup, useChosenGroup, useWriteToGroup } from "./changeGroups";
+import { useGroupItems } from "./GroupList";
 import { filterContacts, searchable, secondLine, sortContacts } from "./contacts.ts";
 import { contactPath, openForm, type PageState } from "./edit.ts";
 import { useNewContact } from "./NewContactButton";
@@ -82,10 +85,13 @@ function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
   const { form, back } = usePageState<PageState>() ?? {};
 
   const list = books.data?.addressBooks;
+  const group = useChosenGroup();
+  const members = group?.members;
   const sorted = useMemo(() => {
     const shown = new Set(list?.filter((b) => !b.hidden).map((b) => b.id));
-    return sortContacts(contacts.data?.filter((c) => shown.has(c.addressBookId)) ?? [], order, locale).map(searchable);
-  }, [contacts.data, list, order, locale]);
+    const inGroup = members && new Set(members); // also those in address books that are hidden
+    return sortContacts(contacts.data?.filter((c) => (inGroup ? inGroup.has(c.id) : shown.has(c.addressBookId))) ?? [], order, locale).map(searchable);
+  }, [contacts.data, list, order, locale, members]);
   const found = useMemo(() => filterContacts(sorted, filter), [sorted, filter]);
 
   const create = useNewContact();
@@ -125,12 +131,18 @@ function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
         className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none lg:box-content lg:w-[clamp(18rem,36%,25rem)] lg:shrink-0 lg:border-r lg:border-line wide:w-100 min-[100rem]:w-110 ${open && !beside ? "hidden" : "flex"}`}
       >
         <ListHead
-          title={t.contacts.title}
+          title={group ? group.name : t.contacts.title}
           detail={count}
           below={open}
           opens={t.addressBook.addressBooks}
           // Where the address books have a column, "New contact" is there.
-          actions={!phone && !column && create && <IconButton icon="add" label={t.contactForm.create} shortcut="c" disabled={!!form && form.edit === undefined} onClick={create} />}
+          actions={
+            <>
+              {!phone && !column && create && <IconButton icon="add" label={t.contactForm.create} shortcut="c" disabled={!!form && form.edit === undefined} onClick={create} />}
+              {group && <GroupMenu group={group} />}
+              {group && <IconButton icon="close" label={t.groups.close} onClick={() => chooseGroup(undefined)} />}
+            </>
+          }
         />
         <p role="status" className="sr-only">
           {count}
@@ -157,6 +169,7 @@ function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
           className="mx-4.5 shrink-0 max-md:mx-3.5 max-md:mt-2.5"
         />
         <Order order={order} />
+        {group && <GroupLine group={group} />}
         {error && (
           <p role="alert" className={`${errorBox} mx-4.5 mb-3 max-md:mx-3.5`}>
             {t.contacts.failed({ reason: error.message })}
@@ -186,7 +199,7 @@ function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
         {found.length > 0 ? (
           <Rows contacts={found} selected={id} isOpen={open} writing={!!writing} hidden={open && !beside} floating={phone && !!create} onOpen={show} />
         ) : (
-          !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : t.contacts.none}</p>
+          !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : group ? t.groups.empty : t.contacts.none}</p>
         )}
         {phone && create && !open && (
           <FloatingButton icon="add" data-floating aria-keyshortcuts="c" onClick={create}>
@@ -217,6 +230,32 @@ function Contacts({ id, writing, ready }: Props & { ready: boolean }) {
         beside && <main className="flex min-w-0 flex-1 items-center justify-center bg-surface-read p-6 text-center text-14 text-muted">{total > 0 && t.contacts.pickOne}</main>
       )}
     </>
+  );
+}
+
+function GroupMenu({ group }: { group: ContactGroup }) {
+  const items = useGroupItems()(group);
+  return items.length > 0 ? (
+    <Menu items={items} label={t.groups.menu({ name: group.name })}>
+      {(trigger) => <IconButton icon="more" label={t.groups.menu({ name: group.name })} {...trigger} />}
+    </Menu>
+  ) : null;
+}
+
+/** What the list says about a group, and its most important button. */
+function GroupLine({ group }: { group: ContactGroup }) {
+  const write = useWriteToGroup();
+  return (
+    <div className="shrink-0 space-y-2 px-4.5 pb-3 text-13 text-muted max-md:px-3.5">
+      {group.members.length + group.addresses.length > 0 && (
+        <Button icon="compose" disabled={write.isPending} onClick={() => write.mutate(group)}>
+          {t.groups.write}
+        </Button>
+      )}
+      {group.addresses.length > 0 && <p className="[overflow-wrap:anywhere]">{group.addresses.join(", ")}</p>}
+      {group.unknown > 0 && <p>{t.groups.unknown({ n: group.unknown })}</p>}
+      {!group.id && <p>{t.groups.ofContacts}</p>}
+    </div>
   );
 }
 

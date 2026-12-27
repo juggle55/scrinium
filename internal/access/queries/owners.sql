@@ -58,6 +58,10 @@ SELECT id, user_id, writable FROM dav_collections WHERE kind = 'addressbook' AND
 SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
 WHERE k.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
+-- name: ContactGroupOwners :many
+SELECT g.object_id AS id, c.user_id, c.writable FROM contact_groups AS g JOIN dav_collections AS c ON c.id = g.collection_id
+WHERE g.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
 -- name: DeviceOwners :many
 SELECT id, user_id FROM push_devices WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 

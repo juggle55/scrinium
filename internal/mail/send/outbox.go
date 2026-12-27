@@ -157,25 +157,16 @@ type When struct {
 }
 
 const (
-	maxSchedule = 366 * 24 * time.Hour
 	// tooLate is how long after its time a scheduled message still goes out by
 	// itself, for example because Scrinium was not running.
 	tooLate = 24 * time.Hour
 )
 
-func checkTime(at time.Time) error {
-	// A clock may be a little behind, and dialogs take time.
-	if left := time.Until(at); left < -5*time.Minute || left > maxSchedule {
-		return invalid.New(phrase.BadSendTime.Say())
-	}
-	return nil
-}
-
 // Queue turns a draft into a message in the outbox. What would keep it from going
 // out is found now, also for later.
 func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (id int64, err error) {
 	if !when.At.IsZero() {
-		if err := checkTime(when.At); err != nil {
+		if err := invalid.CheckAhead(when.At); err != nil {
 			return 0, err
 		}
 	}
@@ -458,7 +449,7 @@ func (s *Service) Reschedule(ctx context.Context, userID, id int64, at time.Time
 		if err := s.maySend(ctx, userID, id); err != nil {
 			return err
 		}
-		if err := checkTime(at); err != nil {
+		if err := invalid.CheckAhead(at); err != nil {
 			return err
 		}
 		return one(s.q.Reschedule(ctx, queries.RescheduleParams{At: db.Timestamp(at), ID: id, UserID: userID}))

@@ -67,13 +67,13 @@ func (r *Remind) stored() (after int64, at string, err error) {
 		return 0, "", nil
 	}
 	if r.At == "" {
-		if r.AfterSeconds < 0 || r.AfterSeconds > int64(maxSchedule/time.Second) {
+		if r.AfterSeconds < 0 || r.AfterSeconds > int64(invalid.MaxAhead/time.Second) {
 			return 0, "", invalid.New(phrase.BadSendTime.Say())
 		}
 		return r.AfterSeconds, "", nil
 	}
 	t, err := time.Parse(time.RFC3339, r.At)
-	if err != nil || time.Until(t) > maxSchedule {
+	if err != nil || time.Until(t) > invalid.MaxAhead {
 		return 0, "", invalid.New(phrase.BadSendTime.Say())
 	}
 	return 0, db.Timestamp(t), nil

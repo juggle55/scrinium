@@ -21,12 +21,10 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/later/queries"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
-	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/retry"
 )
 
 const (
-	maxTime = 366 * 24 * time.Hour
 	// tolerance is how far the clock of a mail server may be behind ours.
 	tolerance = time.Minute
 	// longestSleep: while a computer sleeps, timers stand still.
@@ -523,20 +521,10 @@ func (s *Service) remind(ctx context.Context, accountID, userID int64) error {
 	return join(problems...)
 }
 
-// --- for the user ------------------------------------------------------------------
-
-func checkTime(at time.Time) error {
-	// A clock may be a little behind, and dialogs take time.
-	if left := time.Until(at); left < -5*time.Minute || left > maxTime {
-		return invalid.New(phrase.BadSendTime.Say())
-	}
-	return nil
-}
-
 // PutAway moves messages of a user to the folder for later until a time, or changes the time of those
 // that are there. There is a result for every id.
 func (s *Service) PutAway(ctx context.Context, userID int64, ids []int64, at time.Time) ([]mailsync.Result, error) {
-	if err := checkTime(at); err != nil {
+	if err := invalid.CheckAhead(at); err != nil {
 		return nil, err
 	}
 	list, err := s.cache.LocateAll(ctx, userID, ids)
@@ -677,7 +665,7 @@ func (s *Service) List(ctx context.Context, userID int64) (out List, err error) 
 
 // Await reminds the user at a time if nobody has answered one of their messages by then.
 func (s *Service) Await(ctx context.Context, userID, messageID int64, at time.Time) error {
-	if err := checkTime(at); err != nil {
+	if err := invalid.CheckAhead(at); err != nil {
 		return err
 	}
 	l, err := s.cache.Locate(ctx, userID, messageID)

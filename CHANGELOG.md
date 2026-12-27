@@ -45,6 +45,8 @@ Less to do by hand (milestone M14).
   `scrinium user add` still works.
 - **The search field keeps the focus** when the first results appear. What was typed after a short pause was lost, or was taken for keyboard shortcuts.
 - **After travelling to another time zone,** the search, invitations and mail go by the new one without loading the page again.
+- **Pull the line between the list and the open mail** to make the list wider or narrower, also in the search and next to contacts. A double click brings the usual width back.
+  With the keyboard, `Tab` leads to the line and the arrow keys move it. Each device remembers its own width.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

@@ -777,6 +777,8 @@ export type Texts = {
   frame: {
     allAccounts: string;
     folders: string;
+    listWidth: string;
+    listWidthHint: string;
     logOut: (args: { name: string }) => string;
     loggedIn: (args: { name: string }) => string;
     mail: string;

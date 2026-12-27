@@ -76,6 +76,10 @@ dark. All of it is built.
   within 32 px of an edge belongs to the phone.
 - **The forms for events, tasks and contacts** share `PanelForm.tsx`: the panel, the keys, the buttons that stay in
   view, and what the user can do if something was not saved. The lists in the columns share `FoldSection.tsx`.
+- **The width of the list** next to a message or a contact can be pulled (`ListDivider.tsx`, `ui/Divider.tsx`). `listWidth` in
+  `place.ts` has the limits: the list has at least 18 rem, and what is next to it what its bar of buttons needs. The width that the
+  user wants is kept when there is less room for it. It is in `localStorage`, in rem, one for all lists and only on this device, also after
+  logging out. The divider sets the width of the list itself, so that the messages are not drawn again while it moves.
 - **The keyboard of a phone** lies over the page. `useKeyboard` says how much of it is covered, and
   the form ends above that, so its buttons stay in reach.
 - **Today's events next to the mail** (`TodayColumn`): from 1600 px on, next to an open message.

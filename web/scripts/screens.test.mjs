@@ -8,6 +8,7 @@ import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, 
 import "./screens/calendar.test.mjs";
 import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
+import "./screens/divider.test.mjs";
 import "./screens/duplicates.test.mjs";
 import "./screens/feeds.test.mjs";
 import "./screens/folders.test.mjs";
@@ -354,14 +355,15 @@ inBrowser("the keyboard: rail, folders, list, message", "/m/1002", wide, async (
   await until(page, `${rows} && document.querySelector('[data-open] iframe')`);
   const where = `(() => {
     const el = document.activeElement;
-    return rail().contains(el) ? "rail" : folders().contains(el) ? "folders" : el.closest("ul[aria-label]") ? "rows" : el.closest("[data-list]") ? "list" : el.closest("main") ? "message" : "elsewhere";
+    return rail().contains(el) ? "rail" : folders().contains(el) ? "folders" : el.closest("ul[aria-label]") ? "rows" : el.closest("[data-list]") ? "list" : el.role === "separator" ? "line" : el.closest("main") ? "message" : "elsewhere";
   })()`;
   const steps = [];
   for (let i = 0; i < 60 && steps.at(-1) !== "message"; i++) {
     await page.press("Tab");
     steps.push(await ask(page, where));
   }
-  assert.deepEqual(steps.filter((s, i) => s !== steps[i - 1]), ["rail", "folders", "list", "rows", "message"]);
+  assert.deepEqual(steps.filter((s, i) => s !== steps[i - 1]), ["rail", "folders", "list", "rows", "line", "message"]);
+  assert.equal(steps.filter((s) => s === "line").length, 1);
   assert.equal(steps.filter((s) => s === "rail").length, 1); // the arrow keys lead to the rest
   assert.ok(steps.filter((s) => s === "rows").length <= 2, "a row and its box");
 

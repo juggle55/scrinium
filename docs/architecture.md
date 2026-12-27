@@ -322,3 +322,4 @@ internal/webauthn          checking passkeys
 | 2026-12-27 | The image `latest` is the last release, and `edge` is `main` | Both wrote to `latest` before, so updating by itself could install unfinished work, or go back to an older version after the database was updated |
 | 2026-12-27 | The first user can be created in the browser, with a code that is only in the log | Needs no command in the container. A page without a code, or one that is open for some minutes after the start, would let a stranger be faster. The drawback is a secret in the log, which is worth nothing once there is a user |
 | 2026-12-27 | One page per topic in `docs/architecture/`, and this one for the overview and the decisions | One page of 2,100 lines was more than anyone reads before a change |
+| 2026-12-27 | The width of the list is remembered by the device and not by the server | A laptop and a large screen need different ones |

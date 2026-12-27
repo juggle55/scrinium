@@ -98,6 +98,8 @@
     "mail": "Mail",
     "write": "Write",
     "writeFrom": "New message from",
+    "listWidth": "Width of the list",
+    "listWidthHint": "Pull to change the width. Double-click for the usual one.",
     "loggedIn": "You are logged in as {name}.",
     "logOut": "Log out {name}"
   },

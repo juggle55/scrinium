@@ -526,7 +526,7 @@ inBrowser("the keyboard: rail, address books, list, contact", "/contacts/6", wid
   await until(page, `${rows} && ${panel}.querySelector("dl")`);
   const where = `(() => {
     const el = document.activeElement;
-    return rail().contains(el) ? "rail" : el.closest("nav") ? "books" : el.closest("ul[aria-label=Kontakte]") ? "rows" : el.closest("[data-list]") ? "list" : el.closest("main") ? "contact" : "elsewhere";
+    return rail().contains(el) ? "rail" : el.closest("nav") ? "books" : el.closest("ul[aria-label=Kontakte]") ? "rows" : el.closest("[data-list]") ? "list" : el.role === "separator" ? "line" : el.closest("main") ? "contact" : "elsewhere";
   })()`;
   await ask(page, "(document.activeElement.blur(), document.body.focus(), rail().querySelector('[aria-current]').focus())");
   const steps = [await ask(page, where)];
@@ -534,7 +534,8 @@ inBrowser("the keyboard: rail, address books, list, contact", "/contacts/6", wid
     await page.press("Tab");
     steps.push(await ask(page, where));
   }
-  assert.deepEqual(steps.filter((s, i) => s !== steps[i - 1]), ["rail", "books", "list", "rows", "contact"]);
+  assert.deepEqual(steps.filter((s, i) => s !== steps[i - 1]), ["rail", "books", "list", "rows", "line", "contact"]);
+  assert.equal(steps.filter((s) => s === "line").length, 1);
   assert.equal(steps.filter((s) => s === "rows").length, 1);
 });
 });

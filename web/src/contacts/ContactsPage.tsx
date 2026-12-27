@@ -5,6 +5,7 @@ import { notify } from "../actions";
 import { api, type Contact, type ContactGroup, type ContactOrder } from "../api";
 import { insteadOfForm } from "../drafts";
 import { locale, say, t } from "../i18n";
+import { ListDivider, listColumn } from "../ListDivider";
 import { ListHead } from "../ListHead";
 import { Marked } from "../parts";
 import { besideForm, layoutOf } from "../place.ts";
@@ -129,7 +130,7 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
         tabIndex={-1}
         role={alone ? "main" : "region"}
         aria-label={t.contacts.title}
-        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none lg:box-content lg:w-[clamp(18rem,36%,25rem)] lg:shrink-0 lg:border-r lg:border-line wide:w-100 min-[100rem]:w-110 ${open && !beside ? "hidden" : "flex"}`}
+        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none ${listColumn.large} ${open && !beside ? "hidden" : "flex"}`}
       >
         <ListHead
           title={group ? group.name : t.contacts.title}
@@ -208,6 +209,7 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
           </FloatingButton>
         )}
       </div>
+      {beside && <ListDivider />}
       {writing ? (
         writing
       ) : form ? (

@@ -257,6 +257,10 @@ func TestEditRefuses(t *testing.T) {
 	if _, err := Edit(two, "", false, Change{Reminder: &ReminderChange{}}, false, editTime, nil); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("two reminders: %v", err)
 	}
+	untitled, err := Edit(object("DTSTART:20260302T100000Z"), "", false, Change{Reminder: &ReminderChange{ptr(int64(300))}}, false, editTime, nil)
+	if err != nil || !strings.Contains(untitled, "\r\nDESCRIPTION:⏰\r\n") {
+		t.Errorf("a reminder of an event without a title: %v\n%s", err, untitled)
+	}
 	noUID := strings.Replace(object("DTSTART:20260101\nRDATE:20260104"), "UID:", "X-UID:", 1)
 	if _, err := Edit(noUID, "20260104", true, Change{Title: ptr("x")}, false, editTime, nil); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("an occurrence without UID: %v", err)

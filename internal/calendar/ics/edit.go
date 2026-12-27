@@ -763,7 +763,7 @@ func changeReminder(c *contentline.Component, r *ReminderChange) error {
 	alarm.Add(contentline.NewProp(ical.PropAction, "DISPLAY"))
 	title := c.Value(ical.PropSummary)
 	if title == "" {
-		title = "Reminder" // must not be empty; programs show the event instead
+		title = "⏰" // must not be empty, and nobody knows the language of those who read it
 	}
 	alarm.Add(contentline.NewProp(ical.PropDescription, title))
 	alarm.Add(trigger)

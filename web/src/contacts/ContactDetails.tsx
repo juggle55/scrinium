@@ -13,6 +13,7 @@ import { Lock } from "../parts";
 import { layoutOf } from "../place.ts";
 import { accountsQuery, contactMessagesQuery, contactQuery } from "../queries";
 import { useScreen } from "../screen";
+import { queryClient } from "../session";
 import { collectionLabel } from "../sharing";
 import { Button, LinkButton } from "../ui/Button";
 import { errorBox } from "../ui/classes";
@@ -94,10 +95,10 @@ export default function ContactDetails({ id, addressBooks, fromSearch, onClose, 
 
 function Content({ contact: c, addressBook }: { contact: Details; addressBook?: AddressBook }) {
   const phone = useScreen() === "phone";
-  const accounts = useQuery(accountsQuery);
-  const sender = defaultSender(accounts.data);
+  useQuery(accountsQuery); // so that they are there when someone writes
   const write = useMutation({
-    mutationFn: (addr: string) => {
+    mutationFn: async (addr: string) => {
+      const sender = defaultSender(await queryClient.ensureQueryData(accountsQuery));
       if (sender === undefined) {
         throw new Error(t.contacts.noAccount);
       }

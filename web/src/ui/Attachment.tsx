@@ -38,7 +38,7 @@ export function Attachment({ name, size, href, progress, onRemove, className = "
         </button>
       )}
       {progress !== undefined && progress < 1 && (
-        <span role="progressbar" aria-label={name} aria-valuenow={Math.round(progress * 100)} className="absolute inset-x-0 bottom-0 h-1 bg-line">
+        <span role="progressbar" aria-label={name} aria-valuenow={Math.round(progress * 100)} className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-line">
           <span className="block h-full bg-accent" style={{ width: `${progress * 100}%` }} />
         </span>
       )}

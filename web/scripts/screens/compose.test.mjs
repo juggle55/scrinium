@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
 import { answer, atOnce, choose, closeForm, field, loaded, never, notice, path, stored, visit, words } from "../writing.mjs";
 
 const form = "document.querySelector('main form[aria-label=\"Nachricht schreiben\"]')";
@@ -17,14 +17,6 @@ const draft = (more = {}) => ({
   id: 7, accountId: 1, senderId: 10, to: "Anna Bennett <anna@example.org>, ", cc: "", bcc: "", subject: "Potato salad", text: "Hello Anna,\n\nI will bring some.\n",
   rich: null, attachments: [], updatedAt: "2026-12-24T07:00:00Z", notice: "", edited: true, ...more,
 });
-/** Waits for something to happen at the server. */
-async function happens(what) {
-  const end = Date.now() + 30_000;
-  while (!what()) {
-    assert.ok(Date.now() < end, String(what));
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
 
 describe("writing a message", { concurrency: 4 }, () => {
 // --- where it is ---------------------------------------------------------------------

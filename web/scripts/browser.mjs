@@ -56,6 +56,14 @@ export const ask = async (page, expression) => {
 };
 /** The helpers are asked for each time: the page may be loaded again while this waits. */
 export const until = (page, expression) => page.until(expression, withHelpers);
+/** Waits for something outside of the page, such as a request that the page does not wait for. */
+export async function happens(what) {
+  const end = Date.now() + 30_000;
+  while (!what()) {
+    assert.ok(Date.now() < end, String(what));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 export const click = async (page, name) => {
   const button = `button(${JSON.stringify(name)})`;
   do {

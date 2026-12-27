@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
 
 const listed = "all('[data-list] li[data-message]').length > 0";
 const notice = "document.querySelector('body [role=status].fixed')?.innerText ?? ''";
@@ -84,6 +84,8 @@ inBrowser("a conversation goes as a whole, and is one line", "/mailbox/200", wid
   assert.match(await ask(page, `${row(1139)}.innerText`), /2 Nachrichten/);
   await inRow(page, 1139, "Jetzt zurückholen");
   await until(page, "document.body.innerText.includes('Nichts ist weggelegt')");
+  // The list shows it before the server has heard of it.
+  await happens(() => sent(api, "POST /messages/actions").length > 0);
   assert.deepEqual(sent(api, "POST /messages/actions").at(-1).ids.sort(), [1137, 1139]);
 });
 
@@ -118,7 +120,7 @@ inBrowser("the list changes a time, and has the way back", "/later", wide, async
   await ask(page, `${row(1006)}.querySelector("button").click()`);
   await until(page, "location.pathname === '/mailbox/170/m/1006'");
   await until(page, `${line}.includes("Kommt Mo., 28. Dez., 08:00 zurück")`);
-  assert.match(await ask(page, "document.querySelector('[data-message=\"1006\"] time').innerText"), /Mo., 28. Dez., 08:00/);
+  await until(page, "document.querySelector('[data-message=\"1006\"] time')?.innerText.includes('Mo., 28. Dez., 08:00')");
   await page.press("Escape");
   await until(page, "location.pathname === '/later'");
 }, L);

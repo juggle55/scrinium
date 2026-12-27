@@ -299,8 +299,8 @@ Lists show the start of each text. The sync loads it after the message itself
 - **Junk:** moving into the junk folder sets `$Junk`, and moving out of it `$NotJunk`, if the folder keeps keywords
   (`PERMANENTFLAGS`). That holds for every move, so undo teaches a filter the opposite again. Messages that go to the trash
   say nothing. Images in the junk folder are never loaded without asking.
-- **Names in UTF-8:** go-imap writes them like that as soon as a server has IMAP4rev2, so `connect.IMAP` sends `ENABLE UTF8=ACCEPT`.
-  Without it, Dovecot 2.4 does not open a folder with an umlaut.
+- **IMAP4rev1, also where a server has IMAP4rev2** (`useRev1` in `internal/mail/connect`). For the new one, go-imap writes names of folders in UTF-8, but still takes `&` for
+  the start of UTF-7: one folder "Rock & Roll" on Dovecot 2.4 kept the whole account from syncing. Nothing else in Scrinium needs IMAP4rev2.
 
 ### Writing and sending
 

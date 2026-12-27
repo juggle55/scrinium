@@ -16,6 +16,8 @@ Less to do by hand (milestone M14, in progress).
   notification. An answer brings it back at once.
 - **"Remind me if nobody answers"** while writing, or later in the menu of a message that you have sent. "Follow up" writes to the same people again.
 - **"Later" in the menu** lists what is put away and what waits for an answer, and changes the time of each.
+- A folder with `&` in its name no longer keeps an account on Dovecot 2.4 from syncing. One that Scrinium has created there is really called
+  `&-`, and shows like that now: give it its name again.
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is
   uploaded with a tap anywhere on its button.
 - Several new tasks can be typed one after the other without waiting. If one could not be added, the message names it.

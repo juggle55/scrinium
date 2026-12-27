@@ -19,7 +19,7 @@ export type MenuItem = {
 };
 
 /** What the button that opens the menu needs. */
-export type MenuTrigger = {
+type MenuTrigger = {
   "aria-haspopup": "menu";
   "aria-expanded": boolean;
   "aria-controls": string | undefined;

@@ -64,8 +64,6 @@ export function addLanguage(code: string, content: unknown) {
   loaded.set(code, build(code, isObject(content) ? content : {}));
 }
 
-export const hasLanguage = (code: string) => loaded.has(code);
-
 /** The language in use. */
 export let language = "en";
 /** For dates and numbers. */

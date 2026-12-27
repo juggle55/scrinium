@@ -79,7 +79,7 @@ export function moveBy(rules: Rule[], rule: Rule, by: -1 | 1): Rule[] {
 /** What the user can set, without what the server says about it. */
 export const contentOf = ({ rules, reply, include }: RulesPage): RulesContent => ({ rules, reply, include });
 
-export type ReplyState = "off" | "planned" | "on" | "over";
+type ReplyState = "off" | "planned" | "on" | "over";
 
 export function stateOf(reply: (AutoReply & { on?: boolean }) | undefined, now: number): ReplyState {
   if (!reply || reply.on === false) {

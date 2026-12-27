@@ -65,7 +65,7 @@ export function startApp() {
 
 type Colors = (token: Token) => string;
 /** How the page for being offline looks: as the app did the last time. */
-export type OfflineLook = { mode: Look["mode"]; light: Colors; dark: Colors; font: string };
+type OfflineLook = { mode: Look["mode"]; light: Colors; dark: Colors; font: string };
 
 /**
  * The page the service worker shows. It has no script, so the button is a link to the
@@ -125,9 +125,9 @@ export async function checkVersion() {
   }
 }
 
-export type InstallWay = "installed" | "insecure" | "button" | "ios" | "macSafari" | "firefox" | "firefoxAndroid" | "menu";
+type InstallWay = "installed" | "insecure" | "button" | "ios" | "macSafari" | "firefox" | "firefoxAndroid" | "menu";
 
-export type Device = { standalone: boolean; secure: boolean; offered: boolean; userAgent: string; touchPoints: number };
+type Device = { standalone: boolean; secure: boolean; offered: boolean; userAgent: string; touchPoints: number };
 
 /** How Scrinium gets onto this device. */
 export function installWay({ standalone, secure, offered, userAgent: ua, touchPoints }: Device): InstallWay {

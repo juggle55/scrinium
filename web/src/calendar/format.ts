@@ -22,7 +22,7 @@ const noon = (day: Day) => Date.parse(`${day}T12:00:00Z`);
 
 export const formatDay = (day: Day, options: Intl.DateTimeFormatOptions) =>
   format({ ...options, timeZone: "UTC" }).format(noon(day));
-export const formatDays = (first: Day, last: Day, options: Intl.DateTimeFormatOptions) =>
+const formatDays = (first: Day, last: Day, options: Intl.DateTimeFormatOptions) =>
   format({ ...options, timeZone: "UTC" }).formatRange(noon(first), noon(last));
 
 export const longDay = { weekday: "long", day: "numeric", month: "long", year: "numeric" } as const;

@@ -3,7 +3,7 @@ import { t } from "./i18n/index.ts";
 
 const order = ["inbox", "drafts", "sent", "later", "archive", "junk", "trash"];
 
-export type Folder = { mailbox: Mailbox; label: string; depth: number };
+type Folder = { mailbox: Mailbox; label: string; depth: number };
 
 /** Folders with a role first, then the others as a tree. */
 export function sortFolders(mailboxes: Mailbox[]): Folder[] {

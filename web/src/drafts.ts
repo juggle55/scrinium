@@ -242,7 +242,7 @@ export async function keepAsNew(draft: Draft) {
 // --- files -------------------------------------------------------------------------
 
 /** A file on its way to the server. */
-export type Uploading = { key: number; draftId: number; name: string; size: number; /** 0 to 1. */ progress: number; cancel: () => void };
+type Uploading = { key: number; draftId: number; name: string; size: number; /** 0 to 1. */ progress: number; cancel: () => void };
 
 /** They go on when the form is left. */
 export const uploads = createStore<Uploading[]>([]);

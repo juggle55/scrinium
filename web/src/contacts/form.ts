@@ -23,7 +23,7 @@ export type Values = Record<TextField, string> &
     photo: string | null;
   };
 
-export const textFields = [
+const textFields = [
   "firstName", "lastName", "middleName", "prefix", "suffix", "nickname", "organization", "department", "title", "note",
 ] as const;
 export type TextField = (typeof textFields)[number];

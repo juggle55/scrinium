@@ -21,7 +21,7 @@ type Props = {
 };
 
 /** Always the same colour for the same name. */
-export function colorOf(name: string): string {
+function colorOf(name: string): string {
   let sum = 0;
   for (const letter of name.trim().toLowerCase()) {
     sum = (sum * 31 + letter.codePointAt(0)!) % 9973;

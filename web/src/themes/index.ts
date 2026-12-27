@@ -5,7 +5,7 @@ import type { Token } from "./tokens.ts";
 // Every file here is a theme, with its name as the id. A new one needs no other change.
 const files = import.meta.glob("./*.css", { eager: true });
 
-export const defaultTheme = "scrinium";
+const defaultTheme = "scrinium";
 /** The default first. */
 export const themes = Object.keys(files)
   .map((name) => name.slice("./".length, -".css".length))

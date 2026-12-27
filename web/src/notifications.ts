@@ -14,7 +14,7 @@ import { unreadOfShares } from "./shared.ts";
 import { useShares } from "./useShares";
 import { queryClient } from "./session";
 
-export type NotificationState = "on" | "off" | "insecure" | "install" | "unsupported" | "denied";
+type NotificationState = "on" | "off" | "insecure" | "install" | "unsupported" | "denied";
 
 export function notificationState(settings: NotificationSettings): NotificationState {
   const way = installWay(thisDevice(false));
@@ -70,7 +70,7 @@ export async function turnOn(publicKey: string) {
 }
 
 /** Browsers can change their address at any time, so tell the server with every start. */
-export async function renewDevice() {
+async function renewDevice() {
   const settings = await queryClient.fetchQuery(notificationsQuery);
   if (notificationState(settings) === "on") {
     await register(settings.publicKey);

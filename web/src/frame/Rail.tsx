@@ -27,7 +27,7 @@ export function useStatuses(): Map<number, AccountStatus> {
 /** Whether the user has to do something about an account, or wait. */
 export const hasProblem = (status?: AccountStatus) => status?.state === "stopped" || status?.state === "retrying";
 
-export const nameAndAddress = ({ displayName, email }: Account) => (displayName === email ? email : `${displayName}, ${email}`);
+const nameAndAddress = ({ displayName, email }: Account) => (displayName === email ? email : `${displayName}, ${email}`);
 
 type AccountsProps = {
   /** The id of the account that is chosen, or 0 for all. Missing outside of the mail. */

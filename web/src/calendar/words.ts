@@ -168,7 +168,7 @@ export function describeReminder(secondsBefore: number): string {
 
 // --- links -----------------------------------------------------------------------
 
-export type TextPart = { text: string; href?: string };
+type TextPart = { text: string; href?: string };
 
 /** Longer ones stay text, because trimming them would take too long. */
 const maxLink = 2000;

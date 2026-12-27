@@ -27,7 +27,7 @@ export function createKeeper<Input>() {
   };
 }
 
-export type Keeper<Input> = ReturnType<typeof createKeeper<Input>>;
+type Keeper<Input> = ReturnType<typeof createKeeper<Input>>;
 
 type Options<Input> = {
   keeper: Keeper<Input>;

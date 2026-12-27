@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"hash/fnv"
 	"log/slog"
 	"net"
 	"net/http"
@@ -317,6 +318,17 @@ func (s *Session) forget(o Object) error {
 	return s.store.write(s.Ctx, s.userID, s.sealed, func(tx *sql.Tx) error { return deleteObject(s.Ctx, tx, o.CollectionID, o.Path) })
 }
 
+// oneAtATime waits until no other request changes an object, or one of the few others with the same
+// lock. RustiCal 0.20.3 compares the version and stores the object in two steps, so that it accepts
+// two changes of the same version if they arrive together, and one of them would be lost.
+func (s *Session) oneAtATime(path string) (done func()) {
+	h := fnv.New32a()
+	h.Write([]byte(path)) //nolint:errcheck // a hash has no errors
+	lock := &s.store.writing[h.Sum32()%uint32(len(s.store.writing))]
+	lock.Lock()
+	return lock.Unlock
+}
+
 // put stores an object. Without an answer, it looks whether the object has
 // arrived. Only here and in remove does something in a collection change, so both
 // ask whether that is allowed, right before: the user may have made the collection
@@ -326,6 +338,7 @@ func (s *Session) put(collectionID int64, path, text, ifMatch string) error {
 		return err
 	}
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n") // XML answers lose it
+	defer s.oneAtATime(path)()
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
 	_, err := s.Client.Put(ctx, path, s.kind.ContentType, []byte(text), ifMatch)
@@ -341,6 +354,7 @@ func (s *Session) remove(collectionID int64, path, ifMatch string) error {
 	if err := s.store.checkWritable(s.Ctx, s.userID, s.kind, collectionID); err != nil {
 		return err
 	}
+	defer s.oneAtATime(path)()
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
 	err := s.Client.Delete(ctx, path, ifMatch)

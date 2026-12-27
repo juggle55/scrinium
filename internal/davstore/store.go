@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/juggle55/scrinium/internal/dav"
@@ -97,6 +98,8 @@ type Store struct {
 	box   *secrets.Box
 	url   *url.URL
 	kinds []*Kind
+	// writing lets one change of an object follow the other, see oneAtATime.
+	writing [64]sync.Mutex
 }
 
 // NewStore returns a Store. url is nil without a server.

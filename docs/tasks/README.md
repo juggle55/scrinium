@@ -68,6 +68,7 @@ previous one.
 | 59 | [Data structures and database](59-data-model.md) | M15 |
 | 60 | [Running it with Docker](60-docker.md) | M15 |
 | 61 | [A new README](61-readme.md) | M15 |
+| 62 | [The width of the list](62-resizable-list.md) | M15 |
 
 **The order is that of the table, not of the numbers:** 43 to 46 were written later and come
 before 39. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has

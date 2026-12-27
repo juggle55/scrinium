@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { notify } from "../actions";
-import { api, ApiError, isNotFound, type AddressBook, type ContactDetails, type ContactKind, type ContactRefusal, type SavedContact } from "../api";
+import { api, ApiError, type AddressBook, type ContactDetails, type ContactKind, type ContactRefusal, type SavedContact } from "../api";
 import { formatDay } from "../calendar/format.ts";
-import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
-import { Panel } from "../frame/Panel";
+import type { Attempt, Compared } from "../Decision";
 import { say, t } from "../i18n";
 import { portrait } from "../images";
 import { Failure } from "../parts";
+import { FormPanel, NotLoaded, NotSaved, PanelForm, type Close } from "../PanelForm";
 import { reloadContacts } from "../queries";
-import { useKeyboard, useTouch } from "../screen";
+import { useTouch } from "../screen";
 import { sameOwner } from "../shared.ts";
 import { collectionLabel } from "../sharing";
 import { Button } from "../ui/Button";
-import { errorBox } from "../ui/classes";
 import { Field, Input, Select, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
 import { useUnsaved } from "../unsaved";
@@ -49,14 +48,7 @@ export default function ContactForm(props: Props) {
     staleTime: Infinity,
     gcTime: 0,
   });
-  // The bar on top asks the form, which knows whether something would be lost.
   const close = useRef(() => props.onDone());
-  const covered = useKeyboard();
-  useEffect(() => {
-    if (covered > 0) {
-      document.activeElement?.scrollIntoView({ block: "nearest" });
-    }
-  }, [covered]);
   const writable = addressBooks.filter((b) => !b.readOnly);
   const heading = form.edit === undefined ? t.contactForm.create : t.contactForm.change;
 
@@ -73,23 +65,19 @@ export default function ContactForm(props: Props) {
     const values = toValues(contact.data);
     body = <Fields {...props} close={close} addressBooks={sameOwner(writable, contact.data.addressBookId)} input={{ before: values, values, contact: contact.data }} />;
   } else if (contact.isError) {
-    body = (
-      <p role="alert" className={`${errorBox} m-5`}>
-        {isNotFound(contact.error) ? t.contacts.gone : contact.error.message}
-      </p>
-    );
+    body = <NotLoaded error={contact.error} gone={t.contacts.gone} />;
   }
   return (
-    <Panel main label={heading} named heads back={t.compose.back} onClose={() => close.current()} covered={covered}>
+    <FormPanel main label={heading} back={t.compose.back} close={close}>
       {body}
-    </Panel>
+    </FormPanel>
   );
 }
 
 /** Where the last new contact went, until the page is loaded again. */
 let lastBook: number | undefined;
 
-function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props & { input: Entered; /** What the button on top does. */ close: RefObject<() => void> }) {
+function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props & { input: Entered; close: Close }) {
   // The first values stay, even if the page draws this again with others.
   const [first] = useState(input);
   const [v, setValues] = useState(input.values);
@@ -135,92 +123,64 @@ function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props &
   /** Rare fields only appear if the contact has them. */
   const rare = (name: TextField, label: string) => first.before[name] && text(name, label);
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (save.isPending) {
-          return;
-        }
+    <PanelForm
+      roomy
+      onSave={() => {
         if (edit !== undefined && !dirty) {
           done();
-          return;
-        }
-        save.mutate({});
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented) {
-          e.preventDefault();
-          cancel(onDone);
-        } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault();
-          e.currentTarget.requestSubmit();
+        } else {
+          save.mutate({});
         }
       }}
+      onCancel={() => cancel(onDone)}
+      saving={save.isPending}
+      blocked={!!refusal}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 md:px-6 wide:px-10">
-        <div className="max-w-2xl space-y-6">
-          <Photo v={v} set={set} contact={first.contact} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {rare("prefix", t.contactForm.prefix)}
-            {text("firstName", t.contactForm.firstName, { autoFocus: !prefill })}
-            {rare("middleName", t.contactForm.middleName)}
-            {text("lastName", t.contactForm.lastName)}
-            {rare("suffix", t.contactForm.suffix)}
-            {text("nickname", t.contactForm.nickname)}
-            {text("organization", t.contactForm.organization)}
-            {rare("department", t.contactForm.department)}
-            {text("title", t.contactForm.title)}
-          </div>
-          <Entries list="emails" title={t.contactForm.emails} one={t.contactForm.email} add={t.contactForm.addEmail} v={v} set={set} input={{ inputMode: "email" }} />
-          <Entries list="phones" title={t.contactForm.phones} one={t.contactForm.phone} add={t.contactForm.addPhone} v={v} set={set} input={{ inputMode: "tel" }} />
-          <Addresses list={v.addresses} onChange={(addresses) => set({ addresses })} />
-          <Entries list="websites" title={t.contactForm.websites} one={t.contactForm.website} add={t.contactForm.addWebsite} v={v} set={set} input={{ inputMode: "url", placeholder: "https://" }} />
-          <Birthday v={v} set={set} />
-          <Field label={t.contactForm.note}>
-            <TextArea rows={4} value={v.note} onChange={(e) => set({ note: e.target.value })} />
-          </Field>
-          <Field label={t.contactForm.addressBook}>
-            <Select value={v.addressBookId} onChange={(e) => set({ addressBookId: Number(e.target.value) })}>
-              {addressBooks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {collectionLabel(b)}
-                </option>
-              ))}
-            </Select>
-          </Field>
+      <Photo v={v} set={set} contact={first.contact} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {rare("prefix", t.contactForm.prefix)}
+        {text("firstName", t.contactForm.firstName, { autoFocus: !prefill })}
+        {rare("middleName", t.contactForm.middleName)}
+        {text("lastName", t.contactForm.lastName)}
+        {rare("suffix", t.contactForm.suffix)}
+        {text("nickname", t.contactForm.nickname)}
+        {text("organization", t.contactForm.organization)}
+        {rare("department", t.contactForm.department)}
+        {text("title", t.contactForm.title)}
+      </div>
+      <Entries list="emails" title={t.contactForm.emails} one={t.contactForm.email} add={t.contactForm.addEmail} v={v} set={set} input={{ inputMode: "email" }} />
+      <Entries list="phones" title={t.contactForm.phones} one={t.contactForm.phone} add={t.contactForm.addPhone} v={v} set={set} input={{ inputMode: "tel" }} />
+      <Addresses list={v.addresses} onChange={(addresses) => set({ addresses })} />
+      <Entries list="websites" title={t.contactForm.websites} one={t.contactForm.website} add={t.contactForm.addWebsite} v={v} set={set} input={{ inputMode: "url", placeholder: "https://" }} />
+      <Birthday v={v} set={set} />
+      <Field label={t.contactForm.note}>
+        <TextArea rows={4} value={v.note} onChange={(e) => set({ note: e.target.value })} />
+      </Field>
+      <Field label={t.contactForm.addressBook}>
+        <Select value={v.addressBookId} onChange={(e) => set({ addressBookId: Number(e.target.value) })}>
+          {addressBooks.map((b) => (
+            <option key={b.id} value={b.id}>
+              {collectionLabel(b)}
+            </option>
+          ))}
+        </Select>
+      </Field>
 
-          {refusal ? (
-            <Decision
-              refusal={refusal}
-              goneText={t.contactForm.goneText}
-              busy={save.isPending}
-              onKeep={() => {
-                if (refusal.current) {
-                  changed(refusal.current);
-                } else {
-                  reloadContacts();
-                }
-                done(refusal.current ?? undefined);
-              }}
-              onSave={(attempt) => save.mutate({ ...save.variables, ...attempt })}
-            >
-              {refusal.current && <Comparison fields={compare(first.before, v, toValues(refusal.current), addressBooks)} />}
-            </Decision>
-          ) : (
-            save.isError && <Failure>{save.error.message}</Failure>
-          )}
-        </div>
-      </div>
-      <div data-buttons className="shrink-0 border-t border-line px-5 py-3 md:px-6 wide:px-10">
-        <div className="flex max-w-2xl justify-end gap-2">
-          <Button onClick={() => cancel(onDone)}>{t.cancel}</Button>
-          <Button kind="main" type="submit" disabled={save.isPending || !!refusal}>
-            {save.isPending ? t.form.saving : t.form.save}
-          </Button>
-        </div>
-      </div>
-    </form>
+      <NotSaved
+        save={save}
+        refusal={refusal}
+        goneText={t.contactForm.goneText}
+        onKeep={() => {
+          if (refusal?.current) {
+            changed(refusal.current);
+          } else {
+            reloadContacts();
+          }
+          done(refusal?.current ?? undefined);
+        }}
+        compare={(current) => compare(first.before, v, toValues(current), addressBooks)}
+      />
+    </PanelForm>
   );
 }
 

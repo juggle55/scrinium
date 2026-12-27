@@ -239,6 +239,26 @@ inBrowser("shortcuts of the contacts", "/contacts", wide, async (page) => {
   await until(page, "!document.querySelector('dialog[open]')");
 });
 
+for (const [name, size] of Object.entries({ computers: wide, phones: phone })) {
+  inBrowser(`the search takes what is typed after a pause, on ${name}`, "/search", size, async (page) => {
+    const field = "document.querySelector('input[type=search]')";
+    const word = async (text, seen) => {
+      await page.type(text);
+      await until(page, seen);
+      assert.ok(await ask(page, `document.activeElement === ${field}`), text);
+    };
+    await until(page, `document.activeElement === ${field}`);
+    await word("ben", "subjects().length > 0");
+    await word("nett", `subjects().length > 0 && ${field}.value === "bennett"`);
+    // Nothing, and then something else.
+    await ask(page, `${field}.select()`);
+    await page.press("Delete");
+    await until(page, "subjects().length === 0");
+    assert.ok(await ask(page, `document.activeElement === ${field}`));
+    await word("autumn", "subjects().includes('Autumn break')");
+  });
+}
+
 inBrowser("the filter leads to the search for everything, and back", "/contacts/6", wide, async (page) => {
   await until(page, rows);
   assert.equal(await ask(page, "!!button('Überall nach')"), false);

@@ -58,6 +58,8 @@ type Props = {
   keepInPlace?: boolean;
   /** Scrolls with the messages, above them. */
   above?: ReactNode;
+  /** What is shown in the place of messages, which are not loaded then. */
+  other?: ReactNode;
 };
 
 /** What a page of the mail remembers of where its message was opened. */
@@ -84,9 +86,10 @@ export default function MessageList({
   showFolders = false,
   keepInPlace = false,
   above,
+  other,
 }: Props) {
   /** The message that is open. While someone writes, it is only marked in the list. */
-  const selected = writing ? undefined : marked;
+  const selected = writing || other ? undefined : marked;
   const isOpen = selected !== undefined || !!writing;
   const phone = useScreen() === "phone";
   const touch = useTouch();
@@ -98,6 +101,7 @@ export default function MessageList({
   const query = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }) => load(pageParam, signal, grouped),
+    enabled: !other,
     placeholderData: placeholder,
     initialPageParam: "",
     getNextPageParam: (last) => last.nextCursor || undefined,
@@ -105,8 +109,8 @@ export default function MessageList({
   const listed = JSON.stringify(queryKey);
   const { pending } = useActionState();
   const messages = useMemo(
-    () => summarize(toEntries(query.data?.pages.flatMap((p) => p.messages) ?? [], grouped), (members) => applyPending(members, pending)),
-    [query.data, pending, grouped],
+    () => summarize(toEntries((!other && query.data?.pages.flatMap((p) => p.messages)) || [], grouped), (members) => applyPending(members, pending)),
+    [query.data, !other, pending, grouped],
   );
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -351,63 +355,65 @@ export default function MessageList({
             </div>
           )
         )}
-        <div ref={scroller} onScroll={remember} className={`min-h-0 flex-1 overflow-y-auto ${floating && !selecting ? "pb-20" : ""}`}>
-          {above && <div ref={headRef}>{above}</div>}
-          {instead ?? (
-            <ul aria-label={t.list.messages} onKeyDown={onKeyDown} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>
-              {rows.map((row) => {
-                const m = messages[row.index];
-                const { conversation: c } = m;
-                const origin = showAccounts ? originOf(m) : undefined;
-                const folder = showFolders ? mailboxes.data?.find((b) => b.id === m.mailboxId) : undefined;
-                return (
-                  <li
-                    key={row.key}
-                    data-message={m.id}
-                    aria-posinset={row.index + 1}
-                    aria-setsize={hasNextPage ? -1 : messages.length}
-                    onFocus={() => onFocus(m.id)}
-                    className="absolute inset-x-0 top-0"
-                    style={{ height: rowHeight, transform: `translateY(${row.start - head}px)` }}
-                  >
-                    <MessageRow
-                      from={(c && c.count > 1 && peopleText(c.people, t.conversation.me)) || m.fromName || m.fromAddr || t.list.noSender}
-                      address={m.fromAddr}
-                      subject={m.subject || t.noSubject}
-                      preview={m.snippet}
-                      {...times(m)}
-                      unread={!m.seen}
-                      starred={m.flagged}
-                      attachment={m.hasAttachments}
-                      messages={c?.count}
-                      account={origin && { ...origin, name: origin.shared ? shareLabel(origin.shared) : origin.name, shared: !!origin.shared }}
-                      folder={[origin?.shared?.owner, folder && folderLabel(folder)].filter(Boolean).join(" · ") || undefined}
-                      current={isIn(marked)(m)}
-                      onOpen={() => open(m.id)}
-                      tabStop={row.index === tabStop}
-                      check={
-                        touch && !selecting
-                          ? undefined
-                          : {
-                              checked: selection.has(m.id),
-                              always: selecting,
-                              label: t.list.select({ subject: m.subject || t.noSubject }),
-                              onChange: (range) => selection.toggle(m.id, range),
-                            }
-                      }
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {isFetchNextPageError && (
-            <div className="space-y-2 p-4 text-center text-14">
-              <p>{t.list.olderFailed}</p>
-              <Button onClick={() => fetchNextPage()}>{t.list.retry}</Button>
-            </div>
-          )}
-        </div>
+        {other ?? (
+          <div ref={scroller} onScroll={remember} className={`min-h-0 flex-1 overflow-y-auto ${floating && !selecting ? "pb-20" : ""}`}>
+            {above && <div ref={headRef}>{above}</div>}
+            {instead ?? (
+              <ul aria-label={t.list.messages} onKeyDown={onKeyDown} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>
+                {rows.map((row) => {
+                  const m = messages[row.index];
+                  const { conversation: c } = m;
+                  const origin = showAccounts ? originOf(m) : undefined;
+                  const folder = showFolders ? mailboxes.data?.find((b) => b.id === m.mailboxId) : undefined;
+                  return (
+                    <li
+                      key={row.key}
+                      data-message={m.id}
+                      aria-posinset={row.index + 1}
+                      aria-setsize={hasNextPage ? -1 : messages.length}
+                      onFocus={() => onFocus(m.id)}
+                      className="absolute inset-x-0 top-0"
+                      style={{ height: rowHeight, transform: `translateY(${row.start - head}px)` }}
+                    >
+                      <MessageRow
+                        from={(c && c.count > 1 && peopleText(c.people, t.conversation.me)) || m.fromName || m.fromAddr || t.list.noSender}
+                        address={m.fromAddr}
+                        subject={m.subject || t.noSubject}
+                        preview={m.snippet}
+                        {...times(m)}
+                        unread={!m.seen}
+                        starred={m.flagged}
+                        attachment={m.hasAttachments}
+                        messages={c?.count}
+                        account={origin && { ...origin, name: origin.shared ? shareLabel(origin.shared) : origin.name, shared: !!origin.shared }}
+                        folder={[origin?.shared?.owner, folder && folderLabel(folder)].filter(Boolean).join(" · ") || undefined}
+                        current={isIn(marked)(m)}
+                        onOpen={() => open(m.id)}
+                        tabStop={row.index === tabStop}
+                        check={
+                          touch && !selecting
+                            ? undefined
+                            : {
+                                checked: selection.has(m.id),
+                                always: selecting,
+                                label: t.list.select({ subject: m.subject || t.noSubject }),
+                                onChange: (range) => selection.toggle(m.id, range),
+                              }
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {isFetchNextPageError && (
+              <div className="space-y-2 p-4 text-center text-14">
+                <p>{t.list.olderFailed}</p>
+                <Button onClick={() => fetchNextPage()}>{t.list.retry}</Button>
+              </div>
+            )}
+          </div>
+        )}
         {alone && !selecting && floating}
       </div>
       {writing ? (

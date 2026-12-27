@@ -43,6 +43,8 @@ Less to do by hand (milestone M14).
   Safari and iPhones have no such buttons.
 - **Create the first user in the browser.** A new installation shows a page for it, and asks for the code in the log of the container, so that nobody else can be faster.
   `scrinium user add` still works.
+- **The search field keeps the focus** when the first results appear. What was typed after a short pause was lost, or was taken for keyboard shortcuts.
+- **After travelling to another time zone,** the search, invitations and mail go by the new one without loading the page again.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

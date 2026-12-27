@@ -215,7 +215,15 @@ func (a *action) run(ctx context.Context) error {
 	}
 	switch a.Action {
 	case Seen, Unseen, Flag, Unflag:
-		return a.setFlag(ctx, conn)
+		for try := 1; ; try++ {
+			err := a.setFlag(ctx, conn)
+			if !conn.dropped(ctx, err, try) {
+				return err
+			}
+			if conn, err = a.manager.opener.toChange(ctx, from.AccountID); err != nil {
+				return err
+			}
+		}
 	case Delete:
 		if from.Role != cache.Trash {
 			return ErrNotInTrash
@@ -271,16 +279,41 @@ func (a *action) run(ctx context.Context) error {
 // roleTarget returns the folder with a role, and creates it if necessary. After that, the
 // connection of the opener is another one.
 func (m *Manager) roleTarget(ctx context.Context, accountID int64, role cache.Role, name string) (cache.Target, error) {
+	return m.targetOr(ctx, accountID, role, func() error {
+		return m.changeFolders(ctx, accountID, func(c *conn, _ []cache.Folder) error {
+			_, err := c.roleFolder(role, name)
+			return err
+		})
+	})
+}
+
+// targetOr returns the folder with a role, after create if there is none. Whoever asks meanwhile
+// waits for that one: creating it again would end the connection that the first one uses by then.
+func (m *Manager) targetOr(ctx context.Context, accountID int64, role cache.Role, create func() error) (cache.Target, error) {
 	target, err := m.cache.RoleTarget(ctx, accountID, role)
 	if !errors.Is(err, cache.ErrNoFolder) {
 		return target, err
 	}
-	// Not while the account syncs: a sync that has just asked for the folders would take the
-	// new one away again.
-	if err := m.changeFolders(ctx, accountID, func(c *conn, _ []cache.Folder) error {
-		_, err := c.roleFolder(role, name)
-		return err
-	}); err != nil {
+	m.mu.Lock()
+	for m.creating[accountID] != nil {
+		over := m.creating[accountID]
+		m.mu.Unlock()
+		<-over
+		m.mu.Lock()
+	}
+	over := make(chan struct{})
+	m.creating[accountID] = over
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.creating, accountID)
+		close(over)
+	}()
+	if target, err = m.cache.RoleTarget(ctx, accountID, role); !errors.Is(err, cache.ErrNoFolder) {
+		return target, err
+	}
+	if err := create(); err != nil {
 		return target, err
 	}
 	return m.cache.RoleTarget(ctx, accountID, role)

@@ -1165,6 +1165,11 @@ export type AwayMessage = Message & {
   dueAt?: string;
   /** homeId is the folder that it comes back to. Without one, that is the inbox. */
   homeId?: number;
+  /**
+   * conversationId is the same for messages that belong together. They are put away together,
+   * too.
+   */
+  conversationId: number;
 };
 
 /** WaitingMessage is a message that the user has sent and that nobody has answered yet. */

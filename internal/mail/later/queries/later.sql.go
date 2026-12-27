@@ -127,7 +127,7 @@ func (q *Queries) Awaited(ctx context.Context, accountID int64) ([]AwaitedRow, e
 }
 
 const away = `-- name: Away :many
-SELECT m.id, COALESCE(l.due_at, '') AS due_at, COALESCE(l.home_id, 0) AS home_id
+SELECT m.id, COALESCE(l.due_at, '') AS due_at, COALESCE(l.home_id, 0) AS home_id, COALESCE(m.conversation, 0) AS conversation
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
     LEFT JOIN later AS l ON l.id = (SELECT x.id FROM later AS x WHERE x.account_id = a.id AND x.state <> 'back'
         AND (x.cached_id = m.id OR x.message_id = m.message_id AND x.message_id <> '') ORDER BY x.cached_id = m.id DESC LIMIT 1)
@@ -140,9 +140,10 @@ type AwayParams struct {
 }
 
 type AwayRow struct {
-	ID     int64
-	DueAt  string
-	HomeID int64
+	ID           int64
+	DueAt        string
+	HomeID       int64
+	Conversation int64
 }
 
 // Everything in the folder, what comes back first at the top, and at the end what has no time.
@@ -155,7 +156,12 @@ func (q *Queries) Away(ctx context.Context, arg AwayParams) ([]AwayRow, error) {
 	var items []AwayRow
 	for rows.Next() {
 		var i AwayRow
-		if err := rows.Scan(&i.ID, &i.DueAt, &i.HomeID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.DueAt,
+			&i.HomeID,
+			&i.Conversation,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

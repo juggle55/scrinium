@@ -87,7 +87,7 @@ UPDATE accounts SET later_validity = (SELECT b.uidvalidity FROM mailboxes AS b W
 
 -- name: Away :many
 -- Everything in the folder, what comes back first at the top, and at the end what has no time.
-SELECT m.id, COALESCE(l.due_at, '') AS due_at, COALESCE(l.home_id, 0) AS home_id
+SELECT m.id, COALESCE(l.due_at, '') AS due_at, COALESCE(l.home_id, 0) AS home_id, COALESCE(m.conversation, 0) AS conversation
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
     LEFT JOIN later AS l ON l.id = (SELECT x.id FROM later AS x WHERE x.account_id = a.id AND x.state <> 'back'
         AND (x.cached_id = m.id OR x.message_id = m.message_id AND x.message_id <> '') ORDER BY x.cached_id = m.id DESC LIMIT 1)

@@ -69,7 +69,9 @@ type Manager struct {
 	cancel  context.CancelFunc
 	workers map[int64]*handle
 	held    map[int64]chan struct{} // accounts whose worker has to wait, see hold
-	opener  *opener
+	// Accounts that get a folder with a role right now, see targetOr.
+	creating map[int64]chan struct{}
+	opener   *opener
 
 	watching sync.WaitGroup // see watch
 
@@ -107,7 +109,7 @@ func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, o
 		opts.PreviewTimeout = time.Minute
 	}
 	return &Manager{accounts: accounts, cache: cache, hub: hub, opts: opts, opener: newOpener(accounts),
-		workers: map[int64]*handle{}, held: map[int64]chan struct{}{}, texts: map[int64]*TextSearch{}, statuses: map[int64]Status{}, previews: map[int64]*previewQueue{}}
+		workers: map[int64]*handle{}, held: map[int64]chan struct{}{}, creating: map[int64]chan struct{}{}, texts: map[int64]*TextSearch{}, statuses: map[int64]Status{}, previews: map[int64]*previewQueue{}}
 }
 
 // Start starts a worker for every enabled account.

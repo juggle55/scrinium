@@ -608,6 +608,8 @@ type Away struct {
 	DueAt string `json:"dueAt,omitempty"`
 	// HomeID is the folder that it comes back to. Without one, that is the inbox.
 	HomeID int64 `json:"homeId,omitempty"`
+	// ConversationID is the same for messages that belong together. They are put away together, too.
+	ConversationID int64 `json:"conversationId"`
 }
 
 // Waiting is a message that the user has sent and that nobody has answered yet.
@@ -662,7 +664,7 @@ func (s *Service) List(ctx context.Context, userID int64) (out List, err error) 
 	}
 	for _, r := range away {
 		if m, ok := byID[r.ID]; ok {
-			out.Away = append(out.Away, Away{m, r.DueAt, r.HomeID})
+			out.Away = append(out.Away, Away{m, r.DueAt, r.HomeID, r.Conversation})
 		}
 	}
 	for _, id := range order {

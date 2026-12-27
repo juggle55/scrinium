@@ -461,6 +461,51 @@ func TestThereAndBack(t *testing.T) {
 	})
 }
 
+// The first use creates the folder, for which the connections of the account end. What happens at the
+// same time has to work anyway: the next message, and reading.
+func TestSeveralAtFirst(t *testing.T) {
+	eachServer(t, func(b *bench) {
+		subjects := []string{"one", "two", "three", "four"}
+		for _, s := range append([]string{"stays"}, subjects...) {
+			b.deliver("INBOX", s, "", old)
+		}
+		b.lists("INBOX", "four three two one stays")
+		stays := b.ids("stays")
+		var all sync.WaitGroup
+		for i, s := range subjects {
+			ids := b.ids(s)
+			all.Go(func() {
+				time.Sleep(time.Duration(i) * 20 * time.Millisecond)
+				results, err := b.service.PutAway(context.Background(), userID, ids, time.Now().Add(time.Hour))
+				if err != nil || results[0].Err != nil {
+					b.Errorf("%s: %v, %v", s, err, results)
+				}
+			})
+		}
+		all.Go(func() {
+			for i := range 15 {
+				l, err := b.cache.Locate(context.Background(), userID, stays[0])
+				if err == nil {
+					_, err = b.manager.Open(context.Background(), l)
+				}
+				if err != nil {
+					b.Errorf("reading: %v", err)
+				}
+				action := []mailsync.Action{mailsync.Flag, mailsync.Unflag}[i%2]
+				if results, err := b.manager.Act(context.Background(), mailsync.Request{UserID: userID, IDs: stays, Action: action}); err != nil || results[0].Err != nil {
+					b.Errorf("%s: %v, %v", action, err, results)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+		all.Wait()
+		b.eventually("inbox", func() string { return b.folder("INBOX") }, "stays")
+		if got := strings.Fields(b.server("Later")); len(got) != len(subjects) {
+			b.Errorf("on the server: %q", got)
+		}
+	})
+}
+
 func TestUndo(t *testing.T) {
 	b := newBench(t, []imap.Cap{imap.CapMove, imap.CapUIDPlus})
 	b.deliver("INBOX", "one", "", old)
@@ -641,6 +686,15 @@ func TestAnswerBringsBack(t *testing.T) {
 		b.deliver("INBOX", "a2", answers("a"), old)
 		b.lists("INBOX", "a2 d c b a")
 		b.putAway(24*time.Hour, "a", "a2", "b", "c", "d")
+		list, err := b.service.List(context.Background(), userID)
+		must(b.T, err)
+		conversations := map[string]int64{}
+		for _, m := range list.Away {
+			conversations[m.Subject] = m.ConversationID
+		}
+		if c := conversations; c["a"] == 0 || c["a"] != c["a2"] || c["a"] == c["b"] {
+			b.Errorf("conversations: %v", c)
+		}
 		now := time.Now().Add(-30 * time.Second) // the clock of a server may be behind
 		b.deliver("INBOX", "holiday", answers("b")+"Auto-Submitted: auto-replied\r\n", now)
 		b.deliver("INBOX", "own", answers("c"), now)

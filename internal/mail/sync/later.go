@@ -22,28 +22,23 @@ const laterName = "Later"
 // laterFolder returns the folder for what is put away, and creates it if necessary. After that,
 // the connection of the opener is another one.
 func (m *Manager) laterFolder(ctx context.Context, accountID int64) (cache.Target, error) {
-	target, err := m.cache.RoleTarget(ctx, accountID, cache.Later)
-	if !errors.Is(err, cache.ErrNoFolder) {
-		return target, err
-	}
-	if err := m.changeFolders(ctx, accountID, func(c *conn, folders []cache.Folder) error {
-		var name string
-		for _, f := range folders {
-			if f.Role == "" && strings.EqualFold(f.Name[len(belowInbox(f.Name, f.Delimiter)):], laterName) {
-				name = f.Name
+	return m.targetOr(ctx, accountID, cache.Later, func() error {
+		return m.changeFolders(ctx, accountID, func(c *conn, folders []cache.Folder) error {
+			var name string
+			for _, f := range folders {
+				if f.Role == "" && strings.EqualFold(f.Name[len(belowInbox(f.Name, f.Delimiter)):], laterName) {
+					name = f.Name
+				}
 			}
-		}
-		if name == "" {
-			var err error
-			if name, err = c.createFolder(laterName, folders); err != nil {
-				return err
+			if name == "" {
+				var err error
+				if name, err = c.createFolder(laterName, folders); err != nil {
+					return err
+				}
 			}
-		}
-		return m.cache.SetLater(ctx, accountID, name)
-	}); err != nil {
-		return target, err
-	}
-	return m.cache.RoleTarget(ctx, accountID, cache.Later)
+			return m.cache.SetLater(ctx, accountID, name)
+		})
+	})
 }
 
 // Unclear tells whether a server may have done what it was asked to, although there was an error.

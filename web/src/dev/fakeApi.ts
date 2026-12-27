@@ -2,19 +2,26 @@
 // remembers what is done with messages, and knows only as much as the pages ask for.
 
 import { readFileSync } from "node:fs";
-import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderLimit, FolderMarked, FolderProgress, FolderToEmpty, FolderUnmark, FirstUser,
-  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactGroup, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVStatus, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
-  DraftSummary, DuplicateContacts, BirthdaySettings, BirthdaysChange, CalendarPreview, CalendarAddress, NewSubscription, SubscriptionChange, EventAnswer, EventChange, EventRefusal, EventRemoval, EventTimes, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
-  PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, RenamedFolder, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
+import type {
+  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, ContactDetails, ContactGroup,
+  ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccount, DAVLogin, DAVStatus, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
+  FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
+  NewAccount, NewPasskeyRequest, NewSender, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
+  ReceivedShare, RenamedFolder, RichText, Role, SearchRequest, SendRequest, SendResponse, Sender, SenderChange, ServerText, Share, ShareChange, ShareLogEntry, Sharing,
+  SignInResult, Status, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
 } from "../apiTypes.ts";
-import { addDays, startOfDay, wall } from "../calendar/dates.ts";
+import { startOfDay } from "../calendar/dates.ts";
 import { views } from "../place.ts";
 import { palette } from "../themes/data.ts";
+import { fakeCalendar, moment } from "./fakeCalendar.ts";
+import { fakeContacts } from "./fakeContacts.ts";
+import { asNull, day, hour, more, now, Refused, refused, sample, text, type Stored } from "./fakeData.ts";
 import { fakeDuplicates } from "./fakeDuplicates.ts";
 import { fakeGroups } from "./fakeGroups.ts";
 import { fakeLater } from "./fakeLater.ts";
 import { fakeRules, type RuleOptions } from "./fakeRules.ts";
-import { fakeTasks, placeOf, refOf, type MadeUpTask } from "./fakeTasks.ts";
+import { fakeTasks, placeOf, refOf } from "./fakeTasks.ts";
+import { fakeUsers } from "./fakeUsers.ts";
 
 // Of node:http, only what is needed: there are no types for Node here.
 type Request = { method?: string; url?: string; headers: Record<string, unknown>; on: (event: "data" | "end", listener: (part: { toString(): string }) => void) => void };
@@ -27,74 +34,6 @@ type Response = {
   end: (text?: string) => void;
   on: (event: "close", listener: () => void) => void;
 };
-
-const read = (path: string): unknown => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const sample = read("./sample.json") as {
-  accounts: { name: string; address: string; color: number }[];
-  messages: { from: string; subject: string; preview: string; account: number; unread?: boolean; starred?: boolean; attachment?: boolean }[];
-  folders: Record<string, string>;
-  body: string[];
-  address: string;
-  file: string;
-};
-
-const more = read("./madeUp.json") as {
-  word: string;
-  me: string;
-  newsletter: { from: string; subject: string; snippet: string };
-  ownFolders: string[];
-  more: { account: number; folder: string; days: number; fromName: string; subject: string; snippet: string; seen?: boolean; flagged?: boolean; hasAttachments?: boolean; together?: boolean; to?: string[] }[];
-  to: [string, string][];
-  cc: [string, string][];
-  greeting: string;
-  html: string;
-  htmlLine: string;
-  quoted: string;
-  contacts: (Partial<Pick<ContactDetails, "firstName" | "lastName" | "nickname" | "organization" | "title" | "birthday" | "note">> & {
-    emails: [ContactKind, string][];
-    phones: [ContactKind, string][];
-    /** Its address book, the first one unless it says otherwise. */
-    book?: number;
-    street?: string; code?: string; city?: string; country?: string; website?: string;
-  })[];
-  calendars: string[];
-  taskLists: string[];
-  sharedTaskList: string;
-  tasks: MadeUpTask[];
-  addressBooks: string[];
-  events: {
-    eventId: number; calendarId: number; start: string; end: string; title: string; location?: string; description?: string; cancelled?: boolean;
-    /** How many weeks it repeats, before and after. */
-    weeks?: number;
-    /** In seconds before the start. */
-    reminders?: number[]; organizer?: [string, string]; attendees?: [string, string, string][]; mine?: string;
-  }[];
-  waiting: { to: string; subject: string };
-  signature: string;
-  moreAddresses: string[];
-  passkeys: string[];
-};
-
-/** An answer that is an error. */
-class Refused {
-  readonly status: number;
-  readonly body: unknown;
-  constructor(status: number, body: unknown) {
-    this.status = status;
-    this.body = body;
-  }
-}
-const refused = (status: number, body: unknown) => new Refused(status, body);
-
-/** An answer that says "null". Without an answer, there is a status for it. */
-const asNull = Symbol();
-
-/** The day of the pictures in docs/ui. The browser gets the same clock, see the tests. */
-export const now = Date.parse("2026-12-24T09:00:00+01:00");
-const hour = 3_600_000;
-const day = 24 * hour;
-
-type Stored = Message & { html?: string; to?: string[] };
 
 export type Options = {
   language?: string;
@@ -304,7 +243,6 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }));
   /** Calendars that hold nothing but tasks are no calendars for the pages. */
   const isTaskList = (c: { id: number }) => c.id === 83;
-  const listedIn = (kind: "calendar" | "addressbook", id: number) => id < 80 || ofOthers(kind).some((c) => c.id === id && !c.hidden);
   /** Whether others share a folder with Robin, and he does not hide it. */
   const visible = (b: Mailbox) => !b.shared || received.some((r) => !r.hidden && r.accountId === b.accountId && (!r.mailboxId || r.mailboxId === b.id));
   const sharedInboxes = () => mailboxes.filter((b) => b.shared && b.role === "inbox" && visible(b) && received.some((r) => r.inInbox && r.accountId === b.accountId));
@@ -505,50 +443,6 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     ...(stopped.includes(id) && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }),
   });
 
-  let lastEntry = 0;
-  const entries = (list: [ContactKind, string][]): ContactEntry[] => list.map(([kind, value]) => ({ id: `e${++lastEntry}`, kind, label: "", value, preferred: false }));
-  const nameOf = (c: Pick<ContactDetails, "firstName" | "lastName" | "organization">) => [c.firstName, c.lastName].filter(Boolean).join(" ") || c.organization;
-  const contacts: ContactDetails[] = more.contacts.map(({ emails, phones, book = 1, street = "", code = "", city = "", country = "", website, ...c }, i) => {
-    const wordy = long && i === 0;
-    const fields = { firstName: "", lastName: "", middleName: "", prefix: "", suffix: "", nickname: "", organization: "", department: "", title: "", birthday: "", note: "", ...c, ...(wordy && { lastName: `${c.lastName} ${word}`, organization: word, note: word }) };
-    return {
-      ...fields, id: i + 1, addressBookId: book, etag: "1", hasPhoto: photos.includes(i + 1), name: nameOf(fields),
-      emails: entries(wordy ? [["home", `anna.${word.toLowerCase()}@example.org`], ...emails] : emails), phones: entries(phones), websites: entries(website ? [["", website + (wordy ? `/${word}` : "")]] : []),
-      addresses: street ? [{ id: `e${++lastEntry}`, kind: "home", label: "", street: wordy ? `${word} 4` : street, code, city, region: "", country, preferred: false }] : [],
-    };
-  });
-  for (let i = 0; i < manyContacts; i++) {
-    const { from } = more.newsletter;
-    contacts.push({ ...contacts[9], id: 100 + i, addressBookId: 1, firstName: String(i + 1).padStart(4, "0"), lastName: from, name: `${from} ${String(i + 1).padStart(4, "0")}` });
-  }
-  /** As in the list, with less. */
-  const listed = ({ emails, phones, id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto }: ContactDetails): Contact => ({
-    id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto, emails: emails.map((e) => e.value), phones: phones.map((e) => e.value),
-  });
-  const addressBooks = more.addressBooks.map((name, i) => ({ id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, readOnly: readOnlyBooks.includes(i + 1), serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0 }));
-  let removedContact: ContactDetails | undefined;
-  /** Takes over what the form has sent. */
-  function changeContact(c: ContactDetails, change: Partial<ContactChange>): SavedContact {
-    const { emails = [], phones = [], websites = [], addresses = [], addressBookId, etag: _, photo, ...rest } = change;
-    Object.assign(c, rest, photo !== undefined && { hasPhoto: photo !== "" }, addressBookId && { addressBookId });
-    const merge = <T extends { id: string }>(list: T[], changes: (Partial<T> & { id: string; remove: boolean })[]) => [
-      ...list.flatMap((e) => {
-        const now = changes.find((x) => x.id === e.id);
-        return now?.remove ? [] : [{ ...e, ...now }];
-      }),
-      ...changes.filter((x) => !x.id).map((x) => ({ ...x, id: `e${++lastEntry}` }) as unknown as T),
-    ];
-    c.emails = merge<ContactEntry>(c.emails, emails);
-    c.phones = merge<ContactEntry>(c.phones, phones);
-    c.websites = merge<ContactEntry>(c.websites, websites);
-    c.addresses = merge<PostalAddress>(c.addresses, addresses);
-    c.name = nameOf(c);
-    c.etag = String(Number(c.etag) + 1);
-    publish("contacts.changed", {});
-    return { contact: c };
-  }
-  /** What the server says if a contact is not as it was when the form was opened. */
-  const conflict = (current: ContactDetails | null) => refused(409, { error: [{ code: "contactConflict", text: "Someone else has changed it." }], reason: current ? "changed" : "deleted", current } satisfies ContactRefusal);
   /** The latest messages from a contact and to them, as the server finds them. */
   function messagesWith(c: ContactDetails): ContactMessage[] {
     const wanted = c.emails.map((e) => e.value.toLowerCase());
@@ -557,28 +451,20 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       .slice(0, 5)
       .map(({ id, mailboxId, accountId, subject, receivedAt }) => ({ id, mailboxId, accountId, subject, receivedAt, sent: roleOf(mailboxId) === "sent" }));
   }
-  const calendars: Calendar[] = more.calendars.map((name, i) => ({
-    id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: onlyCalendarsToRead || i === 2, serverReadOnly: onlyCalendarsToRead || i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
-  }));
+  const people = fakeUsers({ users: others, admins, out, setupCode, publicUrl, tooManyAttempts, backups, unconfirmed: () => confirmFirst, ended: () => publish("session.ended", {}) });
   const davStatus = (): DAVStatus | null =>
     login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null;
   const taskLists: Calendar[] = (withTasks ? more.taskLists : []).map((name, i) => ({ id: 71 + i, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i + 1], readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false }));
-  const born: BirthdaySettings = { shown: false, hidden: false, remind: "", ...birthdays };
-  const feeds: Calendar[] = [];
-  const feed = (name: string, color: string): Calendar => ({ id: 60 + feeds.length, name, color, readOnly: true, serverReadOnly: true, hidden: false, unreadable: 0, invitations: false, subscription: { host: "holidays.example.org", remind: false, lastSuccess: new Date(now).toISOString() } });
-  if (subscribed) {
-    feeds.push(feed(long ? `School holidays ${word}` : "School holidays", palette[4]));
+  const { contacts, addressBooks, entries, conflict, ...addressBook } = fakeContacts({
+    long, photos, many: manyContacts, readOnlyBooks, login, received: () => ofOthers("addressbook"), messagesWith, changed: () => publish("contacts.changed", {}),
+  });
+  if (sharedCalendars) {
+    contacts.push({ ...contacts[0], id: 901, addressBookId: 91, firstName: "Clara", lastName: "Wells", name: "Clara Wells", organization: "", hasPhoto: false, emails: entries([["home", "clara.wells@example.org"]]), phones: [] });
   }
-  if (subscribed === "fails") {
-    Object.assign(feeds[0], { unreadable: 2, subscription: { ...feeds[0].subscription, lastSuccess: new Date(now - 3 * day).toISOString(), lastError: [{ code: "feedNoAnswer", values: { host: "holidays.example.org" }, text: "holidays.example.org does not answer." }] } });
-  }
-  const zone = "Europe/Berlin";
-  /** What a clock on the wall says there, such as 2026-12-24T17:00. */
-  const local = (iso: string) => {
-    const { day, minutes } = wall(Date.parse(iso), zone);
-    return `${day}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-  };
-  const moment = (text: string, zone: string) => new Date(startOfDay(text.slice(0, 10), zone) + (Number(text.slice(11, 13)) * 60 + Number(text.slice(14, 16))) * 60_000).toISOString();
+  const { calendars, events, ...calendar } = fakeCalendar({
+    long, some, hidden: hiddenCalendars, onlyToRead: onlyCalendarsToRead, birthdays, subscribed, login, status: davStatus, shared: sharedCalendars, received: () => ofOthers("calendar").filter((c) => !isTaskList(c)),
+    taskLists, address: accounts[0]?.email ?? "", contacts, changed: () => publish("calendar.changed", {}),
+  });
   const rules = fakeRules(sieve, { accounts, mailboxes, refused, changed: () => publish("rules.changed", {}) });
   const contactGroups = fakeGroups({ contacts, given: givenGroups, changed: () => publish("contacts.changed", {}) });
   const lookSame = fakeDuplicates({ contacts, groups: contactGroups.groups, given: givenDuplicates, dropped: merging.dropped ?? [], warning: merging.warning, changed: () => publish("contacts.changed", {}), conflict });
@@ -601,144 +487,15 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const toDo = fakeTasks(withTasks ? more.tasks.map((x, i) => (long && i === 1 ? { ...x, title: `${x.title} ${word}`, notes: word } : x)) : [], {
     lists: taskLists, received: () => ofOthers("calendar").filter(isTaskList), many: manyTasks, status: davStatus, color: palette[4], publish, refused, moment, now,
   });
-  const events: CalendarEventDetails[] = more.events.filter((e) => some?.includes(e.eventId) ?? true).flatMap(({ weeks = 0, reminders = [], organizer, attendees = [], mine, ...e }) => {
-    const allDay = !e.start.includes("T");
-    const person = (name: string, addr: string, status: string) => ({ name, addr, status, optional: false, comment: "", told: "" as const });
-    return Array.from({ length: 2 * weeks + 1 }, (_, i): CalendarEventDetails => {
-      const at = (iso: string) => (allDay ? iso : new Date(Date.parse(iso) + (i - weeks) * 7 * day).toISOString());
-      const [start, end] = [at(e.start), at(e.end)];
-      return {
-        location: "", description: "", cancelled: false, ...e, title: long && e.eventId === 1 ? `${e.title} ${word}` : e.title, start, end, key: weeks ? start : "", allDay, repeats: weeks > 0, declined: false, incomplete: false,
-        url: "", timeZone: allDay ? "" : zone, recurrence: weeks ? "FREQ=WEEKLY" : "", organizer: organizer ? person(...organizer, "") : null, attendees: attendees.map((a) => person(...a)),
-        reminders: reminders.map((secondsBefore) => ({ secondsBefore })), times: { allDay, start: allDay ? start : local(start), end: allDay ? end : local(end), timeZone: allDay ? "" : zone },
-        etag: "1", mine: mine ? { address: accounts[0]?.email ?? "", senderId: 10, status: mine } : null, fixed: !!organizer, senderId: 0, canFollow: weeks > 0 && i > 0, unsent: 0,
-      };
-    });
-  });
-  if (sharedCalendars) {
-    const at = (id: number, calendarId: number, title: string, start: string, end: string, change: Partial<CalendarEventDetails> = {}): CalendarEventDetails => ({
-      ...events[0], eventId: id, calendarId, title, start, end, key: "", repeats: false, recurrence: "", location: "", description: "", attendees: [], organizer: null, mine: null, senderId: 0, reminders: [], canFollow: false,
-      times: { allDay: false, start: local(start), end: local(end), timeZone: zone }, ...change,
-    });
-    const tom = { name: "Tom", addr: "tom@example.org", status: "accepted", optional: false, comment: "", told: "" as const };
-    events.push(
-      at(801, 81, "Rehearsal", "2026-12-24T09:00:00Z", "2026-12-24T10:00:00Z", { reminders: [{ secondsBefore: 900 }] }),
-      at(802, 81, "Board meeting", "2026-12-24T11:00:00Z", "2026-12-24T12:00:00Z", { organizer: { ...tom, name: "Anna", addr: "anna@example.org" }, attendees: [tom] }),
-      at(821, 82, "", "2026-12-24T13:00:00Z", "2026-12-24T14:00:00Z", { busy: true, key: "2026-12-24T13:00:00Z" }),
-      at(822, 82, "Surgery hours", "2026-12-24T15:00:00Z", "2026-12-24T16:00:00Z"),
-    );
-    contacts.push({ ...contacts[0], id: 901, addressBookId: 91, firstName: "Clara", lastName: "Wells", name: "Clara Wells", organization: "", hasPhoto: false, emails: entries([["home", "clara.wells@example.org"]]), phones: [] });
-  }
   const passkeys = more.passkeys.map((name, i) => ({ id: i + 1, name, createdAt: new Date(now - 30 * day).toISOString(), lastUsedAt: i === 0 ? new Date(now - day).toISOString() : "", elsewhere: false, copied: copiedPasskey && i === 0 }));
   const silent: number[] = [];
   const logins = [{ id: 2, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile Safari/604.1", createdAt: new Date(now - 9 * day).toISOString(), lastSeenAt: new Date(now - day).toISOString(), method: "passkey", current: false }] satisfies LoginEntry[];
   let user = login ? "robin" : "";
   let lastId = 100;
-  const text = (code: ServerText[number]["code"], text: string) => [{ code, text }] as ServerText;
   let result: SignInResult | null = signedIn ? { accountId: 1, ...(signedIn === "badly" && { error: text("signInUsed", "This sign-in has ended.") }) } : null;
-  let removed: CalendarEventDetails[] = [];
-  const found = (id: number, key: string | null) => events.find((e) => e.eventId === id && (!key || e.key === key));
-  /** Takes over what the form has sent. */
-  function change(e: CalendarEventDetails, { title, location, description, times, reminder, calendarId }: Partial<NewEvent>) {
-    Object.assign(e, title != null && { title }, location != null && { location }, description != null && { description }, calendarId && { calendarId }, reminder && { reminders: reminder.secondsBefore === null ? [] : [{ secondsBefore: reminder.secondsBefore }] });
-    if (times) {
-      Object.assign(e, { times, allDay: times.allDay, timeZone: times.timeZone, start: times.allDay ? times.start : moment(times.start, times.timeZone), end: times.allDay ? times.end : moment(times.end, times.timeZone) });
-    }
-    publish("calendar.changed", {});
-    return { event: e } satisfies SavedEvent;
-  }
-  let loggedOut = out || setupCode !== "";
   const shares = new Map(Object.entries(given));
-  const people = ["robin", ...Object.keys(others)].map((name, i) => ({
-    id: i + 1, name, admin: admins.includes(name), locked: others[name] === "locked",
-    lastSeenAt: ["locked", "invited"].includes(others[name]) ? "" : new Date(now - i * 5 * hour).toISOString(),
-    invitedUntil: others[name] === "invited" ? new Date(now + 5 * day).toISOString() : "",
-  }));
-  let lastUser = people.length;
-  /** Who is logged in. */
-  let mine = 1;
-  const whoAmI = (): User => {
-    const { id, name, admin } = people.find((u) => u.id === mine)!;
-    return { id, name, admin };
-  };
-  /** Links that work, by their tokens. */
-  const links = new Map<string, number>();
-  const userList = (): UserList => {
-    const working = people.filter((u) => u.admin && !u.locked && !u.invitedUntil);
-    return {
-      users: people.map((u) => ({ ...u, lastAdmin: working.length === 1 && working[0] === u })).sort((a, b) => a.name.localeCompare(b.name)),
-      ...(!publicUrl && { noInvitations: text("invitationsNeedAddress", "Invitations need the address that users open. Whoever runs Scrinium has to set SCRINIUM_PUBLIC_URL.") }),
-    };
-  };
-  function inviteUser(id: number): UserInvitation {
-    links.forEach((user, token) => user === id && links.delete(token));
-    const token = `made-up-link-${++lastId}`.padEnd(43, "x");
-    links.set(token, id);
-    const expiresAt = new Date(now + 7 * day).toISOString();
-    people.find((u) => u.id === id)!.invitedUntil = expiresAt;
-    return { link: `https://mail.example.org/invite#${token}`, expiresAt };
-  }
-  const invited = (token: string) => people.find((u) => u.id === links.get(token));
-  const inviteOver = () => refused(404, { error: text("inviteOver", "This invitation does not work any more. Ask an administrator of Scrinium for a new one.") });
-  const userLocked = () => refused(403, { error: text("userLocked", "Your user is locked. An administrator of Scrinium can unlock it.") });
-  /** What only administrators may do, and for some of it after a confirmation. */
-  function manage(method: string, path: string, body: unknown): unknown {
-    const [, , , of, what] = path.split("/");
-    const u = people.find((p) => p.id === Number(of));
-    const change = (body ?? {}) as Partial<NewUser & PasswordReset & UserLock & UserRole>;
-    if (!whoAmI().admin) {
-      return refused(403, { error: text("onlyAdministrators", "Only administrators can do that.") });
-    }
-    if (path === "/admin/backups") {
-      return {
-        enabled: backups !== "off", size: 0,
-        ...((backups === "made" || backups === "failed") && { lastAt: new Date(now - day).toISOString(), size: 74_300_000 }),
-        ...(backups === "failed" && { error: text("backupNoRoom", "There is not enough free space for a backup.") }),
-      } satisfies BackupState;
-    }
-    if (method === "GET") {
-      return userList();
-    }
-    if (of && !u) {
-      return refused(404, { error: text("noSuchUser", "This user does not exist any more.") });
-    }
-    if (method === "POST" && what !== "admin" && change.password === undefined && !publicUrl) {
-      return refused(409, { error: userList().noInvitations });
-    }
-    if (confirmFirst && (method !== "PUT" && (of || change.admin) || (what === "admin" && change.admin))) {
-      return refused(403, { error: text("confirmFirst", "Confirm first who you are.") });
-    }
-    if (userList().users.some((l) => l.lastAdmin && l.id === u?.id) && (method === "DELETE" || change.locked || change.admin === false || (what === "password" && change.password === undefined))) {
-      return refused(409, { error: text("lastAdministrator", "This is the last administrator who can log in. Make someone else an administrator first.") });
-    }
-    if (!u) {
-      if (people.some((p) => p.name === change.name)) {
-        return refused(409, { error: text("userExists", "There is a user with this name already.") });
-      }
-      const id = ++lastUser;
-      people.push({ id, name: change.name!, admin: !!change.admin, locked: false, lastSeenAt: "", invitedUntil: "" });
-      return { id, ...(change.password === undefined && { invitation: inviteUser(id) }) } satisfies CreatedUser;
-    }
-    switch (what) {
-      case "invitation": return inviteUser(u.id);
-      case "password": u.lastSeenAt = u.invitedUntil = ""; return { ...(change.password === undefined && { invitation: inviteUser(u.id) }) } satisfies PasswordResetDone;
-      case "locked": Object.assign(u, { locked: change.locked, ...(change.locked && { lastSeenAt: "" }) }); break;
-      case "admin": u.admin = change.admin!; break;
-      default:
-        people.splice(people.indexOf(u), 1);
-        if (u.id === mine) {
-          loggedOut = true;
-        }
-        return { notice: text("userDeleted", "Scrinium has deleted everything it had of this user. Their mail stays on the mail servers, and their calendars and contacts on the calendar server. Their user on the calendar server has to be removed there.") } satisfies DeletedUser;
-    }
-    if (u.id === mine && u.locked) {
-      loggedOut = true;
-    }
-    return null;
-  }
   /** Of the user who is logged in. */
   const password = "geheim";
-  const wait = () => refused(429, { error: text("tooManyAttempts", "Too many failed attempts."), retryAfterSeconds: 30 });
   let lastDraft = 0;
   /** Takes a draft away, and tells the other windows. */
   function remove(id: number): Draft | undefined {
@@ -760,7 +517,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     if (failing.includes(`${method} ${path}`)) {
       return refused(500, { error: text("internalError", "Something went wrong on the server.") });
     }
-    if (loggedOut && !/^\/(auth|invite|setup)(\/|$)/.test(path)) {
+    if (people.loggedOut() && !/^\/(auth|invite|setup)(\/|$)/.test(path)) {
       return refused(401, { error: text("notLoggedIn", "Not logged in.") });
     }
     const aboutLater = later.answer(method, path, body);
@@ -786,8 +543,11 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     if (method === "GET" && path === "/messages/find") {
       return placeOf(query.get("ref")!, messages);
     }
-    if (path.startsWith("/admin/")) {
-      return manage(method, path, body);
+    for (const part of [people, addressBook, calendar]) {
+      const about = part.answer(method, path, query, body);
+      if (about !== undefined) {
+        return about;
+      }
     }
     // The kind in it is no number.
     const [, kind, target, whom] = /^\/shares\/(\w+)\/(\d+)(?:\/(\d+))?$/.exec(path) ?? [];
@@ -803,14 +563,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       if (onlyRead && permission === "write") {
         return refused(403, { error: text("onlySharedToRead", "Scrinium only reads this itself, so others can only get it to read.") });
       }
-      const u = people.find((p) => p.id === Number(whom))!;
+      const u = people.people.find((p) => p.id === Number(whom))!;
       shares.set(key, [...rest, ...(method === "PUT" ? [{ id: u.id, name: u.name, permission, locked: u.locked }] : [])].sort((a, b) => a.name.localeCompare(b.name)));
       return null;
     }
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
-      case "GET /auth/me": return !loggedOut ? whoAmI() : refused(401, { error: setupCode ? text("setupNeeded", "There is no user yet.") : text("notLoggedIn", "Not logged in.") });
+
       case "GET /preferences": return settings;
-      case "GET /users": return people.filter((u) => u.id !== mine && !u.locked).map(({ id, name }): OtherUser => ({ id, name }));
+      case "GET /users": return people.people.filter((u) => u.id !== people.whoAmI().id && !u.locked).map(({ id, name }): OtherUser => ({ id, name }));
       case "GET /shared": return received;
       case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); publish("shares.changed", {}); return null;
       case "PATCH /preferences": return Object.assign(settings, body);
@@ -895,7 +655,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         }
         return null;
       case "POST /search": return search(body as SearchRequest);
-      case "POST /search/contacts": return { contacts: contacts.filter((c) => c.name.toLowerCase().includes((body as SearchRequest).query.toLowerCase())).map(listed), more: false, skipped: false } satisfies FoundContacts;
+
       case "POST /search/calendar": return { events: [], more: false, skipped: false } satisfies FoundEvents;
       case "GET /templates": return templates;
       case "POST /templates": {
@@ -974,49 +734,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return { draftId: d.id };
       }
       case "GET /outbox": return outbox;
-      case "GET /addresses": return contacts.filter((c) => c.name.toLowerCase().includes(query.get("q")!.toLowerCase())).flatMap((c) => c.emails.map((e) => ({ name: c.name, addr: e.value })));
-      case "POST /auth/logout": loggedOut = true; return null;
-      case "POST /auth/login":
-        mine = people.find((u) => u.name === (body as LoginRequest).name)?.id ?? 1;
-        loggedOut = false;
-        return whoAmI();
-      case "POST /setup": {
-        const { code, name, password } = body as FirstUser;
-        if (!setupCode) {
-          return refused(404, { error: text("setupOver", "There is a user already.") });
-        }
-        if (tooManyAttempts) {
-          return wait();
-        }
-        if (code.replace(/[^\w]/g, "").toUpperCase() !== setupCode.replaceAll("-", "")) {
-          return refused(403, { error: text("wrongSetupCode", "This is not the setup code.") });
-        }
-        if (password.length < 12) {
-          return refused(400, { error: text("passwordTooShort", "Too short.") });
-        }
-        people[0].name = name;
-        mine = people[0].id;
-        setupCode = "";
-        loggedOut = false;
-        return whoAmI();
-      }
-      case "POST /invite/name": {
-        const u = invited((body as InvitationToken).token);
-        return tooManyAttempts ? wait() : !u ? inviteOver() : u.locked ? userLocked() : ({ name: u.name } satisfies InvitedUser);
-      }
-      case "POST /invite": {
-        const { token } = body as ChosenPassword;
-        const u = invited(token);
-        if (!u || u.locked) {
-          return u ? userLocked() : inviteOver();
-        }
-        links.delete(token);
-        u.invitedUntil = "";
-        mine = u.id;
-        loggedOut = false;
-        publish("session.ended", {}); // where they were logged in before
-        return whoAmI();
-      }
+
       case "GET /image-senders": return imageSenders;
       case "DELETE /image-senders": imageSenders = imageSenders.filter((a) => a !== (body as { address: string }).address); return null;
       case "GET /notifications": return { publicKey: secretKey ? "made-up" : "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent } satisfies NotificationSettings;
@@ -1031,7 +749,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "POST /auth/confirm": confirmFirst = false; return null;
       case "POST /password":
         if (tooManyAttempts) {
-          return wait();
+          return people.wait();
         }
         if ((body as PasswordChange).old !== password) {
           return refused(400, { error: text("wrongPassword", "That is not your password.") });
@@ -1039,7 +757,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         logins.length = 0;
         return null;
       case "GET /auth/passkeys": return { passkeys, ...(noPasskeys && { problem: text("passkeyInsecure", "Passkeys need https.") }) } satisfies PasskeySettings;
-      case "POST /auth/passkeys/options": return { challenge: "bWFkZXVw", rpId: "localhost", algorithms: [-7], existing: [], userHandle: "bWFkZXVw", userName: whoAmI().name } satisfies NewPasskeyRequest;
+      case "POST /auth/passkeys/options": return { challenge: "bWFkZXVw", rpId: "localhost", algorithms: [-7], existing: [], userHandle: "bWFkZXVw", userName: people.whoAmI().name } satisfies NewPasskeyRequest;
       case "POST /auth/passkeys": return null;
       case "PATCH /auth/passkeys/#": Object.assign(passkeys.find((p) => p.id === Number(path.split("/").at(-1)))!, body); return null;
       case "DELETE /auth/passkeys/#":
@@ -1053,126 +771,6 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /dav/account": return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
       case "PUT /dav/account": user = (body as DAVLogin).username; return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
       case "DELETE /dav/account": user = ""; return null;
-      case "GET /calendars": return { calendars: [...(login ? calendars : []), ...feeds, ...(born.shown ? [{ id: 0, name: "", color: palette[3], readOnly: true, serverReadOnly: true, hidden: born.hidden, unreadable: 0, invitations: false, birthdays: true }] : []), ...ofOthers("calendar").filter((c) => !isTaskList(c))], birthdays: { ...born }, status: davStatus() } satisfies Calendars;
-      case "PATCH /calendars/#": Object.assign([...calendars, ...feeds, ...taskLists].find((c) => c.id === id)!, body); return null;
-      case "DELETE /calendars/#": taskLists.splice(taskLists.findIndex((c) => c.id === id), 1); return null;
-      case "PATCH /calendars/birthdays": Object.assign(born, body as Partial<BirthdaysChange>); publish("calendar.changed", {}); return null;
-      case "POST /calendars/subscriptions/look":
-        if (!(body as CalendarAddress).address.startsWith("https://")) {
-          return refused(400, { error: text("feedAddress", "Enter an address that begins with https:// or webcal://.") });
-        }
-        return { name: "School holidays", color: "", host: "holidays.example.org", events: 12, leftOut: 1 } satisfies CalendarPreview;
-      case "POST /calendars/subscriptions": {
-        const { name, color } = body as NewSubscription;
-        feeds.push(feed(name, color));
-        return null;
-      }
-      case "PATCH /calendars/subscriptions/#": {
-        const c = feeds.find((f) => f.id === Number(path.split("/").at(-1)))!;
-        const { remind, ...look } = body as Partial<SubscriptionChange>;
-        Object.assign(c, look, { subscription: { ...c.subscription!, ...(remind != null && { remind }) } });
-        return null;
-      }
-      case "DELETE /calendars/subscriptions/#": feeds.splice(feeds.findIndex((f) => f.id === Number(path.split("/").at(-1))), 1); return null;
-      case "GET /calendar/events": {
-        const [from, to] = [query.get("from")!, query.get("to")!].map((t) => Date.parse(t));
-        const asked = query.get("timeZone")!;
-        const inside = (e: CalendarEventDetails) => (e.allDay ? startOfDay(e.start, asked) < to && startOfDay(e.end, asked) > from : Date.parse(e.start) < to && Date.parse(e.end) > from);
-        const found: CalendarPeriod["events"] = events.filter((e) => inside(e) && listedIn("calendar", e.calendarId) && (login || e.calendarId > 80));
-        const wholeDay = { eventId: 0, allDay: true, location: "", cancelled: false, declined: false, incomplete: false };
-        if (feeds.length > 0) {
-          found.push({ ...wholeDay, eventId: 950, calendarId: feeds[0].id, key: "", title: "Winter break", start: "2026-12-23", end: "2027-01-07", repeats: false });
-        }
-        for (const c of born.shown ? contacts : []) {
-          const [year, date] = c.birthday.startsWith("--") ? [0, c.birthday.slice(2)] : [Number(c.birthday.slice(0, 4)), c.birthday.slice(5)];
-          for (const y of c.birthday ? [2026, 2027] : []) {
-            const start = `${y}-${date}`;
-            if (startOfDay(start, asked) < to && startOfDay(addDays(start, 1), asked) > from) {
-              found.push({ ...wholeDay, calendarId: 0, key: `${c.id}:${start}`, title: c.name, start, end: addDays(start, 1), repeats: true, birthday: { contactId: c.id, age: year ? y - year : 0 } });
-            }
-          }
-        }
-        return { events: found, truncated: false } satisfies CalendarPeriod;
-      }
-      case "POST /calendar/events": {
-        const e: CalendarEventDetails = { ...events[0], eventId: 1000 + events.length, key: "", repeats: false, recurrence: "", organizer: null, attendees: [], mine: null, url: "", cancelled: false, canFollow: false };
-        events.push(e);
-        return change(e, body as NewEvent);
-      }
-      case "GET /calendar/events/#": return found(Number(path.split("/").at(-1)), query.get("key"));
-      case "PUT /calendar/events/#": {
-        const { etag, key, only, following, notify, times } = body as EventChange;
-        const e = found(Number(path.split("/").at(-1)), only || following ? key : null) ?? found(Number(path.split("/").at(-1)), null);
-        if (e?.etag !== etag) {
-          return refused(409, { error: text("eventConflict", "Someone else has changed it."), reason: e ? "changed" : "deleted", current: e ?? null } satisfies EventRefusal);
-        }
-        const others = e.senderId ? e.attendees.filter((a) => a.addr !== e.organizer?.addr) : [];
-        if (times && !notify && others.length > 0) {
-          return refused(409, { error: text("eventConflict", "The participants have to know."), reason: "notify", current: null, notices: others.map(({ name, addr }) => ({ name, addr, kind: "update" })) } satisfies EventRefusal);
-        }
-        if (times && !times.allDay && !only) {
-          // The others of the series go as far as this one.
-          const by = (start: keyof Pick<EventTimes, "start" | "end">) => Date.parse(moment(times[start], times.timeZone)) - Date.parse(e[start]);
-          const [first, last] = [by("start"), by("end")];
-          events.filter((x) => x !== e && x.eventId === e.eventId && x.start > e.start).forEach((x) => {
-            const [start, end] = [new Date(Date.parse(x.start) + first).toISOString(), new Date(Date.parse(x.end) + last).toISOString()];
-            Object.assign(x, { start, end, key: start, times: { ...times, start: local(start), end: local(end) } });
-          });
-        }
-        events.forEach((x) => x.eventId === e.eventId && (x.etag = String(Number(etag) + 1)));
-        const saved = change(e, body as EventChange);
-        if (e.repeats && !only) {
-          e.key = e.start;
-        }
-        return saved;
-      }
-      case "DELETE /calendar/events/#": {
-        const { key, only } = body as EventRemoval;
-        removed = events.filter((e) => e.eventId === Number(path.split("/").at(-1)) && (!only || e.key === key));
-        removed.forEach((e) => events.splice(events.indexOf(e), 1));
-        publish("calendar.changed", {});
-        return { undo: "1" } satisfies RemovedEvent;
-      }
-      case "POST /calendar/events/undo": events.push(...removed); return { event: removed[0] } satisfies SavedEvent;
-      case "POST /calendar/events/#/answer": {
-        const e = events.find((x) => x.eventId === Number(path.split("/")[3]))!;
-        Object.assign(e, { mine: { ...e.mine!, status: (body as EventAnswer).decision } });
-        publish("calendar.changed", {});
-        return { undo: "" } satisfies AnsweredInvitation;
-      }
-      case "GET /address-books": return { addressBooks: [...(login ? addressBooks : []), ...ofOthers("addressbook")].map((b) => ({ ...b, contacts: contacts.filter((c) => c.addressBookId === b.id).length })), status: login ? { state: "idle", lastSuccess: new Date(now).toISOString() } : null } satisfies AddressBooks;
-      case "PATCH /address-books/#": Object.assign(addressBooks.find((b) => b.id === Number(path.split("/").at(-1)))!, body); return null;
-      case "GET /contacts": return contacts.filter((c) => listedIn("addressbook", c.addressBookId) && (login || c.addressBookId > 80)).map(listed);
-      case "POST /contacts": {
-        const c: ContactDetails = { ...contacts[9], id: 1000 + contacts.length, etag: "0", firstName: "", lastName: "", emails: [], phones: [] };
-        contacts.push(c);
-        return changeContact(c, body as ContactChange);
-      }
-      case "GET /contacts/#": return contacts.find((c) => c.id === id);
-      case "GET /contacts/#/messages": return contacts.some((c) => c.id === id) ? messagesWith(contacts.find((c) => c.id === id)!) : undefined;
-      case "PUT /contacts/#": {
-        const c = contacts.find((x) => x.id === id);
-        const change = body as ContactChange;
-        if (!c || change.etag !== c.etag) {
-          return conflict(c ?? null);
-        }
-        if (change.addressBookId && change.addressBookId !== c.addressBookId) {
-          c.id += 500; // there it is another one
-        }
-        return changeContact(c, change);
-      }
-      case "DELETE /contacts/#": {
-        const at = contacts.findIndex((c) => c.id === id);
-        if (at < 0 || (body as ContactRemoval).etag !== contacts[at].etag) {
-          return conflict(contacts[at] ?? null);
-        }
-        [removedContact] = contacts.splice(at, 1);
-        publish("contacts.changed", {});
-        return { undo: "1" } satisfies RemovedContact;
-      }
-      case "POST /contacts/undo":
-        contacts.push(removedContact!);
-        return changeContact(removedContact!, {});
       case "GET /import": return { import: null } satisfies CurrentImport;
     }
     const view = /^\/views\/(\w+)$/.exec(path)?.[1] as View | undefined;
@@ -1237,7 +835,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     },
     /** Someone logs this browser out from elsewhere. */
     endSession({ silently = false } = {}) {
-      loggedOut = true;
+      people.logOut();
       if (!silently) {
         publish("session.ended", {});
       }
@@ -1245,7 +843,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     refreshes: () => refreshes,
     /** How many pages are connected for live updates. */
     connected: () => streams.size,
-    people,
+    people: people.people,
     shares,
     received: () => received,
     /** Something changes with what others share. */
@@ -1254,7 +852,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       publish("shares.changed", {});
     },
     /** Makes a link as an administrator does elsewhere, and returns its token. An earlier one is over. */
-    invite: (name: string) => inviteUser(people.find((u) => u.name === name)!.id).link.split("#")[1],
+    invite: (name: string) => people.inviteUser(people.people.find((u) => u.name === name)!.id).link.split("#")[1],
     addresses,
     /** Something that waits to be sent, and needs the user. */
     fillOutbox() {

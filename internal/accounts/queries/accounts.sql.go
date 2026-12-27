@@ -14,7 +14,8 @@ const account = `-- name: Account :one
 
 SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
     smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
-    COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc
+    COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc,
+    sieve_host, sieve_port, sieve_security, has_rules, reply_on, reply_from, reply_until
 FROM accounts WHERE id = ? AND user_id = ?
 `
 
@@ -43,6 +44,13 @@ type AccountRow struct {
 	OauthProvider string
 	AuthServer    string
 	SecretEnc     []byte
+	SieveHost     string
+	SievePort     int64
+	SieveSecurity string
+	HasRules      bool
+	ReplyOn       bool
+	ReplyFrom     string
+	ReplyUntil    string
 }
 
 // The columns of Account and Accounts are the same, so that Go can use one for the
@@ -70,6 +78,13 @@ func (q *Queries) Account(ctx context.Context, arg AccountParams) (AccountRow, e
 		&i.OauthProvider,
 		&i.AuthServer,
 		&i.SecretEnc,
+		&i.SieveHost,
+		&i.SievePort,
+		&i.SieveSecurity,
+		&i.HasRules,
+		&i.ReplyOn,
+		&i.ReplyFrom,
+		&i.ReplyUntil,
 	)
 	return i, err
 }
@@ -115,7 +130,8 @@ func (q *Queries) AccountUser(ctx context.Context, id int64) (int64, error) {
 const accounts = `-- name: Accounts :many
 SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
     smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
-    COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc
+    COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc,
+    sieve_host, sieve_port, sieve_security, has_rules, reply_on, reply_from, reply_until
 FROM accounts WHERE user_id = ? ORDER BY id
 `
 
@@ -139,6 +155,13 @@ type AccountsRow struct {
 	OauthProvider string
 	AuthServer    string
 	SecretEnc     []byte
+	SieveHost     string
+	SievePort     int64
+	SieveSecurity string
+	HasRules      bool
+	ReplyOn       bool
+	ReplyFrom     string
+	ReplyUntil    string
 }
 
 func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, error) {
@@ -170,6 +193,13 @@ func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, er
 			&i.OauthProvider,
 			&i.AuthServer,
 			&i.SecretEnc,
+			&i.SieveHost,
+			&i.SievePort,
+			&i.SieveSecurity,
+			&i.HasRules,
+			&i.ReplyOn,
+			&i.ReplyFrom,
+			&i.ReplyUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -186,26 +216,30 @@ func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, er
 
 const addAccount = `-- name: AddAccount :execlastid
 INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only,
+    sieve_host, sieve_port, sieve_security)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddAccountParams struct {
-	UserID       int64
-	DisplayName  string
-	Email        string
-	Color        sql.NullString
-	IMAPHost     string
-	IMAPPort     int
-	IMAPSecurity string
-	SMTPHost     string
-	SMTPPort     int
-	SMTPSecurity string
-	Username     string
-	Enabled      bool
-	SaveSent     bool
-	SaveDrafts   bool
-	ReadOnly     bool
+	UserID        int64
+	DisplayName   string
+	Email         string
+	Color         sql.NullString
+	IMAPHost      string
+	IMAPPort      int
+	IMAPSecurity  string
+	SMTPHost      string
+	SMTPPort      int
+	SMTPSecurity  string
+	Username      string
+	Enabled       bool
+	SaveSent      bool
+	SaveDrafts    bool
+	ReadOnly      bool
+	SieveHost     string
+	SievePort     int64
+	SieveSecurity string
 }
 
 func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, error) {
@@ -225,6 +259,9 @@ func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, 
 		arg.SaveSent,
 		arg.SaveDrafts,
 		arg.ReadOnly,
+		arg.SieveHost,
+		arg.SievePort,
+		arg.SieveSecurity,
 	)
 	if err != nil {
 		return 0, err
@@ -301,7 +338,7 @@ func (q *Queries) ForgetMailboxes(ctx context.Context, accountID int64) error {
 }
 
 const forgetPlaces = `-- name: ForgetPlaces :exec
-UPDATE accounts SET archive_folder = NULL, auth_server = '' WHERE id = ?
+UPDATE accounts SET archive_folder = NULL, auth_server = '', has_rules = 0, reply_on = 0 WHERE id = ?
 `
 
 func (q *Queries) ForgetPlaces(ctx context.Context, id int64) error {
@@ -361,6 +398,34 @@ func (q *Queries) SetAuthServer(ctx context.Context, arg SetAuthServerParams) (i
 	return result.RowsAffected()
 }
 
+const setRules = `-- name: SetRules :execrows
+UPDATE accounts SET has_rules = ?1, reply_on = ?2, reply_from = ?3, reply_until = ?4
+WHERE id = ?5 AND (has_rules, reply_on, reply_from, reply_until) <> (?1, ?2, ?3, ?4)
+`
+
+type SetRulesParams struct {
+	HasRules   bool
+	ReplyOn    bool
+	ReplyFrom  string
+	ReplyUntil string
+	ID         int64
+}
+
+// What was seen in the script on the server.
+func (q *Queries) SetRules(ctx context.Context, arg SetRulesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setRules,
+		arg.HasRules,
+		arg.ReplyOn,
+		arg.ReplyFrom,
+		arg.ReplyUntil,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setSecret = `-- name: SetSecret :exec
 UPDATE accounts SET auth_method = ?, oauth_provider = ?, secret_enc = ? WHERE id = ?
 `
@@ -384,27 +449,31 @@ func (q *Queries) SetSecret(ctx context.Context, arg SetSecretParams) error {
 
 const updateAccount = `-- name: UpdateAccount :exec
 UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-    smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, read_only = ?, updated_at = ?
+    smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, read_only = ?,
+    sieve_host = ?, sieve_port = ?, sieve_security = ?, updated_at = ?
 WHERE id = ?
 `
 
 type UpdateAccountParams struct {
-	DisplayName  string
-	Email        string
-	Color        sql.NullString
-	IMAPHost     string
-	IMAPPort     int
-	IMAPSecurity string
-	SMTPHost     string
-	SMTPPort     int
-	SMTPSecurity string
-	Username     string
-	Enabled      bool
-	SaveSent     bool
-	SaveDrafts   bool
-	ReadOnly     bool
-	UpdatedAt    string
-	ID           int64
+	DisplayName   string
+	Email         string
+	Color         sql.NullString
+	IMAPHost      string
+	IMAPPort      int
+	IMAPSecurity  string
+	SMTPHost      string
+	SMTPPort      int
+	SMTPSecurity  string
+	Username      string
+	Enabled       bool
+	SaveSent      bool
+	SaveDrafts    bool
+	ReadOnly      bool
+	SieveHost     string
+	SievePort     int64
+	SieveSecurity string
+	UpdatedAt     string
+	ID            int64
 }
 
 func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) error {
@@ -423,6 +492,9 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) er
 		arg.SaveSent,
 		arg.SaveDrafts,
 		arg.ReadOnly,
+		arg.SieveHost,
+		arg.SievePort,
+		arg.SieveSecurity,
 		arg.UpdatedAt,
 		arg.ID,
 	)

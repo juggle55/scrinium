@@ -76,7 +76,7 @@ Requirements: Go 1.27+, Node 24+, Podman (for the test servers and image).
 
 ```sh
 make deps        # first time: go mod tidy + npm ci
-make services-up # start throwaway test servers: GreenMail and Dovecot (mail), Radicale and RustiCal (calendars, contacts)
+make services-up # start throwaway test servers: GreenMail and Dovecot (mail, rules), Radicale and RustiCal (calendars, contacts)
 make rustical-user  # once: create the RustiCal user "dev" and print an app token for the tests
 make seed        # put a few test messages into alice@example.test
 

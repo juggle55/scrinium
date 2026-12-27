@@ -142,6 +142,8 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/accounts/$account/archive", body: `{"mailboxId":$mailbox}`, code: "noAccount", writes: true},
 		{path: "/api/v1/accounts/$ownAccount/archive", body: `{"mailboxId":$mailbox}`, code: "noFolder", writes: true},
 	},
+	"GET /api/v1/accounts/{id}/rules":       {{path: "/api/v1/accounts/$account/rules", code: "noAccount"}},
+	"PUT /api/v1/accounts/{id}/rules":       {{path: "/api/v1/accounts/$account/rules", body: `{"version":"","rules":[],"reply":{}}`, code: "noAccount", writes: true}},
 	"GET /api/v1/accounts/{id}/auth-server": {{path: "/api/v1/accounts/$account/auth-server", code: "noAccount"}},
 	"PUT /api/v1/accounts/{id}/auth-server": {{path: "/api/v1/accounts/$account/auth-server", body: `{"server":""}`, code: "noAccount", writes: true}},
 	"POST /api/v1/accounts/{id}/senders":    {{path: "/api/v1/accounts/$account/senders", body: `{"address":"x@x.test"}`, code: "noAccount", writes: true}},

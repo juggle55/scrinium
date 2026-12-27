@@ -198,7 +198,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
     enabled: !paused.includes(i + 1), imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
-    readOnly: readOnly.includes(i + 1), hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "",
+    readOnly: readOnly.includes(i + 1), hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "", hasRules: false,
     ...(google.includes(i + 1) ? { authMethod: "xoauth2", provider: "google" } : { authMethod: "password" }),
     senders: [
       { id: (i + 1) * 10, address: a.address, name: nameless.includes(i + 1) ? "" : more.me, signature: i === 0 ? more.signature : "", main: true, default: true, needsName: nameless.includes(i + 1) },
@@ -771,7 +771,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /accounts": return accounts;
       case "POST /accounts": {
         const { password: _, ...fields } = body as NewAccount;
-        const a: Account = { ...fields, displayName: fields.displayName || fields.email, id: ++lastId, hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "", senders: [{ id: ++lastId, address: fields.email, name: "", signature: "", main: true, default: true, needsName: true }] };
+        const a: Account = { ...fields, displayName: fields.displayName || fields.email, id: ++lastId, hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "", hasRules: false, senders: [{ id: ++lastId, address: fields.email, name: "", signature: "", main: true, default: true, needsName: true }] };
         accounts.push(a);
         return a;
       }

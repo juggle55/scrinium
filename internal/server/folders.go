@@ -57,16 +57,29 @@ func (s *server) createFolder(ctx context.Context, in byIDWith[folderPlace]) (ou
 	return out, folderError(err)
 }
 
+// renamedFolder says what did not follow.
+type renamedFolder struct {
+	Warning phrase.Text `json:"warning,omitempty"`
+}
+
 // renameFolder gives a folder another name or another place.
-func (s *server) renameFolder(ctx context.Context, in byIDWith[folderPlace]) error {
+func (s *server) renameFolder(ctx context.Context, in byIDWith[folderPlace]) (out renamedFolder, err error) {
 	folder, err := s.may(ctx, access.Write, access.Mailbox, in.ID)
 	if err != nil {
-		return err
+		return out, err
 	}
 	if err := s.mayParent(ctx, in.Body.ParentID); err != nil {
-		return err
+		return out, err
 	}
-	return folderError(s.opts.Sync.RenameFolder(ctx, folder.Owner, in.ID, in.Body.ParentID, in.Body.Name))
+	accountID, before, err := s.opts.Mail.Folder(ctx, folder.Owner, in.ID)
+	if err != nil {
+		return out, folderError(err)
+	}
+	if err := s.opts.Sync.RenameFolder(ctx, folder.Owner, in.ID, in.Body.ParentID, in.Body.Name); err != nil {
+		return out, folderError(err)
+	}
+	out.Warning = s.rulesFollow(ctx, folder.Owner, in.ID, accountID, before)
+	return out, nil
 }
 
 // folderContents is what the user has to know before a folder is deleted or emptied.

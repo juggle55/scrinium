@@ -30,6 +30,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/later"
+	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/mail/templates"
@@ -167,6 +168,9 @@ func run() error {
 		return fmt.Errorf("start bringing messages back: %w", err)
 	}
 
+	mailRules := rules.NewService(accountStore, mailStore, hub)
+	defer mailRules.Close()
+
 	davSync := davstore.NewSyncer(davStore, hub, davstore.Options{})
 	defer davSync.Close()
 	if err := davSync.Start(); err != nil {
@@ -208,6 +212,7 @@ func run() error {
 			Unsubscribe:     unsubscribe.New(publicnet.Contains, nil),
 			Send:            sender,
 			Later:           putOff,
+			Rules:           mailRules,
 			Devices:         devices,
 			Shares:          shareStore,
 			Push:            notifier,

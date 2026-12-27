@@ -100,8 +100,10 @@ overrides:
     overrides:
       # SQLite has no booleans.
       - {column: accounts.enabled, go_type: bool}
+      - {column: accounts.has_rules, go_type: bool}
       - {column: accounts.notify, go_type: bool}
       - {column: accounts.read_only, go_type: bool}
+      - {column: accounts.reply_on, go_type: bool}
       - {column: accounts.save_drafts, go_type: bool}
       - {column: accounts.save_sent, go_type: bool}
       - {column: contacts.has_photo, go_type: bool}

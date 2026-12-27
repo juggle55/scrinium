@@ -109,11 +109,7 @@ func TestTaskLists(t *testing.T) {
 	if len(lists.Lists) != 2 || lists.Status == nil || lists.Lists[1].Open != 1 || !lists.Lists[1].WithEvents {
 		t.Fatalf("%+v", lists)
 	}
-	// As a real server lists it.
 	todo := lists.Lists[0].ID
-	if _, err := s.db.Exec(`UPDATE dav_collections SET events = 0 WHERE id = ?`, todo); err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range s.calendars(s.alice).Calendars {
 		if c.ID == todo {
 			t.Error("a list of tasks is among the calendars")

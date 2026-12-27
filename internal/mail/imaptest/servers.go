@@ -1,10 +1,11 @@
 package imaptest
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
-	"time"
 )
 
 // Server is a real mail server, with a user of its own for the test. It creates users when they log
@@ -28,7 +29,7 @@ func EachServer(t *testing.T, about string, test func(t *testing.T, s Server)) {
 			if os.Getenv(s.setting) == "" {
 				t.Skip("it is not running, start it with: make services-up")
 			}
-			test(t, Server{s.name, s.port, fmt.Sprint("localhost:", s.port), fmt.Sprint(about, time.Now().UnixNano()), s.password})
+			test(t, Server{s.name, s.port, fmt.Sprint("localhost:", s.port), about + strings.ToLower(rand.Text()), s.password})
 		})
 	}
 }

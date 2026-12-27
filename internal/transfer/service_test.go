@@ -584,7 +584,6 @@ func TestImportTasks(t *testing.T) {
 		t.Error(got)
 	}
 	// A list of tasks takes no events.
-	b.Exec(fmt.Sprintf(`UPDATE dav_collections SET events = 0 WHERE id = %d`, todo))
 	if _, err := b.s.Preview(context.Background(), 1, b.read(file).ID, []Target{again, again}); !errors.Is(err, davstore.ErrWrongUse) {
 		t.Errorf("%v", err)
 	}

@@ -1,6 +1,8 @@
 package davtest
 
 import (
+	"bytes"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -49,6 +51,14 @@ func NewProxy(t *testing.T, s Server) *Proxy {
 	// out on it, and Go does not repeat a PROPFIND.
 	pass.Transport = &http.Transport{DisableKeepAlives: true}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Scrinium sends a request at once, and so must this. If the body comes after the head,
+		// RustiCal may have refused the request already and closed the connection, and its
+		// answer is lost.
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			panic(http.ErrAbortHandler)
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		p.mu.Lock()
 		before, after, late := p.before == r.Method || p.before == "*", p.after == r.Method, p.late
 		breaks := p.breaks

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "./browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, until, wide } from "./browser.mjs";
 // In the same process, so that there is one browser and one server for all pages.
 import "./screens/calendar.test.mjs";
 import "./screens/compose.test.mjs";
@@ -215,7 +215,7 @@ inBrowser("filters", "/", wide, async (page, api) => {
   await ask(page, "all('[data-list] li[data-message] button')[0].click()");
   await until(page, "document.body.innerText.includes('Hi everyone') && folders().innerText.includes('11')");
   assert.equal(await ask(page, "subjects()[0]"), "Christmas with Grandma: who is bringing what?");
-  assert.equal(api.messages.find((m) => m.id === 1001).seen, true);
+  await happens(() => api.messages.find((m) => m.id === 1001).seen);
   await page.reload();
   await until(page, "button('Ungelesen').ariaPressed === 'true' && subjects().length === 12");
   await click(page, "Mit Anhang");
@@ -240,7 +240,7 @@ inBrowser("shortcuts", "/", wide, async (page, api) => {
   await until(page, "location.pathname === '/m/1001'");
   await page.press("s");
   await until(page, "button('Markieren')");
-  assert.equal(message(1001).flagged, false);
+  await happens(() => !message(1001).flagged);
   await until(page, "document.body.innerText.includes('Hi everyone')");
   await until(page, "!document.querySelector('li[data-message=\"1001\"]').innerText.includes('Ungelesen')");
   await page.press("u");
@@ -251,11 +251,12 @@ inBrowser("shortcuts", "/", wide, async (page, api) => {
   await until(page, "location.pathname === '/m/1003'");
   await page.press("!");
   await until(page, "location.pathname === '/m/1004' && document.querySelector('[role=status]').innerText.includes('Spam-Ordner')");
+  await happens(() => role(1003) === "junk");
   assert.deepEqual([1001, 1002, 1003].map(role), ["archive", "trash", "junk"]);
   assert.deepEqual(actions().map((a) => a.action), ["unflag", "unseen", "archive", "trash", "junk"]);
   await click(page, "Rückgängig");
   await until(page, "subjects().includes('Audit on January 10')");
-  assert.equal(role(1003), "inbox");
+  await happens(() => role(1003) === "inbox");
 
   await page.press("x");
   await until(page, "document.querySelector('[data-list]').innerText.includes('1 ausgewählt')");
@@ -309,10 +310,10 @@ inBrowser("selecting several, and taking it back", "/", wide, async (page, api) 
   // The third account has no archive, so it asks. The other message has gone there.
   await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Club')");
   await page.press("Escape");
-  assert.equal(api.messages.find((m) => m.id === 1001).mailboxId, 103);
+  await happens(() => api.messages.find((m) => m.id === 1001).mailboxId === 103);
   await click(page, "Rückgängig");
   await until(page, "subjects()[0].startsWith('Christmas')");
-  assert.equal(api.messages.find((m) => m.id === 1001).mailboxId, 100);
+  await happens(() => api.messages.find((m) => m.id === 1001).mailboxId === 100);
 });
 
 inBrowser("selecting on a phone", "/", phone, async (page) => {
@@ -386,7 +387,7 @@ inBrowser("the refresh button turns while accounts are syncing", "/", wide, asyn
   assert.equal(await ask(page, "button('Aktualisieren').ariaBusy"), null);
   await click(page, "Aktualisieren");
   await until(page, "button('Aktualisieren').ariaBusy === 'true'");
-  assert.equal(api.refreshes(), 1);
+  await happens(() => api.refreshes() === 1);
   [1, 2, 3].forEach((accountId) => api.publish("account.status", { accountId, state: "idle", lastSuccess: "" }));
   await until(page, "button('Aktualisieren').ariaBusy === null");
 });
@@ -427,6 +428,7 @@ inBrowser("previews appear without moving anything", "/", wide, async (page, api
   await ask(page, "(document.querySelector('[data-list] li[data-message]').closest('.overflow-y-auto').scrollTop = 130, true)");
   await until(page, `document.querySelector('li[data-message="1010"]')`);
   await ask(page, `(document.querySelector('li[data-message="1010"] button').focus({ preventScroll: true }), true)`);
+  await quiet(api);
   const before = await ask(page, at);
   const asked = api.asked.length;
   api.messages.forEach((m, i) => (m.snippet = texts[i]));

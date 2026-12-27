@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, inBrowser, phone, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, until, wide } from "../browser.mjs";
 import { alert, answer, atOnce, choose, closeForm, field, hasAsked, loaded, never, notice, path, stored, words } from "../writing.mjs";
 
 const logIn = async (page) => {
@@ -379,6 +379,7 @@ inBrowser("files can be dropped anywhere on the form, and nowhere else", "/m/100
   await until(page, overlay);
   assert.equal(await drag("drop", field), true);
   await until(page, `!${overlay} && button('Photo.png entfernen')`);
+  await happens(() => api.drafts[0].attachments.length > 0);
   assert.deepEqual(api.drafts[0].attachments.map((a) => a.name), ["Photo.png"]);
 });
 

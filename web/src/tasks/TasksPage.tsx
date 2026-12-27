@@ -215,23 +215,25 @@ function QuickAdd({ lists, due }: { lists: TaskList[]; /** In "Today", a new one
   const input = useRef<HTMLInputElement>(null);
   const list = lists.find((l) => l.id === (listId || lastList())) ?? lists.find((l) => !l.hidden && !l.owner) ?? lists[0];
   const add = useMutation({
-    mutationFn: (title: string) => api.createTask({ listId: list.id, title, ...(due && { due: { at: due, allDay: true, timeZone: "" } }) }, { timeZone: currentZone() }),
-    onSuccess: async ({ undo, warning, task }) => {
+    scope: { id: "newTasks" }, // one after the other: nobody waits before typing the next one
+    mutationFn: ({ title, listId }: { title: string; listId: number }) => api.createTask({ listId, title, ...(due && { due: { at: due, allDay: true, timeZone: "" } }) }, { timeZone: currentZone() }),
+    onSuccess: ({ undo, warning, task }) => {
       rememberList(task.listId);
-      await reloadTasks();
+      void reloadTasks();
       if (warning) {
         notify(say(warning), true, undoable(undo));
       }
     },
-    onError: (err, title) => {
-      setTitle((now) => now || title); // nothing that was typed is lost
-      notify(t.tasks.notCreated({ reason: err.message }), true);
+    onError: (err, { title }) => {
+      // Nothing that was typed is lost, also if the next one is there already.
+      setTitle((now) => now || title);
+      notify(t.tasks.notAdded({ title, reason: err.message }), true);
     },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (title.trim() && !add.isPending) {
-      add.mutate(title.trim());
+    if (title.trim()) {
+      add.mutate({ title: title.trim(), listId: list.id });
       setTitle("");
       input.current?.focus();
     }
@@ -248,7 +250,7 @@ function QuickAdd({ lists, due }: { lists: TaskList[]; /** In "Today", a new one
           ))}
         </Select>
       )}
-      <Button type="submit" icon="add" aria-label={t.tasks.adding} disabled={!title.trim() || add.isPending} className="shrink-0 max-md:!px-3.5">
+      <Button type="submit" icon="add" aria-label={t.tasks.adding} disabled={!title.trim()} className="shrink-0 max-md:!px-3.5">
         <span className="max-md:hidden">{t.tasks.adding}</span>
       </Button>
     </form>

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, until, wide } from "../browser.mjs";
 import { path } from "../writing.mjs";
 
 const day = "/calendar/day/2026-12-24";
@@ -33,6 +33,7 @@ inBrowser("shared calendars are below one's own, and can be hidden there", day, 
   await until(page, `!${event(801)} && ${event(822)} && ${box("Geteilt von anna", "Choir")} && !${box("Geteilt von anna", "Choir")}.checked`);
   await ask(page, `${box("Geteilt von anna", "Choir")}.click()`);
   await until(page, event(801));
+  await happens(() => api.asked.filter((a) => a.startsWith("PATCH")).length > 1);
   assert.deepEqual(api.asked.filter((a) => a.startsWith("PATCH")), ['PATCH /shared/11 {"hidden":true}', 'PATCH /shared/11 {"hidden":false}']);
 }, shared);
 
@@ -53,7 +54,7 @@ for (const [size, at] of [[wide, day], [phone, day], [wide, "/contacts"]]) {
     await until(page, `${fold}.ariaExpanded === "false" && !${box("Geteilt von anna", name)}`);
     if (at === day) {
       // Its events stay, and the other list is another one.
-      assert.ok(await ask(page, `!!${event(801)} && !!${box("Geteilt von tom", "Practice")}`));
+      await until(page, `${event(801)} && ${box("Geteilt von tom", "Practice")}`);
       api.share(api.received().map((r) => (r.owner === "anna" ? { ...r, state: "stopped" } : r)));
       await until(page, `${section("Geteilt von anna")}.innerText.includes("neu verbinden")`); // that shows all the same
     }

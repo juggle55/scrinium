@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
 
 const rows = "document.querySelectorAll('[data-list] li[data-contact]').length > 0";
 const names = "all('[data-list] li[data-contact]').map((li) => li.querySelector('button > span:last-child > span').innerText)";
@@ -92,7 +92,8 @@ for (const width of [320, 390, 768, 1024, 1200, 1440]) {
 }
 
 inBrowser("a contact: addresses and numbers first, then the messages, then the rest", "/contacts/1", wide, async (page) => {
-  await until(page, `${latest}.length === 5`);
+  // The names of the address book and of the accounts come with requests of their own.
+  await until(page, `${latest}.length === 5 && ${panel}.innerText.includes("Adressbuch") && ${latest}[0].querySelector("[role=img][aria-label=Personal]")`);
   const text = await ask(page, `${panel}.innerText`);
   const order = ["Anna Bennett", "Architect, Studio North", "anna.bennett@example.org", "+1 202 555 0123", "Letzte Nachrichten", "Christmas with Grandma", "Alle Nachrichten mit anna.bennett@example.org", "4 Linden Street", "https://studio-north.example", "Annie", "14. März 1986", "Brussels sprouts", "Adressbuch"];
   const places = order.map((what) => text.indexOf(what));
@@ -256,6 +257,7 @@ inBrowser("the order by first or last name", "/contacts", wide, async (page, api
   assert.deepEqual(await ask(page, "[button('Nachname').ariaPressed, button('Vorname').ariaPressed]"), ["true", "false"]);
   await click(page, "Vorname");
   await until(page, `${names}[0] === "Anna Bennett" && button("Vorname").ariaPressed === "true"`);
+  await happens(() => sent(api, "PATCH /preferences ").length > 0);
   assert.deepEqual(sent(api, "PATCH /preferences "), [{ contactOrder: "first" }]);
 });
 
@@ -312,7 +314,7 @@ inBrowser("address books: hidden ones, the lock and the dialog", "/contacts", wi
   assert.equal(await ask(page, `[...${column}.querySelectorAll("[aria-label='nur lesen']")].length`), 1);
   await ask(page, `[...${column}.querySelectorAll("label")].find((l) => l.innerText.trim() === "Club").click()`);
   await until(page, `!${names}.includes("Petra Lane") && document.querySelector("[data-list]").innerText.includes("9 Kontakte")`);
-  assert.equal(api.addressBooks[1].hidden, true);
+  await happens(() => api.addressBooks[1].hidden);
   await click(page, "Adressbuch Club ändern");
   await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Dieses Adressbuch nur lesen')");
   await page.press("Escape");
@@ -322,7 +324,7 @@ inBrowser("address books: hidden ones, the lock and the dialog", "/contacts", wi
 inBrowser("a read-only contact opens, but cannot change", "/contacts/3", phone, async (page) => {
   await loaded(page);
   assert.deepEqual(await ask(page, "[button('Kontakt ändern'), button('Mehr'), button('Schreiben')].map(Boolean)"), [false, false, true]);
-  assert.equal(await ask(page, `${panel}.querySelectorAll("dl [aria-label='nur lesen']").length`), 1);
+  await until(page, `${panel}.querySelectorAll("dl [aria-label='nur lesen']").length === 1`);
 });
 
 inBrowser("nothing new where all address books are read-only", "/contacts", { width: 1024 }, async (page) => {

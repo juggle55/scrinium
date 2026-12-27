@@ -75,9 +75,9 @@ inBrowser("the share is among all inboxes if one wants that", "/settings/shared"
   await until(page, `${box("In allen Posteingängen")}.checked && !${box("benachrichtigen")}.checked`);
   await click(page, "Alle Konten");
   await until(page, `${path("/")} && ${there(8001, 1001)}`);
-  assert.ok(await ask(page, `${row(8001)}.innerHTML.includes("${office}")`)); // whose it is
+  await until(page, `${row(8001)}.innerHTML.includes("${office}")`); // whose it is
   assert.ok(await ask(page, `${row(8001)}.innerText.includes("anna")`));
-  assert.ok(await ask(page, `folders().innerText.includes("anna")`));
+  await until(page, `folders().innerText.includes("anna")`);
 }, mail);
 
 inBrowser("hidden shares are gone from the mail", "/settings/shared", wide, async (page) => {
@@ -91,7 +91,7 @@ inBrowser("a share that ends while its folder is open", "/mailbox/800/m/8001", w
   await until(page, `heading() === "Rehearsal on Thursday" && button(${JSON.stringify(office)})`);
   api.share([]);
   await until(page, `${main}.includes("anna teilt diesen Ordner nicht mehr mit dir")`);
-  assert.equal(await ask(page, `!!button(${JSON.stringify(office)})`), false);
+  await until(page, `!button(${JSON.stringify(office)})`);
 }, mail);
 
 inBrowser("the owner has to connect the account again", "/mailbox/800", wide, async (page, api) => {
@@ -111,7 +111,7 @@ inBrowser("the search finds shared mail and says whose it is", "/search", wide, 
 
 inBrowser("on phones, the shares are in the drawer", "/", phone, async (page) => {
   await click(page, "Menü");
-  await until(page, `${drawer}?.querySelector("button[aria-label='${office}']")`);
+  await until(page, `${drawer}?.querySelector("button[aria-label='${office}']:enabled")`); // once its folders are known
   await ask(page, `${drawer}.querySelector("button[aria-label='${office}']").click()`);
   await until(page, `${path("/mailbox/800")} && ${drawer}?.innerText.includes("Geteilt von anna")`);
   const small = `[...${drawer}.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 48).map((b) => b.outerHTML.slice(0, 120))`;

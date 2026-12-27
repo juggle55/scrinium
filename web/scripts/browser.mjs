@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { Chrome, findChrome } from "./chrome.mjs";
+import { Chrome, findChrome, slow } from "./chrome.mjs";
 import { serve } from "./screens.mjs";
 
 const path = findChrome();
@@ -64,12 +64,20 @@ export async function happens(what) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
+/** Waits until the page asks the server for nothing more, such as after it was opened. */
+export async function quiet(api) {
+  for (let asked = -1; asked !== api.asked.length; ) {
+    asked = api.asked.length;
+    await new Promise((resolve) => setTimeout(resolve, slow ? 1500 : 250));
+  }
+}
+/** Clicks what has this name, as soon as it can be used. */
 export const click = async (page, name) => {
   const button = `button(${JSON.stringify(name)})`;
   do {
-    await until(page, button);
+    await until(page, `${button} && !${button}.disabled`);
     // It may have been drawn again since, or be gone for a moment.
-  } while (!(await page.run(`(() => { const b = ${button}; b?.click(); return !!b; })()`)));
+  } while (!(await page.run(`(() => { const b = ${button}; const can = !!b && !b.disabled; if (can) b.click(); return can; })()`)));
 };
 /** Clicks as a mouse or a finger does, in the middle of something. */
 export const press = async (page, element) => {

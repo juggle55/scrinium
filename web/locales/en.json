@@ -1342,6 +1342,7 @@
     "restored": "It is as before",
     "notDone": "Not changed. {reason}",
     "notCreated": "Not added. {reason}",
+    "notAdded": "Not added: “{title}”. {reason}",
     "discardText": "The task has not been saved.",
     "discarded": "The task was not saved.",
     "goneText": "Creating it again gives it no subtasks.",

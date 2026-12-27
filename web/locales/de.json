@@ -1342,6 +1342,7 @@
     "restored": "Alles ist wie vorher",
     "notDone": "Nicht geändert. {reason}",
     "notCreated": "Nicht hinzugefügt. {reason}",
+    "notAdded": "Nicht hinzugefügt: „{title}“. {reason}",
     "discardText": "Die Aufgabe ist noch nicht gespeichert.",
     "discarded": "Die Aufgabe wurde nicht gespeichert.",
     "goneText": "Legst du sie neu an, hat sie keine Unteraufgaben.",

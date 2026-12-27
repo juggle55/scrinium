@@ -18,6 +18,7 @@ Less to do by hand (milestone M14, in progress).
 - **"Later" in the menu** lists what is put away and what waits for an answer, and changes the time of each.
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is
   uploaded with a tap anywhere on its button.
+- Several new tasks can be typed one after the other without waiting. If one could not be added, the message names it.
 
 ## v0.13.0
 

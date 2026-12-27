@@ -119,12 +119,26 @@ inBrowser("a line and Enter is a new task", "/tasks/today", wide, async (page, a
   assert.deepEqual(sent(api, "POST /tasks").at(-1), { listId: 72, title: "Nuts" });
 }, T);
 
+inBrowser("several new tasks do not wait for each other", "/tasks/today", wide, async (page, api) => {
+  await until(page, rows);
+  const go = api.slowDown("POST /tasks");
+  await ask(page, "document.querySelector('[data-tasks] form input').focus()");
+  for (const title of ["Buy stamps", "Water the plants", "Nuts"]) {
+    await page.type(title);
+    await page.press("Enter");
+    await until(page, "document.querySelector('[data-tasks] form input').value === ''");
+  }
+  go();
+  await until(page, `["Buy stamps", "Water the plants", "Nuts"].every((title) => ${titles}.includes(title))`);
+  assert.deepEqual(sent(api, "POST /tasks").map((x) => x.title), ["Buy stamps", "Water the plants", "Nuts"]);
+}, T);
+
 inBrowser("what could not be added is still there", "/tasks/today", wide, async (page) => {
   await until(page, rows);
   await ask(page, "document.querySelector('[data-tasks] form input').focus()");
   await page.type("Buy stamps");
   await page.press("Enter");
-  await until(page, `${notice}.includes("Nicht hinzugefügt")`);
+  await until(page, `${notice}.includes("Nicht hinzugefügt: „Buy stamps“")`);
   assert.equal(await ask(page, "document.querySelector('[data-tasks] form input').value"), "Buy stamps");
 }, { ...T, failing: ["POST /tasks"] });
 

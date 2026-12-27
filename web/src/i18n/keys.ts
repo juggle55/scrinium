@@ -1480,6 +1480,7 @@ export type Texts = {
       soon: string;
       today: string;
     };
+    notAdded: (args: { title: string; reason: string }) => string;
     notCreated: (args: { reason: string }) => string;
     notDone: (args: { reason: string }) => string;
     notes: string;

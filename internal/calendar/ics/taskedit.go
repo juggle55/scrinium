@@ -500,12 +500,6 @@ func Kept(sent, stored string) (repeats, reminders, parent bool) {
 	return !x.Repeats || y.Repeats, len(x.now.alarms) <= len(y.now.alarms), x.Parent == y.Parent
 }
 
-// HasTask is whether an object is a task.
-func HasTask(data string) bool {
-	t, err := ParseTask(data)
-	return err == nil && t != nil
-}
-
 // Repeats tells whether a text has a repeating task.
 func Repeats(data string) bool {
 	t, err := ParseTask(data)

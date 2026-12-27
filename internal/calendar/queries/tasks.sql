@@ -35,9 +35,6 @@ JOIN tasks AS t ON t.collection_id = c.id JOIN dav_objects AS o ON o.id = t.obje
 WHERE ((c.user_id = @user_id AND NOT c.hidden) OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = @user_id AND w.collection_id = c.id AND NOT w.hidden AND w.remind))
     AND NOT t.done AND instr(o.data, 'BEGIN:VALARM') > 0;
 
--- name: TaskData :one
-SELECT o.etag, o.data, t.parent FROM dav_objects AS o JOIN tasks AS t ON t.object_id = o.id WHERE o.id = ?;
-
 -- name: SetRepeatsLost :exec
 UPDATE dav_collections SET repeats_lost = ? WHERE id = ?;
 

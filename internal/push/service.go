@@ -272,6 +272,68 @@ func (s *Service) announce(a audience, messages []mailsync.Arrival) error {
 	return nil
 }
 
+// Returned tells a user about messages that were put away and are back. It does not block.
+func (s *Service) Returned(userID, accountID int64, messages []int64) {
+	s.aboutLater(userID, accountID, messages, "back", func(list []cache.Arrival, detail auth.NotifyDetail, w phrase.Notification) (title, body, path string) {
+		var sender, subject string
+		if len(list) == 1 && detail != auth.NotifyNothing {
+			sender = shorten(list[0].Sender, maxTitle-20) // a word is in front
+		}
+		if detail == auth.NotifySubject {
+			subject = shorten(list[0].Subject, maxBody)
+		}
+		title, body = w.Back(len(list), sender, subject)
+		if len(list) > 1 {
+			return title, body, "/"
+		}
+		return title, body, fmt.Sprintf("/mailbox/%d/m/%d", list[0].MailboxID, list[0].ID)
+	})
+}
+
+// Unanswered tells a user about their own messages that nobody has answered.
+func (s *Service) Unanswered(userID, accountID int64, messages []int64) {
+	s.aboutLater(userID, accountID, messages, "unanswered", func(list []cache.Arrival, detail auth.NotifyDetail, w phrase.Notification) (title, body, path string) {
+		var subject string
+		if len(list) == 1 && detail == auth.NotifySubject {
+			subject = shorten(list[0].Subject, maxBody)
+		}
+		title, body = w.Unanswered(len(list), subject)
+		if len(list) > 1 {
+			return title, body, "/later"
+		}
+		return title, body, fmt.Sprintf("/mailbox/%d/m/%d", list[0].MailboxID, list[0].ID)
+	})
+}
+
+// aboutLater sends one notification to all devices of a user that want to hear of an account.
+func (s *Service) aboutLater(userID, accountID int64, messages []int64, tag string,
+	say func(list []cache.Arrival, detail auth.NotifyDetail, w phrase.Notification) (title, body, path string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.start("later", func() error {
+		devices, err := s.store.targetIDs(s.ctx, userID, accountID)
+		if err != nil || len(devices) == 0 {
+			return err
+		}
+		list, err := s.mail.Arrivals(s.ctx, userID, messages)
+		if err != nil || len(list) == 0 {
+			return err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, id := range devices {
+			s.start("sending", func() error {
+				return s.deliver(id, time.Time{}, func(t target) notification {
+					n := notification{Tag: fmt.Sprintf("%s-%d", tag, list[0].ID), Language: t.language}
+					n.Title, n.Body, n.Path = say(list, auth.NotifyDetail(t.detail), phrase.NotificationIn(t.language))
+					return n
+				})
+			})
+		}
+		return nil
+	})
+}
+
 // notification is read by web/public/sw.js.
 type notification struct {
 	Title string `json:"title"`

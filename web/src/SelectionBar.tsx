@@ -4,7 +4,7 @@ import { IconButton } from "./ui/IconButton";
 import { Menu, type MenuItem } from "./ui/Menu";
 
 /** What can be done with messages, one or many. */
-export type MessageActions = Record<"archive" | "junk" | "remove" | "move" | "toggleSeen" | "toggleFlag", (list: Target[]) => void>;
+export type MessageActions = Record<"archive" | "putAway" | "junk" | "remove" | "move" | "toggleSeen" | "toggleFlag", (list: Target[]) => void>;
 
 /** What is possible with them. */
 export type Offered = {
@@ -14,7 +14,12 @@ export type Offered = {
   seenChangeable: boolean;
   /** Whether all are in the junk folder, so that the same button takes them out of it. */
   isJunk: boolean;
+  /** Whether they can be put away until later, or get another time. */
+  canPutAway: boolean;
 };
+
+/** Puts messages away until a time. */
+export const putAwayItem = () => ({ label: t.putAway.menu, icon: "outbox", shortcut: "z" }) as const;
 
 /** Moves messages into the junk folder, or out of it. */
 export const junkItem = (isJunk: boolean) =>
@@ -36,7 +41,7 @@ type Props = Offered & {
 };
 
 /** In place of the filters while messages are selected: selects all, and changes the selected ones. */
-export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, onEnd, does, changeable, seenChangeable, isJunk }: Props) {
+export default function SelectionBar({ chosen, count, loaded, more, onToggleAll, onEnd, does, changeable, seenChangeable, isJunk, canPutAway }: Props) {
   const unread = chosen.some((m) => !m.seen);
   const seen: MenuItem = { label: unread ? t.list.markAsRead : t.list.markAsUnread, icon: "envelope", shortcut: "u", onSelect: () => does.toggleSeen(chosen) };
   const items: MenuItem[] = [
@@ -47,6 +52,7 @@ export default function SelectionBar({ chosen, count, loaded, more, onToggleAll,
           { label: sameAccount(chosen) ? t.move : t.list.moveOneAccount, icon: "move", disabled: !sameAccount(chosen), onSelect: () => does.move(chosen) } satisfies MenuItem,
         ]
       : []),
+    ...(canPutAway ? [{ ...putAwayItem(), onSelect: () => does.putAway(chosen) } satisfies MenuItem] : []),
     ...(changeable ? [{ ...junkItem(isJunk), onSelect: () => does.junk(chosen) } satisfies MenuItem] : []),
   ];
   return (

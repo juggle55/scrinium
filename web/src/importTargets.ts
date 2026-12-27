@@ -16,7 +16,7 @@ export function newTarget(s: ImportSource, places: Place[], index: number, unnam
   if (namesake(newName, places)) {
     return undefined;
   }
-  return { ...nowhere, newName, color: s.kind === "events" ? s.color || palette[index % palette.length] : "" };
+  return { ...nowhere, newName, color: s.kind !== "contacts" ? s.color || palette[index % palette.length] : "" };
 }
 
 /**

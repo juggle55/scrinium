@@ -94,6 +94,9 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/messages/{id}/invitation":  {needsServer},
 	"POST /api/v1/messages/{id}/unsubscribe": {needsServer},                                  // nothing changes on that one
 	"POST /api/v1/messages/actions":          {onlyHere, account, account, account, account}, // the first marks as read
+	"POST /api/v1/later":                     {account},
+	"PUT /api/v1/messages/{id}/await":        {account},
+	"DELETE /api/v1/messages/{id}/await":     {account},
 	"POST /api/v1/accounts/{id}/mailboxes":   {account},
 	"PATCH /api/v1/mailboxes/{id}":           {account},
 	"DELETE /api/v1/mailboxes/{id}":          {account},
@@ -138,6 +141,13 @@ var whenReadOnly = map[string][]string{
 	"DELETE /api/v1/calendar/events/{id}":         {oneCalendar},
 	"POST /api/v1/calendar/events/{id}/answer":    {oneCalendar},
 	"POST /api/v1/calendar/events/{id}/invite":    {oneCalendar},
+
+	"POST /api/v1/tasks/lists":  {takesNothing},
+	"POST /api/v1/search/tasks": {takesNothing},
+	"POST /api/v1/tasks":        {oneCalendar, oneCalendar},
+	"POST /api/v1/tasks/undo":   {oneCalendar},
+	"PUT /api/v1/tasks/{id}":    {oneCalendar, oneCalendar, oneCalendar},
+	"DELETE /api/v1/tasks/{id}": {oneCalendar},
 
 	"POST /api/v1/address-books":         {takesNothing},
 	"POST /api/v1/address-books/refresh": {takesNothing},
@@ -233,7 +243,7 @@ func TestEveryRouteRefusesWhatIsReadOnly(t *testing.T) {
 		}
 		rec := s.request(s.alice, pattern, c, alice.with(alice))
 		// Each message has its own result, unless the folder to move it to is refused.
-		if rec.Code != http.StatusForbidden && !(rec.Code == oneByOne && strings.HasSuffix(pattern, "/actions")) || !strings.Contains(rec.Body.String(), `"code":"`+want+`"`) {
+		if rec.Code != http.StatusForbidden && !(rec.Code == oneByOne && (strings.HasSuffix(pattern, "/actions") || strings.HasSuffix(pattern, "/later"))) || !strings.Contains(rec.Body.String(), `"code":"`+want+`"`) {
 			t.Errorf("%s %s: %d %s, want %s", pattern, c.body, rec.Code, rec.Body, want)
 		}
 		if after := dump(t, s.db); after != before {

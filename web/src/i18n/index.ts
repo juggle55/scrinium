@@ -116,7 +116,7 @@ export function say(text: ServerText = []): string {
     .join(" ");
 }
 
-/** What both calendars and address books need. */
+/** What calendars, lists of tasks and address books need. */
 export type CollectionTexts = Pick<
   Texts["calendar"],
   "create" | "change" | "changeOne" | "name" | "save" | "remove" | "removeText" | "typeName" | "removeForGood" | "removed" | "readOnly" | "readOnlyNote" | "serverReadOnly"

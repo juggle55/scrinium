@@ -23,10 +23,10 @@ type Content struct {
 }
 
 var (
-	// Calendars for events (RFC 4791).
+	// Calendars for events and tasks (RFC 4791).
 	Calendars = &Content{
 		wellKnown: "/.well-known/caldav", home: "C:calendar-home-set", homes: func(p Prop) *hrefs { return p.CalendarHomes },
-		properties: `<A:calendar-color/><C:supported-calendar-component-set/>`, is: Prop.isEventCalendar,
+		properties: `<A:calendar-color/><C:supported-calendar-component-set/>`, is: func(p Prop) bool { return p.holds("VEVENT") || p.holds("VTODO") },
 		multiget: "C:calendar-multiget", data: "C:calendar-data",
 	}
 	// AddressBooks for contacts (RFC 6352).
@@ -43,6 +43,8 @@ type Collection struct {
 	Name     string
 	Color    string // #rrggbb or #rrggbbaa, empty if the server has none
 	ReadOnly bool
+	// Events and Tasks say what a calendar can hold. Address books have neither.
+	Events, Tasks bool
 	// SyncToken changes with the content. It is empty if the server has none.
 	SyncToken string
 }
@@ -151,16 +153,17 @@ func (c *Client) Collections(ctx context.Context, content *Content, homes []stri
 				if r.Prop.SyncToken != nil {
 					token = *r.Prop.SyncToken
 				}
-				out = append(out, Collection{r.Path, r.name(), r.Prop.color(), r.Prop.readOnly(), token})
+				out = append(out, Collection{Path: r.Path, Name: r.name(), Color: r.Prop.color(), ReadOnly: r.Prop.readOnly(),
+					Events: r.Prop.holds("VEVENT"), Tasks: r.Prop.holds("VTODO"), SyncToken: token})
 			}
 		}
 	}
 	return out, nil
 }
 
-// isEventCalendar leaves out address books, task lists and the like. A
-// calendar that does not say what it holds accepts everything.
-func (p Prop) isEventCalendar() bool {
+// holds says whether it is a calendar for this component, such as VEVENT. One that does not
+// say what it holds accepts everything.
+func (p Prop) holds(component string) bool {
 	if p.ResourceType == nil || p.ResourceType.Calendar == nil {
 		return false
 	}
@@ -168,7 +171,7 @@ func (p Prop) isEventCalendar() bool {
 		return true
 	}
 	for _, comp := range p.Components.Comp {
-		if strings.EqualFold(comp.Name, "VEVENT") {
+		if strings.EqualFold(comp.Name, component) {
 			return true
 		}
 	}

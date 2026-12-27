@@ -23,6 +23,14 @@ export function obstacle(messages: Concerned[], accounts: Account[] | undefined,
   return messages.some((m) => !m.seen || !m.seenOnServer) ? undefined : "readElsewhere";
 }
 
+/** Whether messages can be put away until later, or get another time: only one's own, and nothing that is thrown away or not sent yet. */
+export function canPutAway(messages: Concerned[], accounts: Account[] | undefined, mailboxes: Mailbox[] | undefined): boolean {
+  return messages.every((m) => {
+    const role = mailboxes?.find((b) => b.id === m.mailboxId)?.role;
+    return role !== "drafts" && role !== "junk" && role !== "trash" && accounts?.some((a) => a.id === m.accountId && !a.readOnly);
+  });
+}
+
 /**
  * The addresses to choose from: those of accounts in use, and the one a draft already has. Nothing can be sent from a
  * read-only account.

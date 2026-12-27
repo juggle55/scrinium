@@ -1,7 +1,8 @@
-import { api, type Action, type ActionResult, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Template, type TemplateContent } from "./api";
+import { api, type Action, type ActionResult, type ActionResults, type AddressBook, type Calendar, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Remind, type TaskList, type Template, type TemplateContent } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
-import { conversationKey, mailboxesQuery, viewsQuery } from "./queries";
+import { pickedTime } from "./format";
+import { conversationKey, laterQuery, mailboxesQuery, viewsQuery } from "./queries";
 import { queryClient } from "./session";
 import type { ShareTarget } from "./sharing";
 import { createStore } from "./store";
@@ -18,6 +19,8 @@ export type Dialog =
   | { kind: "choose"; title: string; options: { label: string; run: () => void }[]; onCancel?: () => void }
   /** Without a calendar, it creates one. */
   | { kind: "calendar"; calendar?: Calendar }
+  /** The same for a list of tasks. */
+  | { kind: "taskList"; list?: TaskList }
   /** A calendar from an address. Without one, it subscribes to it. */
   | { kind: "subscription"; calendar?: Calendar }
   /** The same for an address book. */
@@ -30,6 +33,10 @@ export type Dialog =
   | { kind: "unsubscribe"; message: MessageDetail }
   /** Asks when to send a message. */
   | { kind: "sendLater"; onPick: (at: string) => void }
+  /** Asks until when to put something away. */
+  | { kind: "putAway"; onPick: (at: string) => void }
+  /** Asks when to remind the user if nobody answers. */
+  | { kind: "remindMe"; onPick: (remind: Remind) => void }
   /** Asks who is there, and then goes on. */
   | { kind: "identity"; run: () => void }
   /** With whom to share something. */
@@ -126,7 +133,30 @@ export async function act(messages: Target[], action: Action, options: Options =
   if (messages.length === 0) {
     return;
   }
-  const mine: Pending = { ids: new Set(messages.map((m) => m.id)), ...effects[action] };
+  await carryOut(
+    messages,
+    effects[action],
+    (ids) => api.messageActions({ ids, action, ...options }),
+    (results, failure) => report(messages, action, options, results, failure),
+  );
+}
+
+/** Whether a message is in the folder for later. */
+export const isAway = (m: Target) => roleOf(m) === "later";
+
+/** Puts messages away until a time, or gives those that are away another one. */
+export async function putAway(messages: Target[], at: string) {
+  const stay = messages.every(isAway);
+  await carryOut(messages, stay ? {} : { hidden: true }, (ids) => api.putAway({ ids, at }), (results, failure) => {
+    const n = results.filter((r) => r.ok).length;
+    const time = pickedTime(at);
+    tell(messages, results, failure, n > 0 ? (stay ? t.putAway.changed({ n, time }) : t.putAway.done({ n, time })) : undefined);
+  });
+}
+
+/** Shows an effect at once, asks the server in parts, and says how it went. */
+async function carryOut(messages: Target[], effect: Omit<Pending, "ids">, send: (ids: number[]) => Promise<ActionResults>, done: (results: ActionResult[], failure: string) => void) {
+  const mine: Pending = { ids: new Set(messages.map((m) => m.id)), ...effect };
   update({ pending: [...store.get().pending, mine], notice: undefined });
 
   const results: ActionResult[] = [];
@@ -134,15 +164,14 @@ export async function act(messages: Target[], action: Action, options: Options =
   try {
     for (let i = 0; i < messages.length; i += maxIds) {
       const ids = messages.slice(i, i + maxIds).map((m) => m.id);
-      results.push(...(await api.messageActions({ ids, action, ...options })).results);
+      results.push(...(await send(ids)).results);
     }
   } catch (err) {
     failure = (err as Error).message;
   }
-  const done = new Set(results.filter((r) => r.ok).map((r) => r.id));
-  const kept = { ...mine, ids: done };
+  const kept = { ...mine, ids: new Set(results.filter((r) => r.ok).map((r) => r.id)) };
   update({ pending: store.get().pending.map((p) => (p === mine ? kept : p)) });
-  report(messages, action, options, results, failure);
+  done(results, failure);
   await reloadMail();
   update({ pending: store.get().pending.filter((p) => p !== kept) });
 }
@@ -154,6 +183,7 @@ export async function reloadMail() {
     queryClient.invalidateQueries({ queryKey: conversationKey }),
     queryClient.invalidateQueries({ queryKey: mailboxesQuery.queryKey }),
     queryClient.invalidateQueries({ queryKey: viewsQuery.queryKey }),
+    queryClient.invalidateQueries({ queryKey: laterQuery.queryKey }),
   ]).catch(() => {});
 }
 
@@ -179,11 +209,8 @@ function report(messages: Target[], action: Action, options: Options, results: A
     });
   }
 
-  const errors = results.filter((r) => !r.ok && !r.code);
-  const failed = failure ? messages.length - results.length + errors.length : errors.length;
   const count = results.filter((r) => r.ok).length;
-  const undoable = results.filter((r) => r.movedFrom);
-  const parts: string[] = [];
+  let text: string | undefined;
   if (count > 0 && effects[action].hidden) { // flags are visible in the list
     const target = mailbox(options.mailboxId);
     const texts: Partial<Record<Action, string>> = {
@@ -194,8 +221,17 @@ function report(messages: Target[], action: Action, options: Options, results: A
       delete: t.actions.deleted({ n: count }),
       move: target ? t.actions.moved({ n: count, folder: folderLabel(target) }) : t.actions.movedElsewhere({ n: count }),
     };
-    parts.push(`${texts[action]}${failed > 0 ? "." : ""}`);
+    text = texts[action];
   }
+  tell(messages, results, failure, text);
+}
+
+/** Says what was done, if there is something to say, and what was not. What has moved can be moved back. */
+function tell(messages: Target[], results: ActionResult[], failure: string, text?: string) {
+  const errors = results.filter((r) => !r.ok && !r.code);
+  const failed = failure ? messages.length - results.length + errors.length : errors.length;
+  const undoable = results.filter((r) => r.movedFrom);
+  const parts = text ? [`${text}${failed > 0 ? "." : ""}`] : [];
   if (failed > 0) {
     parts.push(t.actions.notChanged({ n: failed, reason: failure || say(errors[0].error) }));
   }

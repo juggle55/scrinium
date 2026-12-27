@@ -95,6 +95,7 @@ func (r *reader) file(f Upload, unpack bool) error {
 	switch {
 	case strings.Contains(head, "BEGIN:VCALENDAR"):
 		r.add(source{kind: calendar.Kind, Contents: ics.ReadFile(text, r.now)}, name)
+		r.add(source{kind: calendar.TaskKind, Contents: ics.ReadTasks(text, r.now)}, name)
 	case strings.Contains(head, "BEGIN:VCARD"):
 		r.add(source{kind: contacts.Kind, Contents: vcard.ReadFile(text)}, name)
 	case strings.EqualFold(path.Ext(f.Name), ".csv"):

@@ -101,4 +101,26 @@ inBrowser("the settings create, change and delete them", "/settings/mail", wide,
   await until(page, "!button('Danke ändern')");
   assert.deepEqual(api.templates.map((x) => x.name), ["Einladung", "Rechnung"]);
 }, { templates: two(), formatting: true });
+
+inBrowser("a template that is not saved is not lost without asking", "/settings/mail", wide, async (page, api) => {
+  const asks = `${dialog}?.innerText.includes("Die Vorlage ist noch nicht gespeichert.")`;
+  await click(page, "Danke ändern");
+  await until(page, "document.querySelector('textarea')?.value.startsWith('Danke!')");
+  // Nothing was written, so nothing is asked.
+  await click(page, "Einladung ändern");
+  await until(page, "document.querySelector('textarea') === null || !document.querySelector('textarea').value.startsWith('Danke!')");
+  await click(page, "Neue Vorlage");
+  await until(page, "document.activeElement.tagName === 'INPUT'");
+  await page.type("Halb fertig");
+  await click(page, "Danke ändern");
+  await until(page, asks);
+  await page.press("Escape");
+  await until(page, `!${dialog}`);
+  assert.equal(await ask(page, "[...document.querySelectorAll('input')].some((i) => i.value === 'Halb fertig')"), true);
+  await click(page, "Kalender");
+  await until(page, asks);
+  await ask(page, `[...${dialog}.querySelectorAll("button")].find((b) => b.innerText === "Verwerfen").click()`);
+  await until(page, "location.pathname.startsWith('/calendar')");
+  assert.equal(api.templates.length, 2);
+}, { templates: two() });
 });

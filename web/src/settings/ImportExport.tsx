@@ -4,7 +4,7 @@ import { api, requestForm, type Import, type ImportProblem, type ImportSource, t
 import { say, t } from "../i18n";
 import { newTarget, targetFor, type Choice, type Place } from "../importTargets.ts";
 import { Failure } from "../parts";
-import { addressBooksQuery, calendarsQuery, davAccountQuery, importPreviewKey, importQuery } from "../queries";
+import { addressBooksQuery, calendarsQuery, davAccountQuery, importPreviewKey, importQuery, taskListsQuery } from "../queries";
 import { queryClient } from "../session";
 import { Button, LinkButton } from "../ui/Button";
 import { Check, Field, Select } from "../ui/Field";
@@ -66,11 +66,12 @@ export default function ImportExport() {
 /** Asks where everything goes, and says what would happen. */
 function Plan({ current }: { current: Import }) {
   const calendars = useQuery(calendarsQuery).data?.calendars;
+  const lists = useQuery(taskListsQuery).data?.lists;
   const books = useQuery(addressBooksQuery).data?.addressBooks;
   const [choices, setChoices] = useState<Record<number, Choice>>({});
   const [replace, setReplace] = useState(false);
-  const ready = !!calendars && !!books;
-  const places = (s: ImportSource): Place[] => ((s.kind === "events" ? calendars : books) ?? []).filter((p) => !p.readOnly && !p.owner);
+  const ready = !!calendars && !!lists && !!books;
+  const places = (s: ImportSource): Place[] => ((s.kind === "events" ? calendars : s.kind === "tasks" ? lists : books) ?? []).filter((p) => !p.readOnly && !p.owner);
   const targets: ImportTarget[] = current.sources.map((s, i) => targetFor(s, places(s), choices[i], i, t.transfer.unnamed));
   const somewhere = targets.some((x) => x.collectionId || x.newName);
   const preview = useQuery({
@@ -96,7 +97,7 @@ function Plan({ current }: { current: Import }) {
           return (
             <li key={i} className="space-y-1">
               <p className="font-medium break-words">
-                {s.name || t.transfer.unnamed} <span className="font-normal text-muted">· {(s.kind === "events" ? t.transfer.events : t.transfer.contacts)({ n: s.entries })}</span>
+                {s.name || t.transfer.unnamed} <span className="font-normal text-muted">· {(s.kind === "contacts" ? t.transfer.contacts : t.transfer[s.kind])({ n: s.entries })}</span>
               </p>
               {s.entries > 0 && (
                 <Field label={t.transfer.into}>
@@ -110,7 +111,7 @@ function Plan({ current }: { current: Import }) {
                       </option>
                     ))}
                     {newTarget(s, places(s), i, t.transfer.unnamed) && (
-                      <option value="new">{(s.kind === "events" ? t.transfer.newCalendar : t.transfer.newAddressBook)({ name: s.name || t.transfer.unnamed })}</option>
+                      <option value="new">{(s.kind === "events" ? t.transfer.newCalendar : s.kind === "tasks" ? t.transfer.newTaskList : t.transfer.newAddressBook)({ name: s.name || t.transfer.unnamed })}</option>
                     )}
                     <option value="none">{t.transfer.leaveOut}</option>
                   </Select>
@@ -122,7 +123,7 @@ function Plan({ current }: { current: Import }) {
                     p.new > 0 && t.transfer.isNew({ n: p.new }),
                     p.same > 0 && t.transfer.isSame({ n: p.same }),
                     p.different > 0 && t.transfer.isDifferent({ n: p.different }),
-                    p.elsewhere > 0 && (s.kind === "events" ? t.transfer.isInOtherCalendar : t.transfer.isInOtherBook)({ n: p.elsewhere }),
+                    p.elsewhere > 0 && (s.kind === "events" ? t.transfer.isInOtherCalendar : s.kind === "tasks" ? t.transfer.isInOtherList : t.transfer.isInOtherBook)({ n: p.elsewhere }),
                     p.twice > 0 && t.transfer.isTwice({ n: p.twice }),
                   ]
                     .filter(Boolean)

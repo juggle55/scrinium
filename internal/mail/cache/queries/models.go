@@ -30,6 +30,9 @@ type Message struct {
 	HasAttachments bool
 	Snippet        sql.NullString
 	Conversation   sql.NullInt64
+	ReturnedAt     sql.NullString
+	ListedAt       string
+	Automatic      bool
 }
 
 type SeenHere struct {

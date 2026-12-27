@@ -48,7 +48,7 @@ func TestReadFile(t *testing.T) {
 	if got := strings.Join(problems, ","); !strings.HasPrefix(got, "No end@") || !strings.Contains(got, "No start@") || !strings.Contains(got, "Second@") || len(problems) != 3 {
 		t.Errorf("problems %s", got)
 	}
-	if c.Name != "Work, mostly" || c.Others != 1 {
+	if c.Name != "Work, mostly" || c.Others != 0 {
 		t.Errorf("name %q, %d others", c.Name, c.Others)
 	}
 	series := texts["Series"]

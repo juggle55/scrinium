@@ -157,6 +157,8 @@ var (
 	Calendar = shareable(onServer("calendar", (*queries.Queries).CalendarOwners), (*queries.Queries).CollectionShares)
 	Event    = shareable(onServer("event", (*queries.Queries).EventOwners), (*queries.Queries).ObjectShares)
 
+	Task = shareable(onServer("task", (*queries.Queries).TaskOwners), (*queries.Queries).ObjectShares)
+
 	AddressBook = shareable(onServer("address book", (*queries.Queries).AddressBookOwners), (*queries.Queries).CollectionShares)
 	Contact     = shareable(onServer("contact", (*queries.Queries).ContactOwners), (*queries.Queries).ObjectShares)
 

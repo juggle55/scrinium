@@ -23,10 +23,10 @@ func NewPath(collection, ending string) string {
 	return strings.TrimSuffix(collection, "/") + "/" + strings.ToLower(rand.Text()) + ending
 }
 
-// MakeCalendar creates a calendar for events.
-func (c *Client) MakeCalendar(ctx context.Context, path, name, color string) error {
+// MakeCalendar creates a calendar for one component: VEVENT, or VTODO for a list of tasks.
+func (c *Client) MakeCalendar(ctx context.Context, path, name, color, component string) error {
 	body := xmlHeader + `<C:mkcalendar ` + namespaces + `><D:set><D:prop>` + look(&name, &color) +
-		`<C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>`
+		`<C:supported-calendar-component-set><C:comp name="` + component + `"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>`
 	_, err := c.do(ctx, "MKCALENDAR", path, http.Header{"Content-Type": {"application/xml; charset=utf-8"}}, []byte(body))
 	return err
 }

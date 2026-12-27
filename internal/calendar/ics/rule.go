@@ -131,10 +131,26 @@ func (r *rule) iteratorFrom(from time.Time) rrule.Next {
 	return iterate(opt)
 }
 
-func iterate(opt rrule.ROption) rrule.Next {
+// iterate contains the crashes of rrule-go on what does not exist, such as the tenth Friday of a
+// month, or in the year 0. There is no date then.
+func iterate(opt rrule.ROption) (next rrule.Next) {
+	none := func() (time.Time, bool) { return time.Time{}, false }
+	defer func() {
+		if recover() != nil {
+			next = none
+		}
+	}()
 	set, err := rrule.NewRRule(opt)
 	if err != nil {
-		return func() (time.Time, bool) { return time.Time{}, false }
+		return none
 	}
-	return set.Iterator()
+	dates := set.Iterator()
+	return func() (t time.Time, ok bool) {
+		defer func() {
+			if recover() != nil {
+				t, ok = none()
+			}
+		}()
+		return dates()
+	}
 }

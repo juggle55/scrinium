@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { ImportSource } from "./apiTypes";
 import { newTarget, targetFor } from "./importTargets.ts";
 
-const source = (kind: "events" | "contacts", name: string, entries = 1): ImportSource => ({ kind, name, entries, color: "", problems: 0, others: 0, columns: [] });
+const source = (kind: ImportSource["kind"], name: string, entries = 1): ImportSource => ({ kind, name, entries, color: "", problems: 0, others: 0, columns: [] });
 const places = [
   { id: 1, name: "Home", readOnly: false },
   { id: 2, name: "Work", readOnly: false },
@@ -16,6 +16,8 @@ test("where the entries of a file go", () => {
   };
   assert.equal(where(source("events", "work "), places, undefined, 0, "Import"), 2);
   assert.equal(where(source("events", "Club"), places, undefined, 0, "Import"), "Club");
+  assert.equal(where(source("tasks", "work"), places, undefined, 0, "Import"), 2);
+  assert.equal(where(source("tasks", "Club"), places, undefined, 0, "Import"), "Club");
   assert.equal(where(source("contacts", "Club"), places, undefined, 0, "Import"), 1);
   assert.equal(where(source("contacts", "Club"), places, "new", 0, "Import"), "Club");
   assert.equal(where(source("contacts", ""), [], undefined, 0, "Import"), "Import");

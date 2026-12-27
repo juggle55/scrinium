@@ -69,6 +69,10 @@ func (s *server) messageActions(ctx context.Context, in with[actionRequest]) (ac
 	if err != nil {
 		return actionResults{}, err
 	}
+	return explainResults(results), nil
+}
+
+func explainResults(results []mailsync.Result) actionResults {
 	out := make([]actionResult, 0, len(results))
 	for _, r := range results {
 		a := actionResult{ID: r.ID, OK: r.Err == nil, MovedFrom: r.MovedFrom}
@@ -77,7 +81,7 @@ func (s *server) messageActions(ctx context.Context, in with[actionRequest]) (ac
 		}
 		out = append(out, a)
 	}
-	return actionResults{out}, nil
+	return actionResults{out}
 }
 
 // act changes the messages for their owners. There is a result for every id.
@@ -191,6 +195,8 @@ func explainAction(err error) (text phrase.Text, code actionCode) {
 		return phrase.Gone.Say(), ""
 	case errors.Is(err, access.ErrSharedToRead):
 		return phrase.OnlyReading.Say(), ""
+	case errors.Is(err, errOnlyOwner):
+		return phrase.OnlyOwner.Say(), ""
 	case errors.Is(err, mailsync.ErrOwnerHasNoArchive):
 		return phrase.OwnerHasNoArchive.Say(), ""
 	case errors.Is(err, mailsync.ErrOwnerHasDeleted):

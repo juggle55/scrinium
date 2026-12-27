@@ -573,3 +573,27 @@ func TestSharedInbox(t *testing.T) {
 		e.never("")
 	}
 }
+
+func TestLater(t *testing.T) {
+	for _, tt := range []struct{ detail, language, back, several, unanswered string }{
+		{"subject", "", "Back: Ada|Hi", "Scrinium|2 messages are back", "Nobody has answered you yet|Hi"},
+		{"sender", "de", "Wieder da: Ada|", "Scrinium|2 Nachrichten sind wieder da", "Dir hat noch niemand geantwortet|"},
+		{"none", "", "Scrinium|A message is back", "Scrinium|2 messages are back", "Nobody has answered you yet|"},
+	} {
+		e := newEnv(t)
+		ids := e.deliver("Ada: Hi", "Bob: Ho")
+		e.exec(`UPDATE messages SET seen = 1`) // so that they are not new
+		e.exec(`UPDATE users SET notify_detail = ?, language = ?`, tt.detail, tt.language)
+		one := fmt.Sprintf("|/mailbox/%d/m/%d", e.inbox, ids[0])
+		e.service.Returned(1, 5, ids[:1])
+		e.eventually(tt.back + one)
+		e.service.Returned(1, 5, ids)
+		e.eventually(tt.back + one + "\n" + tt.several + "|/")
+		e.service.Unanswered(1, 5, ids[:1])
+		all := tt.back + one + "\n" + tt.several + "|/\n" + tt.unanswered + one
+		e.eventually(all)
+		e.must(e.store.SetNotify(t.Context(), 1, 5, false))
+		e.service.Returned(1, 5, ids)
+		e.never(all)
+	}
+}

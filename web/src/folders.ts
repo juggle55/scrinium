@@ -1,7 +1,7 @@
 import type { Mailbox } from "./api";
 import { t } from "./i18n/index.ts";
 
-const order = ["inbox", "drafts", "sent", "archive", "junk", "trash"];
+const order = ["inbox", "drafts", "sent", "later", "archive", "junk", "trash"];
 
 export type Folder = { mailbox: Mailbox; label: string; depth: number };
 
@@ -19,8 +19,13 @@ export function sortFolders(mailboxes: Mailbox[]): Folder[] {
   return [...known, ...others];
 }
 
+/** What Scrinium calls the folder for later when it creates it. */
+const laterName = "Later";
+
 export function folderLabel(m: Mailbox): string {
-  return m.role ? t.folders[m.role] : folderPath(m).join(" / ");
+  // The only one with a purpose that can be renamed.
+  const renamed = m.role === "later" && leafName(m) !== laterName;
+  return m.role && !renamed ? t.folders[m.role] : folderPath(m).join(" / ");
 }
 
 /** The name of a folder without those around it. */

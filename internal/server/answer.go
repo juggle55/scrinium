@@ -246,6 +246,8 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusNotFound, phrase.NoCalendar.Say()
 	case errors.Is(err, davstore.ErrReadOnly):
 		return http.StatusForbidden, phrase.CalendarReadOnly.Say()
+	case errors.Is(err, davstore.ErrWrongUse):
+		return http.StatusConflict, phrase.CalendarWrongUse.Say()
 	case errors.Is(err, davstore.ErrNoLogin), errors.Is(err, davstore.ErrChanged):
 		return http.StatusConflict, phrase.EnterCalendarLogin.Say()
 	case errors.Is(err, davstore.ErrPasswordNeeded):

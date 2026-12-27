@@ -68,6 +68,12 @@ SELECT id, account_id, name, COALESCE(role, '') AS role FROM mailboxes WHERE acc
 -- name: ArchiveFolder :one
 SELECT COALESCE(archive_folder, '') AS archive_folder FROM accounts WHERE id = ?;
 
+-- name: LaterFolder :one
+SELECT COALESCE(later_folder, '') AS later_folder FROM accounts WHERE id = ?;
+
+-- name: SetLaterFolder :exec
+UPDATE accounts SET later_folder = ? WHERE id = ?;
+
 -- name: SetArchiveFolder :exec
 UPDATE accounts SET archive_folder = ? WHERE id = ?;
 
@@ -120,6 +126,10 @@ WHERE account_id = @account_id AND (name = @old_name OR substr(name, 1, length(@
 -- name: RenameArchiveFolder :exec
 UPDATE accounts SET archive_folder = CAST(@new_name AS TEXT) || substr(archive_folder, length(@old_name) + 1)
 WHERE id = @account_id AND (archive_folder = @old_name OR substr(archive_folder, 1, length(@prefix)) = @prefix);
+
+-- name: RenameLaterFolder :exec
+UPDATE accounts SET later_folder = CAST(@new_name AS TEXT) || substr(later_folder, length(@old_name) + 1)
+WHERE id = @account_id AND (later_folder = @old_name OR substr(later_folder, 1, length(@prefix)) = @prefix);
 
 -- name: RenameDraftCopies :exec
 -- Where the copies of drafts are on the server.

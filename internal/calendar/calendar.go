@@ -21,7 +21,10 @@ var Kind = &davstore.Kind{
 	Content:       dav.Calendars,
 	Read:          read,
 	Table:         "events",
+	Others:        []string{"tasks"},
+	Fits:          func(c davstore.Collection) bool { return c.Events },
 	Indexed:       `SELECT 1 FROM event_texts WHERE object_id = i.object_id`,
+	Unread:        `SELECT object_id FROM tasks_to_read`,
 	Stamp:         ics.Stamp,
 	ContentType:   "text/calendar; charset=utf-8",
 	Ending:        ".ics",
@@ -31,14 +34,23 @@ var Kind = &davstore.Kind{
 	NotLoaded:     phrase.CalendarsNotLoaded.Say(),
 }
 
-// read finds out when an event takes place. Tasks and the like are only kept.
+// TaskKind describes the tasks in the same calendars.
+var TaskKind = func() *davstore.Kind {
+	k := *Kind
+	k.Table, k.Others, k.Of = "tasks", nil, Kind
+	k.Fits = func(c davstore.Collection) bool { return c.Tasks }
+	return &k
+}()
+
+// read finds out when an event takes place, and what there is to do. Journals and the like are only
+// kept.
 func read(data string) (uid string, index davstore.Index, err error) {
 	obj, err := ics.Parse(data)
 	if err != nil {
 		return "", nil, err
 	}
 	if !obj.HasEvents() {
-		return obj.UID, nil, nil
+		return readTask(data, obj.UID)
 	}
 	first, last := obj.Bounds()
 	end := sql.NullInt64{Int64: last.Unix(), Valid: !last.IsZero()}

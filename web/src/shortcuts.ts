@@ -11,6 +11,7 @@ export const shortcuts: Shortcut[] = [
   ["Esc", "escape"],
   ["x", "select"],
   ["e", "archive"],
+  ["z", "putAway"],
   ["!", "junk"],
   ["#", "delete"],
   ["u", "seen"],
@@ -37,6 +38,14 @@ export const contactShortcuts: Shortcut[] = [
   ["/", "filterContacts"],
   ["j / k", "stepContact"],
   ["Esc", "closeContact"],
+];
+
+/** Only on the pages with tasks. */
+export const taskShortcuts: Shortcut[] = [
+  ["c", "newTask"],
+  ["j / k", "stepTask"],
+  ["e", "tickTask"],
+  ["Esc", "closeTask"],
 ];
 
 const repeatable = "jk";

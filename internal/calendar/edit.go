@@ -313,7 +313,7 @@ func (d *Editor) CreateCalendar(ctx context.Context, userID int64, c NewCalendar
 		return 0, err
 	}
 	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
-		return client.MakeCalendar(ctx, path, c.Name, c.Color)
+		return client.MakeCalendar(ctx, path, c.Name, c.Color, "VEVENT")
 	})
 }
 

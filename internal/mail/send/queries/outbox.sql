@@ -83,3 +83,10 @@ UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1, next_attem
 INSERT INTO unsubscribed (user_id, list, way, at)
 SELECT d.user_id, d.unsubscribes, 'mail', @at FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = @id AND d.unsubscribes <> ''
 ON CONFLICT (user_id, list) DO UPDATE SET way = excluded.way, at = excluded.at;
+
+-- name: AwaitAnswer :execrows
+-- The user wants to be reminded if nobody answers the message that was sent.
+INSERT INTO awaited (account_id, message_id, due_at)
+SELECT o.account_id, o.message_id, iif(d.remind_at <> '', d.remind_at, strftime('%Y-%m-%dT%H:%M:%fZ', CAST(@now AS TEXT), '+' || d.remind_after || ' seconds'))
+FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = @id AND (d.remind_at <> '' OR d.remind_after > 0)
+ON CONFLICT (account_id, message_id) DO NOTHING;

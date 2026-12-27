@@ -299,6 +299,8 @@ export type Preferences = {
    */
   theme: string;
   colorMode: ColorMode;
+  /** tasksInCalendar shows tasks in the calendar on the day they are due. */
+  tasksInCalendar: boolean;
 };
 
 /**
@@ -543,7 +545,8 @@ export type Role =
   | "drafts"
   | "trash"
   | "junk"
-  | "archive";
+  | "archive"
+  | "later"; // for messages that were put away, see package later
 
 /** Mailbox is a folder as shown in the sidebar. */
 export type Mailbox = {
@@ -616,6 +619,11 @@ export type Message = {
   fromName: string;
   fromAddr: string;
   receivedAt: string;
+  /**
+   * returnedAt is set after the message was put away. Then it stands in the lists where that
+   * puts it.
+   */
+  returnedAt?: string;
   /** seen means that the server or this user says so, see MarkHere. */
   seen: boolean;
   /**
@@ -783,6 +791,8 @@ export type MessageOrigin = {
 export type MessageDetail = {
   id: number;
   mailboxId: number;
+  /** ref is its Message-ID, which stays the same wherever it is moved. It can be empty. */
+  ref: string;
   accountId: number;
   subject: string;
   from: Address[];
@@ -1109,6 +1119,14 @@ export type ConvertedText = {
   plain: boolean;
 };
 
+/** Remind says when to remind the user of a message that nobody has answered. */
+export type Remind = {
+  /** afterSeconds counts from when the message is really sent. */
+  afterSeconds?: number;
+  /** at is a time instead (RFC 3339). */
+  at?: string;
+};
+
 /** DraftContent is what the user edits. Addresses are kept as typed. */
 export type DraftContent = {
   /** 0 if the account was deleted; otherwise that of the sender */
@@ -1122,6 +1140,8 @@ export type DraftContent = {
   text: string;
   /** rich is the formatted text, or null. Then the plain text is made from it. */
   rich: RichText | null;
+  /** remind is missing if the user does not wait for an answer. */
+  remind?: Remind;
 };
 
 /** Upload is a file attached to a draft. */
@@ -1130,6 +1150,47 @@ export type Upload = {
   name: string;
   type: string;
   size: number;
+};
+
+/** LaterList is what a user has put off. */
+export type LaterList = {
+  /** away has what comes back first at the top, and at the end what has no time. */
+  away: AwayMessage[];
+  waiting: WaitingMessage[];
+};
+
+/** AwayMessage is a message that was put away. */
+export type AwayMessage = Message & {
+  /** dueAt is when it comes back (RFC 3339). It is missing if another program has put it there. */
+  dueAt?: string;
+  /** homeId is the folder that it comes back to. Without one, that is the inbox. */
+  homeId?: number;
+  /**
+   * conversationId is the same for messages that belong together. They are put away together,
+   * too.
+   */
+  conversationId: number;
+};
+
+/** WaitingMessage is a message that the user has sent and that nobody has answered yet. */
+export type WaitingMessage = Message & {
+  dueAt: string;
+  /** reminded means that the user was told, and that it goes on until they end it. */
+  reminded: boolean;
+};
+
+/**
+ * LaterRequest puts up to 1000 messages away until a time (RFC 3339), or gives those that
+ * are away another one.
+ */
+export type LaterRequest = {
+  ids: number[];
+  at: string;
+};
+
+/** AwaitRequest says when to remind the user if nobody has answered (RFC 3339). */
+export type AwaitRequest = {
+  at: string;
 };
 
 /** Draft is an unfinished message. */
@@ -1254,7 +1315,8 @@ export type ImportState =
 /** ImportSourceKind says what a file has. */
 export type ImportSourceKind =
   | "events"
-  | "contacts";
+  | "contacts"
+  | "tasks";
 
 /** ImportSource is what goes into one calendar or address book. */
 export type ImportSource = {
@@ -2197,12 +2259,183 @@ export type EventRefusal = {
   onlySilent?: boolean;
 };
 
+/** MessagePlace is where a message is now. */
+export type MessagePlace = {
+  id: number;
+  mailboxId: number;
+};
+
+/** TaskList is a calendar that can hold tasks. Most hold nothing else. */
+export type TaskList = {
+  id: number;
+  name: string;
+  /** like that of a calendar */
+  color: string;
+  /** open is how many tasks there are to do. */
+  open: number;
+  readOnly: boolean;
+  serverReadOnly: boolean;
+  hidden: boolean;
+  unreadable: number;
+  /** withEvents means that it is among the calendars, too. */
+  withEvents: boolean;
+  /**
+   * noRepeats means that the server does not store repeating tasks: it has refused one,
+   * or left out the repetition.
+   */
+  noRepeats: boolean;
+  /** owner is only set for a list that someone else shares, see Calendar. */
+  owner?: CollectionOwner;
+};
+
+/** TaskLists has the lists as they were loaded last. */
+export type TaskLists = {
+  lists: TaskList[];
+  /** null without a login */
+  status: DAVStatus | null;
+};
+
+/** TaskPriority is what programs show. The numbers of iCalendar go from 1 to 9. */
+export type TaskPriority =
+  | ""
+  | "high"
+  | "medium"
+  | "low";
+
+/** Task is a task as lists show it. */
+export type Task = {
+  id: number;
+  listId: number;
+  /** parentId is the task in the same list that it belongs to, or 0. */
+  parentId: number;
+  /** etag names the version, see TaskChange. */
+  etag: string;
+  title: string;
+  /**
+   * due is an RFC 3339 time in UTC, or a day like 2026-01-31 if allDay is set. It is empty
+   * without a due date.
+   */
+  due: string;
+  allDay: boolean;
+  priority: TaskPriority;
+  /** repeats means that it moves to its next date when it is done. */
+  repeats: boolean;
+  done: boolean;
+  /** doneAt is an RFC 3339 time, or empty if nobody knows. */
+  doneAt?: string;
+  /** hasNotes is whether there is more to read. */
+  hasNotes: boolean;
+  /** busy is a private task of someone else. Nothing else is there, and it cannot be opened. */
+  busy?: boolean;
+};
+
+export type Tasks = {
+  tasks: Task[];
+};
+
+/** TaskDue is when a task has to be done, in its own time zone. */
+export type TaskDue = {
+  /** at looks like 2026-01-31T10:00, or like 2026-01-31 for a day. It is empty without a date. */
+  at: string;
+  allDay: boolean;
+  /** timeZone is like that of Times. */
+  timeZone: string;
+};
+
+/** TaskText is what lists do not show. */
+export type TaskText = {
+  notes: string;
+  /** url is empty unless it is a web address. */
+  url: string;
+  /** when is the due date as the task states it. */
+  when: TaskDue;
+  /** recurrence is the RRULE of the series, or empty. */
+  recurrence: string;
+  /** reminders count from the due date. */
+  reminders: Reminder[];
+};
+
+/** TaskDetails is everything about a task. */
+export type TaskDetails = Task & TaskText;
+
+/** TaskFields is what the user wants to be different. Nil fields stay as they are. */
+export type TaskFields = {
+  title: string | null;
+  notes: string | null;
+  due: TaskDue | null;
+  priority: TaskPriority | null;
+  /** url is a web address, such as that of the message that the task is about. */
+  url: string | null;
+  /** repeat needs a due date. */
+  repeat: EventRepeat | null;
+  /** reminder counts from the due date. */
+  reminder: EventReminder | null;
+  /** done of a repeating task means the date that is due. The task then moves to its next one. */
+  done: boolean | null;
+};
+
+/** NewTask is a task to create. */
+export type NewTask = TaskFields & {
+  listId: number;
+  /** parentId is a task in the same list that it belongs to, or 0. */
+  parentId?: number;
+};
+
+/** TaskChange is what the user changed. */
+export type TaskChange = TaskFields & {
+  /** etag is the one of the task when the user saw it. */
+  etag: string;
+  /** listId moves the task to another list, with those that belong to it. 0 leaves it. */
+  listId?: number;
+  /** parentId is a task in the same list that it belongs to, or 0 for none. Nil leaves it. */
+  parentId: number | null;
+};
+
+/** SavedTask is a task after a change. */
+export type SavedTask = {
+  task: TaskDetails;
+  /**
+   * undo brings back what was there before, for a short time. It is empty if that is not
+   * possible.
+   */
+  undo: string;
+  /** warning is missing if everything worked. The server may not store all of a task. */
+  warning?: ServerText;
+};
+
+export type TaskRemoval = {
+  etag: string;
+};
+
+export type RemovedTask = {
+  /** undo brings the task back for a short time. */
+  undo: string;
+};
+
+/** FoundTasks are the tasks that a search has found: first those to do. */
+export type FoundTasks = {
+  tasks: Task[];
+  /** there are too many to return all */
+  more: boolean;
+  /** see foundContacts */
+  skipped: boolean;
+};
+
+/** TaskRefusal is the answer with status 409 if a task is no longer as the user saw it. */
+export type TaskRefusal = {
+  error: ServerText;
+  reason: EventRefusalReason;
+  /** current is what the task looks like now, if it was changed. */
+  current: TaskDetails | null;
+};
+
 /** LiveEvent says what changed. */
 export type LiveEvent =
   | "mailbox.changed" // with MailboxChanged
   | "mailbox.previews" // the starts of texts in a list, with MailboxChanged
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
+  | "later.changed" // what was put away, or waits for an answer, without data
   | "drafts.changed" // by another program or window, without data
   | "calendar.changed" // calendars or events, without data
   | "calendar.status" // the state of the sync, without data

@@ -186,6 +186,14 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (
 			return err
 		} else if d.size() > s.opts.MaxUpload {
 			return ErrTooLarge
+		} else if d.Remind != nil && d.Remind.At != "" {
+			sent := time.Now().Add(when.Wait)
+			if !when.At.IsZero() {
+				sent = when.At
+			}
+			if at, err := time.Parse(time.RFC3339, d.Remind.At); err != nil || !at.After(sent) {
+				return invalid.New(phrase.RemindsTooEarly.Say())
+			}
 		}
 		if id, err = queue(ctx, q, userID, draftID); err != nil {
 			return err
@@ -720,6 +728,11 @@ func (s *Service) attempt(ctx context.Context, id int64) (userID int64) {
 func (s *Service) storeSuccess(ctx context.Context, m message, saveSent bool) error {
 	if err := s.q.NoteUnsubscribed(ctx, queries.NoteUnsubscribedParams{At: db.Timestamp(time.Now()), ID: m.id}); err != nil {
 		slog.Error("cannot note that a newsletter was ended", "err", err) // the message is sent all the same
+	}
+	if n, err := s.q.AwaitAnswer(ctx, queries.AwaitAnswerParams{Now: db.Timestamp(time.Now()), ID: m.id}); err != nil {
+		slog.Error("cannot note that a message waits for an answer", "err", err)
+	} else if n > 0 {
+		s.hub.Publish(m.userID, events.Event{Type: events.TypeLaterChanged, Data: struct{}{}})
 	}
 	if !saveSent {
 		return s.remove(ctx, m.userID, m.id)

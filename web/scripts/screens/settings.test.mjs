@@ -125,6 +125,7 @@ const settings = [
   ["Family als Datei speichern", "calendar"],
   ["Dateien auswählen …", "calendar"],
   ["Alles als Datei speichern", "calendar"],
+  ["Aufgaben im Kalender an dem Tag zeigen, an dem sie fällig sind", "calendar", "tasksInCalendar"],
   ["Hoher Kontrast", "appearance", "theme"],
   ["Dunkel", "appearance", "colorMode"],
   ["Sprache von Scrinium", "appearance", "language"],
@@ -177,10 +178,10 @@ inBrowser("every setting is in exactly one area, and changes what it is for", "/
     }
   }
   assert.deepEqual(Object.assign({}, ...sent(api, "PATCH /preferences")), {
-    markSeenOnOpen: false, conversations: false, formatting: true, undoSeconds: 20, theme: "contrast", colorMode: "dark", notifyDetail: "none", reminders: false, unreadBadge: false, language: "en",
+    markSeenOnOpen: false, conversations: false, formatting: true, undoSeconds: 20, theme: "contrast", colorMode: "dark", notifyDetail: "none", reminders: false, unreadBadge: false, tasksInCalendar: false, language: "en",
   });
   await until(page, "heading() === 'Appearance'");
-}, { notified: true, imageSenders: ["travel@example.org"] });
+}, { notified: true, imageSenders: ["travel@example.org"], tasks: true });
 
 inBrowser("a setting that could not be stored goes back, and says so", "/settings/mail", wide, async (page) => {
   const box = field("Nachrichten beim Öffnen als gelesen markieren");

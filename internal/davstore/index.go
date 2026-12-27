@@ -35,7 +35,11 @@ func (s *Store) index(ctx context.Context, kind *Kind) error {
 // notIndexed is not in a .sql file, like the other queries with kind.Table: the
 // table depends on the kind.
 func (s *Store) notIndexed(ctx context.Context, kind *Kind, after int64) (ids []int64, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT object_id FROM `+kind.Table+` AS i WHERE object_id > ? AND NOT EXISTS (`+kind.Indexed+`) ORDER BY object_id LIMIT 500`, after)
+	query, args := `SELECT object_id FROM `+kind.Table+` AS i WHERE object_id > ? AND NOT EXISTS (`+kind.Indexed+`)`, []any{after}
+	if kind.Unread != "" {
+		query, args = query+` UNION SELECT object_id FROM (`+kind.Unread+`) WHERE object_id > ?`, append(args, after)
+	}
+	rows, err := s.db.QueryContext(ctx, query+` ORDER BY object_id LIMIT 500`, args...)
 	if err != nil {
 		return nil, err
 	}

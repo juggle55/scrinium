@@ -854,13 +854,20 @@ func (e *editor) result() (string, error) {
 	return text, nil
 }
 
+func eventsAndTasks(cal *contentline.Component) []*contentline.Component {
+	return append(cal.Children(ical.CompEvent), cal.Children(ical.CompToDo)...)
+}
+
 func (e *editor) addZones() error {
 	defined := map[string]bool{}
 	for _, c := range e.cal.Children(ical.CompTimezone) {
 		defined[c.Value(ical.PropTimezoneID)] = true
 	}
-	for _, c := range e.cal.Children(ical.CompEvent) {
-		p := c.Get(ical.PropDateTimeStart)
+	times := []*ical.Prop{}
+	for _, c := range eventsAndTasks(e.cal) {
+		times = append(times, c.Get(ical.PropDateTimeStart), c.Get(ical.PropDue))
+	}
+	for _, p := range times {
 		if p == nil {
 			continue
 		}
@@ -896,7 +903,7 @@ func Stamp(data string) string {
 		return ""
 	}
 	var out []string
-	for _, c := range cal.Children(ical.CompEvent) {
+	for _, c := range eventsAndTasks(cal) {
 		out = append(out, strings.Join([]string{c.Value(ical.PropRecurrenceID), c.Value(ical.PropSequence), c.Value(ical.PropLastModified), c.Value(ical.PropDateTimeStamp)}, " "))
 	}
 	slices.Sort(out)

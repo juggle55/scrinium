@@ -51,9 +51,19 @@ type Kind struct {
 	Read func(data string) (uid string, index Index, err error)
 	// Table has a row with the object_id of each object that lists show.
 	Table string
+	// Others are tables like that for something else in the same collections, which have a Kind
+	// of their own with Of.
+	Others []string
+	// Of is the kind that is synced, if this one is only another view of the same collections.
+	Of *Kind
+	// Fits says whether a collection can hold such objects. Nil means that all can.
+	Fits func(Collection) bool
 	// Indexed is a query that returns something if the row i of Table is in the
 	// index for searching.
 	Indexed string
+	// Unread is a query for the objects that have to be read once more, besides those. It can be
+	// empty.
+	Unread string
 	// Stamp differs between two versions of an object that Scrinium has written.
 	Stamp func(data string) string
 	// ContentType and Ending are those of an object on the server.

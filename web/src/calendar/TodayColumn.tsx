@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { contactPath } from "../contacts/edit.ts";
 import { t } from "../i18n";
 import { navigate } from "../router";
+import { openTask } from "../tasks/useTasks.ts";
 import { errorText } from "../ui/classes";
 import { Dot } from "../ui/Dot";
 import { IconButton } from "../ui/IconButton";
@@ -60,7 +61,7 @@ function Events() {
 }
 
 /** In the week, as from the search. Going back leads to the message. */
-const open = ({ event }: Entry, day: Day) => event.birthday ? navigate(contactPath(event.birthday.contactId)) : navigate(calendarPath("week", day), { state: event.busy ? null : ({ event: { id: event.eventId, key: event.key } } satisfies PageState) });
+const open = ({ event, task }: Entry, day: Day) => task ? openTask("today", task.id, { back: true }) : event.birthday ? navigate(contactPath(event.birthday.contactId)) : navigate(calendarPath("week", day), { state: event.busy ? null : ({ event: { id: event.eventId, key: event.key } } satisfies PageState) });
 
 /** All of it is plain text: it comes from whoever has sent the event. */
 function Row({ entry, over, time, label, onOpen }: { entry: Entry; over: boolean; time: string; label: string; onOpen: () => void }) {

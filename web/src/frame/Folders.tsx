@@ -3,9 +3,10 @@ import { showDialog } from "../actions";
 import type { Account, Mailbox, Role, View } from "../api";
 import { sortFolders } from "../folders";
 import { say, t } from "../i18n";
+import { together } from "../later";
 import { Lock } from "../parts";
 import { mailboxPath, viewPath, views, type Place } from "../place.ts";
-import { accountsQuery, draftsQuery, mailboxesQuery, outboxQuery, viewsQuery } from "../queries";
+import { accountsQuery, draftsQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, viewsQuery } from "../queries";
 import { navigate } from "../router";
 import { accountPath } from "../settings/areas.ts";
 import { foldersOf, shareOfFolder, type MailShare } from "../shared.ts";
@@ -126,10 +127,22 @@ export function AllFolders({ place }: { place: Place }) {
           </div>
         );
       })}
+      <LaterRow current={place.path === "/later"} />
       <OutboxRow current={place.path === "/outbox"} />
       <Problems accounts={accounts} />
     </>
   );
+}
+
+/** Only there while something is put away, or waits for an answer. */
+function LaterRow({ current }: { current: boolean }) {
+  const { away = [], waiting = [] } = useQuery(laterQuery).data ?? {};
+  const grouped = useQuery(preferencesQuery).data?.conversations ?? true;
+  const count = together(away, grouped).length + waiting.length;
+  if (count === 0 && !current) {
+    return null;
+  }
+  return <FolderRow name={t.pages.later} icon="outbox" tone="folder" count={count} countKind="quiet" countLabel={t.putAway.count({ n: count })} current={current} onSelect={() => navigate("/later")} />;
 }
 
 /** Only there while something waits to be sent. */
@@ -190,8 +203,8 @@ function Problem({ account, named = false }: { account: Account; named?: boolean
   );
 }
 
-const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive"> = {
-  inbox: "inbox", sent: "sent", drafts: "drafts", trash: "trash", junk: "junk", archive: "archive",
+const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive" | "outbox"> = {
+  inbox: "inbox", sent: "sent", drafts: "drafts", trash: "trash", junk: "junk", archive: "archive", later: "outbox",
 };
 
 /** The folders of one account, its own ones as a tree. */
@@ -243,12 +256,15 @@ const Shared = ({ label }: { label: string }) => (
   </span>
 );
 
-/** What can be done with a folder. One with a purpose stays as it is, but the trash and the junk folder can be emptied. */
+/** What can be done with a folder. One with a purpose stays as it is, but the trash and the junk folder can be emptied, and the one for later renamed. */
 function FolderMenu({ folder, name }: { folder: Mailbox; name: string }) {
-  const items: MenuItem[] = folder.role
+  const edit: MenuItem = { label: t.folder.edit, icon: "drafts", onSelect: () => showDialog({ kind: "folder", accountId: folder.accountId, folder }) };
+  const items: MenuItem[] = folder.role === "later"
+    ? [edit]
+    : folder.role
     ? [{ label: t.folder.empty, icon: "trash", tone: "danger", onSelect: () => showDialog({ kind: "emptyFolders", folders: [folder] }) }]
     : [
-        { label: t.folder.edit, icon: "drafts", onSelect: () => showDialog({ kind: "folder", accountId: folder.accountId, folder }) },
+        edit,
         { label: t.sharing.share, icon: "shared", onSelect: () => showDialog({ kind: "share", target: { kind: "mailbox", id: folder.id, name } }) },
         { label: t.folder.deleteButton, icon: "trash", tone: "danger", group: true, onSelect: () => showDialog({ kind: "deleteFolder", folder }) },
       ];
@@ -260,7 +276,7 @@ function FolderMenu({ folder, name }: { folder: Mailbox; name: string }) {
 }
 
 function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place: Place; editable?: boolean }) {
-  const menu = (folder: Mailbox, name: string) => (!folder.role || folder.role === "trash" || folder.role === "junk" ? <FolderMenu folder={folder} name={name} /> : null);
+  const menu = (folder: Mailbox, name: string) => (!folder.role || folder.role === "later" || folder.role === "trash" || folder.role === "junk" ? <FolderMenu folder={folder} name={name} /> : null);
   return (
     <>
       {sortFolders(folders).map(({ mailbox, label, depth }) => (
@@ -268,7 +284,7 @@ function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place:
           key={mailbox.id}
           name={label}
           icon={mailbox.role ? icons[mailbox.role] : "folder"}
-          tone={mailbox.role || "folder"}
+          tone={mailbox.role && mailbox.role !== "later" ? mailbox.role : "folder"}
           depth={depth}
           count={mailbox.unread}
           countLabel={t.pages.unread({ n: mailbox.unread })}

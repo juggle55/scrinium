@@ -37,9 +37,11 @@ export const tokens = {
   mail: "The part for mail.",
   calendar: "The part for the calendar.",
   contacts: "The part for contacts.",
+  tasks: "The part for tasks.",
   "mail-text": "The name of the part for mail while it is chosen.",
   "calendar-text": "The same for the calendar.",
   "contacts-text": "The same for contacts.",
+  "tasks-text": "The same for tasks.",
 
   "folder-inbox": "The icon of inboxes.",
   "folder-starred": "The icon of starred messages, and a set star.",

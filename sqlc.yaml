@@ -60,6 +60,12 @@ sql:
     gen: {go: {<<: *go, out: internal/davstore/queries}}
   - engine: sqlite
     schema: internal/db/migrations
+    queries: internal/mail/later/queries
+    database: *database
+    rules: *rules
+    gen: {go: {<<: *go, out: internal/mail/later/queries}}
+  - engine: sqlite
+    schema: internal/db/migrations
     queries: internal/mail/send/queries
     database: *database
     rules: *rules
@@ -99,15 +105,22 @@ overrides:
       - {column: accounts.save_drafts, go_type: bool}
       - {column: accounts.save_sent, go_type: bool}
       - {column: contacts.has_photo, go_type: bool}
+      - {column: dav_collections.events, go_type: bool}
       - {column: dav_collections.hidden, go_type: bool}
       - {column: dav_collections.read_only, go_type: bool}
+      - {column: dav_collections.repeats_lost, go_type: bool}
       - {column: dav_collections.subscribed, go_type: bool}
+      - {column: dav_collections.tasks, go_type: bool}
       - {column: dav_collections.user_read_only, go_type: bool}
       - {column: dav_collections.writable, go_type: bool}
       - {column: dav_objects.unreadable, go_type: bool}
       - {column: event_texts.repeats, go_type: bool}
+      - {column: awaited.reminded, go_type: bool}
+      - {column: later.told, go_type: bool}
+      - {column: messages.automatic, go_type: bool}
       - {column: messages.flagged, go_type: bool}
       - {column: messages.has_attachments, go_type: bool}
+      - {column: messages.listed_at, go_type: string}
       - {column: messages.seen, go_type: bool}
       - {column: outbox.save_copy, go_type: bool}
       - {column: passkeys.copied, go_type: bool}
@@ -117,9 +130,11 @@ overrides:
       - {column: shares.in_inbox, go_type: bool}
       - {column: shares.notify, go_type: bool}
       - {column: shares.remind, go_type: bool}
+      - {column: tasks.done, go_type: bool}
       - {column: users.admin, go_type: bool}
       - {column: subscriptions.remind, go_type: bool}
       - {column: users.birthdays, go_type: bool}
+      - {column: users.tasks_in_calendar, go_type: bool}
       - {column: users.birthdays_hidden, go_type: bool}
       - {column: users.conversations, go_type: bool}
       - {column: users.formatting, go_type: bool}

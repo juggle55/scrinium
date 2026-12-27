@@ -19,12 +19,12 @@ FROM senders AS s JOIN accounts AS a ON a.id = s.account_id WHERE s.id = ? AND a
 SELECT superseded_by FROM drafts WHERE id = ? AND user_id = ?;
 
 -- name: OpenDraft :one
-SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice
+SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at
 FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
 
 -- name: AnyDraft :one
 -- The same, also if it is in the outbox.
-SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice
+SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at
 FROM drafts WHERE id = ? AND user_id = ?;
 
 -- name: DraftUser :one
@@ -46,7 +46,7 @@ ORDER BY at DESC, id DESC;
 
 -- name: UpdateDraft :exec
 UPDATE drafts SET account_id = (SELECT a.id FROM accounts AS a WHERE a.id = @account_id AND a.user_id = drafts.user_id), sender_id = @sender_id,
-    to_text = @to_text, cc_text = @cc_text, bcc_text = @bcc_text, subject = @subject, body = @body, rich = @rich,
+    to_text = @to_text, cc_text = @cc_text, bcc_text = @bcc_text, subject = @subject, body = @body, rich = @rich, remind_after = @remind_after, remind_at = @remind_at,
     edited = CASE WHEN CAST(@blank AS BOOLEAN) AND in_reply_to = '' THEN 0 WHEN CAST(@same AS BOOLEAN) THEN edited ELSE 1 END, updated_at = @now
 WHERE drafts.id = @id;
 

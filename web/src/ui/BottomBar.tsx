@@ -4,7 +4,7 @@ import type { IconName } from "./icons.ts";
 import { tones } from "./tones.ts";
 
 /** The colour of the name while a part is chosen. */
-const chosen = { mail: "text-mail-text", calendar: "text-calendar-text", contacts: "text-contacts-text" };
+const chosen = { mail: "text-mail-text", calendar: "text-calendar-text", contacts: "text-contacts-text", tasks: "text-tasks-text" };
 
 export type Part = {
   part: keyof typeof chosen;

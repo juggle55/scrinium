@@ -80,7 +80,7 @@ func (q *Queries) AddUpload(ctx context.Context, arg AddUploadParams) (int64, er
 }
 
 const anyDraft = `-- name: AnyDraft :one
-SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice
+SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at
 FROM drafts WHERE id = ? AND user_id = ?
 `
 
@@ -90,16 +90,18 @@ type AnyDraftParams struct {
 }
 
 type AnyDraftRow struct {
-	AccountID int64
-	SenderID  int64
-	ToText    string
-	CcText    string
-	BccText   string
-	Subject   string
-	Body      string
-	UpdatedAt string
-	Rich      sql.NullString
-	Notice    string
+	AccountID   int64
+	SenderID    int64
+	ToText      string
+	CcText      string
+	BccText     string
+	Subject     string
+	Body        string
+	UpdatedAt   string
+	Rich        sql.NullString
+	Notice      string
+	RemindAfter int64
+	RemindAt    string
 }
 
 // The same, also if it is in the outbox.
@@ -117,6 +119,8 @@ func (q *Queries) AnyDraft(ctx context.Context, arg AnyDraftParams) (AnyDraftRow
 		&i.UpdatedAt,
 		&i.Rich,
 		&i.Notice,
+		&i.RemindAfter,
+		&i.RemindAt,
 	)
 	return i, err
 }
@@ -338,7 +342,7 @@ func (q *Queries) NoteOnSuperseded(ctx context.Context, arg NoteOnSupersededPara
 }
 
 const openDraft = `-- name: OpenDraft :one
-SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice
+SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at
 FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
 `
 
@@ -348,16 +352,18 @@ type OpenDraftParams struct {
 }
 
 type OpenDraftRow struct {
-	AccountID int64
-	SenderID  int64
-	ToText    string
-	CcText    string
-	BccText   string
-	Subject   string
-	Body      string
-	UpdatedAt string
-	Rich      sql.NullString
-	Notice    string
+	AccountID   int64
+	SenderID    int64
+	ToText      string
+	CcText      string
+	BccText     string
+	Subject     string
+	Body        string
+	UpdatedAt   string
+	Rich        sql.NullString
+	Notice      string
+	RemindAfter int64
+	RemindAt    string
 }
 
 func (q *Queries) OpenDraft(ctx context.Context, arg OpenDraftParams) (OpenDraftRow, error) {
@@ -374,6 +380,8 @@ func (q *Queries) OpenDraft(ctx context.Context, arg OpenDraftParams) (OpenDraft
 		&i.UpdatedAt,
 		&i.Rich,
 		&i.Notice,
+		&i.RemindAfter,
+		&i.RemindAt,
 	)
 	return i, err
 }
@@ -458,24 +466,26 @@ func (q *Queries) TouchDraft(ctx context.Context, arg TouchDraftParams) error {
 
 const updateDraft = `-- name: UpdateDraft :exec
 UPDATE drafts SET account_id = (SELECT a.id FROM accounts AS a WHERE a.id = ?1 AND a.user_id = drafts.user_id), sender_id = ?2,
-    to_text = ?3, cc_text = ?4, bcc_text = ?5, subject = ?6, body = ?7, rich = ?8,
-    edited = CASE WHEN CAST(?9 AS BOOLEAN) AND in_reply_to = '' THEN 0 WHEN CAST(?10 AS BOOLEAN) THEN edited ELSE 1 END, updated_at = ?11
-WHERE drafts.id = ?12
+    to_text = ?3, cc_text = ?4, bcc_text = ?5, subject = ?6, body = ?7, rich = ?8, remind_after = ?9, remind_at = ?10,
+    edited = CASE WHEN CAST(?11 AS BOOLEAN) AND in_reply_to = '' THEN 0 WHEN CAST(?12 AS BOOLEAN) THEN edited ELSE 1 END, updated_at = ?13
+WHERE drafts.id = ?14
 `
 
 type UpdateDraftParams struct {
-	AccountID int64
-	SenderID  sql.NullInt64
-	ToText    string
-	CcText    string
-	BccText   string
-	Subject   string
-	Body      string
-	Rich      sql.NullString
-	Blank     bool
-	Same      bool
-	Now       string
-	ID        int64
+	AccountID   int64
+	SenderID    sql.NullInt64
+	ToText      string
+	CcText      string
+	BccText     string
+	Subject     string
+	Body        string
+	Rich        sql.NullString
+	RemindAfter int64
+	RemindAt    string
+	Blank       bool
+	Same        bool
+	Now         string
+	ID          int64
 }
 
 func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) error {
@@ -488,6 +498,8 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) error 
 		arg.Subject,
 		arg.Body,
 		arg.Rich,
+		arg.RemindAfter,
+		arg.RemindAt,
 		arg.Blank,
 		arg.Same,
 		arg.Now,

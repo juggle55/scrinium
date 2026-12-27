@@ -172,7 +172,10 @@ func (b *Bench) CheckIndex(when string) {
 	if n := b.Count(`SELECT (SELECT COUNT(*) FROM contact_search) - (SELECT COUNT(*) FROM contacts) + 1000 * ((SELECT COUNT(*) FROM event_search) - (SELECT COUNT(*) FROM event_texts))`); n != 0 {
 		b.T.Errorf("%s: the index has something else than the tables (%d)", when, n)
 	}
-	for _, index := range []string{"contact_search", "event_search"} {
+	if n := b.Count(`SELECT (SELECT COUNT(*) FROM task_search) - (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM tasks_to_read)`); n != 0 {
+		b.T.Errorf("%s: the index of tasks has something else than the table (%d)", when, n)
+	}
+	for _, index := range []string{"contact_search", "event_search", "task_search"} {
 		b.Exec(`INSERT INTO ` + index + ` (` + index + `) VALUES ('integrity-check')`)
 	}
 }

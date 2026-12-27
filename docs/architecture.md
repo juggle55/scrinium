@@ -447,6 +447,34 @@ part, over a connection of its own. One job per account runs at a time.
   closing the window changes nothing. Undo and sending take the same lock, so it either comes
   back or is sent. Answers to invitations and messages to participants do not wait.
 
+### Later, and waiting for an answer (M14)
+
+`internal/mail/later` decides when, `mailsync/later.go` moves the messages.
+
+- **A folder "Later" on the mail server** has what was put away, so it is away on the phone, too. The first use creates it, or takes one with this name.
+  Creating a folder ends the connections of the account, so whoever needs the same one waits for it, and reading and flags try again (`targetOr`, `dropped`).
+  Its name is in `accounts.later_folder`, and it has the role `later`, but can be renamed. If another program renames it, it is known by its `UIDVALIDITY`
+  together with a `Message-ID` that was put there. Most servers give several folders the same `UIDVALIDITY`, so neither is enough alone.
+- **The table `later`** says when a message comes back and where to, and nothing about what it is. It names the message by its id in the cache, which moving keeps,
+  and by its `Message-ID` for when the cache had to load it again. A message in the folder without a row has no time, and stays.
+- **The row is written before the message moves,** and `returning` before it moves back. If the connection breaks after that, the server is asked: is it still in the folder,
+  or at home? Without `MOVE`, it can be in both. Then only the copy in the folder goes. So nothing comes back twice, and nothing is forgotten because the cache lacks it.
+- **What another program does counts:** a message that is not in the folder any more when it is due is forgotten. If the whole folder is gone, that takes a day longer.
+- **In the lists,** a message stands where it came back (`messages.returned_at`). Lists are sorted by `listed_at`, a virtual column with indexes, which costs nothing measurable
+  with 100,000 messages. Searches are still by `received_at`. A row in `later` keeps the time for 30 days, for a cache that is loaded again.
+- **Unread** becomes only the newest message of each conversation. All that is due together is one notification for each account.
+- **An answer brings it back at once,** if it has arrived since (`later.since`, with a minute for a clock that is behind). A message that another program only moves to
+  another folder looks new, too, but has an older date.
+- **Waiting** (`awaited`) is about the `Message-ID` of a message that was sent, which stays in the Sent folder. An answer names it in `In-Reply-To`, or names a message that the user
+  has written after it. The choice is kept with the draft, and counts from when the message is really sent.
+- **Nobody has answered** if a program has: `Auto-Submitted`, `Precedence` (but not `list`), and reports about delivery (`messages.automatic`). The user's own messages do not count either.
+  Messages from before the update are taken for those of people.
+- **Only in the user's own accounts,** and never in one that is only read. If an account is paused or becomes read-only, everything waits.
+- 1,000 messages that are due at the same time are back after 0.1 s on a server in memory, with 100 for each command.
+- **The pages:** `/later` lists all of it (`LaterPage.tsx`), and the folder of an account shows when each message comes back in the place of its date. The browser
+  calculates the times to choose from (`sendLater.ts`), as for sending later. Messages of a conversation that were put away together are one line (`conversationId`).
+  Undoing is an ordinary move back. "Follow up" is a reply to all on one's own message, which goes to the same recipients.
+
 ### Search (M2)
 
 **Subject, people and snippet** are searched in SQLite while the user types:
@@ -644,6 +672,7 @@ sent. Only then update the cache.
 | `dav_collections` | calendars and address books: path, name, colour, both sync tokens, whether the user hides it, and whether the server or the user makes it [read-only](#read-only-connections-m10) |
 | `dav_objects` | one row per event or contact: path, ETag, UID, raw iCalendar/vCard |
 | `events` | first and last moment of the whole series, indexed |
+| `tasks`, `task_search` | one row per task: whether it is done, and to which one it belongs; title and notes for searching |
 | `contacts`, `contact_emails` | name, organisation; email addresses with their domain, indexed for suggestions |
 | `contact_words` | FTS5 index of names, nicknames and organisations, without accents |
 | `event_texts`, `event_search` | what searches look at, one row per event and per occurrence that was changed on its own |
@@ -719,6 +748,33 @@ apply wherever the user is; for both, the browser sends its zone.
 - **Up to 5 MB,** also after unpacking, and 10,000 events, which take less than a second to store. `ics.ReadFile` takes the file apart; what is damaged is left
   out and counted. Events that say the same as before keep their row and id, whatever `DTSTAMP` says.
 - **Whatever the file says, nobody has invited the user:** no answers, no participants to tell. Its alarms only remind if the user wants that.
+
+### Tasks (M14)
+
+- **A task is a `VTODO` in a calendar.** `dav_collections.events` and `tasks` say what a calendar can hold, as its `supported-calendar-component-set` does. A list
+  of tasks is one that holds nothing else. It is left out wherever it is about events, and `davstore.Kind.Fits` refuses the wrong use, because Radicale 3.9.4 and
+  RustiCal 0.20.3 would store an event there. How a list looks, hiding, sharing, exporting and deleting it goes through the routes of calendars.
+- **Two views of one kind:** `calendar.TaskKind` has a table of its own, but is synced as `calendar.Kind` (`Of`). An object has a row in `events` or in `tasks`.
+  Tasks that were stored before M14 are read once in the background (`tasks_to_read`).
+- **Reading** (`ics/task.go`) treats a `VTODO` as an event whose start is `DTSTART`, or else `DUE`. So the rule, exceptions, zones and reminders are the same code.
+- **Repeating tasks** are stored in two ways by others. Tasks.org moves the only date on; jtx Board and Thunderbird keep the series and store what was done as occurrences of
+  their own. Scrinium reads both: a task is due at the first date that is not done. It writes the first way, so what is stored is an ordinary task for everyone.
+  Dates that have gone by are skipped, `COUNT` goes down with them, and the last date is really done. New ones have a `DTSTART`, because jtx Board repeats nothing without it.
+- **What the server keeps** is compared with what was sent, after every change. Open-Xchange stores only simple tasks: some versions refuse a repetition, others leave it out.
+  The user is told, and `repeats_lost` remembers it until a repetition was stored. There is no list of servers.
+- **Undo** works for every change, not only for deleting, because a click is enough to be done with something.
+- **Moving to another list** takes everything below along. Deleting does not: those that belong to it stay.
+- **Of others,** private tasks only show that they are there. Someone cannot move a task to which one belongs that they do not see.
+- **Reminders** are those of the date that is due now. The next one is not known before.
+- **The pages** (`web/src/tasks`) load all that is to do at once and sort it into views in the browser (`tasks.ts`). They draw 200 rows, and more on request.
+  The part shows as soon as there is a list, one's own or a shared one, so whoever uses no tasks sees nothing of them.
+- **Ticking off** shows at once, and the row stays marked until the lists are loaded again (`edit.ts`). A second click meanwhile does nothing.
+- **The form** sends only what differs, as for events. Another day only puts off a task that repeats weekly; for months and years the rule is about the
+  day, so it is sent again.
+- **In the calendar,** a due task is an entry above the hours with a second button (`Entry.task`), also if it has a time. It cannot be pulled to another day.
+- **A task made of a message** has the address `/message/<Message-ID>`. `GET /messages/find` looks for it among one's own accounts. Tasks from the mail of others get no link,
+  because only the owner's accounts would find it.
+- 5,000 tasks take 30 ms: `GET /api/v1/tasks` reads all that are not done, and the last 200 that are.
 
 ### Contacts (M5)
 
@@ -1954,3 +2010,6 @@ books (task 42).
 | 2026-12-26 | A mail for unsubscribing counts once it was sent, and a page only as opened (M13) | Otherwise the message would say something that nobody knows |
 | 2026-12-26 | Images are lines of their own, in three sizes (M13) | It fits into the flat structure, looks the same in every mail program, and works with a keyboard |
 | 2026-12-26 | Images are made smaller in the browser, not on the server (M13) | Go's standard library neither reads WebP nor turns photos the right way round, and the place where a photo was taken stays on the device, unless someone attaches the original |
+| 2026-12-26 | Tasks, putting mail away and rules live on the calendar and mail servers, and Scrinium only stores what they cannot (M14) | Phones and other programs have the same, and nothing is lost if Scrinium is |
+| 2026-12-26 | A repeating task moves to its next date when it is done, and its finished dates are not kept (M14) | All programs understand what is stored then. The drawback is that they do not show among what is done |
+| 2026-12-26 | Rules never forward mail to other addresses (M14) | Whoever gets into Scrinium for a minute could otherwise read all mail from then on |

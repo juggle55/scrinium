@@ -150,7 +150,7 @@ func (s *Store) View(ctx context.Context, userID, accountID int64, v View, group
 	}
 	var p Page
 	if v == Starred {
-		p, err = s.page(ctx, before, limit, `SELECT `+messageColumns+`, b.account_id
+		p, err = s.page(ctx, listed, before, limit, `SELECT `+messageColumns+`, b.account_id
 			FROM messages AS m INDEXED BY messages_starred CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
 			WHERE m.flagged = 1 AND +m.mailbox_id IN (SELECT value FROM json_each(?))`, s.readerOr(userID), jsonList(folders))
 	} else {
@@ -174,7 +174,7 @@ func (s *Store) merged(ctx context.Context, userID int64, folders []int64, group
 		all = append(all, p.Messages...)
 	}
 	slices.SortFunc(all, func(a, b Message) int {
-		return cmp.Or(cmp.Compare(b.ReceivedAt, a.ReceivedAt), cmp.Compare(b.ID, a.ID))
+		return cmp.Or(cmp.Compare(listed.of(b), listed.of(a)), cmp.Compare(b.ID, a.ID))
 	})
-	return cut(all, limit), nil
+	return cut(all, listed, limit), nil
 }

@@ -34,9 +34,11 @@
   --mail: #8F1010;
   --calendar: #5A3600;
   --contacts: #003F7D;
+  --tasks: #004D40;
   --mail-text: #7A0C0C;
   --calendar-text: #4A2C00;
   --contacts-text: #002F63;
+  --tasks-text: #003D33;
 
   --folder-inbox: #003F7D;
   --folder-starred: #6B4300;
@@ -84,9 +86,11 @@
   --mail: #FFB0A6;
   --calendar: #FFD166;
   --contacts: #A8D0FF;
+  --tasks: #7FE3CF;
   --mail-text: #FFD0C9;
   --calendar-text: #FFE09A;
   --contacts-text: #CFE4FF;
+  --tasks-text: #A8F0E1;
 
   --folder-inbox: #A8D0FF;
   --folder-starred: #FFD84D;

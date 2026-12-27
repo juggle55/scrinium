@@ -46,11 +46,11 @@ SELECT user_id FROM dav_accounts WHERE username <> '';
 SELECT id, path, name, writable, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed ORDER BY id;
 
 -- name: Collection :one
-SELECT id, path, name, writable FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?;
+SELECT id, path, name, writable, events, tasks FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?;
 
 -- name: CollectionsAsListed :many
 -- As the server lists them, so without what only Scrinium knows.
-SELECT path, name, color, read_only FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed;
+SELECT path, name, color, read_only, events, tasks FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed;
 
 -- name: CollectionNames :many
 -- All of a kind on the server, or only the one with an id if that is not 0.
@@ -58,8 +58,8 @@ SELECT id, name, color FROM dav_collections WHERE user_id = @user_id AND kind = 
 ORDER BY name COLLATE NOCASE, id;
 
 -- name: PutCollection :exec
-INSERT INTO dav_collections (user_id, kind, path, name, color, read_only) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (user_id, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only;
+INSERT INTO dav_collections (user_id, kind, path, name, color, read_only, events, tasks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only, events = excluded.events, tasks = excluded.tasks;
 
 -- name: DeleteCollection :exec
 DELETE FROM dav_collections WHERE user_id = ? AND path = ?;

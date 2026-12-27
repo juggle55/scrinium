@@ -16,6 +16,7 @@ import { MenuButton } from "./frame/MenuButton";
 import { language, pickLanguage, setLanguage, t } from "./i18n";
 import { saveOfflinePage } from "./install";
 import Invite from "./Invite";
+import Later from "./LaterPage";
 import { useLiveUpdates } from "./live";
 import Login from "./Login";
 import { lookOf } from "./look.ts";
@@ -31,6 +32,11 @@ import { loadUser, meKey } from "./session";
 import { areasOf } from "./settings/areas.ts";
 import SettingsPage from "./settings/SettingsPage";
 import { useShortcuts } from "./shortcuts";
+import { FindMessage } from "./tasks/FindMessage";
+import { refOf } from "./tasks/message.ts";
+import { readTasks } from "./tasks/tasks.ts";
+import TasksPage from "./tasks/TasksPage";
+import type { PageState as TaskState } from "./tasks/useTasks.ts";
 import { colorsOf, useShown } from "./themes";
 import { errorBox } from "./ui/classes";
 import { useChosenShare } from "./useShares";
@@ -113,23 +119,26 @@ function Shell({ user }: { user: User }) {
   const { write } = useWrite(chosen);
   const { list, part } = place;
   const inCalendar = part === "calendar" ? (state as CalendarState | null) : null;
+  const inTasks = part === "tasks" ? (state as TaskState | null) : null;
   const inContacts = part === "contacts" ? (state as ContactState | null) : null;
   const opened: Open | undefined =
-    place.draft || inCalendar?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.contact !== undefined ? "contact" : place.area ? "area" : place.message !== undefined ? "message" : undefined;
+    place.draft || inCalendar?.form || inTasks?.form || inContacts?.form ? "form" : inCalendar?.event ? "event" : place.task !== undefined ? "task" : place.contact !== undefined ? "contact" : place.area ? "area" : place.message !== undefined ? "message" : undefined;
   useShortcuts({
     "?": () => showDialog({ kind: "shortcuts" }),
     ...(!searching && part !== "contacts" && { "/": () => openSearch(list ? place.path : besideForm(path), list && "mailbox" in list ? list.mailbox : undefined) }),
-    // There it is a new event or contact.
-    ...(part !== "calendar" && part !== "contacts" && { c: () => write() }),
+    // There it is a new event, task or contact.
+    ...(part !== "calendar" && part !== "tasks" && part !== "contacts" && { c: () => write() }),
   });
 
   const pages: Record<string, { title: string; page: ReactNode }> = {
     "/drafts": { title: t.pages.drafts, page: <Drafts /> },
+    "/later": { title: t.pages.later, page: <Later /> },
     "/outbox": { title: t.pages.outbox, page: <Outbox /> },
   };
   const page = pages[place.path];
+  const ref = refOf(path);
   // The form takes the place of what is open, next to the same list. That is what was open before.
-  const form = place.draft && <Compose key={place.draft} id={place.draft} aside={part === "calendar"} alone={!!page || part === "settings"} />;
+  const form = place.draft && <Compose key={place.draft} id={place.draft} aside={part === "calendar" || part === "tasks"} alone={!!page || part === "settings"} />;
   const behind = place.draft ? readPlace((state as WritingState | null)?.writing?.path ?? "/").message : undefined;
   return (
     <>
@@ -138,6 +147,10 @@ function Shell({ user }: { user: User }) {
           <Main>
             <CalendarPage writing={form} />
           </Main>
+        ) : part === "tasks" ? (
+          <TasksPage view={readTasks(place.path).view} id={place.task} writing={form} />
+        ) : ref !== undefined ? (
+          <FindMessage messageRef={ref} />
         ) : part === "contacts" ? (
           <ContactsPage id={place.contact} writing={form} />
         ) : form && (part === "settings" || page) ? (

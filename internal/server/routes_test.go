@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
@@ -67,6 +68,9 @@ const (
 	// Before anything is known about an id.
 	noAdministrator = http.StatusForbidden
 )
+
+// inAMonth is a time that can be chosen.
+var inAMonth = time.Now().AddDate(0, 1, 0).UTC().Format(time.RFC3339)
 
 // routes has every route of the API. Those without calls take no id. A route
 // that takes one needs a call for each place where an id can be.
@@ -170,6 +174,7 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/mailboxes/{id}/contents": {{path: "/api/v1/mailboxes/$mailbox/contents", code: "noFolder"}},
 	"POST /api/v1/mailboxes/{id}/empty":   {{path: "/api/v1/mailboxes/$mailbox/empty", body: `{"uidValidity":1,"uidNext":9}`, code: "noFolder", writes: true}},
 	"GET /api/v1/messages":                {{path: "/api/v1/messages?mailbox=$mailbox", code: "noFolder"}},
+	"GET /api/v1/messages/find":           nil, // only one's own, see TestFindMessage
 	"GET /api/v1/messages/{id}": {
 		{path: "/api/v1/messages/$message", code: "noMessage"},
 	},
@@ -188,8 +193,12 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/messages/actions", body: `{"ids":[$message],"action":"move","mailboxId":$ownMailbox}`, code: "gone", status: oneByOne, writes: true},
 		{path: "/api/v1/messages/actions", body: `{"ids":[$ownMessage],"action":"move","mailboxId":$mailbox}`, code: "noFolder", writes: true},
 	},
-	"GET /api/v1/views":        nil,
-	"GET /api/v1/views/{view}": {{path: "/api/v1/views/inbox?account=$account", code: "noAccount"}},
+	"GET /api/v1/later":                  nil,
+	"POST /api/v1/later":                 {{path: "/api/v1/later", body: `{"ids":[$message],"at":"` + inAMonth + `"}`, code: "gone", status: oneByOne, writes: true}},
+	"PUT /api/v1/messages/{id}/await":    {{path: "/api/v1/messages/$message/await", body: `{"at":"` + inAMonth + `"}`, code: "noMessage", writes: true}},
+	"DELETE /api/v1/messages/{id}/await": {{path: "/api/v1/messages/$message/await", code: "noMessage", writes: true}},
+	"GET /api/v1/views":                  nil,
+	"GET /api/v1/views/{view}":           {{path: "/api/v1/views/inbox?account=$account", code: "noAccount"}},
 	"POST /api/v1/search": {
 		{path: "/api/v1/search", body: `{"query":"x","mailboxId":$mailbox}`, code: "noFolder"},
 		{path: "/api/v1/search", body: `{"query":"nothing","keep":[$message]}`, status: oneByOne},
@@ -270,6 +279,23 @@ var routes = map[string][]routeCall{
 	"DELETE /api/v1/calendar/events/{id}":      {{path: "/api/v1/calendar/events/$event" + inZone, body: `{"etag":"$eventVersion"}`, code: "eventGone", status: deletedElsewhere, writes: true}},
 	"POST /api/v1/calendar/events/{id}/answer": {{path: "/api/v1/calendar/events/$event/answer" + inZone, body: `{"etag":"$eventVersion","decision":"accepted"}`, code: "eventGone", status: deletedElsewhere, writes: true}},
 	"POST /api/v1/calendar/events/{id}/invite": {{path: "/api/v1/calendar/events/$event/invite" + inZone, body: `{"etag":"$eventVersion","all":true}`, code: "eventGone", status: deletedElsewhere, writes: true}},
+
+	"GET /api/v1/tasks/lists":   nil,
+	"POST /api/v1/tasks/lists":  nil,
+	"GET /api/v1/tasks":         nil,
+	"POST /api/v1/search/tasks": nil,
+	"POST /api/v1/tasks": {
+		{path: "/api/v1/tasks" + inZone, body: `{"listId":$calendar,"title":"x"}`, code: "noCalendar", writes: true},
+		{path: "/api/v1/tasks" + inZone, body: `{"listId":$ownCalendar,"parentId":$task,"title":"x"}`, code: "noTask", writes: true},
+	},
+	"POST /api/v1/tasks/undo": {{path: "/api/v1/tasks/undo" + inZone, body: `{"undo":"$taskUndo"}`, code: "eventUndoTooLate", status: deletedElsewhere, writes: true}},
+	"GET /api/v1/tasks/{id}":  {{path: "/api/v1/tasks/$task" + inZone, code: "noTask"}},
+	"PUT /api/v1/tasks/{id}": {
+		{path: "/api/v1/tasks/$task" + inZone, body: `{"etag":"$taskVersion","done":true}`, code: "taskGone", status: deletedElsewhere, writes: true},
+		{path: "/api/v1/tasks/$ownTask" + inZone, body: `{"etag":"$ownTaskVersion","listId":$calendar}`, code: "noCalendar", writes: true},
+		{path: "/api/v1/tasks/$ownTask" + inZone, body: `{"etag":"$ownTaskVersion","parentId":$task}`, code: "noTask", writes: true},
+	},
+	"DELETE /api/v1/tasks/{id}": {{path: "/api/v1/tasks/$task" + inZone, body: `{"etag":"$taskVersion"}`, code: "taskGone", status: deletedElsewhere, writes: true}},
 
 	"POST /api/v1/search/contacts": nil,
 	"GET /api/v1/address-books":    nil,
@@ -452,6 +478,13 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		put("event", e.EventID)
 		put("eventVersion", inJSON(e.ETag))
 		put("eventUndo", decode[removedEvent](t, s.call(who, "DELETE", fmt.Sprintf("/api/v1/calendar/events/%d%s", gone.EventID, inZone), fmt.Sprintf(`{"etag":%q}`, gone.ETag), 200)).Undo)
+		task := func() calendar.TaskDetails {
+			return decode[calendar.SavedTask](t, s.call(who, "POST", "/api/v1/tasks"+inZone, fmt.Sprintf(`{"listId":%d,"title":"%s-secret"}`, work, name), 201)).Task
+		}
+		todo, over := task(), task()
+		put("task", todo.ID)
+		put("taskVersion", inJSON(todo.ETag))
+		put("taskUndo", decode[removedTask](t, s.call(who, "DELETE", fmt.Sprintf("/api/v1/tasks/%d%s", over.ID, inZone), fmt.Sprintf(`{"etag":%q}`, over.ETag), 200)).Undo)
 		contact := func() contacts.Details {
 			return decode[contacts.Saved](t, s.call(who, "POST", "/api/v1/contacts", fmt.Sprintf(`{"addressBookId":%d,"firstName":"%s-secret"}`, book, name), 201)).Contact
 		}
@@ -595,7 +628,7 @@ func TestEveryHandlerAsks(t *testing.T) {
 		if strings.Contains(c.path, "$ownImport") {
 			c.status, c.code = importOver, "importGone"
 		}
-		if strings.Contains(c.path, "$ownEvent") || strings.Contains(c.path, "$ownContact") {
+		if strings.Contains(c.path, "$ownEvent") || strings.Contains(c.path, "$ownTask") || strings.Contains(c.path, "$ownContact") {
 			c.status = deletedElsewhere
 		}
 		c.refused(t, s.request(s.alice, pattern, c, alice.with(alice)))

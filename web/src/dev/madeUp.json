@@ -364,6 +364,21 @@
       ]
     }
   ],
+  "taskLists": ["To do", "Shopping"],
+  "sharedTaskList": "Practice errands",
+  "tasks": [
+    { "list": 71, "title": "Send the photos to Grandma", "due": "2026-12-22", "priority": "high" },
+    { "list": 71, "title": "Call the parish hall", "due": "2026-12-24T11:00", "notes": "Ask about the large hall." },
+    { "list": 71, "title": "Take out the bins", "due": "2026-12-24", "recurrence": "FREQ=WEEKLY" },
+    { "list": 71, "title": "Prepare the trip", "due": "2026-12-28" },
+    { "list": 71, "title": "Book the train", "parent": 4 },
+    { "list": 71, "title": "Pack the suitcase", "due": "2026-12-27", "parent": 4 },
+    { "list": 72, "title": "Candles", "due": "2026-12-24", "priority": "medium" },
+    { "list": 72, "title": "Oranges" },
+    { "list": 71, "title": "File the tax return", "due": "2027-05-31", "priority": "low" },
+    { "list": 71, "title": "Write the cards", "done": "2026-12-20T10:00:00Z" },
+    { "list": 83, "title": "Order paper", "due": "2026-12-24" }
+  ],
   "calendars": [
     "Family",
     "Work",

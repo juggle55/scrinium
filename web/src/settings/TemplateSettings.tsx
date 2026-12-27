@@ -5,9 +5,11 @@ import { api, type Template, type TemplateContent } from "../api";
 import { t } from "../i18n";
 import { Failure } from "../parts";
 import { reloadTemplates, templatesQuery } from "../queries";
+import { leave } from "../router";
 import RichEditor from "../RichEditor";
 import { paragraph } from "../richText.ts";
 import { Button } from "../ui/Button";
+import { useAskFirst } from "../unsaved";
 import { Check, Field, Input, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
 import { card, Section } from "./Section";
@@ -38,7 +40,7 @@ export default function TemplateSettings({ formatting }: { /** Whether new ones 
                   <span className="block truncate font-medium">{x.name}</span>
                   {x.subject && <span className="block truncate text-muted">{x.subject}</span>}
                 </span>
-                <IconButton icon="drafts" tone="plain" iconSize={18} label={t.templates.edit({ name: x.name })} onClick={() => setOpen(x.id)} />
+                <IconButton icon="drafts" tone="plain" iconSize={18} label={t.templates.edit({ name: x.name })} onClick={() => leave(() => setOpen(x.id))} />
                 <IconButton icon="trash" tone="danger" iconSize={18} label={t.templates.remove({ name: x.name })} disabled={remove.isPending} onClick={() => askToRemove(x)} />
               </li>
             ),
@@ -50,7 +52,7 @@ export default function TemplateSettings({ formatting }: { /** Whether new ones 
           <TemplateForm formatting={formatting} onClose={close} />
         </div>
       ) : (
-        <Button icon="add" onClick={() => setOpen("new")}>
+        <Button icon="add" onClick={() => leave(() => setOpen("new"))}>
           {t.templates.create}
         </Button>
       )}
@@ -60,6 +62,8 @@ export default function TemplateSettings({ formatting }: { /** Whether new ones 
 
 function TemplateForm({ template, formatting = false, onClose }: { template?: Template; formatting?: boolean; onClose: () => void }) {
   const [content, setContent] = useState<TemplateContent>(() => template ?? { name: "", subject: "", text: "", rich: formatting ? [paragraph()] : null });
+  const [before] = useState(content);
+  const saved = useAskFirst(JSON.stringify(content) !== JSON.stringify(before), t.templates.discardText);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const change = (patch: Partial<TemplateContent>) => setContent((old) => ({ ...old, ...patch }));
   const { name, subject, text, rich } = content;
@@ -67,6 +71,7 @@ function TemplateForm({ template, formatting = false, onClose }: { template?: Te
     mutationFn: async () => void (template ? await api.updateTemplate(template.id, { name, subject, text, rich }) : await api.createTemplate({ name, subject, text, rich })),
     onSuccess: () => {
       reloadTemplates();
+      saved();
       onClose();
     },
   });

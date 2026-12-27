@@ -4,6 +4,10 @@ import { locale } from "./i18n/index.ts";
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
+/** Of something to come, with the day of the week, because that is what people think of. */
+export const pickedTime = (time: Date | string) =>
+  new Date(time).toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
 /** The same with seconds, where the exact time matters. */
 export const fullDate = (iso: string) => new Date(iso).toLocaleDateString(locale, { dateStyle: "medium" });
 export const fullDateTime = (iso: string) => new Date(iso).toLocaleString(locale);

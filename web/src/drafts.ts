@@ -121,7 +121,7 @@ declare global {
 const saveDelay = () => (import.meta.env.DEV ? window.scriniumSaveDelay : undefined) ?? 2000;
 
 /** What the user edits. */
-export const contentOf = ({ accountId, senderId, to, cc, bcc, subject, text, rich }: Draft): DraftContent => ({ accountId, senderId, to, cc, bcc, subject, text, rich });
+export const contentOf = ({ accountId, senderId, to, cc, bcc, subject, text, rich, remind }: Draft): DraftContent => ({ accountId, senderId, to, cc, bcc, subject, text, rich, remind });
 
 const shelfName = "scrinium-unsaved";
 

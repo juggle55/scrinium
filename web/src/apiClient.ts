@@ -19,6 +19,7 @@ import type {
   AnsweredInvitation,
   ArchiveFolder,
   AuthServer,
+  AwaitRequest,
   BackupState,
   BirthdaysChange,
   CalendarAddress,
@@ -60,6 +61,7 @@ import type {
   FolderToEmpty,
   FoundContacts,
   FoundEvents,
+  FoundTasks,
   ImageSender,
   Import,
   ImportPreview,
@@ -69,12 +71,15 @@ import type {
   InvitationAnswer,
   InvitationToken,
   InvitedUser,
+  LaterList,
+  LaterRequest,
   Locale,
   LoginEntry,
   LoginRequest,
   Mailbox,
   MessageDetail,
   MessagePage,
+  MessagePlace,
   NewAccount,
   NewAddressBook,
   NewCalendar,
@@ -85,6 +90,7 @@ import type {
   NewPasskeyRequest,
   NewSender,
   NewSubscription,
+  NewTask,
   NewTemplate,
   NewTime,
   NewUser,
@@ -106,8 +112,10 @@ import type {
   ReceivedShareChoice,
   RemovedContact,
   RemovedEvent,
+  RemovedTask,
   SavedContact,
   SavedEvent,
+  SavedTask,
   SearchElsewhereRequest,
   SearchRequest,
   SendRequest,
@@ -123,6 +131,11 @@ import type {
   Status,
   SubscriptionChange,
   Suggestion,
+  TaskChange,
+  TaskDetails,
+  TaskLists,
+  TaskRemoval,
+  Tasks,
   Template,
   TemplateContent,
   UnsubscribeAnswer,
@@ -439,6 +452,13 @@ export const listViews = () =>
 export const viewMessages = (view: View, query: { account: number; before?: string; limit?: number; grouped?: boolean }) =>
   request<MessagePage>("GET", withQuery(`/api/v1/views/${encodeURIComponent(view)}`, query));
 
+/**
+ * findMessage looks for a message of the user by its Message-ID, for a task that was made of
+ * it.
+ */
+export const findMessage = (query: { ref: string }) =>
+  request<MessagePlace>("GET", withQuery("/api/v1/messages/find", query));
+
 export const getMessage = (id: number) =>
   request<MessageDetail>("GET", `/api/v1/messages/${id}`);
 
@@ -477,6 +497,25 @@ export const unsubscribe = (id: number, body: UnsubscribeRequest) =>
 export const messageActions = (body: ActionRequest) =>
   request<ActionResults>("POST", "/api/v1/messages/actions", body);
 
+/** listLater has what the user has put away, and their messages that wait for an answer. */
+export const listLater = () =>
+  request<LaterList>("GET", "/api/v1/later");
+
+/**
+ * putAway moves messages to the folder for later. Each has its own result, and is taken back
+ * by moving it to where it was. That is only for the user's own accounts.
+ */
+export const putAway = (body: LaterRequest) =>
+  request<ActionResults>("POST", "/api/v1/later", body);
+
+/** awaitAnswer reminds the user of a message that they have sent, unless someone answers it. */
+export const awaitAnswer = (id: number, body: AwaitRequest) =>
+  request<void>("PUT", `/api/v1/messages/${id}/await`, body);
+
+/** endAwait stops waiting for an answer. */
+export const endAwait = (id: number) =>
+  request<void>("DELETE", `/api/v1/messages/${id}/await`);
+
 /** setArchive picks the folder for archived messages. */
 export const setArchive = (id: number, body: ArchiveFolder) =>
   request<void>("PUT", `/api/v1/accounts/${id}/archive`, body);
@@ -497,6 +536,10 @@ export const searchTextsUrl = () => "/api/v1/search/texts";
 /** searchContacts finds up to 200 contacts, without those that are hidden. */
 export const searchContacts = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
   request<FoundContacts>("POST", "/api/v1/search/contacts", body, signal);
+
+/** searchTasks finds up to 200 tasks, without those that are hidden. */
+export const searchTasks = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
+  request<FoundTasks>("POST", "/api/v1/search/tasks", body, signal);
 
 /** searchCalendar finds up to 200 events, without those that are hidden. */
 export const searchCalendar = (body: SearchElsewhereRequest, signal?: AbortSignal) =>
@@ -656,6 +699,40 @@ export const answerEvent = (id: number, body: EventAnswer, query: { timeZone: st
 /** inviteAgain tells the participants about an event as it is. */
 export const inviteAgain = (id: number, body: EventInvite, query: { timeZone: string; language?: string }) =>
   request<AnsweredInvitation>("POST", withQuery(`/api/v1/calendar/events/${id}/invite`, query), body);
+
+export const listTaskLists = () =>
+  request<TaskLists>("GET", "/api/v1/tasks/lists");
+
+export const createTaskList = (body: NewCalendar) =>
+  request<void>("POST", "/api/v1/tasks/lists", body);
+
+/**
+ * listTasks returns all tasks that are not done, the most urgent first, or the last 200 that
+ * are.
+ */
+export const listTasks = (query: { done?: boolean; timeZone: string }) =>
+  request<Tasks>("GET", withQuery("/api/v1/tasks", query));
+
+export const createTask = (body: Partial<NewTask>, query: { timeZone: string }) =>
+  request<SavedTask>("POST", withQuery("/api/v1/tasks", query), body);
+
+/** undoTask takes back the last change of a task, or brings back one that was deleted. */
+export const undoTask = (body: RemovedTask, query: { timeZone: string }) =>
+  request<SavedTask>("POST", withQuery("/api/v1/tasks/undo", query), body);
+
+export const getTask = (id: number, query: { timeZone: string }) =>
+  request<TaskDetails>("GET", withQuery(`/api/v1/tasks/${id}`, query));
+
+/**
+ * updateTask changes the fields that are given. Status 409 means that someone else was
+ * faster.
+ */
+export const updateTask = (id: number, body: Partial<TaskChange>, query: { timeZone: string }) =>
+  request<SavedTask>("PUT", withQuery(`/api/v1/tasks/${id}`, query), body);
+
+/** deleteTask removes a task. Those that belong to it stay. */
+export const deleteTask = (id: number, body: TaskRemoval, query: { timeZone: string }) =>
+  request<RemovedTask>("DELETE", withQuery(`/api/v1/tasks/${id}`, query), body);
 
 /**
  * getInvitation compares the invitation in a message with the calendar. Like every GET

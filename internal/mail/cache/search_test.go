@@ -243,7 +243,7 @@ func TestIndexFollowsTheCache(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatal(list, err)
 	}
-	if err := e.store.Move(ctx, list, Target{ID: archive}, 1, map[int64]uint32{1: 7}); err != nil {
+	if err := e.store.Move(ctx, list, Target{ID: archive}, 1, map[int64]uint32{1: 7}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	e.checkIndex("move")

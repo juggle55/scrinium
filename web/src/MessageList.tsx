@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { obstacle } from "./accounts.ts";
-import { act, applyPending, notify, remove, showDialog, useActionState, type Target } from "./actions";
+import { canPutAway, obstacle } from "./accounts.ts";
+import { act, applyPending, isAway, notify, putAway, remove, showDialog, useActionState, type Target } from "./actions";
 import { isBadRequest, type MessagePage } from "./api";
 import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversations.ts";
 import ConversationView from "./ConversationView";
@@ -10,7 +10,7 @@ import { insteadOfForm } from "./drafts";
 import { t } from "./i18n";
 import MessageView from "./MessageView";
 import { folderLabel } from "./folders";
-import { fullDateTime, shortDate } from "./format";
+import { useTimes } from "./later";
 import { accountsQuery, conversationQuery, mailboxesQuery, messageQuery, preferencesQuery } from "./queries";
 import { navigate, usePageState } from "./router";
 import Reader from "./Reader";
@@ -61,7 +61,7 @@ type Props = {
 };
 
 /** What a page of the mail remembers of where its message was opened. */
-export type OpenedFrom = { fromContact?: true };
+export type OpenedFrom = { openedFrom?: "contact" | "later" };
 
 /**
  * The messages of a folder, of a view across accounts or of a search, with the open one
@@ -145,13 +145,13 @@ export default function MessageList({
     const to = `${path === "/" ? "" : path}/m/${id}`;
     navigate(to, writing ? insteadOfForm() : { replace: selected !== undefined, state: window.history.state });
   }
-  // A message that was opened from a contact leads back there, also after others were read.
-  const fromContact = usePageState<OpenedFrom>()?.fromContact;
+  // A message that was opened from a contact, or from what was put away, leads back there, also after others were read.
+  const from = usePageState<OpenedFrom>()?.openedFrom;
   function close(gone = false) {
-    if (fromContact && !gone) {
+    if (from && !gone) {
       window.history.back();
     } else {
-      navigate(path, { replace: gone, state: fromContact ? null : window.history.state });
+      navigate(path, { replace: gone, state: from ? null : window.history.state });
     }
   }
 
@@ -227,6 +227,21 @@ export default function MessageList({
         showDialog({ kind: "move", messages: list, onDone: () => leave(list) });
       }
     },
+    putAway: (list) => {
+      if (list.length > 0) {
+        showDialog({
+          kind: "putAway",
+          onPick: (at) => {
+            if (list.every(isAway)) {
+              endSelection(); // they stay where they are
+            } else {
+              leave(list);
+            }
+            void putAway(list, at);
+          },
+        });
+      }
+    },
     toggleSeen: (list) => void act(list, list.some((m) => !m.seen) ? "seen" : "unseen"),
     toggleFlag: (list) => void act(list, list.some((m) => !m.flagged) ? "flag" : "unflag"),
   };
@@ -243,7 +258,7 @@ export default function MessageList({
   }
   const offered = (list: Target[]): Offered => {
     const changeable = !obstacle(list, accounts.data, false, mailboxes.data);
-    return { changeable, seenChangeable: !obstacle(list, accounts.data, true, mailboxes.data), isJunk: inJunk(list) };
+    return { changeable, seenChangeable: !obstacle(list, accounts.data, true, mailboxes.data), isJunk: inJunk(list), canPutAway: changeable && canPutAway(list, accounts.data, mailboxes.data) };
   };
 
   function step(by: number) {
@@ -264,6 +279,7 @@ export default function MessageList({
       }
     },
     e: () => ifPossible(does.archive),
+    z: () => ifPossible((list) => (canPutAway(list, accounts.data, mailboxes.data) ? does.putAway(list) : notify(t.putAway.notHere, true))),
     "!": () => ifPossible(does.junk),
     "#": () => ifPossible(does.remove),
     u: () => ifPossible(does.toggleSeen, true),
@@ -275,6 +291,7 @@ export default function MessageList({
     ...(!writing && shortcuts),
   });
 
+  const times = useTimes();
   const { tabStop, onKeyDown, onFocus } = useRowFocus({
     virtualizer,
     scroller,
@@ -358,9 +375,7 @@ export default function MessageList({
                       address={m.fromAddr}
                       subject={m.subject || t.noSubject}
                       preview={m.snippet}
-                      time={shortDate(m.receivedAt)}
-                      fullTime={fullDateTime(m.receivedAt)}
-                      dateTime={m.receivedAt}
+                      {...times(m)}
                       unread={!m.seen}
                       starred={m.flagged}
                       attachment={m.hasAttachments}
@@ -402,7 +417,7 @@ export default function MessageList({
           title={title}
           messages={current}
           origin={openOne && originOf(openOne)}
-          back={fromContact ? t.contacts.backToContact : t.message.back}
+          back={from === "contact" ? t.contacts.backToContact : from ? t.putAway.back : t.message.back}
           onClose={() => close()}
           does={does}
           {...offered(current)}

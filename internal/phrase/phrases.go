@@ -202,6 +202,9 @@ var (
 	FromBackup          = define("fromBackup")
 	BadSendTime         = define("badSendTime")
 	TooLateToSend       = define("tooLateToSend")
+	RemindsTooEarly     = define("remindsTooEarly")
+	AlreadyAnswered     = define("alreadyAnswered")
+	NotSentByUser       = define("notSentByUser")
 	WaitsForAccount     = define("waitsForAccount")
 	WaitsForSender      = define("waitsForSender")
 	WaitsForWriting     = define("waitsForWriting")
@@ -267,6 +270,28 @@ var (
 	CalendarNameWrong = define("calendarNameWrong")
 	CalendarKeepsLook = define("calendarKeepsLook")
 	CalendarUnclear   = define("calendarUnclear")
+)
+
+// Tasks.
+var (
+	TaskTitle            = define("taskTitle")
+	TaskDue              = define("taskDue")
+	TaskRepeatNeedsDue   = define("taskRepeatNeedsDue")
+	TaskReminderNeedsDue = define("taskReminderNeedsDue")
+	TaskConflict         = define("taskConflict")
+	TaskGone             = define("taskGone")
+	TaskTwice            = define("taskTwice")
+	TaskPartsLeft        = define("taskPartsLeft")
+	TaskParent           = define("taskParent")
+	TaskNoRepeats        = define("taskNoRepeats")
+	TaskRepeatLost       = define("taskRepeatLost")
+	TaskReminderLost     = define("taskReminderLost")
+	TaskParentLost       = define("taskParentLost")
+	TaskNotEditable      = define("taskNotEditable")
+	TaskUnclear          = define("taskUnclear")
+	TaskNoVersions       = define("taskNoVersions")
+	NoTask               = define("noTask")
+	CalendarWrongUse     = define("calendarWrongUse")
 )
 
 // Contacts.

@@ -22,7 +22,7 @@ SELECT CAST(collection_id AS INTEGER) AS id, CAST(permission = 'write' AS BOOLEA
 WHERE grantee_id = @user_id AND collection_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: ObjectShares :many
--- Events and contacts.
+-- Events, tasks and contacts.
 SELECT o.id, CAST(s.permission = 'write' AS BOOLEAN) AS writable
 FROM dav_objects AS o JOIN working_shares AS s ON s.collection_id = o.collection_id
 WHERE s.grantee_id = @user_id AND o.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));

@@ -15,6 +15,7 @@ import { navigate } from "../router";
 import { useScreen } from "../screen";
 import { AreaColumn } from "../settings/AreaList";
 import type { MailShare } from "../shared.ts";
+import { NewTaskButton, TaskColumn } from "../tasks/TaskColumn";
 import { Dot } from "../ui/Dot";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
@@ -26,7 +27,7 @@ type Props = { user: User; place: Place; /** The account chosen in the rail, or 
 
 /** What the column is about, as its title and for screen readers. */
 export const columnTitle = ({ part }: Place) => (part === "mail" ? "Scrinium" : t.pages[part]);
-export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calendar.calendars : part === "contacts" ? t.addressBook.addressBooks : part === "settings" ? t.pages.settings : t.frame.folders);
+export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calendar.calendars : part === "tasks" ? t.taskList.lists : part === "contacts" ? t.addressBook.addressBooks : part === "settings" ? t.pages.settings : t.frame.folders);
 
 /** The folders, or what the other parts have in their place. */
 export function ColumnContent({ user, place, chosen, share }: Props) {
@@ -40,6 +41,9 @@ export function ColumnContent({ user, place, chosen, share }: Props) {
         <CalendarList />
       </>
     );
+  }
+  if (place.part === "tasks") {
+    return <TaskColumn />;
   }
   if (place.part === "contacts") {
     return <AddressBookList />;
@@ -73,13 +77,15 @@ export function Column({ place, chosen, share, user }: Props) {
   );
 }
 
-/** What the part is for: a new message, event or contact. */
+/** What the part is for: a new message, event, task or contact. */
 export function CreateButton({ place, chosen, className }: Omit<Props, "user" | "share"> & { className?: string }): ReactNode {
   switch (place.part) {
     case "mail":
       return <WriteButton chosen={chosen} className={className} />;
     case "calendar":
       return <NewEventButton className={className} />;
+    case "tasks":
+      return <NewTaskButton className={className} />;
     case "contacts":
       return <NewContactButton className={className} />;
     case "settings":

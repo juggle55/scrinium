@@ -568,6 +568,8 @@ var everything = []string{
 	`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'friend@example.test', '', 0, '')`,
 	`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?1, ?1, 'INBOX', 'inbox')`,
 	`INSERT INTO messages (mailbox_id, uid, subject, received_at, conversation) VALUES (?1, 1, 'Subject', '', 1)`,
+	`INSERT INTO later (account_id, cached_id, message_id, home_id, since, due_at) VALUES (?1, ?1, 'id', ?1, '', '')`,
+	`INSERT INTO awaited (account_id, message_id, due_at) VALUES (?1, 'id', '')`,
 	`INSERT INTO seen_here (user_id, message_id) SELECT ?1, id FROM messages WHERE mailbox_id = ?1`,
 	`INSERT INTO conversation_ids (account_id, message_id, conversation) VALUES (?1, 'id', 1)`,
 	`INSERT INTO drafts (id, user_id, account_id, sender_id, created_at, updated_at) VALUES (?1, ?1, ?1, (SELECT id FROM senders WHERE account_id = ?1), '', '')`,
@@ -582,6 +584,10 @@ var everything = []string{
 	`INSERT INTO events (object_id, collection_id, first_at) VALUES (?1 * 10, ?1, 0)`,
 	`INSERT INTO event_texts (id, object_id, key, repeats) VALUES (?1, ?1 * 10, '', 0)`,
 	`INSERT INTO event_search (rowid, text) VALUES (?1, 'Birthday')`,
+	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (?1 * 10 + 2, ?1, '/c/t', '', '', '')`,
+	`INSERT INTO tasks (object_id, collection_id, done, done_at, parent) VALUES (?1 * 10 + 2, ?1, 0, 0, '')`,
+	`INSERT INTO task_search (rowid, text) VALUES (?1 * 10 + 2, 'Milk')`,
+	`INSERT INTO tasks_to_read (object_id) VALUES (?1 * 10 + 2)`,
 	`INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo) VALUES (?1 * 10 + 1, ?1, 'Friend', '', '', '', '', '[]', 0)`,
 	`INSERT INTO contact_emails (object_id, position, addr, domain) VALUES (?1 * 10 + 1, 0, 'friend@example.test', 'example.test')`,
 	`INSERT INTO contact_words (rowid, words) VALUES (?1 * 10 + 1, 'friend')`,
@@ -715,7 +721,7 @@ func TestDeletingAUserLeavesNothing(t *testing.T) {
 		}
 	}
 	tables, indexes := tablesOf(t, database)
-	if len(tables) < 25 || len(indexes) != 4 {
+	if len(tables) < 25 || len(indexes) != 5 {
 		t.Fatalf("tables = %v, indexes = %v", tables, indexes)
 	}
 	contents := func() map[string]string { return contentsOf(t, database, tables, indexes) }

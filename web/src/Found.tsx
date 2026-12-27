@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api, type AddressBook, isBadRequest, type CalendarEvent, type Contact } from "./api";
+import { api, type AddressBook, isBadRequest, type CalendarEvent, type Contact, type Task } from "./api";
 import { formatWhen } from "./calendar/format.ts";
 import { toEntry } from "./calendar/layout.ts";
 import { filled } from "./themes/data.ts";
@@ -8,22 +8,28 @@ import Avatar from "./contacts/Avatar";
 import { secondLine } from "./contacts/contacts.ts";
 import { contactPath } from "./contacts/edit";
 import { t } from "./i18n";
-import { addressBooksQuery, calendarsQuery, foundContactsKey, foundEventsKey } from "./queries";
+import { addressBooksQuery, calendarsQuery, foundContactsKey, foundEventsKey, foundTasksKey, taskListsQuery } from "./queries";
 import { collectionLabel } from "./sharing";
 import { useCollections } from "./useShares";
 import { navigate } from "./router";
+import { useNow } from "./calendar/shown";
+import { tick, useMarked } from "./tasks/edit.ts";
+import { TaskRow } from "./tasks/TaskRow";
+import { taskPath } from "./tasks/tasks.ts";
+import { useHasTasks } from "./tasks/useTasks.ts";
 import { errorText } from "./ui/classes";
 import { PersonRow } from "./ui/PersonRow";
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const best = 3; // how many the page with everything shows
 
-export type Elsewhere = "contacts" | "calendar";
+export type Elsewhere = "contacts" | "calendar" | "tasks";
 
 /** What contacts and the calendar have for a query. */
 export function useFound(query: string, enabled: boolean) {
   const [people, dates] = [useCollections("addressbook"), useCollections("calendar")];
-  const login = people || dates;
+  const hasTasks = useHasTasks();
+  const login = people || dates || hasTasks;
   const options = { enabled: enabled && login && query !== "", placeholderData: keepPreviousData, retry: false };
   const contacts = useQuery({
     ...options,
@@ -35,7 +41,13 @@ export function useFound(query: string, enabled: boolean) {
     queryKey: [...foundEventsKey, query],
     queryFn: ({ signal }) => api.searchCalendar({ query, timeZone }, signal),
   });
-  return { login, contacts, events };
+  const tasks = useQuery({
+    ...options,
+    enabled: options.enabled && hasTasks,
+    queryKey: [...foundTasksKey, query],
+    queryFn: ({ signal }) => api.searchTasks({ query, timeZone }, signal),
+  });
+  return { login, contacts, events, tasks };
 }
 
 type Results = ReturnType<typeof useFound>;
@@ -47,6 +59,7 @@ export function Best({ found, onAll }: { found: Results; onAll: (only: Elsewhere
   }
   const contacts = found.contacts.data?.contacts ?? [];
   const events = found.events.data?.events ?? [];
+  const tasks = found.tasks.data?.tasks ?? [];
   return (
     <>
       <Section title={t.pages.contacts} count={contacts.length} more={found.contacts.data?.more} error={found.contacts.error} onAll={() => onAll("contacts")}>
@@ -55,7 +68,10 @@ export function Best({ found, onAll }: { found: Results; onAll: (only: Elsewhere
       <Section title={t.pages.calendar} count={events.length} more={found.events.data?.more} error={found.events.error} onAll={() => onAll("calendar")}>
         <Events list={events.slice(0, best)} />
       </Section>
-      {contacts.length + events.length > 0 && <h2 className="px-4 pt-2 pb-1 text-12 font-medium text-muted">{t.searching.messages}</h2>}
+      <Section title={t.pages.tasks} count={tasks.length} more={found.tasks.data?.more} error={found.tasks.error} onAll={() => onAll("tasks")}>
+        <Tasks list={tasks.slice(0, best)} />
+      </Section>
+      {contacts.length + events.length + tasks.length > 0 && <h2 className="px-4 pt-2 pb-1 text-12 font-medium text-muted">{t.searching.messages}</h2>}
     </>
   );
 }
@@ -85,7 +101,7 @@ function Section({ title, count, more, error, onAll, children }: SectionProps) {
 
 /** Everything that contacts or the calendar have. */
 export function AllFound({ only, found }: { only: Elsewhere; found: Results }) {
-  const { data, error, isPending } = found[only === "contacts" ? "contacts" : "events"];
+  const { data, error, isPending } = found[only === "calendar" ? "events" : only];
   const list = useRef<HTMLDivElement>(null);
   const loaded = !!data;
   useEffect(() => {
@@ -103,14 +119,14 @@ export function AllFound({ only, found }: { only: Elsewhere; found: Results }) {
   if (isPending || !data) {
     return null;
   }
-  const count = "contacts" in data ? data.contacts.length : data.events.length;
+  const count = "contacts" in data ? data.contacts.length : "tasks" in data ? data.tasks.length : data.events.length;
   if (count === 0) {
     return text(data.skipped ? t.searching.onlyMessages : t.searching.nothingFound);
   }
   return (
-    <div ref={list} data-found tabIndex={0} role="region" aria-label={only === "contacts" ? t.pages.contacts : t.pages.calendar} className="min-h-0 flex-1 overflow-y-auto">
+    <div ref={list} data-found tabIndex={0} role="region" aria-label={t.pages[only]} className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl py-2">
-        {"contacts" in data ? <Contacts list={data.contacts} /> : <Events list={data.events} />}
+        {"contacts" in data ? <Contacts list={data.contacts} /> : "tasks" in data ? <Tasks list={data.tasks} /> : <Events list={data.events} />}
         {data.more && text(t.searching.stopped.limit)}
       </div>
     </div>
@@ -142,6 +158,29 @@ function Contacts({ list }: { list: Contact[] }) {
             <Avatar contact={c} address={c.emails[0]} size={40} />
           </PersonRow>
         </li>
+      ))}
+    </ul>
+  );
+}
+
+function Tasks({ list }: { list: Task[] }) {
+  const lists = useQuery(taskListsQuery).data?.lists;
+  const now = useNow();
+  const marked = useMarked();
+  return (
+    <ul className="md:mx-2">
+      {list.map((x) => (
+        <TaskRow
+          key={x.id}
+          task={x}
+          list={lists?.find((l) => l.id === x.listId)}
+          marked={marked.get(x.id)}
+          current={false}
+          now={now}
+          timeZone={timeZone}
+          onOpen={() => leaveTo(taskPath(x.done ? "done" : "today", x.id), { back: true })}
+          onTick={() => void tick(x)}
+        />
       ))}
     </ul>
   );

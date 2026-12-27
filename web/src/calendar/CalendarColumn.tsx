@@ -33,7 +33,10 @@ export function JumpMonth() {
   const loaded = events.isSuccess && calendars.isSuccess;
   const counts = useMemo(() => {
     const found = new Map<Day, number>();
-    for (const { firstDay, lastDay } of entries) {
+    for (const { firstDay, lastDay, task } of entries) {
+      if (task) {
+        continue; // the label speaks of events
+      }
       const first = firstDay < shown[0] ? shown[0] : firstDay;
       for (const d of daysFrom(first, shown.length)) {
         if (d > lastDay || d > shown.at(-1)!) {

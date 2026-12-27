@@ -51,7 +51,10 @@ export const eventTitle = ({ event }: Entry) =>
 
 /** For screen readers: day, time, title, calendar. */
 export function describe(entry: Entry, timeZone: string): string {
-  const { event, calendar } = entry;
+  const { event, calendar, task } = entry;
+  if (task) {
+    return [t.tasks.what, eventTitle(entry), t.tasks.dueOn({ date: formatWhen(entry, timeZone) + (task.allDay ? "" : `, ${formatTime(task.due, timeZone)}`) }), collectionLabel(calendar)].join(", ");
+  }
   return [
     formatWhen(entry, timeZone),
     event.allDay && t.calendar.isAllDay,
@@ -86,7 +89,10 @@ export function formatPeriod(view: View, day: Day, days: Day[], narrow: boolean)
 export const formatYears = (days: Day[]) => formatDays(days[0], days.at(-1)!, { year: "numeric" });
 
 /** The time of an event in the list of one day. */
-export function formatTimeOn({ event, firstDay, lastDay, long }: Entry, day: Day, timeZone: string): string {
+export function formatTimeOn({ event, firstDay, lastDay, long, task }: Entry, day: Day, timeZone: string): string {
+  if (task) {
+    return task.allDay ? t.tasks.what : formatTime(task.due, timeZone);
+  }
   if (long && firstDay !== lastDay) {
     return t.calendar.dayOf({ n: String(daysBetween(firstDay, day) + 1), total: String(daysBetween(firstDay, lastDay) + 1) });
   }

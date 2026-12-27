@@ -573,6 +573,40 @@ func (q *Queries) ShareGrantees(ctx context.Context, ids string) ([]ShareGrantee
 	return items, nil
 }
 
+const taskOwners = `-- name: TaskOwners :many
+SELECT t.object_id AS id, c.user_id, c.writable FROM tasks AS t JOIN dav_collections AS c ON c.id = t.collection_id
+WHERE t.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type TaskOwnersRow struct {
+	ID       int64
+	UserID   int64
+	Writable bool
+}
+
+func (q *Queries) TaskOwners(ctx context.Context, ids string) ([]TaskOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, taskOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskOwnersRow
+	for rows.Next() {
+		var i TaskOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const templateOwners = `-- name: TemplateOwners :many
 SELECT id, user_id FROM templates WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `

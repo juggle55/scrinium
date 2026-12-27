@@ -109,9 +109,10 @@ func TestCalendars(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Collection{
-		{"/c/alice/work%20days/", "Work days", "#ff00aa80", false, ""},
-		{"/c/alice/caf%C3%A9/", "café", "", true, ""},
-		{"/c/alice/shared/", "Shared", "", false, ""},
+		{Path: "/c/alice/work%20days/", Name: "Work days", Color: "#ff00aa80", Events: true, Tasks: true},
+		{Path: "/c/alice/caf%C3%A9/", Name: "café", ReadOnly: true, Events: true, Tasks: true},
+		{Path: "/c/alice/shared/", Name: "Shared", Events: true, Tasks: true},
+		{Path: "/c/alice/tasks/", Name: "tasks", Tasks: true},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got  %v\nwant %v", got, want)
@@ -246,20 +247,22 @@ func TestRealCalendars(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		found := false
+		found, foundTasks := false, false
 		for _, c := range list {
 			if strings.Trim(c.Path, "/") == strings.Trim(tasks, "/") {
-				t.Error("a task list is among the calendars")
+				if foundTasks = true; c.Events || !c.Tasks {
+					t.Errorf("a list of tasks is %+v", c)
+				}
 			}
 			if strings.Trim(c.Path, "/") == strings.Trim(events, "/") {
 				found = true
-				if c.Name != "Büro & Privat" || c.Color != "#aa3300ff" || c.ReadOnly {
+				if c.Name != "Büro & Privat" || c.Color != "#aa3300ff" || c.ReadOnly || !c.Events || c.Tasks {
 					t.Errorf("got %+v", c)
 				}
 			}
 		}
-		if !found {
-			t.Errorf("%s is missing in %v", events, list)
+		if !found || !foundTasks {
+			t.Errorf("%s or %s is missing in %v", events, tasks, list)
 		}
 
 		if _, err := New(s.URL, s.Username, "wrong").all(); kindOf(err) != Login {
@@ -326,7 +329,7 @@ func TestRealCalendarChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		path := NewPath(homes[0], "/")
-		if err := c.MakeCalendar(ctx, path, "A & <b> ü", "#aa3300"); err != nil {
+		if err := c.MakeCalendar(ctx, path, "A & <b> ü", "#aa3300", "VEVENT"); err != nil {
 			t.Fatal(err)
 		}
 		look := func() (name, color string) {

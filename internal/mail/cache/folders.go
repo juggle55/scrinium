@@ -44,7 +44,7 @@ func (s *Store) FolderIDs(ctx context.Context, accountID int64) (map[string]int6
 
 // Rename records that a folder has another name on the server, and those inside of it, too.
 // They keep their ids, and with them their messages and shares. What is known by the name of
-// its folder follows: the archive that the user has chosen, and the copies of drafts.
+// its folder follows: the archive that the user has chosen, the folder for later, and the copies of drafts.
 func (s *Store) Rename(ctx context.Context, accountID int64, folder Folder, name string) error {
 	prefix := folder.Name + "\n" // no name has that
 	if folder.Delimiter != "" {
@@ -75,6 +75,9 @@ func (s *Store) Rename(ctx context.Context, accountID int64, folder Folder, name
 			return err
 		}
 		if err := q.RenameArchiveFolder(ctx, queries.RenameArchiveFolderParams{NewName: name, OldName: folder.Name, AccountID: accountID, Prefix: prefix}); err != nil {
+			return err
+		}
+		if err := q.RenameLaterFolder(ctx, queries.RenameLaterFolderParams{NewName: name, OldName: folder.Name, AccountID: accountID, Prefix: prefix}); err != nil {
 			return err
 		}
 		return q.RenameDraftCopies(ctx, queries.RenameDraftCopiesParams{NewName: name, OldName: folder.Name, AccountID: accountID, Prefix: prefix})

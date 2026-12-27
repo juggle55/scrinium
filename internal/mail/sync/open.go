@@ -89,9 +89,17 @@ func (o *opener) open(ctx context.Context, l cache.Location) (*mime.Message, err
 	// Go on if the browser gives up: the user probably comes back to it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openTimeout)
 	defer cancel()
-	var msg *mime.Message
-	conn := o.account(l.AccountID)
-	err := conn.do(ctx, l, func(c *imapclient.Client) error {
+	for try := 1; ; try++ {
+		conn := o.account(l.AccountID)
+		msg, err := o.fetch(ctx, conn, key, l)
+		if !conn.dropped(ctx, err, try) {
+			return msg, err
+		}
+	}
+}
+
+func (o *opener) fetch(ctx context.Context, conn *openConn, key openKey, l cache.Location) (msg *mime.Message, err error) {
+	err = conn.do(ctx, l, func(c *imapclient.Client) error {
 		if msg = o.lookup(key); msg != nil {
 			return nil // someone else fetched it while we waited
 		}
@@ -287,6 +295,13 @@ func (c *openConn) try(ctx context.Context, l cache.Location, f func(*imapclient
 		err = f(client)
 	}
 	return err
+}
+
+// dropped tells whether to do again with a new connection what failed because the account changed
+// meanwhile, such as when it got a folder. Only for what does no harm twice. A change drops the
+// connection before and after it, so the third one works.
+func (c *openConn) dropped(ctx context.Context, err error, try int) bool {
+	return err != nil && try < 3 && c.ctx.Err() != nil && ctx.Err() == nil
 }
 
 func (c *openConn) disconnect() {

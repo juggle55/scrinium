@@ -1,6 +1,9 @@
 package mailsync
 
 import (
+	"bufio"
+	"bytes"
+	"net/textproto"
 	"regexp"
 	"slices"
 	"strings"
@@ -116,16 +119,16 @@ func belowInbox(name, delimiter string) string {
 	return ""
 }
 
-// references is not part of the envelope, so it is fetched as a header.
-var references = &imap.FetchItemBodySection{
-	Specifier: imap.PartSpecifierHeader, HeaderFields: []string{"References"}, Peek: true,
+// header has what is not part of the envelope.
+var header = &imap.FetchItemBodySection{
+	Specifier: imap.PartSpecifierHeader, HeaderFields: []string{"References", "Auto-Submitted", "Precedence"}, Peek: true,
 }
 
 func (c *conn) fetchEnvelopes(set imap.NumSet) ([]cache.Envelope, error) {
 	messages, err := c.Fetch(set, &imap.FetchOptions{
 		UID: true, Flags: true, InternalDate: true, RFC822Size: true, Envelope: true, ModSeq: c.condStore,
 		BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
-		BodySection:   []*imap.FetchItemBodySection{references},
+		BodySection:   []*imap.FetchItemBodySection{header},
 	}).Collect()
 	if err != nil {
 		return nil, err
@@ -152,8 +155,31 @@ func toEnvelope(m *imapclient.FetchMessageBuffer) cache.Envelope {
 	if len(m.Envelope.InReplyTo) > 0 {
 		e.InReplyTo = m.Envelope.InReplyTo[0]
 	}
-	e.ThreadKey = threadKey(string(m.FindBodySection(references)), e.InReplyTo, e.MessageID)
+	fields := m.FindBodySection(header)
+	e.ThreadKey = threadKey(string(fields), e.InReplyTo, e.MessageID) // no other field has ids
+	e.Automatic = automatic(readFields(fields), m.BodyStructure)
 	return e
+}
+
+// readFields never fails: what cannot be read is missing.
+func readFields(raw []byte) textproto.MIMEHeader {
+	fields, _ := textproto.NewReader(bufio.NewReader(bytes.NewReader(append(slices.Clone(raw), "\r\n\r\n"...)))).ReadMIMEHeader()
+	return fields
+}
+
+// automatic tells whether a program has written a message by itself: a holiday reply (RFC 3834), a
+// report about delivery, or a newsletter. Mailing lists with "Precedence: list" pass on what people write.
+func automatic(fields textproto.MIMEHeader, bs imap.BodyStructure) bool {
+	submitted, _, _ := strings.Cut(fields.Get("Auto-Submitted"), ";")
+	if submitted = strings.TrimSpace(submitted); submitted != "" && !strings.EqualFold(submitted, "no") {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(fields.Get("Precedence"))) {
+	case "bulk", "junk", "auto_reply":
+		return true
+	}
+	parts, ok := bs.(*imap.BodyStructureMultiPart)
+	return ok && strings.EqualFold(parts.Subtype, "report")
 }
 
 var messageID = regexp.MustCompile(`<([^<>\s]+)>`)

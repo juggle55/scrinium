@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/contacts/vcard"
 	"github.com/juggle55/scrinium/internal/davstore"
@@ -70,7 +69,7 @@ func (s *Service) write(ctx context.Context, w io.Writer, c davstore.Named, now 
 	each := func(see func(data string) error) error {
 		return s.store.Each(ctx, c.ID, func(_ int64, data string) error { return see(data) })
 	}
-	if c.Kind != calendar.Kind {
+	if !inCalendars(c.Kind) {
 		if err := each(func(data string) error {
 			_, err := out.WriteString(vcard.ForFile(data))
 			return err

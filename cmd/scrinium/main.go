@@ -29,6 +29,7 @@ import (
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
+	"github.com/juggle55/scrinium/internal/mail/later"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/mail/templates"
@@ -160,6 +161,12 @@ func run() error {
 		return fmt.Errorf("start sending: %w", err)
 	}
 
+	putOff := later.NewService(database, mailStore, manager, notifier, hub, later.Options{})
+	defer putOff.Close() // before the sync, which moves the messages
+	if err := putOff.Start(); err != nil {
+		return fmt.Errorf("start bringing messages back: %w", err)
+	}
+
 	davSync := davstore.NewSyncer(davStore, hub, davstore.Options{})
 	defer davSync.Close()
 	if err := davSync.Start(); err != nil {
@@ -183,8 +190,9 @@ func run() error {
 	contactStore := contacts.NewStore(davStore)
 	eventEditor := calendar.NewEditor(calendars, davSync)
 	eventEditor.SkipReminders = devices.SkipReminders
+	taskEditor := calendar.NewTaskEditor(calendars, davSync)
 	contactEditor := contacts.NewEditor(contactStore, davSync)
-	transfers := transfer.NewService(davStore, davSync, hub, eventEditor, contactEditor)
+	transfers := transfer.NewService(davStore, davSync, hub, eventEditor, taskEditor, contactEditor)
 	defer transfers.Close() // before the sync
 	srv := &http.Server{
 		Addr: cfg.Listen,
@@ -199,6 +207,7 @@ func run() error {
 			Templates:       templates.NewStore(database),
 			Unsubscribe:     unsubscribe.New(publicnet.Contains, nil),
 			Send:            sender,
+			Later:           putOff,
 			Devices:         devices,
 			Shares:          shareStore,
 			Push:            notifier,
@@ -208,6 +217,7 @@ func run() error {
 			DAV:             davStore,
 			DAVSync:         davSync,
 			CalendarEditor:  eventEditor,
+			TaskEditor:      taskEditor,
 			ContactsEditor:  contactEditor,
 			Transfer:        transfers,
 			Backups:         backups,

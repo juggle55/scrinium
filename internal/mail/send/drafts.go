@@ -49,6 +49,34 @@ type Content struct {
 	Text      string `json:"text"`
 	// Rich is the formatted text, or null. Then the plain text is made from it.
 	Rich *rich.Doc `json:"rich"`
+	// Remind is missing if the user does not wait for an answer.
+	Remind *Remind `json:"remind,omitempty"`
+}
+
+// Remind says when to remind the user of a message that nobody has answered.
+type Remind struct {
+	// AfterSeconds counts from when the message is really sent.
+	AfterSeconds int64 `json:"afterSeconds,omitempty"`
+	// At is a time instead (RFC 3339).
+	At string `json:"at,omitempty"`
+}
+
+// stored checks a choice, and returns it as it is stored.
+func (r *Remind) stored() (after int64, at string, err error) {
+	if r == nil {
+		return 0, "", nil
+	}
+	if r.At == "" {
+		if r.AfterSeconds < 0 || r.AfterSeconds > int64(maxSchedule/time.Second) {
+			return 0, "", invalid.New(phrase.BadSendTime.Say())
+		}
+		return r.AfterSeconds, "", nil
+	}
+	t, err := time.Parse(time.RFC3339, r.At)
+	if err != nil || time.Until(t) > maxSchedule {
+		return 0, "", invalid.New(phrase.BadSendTime.Say())
+	}
+	return 0, db.Timestamp(t), nil
 }
 
 // Draft is an unfinished message.
@@ -281,6 +309,9 @@ func readDraft(ctx context.Context, q *queries.Queries, id int64, stored queries
 		AccountID: stored.AccountID, SenderID: stored.SenderID, To: stored.ToText, Cc: stored.CcText, Bcc: stored.BccText,
 		Subject: stored.Subject, Text: stored.Body,
 	}
+	if stored.RemindAfter > 0 || stored.RemindAt != "" {
+		d.Remind = &Remind{AfterSeconds: stored.RemindAfter, At: stored.RemindAt}
+	}
 	d.UpdatedAt, d.Notice = stored.UpdatedAt, Notice(stored.Notice)
 	if stored.Rich.Valid {
 		var r rich.Doc
@@ -332,7 +363,14 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 	if c.Rich != nil && len(*c.Rich) > maxBlocks {
 		return invalid.New(phrase.TooLong.Say())
 	}
-	err := db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+	remindAfter, remindAt, err := c.Remind.stored()
+	if err != nil {
+		return err
+	}
+	if c.Remind = nil; remindAfter > 0 || remindAt != "" {
+		c.Remind = &Remind{remindAfter, remindAt}
+	}
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
 		old, err := getDraft(ctx, q, userID, id)
 		if err != nil {
@@ -382,7 +420,7 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 		}
 		return q.UpdateDraft(ctx, queries.UpdateDraftParams{
 			AccountID: c.AccountID, SenderID: orNull(from.id), ToText: c.To, CcText: c.Cc, BccText: c.Bcc, Subject: c.Subject,
-			Body: c.Text, Rich: formatted, Blank: blank, Same: same, Now: db.Timestamp(time.Now()), ID: id,
+			Body: c.Text, Rich: formatted, RemindAfter: remindAfter, RemindAt: remindAt, Blank: blank, Same: same, Now: db.Timestamp(time.Now()), ID: id,
 		})
 	})
 	s.pokeCopies()

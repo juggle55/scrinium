@@ -7,6 +7,7 @@ export const tones = {
   mail: "text-mail",
   calendar: "text-calendar",
   contacts: "text-contacts",
+  tasks: "text-tasks",
   inbox: "text-folder-inbox",
   starred: "text-folder-starred",
   sent: "text-folder-sent",

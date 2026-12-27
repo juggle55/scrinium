@@ -6,7 +6,7 @@ import { api, isNotFound, type Draft, type DraftContent, type RichText, type Tem
 import { showCaret } from "./caret.ts";
 import { addImage, attachFiles, changeFiles, changeImages, closeDraft, contentOf, draftKey, keepAsNew, loadDraft, openDraft, originalOf, rememberPlace, storeInTime, storing, takeBack, takePlace, takeTemplate, uploads, type Place } from "./drafts";
 import { useDrop } from "./dropFiles";
-import { fileSize } from "./format";
+import { fileSize, pickedTime } from "./format";
 import { MenuButton } from "./frame/MenuButton";
 import { t } from "./i18n";
 import { PlainText } from "./PlainText";
@@ -15,7 +15,7 @@ import Recipients from "./Recipients";
 import RichEditor, { type Images } from "./RichEditor";
 import { paragraph, type Range } from "./richText.ts";
 import { useKeyboard, useScreen } from "./screen";
-import { sendTime } from "./SendLater";
+import { daysOf } from "./sendLater.ts";
 import { meKey } from "./session";
 import { exchangeInRich, exchangeSignature } from "./signature";
 import { useStoreFirst } from "./storeFirst";
@@ -213,7 +213,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
       done();
       const undo = () => void takeBack(outboxId);
       if (at) {
-        notify(t.compose.scheduled({ time: sendTime(new Date(at)) }), false, undo);
+        notify(t.compose.scheduled({ time: pickedTime(at) }), false, undo);
       } else if (undoSeconds > 0) {
         notify(t.compose.sent, false, undo, undefined, undoSeconds);
       }
@@ -406,6 +406,8 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const formatting: MenuItem = { label: t.editor.label, icon: "formatting", disabled: format.isPending || busy, onSelect: () => format.mutate() };
   const later: MenuItem = { label: t.compose.later, icon: "outbox", disabled: !ready, onSelect: sendLater };
+  const askToRemind = () => showDialog({ kind: "remindMe", onPick: (remind) => change({ remind }) });
+  const remindItem: MenuItem = { label: t.awaiting.menu, icon: "bell", disabled: busy || gone, onSelect: askToRemind };
   const discardItem: MenuItem = { label: t.discard, icon: "trash", tone: "danger", disabled: busy, onSelect: askToDiscard, group: true };
   /** There is little room for the bar, so that what is needed less is in its menu. */
   const narrow = aside || (screen === "medium" && !alone);
@@ -447,6 +449,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
             label={t.blocks.more}
             items={[
               later,
+              remindItem,
               { ...formatting, label: content.rich ? t.editor.turnOff : t.editor.turnOn },
               ...templateItems,
               discardItem,
@@ -459,7 +462,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
         // Where there is little room, the state needs that of the lines between the groups.
         <Toolbar label={t.compose.actions} className={narrow ? "*:before:!hidden" : ""}>
           {alone && <MenuButton />}
-          <SplitButton align="left" shortcut="Control+Enter" disabled={!ready} onClick={() => sendAt()} menuLabel={t.compose.otherWays} items={[later]} className="mr-1 ml-1 shrink-0 wide:ml-0">
+          <SplitButton align="left" shortcut="Control+Enter" disabled={!ready} onClick={() => sendAt()} menuLabel={t.compose.otherWays} items={[later, remindItem]} className="mr-1 ml-1 shrink-0 wide:ml-0">
             {say}
           </SplitButton>
           <ToolbarGroup>
@@ -554,6 +557,20 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
         <Line label={t.compose.subject}>
           <Input aria-label={t.compose.subject} value={content.subject} onChange={(e) => change({ subject: e.target.value })} />
         </Line>
+        {content.remind && (
+          <div data-remind className="flex flex-wrap items-center gap-x-3 rounded-control bg-selected/50 px-3 text-14">
+            <Icon name="bell" size={18} />
+            <span className="min-w-48 flex-1 py-2">
+              {content.remind.at ? t.awaiting.waits({ time: pickedTime(content.remind.at) }) : t.awaiting.whenAfter({ n: daysOf(content.remind.afterSeconds ?? 0) })}
+            </span>
+            <button type="button" onClick={askToRemind} className={textButton}>
+              {t.awaiting.change}
+            </button>
+            <button type="button" onClick={() => change({ remind: undefined })} className={textButton}>
+              {t.awaiting.remove}
+            </button>
+          </div>
+        )}
         {uploadError && (
           <p role="alert" className={errorBox}>
             {uploadError}
@@ -598,6 +615,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   );
 }
 
+const textButton = "min-h-11 shrink-0 px-1 text-13 underline max-md:min-h-12";
 const fileWidth = "max-w-full max-md:w-full md:max-w-80 md:min-w-52.5";
 
 /** To find out whether anything was changed. */

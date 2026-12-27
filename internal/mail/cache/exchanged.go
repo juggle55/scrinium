@@ -3,7 +3,9 @@ package cache
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -92,4 +94,16 @@ func asciiLower(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// FindByMessageID returns where a message is by now that had this Message-ID.
+func (s *Store) FindByMessageID(ctx context.Context, userID int64, messageID string) (id, mailboxID int64, err error) {
+	if messageID == "" {
+		return 0, 0, ErrNotFound
+	}
+	row, err := s.q.MessageByMessageID(ctx, queries.MessageByMessageIDParams{UserID: userID, MessageID: messageID})
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return row.ID, row.MailboxID, err
 }

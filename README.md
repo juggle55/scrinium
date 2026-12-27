@@ -25,6 +25,7 @@ small server.
 > can be shared with other users of the same Scrinium. Backups are made while it runs, mail folders
 > can be managed, and newsletters ended. Messages can have images in the text, and templates save typing.
 > Events can be moved with the mouse, and the calendar shows birthdays and calendars from an address.
+> Lists of tasks are on the calendar server, too. Mail can be put away until later, and Scrinium can remind you if nobody answers.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals
@@ -67,6 +68,7 @@ or tickets, AI features.
 | **M11** ✅ | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users and invitations in the settings |
 | **M12** ✅ | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 | **M13** ✅ | Keeping order: backup and restore, managing mail folders, unsubscribing from newsletters, images and templates while writing, moving events, birthdays and calendars by address |
+| **M14** | Less to do by hand: tasks, putting mail away until later, rules and holiday replies on the mail server, groups and photos of contacts, and fewer clicks |
 
 ## Quick start (development)
 

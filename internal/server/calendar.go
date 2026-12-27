@@ -10,6 +10,7 @@ import (
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/ics"
+	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
@@ -89,28 +90,43 @@ func (s *server) updateCalendar(ctx context.Context, in byIDWith[partial[calenda
 	if req == (calendarChange{}) {
 		return errBadRequest
 	}
-	look := req.Name != nil || req.Color != nil
-	g, err := s.collectionToChange(ctx, access.Calendar, in.ID, look, req.ReadOnly)
+	var look func(owner int64) error
+	if req.Name != nil || req.Color != nil {
+		look = func(owner int64) error {
+			return s.opts.CalendarEditor.ChangeCalendar(ctx, owner, in.ID, req.Name, req.Color)
+		}
+	}
+	return s.changeCollection(ctx, access.Calendar, calendar.Kind, in.ID, req.Hidden, req.ReadOnly, look)
+}
+
+// changeCollection changes a calendar or an address book. look does that on the server, and
+// is nil if nothing of it changes there.
+func (s *server) changeCollection(ctx context.Context, what access.Kind, kind *davstore.Kind, id int64, hidden, readOnly *bool, look func(owner int64) error) error {
+	g, err := s.collectionToChange(ctx, what, id, look != nil, readOnly)
 	if err != nil {
 		return err
 	}
-	// Name and colour can only change while the calendar is not read-only: after that
+	// The server only takes something while the collection is not read-only: after that
 	// ends, and before it begins.
-	if req.ReadOnly != nil && !*req.ReadOnly {
-		err = s.opts.Calendar.SetReadOnly(ctx, g.Owner, in.ID, false)
+	if readOnly != nil && !*readOnly {
+		err = s.opts.DAV.SetReadOnly(ctx, g.Owner, kind, id, false)
 	}
-	if err == nil && look {
-		err = s.opts.CalendarEditor.ChangeCalendar(ctx, g.Owner, in.ID, req.Name, req.Color)
+	if err == nil && look != nil {
+		err = look(g.Owner)
 	}
-	if err == nil && req.ReadOnly != nil && *req.ReadOnly {
-		err = s.opts.Calendar.SetReadOnly(ctx, g.Owner, in.ID, true)
+	if err == nil && readOnly != nil && *readOnly {
+		err = s.opts.DAV.SetReadOnly(ctx, g.Owner, kind, id, true)
 	}
-	if err == nil && req.Hidden != nil {
-		err = s.opts.Calendar.SetHidden(ctx, g.Owner, in.ID, *req.Hidden)
-		s.opts.Push.RemindersChanged(g.Owner)
+	if err == nil && hidden != nil {
+		err = s.opts.DAV.SetHidden(ctx, g.Owner, kind, id, *hidden)
+		s.opts.Push.RemindersChanged(g.Owner) // of events or birthdays
 	}
-	if req.Hidden != nil || req.ReadOnly != nil {
-		s.opts.Events.Publish(g.Owner, events.Event{Type: events.TypeCalendarStatus}) // other windows
+	if hidden != nil || readOnly != nil {
+		status := events.TypeCalendarStatus
+		if kind == contacts.Kind {
+			status = events.TypeContactsStatus
+		}
+		s.opts.Events.Publish(g.Owner, events.Event{Type: status}) // other windows
 	}
 	return err
 }

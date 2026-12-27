@@ -16,6 +16,11 @@ Less to do by hand (milestone M14, in progress).
   notification. An answer brings it back at once.
 - **"Remind me if nobody answers"** while writing, or later in the menu of a message that you have sent. "Follow up" writes to the same people again.
 - **"Later" in the menu** lists what is put away and what waits for an answer, and changes the time of each.
+- **Rules on the mail server:** sort new mail by sender, recipient, subject, mailing list, size or attachment. It moves to a folder or the trash, is marked as read or gets a
+  star, also while Scrinium is off. In the settings, under "Rules and holiday reply" of each account, or with **"Make a rule of it"** in the menu of a message. Your mail server
+  needs ManageSieve (Dovecot and others). Gmail and Outlook.com do not have it.
+- **Holiday replies** with a beginning and an end. Nobody gets one twice within some days, and mailing lists get none. While one goes out, the list of folders says so.
+- **What other programs have set up stays:** Scrinium asks before its rules take the place of theirs, and can use both. Renaming a folder changes the rules that use it.
 - A folder with `&` in its name no longer keeps an account on Dovecot 2.4 from syncing. One that Scrinium has created there is really called
   `&-`, and shows like that now: give it its name again.
 - "Write" in a contact no longer says that there is no account when the page has only just opened, and a file can be removed while it is

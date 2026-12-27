@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Account } from "../api";
 import { Panel } from "../frame/Panel";
 import { t } from "../i18n";
+import type { Place } from "../place.ts";
 import { accountsQuery } from "../queries";
 import { useKeyboard } from "../screen";
 import { nextColor } from "../themes/data.ts";
@@ -10,11 +11,12 @@ import { errorBox } from "../ui/classes";
 import AccountForm from "./AccountForm";
 import { areaPath } from "./areas.ts";
 import { useUp } from "./leave";
+import Rules from "./Rules";
 import { Content } from "./Section";
 import Senders from "./Senders";
 
-/** The form of an account or of a new one, or the addresses of an account. */
-export default function AccountPage({ id, senders = false }: { id: number | "new"; senders?: boolean }) {
+/** The form of an account or of a new one, or the addresses or rules of an account. */
+export default function AccountPage({ id, detail }: { id: number | "new"; detail?: Place["detail"] }) {
   const accounts = useQuery(accountsQuery);
   const up = useUp(areaPath("accounts"));
   const covered = useKeyboard();
@@ -36,11 +38,12 @@ export default function AccountPage({ id, senders = false }: { id: number | "new
         <p className={errorBox}>{t.settings.accountsFailed({ reason: accounts.error.message })}</p>
       </Content>
     );
-  } else if (account && senders) {
-    title = t.senders.title({ account: account.displayName });
+  } else if (account && detail) {
+    const [texts, Detail] = { senders: [t.senders, Senders] as const, rules: [t.rules, Rules] as const }[detail];
+    title = texts.title({ account: account.displayName });
     page = (
       <Content>
-        <Senders account={account} />
+        <Detail account={account} />
       </Content>
     );
   } else {

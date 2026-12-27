@@ -36,8 +36,8 @@ export type Place = {
   account?: number | "new";
   /** The same for the user that is open there. */
   user?: number | "new";
-  /** The addresses of the account are open, and not its form. */
-  senders?: boolean;
+  /** What is open of the account instead of its form: its addresses, or its rules. */
+  detail?: "senders" | "rules";
   /** The draft that is being written, in the place of what is open otherwise. */
   draft?: number;
 };
@@ -64,15 +64,15 @@ export function readPlace(address: string, seen = areas): Place {
 function readPage(address: string, seen: Area[]): Place {
   const part = /^\/(calendar|tasks|contacts|settings)(\/|$)/.exec(address)?.[1] as Part | undefined;
   if (part === "settings") {
-    const [, name, one, senders] = /^\/settings\/([\w-]+)(?:\/([\w-]+)(\/senders)?)?\/?$/.exec(address) ?? [];
+    const [, name, one, detail] = /^\/settings\/([\w-]+)(?:\/([\w-]+)(?:\/(senders|rules))?)?\/?$/.exec(address) ?? [];
     const area = seen.find((a) => a.id === name)?.id;
     const whom = one === "new" ? one : Number(one) || 0;
     return {
       part,
       path: area ? areaPath(area) : "/settings",
       ...(area && { area }),
-      ...(area === "users" && one && !senders && { user: whom }),
-      ...(area === "accounts" && one && { account: whom, senders: !!senders }),
+      ...(area === "users" && one && !detail && { user: whom }),
+      ...(area === "accounts" && one && { account: whom, ...(detail && { detail: detail as Place["detail"] }) }),
     };
   }
   if (part === "tasks") {

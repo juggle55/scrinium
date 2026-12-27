@@ -1,14 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "../actions";
 import type { Account, Mailbox, Role, View } from "../api";
+import { useNow } from "../calendar/shown";
 import { sortFolders } from "../folders";
+import { pickedTime } from "../format";
 import { say, t } from "../i18n";
 import { together } from "../later";
 import { Lock } from "../parts";
 import { mailboxPath, viewPath, views, type Place } from "../place.ts";
 import { accountsQuery, draftsQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, viewsQuery } from "../queries";
 import { navigate } from "../router";
-import { accountPath } from "../settings/areas.ts";
+import { stateOf } from "../rules.ts";
+import { accountPath, rulesPath } from "../settings/areas.ts";
 import { foldersOf, shareOfFolder, type MailShare } from "../shared.ts";
 import { shareLabel } from "../sharing";
 import { createStore } from "../store";
@@ -130,6 +133,7 @@ export function AllFolders({ place }: { place: Place }) {
       <LaterRow current={place.path === "/later"} />
       <OutboxRow current={place.path === "/outbox"} />
       <Problems accounts={accounts} />
+      <Replies accounts={accounts} />
     </>
   );
 }
@@ -203,6 +207,32 @@ function Problem({ account, named = false }: { account: Account; named?: boolean
   );
 }
 
+/** While someone gets a holiday reply, nobody should forget it. */
+function Replies({ accounts, named = true }: { accounts: Account[]; named?: boolean }) {
+  const now = useNow();
+  const list = accounts.filter((a) => a.enabled && stateOf(a.autoReply, now) === "on");
+  if (list.length === 0) {
+    return null;
+  }
+  return (
+    <ul className={named ? "mt-3 border-t border-line pt-2" : ""}>
+      {list.map(({ id, color, displayName, autoReply }) => (
+        <li key={id}>
+          <button type="button" data-away onClick={() => navigate(rulesPath(id))} className="block min-h-11 w-full rounded-row px-2.5 py-1.5 text-left text-12 break-words hover:underline">
+            {named && (
+              <span className="mb-0.5 flex items-center gap-2 font-semibold">
+                <Dot color={color} />
+                <span className="truncate">{displayName}</span>
+              </span>
+            )}
+            {autoReply?.until ? t.away.noteUntil({ until: pickedTime(autoReply.until) }) : t.away.note}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "junk" | "archive" | "outbox"> = {
   inbox: "inbox", sent: "sent", drafts: "drafts", trash: "trash", junk: "junk", archive: "archive", later: "outbox",
 };
@@ -223,6 +253,7 @@ export function AccountFolders({ account, place }: { account: Account; place: Pl
         {status?.state === "paused" && <span className="font-normal">{t.pages.paused}</span>}
       </h2>
       <Problem account={account} />
+      <Replies accounts={[account]} named={false} />
       <Tree folders={mailboxes.filter((m) => m.accountId === account.id && !m.shared)} place={place} editable={!account.readOnly} />
       {!account.readOnly && <FolderRow name={t.folder.create} icon="add" tone="plain" onSelect={() => showDialog({ kind: "folder", accountId: account.id })} />}
     </section>

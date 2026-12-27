@@ -5,12 +5,13 @@ import { readFileSync } from "node:fs";
 import type { NewTemplate, Template, Newsletter, UnsubscribeAnswer, UnsubscribeRequest, CreatedFolder, FolderContents, FolderPlace, FolderProgress, FolderToEmpty,
   Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AddressBooks, AnsweredInvitation, AuthServer, BackupState, ChosenPassword, Calendar, CalendarEventDetails, CalendarPeriod, Calendars, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, ConversationMessage, CreatedUser, CurrentImport, DAVStatus, DAVAccount, DAVLogin, DeletedUser, Draft, DraftContent,
   DraftSummary, BirthdaySettings, BirthdaysChange, CalendarPreview, CalendarAddress, NewSubscription, SubscriptionChange, EventAnswer, EventChange, EventRefusal, EventRemoval, EventTimes, FoundContacts, FoundEvents, InvitationToken, InvitedUser, Locale, LoginEntry, LoginRequest, Mailbox, Message, MessageDetail, MessagePage, NewAccount, NewEvent, NewPasskeyRequest, NewSender, NewUser, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, PasswordReset, PasswordResetDone,
-  PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
+  PostalAddress, Preferences, ReceivedShare, RemovedContact, RemovedEvent, RenamedFolder, Role, SavedContact, RichText, SavedEvent, SearchRequest, Sender, SenderChange, SendRequest, SendResponse, ServerText, Share, ShareChange, ShareLogEntry, Sharing, SignInResult, Status, Upload, User, UserInvitation, UserList, UserLock, UserRole, View, ViewSummary,
 } from "../apiTypes.ts";
 import { addDays, startOfDay, wall } from "../calendar/dates.ts";
 import { views } from "../place.ts";
 import { palette } from "../themes/data.ts";
 import { fakeLater } from "./fakeLater.ts";
+import { fakeRules, type RuleOptions } from "./fakeRules.ts";
 import { fakeTasks, placeOf, refOf, type MadeUpTask } from "./fakeTasks.ts";
 
 // Of node:http, only what is needed: there are no types for Node here.
@@ -145,6 +146,12 @@ export type Options = {
   manyTasks?: number;
   /** Something was put away, and something waits for an answer. */
   later?: boolean;
+  /** Rules and the holiday reply, which are on the mail server. */
+  sieve?: RuleOptions;
+  /** Rules that name a folder do not follow when it gets another name. */
+  rulesStay?: boolean;
+  /** The id of the list that messages come from, by their id. */
+  lists?: Record<number, string>;
   /** Nobody is logged in at first. */
   loggedOut?: boolean;
   /** Whoever tries a password or an invitation has to wait. */
@@ -193,7 +200,7 @@ const unchosen = { hidden: false, inInbox: false, notify: false, remind: false }
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, readOnlyBooks = [2], manyContacts = 0, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
@@ -375,6 +382,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       text: first ? sample.body.join("\n\n") : `${m.snippet}\n\n${more.greeting}\n${m.fromName}`, earlierText: "", html: m.id === 1002 ? more.html + more.htmlLine.repeat(30) : "",
       remoteImages: remoteImages && m.id === 1002 ? 2 : 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
       incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && accounts.some((a) => a.id === m.accountId && !a.readOnly), invitation: false, senderCheck: remoteImages ? "noServer" : senderCheck, senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
+      ...(lists[m.id] && { listId: lists[m.id] }),
       ...(newsletters[m.id] && roleOf(m.mailboxId) !== "junk" && { unsubscribe: { oneClick: false, host: "", page: "", mail: "", ...newsletters[m.id] } }),
     };
   }
@@ -461,7 +469,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }
     }
     publish("mailbox.changed", { accountId: folder.accountId, mailboxId: folder.id });
-    return null;
+    return (rulesStay ? { warning: text("rulesNotFollowed", "The folder has its new name, but the rules that use it could not be changed. Until you change them, they leave mail where it is.") } : {}) satisfies RenamedFolder;
   }
 
   function publish(event: string, data: unknown) {
@@ -547,6 +555,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     return `${day}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   };
   const moment = (text: string, zone: string) => new Date(startOfDay(text.slice(0, 10), zone) + (Number(text.slice(11, 13)) * 60 + Number(text.slice(14, 16))) * 60_000).toISOString();
+  const rules = fakeRules(sieve, { accounts, mailboxes, refused, changed: () => publish("rules.changed", {}) });
   const later = fakeLater({
     messages, mailboxes, refused, conversation: (id) => (together.includes(id) ? 1 : -id),
     changed: (ids) => {
@@ -731,6 +740,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const aboutLater = later.answer(method, path, body);
     if (aboutLater) {
       return aboutLater.body;
+    }
+    const aboutRules = rules.answer(method, path, body);
+    if (aboutRules) {
+      return aboutRules.body;
     }
     const aboutTasks = toDo.answer(method, path, query, body);
     if (aboutTasks) {
@@ -1122,6 +1135,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     events,
     calendars,
     toDo,
+    rules,
     accounts,
     /** The names of all preferences. */
     preferences: Object.keys(settings),

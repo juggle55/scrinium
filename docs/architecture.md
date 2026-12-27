@@ -495,6 +495,13 @@ part, over a connection of its own. One job per account runs at a time.
   names what is missing. Renaming a folder in Scrinium changes the rules; if that fails, there is a warning.
 - **The reply comes first,** because a rule can end the script. It is sent once in so many days, never to lists and programs, which `vacation` takes care of. Its `:handle`
   stays while only the words change, and is a new one for a new period. All sender addresses of the account count, also those that are added later.
+- **The page** (`web/src/settings/Rules.tsx`, `/settings/accounts/{id}/rules`) stores each change at once, and always everything, because the server has one script.
+  `saveRules.ts` lets one request follow the other: switching off, sorting and deleting show before the server has them, a form waits. If someone else was faster, it loads
+  their rules, keeps the form open, and looks for the rule again by what it says, because rules have no ids.
+- **A new rule ends with "no more rules after it",** because two rules that move the same message would leave two of it.
+- **"Make a rule of it"** in the menu of a message opens the form with the `List-Id`, otherwise with the sender. It is not there for Gmail and Outlook.com, for accounts that
+  are only read, for the mail of others, and for what the user has sent.
+- **While a reply goes out,** the folders and the settings say so, from `autoReply` of the account. `rules.changed` tells the open pages when that is new.
 - **There is no forwarding, on purpose:** whoever gets into Scrinium for a minute could read all mail from then on.
 - **Not verified:** Cyrus, Stalwart, Open-Xchange and real providers.
 

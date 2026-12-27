@@ -26,6 +26,7 @@ small server.
 > can be managed, and newsletters ended. Messages can have images in the text, and templates save typing.
 > Events can be moved with the mouse, and the calendar shows birthdays and calendars from an address.
 > Lists of tasks are on the calendar server, too. Mail can be put away until later, and Scrinium can remind you if nobody answers.
+> Your mail server can sort new mail by rules and answer it while you are away, also when Scrinium is off (not at Gmail and Outlook.com).
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Goals

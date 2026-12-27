@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, type Account, type AccountSettings, type ConnectionResult, type Provider } from "../api";
+import { api, type Account, type AccountSettings, type ConnectionResult, type Provider, type Security } from "../api";
 import ColorPicker from "../ColorPicker";
 import { say, t } from "../i18n";
 import { isOutlookAddress, microsoft, oauthProvider, presets } from "../presets";
@@ -22,6 +22,9 @@ const connectionFields = [
   "smtpPort",
   "smtpSecurity",
   "username",
+  "sieveHost",
+  "sievePort",
+  "sieveSecurity",
 ] as const;
 
 /** Pausing is a button in the list, and the form leaves it as it is. */
@@ -54,10 +57,11 @@ export default function AccountForm({
   const oauthOnly = !!presets.find((p) => p.oauth === provider?.id)?.oauthOnly;
   const unsaved = password !== "" || !sameSettings(settings, account ?? { ...fresh, ...presets[preset].servers });
 
-  const connectionChanged = !!account && connectionFields.some((key) => settings[key] !== account[key]);
+  const [ownRuleServer] = useState(!!(account?.sieveHost || account?.sievePort || account?.sieveSecurity));
+  const connectionChanged = !!account && connectionFields.some((key) => differ(settings[key], account[key]));
   const passwordNeeded = !account?.hasPassword || connectionChanged;
   const newWithoutPassword = !account && withoutPassword;
-  const unencrypted = settings.imapSecurity === "none" || (!settings.readOnly && settings.smtpSecurity === "none");
+  const unencrypted = settings.imapSecurity === "none" || (!settings.readOnly && (settings.smtpSecurity === "none" || settings.sieveSecurity === "none"));
 
   const test = useMutation({
     mutationFn: () => api.testAccount({ enabled: account?.enabled ?? true, ...settings, password: password || undefined, accountId: account?.id }),
@@ -209,7 +213,7 @@ export default function AccountForm({
                 port={settings.imapPort}
                 security={settings.imapSecurity}
                 ports={{ tls: 993, starttls: 143, none: 143 }}
-                onChange={(s) => change({ imapHost: s.host, imapPort: s.port, imapSecurity: s.security })}
+                onChange={(s) => change({ imapHost: s.host, imapPort: s.port, imapSecurity: s.security as Security })}
               />
               {!settings.readOnly && (
                 <ServerFields
@@ -218,8 +222,24 @@ export default function AccountForm({
                   port={settings.smtpPort}
                   security={settings.smtpSecurity}
                   ports={{ tls: 465, starttls: 587, none: 25 }}
-                  onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security })}
+                  onChange={(s) => change({ smtpHost: s.host, smtpPort: s.port, smtpSecurity: s.security as Security })}
                 />
+              )}
+              {account && !settings.readOnly && (
+                <details open={ownRuleServer}>
+                  <summary className="min-h-11 cursor-pointer py-2.5 text-15 font-semibold">{t.account.ruleServer}</summary>
+                  <p className="mb-3 text-13 text-muted">{t.account.ruleServerNote}</p>
+                  <ServerFields
+                    title={t.account.ruleServer}
+                    hideTitle
+                    usual={{ host: settings.imapHost, port: 4190 }}
+                    host={settings.sieveHost ?? ""}
+                    port={settings.sievePort ?? 0}
+                    security={settings.sieveSecurity ?? ""}
+                    // The server knows an empty one, and the type does not say so.
+                    onChange={(s) => change({ sieveHost: s.host, sievePort: s.port, sieveSecurity: s.security as Security })}
+                  />
+                </details>
               )}
               {unencrypted && <p className={warningBox}>{t.account.unencrypted}</p>}
             </>
@@ -324,14 +344,19 @@ function pickSettings(a: Account): Settings {
     needsSignIn: _needsSignIn,
     senders: _senders,
     authServer: _authServer,
+    hasRules: _hasRules,
+    autoReply: _autoReply,
     ...settings
   } = a;
   return settings;
 }
 
 function sameSettings(settings: Settings, before: Settings): boolean {
-  return (Object.keys(settings) as (keyof Settings)[]).every((key) => settings[key] === before[key]);
+  return (Object.keys(settings) as (keyof Settings)[]).every((key) => !differ(settings[key], before[key]));
 }
+
+/** The server leaves out what is as usual. */
+const differ = <T,>(a: T, b: T) => (a || undefined) !== (b || undefined);
 
 function Result({ name, result }: { name: string; result: ConnectionResult }) {
   return (

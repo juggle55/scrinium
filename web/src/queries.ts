@@ -21,6 +21,17 @@ export const localeQuery = (code: string) =>
   });
 
 export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
+/** The rules and the holiday reply of an account. The mail server is asked, which takes a while, so only when they are opened. */
+const rulesKey = ["rules"];
+export const rulesQuery = (account: number) =>
+  queryOptions({ queryKey: [...rulesKey, account], queryFn: () => api.getRules(account), refetchOnWindowFocus: false, retry: false });
+/** Requests that store rules. Until the last one is back, the page is ahead of the server. */
+export const savingRules = ["saveRules"];
+export function reloadRules() {
+  if (queryClient.isMutating({ mutationKey: savingRules }) === 0) {
+    void reloadQueries(queryClient, { queryKey: rulesKey });
+  }
+}
 export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.status });
 export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.oauthProviders });
 export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.getPreferences });

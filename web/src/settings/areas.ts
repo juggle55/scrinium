@@ -36,3 +36,4 @@ export const areaPath = (id: AreaId) => `/settings/${id}`;
 export const accountPath = (id: number | "new") => `${areaPath("accounts")}/${id}`;
 export const userPath = (id: number | "new") => `${areaPath("users")}/${id}`;
 export const sendersPath = (id: number) => `${accountPath(id)}/senders`;
+export const rulesPath = (id: number) => `${accountPath(id)}/rules`;

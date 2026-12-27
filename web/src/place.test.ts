@@ -94,10 +94,11 @@ test("the areas of the settings have addresses", () => {
     assert.deepEqual(settings(`/settings/${id}`), { path: `/settings/${id}`, area: id });
   }
   const open = { path: "/settings/accounts", area: "accounts" };
-  assert.deepEqual(settings("/settings/accounts/new"), { ...open, account: "new", senders: false });
-  assert.deepEqual(settings("/settings/accounts/3"), { ...open, account: 3, senders: false });
-  assert.deepEqual(settings("/settings/accounts/3/senders"), { ...open, account: 3, senders: true });
-  assert.deepEqual(settings("/settings/accounts/x"), { ...open, account: 0, senders: false }); // there is none
+  assert.deepEqual(settings("/settings/accounts/new"), { ...open, account: "new" });
+  assert.deepEqual(settings("/settings/accounts/3"), { ...open, account: 3 });
+  assert.deepEqual(settings("/settings/accounts/3/senders"), { ...open, account: 3, detail: "senders" });
+  assert.deepEqual(settings("/settings/accounts/3/rules"), { ...open, account: 3, detail: "rules" });
+  assert.deepEqual(settings("/settings/accounts/x"), { ...open, account: 0 }); // there is none
   const users = { path: "/settings/users", area: "users" };
   assert.deepEqual(settings("/settings/users/new"), { ...users, user: "new" });
   assert.deepEqual(settings("/settings/users/3"), { ...users, user: 3 });

@@ -21,7 +21,10 @@ import { printFrame } from "./print";
 import { accountsQuery, imageSendersQuery, mailboxesQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { useScreen } from "./screen";
+import { oauthProvider } from "./presets";
+import { ruleFor } from "./rules.ts";
 import { areaPath } from "./settings/areas.ts";
+import { openRule } from "./settings/openRule.ts";
 import { queryClient } from "./session";
 import { useShortcuts } from "./shortcuts";
 import { Attachment } from "./ui/Attachment";
@@ -143,7 +146,11 @@ export function MessageContent({ message: m, active, whole, among = false, showS
   useShortcuts(active && !m.draft ? { r: () => answer("reply"), a: () => answer("replyAll"), f: () => answer("forward") } : {});
   const mailboxes = useQuery(mailboxesQuery).data;
   const waiting = useWaiting(m.id);
-  const canWait = !waiting && isSent(m, accounts, mailboxes);
+  const own = isSent(m, accounts, mailboxes);
+  const canWait = !waiting && own;
+  const rule = ruleFor(m);
+  // Gmail and Outlook.com have no such rules.
+  const canSort = !!rule && !own && !m.draft && !!accounts?.some((a) => a.id === m.accountId && !a.readOnly && !oauthProvider(a.imapHost));
   const latest = useRef<Commands["run"]>(undefined);
   latest.current = (what) => {
     switch (what) {
@@ -155,6 +162,8 @@ export function MessageContent({ message: m, active, whole, among = false, showS
         return print();
       case "remind":
         return askToRemind(m.id);
+      case "rule":
+        return rule && openRule(m.accountId, rule);
       case "original":
         return showDialog({ kind: "origin", message: m });
       default:
@@ -162,8 +171,8 @@ export function MessageContent({ message: m, active, whole, among = false, showS
     }
   };
   const commands = useMemo<Commands>(
-    () => ({ draft: m.draft, canWait, several: m.to.length + m.cc.length > 1, busy: start.isPending, plain: m.html === "" ? undefined : plain, run: (what) => latest.current?.(what) }),
-    [m, plain, start.isPending, canWait],
+    () => ({ draft: m.draft, canWait, canSort, several: m.to.length + m.cc.length > 1, busy: start.isPending, plain: m.html === "" ? undefined : plain, run: (what) => latest.current?.(what) }),
+    [m, plain, start.isPending, canWait, canSort],
   );
   const publish = useContext(CommandsContext);
   useEffect(() => {

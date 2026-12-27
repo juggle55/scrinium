@@ -11,7 +11,7 @@ SQLite file, with [Radicale](https://radicale.org/) next to it for calendars and
 contacts, and is built for one person, a family or a few friends self-hosting on a
 small server.
 
-> **Status: early (milestone M13).** Mail works: several accounts, a unified
+> **Status: early (milestone M14).** Mail works: several accounts, a unified
 > inbox, reading, writing, sending, flags, moving, archiving and deleting.
 > Search finds subjects and people at once, and message texts through the mail
 > servers. Google and Microsoft accounts can sign in without a password. The
@@ -70,7 +70,7 @@ or tickets, AI features.
 | **M11** ✅ | A new interface: accounts in a narrow bar, folders of all accounts together, themes with light and dark mode, users and invitations in the settings |
 | **M12** ✅ | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 | **M13** ✅ | Keeping order: backup and restore, managing mail folders, unsubscribing from newsletters, images and templates while writing, moving events, birthdays and calendars by address |
-| **M14** | Less to do by hand: tasks, putting mail away until later, rules and holiday replies on the mail server, groups and photos of contacts, and fewer clicks |
+| **M14** ✅ | Less to do by hand: tasks, putting mail away until later, rules and holiday replies on the mail server, groups and photos of contacts, and fewer clicks |
 | **M15** | Tidying up: the code, the data structures and the database looked at afresh, running it with Docker, and a new README |
 
 ## Quick start (development)

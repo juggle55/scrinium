@@ -2,7 +2,7 @@
 
 ## v0.14.0
 
-Less to do by hand (milestone M14, in progress).
+Less to do by hand (milestone M14).
 
 - **Tasks** as a part of their own, next to the calendar: what is due today, soon, all of it, each list, and what is done. Type a line and
   press `Enter` to add one, and tick it off with one click, which can be undone. Create the first list in the settings, under "Calendar and contacts".

@@ -759,6 +759,7 @@ func TestAfterTheCacheWasLost(t *testing.T) {
 	b.putAway(24*time.Hour, "two")
 	b.pass(2 * time.Hour)
 	b.lists("INBOX", "one*^")
+	b.eventually("told", b.heard, "back: one") // it says the subject, which is in the cache
 	must(t, b.manager.Change(b.account, func() error {
 		_, err := b.db.Exec(`DELETE FROM mailboxes`)
 		return err

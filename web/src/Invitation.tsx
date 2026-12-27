@@ -8,6 +8,7 @@ import { restoreEvent } from "./calendar/events.ts";
 import { formatDay, formatWhen, longDay } from "./calendar/format.ts";
 import { toEntry } from "./calendar/layout.ts";
 import { describeRule } from "./calendar/words.ts";
+import { currentZone } from "./calendar/zone.ts";
 import { language, say, t } from "./i18n";
 import { Failure } from "./parts";
 import { accountsQuery, calendarsQuery, invitationQuery, outboxQuery, reloadCalendar } from "./queries";
@@ -16,12 +17,10 @@ import { Button } from "./ui/Button";
 import { errorBox, warningBox } from "./ui/classes";
 import { Select } from "./ui/Field";
 
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const when = (e: CalendarEvent) => formatWhen(toEntry(e, {} as Calendar, timeZone), timeZone);
 
 /** The invitation in a message, compared with the calendar. Nothing happens without a click. */
 export default function Invitation({ messageId }: { messageId: number }) {
-  const query = useQuery(invitationQuery(messageId, timeZone));
+  const query = useQuery(invitationQuery(messageId, currentZone()));
   return (
     <section
       aria-label={t.invitation.label}
@@ -36,6 +35,8 @@ export default function Invitation({ messageId }: { messageId: number }) {
 }
 
 function Content({ messageId, v }: { messageId: number; v: Data }) {
+  const timeZone = currentZone();
+  const when = (e: CalendarEvent) => formatWhen(toEntry(e, {} as Calendar, timeZone), timeZone);
   const calendars = useQuery(calendarsQuery).data;
   const accounts = useQuery(accountsQuery).data;
   const [chosen, setCalendarId] = useState<number>();

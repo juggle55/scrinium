@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, type AddressBook, isBadRequest, type CalendarEvent, type Contact, type Task } from "./api";
 import { formatWhen } from "./calendar/format.ts";
 import { toEntry } from "./calendar/layout.ts";
+import { currentZone } from "./calendar/zone.ts";
 import { filled } from "./themes/data.ts";
 import Avatar from "./contacts/Avatar";
 import { secondLine } from "./contacts/contacts.ts";
@@ -20,7 +21,6 @@ import { useHasTasks } from "./tasks/useTasks.ts";
 import { errorText } from "./ui/classes";
 import { PersonRow } from "./ui/PersonRow";
 
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const best = 3; // how many the page with everything shows
 
 export type Elsewhere = "contacts" | "calendar" | "tasks";
@@ -34,18 +34,18 @@ export function useFound(query: string, enabled: boolean) {
   const contacts = useQuery({
     ...options,
     queryKey: [...foundContactsKey, query],
-    queryFn: ({ signal }) => api.searchContacts({ query, timeZone }, signal),
+    queryFn: ({ signal }) => api.searchContacts({ query, timeZone: currentZone() }, signal),
   });
   const events = useQuery({
     ...options,
     queryKey: [...foundEventsKey, query],
-    queryFn: ({ signal }) => api.searchCalendar({ query, timeZone }, signal),
+    queryFn: ({ signal }) => api.searchCalendar({ query, timeZone: currentZone() }, signal),
   });
   const tasks = useQuery({
     ...options,
     enabled: options.enabled && hasTasks,
     queryKey: [...foundTasksKey, query],
-    queryFn: ({ signal }) => api.searchTasks({ query, timeZone }, signal),
+    queryFn: ({ signal }) => api.searchTasks({ query, timeZone: currentZone() }, signal),
   });
   return { login, contacts, events, tasks };
 }
@@ -177,7 +177,7 @@ function Tasks({ list }: { list: Task[] }) {
           marked={marked.get(x.id)}
           current={false}
           now={now}
-          timeZone={timeZone}
+          timeZone={currentZone()}
           onOpen={() => leaveTo(taskPath(x.done ? "done" : "today", x.id), { back: true })}
           onTick={() => void tick(x)}
         />
@@ -188,6 +188,7 @@ function Tasks({ list }: { list: Task[] }) {
 
 function Events({ list }: { list: CalendarEvent[] }) {
   const calendars = useQuery(calendarsQuery).data?.calendars;
+  const timeZone = currentZone();
   return (
     <ul>
       {list.map((e) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api, type MessagePage } from "./api";
+import { currentZone } from "./calendar/zone.ts";
 import { AllFound, Best, useFound, type Elsewhere } from "./Found";
 import { folderLabel } from "./folders";
 import { t } from "./i18n";
@@ -21,7 +22,6 @@ import { useHasTasks } from "./tasks/useTasks.ts";
 import { useShares } from "./useShares";
 
 const typingDelay = 200;
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Kept in the browser history, so that search terms are not in the address. */
 type SearchState = {
@@ -96,9 +96,9 @@ export default function Search({ selected, writing }: { selected?: number; writi
   const search = JSON.stringify([query, mailboxId]);
   const kept = useKept(search, writing ? undefined : selected); // another search need not keep what is being answered
   const load = (before: string, signal: AbortSignal): Promise<MessagePage> =>
-    api.search({ query, mailboxId, timeZone, before, limit: 100, keep: kept.ids() }, signal);
+    api.search({ query, mailboxId, timeZone: currentZone(), before, limit: 100, keep: kept.ids() }, signal);
 
-  const texts = useTextSearch({ query, mailboxId, timeZone }, kept.texts);
+  const texts = useTextSearch({ query, mailboxId, timeZone: currentZone() }, kept.texts);
   // Enter may come before the last letters are searched for.
   const [startFor, setStartFor] = useState<string>();
   useEffect(() => {

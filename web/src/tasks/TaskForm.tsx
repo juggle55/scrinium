@@ -10,7 +10,7 @@ import { toRule } from "../calendar/form.ts";
 import { currentZone } from "../calendar/zone.ts";
 import Decision, { Comparison, type Attempt, type Compared } from "../Decision";
 import { Panel } from "../frame/Panel";
-import { say, t } from "../i18n";
+import { locale, say, t } from "../i18n";
 import { Failure } from "../parts";
 import { reloadTasks, taskKey, taskQuery } from "../queries";
 import { navigate } from "../router";
@@ -334,7 +334,7 @@ function sayReminder(seconds: number, allDay: boolean): string {
   }
   const at = new Date(Date.UTC(2024, 0, 8) - seconds * 1000);
   const days = Math.round((Date.UTC(2024, 0, 8) - Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate())) / 86_400_000);
-  const time = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { timeStyle: "short", timeZone: "UTC" }).format(at);
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" }).format(at);
   return days === 0 ? t.tasks.remindOnDay({ time }) : days === 1 ? t.tasks.remindDayBefore({ time }) : describeReminder(seconds);
 }
 

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { closeDialog } from "./actions";
+import { currentZone } from "./calendar/zone.ts";
 import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { fromField, toField } from "./sendLater.ts";
@@ -75,7 +76,7 @@ export function PickTime({ title, presets, start, submit, onPick, note, children
           </p>
         )}
         <p className="text-12 text-muted">
-          {t.later.zone({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone })} {note}
+          {t.later.zone({ zone: currentZone() })} {note}
         </p>
         <Buttons>
           {children}

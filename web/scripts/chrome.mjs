@@ -152,7 +152,7 @@ export class Page {
   async prepare({ before, language = "de-DE", ...size }) {
     await this.#send("Page.enable");
     await this.#send("Runtime.enable");
-    await this.#send("Emulation.setTimezoneOverride", { timezoneId: "Europe/Berlin" });
+    await this.travel("Europe/Berlin");
     await this.#send("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (slow) {
       await this.#send("Emulation.setCPUThrottlingRate", { rate: 6 });
@@ -164,6 +164,11 @@ export class Page {
     const { userAgent } = await this.#send("Browser.getVersion");
     await this.#send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language });
     await this.resize(size);
+  }
+
+  /** Changes the time zone, also of a page that is open. */
+  travel(timezoneId) {
+    return this.#send("Emulation.setTimezoneOverride", { timezoneId });
   }
 
   /** Below 768 px, it is a phone: without a mouse, with a finger. scale is how many pixels of the screen there are for one of the page. */

@@ -19,6 +19,7 @@ import { Menu } from "../ui/Menu";
 import { MessageRow } from "../ui/MessageRow";
 import { PersonRow } from "../ui/PersonRow";
 import { RailItem } from "../ui/RailItem";
+import { PasswordField } from "../ui/PasswordField";
 import { SearchField } from "../ui/SearchField";
 import { SmallMonth } from "../ui/SmallMonth";
 import { SplitButton } from "../ui/SplitButton";
@@ -240,13 +241,15 @@ function Gallery() {
           </PersonRow>
         ))}
       </Part>
-      <Part title="Field, Input, Select, TextArea, Check" on="bg-surface-read" className="space-y-3">
+      <Part title="Field, Input, PasswordField, Select, TextArea, Check" on="bg-surface-read" className="space-y-3">
         <Field label={sample.from}>
           <Input defaultValue={accounts[0].address} />
         </Field>
         <Field label={sample.from}>
           <Input type="date" defaultValue="2026-12-24" disabled />
         </Field>
+        <PasswordField label={sample.from} defaultValue="secret" shown={false} onShow={none} />
+        <PasswordField label={sample.from} defaultValue="secret" shown onShow={none} />
         <Select aria-label={sample.from}>
           {accounts.map((a) => <option key={a.name}>{a.address}</option>)}
         </Select>

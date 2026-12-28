@@ -53,6 +53,10 @@
 
   --shared: #2E7470;
   --on-shared: #FFFFFF;
+
+  --surface-brand: #1F3A5F;
+  --on-brand: #F7F2E7;
+  --on-brand-muted: #B9C6D8;
 }
 
 :where(:root[data-mode="dark"]),
@@ -106,4 +110,8 @@
 
   --shared: #6CC2BC;
   --on-shared: #0F1B2B;
+
+  --surface-brand: #0F1B2B;
+  --on-brand: #F7F2E7;
+  --on-brand-muted: #B9C6D8;
 }

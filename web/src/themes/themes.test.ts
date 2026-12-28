@@ -46,6 +46,7 @@ const pairs: { what: Token[]; on: Token[]; kind: Kind; why: string; over?: [Toke
   { what: tokenNames.filter((name) => name.startsWith("folder-")), on: [...pages, "selected"], kind: "shape", why: "icons of folders and actions" },
   { what: ["shared"], on: ["surface-rail", "surface-side"], kind: "shape", why: "the mark at a button of the rail and in the drawer" },
   { what: ["on-shared"], on: ["shared"], kind: "shape", why: "the icon in it" },
+  { what: ["on-brand", "on-brand-muted"], on: ["surface-brand"], kind: "text", why: "the left half of the pages in front" },
 ];
 
 const least = (id: string, kind: Kind) => (id === "contrast" ? { text: 7, shape: 4.5 } : { text: 4.5, shape: 3 })[kind];

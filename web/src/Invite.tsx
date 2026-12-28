@@ -2,12 +2,11 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { notify } from "./actions";
 import { api, ApiError, type User } from "./api";
-import { Front } from "./Front";
+import { Fields, Front, Problem } from "./Front";
 import { t } from "./i18n";
 import { storeWritten, useLogout } from "./logout";
 import { NewPassword, nothingChosen } from "./NewPassword";
 import Overlays from "./Overlays";
-import { Failure } from "./parts";
 import { addPasskey, explainPasskeyError, passkeysSupported } from "./passkeys";
 import { passkeysQuery } from "./queries";
 import { navigate, useFragment, usePageState } from "./router";
@@ -95,7 +94,7 @@ function Invitation({ token, user }: { token: string; user: User | null }) {
   if (invited.isError) {
     return (
       <Front title={has(invited.error, "userLocked") ? t.joining.locked : t.joining.failed}>
-        <Failure>{explain(invited.error)}</Failure>
+        <Problem>{explain(invited.error)}</Problem>
         <Button disabled={invited.isFetching} onClick={() => void invited.refetch()}>
           {t.app.tryAgain}
         </Button>
@@ -112,7 +111,7 @@ function OtherUser({ user, name }: { user: User; name: string }) {
   return (
     <Front title={t.joining.otherUser({ name: user.name })}>
       <p>{t.joining.otherUserText({ name })}</p>
-      {logout.isError && <Failure>{logout.error.message}</Failure>}
+      {logout.isError && <Problem>{logout.error.message}</Problem>}
       <Buttons>
         <Button kind="main" disabled={logout.isPending} onClick={logout.logOut}>
           {t.joining.logOut}
@@ -154,8 +153,10 @@ function Choose({ token, name, onOver }: { token: string; name: string; onOver: 
         }}
         className="space-y-4"
       >
-        <NewPassword user={name} value={chosen} onChange={setChosen} labels={{ first: t.joining.password, again: t.joining.again }} autoFocus />
-        {accept.isError && <Failure>{explain(accept.error)}</Failure>}
+        <Fields failed={accept.isError}>
+          <NewPassword user={name} value={chosen} onChange={setChosen} labels={{ first: t.joining.password, again: t.joining.again }} autoFocus />
+        </Fields>
+        {accept.isError && <Problem>{explain(accept.error)}</Problem>}
         <Button kind="main" type="submit" disabled={accept.isPending} className="w-full">
           {t.joining.go}
         </Button>
@@ -183,7 +184,7 @@ function Welcome({ user }: { user: User }) {
     <Front title={t.joining.done({ name: user.name })}>
       <p>{t.joining.doneText}</p>
       <p>{t.joining.passkey}</p>
-      {add.error && <Failure>{explainPasskeyError(add.error)}</Failure>}
+      {add.error && <Problem>{explainPasskeyError(add.error)}</Problem>}
       <Buttons>
         <Button kind="main" icon="add" disabled={add.isPending} onClick={() => add.mutate(undefined)}>
           {t.passkeys.add}

@@ -1,6 +1,7 @@
 // The settings in a real browser, with a made-up API. See browser.mjs.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe } from "node:test";
 import { ask, click, drawer, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
 import { notice } from "../writing.mjs";
@@ -157,7 +158,7 @@ inBrowser("every setting is in exactly one area, and changes what it is for", "/
     }
   }
   assert.deepEqual(settings.map(([name]) => [name, found[name]]), settings.map(([name, area]) => [name, [area]]));
-  await until(page, "document.querySelector('main').innerText.includes('Scrinium v0.11.0')"); // the last area is open
+  await until(page, "document.querySelector('main').innerText.includes('Version 0.11.0')"); // the last area is open
 
   // All preferences that the API knows, but for the order of the contacts, which is on their page.
   const preferences = settings.filter(([, , key]) => key);
@@ -305,6 +306,35 @@ inBrowser("on phones, an area that was opened from elsewhere leads to the list, 
   await until(page, at("/contacts"));
 }, { login: false });
 
+for (const [size, dark] of [[phone, false], [{ width: 768 }, true], [{ width: 1024 }, false], [wide, true]]) {
+  inBrowser(`about Scrinium at ${size.width} px${dark ? ", dark" : ""}`, "/settings/about", { ...size, dark }, async (page, api) => {
+    await until(page, `${open("about")} && document.querySelector("main").innerText.includes("Version 0.11.0 · Datenbank-Version 29")`);
+    assert.ok(api.asked.includes("GET /status"));
+    const { own, parts } = JSON.parse(readFileSync(new URL("../../src/licenses.json", import.meta.url), "utf8"));
+    const shows = await ask(page, `(() => {
+      const main = document.querySelector("main");
+      return {
+        parts: main.querySelectorAll("li").length, react: main.innerText.includes("19."), hidden: !visible(main.querySelector("details p")),
+        links: [...main.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.target, a.rel].join(" ")),
+        logo: [...main.querySelectorAll("img")].map((i) => i.getAttribute("src") + " " + Math.round(i.getBoundingClientRect().width)), sideways: document.documentElement.scrollWidth > innerWidth,
+      };
+    })()`);
+    assert.deepEqual(shows, {
+      parts: parts.length, react: true, hidden: true, links: ["https://github.com/juggle55/scrinium _blank noreferrer", "/licenses.txt _blank noreferrer"],
+      logo: ["/icon.svg 96", "/capsa.svg 200"], sideways: false,
+    });
+    await ask(page, "document.querySelector('main summary').click()");
+    await until(page, "visible(document.querySelector('main details p'))");
+    const words = (text) => text.replace(/\s+/g, " ").trim();
+    assert.equal(words(await ask(page, "document.querySelector('main details p').innerText")), words(own));
+    assert.match(await page.run("fetch('/licenses.txt').then((r) => r.text())"), /SIL OPEN FONT LICENSE/i);
+    // The old picture is only there.
+    await ask(page, "document.querySelector('img[src=\"/capsa.svg\"]').scrollIntoView()");
+    await until(page, "document.querySelector('img[src=\"/capsa.svg\"]').naturalWidth > 0");
+    assert.deepEqual(await ask(page, tooSmall(44)), []);
+  });
+}
+
 inBrowser("logging out on a phone", "/settings", phone, async (page, api) => {
   await click(page, "Abmelden");
   await until(page, "button('Anmelden') && document.querySelector('input[type=password]')");
@@ -314,7 +344,7 @@ inBrowser("logging out on a phone", "/settings", phone, async (page, api) => {
 inBrowser("after choosing an area, the focus is on its heading", "/settings", wide, async (page) => {
   await until(page, open("accounts"));
   assert.equal(await ask(page, "document.activeElement === document.body"), true); // nobody has chosen it
-  await ask(page, `[...${nav}.querySelectorAll("button")].at(-3).focus()`);
+  await ask(page, `[...${nav}.querySelectorAll("button")].at(-4).focus()`);
   await page.press("Enter");
   await until(page, `${open("security")} && document.activeElement === document.querySelector("h1")`);
   await page.press("Tab");

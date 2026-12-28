@@ -54,6 +54,10 @@ export const tokens = {
 
   shared: "The mark for shares.",
   "on-shared": "The icon in that mark.",
+
+  "surface-brand": "The left half of the pages in front of Scrinium, such as the login.",
+  "on-brand": "Text on it. The same for light and dark.",
+  "on-brand-muted": "Notes on it. The same for light and dark.",
 } as const;
 
 export type Token = keyof typeof tokens;

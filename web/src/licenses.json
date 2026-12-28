@@ -1,0 +1,160 @@
+{
+  "own": "MIT License\n\nCopyright (c) 2026 The Scrinium authors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+  "parts": [
+    {
+      "name": "github.com/aymerick/douceur",
+      "version": "v0.2.0",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/dustin/go-humanize",
+      "version": "v1.1.0",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/emersion/go-ical",
+      "version": "v0.0.0-20261223184706-a50ced66ec10",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/emersion/go-imap/v2",
+      "version": "v2.0.0-beta.10",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/emersion/go-message",
+      "version": "v0.18.2",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/emersion/go-sasl",
+      "version": "v0.0.0-20241020182733-b788ff22d5a6",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/emersion/go-smtp",
+      "version": "v0.26.0",
+      "licence": "MIT"
+    },
+    {
+      "name": "Go",
+      "version": "",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "golang.org/x/crypto",
+      "version": "v0.62.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "golang.org/x/net",
+      "version": "v0.65.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "golang.org/x/sys",
+      "version": "v0.51.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "golang.org/x/term",
+      "version": "v0.49.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "golang.org/x/text",
+      "version": "v0.45.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "github.com/google/uuid",
+      "version": "v1.6.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "github.com/gorilla/css",
+      "version": "v1.0.1",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "Inter",
+      "version": "4.1",
+      "licence": "OFL 1.1"
+    },
+    {
+      "name": "github.com/microcosm-cc/bluemonday",
+      "version": "v1.0.27",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "modernc.org/libc",
+      "version": "v1.80.1",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "modernc.org/mathutil",
+      "version": "v1.7.1",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "modernc.org/memory",
+      "version": "v1.12.1",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "modernc.org/sqlite",
+      "version": "v1.64.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "react",
+      "version": "19.3.1",
+      "licence": "MIT"
+    },
+    {
+      "name": "react-dom",
+      "version": "19.3.1",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/remyoudompheng/bigfft",
+      "version": "v0.0.0-20230129092748-24d4a6f8daec",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "scheduler",
+      "version": "0.28.0",
+      "licence": "MIT"
+    },
+    {
+      "name": "tailwindcss",
+      "version": "4.3.5",
+      "licence": "MIT"
+    },
+    {
+      "name": "@tanstack/query-core",
+      "version": "5.108.9",
+      "licence": "MIT"
+    },
+    {
+      "name": "@tanstack/react-query",
+      "version": "5.108.9",
+      "licence": "MIT"
+    },
+    {
+      "name": "@tanstack/react-virtual",
+      "version": "3.15.4",
+      "licence": "MIT"
+    },
+    {
+      "name": "@tanstack/virtual-core",
+      "version": "3.22.2",
+      "licence": "MIT"
+    },
+    {
+      "name": "github.com/teambition/rrule-go",
+      "version": "v1.8.2",
+      "licence": "MIT"
+    }
+  ]
+}

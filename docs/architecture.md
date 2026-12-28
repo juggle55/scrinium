@@ -173,6 +173,10 @@ internal/webauthn          checking passkeys
   `InterVariable.woff2` unchanged from release 4.1 of `rsms/inter`, with its licence next to it. The
   licence is also in the font file itself, so it goes along in the binary. Whoever changes the
   file, for example to leave out scripts, has to keep the licence with it.
+- **What is in the program** (Go, its packages, and those from npm that the browser gets) is under MIT, BSD or the
+  licence of Inter. They want their texts to go along, so `make licenses` writes them into `web/public/licenses.txt` and their names into
+  `web/src/licenses.json`, for the page "About Scrinium". Run it after changing a dependency; tests compare the list
+  with what is used. It stops at a licence that it does not know, so that someone looks at it.
 
 ## Decision log
 
@@ -350,3 +354,4 @@ internal/webauthn          checking passkeys
 | 2026-12-28 | Scrinium reads `.env` itself, instead of `compose.yaml` naming each setting (M15) | Every setting can be there without a change to the file, and podman-compose does not fill in a setting that has the name of its variable |
 | 2026-12-28 | Mail only, and Caddy, are files that add to `compose.yaml` (M15) | Nothing is there twice. A profile would have to be asked for with every command, or Radicale would not be the default |
 | 2026-12-28 | The test servers start with a script, `dev/services.sh`, not from Kubernetes YAML (M15) | Docker cannot read that, and the script is the same for Podman, Docker and CI |
+| 2026-12-28 | The licences of all packages go along in the program (M16) | MIT and BSD ask for their notices in every copy, and a list by hand would be out of date with the next update |

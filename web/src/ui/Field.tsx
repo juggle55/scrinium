@@ -37,8 +37,11 @@ export function Field({ label, note, children, className = "" }: FieldProps) {
   );
 }
 
-/** What describes a control: the note of its field, unless it says something else. */
-const useNote = () => ({ "aria-describedby": useContext(NoteId) });
+/** The id of what went wrong with a form, for all the fields around which this is. */
+export const ProblemId = createContext<string | undefined>(undefined);
+
+/** What describes a control: what went wrong and the note of its field, unless it says something else. */
+const useNote = () => ({ "aria-describedby": [useContext(ProblemId), useContext(NoteId)].filter(Boolean).join(" ") || undefined });
 
 export const Input = ({ className = "", ...rest }: ComponentProps<"input">) => <input className={`${fieldClass} ${className}`} {...useNote()} {...rest} />;
 export const Select = ({ className = "", ...rest }: ComponentProps<"select">) => <select className={`${fieldClass} ${className}`} {...useNote()} {...rest} />;

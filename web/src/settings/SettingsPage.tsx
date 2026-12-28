@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import type { Place } from "../place.ts";
 import { useScreen } from "../screen";
 import { meKey, queryClient } from "../session";
+import AboutArea from "./AboutArea";
 import AccountPage from "./AccountPage";
 import Accounts from "./Accounts";
 import AppArea from "./AppArea";
@@ -31,6 +32,7 @@ const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   security: SecurityArea,
   users: Users,
   app: AppArea,
+  about: AboutArea,
 };
 
 /** One area. Without a chosen one, phones have the list, and computers the first area. */

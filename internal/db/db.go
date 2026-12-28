@@ -43,9 +43,9 @@ func Open(ctx context.Context, path string, options ...Option) (*sql.DB, error) 
 	db.SetMaxOpenConns(1)
 	db.SetConnMaxIdleTime(0)
 
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := db.PingContext(pingCtx); err != nil {
+	// No limit of our own: SQLite waits only so long for a lock, and a slow disk, or what a crash
+	// has left to clean up, is no reason not to start.
+	if err := db.PingContext(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}

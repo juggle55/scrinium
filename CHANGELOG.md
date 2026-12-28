@@ -56,6 +56,7 @@ Less to do by hand (milestone M14).
 - **Trouble with one server** no longer holds up the others, and each account says for itself what is wrong.
 - **For administrators:** this update needs the secret key if there are stored passwords. Without it, Scrinium does not start, says so and changes nothing. There is no way back to an
   older version without a backup, so make one first.
+- **Scrinium starts on slow disks, too.** It gave up if opening the database took more than five seconds, for example after a crash.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

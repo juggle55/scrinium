@@ -29,7 +29,9 @@ finish() {
   status=$?
   trap - EXIT
   if [ $status != 0 ]; then
-    echo "FAILED. The logs, without setup codes:"
+    echo "FAILED at: $current. The logs, without setup codes:"
+    # GitHub shows this at the run, also without a login.
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error title=compose-test.sh::$engine failed at: $current"; fi
     for name in $containers; do echo "--- $name"; $engine logs "$name" 2>&1 | grep -v setup_code | tail -n 8 | cut -c1-300 || true; done
   fi
   cd "$dir" && { $compose down >/dev/null 2>&1 || true; }
@@ -41,8 +43,13 @@ finish() {
 trap finish EXIT
 trap 'exit 1' INT TERM
 
-step() { echo "== $*"; }
-fail() { echo "error: $*" >&2; exit 1; }
+current=""
+step() { current=$*; echo "== $*"; }
+fail() {
+  echo "error: $*" >&2
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error title=$engine, $current::$*"; fi
+  exit 1
+}
 
 cp "$deploy"/compose*.yaml "$deploy/Caddyfile" "$dir"
 cd "$dir"
@@ -88,10 +95,14 @@ until_ok() {
   done
 }
 healthy() { $engine exec scrinium /scrinium healthcheck; }
+# health: what the engine says about Scrinium. Podman may know no check, see compose.yaml, and
+# needs systemd to run it by itself, which not every computer has.
+health() {
+  if [ "$engine" = podman ]; then podman healthcheck run scrinium >/dev/null 2>&1 || true; fi
+  $engine container inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' scrinium
+}
 reported() {
-  # Podman needs systemd to do this by itself, which not every computer has.
-  if [ "$engine" = podman ]; then podman healthcheck run scrinium; fi
-  [ "$($engine container inspect -f '{{.State.Health.Status}}' scrinium)" = healthy ]
+  case $(health) in healthy) true ;; '') [ "$engine" = podman ] ;; *) false ;; esac
 }
 has() { call GET "$1" | grep -q "$2"; }
 up() { $compose up -d >up.log 2>&1 || { cat up.log; fail "compose up"; }; until_ok 25 "Scrinium does not start" healthy; }
@@ -162,7 +173,9 @@ printf '%s\n' "$dav" | $compose run --rm -T --entrypoint htpasswd radicale -i -B
 
 step "Start, and create the first user with the code in the log"
 up
-until_ok 60 "$engine does not report it as healthy" ${INSIDE:+true} ${INSIDE:-reported}
+if [ "$engine" = podman ] || [ -z "${INSIDE:-}" ]; then # inside, the engine of Docker may be another one
+  until_ok 60 "$engine does not report it as healthy" reported
+fi
 code=$($engine logs scrinium 2>&1 | grep setup_code | tail -1 | sed 's/.*setup_code=\([^ ]*\).*/\1/')
 enter /api/v1/setup "{\"code\":\"$code\",\"name\":\"me\",\"password\":\"$password\"}"
 if $engine logs scrinium 2>&1 | grep 'level=WARN' | grep -v setup_code; then fail "a warning in a new installation"; fi

@@ -43,6 +43,6 @@ ENV SCRINIUM_DATA_DIR=/data \
 VOLUME /data
 EXPOSE 8080
 USER nonroot:nonroot
-# For Docker-format images only. The Quadlet unit and compose.yaml set it themselves.
+# Docker uses this one. Podman ignores it in images of the OCI format, so the Quadlet unit sets it itself.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/scrinium", "healthcheck"]
 ENTRYPOINT ["/scrinium"]

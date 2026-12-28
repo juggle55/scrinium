@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -105,10 +106,66 @@ func LatestVersion() int {
 	return latest
 }
 
-// migrate applies every migrations/NNNN_name.sql file that has not run yet,
-// in order, each inside its own transaction. Migrations are append-only:
-// never edit one that has been released, add a new file instead.
-func migrate(ctx context.Context, db *sql.DB) error {
+// ErrNewer means that a later Scrinium has changed the database. This one does not know
+// what is in it now, and could damage it.
+var ErrNewer = errors.New("the database is from a newer version of Scrinium")
+
+type migration struct {
+	version    int
+	name, body string
+}
+
+// pending returns the migrations that have not run yet, in order.
+func pending(ctx context.Context, db *sql.DB) (list []migration, newest int, err error) {
+	applied := map[int]bool{}
+	rows, err := db.QueryContext(ctx, `SELECT version FROM schema_migrations`)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v int
+		if err := rows.Scan(&v); err != nil {
+			return nil, 0, err
+		}
+		applied[v], newest = true, max(newest, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	files, err := fs.Glob(migrationFS, "migrations/*.sql")
+	if err != nil {
+		return nil, 0, err
+	}
+	sort.Strings(files)
+	for _, file := range files {
+		base := path.Base(file)
+		num, rest, ok := strings.Cut(base, "_")
+		version, convErr := strconv.Atoi(num)
+		if !ok || convErr != nil {
+			return nil, 0, fmt.Errorf("migration %q: name must look like 0001_description.sql", base)
+		}
+		if applied[version] {
+			continue
+		}
+		body, err := migrationFS.ReadFile(file)
+		if err != nil {
+			return nil, 0, err
+		}
+		list = append(list, migration{version, strings.TrimSuffix(rest, ".sql"), string(body)})
+	}
+	return list, newest, nil
+}
+
+// migrate applies every migrations/NNNN_name.sql file that has not run yet, in order and
+// all in one transaction: whatever happens, there is the old state or the new one.
+// Migrations are append-only: never edit one that has been released, add a new file instead.
+//
+// Foreign keys are off meanwhile. Otherwise DROP TABLE would delete everything that refers
+// to a table that is only built anew. So nothing cascades in a migration either: it has to
+// delete by itself what belongs to a row. All references are checked before the end.
+func migrate(ctx context.Context, db *sql.DB) (err error) {
 	if _, err := db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version    INTEGER PRIMARY KEY,
@@ -117,59 +174,82 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		)`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
-
-	applied := map[int]bool{}
-	rows, err := db.QueryContext(ctx, `SELECT version FROM schema_migrations`)
+	list, before, err := pending(ctx, db)
 	if err != nil {
 		return err
 	}
-	for rows.Next() {
-		var v int
-		if err := rows.Scan(&v); err != nil {
-			rows.Close()
-			return err
-		}
-		applied[v] = true
+	if latest := LatestVersion(); before > latest {
+		return fmt.Errorf("%w: its version is %d, and this one knows %d. Start the newer one again, or restore a backup from before the update", ErrNewer, before, latest)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
+	if len(list) == 0 {
+		return nil
 	}
 
-	files, err := fs.Glob(migrationFS, "migrations/*.sql")
+	started := time.Now()
+	conn, err := db.Conn(ctx) // the setting belongs to a connection, and is ignored in a transaction
 	if err != nil {
 		return err
 	}
-	sort.Strings(files)
-
-	for _, file := range files {
-		base := path.Base(file)
-		num, rest, ok := strings.Cut(base, "_")
-		version, convErr := strconv.Atoi(num)
-		if !ok || convErr != nil {
-			return fmt.Errorf("migration %q: name must look like 0001_description.sql", base)
-		}
-		if applied[version] {
-			continue
-		}
-
-		body, err := migrationFS.ReadFile(file)
-		if err != nil {
-			return err
-		}
-		if err := applyMigration(ctx, db, version, strings.TrimSuffix(rest, ".sql"), string(body)); err != nil {
-			return fmt.Errorf("migration %s: %w", base, err)
-		}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer func() {
+		_, on := conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys = ON`)
+		err = errors.Join(err, on)
+	}()
+	repaired, err := applyAll(ctx, conn, list)
+	if err != nil {
+		return err
+	}
+	for _, r := range repaired {
+		slog.Warn("the update of the database has repaired rows", "what", r.what, "rows", r.rows)
+	}
+	if before > 0 {
+		slog.Info("updated the database", "from", before, "to", list[len(list)-1].version, "took", time.Since(started).Round(time.Millisecond))
 	}
 	return nil
 }
 
-func applyMigration(ctx context.Context, db *sql.DB, version int, name, body string) error {
-	return Transaction(ctx, db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, body); err != nil {
-			return err
+func applyAll(ctx context.Context, conn *sql.Conn, list []migration) (repaired []repair, err error) {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	for _, m := range list {
+		failed := func(err error) error { return fmt.Errorf("migration %04d_%s: %w", m.version, m.name, err) }
+		for _, r := range repairs[m.version] { // before it is too late to count
+			if err := tx.QueryRowContext(ctx, r.count).Scan(&r.rows); err != nil {
+				return nil, failed(err)
+			}
+			if r.rows > 0 {
+				repaired = append(repaired, r)
+			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, version, name)
+		if _, err := tx.ExecContext(ctx, m.body); err != nil {
+			return nil, failed(err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, m.version, m.name); err != nil {
+			return nil, failed(err)
+		}
+	}
+	if err := checkReferences(ctx, tx); err != nil {
+		return nil, err
+	}
+	return repaired, tx.Commit()
+}
+
+// checkReferences fails if a row refers to one that does not exist.
+func checkReferences(ctx context.Context, tx *sql.Tx) error {
+	var table, parent string
+	var rows int
+	err := tx.QueryRowContext(ctx, `SELECT "table", parent, COUNT(*) FROM pragma_foreign_key_check GROUP BY 1, 2 ORDER BY 1, 2 LIMIT 1`).Scan(&table, &parent, &rows)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return err
-	})
+	}
+	return fmt.Errorf("nothing was changed: %d rows of %s refer to rows of %s that do not exist", rows, table, parent)
 }

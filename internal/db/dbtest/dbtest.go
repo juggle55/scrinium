@@ -1,0 +1,264 @@
+// Package dbtest makes databases of earlier versions, filled with everything there is, and checks
+// that a database is sound. It does not need package db, so that its tests can use this one.
+package dbtest
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	_ "modernc.org/sqlite"
+)
+
+// Versions of the schema that are out there: that of the release v0.13.0, and the last one before
+// the database was put in order (task 59). Released migrations never change, so the first ones
+// make exactly the schema of that time.
+var Versions = []int{33, 41}
+
+func must(t testing.TB, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Old makes a database as a Scrinium with this schema version would have left it. Without
+// foreign keys, rows can refer to nothing.
+func Old(t testing.TB, version int) (path string) {
+	t.Helper()
+	_, self, _, _ := runtime.Caller(0)
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(self), "..", "migrations", "*.sql"))
+	must(t, err)
+	if len(files) < version {
+		t.Fatalf("only %d migrations", len(files))
+	}
+	path = filepath.Join(t.TempDir(), "scrinium.db")
+	database := open(t, path)
+	defer database.Close()
+	exec(t, database, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))`)
+	for i, file := range files[:version] {
+		b, err := os.ReadFile(file)
+		must(t, err)
+		exec(t, database, string(b))
+		exec(t, database, `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, i+1, filepath.Base(file))
+	}
+	return path
+}
+
+func open(t testing.TB, path string) *sql.DB {
+	t.Helper()
+	database, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=recursive_triggers(1)")
+	must(t, err)
+	database.SetMaxOpenConns(1)
+	return database
+}
+
+// Exec runs statements in a database that nobody else has open.
+func Exec(t testing.TB, path string, statements ...string) {
+	t.Helper()
+	database := open(t, path)
+	defer database.Close()
+	for _, s := range statements {
+		exec(t, database, s)
+	}
+}
+
+func exec(t testing.TB, database *sql.DB, query string, args ...any) {
+	t.Helper()
+	if _, err := database.Exec(query, args...); err != nil {
+		t.Fatalf("%.200s: %v", query, err)
+	}
+}
+
+// Filled is like Old, with two users who have something in every table of that version.
+func Filled(t testing.TB, version int) (path string) {
+	t.Helper()
+	path = Old(t, version)
+	database := open(t, path)
+	defer database.Close()
+	for user := 1; user <= 2; user++ {
+		for _, s := range filling {
+			if s.since <= version && (s.until == 0 || version <= s.until) {
+				exec(t, database, s.sql, user)
+			}
+		}
+	}
+	for table, rows := range Contents(t, database) {
+		if len(rows) == 0 && table != "tasks_to_read" { // what was read is gone
+			t.Fatalf("%s has no rows in version %d: add some to filling", table, version)
+		}
+	}
+	return path
+}
+
+type statement struct {
+	since, until int // versions of the schema
+	sql          string
+}
+
+// filling is for the user ?1, whose id is that of most of their things, too.
+var filling = []statement{
+	{0, 0, `INSERT INTO users (id, name, password_hash, created_at, language, theme, color_mode, contact_order, notify_detail, undo_seconds, reminders, time_zone, birthdays, birthdays_remind, passkey_handle, admin)
+		VALUES (?1, 'user' || ?1, 'hash' || ?1, '2026-12-0' || ?1 || 'T00:00:00.000Z', 'de', 'contrast', 'dark', 'first', 'sender', 30, 1, 'Europe/Berlin', 1, 'dayBefore', randomblob(16), ?1 = 1)`},
+	{0, 0, `INSERT INTO settings (key, value) VALUES ('something' || ?1, 'x')`},
+	{0, 0, `INSERT OR IGNORE INTO push_key (id, key_enc) VALUES (1, x'0102')`},
+	{0, 0, `INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at, user_agent, method, confirmed_at) VALUES (?1, randomblob(32), ?1, 'a', 'b', 'c', 'Firefox', 'passkey', 'd')`},
+	{0, 0, `INSERT INTO passkeys (user_id, credential_id, public_key, algorithm, rp_id, counter, name, created_at) VALUES (?1, randomblob(16), x'07', -7, 'example.test', 5, 'Key', 'a')`},
+	{0, 0, `INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, randomblob(32), 'a')`},
+	{0, 0, `INSERT INTO user_invitations (user_id, token_hash, created_by, created_at, expires_at) VALUES (?1, randomblob(32), 1, 'a', 'b')`},
+	{0, 41, `INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at, last_sent_at) VALUES (?1, ?1, randomblob(32), x'09', 'https://x.test', 'Phone', 'de', 'a', 'b')`},
+	{0, 0, `INSERT INTO shown_reminders (user_id, mark, expires_at) VALUES (?1, randomblob(8), 99)`},
+	{0, 0, `INSERT INTO image_senders (user_id, address) VALUES (?1, 'news@example.test')`},
+	{0, 0, `INSERT INTO templates (user_id, name, subject, body, rich, updated_at) VALUES (?1, 'Thanks', 'Thank you', 'Body', '[]', 'a'), (?1, 'Plain', '', 'Text', NULL, 'b')`},
+	{0, 0, `INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?1, 'from:news@example.test', 'mail', 'a')`},
+	{40, 0, `INSERT INTO not_duplicates (user_id, uid, other) VALUES (?1, 'a', 'b')`},
+
+	{0, 0, `INSERT INTO accounts (id, user_id, display_name, email, color, imap_host, smtp_host, username, secret_enc, save_sent, archive_folder, auth_server, notify, save_drafts, read_only)
+		VALUES (?1, ?1, 'Work', 'me' || ?1 || '@example.test', '#112233', 'imap.example.test', 'smtp.example.test', 'me', randomblob(40), 0, 'Old', 'mx.example.test', 0, 0, ?1 = 2)`},
+	{0, 0, `UPDATE senders SET name = 'Me', signature = 'Yours' WHERE account_id = ?1`},
+	{0, 0, `INSERT INTO senders (account_id, address, name, signature) VALUES (?1, 'other@example.test', NULL, 'Bye')`},
+	{0, 0, `INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'Friend@example.test', 'Friend', 1, '2026-12-01T10:00:00Z')`},
+	{0, 0, `INSERT INTO mailboxes (id, account_id, name, delimiter, role, uidvalidity, uidnext, highestmodseq, last_synced_at)
+		VALUES (?1 * 10, ?1, 'INBOX', '/', 'inbox', 7, 100, 12345, 'a'), (?1 * 10 + 1, ?1, 'Old', '/', 'archive', 8, 5, NULL, NULL), (?1 * 10 + 2, ?1, 'Other', NULL, NULL, NULL, NULL, NULL, NULL)`},
+	{0, 41, `INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation)
+		VALUES (?1 * 10, 1, 9, 'one@' || ?1, NULL, NULL, 'Caf' || char(233), 'Friend', 'friend@example.test', '[{"name":"","addr":"me@example.test"}]', '[]', '2026-12-01T09:59:00Z', '2026-12-01T10:00:00Z', 1234, '\Seen \Flagged', 1, 1, 1, 'Hello', ?1),
+			(?1 * 10 + 1, 1, NULL, NULL, 'one@' || ?1, 'one@' || ?1, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-02T10:00:00Z', NULL, '', 0, 0, 0, NULL, ?1)`},
+	{36, 0, `UPDATE messages SET returned_at = '2026-12-03T10:00:00.123Z' WHERE mailbox_id = ?1 * 10`},
+	{0, 0, `INSERT INTO conversation_ids (account_id, message_id, conversation) VALUES (?1, 'one@' || ?1, ?1)`},
+	{0, 0, `INSERT INTO seen_here (user_id, message_id) SELECT ?1, id FROM messages WHERE mailbox_id = ?1 * 10 + 1`},
+	{36, 0, `INSERT INTO later (account_id, cached_id, message_id, home_id, since, due_at, state, told) VALUES (?1, 1, 'x', ?1 * 10, 'a', 'b', 'away', 0), (?1, 2, 'y', NULL, 'a', 'b', 'returning', 0), (?1, 3, 'z', NULL, 'a', 'b', 'back', 1)`},
+	{36, 0, `INSERT INTO awaited (account_id, message_id, due_at, reminded) VALUES (?1, 'x', 'a', 1)`},
+
+	{0, 0, `INSERT INTO drafts (id, user_id, account_id, sender_id, to_text, cc_text, bcc_text, subject, body, in_reply_to, refs, edited, created_at, updated_at, rich, message_id, version, copied, copy_digest, copy_at, notice, superseded_by, superseded_at, unsubscribes)
+		VALUES (?1 * 10, ?1, ?1, (SELECT MAX(id) FROM senders WHERE account_id = ?1), 'a@x.test', 'b@x.test', 'c@x.test', 'Subject', 'Only here', 'r', 's t', 1, 'a', 'b', '[]', 'm', 4, 3, 'd', 'e', 'changedTwice', 0, '', ''),
+			(?1 * 10 + 1, ?1, NULL, NULL, '', '', '', '', 'Half a sent', '', '', 1, 'a', 'b', NULL, '', 0, -1, '', '', '', ?1 * 10, 'f', 'list'),
+			(?1 * 10 + 2, ?1, ?1, NULL, '', '', '', 'Tomorrow', 'Later', '', '', 1, 'a', 'b', NULL, '', 0, -1, '', '', 'copyUnknown', 0, '', '')`},
+	{36, 0, `UPDATE drafts SET remind_after = 86400 WHERE id = ?1 * 10`},
+	{36, 0, `UPDATE drafts SET remind_at = '2027-01-01T00:00:00.000Z' WHERE id = ?1 * 10 + 1`},
+	{0, 0, `INSERT INTO uploads (draft_id, name, type, size, data, in_text, width) VALUES (?1 * 10, 'a.png', 'image/png', 100000, randomblob(100000), 1, 640)`},
+	{0, 0, `INSERT INTO draft_copies (account_id, draft_id, message_id, digest, mailbox, uidvalidity, uid, adopted, later) VALUES (?1, ?1 * 10, 'm', 'd', 'Drafts', 3, 4, 1, 'x'), (?1, NULL, 'n', 'e', '', 0, 0, 0, '')`},
+	{0, 41, `INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, state, error, attempts, next_attempt_at, created_at, error_text, save_copy, send_at)
+		VALUES (?1, ?1, ?1 * 10 + 2, 'm', 'me@example.test', '["a@x.test"]', 'Tomorrow', NULL, x'', 'queued', '', 0, 'a', 'b', '', 1, 'c'),
+			(?1, ?1, NULL, 'n', 'me@example.test', '["a@x.test"]', 'Failed', x'42', x'48656c6c6f', 'failed', '', 3, 'a', 'b', '[{"code":"diskFull","text":"No"}]', 0, '')`},
+
+	{0, 0, `INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?1, 'me', randomblob(40))`},
+	{0, 0, `INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only, sync_token, seen_token, hidden, user_read_only, subscribed)
+		VALUES (?1 * 10, ?1, 'calendar', '/c/', 'Work', '#445566', 0, 't', 'u', 1, 0, 0), (?1 * 10 + 1, ?1, 'addressbook', '/a/', 'People', '', 0, 't', 'u', 0, 1, 0), (?1 * 10 + 2, ?1, 'calendar', 'subscribed:1', 'Holidays', '', 1, '', '', 0, 0, 1)`},
+	{0, 0, `INSERT INTO subscriptions (collection_id, address_enc, host, next_at, remind) VALUES (?1 * 10 + 2, randomblob(40), 'example.test', 5, 1)`},
+	{0, 0, `INSERT INTO dav_objects (id, collection_id, path, etag, uid, data, unreadable) VALUES (?1 * 10, ?1 * 10, '/c/e', '1', 'e', 'BEGIN:VCALENDAR', 0), (?1 * 10 + 1, ?1 * 10 + 1, '/a/p', '2', 'p', 'BEGIN:VCARD', 0), (?1 * 10 + 2, ?1 * 10, '/c/t', '3', 't', 'BEGIN:VTODO', 0)`},
+	{0, 0, `INSERT INTO events (object_id, collection_id, first_at, last_at) VALUES (?1 * 10, ?1 * 10, 5, NULL)`},
+	{0, 0, `INSERT INTO event_texts (id, object_id, key, repeats) VALUES (?1, ?1 * 10, '', 1)`},
+	{0, 0, `INSERT INTO event_search (rowid, text) VALUES (?1, 'Birthday')`},
+	{0, 0, `INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo, birthday) VALUES (?1 * 10 + 1, ?1 * 10 + 1, 'A Friend', 'A', 'Friend', '', '', '["1"]', 0, '--12-10')`},
+	{0, 0, `INSERT INTO contact_emails (object_id, position, addr, domain) VALUES (?1 * 10 + 1, 0, 'friend@example.test', 'example.test')`},
+	{0, 0, `INSERT INTO contact_words (rowid, words) VALUES (?1 * 10 + 1, 'friend')`},
+	{0, 0, `INSERT INTO contact_search (rowid, name) VALUES (?1 * 10 + 1, 'friend')`},
+	{34, 0, `INSERT INTO tasks (object_id, collection_id, done, done_at, parent) VALUES (?1 * 10 + 2, ?1 * 10, 0, 0, '')`},
+	{34, 0, `INSERT INTO task_search (rowid, text) VALUES (?1 * 10 + 2, 'Milk')`},
+	{39, 0, `INSERT INTO contact_groups (object_id, collection_id, name) VALUES (?1 * 10 + 1, ?1 * 10 + 1, 'Choir')`},
+	{39, 0, `INSERT INTO contact_group_members (group_id, position, uid, addr) VALUES (?1 * 10 + 1, 0, 'x', '')`},
+	{39, 0, `INSERT INTO contact_categories (object_id, name) VALUES (?1 * 10 + 1, 'Choir')`},
+	{0, 0, `UPDATE users SET invitation_calendar = ?1 * 10 WHERE id = ?1`},
+
+	// Both directions, once the second user is there.
+	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, account_id, permission, created_at, in_inbox) SELECT 2, 1, 'account', 2, 'write', 'a', 1 WHERE ?1 = 2`},
+	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT 1, 2, 'mailbox', 10, 'read', 'a' WHERE ?1 = 2`},
+	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, created_at, remind) SELECT 1, 2, 'calendar', 10, 'write', 'a', 1 WHERE ?1 = 2`},
+	{0, 0, `INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES ('a', ?1, ?1, 'me', 'mailbox', 1, 'INBOX', 'seen', 2)`},
+}
+
+// Row is one row of a table, by the names of its columns.
+type Row map[string]string
+
+// Contents returns all rows of all tables but those that SQLite keeps for itself and those behind
+// an index of texts. The ones of an index are its row ids, and its texts if it has any.
+func Contents(t testing.TB, database *sql.DB) map[string][]Row {
+	t.Helper()
+	out := map[string][]Row{}
+	tables, indexes := Tables(t, database)
+	for _, table := range append(tables, indexes...) {
+		columns := "*"
+		if slices.Contains(indexes, table) {
+			columns = "rowid, *"
+		}
+		rows, err := database.Query(fmt.Sprintf(`SELECT %s FROM "%s"`, columns, table))
+		must(t, err)
+		names, err := rows.Columns()
+		must(t, err)
+		out[table] = []Row{}
+		for rows.Next() {
+			values, into := make([]any, len(names)), make([]any, len(names))
+			for i := range values {
+				into[i] = &values[i]
+			}
+			must(t, rows.Scan(into...))
+			row := Row{}
+			for i, name := range names {
+				row[name] = fmt.Sprintf("%T %[1]v", values[i])
+			}
+			out[table] = append(out[table], row)
+		}
+		must(t, rows.Err())
+		rows.Close()
+	}
+	return out
+}
+
+// Tables returns the names of the tables, and those of the indexes for searching texts.
+func Tables(t testing.TB, database *sql.DB) (tables, indexes []string) {
+	t.Helper()
+	rows, err := database.Query(`SELECT name, sql LIKE 'CREATE VIRTUAL%' FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+	must(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var virtual bool
+		must(t, rows.Scan(&name, &virtual))
+		if virtual {
+			indexes = append(indexes, name)
+		} else {
+			tables = append(tables, name)
+		}
+	}
+	must(t, rows.Err())
+	return slices.DeleteFunc(tables, func(name string) bool {
+		return slices.ContainsFunc(indexes, func(index string) bool { return strings.HasPrefix(name, index+"_") })
+	}), indexes
+}
+
+// Check fails the test if a database is damaged, if a row refers to one that does not exist, or if
+// an index of texts does not fit its rows.
+func Check(t testing.TB, database *sql.DB) {
+	t.Helper()
+	var result string
+	if err := database.QueryRow(`SELECT group_concat(integrity_check, '; ') FROM pragma_integrity_check`).Scan(&result); err != nil || result != "ok" {
+		t.Errorf("the database is damaged: %s, %v", result, err)
+	}
+	var orphans sql.NullString
+	if err := database.QueryRow(`SELECT group_concat(DISTINCT "table" || ' -> ' || parent) FROM pragma_foreign_key_check`).Scan(&orphans); err != nil || orphans.Valid {
+		t.Errorf("rows refer to nothing: %s, %v", orphans.String, err)
+	}
+	_, indexes := Tables(t, database)
+	for _, index := range indexes {
+		if _, err := database.Exec(fmt.Sprintf(`INSERT INTO %s (%[1]s) VALUES ('integrity-check')`, index)); err != nil {
+			t.Errorf("%s: %v", index, err)
+		}
+	}
+}
+
+// CheckAtEnd does this when a test and everything it has started is over. Call it right after
+// opening the database, which it closes.
+func CheckAtEnd(t testing.TB, database *sql.DB) {
+	t.Helper()
+	t.Cleanup(func() {
+		defer database.Close()
+		if !t.Failed() {
+			Check(t, database)
+		}
+	})
+}

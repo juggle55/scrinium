@@ -54,10 +54,12 @@ FROM later AS l JOIN messages AS m ON m.id = (SELECT x.id FROM messages AS x JOI
 WHERE l.account_id = @account_id AND l.state = 'back' AND NOT l.told ORDER BY m.received_at DESC, m.id DESC;
 
 -- name: MarkReturned :execrows
--- The place in the list of messages that are back, if the cache had to load them again.
-UPDATE messages SET returned_at = (SELECT l.due_at FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
+-- The place in the list of messages that are back, if the cache had to load them again. Times of messages
+-- have no fractions of a second. The plus sign makes SQLite look for the few ids instead of
+-- reading the folders.
+UPDATE messages SET returned_at = (SELECT substr(l.due_at, 1, 19) || 'Z' FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
 WHERE messages.returned_at IS NULL AND messages.message_id IN (SELECT l.message_id FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back' AND l.message_id <> '')
-    AND messages.mailbox_id IN (SELECT b.id FROM mailboxes AS b WHERE b.account_id = @account_id
+    AND +messages.mailbox_id IN (SELECT b.id FROM mailboxes AS b WHERE b.account_id = @account_id
         AND (b.role = 'inbox' OR b.id IN (SELECT l.home_id FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back')));
 
 -- name: BringBackAnswered :execrows

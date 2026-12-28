@@ -12,7 +12,6 @@ type Message struct {
 	ID             int64
 	MailboxID      int64
 	UID            uint32
-	ModSeq         sql.NullInt64
 	MessageID      sql.NullString
 	InReplyTo      sql.NullString
 	ThreadKey      sql.NullString
@@ -21,7 +20,6 @@ type Message struct {
 	FromAddr       sql.NullString
 	ToJSON         sql.NullString
 	CcJSON         sql.NullString
-	SentAt         sql.NullString
 	ReceivedAt     string
 	Size           sql.NullInt64
 	Flags          string

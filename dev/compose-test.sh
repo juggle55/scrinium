@@ -207,7 +207,7 @@ mail # with the session from before
 
 step "Backup, and restore into empty volumes"
 mkdir backups
-HOME=$dir SCRINIUM_ENGINE=$engine SCRINIUM_BACKUPS=$dir/backups sh "$deploy/scrinium-backup"
+SCRINIUM_ENGINE=$engine SCRINIUM_BACKUPS=$dir/backups sh "$deploy/scrinium-backup"
 ls backups
 empty
 restore backups

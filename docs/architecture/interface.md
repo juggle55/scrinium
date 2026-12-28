@@ -5,6 +5,13 @@
 Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
 dark. All of it is built.
 
+**Changing in M16 and M17** (section 11 of `docs/ui-plan.md`, tasks 63 to 68; the pictures in
+`docs/ui/` already show it): the parts move into the rail, which keeps refresh and gets the
+button that creates; the column shows all accounts and then each account with a round button
+of 28 px, and the list a button of 20 px instead of the dot; calendar, tasks and contacts group
+by account; the pages in front and the page about Scrinium get the new icon; messages and
+contacts can be dragged; shortcuts can be changed. Each task rewrites what it changes below.
+
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
   accounts", one round button per account in its colour, and below a line one
   per share (M12) with the owner's initials and a mark for shared. Calendar,

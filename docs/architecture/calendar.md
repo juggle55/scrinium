@@ -34,8 +34,8 @@ therefore never read the raw text.
 6. If the user changes something through Scrinium while a sync is running, that sync
    stores nothing more and starts again: its answers may be from before the change.
 
-Calendars and contacts each have one goroutine, which works for all users, one after
-the other, and a state of their own: trouble with one does not hold up the other. Only
+Calendars and contacts each have one goroutine, which works for all users (from task 62
+on: all accounts with calendars and contacts), one after the other, and a state of their own: trouble with one does not hold up the other. Only
 a refused login stops both. Who had an error waits
 10 seconds, then longer and longer, up to 15 minutes. If a login that worked before
 is refused three times in a row, the sync stops until the login is changed.

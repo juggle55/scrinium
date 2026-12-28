@@ -71,7 +71,9 @@ or tickets, AI features.
 | **M12** ✅ | Sharing: mail folders and accounts, calendars and address books, to read or to write |
 | **M13** ✅ | Keeping order: backup and restore, managing mail folders, unsubscribing from newsletters, images and templates while writing, moving events, birthdays and calendars by address |
 | **M14** ✅ | Less to do by hand: tasks, putting mail away until later, rules and holiday replies on the mail server, groups and photos of contacts, and fewer clicks |
-| **M15** | Tidying up: the code, the data structures and the database looked at afresh, running it with Docker, and a new README |
+| **M15** | Tidying up: the code, the data structures and the database looked at afresh, one account for mail, calendars and contacts, running it with Docker, and a new README |
+| **M16** | The menu of the mix: the parts in the rail, all accounts and then each account in the column, calendar, tasks and contacts grouped by account, icons for accounts, a new icon, the pages in front and a page about Scrinium |
+| **M17** | One's own way: dragging messages onto folders and contacts onto address books, shortcuts of one's own, and how often Scrinium looks |
 
 ## Quick start (development)
 

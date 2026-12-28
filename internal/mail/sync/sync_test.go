@@ -58,6 +58,8 @@ type env struct {
 	// onRename and onMove do the same for these. The server refuses if they return an error.
 	onRename func(from, to string) error
 	onMove   func() error
+	// onSelect can change what the server says about a folder that is opened.
+	onSelect func(mailbox string, data *imap.SelectData)
 	// onStore runs after flags were changed.
 	onStore func(flags *imap.StoreFlags) error
 	// afterList runs once, when the server knows its answer but has not given it yet.
@@ -154,6 +156,14 @@ func (s searchHook) Store(w *imapserver.FetchWriter, set imap.NumSet, flags *ima
 		err = f(flags)
 	}
 	return err
+}
+
+func (s searchHook) Select(name string, o *imap.SelectOptions) (*imap.SelectData, error) {
+	data, err := s.Session.Select(name, o)
+	if f := s.env.onSelect; f != nil && err == nil {
+		f(name, data)
+	}
+	return data, err
 }
 
 func (s searchHook) List(w *imapserver.ListWriter, ref string, patterns []string, o *imap.ListOptions) error {
@@ -320,6 +330,26 @@ func (e *env) eventuallyList(mailbox, want string) {
 func (e *env) eventuallyState(want State) {
 	e.t.Helper()
 	e.eventually("state", func() string { return string(e.manager.Status(e.account.ID).State) }, string(want))
+}
+
+// TestArrivesWhileTheFolderIsOpened has a server that contradicts itself, as GreenMail does then: there
+// is no message, but the next UID counts one. Nobody waits for the next look at all folders.
+func TestArrivesWhileTheFolderIsOpened(t *testing.T) {
+	e := newEnv(t)
+	e.manager = NewManager(e.store, e.cache, e.hub, Options{Poll: time.Hour, MinBackoff: 20 * time.Millisecond})
+	var once sync.Once
+	e.onSelect = func(mailbox string, data *imap.SelectData) {
+		if mailbox == "INBOX" {
+			once.Do(func() {
+				e.deliver("INBOX", "one", "")
+				data.NumMessages, data.UIDNext = 0, 2
+			})
+		}
+	}
+	e.start(password)
+	e.eventuallyState(Idle)
+	e.deliver("INBOX", "two", "") // the server reports it, and there is one more than expected
+	e.eventuallyList("INBOX", "two* one*")
 }
 
 func TestNewChangedAndExpungedMessages(t *testing.T) {

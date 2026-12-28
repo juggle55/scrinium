@@ -45,6 +45,8 @@ Less to do by hand (milestone M14).
   `scrinium user add` still works.
 - **The search field keeps the focus** when the first results appear. What was typed after a short pause was lost, or was taken for keyboard shortcuts.
 - **After travelling to another time zone,** the search, invitations and mail go by the new one without loading the page again.
+- **A new message that arrives at the moment when Scrinium opens the inbox** shows at once, also with servers that contradict themselves then. It could take up to five minutes.
+- A message that was moved away no longer shows in its old folder for some minutes if Scrinium was just looking there.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

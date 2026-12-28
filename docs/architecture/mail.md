@@ -136,6 +136,8 @@ Lists show the start of each text. The sync loads it after the message itself
   compared as well, because go-imap sorts the UIDs. Servers without `COPYUID`
   are searched for the Message-ID. If the place stays unknown, the next sync
   loads the message with a new id, and undo is not offered.
+- **A sync does not bring a moved message back** to its old folder, although it may have loaded that one just before
+  (`cache/leavers.go`). A server never gives a UID to another message, so the places that were left are remembered for some minutes.
 - **Row ids of messages are never used again** (`AUTOINCREMENT`), so an outdated
   browser tab cannot act on another message.
 - **Trash** and **junk** are created if missing. **Archive** is the folder with that role, or

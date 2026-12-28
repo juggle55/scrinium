@@ -50,6 +50,7 @@ type simCalendar struct {
 	book    bool // an address book
 	name    string
 	color   string
+	holds   string               // the only component it was made for, such as VTODO, or empty for all
 	objects map[string]simObject // by name
 	log     []simChange
 }
@@ -160,7 +161,7 @@ func (s *Sim) serve(w http.ResponseWriter, r *http.Request) {
 		for _, p := range slices.Sorted(maps.Keys(s.calendars)) {
 			if strings.HasPrefix(p, "/c/"+user+"/") {
 				out += response(p, `<resourcetype><`+s.calendars[p].element()+`/></resourcetype><displayname>`+html.EscapeString(s.calendars[p].name)+`</displayname>`+
-					`<calendar-color xmlns="http://apple.com/ns/ical/">`+s.calendars[p].color+`</calendar-color>`+s.privileges(p)+s.token(s.calendars[p]))
+					`<calendar-color xmlns="http://apple.com/ns/ical/">`+s.calendars[p].color+`</calendar-color>`+s.calendars[p].components()+s.privileges(p)+s.token(s.calendars[p]))
 			}
 		}
 		answer(w, out)
@@ -194,6 +195,7 @@ func (s *Sim) serve(w http.ResponseWriter, r *http.Request) {
 	case (r.Method == "MKCALENDAR" || r.Method == "MKCOL") && c == nil:
 		c = &simCalendar{objects: map[string]simObject{}, book: r.Method == "MKCOL"}
 		c.setLook(data)
+		c.setComponent(data)
 		s.calendars[path] = c
 		w.WriteHeader(http.StatusCreated)
 	case r.Method == "PROPPATCH" && c != nil:
@@ -211,6 +213,24 @@ func (c *simCalendar) element() string {
 		return "R:addressbook"
 	}
 	return "C:calendar"
+}
+
+func (c *simCalendar) setComponent(body []byte) {
+	var q struct {
+		Comp []struct {
+			Name string `xml:"name,attr"`
+		} `xml:"set>prop>supported-calendar-component-set>comp"`
+	}
+	if xml.Unmarshal(body, &q) == nil && len(q.Comp) == 1 {
+		c.holds = q.Comp[0].Name
+	}
+}
+
+func (c *simCalendar) components() string {
+	if c.holds == "" {
+		return ""
+	}
+	return `<C:supported-calendar-component-set><C:comp name="` + c.holds + `"/></C:supported-calendar-component-set>`
 }
 
 func (c *simCalendar) setLook(body []byte) {

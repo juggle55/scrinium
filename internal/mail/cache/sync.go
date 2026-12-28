@@ -171,6 +171,7 @@ func (s *Store) LastSynced(ctx context.Context, accountID int64) (string, error)
 
 // Clear forgets all messages and the bookmark of a mailbox.
 func (s *Store) Clear(ctx context.Context, mailboxID int64) error {
+	s.left.clear(mailboxID)
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
 		if err := q.ClearMailbox(ctx, mailboxID); err != nil {
@@ -207,6 +208,9 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 	}
 	changed, err = s.each(ctx, len(messages), func(q *queries.Queries, i int) (int64, error) {
 		m := messages[i]
+		if s.left.has(mailboxID, m.UID) {
+			return 0, nil // it was moved away since the folder was asked
+		}
 		var sent string
 		if !m.SentAt.IsZero() {
 			sent = formatTime(m.SentAt)

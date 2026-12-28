@@ -46,7 +46,7 @@ type worker struct {
 	log     *slog.Logger
 	publish func(userID int64, e events.Event)
 	report  func(userID int64, s Status)
-	poke    <-chan struct{} // look at all folders now
+	poke    chan struct{}   // look at all folders now
 	look    <-chan struct{} // the same for the inbox, which has its own connection
 
 	statusMu sync.Mutex
@@ -197,8 +197,18 @@ func (w *worker) watchInbox(ctx context.Context, c *conn, inbox cache.SyncBox) e
 		if err := waitForChange(ctx, c, w.look, idle, interval); err != nil {
 			return err
 		}
+		before := w.inboxIncomplete.Load()
 		if err := w.syncInbox(ctx, c, inbox); err != nil {
 			return err
+		}
+		if !before && w.inboxIncomplete.Load() {
+			// Some servers forget a message that arrives while the folder is opened, but have given its
+			// UID away already. Then it looks like an old one that nobody has loaded yet, for which the
+			// other connection would have a lot of time.
+			select {
+			case w.poke <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
@@ -260,7 +270,11 @@ func (w *worker) syncInbox(ctx context.Context, c *conn, inbox cache.SyncBox) er
 // syncRest polls the other folders, and loads older messages and previews in between.
 // It returns nil when it is time to go on with a new connection.
 func (w *worker) syncRest(ctx context.Context, c *conn) (err error) {
+	loading := false // what the inbox lacks. inboxIncomplete says whether there is more since then.
 	defer func() {
+		if loading {
+			w.inboxIncomplete.Store(true) // the next connection goes on with it
+		}
 		if errors.Is(err, errPreviews) {
 			err = nil // that is no reason to begin again with everything
 		}
@@ -289,7 +303,7 @@ func (w *worker) syncRest(ctx context.Context, c *conn) (err error) {
 				incomplete = append(incomplete, box)
 			}
 		}
-		if w.inboxIncomplete.Load() {
+		if loading = w.inboxIncomplete.Swap(false) || loading; loading {
 			incomplete = slices.Insert(incomplete, 0, inbox)
 		}
 		done := true
@@ -316,6 +330,7 @@ func (w *worker) syncRest(ctx context.Context, c *conn) (err error) {
 		if !done {
 			continue
 		}
+		loading = false
 		w.setStatus(func(s *Status) { s.State, s.LastSuccess, s.LastError = Idle, now(), nil })
 		if again, err := w.wait(ctx, c, append([]cache.SyncBox{inbox}, boxes...), nextPoll); !again {
 			return err

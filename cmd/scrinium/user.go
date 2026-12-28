@@ -44,8 +44,12 @@ func userCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	box, err := loadKey(cfg)
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
-	database, err := db.Open(ctx, cfg.DatabasePath())
+	database, err := db.Open(ctx, cfg.DatabasePath(), db.WithKey(box))
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}

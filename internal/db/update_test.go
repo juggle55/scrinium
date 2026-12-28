@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db/dbtest"
+	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 // plain opens a database as Open does, but does not update it.
@@ -177,8 +178,8 @@ func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the 
 	}
 }
 
-// steps are the migrations that a database does not have yet.
-func steps(t testing.TB, database *sql.DB) []migration {
+// waiting are the migrations that a database does not have yet.
+func waiting(t testing.TB, database *sql.DB) []migration {
 	t.Helper()
 	list, _, err := pending(context.Background(), database)
 	if err != nil || len(list) == 0 {
@@ -227,14 +228,14 @@ func TestUpdateIsInterrupted(t *testing.T) {
 			before := contents(t, path)
 			database := plain(t, path)
 			then := schema(t, database)
-			list := steps(t, database)
+			list := waiting(t, database)
 			conn, err := database.Conn(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
 			for i := range len(list) + 1 {
-				broken := append(slices.Clone(list[:i]), migration{99, "broken", `INSERT INTO nothing VALUES (1)`})
-				if _, err := applyAll(t.Context(), conn, broken); err == nil || !strings.Contains(err.Error(), "0099_broken") {
+				broken := append(slices.Clone(list[:i]), migration{99, "broken", `INSERT INTO nothing VALUES (1)`, nil})
+				if _, err := applyAll(t.Context(), conn, broken, &keyring{box: dbtest.Box()}); err == nil || !strings.Contains(err.Error(), "0099_broken") {
 					t.Fatalf("after %d steps: %v", i, err)
 				}
 				// The files as they are in the middle of it are what the next start finds.
@@ -245,6 +246,11 @@ func TestUpdateIsInterrupted(t *testing.T) {
 				for _, m := range list[:i] {
 					if _, err := tx.Exec(m.body); err != nil {
 						t.Fatal(err)
+					}
+					if m.step != nil {
+						if err := m.step(t.Context(), tx, &keyring{box: dbtest.Box()}); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
 				crashed := filepath.Join(t.TempDir(), "crashed.db")
@@ -285,7 +291,7 @@ func TestUpdateOnAFullDisk(t *testing.T) {
 		if _, err := database.Exec(fmt.Sprintf(`PRAGMA max_page_count = %d`, pages+refused)); err != nil {
 			t.Fatal(err)
 		}
-		err := migrate(t.Context(), database)
+		err := migrate(t.Context(), database, &keyring{box: dbtest.Box()})
 		if err == nil {
 			break
 		}
@@ -347,7 +353,7 @@ func TestBuildingATableAnew(t *testing.T) {
 		DROP TABLE drafts;
 		CREATE TABLE drafts (id INTEGER PRIMARY KEY AUTOINCREMENT);
 		INSERT INTO drafts SELECT id FROM drafts_new;
-		DROP TABLE drafts_new;`}}); err != nil {
+		DROP TABLE drafts_new;`, nil}}, &keyring{}); err != nil {
 		t.Fatal(err)
 	}
 	conn.Close()
@@ -356,6 +362,81 @@ func TestBuildingATableAnew(t *testing.T) {
 		if !reflect.DeepEqual(after[table], before[table]) {
 			t.Errorf("%s: %v, was %v", table, after[table], before[table])
 		}
+	}
+}
+
+// A migration can go on in Go, with the secret key, in the same transaction.
+func TestStepInGo(t *testing.T) {
+	t.Parallel()
+	sealed, err := dbtest.Box().Seal([]byte("secret"), "old place")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := secrets.New(bytes.Repeat([]byte{1}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("broken")
+	for name, test := range map[string]struct {
+		key  keyring
+		fail error // of the step
+		want error
+		lost int
+	}{
+		"with the key":                 {key: keyring{box: dbtest.Box()}},
+		"a step fails":                 {key: keyring{box: dbtest.Box()}, fail: broken, want: broken},
+		"without a key":                {want: ErrKeyNeeded},
+		"a copy, without a key":        {key: keyring{count: new(int)}, lost: 1},
+		"with another key":             {key: keyring{box: other}, lost: 1},
+		"a copy, and with another key": {key: keyring{box: other, count: new(int)}, lost: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := dbtest.Old(t, 41)
+			dbtest.Exec(t, path, `INSERT INTO settings (key, value) VALUES ('secret', '')`)
+			database := plain(t, path)
+			if _, err := database.Exec(`UPDATE settings SET value = ?`, sealed); err != nil {
+				t.Fatal(err)
+			}
+			before := dbtest.Contents(t, database)
+			step := func(ctx context.Context, tx *sql.Tx, key *keyring) error {
+				next, err := key.move(sealed, "old place", "new place")
+				if err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE settings SET value = ?`, append([]byte("moved"), next...)); err != nil {
+					return err
+				}
+				return test.fail
+			}
+			conn, err := database.Conn(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = applyAll(t.Context(), conn, []migration{{99, "step", `CREATE TABLE more (id INTEGER PRIMARY KEY)`, step}}, &test.key)
+			conn.Close()
+			if !errors.Is(err, test.want) || test.key.lost != test.lost {
+				t.Fatalf("err = %v, lost %d", err, test.key.lost)
+			}
+			if err != nil {
+				if !reflect.DeepEqual(dbtest.Contents(t, database), before) {
+					t.Error("something has changed")
+				}
+				return
+			}
+			var value []byte
+			if err := database.QueryRow(`SELECT value FROM settings`).Scan(&value); err != nil {
+				t.Fatal(err)
+			}
+			next, moved := bytes.CutPrefix(value, []byte("moved"))
+			plain, err := dbtest.Box().Open(next, "new place")
+			if !moved || (test.lost == 0) != (err == nil && string(plain) == "secret") || test.lost > 0 && len(next) > 0 {
+				t.Errorf("moved %v: %q, %v", moved, plain, err)
+			}
+			if test.key.tell(); test.key.count != nil && *test.key.count != test.lost {
+				t.Errorf("told about %d", *test.key.count)
+			}
+		})
 	}
 }
 

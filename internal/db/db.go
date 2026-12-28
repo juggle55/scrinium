@@ -23,7 +23,11 @@ import (
 var migrationFS embed.FS
 
 // Open opens (or creates) the database at path and brings the schema up to date.
-func Open(ctx context.Context, path string) (*sql.DB, error) {
+func Open(ctx context.Context, path string, options ...Option) (*sql.DB, error) {
+	var key keyring
+	for _, set := range options {
+		set(&key)
+	}
 	lock, err := share(path) // first, or a restore could just be exchanging the file
 	if err != nil {
 		return nil, err
@@ -46,7 +50,7 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 
-	if err := migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db, &key); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -113,6 +117,7 @@ var ErrNewer = errors.New("the database is from a newer version of Scrinium")
 type migration struct {
 	version    int
 	name, body string
+	step       func(ctx context.Context, tx *sql.Tx, key *keyring) error // or nil, see steps
 }
 
 // pending returns the migrations that have not run yet, in order.
@@ -153,7 +158,7 @@ func pending(ctx context.Context, db *sql.DB) (list []migration, newest int, err
 		if err != nil {
 			return nil, 0, err
 		}
-		list = append(list, migration{version, strings.TrimSuffix(rest, ".sql"), string(body)})
+		list = append(list, migration{version, strings.TrimSuffix(rest, ".sql"), string(body), steps[version]})
 	}
 	return list, newest, nil
 }
@@ -165,7 +170,7 @@ func pending(ctx context.Context, db *sql.DB) (list []migration, newest int, err
 // Foreign keys are off meanwhile. Otherwise DROP TABLE would delete everything that refers
 // to a table that is only built anew. So nothing cascades in a migration either: it has to
 // delete by itself what belongs to a row. All references are checked before the end.
-func migrate(ctx context.Context, db *sql.DB) (err error) {
+func migrate(ctx context.Context, db *sql.DB, key *keyring) (err error) {
 	if _, err := db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version    INTEGER PRIMARY KEY,
@@ -198,10 +203,11 @@ func migrate(ctx context.Context, db *sql.DB) (err error) {
 		_, on := conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys = ON`)
 		err = errors.Join(err, on)
 	}()
-	repaired, err := applyAll(ctx, conn, list)
+	repaired, err := applyAll(ctx, conn, list, key)
 	if err != nil {
 		return err
 	}
+	key.tell()
 	for _, r := range repaired {
 		slog.Warn("the update of the database has repaired rows", "what", r.what, "rows", r.rows)
 	}
@@ -211,7 +217,7 @@ func migrate(ctx context.Context, db *sql.DB) (err error) {
 	return nil
 }
 
-func applyAll(ctx context.Context, conn *sql.Conn, list []migration) (repaired []repair, err error) {
+func applyAll(ctx context.Context, conn *sql.Conn, list []migration, key *keyring) (repaired []repair, err error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -229,6 +235,11 @@ func applyAll(ctx context.Context, conn *sql.Conn, list []migration) (repaired [
 		}
 		if _, err := tx.ExecContext(ctx, m.body); err != nil {
 			return nil, failed(err)
+		}
+		if m.step != nil {
+			if err := m.step(ctx, tx, key); err != nil {
+				return nil, failed(err)
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, m.version, m.name); err != nil {
 			return nil, failed(err)

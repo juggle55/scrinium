@@ -111,12 +111,12 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// A key that is configured but unusable is a mistake worth stopping for.
-	var box *secrets.Box
-	if cfg.SecretKeyFile == "" {
+	box, err := loadKey(cfg)
+	if err != nil {
+		return err
+	}
+	if box == nil {
 		slog.Warn("SCRINIUM_SECRET_KEY_FILE is not set: mail passwords cannot be stored or read")
-	} else if box, err = secrets.Load(cfg.SecretKeyFile); err != nil {
-		return fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
 	} else if secrets.Exposed(cfg.SecretKeyFile) {
 		slog.Warn("other users of this computer can read the secret key, change that with: chmod 600", "file", cfg.SecretKeyFile)
 	}
@@ -129,8 +129,10 @@ func run() error {
 		return fmt.Errorf("read the languages: %w", err)
 	}
 
-	database, err := db.Open(ctx, cfg.DatabasePath())
-	if err != nil {
+	database, err := db.Open(ctx, cfg.DatabasePath(), db.WithKey(box))
+	if errors.Is(err, db.ErrKeyNeeded) {
+		return fmt.Errorf("%w: set SCRINIUM_SECRET_KEY_FILE. Nothing was changed", err)
+	} else if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer database.Close()

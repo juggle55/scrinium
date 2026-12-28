@@ -683,7 +683,7 @@ func TestEverythingComesBackFromABackup(t *testing.T) {
 	target := filepath.Join(dir, "restored.db")
 	_, err = backup.Make(t.Context(), path, filepath.Join(dir, "backup.db"), time.Now())
 	must(t, err)
-	found, err := backup.OpenFile(t.Context(), filepath.Join(dir, "backup.db"), dir)
+	found, err := backup.OpenFile(t.Context(), filepath.Join(dir, "backup.db"), dir, nil)
 	must(t, err)
 	_, err = found.Restore(t.Context(), target, backup.Since{}, time.Now())
 	must(t, err)

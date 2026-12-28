@@ -69,7 +69,7 @@ func (b bench) make(name string) string {
 
 func (b bench) open(name string) *Copy {
 	b.Helper()
-	c, err := OpenFile(b.Context(), name, b.dir)
+	c, err := OpenFile(b.Context(), name, b.dir, nil)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestOpenRefusesWhatIsNoBackup(t *testing.T) {
 		"cut off": {whole[:len(whole)/2], ErrDamaged}, "cut off at the end": {whole[:len(whole)-4096], ErrDamaged},
 		"broken": {broken, ErrDamaged}, "of another program": {foreign, ErrDamaged}, "newer": {newer, ErrNewer},
 	} {
-		c, err := Open(t.Context(), strings.NewReader(string(test.data)), nil, b.dir)
+		c, err := Open(t.Context(), strings.NewReader(string(test.data)), nil, b.dir, nil)
 		if !errors.Is(err, test.want) {
 			t.Errorf("%s: %v, want %v", name, err, test.want)
 		}
@@ -281,7 +281,7 @@ func TestOpenRefusesWhatIsNoBackup(t *testing.T) {
 			c.Close()
 		}
 	}
-	if _, err := OpenFile(t.Context(), b.dir, b.dir); err == nil {
+	if _, err := OpenFile(t.Context(), b.dir, b.dir, nil); err == nil {
 		t.Error("opened a directory")
 	}
 	if got := b.files(); !slices.Equal(got, want) {
@@ -516,7 +516,7 @@ func TestRestoreFromAnEarlierVersion(t *testing.T) {
 			if info, err := Make(t.Context(), old, name, time.Now()); err != nil || info.Version != version {
 				t.Fatalf("version %d, %v", info.Version, err)
 			}
-			c, err := OpenFile(t.Context(), name, dir)
+			c, err := OpenFile(t.Context(), name, dir, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

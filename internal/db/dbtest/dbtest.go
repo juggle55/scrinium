@@ -3,6 +3,7 @@
 package dbtest
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 // Versions of the schema that are out there: that of the release v0.13.0, and the last one before
@@ -88,12 +91,51 @@ func Filled(t testing.TB, version int) (path string) {
 			}
 		}
 	}
+	for _, s := range sealed {
+		seal(t, database, s)
+	}
 	for table, rows := range Contents(t, database) {
 		if len(rows) == 0 && table != "tasks_to_read" { // what was read is gone
 			t.Fatalf("%s has no rows in version %d: add some to filling", table, version)
 		}
 	}
 	return path
+}
+
+// Box has the key for the secrets in the databases that Filled makes.
+func Box() *secrets.Box {
+	box, err := secrets.New(bytes.Repeat([]byte{42}, 32))
+	if err != nil {
+		panic(err)
+	}
+	return box
+}
+
+// sealed are the secrets that are bound to their row, with the context they had until 0043. What is
+// in each is its context, so that a test can see where it comes from.
+var sealed = []struct{ table, column, id, context string }{
+	{"accounts", "secret_enc", "id", `'account:' || id || iif(oauth_provider IS NULL, ':secret', ':oauth:' || oauth_provider)`},
+	{"dav_accounts", "password_enc", "user_id", `'dav:' || user_id || ':password'`},
+}
+
+func seal(t testing.TB, database *sql.DB, s struct{ table, column, id, context string }) {
+	t.Helper()
+	rows, err := database.Query(fmt.Sprintf(`SELECT %s, %s FROM %s`, s.id, s.context, s.table))
+	must(t, err)
+	contexts := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var context string
+		must(t, rows.Scan(&id, &context))
+		contexts[id] = context
+	}
+	must(t, rows.Err())
+	rows.Close()
+	for id, context := range contexts {
+		value, err := Box().Seal([]byte(context), context)
+		must(t, err)
+		exec(t, database, fmt.Sprintf(`UPDATE %s SET %s = ? WHERE %s = ?`, s.table, s.column, s.id), value, id)
+	}
 }
 
 type statement struct {
@@ -120,6 +162,8 @@ var filling = []statement{
 
 	{0, 0, `INSERT INTO accounts (id, user_id, display_name, email, color, imap_host, smtp_host, username, secret_enc, save_sent, archive_folder, auth_server, notify, save_drafts, read_only)
 		VALUES (?1, ?1, 'Work', 'me' || ?1 || '@example.test', '#112233', 'imap.example.test', 'smtp.example.test', 'me', randomblob(40), 0, 'Old', 'mx.example.test', 0, 0, ?1 = 2)`},
+	{0, 0, `INSERT INTO accounts (id, user_id, display_name, email, color, imap_host, smtp_host, smtp_port, smtp_security, username, auth_method, oauth_provider, secret_enc, enabled)
+		VALUES (?1 + 4, ?1, 'Private', 'me' || ?1 || '@gmail.test', NULL, 'imap.gmail.com', 'smtp.gmail.com', 587, 'starttls', 'me@gmail.test', 'xoauth2', 'google', randomblob(40), 0)`},
 	{0, 0, `UPDATE senders SET name = 'Me', signature = 'Yours' WHERE account_id = ?1`},
 	{0, 0, `INSERT INTO senders (account_id, address, name, signature) VALUES (?1, 'other@example.test', NULL, 'Bye')`},
 	{0, 0, `INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'Friend@example.test', 'Friend', 1, '2026-12-01T10:00:00Z')`},

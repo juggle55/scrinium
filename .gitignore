@@ -5,6 +5,8 @@
 
 # local data (make run / make dev-api)
 /.data/
+/deploy/.env
+/deploy/secrets/
 *.db
 *.db-wal
 *.db-shm

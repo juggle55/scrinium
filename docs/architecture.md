@@ -122,7 +122,7 @@ internal/webauthn          checking passkeys
 | Calendar/contacts server | Radicale (default), separate container | GPLv3, separate process, so no licensing impact |
 | Second DAV server for tests | RustiCal | Rust, one binary, SQLite; AGPL-3.0, separate process. Still 0.x, so not the default yet |
 | Frontend | React, Vite, TypeScript, Tailwind v4, TanStack Query | Built to static files, embedded with `go:embed` |
-| Packaging | Distroless static image, Podman Quadlet | |
+| Packaging | Distroless static image for amd64 and arm64, Podman Quadlet, Docker Compose | Without cgo, Go compiles for the other platform, so nothing is emulated |
 
 ## Pod layout (from M4)
 
@@ -142,6 +142,9 @@ internal/webauthn          checking passkeys
 
 - Containers in a pod share `localhost`, so Scrinium reaches Radicale
   without exposing it.
+- **With Docker Compose** (`deploy/compose.yaml`, M15) there is no pod. Both are in a network of their own, and Radicale is
+  `radicale:5232`. Names of containers and volumes are the same as in the units, so that the commands in the docs are, too.
+  `dev/compose-test.sh` tries it from nothing to the first mail, in CI with Docker, rootless Docker and Podman.
 - Radicale uses htpasswd (bcrypt) authentication. Scrinium stores each
   user's Radicale credentials encrypted, like mail credentials. The address of
   this built-in server is configured by the administrator. Users can also add the
@@ -343,3 +346,7 @@ internal/webauthn          checking passkeys
 | 2026-12-28 | An account has two addresses for calendars and contacts, and a collection has its user next to its account (M15) | Some providers have a server for each. The user in the collection saves reading those of everyone, and a foreign key over both keeps them right |
 | 2026-12-28 | A login goes to another host only after the user has allowed that host by name (M15) | Some large providers keep the data on another host than the one that is known. Following by itself would hand the password to whoever can change an answer |
 | 2026-12-28 | Moving, merging and groups stay within one account (M15) | Members of a group are named by a number that only one server knows, and moving between servers can lose what the other does not store |
+| 2026-12-28 | With Compose, the file with the key is readable, but in a folder that only its owner can open (M15) | Compose passes on the rights of the file as they are, and Scrinium runs as a user of its own, 65532. Giving the file to that user needs root, and another number with rootless Docker. The folder works for all of them |
+| 2026-12-28 | Scrinium reads `.env` itself, instead of `compose.yaml` naming each setting (M15) | Every setting can be there without a change to the file, and podman-compose does not fill in a setting that has the name of its variable |
+| 2026-12-28 | Mail only, and Caddy, are files that add to `compose.yaml` (M15) | Nothing is there twice. A profile would have to be asked for with every command, or Radicale would not be the default |
+| 2026-12-28 | The test servers start with a script, `dev/services.sh`, not from Kubernetes YAML (M15) | Docker cannot read that, and the script is the same for Podman, Docker and CI |

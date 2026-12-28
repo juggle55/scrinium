@@ -269,7 +269,10 @@ func (a *action) run(ctx context.Context) error {
 			return err
 		}
 	}
-	if conn, err = a.manager.opener.toChange(ctx, from.AccountID); err != nil { // see roleTarget
+	// The folder can be there while the connections of whoever has made it are still to end, see
+	// hold. A move that breaks off is not repeated, because the server may have done it.
+	a.manager.settled(from.AccountID)
+	if conn, err = a.manager.opener.toChange(ctx, from.AccountID); err != nil {
 		return err
 	}
 	switch {

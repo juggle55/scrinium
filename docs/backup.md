@@ -4,25 +4,30 @@ Three things belong together, and none of them is enough without the others:
 
 | | What is in it | How |
 |---|---|---|
-| **The key** | reads your mail and calendar passwords | once, see the [README](../README.md#running-it-podman) |
+| **The key** | reads your mail and calendar passwords | once, see the [README](../README.md#keep-the-key) |
 | **Scrinium's database** | users, accounts, settings, shares, drafts, unsent messages, and a copy of your calendars and contacts | `scrinium backup` |
-| **Radicale's volume** | your calendars and contacts, and Radicale's users | `podman volume export` |
+| **Radicale's volume** | your calendars and contacts, and Radicale's users | a copy of its files |
 
 Mail is on your mail servers and is not in a backup. Scrinium loads its lists again.
 
 **A backup is as sensitive as the database:** drafts, contacts and calendars can be read in it.
 Keep the key somewhere else, so that nobody who finds a backup gets your passwords, too.
 
+**Where a command begins with `podman`, write `docker` if you use Docker.** Commands with `docker compose` belong into the folder with
+`compose.yaml`.
+
 - [Every night](#every-night)
 - [By hand](#by-hand)
 - [Going back](#going-back)
+- [Moving between Docker and Podman](#moving-between-docker-and-podman)
 - [When Radicale's volume is lost](#when-radicales-volume-is-lost)
 
 ## Every night
 
 Do one of these, or both.
 
-**On another disk (recommended).** A timer on the host saves both, without stopping anything:
+**On another disk (recommended).** A timer on the host saves both, without stopping anything. The script finds out by itself whether you
+use Podman or Docker. In a copy of this repository:
 
 ```sh
 mkdir -p ~/.local/bin ~/.config/systemd/user
@@ -42,19 +47,26 @@ use `systemctl --user edit scrinium-backup` and enter:
 Environment=SCRINIUM_BACKUPS=/mnt/backup/scrinium
 ```
 
+With Docker, your user has to be allowed to use it (`docker ps`). If only root may, call the script every night as root, for example
+in `/etc/cron.d/scrinium`:
+
+```
+0 4 * * * root SCRINIUM_BACKUPS=/var/backups/scrinium /usr/local/bin/scrinium-backup
+```
+
 **By Scrinium itself.** With `SCRINIUM_BACKUP_DIR`, Scrinium copies its database every night after
-three, checks the copy, and keeps the last seven (`SCRINIUM_BACKUP_KEEP`). `deploy/scrinium.container`
-has the two lines for that, with a volume of its own. Administrators see in the settings, under
+three, checks the copy, and keeps the last seven (`SCRINIUM_BACKUP_KEEP`). `deploy/compose.yaml` and `deploy/scrinium.container`
+do that, with a volume of its own. Administrators see in the settings, under
 "Users", when the last one was made. This helps against mistakes, but not against a broken disk, and
 does not save Radicale's volume.
 
-The time is that of the container, which is UTC unless you set `Timezone=local` in the unit.
+The time is that of the container, which is UTC unless you set `TZ=Europe/Berlin` in `.env` (Docker) or `Timezone=local` in the unit (Podman).
 
 ## By hand
 
 ```sh
 podman exec scrinium /scrinium backup > scrinium.db
-podman volume export radicale-data -o radicale-data.tar
+podman cp radicale:/var/lib/radicale/. - > radicale-data.tar
 ```
 
 Scrinium keeps running. The copy is complete and was checked when the command ends without an error.
@@ -68,7 +80,15 @@ It says when the backup was made, whether the key fits, and what restoring it wo
 
 ## Going back
 
-Everything goes back to the time of the backup, so look first at what is in it, as above. Then:
+Everything goes back to the time of the backup, so look first at what is in it, as above. Then, with **Docker**:
+
+```sh
+docker compose down
+docker compose run --rm -T scrinium restore --yes - < scrinium.db
+docker compose up -d
+```
+
+With **Podman**:
 
 ```sh
 systemctl --user stop scrinium-pod
@@ -78,8 +98,14 @@ podman run --rm -i -v scrinium-data:/data --secret scrinium-key \
 systemctl --user start scrinium-pod
 ```
 
-For a backup that Scrinium has made by itself, take its volume along. Then the command also asks
-before it does anything:
+For a backup that Scrinium has made by itself, use its volume. Then the command also asks
+before it does anything. With Docker, in place of the second command:
+
+```sh
+docker compose run --rm scrinium restore /backups/scrinium-2026-12-26.db
+```
+
+With Podman:
 
 ```sh
 podman run --rm -it -v scrinium-data:/data -v scrinium-backups:/backups --secret scrinium-key \
@@ -87,8 +113,8 @@ podman run --rm -it -v scrinium-data:/data -v scrinium-backups:/backups --secret
   ghcr.io/juggle55/scrinium restore /backups/scrinium-2026-12-26.db
 ```
 
-On a new server, create the secret `scrinium-key` from the key you have saved, before the first of
-these commands: `podman secret create scrinium-key key.txt`. Without it, everything else comes back,
+On a new server, put back the key you have saved before the first of these commands: as `secrets/scrinium.key` with Docker, with the rights as in the
+[README](../README.md#docker), or with `podman secret create scrinium-key key.txt`. Without it, everything else comes back,
 but all mail and calendar passwords have to be entered again.
 
 What was in the database before is kept next to it, as `scrinium-before-….db`.
@@ -109,13 +135,21 @@ then check who can log in, and what is shared.
 
 Backups from a newer version of Scrinium are refused. Those from an earlier one are brought up to date.
 
-**Radicale's volume** comes back like this, with the pod stopped:
+**Radicale's volume** comes back like this, while both are stopped as above. The first command deletes the calendars and contacts that are there now:
 
 ```sh
-podman volume rm radicale-data        # deletes the calendars and contacts that are there now
-podman volume create radicale-data
-podman volume import radicale-data radicale-data.tar
+podman volume rm radicale-data
+podman run --rm -i -v radicale-data:/var/lib/radicale --entrypoint tar ghcr.io/kozea/radicale:3.9.4 -x -C /var/lib/radicale < radicale-data.tar
 ```
+
+## Moving between Docker and Podman
+
+Each has its own volumes, also if both are on one computer. So make a backup [by hand](#by-hand) with the one, stop it, set up the other one as in the
+[README](../README.md#running-it), but with your key in place of a new one and without the command for Radicale's user, and [go back](#going-back) to that backup
+there before the first start. What is different afterwards is the same as after every restore.
+
+Between the units and `podman compose`, nothing has to move: they use the same volumes. Only never run both at once, and copy the key into the file
+that Compose wants.
 
 ## When Radicale's volume is lost
 

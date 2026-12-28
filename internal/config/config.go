@@ -191,14 +191,18 @@ func (c *Config) loadDAV() error {
 }
 
 // DAVUnencrypted reports whether passwords for the calendar server cross a
-// network without encryption.
+// network without encryption. A name without a dot, such as "radicale", is that of
+// a container next to Scrinium, and their network does not leave the computer.
 func (c Config) DAVUnencrypted() bool {
 	if c.DAVURL == nil || c.DAVURL.Scheme == "https" {
 		return false
 	}
 	host := c.DAVURL.Hostname()
 	ip, err := netip.ParseAddr(host)
-	return host != "localhost" && (err != nil || !ip.IsLoopback())
+	if err == nil {
+		return !ip.IsLoopback()
+	}
+	return strings.Contains(strings.TrimSuffix(host, "."), ".")
 }
 
 // DatabasePath is the location of the SQLite database file.

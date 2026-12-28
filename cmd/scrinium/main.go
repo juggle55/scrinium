@@ -268,7 +268,7 @@ func run() error {
 		defer close(errCh)
 		slog.Info("listening", "addr", cfg.Listen, "version", version, "data_dir", cfg.DataDir)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+			errCh <- listenError(cfg.Listen, err)
 		}
 	}()
 
@@ -284,6 +284,14 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// listenError says what to do if another program has the port.
+func listenError(addr string, err error) error {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("%w. Another program uses %s: stop it, or choose another port with SCRINIUM_LISTEN, such as :8081", err, addr)
+	}
+	return err
 }
 
 // healthcheck calls /healthz on the local server and returns an exit code.

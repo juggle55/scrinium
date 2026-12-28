@@ -2,6 +2,9 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= localhost/scrinium:dev
+# Podman, or Docker if there is only that.
+ENGINE  ?= $(shell command -v podman >/dev/null 2>&1 && echo podman || echo docker)
+export ENGINE
 DATA    ?= ./.data
 # Plain-HTTP cookies are for local development only.
 DEV_ENV := SCRINIUM_DATA_DIR=$(DATA) SCRINIUM_LOG_LEVEL=debug SCRINIUM_INSECURE_COOKIES=1 SCRINIUM_SECRET_KEY_FILE=$(DATA)/secret.key SCRINIUM_DAV_URL=http://localhost:5232
@@ -11,7 +14,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 SQLC    := CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed pod-up pod-down clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed app-up app-down compose-test clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -59,27 +62,28 @@ test: ## Run the Go and TypeScript tests and type checks
 	cd web && npm run typecheck && npm test
 
 container: ## Build the container image $(IMAGE)
-	podman build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+	$(ENGINE) build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
 services-up: ## Start the test servers: GreenMail and Dovecot (mail), Radicale and RustiCal (calendars, contacts)
-	podman kube play --replace dev/services.yaml
+	sh dev/services.sh up
 
 services-down: ## Stop the test servers
-	podman kube down dev/services.yaml
+	sh dev/services.sh down
 
 rustical-user: ## Create the RustiCal dev user "dev" and print an app token for the tests
-	-@podman exec scrinium-services-rustical rustical principals create dev --name Dev
-	@token=$$(podman exec scrinium-services-rustical rustical principals app-token create dev --name tests | tail -n 1); \
-	test -n "$$token" && echo "export SCRINIUM_TEST_RUSTICAL=$$token"
+	@token=$$(sh dev/services.sh token) && echo "export SCRINIUM_TEST_RUSTICAL=$$token"
 
 seed: ## Send test messages to alice@example.test
 	sh dev/seed.sh
 
-pod-up: container ## Run the built image with Radicale and GreenMail as one pod on :8080
-	podman kube play --replace dev/pod.yaml
+app-up: container services-up ## Run the built image next to the test servers on :8080
+	sh dev/services.sh app
 
-pod-down: ## Stop the dev pod
-	podman kube down dev/pod.yaml
+app-down: ## Stop the image that app-up has started, but not the test servers
+	sh dev/services.sh app-down
+
+compose-test: container ## Try deploy/compose.yaml from nothing to the first mail, with the built image
+	sh dev/compose-test.sh $(IMAGE)
 
 clean: ## Remove build output and local data
 	rm -rf bin $(DATA)

@@ -91,7 +91,7 @@ func newBench(t *testing.T, names ...string) *bench {
 		t.Skip("not running")
 	}
 	b := &bench{T: t, user: fmt.Sprintf("rules%d", time.Now().UnixNano()), folders: &folders{names: map[string]int64{"INBOX": 1, "Trash": 2}}}
-	b.db, b.store, b.account = newAccounts(t, accounts.Settings{Mail: &accounts.MailSettings{Email: b.user + "@example.test", Username: b.user, IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None, SievePort: 34190}}, "pass")
+	b.db, b.store, b.account = newAccounts(t, accounts.Settings{Mail: &accounts.MailSettings{Email: b.user + "@example.test", Username: b.user, IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None, SievePort: 24190}}, "pass")
 	b.service = NewService(b.store, b.folders, events.NewHub())
 	t.Cleanup(b.service.Close)
 	b.imap = login(t, "localhost:31143", b.user, "pass")
@@ -140,7 +140,7 @@ func (b *bench) save(c Content) Page {
 // sieve is another program that changes scripts.
 func (b *bench) sieve(use func(c *managesieve.Client) error) {
 	b.Helper()
-	c, err := connect.Sieve(b.Context(), connect.Server{Host: "localhost", Port: 34190, Security: connect.None, Username: b.user, Password: "pass"})
+	c, err := connect.Sieve(b.Context(), connect.Server{Host: "localhost", Port: 24190, Security: connect.None, Username: b.user, Password: "pass"})
 	must(b.T, err)
 	defer c.Close()
 	must(b.T, use(c))

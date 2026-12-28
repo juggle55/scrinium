@@ -12,18 +12,6 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      # Same version and options as in dev/services.yaml.
-      greenmail:
-        image: greenmail/standalone:2.1.18
-        env:
-          GREENMAIL_OPTS: >-
-            -Dgreenmail.setup.test.all
-            -Dgreenmail.hostname=0.0.0.0
-            -Dgreenmail.auth.disabled
-        ports:
-          - 3025:3025
-          - 3143:3143
     steps:
       - uses: actions/checkout@v5
 
@@ -42,59 +30,118 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      # Not under "services", because it needs a file. To Dovecot, the tests come
-      # from another computer here, and without this setting it refuses their
-      # passwords on an unencrypted connection. 34190 is ManageSieve, and 31024
-      # LMTP, for mail that rules sort. Holiday replies go to GreenMail.
-      - name: Start Dovecot
+      # GreenMail, Dovecot, Radicale and RustiCal, the same as for development.
+      - name: Start the test servers
         run: |
-          mkdir "$RUNNER_TEMP/dovecot"
-          cat > "$RUNNER_TEMP/dovecot/dovecot.conf" <<'EOF'
-          dovecot_config_version = 2.4.3
-          !include /etc/dovecot/dovecot.conf
-          auth_allow_cleartext = yes
-          submission_host = host.docker.internal:3025
-          EOF
-          docker run -d --name dovecot -p 31143:31143 -p 34190:34190 -p 31024:31024 \
-            --cap-add SYS_CHROOT --add-host host.docker.internal:host-gateway \
-            -e 'USER_PASSWORD={PLAIN}pass' \
-            -v "$RUNNER_TEMP/dovecot:/etc/scrinium:ro" \
-            dovecot/dovecot:2.4.5 /dovecot/sbin/dovecot -F -c /etc/scrinium/dovecot.conf
-          for i in $(seq 30); do
-            if timeout 2 bash -c 'read -r line < /dev/tcp/localhost/31143 && [[ $line == "* OK"* ]]' 2>/dev/null; then exit 0; fi
-            sleep 1
-          done
-          docker logs dovecot
-          exit 1
-      # Same versions and users as in dev/services.yaml. Not under "services",
-      # because Radicale needs arguments, and RustiCal a user with an app token.
-      - name: Start Radicale and RustiCal
-        run: |
-          printf 'alice:pass\nbob:pass\ncarol:pass\ndave:pass\nerin:pass\nfrank:pass\n' > "$RUNNER_TEMP/radicale-users"
-          docker run -d --name radicale -p 5232:5232 \
-            -v "$RUNNER_TEMP/radicale-users:/etc/radicale-users:ro" \
-            ghcr.io/kozea/radicale:3.9.4 --hosts=0.0.0.0:5232 \
-            --auth-type=htpasswd --auth-htpasswd-filename=/etc/radicale-users \
-            --auth-htpasswd-encryption=plain --storage-filesystem-folder=/var/lib/radicale/collections
-          docker run -d --name rustical -p 4000:4000 -v /var/lib/rustical ghcr.io/lennart-k/rustical:0.20.3
-          for i in $(seq 30); do
-            if curl -s -o /dev/null localhost:5232/.web/ && curl -s -o /dev/null localhost:4000; then break; fi
-            sleep 1
-          done
-          docker exec rustical rustical principals create dev --name Dev
-          token=$(docker exec rustical rustical principals app-token create dev --name tests | tail -n 1)
-          if [ -z "$token" ]; then docker logs radicale; docker logs rustical; exit 1; fi
+          sh dev/services.sh up
+          token=$(sh dev/services.sh token)
           echo "SCRINIUM_TEST_RUSTICAL=$token" >> "$GITHUB_ENV"
+        env:
+          ENGINE: docker
       - run: go vet ./...
-      - run: go test ./...
+      - name: go test ./...
+        # What fails is shown at the run, too, where nobody needs a login to read it.
+        shell: bash
+        run: |
+          go test ./... 2>&1 | tee test.log || {
+            grep -E -A 3 '^ *--- FAIL|^panic:' test.log | head -n 30 | sed 's/^/::error::/'
+            exit 1
+          }
         env:
           SCRINIUM_TEST_GREENMAIL: 1 # fail instead of skipping without GreenMail
           SCRINIUM_TEST_DOVECOT: 1
           SCRINIUM_TEST_RADICALE: 1
           SCRINIUM_TEST_SQLC: 1 # download sqlc instead of skipping without it
 
+  # The image for both platforms, on every pull request, without publishing it.
   image:
-    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build for amd64 and arm64
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Containerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=ci
+          cache-to: type=gha,mode=max
+          cache-from: type=gha
+      # From the cache of this builder. A build for one platform can be kept as a file.
+      - name: Keep the image for the tests
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build -f Containerfile --platform "linux/$arch" --build-arg VERSION=ci \
+              --provenance=false -t "localhost/scrinium:$arch" --output "type=docker,dest=scrinium-$arch.tar" .
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: images
+          path: scrinium-*.tar
+          retention-days: 1
+
+  # deploy/compose.yaml from nothing to the first mail, with everything in between, see
+  # dev/compose-test.sh: with Docker, then with Podman and the backup of Docker, and back.
+  compose:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: images
+      - run: pipx install podman-compose==1.3.0 # the version of Debian 13
+      - run: docker load -i scrinium-amd64.tar && podman load -i scrinium-amd64.tar
+      - name: Docker
+        run: ENGINE=docker TO=$RUNNER_TEMP/docker sh dev/compose-test.sh localhost/scrinium:amd64
+      - name: Podman
+        run: ENGINE=podman FROM=$RUNNER_TEMP/docker TO=$RUNNER_TEMP/podman sh dev/compose-test.sh localhost/scrinium:amd64
+      - name: Back to Docker
+        run: ENGINE=docker FROM=$RUNNER_TEMP/podman sh dev/compose-test.sh localhost/scrinium:amd64
+
+  rootless:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: images
+      - uses: docker/setup-docker-action@v4
+        with:
+          rootless: true
+          # The user here has no session of systemd, which would otherwise manage the containers.
+          daemon-config: '{"exec-opts": ["native.cgroupdriver=cgroupfs"]}'
+      - run: docker info -f '{{.SecurityOptions}}' | grep rootless
+      - run: docker load -i scrinium-amd64.tar
+      - run: ENGINE=docker sh dev/compose-test.sh localhost/scrinium:amd64
+
+  # Only starting it needs emulation here, not building it.
+  arm64:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: images
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Start the image for arm64
+        run: |
+          docker load -i scrinium-arm64.tar
+          test "$(docker image inspect -f '{{.Architecture}}' localhost/scrinium:arm64)" = arm64
+          docker run -d --name arm --platform linux/arm64 localhost/scrinium:arm64
+          for i in $(seq 60); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' arm)" = healthy ]; then exit 0; fi
+            sleep 1
+          done
+          docker logs arm 2>&1 | grep -v setup_code
+          exit 1
+
+  publish:
+    needs: [test, compose, rootless, arm64]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -110,6 +157,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@v5
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index # GitHub reads those of the index if there are two platforms
         with:
           images: ghcr.io/${{ github.repository }}
           # "latest" is the last release: the action adds it by itself to a version that is no
@@ -123,7 +172,10 @@ jobs:
         with:
           context: .
           file: Containerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           build-args: VERSION=${{ github.ref_name }}
+          cache-from: type=gha

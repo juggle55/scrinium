@@ -324,7 +324,7 @@ three.
 **Server-agnostic by design.** Scrinium only speaks standard CalDAV and
 CardDAV, so the server behind it is a configuration value. Integration tests
 for the DAV client run against **Radicale and RustiCal** (both in
-`dev/services.yaml`): two implementations never behave exactly alike, and
+`dev/services.sh`): two implementations never behave exactly alike, and
 differences between them expose client bugs early. Moving between servers
 works through `.ics`/`.vcf` export and import.
 

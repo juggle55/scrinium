@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -428,5 +429,44 @@ func TestLookup(t *testing.T) {
 			}
 			return err
 		}))
+	}
+}
+
+// TestMoveWhileAFolderIsMade is about the end of making a folder: the cache has it already, and the
+// connections of the account end once more. Who moves a message at that moment waits, instead of
+// using a connection that is about to end.
+func TestMoveWhileAFolderIsMade(t *testing.T) {
+	e := newEnv(t)
+	e.deliver("INBOX", "one", "")
+	e.deliver("INBOX", "two", "")
+	e.start(password)
+	e.eventuallyList("INBOX", "two* one*")
+	e.mustAct(Request{IDs: e.ids("one"), Action: Trash}) // makes the folder
+
+	made, end := make(chan struct{}), make(chan struct{})
+	var all sync.WaitGroup
+	all.Go(func() {
+		e.manager.hold(e.account.ID, func() error { //nolint:errcheck // there is none
+			close(made)
+			<-end
+			return nil
+		})
+	})
+	<-made
+	moved := make(chan []Result, 1)
+	all.Go(func() { moved <- e.act(Request{IDs: e.ids("two"), Action: Trash}) })
+	select {
+	case <-moved:
+		t.Error("it did not wait")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(end)
+	all.Wait()
+	select {
+	case results := <-moved:
+		if results[0].Err != nil {
+			t.Error(results[0].Err)
+		}
+	default:
 	}
 }

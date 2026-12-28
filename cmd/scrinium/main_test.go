@@ -3,11 +3,15 @@ package main
 import (
 	"bytes"
 	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/juggle55/scrinium/internal/config"
+	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 // TestHowToBegin finds the code for the first user in the log, also if that is quiet.
@@ -40,4 +44,41 @@ func TestHowToBegin(t *testing.T) {
 	if text := said(config.Config{}); text != "" {
 		t.Errorf("there is a user: %s", text)
 	}
+}
+
+// TestStartHints is about what a new installation gets wrong first: the messages say what to do.
+func TestStartHints(t *testing.T) {
+	dir := t.TempDir()
+	key := filepath.Join(dir, "scrinium.key")
+	if err := os.WriteFile(key, []byte(secrets.GenerateKey()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if box, err := loadKey(config.Config{SecretKeyFile: key}); err != nil || box == nil {
+		t.Errorf("a good key: %v", err)
+	}
+	expect := func(name string, err error, want string) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", name, err, want)
+		}
+	}
+	_, err := loadKey(config.Config{SecretKeyFile: filepath.Join(dir, "missing")})
+	expect("no key", err, "scrinium keygen")
+	_, err = loadKey(config.Config{SecretKeyFile: dir}) // what Docker makes of a file that is not there
+	expect("a directory", err, "delete the directory")
+	if os.Getuid() != 0 { // who may read everything
+		if err := os.Chmod(key, 0); err != nil {
+			t.Fatal(err)
+		}
+		_, err = loadKey(config.Config{SecretKeyFile: key})
+		expect("a key that cannot be read", err, "chmod 644")
+	}
+
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	_, err = net.Listen("tcp", taken.Addr().String())
+	expect("a port in use", listenError(taken.Addr().String(), err), "SCRINIUM_LISTEN")
 }

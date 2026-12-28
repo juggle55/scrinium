@@ -71,8 +71,8 @@ previous one.
 | 60 | [Running it with Docker](60-docker.md) | M15 |
 | 63 | [The new icon, the pages in front, and "About Scrinium"](63-front-and-about.md) | M16 |
 | 64 | [The menu of the mix](64-menu-of-the-mix.md) | M16 |
-| 61 | [A new README](61-readme.md) | M16 |
 | 65 | [Calendar, tasks and contacts grouped by account](65-grouped-by-account.md) | M16 |
+| 61 | [A new README](61-readme.md) | M16 |
 | 66 | [Icons for accounts instead of letters](66-account-icons.md) | M16 |
 | 67 | [Drag and drop: messages onto folders, contacts onto address books](67-drag-and-drop.md) | M17 |
 | 68 | [Shortcuts of one's own](68-own-shortcuts.md) | M17 |
@@ -80,7 +80,7 @@ previous one.
 
 **The order is that of the table, not of the numbers:** 43 to 46 were written later and come
 before 39, 62 comes right after 59, so that the database changes in one round, 70 was built before
-59, and 61 comes after 64, because its pictures show the new menu. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has the designs of
+59, and 61 comes after 65, because its pictures show the new menu and the calendar. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has the designs of
 the menu of the mix (M16): mail on a computer and a phone, the calendar, the contacts and the login, light and
 dark.
 

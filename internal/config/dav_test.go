@@ -23,7 +23,10 @@ func TestLoadDAV(t *testing.T) {
 		"http://localhost:5232":        {"http://localhost:5232/", false},
 		"http://127.0.0.1:5232/":       {"http://127.0.0.1:5232/", false},
 		"http://[::1]:5232":            {"http://[::1]:5232/", false},
-		"http://radicale:5232":         {"http://radicale:5232/", true},
+		"http://radicale:5232":         {"http://radicale:5232/", false},
+		"http://192.168.1.5:5232":      {"http://192.168.1.5:5232/", true},
+		"http://dav.example.org":       {"http://dav.example.org/", true},
+		"http://[fd00::5]:5232":        {"http://[fd00::5]:5232/", true},
 		"https://example.org/radicale": {"https://example.org/radicale/", false},
 	} {
 		t.Setenv("SCRINIUM_DAV_URL", address)

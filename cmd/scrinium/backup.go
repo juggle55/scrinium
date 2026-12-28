@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -64,9 +65,26 @@ func loadKey(cfg config.Config) (*secrets.Box, error) {
 	}
 	box, err := secrets.Load(cfg.SecretKeyFile)
 	if err != nil {
-		return nil, fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
+		return nil, fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w%s", err, keyHint(err))
 	}
 	return box, nil
+}
+
+// keyHint says what to do about a key that cannot be read. Docker gives a file to the container with
+// the rights that it has on the host, and makes a directory of one that does not exist.
+func keyHint(err error) string {
+	const create = "If you have a copy of the key, put it back, because only that one reads the stored passwords. " +
+		"For a new installation, create one with: scrinium keygen"
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return fmt.Sprintf(". Scrinium runs as user %d and has to be able to read this file. With Docker or Podman Compose, run on the host: "+
+			"chmod 700 secrets && chmod 644 secrets/scrinium.key", os.Getuid())
+	case errors.Is(err, syscall.EISDIR):
+		return ". The file with the key was missing, and Docker has made a directory in its place. Run: docker compose down, and delete the directory. " + create
+	case errors.Is(err, fs.ErrNotExist):
+		return ". The file with the key is missing. " + create
+	}
+	return ""
 }
 
 // backupCLI is what the commands need. The tests bring their own.

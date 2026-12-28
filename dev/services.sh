@@ -17,7 +17,7 @@
 # CONDSTORE and SPECIAL-USE): any user name with the password "pass",
 # everything is lost when the container is removed.
 #   IMAP         localhost:31143 (plain)
-#   ManageSieve  localhost:34190 (plain), for rules and holiday replies
+#   ManageSieve  localhost:24190 (plain), for rules and holiday replies
 #   LMTP         localhost:31024 (TLS), for mail that they sort. Replies go to GreenMail.
 #
 # Radicale (calendars, contacts; the default server): users "alice", "bob", "carol",
@@ -70,7 +70,7 @@ up)
     -e "GREENMAIL_OPTS=-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled -Dgreenmail.verbose -Dgreenmail.api.port=8081" \
     docker.io/greenmail/standalone:2.1.18
   # SYS_CHROOT: its login processes lock themselves in.
-  run dovecot "31143 34190 31024" --cap-add SYS_CHROOT -e "USER_PASSWORD={PLAIN}pass" \
+  run dovecot "31143 24190 31024" --cap-add SYS_CHROOT -e "USER_PASSWORD={PLAIN}pass" \
     -v "$here/dovecot.conf:/etc/scrinium/dovecot.conf:ro,z" \
     docker.io/dovecot/dovecot:2.4.5 /dovecot/sbin/dovecot -F -c /etc/scrinium/dovecot.conf
   run radicale "5232" -v "$here/radicale-users:/etc/radicale-users:ro,z" -v scrinium-dev-radicale:/var/lib/radicale \

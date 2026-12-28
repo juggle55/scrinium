@@ -5,13 +5,13 @@ import { api, type Account, type AccountStatus, type DAVAccountStatus } from "..
 import { fullDateTime } from "../format";
 import { say, t } from "../i18n";
 import { ConfirmRemoval, Failure, Lock, Marked } from "../parts";
-import { accountsQuery, accountStatusQuery, outboxQuery, reloadAccounts, statusQuery } from "../queries";
+import { accountsQuery, outboxQuery, reloadAccounts, statusQuery } from "../queries";
 import { useSignInResult } from "../signIn";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
 import { IconButton } from "../ui/IconButton";
-import { AccountTrouble, useDavStatus } from "./AccountTrouble";
+import { AccountTrouble, useDavStatus, useMailStatus } from "./AccountTrouble";
 import { accountPath, rulesPath, sendersPath } from "./areas.ts";
 import { replyText, stateOf } from "../rules.ts";
 import { useNow } from "../calendar/shown";
@@ -71,7 +71,7 @@ function Entry({ account }: { account: Account }) {
     onSettled: () => void reloadAccounts(),
   });
   const { mail, dav } = account;
-  const sync = useQuery({ ...accountStatusQuery(account.id), enabled: !!mail }).data;
+  const sync = useMailStatus(account);
   const davStatus = worst(useDavStatus(account));
   const toggle = useMutation({
     mutationFn: () => api.updateAccount(account.id, { enabled: !account.enabled }),

@@ -1,25 +1,31 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Account, DAVAccountStatus } from "../api";
+import type { Account, AccountStatus, DAVAccountStatus } from "../api";
 import { say, t } from "../i18n";
 import { Failure } from "../parts";
 import { accountStatusQuery, addressBooksQuery, calendarsQuery, providersQuery, statusQuery } from "../queries";
 import { useSignIn } from "../signIn";
 import { Button } from "../ui/Button";
 
+/** The state of the mail of an account. What was known before its mail was taken away does not count. */
+export function useMailStatus({ id, mail }: Account): AccountStatus | undefined {
+  const status = useQuery({ ...accountStatusQuery(id), enabled: !!mail }).data;
+  return mail ? status : undefined;
+}
+
 /** The states of the calendars and the contacts of an account, as far as there are any. */
 export function useDavStatus(account: Account): DAVAccountStatus[] {
   const enabled = !!account.dav;
   const calendars = useQuery({ ...calendarsQuery, enabled }).data;
   const books = useQuery({ ...addressBooksQuery, enabled }).data;
-  return [calendars, books].flatMap((x) => x?.statuses.filter((s) => s.accountId === account.id) ?? []);
+  return !enabled ? [] : [calendars, books].flatMap((x) => x?.statuses.filter((s) => s.accountId === account.id) ?? []);
 }
 
 /** Why an account is not synced, and what helps. In its own form, the ways out are below. */
 export function AccountTrouble({ account, inForm = false }: { account: Account; inForm?: boolean }) {
   const { mail, dav } = account;
   const noKey = useQuery(statusQuery).data?.hasSecretKey === false;
-  const sync = useQuery({ ...accountStatusQuery(account.id), enabled: !!mail }).data;
+  const sync = useMailStatus(account);
   const statuses = useDavStatus(account);
   const provider = mail?.provider;
   const providers = useQuery({ ...providersQuery, enabled: !!provider });

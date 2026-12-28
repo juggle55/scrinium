@@ -121,6 +121,20 @@ inBrowser("the form says what goes with the mail, and with the calendars", "/set
   assert.equal(await ask(page, `${field("E-Mail-Adresse")}.value`), "robin@example.org"); // still there
 });
 
+inBrowser("an account whose mail was taken away says nothing about mail", "/settings/accounts", wide, async (page, api) => {
+  await until(page, `${box("Personal")}?.innerText.includes("Aktuell")`);
+  await click(page, "Personal bearbeiten");
+  await until(page, field(has));
+  await pick(page, has, "dav");
+  await type(page, address, "https://dav.example.org");
+  await type(page, user, "robin");
+  await type(page, password, "geheim");
+  await submit(page);
+  await until(page, `${listed("Personal")} && ${box("Personal")}.innerText.includes("robin · dav.example.org")`);
+  await until(page, `${box("Personal")}.innerText.match(/Aktuell/g)?.length === 1`);
+  assert.equal(sent(api, "PATCH /accounts/1")[0].mail, null);
+});
+
 inBrowser("the list: an account without mail has no addresses, no rules, and is not shared as a whole", "/settings/accounts", wide, async (page) => {
   await until(page, `${box("Scrinium")}?.innerText.includes("Aktuell")`);
   assert.equal(await ask(page, `${box("Scrinium")}.innerText.includes("robin · radicale:5232")`), true);

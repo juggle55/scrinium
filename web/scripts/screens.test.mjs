@@ -371,13 +371,14 @@ inBrowser("the keyboard: rail, folders, list, message", "/m/1002", wide, async (
   await ask(page, "rail().querySelector('[aria-current]').focus()");
   await page.press("ArrowDown");
   assert.equal(await ask(page, "document.activeElement.ariaLabel"), "Kalender");
+  await until(page, "button('Mail').ariaLabel === 'Mail, 11 ungelesen'"); // the open message counts as read a moment later
   await page.press("Home");
   const names = [];
   for (let i = 0; i < 9; i++) {
     names.push(await ask(page, "document.activeElement.ariaLabel"));
     await page.press("ArrowDown");
   }
-  assert.deepEqual(names, ["Neue Nachricht", "Neue Nachricht von", "Aktualisieren", "Mail, 12 ungelesen", "Kalender", "Kontakte", "Einstellungen", "Menü von robin", "Neue Nachricht"]);
+  assert.deepEqual(names, ["Neue Nachricht", "Neue Nachricht von", "Aktualisieren", "Mail, 11 ungelesen", "Kalender", "Kontakte", "Einstellungen", "Menü von robin", "Neue Nachricht"]);
 
   const row = "document.activeElement.closest('li')?.dataset.message";
   await ask(page, "document.querySelector('li[data-message=\"1002\"] button').focus()");

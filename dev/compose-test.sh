@@ -233,7 +233,7 @@ login
 mail
 [ "$(curl -sk $caddy -o /dev/null -w '%{http_version}' "$base/healthz")" = 2 ] || fail "no HTTP/2"
 { curl -skN -m 4 $caddy -H "Cookie: $cookie" "$base/api/v1/events" || true; } | grep -q . || fail "no live updates"
-head -c 5000000 /dev/urandom | base64 | head -c 5000000 > big.txt
+head -c 3750000 /dev/urandom | base64 > big.txt # 5 MB
 draft=$(call POST /api/v1/drafts '{}' | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
 [ -n "$draft" ] || fail "no draft"
 curl -sSk --fail-with-body $caddy -H "Origin: $base" -H "Cookie: $cookie" -F "draftId=$draft" -F "file=@-;filename=big.txt" "$base/api/v1/uploads" < big.txt | grep -q big.txt || fail "no upload"

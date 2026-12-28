@@ -3,7 +3,7 @@
 The README has over 300 lines, and what is new was added at the end of paragraphs. It becomes a page that shows in
 half a minute what Scrinium is, how it looks, and how to start it. The details move to `docs/`.
 
-Needs task 60. Read the README, `docs/` and `docs/ui-plan.md` first.
+Needs tasks 60 and 64, which changes what the pictures show. Read the README, `docs/` and `docs/ui-plan.md` first.
 
 ## What it looks like
 

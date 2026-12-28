@@ -14,7 +14,7 @@ PodName=scrinium
 
 # Listen on localhost only. Put a reverse proxy with TLS (Caddy, Traefik,
 # nginx) in front. It must pass the Host header through unchanged, see
-# "Reverse proxy" in the README.
+# docs/reverse-proxy.md.
 PublishPort=127.0.0.1:8080:8080
 # Radicale, for phones and desktop programs. Scrinium does not need this line.
 PublishPort=127.0.0.1:5232:5232

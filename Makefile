@@ -14,7 +14,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 SQLC    := CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed app-up app-down compose-test licenses clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed app-up app-down compose-test licenses pictures clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -30,7 +30,7 @@ build: web ## Build bin/scrinium with the frontend embedded
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/scrinium ./cmd/scrinium
 
 # Encrypts mail passwords in the local database. Deployments keep the key
-# apart from the data, see the README.
+# apart from the data, see docs/install.md.
 $(DATA)/secret.key:
 	mkdir -p $(DATA)
 	umask 077 && go run ./cmd/scrinium keygen > $@.tmp && mv $@.tmp $@
@@ -87,6 +87,9 @@ app-down: ## Stop the image that app-up has started, but not the test servers
 
 compose-test: container ## Try deploy/compose.yaml from nothing to the first mail, with the built image
 	sh dev/compose-test.sh $(IMAGE)
+
+pictures: ## Take the pictures of the README again, and write its icons (needs Chrome)
+	cd web && node scripts/pictures.mjs
 
 clean: ## Remove build output and local data
 	rm -rf bin $(DATA)

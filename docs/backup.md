@@ -4,7 +4,7 @@ Three things belong together, and none of them is enough without the others:
 
 | | What is in it | How |
 |---|---|---|
-| **The key** | reads your mail and calendar passwords | once, see the [README](../README.md#keep-the-key) |
+| **The key** | reads your mail and calendar passwords | once, see the [Keep the key](install.md#keep-the-key) |
 | **Scrinium's database** | users, accounts, settings, shares, drafts, unsent messages, and a copy of your calendars and contacts | `scrinium backup` |
 | **Radicale's volume** | your calendars and contacts, and Radicale's users | a copy of its files |
 
@@ -114,7 +114,7 @@ podman run --rm -it -v scrinium-data:/data -v scrinium-backups:/backups --secret
 ```
 
 On a new server, put back the key you have saved before the first of these commands: as `secrets/scrinium.key` with Docker, with the rights as in the
-[README](../README.md#docker), or with `podman secret create scrinium-key key.txt`. Without it, everything else comes back,
+[README](../README.md#with-docker), or with `podman secret create scrinium-key key.txt`. Without it, everything else comes back,
 but all mail and calendar passwords have to be entered again.
 
 What was in the database before is kept next to it, as `scrinium-before-….db`.
@@ -145,7 +145,7 @@ podman run --rm -i -v radicale-data:/var/lib/radicale --entrypoint tar ghcr.io/k
 ## Moving between Docker and Podman
 
 Each has its own volumes, also if both are on one computer. So make a backup [by hand](#by-hand) with the one, stop it, set up the other one as in the
-[README](../README.md#running-it), but with your key in place of a new one and without the command for Radicale's user, and [go back](#going-back) to that backup
+[README](../README.md#install), but with your key in place of a new one and without the command for Radicale's user, and [go back](#going-back) to that backup
 there before the first start. What is different afterwards is the same as after every restore.
 
 Between the units and `podman compose`, nothing has to move: they use the same volumes. Only never run both at once, and copy the key into the file

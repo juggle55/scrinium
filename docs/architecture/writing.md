@@ -1,7 +1,7 @@
 # Writing and sending
 
 - **Drafts** and their attachments live in SQLite and are saved two seconds
-  after the last change, and before the form is left (see [The interface](interface.md#the-interface-m11)). Recipients are kept as typed and only checked when
+  after the last change, and before the form is left (see [The interface](interface.md#the-interface-m11-m16)). Recipients are kept as typed and only checked when
   sending. The server prepares replies and forwards, so quoting, prefixes and
   `References` have one implementation. The mail server gets copies, see
   [Drafts on the mail server](#drafts-on-the-mail-server-m9).

@@ -174,7 +174,7 @@ mail.example.org {
 }
 ```
 
-nginx, in addition to the settings in the [README](../README.md#reverse-proxy):
+nginx, in addition to the settings for [a proxy of your own](reverse-proxy.md#with-a-proxy-of-your-own):
 
 ```nginx
 location = /.well-known/caldav  { return 301 /radicale/; }
@@ -212,7 +212,7 @@ drafts and logins stay as they are.
 7. Start the pod: `systemctl --user daemon-reload`, then
    `systemctl --user start scrinium-pod`
 8. If you use `SCRINIUM_TRUSTED_PROXIES`, check it: the address of the proxy may
-   look different from inside the pod. The README explains how to find it.
+   look different from inside the pod. [Reverse proxy](reverse-proxy.md#with-a-proxy-of-your-own) explains how to find it.
 
 To go back, stop `scrinium-pod`, remove the three units, put the old one back and
 run `systemctl --user daemon-reload`.

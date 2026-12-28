@@ -4,7 +4,7 @@
 
 Scrinium has had several users since M1, each with their own accounts, calendar
 login and settings. Administrators manage them in the settings, and the command line can do the same. What the
-pages do is under [The interface](interface.md#the-interface-m11).
+pages do is under [The interface](interface.md#the-interface-m11-m16).
 
 - **Administrators** (`users.admin`) manage users: create them, invite them, reset a password,
   lock and unlock them, make them administrators, and delete them. The oldest user became one with

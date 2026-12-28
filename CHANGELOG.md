@@ -16,6 +16,7 @@ The menu of the mix (milestone M16).
 - **New pages in front of Scrinium:** the login, an invitation and the first user have the new icon and say in a few words what Scrinium is. On a computer
   that is a half of its own.
 - **The login shows the password** if you want to see what you have typed. What went wrong is in a box above the button.
+- **A new README** with pictures and the shortest way to install. The details have pages of their own in [`docs/`](docs/README.md): installing, settings, reverse proxy, users, searching and developing.
 - **"About Scrinium"** at the end of the settings: the version, the licence, where the name comes from, and what Scrinium is built with, with all licences.
 
 ## v0.14.0

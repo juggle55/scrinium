@@ -98,6 +98,8 @@
     "mail": "Mail",
     "write": "Schreiben",
     "writeFrom": "Neue Nachricht von",
+    "listWidth": "Breite der Liste",
+    "listWidthHint": "Zieh, um die Breite zu ändern. Mit einem Doppelklick ist sie wieder wie üblich.",
     "loggedIn": "Du bist angemeldet als {name}.",
     "logOut": "{name} abmelden"
   },

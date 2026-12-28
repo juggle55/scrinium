@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { Mailbox, Role } from "./apiTypes.ts";
 import { filterQueries, knownFilter } from "./filters.ts";
-import { accountPath, besideForm, breakpoints, chosenAccount, draftPath, layoutOf, readPlace, showsChange, viewPath, views, type Layout, type Open, type Part, type Screen } from "./place.ts";
+import { accountPath, besideForm, besideList, breakpoints, chosenAccount, draftPath, layoutOf, leastList, listWidth, readPlace, showsChange, viewPath, views, type Layout, type Open, type Part, type Screen } from "./place.ts";
 import { areas, areasOf, type Area } from "./settings/areas.ts";
 
 const mailbox = (id: number, accountId: number, role: Role): Mailbox => ({ id, accountId, role, name: role, delimiter: "/", unread: 0 });
@@ -173,6 +173,22 @@ test("what shows where", () => {
   assert.equal(shown("phone", "mail", "form"), "drawer");
   assert.equal(shown("medium", "mail", "form"), "rail drawer both");
   assert.equal(shown("widest", "calendar", "event"), "rail column both beside");
+});
+
+test("the list and what is next to it have enough room", () => {
+  // The folders and today's events, as wide as they are in the frame.
+  const rail = 4, column = 17, today = 17.5;
+  for (const [screen, window] of Object.entries(breakpoints) as [Screen, number][]) {
+    const layout = layoutOf(screen, "mail", "message");
+    const room = window - rail - (layout.column ? column : 0) - (layout.today ? today : 0);
+    const { most } = listWidth(screen, room, 1000);
+    assert.ok(most >= leastList && room - most >= besideList(screen), screen);
+    assert.equal(listWidth(screen, room, 1000).now, most);
+    assert.equal(listWidth(screen, room, 1).now, leastList);
+    assert.equal(listWidth(screen, room, most - 0.5).now, most - 0.5);
+  }
+  // Without enough room, the list stays.
+  assert.deepEqual(listWidth("medium", 20, 30), { most: 18, now: 18 });
 });
 
 test("the breakpoints are those of the style sheet", () => {

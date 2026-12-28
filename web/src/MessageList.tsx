@@ -7,6 +7,7 @@ import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversati
 import ConversationView from "./ConversationView";
 import { insteadOfForm } from "./drafts";
 import { t } from "./i18n";
+import { ListDivider, listColumn } from "./ListDivider";
 import MessageView from "./MessageView";
 import { folderLabel } from "./folders";
 import { useTimes } from "./later";
@@ -274,7 +275,7 @@ export default function MessageList({
         tabIndex={-1}
         role={alone ? "main" : "region"}
         aria-label={title}
-        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none md:box-content md:w-[clamp(18rem,36%,25rem)] md:shrink-0 md:border-r md:border-line wide:w-100 min-[100rem]:w-110 ${
+        className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none ${listColumn.medium} ${
           phone && !alone ? "hidden" : "flex"
         }`}
       >
@@ -363,6 +364,7 @@ export default function MessageList({
         )}
         {alone && !selecting && floating}
       </div>
+      {!phone && <ListDivider />}
       {writing ? (
         writing
       ) : selected !== undefined ? (

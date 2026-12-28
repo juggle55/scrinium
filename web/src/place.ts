@@ -166,3 +166,14 @@ export function layoutOf(screen: Screen, part: Part, open?: Open): Layout {
     bottom: phone && !open,
   };
 }
+
+/** The list of messages or contacts has at least so much, in rem. */
+export const leastList = 18;
+/** What is next to it needs this for its buttons, which are further apart where there is a lot of room. */
+export const besideList = (screen: Screen) => (screen === "wide" || screen === "widest" ? 28 : 25.5);
+
+/** How wide a list can be next to what is open, and is if this is wanted. room is for both of them. The list never disappears. */
+export function listWidth(screen: Screen, room: number, wanted: number): { most: number; now: number } {
+  const most = Math.max(leastList, room - besideList(screen));
+  return { most, now: Math.min(most, Math.max(leastList, wanted)) };
+}

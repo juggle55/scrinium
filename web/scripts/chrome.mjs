@@ -171,11 +171,11 @@ export class Page {
     return this.#send("Emulation.setTimezoneOverride", { timezoneId });
   }
 
-  /** Below 768 px, it is a phone: without a mouse, with a finger. scale is how many pixels of the screen there are for one of the page. */
-  async resize({ width, height = 900, dark = false, scale = 1 }) {
+  /** Below 768 px, it is a phone: without a mouse, with a finger. Larger ones can have a finger, too. scale is how many pixels of the screen there are for one of the page. */
+  async resize({ width, height = 900, dark = false, scale = 1, finger = width < 768 }) {
     const phone = width < 768;
     await this.#send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: phone });
-    await this.#send("Emulation.setTouchEmulationEnabled", { enabled: phone });
+    await this.#send("Emulation.setTouchEmulationEnabled", { enabled: finger });
     await this.#send("Emulation.setEmulatedMedia", {
       features: [
         { name: "prefers-color-scheme", value: dark ? "dark" : "light" },

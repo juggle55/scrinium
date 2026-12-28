@@ -7,6 +7,7 @@ import { Avatar } from "../ui/Avatar";
 import { Button, LinkButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Count } from "../ui/Count";
+import { Divider } from "../ui/Divider";
 import { Dot } from "../ui/Dot";
 import { EntryRow } from "../ui/EntryRow";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
@@ -86,6 +87,17 @@ function Month() {
 }
 
 const line = "flex flex-wrap items-center gap-3";
+
+/** Two parts with a line to pull between them. */
+function Halves() {
+  const [width, setWidth] = useState(160);
+  return (
+    <div className="flex h-24 border border-line">
+      <div className="shrink-0 border-r border-line bg-surface-list" style={{ width }} />
+      <Divider label={folders.own} hint={folders.own} value={width} min={80} max={240} onMove={setWidth} onDone={(to) => to && setWidth(to)} onReset={() => setWidth(160)} />
+    </div>
+  );
+}
 
 function Gallery() {
   const look = useId();
@@ -255,6 +267,9 @@ function Gallery() {
       </Part>
       <Part title="SmallMonth" on="bg-surface-side">
         <Month />
+      </Part>
+      <Part title="Divider" on="bg-surface-read">
+        <Halves />
       </Part>
       <Part title="Toolbar" on="bg-surface-read" className="space-y-3">
         <Toolbar label={actions.original} more={more}>

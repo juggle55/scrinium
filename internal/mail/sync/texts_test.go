@@ -182,11 +182,7 @@ func TestSearchTextsLimit(t *testing.T) {
 // addAccount adds another account of the same user.
 func (e *env) addAccount(port int, password string) int64 {
 	e.t.Helper()
-	a, err := e.store.Create(context.Background(), userID, accounts.Settings{
-		Email: "other@example.test", Username: username, Enabled: true,
-		IMAPHost: "127.0.0.1", IMAPPort: port, IMAPSecurity: connect.None,
-		SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None,
-	}, password)
+	a, err := e.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "other@example.test", Username: username, IMAPHost: "127.0.0.1", IMAPPort: port, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword(password))
 	e.must(err)
 	_, err = e.db.Exec(`INSERT INTO mailboxes (account_id, name, role, uidvalidity) VALUES (?, 'INBOX', 'inbox', 1)`, a.ID)
 	e.must(err)

@@ -3,6 +3,7 @@
 package dbtest
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
 	"os"
@@ -13,12 +14,14 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 // Versions of the schema that are out there: that of the release v0.13.0, and the last one before
-// the database was put in order (task 59). Released migrations never change, so the first ones
+// the database was put in order (task 59), and the one after that. Released migrations never change, so the first ones
 // make exactly the schema of that time.
-var Versions = []int{33, 41}
+var Versions = []int{33, 41, 43}
 
 func must(t testing.TB, err error) {
 	t.Helper()
@@ -88,12 +91,52 @@ func Filled(t testing.TB, version int) (path string) {
 			}
 		}
 	}
+	for _, s := range sealed {
+		seal(t, database, s)
+	}
 	for table, rows := range Contents(t, database) {
 		if len(rows) == 0 && table != "tasks_to_read" { // what was read is gone
 			t.Fatalf("%s has no rows in version %d: add some to filling", table, version)
 		}
 	}
 	return path
+}
+
+// Box has the key for the secrets in the databases that Filled makes.
+func Box() *secrets.Box {
+	box, err := secrets.New(bytes.Repeat([]byte{42}, 32))
+	if err != nil {
+		panic(err)
+	}
+	return box
+}
+
+// sealed are the secrets that are bound to their row, with the context they had until 0043. What is
+// in each is its context, so that a test can see where it comes from.
+var sealed = []struct{ table, column, id, context string }{
+	{"accounts", "secret_enc", "id", `'account:' || id || iif(oauth_provider IS NULL, ':secret', ':oauth:' || oauth_provider)`},
+	{"dav_accounts", "password_enc", "user_id", `'dav:' || user_id || ':password'`},
+	{"subscriptions", "address_enc", "collection_id", `'calendar:' || collection_id || ':address'`}, // still has it
+}
+
+func seal(t testing.TB, database *sql.DB, s struct{ table, column, id, context string }) {
+	t.Helper()
+	rows, err := database.Query(fmt.Sprintf(`SELECT %s, %s FROM %s`, s.id, s.context, s.table))
+	must(t, err)
+	contexts := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var context string
+		must(t, rows.Scan(&id, &context))
+		contexts[id] = context
+	}
+	must(t, rows.Err())
+	rows.Close()
+	for id, context := range contexts {
+		value, err := Box().Seal([]byte(context), context)
+		must(t, err)
+		exec(t, database, fmt.Sprintf(`UPDATE %s SET %s = ? WHERE %s = ?`, s.table, s.column, s.id), value, id)
+	}
 }
 
 type statement struct {
@@ -112,6 +155,7 @@ var filling = []statement{
 	{0, 0, `INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, randomblob(32), 'a')`},
 	{0, 0, `INSERT INTO user_invitations (user_id, token_hash, created_by, created_at, expires_at) VALUES (?1, randomblob(32), 1, 'a', 'b')`},
 	{0, 41, `INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at, last_sent_at) VALUES (?1, ?1, randomblob(32), x'09', 'https://x.test', 'Phone', 'de', 'a', 'b')`},
+	{42, 0, `INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (?1, ?1, randomblob(32), x'09', 'https://x.test', 'Phone', 'de', 'a')`},
 	{0, 0, `INSERT INTO shown_reminders (user_id, mark, expires_at) VALUES (?1, randomblob(8), 99)`},
 	{0, 0, `INSERT INTO image_senders (user_id, address) VALUES (?1, 'news@example.test')`},
 	{0, 0, `INSERT INTO templates (user_id, name, subject, body, rich, updated_at) VALUES (?1, 'Thanks', 'Thank you', 'Body', '[]', 'a'), (?1, 'Plain', '', 'Text', NULL, 'b')`},
@@ -120,6 +164,8 @@ var filling = []statement{
 
 	{0, 0, `INSERT INTO accounts (id, user_id, display_name, email, color, imap_host, smtp_host, username, secret_enc, save_sent, archive_folder, auth_server, notify, save_drafts, read_only)
 		VALUES (?1, ?1, 'Work', 'me' || ?1 || '@example.test', '#112233', 'imap.example.test', 'smtp.example.test', 'me', randomblob(40), 0, 'Old', 'mx.example.test', 0, 0, ?1 = 2)`},
+	{0, 0, `INSERT INTO accounts (id, user_id, display_name, email, color, imap_host, smtp_host, smtp_port, smtp_security, username, auth_method, oauth_provider, secret_enc, enabled)
+		VALUES (?1 + 4, ?1, 'Private', 'me' || ?1 || '@gmail.test', NULL, 'imap.gmail.com', 'smtp.gmail.com', 587, 'starttls', 'me@gmail.test', 'xoauth2', 'google', randomblob(40), 0)`},
 	{0, 0, `UPDATE senders SET name = 'Me', signature = 'Yours' WHERE account_id = ?1`},
 	{0, 0, `INSERT INTO senders (account_id, address, name, signature) VALUES (?1, 'other@example.test', NULL, 'Bye')`},
 	{0, 0, `INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'Friend@example.test', 'Friend', 1, '2026-12-01T10:00:00Z')`},
@@ -128,6 +174,9 @@ var filling = []statement{
 	{0, 41, `INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation)
 		VALUES (?1 * 10, 1, 9, 'one@' || ?1, NULL, NULL, 'Caf' || char(233), 'Friend', 'friend@example.test', '[{"name":"","addr":"me@example.test"}]', '[]', '2026-12-01T09:59:00Z', '2026-12-01T10:00:00Z', 1234, '\Seen \Flagged', 1, 1, 1, 'Hello', ?1),
 			(?1 * 10 + 1, 1, NULL, NULL, 'one@' || ?1, 'one@' || ?1, NULL, NULL, NULL, NULL, NULL, NULL, '2026-12-02T10:00:00Z', NULL, '', 0, 0, 0, NULL, ?1)`},
+	{42, 0, `INSERT INTO messages (mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation)
+		VALUES (?1 * 10, 1, 'one@' || ?1, NULL, NULL, 'Caf' || char(233), 'Friend', 'friend@example.test', '[{"name":"","addr":"me@example.test"}]', '[]', '2026-12-01T10:00:00Z', 1234, '\Seen \Flagged', 1, 1, 1, 'Hello', ?1),
+			(?1 * 10 + 1, 1, NULL, 'one@' || ?1, 'one@' || ?1, NULL, NULL, NULL, NULL, NULL, '2026-12-02T10:00:00Z', NULL, '', 0, 0, 0, NULL, ?1)`},
 	{36, 0, `UPDATE messages SET returned_at = '2026-12-03T10:00:00.123Z' WHERE mailbox_id = ?1 * 10`},
 	{0, 0, `INSERT INTO conversation_ids (account_id, message_id, conversation) VALUES (?1, 'one@' || ?1, ?1)`},
 	{0, 0, `INSERT INTO seen_here (user_id, message_id) SELECT ?1, id FROM messages WHERE mailbox_id = ?1 * 10 + 1`},
@@ -145,6 +194,9 @@ var filling = []statement{
 	{0, 41, `INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, state, error, attempts, next_attempt_at, created_at, error_text, save_copy, send_at)
 		VALUES (?1, ?1, ?1 * 10 + 2, 'm', 'me@example.test', '["a@x.test"]', 'Tomorrow', NULL, x'', 'queued', '', 0, 'a', 'b', '', 1, 'c'),
 			(?1, ?1, NULL, 'n', 'me@example.test', '["a@x.test"]', 'Failed', x'42', x'48656c6c6f', 'failed', '', 3, 'a', 'b', '[{"code":"diskFull","text":"No"}]', 0, '')`},
+	{42, 0, `INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, bcc_header, message, state, attempts, next_attempt_at, created_at, error_text, save_copy, send_at)
+		VALUES (?1, ?1, ?1 * 10 + 2, 'm', 'me@example.test', '["a@x.test"]', 'Tomorrow', NULL, x'', 'queued', 0, 'a', 'b', '', 1, 'c'),
+			(?1, ?1, NULL, 'n', 'me@example.test', '["a@x.test"]', 'Failed', x'42', x'48656c6c6f', 'failed', 3, 'a', 'b', '[{"code":"diskFull","text":"No"}]', 0, '')`},
 
 	{0, 0, `INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?1, 'me', randomblob(40))`},
 	{0, 0, `INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only, sync_token, seen_token, hidden, user_read_only, subscribed)
@@ -186,26 +238,35 @@ func Contents(t testing.TB, database *sql.DB) map[string][]Row {
 		if slices.Contains(indexes, table) {
 			columns = "rowid, *"
 		}
-		rows, err := database.Query(fmt.Sprintf(`SELECT %s FROM "%s"`, columns, table))
-		must(t, err)
-		names, err := rows.Columns()
-		must(t, err)
-		out[table] = []Row{}
-		for rows.Next() {
-			values, into := make([]any, len(names)), make([]any, len(names))
-			for i := range values {
-				into[i] = &values[i]
-			}
-			must(t, rows.Scan(into...))
-			row := Row{}
-			for i, name := range names {
-				row[name] = fmt.Sprintf("%T %[1]v", values[i])
-			}
-			out[table] = append(out[table], row)
-		}
-		must(t, rows.Err())
-		rows.Close()
+		out[table] = Rows(t, database, fmt.Sprintf(`SELECT %s FROM "%s"`, columns, table))
 	}
+	return out
+}
+
+// Rows returns what a query finds.
+func Rows(t testing.TB, database *sql.DB, query string) []Row {
+	t.Helper()
+	rows, err := database.Query(query)
+	if err != nil {
+		t.Fatalf("%.200s: %v", query, err)
+	}
+	defer rows.Close()
+	names, err := rows.Columns()
+	must(t, err)
+	out := []Row{}
+	for rows.Next() {
+		values, into := make([]any, len(names)), make([]any, len(names))
+		for i := range values {
+			into[i] = &values[i]
+		}
+		must(t, rows.Scan(into...))
+		row := Row{}
+		for i, name := range names {
+			row[name] = fmt.Sprintf("%T %[1]v", values[i])
+		}
+		out = append(out, row)
+	}
+	must(t, rows.Err())
 	return out
 }
 
@@ -261,4 +322,66 @@ func CheckAtEnd(t testing.TB, database *sql.DB) {
 			Check(t, database)
 		}
 	})
+}
+
+// MailAccount returns the statements for an account that has only mail. Its login has the same id.
+func MailAccount(id, user int64, address string) string {
+	return fmt.Sprintf(`INSERT INTO accounts (id, user_id, name, color) VALUES (%[1]d, %[2]d, '%[3]s', '#1f4e79');
+		INSERT INTO logins (id, account_id, username) VALUES (%[1]d, %[1]d, 'x');
+		INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (%[1]d, %[1]d, '%[3]s', 'x', 'x');`, id, user, address)
+}
+
+// DAVAccount returns those for an account that has only calendars and contacts, on the built-in server.
+func DAVAccount(id, user int64) string {
+	return fmt.Sprintf(`INSERT INTO accounts (id, user_id, name, color) VALUES (%[1]d, %[2]d, 'Scrinium', '#1f4e79');
+		INSERT INTO logins (id, account_id, username) VALUES (%[1]d, %[1]d, 'x');
+		INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (%[1]d, %[1]d, 1);`, id, user)
+}
+
+// AsBefore puts the tables that 0044 has cut anew together again, with their secrets opened in their
+// new place. Those in the databases of Filled say where they come from.
+func AsBefore(t testing.TB, database *sql.DB) map[string][]Row {
+	t.Helper()
+	all := Contents(t, database)
+	const mail = `FROM accounts AS a JOIN mail_settings AS m ON m.account_id = a.id JOIN logins AS l ON l.id = m.login_id ORDER BY a.id`
+	const dav = `FROM accounts AS a JOIN dav_settings AS d ON d.account_id = a.id JOIN logins AS l ON l.id = d.login_id ORDER BY a.user_id`
+	all["accounts"] = Rows(t, database, `SELECT a.id, a.user_id, a.name AS display_name, m.email, a.color, a.enabled, a.read_only, a.created_at, a.updated_at, l.username, l.method AS auth_method,
+		l.oauth_provider, m.imap_host, m.imap_port, m.imap_security, m.smtp_host, m.smtp_port, m.smtp_security, m.sieve_host, m.sieve_port, m.sieve_security, m.save_sent, m.save_drafts, m.notify,
+		m.auth_server, m.archive_folder, m.later_folder, m.later_validity, m.has_rules, m.reply_on, m.reply_from, m.reply_until `+mail)
+	all["dav_accounts"] = Rows(t, database, `SELECT a.user_id, l.username `+dav)
+	for table, query := range map[string]string{
+		"accounts":     `SELECT l.id, l.secret_enc, COALESCE(l.oauth_provider, ''), 'account:' || a.id || iif(l.oauth_provider IS NULL, ':secret', ':oauth:' || l.oauth_provider) ` + mail,
+		"dav_accounts": `SELECT l.id, l.secret_enc, '', 'dav:' || a.user_id || ':password' ` + dav,
+	} {
+		column := map[string]string{"accounts": "secret_enc", "dav_accounts": "password_enc"}[table]
+		rows, err := database.Query(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; rows.Next(); i++ {
+			var id int64
+			var sealed []byte
+			var provider, was string
+			if err := rows.Scan(&id, &sealed, &provider, &was); err != nil {
+				t.Fatal(err)
+			}
+			place := fmt.Sprintf("login:%d:password", id)
+			if provider != "" {
+				place = fmt.Sprintf("login:%d:oauth:%s", id, provider)
+			}
+			all[table][i][column] = "nothing"
+			if plain, err := Box().Open(sealed, place); err == nil {
+				all[table][i][column] = string(plain)
+				if string(plain) != was {
+					t.Errorf("login %d has the secret %q, want %q", id, plain, was)
+				}
+			}
+		}
+		rows.Close()
+	}
+	writable := Rows(t, database, `SELECT read_only = 0 AND user_read_only = 0 AS writable FROM dav_collections`)
+	for i, row := range all["dav_collections"] {
+		row["writable"] = writable[i]["writable"]
+	}
+	return all
 }

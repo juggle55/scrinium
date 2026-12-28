@@ -174,11 +174,11 @@ func TestAnotherServerClearsTheCache(t *testing.T) {
 	s := newAccountServer(t, testBox(t))
 	id, _ := s.addMail(s.alice, "a", 3)
 	path := fmt.Sprint("/api/v1/accounts/", id)
-	s.call(s.alice, "PATCH", path, `{"displayName":"x","smtpHost":"other.example.test","password":"mail-password-2"}`, 200)
+	s.call(s.alice, "PATCH", path, `{"name":"x","mail":{"smtpHost":"other.example.test"},"password":"mail-password-2"}`, 200)
 	if got := s.subjects(s.alice, "/api/v1/views/inbox?account=0&limit=9"); len(got) != 3 {
 		t.Errorf("after a harmless change: %v", got)
 	}
-	s.call(s.alice, "PATCH", path, `{"username":"other","password":"mail-password-2"}`, 200)
+	s.call(s.alice, "PATCH", path, `{"mail":{"username":"other"},"password":"mail-password-2"}`, 200)
 	if got := s.subjects(s.alice, "/api/v1/views/inbox?account=0&limit=9"); len(got) != 0 {
 		t.Errorf("messages of the old mailbox are still there: %v", got)
 	}

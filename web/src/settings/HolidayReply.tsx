@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNow } from "../calendar/shown";
-import type { Account, HolidayReply as Reply, RulesPage } from "../api";
+import type { HolidayReply as Reply, RulesPage } from "../api";
+import type { MailAccount } from "../accounts.ts";
 import { currentZone } from "../calendar/zone.ts";
 import { t } from "../i18n";
 import { Failure } from "../parts";
@@ -14,7 +15,7 @@ import { useSaveRules, useStoring, whyNot } from "./saveRules";
 import { card, Section } from "./Section";
 
 /** What everyone gets who writes while the user is away. */
-export default function HolidayReply({ account, page: { reply, features } }: { account: Account; page: RulesPage }) {
+export default function HolidayReply({ account, page: { reply, features } }: { account: MailAccount; page: RulesPage }) {
   const [editing, setEditing] = useState(false);
   const now = useNow();
   const save = useSaveRules(account.id);
@@ -61,7 +62,7 @@ const usual = 7;
 const choices = [1, 3, usual, 14, 30];
 
 type FormProps = {
-  account: Account;
+  account: MailAccount;
   reply: Reply;
   /** It goes out already, or will. Otherwise, the form switches it on. */
   running: boolean;

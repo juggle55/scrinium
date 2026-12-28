@@ -129,12 +129,14 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/accounts":  nil,
 	"POST /api/v1/accounts": nil,
 	"POST /api/v1/accounts/test": {
-		{path: "/api/v1/accounts/test", body: `{"accountId":$account,"email":"alice@example.test","username":"alice","imapHost":"imap.example.test","imapPort":993,"imapSecurity":"tls",
-			"smtpHost":"smtp.example.test","smtpPort":587,"smtpSecurity":"starttls"}`, code: "noAccount", writes: true}, // it uses the password
+		{path: "/api/v1/accounts/test", body: `{"accountId":$account,"mail":{"email":"alice@example.test","username":"alice","imapHost":"imap.example.test","imapPort":993,"imapSecurity":"tls",
+			"smtpHost":"smtp.example.test","smtpPort":587,"smtpSecurity":"starttls"}}`, code: "noAccount", writes: true}, // it uses the password
+		{path: "/api/v1/accounts/test", body: `{"accountId":$davAccount,"dav":{"builtin":true,"username":"alice"}}`, code: "noAccount", writes: true},
 	},
-	"POST /api/v1/accounts/refresh": nil, // all of the user
-	"PATCH /api/v1/accounts/{id}":   {{path: "/api/v1/accounts/$account", body: `{"displayName":"x"}`, code: "noAccount", writes: true}},
-	"DELETE /api/v1/accounts/{id}":  {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},
+	"POST /api/v1/accounts/calendar-server": nil, // asks strangers, and nobody here
+	"POST /api/v1/accounts/refresh":         nil, // all of the user
+	"PATCH /api/v1/accounts/{id}":           {{path: "/api/v1/accounts/$account", body: `{"name":"x"}`, code: "noAccount", writes: true}},
+	"DELETE /api/v1/accounts/{id}":          {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},
 	"GET /api/v1/accounts/{id}/status": {
 		{path: "/api/v1/accounts/$account/status", code: "noAccount"},
 	},
@@ -255,12 +257,9 @@ var routes = map[string][]routeCall{
 	"DELETE /api/v1/notifications/devices/{id}": {{path: "/api/v1/notifications/devices/$device", status: nothingToDo, writes: true}},
 	"PUT /api/v1/notifications/accounts/{id}":   {{path: "/api/v1/notifications/accounts/$account", body: `{"notify":false}`, status: nothingToDo, writes: true}},
 
-	"GET /api/v1/dav/account":      nil,
-	"PUT /api/v1/dav/account":      nil,
-	"DELETE /api/v1/dav/account":   nil,
 	"POST /api/v1/search/calendar": nil,
 	"GET /api/v1/calendars":        nil,
-	"POST /api/v1/calendars":       nil,
+	"POST /api/v1/calendars":       {{path: "/api/v1/calendars", body: `{"accountId":$davAccount,"name":"x","color":"#112233"}`, code: "noAccount", writes: true}},
 	"PATCH /api/v1/calendars/{id}": {
 		{path: "/api/v1/calendars/$calendar", body: `{"hidden":true}`, code: "noCalendar", writes: true},
 		{path: "/api/v1/calendars/$calendar", body: `{"name":"x"}`, code: "noCalendar", writes: true},
@@ -291,7 +290,7 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/calendar/events/{id}/invite": {{path: "/api/v1/calendar/events/$event/invite" + inZone, body: `{"etag":"$eventVersion","all":true}`, code: "eventGone", status: deletedElsewhere, writes: true}},
 
 	"GET /api/v1/tasks/lists":   nil,
-	"POST /api/v1/tasks/lists":  nil,
+	"POST /api/v1/tasks/lists":  {{path: "/api/v1/tasks/lists", body: `{"accountId":$davAccount,"name":"x","color":"#112233"}`, code: "noAccount", writes: true}},
 	"GET /api/v1/tasks":         nil,
 	"POST /api/v1/search/tasks": nil,
 	"POST /api/v1/tasks": {
@@ -309,7 +308,7 @@ var routes = map[string][]routeCall{
 
 	"POST /api/v1/search/contacts": nil,
 	"GET /api/v1/address-books":    nil,
-	"POST /api/v1/address-books":   nil,
+	"POST /api/v1/address-books":   {{path: "/api/v1/address-books", body: `{"accountId":$davAccount,"name":"x"}`, code: "noAccount", writes: true}},
 	"PATCH /api/v1/address-books/{id}": {
 		{path: "/api/v1/address-books/$book", body: `{"hidden":true}`, code: "noAddressBook", writes: true},
 		{path: "/api/v1/address-books/$book", body: `{"name":"x"}`, code: "noAddressBook", writes: true},
@@ -362,10 +361,12 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/import/{id}/preview": {
 		{path: "/api/v1/import/$import/preview", body: `{"targets":[{"collectionId":$ownCalendar}]}`, code: "importGone", status: importOver},
 		{path: "/api/v1/import/$ownImport/preview", body: `{"targets":[{"collectionId":$calendar}]}`, code: "noCalendar"},
+		{path: "/api/v1/import/$ownImport/preview", body: `{"targets":[{"newName":"x","accountId":$davAccount}]}`, code: "noAccount"},
 	},
 	"POST /api/v1/import/{id}/start": {
 		{path: "/api/v1/import/$import/start", body: `{"targets":[{"collectionId":$ownCalendar}]}`, code: "importGone", status: importOver, writes: true},
 		{path: "/api/v1/import/$ownImport/start", body: `{"targets":[{"collectionId":$calendar}]}`, code: "noCalendar", writes: true},
+		{path: "/api/v1/import/$ownImport/start", body: `{"targets":[{"newName":"x","accountId":$davAccount}]}`, code: "noAccount", writes: true},
 	},
 	"POST /api/v1/import/{id}/undo": {{path: "/api/v1/import/$import/undo", code: "importGone", status: importOver, writes: true}},
 	"DELETE /api/v1/import/{id}":    {{path: "/api/v1/import/$import", status: nothingToDo, writes: true}},
@@ -504,7 +505,8 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		s.addPasskey(who, webauthntest.New(t, webauthn.ES256), name+"-secret")
 		put("passkey", decode[passkeySettings](t, s.call(who, "GET", "/api/v1/auth/passkeys", "", 200)).Passkeys[0].ID)
 
-		s.call(who, "PUT", "/api/v1/dav/account", davLogin(name, davPassword), 200)
+		s.connect(who, name, davPassword, 200)
+		put("davAccount", s.davAccount(who).ID)
 		work := s.waitCalendars(who, davstore.Idle, "Work").Calendars[0].ID
 		book := s.waitAddressBooks(who, davstore.Idle, 0).AddressBooks[0].ID
 		put("calendar", work)
@@ -544,7 +546,7 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 	// Something that a third user shares with each of them.
 	for _, statement := range []string{
 		`INSERT INTO users (id, name, password_hash) VALUES (3, 'carol', '')`,
-		`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (999, 3, 'carol-secret', 'carol@x.test', '', '', '')`,
+		`INSERT INTO accounts (id, user_id, name, color) VALUES (999, 3, 'carol-secret', ''); INSERT INTO logins (id, account_id, username) VALUES (999, 999, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (999, 999, 'carol@x.test', '', '')`,
 		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (31, 3, 1, 'account', 999, 'read', ''), (32, 3, 2, 'account', 999, 'read', '')`,
 	} {
 		if _, err := s.db.Exec(statement); err != nil {

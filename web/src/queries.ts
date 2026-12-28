@@ -1,5 +1,6 @@
 import { queryOptions, type DataTag } from "@tanstack/react-query";
 import { api, request, type MessageDetail, type SearchRequest, type ShareKind, type View } from "./api";
+import { withDAV, withMail } from "./accounts.ts";
 import { addLanguage, t } from "./i18n";
 import { reloadQueries } from "./reload";
 import { queryClient } from "./session";
@@ -20,7 +21,10 @@ export const localeQuery = (code: string) =>
     staleTime: Infinity,
   });
 
+/** All accounts, for the settings. The pages only need those that have what they show. */
 export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
+export const mailAccountsQuery = queryOptions({ ...accountsQuery, select: withMail });
+export const davAccountsQuery = queryOptions({ ...accountsQuery, select: withDAV });
 /** The rules and the holiday reply of an account. The mail server is asked, which takes a while, so only when they are opened. */
 const rulesKey = ["rules"];
 export const rulesQuery = (account: number) =>
@@ -99,7 +103,6 @@ export function reloadShares() {
   reloadCalendar();
   reloadContacts();
 }
-export const davAccountQuery = queryOptions({ queryKey: ["davAccount"], queryFn: api.getDAVAccount });
 
 export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.getImport });
 /** What an import would do. */
@@ -153,8 +156,10 @@ const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsK
 /** Loads the tasks again, and waits for them. */
 export const reloadTasks = () => Promise.all(taskKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey }, { cancelRefetch: true })));
 
-/** Loads everything again that depends on the accounts, and waits for those. */
+/** Loads everything again that depends on the accounts, and waits for those. Calendars and contacts do, too. */
 export function reloadAccounts(): Promise<void> {
+  reloadCalendar();
+  reloadContacts();
   for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages", "view"], contactMessagesKey]) {
     queryClient.invalidateQueries({ queryKey });
   }
@@ -178,11 +183,6 @@ const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, groupsQ
 
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
-}
-
-/** For another login, which may be that of another user. */
-export function forgetDav() {
-  [...calendarKeys, ...contactKeys, importPreviewKey].forEach((queryKey) => queryClient.removeQueries({ queryKey }));
 }
 
 /** Shows a change before the server has confirmed it, and then what is true. */

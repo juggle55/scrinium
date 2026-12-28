@@ -1,17 +1,17 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { showDialog } from "../actions";
-import { api, type Account, type AccountStatus } from "../api";
+import { api, type Account, type AccountStatus, type DAVAccountStatus } from "../api";
 import { fullDateTime } from "../format";
 import { say, t } from "../i18n";
 import { ConfirmRemoval, Failure, Lock, Marked } from "../parts";
-import { accountsQuery, accountStatusQuery, outboxQuery, reloadAccounts, statusQuery } from "../queries";
+import { accountsQuery, outboxQuery, reloadAccounts, statusQuery } from "../queries";
 import { useSignInResult } from "../signIn";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
 import { IconButton } from "../ui/IconButton";
-import { AccountTrouble } from "./AccountTrouble";
+import { AccountTrouble, useDavStatus, useMailStatus } from "./AccountTrouble";
 import { accountPath, rulesPath, sendersPath } from "./areas.ts";
 import { replyText, stateOf } from "../rules.ts";
 import { useNow } from "../calendar/shown";
@@ -20,7 +20,7 @@ import { openBelow } from "./leave";
 import { permissionPage } from "../presets";
 import { card } from "./Section";
 
-/** All mail accounts with their state. Their forms and addresses are pages of their own. */
+/** All accounts with their state. Their forms and addresses are pages of their own. */
 export default function Accounts() {
   const accounts = useQuery(accountsQuery);
   const noKey = useQuery(statusQuery).data?.hasSecretKey === false;
@@ -70,7 +70,9 @@ function Entry({ account }: { account: Account }) {
     // Also after an error: the account may already be gone.
     onSettled: () => void reloadAccounts(),
   });
-  const sync = useQuery(accountStatusQuery(account.id)).data;
+  const { mail, dav } = account;
+  const sync = useMailStatus(account);
+  const davStatus = worst(useDavStatus(account));
   const toggle = useMutation({
     mutationFn: () => api.updateAccount(account.id, { enabled: !account.enabled }),
     onSettled: () => void reloadAccounts(),
@@ -89,19 +91,20 @@ function Entry({ account }: { account: Account }) {
     <li aria-labelledby={name} className={`space-y-3 ${card}`}>
       <div className="flex items-center gap-3.5">
         {/* As in the rail. */}
-        <Avatar initials={/[\p{L}\p{N}]/u.exec(account.displayName)?.[0].toUpperCase() ?? "?"} color={account.color} size={40} className={account.enabled ? "" : "opacity-50"} />
+        <Avatar initials={/[\p{L}\p{N}]/u.exec(account.name)?.[0].toUpperCase() ?? "?"} color={account.color} size={40} className={account.enabled ? "" : "opacity-50"} />
         <div className="min-w-0 flex-1">
           <h2 id={name} className="flex items-center gap-2 text-15 font-semibold">
-            <span className="min-w-0 truncate">{account.displayName}</span>
+            <span className="min-w-0 truncate">{account.name}</span>
             {account.readOnly && <Lock label={t.account.isReadOnly} />}
           </h2>
           <p className="truncate text-13 text-muted">
-            {account.email} · {account.imapHost}
+            {mail ? `${mail.email} · ${mail.imapHost}` : `${dav!.username} · ${hostOf(dav!.address)}`}
           </p>
           {sync && <p className="text-13 text-muted">{describe(sync)}</p>}
-          {stateOf(account.autoReply, now) !== "off" && (
+          {davStatus && <p className="text-13 text-muted">{mail ? t.settings.davState({ state: describe(davStatus) }) : describe(davStatus)}</p>}
+          {mail && stateOf(mail.autoReply, now) !== "off" && (
             <p className="text-13">
-              {t.away.heading}: {replyText(account.autoReply, now)}
+              {t.away.heading}: {replyText(mail.autoReply, now)}
             </p>
           )}
         </div>
@@ -124,37 +127,40 @@ function Entry({ account }: { account: Account }) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button data-entry={accountPath(account.id)} aria-label={t.account.edit({ name: account.displayName })} onClick={() => openBelow(accountPath(account.id))}>
+        <Button data-entry={accountPath(account.id)} aria-label={t.account.edit({ name: account.name })} onClick={() => openBelow(accountPath(account.id))}>
           {t.edit}
         </Button>
         <Button disabled={toggle.isPending} onClick={() => toggle.mutate()}>
           {account.enabled ? t.settings.pause : t.settings.resume}
         </Button>
-        {!account.readOnly && (
+        {mail && !account.readOnly && (
           <Button data-entry={sendersPath(account.id)} onClick={() => openBelow(sendersPath(account.id))}>
             {t.senders.open}
           </Button>
         )}
-        {!account.readOnly && (
+        {mail && !account.readOnly && (
           <Button data-entry={rulesPath(account.id)} onClick={() => openBelow(rulesPath(account.id))}>
             {t.rules.open}
           </Button>
         )}
-        <Button aria-label={t.sharing.shareOne({ name: account.displayName })} onClick={() => showDialog({ kind: "share", target: { kind: "account", id: account.id, name: account.displayName } })}>
-          {t.sharing.share}
-        </Button>
+        {/* Calendars and address books are shared by themselves. */}
+        {mail && (
+          <Button aria-label={t.sharing.shareOne({ name: account.name })} onClick={() => showDialog({ kind: "share", target: { kind: "account", id: account.id, name: account.name } })}>
+            {t.sharing.share}
+          </Button>
+        )}
         <IconButton icon="trash" tone="danger" label={t.settings.deleteAccount} disabled={confirming} onClick={() => setConfirming(true)} className="ml-auto" />
       </div>
       {failed && <Failure>{t.thatFailed({ reason: failed.message })}</Failure>}
       {confirming && (
         <ConfirmRemoval button={t.settings.deleteAccount} removal={remove} onKeep={() => setConfirming(false)}>
           {t.settings.reallyDelete}
-          {account.hasRules && ` ${t.rules.stayOnServer}`}
-          {permissionPage(account) && (
+          {mail?.hasRules && ` ${t.rules.stayOnServer}`}
+          {mail && permissionPage(mail) && (
             <>
               {" "}
               {beforeLink}
-              <a href={permissionPage(account)} target="_blank" rel="noreferrer" className="underline">
+              <a href={permissionPage(mail)} target="_blank" rel="noreferrer" className="underline">
                 {link}
               </a>
               {afterLink}
@@ -166,7 +172,15 @@ function Entry({ account }: { account: Account }) {
   );
 }
 
-function describe({ state, lastSuccess }: AccountStatus): string {
+const hostOf = (address: string) => URL.parse(address)?.host ?? "";
+
+/** What there is to say about calendars and contacts together: the one with trouble, or else the older one. */
+function worst(statuses: DAVAccountStatus[]): DAVAccountStatus | undefined {
+  const order = ["stopped", "retrying", "syncing", "paused", "idle"];
+  return [...statuses].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.lastSuccess.localeCompare(b.lastSuccess))[0];
+}
+
+function describe({ state, lastSuccess }: Pick<AccountStatus, "state" | "lastSuccess">): string {
   const last = lastSuccess ? t.settings.lastSynced({ time: fullDateTime(lastSuccess) }) : t.settings.neverSynced;
   return `${t.settings.states[state]}, ${last}`;
 }

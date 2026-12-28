@@ -82,25 +82,25 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 		if err != nil {
 			return err
 		}
-		if !p.Provider.Hosts(a.IMAPHost) {
+		if a.Mail == nil || !p.Provider.Hosts(a.Mail.IMAPHost) {
 			return invalid.New(phrase.NotOfProvider.Say(p.Provider.Name))
 		}
-		p.Email, p.ReadOnly = a.Email, a.ReadOnly
-		if a.AuthMethod == XOAuth2 {
-			p.Email = a.Username
+		p.Email, p.ReadOnly = a.Mail.Email, a.ReadOnly
+		if a.Mail.AuthMethod == XOAuth2 {
+			p.Email = a.Mail.Username
 		}
 	}
-	in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, ReadOnly: p.ReadOnly}
-	in.use(p.Provider, p.Email, false)
+	in := Settings{Name: p.Name, Color: p.Color, ReadOnly: p.ReadOnly, Mail: &MailSettings{Email: p.Email}}
+	in.Mail.use(p.Provider, p.Email, false)
 	if err := in.normalize(); err != nil {
 		return err
 	}
-	p.Email = in.Email
+	p.Email = in.Mail.Email
 	return nil
 }
 
 // use sets the fixed servers of a provider.
-func (in *Settings) use(p *oauth.Provider, address string, personal bool) {
+func (in *MailSettings) use(p *oauth.Provider, address string, personal bool) {
 	in.IMAPHost, in.IMAPPort, in.IMAPSecurity = p.IMAPHost, p.IMAPPort, connect.TLS
 	in.SMTPHost, in.SMTPPort, in.SMTPSecurity = p.SMTPHost, p.SMTPPort, p.SMTPSecurity
 	if personal && p.PersonalSMTPHost != "" {
@@ -115,35 +115,39 @@ func (in *Settings) use(p *oauth.Provider, address string, personal bool) {
 // SignInServers returns how to connect with a new token, to try it before
 // anything is stored. A read-only account has no server for sending.
 func SignInServers(p oauth.Pending, t oauth.Token) (imap, smtp connect.Server) {
-	in := Settings{ReadOnly: p.ReadOnly}
-	in.use(p.Provider, p.Email, t.Personal)
+	in := Settings{ReadOnly: p.ReadOnly, Mail: &MailSettings{}}
+	in.Mail.use(p.Provider, p.Email, t.Personal)
 	l := login{token: func(context.Context, string) (string, error) { return t.Access, nil }}
-	return in.imapServer(l), in.smtpServer(l)
+	return in.Mail.imapServer(l), in.smtpServer(l)
 }
 
 // SignIn stores the refresh token, in a new account or an existing one.
-func (s *Store) SignIn(ctx context.Context, p oauth.Pending, t oauth.Token) (a Account, err error) {
-	sec := secret{value: t.Refresh, provider: p.Provider.ID}
-	var sealed []byte
+func (s *Store) SignIn(ctx context.Context, p oauth.Pending, t oauth.Token) (Account, error) {
+	g := given{mail: &secret{value: t.Refresh, provider: p.Provider.ID}}
+	var a stored
+	var err error
 	if p.AccountID == 0 {
-		in := Settings{Email: p.Email, DisplayName: p.DisplayName, Color: p.Color, Enabled: true, SaveDrafts: true, ReadOnly: p.ReadOnly}
-		in.use(p.Provider, p.Email, t.Personal)
-		a, sealed, err = s.create(ctx, p.UserID, in, sec)
+		in := Settings{Name: p.Name, Color: p.Color, Enabled: true, ReadOnly: p.ReadOnly, Mail: &MailSettings{Email: p.Email, SaveDrafts: true}}
+		in.Mail.use(p.Provider, p.Email, t.Personal)
+		a, err = s.create(ctx, p.UserID, in, g)
 	} else {
-		a, sealed, err = s.update(ctx, p.UserID, p.AccountID, func(in *Settings) error {
-			in.use(p.Provider, p.Email, t.Personal)
+		a, err = s.update(ctx, p.UserID, p.AccountID, func(in *Settings) error {
+			if in.Mail == nil {
+				return ErrNotFound // taken away in the meantime
+			}
+			in.Mail.use(p.Provider, p.Email, t.Personal)
 			return nil
-		}, &sec)
+		}, g)
 	}
 	if err != nil {
 		return Account{}, err
 	}
 	at := s.accessToken(a.ID)
 	if at.acquire(ctx) == nil {
-		at.sealed, at.token = sealed, t
+		at.sealed, at.token = a.mailLogin.SecretEnc, t
 		at.release()
 	}
-	return a, nil
+	return a.Account, nil
 }
 
 // accessToken is the current access token of an account. It exists only in
@@ -176,20 +180,20 @@ func (s *Store) accessToken(id int64) *accessToken {
 	return at
 }
 
-func (s *Store) tokenLogin(a Account, sealed []byte) (login, error) {
-	p := s.providers[a.Provider]
+func (s *Store) tokenLogin(accountID int64, l *storedLogin) (login, error) {
+	p := s.providers[l.OauthProvider]
 	switch {
 	case p == nil:
-		return login{}, &NotConfiguredError{a.Provider}
-	case len(sealed) == 0:
+		return login{}, &NotConfiguredError{l.OauthProvider}
+	case len(l.SecretEnc) == 0:
 		return login{}, &SignInError{p.Name}
 	case !s.HasKey():
 		return login{}, secrets.ErrNoKey
-	case !s.box.Matches(sealed):
+	case !s.box.Matches(l.SecretEnc):
 		return login{}, &SignInError{p.Name}
 	}
 	return login{token: func(ctx context.Context, refused string) (string, error) {
-		return s.token(ctx, a.ID, p, refused)
+		return s.token(ctx, accountID, p, refused)
 	}}, nil
 }
 
@@ -217,7 +221,8 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 	// Not the refresh token from when the connection was planned: the user may
 	// have signed in again since.
 	signIn := &connect.Error{Kind: connect.SignIn, Message: (&SignInError{p.Name}).explain()}
-	sealed, err := s.q.RefreshToken(ctx, queries.RefreshTokenParams{ID: id, OauthProvider: text(p.ID)})
+	row, err := s.q.RefreshToken(ctx, queries.RefreshTokenParams{AccountID: id, OauthProvider: text(p.ID)})
+	sealed := row.SecretEnc
 	if errors.Is(err, sql.ErrNoRows) || err == nil && len(sealed) == 0 {
 		return "", false, signIn
 	}
@@ -228,7 +233,7 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 		return at.token.Access, false, nil
 	}
 	sec := secret{provider: p.ID}
-	refresh, err := s.box.Open(sealed, sec.context(id))
+	refresh, err := s.box.Open(sealed, sec.context(row.ID))
 	if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) {
 		return "", false, signIn
 	}
@@ -241,7 +246,7 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 	switch {
 	case errors.As(err, &failed) && failed.Revoked:
 		// Forget it, so that this survives a restart.
-		replaced, err := s.replaceSecret(ctx, id, sealed, nil)
+		replaced, err := s.replaceSecret(ctx, row.ID, sealed, nil)
 		if err != nil {
 			return "", false, err
 		}
@@ -254,10 +259,10 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 	if t.Refresh != "" && t.Refresh != string(refresh) {
 		// Store it before anything uses the access token. If that fails, the old
 		// one is still there and Microsoft accepts it for a while.
-		next, err := s.box.Seal([]byte(t.Refresh), sec.context(id))
+		next, err := s.box.Seal([]byte(t.Refresh), sec.context(row.ID))
 		replaced := false
 		if err == nil {
-			replaced, err = s.replaceSecret(ctx, id, sealed, next)
+			replaced, err = s.replaceSecret(ctx, row.ID, sealed, next)
 		}
 		if err != nil {
 			slog.Error("cannot store a new refresh token", "account", id, "err", err)
@@ -274,7 +279,7 @@ func (s *Store) renew(ctx context.Context, at *accessToken, id int64, p *oauth.P
 
 // replaceSecret stores next, unless the secret is no longer old. It ignores
 // the end of ctx: what the provider answered must not get lost.
-func (s *Store) replaceSecret(ctx context.Context, id int64, old, next []byte) (replaced bool, err error) {
-	n, err := s.q.ReplaceSecret(context.WithoutCancel(ctx), queries.ReplaceSecretParams{Next: next, ID: id, Old: old})
+func (s *Store) replaceSecret(ctx context.Context, loginID int64, old, next []byte) (replaced bool, err error) {
+	n, err := s.q.ReplaceSecret(context.WithoutCancel(ctx), queries.ReplaceSecretParams{Next: next, ID: loginID, Old: old})
 	return n > 0, err
 }

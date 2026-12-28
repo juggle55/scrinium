@@ -47,15 +47,26 @@ func backupCommand(args []string) error {
 		return err
 	}
 	c.database = cfg.DatabasePath()
-	if cfg.SecretKeyFile != "" {
-		if c.box, err = secrets.Load(cfg.SecretKeyFile); err != nil {
-			return fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
-		}
+	if c.box, err = loadKey(cfg); err != nil {
+		return err
 	}
 	// Whoever stops a command gets no unfinished files.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return run(ctx)
+}
+
+// loadKey reads the secret key, or returns nil if none is set. One that is set but unusable is a
+// mistake worth stopping for.
+func loadKey(cfg config.Config) (*secrets.Box, error) {
+	if cfg.SecretKeyFile == "" {
+		return nil, nil
+	}
+	box, err := secrets.Load(cfg.SecretKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("SCRINIUM_SECRET_KEY_FILE: %w", err)
+	}
+	return box, nil
 }
 
 // backupCLI is what the commands need. The tests bring their own.
@@ -154,9 +165,9 @@ func (r reader) Read(p []byte) (int, error) {
 func (c *backupCLI) open(ctx context.Context, name string) (*backup.Copy, error) {
 	dir := filepath.Dir(c.database)
 	if name == "-" {
-		return backup.Open(ctx, reader{ctx, c.in}, nil, dir)
+		return backup.Open(ctx, reader{ctx, c.in}, nil, dir, c.box)
 	}
-	return backup.OpenFile(ctx, name, dir)
+	return backup.OpenFile(ctx, name, dir, c.box)
 }
 
 func (c *backupCLI) restore(ctx context.Context, name string, yes bool) error {
@@ -211,7 +222,7 @@ func (c *backupCLI) restore(ctx context.Context, name string, yes bool) error {
 
 // describe says what is in a backup, and what it would undo.
 func (c *backupCLI) describe(ctx context.Context, found *backup.Copy) (since backup.Since, err error) {
-	key, err := found.Key(ctx, c.box)
+	key, err := found.Key(ctx)
 	if err != nil {
 		return since, err
 	}
@@ -230,7 +241,7 @@ func (c *backupCLI) describe(ctx context.Context, found *backup.Copy) (since bac
 	case key.Fit == key.Sealed:
 		say("The secret key fits.")
 	case c.box == nil:
-		say("WARNING: no secret key is set (SCRINIUM_SECRET_KEY_FILE), so it cannot be said whether it fits.")
+		say("WARNING: no secret key is set (SCRINIUM_SECRET_KEY_FILE), so it cannot be said whether it fits. Passwords from an earlier version of Scrinium are lost if you restore it like that.")
 	default:
 		say("WARNING: the secret key does not fit %d of %d mail and calendar passwords. They would have to be entered again.", key.Sealed-key.Fit, key.Sealed)
 	}
@@ -276,7 +287,7 @@ func (c *backupCLI) export(ctx context.Context, from, user string) error {
 		return err
 	}
 	// Only for reading, so nothing here needs the calendar server or the key.
-	store := davstore.NewStore(found.DB, nil, nil, calendar.Kind, contacts.Kind)
+	store := davstore.NewStore(found.DB, nil, calendar.Kind, contacts.Kind)
 	service := transfer.NewService(store, nil, nil, nil, nil, nil)
 	defer service.Close()
 	file, err := service.Everything(ctx, id, c.now())

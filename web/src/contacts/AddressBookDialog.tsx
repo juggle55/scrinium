@@ -1,20 +1,26 @@
 import { api, type AddressBook } from "../api";
 import CollectionDialog from "../CollectionDialog";
+import { useLocked } from "../davStatus";
 import { t } from "../i18n";
 import { reloadContacts } from "../queries";
+import { useForNew } from "../useShares";
 
 /** Creates an address book, or changes and deletes one. */
 export default function AddressBookDialog({ addressBook }: { addressBook?: AddressBook }) {
   const before = { name: addressBook?.name ?? "", readOnly: !!addressBook?.readOnly };
+  const accounts = useForNew();
+  const locked = useLocked(addressBook?.accountId);
   return (
     <CollectionDialog
       texts={t.addressBook}
       before={before}
       serverReadOnly={addressBook?.serverReadOnly}
-      onSave={({ name }, changed) =>
+      locked={locked}
+      accounts={addressBook ? undefined : accounts}
+      onSave={({ name }, changed, accountId) =>
         addressBook
           ? api.updateAddressBook(addressBook.id, changed)
-          : api.createAddressBook({ name })
+          : api.createAddressBook({ accountId, name })
       }
       onRemove={addressBook && ((name) => api.deleteAddressBook(addressBook.id, { name }))}
       share={addressBook && { kind: "addressbook", id: addressBook.id, name: addressBook.name }}

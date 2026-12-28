@@ -45,7 +45,7 @@ func filled(t *testing.T) *sql.DB {
 
 // fixtures store something with the number :n for :user.
 var fixtures = []string{
-	`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (100 + :n, :user, '', 'a@x.test', '', '', '')`,
+	`INSERT INTO accounts (id, user_id, name, color) VALUES (100 + :n, :user, 'a@x.test', ''); INSERT INTO logins (id, account_id, username) VALUES (100 + :n, 100 + :n, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (100 + :n, 100 + :n, 'a@x.test', '', '')`,
 	`INSERT INTO mailboxes (id, account_id, name) VALUES (200 + :n, 100 + :n, 'INBOX')`,
 	`INSERT INTO messages (id, mailbox_id, uid, received_at) VALUES (300 + :n, 200 + :n, 1, '')`,
 	`UPDATE senders SET id = 400 + :n WHERE account_id = 100 + :n`,
@@ -54,10 +54,10 @@ var fixtures = []string{
 	`INSERT INTO uploads (id, draft_id, name, type, size, data) VALUES (600 + :n, 500 + :n, '', '', 0, '')`,
 	`INSERT INTO outbox (id, user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at)
 		VALUES (700 + :n, :user, 100 + :n, '', '', '[]', '', '', '', '')`,
-	`INSERT OR IGNORE INTO dav_accounts (user_id, username, password_enc) VALUES (:user, '', '')`,
-	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (800 + :n, :user, 'calendar', 'c' || :n, '', '', 0)`,
+	`INSERT OR IGNORE INTO accounts (id, user_id, name, color) VALUES (7000 + :user, :user, 'Scrinium', ''); INSERT OR IGNORE INTO logins (id, account_id, username) VALUES (7000 + :user, 7000 + :user, ''); INSERT OR IGNORE INTO dav_settings (account_id, login_id, builtin) VALUES (7000 + :user, 7000 + :user, 1)`,
+	`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (800 + :n, :user, 7000 + :user, 'calendar', 'c' || :n, '', '', 0)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (900 + :n, 800 + :n, '', '', '', '')`,
-	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (1000 + :n, :user, 'addressbook', 'b' || :n, '', '', 0)`,
+	`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1000 + :n, :user, 7000 + :user, 'addressbook', 'b' || :n, '', '', 0)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (1100 + :n, 1000 + :n, '', '', '', '')`,
 	`INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo) VALUES (1100 + :n, 1000 + :n, '', '', '', '', '', '[]', 0)`,
 	`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (1200 + :n, :n, :user, '', '', '')`,
@@ -121,6 +121,35 @@ func TestEachKind(t *testing.T) {
 	}
 }
 
+// An account has mail, calendars, or both, and only what it has can be changed there.
+func TestCalendarServer(t *testing.T) {
+	database := filled(t)
+	c := New(database, nil)
+	check := func(what string, kind Kind, id int64, need Level, want error) {
+		t.Helper()
+		if g, err := c.Ask(t.Context(), alice, need, kind, id); !errors.Is(err, want) || (err == nil) != (g.Owner == alice) {
+			t.Errorf("%s: %+v, %v", what, g, err)
+		}
+	}
+	check("her own", CalendarServer, 7001, Write, nil)
+	check("that of bob", CalendarServer, 7002, Read, ErrNothing)
+	check("an account with only mail", CalendarServer, 101, Read, ErrNothing)
+	check("the mail of one without", Mail, 7001, Read, ErrNothing)
+	check("the account itself", Account, 7001, Write, nil)
+	for _, closed := range []string{"read_only = 1", "enabled = 0"} {
+		if _, err := database.Exec(`UPDATE accounts SET ` + closed + ` WHERE id = 7001`); err != nil {
+			t.Fatal(err)
+		}
+		check(closed, CalendarServer, 7001, Write, ErrReadOnly)
+		check(closed, CalendarServer, 7001, Read, nil)
+		check(closed, Calendar, 801, Write, ErrReadOnly)
+		check(closed, Account, 7001, Write, nil)
+		if _, err := database.Exec(`UPDATE accounts SET read_only = 0, enabled = 1`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // TestReadOnly is about what can only be read, although it belongs to the user, and what
 // they can still change, because only Scrinium knows it.
 func TestReadOnly(t *testing.T) {
@@ -166,7 +195,7 @@ func TestReadOnly(t *testing.T) {
 	}
 	check("nothing")
 	set(`UPDATE accounts SET read_only = 1 WHERE user_id = 1`)
-	check("the account", mail...)
+	check("the account", slices.Concat(mail, dav)...)
 	set(`UPDATE accounts SET read_only = 0`)
 	set(`UPDATE dav_collections SET read_only = 1 WHERE user_id = 1`)
 	check("collections, by the server", dav...)

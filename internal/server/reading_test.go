@@ -84,8 +84,8 @@ func TestReadingAPI(t *testing.T) {
 
 	// Another mailbox has another server.
 	s.call(s.alice, "PUT", path, `{"server":"mx.own.test"}`, 204)
-	s.call(s.alice, "PATCH", fmt.Sprint("/api/v1/accounts/", account.ID), `{"username":"other","password":"`+mailPassword+`"}`, 200)
-	if a := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0]; a.AuthServer != "" {
-		t.Errorf("the server is still %q", a.AuthServer)
+	s.call(s.alice, "PATCH", fmt.Sprint("/api/v1/accounts/", account.ID), `{"mail":{"username":"other"},"password":"`+mailPassword+`"}`, 200)
+	if a := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0]; a.Mail.AuthServer != "" {
+		t.Errorf("the server is still %q", a.Mail.AuthServer)
 	}
 }

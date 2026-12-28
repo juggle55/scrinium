@@ -23,11 +23,11 @@ func TestRulesAPI(t *testing.T) {
 	a := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0]
 	path := fmt.Sprintf("/api/v1/accounts/%d", a.ID)
 	// Another server would get the password.
-	s.call(s.alice, "PATCH", path, `{"sieveHost":"sieve.example.test"}`, 400)
-	for _, bad := range []string{`{"sieveHost":"a b","password":"x"}`, `{"sievePort":70000,"password":"x"}`, `{"sieveSecurity":"maybe","password":"x"}`} {
+	s.call(s.alice, "PATCH", path, `{"mail":{"sieveHost":"sieve.example.test"}}`, 400)
+	for _, bad := range []string{`{"mail":{"sieveHost":"a b"},"password":"x"}`, `{"mail":{"sievePort":70000},"password":"x"}`, `{"mail":{"sieveSecurity":"maybe"},"password":"x"}`} {
 		s.call(s.alice, "PATCH", path, bad, 400)
 	}
-	s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"sieveHost":"127.0.0.1","sievePort":%d,"password":"pass"}`, port), 200)
+	s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"mail":{"sieveHost":"127.0.0.1","sievePort":%d},"password":"pass"}`, port), 200)
 	page := decode[rules.Page](t, s.call(s.alice, "GET", path+"/rules", "", 200))
 	if len(page.Problem) == 0 || page.Problem[0].Code != "rulesUnsupported" || page.Rules == nil || page.Missing == nil {
 		t.Errorf("%+v", page)

@@ -66,7 +66,7 @@ func (c *Client) Homes(ctx context.Context, content *Content) ([]string, error) 
 			starts = append(starts, other.wellKnown)
 		}
 	}
-	var first, broken error
+	var first, broken, foreign error
 	asked, known := map[string]bool{}, false
 	for _, start := range starts {
 		principal, err := c.principal(ctx, start)
@@ -91,11 +91,16 @@ func (c *Client) Homes(ctx context.Context, content *Content) ([]string, error) 
 		if first == nil {
 			first = err
 		}
+		if foreign == nil && e != nil && e.Origin != "" {
+			foreign = err
+		}
 		if broken == nil && !isMissing(err) {
 			broken = err
 		}
 	}
 	switch {
+	case foreign != nil: // the user can help
+		return nil, foreign
 	case known && broken == nil:
 		return []string{}, nil
 	case known:

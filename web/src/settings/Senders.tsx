@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, type Account, type Sender } from "../api";
+import { api, type Sender } from "../api";
+import type { MailAccount } from "../accounts.ts";
 import { t } from "../i18n";
 import { ConfirmRemoval, Failure } from "../parts";
 import { senderRules } from "../presets";
@@ -14,12 +15,12 @@ import { nameless } from "./attention";
 import { card } from "./Section";
 
 /** The addresses that an account can send from, with names and signatures. */
-export default function Senders({ account }: { account: Account }) {
+export default function Senders({ account }: { account: MailAccount }) {
   // Who comes here to enter their name can start at once.
   const [editing, setEditing] = useState<number | "new" | null>(() => nameless(account)?.id ?? null);
   // Another form takes the place of the open one, which may have changes.
   const edit = (what: number | "new" | null) => leave(() => setEditing(what));
-  const rules = senderRules(account.smtpHost);
+  const rules = senderRules(account.mail.smtpHost);
   if (account.readOnly) {
     return <p className="text-muted">{t.senders.readOnly}</p>;
   }
@@ -27,7 +28,7 @@ export default function Senders({ account }: { account: Account }) {
     <div className="space-y-4">
       <p className="text-muted">{t.senders.about}</p>
       <ul className="space-y-3">
-        {account.senders.map((s) => (
+        {account.mail.senders.map((s) => (
           <li key={s.id} className={card}>
             {editing === s.id ? (
               <SenderForm account={account} sender={s} onDone={() => edit(null)} />
@@ -50,7 +51,7 @@ export default function Senders({ account }: { account: Account }) {
   );
 }
 
-function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: Sender; onEdit: () => void }) {
+function SenderRow({ account, sender: s, onEdit }: { account: MailAccount; sender: Sender; onEdit: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const scheduled = useQuery(outboxQuery).data?.filter((i) => i.senderId === s.id && i.scheduledAt).length ?? 0;
   const makeDefault = useMutation({
@@ -67,7 +68,7 @@ function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: S
         <h2 className="font-semibold break-words">{s.name || <span className="font-normal text-muted">{t.senders.noName}</span>}</h2>
         <p className="text-13 break-words text-muted">
           {s.address}
-          {s.default && account.senders.length > 1 && ` · ${t.senders.isDefault}`}
+          {s.default && account.mail.senders.length > 1 && ` · ${t.senders.isDefault}`}
         </p>
         {s.signature && <p className="mt-2 line-clamp-4 text-13 break-words whitespace-pre-wrap text-muted">{s.signature}</p>}
       </div>
@@ -98,10 +99,10 @@ function SenderRow({ account, sender: s, onEdit }: { account: Account; sender: S
 }
 
 /** Adds an address, or changes the name and signature of the given one. */
-function SenderForm({ account, sender, onDone }: { account: Account; sender?: Sender; onDone: () => void }) {
+function SenderForm({ account, sender, onDone }: { account: MailAccount; sender?: Sender; onDone: () => void }) {
   const [address, setAddress] = useState("");
   // What was there first. The account may change while the form is open.
-  const [before] = useState({ name: sender?.name ?? account.senders[0].name, signature: sender?.signature ?? "" });
+  const [before] = useState({ name: sender?.name ?? account.mail.senders[0].name, signature: sender?.signature ?? "" });
   const [name, setName] = useState(before.name);
   const [signature, setSignature] = useState(before.signature);
   const saved = useAskFirst(address !== "" || name !== before.name || signature !== before.signature, t.senders.discardText);

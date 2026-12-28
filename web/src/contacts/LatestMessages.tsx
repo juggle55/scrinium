@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import type { OpenedFrom } from "../MessageList";
 import { Failure } from "../parts";
 import { mailboxPath } from "../place.ts";
-import { accountsQuery, contactMessagesQuery } from "../queries";
+import { mailAccountsQuery, contactMessagesQuery } from "../queries";
 import { navigate } from "../router";
 import { openSearch } from "../Search";
 import { Dot } from "../ui/Dot";
@@ -16,7 +16,7 @@ import { contactPath } from "./edit.ts";
 /** The latest messages from a contact and to them. Missing if there are none. */
 export default function LatestMessages({ contact }: { contact: ContactDetails }) {
   const messages = useQuery(contactMessagesQuery(contact.id));
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const [address] = mailAddresses(contact);
   if (!messages.data?.length && !messages.isError) {
     return null;
@@ -55,12 +55,12 @@ export default function LatestMessages({ contact }: { contact: ContactDetails })
 /** In its folder, with the way back to the contact. */
 const open = (m: ContactMessage) => navigate(`${mailboxPath(m.mailboxId)}/m/${m.id}`, { state: { openedFrom: "contact" } satisfies OpenedFrom });
 
-function Row({ message: m, account }: { message: ContactMessage; account?: { displayName: string; color: string } }) {
+function Row({ message: m, account }: { message: ContactMessage; account?: { name: string; color: string } }) {
   return (
     <button type="button" data-latest={m.id} onClick={() => open(m)} className="flex min-h-11 w-full items-center gap-3.5 rounded-row px-2.5 text-left hover:bg-selected/40 max-md:min-h-12">
       <Icon name={m.sent ? "sent" : "inbox"} size={18} label={m.sent ? t.contacts.sent : t.contacts.received} className={`mx-px ${m.sent ? "text-folder-sent" : "text-folder-inbox"}`} />
       <span className="min-w-0 flex-1 truncate">{m.subject || t.noSubject}</span>
-      {account && <Dot color={account.color} label={account.displayName} />}
+      {account && <Dot color={account.color} label={account.name} />}
       <time dateTime={m.receivedAt} title={fullDateTime(m.receivedAt)} className="shrink-0 text-12 text-muted">
         {shortDate(m.receivedAt)}
       </time>

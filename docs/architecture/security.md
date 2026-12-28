@@ -46,8 +46,8 @@
 - **Other servers may send nonsense.** Lists of message numbers are checked
   before they are expanded, and a panic while talking to a server only ends
   that session, action or attempt (`internal/contain`), not Scrinium.
-- **Stored secrets** (IMAP/SMTP passwords, later OAuth refresh tokens and
-  Radicale credentials) are encrypted with AES-256-GCM. The key is *not* in
+- **Stored secrets** (the passwords and OAuth refresh tokens of accounts, all in `logins`)
+  are encrypted with AES-256-GCM. The key is *not* in
   the database: `SCRINIUM_SECRET_KEY_FILE` (Podman secret). Each value starts
   with a version and a key id, so keys can be rotated later, and is bound to
   its row, so it cannot be copied to another account. Without a key Scrinium
@@ -55,12 +55,14 @@
   from the user's password is an option to revisit.
 - **A stored password only goes to the server it was entered for.** Changing
   host, port, encryption or user name requires entering it again, so an open
-  session is not enough to send it elsewhere.
+  session is not enough to send it elsewhere. `logins.hosts` has the places. A
+  calendar server that points to another host gets nothing sent there until the
+  user has allowed that host, see [accounts](accounts.md#where-a-password-goes).
 - **Mail server connections** always verify certificates, and STARTTLS never
   falls back to plain text. "No encryption" has to be chosen explicitly.
   Logged-in users can make Scrinium connect to any host and port, also in the
-  internal network: they are trusted, and home servers live there. From task 62
-  on the same holds for calendar and contacts servers.
+  internal network: they are trusted, and home servers live there. The same holds
+  for calendar and contacts servers.
 - **HTML mail** passes three barriers, each of which should be enough:
   - The server keeps only listed elements, attributes and CSS properties.
     `<style>` blocks are dropped, so some newsletters look plainer.

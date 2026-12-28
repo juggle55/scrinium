@@ -72,6 +72,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/accounts", users, answers(s.listAccounts)},
 		{"POST /api/v1/accounts", users, creates(s.createAccount)},
 		{"POST /api/v1/accounts/test", users, answers(s.testAccount)},
+		{"POST /api/v1/accounts/calendar-server", users, answers(s.findCalendarServer)},
 		{"POST /api/v1/accounts/refresh", users, does(s.refreshAccounts)},
 		{"PATCH /api/v1/accounts/{id}", users, answers(s.updateAccount)},
 		{"DELETE /api/v1/accounts/{id}", users, does(s.deleteAccount)},
@@ -172,9 +173,6 @@ func (s *server) routes() []route {
 		{"DELETE /api/v1/tasks/{id}", users, answers(s.deleteTask)},
 		{"GET /api/v1/messages/{id}/invitation", users, answers(s.getInvitation)},
 		{"POST /api/v1/messages/{id}/invitation", users, answers(s.answerInvitation)},
-		{"GET /api/v1/dav/account", users, answers(s.getDAVAccount)}, // calendars and contacts
-		{"PUT /api/v1/dav/account", users, answers(s.saveDAVAccount)},
-		{"DELETE /api/v1/dav/account", users, does(s.deleteDAVAccount)},
 
 		{"GET /api/v1/address-books", users, answers(s.listAddressBooks)},
 		{"POST /api/v1/address-books", users, does(s.createAddressBook)},

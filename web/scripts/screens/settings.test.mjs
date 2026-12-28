@@ -18,7 +18,7 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
     await until(page, onPhone ? "heading() === 'Einstellungen'" : `${open("accounts")} && button('Personal bearbeiten')`);
     const computer = { rail: true, areas: 272, bottom: false, menu: 0, back: false, mains: 1, headings: 1 };
     assert.deepEqual(await ask(page, see), onPhone ? { rail: false, areas: 390, bottom: true, menu: 1, back: false, mains: 1, headings: 1 } : computer);
-    assert.equal(await ask(page, `current(${nav})`), onPhone ? "" : "Mailkonten");
+    assert.equal(await ask(page, `current(${nav})`), onPhone ? "" : "Konten");
     assert.deepEqual(await ask(page, `[...${nav}.querySelectorAll("button:not([aria-label])")].map((b) => b.innerText.split("\\n")[0])`), Object.values(areas));
     assert.equal(await ask(page, "!!button('Abmelden')"), onPhone); // computers have it in the menu
 
@@ -55,7 +55,7 @@ for (const [id, title] of Object.entries(areas)) {
 inBrowser("an account and its addresses have addresses", "/settings/accounts", wide, async (page) => {
   const list = `${open("accounts")} && ${at("/settings/accounts")}`;
   await click(page, "Personal bearbeiten");
-  const form = `${at("/settings/accounts/1")} && heading() === "Personal bearbeiten" && ${field("Name des Kontos")}?.value === "Personal" && current(${nav}) === "Mailkonten"`;
+  const form = `${at("/settings/accounts/1")} && heading() === "Personal bearbeiten" && ${field("Name des Kontos")}?.value === "Personal" && current(${nav}) === "Konten"`;
   await until(page, form);
   await page.reload();
   await until(page, form);
@@ -122,8 +122,6 @@ const settings = [
   ["Zurückholen nach dem Senden", "mail", "undoSeconds"],
   ["Namen suchen …", "mail"],
   ["travel@example.org entfernen", "mail"],
-  ["Anmeldung ändern", "calendar"],
-  ["Entfernen", "calendar"],
   ["Family als Datei speichern", "calendar"],
   ["Dateien auswählen …", "calendar"],
   ["Alles als Datei speichern", "calendar"],
@@ -195,7 +193,7 @@ inBrowser("a setting that could not be stored goes back, and says so", "/setting
 
 const name = "Name des Kontos";
 inBrowser("a form with changes asks before it is left: a link, back, a reload", "/settings/mail", wide, async (page, api) => {
-  await click(page, "Mailkonten");
+  await click(page, "Konten");
   await click(page, "Personal bearbeiten");
   await until(page, field(name));
   const kept = `!${dialog} && ${at("/settings/accounts/1")} && ${field(name)}?.value === "Zuhause"`;
@@ -231,7 +229,7 @@ inBrowser("a form with changes asks before it is left: a link, back, a reload", 
   await until(page, `${at("/settings/accounts")} && ${open("accounts")}`);
   await page.reload();
   assert.deepEqual(page.questions(), ["beforeunload"]);
-  assert.equal(api.accounts[0].displayName, "Personal");
+  assert.equal(api.accounts[0].name, "Personal");
 });
 
 inBrowser("a form without changes, or that was saved, asks nothing", "/settings/accounts", wide, async (page, api) => {
@@ -255,7 +253,7 @@ inBrowser("a form without changes, or that was saved, asks nothing", "/settings/
   assert.deepEqual(page.questions(), []);
   // Pausing is not part of the form.
   const [change] = sent(api, "PATCH /accounts/1");
-  assert.equal(change.displayName, "Zuhause");
+  assert.equal(change.name, "Zuhause");
   assert.ok(!("enabled" in change) && !("password" in change));
 });
 
@@ -277,19 +275,6 @@ inBrowser("on a phone, the arrow of a form asks, too", "/settings/accounts/1/sen
   await until(page, `${open("accounts")} && !${dialog}`);
 });
 
-inBrowser("a login to the calendar server that was typed is not lost", "/settings/calendar", wide, async (page, api) => {
-  await click(page, "Anmeldung ändern");
-  await type(page, "Passwort", "geheim");
-  await click(page, "Mailkonten");
-  await until(page, `${dialog}?.innerText.includes("Die Anmeldung ist noch nicht gespeichert.")`);
-  await stay(page);
-  await click(page, "Anmelden");
-  await until(page, "button('Anmeldung ändern')");
-  assert.deepEqual(sent(api, "PUT /dav/account"), [{ username: "robin", password: "geheim" }]);
-  await click(page, "Mailkonten");
-  await until(page, open("accounts"));
-});
-
 inBrowser("on phones, the list leads to the areas, and back to its entries", "/", phone, async (page) => {
   await until(page, "all('[data-menu]').length === 1");
   await ask(page, "all('[data-menu]')[0].click()");
@@ -308,12 +293,12 @@ inBrowser("on phones, the list leads to the areas, and back to its entries", "/"
   // The drawer still has the folders there, and leads back to the mail.
   await ask(page, "all('[data-menu]')[0].click()");
   await until(page, `${drawer}?.innerText.includes("Posteingänge")`);
-  assert.equal(await ask(page, `${drawer}.innerText.includes("Mailkonten")`), false);
+  assert.equal(await ask(page, `${drawer}.innerText.includes("Konten")`), false);
 });
 
 inBrowser("on phones, an area that was opened from elsewhere leads to the list, too", "/contacts", phone, async (page) => {
   await click(page, "Einstellungen öffnen");
-  await until(page, open("calendar"));
+  await until(page, open("accounts"));
   await click(page, "Zurück zu den Einstellungen");
   await until(page, "heading() === 'Einstellungen'");
   await page.run("history.back()"); // the area is not in between
@@ -341,9 +326,9 @@ const links = {
   "a stopped account among its own folders": ["/mailbox/200", "/settings/accounts/2", "[...folders().querySelectorAll('button')].find((b) => b.innerText.includes('Der Server hat')).click()", { stopped: [2] }],
   "no account yet": ["/", "/settings/accounts", "button('Einstellungen öffnen').click()", { accounts: 0 }],
   "images of trusted senders": ["/m/1002", "/settings/mail", "button('Bilder mancher Absender').click()", { remoteImages: true }],
-  "no login to the calendar server": ["/calendar", "/settings/calendar", "button('Einstellungen öffnen').click()", { login: false }],
-  "a calendar login that has stopped": ["/calendar", "/settings/calendar", "button('Einstellungen öffnen').click()", { calendarStopped: true }],
-  "no login for the contacts": ["/contacts", "/settings/calendar", "button('Einstellungen öffnen').click()", { login: false }],
+  "no login to the calendar server": ["/calendar", "/settings/accounts", "button('Einstellungen öffnen').click()", { login: false }],
+  "a calendar login that has stopped": ["/calendar", "/settings/accounts/90", "button('Einstellungen öffnen').click()", { calendarStopped: true }],
+  "no login for the contacts": ["/contacts", "/settings/accounts", "button('Einstellungen öffnen').click()", { login: false }],
   "an account without a name": ["/settings/accounts", "/settings/accounts/3/senders", "button('Namen eingeben').click()", { nameless: [3] }],
   "the rail": ["/", "/settings", "button('Einstellungen').click()", {}],
 };
@@ -357,7 +342,7 @@ for (const [what, [from, to, follow, options]] of Object.entries(links)) {
 
 inBrowser("what needs attention has a dot at its area", "/settings/app", wide, async (page) => {
   const marked = `[...${nav}.querySelectorAll("button")].filter((b) => b.querySelector("[role=img][aria-label='braucht deine Aufmerksamkeit']")).map((b) => b.innerText.trim()).join()`;
-  await until(page, `${marked} === "Mailkonten,Kalender und Kontakte,Sicherheit"`);
+  await until(page, `${marked} === "Konten,Sicherheit"`);
 }, { stopped: [2], calendarStopped: true, copiedPasskey: true });
 for (const [what, options] of Object.entries({ "a missing password": { withoutPassword: [2] }, "a missing name": { nameless: [3] } })) {
   inBrowser(`${what} has a dot, also in the list on phones`, "/settings", phone, async (page) => {
@@ -366,7 +351,7 @@ for (const [what, options] of Object.entries({ "a missing password": { withoutPa
   }, options);
 }
 inBrowser("without trouble, there is no dot", "/settings/accounts", wide, async (page) => {
-  await until(page, "document.querySelector('main').innerText.match(/Aktuell/g)?.length === 3 && rail()");
+  await until(page, "document.querySelector('main').innerText.match(/Aktuell/g)?.length === 4 && rail()");
   await until(page, "button('Personal bearbeiten')");
   assert.equal(await ask(page, `${nav}.querySelectorAll("[role=img]").length`), 0);
 });
@@ -385,7 +370,7 @@ inBrowser("accounts: pausing, deleting, and a name that stays empty", "/settings
   await until(page, `${box("Work")}.querySelector("[role=alert]")`);
   await ask(page, `${box("Work")}.querySelector("[role=alert] button").click()`);
   await until(page, `!${box("Work")}`);
-  assert.deepEqual(api.accounts.map((a) => a.id), [1, 3]);
+  assert.deepEqual(api.accounts.map((a) => a.id), [1, 3, 90]);
 }, { nameless: [3] });
 
 inBrowser("a new account: testing, what is missing, and saving", "/settings/accounts", wide, async (page, api) => {
@@ -405,7 +390,8 @@ inBrowser("a new account: testing, what is missing, and saving", "/settings/acco
   assert.equal(await ask(page, `${field("Benutzername")}.value`), "neu@example.org");
   await click(page, "Speichern");
   await until(page, `${at("/settings/accounts")} && button("neu@example.org bearbeiten") && !${dialog}`);
-  assert.equal(sent(api, "POST /accounts")[0].password, "geheim");
+  const [created] = sent(api, "POST /accounts");
+  assert.deepEqual([created.password, created.mail.email, created.dav], ["geheim", "neu@example.org", null]);
   assert.equal(sent(api, "POST /accounts")[0].enabled, true);
 });
 
@@ -451,7 +437,7 @@ inBrowser("one's own password: twice the same, with the old one", "/settings/sec
   await until(page, "document.querySelector('main [role=alert]')?.innerText === 'Das ist nicht dein Passwort.'");
   assert.equal(await ask(page, `${field(old)}.value + ${field(first)}.value`), "a much longer one"); // only the wrong one is entered again
 
-  await click(page, "Mailkonten");
+  await click(page, "Konten");
   await until(page, `${dialog}?.innerText.includes("Das neue Passwort ist noch nicht gespeichert.")`);
   await stay(page);
   await type(page, old, "geheim");
@@ -460,7 +446,7 @@ inBrowser("one's own password: twice the same, with the old one", "/settings/sec
   assert.deepEqual(sent(api, "POST /password")[1], { old: "geheim", new: "a much longer one" });
   // The list says so, too, and this browser goes on.
   await until(page, "!button('iPhone, Safari abmelden') && !button('Überall sonst abmelden') && button('Passwort ändern')");
-  await click(page, "Mailkonten");
+  await click(page, "Konten");
   await until(page, `${open("accounts")} && !${dialog}`);
 });
 
@@ -481,7 +467,7 @@ inBrowser("without a key on the server, the accounts and the notifications say w
 }, { secretKey: false });
 
 inBrowser("every control has a name, and every note belongs to one", "/settings", wide, async (page) => {
-  for (const path of [...Object.keys(areas), "accounts/1", "accounts/new", "accounts/1/senders", "accounts/1/rules", "users/2", "users/new"]) {
+  for (const path of [...Object.keys(areas), "accounts/1", "accounts/90", "accounts/new", "accounts/1/senders", "accounts/1/rules", "users/2", "users/new"]) {
     await ask(page, `(history.replaceState(null, "", "/settings/${path}"), dispatchEvent(new Event("popstate")))`);
     await until(page, `${at(`/settings/${path}`)} && document.querySelector("main :is(button, section p)")`);
     const nameless = await ask(page, `[...document.querySelectorAll("main :is(button, input, select, textarea, a[href])")].filter((el) => visible(el) && !(el.ariaLabel || el.innerText?.trim() || el.closest("label")?.innerText.trim())).map((el) => el.outerHTML.slice(0, 160))`);
@@ -496,7 +482,7 @@ inBrowser("every control has a name, and every note belongs to one", "/settings"
 
 for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48]]) {
   inBrowser(`every target is large enough on ${name}`, "/settings", size, async (page) => {
-    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/1/senders", "/accounts/1/rules", "/users/1", "/users/2", "/users/new"]) {
+    for (const path of ["", ...Object.keys(areas).map((id) => `/${id}`), "/accounts/1", "/accounts/90", "/accounts/1/senders", "/accounts/1/rules", "/users/1", "/users/2", "/users/new"]) {
       await ask(page, `(history.replaceState(null, "", "/settings${path}"), dispatchEvent(new Event("popstate")))`);
       await until(page, `${path ? "heading() !== 'Einstellungen' && " : ""}document.querySelector("main :is(button, label, section p)")`);
       assert.deepEqual(await ask(page, tooSmall(least)), [], path);

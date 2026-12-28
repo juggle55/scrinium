@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultSender, isReadOnly, obstacle, possibleSenders } from "./accounts.ts";
+import { defaultSender, forNewCollections, isReadOnly, obstacle, possibleSenders, withDAV, withMail } from "./accounts.ts";
 import type { Account, Mailbox, Sender } from "./apiTypes.ts";
 
 const account = (id: number, change: Partial<Account> = {}) =>
-  ({ id, enabled: true, readOnly: false, senders: [{ id: id * 10, address: `${id}@x.test` }, { id: id * 10 + 1, address: `more${id}@x.test` }] as Sender[], ...change }) as Account;
+  ({ id, enabled: true, readOnly: false, mail: { senders: [{ id: id * 10, address: `${id}@x.test` }, { id: id * 10 + 1, address: `more${id}@x.test` }] }, dav: null, ...change }) as Account;
 const ids = (list: Sender[]) => list.map((s) => s.id);
 
 test("nothing is sent from a read-only account", () => {
@@ -45,4 +45,13 @@ test("what cannot be done with messages that others share", () => {
   assert.equal(obstacle([{ ...toRead, seen: false }], [account(1)], true, mailboxes), undefined);
   assert.equal(obstacle([toWrite], [account(1)], false, mailboxes), undefined);
   assert.equal(obstacle([toRead, toWrite], [account(1)], false, mailboxes), undefined);
+});
+
+test("what each part of the pages gets to see", () => {
+  const dav = { mail: null, dav: { username: "robin" } } as Partial<Account>;
+  const all = [account(1), account(2, dav), account(3, { ...dav, enabled: false }), account(4, { ...dav, readOnly: true })];
+  assert.deepEqual(withMail(all).map((a) => a.id), [1]);
+  assert.deepEqual(withDAV(all).map((a) => a.id), [2, 3, 4]);
+  assert.deepEqual(forNewCollections(withDAV(all)).map((a) => a.id), [2]);
+  assert.deepEqual(ids(possibleSenders(all, 0)), [10, 11]); // calendars send nothing
 });

@@ -24,31 +24,46 @@ type sharedDAV struct {
 	book        int64
 }
 
+// collectionID waits for a new collection. Radicale answers with 500 if a calendar is deleted while it lists those of
+// the user, as other tests do. Then the list is only complete after the next sync.
+func (s *sharedDAV) collectionID(name string) (id int64) {
+	s.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		err := s.db.QueryRow(`SELECT id FROM dav_collections WHERE name = ?`, name).Scan(&id)
+		if err == nil {
+			return id
+		}
+		if time.Now().After(deadline) {
+			s.t.Fatalf("%s: %v", name, err)
+		}
+		s.call(s.alice, "POST", "/api/v1/calendars/refresh", "", 204)
+		s.call(s.alice, "POST", "/api/v1/address-books/refresh", "", 204)
+	}
+}
+
 func eachSharedDAV(t *testing.T, test func(s *sharedDAV)) {
 	run := func(t *testing.T, d davtest.Server) {
 		s := &sharedDAV{accountServer: newAccountServer(t, testBox(t)), proxy: davtest.NewProxy(t, d)}
 		s.withCalendar(testBox(t), s.proxy.Through)
-		s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin(d.Username, d.Password), 200)
+		s.connect(s.alice, d.Username, d.Password, 200)
 		mark := fmt.Sprint(time.Now().UnixNano()) // real servers keep what crashed tests leave
 		make := func(path, name, body string) (id int64) {
 			t.Helper()
 			name += mark
 			// RustiCal sometimes ends a connection without an answer.
-			for try := 1; do(s.h, "POST", path, fmt.Sprintf(body, name), s.alice).Code != 204; try++ {
+			for try := 1; do(s.h, "POST", path, fmt.Sprintf(body, s.davAccount(s.alice).ID, name), s.alice).Code != 204; try++ {
 				if try == 5 {
 					t.Fatalf("cannot create %s", name)
 				}
 				name += "x"
 			}
-			if err := s.db.QueryRow(`SELECT id FROM dav_collections WHERE name = ?`, name).Scan(&id); err != nil {
-				t.Fatal(err)
-			}
+			id = s.collectionID(name)
 			t.Cleanup(func() { do(s.h, "DELETE", fmt.Sprintf("%s/%d", path, id), fmt.Sprintf(`{"name":%q}`, name), s.alice) })
 			return id
 		}
-		s.team = make("/api/v1/calendars", "Team", `{"name":%q,"color":"#336699"}`)
-		s.other = make("/api/v1/calendars", "Other", `{"name":%q,"color":"#996633"}`)
-		s.book = make("/api/v1/address-books", "People", `{"name":%q}`)
+		s.team = make("/api/v1/calendars", "Team", `{"accountId":%d,"name":%q,"color":"#336699"}`)
+		s.other = make("/api/v1/calendars", "Other", `{"accountId":%d,"name":%q,"color":"#996633"}`)
+		s.book = make("/api/v1/address-books", "People", `{"accountId":%d,"name":%q}`)
 		test(s)
 	}
 	t.Run("Sim", func(t *testing.T) {
@@ -122,7 +137,7 @@ func TestReadingASharedCalendar(t *testing.T) {
 		s.share(shares.Calendar, s.team, "read")
 
 		list := s.calendars(s.bob)
-		if len(list.Calendars) != 1 || list.Status != nil {
+		if len(list.Calendars) != 1 || len(list.Statuses) != 0 {
 			t.Fatalf("%+v", list)
 		}
 		if x := list.Calendars[0]; x.ID != s.team || x.Owner == nil || x.Owner.Name != "alice" || !x.ReadOnly || x.Hidden || x.Color != "#336699" || x.Invitations {
@@ -268,7 +283,7 @@ func TestSharedAddressBook(t *testing.T) {
 		saved := decode[contacts.Saved](t, s.call(s.bob, "POST", "/api/v1/contacts",
 			fmt.Sprintf(`{"addressBookId":%d,"firstName":"Zebulon","lastName":"Quist","emails":[{"kind":"home","value":"zeb@x.test"}]}`, s.book), 201)).Contact
 		books := decode[addressBooksResponse](t, s.call(s.bob, "GET", "/api/v1/address-books", "", 200))
-		if len(books.AddressBooks) != 1 || books.Status != nil || books.AddressBooks[0].Owner == nil || books.AddressBooks[0].Contacts != 1 || books.AddressBooks[0].ReadOnly {
+		if len(books.AddressBooks) != 1 || len(books.Statuses) != 0 || books.AddressBooks[0].Owner == nil || books.AddressBooks[0].Contacts != 1 || books.AddressBooks[0].ReadOnly {
 			t.Errorf("%+v", books)
 		}
 		if a, b, c, d := suggested(s.bob), suggested(s.alice), found(), listed(); a != 1 || b != 1 || c != 1 || d != 1 {
@@ -308,7 +323,7 @@ func TestTroubleWithTheCalendarServer(t *testing.T) {
 	sim.Set("alice", "a", "Work")
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	id := s.waitCalendars(s.alice, davstore.Idle, "Work").Calendars[0].ID
 	s.call(s.alice, "PUT", fmt.Sprintf("/api/v1/shares/calendar/%d/2", id), `{"permission":"write"}`, 204)
 	refuse := true
@@ -324,7 +339,7 @@ func TestTroubleWithTheCalendarServer(t *testing.T) {
 	}
 	for deadline := time.Now().Add(20 * time.Second); !s.calendars(s.bob).Calendars[0].Owner.Stopped; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("%+v, alice: %+v", s.calendars(s.bob).Calendars[0].Owner, s.calendars(s.alice).Status)
+			t.Fatalf("%+v, alice: %+v", s.calendars(s.bob).Calendars[0].Owner, s.calendars(s.alice).Statuses)
 		}
 		s.call(s.alice, "POST", "/api/v1/calendars/refresh", "", 204)
 	}

@@ -12,7 +12,7 @@ import { NewContactButton } from "../contacts/NewContactButton";
 import { t } from "../i18n";
 import { useLogout } from "../logout";
 import type { Place } from "../place.ts";
-import { accountsQuery, templatesQuery } from "../queries";
+import { mailAccountsQuery, templatesQuery } from "../queries";
 import { navigate } from "../router";
 import { useScreen } from "../screen";
 import { AreaColumn } from "../settings/AreaList";
@@ -33,7 +33,7 @@ export const columnLabel = ({ part }: Place) => (part === "calendar" ? t.calenda
 
 /** The folders, or what the other parts have in their place. */
 export function ColumnContent({ user, place, chosen, share }: Props) {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const phone = useScreen() === "phone";
   if (place.part === "calendar") {
     return (
@@ -103,7 +103,7 @@ export function CreateButton({ place, chosen, className }: Omit<Props, "user" | 
 
 /** A new message, from the usual address or another one. Missing if there is nothing to send from. */
 function WriteButton({ chosen, className }: { chosen: number; className?: string }): ReactNode {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const { sender, write, isPending, isError } = useWrite(chosen);
   const hasTemplates = (useQuery(templatesQuery).data?.length ?? 0) > 0;
   if (sender === undefined) {

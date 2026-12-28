@@ -14,10 +14,11 @@ import { reloadTasks, taskListsQuery, tasksQuery } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useScreen } from "../screen";
 import { areaPath } from "../settings/areas.ts";
-import { collectionLabel } from "../sharing";
+import { DavTrouble, useCollectionLabel } from "../davStatus";
+import { useCanCreate } from "../useShares";
 import { useShortcuts } from "../shortcuts";
 import { Button } from "../ui/Button";
-import { errorBox, warningBox } from "../ui/classes";
+import { errorBox } from "../ui/classes";
 import { Input, Select } from "../ui/Field";
 import { FloatingButton } from "../ui/FloatingButton";
 import { IconButton } from "../ui/IconButton";
@@ -84,8 +85,9 @@ export default function TasksPage({ view, id, writing }: Props) {
     ...(id !== undefined && !form && !writing && { Escape: close }),
   });
 
-  const status = known?.status;
-  const title = typeof view === "number" ? (chosen ? collectionLabel(chosen) : t.tasks.title) : t.tasks.views[view];
+  const label = useCollectionLabel();
+  const canCreate = useCanCreate();
+  const title = typeof view === "number" ? (chosen ? label(chosen) : t.tasks.title) : t.tasks.views[view];
   const error = query.error ?? listsError;
   const loading = !known || (lists!.length > 0 && !all);
   const count = loading ? (error ? "" : t.loading) : t.tasks.count({ n: rows.length });
@@ -108,25 +110,16 @@ export default function TasksPage({ view, id, writing }: Props) {
             {t.tasks.failed({ reason: error.message })}
           </p>
         )}
-        {status?.lastError && (
-          <p role="status" className={`${warningBox} mx-4.5 my-2 py-2 max-md:mx-3.5`}>
-            {say(status.lastError)} {t.tasks.outdated}{" "}
-            {status.state === "stopped" && (
-              <button type="button" onClick={() => navigate(areaPath("calendar"))} className="underline">
-                {t.openSettings}
-              </button>
-            )}
-          </p>
-        )}
+        <DavTrouble statuses={known?.statuses} outdated={t.tasks.outdated} className="mx-4.5 my-2 max-md:mx-3.5" />
         {known && lists!.length === 0 ? (
           <div className="space-y-4 p-6 text-center text-14">
             <p className="text-muted">{t.tasks.noList}</p>
-            {status ? (
+            {canCreate ? (
               <Button kind="main" onClick={() => showDialog({ kind: "taskList" })}>
                 {t.tasks.createFirst}
               </Button>
             ) : (
-              <Button kind="main" onClick={() => navigate(areaPath("calendar"))}>
+              <Button kind="main" onClick={() => navigate(areaPath("accounts"))}>
                 {t.openSettings}
               </Button>
             )}
@@ -210,6 +203,7 @@ function headingOf({ kind, day }: Group): string | undefined {
 
 /** One line, and Enter. Everything else can be said later. */
 function QuickAdd({ lists, due }: { lists: TaskList[]; /** In "Today", a new one is due today. */ due?: string }) {
+  const label = useCollectionLabel();
   const [title, setTitle] = useState("");
   const [listId, setListId] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -245,7 +239,7 @@ function QuickAdd({ lists, due }: { lists: TaskList[]; /** In "Today", a new one
         <Select aria-label={t.tasks.addInto} value={list.id} onChange={(e) => setListId(Number(e.target.value))} className="!w-40 max-md:!w-30">
           {lists.map((l) => (
             <option key={l.id} value={l.id}>
-              {collectionLabel(l)}
+              {label(l)}
             </option>
           ))}
         </Select>

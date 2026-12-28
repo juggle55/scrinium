@@ -1,19 +1,19 @@
-// Package accounts stores the mail accounts of each user. Passwords and
-// refresh tokens are encrypted, see package secrets.
+// Package accounts stores the accounts of each user, with mail, with calendars and contacts, or
+// with both, and their logins. Passwords and refresh tokens are encrypted, see package secrets.
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"net/mail"
-	"regexp"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/accounts/queries"
 	"github.com/juggle55/scrinium/internal/db"
@@ -35,40 +35,25 @@ var (
 	// Whoever wants to change something on its server has to look at this, also in
 	// the background: ForSync.ReadOnly.
 	ErrReadOnly = errors.New("the account is read-only")
+	// ErrNoBuiltin means that the administrator has not set a calendar server.
+	ErrNoBuiltin = errors.New("no calendar server is configured")
 )
 
-// Settings is everything about an account that the user can edit, except the
-// password.
-type Settings struct {
-	DisplayName  string           `json:"displayName"`
-	Email        string           `json:"email"`
-	Color        string           `json:"color"` // #rrggbb
-	IMAPHost     string           `json:"imapHost"`
-	IMAPPort     int              `json:"imapPort"`
-	IMAPSecurity connect.Security `json:"imapSecurity"`
-	SMTPHost     string           `json:"smtpHost"`
-	SMTPPort     int              `json:"smtpPort"`
-	SMTPSecurity connect.Security `json:"smtpSecurity"`
-	Username     string           `json:"username"`
-	Enabled      bool             `json:"enabled"` // false pauses syncing
-	// SaveSent stores a copy of sent mail in the Sent folder. Off if the
-	// provider does that itself.
-	SaveSent bool `json:"saveSent"`
-	// SaveDrafts keeps copies of drafts in the Drafts folder.
-	SaveDrafts bool `json:"saveDrafts"`
-	// ReadOnly changes nothing in the mailbox and sends nothing. The SMTP server can
-	// be missing then; one from before stays as it is.
-	ReadOnly bool `json:"readOnly"`
-	// The server for rules (ManageSieve). What is empty is that of IMAP, or usual.
-	SieveHost     string           `json:"sieveHost,omitempty"`
-	SievePort     int              `json:"sievePort,omitempty"`
-	SieveSecurity connect.Security `json:"sieveSecurity,omitempty"`
+// Account is a stored account. The passwords are never part of it. Its first fields are those of
+// Settings, so that a change can be laid over them.
+type Account struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Color    string `json:"color"`
+	Enabled  bool   `json:"enabled"`
+	ReadOnly bool   `json:"readOnly"`
+	Mail     *Mail  `json:"mail"` // null if it has none
+	DAV      *DAV   `json:"dav"`  // the same for calendars, contacts and tasks
 }
 
-// Account is a stored account. The password is never part of it.
-type Account struct {
-	ID int64 `json:"id"`
-	Settings
+// Mail is what an account has of mail.
+type Mail struct {
+	MailSettings
 	// HasPassword is false if there is no password, or none that the current
 	// key can decrypt.
 	HasPassword bool       `json:"hasPassword"`
@@ -88,6 +73,13 @@ type Account struct {
 	AutoReply *AutoReply `json:"autoReply,omitempty"`
 }
 
+// DAV is what an account has of calendars, contacts and tasks.
+type DAV struct {
+	DAVSettings
+	// HasPassword is about the login that it uses, which can be that of the mail.
+	HasPassword bool `json:"hasPassword"`
+}
+
 // AutoReply is when everyone who writes gets a reply. An empty time is an open end.
 type AutoReply struct {
 	From  string `json:"from,omitempty"`
@@ -102,12 +94,72 @@ const (
 	XOAuth2  AuthMethod = "xoauth2" // with tokens of an OAuth provider
 )
 
+// Settings returns what the user can edit.
+func (a Account) Settings() Settings {
+	in := Settings{Name: a.Name, Color: a.Color, Enabled: a.Enabled, ReadOnly: a.ReadOnly}
+	if a.Mail != nil {
+		in.Mail = &a.Mail.MailSettings
+	}
+	if a.DAV != nil {
+		in.DAV = &a.DAV.DAVSettings
+	}
+	return in.clone()
+}
+
+// Senders are the addresses to send from. An account without mail has none.
+func (a Account) Senders() []Sender {
+	if a.Mail == nil {
+		return nil
+	}
+	return a.Mail.Senders
+}
+
+// AuthServer is that of its mail, see Mail.
+func (a Account) AuthServer() string {
+	if a.Mail == nil {
+		return ""
+	}
+	return a.Mail.AuthServer
+}
+
+// Passwords are those that the user has entered. Nil keeps the stored one, which is only
+// allowed while it goes to the same places: otherwise someone with access to an open session
+// could send it to a server of their own.
+type Passwords struct {
+	Password *string `json:"password,omitempty"` // of the mail
+	// DAVPassword is for a login of its own, not for that of the mail.
+	DAVPassword *string `json:"davPassword,omitempty"`
+}
+
+// MailPassword is for an account with one login.
+func MailPassword(password string) Passwords { return Passwords{Password: &password} }
+
+func (p Passwords) secrets() (g given, err error) {
+	if p.Password != nil {
+		if err := checkPassword(*p.Password); err != nil {
+			return g, err
+		}
+		g.mail = &secret{value: *p.Password}
+	}
+	if p.DAVPassword != nil {
+		if err := checkDAVPassword(*p.DAVPassword); err != nil {
+			return g, err
+		}
+		g.dav = &secret{value: *p.DAVPassword}
+	}
+	return g, nil
+}
+
+// given are new secrets.
+type given struct{ mail, dav *secret }
+
 // Store reads and writes accounts. Every method is limited to one user; other
 // users' accounts are ErrNotFound.
 type Store struct {
 	db        *sql.DB
 	q         *queries.Queries
 	box       *secrets.Box
+	builtin   *url.URL                   // the calendar server of the administrator, or nil
 	providers map[string]*oauth.Provider // by id
 
 	tokensMu sync.Mutex
@@ -126,178 +178,159 @@ func NewStore(db *sql.DB, box *secrets.Box, providers ...*oauth.Provider) *Store
 	return s
 }
 
+// SetBuiltin says where the calendar server of the administrator is, before anything else is
+// done with the Store. No account has this address in the database.
+func (s *Store) SetBuiltin(address *url.URL) { s.builtin = address }
+
+// Builtin returns that address, or an empty text.
+func (s *Store) Builtin() string {
+	if s.builtin == nil {
+		return ""
+	}
+	return s.builtin.String()
+}
+
 // HasKey reports whether passwords can be stored.
 func (s *Store) HasKey() bool { return s.box != nil }
 
-// account is without the senders, which are in a table of their own.
-func (s *Store) account(r queries.AccountRow) Account {
-	a := Account{
-		ID: r.ID,
-		Settings: Settings{
-			DisplayName: r.DisplayName, Email: r.Email, Color: r.Color,
-			IMAPHost: r.IMAPHost, IMAPPort: r.IMAPPort, IMAPSecurity: connect.Security(r.IMAPSecurity),
-			SMTPHost: r.SMTPHost, SMTPPort: r.SMTPPort, SMTPSecurity: connect.Security(r.SMTPSecurity),
-			Username: r.Username, Enabled: r.Enabled, SaveSent: r.SaveSent, SaveDrafts: r.SaveDrafts, ReadOnly: r.ReadOnly,
-			SieveHost: r.SieveHost, SievePort: int(r.SievePort), SieveSecurity: connect.Security(r.SieveSecurity),
-		},
-		AuthMethod: AuthMethod(r.AuthMethod), Provider: r.OauthProvider, AuthServer: r.AuthServer, HasRules: r.HasRules,
-	}
-	if r.ReplyOn {
-		a.AutoReply = &AutoReply{r.ReplyFrom, r.ReplyUntil}
-	}
-	usable := s.box.Matches(r.SecretEnc)
-	a.HasPassword = usable && a.AuthMethod == Password
-	a.NeedsSignIn = !usable && a.AuthMethod == XOAuth2
-	return a
+// --- reading -----------------------------------------------------------------------
+
+// stored is an account with its logins, which can be the same.
+type stored struct {
+	Account
+	mailLogin, davLogin *storedLogin
 }
 
-func (s *Store) get(ctx context.Context, q *queries.Queries, userID, id int64) (Account, []byte, error) {
-	r, err := q.Account(ctx, queries.AccountParams{ID: id, UserID: userID})
-	if errors.Is(err, sql.ErrNoRows) {
-		err = ErrNotFound
-	}
+type storedLogin struct {
+	queries.LoginsRow
+	hosts []string
+}
+
+// load returns the accounts of a user in the order they were added, or only the one with an id.
+func (s *Store) load(ctx context.Context, q *queries.Queries, userID, id int64) (list []stored, err error) {
+	rows, err := q.Accounts(ctx, queries.AccountsParams{UserID: userID, AccountID: id})
 	if err != nil {
-		return Account{}, nil, err
+		return nil, err
 	}
-	a := s.account(r)
+	logins, err := q.Logins(ctx, queries.LoginsParams{UserID: userID, AccountID: id})
+	if err != nil {
+		return nil, err
+	}
+	byID := map[int64]*storedLogin{}
+	for _, l := range logins {
+		login := &storedLogin{LoginsRow: l}
+		if err := json.Unmarshal([]byte(l.Hosts), &login.hosts); err != nil {
+			return nil, fmt.Errorf("login %d: %w", l.ID, err)
+		}
+		byID[l.ID] = login
+	}
+	mails, err := q.MailSettings(ctx, queries.MailSettingsParams{UserID: userID, AccountID: id})
+	if err != nil {
+		return nil, err
+	}
+	davs, err := q.DAVSettings(ctx, queries.DAVSettingsParams{UserID: userID, AccountID: id})
+	if err != nil {
+		return nil, err
+	}
 	own, err := senders(ctx, q, userID, id)
-	a.Senders = own[id]
-	return a, r.SecretEnc, err
-}
-
-// List returns the user's accounts in the order they were added.
-func (s *Store) List(ctx context.Context, userID int64) ([]Account, error) {
-	own, err := senders(ctx, s.q, userID, 0)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.Accounts(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	list := []Account{} // not nil: it becomes [] in JSON
 	for _, r := range rows {
-		a := s.account(queries.AccountRow(r))
-		if a.Senders = own[a.ID]; a.Senders == nil {
-			continue // added between the two queries
+		a := stored{Account: Account{ID: r.ID, Name: r.Name, Color: r.Color, Enabled: r.Enabled, ReadOnly: r.ReadOnly}}
+		if i := slices.IndexFunc(mails, func(m queries.MailSettingsRow) bool { return m.AccountID == r.ID }); i >= 0 {
+			a.mailLogin = byID[mails[i].LoginID]
+			a.Mail = s.mail(mails[i], a.mailLogin)
+			a.Mail.Senders = own[r.ID]
+		}
+		if i := slices.IndexFunc(davs, func(d queries.DavSetting) bool { return d.AccountID == r.ID }); i >= 0 {
+			a.davLogin = byID[davs[i].LoginID]
+			a.DAV = s.dav(davs[i], a.davLogin, a.davLogin == a.mailLogin)
 		}
 		list = append(list, a)
 	}
 	return list, nil
 }
 
-// Create adds an account.
-func (s *Store) Create(ctx context.Context, userID int64, in Settings, password string) (Account, error) {
-	if err := checkPassword(password); err != nil {
-		return Account{}, err
+func (s *Store) mail(r queries.MailSettingsRow, l *storedLogin) *Mail {
+	m := &Mail{
+		MailSettings: MailSettings{
+			Email:    r.Email,
+			IMAPHost: r.IMAPHost, IMAPPort: r.IMAPPort, IMAPSecurity: connect.Security(r.IMAPSecurity),
+			SMTPHost: r.SMTPHost, SMTPPort: r.SMTPPort, SMTPSecurity: connect.Security(r.SMTPSecurity),
+			Username: l.Username, SaveSent: r.SaveSent, SaveDrafts: r.SaveDrafts,
+			SieveHost: r.SieveHost, SievePort: int(r.SievePort), SieveSecurity: connect.Security(r.SieveSecurity),
+		},
+		AuthMethod: AuthMethod(l.Method), Provider: l.OauthProvider, AuthServer: r.AuthServer, HasRules: r.HasRules,
 	}
-	a, _, err := s.create(ctx, userID, in, secret{value: password})
-	return a, err
+	if r.ReplyOn {
+		m.AutoReply = &AutoReply{r.ReplyFrom, r.ReplyUntil}
+	}
+	usable := s.box.Matches(l.SecretEnc)
+	m.HasPassword = usable && m.AuthMethod == Password
+	m.NeedsSignIn = !usable && m.AuthMethod == XOAuth2
+	return m
 }
 
-func (s *Store) create(ctx context.Context, userID int64, in Settings, sec secret) (a Account, sealed []byte, err error) {
-	if err := in.normalize(); err != nil {
-		return Account{}, nil, err
+func (s *Store) dav(r queries.DavSetting, l *storedLogin, shared bool) *DAV {
+	d := &DAV{DAVSettings: DAVSettings{Builtin: r.Builtin, Address: r.Address, ContactsAddress: r.ContactsAddress, MailLogin: shared, Username: l.Username}, HasPassword: s.box.Matches(l.SecretEnc)}
+	if d.Builtin {
+		d.Address = s.Builtin()
+		return d
 	}
-	if !s.HasKey() {
-		return Account{}, nil, secrets.ErrNoKey
+	own := d.addresses()
+	for _, host := range l.hosts {
+		if strings.HasPrefix(host, "https://") && !slices.Contains(own, host) {
+			d.AlsoTo = append(d.AlsoTo, host)
+		}
 	}
-	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		q := s.q.WithTx(tx)
-		id, err := q.AddAccount(ctx, queries.AddAccountParams{
-			UserID: userID, DisplayName: in.DisplayName, Email: in.Email, Color: text(in.Color),
-			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
-			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
-			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts, ReadOnly: in.ReadOnly,
-			SieveHost: in.SieveHost, SievePort: int64(in.SievePort), SieveSecurity: string(in.SieveSecurity),
-		})
-		if err != nil {
-			return err
-		}
-		// The encryption is bound to the id, so the row has to exist first.
-		if sealed, err = s.setSecret(ctx, q, id, sec); err != nil {
-			return err
-		}
-		if a, _, err = s.get(ctx, q, userID, id); err != nil {
-			return err
-		}
-		return nil
-	})
-	return a, sealed, err
+	return d
 }
 
-// Update changes an account. edit is applied to the current settings. A nil
-// password keeps the stored one, which is only allowed while the connection
-// settings stay the same: otherwise someone with access to an open session
-// could send the password to a server of their own.
-func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Settings) error, password *string) (Account, error) {
-	var sec *secret
-	if password != nil {
-		if err := checkPassword(*password); err != nil {
-			return Account{}, err
-		}
-		sec = &secret{value: *password}
+func (s *Store) get(ctx context.Context, q *queries.Queries, userID, id int64) (stored, error) {
+	if id == 0 { // would mean all
+		return stored{}, ErrNotFound
 	}
-	a, _, err := s.update(ctx, userID, id, edit, sec)
-	return a, err
+	list, err := s.load(ctx, q, userID, id)
+	if err == nil && len(list) == 0 {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return stored{}, err
+	}
+	return list[0], nil
 }
 
-func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Settings) error, sec *secret) (a Account, sealed []byte, err error) {
-	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		q := s.q.WithTx(tx)
-		a, _, err = s.get(ctx, q, userID, id)
-		if err != nil {
-			return err
-		}
-		before := a.Settings
-		if err := edit(&a.Settings); err != nil {
-			return err
-		}
-		if err := a.Settings.normalize(); err != nil {
-			return err
-		}
-		if sec == nil && !a.Settings.sameConnection(before) {
-			if a.AuthMethod == XOAuth2 {
-				return invalid.New(phrase.FixedServers.Say())
-			}
-			return ErrPasswordNeeded
-		}
+// view reads in one transaction, so that the parts of an account fit together.
+func (s *Store) view(ctx context.Context, see func(q *queries.Queries) error) error {
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error { return see(s.q.WithTx(tx)) })
+}
 
-		in := a.Settings
-		if !strings.EqualFold(in.Email, before.Email) && a.has(in.Email) {
-			return invalid.New(phrase.SenderExists.Say(in.Email))
+// List returns the user's accounts in the order they were added.
+func (s *Store) List(ctx context.Context, userID int64) ([]Account, error) {
+	out := []Account{} // not nil: it becomes [] in JSON
+	err := s.view(ctx, func(q *queries.Queries) error {
+		list, err := s.load(ctx, q, userID, 0)
+		for _, a := range list {
+			out = append(out, a.Account)
 		}
-		if err := q.UpdateAccount(ctx, queries.UpdateAccountParams{
-			DisplayName: in.DisplayName, Email: in.Email, Color: text(in.Color),
-			IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: string(in.IMAPSecurity),
-			SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: string(in.SMTPSecurity),
-			Username: in.Username, Enabled: in.Enabled, SaveSent: in.SaveSent, SaveDrafts: in.SaveDrafts, ReadOnly: in.ReadOnly,
-			SieveHost: in.SieveHost, SievePort: int64(in.SievePort), SieveSecurity: string(in.SieveSecurity),
-			UpdatedAt: db.Timestamp(time.Now()), ID: id,
-		}); err != nil {
-			return err
-		}
-		if s.mailHost(in.IMAPHost) != s.mailHost(before.IMAPHost) || in.IMAPPort != before.IMAPPort || in.Username != before.Username {
-			// This is another mailbox now. Its UIDs could match cached messages of
-			// the old one, so forget those.
-			for _, forget := range []func(context.Context, int64) error{q.ForgetMailboxes, q.ForgetAddresses, q.ForgetDraftCopies, q.ForgetPlaces} {
-				if err := forget(ctx, id); err != nil {
-					return err
-				}
-			}
-			if err := q.ForgetCopied(ctx, sql.NullInt64{Int64: id, Valid: true}); err != nil {
-				return err
-			}
-		}
-		if sec != nil {
-			if sealed, err = s.setSecret(ctx, q, id, *sec); err != nil {
-				return err
-			}
-		}
-		a, _, err = s.get(ctx, q, userID, id)
 		return err
 	})
-	return a, sealed, err
+	return out, err
+}
+
+// Get returns one account.
+func (s *Store) Get(ctx context.Context, userID, id int64) (Account, error) {
+	a, err := s.one(ctx, userID, id)
+	return a.Account, err
+}
+
+func (s *Store) one(ctx context.Context, userID, id int64) (a stored, err error) {
+	err = s.view(ctx, func(q *queries.Queries) (err error) {
+		a, err = s.get(ctx, q, userID, id)
+		return err
+	})
+	return a, err
 }
 
 // Count returns how many accounts a user has.
@@ -306,8 +339,273 @@ func (s *Store) Count(ctx context.Context, userID int64) (int, error) {
 	return int(n), err
 }
 
-// Delete removes an account and everything cached for it. It refuses while
-// messages wait in the outbox, because they exist nowhere else.
+// --- changing ------------------------------------------------------------------------
+
+// signIn is what one login becomes.
+type signIn struct {
+	old      *storedLogin // nil for a new one
+	username string
+	places   []string
+	secret   *secret // nil keeps the old one
+}
+
+// plan says what becomes of the logins of an account, or returns ErrPasswordNeeded if one of them
+// would go to a place that it was not entered for. dav is nil if it is that of the mail.
+func plan(was stored, in Settings, g given) (mail, dav *signIn, err error) {
+	if in.Mail != nil {
+		token := g.mail == nil && was.mailLogin != nil && was.mailLogin.Method == string(XOAuth2) || g.mail != nil && g.mail.provider != ""
+		mail = &signIn{old: was.mailLogin, username: in.Mail.Username, places: in.Mail.places(token), secret: g.mail}
+		if token && in.DAV != nil {
+			return nil, nil, invalid.New(phrase.MailOnly.Say(cmp.Or(MailOnly(in.Mail.IMAPHost), in.Mail.IMAPHost)))
+		}
+	}
+	switch {
+	case in.DAV == nil:
+	case in.DAV.MailLogin:
+		mail.places = append(mail.places, in.DAV.places()...)
+	default:
+		dav = &signIn{old: was.davLogin, username: in.DAV.Username, places: in.DAV.places(), secret: g.dav}
+		if mail != nil && was.davLogin == was.mailLogin {
+			dav.old = nil // it stays with the mail
+		}
+	}
+	for _, l := range []*signIn{mail, dav} {
+		if l == nil || l.secret != nil {
+			continue
+		}
+		if l.old == nil {
+			return nil, nil, ErrPasswordNeeded
+		}
+		if l.old.Username == l.username && !slices.ContainsFunc(l.places, func(p string) bool { return !slices.Contains(l.old.hosts, p) }) {
+			continue
+		}
+		if l.old.Method == string(XOAuth2) {
+			return nil, nil, invalid.New(phrase.FixedServers.Say())
+		}
+		return nil, nil, ErrPasswordNeeded
+	}
+	return mail, dav, nil
+}
+
+// put stores what one login becomes, and returns its id.
+func (s *Store) put(ctx context.Context, q *queries.Queries, accountID int64, l *signIn) (id int64, err error) {
+	if l.old != nil && l.secret == nil {
+		return l.old.ID, nil // nothing about it has changed
+	}
+	if l.old != nil {
+		id = l.old.ID
+	} else if id, err = q.AddLogin(ctx, queries.AddLoginParams{AccountID: accountID, Username: l.username}); err != nil {
+		return 0, err
+	}
+	sealed, err := s.box.Seal([]byte(l.secret.value), l.secret.context(id))
+	if err != nil {
+		return 0, err
+	}
+	places := append([]string{}, l.places...)
+	slices.Sort(places)
+	hosts, err := json.Marshal(slices.Compact(places))
+	if err != nil {
+		return 0, err
+	}
+	method, provider := Password, sql.NullString{}
+	if l.secret.provider != "" {
+		method, provider = XOAuth2, text(l.secret.provider)
+	}
+	return id, q.SetLogin(ctx, queries.SetLoginParams{Method: string(method), Username: l.username, OauthProvider: provider, SecretEnc: sealed, Hosts: string(hosts), ID: id})
+}
+
+// Create adds an account.
+func (s *Store) Create(ctx context.Context, userID int64, in Settings, p Passwords) (Account, error) {
+	g, err := p.secrets()
+	if err != nil {
+		return Account{}, err
+	}
+	a, err := s.create(ctx, userID, in, g)
+	return a.Account, err
+}
+
+func (s *Store) create(ctx context.Context, userID int64, in Settings, g given) (a stored, err error) {
+	in = in.clone()
+	if err := in.normalize(); err != nil {
+		return a, err
+	}
+	if !s.HasKey() {
+		return a, secrets.ErrNoKey
+	}
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		id, err := q.AddAccount(ctx, queries.AddAccountParams{UserID: userID, Name: in.Name, Color: in.Color, Enabled: in.Enabled, ReadOnly: in.ReadOnly})
+		if err != nil {
+			return err
+		}
+		a, err = s.write(ctx, q, userID, stored{Account: Account{ID: id}}, in, g)
+		return err
+	})
+	return a, err
+}
+
+// Update changes an account. edit is applied to the current settings, and can also give it
+// mail or calendars, or take them away.
+func (s *Store) Update(ctx context.Context, userID, id int64, edit func(*Settings) error, p Passwords) (Account, error) {
+	g, err := p.secrets()
+	if err != nil {
+		return Account{}, err
+	}
+	a, err := s.update(ctx, userID, id, edit, g)
+	return a.Account, err
+}
+
+func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Settings) error, g given) (a stored, err error) {
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		was, err := s.get(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
+		in, err := changed(was, edit)
+		if err != nil {
+			return err
+		}
+		if err := q.UpdateAccount(ctx, queries.UpdateAccountParams{Name: in.Name, Color: in.Color, Enabled: in.Enabled, ReadOnly: in.ReadOnly, UpdatedAt: db.Timestamp(time.Now()), ID: id}); err != nil {
+			return err
+		}
+		a, err = s.write(ctx, q, userID, was, in, g)
+		return err
+	})
+	return a, err
+}
+
+// changed returns the settings after a change, cleaned and checked.
+func changed(was stored, edit func(*Settings) error) (in Settings, err error) {
+	in = was.Settings()
+	if err := edit(&in); err != nil {
+		return in, err
+	}
+	return in, in.normalize()
+}
+
+// write stores the logins and the settings of an account, and forgets what belongs to servers that it
+// does not have any more. It returns the account as it is then.
+func (s *Store) write(ctx context.Context, q *queries.Queries, userID int64, was stored, in Settings, g given) (a stored, err error) {
+	id := was.ID
+	mail, dav, err := plan(was, in, g)
+	if err != nil {
+		return a, err
+	}
+	if was.DAV != nil && in.DAV != nil && was.DAV.Builtin != in.DAV.Builtin {
+		return a, invalid.New(phrase.Untranslated("the built-in server is an account of its own"))
+	}
+	if in.DAV != nil && in.DAV.Builtin && was.DAV == nil {
+		if s.builtin == nil {
+			return a, ErrNoBuiltin
+		}
+		if has, err := q.HasBuiltin(ctx, queries.HasBuiltinParams{UserID: userID, AccountID: id}); err != nil {
+			return a, err
+		} else if has {
+			return a, invalid.New(phrase.BuiltinOnce.Say())
+		}
+	}
+	if m := in.Mail; m != nil && was.Mail != nil && !strings.EqualFold(m.Email, was.Mail.Email) && was.has(m.Email) {
+		return a, invalid.New(phrase.SenderExists.Say(m.Email))
+	}
+
+	// First what goes, because the login of something can stay with the rest.
+	switch {
+	case was.Mail == nil:
+	case in.Mail == nil:
+		if err := removeMail(ctx, q, id); err != nil {
+			return a, err
+		}
+	case s.mailHost(in.Mail.IMAPHost) != s.mailHost(was.Mail.IMAPHost) || in.Mail.IMAPPort != was.Mail.IMAPPort || in.Mail.Username != was.Mail.Username:
+		// This is another mailbox now. Its UIDs could match cached messages of
+		// the old one, so forget those.
+		if err := forgetMailbox(ctx, q, id); err != nil {
+			return a, err
+		}
+	}
+	if was.DAV != nil && (in.DAV == nil || in.DAV.server() != was.DAV.normalized().server()) {
+		if err := q.ForgetCollections(ctx, number(id)); err != nil {
+			return a, err
+		}
+		if in.DAV == nil {
+			if err := q.DeleteDAVSettings(ctx, id); err != nil {
+				return a, err
+			}
+		}
+	}
+
+	var mailLogin, davLogin int64
+	if m := in.Mail; m != nil {
+		if mailLogin, err = s.put(ctx, q, id, mail); err != nil {
+			return a, err
+		}
+		if err := q.PutMailSettings(ctx, queries.PutMailSettingsParams{
+			AccountID: id, LoginID: mailLogin, Email: m.Email,
+			IMAPHost: m.IMAPHost, IMAPPort: m.IMAPPort, IMAPSecurity: string(m.IMAPSecurity),
+			SMTPHost: m.SMTPHost, SMTPPort: m.SMTPPort, SMTPSecurity: string(m.SMTPSecurity),
+			SieveHost: m.SieveHost, SievePort: int64(m.SievePort), SieveSecurity: string(m.SieveSecurity),
+			SaveSent: m.SaveSent, SaveDrafts: m.SaveDrafts,
+		}); err != nil {
+			return a, err
+		}
+	}
+	if d := in.DAV; d != nil {
+		if davLogin = mailLogin; dav != nil {
+			if davLogin, err = s.put(ctx, q, id, dav); err != nil {
+				return a, err
+			}
+		}
+		if err := q.PutDAVSettings(ctx, queries.PutDAVSettingsParams{AccountID: id, LoginID: davLogin, Builtin: d.Builtin, Address: d.Address, ContactsAddress: d.ContactsAddress}); err != nil {
+			return a, err
+		}
+	}
+	if err := q.DeleteOtherLogins(ctx, queries.DeleteOtherLoginsParams{AccountID: id, MailLogin: mailLogin, DavLogin: davLogin}); err != nil {
+		return a, err
+	}
+	return s.get(ctx, q, userID, id)
+}
+
+// normalized is without the address of the built-in server, which is only for reading.
+func (d DAV) normalized() DAVSettings {
+	if d.Builtin {
+		d.Address = ""
+	}
+	return d.DAVSettings
+}
+
+func forgetMailbox(ctx context.Context, q *queries.Queries, id int64) error {
+	for _, forget := range []func(context.Context, int64) error{q.ForgetMailboxes, q.ForgetAddresses, q.ForgetDraftCopies, q.ForgetPlaces} {
+		if err := forget(ctx, id); err != nil {
+			return err
+		}
+	}
+	return q.ForgetCopied(ctx, number(id))
+}
+
+// removeMail takes the mail out of an account: the copy of it, the addresses to send from, and
+// the share of all of it. The server is not asked and keeps everything. Drafts stay.
+func removeMail(ctx context.Context, q *queries.Queries, id int64) error {
+	if unsent, err := q.HasUnsent(ctx, id); err != nil {
+		return err
+	} else if unsent {
+		return ErrUnsent
+	}
+	if err := forgetMailbox(ctx, q, id); err != nil {
+		return err
+	}
+	if err := errors.Join(q.DetachDrafts(ctx, number(id)), q.EndMailShares(ctx, number(id))); err != nil {
+		return err
+	}
+	for _, forget := range []func(context.Context, int64) error{q.ForgetSenders, q.ForgetConversationIDs, q.ForgetLater, q.ForgetAwaited, q.DeleteMailSettings} {
+		if err := forget(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Delete removes an account and everything cached for it, mail and calendars alike. It refuses
+// while messages wait in the outbox, because they exist nowhere else.
 func (s *Store) Delete(ctx context.Context, userID, id int64) error {
 	deleted, err := s.q.DeleteAccount(ctx, queries.DeleteAccountParams{ID: id, UserID: userID})
 	if err != nil || deleted > 0 {
@@ -319,130 +617,9 @@ func (s *Store) Delete(ctx context.Context, userID, id int64) error {
 	return ErrUnsent
 }
 
-// Servers returns how to connect with the given settings. If password is nil,
-// the stored password of account id is used, under the same condition as in
-// Update. A read-only account has no server for sending.
-func (s *Store) Servers(ctx context.Context, userID, id int64, in Settings, password *string) (imap, smtp connect.Server, err error) {
-	if err := in.normalize(); err != nil {
-		return imap, smtp, err
-	}
-	if password != nil {
-		if err := checkPassword(*password); err != nil {
-			return imap, smtp, err
-		}
-		l := login{password: *password}
-		return in.imapServer(l), in.smtpServer(l), nil
-	}
-	a, sealed, err := s.get(ctx, s.q, userID, id)
-	if err != nil {
-		return imap, smtp, err
-	}
-	if !in.sameConnection(a.Settings) {
-		return imap, smtp, ErrPasswordNeeded
-	}
-	l, err := s.login(a, sealed)
-	return in.imapServer(l), in.smtpServer(l), err
-}
-
-// Get returns one account.
-func (s *Store) Get(ctx context.Context, userID, id int64) (Account, error) {
-	a, _, err := s.get(ctx, s.q, userID, id)
-	return a, err
-}
-
-// ForSync is what background work needs to know about an account.
-type ForSync struct {
-	UserID   int64
-	Enabled  bool
-	SaveSent bool
-	ReadOnly bool // see ErrReadOnly
-	IMAP     connect.Server
-	SMTP     connect.Server // not for a read-only account
-	// Sieve is for rules, and empty where Scrinium cannot change them: not for a read-only
-	// account, nor for one of an OAuth provider, none of which has such a server.
-	Sieve connect.Server
-}
-
-// ForSync returns an account of any user. It is not for use by the API. If
-// only the password or token is unusable, the rest is returned along with the error.
-func (s *Store) ForSync(ctx context.Context, id int64) (out ForSync, err error) {
-	if out.UserID, err = s.q.AccountUser(ctx, id); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			err = ErrNotFound
-		}
-		return out, err
-	}
-	a, sealed, err := s.get(ctx, s.q, out.UserID, id)
-	if err != nil {
-		return out, err
-	}
-	out.Enabled, out.SaveSent, out.ReadOnly = a.Enabled, a.SaveSent, a.ReadOnly
-	l, err := s.login(a, sealed)
-	out.IMAP, out.SMTP = a.imapServer(l), a.smtpServer(l)
-	if a.AuthMethod == Password && !a.ReadOnly {
-		out.Sieve = a.sieveServer(l)
-	}
-	return out, err
-}
-
-// IDs returns the accounts of all users.
-func (s *Store) IDs(ctx context.Context) ([]int64, error) { return s.q.AccountIDs(ctx) }
-
-// login is what an account proves its identity with.
-type login struct {
-	password string
-	token    func(ctx context.Context, refused string) (string, error)
-}
-
-// login decrypts the stored password, or prepares getting access tokens.
-func (s *Store) login(a Account, sealed []byte) (login, error) {
-	if a.AuthMethod == XOAuth2 {
-		return s.tokenLogin(a, sealed)
-	}
-	if len(sealed) == 0 {
-		return login{}, ErrPasswordNeeded
-	}
-	plain, err := s.box.Open(sealed, secret{}.context(a.ID))
-	if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) {
-		return login{}, ErrPasswordNeeded
-	}
-	return login{password: string(plain)}, err
-}
-
-func (in Settings) imapServer(l login) connect.Server {
-	return connect.Server{Host: in.IMAPHost, Port: in.IMAPPort, Security: in.IMAPSecurity, Username: in.Username, Password: l.password, Token: l.token}
-}
-
-// smtpServer is empty for a read-only account, whatever it has from before.
-func (in Settings) smtpServer(l login) connect.Server {
-	if in.ReadOnly {
-		return connect.Server{}
-	}
-	return connect.Server{Host: in.SMTPHost, Port: in.SMTPPort, Security: in.SMTPSecurity, Username: in.Username, Password: l.password, Token: l.token}
-}
-
-const sievePort = 4190
-
-func (in Settings) sieveServer(l login) connect.Server {
-	s := connect.Server{Host: in.SieveHost, Port: in.SievePort, Security: in.SieveSecurity, Username: in.Username, Password: l.password}
-	if s.Host == "" {
-		s.Host = in.IMAPHost
-	}
-	if s.Port == 0 {
-		s.Port = sievePort
-	}
-	if s.Security == "" {
-		// The password only goes out unencrypted where the user has allowed that already.
-		if s.Security = connect.StartTLS; in.IMAPSecurity == connect.None {
-			s.Security = connect.None
-		}
-	}
-	return s
-}
-
 // SetRules remembers what was seen in the script on the server. It tells whether that is new.
 func (s *Store) SetRules(ctx context.Context, id int64, has bool, reply *AutoReply) (changed bool, err error) {
-	p := queries.SetRulesParams{HasRules: has, ID: id}
+	p := queries.SetRulesParams{HasRules: has, AccountID: id}
 	if reply != nil {
 		p.ReplyOn, p.ReplyFrom, p.ReplyUntil = true, reply.From, reply.Until
 	}
@@ -450,124 +627,24 @@ func (s *Store) SetRules(ctx context.Context, id int64, has bool, reply *AutoRep
 	return n > 0, err
 }
 
+// --- secrets ---------------------------------------------------------------------------
+
 // secret is a password, or a refresh token of a provider.
 type secret struct {
 	value    string
 	provider string // empty for a password
 }
 
-// context binds an encrypted secret to its account and kind, so that a
-// password cannot be used as a token, or the other way round.
-func (sec secret) context(id int64) string {
+// context binds an encrypted secret to its login and kind, so that a password cannot be used
+// as a token, or the other way round. Migration 0044 uses the same texts.
+func (sec secret) context(loginID int64) string {
 	if sec.provider != "" {
-		return fmt.Sprintf("account:%d:oauth:%s", id, sec.provider)
+		return fmt.Sprintf("login:%d:oauth:%s", loginID, sec.provider)
 	}
-	return fmt.Sprintf("account:%d:secret", id)
-}
-
-func (s *Store) setSecret(ctx context.Context, q *queries.Queries, id int64, sec secret) (sealed []byte, err error) {
-	if sealed, err = s.box.Seal([]byte(sec.value), sec.context(id)); err != nil {
-		return nil, err
-	}
-	method, provider := Password, sql.NullString{}
-	if sec.provider != "" {
-		method, provider = XOAuth2, text(sec.provider)
-	}
-	return sealed, q.SetSecret(ctx, queries.SetSecretParams{AuthMethod: string(method), OauthProvider: provider, SecretEnc: sealed, ID: id})
+	return fmt.Sprintf("login:%d:password", loginID)
 }
 
 // text is for columns that can be NULL. An empty text is not.
 func text(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
 
-// sameConnection reports whether the password would go to the same place.
-func (in Settings) sameConnection(other Settings) bool {
-	return in.IMAPHost == other.IMAPHost && in.IMAPPort == other.IMAPPort && in.IMAPSecurity == other.IMAPSecurity &&
-		in.SMTPHost == other.SMTPHost && in.SMTPPort == other.SMTPPort && in.SMTPSecurity == other.SMTPSecurity &&
-		in.SieveHost == other.SieveHost && in.SievePort == other.SievePort && in.SieveSecurity == other.SieveSecurity &&
-		in.Username == other.Username
-}
-
-var (
-	validColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
-	validHost  = regexp.MustCompile(`^[a-z0-9_:]([a-z0-9._:-]{0,252})$`) // name, IPv4 or IPv6
-)
-
-const defaultColor = "#1f4e79"
-
-// normalize cleans up and checks the settings.
-func (in *Settings) normalize() error {
-	in.Email = strings.TrimSpace(in.Email)
-	in.DisplayName = strings.TrimSpace(in.DisplayName)
-	in.Username = strings.TrimSpace(in.Username)
-	in.Color = strings.ToLower(in.Color)
-	in.IMAPHost = strings.ToLower(strings.TrimSpace(in.IMAPHost))
-	in.SMTPHost = strings.ToLower(strings.TrimSpace(in.SMTPHost))
-	in.SieveHost = strings.ToLower(strings.TrimSpace(in.SieveHost))
-	if in.DisplayName == "" {
-		in.DisplayName = in.Email
-	}
-	if in.Color == "" {
-		in.Color = defaultColor
-	}
-
-	if addr, err := mail.ParseAddress(in.Email); err != nil || addr.Address != in.Email || len(in.Email) > 254 {
-		return invalid.New(phrase.BadEmail.Say())
-	}
-	if utf8.RuneCountInString(in.DisplayName) > 100 || hasControl(in.DisplayName) {
-		return invalid.New(phrase.BadAccountName.Say())
-	}
-	if !validColor.MatchString(in.Color) {
-		return invalid.New(phrase.BadColor.Say())
-	}
-	if in.Username == "" || len(in.Username) > 320 || hasControl(in.Username) {
-		return invalid.New(phrase.EnterMailUser.Say())
-	}
-	withoutSMTP := in.ReadOnly && in.SMTPHost == ""
-	if withoutSMTP {
-		in.SMTPPort, in.SMTPSecurity = 465, connect.TLS // to begin with, if it ever gets one
-	}
-	for _, s := range []struct {
-		name     string
-		host     string
-		port     int
-		security connect.Security
-	}{
-		{"IMAP", in.IMAPHost, in.IMAPPort, in.IMAPSecurity},
-		{"SMTP", in.SMTPHost, in.SMTPPort, in.SMTPSecurity},
-	} {
-		if s.name == "SMTP" && withoutSMTP {
-			continue
-		}
-		if !validHost.MatchString(s.host) {
-			return invalid.New(phrase.BadHost.Say(s.name))
-		}
-		if s.port < 1 || s.port > 65535 {
-			return invalid.New(phrase.BadPort.Say(s.name))
-		}
-		switch s.security {
-		case connect.TLS, connect.StartTLS, connect.None:
-		default:
-			return invalid.New(phrase.BadSecurity.Say(s.name))
-		}
-	}
-	switch {
-	case in.SieveHost != "" && !validHost.MatchString(in.SieveHost):
-		return invalid.New(phrase.BadHost.Say("ManageSieve"))
-	case in.SievePort < 0 || in.SievePort > 65535:
-		return invalid.New(phrase.BadPort.Say("ManageSieve"))
-	}
-	switch in.SieveSecurity {
-	case "", connect.TLS, connect.StartTLS, connect.None:
-		return nil
-	}
-	return invalid.New(phrase.BadSecurity.Say("ManageSieve"))
-}
-
-func checkPassword(password string) error {
-	if password == "" || len(password) > 1024 || !utf8.ValidString(password) || hasControl(password) {
-		return invalid.New(phrase.EnterMailPassword.Say())
-	}
-	return nil
-}
-
-func hasControl(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
+func number(n int64) sql.NullInt64 { return sql.NullInt64{Int64: n, Valid: true} }

@@ -42,9 +42,10 @@ func readTask(data, uid string) (string, davstore.Index, error) {
 
 // TaskList is a calendar that can hold tasks. Most hold nothing else.
 type TaskList struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Color string `json:"color"` // like that of a calendar
+	ID        int64  `json:"id"`
+	AccountID *int64 `json:"accountId"` // null for what others share
+	Name      string `json:"name"`
+	Color     string `json:"color"` // like that of a calendar
 	// Open is how many tasks there are to do.
 	Open           int  `json:"open"`
 	ReadOnly       bool `json:"readOnly"`
@@ -66,13 +67,13 @@ func (s *Store) TaskLists(ctx context.Context, userID int64) ([]TaskList, error)
 	}
 	out := []TaskList{}
 	for _, c := range rows {
-		out = append(out, TaskList{ID: c.ID, Name: c.Name, Color: c.Color, Open: int(c.Open), ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
+		out = append(out, TaskList{ID: c.ID, AccountID: davstore.Of(c.AccountID), Name: c.Name, Color: c.Color, Open: int(c.Open), ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
 			Unreadable: int(c.Unreadable), NoRepeats: c.RepeatsLost})
 	}
 	shared, err := s.q.SharedTaskLists(ctx, userID)
 	for _, c := range shared {
 		out = append(out, TaskList{ID: c.ID, Name: c.Name, Color: c.Color, Open: int(c.Open), ReadOnly: !c.Writable, ServerReadOnly: !c.Writable, Hidden: c.Hidden,
-			NoRepeats: c.RepeatsLost, Owner: &davstore.Owner{Name: c.Owner, ShareID: c.ShareID, UserID: c.OwnerID}})
+			NoRepeats: c.RepeatsLost, Owner: &davstore.Owner{Name: c.Owner, ShareID: c.ShareID, UserID: c.OwnerID, AccountID: c.AccountID}})
 	}
 	return out, err
 }

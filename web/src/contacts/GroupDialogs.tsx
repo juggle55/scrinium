@@ -7,7 +7,7 @@ import { Buttons, Modal } from "../Modal";
 import { Failure } from "../parts";
 import { contactsQuery, groupsQuery, reloadContacts } from "../queries";
 import { queryClient } from "../session";
-import { collectionLabel } from "../sharing";
+import { useCollectionLabel } from "../davStatus";
 import { Button } from "../ui/Button";
 import { Check, Field, Input, Select } from "../ui/Field";
 import { SearchField } from "../ui/SearchField";
@@ -17,6 +17,7 @@ import { canChange, groupKey, sortGroups } from "./groups.ts";
 
 /** Creates a group, and goes on with its members. Or gives one another name. */
 export function GroupDialog({ group }: { group?: ContactGroup }) {
+  const label = useCollectionLabel();
   const books = useBooks().filter((b) => !b.readOnly);
   const [name, setName] = useState(group?.name ?? "");
   const [book, setBook] = useState<number>();
@@ -66,7 +67,7 @@ export function GroupDialog({ group }: { group?: ContactGroup }) {
             <Select value={addressBookId} onChange={(e) => setBook(Number(e.target.value))}>
               {books.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {collectionLabel(b)}
+                  {label(b)}
                 </option>
               ))}
             </Select>

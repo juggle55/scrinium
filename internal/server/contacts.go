@@ -53,7 +53,8 @@ func contactError(err error) error {
 // addressBooksResponse has the address books as they were loaded last.
 type addressBooksResponse struct {
 	AddressBooks []contacts.AddressBook `json:"addressBooks"`
-	Status       *davstore.Status       `json:"status"` // null without a login
+	// Statuses are those of the accounts that have contacts, also while they have no address books yet.
+	Statuses []davstore.AccountStatus `json:"statuses"`
 }
 
 // listAddressBooks returns the address books as they were loaded last, with those that others share.
@@ -62,7 +63,7 @@ func (s *server) listAddressBooks(ctx context.Context, _ none) (addressBooksResp
 	for _, b := range list {
 		s.ownerState(b.Owner, contacts.Kind)
 	}
-	return addressBooksResponse{list, s.opts.DAVSync.Status(userID(ctx), contacts.Kind)}, err
+	return addressBooksResponse{list, s.opts.DAVSync.Statuses(userID(ctx), contacts.Kind)}, err
 }
 
 // refreshAddressBooks starts a sync and does not wait for it.
@@ -73,11 +74,15 @@ func (s *server) refreshAddressBooks(ctx context.Context, _ none) error {
 
 // newAddressBook is an address book to create.
 type newAddressBook struct {
-	Name string `json:"name"`
+	AccountID int64  `json:"accountId"`
+	Name      string `json:"name"`
 }
 
 func (s *server) createAddressBook(ctx context.Context, in with[newAddressBook]) error {
-	_, err := s.opts.ContactsEditor.CreateAddressBook(ctx, userID(ctx), in.Body.Name)
+	_, err := s.may(ctx, access.Write, access.CalendarServer, in.Body.AccountID)
+	if err == nil {
+		_, err = s.opts.ContactsEditor.CreateAddressBook(ctx, in.Body.AccountID, in.Body.Name)
+	}
 	return contactError(err)
 }
 

@@ -170,7 +170,7 @@ contacts can be dragged; shortcuts can be changed. Each task rewrites what it ch
   place of the entry. So neither a form that was saved nor an area opened from elsewhere comes up again.
 - **The focus** goes to the heading of an area, and on the way back to the entry that was open (`data-entry`).
 - **What needs the user** (`attention.ts`) has a dot at its area: an account that has stopped, or without a
-  password that can be read, a sign-in or a name for others, the login to the calendar server, and a passkey that
+  password that can be read, a sign-in or a name for others, also if only its calendars or contacts have stopped, and a passkey that
   may have a copy. An account that is tried again by itself has none.
 - **Each preference is stored at once** and shows at once (`usePreferences`). If that fails, it goes back and says why.
 - **Pausing an account is not part of its form,** so saving does not undo what another window did.

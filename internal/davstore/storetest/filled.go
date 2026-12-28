@@ -9,6 +9,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 )
 
 // Filled returns a store without a server that has n objects of user 1, for
@@ -23,8 +24,8 @@ func Filled(tb testing.TB, kind *davstore.Kind, n int, data func(i int) string) 
 	tb.Cleanup(func() { database.Close() })
 	err = db.Transaction(ctx, database, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'a', 'x');
-			INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (1, 'a', 'x');
-			INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (1, 1, '` + kind.Name + `', '/a/', 'A', '', 0)`); err != nil {
+			` + dbtest.DAVAccount(1, 1) + `
+			INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1, 1, 1, '` + kind.Name + `', '/a/', 'A', '', 0)`); err != nil {
 			return err
 		}
 		for i := range n {
@@ -45,5 +46,5 @@ func Filled(tb testing.TB, kind *davstore.Kind, n int, data func(i int) string) 
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return davstore.NewStore(database, nil, nil, kind)
+	return davstore.NewStore(database, nil, kind)
 }

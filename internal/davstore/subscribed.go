@@ -14,14 +14,11 @@ import (
 // their own. They are always read-only, and the Syncer does not know them. What loads them
 // is package feeds.
 
-// AddSubscribed creates an empty collection. more stores what else belongs to it. The user
-// needs no login for it.
+// AddSubscribed creates an empty collection. more stores what else belongs to it. It belongs to
+// the user, and to no account.
 func (s *Store) AddSubscribed(ctx context.Context, userID int64, kind *Kind, name, color string, more func(tx *sql.Tx, id int64) error) (id int64, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := q.AddWithoutLogin(ctx, userID); err != nil {
-			return err
-		}
 		if id, err = q.AddSubscribed(ctx, queries.AddSubscribedParams{UserID: userID, Kind: kind.Name, Path: "address:" + NewUID(), Name: name, Color: color}); err != nil {
 			return err
 		}
@@ -47,17 +44,11 @@ func (s *Store) ChangeSubscribed(ctx context.Context, userID, id int64, name, co
 
 // RemoveSubscribed forgets a collection and everything in it.
 func (s *Store) RemoveSubscribed(ctx context.Context, userID, id int64) error {
-	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		q := s.q.WithTx(tx)
-		found, err := q.DeleteSubscribed(ctx, queries.DeleteSubscribedParams{ID: id, UserID: userID})
-		if err == nil && found == 0 {
-			err = ErrNoCollection
-		}
-		if err != nil {
-			return err
-		}
-		return q.DeleteUnused(ctx, userID)
-	})
+	found, err := s.q.DeleteSubscribed(ctx, queries.DeleteSubscribedParams{ID: id, UserID: userID})
+	if err == nil && found == 0 {
+		err = ErrNoCollection
+	}
+	return err
 }
 
 // StoreSubscribed makes a collection equal to items. Those whose ETag is the same stay as they

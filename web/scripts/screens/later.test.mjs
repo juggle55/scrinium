@@ -5,7 +5,7 @@ import { describe } from "node:test";
 import { ask, click, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
 
 const listed = "all('[data-list] li[data-message]').length > 0";
-const notice = "document.querySelector('body [role=status].fixed')?.innerText ?? ''";
+const notice = "(document.querySelector('body [role=status].fixed')?.innerText ?? '')";
 const dialog = "document.querySelector('dialog[open]')";
 const presets = `[...${dialog}.querySelectorAll("button")].map((b) => b.innerText.split("\\n")[0])`;
 const line = "all('main [data-later]').map((l) => l.innerText).join('|')";

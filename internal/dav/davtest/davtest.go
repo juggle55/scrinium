@@ -52,6 +52,18 @@ func Each(t *testing.T, radicaleUser string, test func(t *testing.T, s Server)) 
 	})
 }
 
+// Both runs a test that needs both servers at once, under the same conditions as Each.
+func Both(t *testing.T, radicaleUser string, test func(t *testing.T, radicale, rustical Server)) {
+	t.Helper()
+	Each(t, radicaleUser, func(t *testing.T, s Server) {
+		if s.Name != "RustiCal" {
+			return
+		}
+		reachable(t, "localhost:5232", os.Getenv("SCRINIUM_TEST_RADICALE") != "")
+		test(t, Server{"Radicale", address("http://localhost:5232"), radicaleUser, "pass", "/" + radicaleUser + "/", "/" + radicaleUser + "/"}, s)
+	})
+}
+
 // alone waits until no other test uses RustiCal. There is only one user for all
 // packages, which go test runs at the same time, and what one test creates
 // would be in the way of another: an import, for example, looks for contacts in

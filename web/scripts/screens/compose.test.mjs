@@ -536,7 +536,7 @@ inBrowser("suggestions for recipients, with the keyboard and the mouse", "/", { 
 inBrowser("the sender: its dot, its signature, and only a line if there is one", "/", { ...wide, ...never }, async (page, api) => {
   await until(page, loaded);
   api.drafts.push(draft({ text: "Hello\n\n-- \nRobin Taylor\n4 Linden Street, 12345 Springfield" }));
-  const signature = api.accounts[0].senders[0].signature;
+  const signature = api.accounts[0].mail.senders[0].signature;
   api.drafts[0].text = `Hello\n\n-- \n${signature}`;
   await visit(page, "/compose/7");
   const from = "document.querySelector('[data-compose] select[aria-label=Von]')";

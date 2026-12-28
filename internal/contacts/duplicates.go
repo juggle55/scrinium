@@ -43,7 +43,8 @@ const (
 	maxDuplicates = 200
 )
 
-// Duplicates returns contacts of a user that look the same, in address books that can be changed.
+// Duplicates returns contacts of a user that look the same, in address books that can be changed. Both are
+// always in the same account: many have the same people at two providers, and nothing is taken from one of them.
 // Those with the most in common come first.
 func (s *Store) Duplicates(ctx context.Context, userID int64) ([]Duplicate, error) {
 	list, err := s.contacts(ctx, `(c.user_id = ? AND c.writable AND ? <> 0)`, ` ORDER BY k.object_id`, userID)
@@ -54,9 +55,9 @@ func (s *Store) Duplicates(ctx context.Context, userID int64) ([]Duplicate, erro
 	if err != nil {
 		return nil, err
 	}
-	uids := map[int64]string{}
+	uids, accounts := map[int64]string{}, map[int64]int64{}
 	for _, r := range rows {
-		uids[r.ObjectID] = r.UID
+		uids[r.ObjectID], accounts[r.ObjectID] = r.UID, r.AccountID
 	}
 	known, err := s.q.NotDuplicates(ctx, userID)
 	if err != nil {
@@ -81,11 +82,16 @@ func (s *Store) Duplicates(ctx context.Context, userID int64) ([]Duplicate, erro
 		}
 	}
 	by := func(same SameIn, keys func(c *Contact) []string, equal func(a, b *Contact) bool) {
-		sharing := map[string][]*Contact{}
+		type inAccount struct {
+			id  int64
+			key string
+		}
+		sharing := map[inAccount][]*Contact{}
 		for i := range list {
 			for _, key := range keys(&list[i]) {
-				if at := sharing[key]; key != "" && (len(at) == 0 || at[len(at)-1] != &list[i]) {
-					sharing[key] = append(at, &list[i])
+				here := inAccount{accounts[list[i].ID], key}
+				if at := sharing[here]; key != "" && (len(at) == 0 || at[len(at)-1] != &list[i]) {
+					sharing[here] = append(at, &list[i])
 				}
 			}
 		}
@@ -165,7 +171,7 @@ func ordered(a, b string) [2]string { return [2]string{min(a, b), max(a, b)} }
 
 // NotTheSame remembers that two contacts of a user are not the same.
 func (d *Editor) NotTheSame(ctx context.Context, userID, contact, other int64) error {
-	uids, err := d.uids(ctx, userID, []int64{contact, other})
+	uids, err := d.uids(ctx, userID, 0, []int64{contact, other})
 	if err != nil {
 		return err
 	}
@@ -203,6 +209,9 @@ func (d *Editor) open(ctx context.Context, userID int64, m Merger) (s *davstore.
 		return nil, keep, remove, d.explain(ctx, err, userID, m.Keep)
 	}
 	_, remove, err = d.dav.Open(ctx, userID, m.Remove, m.RemoveETag)
+	if err == nil && remove.AccountID != keep.AccountID {
+		return nil, keep, remove, davstore.ErrOtherAccount
+	}
 	return s, keep, remove, d.explain(ctx, err, userID, m.Remove)
 }
 
@@ -246,7 +255,7 @@ func (d *Editor) Merge(ctx context.Context, userID int64, m Merger) (out Merged,
 	// Known before anything has changed.
 	from, _, _ := Kind.Read(remove.Data)
 	to, _, _ := Kind.Read(text)
-	groups, err := d.store.q.GroupsWith(ctx, queries.GroupsWithParams{UID: vcard.Ref(from), UserID: userID})
+	groups, err := d.store.q.GroupsWith(ctx, queries.GroupsWithParams{UID: vcard.Ref(from), AccountID: keep.AccountID})
 	if err != nil {
 		return out, err
 	}

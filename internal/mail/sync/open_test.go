@@ -93,7 +93,7 @@ func TestChangedAccountForgetsOpenedMessages(t *testing.T) {
 
 	wrong := "wrong"
 	e.must(e.manager.Change(e.account.ID, func() error {
-		_, err := e.store.Update(ctx, userID, e.account.ID, func(*accounts.Settings) error { return nil }, &wrong)
+		_, err := e.store.Update(ctx, userID, e.account.ID, func(*accounts.Settings) error { return nil }, accounts.MailPassword(wrong))
 		return err
 	}))
 	if _, err := e.manager.Open(ctx, l); err == nil {

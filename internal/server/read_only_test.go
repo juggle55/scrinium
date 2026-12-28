@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -83,6 +82,7 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/accounts":                         {takesNothing},
 	"POST /api/v1/accounts/test":                    {needsServer},
 	"POST /api/v1/accounts/refresh":                 {takesNothing},
+	"POST /api/v1/accounts/calendar-server":         {takesNothing},
 	"PATCH /api/v1/accounts/{id}":                   {onlyHere},
 	"DELETE /api/v1/accounts/{id}":                  {onlyHere}, // but not while it has messages to send
 	"PUT /api/v1/accounts/{id}/rules":               {account},
@@ -129,10 +129,7 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/outbox/{id}/edit":   {onlyHere},
 	"DELETE /api/v1/outbox/{id}":      {onlyHere},
 
-	"PUT /api/v1/dav/account":    {takesNothing},
-	"DELETE /api/v1/dav/account": {takesNothing},
-
-	"POST /api/v1/calendars":                      {takesNothing},
+	"POST /api/v1/calendars":                      {account},
 	"POST /api/v1/calendars/refresh":              {takesNothing},
 	"PATCH /api/v1/calendars/birthdays":           {takesNothing},
 	"POST /api/v1/calendars/subscriptions":        {takesNothing},
@@ -148,14 +145,14 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/calendar/events/{id}/answer":    {oneCalendar},
 	"POST /api/v1/calendar/events/{id}/invite":    {oneCalendar},
 
-	"POST /api/v1/tasks/lists":  {takesNothing},
+	"POST /api/v1/tasks/lists":  {account},
 	"POST /api/v1/search/tasks": {takesNothing},
 	"POST /api/v1/tasks":        {oneCalendar, oneCalendar},
 	"POST /api/v1/tasks/undo":   {oneCalendar},
 	"PUT /api/v1/tasks/{id}":    {oneCalendar, oneCalendar, oneCalendar},
 	"DELETE /api/v1/tasks/{id}": {oneCalendar},
 
-	"POST /api/v1/address-books":              {takesNothing},
+	"POST /api/v1/address-books":              {account},
 	"POST /api/v1/address-books/refresh":      {takesNothing},
 	"PATCH /api/v1/address-books/{id}":        {onlyHere, addressBook},
 	"DELETE /api/v1/address-books/{id}":       {addressBook},
@@ -174,8 +171,8 @@ var whenReadOnly = map[string][]string{
 	"DELETE /api/v1/contact-groups/{id}":      {addressBook},
 
 	"POST /api/v1/import":              {takesNothing},
-	"POST /api/v1/import/{id}/preview": {oneCalendar},
-	"POST /api/v1/import/{id}/start":   {oneCalendar},
+	"POST /api/v1/import/{id}/preview": {oneCalendar, oneCalendar, account},
+	"POST /api/v1/import/{id}/start":   {oneCalendar, oneCalendar, account},
 	"POST /api/v1/import/{id}/undo":    {onlyHere}, // there is nothing to undo, see TestImportIntoReadOnly
 	"DELETE /api/v1/import/{id}":       {onlyHere},
 }
@@ -220,6 +217,7 @@ func TestEveryRouteRefusesWhatIsReadOnly(t *testing.T) {
 	changes := &davChanges{}
 	s.sim.Hook = changes.hook
 	s.everythingReadOnly(s.alice, alice, true)
+	s.call(s.alice, "PATCH", alice.fill("/api/v1/accounts/$davAccount"), `{"readOnly":true}`, 200)
 
 	patterns := map[string]bool{}
 	for _, rt := range newServer(Options{}).routes() {
@@ -296,7 +294,7 @@ func TestSwitchingBack(t *testing.T) {
 	before := get()
 	s.everythingReadOnly(s.alice, alice, true)
 	now := get()
-	if !now.ReadOnly || now.SMTPHost != before.SMTPHost || len(now.Senders) != len(before.Senders) || !now.HasPassword {
+	if !now.ReadOnly || now.Mail.SMTPHost != before.Mail.SMTPHost || len(now.Mail.Senders) != len(before.Mail.Senders) || !now.Mail.HasPassword {
 		t.Errorf("read-only: %+v", now)
 	}
 	if c := s.calendars(s.alice).Calendars[0]; !c.ReadOnly || c.ServerReadOnly {
@@ -318,7 +316,7 @@ func TestSwitchingBack(t *testing.T) {
 	s.call(s.bob, "PATCH", path, `{"readOnly":false}`, 404)
 
 	s.everythingReadOnly(s.alice, alice, false)
-	if after := get(); after.ReadOnly || !after.HasPassword || after.SMTPHost != before.SMTPHost {
+	if after := get(); after.ReadOnly || !after.Mail.HasPassword || after.Mail.SMTPHost != before.Mail.SMTPHost {
 		t.Errorf("switched back: %+v", after)
 	}
 	s.call(s.alice, "POST", "/api/v1/messages/send", alice.fill(`{"draftId":$draft}`), 202)
@@ -331,21 +329,19 @@ func TestReadOnlyAccountWithoutSMTP(t *testing.T) {
 	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	body := func(change map[string]any) string {
-		m := map[string]any{"email": "alice@example.test", "username": "alice", "password": mailPassword,
-			"imapHost": "127.0.0.1", "imapPort": 1, "imapSecurity": "none", "readOnly": true}
+		m := map[string]any{"imapHost": "127.0.0.1", "imapPort": 1, "imapSecurity": "none", "smtpHost": nil, "smtpPort": nil, "smtpSecurity": nil, "readOnly": true}
 		maps.Copy(m, change)
-		out, _ := json.Marshal(m)
-		return string(out)
+		return changedAccount(m)
 	}
 	for _, wrong := range []map[string]any{{"readOnly": false}, {"smtpHost": "https://x"}, {"imapHost": ""}} {
 		s.call(s.alice, "POST", "/api/v1/accounts", body(wrong), 400)
 	}
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", body(nil), 201))
-	if !a.ReadOnly || a.SMTPHost != "" {
+	if !a.ReadOnly || a.Mail.SMTPHost != "" {
 		t.Errorf("%+v", a)
 	}
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
-	s.call(s.alice, "PATCH", path, `{"displayName":"Shop"}`, 200)
+	s.call(s.alice, "PATCH", path, `{"name":"Shop"}`, 200)
 
 	// The connection test has nothing to say about sending.
 	result := decode[accountTestResult](t, s.call(s.alice, "POST", "/api/v1/accounts/test", body(nil), 200))
@@ -355,10 +351,10 @@ func TestReadOnlyAccountWithoutSMTP(t *testing.T) {
 
 	// Sending needs a server, and the password again, because it would go there.
 	s.call(s.alice, "PATCH", path, `{"readOnly":false}`, 400)
-	smtp := `"readOnly":false,"smtpHost":"127.0.0.1","smtpPort":1,"smtpSecurity":"none"`
+	smtp := `"readOnly":false,"mail":{"smtpHost":"127.0.0.1","smtpPort":2,"smtpSecurity":"none"}`
 	s.call(s.alice, "PATCH", path, `{`+smtp+`}`, 400)
 	a = decode[accounts.Account](t, s.call(s.alice, "PATCH", path, `{`+smtp+`,"password":"`+mailPassword+`"}`, 200))
-	if a.ReadOnly || a.SMTPHost != "127.0.0.1" {
+	if a.ReadOnly || a.Mail.SMTPHost != "127.0.0.1" {
 		t.Errorf("%+v", a)
 	}
 }
@@ -374,7 +370,7 @@ func TestNoSenderFromAReadOnlyAccount(t *testing.T) {
 	changes := &davChanges{}
 	sim.Hook = changes.hook
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	work := s.waitCalendars(s.alice, davstore.Idle, "Work").Calendars[0].ID
 
 	mine := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0]
@@ -400,7 +396,7 @@ func TestNoSenderFromAReadOnlyAccount(t *testing.T) {
 	other := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", strings.Replace(newAccount, "alice@example.test", "second@example.test", 1), 201))
 	for _, body := range starts {
 		d := draft(body)
-		if d.SenderID != other.Senders[0].ID || d.AccountID != other.ID {
+		if d.SenderID != other.Mail.Senders[0].ID || d.AccountID != other.ID {
 			t.Errorf("%s: proposes %+v", body, d.Content)
 		}
 		if strings.Contains(d.To+d.Cc, "alice@") {
@@ -413,7 +409,7 @@ func TestNoSenderFromAReadOnlyAccount(t *testing.T) {
 		t.Errorf("the old draft still has its sender: %+v", d.Content)
 	}
 	s.call(s.alice, "POST", "/api/v1/messages/send", fmt.Sprintf(`{"draftId":%d}`, old.ID), 400) // nobody gets it
-	s.call(s.alice, "PUT", path, fmt.Sprintf(`{"senderId":%d,"accountId":%d,"to":"bob@x.test"}`, mine.Senders[0].ID, mine.ID), 204)
+	s.call(s.alice, "PUT", path, fmt.Sprintf(`{"senderId":%d,"accountId":%d,"to":"bob@x.test"}`, mine.Mail.Senders[0].ID, mine.ID), 204)
 	if d := decode[send.Draft](t, s.call(s.alice, "GET", path, "", 200)); d.SenderID != 0 || d.To != "bob@x.test" {
 		t.Errorf("accepted: %+v", d.Content)
 	}
@@ -422,10 +418,10 @@ func TestNoSenderFromAReadOnlyAccount(t *testing.T) {
 	// The invitation is for the address that cannot send.
 	answers := fmt.Sprintf("/api/v1/messages/%d/invitation%s", ids[1], inZone)
 	v := decode[calendar.Invitation](t, s.call(s.alice, "GET", answers, "", 200))
-	if v.Mine == nil || v.Mine.SenderID != 0 || v.Mine.Address != "alice@example.test" || v.SenderID != other.Senders[0].ID {
+	if v.Mine == nil || v.Mine.SenderID != 0 || v.Mine.Address != "alice@example.test" || v.SenderID != other.Mail.Senders[0].ID {
 		t.Errorf("invitation: %+v, proposed %d", v.Mine, v.SenderID)
 	}
-	s.call(s.alice, "POST", answers, fmt.Sprintf(`{"decision":"accepted","calendarId":%d,"senderId":%d}`, work, mine.Senders[0].ID), 400)
+	s.call(s.alice, "POST", answers, fmt.Sprintf(`{"decision":"accepted","calendarId":%d,"senderId":%d}`, work, mine.Mail.Senders[0].ID), 400)
 	if got := changes.take(); len(got) != 0 {
 		t.Errorf("the calendar was changed without an answer: %q", got)
 	}
@@ -525,7 +521,7 @@ func TestReadOnlyImportNamesTheKind(t *testing.T) {
 		t.Error(rec.Body)
 	}
 	list := decode[addressBooksResponse](t, s.call(s.alice, "GET", "/api/v1/address-books", "", 200)).AddressBooks
-	if want := (contacts.AddressBook{ID: list[0].ID, Name: "Friends", ReadOnly: true, Contacts: 2}); list[0] != want {
+	if want := (contacts.AddressBook{ID: list[0].ID, AccountID: list[0].AccountID, Name: "Friends", ReadOnly: true, Contacts: 2}); list[0] != want {
 		t.Errorf("address book: %+v", list[0])
 	}
 }
@@ -545,7 +541,7 @@ func TestSignInReadOnly(t *testing.T) {
 		t.Fatal(r.Error)
 	}
 	a := s.account(r.AccountID)
-	if !a.ReadOnly || a.SMTPHost == "" {
+	if !a.ReadOnly || a.Mail.SMTPHost == "" {
 		t.Errorf("%+v", a)
 	}
 	// Signing in again changes nothing about it.

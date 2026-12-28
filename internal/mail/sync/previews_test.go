@@ -67,11 +67,7 @@ func (e *env) startThrough(port int, readOnly bool) {
 func (e *env) startAt(port int, user, pass string, readOnly bool) {
 	e.t.Helper()
 	var err error
-	e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{
-		Email: "alice@example.test", Username: user, Enabled: true, ReadOnly: readOnly,
-		IMAPHost: "127.0.0.1", IMAPPort: port, IMAPSecurity: connect.None,
-		SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None,
-	}, pass)
+	e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, ReadOnly: readOnly, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: user, IMAPHost: "127.0.0.1", IMAPPort: port, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword(pass))
 	e.must(err)
 	e.must(e.manager.Start())
 	e.t.Cleanup(func() { e.manager.Close() })

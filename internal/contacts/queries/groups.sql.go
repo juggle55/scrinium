@@ -96,7 +96,7 @@ func (q *Queries) Categories(ctx context.Context, userID int64) ([]CategoriesRow
 const groupMembers = `-- name: GroupMembers :many
 SELECT m.group_id, m.addr, CAST(COALESCE((
     SELECT k.object_id FROM contacts AS k JOIN dav_collections AS kc ON kc.id = k.collection_id
-    WHERE k.uid = m.uid AND m.uid <> '' AND kc.user_id = c.user_id
+    WHERE k.uid = m.uid AND m.uid <> '' AND kc.user_id = c.user_id AND kc.account_id = c.account_id
         AND (kc.user_id = ?1 OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = kc.id AND NOT w.hidden))
     ORDER BY k.collection_id <> g.collection_id, k.object_id LIMIT 1), 0) AS INTEGER) AS contact_id
 FROM dav_collections AS c CROSS JOIN contact_groups AS g ON g.collection_id = c.id CROSS JOIN contact_group_members AS m ON m.group_id = g.object_id
@@ -110,7 +110,7 @@ type GroupMembersRow struct {
 	ContactID int64
 }
 
-// The contact is one of the same owner that the user may see, in the same address book if
+// The contact is one of the same account that the user may see, in the same address book if
 // possible, or 0.
 func (q *Queries) GroupMembers(ctx context.Context, userID int64) ([]GroupMembersRow, error) {
 	rows, err := q.db.QueryContext(ctx, groupMembers, userID)
@@ -170,17 +170,17 @@ func (q *Queries) Groups(ctx context.Context, userID int64) ([]ContactGroup, err
 
 const knownUIDs = `-- name: KnownUIDs :many
 SELECT DISTINCT CAST(k.uid AS TEXT) AS uid FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
-WHERE c.user_id = ?1 AND k.uid IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+WHERE c.account_id = CAST(?1 AS INTEGER) AND k.uid IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
 `
 
 type KnownUIDsParams struct {
-	UserID int64
-	UIDs   string
+	AccountID int64
+	UIDs      string
 }
 
-// Those that a user has a contact for.
+// Those that an account has a contact for.
 func (q *Queries) KnownUIDs(ctx context.Context, arg KnownUIDsParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, knownUIDs, arg.UserID, arg.UIDs)
+	rows, err := q.db.QueryContext(ctx, knownUIDs, arg.AccountID, arg.UIDs)
 	if err != nil {
 		return nil, err
 	}

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { accountsQuery, calendarsQuery, davAccountQuery, mailboxesQuery, receivedQuery } from "./queries";
+import { forNewCollections } from "./accounts.ts";
+import { calendarsQuery, davAccountsQuery, mailAccountsQuery, mailboxesQuery, receivedQuery } from "./queries";
 import { mailShares, originOf, shareOfFolder, type MailShare } from "./shared.ts";
 import type { List } from "./place.ts";
 
@@ -14,19 +15,23 @@ export function useChosenShare(list: List | undefined): MailShare | undefined {
 
 /** Finds whose mail a message is. */
 export function useOrigin() {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const shares = useShares();
   return (m: { accountId: number; mailboxId: number }) => originOf(m, accounts, shares);
 }
 
+/** The accounts that can get another calendar, list of tasks or address book. */
+export const useForNew = () => forNewCollections(useQuery(davAccountsQuery).data ?? []);
+export const useCanCreate = () => useForNew().length > 0;
+
 /**
- * Whether there can be calendars or address books: of one's own, or of others. Nobody needs a
- * login to a calendar server for what others share.
+ * Whether there can be calendars or address books: of one's own, or of others. Nobody needs an
+ * account with calendars for what others share.
  */
 export function useCollections(kind: "calendar" | "addressbook"): boolean {
-  const { data } = useQuery(davAccountQuery);
+  const own = useQuery(davAccountsQuery).data;
   const shared = useQuery(receivedQuery).data?.some((s) => s.kind === kind && !!s.collectionId);
   // Birthdays and calendars from an address need no server at all.
   const others = useQuery({ ...calendarsQuery, enabled: kind === "calendar" }).data;
-  return (!!data?.configured && !!data.username) || !!shared || (kind === "calendar" && !!others && others.calendars.length > 0);
+  return !!own?.length || !!shared || (kind === "calendar" && !!others && others.calendars.length > 0);
 }

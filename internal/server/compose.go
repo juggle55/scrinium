@@ -92,8 +92,8 @@ func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Dra
 			return d, err
 		}
 		for _, a := range list {
-			if i := slices.IndexFunc(a.Senders, func(x accounts.Sender) bool { return x.ID == chosen }); i >= 0 {
-				from = a.Senders[i]
+			if i := slices.IndexFunc(a.Senders(), func(x accounts.Sender) bool { return x.ID == chosen }); i >= 0 {
+				from = a.Senders()[i]
 			}
 		}
 	case modeReply, modeReplyAll, modeForward:
@@ -111,7 +111,7 @@ func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Dra
 		}
 		var own []string
 		for _, a := range list {
-			for _, sender := range a.Senders {
+			for _, sender := range a.Senders() {
 				own = append(own, sender.Address)
 			}
 		}

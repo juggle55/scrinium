@@ -50,8 +50,8 @@ pages do is under [The interface](interface.md#the-interface-m11).
 - **Resetting a password** logs the user out everywhere. Passkeys (task 30) stay, unless the
   administrator also removes them, for example after a lost device.
 - **Deleting a user** removes everything Scrinium has of them, drafts and outbox included. Mail
-  stays on the mail servers and collections on the calendar server; Scrinium
-  does not manage the users of the calendar server.
+  stays on the mail servers and collections on the calendar servers; Scrinium
+  does not manage the users of the built-in one.
   - In SQLite, `ON DELETE CASCADE` does all of it. `outbox.account_id` has none on purpose: deleting an account must
     not delete unsent mail. With the user, both go in one statement. `TestDeletingAUserLeavesNothing` reads
     the tables from the database, and fails for a new one until it has a row there.
@@ -66,7 +66,7 @@ pages do is under [The interface](interface.md#the-interface-m11).
 
 ## Read-only connections (M10)
 
-The user can connect a **mail account, a calendar or an address book read-only**, whatever the
+The user can connect an **account, a calendar or an address book read-only**, whatever the
 server would allow: `accounts.read_only` and `dav_collections.user_read_only`. The browser leaves out
 what cannot be done, but it is the server that refuses.
 
@@ -220,7 +220,7 @@ books (task 42).
 - **Lists:** `GET /calendars` and `/address-books` have shared ones after one's own, with `owner`. There, `hidden` is the choice for the
   share, and `readOnly` is what the user may do. Hidden ones stay in the list, so that the column can show them again, but their events and
   contacts are nowhere: not in the calendar, the search, the suggestions or the reminders. What the owner hides is only hidden for the owner.
-- **Without a login** to a calendar server there are still shares: `status` is null then, and the pages show what others share
+- **Without an account** with calendars there are still shares: `statuses` is empty then, and the pages show what others share
   (`useCollections` in `web/src/useShares.ts`).
 - **The lists in the column** can be closed, one's own and that of each owner (`closedLists.ts`), which changes nothing about what shows. The device remembers
   it until the user logs out, because the names of others are in it.
@@ -229,7 +229,7 @@ books (task 42).
 - **Private events** are `busy` in the list: only start and end, without repetition or place. Their key is the start, because the
   original start of one that was moved says more. The search reads what it has found in a shared calendar before it
   counts it, so not even the number of hits says anything. They never remind. Cancelled ones are left out.
-- **Changing** works with the login of the owner. The form offers only the calendars of the same owner for an event that is there, and
+- **Changing** works with the login of the owner. The form offers only the calendars of the same owner and account for an event that is there, and
   no participants in one of someone else.
 - **Taking back** belongs to whoever has deleted something (`Editor.By`). Each user can take back five things, whosever
   they were, so nobody pushes out what the owner has deleted. The share is asked again.

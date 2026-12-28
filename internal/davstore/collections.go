@@ -12,28 +12,28 @@ import (
 
 // Collection is a stored calendar or address book.
 type Collection struct {
-	ID                   int64
+	ID, AccountID        int64
 	Path                 string
 	Name                 string
-	Writable             bool // both the server and the user want it so
+	Writable             bool // the server, the user and the account want it so
 	Events, Tasks        bool // what it can hold, see dav.Collection
 	syncToken, seenToken string
 }
 
-func (s *Store) collections(ctx context.Context, userID int64, kind *Kind) ([]Collection, error) {
-	rows, err := s.q.Collections(ctx, queries.CollectionsParams{UserID: userID, Kind: kind.Name})
+func (s *Store) collections(ctx context.Context, accountID int64, kind *Kind) ([]Collection, error) {
+	rows, err := s.q.Collections(ctx, queries.CollectionsParams{AccountID: accountID, Kind: kind.Name})
 	var out []Collection
 	for _, c := range rows {
-		out = append(out, Collection{ID: c.ID, Path: c.Path, Name: c.Name, Writable: c.Writable, syncToken: c.SyncToken, seenToken: c.SeenToken})
+		out = append(out, Collection{ID: c.ID, AccountID: accountID, Path: c.Path, Name: c.Name, syncToken: c.SyncToken, seenToken: c.SeenToken})
 	}
 	return out, err
 }
 
-// replaceCollections makes the stored collections equal to list. Those that stay
+// replaceCollections makes the stored collections of an account equal to list. Those that stay
 // keep their id and their objects.
-func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kind, list []dav.Collection) (changed bool, err error) {
+func replaceCollections(ctx context.Context, tx *sql.Tx, l login, kind *Kind, list []dav.Collection) (changed bool, err error) {
 	q := queries.New(tx)
-	rows, err := q.CollectionsAsListed(ctx, queries.CollectionsAsListedParams{UserID: userID, Kind: kind.Name})
+	rows, err := q.CollectionsAsListed(ctx, queries.CollectionsAsListedParams{AccountID: l.accountID, Kind: kind.Name})
 	if err != nil {
 		return false, err
 	}
@@ -50,14 +50,14 @@ func replaceCollections(ctx context.Context, tx *sql.Tx, userID int64, kind *Kin
 		}
 		changed = true
 		if err := q.PutCollection(ctx, queries.PutCollectionParams{
-			UserID: userID, Kind: kind.Name, Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly, Events: c.Events, Tasks: c.Tasks,
+			UserID: l.userID, AccountID: l.accountID, Kind: kind.Name, Path: c.Path, Name: c.Name, Color: c.Color, ReadOnly: c.ReadOnly, Events: c.Events, Tasks: c.Tasks,
 		}); err != nil {
 			return false, err
 		}
 	}
 	for path := range stored {
 		changed = true
-		if err := q.DeleteCollection(ctx, queries.DeleteCollectionParams{UserID: userID, Path: path}); err != nil {
+		if err := q.DeleteCollection(ctx, queries.DeleteCollectionParams{AccountID: l.accountID, Kind: kind.Name, Path: path}); err != nil {
 			return false, err
 		}
 	}
@@ -73,13 +73,22 @@ const Listed = `(c.user_id = ? OR ` + shown + `)`
 
 const shown = `EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ? AND w.collection_id = c.id AND NOT w.hidden)`
 
+// Of returns the id of an account as the browser gets it: null for what belongs to none.
+func Of(accountID int64) *int64 {
+	if accountID == 0 {
+		return nil
+	}
+	return &accountID
+}
+
 // Owner says whose a collection is that is shared with the user, and by which share.
 type Owner struct {
 	Name    string `json:"name"`
 	ShareID int64  `json:"shareId"`
 	// Stopped means that they have to connect it again. Until then, nothing new arrives.
-	Stopped bool  `json:"stopped,omitempty"`
-	UserID  int64 `json:"-"`
+	Stopped   bool  `json:"stopped,omitempty"`
+	UserID    int64 `json:"-"`
+	AccountID int64 `json:"-"`
 }
 
 // SetHidden stores whether the user wants to see a collection. Only Scrinium
@@ -124,6 +133,7 @@ func (s *Store) checkWritable(ctx context.Context, userID int64, kind *Kind, id 
 // Object is a stored object with everything that a change needs.
 type Object struct {
 	ID, CollectionID int64
+	AccountID        int64 // 0 if it is from an address
 	Path, ETag, Data string
 	Writable         bool // see Collection
 	Subscribed       bool // it is from an address, and not from the server
@@ -132,9 +142,9 @@ type Object struct {
 // Object returns one that lists show.
 func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) (o Object, err error) {
 	// Not in a .sql file, see notIndexed.
-	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.writable, c.subscribed FROM `+kind.Table+` i JOIN dav_objects o ON o.id = i.object_id
-		JOIN dav_collections c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?`, id, userID).
-		Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.Writable, &o.Subscribed)
+	err = s.db.QueryRowContext(ctx, `SELECT o.id, o.collection_id, COALESCE(c.account_id, 0), o.path, o.etag, o.data, c.writable, c.subscribed FROM `+kind.Table+` i JOIN dav_objects o ON o.id = i.object_id
+		JOIN collections c ON c.id = o.collection_id WHERE o.id = ? AND c.user_id = ?`, id, userID).
+		Scan(&o.ID, &o.CollectionID, &o.AccountID, &o.Path, &o.ETag, &o.Data, &o.Writable, &o.Subscribed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -145,8 +155,8 @@ func (s *Store) Object(ctx context.Context, userID int64, kind *Kind, id int64) 
 // are on the server. Those that can be changed come first.
 func (s *Store) ObjectsByUID(ctx context.Context, userID int64, kind *Kind, uid string) (out []Object, err error) {
 	// Not in a .sql file, see notIndexed.
-	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, o.path, o.etag, o.data, c.writable FROM dav_objects o
-		JOIN `+kind.Table+` i ON i.object_id = o.id JOIN dav_collections c ON c.id = o.collection_id
+	rows, err := s.db.QueryContext(ctx, `SELECT o.id, o.collection_id, COALESCE(c.account_id, 0), o.path, o.etag, o.data, c.writable FROM dav_objects o
+		JOIN `+kind.Table+` i ON i.object_id = o.id JOIN collections c ON c.id = o.collection_id
 		WHERE o.uid = ? AND c.user_id = ? AND c.kind = ? AND NOT c.subscribed ORDER BY c.writable DESC, o.id`, uid, userID, kind.Name)
 	if err != nil {
 		return nil, err
@@ -154,7 +164,7 @@ func (s *Store) ObjectsByUID(ctx context.Context, userID int64, kind *Kind, uid 
 	defer rows.Close()
 	for rows.Next() {
 		var o Object
-		if err := rows.Scan(&o.ID, &o.CollectionID, &o.Path, &o.ETag, &o.Data, &o.Writable); err != nil {
+		if err := rows.Scan(&o.ID, &o.CollectionID, &o.AccountID, &o.Path, &o.ETag, &o.Data, &o.Writable); err != nil {
 			return nil, err
 		}
 		out = append(out, o)

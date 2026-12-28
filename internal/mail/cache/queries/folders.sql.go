@@ -11,11 +11,11 @@ import (
 )
 
 const archiveFolder = `-- name: ArchiveFolder :one
-SELECT COALESCE(archive_folder, '') AS archive_folder FROM accounts WHERE id = ?
+SELECT COALESCE(archive_folder, '') AS archive_folder FROM mail_settings WHERE account_id = ?
 `
 
-func (q *Queries) ArchiveFolder(ctx context.Context, id int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, archiveFolder, id)
+func (q *Queries) ArchiveFolder(ctx context.Context, accountID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, archiveFolder, accountID)
 	var archive_folder string
 	err := row.Scan(&archive_folder)
 	return archive_folder, err
@@ -155,11 +155,11 @@ func (q *Queries) LastSynced(ctx context.Context, accountID int64) (string, erro
 }
 
 const laterFolder = `-- name: LaterFolder :one
-SELECT COALESCE(later_folder, '') AS later_folder FROM accounts WHERE id = ?
+SELECT COALESCE(later_folder, '') AS later_folder FROM mail_settings WHERE account_id = ?
 `
 
-func (q *Queries) LaterFolder(ctx context.Context, id int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, laterFolder, id)
+func (q *Queries) LaterFolder(ctx context.Context, accountID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, laterFolder, accountID)
 	var later_folder string
 	err := row.Scan(&later_folder)
 	return later_folder, err
@@ -267,8 +267,8 @@ func (q *Queries) PutMailbox(ctx context.Context, arg PutMailboxParams) (int64, 
 }
 
 const renameArchiveFolder = `-- name: RenameArchiveFolder :exec
-UPDATE accounts SET archive_folder = CAST(?1 AS TEXT) || substr(archive_folder, length(?2) + 1)
-WHERE id = ?3 AND (archive_folder = ?2 OR substr(archive_folder, 1, length(?4)) = ?4)
+UPDATE mail_settings SET archive_folder = CAST(?1 AS TEXT) || substr(archive_folder, length(?2) + 1)
+WHERE account_id = ?3 AND (archive_folder = ?2 OR substr(archive_folder, 1, length(?4)) = ?4)
 `
 
 type RenameArchiveFolderParams struct {
@@ -312,8 +312,8 @@ func (q *Queries) RenameDraftCopies(ctx context.Context, arg RenameDraftCopiesPa
 }
 
 const renameLaterFolder = `-- name: RenameLaterFolder :exec
-UPDATE accounts SET later_folder = CAST(?1 AS TEXT) || substr(later_folder, length(?2) + 1)
-WHERE id = ?3 AND (later_folder = ?2 OR substr(later_folder, 1, length(?4)) = ?4)
+UPDATE mail_settings SET later_folder = CAST(?1 AS TEXT) || substr(later_folder, length(?2) + 1)
+WHERE account_id = ?3 AND (later_folder = ?2 OR substr(later_folder, 1, length(?4)) = ?4)
 `
 
 type RenameLaterFolderParams struct {
@@ -385,16 +385,16 @@ func (q *Queries) RoleTarget(ctx context.Context, arg RoleTargetParams) (RoleTar
 }
 
 const setArchiveFolder = `-- name: SetArchiveFolder :exec
-UPDATE accounts SET archive_folder = ? WHERE id = ?
+UPDATE mail_settings SET archive_folder = ? WHERE account_id = ?
 `
 
 type SetArchiveFolderParams struct {
 	ArchiveFolder sql.NullString
-	ID            int64
+	AccountID     int64
 }
 
 func (q *Queries) SetArchiveFolder(ctx context.Context, arg SetArchiveFolderParams) error {
-	_, err := q.db.ExecContext(ctx, setArchiveFolder, arg.ArchiveFolder, arg.ID)
+	_, err := q.db.ExecContext(ctx, setArchiveFolder, arg.ArchiveFolder, arg.AccountID)
 	return err
 }
 
@@ -436,16 +436,16 @@ func (q *Queries) SetBookmark(ctx context.Context, arg SetBookmarkParams) error 
 }
 
 const setLaterFolder = `-- name: SetLaterFolder :exec
-UPDATE accounts SET later_folder = ? WHERE id = ?
+UPDATE mail_settings SET later_folder = ? WHERE account_id = ?
 `
 
 type SetLaterFolderParams struct {
 	LaterFolder sql.NullString
-	ID          int64
+	AccountID   int64
 }
 
 func (q *Queries) SetLaterFolder(ctx context.Context, arg SetLaterFolderParams) error {
-	_, err := q.db.ExecContext(ctx, setLaterFolder, arg.LaterFolder, arg.ID)
+	_, err := q.db.ExecContext(ctx, setLaterFolder, arg.LaterFolder, arg.AccountID)
 	return err
 }
 

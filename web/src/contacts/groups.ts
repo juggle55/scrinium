@@ -63,7 +63,7 @@ export function canChange(group: ContactGroup, contact: Pick<Contact, "addressBo
     return !!book && !book.readOnly; // the name is in the contact
   }
   const around = of(group.addressBookId);
-  return !!around && !around.readOnly && !!book && book.owner?.name === around.owner?.name;
+  return !!around && !around.readOnly && !!book && book.owner?.name === around.owner?.name && book.accountId === around.accountId;
 }
 
 /** The group after a contact has come or gone. */

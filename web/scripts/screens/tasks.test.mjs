@@ -10,7 +10,7 @@ const titles = "all('[data-task]').map((li) => li.querySelector('button:last-of-
 const row = (id) => `document.querySelector('[data-task="${id}"]')`;
 const box = (id) => `${row(id)}.querySelector('[role=checkbox]')`;
 const loaded = (page) => until(page, `${panel}?.querySelector("form")`);
-const notice = "document.querySelector('body [role=status].fixed')?.innerText ?? ''";
+const notice = "(document.querySelector('body [role=status].fixed')?.innerText ?? '')";
 const headings = "all('[data-tasks] h2').map((h) => h.innerText)";
 /** What the browser has sent, without the path. */
 const sent = (api, start) => api.asked.filter((a) => a.startsWith(`${start} {`)).map((a) => JSON.parse(a.slice(start.length + 1)));
@@ -154,7 +154,7 @@ inBrowser("one click ticks off, and can be taken back", "/tasks/today", wide, as
 
 inBrowser("ticking off what someone else has changed", "/tasks/today", wide, async (page, api) => {
   await until(page, rows);
-  Object.assign(api.toDo.tasks.find((t) => t.id === 7), { title: "Red candles", etag: "99" }); // nobody has told the page
+  api.toDo.changeJustBefore(7, { title: "Red candles" });
   await press(page, box(7));
   await until(page, `${notice}.includes("Nicht geändert")`);
   await until(page, `${titles}.includes("Red candles")`);

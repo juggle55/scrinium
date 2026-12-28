@@ -59,7 +59,7 @@ func TestDraftsAndOutboxAPI(t *testing.T) {
 	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
-	if !a.SaveSent {
+	if !a.Mail.SaveSent {
 		t.Error("copies of sent mail should be on by default")
 	}
 	d := decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d}`, a.ID), 201))
@@ -72,7 +72,7 @@ func TestDraftsAndOutboxAPI(t *testing.T) {
 	s.call(s.alice, "POST", "/api/v1/uploads", `{}`, 400)
 
 	content := func(to string) string {
-		return fmt.Sprintf(`{"senderId":%d,"to":%q,"subject":"Hi","text":"%s"}`, a.Senders[0].ID, to, strings.Repeat("x", 100_000))
+		return fmt.Sprintf(`{"senderId":%d,"to":%q,"subject":"Hi","text":"%s"}`, a.Mail.Senders[0].ID, to, strings.Repeat("x", 100_000))
 	}
 	s.call(s.alice, "PUT", path, content("nobody"), 204)
 	send1 := fmt.Sprintf(`{"draftId":%d}`, d.ID)
@@ -133,7 +133,7 @@ func TestSendersAPI(t *testing.T) {
 		s.call(nil, c[0], c[1], c[2], 401)
 	}
 	s.call(s.alice, "POST", senders, `{"address":"SHOP@example.test"}`, 400)
-	s.call(s.alice, "DELETE", fmt.Sprint(senders, "/", a.Senders[0].ID), "", 400)
+	s.call(s.alice, "DELETE", fmt.Sprint(senders, "/", a.Mail.Senders[0].ID), "", 400)
 
 	draft := func(mode string, id int64) send.Draft {
 		return decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"mode":%q,"messageId":%d,"accountId":%d}`, mode, id, a.ID), 201))
@@ -145,7 +145,7 @@ func TestSendersAPI(t *testing.T) {
 	if d := draft("forward", ids[1]); d.SenderID != shop.ID {
 		t.Errorf("forward = %+v", d)
 	}
-	if d := draft("new", 0); d.SenderID != a.Senders[0].ID || d.Text != "" {
+	if d := draft("new", 0); d.SenderID != a.Mail.Senders[0].ID || d.Text != "" {
 		t.Errorf("new = %+v", d)
 	}
 	s.call(s.alice, "PATCH", path, `{"default":true}`, 200)
@@ -160,7 +160,7 @@ func TestSendersAPI(t *testing.T) {
 		return decode[send.Draft](t, s.call(s.alice, "POST", "/api/v1/drafts", fmt.Sprintf(`{"accountId":%d,"senderId":%d}`, a.ID, id), 201)).SenderID
 	}
 	s.call(s.alice, "POST", senders, `{"address":"club@example.test"}`, 201)
-	addresses := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].Senders
+	addresses := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].Mail.Senders
 	for _, sender := range addresses {
 		if got := from(sender.ID); got != sender.ID || len(addresses) < 2 {
 			t.Errorf("from %+v: %d", sender, got)

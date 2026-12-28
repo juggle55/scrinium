@@ -6,10 +6,14 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
+	"reflect"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore/queries"
@@ -18,7 +22,7 @@ import (
 	"github.com/juggle55/scrinium/internal/retry"
 )
 
-// State is what the sync of a user is doing.
+// State is what the sync of an account is doing.
 type State string
 
 const (
@@ -26,6 +30,7 @@ const (
 	Idle     State = "idle"     // up to date
 	Retrying State = "retrying" // failed, will try again
 	Stopped  State = "stopped"  // failed, waits for a new login
+	Paused   State = "paused"   // the user does not want it for now
 )
 
 // Status is shown to the user.
@@ -38,14 +43,14 @@ type Status struct {
 
 // Options tune the timing. Zero values mean the defaults.
 type Options struct {
-	Poll       time.Duration // between two syncs of a user
+	Poll       time.Duration // between two syncs of an account
 	Full       time.Duration // between two comparisons of everything
 	MinBackoff time.Duration // before the first retry, see package retry
 }
 
-// Syncer keeps the copy in step with the server. For each kind, one goroutine
-// works for all users, one after the other: trouble with contacts does not hold
-// up the calendar.
+// Syncer keeps the copy in step with the servers. Each kind of each account is on its own: trouble with
+// contacts does not hold up the calendar, and trouble with one server does not hold up another one.
+// Only one sync at a time works on the same kind of an account.
 type Syncer struct {
 	store *Store
 	hub   *events.Hub
@@ -54,18 +59,24 @@ type Syncer struct {
 	stop  context.CancelFunc
 	done  sync.WaitGroup
 
-	mu     sync.Mutex
-	users  map[int64]map[*Kind]*userSync
-	paused map[paused]int // how often, see pause
+	mu       sync.Mutex
+	accounts map[int64]*accountSync
+	paused   map[paused]int // how often, see pause
 }
 
 type paused struct {
-	userID int64
-	kind   *Kind
+	accountID int64
+	kind      *Kind
 }
 
-// userSync is the sync of one kind for one user.
-type userSync struct {
+type accountSync struct {
+	userID int64
+	mark   accounts.Mark // of the login that all of this is about
+	kinds  map[*Kind]*kindSync
+}
+
+// kindSync is the sync of one kind for one account.
+type kindSync struct {
 	status   Status
 	next     time.Time
 	backoff  retry.Backoff
@@ -76,6 +87,9 @@ type userSync struct {
 	edits   int
 	running bool
 }
+
+// waits reports whether nothing happens until the user does something.
+func (u *kindSync) waits() bool { return u.status.State == Stopped || u.status.State == Paused }
 
 // errOvertaken means that the user changed something during the sync.
 var errOvertaken = errors.New("overtaken by a change")
@@ -91,26 +105,23 @@ func NewSyncer(store *Store, hub *events.Hub, opts Options) *Syncer {
 	if opts.MinBackoff == 0 {
 		opts.MinBackoff = 10 * time.Second
 	}
-	y := &Syncer{store: store, hub: hub, opts: opts, poke: map[*Kind]chan struct{}{}, users: map[int64]map[*Kind]*userSync{}, paused: map[paused]int{}}
+	y := &Syncer{store: store, hub: hub, opts: opts, poke: map[*Kind]chan struct{}{}, accounts: map[int64]*accountSync{}, paused: map[paused]int{}}
 	for _, kind := range store.kinds {
 		y.poke[kind] = make(chan struct{}, 1)
 	}
 	return y
 }
 
-// Start begins syncing for everyone with a login.
+// Start begins syncing all accounts with calendars and contacts.
 func (y *Syncer) Start() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	y.stop = cancel
-	if y.store.url == nil {
-		return nil
-	}
-	ids, err := y.store.users(ctx)
+	ids, err := y.store.accounts.WithDAV(ctx)
 	if err != nil {
 		return err
 	}
 	for _, id := range ids {
-		y.LoginChanged(id)
+		y.AccountChanged(ctx, id)
 	}
 	for _, kind := range y.store.kinds {
 		y.done.Go(func() { y.run(ctx, kind) })
@@ -131,30 +142,81 @@ func (y *Syncer) Close() {
 	}
 }
 
-// LoginChanged starts over with a new login.
-func (y *Syncer) LoginChanged(userID int64) {
-	all := map[*Kind]*userSync{}
-	for _, kind := range y.store.kinds {
-		all[kind] = &userSync{status: Status{State: Syncing}, backoff: retry.Backoff{Shortest: y.opts.MinBackoff}}
+// AccountChanged looks at an account after it was added, changed or deleted. With a new server or login,
+// its sync starts over.
+func (y *Syncer) AccountChanged(ctx context.Context, id int64) {
+	l, err := y.store.login(ctx, id)
+	if err != nil && l.userID == 0 {
+		if !errors.Is(err, ErrNoLogin) {
+			slog.Error("cannot read an account", "account", id, "err", err)
+			return
+		}
+		y.AccountRemoved(id)
+		return
+	}
+	if errors.Is(err, ErrNoLogin) {
+		y.AccountRemoved(id) // it has only mail
+		return
+	}
+	state := Syncing
+	if !l.enabled {
+		state = Paused
 	}
 	y.mu.Lock()
-	y.users[userID] = all
+	old := y.accounts[id]
+	if old != nil && err == nil && reflect.DeepEqual(old.mark, l.server.Mark()) && old.isPaused() == (state == Paused) {
+		y.mu.Unlock()
+		return // only its name, for example
+	}
+	a := &accountSync{userID: l.userID, mark: l.server.Mark(), kinds: map[*Kind]*kindSync{}}
+	for _, kind := range y.store.kinds {
+		a.kinds[kind] = &kindSync{status: Status{State: state}, backoff: retry.Backoff{Shortest: y.opts.MinBackoff}}
+		if old != nil {
+			a.kinds[kind].status.LastSuccess = old.kinds[kind].status.LastSuccess
+		}
+	}
+	y.accounts[id] = a
 	y.mu.Unlock()
-	y.wake(userID)
+	y.wake(l.userID)
 }
 
-// LoginRemoved forgets a user.
-func (y *Syncer) LoginRemoved(userID int64) {
+func (a *accountSync) isPaused() bool {
+	for _, u := range a.kinds {
+		return u.status.State == Paused
+	}
+	return false
+}
+
+// AccountRemoved forgets an account.
+func (y *Syncer) AccountRemoved(id int64) {
 	y.mu.Lock()
-	delete(y.users, userID)
+	a := y.accounts[id]
+	delete(y.accounts, id)
 	y.mu.Unlock()
-	y.wake(userID)
+	if a != nil {
+		y.wake(a.userID)
+	}
+}
+
+// Forget does this with all accounts of a user who is gone.
+func (y *Syncer) Forget(userID int64) {
+	y.mu.Lock()
+	maps.DeleteFunc(y.accounts, func(_ int64, a *accountSync) bool { return a.userID == userID })
+	y.mu.Unlock()
+}
+
+// find returns the state of a kind, or nil for an account that has none. The caller holds the lock.
+func (y *Syncer) find(accountID int64, kind *Kind) *kindSync {
+	if a := y.accounts[accountID]; a != nil {
+		return a.kinds[kind]
+	}
+	return nil
 }
 
 // pause keeps the sync of one kind away while many objects are stored, because
 // each of them would make it start again. resume starts it at once.
-func (y *Syncer) pause(userID int64, kind *Kind) (resume func()) {
-	key := paused{userID, kind}
+func (y *Syncer) pause(accountID int64, kind *Kind) (resume func()) {
+	key := paused{accountID, kind}
 	y.mu.Lock()
 	y.paused[key]++
 	y.mu.Unlock()
@@ -164,35 +226,51 @@ func (y *Syncer) pause(userID int64, kind *Kind) (resume func()) {
 			delete(y.paused, key)
 		}
 		y.mu.Unlock()
-		y.Now(userID, kind)
+		y.now(accountID, kind)
 	})
 }
 
-// Now syncs a user at once, unless the server has refused the login.
+// Now syncs all accounts of a user at once, except where the server has refused the login.
 func (y *Syncer) Now(userID int64, kind *Kind) {
 	y.mu.Lock()
-	if u := y.users[userID][kind]; u != nil && u.status.State != Stopped {
-		u.next = time.Time{}
+	for _, a := range y.accounts {
+		if a.userID == userID {
+			a.kinds[kind].hurry()
+		}
 	}
 	y.mu.Unlock()
 	y.look(kind)
 }
 
+// now does this with one account.
+func (y *Syncer) now(accountID int64, kind *Kind) {
+	y.mu.Lock()
+	y.find(accountID, kind).hurry()
+	y.mu.Unlock()
+	y.look(kind)
+}
+
+func (u *kindSync) hurry() {
+	if u != nil && !u.waits() {
+		u.next = time.Time{}
+	}
+}
+
 // edited makes a running sync start again. It belongs after the request that
 // changes something on the server, and before looking at the result.
-func (y *Syncer) edited(userID int64, kind *Kind) {
+func (y *Syncer) edited(accountID int64, kind *Kind) {
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	if u := y.users[userID][kind]; u != nil {
+	if u := y.find(accountID, kind); u != nil {
 		u.edits++
 	}
 }
 
 // overtaken reports whether something was edited since edits was read.
-func (y *Syncer) overtaken(userID int64, kind *Kind, edits int) bool {
+func (y *Syncer) overtaken(accountID int64, kind *Kind, edits int) bool {
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	u := y.users[userID][kind]
+	u := y.find(accountID, kind)
 	return u != nil && u.edits != edits
 }
 
@@ -218,31 +296,50 @@ func (y *Syncer) look(kind *Kind) {
 	}
 }
 
-// Status returns the state, or nil for a user without a login.
-func (y *Syncer) Status(userID int64, kind *Kind) *Status {
+// Status returns the state, or nil for an account without calendars and contacts.
+func (y *Syncer) Status(accountID int64, kind *Kind) *Status {
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	if u := y.users[userID][kind]; u != nil {
+	if u := y.find(accountID, kind); u != nil {
 		status := u.status
 		return &status
 	}
 	return nil
 }
 
-// Resting reports whether no sync is running or due soon, and the last one has
-// worked. Tests use it to make sure that none hides a mistake.
-func (y *Syncer) Resting(userID int64, kind *Kind) bool {
-	_, wait := y.due(kind)
+// AccountStatus is the state of one of several accounts.
+type AccountStatus struct {
+	AccountID int64 `json:"accountId"`
+	Status
+}
+
+// Statuses returns those of all accounts of a user, in the order they were added.
+func (y *Syncer) Statuses(userID int64, kind *Kind) []AccountStatus {
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	u := y.users[userID][kind]
-	return u != nil && !u.running && u.status.State == Idle && wait > time.Minute && len(y.poke[kind]) == 0
+	list := []AccountStatus{} // not nil: it becomes [] in JSON
+	for id, a := range y.accounts {
+		if a.userID == userID {
+			list = append(list, AccountStatus{id, a.kinds[kind].status})
+		}
+	}
+	slices.SortFunc(list, func(a, b AccountStatus) int { return cmp.Compare(a.AccountID, b.AccountID) })
+	return list
+}
+
+// Resting reports whether no sync of an account is running or due soon, and the last one has
+// worked. Tests use it to make sure that none hides a mistake.
+func (y *Syncer) Resting(accountID int64, kind *Kind) bool {
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	u := y.find(accountID, kind)
+	return u != nil && !u.running && u.status.State == Idle && time.Until(u.next) > time.Minute && len(y.poke[kind]) == 0
 }
 
 func (y *Syncer) run(ctx context.Context, kind *Kind) {
 	for ctx.Err() == nil {
-		id, wait := y.due(kind)
-		if wait > 0 {
+		id, u, wait := y.take(kind)
+		if u == nil {
 			select {
 			case <-ctx.Done():
 			case <-y.poke[kind]:
@@ -250,37 +347,37 @@ func (y *Syncer) run(ctx context.Context, kind *Kind) {
 			}
 			continue
 		}
-		y.syncUser(ctx, id, kind)
+		y.done.Go(func() {
+			y.syncAccount(ctx, id, kind, u)
+			y.look(kind)
+		})
 	}
 }
 
-// due returns the user who waits the longest, or how long nobody needs a sync.
-func (y *Syncer) due(kind *Kind) (userID int64, wait time.Duration) {
+// take returns an account that is due and marks it as running, or says how long none is.
+func (y *Syncer) take(kind *Kind) (accountID int64, u *kindSync, wait time.Duration) {
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	var first *userSync
-	for id, all := range y.users {
-		if u := all[kind]; u.status.State != Stopped && y.paused[paused{id, kind}] == 0 && (first == nil || u.next.Before(first.next)) {
-			userID, first = id, u
+	var first *kindSync
+	for id, a := range y.accounts {
+		if u := a.kinds[kind]; !u.running && !u.waits() && y.paused[paused{id, kind}] == 0 && (first == nil || u.next.Before(first.next)) {
+			accountID, first = id, u
 		}
 	}
 	if first == nil {
-		return 0, time.Hour
+		return 0, nil, time.Hour
 	}
-	return userID, time.Until(first.next)
+	if wait := time.Until(first.next); wait > 0 {
+		return 0, nil, wait
+	}
+	// Counts from the start, so that Now during the sync starts another one.
+	first.next, first.running = time.Now().Add(y.opts.Poll), true
+	return accountID, first, 0
 }
 
-func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
+func (y *Syncer) syncAccount(ctx context.Context, accountID int64, kind *Kind, u *kindSync) {
 	y.mu.Lock()
-	u := y.users[userID][kind]
-	if u == nil {
-		y.mu.Unlock()
-		return
-	}
 	job := *u
-	// Counts from the start, so that Now during the sync starts another one.
-	u.next = time.Now().Add(y.opts.Poll)
-	u.running = true
 	y.mu.Unlock()
 	defer func() {
 		y.mu.Lock()
@@ -294,7 +391,7 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	}
 	var homes []string
 	err := contain.Panics(func() (err error) {
-		homes, err = y.sync(ctx, userID, kind, job, full)
+		homes, err = y.sync(ctx, accountID, kind, job, full)
 		return err
 	})
 	if ctx.Err() != nil {
@@ -302,12 +399,13 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	}
 
 	y.mu.Lock()
-	if y.users[userID][kind] != u || u.status.State == Stopped {
+	a := y.accounts[accountID]
+	if a == nil || a.kinds[kind] != u || u.waits() {
 		y.mu.Unlock()
 		return // another login, or this one does not work any more
 	}
 	if errors.Is(err, ErrNoLogin) {
-		delete(y.users, userID) // removed without telling, such as with the user
+		delete(y.accounts, accountID) // removed without telling, such as with the user
 		y.mu.Unlock()
 		return
 	}
@@ -320,9 +418,9 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	changed := []*Kind{kind}
 	if err == nil {
 		u.succeeded(homes, full)
-	} else if u.failed(err, kind, slog.With("user", userID, "kind", kind.Name)) {
+	} else if u.failed(err, kind, slog.With("account", accountID, "user", a.userID, "kind", kind.Name)) {
 		// The login is the same for everything.
-		for other, v := range y.users[userID] {
+		for other, v := range a.kinds {
 			if other != kind {
 				v.status.State, v.status.LastError = Stopped, u.status.LastError
 				changed = append(changed, other)
@@ -331,11 +429,11 @@ func (y *Syncer) syncUser(ctx context.Context, userID int64, kind *Kind) {
 	}
 	y.mu.Unlock()
 	for _, kind := range changed {
-		y.hub.Publish(userID, events.Event{Type: kind.StatusChanged})
+		y.hub.Publish(a.userID, events.Event{Type: kind.StatusChanged})
 	}
 }
 
-func (u *userSync) succeeded(homes []string, full bool) {
+func (u *kindSync) succeeded(homes []string, full bool) {
 	u.homes = homes
 	u.backoff.Worked()
 	if full {
@@ -345,21 +443,23 @@ func (u *userSync) succeeded(homes []string, full bool) {
 }
 
 // failed decides whether to try again. If not, it returns true.
-func (u *userSync) failed(err error, kind *Kind, log *slog.Logger) (giveUp bool) {
+func (u *kindSync) failed(err error, kind *Kind, log *slog.Logger) (giveUp bool) {
 	u.homes = nil // they may have moved
-	message := kind.NotLoaded
+	message, why := kind.NotLoaded, "the calendar and contacts server refuses the login"
 	var failed *dav.Error
-	giveUp = errors.Is(err, ErrPasswordNeeded)
-	if giveUp {
-		message = phrase.CalendarPasswordUnreadable.Say()
-	} else if errors.As(err, &failed) {
+	switch {
+	case errors.Is(err, ErrPasswordNeeded):
+		giveUp, message, why = true, phrase.CalendarPasswordUnreadable.Say(), "there is no password that can be read"
+	case errors.Is(err, accounts.ErrNoBuiltin):
+		giveUp, message, why = true, phrase.CalendarNotSetUp.Say(), "SCRINIUM_DAV_URL is not set"
+	case errors.As(err, &failed):
 		message = failed.Message
 		giveUp = failed.Kind == dav.Login && u.backoff.Refused()
 	}
 	u.status.LastError = message
 	if giveUp {
 		u.status.State = Stopped
-		log.Warn("sync stopped, the calendar and contacts server refuses the login")
+		log.Warn("sync stopped", "why", why)
 		return true
 	}
 	u.status.State = Retrying
@@ -378,16 +478,17 @@ func describe(err error) string {
 	return err.Error()
 }
 
-// sync brings one kind of the copy of one user up to date. job is the state
+// sync brings one kind of the copy of one account up to date. job is the state
 // from when it began.
-func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, job userSync, full bool) (homes []string, err error) {
-	client, sealed, err := y.store.client(ctx, userID)
+func (y *Syncer) sync(ctx context.Context, accountID int64, kind *Kind, job kindSync, full bool) (homes []string, err error) {
+	l, err := y.store.login(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}
+	client := l.server.Client(kind.Content)
 	write := func(change func(tx *sql.Tx) error) error {
-		return y.store.write(ctx, userID, sealed, func(tx *sql.Tx) error {
-			if y.overtaken(userID, kind, job.edits) {
+		return y.store.write(ctx, l, func(tx *sql.Tx) error {
+			if y.overtaken(accountID, kind, job.edits) {
 				return errOvertaken
 			}
 			return change(tx)
@@ -404,17 +505,17 @@ func (y *Syncer) sync(ctx context.Context, userID int64, kind *Kind, job userSyn
 	}
 	changed := false
 	if err := write(func(tx *sql.Tx) (err error) {
-		changed, err = replaceCollections(ctx, tx, userID, kind, list)
+		changed, err = replaceCollections(ctx, tx, l, kind, list)
 		return err
 	}); err != nil {
 		return nil, err
 	}
-	publish := func() { y.changed(userID, kind) }
+	publish := func() { y.changed(l.userID, kind) }
 	if changed {
 		publish()
 	}
 
-	stored, err := y.store.collections(ctx, userID, kind)
+	stored, err := y.store.collections(ctx, accountID, kind)
 	if err != nil {
 		return nil, err
 	}

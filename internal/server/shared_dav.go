@@ -117,12 +117,12 @@ func (s *server) recordContact(ctx context.Context, c access.Grant, collection i
 // ownerState fills in whether the owner of a shared collection has to connect it again.
 func (s *server) ownerState(o *davstore.Owner, kind *davstore.Kind) {
 	if o != nil {
-		o.Stopped = s.davStopped(o.UserID, kind)
+		o.Stopped = s.davStopped(o.AccountID, kind)
 	}
 }
 
-func (s *server) davStopped(owner int64, kind *davstore.Kind) bool {
-	status := s.opts.DAVSync.Status(owner, kind)
+func (s *server) davStopped(accountID int64, kind *davstore.Kind) bool {
+	status := s.opts.DAVSync.Status(accountID, kind)
 	return status != nil && status.State == davstore.Stopped
 }
 

@@ -10,8 +10,8 @@ import { Failure } from "../parts";
 import { FormPanel, NotLoaded, NotSaved, PanelForm, type Close } from "../PanelForm";
 import { reloadContacts } from "../queries";
 import { useTouch } from "../screen";
-import { sameOwner } from "../shared.ts";
-import { collectionLabel } from "../sharing";
+import { sameAccount } from "../shared.ts";
+import { useCollectionLabel } from "../davStatus";
 import { Button } from "../ui/Button";
 import { Field, Input, Select, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
@@ -38,7 +38,8 @@ type Props = {
 /** Creates or changes a contact, in the place of its details. */
 export default function ContactForm(props: Props) {
   const { form, addressBooks } = props;
-  const restored = contactKeeper.get(form.restore);
+  // Asked for once: another form that is left takes its place there.
+  const [restored] = useState(() => contactKeeper.get(form.restore));
   // Loaded once: what changes meanwhile must not change the input. The server
   // notices it when saving.
   const contact = useQuery({
@@ -56,14 +57,14 @@ export default function ContactForm(props: Props) {
   if (writable.length === 0) {
     body = null; // the address books are loading
   } else if (restored) {
-    body = <Fields {...props} close={close} addressBooks={restored.contact ? sameOwner(writable, restored.contact.addressBookId) : writable} input={restored} />;
+    body = <Fields {...props} close={close} addressBooks={restored.contact ? sameAccount(writable, restored.contact.addressBookId) : writable} input={restored} />;
   } else if (form.edit === undefined) {
     const book = writable.find((b) => b.id === lastBook) ?? writable.find((b) => !b.hidden) ?? writable[0];
     const values = newValues(book.id, form.prefill);
     body = <Fields {...props} close={close} addressBooks={writable} input={{ before: values, values }} />;
   } else if (contact.data) {
     const values = toValues(contact.data);
-    body = <Fields {...props} close={close} addressBooks={sameOwner(writable, contact.data.addressBookId)} input={{ before: values, values, contact: contact.data }} />;
+    body = <Fields {...props} close={close} addressBooks={sameAccount(writable, contact.data.addressBookId)} input={{ before: values, values, contact: contact.data }} />;
   } else if (contact.isError) {
     body = <NotLoaded error={contact.error} gone={t.contacts.gone} />;
   }
@@ -78,6 +79,7 @@ export default function ContactForm(props: Props) {
 let lastBook: number | undefined;
 
 function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props & { input: Entered; close: Close }) {
+  const label = useCollectionLabel();
   // The first values stay, even if the page draws this again with others.
   const [first] = useState(input);
   const [v, setValues] = useState(input.values);
@@ -160,7 +162,7 @@ function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props &
         <Select value={v.addressBookId} onChange={(e) => set({ addressBookId: Number(e.target.value) })}>
           {addressBooks.map((b) => (
             <option key={b.id} value={b.id}>
-              {collectionLabel(b)}
+              {label(b)}
             </option>
           ))}
         </Select>

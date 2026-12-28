@@ -10,7 +10,7 @@ import { secondLine } from "./contacts/contacts.ts";
 import { contactPath } from "./contacts/edit";
 import { t } from "./i18n";
 import { addressBooksQuery, calendarsQuery, foundContactsKey, foundEventsKey, foundTasksKey, taskListsQuery } from "./queries";
-import { collectionLabel } from "./sharing";
+import { useCollectionLabel } from "./davStatus";
 import { useCollections } from "./useShares";
 import { navigate } from "./router";
 import { useNow } from "./calendar/shown";
@@ -133,8 +133,6 @@ export function AllFound({ only, found }: { only: Elsewhere; found: Results }) {
   );
 }
 
-const nameOf = (book?: AddressBook) => book && collectionLabel(book);
-
 const row = "flex min-h-14 w-full items-center gap-3 px-4 py-1.5 text-left text-14 hover:bg-selected/50";
 
 /** Going back leads to the same place in the results. */
@@ -145,6 +143,8 @@ function leaveTo(path: string, state: unknown) {
 }
 
 function Contacts({ list }: { list: Contact[] }) {
+  const label = useCollectionLabel();
+  const nameOf = (book?: AddressBook) => book && label(book);
   const books = useQuery(addressBooksQuery).data?.addressBooks;
   return (
     <ul className="md:mx-2">

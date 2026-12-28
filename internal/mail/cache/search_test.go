@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
@@ -35,7 +36,7 @@ func newSearchEnv(t testing.TB) *searchEnv {
 	e.exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'alice', 'x'), (2, 'bob', 'x')`)
 	for i, user := range []int{1, 1, 2} {
 		account := int64(i + 1)
-		e.exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (?, ?, 'a', 'a', 'x', 'x', 'x')`, account, user)
+		e.exec(dbtest.MailAccount(account, int64(user), "a"))
 		e.folders(account, "INBOX", "Archive", "Trash", "Junk", "INBOX.Projects.2026")
 	}
 	return e

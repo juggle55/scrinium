@@ -171,7 +171,7 @@ func (s *server) senderName(ctx context.Context, id int64) string {
 		slog.Error("cannot read the accounts", "err", err)
 	}
 	for _, a := range list {
-		for _, sender := range a.Senders {
+		for _, sender := range a.Senders() {
 			if sender.ID == id {
 				return strings.TrimSpace(senderText(sender))
 			}

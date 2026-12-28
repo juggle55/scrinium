@@ -16,7 +16,8 @@ const (
 
 // Response is what a multistatus answer says about one address.
 type Response struct {
-	// Path on the server, escaped, as it is used in requests.
+	// Path on the server, escaped, as it is used in requests. If it is another server than
+	// that of the address, this is the whole address.
 	Path string
 	// Status is 0 unless the address as a whole has one, such as 404.
 	Status int
@@ -107,12 +108,21 @@ func (c *Client) parse(a *answer) ([]Response, string, error) {
 				prop.add(ps.Prop)
 			}
 		}
+		for _, h := range []*hrefs{prop.Principal, prop.CalendarHomes, prop.AddressBookHomes} {
+			for i := 0; h != nil && i < len(h.Href); i++ {
+				u, err := c.resolve(a.url, h.Href[i])
+				if err != nil {
+					return nil, "", err
+				}
+				h.Href[i] = c.place(u)
+			}
+		}
 		for _, href := range r.Href { // several share one status
 			u, err := c.resolve(a.url, href)
 			if err != nil {
 				return nil, "", err
 			}
-			out = append(out, Response{Path: u.EscapedPath(), Status: status(r.Status), Prop: prop})
+			out = append(out, Response{Path: c.place(u), Status: status(r.Status), Prop: prop})
 		}
 	}
 	return out, strings.TrimSpace(m.SyncToken), nil

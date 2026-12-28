@@ -53,7 +53,7 @@ export function isSent(m: MessageDetail, accounts: Account[] | undefined, mailbo
   const role = mailboxes?.find((b) => b.id === m.mailboxId)?.role;
   return (
     !m.draft && role !== "drafts" && role !== "trash" && !!accounts?.some((a) => a.id === m.accountId && !a.readOnly) &&
-    (role === "sent" || accounts.some((a) => a.senders.some((s) => s.address.toLowerCase() === from)))
+    (role === "sent" || accounts.some((a) => a.mail?.senders.some((s) => s.address.toLowerCase() === from)))
   );
 }
 

@@ -10,112 +10,6 @@ import (
 	"database/sql"
 )
 
-const account = `-- name: Account :one
-
-SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
-    COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc,
-    sieve_host, sieve_port, sieve_security, has_rules, reply_on, reply_from, reply_until
-FROM accounts WHERE id = ? AND user_id = ?
-`
-
-type AccountParams struct {
-	ID     int64
-	UserID int64
-}
-
-type AccountRow struct {
-	ID            int64
-	DisplayName   string
-	Email         string
-	Color         string
-	IMAPHost      string
-	IMAPPort      int
-	IMAPSecurity  string
-	SMTPHost      string
-	SMTPPort      int
-	SMTPSecurity  string
-	Username      string
-	Enabled       bool
-	SaveSent      bool
-	SaveDrafts    bool
-	ReadOnly      bool
-	AuthMethod    string
-	OauthProvider string
-	AuthServer    string
-	SecretEnc     []byte
-	SieveHost     string
-	SievePort     int64
-	SieveSecurity string
-	HasRules      bool
-	ReplyOn       bool
-	ReplyFrom     string
-	ReplyUntil    string
-}
-
-// The columns of Account and Accounts are the same, so that Go can use one for the
-// other.
-func (q *Queries) Account(ctx context.Context, arg AccountParams) (AccountRow, error) {
-	row := q.db.QueryRowContext(ctx, account, arg.ID, arg.UserID)
-	var i AccountRow
-	err := row.Scan(
-		&i.ID,
-		&i.DisplayName,
-		&i.Email,
-		&i.Color,
-		&i.IMAPHost,
-		&i.IMAPPort,
-		&i.IMAPSecurity,
-		&i.SMTPHost,
-		&i.SMTPPort,
-		&i.SMTPSecurity,
-		&i.Username,
-		&i.Enabled,
-		&i.SaveSent,
-		&i.SaveDrafts,
-		&i.ReadOnly,
-		&i.AuthMethod,
-		&i.OauthProvider,
-		&i.AuthServer,
-		&i.SecretEnc,
-		&i.SieveHost,
-		&i.SievePort,
-		&i.SieveSecurity,
-		&i.HasRules,
-		&i.ReplyOn,
-		&i.ReplyFrom,
-		&i.ReplyUntil,
-	)
-	return i, err
-}
-
-const accountIDs = `-- name: AccountIDs :many
-SELECT id FROM accounts ORDER BY id
-`
-
-func (q *Queries) AccountIDs(ctx context.Context) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, accountIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const accountUser = `-- name: AccountUser :one
 SELECT user_id FROM accounts WHERE id = ?
 `
@@ -128,44 +22,28 @@ func (q *Queries) AccountUser(ctx context.Context, id int64) (int64, error) {
 }
 
 const accounts = `-- name: Accounts :many
-SELECT id, display_name, email, COALESCE(color, '') AS color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only, auth_method,
-    COALESCE(oauth_provider, '') AS oauth_provider, auth_server, secret_enc,
-    sieve_host, sieve_port, sieve_security, has_rules, reply_on, reply_from, reply_until
-FROM accounts WHERE user_id = ? ORDER BY id
+
+SELECT id, name, color, enabled, read_only FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY id
 `
 
-type AccountsRow struct {
-	ID            int64
-	DisplayName   string
-	Email         string
-	Color         string
-	IMAPHost      string
-	IMAPPort      int
-	IMAPSecurity  string
-	SMTPHost      string
-	SMTPPort      int
-	SMTPSecurity  string
-	Username      string
-	Enabled       bool
-	SaveSent      bool
-	SaveDrafts    bool
-	ReadOnly      bool
-	AuthMethod    string
-	OauthProvider string
-	AuthServer    string
-	SecretEnc     []byte
-	SieveHost     string
-	SievePort     int64
-	SieveSecurity string
-	HasRules      bool
-	ReplyOn       bool
-	ReplyFrom     string
-	ReplyUntil    string
+type AccountsParams struct {
+	UserID    int64
+	AccountID int64
 }
 
-func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, error) {
-	rows, err := q.db.QueryContext(ctx, accounts, userID)
+type AccountsRow struct {
+	ID       int64
+	Name     string
+	Color    string
+	Enabled  bool
+	ReadOnly bool
+}
+
+// An account is put together in Go: what the user sees, its logins, and the settings for mail and for
+// calendars and contacts, of which it can have both. The first four are of one account, or of all of a
+// user if account_id is 0.
+func (q *Queries) Accounts(ctx context.Context, arg AccountsParams) ([]AccountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, accounts, arg.UserID, arg.AccountID)
 	if err != nil {
 		return nil, err
 	}
@@ -175,31 +53,10 @@ func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, er
 		var i AccountsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.DisplayName,
-			&i.Email,
+			&i.Name,
 			&i.Color,
-			&i.IMAPHost,
-			&i.IMAPPort,
-			&i.IMAPSecurity,
-			&i.SMTPHost,
-			&i.SMTPPort,
-			&i.SMTPSecurity,
-			&i.Username,
 			&i.Enabled,
-			&i.SaveSent,
-			&i.SaveDrafts,
 			&i.ReadOnly,
-			&i.AuthMethod,
-			&i.OauthProvider,
-			&i.AuthServer,
-			&i.SecretEnc,
-			&i.SieveHost,
-			&i.SievePort,
-			&i.SieveSecurity,
-			&i.HasRules,
-			&i.ReplyOn,
-			&i.ReplyFrom,
-			&i.ReplyUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -215,54 +72,42 @@ func (q *Queries) Accounts(ctx context.Context, userID int64) ([]AccountsRow, er
 }
 
 const addAccount = `-- name: AddAccount :execlastid
-INSERT INTO accounts (user_id, display_name, email, color, imap_host, imap_port, imap_security,
-    smtp_host, smtp_port, smtp_security, username, enabled, save_sent, save_drafts, read_only,
-    sieve_host, sieve_port, sieve_security)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO accounts (user_id, name, color, enabled, read_only) VALUES (?, ?, ?, ?, ?)
 `
 
 type AddAccountParams struct {
-	UserID        int64
-	DisplayName   string
-	Email         string
-	Color         sql.NullString
-	IMAPHost      string
-	IMAPPort      int
-	IMAPSecurity  string
-	SMTPHost      string
-	SMTPPort      int
-	SMTPSecurity  string
-	Username      string
-	Enabled       bool
-	SaveSent      bool
-	SaveDrafts    bool
-	ReadOnly      bool
-	SieveHost     string
-	SievePort     int64
-	SieveSecurity string
+	UserID   int64
+	Name     string
+	Color    string
+	Enabled  bool
+	ReadOnly bool
 }
 
 func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, addAccount,
 		arg.UserID,
-		arg.DisplayName,
-		arg.Email,
+		arg.Name,
 		arg.Color,
-		arg.IMAPHost,
-		arg.IMAPPort,
-		arg.IMAPSecurity,
-		arg.SMTPHost,
-		arg.SMTPPort,
-		arg.SMTPSecurity,
-		arg.Username,
 		arg.Enabled,
-		arg.SaveSent,
-		arg.SaveDrafts,
 		arg.ReadOnly,
-		arg.SieveHost,
-		arg.SievePort,
-		arg.SieveSecurity,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+const addLogin = `-- name: AddLogin :execlastid
+INSERT INTO logins (account_id, username) VALUES (?, ?)
+`
+
+type AddLoginParams struct {
+	AccountID int64
+	Username  string
+}
+
+func (q *Queries) AddLogin(ctx context.Context, arg AddLoginParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addLogin, arg.AccountID, arg.Username)
 	if err != nil {
 		return 0, err
 	}
@@ -278,6 +123,45 @@ func (q *Queries) CountAccounts(ctx context.Context, userID int64) (int64, error
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const dAVSettings = `-- name: DAVSettings :many
+SELECT s.account_id, s.login_id, s.builtin, s.address, s.contacts_address FROM dav_settings AS s JOIN accounts AS a ON a.id = s.account_id
+WHERE a.user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR a.id = ?2) ORDER BY a.id
+`
+
+type DAVSettingsParams struct {
+	UserID    int64
+	AccountID int64
+}
+
+func (q *Queries) DAVSettings(ctx context.Context, arg DAVSettingsParams) ([]DavSetting, error) {
+	rows, err := q.db.QueryContext(ctx, dAVSettings, arg.UserID, arg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DavSetting
+	for rows.Next() {
+		var i DavSetting
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.LoginID,
+			&i.Builtin,
+			&i.Address,
+			&i.ContactsAddress,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteAccount = `-- name: DeleteAccount :execrows
@@ -299,12 +183,92 @@ func (q *Queries) DeleteAccount(ctx context.Context, arg DeleteAccountParams) (i
 	return result.RowsAffected()
 }
 
+const deleteDAVSettings = `-- name: DeleteDAVSettings :exec
+DELETE FROM dav_settings WHERE account_id = ?
+`
+
+func (q *Queries) DeleteDAVSettings(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteDAVSettings, accountID)
+	return err
+}
+
+const deleteMailSettings = `-- name: DeleteMailSettings :exec
+DELETE FROM mail_settings WHERE account_id = ?
+`
+
+func (q *Queries) DeleteMailSettings(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteMailSettings, accountID)
+	return err
+}
+
+const deleteOtherLogins = `-- name: DeleteOtherLogins :exec
+DELETE FROM logins WHERE account_id = ?1 AND id <> ?2 AND id <> ?3
+`
+
+type DeleteOtherLoginsParams struct {
+	AccountID int64
+	MailLogin int64
+	DavLogin  int64
+}
+
+func (q *Queries) DeleteOtherLogins(ctx context.Context, arg DeleteOtherLoginsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOtherLogins, arg.AccountID, arg.MailLogin, arg.DavLogin)
+	return err
+}
+
+const detachDrafts = `-- name: DetachDrafts :exec
+UPDATE drafts SET account_id = NULL, sender_id = NULL WHERE account_id = ?
+`
+
+func (q *Queries) DetachDrafts(ctx context.Context, accountID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, detachDrafts, accountID)
+	return err
+}
+
+const endMailShares = `-- name: EndMailShares :exec
+DELETE FROM shares WHERE account_id = ?
+`
+
+func (q *Queries) EndMailShares(ctx context.Context, accountID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, endMailShares, accountID)
+	return err
+}
+
 const forgetAddresses = `-- name: ForgetAddresses :exec
 DELETE FROM addresses WHERE account_id = ?
 `
 
 func (q *Queries) ForgetAddresses(ctx context.Context, accountID int64) error {
 	_, err := q.db.ExecContext(ctx, forgetAddresses, accountID)
+	return err
+}
+
+const forgetAwaited = `-- name: ForgetAwaited :exec
+DELETE FROM awaited WHERE account_id = ?
+`
+
+func (q *Queries) ForgetAwaited(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetAwaited, accountID)
+	return err
+}
+
+const forgetCollections = `-- name: ForgetCollections :exec
+
+DELETE FROM dav_collections WHERE account_id = ?
+`
+
+// What belongs to the calendar server that an account had before:
+func (q *Queries) ForgetCollections(ctx context.Context, accountID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, forgetCollections, accountID)
+	return err
+}
+
+const forgetConversationIDs = `-- name: ForgetConversationIDs :exec
+DELETE FROM conversation_ids WHERE account_id = ?
+`
+
+func (q *Queries) ForgetConversationIDs(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetConversationIDs, accountID)
 	return err
 }
 
@@ -326,6 +290,15 @@ func (q *Queries) ForgetDraftCopies(ctx context.Context, accountID int64) error 
 	return err
 }
 
+const forgetLater = `-- name: ForgetLater :exec
+DELETE FROM later WHERE account_id = ?
+`
+
+func (q *Queries) ForgetLater(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetLater, accountID)
+	return err
+}
+
 const forgetMailboxes = `-- name: ForgetMailboxes :exec
 
 DELETE FROM mailboxes WHERE account_id = ?
@@ -338,32 +311,274 @@ func (q *Queries) ForgetMailboxes(ctx context.Context, accountID int64) error {
 }
 
 const forgetPlaces = `-- name: ForgetPlaces :exec
-UPDATE accounts SET archive_folder = NULL, auth_server = '', has_rules = 0, reply_on = 0 WHERE id = ?
+UPDATE mail_settings SET archive_folder = NULL, auth_server = '', has_rules = 0, reply_on = 0, reply_from = '', reply_until = '' WHERE account_id = ?
 `
 
-func (q *Queries) ForgetPlaces(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, forgetPlaces, id)
+func (q *Queries) ForgetPlaces(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetPlaces, accountID)
+	return err
+}
+
+const forgetSenders = `-- name: ForgetSenders :exec
+DELETE FROM senders WHERE account_id = ?
+`
+
+func (q *Queries) ForgetSenders(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetSenders, accountID)
+	return err
+}
+
+const hasBuiltin = `-- name: HasBuiltin :one
+SELECT EXISTS (SELECT 1 FROM dav_settings AS s JOIN accounts AS a ON a.id = s.account_id WHERE a.user_id = ?1 AND s.builtin AND a.id <> ?2)
+`
+
+type HasBuiltinParams struct {
+	UserID    int64
+	AccountID int64
+}
+
+// Whether a user has an account on the built-in server, besides the one with an id.
+func (q *Queries) HasBuiltin(ctx context.Context, arg HasBuiltinParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasBuiltin, arg.UserID, arg.AccountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const hasUnsent = `-- name: HasUnsent :one
+
+SELECT EXISTS (SELECT 1 FROM outbox WHERE account_id = ?)
+`
+
+// And what goes, too, if an account has no mail any more. Drafts stay, without a sender:
+func (q *Queries) HasUnsent(ctx context.Context, accountID int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasUnsent, accountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const logins = `-- name: Logins :many
+SELECT l.id, l.account_id, l.method, l.username, l.secret_enc, COALESCE(l.oauth_provider, '') AS oauth_provider, l.hosts
+FROM logins AS l JOIN accounts AS a ON a.id = l.account_id
+WHERE a.user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR a.id = ?2) ORDER BY l.id
+`
+
+type LoginsParams struct {
+	UserID    int64
+	AccountID int64
+}
+
+type LoginsRow struct {
+	ID            int64
+	AccountID     int64
+	Method        string
+	Username      string
+	SecretEnc     []byte
+	OauthProvider string
+	Hosts         string
+}
+
+func (q *Queries) Logins(ctx context.Context, arg LoginsParams) ([]LoginsRow, error) {
+	rows, err := q.db.QueryContext(ctx, logins, arg.UserID, arg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LoginsRow
+	for rows.Next() {
+		var i LoginsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Method,
+			&i.Username,
+			&i.SecretEnc,
+			&i.OauthProvider,
+			&i.Hosts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mailSettings = `-- name: MailSettings :many
+SELECT s.account_id, s.login_id, s.email, s.imap_host, s.imap_port, s.imap_security, s.smtp_host, s.smtp_port, s.smtp_security, s.sieve_host, s.sieve_port, s.sieve_security,
+    s.save_sent, s.save_drafts, s.auth_server, s.has_rules, s.reply_on, s.reply_from, s.reply_until
+FROM mail_settings AS s JOIN accounts AS a ON a.id = s.account_id
+WHERE a.user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR a.id = ?2) ORDER BY a.id
+`
+
+type MailSettingsParams struct {
+	UserID    int64
+	AccountID int64
+}
+
+type MailSettingsRow struct {
+	AccountID     int64
+	LoginID       int64
+	Email         string
+	IMAPHost      string
+	IMAPPort      int
+	IMAPSecurity  string
+	SMTPHost      string
+	SMTPPort      int
+	SMTPSecurity  string
+	SieveHost     string
+	SievePort     int64
+	SieveSecurity string
+	SaveSent      bool
+	SaveDrafts    bool
+	AuthServer    string
+	HasRules      bool
+	ReplyOn       bool
+	ReplyFrom     string
+	ReplyUntil    string
+}
+
+func (q *Queries) MailSettings(ctx context.Context, arg MailSettingsParams) ([]MailSettingsRow, error) {
+	rows, err := q.db.QueryContext(ctx, mailSettings, arg.UserID, arg.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MailSettingsRow
+	for rows.Next() {
+		var i MailSettingsRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.LoginID,
+			&i.Email,
+			&i.IMAPHost,
+			&i.IMAPPort,
+			&i.IMAPSecurity,
+			&i.SMTPHost,
+			&i.SMTPPort,
+			&i.SMTPSecurity,
+			&i.SieveHost,
+			&i.SievePort,
+			&i.SieveSecurity,
+			&i.SaveSent,
+			&i.SaveDrafts,
+			&i.AuthServer,
+			&i.HasRules,
+			&i.ReplyOn,
+			&i.ReplyFrom,
+			&i.ReplyUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const putDAVSettings = `-- name: PutDAVSettings :exec
+INSERT INTO dav_settings (account_id, login_id, builtin, address, contacts_address) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (account_id) DO UPDATE SET login_id = excluded.login_id, builtin = excluded.builtin, address = excluded.address, contacts_address = excluded.contacts_address
+`
+
+type PutDAVSettingsParams struct {
+	AccountID       int64
+	LoginID         int64
+	Builtin         bool
+	Address         string
+	ContactsAddress string
+}
+
+func (q *Queries) PutDAVSettings(ctx context.Context, arg PutDAVSettingsParams) error {
+	_, err := q.db.ExecContext(ctx, putDAVSettings,
+		arg.AccountID,
+		arg.LoginID,
+		arg.Builtin,
+		arg.Address,
+		arg.ContactsAddress,
+	)
+	return err
+}
+
+const putMailSettings = `-- name: PutMailSettings :exec
+INSERT INTO mail_settings (account_id, login_id, email, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, sieve_host, sieve_port, sieve_security, save_sent, save_drafts)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (account_id) DO UPDATE SET login_id = excluded.login_id, email = excluded.email, imap_host = excluded.imap_host, imap_port = excluded.imap_port, imap_security = excluded.imap_security,
+    smtp_host = excluded.smtp_host, smtp_port = excluded.smtp_port, smtp_security = excluded.smtp_security, sieve_host = excluded.sieve_host, sieve_port = excluded.sieve_port,
+    sieve_security = excluded.sieve_security, save_sent = excluded.save_sent, save_drafts = excluded.save_drafts
+`
+
+type PutMailSettingsParams struct {
+	AccountID     int64
+	LoginID       int64
+	Email         string
+	IMAPHost      string
+	IMAPPort      int
+	IMAPSecurity  string
+	SMTPHost      string
+	SMTPPort      int
+	SMTPSecurity  string
+	SieveHost     string
+	SievePort     int64
+	SieveSecurity string
+	SaveSent      bool
+	SaveDrafts    bool
+}
+
+func (q *Queries) PutMailSettings(ctx context.Context, arg PutMailSettingsParams) error {
+	_, err := q.db.ExecContext(ctx, putMailSettings,
+		arg.AccountID,
+		arg.LoginID,
+		arg.Email,
+		arg.IMAPHost,
+		arg.IMAPPort,
+		arg.IMAPSecurity,
+		arg.SMTPHost,
+		arg.SMTPPort,
+		arg.SMTPSecurity,
+		arg.SieveHost,
+		arg.SievePort,
+		arg.SieveSecurity,
+		arg.SaveSent,
+		arg.SaveDrafts,
+	)
 	return err
 }
 
 const refreshToken = `-- name: RefreshToken :one
-SELECT secret_enc FROM accounts WHERE id = ? AND auth_method = 'xoauth2' AND oauth_provider = ?
+SELECT l.id, l.secret_enc FROM logins AS l JOIN mail_settings AS s ON s.login_id = l.id WHERE s.account_id = ? AND l.oauth_provider = ?
 `
 
 type RefreshTokenParams struct {
-	ID            int64
+	AccountID     int64
 	OauthProvider sql.NullString
 }
 
-func (q *Queries) RefreshToken(ctx context.Context, arg RefreshTokenParams) ([]byte, error) {
-	row := q.db.QueryRowContext(ctx, refreshToken, arg.ID, arg.OauthProvider)
-	var secret_enc []byte
-	err := row.Scan(&secret_enc)
-	return secret_enc, err
+type RefreshTokenRow struct {
+	ID        int64
+	SecretEnc []byte
+}
+
+func (q *Queries) RefreshToken(ctx context.Context, arg RefreshTokenParams) (RefreshTokenRow, error) {
+	row := q.db.QueryRowContext(ctx, refreshToken, arg.AccountID, arg.OauthProvider)
+	var i RefreshTokenRow
+	err := row.Scan(&i.ID, &i.SecretEnc)
+	return i, err
 }
 
 const replaceSecret = `-- name: ReplaceSecret :execrows
-UPDATE accounts SET secret_enc = ?1 WHERE id = ?2 AND secret_enc = ?3
+UPDATE logins SET secret_enc = ?1 WHERE id = ?2 AND secret_enc = ?3
 `
 
 type ReplaceSecretParams struct {
@@ -381,26 +596,52 @@ func (q *Queries) ReplaceSecret(ctx context.Context, arg ReplaceSecretParams) (i
 }
 
 const setAuthServer = `-- name: SetAuthServer :execrows
-UPDATE accounts SET auth_server = ? WHERE id = ? AND user_id = ?
+UPDATE mail_settings SET auth_server = ?1 WHERE account_id = (SELECT a.id FROM accounts AS a WHERE a.id = ?2 AND a.user_id = ?3)
 `
 
 type SetAuthServerParams struct {
 	AuthServer string
-	ID         int64
+	AccountID  int64
 	UserID     int64
 }
 
 func (q *Queries) SetAuthServer(ctx context.Context, arg SetAuthServerParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAuthServer, arg.AuthServer, arg.ID, arg.UserID)
+	result, err := q.db.ExecContext(ctx, setAuthServer, arg.AuthServer, arg.AccountID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
 }
 
+const setLogin = `-- name: SetLogin :exec
+UPDATE logins SET method = ?, username = ?, oauth_provider = ?, secret_enc = ?, hosts = ? WHERE id = ?
+`
+
+type SetLoginParams struct {
+	Method        string
+	Username      string
+	OauthProvider sql.NullString
+	SecretEnc     []byte
+	Hosts         string
+	ID            int64
+}
+
+// The encryption is bound to the id, so the row has to exist first.
+func (q *Queries) SetLogin(ctx context.Context, arg SetLoginParams) error {
+	_, err := q.db.ExecContext(ctx, setLogin,
+		arg.Method,
+		arg.Username,
+		arg.OauthProvider,
+		arg.SecretEnc,
+		arg.Hosts,
+		arg.ID,
+	)
+	return err
+}
+
 const setRules = `-- name: SetRules :execrows
-UPDATE accounts SET has_rules = ?1, reply_on = ?2, reply_from = ?3, reply_until = ?4
-WHERE id = ?5 AND (has_rules, reply_on, reply_from, reply_until) <> (?1, ?2, ?3, ?4)
+UPDATE mail_settings SET has_rules = ?1, reply_on = ?2, reply_from = ?3, reply_until = ?4
+WHERE account_id = ?5 AND (has_rules, reply_on, reply_from, reply_until) <> (?1, ?2, ?3, ?4)
 `
 
 type SetRulesParams struct {
@@ -408,7 +649,7 @@ type SetRulesParams struct {
 	ReplyOn    bool
 	ReplyFrom  string
 	ReplyUntil string
-	ID         int64
+	AccountID  int64
 }
 
 // What was seen in the script on the server.
@@ -418,7 +659,7 @@ func (q *Queries) SetRules(ctx context.Context, arg SetRulesParams) (int64, erro
 		arg.ReplyOn,
 		arg.ReplyFrom,
 		arg.ReplyUntil,
-		arg.ID,
+		arg.AccountID,
 	)
 	if err != nil {
 		return 0, err
@@ -426,77 +667,81 @@ func (q *Queries) SetRules(ctx context.Context, arg SetRulesParams) (int64, erro
 	return result.RowsAffected()
 }
 
-const setSecret = `-- name: SetSecret :exec
-UPDATE accounts SET auth_method = ?, oauth_provider = ?, secret_enc = ? WHERE id = ?
-`
-
-type SetSecretParams struct {
-	AuthMethod    string
-	OauthProvider sql.NullString
-	SecretEnc     []byte
-	ID            int64
-}
-
-func (q *Queries) SetSecret(ctx context.Context, arg SetSecretParams) error {
-	_, err := q.db.ExecContext(ctx, setSecret,
-		arg.AuthMethod,
-		arg.OauthProvider,
-		arg.SecretEnc,
-		arg.ID,
-	)
-	return err
-}
-
 const updateAccount = `-- name: UpdateAccount :exec
-UPDATE accounts SET display_name = ?, email = ?, color = ?, imap_host = ?, imap_port = ?, imap_security = ?,
-    smtp_host = ?, smtp_port = ?, smtp_security = ?, username = ?, enabled = ?, save_sent = ?, save_drafts = ?, read_only = ?,
-    sieve_host = ?, sieve_port = ?, sieve_security = ?, updated_at = ?
-WHERE id = ?
+UPDATE accounts SET name = ?, color = ?, enabled = ?, read_only = ?, updated_at = ? WHERE id = ?
 `
 
 type UpdateAccountParams struct {
-	DisplayName   string
-	Email         string
-	Color         sql.NullString
-	IMAPHost      string
-	IMAPPort      int
-	IMAPSecurity  string
-	SMTPHost      string
-	SMTPPort      int
-	SMTPSecurity  string
-	Username      string
-	Enabled       bool
-	SaveSent      bool
-	SaveDrafts    bool
-	ReadOnly      bool
-	SieveHost     string
-	SievePort     int64
-	SieveSecurity string
-	UpdatedAt     string
-	ID            int64
+	Name      string
+	Color     string
+	Enabled   bool
+	ReadOnly  bool
+	UpdatedAt string
+	ID        int64
 }
 
 func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) error {
 	_, err := q.db.ExecContext(ctx, updateAccount,
-		arg.DisplayName,
-		arg.Email,
+		arg.Name,
 		arg.Color,
-		arg.IMAPHost,
-		arg.IMAPPort,
-		arg.IMAPSecurity,
-		arg.SMTPHost,
-		arg.SMTPPort,
-		arg.SMTPSecurity,
-		arg.Username,
 		arg.Enabled,
-		arg.SaveSent,
-		arg.SaveDrafts,
 		arg.ReadOnly,
-		arg.SieveHost,
-		arg.SievePort,
-		arg.SieveSecurity,
 		arg.UpdatedAt,
 		arg.ID,
 	)
 	return err
+}
+
+const withDAV = `-- name: WithDAV :many
+SELECT account_id FROM dav_settings ORDER BY account_id
+`
+
+func (q *Queries) WithDAV(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, withDAV)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var account_id int64
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const withMail = `-- name: WithMail :many
+SELECT account_id FROM mail_settings ORDER BY account_id
+`
+
+func (q *Queries) WithMail(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, withMail)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var account_id int64
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

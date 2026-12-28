@@ -195,12 +195,9 @@ func (b *box) connect(t *testing.T) {
 	e.must(err)
 	var n int
 	fmt.Sscan(port, &n) //nolint:errcheck
-	a, err := e.store.Create(context.Background(), userID, accounts.Settings{
-		Email: "alice@example.test", Username: b.user, Enabled: true, SaveSent: true, SaveDrafts: true,
-		IMAPHost: host, IMAPPort: n, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: connect.None,
-	}, b.pass)
+	a, err := e.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: b.user, SaveSent: true, SaveDrafts: true, IMAPHost: host, IMAPPort: n, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: connect.None}}, accounts.MailPassword(b.pass))
 	e.must(err)
-	e.account, e.sender = a.ID, a.Senders[0].ID
+	e.account, e.sender = a.ID, a.Senders()[0].ID
 	b.manager = mailsync.NewManager(e.store, cache.NewStore(e.db), e.hub, mailsync.Options{Poll: 50 * time.Millisecond, MinBackoff: 10 * time.Millisecond})
 	e.must(b.manager.Start())
 	t.Cleanup(b.manager.Close)
@@ -751,7 +748,7 @@ func TestTurningCopiesOff(t *testing.T) {
 	b.mustRun()
 	save := func(on bool) {
 		t.Helper()
-		_, err := b.store.Update(ctx, userID, b.account, func(s *accounts.Settings) error { s.SaveDrafts = on; return nil }, nil)
+		_, err := b.store.Update(ctx, userID, b.account, func(s *accounts.Settings) error { s.Mail.SaveDrafts = on; return nil }, accounts.Passwords{})
 		b.must(err)
 	}
 	b.put(foreignVersion("theirs@x", "theirs"))
@@ -779,7 +776,7 @@ func TestPausedAccountAndAnotherAccount(t *testing.T) {
 	id := b.write("one")
 	b.mustRun()
 	enable := func(on bool) {
-		_, err := b.store.Update(ctx, userID, b.account, func(s *accounts.Settings) error { s.Enabled = on; return nil }, nil)
+		_, err := b.store.Update(ctx, userID, b.account, func(s *accounts.Settings) error { s.Enabled = on; return nil }, accounts.Passwords{})
 		b.must(err)
 	}
 	enable(false)
@@ -791,15 +788,14 @@ func TestPausedAccountAndAnotherAccount(t *testing.T) {
 	b.expect("two")
 
 	// The other account cannot be reached, so the old copy stays.
-	a, err := b.store.Create(ctx, userID, accounts.Settings{Email: "b@example.test", Username: "b", Enabled: true, SaveDrafts: true,
-		IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: connect.None}, "x")
+	a, err := b.store.Create(ctx, userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "b@example.test", Username: "b", SaveDrafts: true, IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: connect.None}}, accounts.MailPassword("x"))
 	b.must(err)
-	b.must(b.service.UpdateDraft(ctx, userID, id, Content{SenderID: a.Senders[0].ID, Subject: "three"}))
+	b.must(b.service.UpdateDraft(ctx, userID, id, Content{SenderID: a.Senders()[0].ID, Subject: "three"}))
 	if b.run() == nil {
 		t.Error("copied to nowhere")
 	}
 	b.expect("two")
-	_, err = b.store.Update(ctx, userID, a.ID, func(s *accounts.Settings) error { s.SaveDrafts = false; return nil }, nil)
+	_, err = b.store.Update(ctx, userID, a.ID, func(s *accounts.Settings) error { s.Mail.SaveDrafts = false; return nil }, accounts.Passwords{})
 	b.must(err)
 	b.mustRun()
 	b.expect("")

@@ -19,6 +19,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/contacts"
+	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
@@ -41,6 +42,7 @@ type Options struct {
 	DB        *sql.DB
 	Auth      *auth.Service
 	Accounts  *accounts.Store
+	Finder    *dav.Finder // of calendar servers
 	Mail      *cache.Store
 	Sync      *mailsync.Manager
 	Events    *events.Hub
@@ -53,7 +55,7 @@ type Options struct {
 	Later *later.Service
 	// Rules are on the mail servers. The caller closes it.
 	Rules *rules.Service
-	// DAV has the logins to the calendar and contacts server.
+	// DAV has the copy of the calendars and contacts.
 	DAV *davstore.Store
 	// DAVSync has to be started and closed by the caller.
 	DAVSync  *davstore.Syncer
@@ -150,13 +152,16 @@ type statusResponse struct {
 	Accounts      int    `json:"accounts"` // of the logged-in user
 	// HasSecretKey is false if mail passwords cannot be stored or read.
 	HasSecretKey bool `json:"hasSecretKey"`
+	// CalendarServer is the address of the built-in server for calendars and contacts, or
+	// empty if the administrator has set none.
+	CalendarServer string `json:"calendarServer"`
 	// MaxUploadBytes limits all attachments of a message together.
 	MaxUploadBytes int64 `json:"maxUploadBytes"`
 }
 
 // status tells the frontend what this installation can do, and its version.
 func (s *server) status(ctx context.Context, _ none) (statusResponse, error) {
-	out := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), MaxUploadBytes: s.opts.Send.MaxUpload()}
+	out := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), CalendarServer: s.opts.Accounts.Builtin(), MaxUploadBytes: s.opts.Send.MaxUpload()}
 	var err error
 	if out.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err == nil {
 		out.Accounts, err = s.opts.Accounts.Count(ctx, userID(ctx))

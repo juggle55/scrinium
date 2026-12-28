@@ -113,18 +113,22 @@ type GroupChange struct {
 	Name   string  `json:"name,omitempty"` // empty leaves it
 	Add    []int64 `json:"add,omitempty"`
 	Remove []int64 `json:"remove,omitempty"`
-	// ForgetUnknown removes the members that the owner has no contact for.
+	// ForgetUnknown removes the members that the account has no contact for.
 	ForgetUnknown bool `json:"forgetUnknown,omitempty"`
 }
 
-// uids returns the UIDs of contacts. One without a UID gets one, because a group could not name it.
-func (d *Editor) uids(ctx context.Context, userID int64, contacts []int64) (out []string, err error) {
+// uids returns the UIDs of contacts for a group in an account, which has to be theirs, too: other programs
+// see only that one. With 0, any will do. One without a UID gets one, because a group could not name it.
+func (d *Editor) uids(ctx context.Context, userID, accountID int64, contacts []int64) (out []string, err error) {
 	for _, id := range contacts {
 		var uid string
 		err := again(func() error {
 			o, err := d.store.dav.Object(ctx, userID, Kind, id)
 			if err != nil {
 				return err
+			}
+			if accountID != 0 && o.AccountID != accountID {
+				return davstore.ErrOtherAccount
 			}
 			c, err := vcard.Parse(o.Data)
 			if err != nil {
@@ -163,7 +167,7 @@ func again(change func() error) (err error) {
 	return err
 }
 
-// CreateGroup stores a new group. Its members belong to the same user.
+// CreateGroup stores a new group. Its members are in the same account.
 func (d *Editor) CreateGroup(ctx context.Context, userID int64, g NewGroup) (id int64, err error) {
 	to, err := d.groups.Target(ctx, userID, g.AddressBookID)
 	if err != nil {
@@ -173,7 +177,7 @@ func (d *Editor) CreateGroup(ctx context.Context, userID int64, g NewGroup) (id 
 	if _, err := vcard.CreateGroup("", vcard.GroupChange{Name: &g.Name}, time.Now()); err != nil {
 		return 0, err
 	}
-	add, err := d.uids(ctx, userID, g.Members)
+	add, err := d.uids(ctx, userID, to.AccountID, g.Members)
 	if err != nil {
 		return 0, err
 	}
@@ -181,7 +185,7 @@ func (d *Editor) CreateGroup(ctx context.Context, userID int64, g NewGroup) (id 
 	if err != nil {
 		return 0, err
 	}
-	s, err := d.groups.Session(ctx, userID)
+	s, err := d.groups.Session(ctx, to.AccountID)
 	if err != nil {
 		return 0, err
 	}
@@ -194,11 +198,14 @@ func (d *Editor) ChangeGroup(ctx context.Context, userID, id int64, c GroupChang
 	if c.Name != "" {
 		change.Name = &c.Name
 	}
-	var err error
-	if change.Add, err = d.uids(ctx, userID, c.Add); err != nil {
+	group, err := d.store.dav.Object(ctx, userID, groupKind, id)
+	if err != nil {
 		return err
 	}
-	if change.Remove, err = d.uids(ctx, userID, c.Remove); err != nil {
+	if change.Add, err = d.uids(ctx, userID, group.AccountID, c.Add); err != nil {
+		return err
+	}
+	if change.Remove, err = d.uids(ctx, userID, group.AccountID, c.Remove); err != nil {
 		return err
 	}
 	return again(func() error {
@@ -208,7 +215,7 @@ func (d *Editor) ChangeGroup(ctx context.Context, userID, id int64, c GroupChang
 		}
 		next := change
 		if c.ForgetUnknown {
-			unknown, err := d.unknown(ctx, userID, o.Data)
+			unknown, err := d.unknown(ctx, o.AccountID, o.Data)
 			if err != nil {
 				return err
 			}
@@ -231,7 +238,7 @@ func (d *Editor) replaceGroup(ctx context.Context, userID int64, o davstore.Obje
 }
 
 // unknown returns the members of a group for which there is no contact.
-func (d *Editor) unknown(ctx context.Context, userID int64, data string) (out []string, err error) {
+func (d *Editor) unknown(ctx context.Context, accountID int64, data string) (out []string, err error) {
 	c, err := vcard.Parse(data)
 	if err != nil {
 		return nil, err
@@ -245,7 +252,7 @@ func (d *Editor) unknown(ctx context.Context, userID int64, data string) (out []
 	if err != nil {
 		return nil, err
 	}
-	known, err := d.store.q.KnownUIDs(ctx, queries.KnownUIDsParams{UserID: userID, UIDs: string(list)})
+	known, err := d.store.q.KnownUIDs(ctx, queries.KnownUIDsParams{AccountID: accountID, UIDs: string(list)})
 	return slices.DeleteFunc(out, func(uid string) bool { return slices.Contains(known, uid) }), err
 }
 

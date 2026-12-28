@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/contacts"
@@ -33,7 +34,8 @@ func (s *accountServer) withCalendar(box *secrets.Box, address string) {
 	if s.opts.DAVSync != nil {
 		s.opts.DAVSync.Close()
 	}
-	s.opts.DAV = davstore.NewStore(s.db, box, u, calendar.Kind, contacts.Kind)
+	s.opts.Accounts.SetBuiltin(u)
+	s.opts.DAV = davstore.NewStore(s.db, s.opts.Accounts, calendar.Kind, contacts.Kind)
 	s.opts.Calendar, s.opts.Contacts = calendar.NewStore(s.opts.DAV), contacts.NewStore(s.opts.DAV)
 	y := davstore.NewSyncer(s.opts.DAV, s.opts.Events, davstore.Options{})
 	if err := y.Start(); err != nil {
@@ -61,11 +63,11 @@ func (s *accountServer) waitCalendars(who *http.Cookie, state davstore.State, wa
 	s.t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		got := s.calendars(who)
-		if got.Status != nil && got.Status.State == state && names(got.Calendars) == want {
+		if len(got.Statuses) == 1 && got.Statuses[0].State == state && names(got.Calendars) == want {
 			return got
 		}
 		if time.Now().After(deadline) {
-			s.t.Fatalf("got %+v %+v, want %s and %s", got.Calendars, got.Status, state, want)
+			s.t.Fatalf("got %+v %+v, want %s and %s", got.Calendars, got.Statuses, state, want)
 		}
 	}
 }
@@ -76,10 +78,6 @@ func names(list []calendar.Calendar) string {
 		out = append(out, c.Name)
 	}
 	return strings.Join(out, ",")
-}
-
-func davLogin(username, password string) string {
-	return `{"username":"` + username + `","password":"` + password + `"}`
 }
 
 func TestCalendarLogin(t *testing.T) {
@@ -94,49 +92,45 @@ func TestCalendarLogin(t *testing.T) {
 	sim.Set("carol", "b", "Home")
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	const account, refresh = "/api/v1/dav/account", "/api/v1/calendars/refresh"
-	login := func(who *http.Cookie) davstore.Account {
-		t.Helper()
-		return decode[davstore.Account](t, s.call(who, "GET", account, "", 200))
+	const refresh = "/api/v1/calendars/refresh"
+	if st := decode[statusResponse](t, s.call(s.alice, "GET", "/api/v1/status", "", 200)); st.CalendarServer != sim.URL {
+		t.Errorf("before the login: %+v", st)
 	}
-
-	if a := login(s.alice); !a.Configured || a.Username != "" {
-		t.Errorf("before the login: %+v", a)
-	}
-	if body := s.call(s.alice, "GET", "/api/v1/calendars", "", 200).Body.String(); body != `{"calendars":[],"status":null,"birthdays":{"shown":false,"hidden":false,"remind":""}}`+"\n" {
+	if body := s.call(s.alice, "GET", "/api/v1/calendars", "", 200).Body.String(); body != `{"calendars":[],"statuses":[],"birthdays":{"shown":false,"hidden":false,"remind":""}}`+"\n" {
 		t.Errorf("before the login: %q", body)
 	}
 	s.call(s.alice, "POST", refresh, "", 204)
 
 	// A login that fails stores nothing.
-	for body, want := range map[string]int{
-		davLogin("alice", "mail-password-wrong"): 409, davLogin("", davPassword): 400, davLogin("alice", ""): 400,
-		davLogin("a:b", davPassword): 400, davLogin("alice", `a\nb`): 400, "{": 400,
+	for login, want := range map[[2]string]int{
+		{"alice", "mail-password-wrong"}: 409, {"", davPassword}: 400, {"alice", ""}: 400, {"a:b", davPassword}: 400, {"alice", "a\nb"}: 400,
 	} {
-		s.call(s.alice, "PUT", account, body, want)
+		s.connect(s.alice, login[0], login[1], want)
 	}
-	if a := login(s.alice); a.Username != "" {
+	if a := s.davAccount(s.alice); a != nil {
 		t.Errorf("a refused login was stored: %+v", a)
 	}
 
-	s.call(s.alice, "PUT", account, davLogin(" alice ", davPassword), 200)
-	if a := login(s.alice); a.Username != "alice" || a.NeedsPassword {
-		t.Errorf("after the login: %+v", a)
+	s.connect(s.alice, " alice ", davPassword, 200)
+	if a := s.davAccount(s.alice); a.Name != "Scrinium" || a.Mail != nil || a.DAV.Username != "alice" || !a.DAV.HasPassword || a.DAV.Address != sim.URL {
+		t.Errorf("after the login: %+v %+v", a, a.DAV)
 	}
+	// There is only one, and it stays one of its own.
+	s.call(s.alice, "POST", "/api/v1/accounts", fmt.Sprintf(`{"dav":{"builtin":true,"username":"alice"},"davPassword":%q}`, davPassword), 400)
+	s.call(s.alice, "PATCH", fmt.Sprint("/api/v1/accounts/", s.davAccount(s.alice).ID), `{"dav":{"builtin":false,"address":"https://x.test","username":"alice"}}`, 400)
 	first := s.waitCalendars(s.alice, davstore.Idle, "Home,Work").Calendars
 	var sealed []byte
-	if err := s.db.QueryRow(`SELECT password_enc FROM dav_accounts`).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte(davPassword)) {
+	if err := s.db.QueryRow(`SELECT secret_enc FROM logins`).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte(davPassword)) {
 		t.Errorf("password is not stored encrypted (%v)", err)
 	}
-	if _, err := testBox(t).Open(sealed, "account:1:secret"); err == nil {
-		t.Error("the password can be used as a mail password")
+	if _, err := testBox(t).Open(sealed, "login:2:password"); err == nil {
+		t.Error("the password can be used for another login")
 	}
 
 	// Bob sees nothing of it.
-	if a := login(s.bob); a.Username != "" || len(s.calendars(s.bob).Calendars) != 0 {
+	if a := s.davAccount(s.bob); a != nil || len(s.calendars(s.bob).Calendars) != 0 {
 		t.Errorf("bob sees %+v", a)
 	}
-	s.call(s.bob, "DELETE", account, "", 204)
 	s.call(s.bob, "POST", refresh, "", 204)
 
 	// A calendar that stays keeps its id, a new one gets a new id.
@@ -172,23 +166,23 @@ func TestCalendarLogin(t *testing.T) {
 	}
 
 	// Entering a wrong password keeps the old login.
-	s.call(s.alice, "PUT", account, davLogin("alice", "mail-password-wrong"), 409)
-	if a := login(s.alice); a.Username != "alice" {
+	s.connect(s.alice, "alice", "mail-password-wrong", 409)
+	if a := s.davAccount(s.alice); a.DAV.Username != "alice" {
 		t.Errorf("after a wrong password: %+v", a)
 	}
 
 	// Another user on the server has other calendars.
-	s.call(s.alice, "PUT", account, davLogin("carol", davPassword), 200)
+	s.connect(s.alice, "carol", davPassword, 200)
 	if other := s.waitCalendars(s.alice, davstore.Idle, "Home").Calendars; other[0].ID <= next[1].ID {
 		t.Errorf("calendars of the other user: %+v", other)
 	}
-	s.call(s.alice, "DELETE", account, "", 204)
-	if got := s.calendars(s.alice); login(s.alice).Username != "" || len(got.Calendars) != 0 || got.Status != nil {
+	s.disconnect(s.alice)
+	if got := s.calendars(s.alice); s.davAccount(s.alice) != nil || len(got.Calendars) != 0 || len(got.Statuses) != 0 {
 		t.Errorf("after removing: %+v", got)
 	}
 
 	sim.Close()
-	s.call(s.alice, "PUT", account, davLogin("alice", davPassword), 409)
+	s.connect(s.alice, "alice", davPassword, 409)
 	if strings.Contains(logged.String(), "mail-password") {
 		t.Error("the log contains a password")
 	}
@@ -202,7 +196,7 @@ func TestCalendarEvents(t *testing.T) {
 	sim.Put("alice", "a", "two", davtest.Event("two", "20260103", "Day"))
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	calendarID := s.waitCalendars(s.alice, davstore.Idle, "Work").Calendars[0].ID
 
 	const path = "/api/v1/calendar/events"
@@ -252,7 +246,7 @@ func TestCalendarNotUsable(t *testing.T) {
 	sim.Set("alice", "a", "Work")
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 
 	key := make([]byte, 32)
 	key[0] = 1
@@ -260,22 +254,27 @@ func TestCalendarNotUsable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.opts.Accounts = accounts.NewStore(s.db, otherBox)
 	s.withCalendar(otherBox, sim.URL)
-	if a := decode[davstore.Account](t, s.call(s.alice, "GET", "/api/v1/dav/account", "", 200)); !a.NeedsPassword {
-		t.Errorf("with another key: %+v", a)
+	if a := s.davAccount(s.alice); a.DAV.HasPassword {
+		t.Errorf("with another key: %+v", a.DAV)
 	}
-	if got := s.waitCalendars(s.alice, davstore.Stopped, "Work"); !strings.Contains(got.Status.LastError.String(), "key") {
-		t.Errorf("with another key: %+v", got.Status)
+	if got := s.waitCalendars(s.alice, davstore.Stopped, "Work"); !strings.Contains(got.Statuses[0].LastError.String(), "key") {
+		t.Errorf("with another key: %+v", got.Statuses)
 	}
 
-	// Without a server, the login can still be removed.
+	// Without a server, the account can still be deleted, and says what is missing.
+	s.opts.Accounts = accounts.NewStore(s.db, testBox(t))
 	s.withCalendar(testBox(t), "")
-	if a := decode[davstore.Account](t, s.call(s.alice, "GET", "/api/v1/dav/account", "", 200)); a.Configured {
-		t.Errorf("without a server: %+v", a)
+	if a := s.davAccount(s.alice); a.DAV.Address != "" {
+		t.Errorf("without a server: %+v", a.DAV)
 	}
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 409)
+	if got := s.waitCalendars(s.alice, davstore.Stopped, "Work"); !strings.Contains(got.Statuses[0].LastError.String(), "SCRINIUM_DAV_URL") {
+		t.Errorf("without a server: %+v", got.Statuses)
+	}
+	s.connect(s.alice, "alice", davPassword, 409)
 	s.call(s.alice, "POST", "/api/v1/calendars/refresh", "", 204)
-	s.call(s.alice, "DELETE", "/api/v1/dav/account", "", 204)
+	s.disconnect(s.alice)
 }
 
 func TestCalendarsOnRealServers(t *testing.T) {
@@ -284,8 +283,8 @@ func TestCalendarsOnRealServers(t *testing.T) {
 		s := newAccountServer(t, testBox(t))
 		s.withCalendar(testBox(t), d.URL.String())
 		d.MakeCalendar(t, "Scrinium API", "#aa3300", "VEVENT")
-		s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin(d.Username, "wrong"), 409)
-		s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin(d.Username, d.Password), 200)
+		s.connect(s.alice, d.Username, "wrong", 409)
+		s.connect(s.alice, d.Username, d.Password, 200)
 		for _, c := range s.calendars(s.alice).Calendars {
 			if c.Name == "Scrinium API" && c.Color == "#aa3300" && !c.ReadOnly {
 				return
@@ -303,7 +302,7 @@ func TestCalendarEditing(t *testing.T) {
 	sim.SetReadOnly("alice", "r")
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	list := s.waitCalendars(s.alice, davstore.Idle, "Holidays,Work").Calendars
 	readOnly, work := list[0].ID, list[1].ID
 
@@ -349,8 +348,8 @@ func TestCalendarEditing(t *testing.T) {
 	}
 
 	const calendars = "/api/v1/calendars"
-	s.call(s.alice, "POST", calendars, `{"name":"New","color":"#00aa00"}`, 204)
-	s.call(s.alice, "POST", calendars, `{"name":"","color":"#00aa00"}`, 400)
+	s.call(s.alice, "POST", calendars, `{"accountId":1,"name":"New","color":"#00aa00"}`, 204)
+	s.call(s.alice, "POST", calendars, `{"accountId":1,"name":"","color":"#00aa00"}`, 400)
 	list = s.waitCalendars(s.alice, davstore.Idle, "Holidays,New,Work").Calendars
 	added := fmt.Sprintf("%s/%d", calendars, list[1].ID)
 	s.call(s.alice, "PATCH", added, `{"name":"Newer"}`, 204)

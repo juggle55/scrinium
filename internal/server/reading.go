@@ -30,9 +30,9 @@ func (s *server) describeSender(ctx context.Context, owner int64, resp *messageR
 	if err != nil {
 		return err
 	}
-	resp.SenderCheck = m.CheckSender(account.AuthServer)
+	resp.SenderCheck = m.CheckSender(account.AuthServer())
 	resp.Origin.ReturnPath = m.ReturnPath
-	if c, ok := m.Checks(account.AuthServer); ok {
+	if c, ok := m.Checks(account.AuthServer()); ok {
 		resp.Origin.Server, resp.Origin.SPF, resp.Origin.DKIM, resp.Origin.DMARC = c.Server, c.SPF, c.DKIM, c.DMARC
 	}
 	if len(m.From) == 1 && len(m.RemoteImages) > 0 {
@@ -67,11 +67,14 @@ func (s *server) getSource(w http.ResponseWriter, r *http.Request, in sourceOf) 
 
 // --- the server that checks senders ----------------------------------------------
 
-// account returns an account, and its owner.
+// account returns an account with mail, and its owner.
 func (s *server) account(ctx context.Context, need access.Level, id int64) (a accounts.Account, owner int64, err error) {
 	g, err := s.may(ctx, need, access.Account, id)
 	if err == nil {
 		a, err = s.opts.Accounts.Get(ctx, g.Owner, id)
+	}
+	if err == nil && a.Mail == nil {
+		err = accounts.ErrNotFound
 	}
 	return a, g.Owner, err
 }

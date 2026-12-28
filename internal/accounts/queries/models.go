@@ -3,3 +3,11 @@
 //   sqlc v1.32.0
 
 package queries
+
+type DavSetting struct {
+	AccountID       int64
+	LoginID         int64
+	Builtin         bool
+	Address         string
+	ContactsAddress string
+}

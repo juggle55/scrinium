@@ -80,6 +80,7 @@ type Received struct {
 	// CollectionID is a calendar or an address book.
 	CollectionID int64  `json:"collectionId,omitempty"`
 	OwnerID      int64  `json:"-"`
+	DAVAccount   int64  `json:"-"` // that of the collection
 	Color        string `json:"color"`
 	// HasInbox means that InInbox and Notify are about something.
 	HasInbox bool  `json:"hasInbox"`
@@ -223,7 +224,7 @@ func (s *Store) With(ctx context.Context, userID int64) ([]Received, error) {
 		}
 		list = append(list, Received{
 			ID: r.ID, Kind: Kind(r.Kind), Owner: r.Owner, Name: r.Title, Account: r.Account, Permission: p, Choice: Choice{r.Hidden, r.InInbox, r.Notify, r.Remind},
-			AccountID: r.AccountID, MailboxID: r.MailboxID, Color: r.Color, HasInbox: r.HasInbox, State: state, CollectionID: r.CollectionID, OwnerID: r.OwnerID,
+			AccountID: r.AccountID, MailboxID: r.MailboxID, Color: r.Color, HasInbox: r.HasInbox, State: state, CollectionID: r.CollectionID, OwnerID: r.OwnerID, DAVAccount: r.CollectionAccountID,
 		})
 	}
 	return list, err

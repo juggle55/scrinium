@@ -1,7 +1,7 @@
-import type { AccountSettings } from "./api";
+import type { DAVSettings, MailSettings } from "./api";
 import type { Texts } from "./i18n";
 
-type ServerSettings = Omit<AccountSettings, "displayName" | "email" | "color" | "username" | "enabled" | "saveDrafts" | "readOnly">;
+type ServerSettings = Omit<MailSettings, "email" | "username" | "saveDrafts">;
 
 export type Preset = {
   /** Empty for any other provider. */
@@ -13,6 +13,11 @@ export type Preset = {
   /** The provider accepts no passwords at all. */
   oauthOnly?: boolean;
   servers: ServerSettings;
+  /**
+   * Where its calendars and contacts are. Only where the provider's own documentation says so, with a link: the others
+   * are found by asking them, see dav/find.go.
+   */
+  dav?: Pick<DAVSettings, "address" | "contactsAddress">;
 };
 
 function servers(
@@ -61,6 +66,8 @@ export const presets: Preset[] = [
     name: "Fastmail",
     hint: "appPassword",
     servers: servers("imap.fastmail.com", "smtp.fastmail.com"),
+    // https://www.fastmail.com/help/articles/1500000278342 ("Server names and ports")
+    dav: { address: "https://caldav.fastmail.com/", contactsAddress: "https://carddav.fastmail.com/" },
   },
   { name: "GMX", hint: "imapFirst", servers: servers("imap.gmx.net", "mail.gmx.net") },
   { name: "Web.de", hint: "imapFirst", servers: servers("imap.web.de", "smtp.web.de", "starttls") },

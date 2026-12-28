@@ -238,7 +238,7 @@ func (s *Store) Silent(ctx context.Context, userID int64) ([]int64, error) {
 
 // SetNotify decides whether an account notifies.
 func (s *Store) SetNotify(ctx context.Context, userID, accountID int64, notify bool) error {
-	return s.q.SetNotify(ctx, queries.SetNotifyParams{Notify: notify, ID: accountID, UserID: userID})
+	return s.q.SetNotify(ctx, queries.SetNotifyParams{Notify: notify, AccountID: accountID, UserID: userID})
 }
 
 // target is a device with everything that sending needs.

@@ -23,7 +23,7 @@ export default function OtherCalendars() {
     onSettled: reloadCalendar,
   });
   if (error) {
-    return <Failure>{t.davLogin.calendarsFailed({ reason: error.message })}</Failure>;
+    return <Failure>{t.collections.calendarsFailed({ reason: error.message })}</Failure>;
   }
   if (!data) {
     return null;

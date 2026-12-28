@@ -1,7 +1,6 @@
 package calendar
 
 import (
-	"context"
 	"testing"
 
 	"github.com/juggle55/scrinium/internal/dav/davtest"
@@ -27,9 +26,7 @@ func TestIndexing(t *testing.T) {
 		b.CheckIndex("after a restart")
 		b.Settle()
 	}
-	if err := b.Store.Delete(context.Background(), 1); err != nil {
-		t.Fatal(err)
-	}
+	b.Logout(1)
 	if n := b.Count(`SELECT COUNT(*) FROM event_search`); n != 0 {
 		t.Errorf("%d texts are left without a login", n)
 	}

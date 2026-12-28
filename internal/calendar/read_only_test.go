@@ -202,7 +202,7 @@ func TestInvitedInAReadOnlyAccount(t *testing.T) {
 	eachEditor(t, func(b *editBench) {
 		t, ctx := b.T, context.Background()
 		b.account() // me@x.test is the sender 1
-		b.Exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (9, 1, '', 'second@x.test', '', '', '')`)
+		b.Exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (9, 1, 'second@x.test', ''); INSERT INTO logins (id, account_id, username) VALUES (9, 9, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (9, 9, 'second@x.test', '', '')`)
 		other := int64(b.Count(`SELECT id FROM senders WHERE account_id = 9`))
 		e, err := b.editor.Create(ctx, 1, NewEvent{CalendarID: b.calendar, SenderID: 1, Notify: SendNotices,
 			Change: ics.Change{Title: ptr("Edit party"), Times: at("2099-03-02T10:00", "2099-03-02T11:00"), Attendees: invited("bob@x.test")}}, time.UTC)

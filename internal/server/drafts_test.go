@@ -15,7 +15,7 @@ func TestSendingLaterAPI(t *testing.T) {
 	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
-	if !a.SaveDrafts {
+	if !a.Mail.SaveDrafts {
 		t.Error("copies of drafts should be on by default")
 	}
 	draft := func() int64 {

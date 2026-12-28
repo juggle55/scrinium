@@ -136,7 +136,7 @@ func (s *server) listReceived(ctx context.Context, _ none) ([]shares.Received, e
 		if x.AccountID != 0 && x.State == shares.Working && s.opts.Sync.Status(x.AccountID).State == mailsync.Stopped {
 			list[i].State = shares.Stopped
 		}
-		if x.Kind == shares.Calendar && s.davStopped(x.OwnerID, calendar.Kind) || x.Kind == shares.AddressBook && s.davStopped(x.OwnerID, contacts.Kind) {
+		if x.Kind == shares.Calendar && s.davStopped(x.DAVAccount, calendar.Kind) || x.Kind == shares.AddressBook && s.davStopped(x.DAVAccount, contacts.Kind) {
 			list[i].State = shares.Stopped
 		}
 	}

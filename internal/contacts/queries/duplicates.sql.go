@@ -25,18 +25,18 @@ func (q *Queries) AddNotDuplicate(ctx context.Context, arg AddNotDuplicateParams
 }
 
 const groupsWith = `-- name: GroupsWith :many
-SELECT DISTINCT g.object_id FROM contact_group_members AS m JOIN contact_groups AS g ON g.object_id = m.group_id JOIN dav_collections AS c ON c.id = g.collection_id
-WHERE m.uid = ?1 AND m.uid <> '' AND c.user_id = ?2 AND c.writable ORDER BY g.object_id
+SELECT DISTINCT g.object_id FROM contact_group_members AS m JOIN contact_groups AS g ON g.object_id = m.group_id JOIN collections AS c ON c.id = g.collection_id
+WHERE m.uid = ?1 AND m.uid <> '' AND c.account_id = CAST(?2 AS INTEGER) AND c.writable ORDER BY g.object_id
 `
 
 type GroupsWithParams struct {
-	UID    string
-	UserID int64
+	UID       string
+	AccountID int64
 }
 
-// The groups of a user that have a member and can be changed.
+// The groups of an account that have a member and can be changed.
 func (q *Queries) GroupsWith(ctx context.Context, arg GroupsWithParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, groupsWith, arg.UID, arg.UserID)
+	rows, err := q.db.QueryContext(ctx, groupsWith, arg.UID, arg.AccountID)
 	if err != nil {
 		return nil, err
 	}
@@ -91,13 +91,14 @@ func (q *Queries) NotDuplicates(ctx context.Context, userID int64) ([]NotDuplica
 }
 
 const ownUIDs = `-- name: OwnUIDs :many
-SELECT k.object_id, CAST(COALESCE(k.uid, '') AS TEXT) AS uid FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+SELECT k.object_id, CAST(COALESCE(k.uid, '') AS TEXT) AS uid, COALESCE(c.account_id, 0) AS account_id FROM contacts AS k JOIN collections AS c ON c.id = k.collection_id
 WHERE c.user_id = ? AND c.writable
 `
 
 type OwnUIDsRow struct {
-	ObjectID int64
-	UID      string
+	ObjectID  int64
+	UID       string
+	AccountID int64
 }
 
 // The contacts that a user can change.
@@ -110,7 +111,7 @@ func (q *Queries) OwnUIDs(ctx context.Context, userID int64) ([]OwnUIDsRow, erro
 	var items []OwnUIDsRow
 	for rows.Next() {
 		var i OwnUIDsRow
-		if err := rows.Scan(&i.ObjectID, &i.UID); err != nil {
+		if err := rows.Scan(&i.ObjectID, &i.UID, &i.AccountID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -101,8 +101,7 @@ func (q *Queries) MadeAt(ctx context.Context) (string, error) {
 }
 
 const sealed = `-- name: Sealed :many
-SELECT CAST(secret_enc AS BLOB) AS sealed FROM accounts WHERE secret_enc IS NOT NULL
-UNION ALL SELECT password_enc FROM dav_accounts WHERE username <> ''
+SELECT CAST(secret_enc AS BLOB) AS sealed FROM logins WHERE secret_enc IS NOT NULL
 UNION ALL SELECT address_enc FROM subscriptions
 `
 

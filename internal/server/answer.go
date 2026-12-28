@@ -254,6 +254,8 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusConflict, phrase.CalendarWrongUse.Say()
 	case errors.Is(err, davstore.ErrNoLogin), errors.Is(err, davstore.ErrChanged):
 		return http.StatusConflict, phrase.EnterCalendarLogin.Say()
+	case errors.Is(err, davstore.ErrOtherAccount):
+		return http.StatusConflict, phrase.OnlyWithinAccount.Say()
 	case errors.Is(err, davstore.ErrPasswordNeeded):
 		return http.StatusConflict, phrase.CalendarPasswordUnreadable.Say()
 	case errors.Is(err, davstore.ErrNoVersions):
@@ -272,7 +274,7 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusConflict, phrase.EventNotEditable.Say()
 	case errors.Is(err, dav.ErrRefused):
 		return http.StatusConflict, phrase.CalendarKeepsLook.Say()
-	case errors.Is(err, davstore.ErrNotConfigured):
+	case errors.Is(err, accounts.ErrNoBuiltin):
 		return http.StatusConflict, phrase.CalendarNotSetUp.Say()
 	case errors.As(err, &davServer):
 		return http.StatusConflict, davServer.Message

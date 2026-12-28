@@ -39,7 +39,7 @@ small server.
   Redis, no object storage. Tens of MB of RAM.
 - **Easy to run:** Podman Quadlet units for one pod: Scrinium, and Radicale for
   calendars and contacts. Backups are made while it runs. For mail only, one container is enough.
-- **Calendar and contacts,** stored in Radicale
+- **Calendar and contacts** of your mail provider, of any other CalDAV server, or stored in Radicale
   running next to Scrinium in the same pod. Phones sync with Radicale
   directly over CalDAV/CardDAV; Scrinium gives you the web interface and
   fast search.
@@ -91,11 +91,11 @@ make dev-web     # terminal 2: Vite with hot reload on http://localhost:5173
 
 The first time, create your login there, with the setup code that terminal 1 shows.
 
-Then add the GreenMail account in the settings, under "Mail accounts": `alice@example.test` as address
+Then add the GreenMail account in the settings, under "Accounts": `alice@example.test` as address
 and user name, any password, server `localhost`, IMAP port 3143, SMTP port
 3025, encryption "None". Run `make seed` again to see mail arrive live.
 
-For calendar and contacts, `make dev-api` uses Radicale at `localhost:5232`: log in with
+For calendar and contacts, `make dev-api` uses Radicale at `localhost:5232`: add an account with "Calendar and contacts" and log in with
 `alice`, `bob`, `carol`, `dave` or `erin` and the password `pass`.
 
 `make test` also opens the pages in Chrome or Chromium, if one is installed.
@@ -236,7 +236,7 @@ All settings are environment variables:
 | `SCRINIUM_MAX_UPLOAD_MB` | `25` | Limit for all attachments of a message together, 1 to 200. Many mail servers accept no more than 25 |
 | `SCRINIUM_TRUSTED_PROXIES` | | Comma-separated addresses or networks whose `X-Forwarded-For` header is believed |
 | `SCRINIUM_SECRET_KEY_FILE` | | File with the key that encrypts stored passwords, made with `scrinium keygen`. Without it, no accounts can be added |
-| `SCRINIUM_DAV_URL` | | Address of the calendar and contacts server as Scrinium reaches it, such as `http://localhost:5232`, see [docs/calendar.md](docs/calendar.md). Without it there are no calendar and no contacts |
+| `SCRINIUM_DAV_URL` | | Address of the built-in calendar and contacts server as Scrinium reaches it, such as `http://localhost:5232`, see [docs/calendar.md](docs/calendar.md). Without it, users can still add the calendars and contacts of other servers |
 | `SCRINIUM_BACKUP_DIR` | | Directory in which Scrinium stores a copy of its database every night, see [docs/backup.md](docs/backup.md). Without it there are none |
 | `SCRINIUM_BACKUP_KEEP` | `7` | How many of them stay, 1 to 366 |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |

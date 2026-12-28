@@ -564,7 +564,7 @@ var everything = []string{
 	`INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?1, 'from:news@example.test', 'mail', '')`,
 
 	// The account has its sender by a trigger.
-	`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (?1, ?1, '', 'me@example.test', '', '', '')`,
+	`INSERT INTO accounts (id, user_id, name, color) VALUES (?1, ?1, 'me@example.test', ''); INSERT INTO logins (id, account_id, username) VALUES (?1, ?1, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (?1, ?1, 'me@example.test', '', '')`,
 	`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'friend@example.test', '', 0, '')`,
 	`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?1, ?1, 'INBOX', 'inbox')`,
 	`INSERT INTO messages (mailbox_id, uid, subject, received_at, conversation) VALUES (?1, 1, 'Subject', '', 1)`,
@@ -577,8 +577,8 @@ var everything = []string{
 	`INSERT INTO draft_copies (account_id, draft_id, message_id, digest) VALUES (?1, ?1, '', '')`,
 	`INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (?1, ?1, ?1, '', '', '[]', '', x'', '', '')`,
 
-	`INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?1, 'me', x'')`,
-	`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (?1, ?1, 'calendar', '/c/', '', '', 0)`,
+	`INSERT INTO accounts (id, user_id, name, color) VALUES (7000 + ?1, ?1, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7000 + ?1, 7000 + ?1, 'me'); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7000 + ?1, 7000 + ?1, 1)`,
+	`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (?1, ?1, 7000 + ?1, 'calendar', '/c/', '', '', 0)`,
 	`INSERT INTO subscriptions (collection_id, address_enc, host, next_at) VALUES (?1, x'', '', 0)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (?1 * 10, ?1, '/c/e', '', '', ''), (?1 * 10 + 1, ?1, '/c/p', '', '', '')`,
 	`INSERT INTO events (object_id, collection_id, first_at) VALUES (?1 * 10, ?1, 0)`,
@@ -683,7 +683,7 @@ func TestEverythingComesBackFromABackup(t *testing.T) {
 	target := filepath.Join(dir, "restored.db")
 	_, err = backup.Make(t.Context(), path, filepath.Join(dir, "backup.db"), time.Now())
 	must(t, err)
-	found, err := backup.OpenFile(t.Context(), filepath.Join(dir, "backup.db"), dir)
+	found, err := backup.OpenFile(t.Context(), filepath.Join(dir, "backup.db"), dir, nil)
 	must(t, err)
 	_, err = found.Restore(t.Context(), target, backup.Since{}, time.Now())
 	must(t, err)
@@ -743,7 +743,7 @@ func TestDeletingAUserLeavesNothing(t *testing.T) {
 		}
 	}
 	had, err := s.Delete(t.Context(), bob)
-	if err != nil || !slices.Equal(had.Sessions, []int64{bob}) || !slices.Equal(had.Accounts, []int64{bob}) {
+	if err != nil || !slices.Equal(had.Sessions, []int64{bob}) || !slices.Equal(had.Accounts, []int64{bob, 7000 + bob}) {
 		t.Fatalf("had %+v, %v", had, err)
 	}
 	left := contents()

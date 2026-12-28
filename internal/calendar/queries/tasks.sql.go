@@ -163,8 +163,8 @@ func (q *Queries) SetRepeatsLost(ctx context.Context, arg SetRepeatsLostParams) 
 
 const sharedTaskLists = `-- name: SharedTaskLists :many
 SELECT c.id, c.name, c.color, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, c.repeats_lost,
-    (SELECT COUNT(*) FROM tasks AS t WHERE t.collection_id = c.id AND NOT t.done) AS open, w.id AS share_id, w.owner_id, o.name AS owner
-FROM working_shares AS w JOIN dav_collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
+    (SELECT COUNT(*) FROM tasks AS t WHERE t.collection_id = c.id AND NOT t.done) AS open, w.id AS share_id, w.owner_id, o.name AS owner, COALESCE(c.account_id, 0) AS account_id
+FROM working_shares AS w JOIN collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
 WHERE w.grantee_id = ?1 AND w.kind = 'calendar' AND c.tasks ORDER BY o.name, c.name COLLATE NOCASE, c.id
 `
 
@@ -179,6 +179,7 @@ type SharedTaskListsRow struct {
 	ShareID     int64
 	OwnerID     int64
 	Owner       string
+	AccountID   int64
 }
 
 func (q *Queries) SharedTaskLists(ctx context.Context, userID int64) ([]SharedTaskListsRow, error) {
@@ -201,6 +202,7 @@ func (q *Queries) SharedTaskLists(ctx context.Context, userID int64) ([]SharedTa
 			&i.ShareID,
 			&i.OwnerID,
 			&i.Owner,
+			&i.AccountID,
 		); err != nil {
 			return nil, err
 		}
@@ -250,13 +252,14 @@ func (q *Queries) TaskFamily(ctx context.Context, collectionID int64) ([]TaskFam
 }
 
 const taskLists = `-- name: TaskLists :many
-SELECT id, name, color, writable, read_only, hidden, repeats_lost, (SELECT COUNT(*) FROM tasks AS t WHERE t.collection_id = dav_collections.id AND NOT t.done) AS open,
-    (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = dav_collections.id AND o.unreadable) AS unreadable
-FROM dav_collections WHERE user_id = ? AND kind = 'calendar' AND tasks ORDER BY name COLLATE NOCASE, id
+SELECT id, COALESCE(account_id, 0) AS account_id, name, color, writable, read_only, hidden, repeats_lost, (SELECT COUNT(*) FROM tasks AS t WHERE t.collection_id = collections.id AND NOT t.done) AS open,
+    (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = collections.id AND o.unreadable) AS unreadable
+FROM collections WHERE user_id = ? AND kind = 'calendar' AND tasks ORDER BY name COLLATE NOCASE, id
 `
 
 type TaskListsRow struct {
 	ID          int64
+	AccountID   int64
 	Name        string
 	Color       string
 	Writable    bool
@@ -278,6 +281,7 @@ func (q *Queries) TaskLists(ctx context.Context, userID int64) ([]TaskListsRow, 
 		var i TaskListsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.AccountID,
 			&i.Name,
 			&i.Color,
 			&i.Writable,

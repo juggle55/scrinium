@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -27,9 +29,9 @@ import (
 
 const (
 	mailPassword = "mail-password-1"
-	newAccount   = `{"email":"alice@example.test","color":"#AA3300","username":"alice","password":"` + mailPassword + `",
+	newAccount   = `{"color":"#AA3300","password":"` + mailPassword + `","mail":{"email":"alice@example.test","username":"alice",
 		"imapHost":"IMAP.example.test ","imapPort":993,"imapSecurity":"tls",
-		"smtpHost":"smtp.example.test","smtpPort":587,"smtpSecurity":"starttls"}`
+		"smtpHost":"smtp.example.test","smtpPort":587,"smtpSecurity":"starttls"}}`
 )
 
 func testBox(t *testing.T) *secrets.Box {
@@ -61,7 +63,7 @@ func newAccountServer(t *testing.T, box *secrets.Box) *accountServer {
 	s := &accountServer{t: t, db: database}
 	users := auth.New(database)
 	s.opts = withMail(Options{DB: database, Auth: users, Accounts: accounts.NewStore(database, box), Frontend: fstest.MapFS{}})
-	s.h = New(s.opts)
+	s.withCalendar(box, "") // without a server, until a test brings one
 	s.alice, s.bob = s.addUser("alice"), s.addUser("bob")
 	return s
 }
@@ -103,26 +105,27 @@ func TestAccountLifecycle(t *testing.T) {
 	}
 
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
-	if a.DisplayName != "alice@example.test" || a.IMAPHost != "imap.example.test" || a.Color != "#aa3300" || !a.HasPassword || !a.Enabled {
+	if a.Name != "alice@example.test" || a.Mail.IMAPHost != "imap.example.test" || a.Color != "#aa3300" || !a.Mail.HasPassword || !a.Mail.SaveSent || !a.Enabled || a.DAV != nil {
 		t.Errorf("created %+v", a)
 	}
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
 
+	var login int64
 	var sealed []byte
-	if err := s.db.QueryRow(`SELECT secret_enc FROM accounts WHERE id = ?`, a.ID).Scan(&sealed); err != nil {
+	if err := s.db.QueryRow(`SELECT id, secret_enc FROM logins WHERE account_id = ?`, a.ID).Scan(&login, &sealed); err != nil {
 		t.Fatal(err)
 	}
 	if len(sealed) == 0 || strings.Contains(string(sealed), mailPassword) {
 		t.Error("password is not stored encrypted")
 	}
-	if got, err := testBox(t).Open(sealed, fmt.Sprintf("account:%d:secret", a.ID)); err != nil || string(got) != mailPassword {
+	if got, err := testBox(t).Open(sealed, fmt.Sprintf("login:%d:password", login)); err != nil || string(got) != mailPassword {
 		t.Errorf("stored password = %q, %v", got, err)
 	}
 
 	// Only the named fields change, and the password stays.
-	b := decode[accounts.Account](t, s.call(s.alice, "PATCH", path, `{"displayName":"Work"}`, 200))
+	b := decode[accounts.Account](t, s.call(s.alice, "PATCH", path, `{"name":"Work"}`, 200))
 	want := a
-	want.DisplayName = "Work"
+	want.Name = "Work"
 	if !reflect.DeepEqual(b, want) {
 		t.Errorf("after PATCH: %+v, want %+v", b, want)
 	}
@@ -146,7 +149,7 @@ func TestOtherUsersAccountsAreNotFound(t *testing.T) {
 	if list := decode[[]accounts.Account](t, s.call(s.bob, "GET", "/api/v1/accounts", "", 200)); len(list) != 0 {
 		t.Errorf("bob sees %+v", list)
 	}
-	s.call(s.bob, "PATCH", path, `{"displayName":"mine"}`, 404)
+	s.call(s.bob, "PATCH", path, `{"name":"mine"}`, 404)
 	s.call(s.bob, "PATCH", path, `{"password":"x"}`, 404)
 	s.call(s.bob, "DELETE", path, "", 404)
 	// Testing must not use alice's password either.
@@ -162,15 +165,57 @@ func TestOtherUsersAccountsAreNotFound(t *testing.T) {
 // withoutPassword is newAccount as a test request for a stored account, with
 // some fields replaced.
 func withoutPassword(id int64, change map[string]any) string {
+	m := map[string]any{"password": nil, "accountId": id}
+	maps.Copy(m, change)
+	return changedAccount(m)
+}
+
+// changedAccount is newAccount with other fields, of itself or of its mail. Nil leaves one out.
+func changedAccount(change map[string]any) string {
 	m := map[string]any{}
 	json.Unmarshal([]byte(newAccount), &m) //nolint:errcheck
-	delete(m, "password")
-	m["accountId"] = id
+	mail := m["mail"].(map[string]any)
 	for k, v := range change {
-		m[k] = v
+		in := mail
+		if slices.Contains([]string{"name", "color", "enabled", "readOnly", "password", "davPassword", "accountId", "dav", "mail"}, k) {
+			in = m
+		}
+		if in[k] = v; v == nil && k != "mail" {
+			delete(in, k)
+		}
 	}
 	b, _ := json.Marshal(m)
 	return string(b)
+}
+
+// davAccount returns the account of a user on the built-in calendar server, or nil.
+func (s *accountServer) davAccount(who *http.Cookie) *accounts.Account {
+	s.t.Helper()
+	for _, a := range decode[[]accounts.Account](s.t, s.call(who, "GET", "/api/v1/accounts", "", 200)) {
+		if a.DAV != nil && a.DAV.Builtin {
+			return &a
+		}
+	}
+	return nil
+}
+
+// connect logs in to that server: with a new account, or with another login of the one there is.
+func (s *accountServer) connect(who *http.Cookie, username, password string, want int) {
+	s.t.Helper()
+	body := fmt.Sprintf(`{"dav":{"builtin":true,"username":%q},"davPassword":%q}`, username, password)
+	if a := s.davAccount(who); a != nil {
+		s.call(who, "PATCH", fmt.Sprint("/api/v1/accounts/", a.ID), body, want)
+		return
+	}
+	if want == 200 {
+		want = 201
+	}
+	s.call(who, "POST", "/api/v1/accounts", body, want)
+}
+
+func (s *accountServer) disconnect(who *http.Cookie) {
+	s.t.Helper()
+	s.call(who, "DELETE", fmt.Sprint("/api/v1/accounts/", s.davAccount(who).ID), "", 204)
 }
 
 func TestStoredPasswordStaysWithItsServer(t *testing.T) {
@@ -183,12 +228,12 @@ func TestStoredPasswordStaysWithItsServer(t *testing.T) {
 		"imapHost": "evil.example", "imapPort": 1993, "imapSecurity": "none",
 		"smtpHost": "evil.example", "smtpPort": 25, "smtpSecurity": "none", "username": "mallory",
 	} {
-		body, _ := json.Marshal(map[string]any{field: value})
+		body, _ := json.Marshal(map[string]any{"mail": map[string]any{field: value}})
 		s.call(s.alice, "PATCH", path, string(body), 400)
 		s.call(s.alice, "POST", "/api/v1/accounts/test", withoutPassword(a.ID, map[string]any{field: value}), 400)
 	}
-	b := decode[accounts.Account](t, s.call(s.alice, "PATCH", path, `{"imapHost":"new.example.test","password":"mail-password-2"}`, 200))
-	if b.IMAPHost != "new.example.test" {
+	b := decode[accounts.Account](t, s.call(s.alice, "PATCH", path, `{"mail":{"imapHost":"new.example.test"},"password":"mail-password-2"}`, 200))
+	if b.Mail.IMAPHost != "new.example.test" {
 		t.Errorf("change with password: %+v", b)
 	}
 }
@@ -202,13 +247,7 @@ func TestAccountValidation(t *testing.T) {
 		{"imapPort": 0}, {"smtpPort": 70000}, {"imapSecurity": "ssl"}, {"imapPort": "993"},
 		{"password": ""}, {"password": "a\r\nb"}, {"username": "a\nb"},
 	} {
-		m := map[string]any{}
-		json.Unmarshal([]byte(newAccount), &m) //nolint:errcheck
-		for k, v := range change {
-			m[k] = v
-		}
-		body, _ := json.Marshal(m)
-		s.call(s.alice, "POST", "/api/v1/accounts", string(body), 400)
+		s.call(s.alice, "POST", "/api/v1/accounts", changedAccount(change), 400)
 	}
 	s.call(s.alice, "POST", "/api/v1/accounts", "nonsense", 400)
 	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 0 {
@@ -222,10 +261,11 @@ func TestAccountsWithoutOrWithOtherKey(t *testing.T) {
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
 	restart := func(box *secrets.Box) {
-		s.h = New(withMail(Options{DB: s.db, Auth: auth.New(s.db), Accounts: accounts.NewStore(s.db, box), Frontend: fstest.MapFS{}}))
+		s.opts = withMail(Options{DB: s.db, Auth: auth.New(s.db), Accounts: accounts.NewStore(s.db, box), DAVSync: s.opts.DAVSync, Frontend: fstest.MapFS{}})
+		s.withCalendar(box, "")
 	}
 	hasPassword := func() bool {
-		return decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].HasPassword
+		return decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].Mail.HasPassword
 	}
 
 	otherKey := make([]byte, 32)
@@ -250,7 +290,7 @@ func TestAccountsWithoutOrWithOtherKey(t *testing.T) {
 	s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 409)
 	s.call(s.alice, "PATCH", path, `{"password":"x"}`, 409)
 	s.call(s.alice, "POST", "/api/v1/accounts/test", withoutPassword(a.ID, nil), 409)
-	s.call(s.alice, "PATCH", path, `{"displayName":"still editable"}`, 200)
+	s.call(s.alice, "PATCH", path, `{"name":"still editable"}`, 200)
 	s.call(s.alice, "DELETE", path, "", 204)
 }
 

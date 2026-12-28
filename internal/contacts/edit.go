@@ -82,7 +82,7 @@ func (d *Editor) Create(ctx context.Context, userID int64, c NewContact) (Saved,
 	if err != nil {
 		return Saved{}, err
 	}
-	s, err := d.dav.Session(ctx, userID)
+	s, err := d.dav.Session(ctx, to.AccountID)
 	if err != nil {
 		return Saved{}, err
 	}
@@ -180,13 +180,13 @@ func cleanName(name string) (string, error) {
 	return clean, nil
 }
 
-// CreateAddressBook adds an address book where the user has theirs.
-func (d *Editor) CreateAddressBook(ctx context.Context, userID int64, name string) (id int64, err error) {
+// CreateAddressBook adds an address book where an account has its own.
+func (d *Editor) CreateAddressBook(ctx context.Context, accountID int64, name string) (id int64, err error) {
 	name, err = cleanName(name)
 	if err != nil {
 		return 0, err
 	}
-	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
+	return d.dav.CreateCollection(ctx, accountID, func(ctx context.Context, client *dav.Client, path string) error {
 		return client.MakeAddressBook(ctx, path, name)
 	})
 }

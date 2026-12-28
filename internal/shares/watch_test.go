@@ -24,7 +24,7 @@ func TestWatcher(t *testing.T) {
 	ofCarol, cancelCarol := hub.Subscribe(carol)
 	defer cancelCarol()
 	for _, change := range []string{
-		`UPDATE accounts SET display_name = 'Home' WHERE id = 10`,
+		`UPDATE accounts SET name = 'Home' WHERE id = 10`,
 		`UPDATE accounts SET read_only = 1 WHERE id = 10`,
 		`UPDATE dav_collections SET user_read_only = 1 WHERE id = 12`,
 		`UPDATE dav_collections SET name = 'Family' WHERE id = 13`,
@@ -131,8 +131,8 @@ func TestNewsForGrantees(t *testing.T) {
 // TestNewsBetweenTwoWhoShare must not go back and forth.
 func TestNewsBetweenTwoWhoShare(t *testing.T) {
 	s, exec := newTestStore(t)
-	exec(`INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (2, '', '')`)
-	exec(`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (22, 2, 'calendar', 'c', 'Mine', '', 0)`)
+	exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (7002, 2, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7002, 7002, ''); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7002, 7002, 1)`)
+	exec(`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (22, 2, 7002, 'calendar', 'c', 'Mine', '', 0)`)
 	must(t, s.Put(t.Context(), alice, Target{Calendar, 12}, bob, Write))
 	must(t, s.Put(t.Context(), bob, Target{Calendar, 22}, alice, Write))
 	hub := events.NewHub()

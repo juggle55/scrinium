@@ -43,7 +43,7 @@ func TestSaveSentOnRealServers(t *testing.T) {
 		e := newEnv(t)
 		e.addr.Port = s.Port
 		e.start(s.Password)
-		_, err := e.db.Exec(`UPDATE accounts SET username = ?`, "sent-"+strings.ReplaceAll(time.Now().Format("150405.000000"), ".", ""))
+		_, err := e.db.Exec(`UPDATE logins SET username = ?`, "sent-"+strings.ReplaceAll(time.Now().Format("150405.000000"), ".", ""))
 		e.must(err)
 		for range 2 {
 			e.must(e.manager.SaveSent(context.Background(), e.account.ID, []byte(sentMessage), "sent@test"))

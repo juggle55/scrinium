@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { canPutAway, obstacle } from "./accounts.ts";
 import { act, isAway, notify, putAway, remove, showDialog, type Target } from "./actions";
 import { t } from "./i18n";
-import { accountsQuery, mailboxesQuery } from "./queries";
+import { mailAccountsQuery, mailboxesQuery } from "./queries";
 import { sameAccount, type MessageActions, type Offered } from "./SelectionBar";
 
 type Options = {
@@ -14,7 +14,7 @@ type Options = {
 
 /** What can be done with messages of a list. */
 export function useMessageActions({ leave, endSelection }: Options) {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const mailboxes = useQuery(mailboxesQuery).data;
   const roleOf = (m: Target) => mailboxes?.find((b) => b.id === m.mailboxId)?.role;
   const inJunk = (list: Target[]) => list.length > 0 && list.every((m) => roleOf(m) === "junk");

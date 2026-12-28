@@ -12,7 +12,7 @@ export type * from "./apiTypes.ts";
 
 export type SignInStart =
   | { accountId: number }
-  | { email: string; displayName: string; color: string; readOnly: boolean };
+  | { email: string; name: string; color: string; readOnly: boolean };
 
 export type NewDraft =
   /** From the default address of the account, unless it is from another one. */
@@ -26,13 +26,16 @@ export class ApiError extends Error {
   readonly retryAfterSeconds?: number;
   /** What the server says, for when that decides what happens next. */
   readonly code?: string;
+  /** What is in that sentence, such as the name of a server. */
+  readonly values?: Record<string, string>;
   /** Only set if the user has to decide what happens to an event or a contact. */
   readonly refusal?: EventRefusal | ContactRefusal;
 
-  constructor(status: number, message: string, { code, retryAfterSeconds, refusal }: Pick<ApiError, "code" | "retryAfterSeconds" | "refusal"> = {}) {
+  constructor(status: number, message: string, { code, values, retryAfterSeconds, refusal }: Pick<ApiError, "code" | "values" | "retryAfterSeconds" | "refusal"> = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    this.values = values;
     this.retryAfterSeconds = retryAfterSeconds;
     this.refusal = refusal;
   }
@@ -72,6 +75,7 @@ async function check(res: Response, path: string): Promise<Response> {
     const said = Array.isArray(detail?.error) ? detail.error : undefined;
     throw new ApiError(res.status, said ? say(said) : t.badAnswer({ path, status: String(res.status) }), {
       code: said?.[0]?.code,
+      values: said?.[0]?.values,
       retryAfterSeconds: detail?.retryAfterSeconds,
       refusal: detail?.reason && (detail as EventRefusal),
     });

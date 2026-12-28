@@ -455,7 +455,7 @@ func (d *Editor) createInvited(ctx context.Context, userID, calendarID int64, ui
 	if err != nil {
 		return err
 	}
-	s, err := d.dav.Session(ctx, userID)
+	s, err := d.dav.Session(ctx, to.AccountID)
 	if err != nil {
 		return err
 	}

@@ -7,7 +7,7 @@ import { Buttons, Modal } from "./Modal";
 import { Failure } from "./parts";
 import type { ShareTarget } from "./sharing";
 import { Button } from "./ui/Button";
-import { Check, Field, Input } from "./ui/Field";
+import { Check, Field, Input, Select } from "./ui/Field";
 
 type Look = { name: string; color?: string; readOnly: boolean };
 
@@ -17,10 +17,14 @@ type Props = {
   before: Look;
   /** The server lets the user change nothing. */
   serverReadOnly?: boolean;
+  /** Why nothing in its account can change now. */
+  locked?: string;
+  /** Where a new one can go. */
+  accounts?: { id: number; name: string }[];
   /** What else ends if it becomes read-only. */
   readOnlyEnds?: string;
   /** Gets what has changed, too. */
-  onSave: (now: Look, changed: Partial<Look>) => Promise<unknown>;
+  onSave: (now: Look, changed: Partial<Look>, accountId: number) => Promise<unknown>;
   /** Missing for a new one. */
   onRemove?: (name: string) => Promise<unknown>;
   /** What to share. */
@@ -34,11 +38,12 @@ type Props = {
 };
 
 /** Creates a calendar or an address book, or changes and deletes one. */
-export default function CollectionDialog({ texts, before, serverReadOnly = false, readOnlyEnds, onSave, onRemove, share, exportUrl, onChanged, instead }: Props) {
+export default function CollectionDialog({ texts, before, serverReadOnly = false, locked, accounts = [], readOnlyEnds, onSave, onRemove, share, exportUrl, onChanged, instead }: Props) {
   const [name, setName] = useState(before.name);
   const [color, setColor] = useState(before.color);
   const [readOnly, setReadOnly] = useState(before.readOnly);
   const [removing, setRemoving] = useState(false);
+  const [account, setAccount] = useState(accounts[0]?.id ?? 0);
   const done = () => {
     onChanged();
     closeDialog();
@@ -51,7 +56,7 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
     ...(now.color !== before.color && { color: now.color }),
     ...(now.readOnly !== before.readOnly && { readOnly: now.readOnly }),
   };
-  const save = useMutation({ mutationFn: () => onSave(now, changed), onSuccess: done });
+  const save = useMutation({ mutationFn: () => onSave(now, changed, account), onSuccess: done });
   const unchanged = !!onRemove && Object.keys(changed).length === 0;
 
   if (onRemove && removing) {
@@ -74,10 +79,21 @@ export default function CollectionDialog({ texts, before, serverReadOnly = false
         <Field label={texts.name}>
           <Input autoFocus required maxLength={100} disabled={fixed} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
+        {accounts.length > 1 && (
+          <Field label={t.collections.account}>
+            <Select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         {color !== undefined && !fixed && <ColorPicker value={color} onChange={setColor} />}
         {onRemove && (
           <div>
-            <Check checked={readOnly} disabled={serverReadOnly} note={serverReadOnly ? texts.serverReadOnly : texts.readOnlyNote} onChange={(e) => setReadOnly(e.target.checked)}>
+            <Check checked={readOnly} disabled={serverReadOnly || !!locked} note={locked ?? (serverReadOnly ? texts.serverReadOnly : texts.readOnlyNote)} onChange={(e) => setReadOnly(e.target.checked)}>
               {texts.readOnly}
             </Check>
             {readOnly && !before.readOnly && readOnlyEnds && (

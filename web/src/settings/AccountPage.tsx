@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { withMail } from "../accounts.ts";
 import type { Account } from "../api";
 import { Panel } from "../frame/Panel";
 import { t } from "../i18n";
@@ -21,10 +22,12 @@ export default function AccountPage({ id, detail }: { id: number | "new"; detail
   const up = useUp(areaPath("accounts"));
   const covered = useKeyboard();
   const account = accounts.data?.find((a) => a.id === id);
+  // Only mail has addresses and rules.
+  const [mailAccount] = withMail(account ? [account] : []);
 
   let title = "";
   let page: ReactNode = null;
-  if (accounts.data && !account && id !== "new") {
+  if (accounts.data && id !== "new" && !(detail ? mailAccount : account)) {
     title = t.areas.accounts.title;
     page = (
       <Content>
@@ -38,16 +41,16 @@ export default function AccountPage({ id, detail }: { id: number | "new"; detail
         <p className={errorBox}>{t.settings.accountsFailed({ reason: accounts.error.message })}</p>
       </Content>
     );
-  } else if (account && detail) {
+  } else if (mailAccount && detail) {
     const [texts, Detail] = { senders: [t.senders, Senders] as const, rules: [t.rules, Rules] as const }[detail];
-    title = texts.title({ account: account.displayName });
+    title = texts.title({ account: mailAccount.name });
     page = (
       <Content>
-        <Detail account={account} />
+        <Detail account={mailAccount} />
       </Content>
     );
   } else {
-    title = account ? t.account.edit({ name: account.displayName }) : t.account.add;
+    title = account ? t.account.edit({ name: account.name }) : t.account.add;
     page = <AccountForm account={account} nextColor={nextColor(accounts.data.map((a: Account) => a.color))} onDone={up} />;
   }
   return (

@@ -48,7 +48,7 @@ func TestImportAndExport(t *testing.T) {
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
 	s.call(s.alice, "GET", "/api/v1/export", "", 409) // no login yet
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	id := s.waitCalendars(s.alice, davstore.Idle, "Work: all/of it").Calendars[0].ID
 
 	if body := s.call(s.alice, "GET", "/api/v1/import", "", 200).Body.String(); body != "{\"import\":null}\n" {

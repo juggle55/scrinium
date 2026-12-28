@@ -30,6 +30,9 @@ type Copy struct {
 	// DB is up to date with the migrations.
 	DB  *sql.DB
 	dir string
+	box *secrets.Box
+	// lost is how many passwords could not be moved to where this version has them.
+	lost int
 }
 
 func (c *Copy) path() string { return filepath.Join(c.dir, "scrinium.db") }
@@ -39,7 +42,8 @@ func (c *Copy) Close() error { return errors.Join(c.DB.Close(), os.RemoveAll(c.d
 
 // OpenFile copies a backup into a directory of its own below dir, checks it, and brings
 // it up to date. A plain copy of the database works, too, with the -wal file next to it.
-func OpenFile(ctx context.Context, name, dir string) (*Copy, error) {
+// box is the secret key of today, or nil.
+func OpenFile(ctx context.Context, name, dir string, box *secrets.Box) (*Copy, error) {
 	f, err := os.Open(name)
 	if err != nil {
 		return nil, err
@@ -57,16 +61,16 @@ func OpenFile(ctx context.Context, name, dir string) (*Copy, error) {
 	}
 	wal, err := os.Open(name + "-wal")
 	if errors.Is(err, fs.ErrNotExist) {
-		return Open(ctx, f, nil, dir)
+		return Open(ctx, f, nil, dir, box)
 	} else if err != nil {
 		return nil, err
 	}
 	defer wal.Close()
-	return Open(ctx, f, wal, dir)
+	return Open(ctx, f, wal, dir, box)
 }
 
 // Open is like OpenFile for data from anywhere. wal can be nil.
-func Open(ctx context.Context, data, wal io.Reader, dir string) (c *Copy, err error) {
+func Open(ctx context.Context, data, wal io.Reader, dir string, box *secrets.Box) (c *Copy, err error) {
 	own, err := os.MkdirTemp(dir, "restore-") // only for its owner
 	if err != nil {
 		return nil, err
@@ -76,7 +80,7 @@ func Open(ctx context.Context, data, wal io.Reader, dir string) (c *Copy, err er
 			os.RemoveAll(own)
 		}
 	}()
-	c = &Copy{dir: own}
+	c = &Copy{dir: own, box: box}
 	if err := write(c.path(), data); err != nil {
 		return nil, err
 	}
@@ -88,7 +92,7 @@ func Open(ctx context.Context, data, wal io.Reader, dir string) (c *Copy, err er
 	if c.Info, err = inspect(ctx, c.path()); err != nil {
 		return nil, err
 	}
-	if c.DB, err = db.Open(ctx, c.path()); err != nil {
+	if c.DB, err = db.Open(ctx, c.path(), db.WithKey(box), db.Without(&c.lost)); err != nil {
 		return nil, fmt.Errorf("bring the backup up to date: %w", err)
 	}
 	return c, nil
@@ -114,16 +118,17 @@ func inspect(ctx context.Context, path string) (Info, error) {
 
 // Key says whether the passwords in a backup can be read.
 type Key struct {
-	Sealed int // how many there are
+	Sealed int // how many there are, or were before the copy was brought up to date
 	Fit    int // how many were sealed with the key of today
 }
 
-// Key compares the passwords with the secret key, without opening them. box can be nil.
-func (c *Copy) Key(ctx context.Context, box *secrets.Box) (k Key, err error) {
+// Key compares the passwords with the secret key.
+func (c *Copy) Key(ctx context.Context) (k Key, err error) {
 	list, err := queries.New(c.DB).Sealed(ctx)
+	k.Sealed = c.lost
 	for _, sealed := range list {
 		k.Sealed++
-		if box.Matches(sealed) {
+		if c.box.Matches(sealed) {
 			k.Fit++
 		}
 	}

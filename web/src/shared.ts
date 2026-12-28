@@ -40,7 +40,7 @@ export type Origin = { name: string; color: string; shared?: MailShare };
 export function originOf(m: Placed, accounts: Account[] | undefined, shares: MailShare[]): Origin | undefined {
   const account = accounts?.find((a) => a.id === m.accountId);
   if (account) {
-    return { name: account.displayName, color: account.color };
+    return { name: account.name, color: account.color };
   }
   const shared = shareOf(m, shares);
   return shared && { name: shared.owner, color: shared.color, shared };
@@ -59,10 +59,10 @@ export function byOwner<T extends { owner?: CollectionOwner }>(items: T[]): { ow
   return [...groups.values()];
 }
 
-/** Where something can go that is in one of these now: only to those of the same user. */
-export const sameOwner = <T extends { id: number; owner?: CollectionOwner }>(items: T[], id: number): T[] => {
-  const owner = items.find((x) => x.id === id)?.owner?.name;
-  return items.filter((x) => x.owner?.name === owner);
+/** Where something can go that is in one of these now: only to those of the same user, and in the same account. */
+export const sameAccount = <T extends { id: number; accountId: number | null; owner?: CollectionOwner }>(items: T[], id: number): T[] => {
+  const now = items.find((x) => x.id === id);
+  return items.filter((x) => x.owner?.name === now?.owner?.name && x.accountId === (now?.accountId ?? null));
 };
 
 /** What is unread in shared inboxes that notify, for the number on the icon. */

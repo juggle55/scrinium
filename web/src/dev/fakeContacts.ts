@@ -1,10 +1,10 @@
 // The part of the made-up API that has contacts, see fakeApi.ts.
 
 import type {
-  AddressBook, AddressBooks, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, FoundContacts, PostalAddress,
+  DAVAccountStatus, AddressBook, AddressBooks, Contact, ContactChange, ContactDetails, ContactEntry, ContactKind, ContactMessage, ContactRefusal, ContactRemoval, FoundContacts, PostalAddress,
   RemovedContact, SavedContact, SearchRequest,
 } from "../apiTypes.ts";
-import { more, now, refused } from "./fakeData.ts";
+import { more, refused } from "./fakeData.ts";
 
 type Surroundings = {
   long: boolean;
@@ -13,8 +13,11 @@ type Surroundings = {
   /** So many more. */
   many: number;
   readOnlyBooks: number[];
-  /** There is a login for the server. Otherwise, there is only what others share. */
+  /** There is an account with contacts. Otherwise, there is only what others share. */
   login: boolean;
+  /** The second one belongs to another account of the user, 91 instead of 90. */
+  ownServer: boolean;
+  statuses: () => DAVAccountStatus[];
   /** The address books that others share. */
   received: () => AddressBook[];
   /** The latest messages from a contact and to them, as the server finds them. */
@@ -22,7 +25,7 @@ type Surroundings = {
   changed: () => void;
 };
 
-export function fakeContacts({ long, photos, many, readOnlyBooks, login, received, messagesWith, changed }: Surroundings) {
+export function fakeContacts({ long, photos, many, readOnlyBooks, login, ownServer, statuses, received, messagesWith, changed }: Surroundings) {
   const word = long ? more.word : "";
   let lastEntry = 0;
   const entries = (list: [ContactKind, string][]): ContactEntry[] => list.map(([kind, value]) => ({ id: `e${++lastEntry}`, kind, label: "", value, preferred: false }));
@@ -44,7 +47,7 @@ export function fakeContacts({ long, photos, many, readOnlyBooks, login, receive
   const listed = ({ emails, phones, id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto }: ContactDetails): Contact => ({
     id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto, emails: emails.map((e) => e.value), phones: phones.map((e) => e.value),
   });
-  const addressBooks = more.addressBooks.map((name, i) => ({ id: i + 1, name: long && i === 0 ? `${name} ${word}` : name, readOnly: readOnlyBooks.includes(i + 1), serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0 }));
+  const addressBooks = more.addressBooks.map((name, i) => ({ id: i + 1, accountId: ownServer && i === 1 ? 91 : 90, name: long && i === 0 ? `${name} ${word}` : name, readOnly: readOnlyBooks.includes(i + 1), serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0 }));
   let removedContact: ContactDetails | undefined;
   /** Takes over what the form has sent. */
   function changeContact(c: ContactDetails, change: Partial<ContactChange>): SavedContact {
@@ -75,7 +78,7 @@ export function fakeContacts({ long, photos, many, readOnlyBooks, login, receive
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
       case "GET /addresses": return contacts.filter((c) => c.name.toLowerCase().includes(query.get("q")!.toLowerCase())).flatMap((c) => c.emails.map((e) => ({ name: c.name, addr: e.value })));
       case "POST /search/contacts": return { contacts: contacts.filter((c) => c.name.toLowerCase().includes((body as SearchRequest).query.toLowerCase())).map(listed), more: false, skipped: false } satisfies FoundContacts;
-      case "GET /address-books": return { addressBooks: [...(login ? addressBooks : []), ...received()].map((b) => ({ ...b, contacts: contacts.filter((c) => c.addressBookId === b.id).length })), status: login ? { state: "idle", lastSuccess: new Date(now).toISOString() } : null } satisfies AddressBooks;
+      case "GET /address-books": return { addressBooks: [...(login ? addressBooks : []), ...received()].map((b) => ({ ...b, contacts: contacts.filter((c) => c.addressBookId === b.id).length })), statuses: statuses() } satisfies AddressBooks;
       case "PATCH /address-books/#": Object.assign(addressBooks.find((b) => b.id === Number(path.split("/").at(-1)))!, body); return null;
       case "GET /contacts": return contacts.filter((c) => visible(c)).map(listed);
       case "POST /contacts": {

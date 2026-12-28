@@ -4,12 +4,12 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { notify } from "../actions";
 import { api, type Contact, type ContactGroup, type ContactOrder } from "../api";
 import { insteadOfForm } from "../drafts";
-import { locale, say, t } from "../i18n";
+import { locale, t } from "../i18n";
 import { ListDivider, listColumn } from "../ListDivider";
 import { ListHead } from "../ListHead";
-import { Marked } from "../parts";
 import { besideForm, layoutOf } from "../place.ts";
-import { addressBooksQuery, contactsQuery, davAccountQuery, preferencesQuery, updateNow, receivedQuery } from "../queries";
+import { DavTrouble, someSyncing } from "../davStatus";
+import { accountsQuery, addressBooksQuery, contactsQuery, preferencesQuery, updateNow, receivedQuery } from "../queries";
 import { useCollections } from "../useShares";
 import { navigate, usePageState } from "../router";
 import { pixels, useScreen } from "../screen";
@@ -18,7 +18,7 @@ import { openSearch } from "../Search";
 import { useShortcuts } from "../shortcuts";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
-import { errorBox, warningBox } from "../ui/classes";
+import { errorBox } from "../ui/classes";
 import { FloatingButton } from "../ui/FloatingButton";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
@@ -40,26 +40,22 @@ type Props = { id?: number; /** Those that look the same are open, in the place 
 
 /** All contacts, and the open one with this id. */
 export default function ContactsPage({ id, duplicates, writing }: Props) {
-  const account = useQuery(davAccountQuery);
+  const accounts = useQuery(accountsQuery);
   const usable = useCollections("addressbook");
   const shares = useQuery(receivedQuery);
   // Not before it is known that nobody shares an address book either.
-  if (!usable && (account.isError || (account.data && !shares.isPending))) {
+  if (!usable && (accounts.isError || (accounts.data && !shares.isPending))) {
     return writing || (
       <Alone>
-        {account.isError ? (
-          <p className={errorBox}>{t.contacts.failed({ reason: account.error.message })}</p>
-        ) : account.data?.configured ? (
+        {accounts.isError ? (
+          <p className={errorBox}>{t.contacts.failed({ reason: accounts.error.message })}</p>
+        ) : (
           <>
-            <p className="text-muted">{t.contacts.logIn}</p>
-            <Button kind="main" onClick={() => navigate(areaPath("calendar"))}>
+            <p className="text-muted">{t.contacts.noDavAccount}</p>
+            <Button kind="main" onClick={() => navigate(areaPath("accounts"))}>
               {t.openSettings}
             </Button>
           </>
-        ) : (
-          <p className="text-muted">
-            <Marked text={t.davLogin.notSetUp} />
-          </p>
         )}
       </Alone>
     );
@@ -116,9 +112,9 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
     ...(id !== undefined && !form && !writing && { Escape: close }),
   });
 
-  const status = books.data?.status;
+  const statuses = books.data?.statuses;
   const total = sorted.length;
-  const loading = !contacts.data || status?.state === "syncing";
+  const loading = !contacts.data || someSyncing(statuses);
   const error = contacts.error ?? books.error;
   const everywhere = filter.trim();
   const count = contacts.data ? (everywhere ? t.contacts.found({ n: String(found.length), total: String(total) }) : t.contacts.count({ n: total })) : error ? "" : t.loading;
@@ -177,17 +173,8 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
             {t.contacts.failed({ reason: error.message })}
           </p>
         )}
-        {status?.lastError && (
-          <p role="status" className={`${warningBox} mx-4.5 mb-3 py-2 max-md:mx-3.5`}>
-            {say(status.lastError)} {t.contacts.outdated}{" "}
-            {status.state === "stopped" && (
-              <button type="button" onClick={() => navigate(areaPath("calendar"))} className="underline">
-                {t.openSettings}
-              </button>
-            )}
-          </p>
-        )}
-        {list && !create && status?.state === "idle" && <p className="mx-4.5 mb-3 text-14 text-muted max-md:mx-3.5">{t.contacts.noAddressBook}</p>}
+        <DavTrouble statuses={books.data?.statuses} outdated={t.contacts.outdated} className="mx-4.5 mb-3 max-md:mx-3.5" />
+        {list && !create && !!statuses?.length && !someSyncing(statuses) && <p className="mx-4.5 mb-3 text-14 text-muted max-md:mx-3.5">{t.contacts.noAddressBook}</p>}
         {everywhere && (
           <button
             type="button"

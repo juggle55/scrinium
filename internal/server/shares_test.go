@@ -130,8 +130,8 @@ var whenShared = map[string][]shareResult{
 	"PUT /api/v1/contact-groups/{id}":    {{reading, works}, {"groupMembers", "groupMembers"}, {"groupMembers", "groupMembers"}},
 	"DELETE /api/v1/contact-groups/{id}": {{reading, works}},
 
-	"POST /api/v1/import/{id}/preview": {{likeNothing, likeNothing}, {reading, owner}},
-	"POST /api/v1/import/{id}/start":   {{likeNothing, likeNothing}, {reading, owner}},
+	"POST /api/v1/import/{id}/preview": {{likeNothing, likeNothing}, {reading, owner}, {likeNothing, likeNothing}},
+	"POST /api/v1/import/{id}/start":   {{likeNothing, likeNothing}, {reading, owner}, {likeNothing, likeNothing}},
 }
 
 // canBeShared finds ids in a call that a share can be about.

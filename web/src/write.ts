@@ -4,7 +4,7 @@ import { notify } from "./actions";
 import type { NewDraft, Template } from "./api";
 import { compose, composeWith } from "./drafts";
 import { t } from "./i18n";
-import { accountsQuery } from "./queries";
+import { mailAccountsQuery } from "./queries";
 import { leave } from "./router";
 
 /**
@@ -12,7 +12,7 @@ import { leave } from "./router";
  * sender is missing if there is none to send from.
  */
 export function useWrite(chosen: number) {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const start = useMutation({ mutationFn: ({ template, ...what }: NewDraft & { template?: Template }) => (template ? composeWith(what, template) : compose(what)), onError: (err) => notify(err.message, true) });
   // What others share can be chosen, too, but nobody writes in their name.
   const own = !accounts || accounts.some((a) => a.id === chosen);

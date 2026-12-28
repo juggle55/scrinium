@@ -13,16 +13,16 @@ INSERT INTO contact_search (rowid, name, other, numbers)
 VALUES (CAST(@object_id AS INTEGER), CAST(@name AS TEXT), CAST(@other AS TEXT), CAST(@numbers AS TEXT));
 
 -- name: AddressBooks :many
-SELECT id, name, writable, read_only, hidden,
+SELECT id, COALESCE(account_id, 0) AS account_id, name, writable, read_only, hidden,
     (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = c.id AND o.unreadable) AS unreadable
-FROM dav_collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY name COLLATE NOCASE, id;
+FROM collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY name COLLATE NOCASE, id;
 
 -- name: SharedAddressBooks :many
 -- What others share with a user, also what they hide.
-SELECT c.id, c.name, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner,
+SELECT c.id, c.name, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner, COALESCE(c.account_id, 0) AS account_id,
     (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts
-FROM working_shares AS w JOIN dav_collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
+FROM working_shares AS w JOIN collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
 WHERE w.grantee_id = @user_id AND w.kind = 'addressbook' ORDER BY o.name, c.name COLLATE NOCASE, c.id;
 
 -- name: ContactAddresses :many

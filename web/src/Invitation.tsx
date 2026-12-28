@@ -11,7 +11,7 @@ import { describeRule } from "./calendar/words.ts";
 import { currentZone } from "./calendar/zone.ts";
 import { language, say, t } from "./i18n";
 import { Failure } from "./parts";
-import { accountsQuery, calendarsQuery, invitationQuery, outboxQuery, reloadCalendar } from "./queries";
+import { mailAccountsQuery, calendarsQuery, invitationQuery, outboxQuery, reloadCalendar } from "./queries";
 import { queryClient } from "./session";
 import { Button } from "./ui/Button";
 import { errorBox, warningBox } from "./ui/classes";
@@ -38,7 +38,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   const timeZone = currentZone();
   const when = (e: CalendarEvent) => formatWhen(toEntry(e, {} as Calendar, timeZone), timeZone);
   const calendars = useQuery(calendarsQuery).data;
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const [chosen, setCalendarId] = useState<number>();
   const calendarId = chosen ?? v.calendarId;
   const [senderId, setSenderId] = useState(v.senderId);
@@ -63,7 +63,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
   if (!e) {
     return <p>{t.invitation.unreadable}</p>;
   }
-  const usable = calendars?.status ? calendars.calendars.filter((c) => !c.readOnly && !c.owner) : [];
+  const usable = calendars?.calendars.filter((c) => !c.readOnly && !c.owner) ?? [];
   const reply = v.kind === "reply" ? v.answerer : null;
   const active = v.state === "new" || v.state === "same" || v.state === "newer";
   const inCalendar = !!v.version; // also if this occurrence is not

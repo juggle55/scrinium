@@ -247,11 +247,7 @@ func (e *env) start(password string) {
 func (e *env) startAs(username, password string) {
 	e.t.Helper()
 	var err error
-	e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{
-		Email: "alice@example.test", Username: username, Enabled: true,
-		IMAPHost: "127.0.0.1", IMAPPort: e.addr.Port, IMAPSecurity: connect.None,
-		SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None,
-	}, password)
+	e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: username, IMAPHost: "127.0.0.1", IMAPPort: e.addr.Port, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword(password))
 	e.must(err)
 	e.must(e.manager.Start())
 	e.t.Cleanup(e.manager.Close)
@@ -472,7 +468,7 @@ func TestWrongPasswordStopsUntilEdited(t *testing.T) {
 	}
 
 	good := password
-	_, err := e.store.Update(context.Background(), userID, e.account.ID, func(*accounts.Settings) error { return nil }, &good)
+	_, err := e.store.Update(context.Background(), userID, e.account.ID, func(*accounts.Settings) error { return nil }, accounts.MailPassword(good))
 	e.must(err)
 	e.manager.Refresh(e.account.ID)
 	e.eventuallyList("INBOX", "one*")
@@ -578,7 +574,7 @@ func TestPauseAndDelete(t *testing.T) {
 	e.eventuallyState(Idle)
 	enable := func(on bool) {
 		_, err := e.store.Update(context.Background(), userID, e.account.ID,
-			func(s *accounts.Settings) error { s.Enabled = on; return nil }, nil)
+			func(s *accounts.Settings) error { s.Enabled = on; return nil }, accounts.Passwords{})
 		e.must(err)
 		e.manager.Refresh(e.account.ID)
 	}
@@ -607,11 +603,11 @@ func TestRemoveUser(t *testing.T) {
 			_, err := e.db.Exec(`INSERT INTO users (id, name, password_hash) VALUES (2, 'bob', 'x')`)
 			e.must(err)
 			e.start(password)
-			in := e.account.Settings
+			in := e.account.Settings()
 			var ofBob []int64
 			for _, enabled := range []bool{true, false} {
 				in.Enabled = enabled
-				a, err := e.store.Create(t.Context(), 2, in, password)
+				a, err := e.store.Create(t.Context(), 2, in, accounts.MailPassword(password))
 				e.must(err)
 				e.manager.Refresh(a.ID)
 				ofBob = append(ofBob, a.ID)

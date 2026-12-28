@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Account, Mailbox, ReceivedShare, Role } from "./apiTypes.ts";
-import { byOwner, firstFolder, foldersOf, mailShares, originOf, sameOwner, shareOf, shareOfFolder, unreadOfShares } from "./shared.ts";
+import { byOwner, firstFolder, foldersOf, mailShares, originOf, sameAccount, shareOf, shareOfFolder, unreadOfShares } from "./shared.ts";
 
 const share = (id: number, change: Partial<ReceivedShare>) =>
   ({ id, kind: change.mailboxId ? "mailbox" : "account", owner: "anna", name: "x", permission: "read", hidden: false, inInbox: false, notify: false, color: "#123", hasInbox: true, ...change }) as ReceivedShare;
@@ -25,7 +25,7 @@ test("each share of mail has one button", () => {
 });
 
 test("whose mail it is", () => {
-  const accounts = [{ id: 1, displayName: "Work", color: "#fff" } as Account];
+  const accounts = [{ id: 1, name: "Work", color: "#fff" } as Account];
   const shares = mailShares([share(1, { accountId: 4 })]);
   assert.deepEqual(originOf({ accountId: 1, mailboxId: 1 }, accounts, shares), { name: "Work", color: "#fff" });
   assert.equal(originOf({ accountId: 4, mailboxId: 41 }, accounts, shares)?.name, "anna");
@@ -42,9 +42,9 @@ test("the number on the icon has shared inboxes only if they notify", () => {
 });
 
 test("calendars by whose they are", () => {
-  const of = (id: number, name?: string) => ({ id, ...(name && { owner: { name, shareId: id * 10 } }) });
-  const all = [of(1), of(2), of(3, "anna"), of(4, "tom"), of(5, "anna")];
+  const of = (id: number, name?: string, accountId = 7) => ({ id, accountId: name ? null : accountId, ...(name && { owner: { name, shareId: id * 10 } }) });
+  const all = [of(1), of(2), of(3, "anna"), of(4, "tom"), of(5, "anna"), of(6, undefined, 8)];
   assert.deepEqual(byOwner(all).map((g) => [g.owner.name, g.items.map((x) => x.id)]), [["anna", [3, 5]], ["tom", [4]]]);
-  assert.deepEqual(sameOwner(all, 1).map((x) => x.id), [1, 2]);
-  assert.deepEqual(sameOwner(all, 5).map((x) => x.id), [3, 5]);
+  assert.deepEqual(sameAccount(all, 1).map((x) => x.id), [1, 2]);
+  assert.deepEqual(sameAccount(all, 5).map((x) => x.id), [3, 5]);
 });

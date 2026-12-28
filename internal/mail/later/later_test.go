@@ -205,11 +205,7 @@ func benchAt(t *testing.T, server, user, password string) *bench {
 	store := accounts.NewStore(b.db, box)
 	b.cache = cache.NewStore(b.db)
 	b.manager = mailsync.NewManager(store, b.cache, b.hub, mailsync.Options{Poll: 100 * time.Millisecond, MinBackoff: 20 * time.Millisecond})
-	a, err := store.Create(context.Background(), userID, accounts.Settings{
-		Email: "alice@example.test", Username: user, Enabled: true,
-		IMAPHost: "127.0.0.1", IMAPPort: l.Addr().(*net.TCPAddr).Port, IMAPSecurity: connect.None,
-		SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None,
-	}, password)
+	a, err := store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: user, IMAPHost: "127.0.0.1", IMAPPort: l.Addr().(*net.TCPAddr).Port, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword(password))
 	must(t, err)
 	b.account = a.ID
 	must(t, b.manager.Start())

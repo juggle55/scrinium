@@ -155,7 +155,7 @@ func TestRenameFolder(t *testing.T) {
 		}
 		var left int
 		var copies, archive string
-		e.must(e.db.QueryRow(`SELECT (SELECT COUNT(*) FROM shares) + (SELECT COUNT(*) FROM seen_here), (SELECT mailbox FROM draft_copies), (SELECT archive_folder FROM accounts)`).Scan(&left, &copies, &archive))
+		e.must(e.db.QueryRow(`SELECT (SELECT COUNT(*) FROM shares) + (SELECT COUNT(*) FROM seen_here), (SELECT mailbox FROM draft_copies), (SELECT archive_folder FROM mail_settings)`).Scan(&left, &copies, &archive))
 		if left != 2 || copies != name+"/Plans" || archive != name+"/Plans" {
 			t.Errorf("shares and marks %d, copies in %q, archive %q", left, copies, archive)
 		}
@@ -612,11 +612,7 @@ func TestFoldersOnServers(t *testing.T) {
 				_, err = cmd.Wait()
 				e.must(err)
 			}
-			e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{
-				Email: user, Username: user, Enabled: true,
-				IMAPHost: "localhost", IMAPPort: server.port, IMAPSecurity: connect.None,
-				SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None,
-			}, "pass")
+			e.account, err = e.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: user, Username: user, IMAPHost: "localhost", IMAPPort: server.port, IMAPSecurity: connect.None, SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword("pass"))
 			e.must(err)
 			e.must(e.manager.Start())
 			t.Cleanup(e.manager.Close)

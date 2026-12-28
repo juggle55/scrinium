@@ -462,9 +462,9 @@ func (q *Queries) PutAway(ctx context.Context, arg PutAwayParams) (int64, error)
 }
 
 const renamedFolder = `-- name: RenamedFolder :one
-SELECT b.id, b.name FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
-WHERE a.id = ?1 AND b.role IS NULL AND b.uidvalidity = a.later_validity AND EXISTS (
-    SELECT 1 FROM messages AS m JOIN later AS l ON l.message_id = m.message_id WHERE m.mailbox_id = b.id AND l.account_id = a.id AND l.state <> 'back' AND l.message_id <> '') LIMIT 1
+SELECT b.id, b.name FROM mailboxes AS b JOIN mail_settings AS s ON s.account_id = b.account_id
+WHERE s.account_id = ?1 AND b.role IS NULL AND b.uidvalidity = s.later_validity AND EXISTS (
+    SELECT 1 FROM messages AS m JOIN later AS l ON l.message_id = m.message_id WHERE m.mailbox_id = b.id AND l.account_id = s.account_id AND l.state <> 'back' AND l.message_id <> '') LIMIT 1
 `
 
 type RenamedFolderRow struct {
@@ -597,10 +597,10 @@ func (q *Queries) SetTold(ctx context.Context, id int64) error {
 }
 
 const setValidity = `-- name: SetValidity :exec
-UPDATE accounts SET later_validity = (SELECT b.uidvalidity FROM mailboxes AS b WHERE b.account_id = accounts.id AND b.role = 'later') WHERE accounts.id = ?
+UPDATE mail_settings SET later_validity = (SELECT b.uidvalidity FROM mailboxes AS b WHERE b.account_id = mail_settings.account_id AND b.role = 'later') WHERE mail_settings.account_id = ?
 `
 
-func (q *Queries) SetValidity(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, setValidity, id)
+func (q *Queries) SetValidity(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, setValidity, accountID)
 	return err
 }

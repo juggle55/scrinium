@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 )
 
 func TestOpenMigratesAndIsIdempotent(t *testing.T) {
@@ -146,7 +148,7 @@ func TestUpgradeToCompose(t *testing.T) {
 	}
 	defer database.Close()
 	var got string
-	if err := database.QueryRow(`SELECT (SELECT group_concat(save_sent, ' ') FROM accounts) || ' | ' ||
+	if err := database.QueryRow(`SELECT (SELECT group_concat(save_sent, ' ') FROM mail_settings) || ' | ' ||
 		(SELECT group_concat(lower(addr) || ' ' || name || ' ' || written || ' ' || substr(last_at, 1, 10), ', ') FROM (SELECT * FROM addresses ORDER BY addr))`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +203,7 @@ func TestUpgradeToContacts(t *testing.T) {
 		exec(`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data, unreadable) VALUES (9, 7, '/c/a', 'e', 'u', 'd', 1)`)
 		exec(`INSERT INTO events (object_id, collection_id, first_at) VALUES (9, 7, 1)`)
 	})
-	database, err := Open(ctx, path)
+	database, err := Open(ctx, path, WithKey(dbtest.Box()))
 	if err != nil {
 		t.Fatal(err)
 	}

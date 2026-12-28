@@ -1,6 +1,15 @@
-// What can be done with the mail accounts. This file needs nothing of the browser.
+// What can be done with the accounts. This file needs nothing of the browser.
 
-import type { Account, Mailbox, Message, Sender } from "./apiTypes.ts";
+import type { Account, AccountDAV, AccountMail, Mailbox, Message, Sender } from "./apiTypes.ts";
+
+/** An account that has mail, and one that has calendars and contacts. It can have both. */
+export type MailAccount = Account & { mail: AccountMail };
+export type DAVAccount = Account & { dav: AccountDAV };
+export const withMail = (accounts: Account[]): MailAccount[] => accounts.filter((a): a is MailAccount => !!a.mail);
+export const withDAV = (accounts: Account[]): DAVAccount[] => accounts.filter((a): a is DAVAccount => !!a.dav);
+
+/** Those that can get another calendar, list of tasks or address book. */
+export const forNewCollections = (accounts: DAVAccount[]): DAVAccount[] => accounts.filter((a) => a.enabled && !a.readOnly);
 
 /** Whether nothing can change in the account of a message, or be sent from it. */
 export const isReadOnly = (m: { accountId: number }, accounts: Account[] | undefined): boolean => !!accounts?.find((a) => a.id === m.accountId)?.readOnly;
@@ -36,8 +45,8 @@ export function canPutAway(messages: Concerned[], accounts: Account[] | undefine
  * read-only account.
  */
 export const possibleSenders = (accounts: Account[] | undefined, current: number): (Sender & { accountId: number })[] =>
-  (accounts ?? []).filter((a) => !a.readOnly).flatMap((a) =>
-    a.senders.filter((s) => a.enabled || s.id === current).map((s) => ({ ...s, accountId: a.id })),
+  withMail(accounts ?? []).filter((a) => !a.readOnly).flatMap((a) =>
+    a.mail.senders.filter((s) => a.enabled || s.id === current).map((s) => ({ ...s, accountId: a.id })),
   );
 
 /** How the field "From" shows an address. */
@@ -45,6 +54,6 @@ export const senderLabel = ({ name, address }: Sender) => (name ? `${name} <${ad
 
 /** The account to send from if nothing else decides: the first one in use. The server decides in the same way for answers. */
 export function defaultSender(accounts?: Account[]): number | undefined {
-  const usable = accounts?.filter((a) => !a.readOnly);
+  const usable = accounts && withMail(accounts).filter((a) => !a.readOnly);
   return (usable?.find((a) => a.enabled) ?? usable?.[0])?.id;
 }

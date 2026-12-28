@@ -86,20 +86,23 @@ type Session struct {
 	// the browser leaves.
 	Ctx    context.Context
 	Client *dav.Client
-	userID int64
-	sealed []byte
+	login
 }
 
-// Session logs in for a change.
-func (d *Editor) Session(ctx context.Context, userID int64) (*Session, error) {
-	client, sealed, err := d.store.client(ctx, userID)
-	return &Session{d, context.WithoutCancel(ctx), client, userID, sealed}, err
+// Session logs in to the server of an account for a change. The account is that of a collection or an
+// object, which the store has found for the user.
+func (d *Editor) Session(ctx context.Context, accountID int64) (*Session, error) {
+	l, err := d.store.login(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	return &Session{d, context.WithoutCancel(ctx), l.server.Client(d.kind.Content), l}, nil
 }
 
 // changed tells the browsers, and looks for what else is new.
 func (s *Session) changed() {
 	s.sync.changed(s.userID, s.kind)
-	s.sync.Now(s.userID, s.kind)
+	s.sync.now(s.accountID, s.kind)
 }
 
 // Refresh starts a sync, if the copy is known to be behind.
@@ -119,7 +122,7 @@ func (d *Editor) collection(ctx context.Context, userID, id int64) (c Collection
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNoCollection
 	}
-	c = Collection{ID: found.ID, Path: found.Path, Name: found.Name, Writable: found.Writable, Events: found.Events, Tasks: found.Tasks}
+	c = Collection{ID: found.ID, AccountID: found.AccountID, Path: found.Path, Name: found.Name, Writable: found.Writable, Events: found.Events, Tasks: found.Tasks}
 	if err == nil && !c.Writable {
 		return c, ErrReadOnly
 	}
@@ -144,7 +147,7 @@ func (d *Editor) Open(ctx context.Context, userID, id int64, etag string) (*Sess
 	case !dav.SameETag(etag, o.ETag):
 		return nil, o, ErrStale
 	}
-	s, err := d.Session(ctx, userID)
+	s, err := d.Session(ctx, o.AccountID)
 	return s, o, err
 }
 
@@ -207,8 +210,11 @@ func (s *Session) Remove(o Object) error {
 }
 
 // Move creates the object in another collection, and then deletes the old one.
-// If something breaks in between, it exists twice instead of nowhere.
+// If something breaks in between, it exists twice instead of nowhere. Both are in the same account.
 func (s *Session) Move(o Object, to Collection, text string) (id int64, twice bool, err error) {
+	if to.AccountID != o.AccountID {
+		return 0, false, ErrOtherAccount
+	}
 	if err := s.isCurrent(o); err != nil {
 		return 0, false, err
 	}
@@ -231,6 +237,9 @@ func (s *Session) Move(o Object, to Collection, text string) (id int64, twice bo
 // not work, or that nobody knows whether the second step did: a part exists
 // twice, instead of nowhere.
 func (s *Session) Split(o Object, to Collection, added, left string) (id int64, twice bool, err error) {
+	if to.AccountID != o.AccountID {
+		return 0, false, ErrOtherAccount
+	}
 	if err := s.isCurrent(o); err != nil {
 		return 0, false, err
 	}
@@ -303,7 +312,7 @@ func (s *Session) reload(o Object) error {
 		return err
 	}
 	wasGone := err != nil
-	err = s.store.write(ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
+	err = s.store.write(ctx, s.login, func(tx *sql.Tx) error {
 		if wasGone {
 			return deleteObject(ctx, tx, o.CollectionID, o.Path)
 		}
@@ -315,7 +324,7 @@ func (s *Session) reload(o Object) error {
 
 // forget removes an object from the copy.
 func (s *Session) forget(o Object) error {
-	return s.store.write(s.Ctx, s.userID, s.sealed, func(tx *sql.Tx) error { return deleteObject(s.Ctx, tx, o.CollectionID, o.Path) })
+	return s.store.write(s.Ctx, s.login, func(tx *sql.Tx) error { return deleteObject(s.Ctx, tx, o.CollectionID, o.Path) })
 }
 
 // oneAtATime waits until no other request changes an object, or one of the few others with the same
@@ -342,7 +351,7 @@ func (s *Session) put(collectionID int64, path, text, ifMatch string) error {
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
 	_, err := s.Client.Put(ctx, path, s.kind.ContentType, []byte(text), ifMatch)
-	s.sync.edited(s.userID, s.kind)
+	s.sync.edited(s.accountID, s.kind)
 	if !unclear(err) {
 		return err
 	}
@@ -358,7 +367,7 @@ func (s *Session) remove(collectionID int64, path, ifMatch string) error {
 	ctx, cancel := context.WithTimeout(s.Ctx, writeTimeout)
 	defer cancel()
 	err := s.Client.Delete(ctx, path, ifMatch)
-	s.sync.edited(s.userID, s.kind)
+	s.sync.edited(s.accountID, s.kind)
 	switch {
 	case dav.IsGone(err):
 		return nil
@@ -416,7 +425,7 @@ func (s *Session) saved(collectionID int64, path, text string) (id int64, err er
 		item.Data, item.ETag = string(data), etag
 	}
 	ctx = s.Ctx // what was stored must be known, however long the server took
-	err = s.store.write(ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
+	err = s.store.write(ctx, s.login, func(tx *sql.Tx) error {
 		if err := putObject(ctx, tx, s.kind, collectionID, item); err != nil {
 			return err
 		}
@@ -431,8 +440,8 @@ func (s *Session) saved(collectionID int64, path, text string) (id int64, err er
 // changeCollections runs change and loads the list of collections again. If the
 // result is unclear, change has worked if the collection at path exists or not,
 // as it says. Without a path, there is no way to know.
-func (d *Editor) changeCollections(ctx context.Context, userID int64, change func(context.Context, *Session, []string) (path string, exists bool, err error)) error {
-	s, err := d.Session(ctx, userID)
+func (d *Editor) changeCollections(ctx context.Context, accountID int64, change func(context.Context, *Session, []string) (path string, exists bool, err error)) error {
+	s, err := d.Session(ctx, accountID)
 	if err != nil {
 		return err
 	}
@@ -446,7 +455,7 @@ func (d *Editor) changeCollections(ctx context.Context, userID int64, change fun
 		return ErrNoCollection
 	}
 	path, wanted, failed := change(ctx, s, homes)
-	s.sync.edited(s.userID, s.kind)
+	s.sync.edited(s.accountID, s.kind)
 	if failed != nil && !unclear(failed) {
 		return failed
 	}
@@ -473,8 +482,8 @@ func (d *Editor) changeCollections(ctx context.Context, userID int64, change fun
 			return failed
 		}
 	}
-	return s.store.write(ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
-		_, err := replaceCollections(ctx, tx, s.userID, s.kind, list)
+	return s.store.write(ctx, s.login, func(tx *sql.Tx) error {
+		_, err := replaceCollections(ctx, tx, s.login, s.kind, list)
 		return err
 	})
 }
@@ -488,17 +497,17 @@ func CleanName(name string) (clean string, ok bool) {
 	return clean, clean != "" && utf8.RuneCountInString(clean) <= MaxCollectionName && utf8.ValidString(clean) && !strings.ContainsFunc(clean, unicode.IsControl)
 }
 
-// CreateCollection runs create with an unused path where the user has theirs.
+// CreateCollection runs create with an unused path where the account has its own.
 // The id is 0 if the server does not list the new collection yet.
-func (d *Editor) CreateCollection(ctx context.Context, userID int64, create func(ctx context.Context, client *dav.Client, path string) error) (id int64, err error) {
+func (d *Editor) CreateCollection(ctx context.Context, accountID int64, create func(ctx context.Context, client *dav.Client, path string) error) (id int64, err error) {
 	var path string
-	if err := d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, homes []string) (string, bool, error) {
+	if err := d.changeCollections(ctx, accountID, func(ctx context.Context, s *Session, homes []string) (string, bool, error) {
 		path = dav.NewPath(homes[0], "/")
 		return path, true, create(ctx, s.Client, path)
 	}); err != nil {
 		return 0, err
 	}
-	list, err := d.store.collections(ctx, userID, d.kind)
+	list, err := d.store.collections(ctx, accountID, d.kind)
 	for _, c := range list {
 		if samePath(c.Path, path) {
 			id = c.ID
@@ -517,7 +526,7 @@ func (d *Editor) ChangeCollection(ctx context.Context, userID, id int64, name, c
 	if err != nil {
 		return err
 	}
-	return d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, _ []string) (string, bool, error) {
+	return d.changeCollections(ctx, t.AccountID, func(ctx context.Context, s *Session, _ []string) (string, bool, error) {
 		return "", false, s.Client.SetLook(ctx, t.Path, name, color)
 	})
 }
@@ -532,7 +541,7 @@ func (d *Editor) DeleteCollection(ctx context.Context, userID, id int64, name st
 	if strings.TrimSpace(name) != t.Name {
 		return ErrWrongName
 	}
-	return d.changeCollections(ctx, userID, func(ctx context.Context, s *Session, _ []string) (string, bool, error) {
+	return d.changeCollections(ctx, t.AccountID, func(ctx context.Context, s *Session, _ []string) (string, bool, error) {
 		err := s.Client.DeleteCollection(ctx, t.Path)
 		if dav.IsGone(err) {
 			err = nil

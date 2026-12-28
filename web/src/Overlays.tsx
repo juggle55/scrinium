@@ -14,7 +14,7 @@ import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { PutAway, RemindMe, SendLater } from "./SendLater";
 import ShareDialog from "./ShareDialog";
-import { accountsQuery, mailboxesQuery } from "./queries";
+import { mailAccountsQuery, mailboxesQuery } from "./queries";
 import { PickTemplate, SaveTemplate } from "./Templates";
 import TaskListDialog from "./tasks/TaskListDialog";
 import { calendarShortcuts, contactShortcuts, shortcuts, taskShortcuts } from "./shortcuts";
@@ -261,7 +261,7 @@ function matches(label: string, name: string, filter: string): boolean {
 
 function Move({ messages, onDone }: { messages: Target[]; onDone: () => void }) {
   const { accountId } = messages[0];
-  const mine = useQuery(accountsQuery).data?.some((a) => a.id === accountId); // nobody creates folders for others
+  const mine = useQuery(mailAccountsQuery).data?.some((a) => a.id === accountId); // nobody creates folders for others
   const moveTo = (mailboxId: number) => {
     onDone();
     void act(messages, "move", { mailboxId });
@@ -294,7 +294,7 @@ function Move({ messages, onDone }: { messages: Target[]; onDone: () => void }) 
 }
 
 function PickArchive({ messages }: { messages: Target[] }) {
-  const accounts = useQuery(accountsQuery);
+  const accounts = useQuery(mailAccountsQuery);
   const { accountId } = messages[0];
   const account = accounts.data?.find((a) => a.id === accountId);
   const pick = useMutation({
@@ -306,7 +306,7 @@ function PickArchive({ messages }: { messages: Target[] }) {
   });
   return (
     <Modal title={t.actions.whereArchive}>
-      <p className="text-14">{account ? t.actions.noArchive({ account: account.displayName }) : t.actions.noArchiveHere}</p>
+      <p className="text-14">{account ? t.actions.noArchive({ account: account.name }) : t.actions.noArchiveHere}</p>
       <Folders ordinary messages={messages} disabled={pick.isPending} onPick={(id) => pick.mutate(id)} />
       {pick.isError && (
         <p role="alert" className={errorBox}>

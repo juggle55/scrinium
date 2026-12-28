@@ -10,7 +10,8 @@ works is on the pages under [Topics](#topics).
    Every dependency must earn its place; a one-person project pays for each one
    in upgrades for years.
 2. **The servers are the source of truth.** Mail lives on the IMAP servers,
-   calendars and contacts live in Radicale. Scrinium keeps caches it can
+   calendars and contacts live on their CalDAV and CardDAV servers, Radicale
+   in the pod by default. Scrinium keeps caches it can
    throw away and rebuild, and never becomes the only copy of anyone's data.
    Drafts and unsent messages are the exception until they are sent.
 3. **Standards over integrations.** IMAP, SMTP, CalDAV, CardDAV, OAuth2. No
@@ -30,6 +31,7 @@ How the parts work, each on a page of its own:
 - [Languages](architecture/languages.md): texts, plurals and what differs between languages
 - [Security](architecture/security.md): logins, passwords, remote images, unsubscribing and passkeys
 - [Users, read-only connections and sharing](architecture/users.md): administrators, invitations, read-only connections and sharing
+- [One account for mail, calendars and contacts](architecture/accounts.md): what an account is from task 62 on, its logins and the built-in calendar server
 - [Gmail and Outlook.com: mail only](architecture/providers.md): signing in at Google and Microsoft
 - [Backup](architecture/backup.md): making and restoring backups
 
@@ -141,8 +143,10 @@ internal/webauthn          checking passkeys
   without exposing it.
 - Radicale uses htpasswd (bcrypt) authentication. Scrinium stores each
   user's Radicale credentials encrypted, like mail credentials. The address of
-  the server is configured by the administrator, so users cannot point Scrinium
-  at other machines, and passwords are never sent to any other address. Single
+  this built-in server is configured by the administrator. From task 62 on,
+  users can also add the calendars and contacts of other servers to their
+  accounts, as they add mail servers; a password still goes only to the server
+  it was entered for. Single
   sign-on
   through Radicale's reverse-proxy header authentication is worth evaluating
   later.
@@ -253,7 +257,7 @@ internal/webauthn          checking passkeys
 | 2026-12-24 | Shares are enforced by Scrinium, not by the calendar server (M12) | Works with every mail and calendar server. The price: phones that sync with Radicale do not see shared calendars and address books |
 | 2026-12-24 | Write permission does not include sending as the owner (M12) | Sending in someone's name needs more trust than sorting their mail; it can become a permission of its own |
 | 2026-12-24 | All access checks in `internal/access`, before shares exist (M10) | With shares, `WHERE user_id = ?` in each query is no longer the whole rule, and one forgotten query would show someone else's mail. Moved first, with no change in behaviour, the existing tests prove it |
-| 2026-12-24 | The menu as in Hylki: accounts in a narrow bar, the folders of all accounts together beside it (M11) | The unified inbox comes first, and one click shows a single account. Calendar, contacts and settings sit at the foot of the bar; on phones the parts move to a bar at the bottom and the folders into a drawer |
+| 2026-12-24 | (Replaced on 2026-12-27, see below.) The menu as in Hylki: accounts in a narrow bar, the folders of all accounts together beside it (M11) | The unified inbox comes first, and one click shows a single account. Calendar, contacts and settings sit at the foot of the bar; on phones the parts move to a bar at the bottom and the folders into a drawer |
 | 2026-12-24 | The colours of the icon for the interface, with a colour for each part and each kind of folder (M11) | The app and its icon look like one thing, and folders are found by colour as well as by name. Light and dark were designed together |
 | 2026-12-24 | Routes in one typed table, the browser's client generated from it (M10) | A wrong path, parameter or answer type no longer compiles. It is the same idea as `make types`, needs no package, and the test of all routes in task 33 is built on it. OpenAPI was considered: it would move the truth into a YAML file and add a package; it can be generated from the table later |
 | 2026-12-24 | The types of a route are in the signature of its handler, and mistakes in its path stop the start (M10) | Reflection reads them once, so there is no second list and no code generator for Go. The compiler cannot check a path, but nothing with a wrong one ever runs |
@@ -323,3 +327,10 @@ internal/webauthn          checking passkeys
 | 2026-12-27 | The first user can be created in the browser, with a code that is only in the log | Needs no command in the container. A page without a code, or one that is open for some minutes after the start, would let a stranger be faster. The drawback is a secret in the log, which is worth nothing once there is a user |
 | 2026-12-27 | One page per topic in `docs/architecture/`, and this one for the overview and the decisions | One page of 2,100 lines was more than anyone reads before a change |
 | 2026-12-27 | The width of the list is remembered by the device and not by the server | A laptop and a large screen need different ones |
+| 2026-12-27 | One account for mail, calendars and contacts; the built-in calendar server is an account of its own (M15) | The columns of calendar, tasks and contacts group by account as mail does, with the same names and colours, and many providers offer all of it with one login. A rebuild of the tables, packages and API right after task 59, not columns added to the mail account. Considered: calendar connections of their own (a second list of the same providers), and one calendar server per user as before (nothing to group) |
+| 2026-12-27 | Users may add the calendars and contacts of any server, as they may add any mail server (M15) | The same trust as for mail, and the same rule: a password goes only to the server it was entered for. Before, only the server of the administrator was allowed, which left out the calendars at the mail provider |
+| 2026-12-27 | The menu of the mix replaces the menu as in Hylki: the parts in the rail, all accounts and then each account in the column, with round buttons (M16) | Hylki's rail serves only mail, so calendar, tasks and contacts sat at its foot without a column of their own grouped like the mail. With the parts in the rail every part gets the same column. The unified folders still come first; refresh stays in the rail. The buttons in the list are 20 px, so that a row stays quiet |
+| 2026-12-27 | A new icon: a cabinet with three compartments, mail on top, in the colours and line icons of the app; the capsa moves to the page about Scrinium (M16) | The capsa was beautiful when large and could not be read at 16 px. Large compartments hold at every size; below 48 px the signs go and the colours stay. Showing the capsa next to the login would make people wonder whether they are in the right place, so it only tells where the name comes from |
+| 2026-12-27 | Dragging is an addition, never the only way: the move dialog gets the key `v` (M17) | Dragging needs a pointer and a steady hand; the keyboard and screen readers need another way to the same |
+| 2026-12-27 | Shortcuts of one's own: single keys only, stored as what differs from the default (M17) | Keys with Ctrl, Alt or Meta and sequences collide with browsers and systems. Storing only the differences lets new commands arrive with their default |
+| 2026-12-27 | Each user chooses how often Scrinium looks, above a floor the administrator sets (M17) | A small server or a slow provider needs fewer requests, an impatient user more; the floor keeps one user from loading a server that others share |

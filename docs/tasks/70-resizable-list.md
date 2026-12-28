@@ -1,4 +1,4 @@
-# 62 · The width of the list
+# 70 · The width of the list
 
 Someone with a large screen wants a wide list with long subjects, and someone with a small one as
 much room as possible for the mail. Until now, only the size of the window decides.

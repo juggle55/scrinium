@@ -21,11 +21,14 @@ languages from files (task 31), themes as files with light and dark (task 37).
 **Open:** mostly phone, computer, or both?
 
 - One person, a family, a few friends. Sharing (M12) shows in the rail, like an
-  account of its own.
+  account of its own; from task 64 on in the column, under the user's own accounts.
 
 ## 3. The shape
 
 **Built for the mail** (tasks 38 and 46), the calendar (task 43), the contacts (task 44) and the settings (task 45).
+
+**Replaced (27 December) by the menu of the mix, see section 11.** What follows is what was
+built in M11.
 
 **Decided (24 December), after comparing Hylki and Bulwark:** the menu as in
 Hylki.
@@ -84,7 +87,8 @@ the latest messages of a person. `docs/architecture/interface.md` says how.
 
 - The colours of the icon: ink `#1F3A5F`, parchment `#F4ECD8`, terracotta,
   ochre and sky, as accents on warm light surfaces, or on ink-blue surfaces in
-  dark mode. Each part and each kind of folder has a colour of its own. Task 37
+  dark mode. The new icon (section 11) uses the colours of the three parts as the
+  app shows them. Each part and each kind of folder has a colour of its own. Task 37
   has the values.
 - Inter for everything. Corners of 8 to 16 px, no shadows except for what floats
   (drawer, floating button).
@@ -113,3 +117,37 @@ settings (45), the form for writing (46), then the users in the settings (39).
 
 **Decided (25 December):** separate areas instead of one long page, such as accounts,
 appearance, notifications, and users for administrators (task 39). Task 45 has the list.
+
+## 11. The menu of the mix, the pages in front, and settings of one's own
+
+**Decided (27 December).** The designs are in `docs/ui/`, in English, light and dark:
+`desktop.png`, `phone-list.png`, `phone-menu.png` for the mail, `calendar.png` and `contacts.png`,
+`login.png` and `phone-login.png`. Tasks 62 to 69 build it, in the order of the table.
+
+- **The rail holds the parts** (task 64): on top the button that creates what the open part is for
+  (with the menu of other senders and templates from today's split button), then refresh, a line,
+  mail with its count, calendar, tasks where there are some, contacts; at the foot settings and the
+  user's button with its menu (shortcuts, "About Scrinium", log out).
+- **The column** (task 64): "All accounts" with inbox, starred, drafts, sent and archive together;
+  then "Accounts", one row per account with an arrow, a round button of 28 px in its colour with its
+  first letter, the name and the count, and its folders below when opened; then "Shared". The list
+  shows the account as a round button of 20 px instead of a dot, only where several accounts are
+  shown. On phones the drawer has the same sections under the user's name, the buttons at 32 px.
+- **Calendar, tasks and contacts group by account** (task 65), after one account can have all of it
+  (task 62). A calendar has a box in its colour that shows or hides it, only its border when hidden.
+  Calendars from an address and the birthdays are "Other calendars". Shares are grouped by owner.
+- **Icons instead of letters** (task 66): the round button of an account can show one of about
+  sixteen line icons instead of its letter.
+- **The pages in front** (task 63): on a computer the icon and the three parts on ink on the left, the
+  form on a card on the right; on a phone the icon above the card. A button shows the password; errors
+  are in a box above the button. "No access yet? The person who runs Scrinium here sets it up for you."
+- **The icon** (in `web/public/` already): a cabinet with three compartments, mail on top, in the
+  colours and line icons of the parts. Below 48 px only the three colours. The capsa of the first icon
+  is the illustration on the page about Scrinium, where it tells where the name comes from, and nowhere
+  else, so that nobody wonders whether they are in the right place.
+- **Settings of one's own** (tasks 67 to 69): dragging messages onto folders and contacts onto address
+  books, with the key `v` for the move dialog; shortcuts that each user can change; how often Scrinium
+  looks, in an area "Advanced".
+
+Hylki's way was dropped because its rail serves only mail: calendar, tasks and contacts sat at its foot
+and had no column grouped like the mail.

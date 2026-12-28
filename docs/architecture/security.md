@@ -59,7 +59,8 @@
 - **Mail server connections** always verify certificates, and STARTTLS never
   falls back to plain text. "No encryption" has to be chosen explicitly.
   Logged-in users can make Scrinium connect to any host and port, also in the
-  internal network: they are trusted, and home servers live there.
+  internal network: they are trusted, and home servers live there. From task 62
+  on the same holds for calendar and contacts servers.
 - **HTML mail** passes three barriers, each of which should be enough:
   - The server keeps only listed elements, attributes and CSS properties.
     `<style>` blocks are dropped, so some newsletters look plainer.

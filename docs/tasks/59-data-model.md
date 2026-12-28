@@ -43,7 +43,9 @@ touches a table with the only copy of something.**
 
 ## Out of scope
 
-Another database, an ORM, full message bodies in SQLite, other features.
+Another database, an ORM, full message bodies in SQLite, other features. The accounts, their logins and the
+login to the calendar server: task 62 rebuilds them right after this one. Write down in `docs/database.md` what
+it should know, and leave the tables to it.
 
 ## New dependencies allowed
 

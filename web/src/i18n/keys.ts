@@ -276,7 +276,6 @@ export type Texts = {
     close: string;
     download: (args: { name: string }) => string;
     more: string;
-    perAccount: (args: { name: string }) => string;
     remove: (args: { name: string }) => string;
   };
   calendar: {
@@ -808,8 +807,10 @@ export type Texts = {
     yours: string;
   };
   frame: {
+    accounts: string;
     allAccounts: string;
     folders: string;
+    foldersOf: (args: { name: string }) => string;
     listWidth: string;
     listWidthHint: string;
     logOut: (args: { name: string }) => string;
@@ -818,6 +819,9 @@ export type Texts = {
     parts: string;
     rail: string;
     refresh: string;
+    shared: string;
+    trouble: (args: { names: string }) => string;
+    userMenu: (args: { name: string }) => string;
     write: string;
     writeFrom: string;
   };

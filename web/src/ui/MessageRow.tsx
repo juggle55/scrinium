@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { AccountMark } from "./AccountMark";
 import { Dot } from "./Dot";
 import { Icon } from "./Icon";
 
@@ -19,7 +20,7 @@ type Props = {
   /** How many messages the conversation has. */
   messages?: number;
   /** Only in views of several accounts. */
-  account?: { name: string; color: string; shared?: boolean };
+  account?: { name: string; initials: string; color: string };
   /** The folder, in views where messages are from several. */
   folder?: string;
   current?: boolean;
@@ -64,7 +65,7 @@ export function MessageRow({ from, address, subject, preview, time, fullTime, da
               <span className="sr-only">{t.conversation.count({ n: messages })}</span>
             </span>
           )}
-          {account && <Dot color={account.color} label={account.name} className="ml-auto" />}
+          {account && <AccountMark {...account} className="ml-auto" />}
           <time dateTime={dateTime} title={fullTime} className={`shrink-0 text-12 text-muted ${account ? "" : "ml-auto"}`}>
             {time}
           </time>

@@ -18,6 +18,7 @@ import "./screens/groups.test.mjs";
 import "./screens/images.test.mjs";
 import "./screens/invite.test.mjs";
 import "./screens/later.test.mjs";
+import "./screens/menu.test.mjs";
 import "./screens/newsletters.test.mjs";
 import "./screens/rules.test.mjs";
 import "./screens/settings.test.mjs";
@@ -116,51 +117,39 @@ inBrowser("only the page that is shown is connected for live updates", "/", wide
   await page.until("document.querySelector('input[type=password]')");
 });
 
-inBrowser("an account in the rail shows its own folders, also after a reload", "/", wide, async (page) => {
+/** The rows below an account or a share. */
+const inside = (name) => `[...folders().querySelectorAll('[role=group][aria-label="${name}"] span[title]')].map((s) => s.title)`;
+
+inBrowser("an account opens its own folders below it, also after a reload", "/", wide, async (page) => {
   await until(page, rows);
-  assert.equal(await ask(page, "current(rail())"), "Alle Konten");
-  assert.equal(await ask(page, "current(folders())"), "Posteingänge");
-  await click(page, "Personal, robin@example.org");
-  const own = async () => {
-    await until(page, "current(rail()) === 'Personal' && current(folders()) === 'Posteingang'");
-    const names = await ask(page, "[...folders().querySelectorAll('span[title]')].map((s) => s.title)");
-    assert.deepEqual(names.slice(1), ["Posteingang", "Entwürfe", "Gesendet", "Archiv", "Spam", "Papierkorb", "Bills", "2025", "2026", "Travel", "Neuer Ordner"]);
-  };
-  await own();
-  assert.equal(await ask(page, "location.pathname"), "/mailbox/100");
+  assert.deepEqual(await ask(page, "[current(rail()), current(folders())]"), ["Mail", "Posteingänge"]);
+  // The first account is open at the beginning.
+  const personal = ["Posteingang", "Entwürfe", "Gesendet", "Archiv", "Spam", "Papierkorb", "Bills", "2025", "2026", "Travel", "Neuer Ordner"];
+  assert.deepEqual(await ask(page, inside("Personal")), personal);
+  assert.deepEqual(await ask(page, inside("Work")), []);
+  // The name leads to the inbox. As long as the folders do not show, the account is what is chosen.
+  await click(page, "Work");
+  await until(page, "location.pathname === '/mailbox/200' && current(folders()) === 'Work' && heading() === 'Posteingang'");
+  await click(page, "Ordner von Work");
+  await click(page, "Ordner von Personal");
+  const opened = () => until(page, `current(folders()) === 'Posteingang' && ${inside("Work")}.includes("Archiv") && ${inside("Personal")}.length === 0`);
+  await opened();
   await page.reload();
-  await own();
+  await opened();
+  assert.equal(await ask(page, "current(rail())"), "Mail");
 
+  await click(page, "Ordner von Personal");
+  await until(page, `${inside("Personal")}.length > 0`);
   await ask(page, "folders().querySelector('span[title=\"2026\"]').closest('button').click()");
-  await until(page, "heading() === 'Bills / 2026' && current(rail()) === 'Personal'");
+  await until(page, "heading() === 'Bills / 2026' && current(folders()) === '2026'");
   await ask(page, "history.back()");
-  await own();
-
-  await click(page, "Alle Konten");
-  const every = () => until(page, "current(rail()) === 'Alle Konten' && current(folders()) === 'Posteingänge' && button('Markiert')");
-  await every();
-  await page.reload();
-  await every();
+  await until(page, "location.pathname === '/mailbox/200' && current(folders()) === 'Posteingang'");
+  await click(page, "Mail");
+  await until(page, "location.pathname === '/' && current(folders()) === 'Posteingänge'");
 });
 
-inBrowser("the arrow of a kind opens it per account", "/", wide, async (page) => {
-  await until(page, rows);
-  const arrow = (name) => `button('${name} nach Konten')`;
-  assert.deepEqual(await ask(page, `[${arrow("Posteingänge")}.ariaExpanded, ${arrow("Archiv")}.ariaExpanded]`), ["true", "false"]);
-  await ask(page, `${arrow("Archiv")}.click()`);
-  await until(page, `${arrow("Archiv")}.ariaExpanded === "true"`);
-  // The third account has no archive.
-  assert.equal(await ask(page, `${arrow("Archiv")}.closest("div").parentElement.innerText.replace(/\\s+/g, " ").trim()`), "Archiv Personal Work");
-  await ask(page, `${arrow("Archiv")}.closest("div").nextElementSibling.nextElementSibling.querySelector("button").click()`);
-  const archive = async () => {
-    await until(page, "location.pathname === '/all/archive/2' && subjects().join() === 'Minutes from November'");
-    assert.equal(await ask(page, "current(rail())"), "Alle Konten");
-    assert.equal(await ask(page, "current(folders())"), "Work");
-    assert.equal(await ask(page, "heading()"), "Archiv");
-  };
-  await archive();
-  await page.reload();
-  await archive(); // and the arrow has stayed open
+inBrowser("a kind of folder in one account has an address, as before", "/all/archive/2", wide, async (page) => {
+  await until(page, "subjects().join() === 'Minutes from November' && heading() === 'Archiv' && current(folders()) === 'Archiv'");
   await click(page, "Markiert");
   await until(page, "subjects().length === 3");
   assert.deepEqual(await ask(page, "subjects()"), ["Christmas with Grandma: who is bringing what?", "Your booking: Lisbon, March 14 to 18", "Heating maintenance"]);
@@ -168,9 +157,9 @@ inBrowser("the arrow of a kind opens it per account", "/", wide, async (page) =>
 
 inBrowser("paused accounts and kinds that no account has are left out", "/", wide, async (page) => {
   await until(page, rows);
-  const text = await ask(page, "folders().innerText");
-  assert.ok(!text.includes("Archiv") && text.includes("Papierkorb"), text);
-  assert.ok(await ask(page, "!!button('Work, robin@company.example, pausiert')"));
+  const kinds = await ask(page, "[...folders().querySelector('section').querySelectorAll('span[title]')].map((s) => s.title)");
+  assert.deepEqual(kinds, ["Posteingänge", "Markiert", "Entwürfe", "Gesendet"]);
+  assert.deepEqual(await ask(page, "[...folders().querySelectorAll('[role=group]')].map((g) => g.querySelector('button[title]:not([aria-expanded])').innerText.replace(/\\s+/g, ' '))"), ["P Personal pausiert", "W Work pausiert", "C Club 1 1 ungelesen"]);
 }, { paused: [1, 2] });
 
 const closing = {
@@ -206,12 +195,22 @@ for (const [how, close] of Object.entries(closing)) {
 
 inBrowser("an account in the drawer shows its folders there", "/", phone, async (page) => {
   await until(page, rows);
-  await ask(page, "all('[data-menu]')[0].click()");
-  await until(page, drawer);
-  await ask(page, `${drawer}.querySelector("button[aria-label^=Personal]").click()`);
-  await until(page, `${drawer}?.innerText.includes("Bills")`);
-  await page.press("Escape");
-  await until(page, "!document.querySelector('dialog[open]') && heading() === 'Posteingang' && location.pathname === '/mailbox/100'");
+  const open = async () => {
+    await ask(page, "all('[data-menu]')[0].click()");
+    await until(page, drawer);
+  };
+  await open();
+  const row = (name, which) => `${drawer}.querySelector('[role=group][aria-label="${name}"] ${which}')`;
+  await ask(page, `${row("Work", "[aria-expanded]")}.click()`);
+  await until(page, `${row("Work", "span[title=Archiv]")}`); // and the drawer stays
+  await ask(page, `${row("Work", "button[title]:not([aria-expanded])")}.click()`);
+  await until(page, "!document.querySelector('dialog[open]') && heading() === 'Posteingang' && location.pathname === '/mailbox/200'");
+  // On top is who is logged in, with the menu that computers have at the foot of the rail.
+  await open();
+  await ask(page, `${drawer}.querySelector("[aria-haspopup=menu][aria-label='Menü von robin']").click()`);
+  await until(page, `${drawer}.querySelector("[role=menu]")`);
+  await ask(page, `[...${drawer}.querySelectorAll("[role=menuitem]")].find((i) => i.innerText.trim() === "Über Scrinium").click()`);
+  await until(page, "!document.querySelector('dialog[open]') && location.pathname === '/settings/about'");
 });
 
 inBrowser("filters", "/", wide, async (page, api) => {
@@ -371,10 +370,14 @@ inBrowser("the keyboard: rail, folders, list, message", "/m/1002", wide, async (
 
   await ask(page, "rail().querySelector('[aria-current]').focus()");
   await page.press("ArrowDown");
-  assert.equal(await ask(page, "document.activeElement.ariaLabel"), "Personal, robin@example.org");
-  await page.press("ArrowUp");
-  await page.press("ArrowUp");
-  assert.equal(await ask(page, "document.activeElement.ariaLabel"), "Aktualisieren");
+  assert.equal(await ask(page, "document.activeElement.ariaLabel"), "Kalender");
+  await page.press("Home");
+  const names = [];
+  for (let i = 0; i < 9; i++) {
+    names.push(await ask(page, "document.activeElement.ariaLabel"));
+    await page.press("ArrowDown");
+  }
+  assert.deepEqual(names, ["Neue Nachricht", "Neue Nachricht von", "Aktualisieren", "Mail, 12 ungelesen", "Kalender", "Kontakte", "Einstellungen", "Menü von robin", "Neue Nachricht"]);
 
   const row = "document.activeElement.closest('li')?.dataset.message";
   await ask(page, "document.querySelector('li[data-message=\"1002\"] button').focus()");
@@ -402,7 +405,7 @@ inBrowser("the refresh button turns while accounts are syncing", "/", wide, asyn
 
 inBrowser("what needs attention shows without a column", "/", { width: 1024 }, async (page, api) => {
   await until(page, rows);
-  await until(page, "button('Work, robin@company.example, Der Server')");
+  await until(page, "button('Mail').ariaLabel.endsWith('Problem mit Work')");
   api.fillOutbox();
   await ask(page, "all('[data-menu]')[0].click()");
   await until(page, `${drawer}?.innerText.includes("Postausgang")`);
@@ -475,7 +478,7 @@ inBrowser("a new message from another address", "/", wide, async (page, api) => 
   await until(page, "location.pathname.startsWith('/compose/')");
   assert.ok(api.asked.some((a) => a.includes('"accountId":3,"senderId":30')));
   // The folders stay as they were, also with an account.
-  assert.equal(await ask(page, "current(rail())"), "Alle Konten");
+  assert.equal(await ask(page, "current(folders())"), "Posteingänge");
 });
 
 for (const [name, size, least] of [["computers", wide, 44], ["phones", phone, 48]]) {

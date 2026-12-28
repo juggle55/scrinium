@@ -50,11 +50,11 @@ inBrowser("z puts the open message away, and that can be undone", "/", wide, asy
   assert.deepEqual(sent(api, "POST /later"), [{ ids: [1001], at: "2026-12-24T17:00:00.000Z" }]);
   // The next one opens, and the column says that there is something.
   await until(page, "location.pathname === '/m/1002' && !all('[data-message=\"1001\"]').length");
-  await until(page, "folders().innerText.includes('Später')");
+  await until(page, "folders().querySelector('section').innerText.includes('Später')");
   await click(page, "Rückgängig");
   await until(page, "all('[data-message=\"1001\"]').length === 1");
   assert.deepEqual(sent(api, "POST /messages/actions").at(-1), { ids: [1001], action: "move", mailboxId: 100 });
-  await until(page, "!folders().innerText.includes('Später')");
+  await until(page, "!folders().querySelector('section').innerText.includes('Später')");
 });
 
 inBrowser("the button, and a time of one's own", "/", wide, async (page, api) => {

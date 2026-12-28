@@ -59,7 +59,7 @@ inBrowser("in formatted text, with undo", "/mailbox/100", { ...wide, ...never },
 inBrowser("a new message can start with one", "/mailbox/100", { ...wide, ...never }, async (page) => {
   await until(page, "button('Neue Nachricht')");
   await until(page, "document.querySelector('nav [aria-haspopup=menu], [aria-haspopup=menu]')");
-  await ask(page, "[...document.querySelectorAll('[aria-haspopup=menu]')].find((b) => b.previousElementSibling?.innerText.includes('Neue Nachricht')).click()");
+  await click(page, "Neue Nachricht von");
   await until(page, "document.querySelector('[role=menu]')");
   await ask(page, `[...document.querySelectorAll("[role=menuitem]")].find((i) => i.innerText.trim() === "Aus einer Vorlage …").click()`);
   await choose(page, "Danke");

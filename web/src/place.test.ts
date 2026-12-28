@@ -71,7 +71,7 @@ test("every view has an address that leads back to it", () => {
   }
 });
 
-test("the account that is chosen in the rail follows from the address", () => {
+test("the account whose folder is open follows from the address", () => {
   const mailboxes = [mailbox(1, 10, "archive"), mailbox(2, 10, "inbox"), mailbox(3, 20, "sent")];
   assert.equal(chosenAccount({ mailbox: 1 }, mailboxes), 10);
   assert.equal(chosenAccount({ view: "sent", account: 20 }, mailboxes), 0); // still among all accounts

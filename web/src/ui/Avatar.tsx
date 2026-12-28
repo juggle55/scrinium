@@ -13,7 +13,7 @@ type Props = {
   photo?: string;
   /** What the photo shows, for screen readers, if that is not only decoration. */
   label?: string;
-  /** In pixels: 40, 44 in the drawer. */
+  /** In pixels: 40 for people, 28 in the column, 32 in the drawer, 20 in lists. */
   size?: number;
   /** Belongs to someone else, who shares it. */
   shared?: boolean;
@@ -42,14 +42,14 @@ export function Avatar({ initials, color, name = initials, photo, label = "", si
       ) : (
         <span
           className="flex size-full items-center justify-center rounded-full font-semibold"
-          style={{ backgroundColor: shades(color ?? colorOf(name)).button, color: onButton, fontSize: Math.round(size * (initials.length > 1 ? 0.35 : 0.39)) }}
+          style={{ backgroundColor: shades(color ?? colorOf(name)).button, color: onButton, fontSize: Math.round(size * (initials.length > 1 ? 0.35 : 0.39) + (size < 40 ? 1.5 : 0)) }}
         >
           {initials}
         </span>
       )}
       {shared && (
-        <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-(--around,var(--surface-rail)) bg-shared text-on-shared">
-          <Icon name="shared" size={12} />
+        <span className={`absolute -right-1 -bottom-1 flex items-center justify-center rounded-full border-2 border-(--around,var(--surface-rail)) bg-shared text-on-shared ${size < 40 ? "size-4.5" : "size-5"}`}>
+          <Icon name="shared" size={size < 40 ? 10 : 12} />
         </span>
       )}
     </span>

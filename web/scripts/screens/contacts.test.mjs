@@ -81,13 +81,13 @@ for (const width of [320, 390, 768, 1024, 1200, 1440]) {
 
 inBrowser("a contact: addresses and numbers first, then the messages, then the rest", "/contacts/1", wide, async (page) => {
   // The names of the address book and of the accounts come with requests of their own.
-  await until(page, `${latest}.length === 5 && ${panel}.innerText.includes("Adressbuch") && ${latest}[0].querySelector("[role=img][aria-label=Personal]")`);
+  await until(page, `${latest}.length === 5 && ${panel}.innerText.includes("Adressbuch") && ${latest}[0].querySelector("[title=Personal]")`);
   const text = await ask(page, `${panel}.innerText`);
   const order = ["Anna Bennett", "Architect, Studio North", "anna.bennett@example.org", "+1 202 555 0123", "Letzte Nachrichten", "Christmas with Grandma", "Alle Nachrichten mit anna.bennett@example.org", "4 Linden Street", "https://studio-north.example", "Annie", "14. März 1986", "Brussels sprouts", "Adressbuch"];
   const places = order.map((what) => text.indexOf(what));
   assert.ok(places.every((at, i) => at >= 0 && (i === 0 || at > places[i - 1])), JSON.stringify(places));
   // Whether it came or went, the subject, the account and the date. Nothing from the trash.
-  assert.deepEqual(await ask(page, `${latest}.map((b) => [...b.querySelectorAll("[role=img]")].map((i) => i.getAttribute("aria-label")).join() + ": " + b.innerText.replace(/\\s+/g, " ").trim())`), [
+  assert.deepEqual(await ask(page, `${latest}.map((b) => [b.querySelector("[role=img]").getAttribute("aria-label"), b.querySelector("[title] > .sr-only").innerText].join() + ": " + ["span.truncate", "time"].map((s) => b.querySelector(s).innerText).join(" "))`), [
     "Empfangen,Personal: Christmas with Grandma: who is bringing what? 08:15",
     "Gesendet,Personal: Photos from the summer party Di",
     "Empfangen,Personal: Who is coming to the winter market? 15. Dez.",
@@ -353,7 +353,9 @@ inBrowser("the drawer with the address books", "/contacts", { width: 1024 }, asy
   await until(page, rows);
   await press(page, "all('h1 [data-menu]')[0]"); // the title opens it
   await until(page, `${drawer}?.innerText.includes("Club")`);
-  await ask(page, `[...${drawer}.querySelectorAll("button")].find((b) => b.innerText.trim() === "Neuer Kontakt").click()`);
+  await page.press("Escape");
+  await until(page, `!${drawer}`);
+  await click(page, "Neuer Kontakt"); // in the rail
   await until(page, "!document.querySelector('dialog[open]') && heading() === 'Neuer Kontakt'");
   await page.run("history.back()");
   await until(page, "heading() === 'Kontakte'");

@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { addressBooksQuery } from "../queries";
 import { useCollections } from "../useShares";
 import { usePageState } from "../router";
-import { Button } from "../ui/Button";
+import { CreateButton } from "../ui/CreateButton";
 import { openForm, type PageState } from "./edit.ts";
 
 /** Opens the form for a new contact. Missing if there is no address book to write into. */
@@ -13,13 +13,11 @@ export function useNewContact(): (() => void) | undefined {
   return login && books?.some((b) => !b.readOnly) ? () => openForm({}) : undefined;
 }
 
-/** Above the address books, where the mail has "New message". */
-export function NewContactButton({ className }: { className?: string }) {
+/** On top of the rail, where the mail has "New message". */
+export function NewContactButton() {
   const create = useNewContact();
   const { form } = usePageState<PageState>() ?? {};
   return create ? (
-    <Button kind="main" icon="add" aria-keyshortcuts="c" disabled={!!form && form.edit === undefined} onClick={create} className={`text-15 ${className}`}>
-      {t.contactForm.create}
-    </Button>
+    <CreateButton icon="add" label={t.contactForm.create} shortcut="c" tabIndex={-1} disabled={!!form && form.edit === undefined} onClick={create} />
   ) : null;
 }

@@ -13,7 +13,7 @@ import { navigate, usePageState, usePath } from "../router";
 import { besideForm } from "../place.ts";
 import { byOwner } from "../shared.ts";
 import { filled } from "../themes/data.ts";
-import { Button } from "../ui/Button";
+import { CreateButton } from "../ui/CreateButton";
 import { FolderRow } from "../ui/FolderRow";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
@@ -21,15 +21,13 @@ import { useCanCreate } from "../useShares";
 import { readTasks, viewPath, waitingToday, type TaskView } from "./tasks.ts";
 import { openNew, useOpenTasks, type PageState } from "./useTasks.ts";
 
-/** Above the lists, where the mail has "New message". */
-export function NewTaskButton({ className }: { className?: string }) {
+/** On top of the rail, where the mail has "New message". */
+export function NewTaskButton() {
   const { view } = readTasks(besideForm(usePath()));
   const { form } = usePageState<PageState>() ?? {};
   const { lists } = useOpenTasks();
   return lists.some((l) => !l.readOnly) ? (
-    <Button kind="main" icon="add" aria-keyshortcuts="c" disabled={!!form} onClick={() => openNew(view === "done" ? "today" : view)} className={`text-15 ${className}`}>
-      {t.tasks.create}
-    </Button>
+    <CreateButton icon="add" label={t.tasks.create} shortcut="c" tabIndex={-1} disabled={!!form} onClick={() => openNew(view === "done" ? "today" : view)} />
   ) : null;
 }
 

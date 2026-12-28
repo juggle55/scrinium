@@ -1,116 +1,28 @@
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { notify } from "../actions";
-import { initials } from "../contacts/contacts.ts";
-import type { MailAccount } from "../accounts.ts";
-import { api, type AccountStatus } from "../api";
+import { api, type User } from "../api";
 import { someSyncing } from "../davStatus";
-import { say, t } from "../i18n";
-import { accountPath, mailboxPath, type Part } from "../place.ts";
-import { mailAccountsQuery, accountStatusQuery, calendarsQuery, davAccountsQuery, mailboxesQuery, viewsQuery } from "../queries";
-import { navigate, openDrawer } from "../router";
-import { firstFolder, type MailShare } from "../shared.ts";
-import { shareLabel } from "../sharing";
-import { Avatar } from "../ui/Avatar";
+import { t } from "../i18n";
+import type { Part, Place } from "../place.ts";
+import { calendarsQuery, davAccountsQuery, mailAccountsQuery } from "../queries";
+import { navigate } from "../router";
 import { moveFocus } from "../ui/focus.ts";
 import { useHasTasks } from "../tasks/useTasks.ts";
 import { RailItem, RailLine } from "../ui/RailItem";
+import { shareLabel } from "../sharing";
 import { useShares } from "../useShares";
+import { Create } from "./Create";
+import { hasProblem, useStatuses, useUnread } from "./statuses";
+import { UserMenu } from "./UserMenu";
 
-/** What is unread in all inboxes. */
-export const useUnread = () => useQuery(viewsQuery).data?.find((v) => v.view === "inbox")?.unread ?? 0;
+type RailProps = { user: User; place: Place; /** Where in the mail the user is, also while searching or writing. */ context: Place; /** The account that is chosen there, or 0. */ chosen: number };
 
-/** The states of all accounts, by their id. */
-export function useStatuses(): Map<number, AccountStatus> {
+/** The narrow bar on the left: what the open part is for, the parts, and the user. Tab leads to the open part, and the arrow keys to the rest. */
+export function Rail({ user, place: { part }, context, chosen }: RailProps) {
   const accounts = useQuery(mailAccountsQuery).data ?? [];
-  const all = useQueries({ queries: accounts.map((a) => accountStatusQuery(a.id)) });
-  return new Map(all.flatMap(({ data }) => (data ? [[data.accountId, data]] : [])));
-}
-
-/** Whether the user has to do something about an account, or wait. */
-export const hasProblem = (status?: AccountStatus) => status?.state === "stopped" || status?.state === "retrying";
-
-const nameAndAddress = ({ name, mail: { email } }: MailAccount) => (name === email ? email : `${name}, ${email}`);
-
-type AccountsProps = {
-  /** The id of the account that is chosen, or 0 for all. Missing outside of the mail. */
-  chosen?: number;
-  /** What is chosen of the things that others share. */
-  share?: MailShare;
-  /** In the drawer, which stays open to show the folders of the account. */
-  inRow?: boolean;
-  /** In the rail, only one button is a stop for the Tab key. */
-  stops?: boolean;
-};
-
-/** All accounts together, one button for each, and one for everything that others share. */
-export function Accounts({ chosen, share, inRow = false, stops = true }: AccountsProps) {
-  const accounts = useQuery(mailAccountsQuery).data ?? [];
-  const mailboxes = useQuery(mailboxesQuery).data;
   const statuses = useStatuses();
   const shares = useShares();
   const unread = useUnread();
-  const choose = (path: string) => {
-    navigate(path);
-    if (inRow) {
-      openDrawer();
-    }
-  };
-  const stop = (current: boolean) => (stops || current ? undefined : -1);
-  return (
-    <>
-      <RailItem
-        inRow={inRow}
-        icon="inbox"
-        label={t.frame.allAccounts}
-        current={chosen === 0}
-        tabIndex={stop(chosen === 0)}
-        count={inRow ? 0 : unread}
-        countLabel={t.pages.unread({ n: unread })}
-        onClick={() => choose("/")}
-      />
-      {accounts.map((a) => {
-        const status = statuses.get(a.id);
-        const label = nameAndAddress(a) + (a.enabled ? "" : `, ${t.pages.paused}`);
-        return (
-          <RailItem
-            key={a.id}
-            inRow={inRow}
-            label={label}
-            current={chosen === a.id}
-            tabIndex={stop(chosen === a.id)}
-            alert={hasProblem(status) ? say(status?.lastError) : undefined}
-            onClick={() => choose(accountPath(a.id, mailboxes))}
-          >
-            <Avatar initials={/[\p{L}\p{N}]/u.exec(a.name)?.[0].toUpperCase() ?? "?"} color={a.color} size={inRow ? 44 : 40} className={a.enabled ? "" : "opacity-50"} />
-          </RailItem>
-        );
-      })}
-      {shares.length > 0 && <RailLine inRow={inRow} />}
-      {shares.map((s) => {
-        const folder = firstFolder(s, mailboxes);
-        const current = share?.id === s.id;
-        return (
-          <RailItem
-            key={`s${s.id}`}
-            inRow={inRow}
-            label={shareLabel(s)}
-            current={current}
-            tabIndex={stop(current)}
-            alert={s.state === "stopped" ? t.received.states.stopped({ owner: s.owner }) : undefined}
-            disabled={!folder}
-            onClick={() => folder && choose(mailboxPath(folder.id))}
-          >
-            <Avatar shared initials={initials({ name: s.owner, firstName: "", lastName: "" })} color={s.color} size={inRow ? 44 : 40} className={s.state === "paused" ? "opacity-50" : ""} />
-          </RailItem>
-        );
-      })}
-    </>
-  );
-}
-
-/** The narrow bar on the left. Tab leads to what is chosen, and the arrow keys to the rest. */
-export function Rail({ part, chosen, share }: { part: Part; chosen?: number; share?: MailShare }) {
-  const statuses = useStatuses();
   const hasTasks = useHasTasks();
   const login = !!useQuery(davAccountsQuery).data?.length;
   const calendars = useQuery({ ...calendarsQuery, enabled: login }).data;
@@ -120,22 +32,38 @@ export function Rail({ part, chosen, share }: { part: Part; chosen?: number; sha
     onError: (err) => notify(t.thatFailed({ reason: err.message }), true),
   });
   const syncing = someSyncing(calendars?.statuses) || [...statuses.values()].some((s) => s.state === "syncing");
+  // The accounts themselves only show in the column, which is not there everywhere.
+  const trouble = [...accounts.filter((a) => hasProblem(statuses.get(a.id))).map((a) => a.name), ...shares.filter((s) => s.state === "stopped").map(shareLabel)];
+  const stop = (name: Part) => (part === name ? undefined : -1);
   const page = (name: Exclude<Part, "mail">) => (
-    <RailItem icon={name} tone={name === "settings" ? "plain" : name} label={t.pages[name]} current={part === name} tabIndex={part === name ? undefined : -1} onClick={() => navigate(name === "tasks" ? "/tasks/today" : `/${name}`)} />
+    <RailItem icon={name} tone={name === "settings" ? "plain" : name} label={t.pages[name]} current={part === name} tabIndex={stop(name)} onClick={() => navigate(name === "tasks" ? "/tasks/today" : `/${name}`)} />
   );
   return (
-    <nav aria-label={t.frame.rail} onKeyDown={moveFocus} className="flex w-16 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-surface-rail pt-3 pb-3 box-content [&>span]:my-0.5">
+    <nav aria-label={t.frame.rail} onKeyDown={moveFocus} className="box-content flex w-16 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-surface-rail py-3 [&>span]:my-0.5">
+      {/* Its place stays where there is nothing to create, so that nothing moves. */}
+      <div className="flex h-11 w-full shrink-0">
+        <Create place={context} chosen={chosen} />
+      </div>
       <RailItem icon="refresh" label={t.frame.refresh} busy={syncing || refresh.isPending} tabIndex={-1} onClick={() => refresh.mutate()} />
       <RailLine />
-      <div className="-mt-0.5 flex min-h-0 w-full shrink flex-col gap-1.5 overflow-x-hidden overflow-y-auto py-1 [scrollbar-width:none] [&>*]:shrink-0">
-        <Accounts chosen={chosen} share={share} stops={false} />
+      <div className="-mt-0.5 flex min-h-0 w-full flex-1 flex-col gap-1.5 overflow-x-hidden overflow-y-auto py-1 [scrollbar-width:none] [&>*]:shrink-0">
+        <RailItem
+          icon="inbox"
+          tone="mail"
+          label={t.frame.mail}
+          current={part === "mail"}
+          tabIndex={stop("mail")}
+          count={unread}
+          countLabel={t.pages.unread({ n: unread })}
+          alert={trouble.length > 0 ? t.frame.trouble({ names: trouble.join(", ") }) : undefined}
+          onClick={() => navigate("/")}
+        />
+        {page("calendar")}
+        {(hasTasks || part === "tasks") && page("tasks")}
+        {page("contacts")}
       </div>
-      <div className="flex-1" />
-      {page("calendar")}
-      {(hasTasks || part === "tasks") && page("tasks")}
-      {page("contacts")}
-      <RailLine />
       {page("settings")}
+      <UserMenu user={user} above tabIndex={-1} />
     </nav>
   );
 }

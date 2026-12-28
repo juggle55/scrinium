@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { palette } from "../themes/data.ts";
+import { AccountRow } from "../ui/AccountRow";
 import { Attachment } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
 import { BottomBar } from "../ui/BottomBar";
 import { Chip } from "../ui/Chip";
+import { CreateButton } from "../ui/CreateButton";
 import { Drawer, DrawerContent } from "../ui/Drawer";
 import { FloatingButton } from "../ui/FloatingButton";
 import { FolderRow } from "../ui/FolderRow";
@@ -13,7 +15,6 @@ import type { MenuItem } from "../ui/Menu";
 import { MessageRow } from "../ui/MessageRow";
 import { RailItem, RailLine } from "../ui/RailItem";
 import { SearchField } from "../ui/SearchField";
-import { SplitButton } from "../ui/SplitButton";
 import { Tag } from "../ui/Tag";
 import { Toolbar, ToolbarGroup } from "../ui/Toolbar";
 import type { Tone } from "../ui/tones.ts";
@@ -24,10 +25,10 @@ import sample from "./sample.json";
 
 const none = () => {};
 const { actions, folders, messages, parts } = sample;
-export const accounts = sample.accounts.map((a) => ({ ...a, color: palette[a.color] }));
+export const accounts = sample.accounts.map((a) => ({ ...a, initials: a.name[0], color: palette[a.color] }));
 /** Of the person in the pictures. */
-const plum = palette[3];
-const kinds: [keyof typeof folders, IconName, Tone][] = [["starred", "starred", "starred"], ["sent", "sent", "sent"], ["drafts", "drafts", "drafts"], ["archive", "archive", "archive"], ["trash", "trash", "trash"]];
+export const plum = palette[3];
+const kinds: [keyof typeof folders, IconName, Tone][] = [["inbox", "inbox", "inbox"], ["starred", "starred", "starred"], ["drafts", "drafts", "drafts"], ["sent", "sent", "sent"], ["archive", "archive", "archive"]];
 
 export const more: MenuItem[] = [
   { label: actions.move, icon: "move", onSelect: none },
@@ -35,41 +36,36 @@ export const more: MenuItem[] = [
   { label: actions.junk, icon: "junk", tone: "junk", shortcut: "!", onSelect: none, group: true },
 ];
 
-function Accounts({ inRow = false }: { inRow?: boolean }) {
+/** The accounts and a share, of which one is open. */
+export function AccountsOpen() {
+  const [open, setOpen] = useState(0);
+  const fold = (i: number) => ({ open: open === i, onToggle: () => setOpen(open === i ? -1 : i) });
   return (
     <>
-      <RailItem inRow={inRow} icon="inbox" label={sample.allAccounts} current count={inRow ? 0 : 12} countLabel={sample.unread} />
-      {accounts.map((a) => (
-        <RailItem key={a.name} inRow={inRow} label={`${a.name}, ${a.address}`}>
-          <Avatar initials={a.name[0]} color={a.color} size={inRow ? 44 : 40} />
-        </RailItem>
+      {accounts.map((a, i) => (
+        <div key={a.name}>
+          <AccountRow name={a.name} title={a.address} initials={a.initials} color={a.color} count={a.unread} countLabel={sample.unread} alert={i === 1} faint={i === 2} onSelect={none} toggleLabel={a.name} {...fold(i)} />
+          {open === i && <FolderRow name={folders.own} icon="folder" depth={2.5} count={3} onSelect={none} menu={null} />}
+        </div>
       ))}
-      <RailLine inRow={inRow} />
-      <RailItem inRow={inRow} label="Anna Bennett">
-        <Avatar initials="AB" color={plum} size={inRow ? 44 : 40} shared />
-      </RailItem>
+      <AccountRow name="Anna Bennett" title="Anna Bennett" initials="AB" color={plum} shared current onSelect={none} toggleLabel="Anna Bennett" {...fold(3)} />
     </>
   );
 }
 
-export function Folders() {
-  const [open, setOpen] = useState(true);
-  return (
-    <div>
-      <FolderRow name={folders.inbox} icon="inbox" tone="inbox" count={12} countKind="badge" countLabel={sample.unread} current open={open} onToggle={() => setOpen(!open)} onSelect={none} />
-      {open && (
-        <div>
-          {accounts.map((a) => (
-            <FolderRow key={a.name} name={a.name} color={a.color} count={a.unread} depth={1} onSelect={none} />
-          ))}
-        </div>
-      )}
-      {kinds.map(([kind, icon, tone]) => (
-        <FolderRow key={kind} name={folders[kind]} icon={icon} tone={tone} count={kind === "drafts" ? 1 : 0} countKind="quiet" onToggle={none} onSelect={none} />
-      ))}
-    </div>
-  );
-}
+export const Folders = () =>
+  kinds.map(([kind, icon, tone]) => {
+    const inbox = kind === "inbox";
+    return <FolderRow key={kind} name={folders[kind]} icon={icon} tone={tone} count={inbox ? 12 : kind === "drafts" ? 1 : 0} countLabel={sample.unread} countKind={inbox ? "badge" : "quiet"} current={inbox} onSelect={none} menu={null} />;
+  });
+
+const Column = () => (
+  <>
+    <Folders />
+    <hr className="my-3 border-line" />
+    <AccountsOpen />
+  </>
+);
 
 export const Filters = () => sample.filters.map((name, i) => <Chip key={name} pressed={i === 0}>{name}</Chip>);
 
@@ -101,24 +97,17 @@ function Computer() {
   return (
     <div className="flex h-225 w-360 overflow-hidden bg-surface-list">
       <div className="flex w-16 shrink-0 flex-col items-center gap-1.5 border-r border-line bg-surface-rail pt-3 pb-3 box-content [&>span]:my-1">
+        <CreateButton icon="compose" label={sample.newMessage} onClick={none} items={accounts.map((a) => ({ label: a.address, onSelect: none }))} menuLabel={sample.from} />
         <RailItem icon="refresh" label={actions.refresh} />
         <RailLine />
-        <Accounts />
-        <div className="flex-1" />
+        <RailItem icon="inbox" tone="mail" label={parts.mail} current count={12} countLabel={sample.unread} />
         <RailItem icon="calendar" tone="calendar" label={parts.calendar} />
         <RailItem icon="contacts" tone="contacts" label={parts.contacts} />
-        <RailLine />
+        <div className="flex-1" />
         <RailItem icon="settings" label={parts.settings} />
       </div>
       <div className="w-68 shrink-0 border-r border-line bg-surface-side px-3 pt-3">
-        <div className="mb-1.5 flex items-center">
-          <span className="flex-1 pl-2 text-center text-16 font-bold">Scrinium</span>
-          <IconButton icon="menu" label={actions.menu} />
-        </div>
-        <SplitButton icon="compose" onClick={none} items={accounts.map((a) => ({ label: a.address, onSelect: none }))} menuLabel={sample.from} className="mb-3.5">
-          {sample.newMessage}
-        </SplitButton>
-        <Folders />
+        <Column />
       </div>
       <div className="w-100 shrink-0 border-r border-line pt-4.5">
         <div className="mb-3 flex items-baseline gap-2.5 px-4.5">
@@ -203,13 +192,12 @@ function PhoneList({ menu = false }: { menu?: boolean }) {
         <div data-theme={look?.theme} data-mode={look?.mode}>
           <Drawer label={actions.menu} onClose={() => setOpen(false)}>
             <DrawerContent
-              title="Scrinium"
+              head={sample.accounts[0].address}
               label={sample.allAccounts}
               onClose={() => setOpen(false)}
-              accounts={<Accounts inRow />}
               foot={<FolderRow name={parts.settings} icon="settings" tone="plain" onSelect={none} />}
             >
-              <Folders />
+              <Column />
             </DrawerContent>
           </Drawer>
         </div>

@@ -1,20 +1,18 @@
 import { useMemo, useState } from "react";
 import { t } from "../i18n";
 import { closeDrawer, navigate, usePageState } from "../router";
-import { Button } from "../ui/Button";
+import { CreateButton } from "../ui/CreateButton";
 import { SmallMonth } from "../ui/SmallMonth";
 import { calendarPath, daysFrom, firstOfMonth, ownDays, visibleDays, type Day } from "./dates.ts";
 import type { PageState } from "./events";
 import { firstWeekday, useCalendarPlace, useEntries, useLogin, useNewEvent, useNow } from "./shown";
 
-/** Above the small month, where the mail has "New message". */
-export function NewEventButton({ className }: { className?: string }) {
+/** On top of the rail, where the mail has "New message". */
+export function NewEventButton() {
   const { createNext } = useNewEvent(useCalendarPlace(useNow()));
   const { form } = usePageState<PageState>() ?? {};
   return createNext ? (
-    <Button kind="main" icon="add" aria-keyshortcuts="c" disabled={!!form && !form.edit} onClick={createNext} className={`text-15 ${className}`}>
-      {t.form.create}
-    </Button>
+    <CreateButton icon="add" label={t.form.create} shortcut="c" tabIndex={-1} disabled={!!form && !form.edit} onClick={createNext} />
   ) : null;
 }
 

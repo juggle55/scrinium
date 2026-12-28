@@ -216,9 +216,8 @@ inBrowser("the folders open over the form", "/", { width: 1024, ...never }, asyn
   await page.run("history.back()");
   await until(page, `${path("/compose/1")} && visible(${field})`);
   // A new message from there leads back to the same page.
-  await open();
-  await ask(page, `[...${drawer}.querySelectorAll("button")].find((b) => b.innerText.trim() === "Neue Nachricht").click()`);
-  await until(page, `${path("/compose/2")} && !${drawer}`);
+  await click(page, "Neue Nachricht");
+  await until(page, path("/compose/2"));
   await closeForm(page);
   await until(page, path("/m/1001"));
   await page.run("history.back()");

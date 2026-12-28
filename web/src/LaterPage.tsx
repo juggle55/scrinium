@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { letterOf } from "./accounts.ts";
 import { applyPending, useActionState } from "./actions";
 import type { Message } from "./api";
 import { fullDateTime, shortDate } from "./format";
@@ -11,7 +12,7 @@ import { mailboxPath } from "./place.ts";
 import { mailAccountsQuery, laterQuery, preferencesQuery } from "./queries";
 import { navigate } from "./router";
 import { errorBox } from "./ui/classes";
-import { Dot } from "./ui/Dot";
+import { AccountMark } from "./ui/AccountMark";
 
 /** What was put away, soonest first, then what waits for an answer, and then what has no time. */
 export default function LaterPage() {
@@ -108,7 +109,7 @@ function Row({ message: m, count = 1, state, urgent = false, sent = false, child
           </time>
         </span>
         <span className="mt-0.5 flex items-center gap-2 text-muted">
-          {account && <Dot color={account.color} label={account.name} />}
+          {account && <AccountMark name={account.name} initials={letterOf(account)} color={account.color} />}
           <span className="min-w-0 truncate">{sent ? m.snippet : m.fromName || m.fromAddr || t.list.noSender}</span>
         </span>
       </button>

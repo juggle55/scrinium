@@ -247,7 +247,6 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
           onToday={() => go(view, present)}
           onView={(v) => go(v, day)}
           onDay={(d) => go(view, d)}
-          onNew={form ? undefined : createNext}
         />
         {(events.isError || calendars.isError) && (
           <p role="alert" className={`${errorBox} m-3`}>

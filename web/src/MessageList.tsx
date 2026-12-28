@@ -16,7 +16,7 @@ import { navigate, usePageState } from "./router";
 import Reader from "./Reader";
 import { pixels, useScreen, useTouch } from "./screen";
 import SelectionBar from "./SelectionBar";
-import { shareLabel } from "./sharing";
+import { markOf } from "./sharing";
 import { useShortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
@@ -333,7 +333,7 @@ export default function MessageList({
                         starred={m.flagged}
                         attachment={m.hasAttachments}
                         messages={c?.count}
-                        account={origin && { ...origin, name: origin.shared ? shareLabel(origin.shared) : origin.name, shared: !!origin.shared }}
+                        account={origin && markOf(origin)}
                         folder={[origin?.shared?.owner, folder && folderLabel(folder)].filter(Boolean).join(" · ") || undefined}
                         current={isIn(marked)(m)}
                         onOpen={() => open(m.id)}

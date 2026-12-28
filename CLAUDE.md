@@ -12,6 +12,7 @@ pages in `docs/architecture/` about what you change, and the task brief in
 - `make test` before every commit (go vet, go test, tsc, and the pages in Chrome if it is installed)
 - `make sqlc` after changing a query or a migration
 - `make licenses` after changing a dependency
+- `make pictures` when Scrinium looks different: the pictures and icons of the README, from made-up data
 - `make dev-api` + `make dev-web` for local development
 - `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP), Dovecot (IMAP),
   Radicale and RustiCal (CalDAV/CardDAV); `make rustical-user` once for a

@@ -1,0 +1,18 @@
+# For compose.caddy.yaml. Caddy passes on the Host header, names the client in X-Forwarded-For, and
+# speaks HTTP/2 by itself. That is all Scrinium needs.
+{$SCRINIUM_DOMAIN} {
+	# For a name that is only known at home. Browsers warn until they trust Caddy's own certificate:
+	#tls internal
+
+	# For phones and desktop programs, see docs/calendar.md. The logins of Radicale can then be tried
+	# from the internet, so its passwords have to be long:
+	#redir /.well-known/caldav /radicale/ 301
+	#redir /.well-known/carddav /radicale/ 301
+	#handle_path /radicale/* {
+	#	reverse_proxy radicale:5232 {
+	#		header_up X-Script-Name /radicale
+	#	}
+	#}
+
+	reverse_proxy scrinium:8080
+}

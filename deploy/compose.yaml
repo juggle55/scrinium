@@ -1,0 +1,95 @@
+# Scrinium with Radicale, its calendar server, for Docker Compose. "podman compose" can use this file,
+# too, but with Podman the Quadlet units next to it are the better way: they start with the computer
+# and update themselves. The README explains both, under "Running it".
+#
+#   mkdir -m 700 secrets && docker run --rm ghcr.io/juggle55/scrinium keygen > secrets/scrinium.key && chmod 644 secrets/scrinium.key
+#   docker compose run --rm --entrypoint htpasswd radicale -B -c /var/lib/radicale/users me
+#   docker compose up -d
+#   docker logs scrinium 2>&1 | grep setup_code | tail -1    # then open http://localhost:8080
+#
+# Settings go into a file .env next to this one, see .env.example.
+name: scrinium
+
+services:
+  scrinium:
+    container_name: scrinium
+    # The last release. ":edge" is what is being worked on, see the README.
+    image: ${SCRINIUM_IMAGE:-ghcr.io/juggle55/scrinium:latest}
+    restart: unless-stopped
+    # On localhost only. Put a reverse proxy with TLS in front, such as the one in compose.caddy.yaml.
+    ports:
+      - "127.0.0.1:${SCRINIUM_PORT:-8080}:8080"
+    volumes:
+      # Everything Scrinium itself stores. Back it up, together with radicale-data, see docs/backup.md.
+      - scrinium-data:/data
+      # A copy of the database every night. It is on the same disk, so it does not replace the backup.
+      - scrinium-backups:/backups
+    secrets:
+      - scrinium-key
+    # Your settings. All of those in the README can be there, under "Configuration".
+    env_file:
+      - path: .env
+        required: false
+    # What belongs to this file:
+    environment:
+      SCRINIUM_BACKUP_DIR: /backups
+      # Encrypts the passwords in the database.
+      SCRINIUM_SECRET_KEY_FILE: /run/secrets/scrinium-key
+      # The service below. Its name is only known in the network of these containers.
+      SCRINIUM_DAV_URL: http://radicale:5232
+    healthcheck:
+      # As a list: there is no shell in the image.
+      test: ["CMD", "/scrinium", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    # Nothing can be written but the volumes, and no rights beyond those of a normal user.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  radicale:
+    container_name: radicale
+    # A fixed version: read Radicale's release notes before changing it.
+    image: ghcr.io/kozea/radicale:3.9.4
+    restart: unless-stopped
+    # For phones and desktop programs. Scrinium does not need this.
+    ports:
+      - "127.0.0.1:${RADICALE_PORT:-5232}:5232"
+    volumes:
+      # Calendars, contacts and the file with the users, without which Radicale does not start.
+      - radicale-data:/var/lib/radicale
+    # Everyone needs a password, and only sees their own calendars.
+    command:
+      - --hosts=0.0.0.0:5232
+      - --auth-type=htpasswd
+      - --auth-htpasswd-filename=/var/lib/radicale/users
+      - --auth-htpasswd-encryption=bcrypt
+      - --rights-type=owner_only
+      - --storage-filesystem-folder=/var/lib/radicale/collections
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  # The folder is only for you (700), so nobody else on this computer reaches the file. The file itself has to be
+  # readable (644), because Scrinium runs as a user of its own, 65532, and Compose passes on the rights as they are.
+  scrinium-key:
+    file: ./secrets/scrinium.key
+
+# With these names, whatever the folder is called: docs/backup.md and the Quadlet units use the same.
+volumes:
+  scrinium-data:
+    name: scrinium-data
+  scrinium-backups:
+    name: scrinium-backups
+  radicale-data:
+    name: radicale-data

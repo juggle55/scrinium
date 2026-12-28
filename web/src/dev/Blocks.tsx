@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { visibleDays } from "../calendar/dates.ts";
 import { ShownTheme, themes, type Shown } from "../themes";
+import { palette } from "../themes/data.ts";
 import { tokens, tokenNames } from "../themes/tokens.ts";
 import { AccountMark } from "../ui/AccountMark";
 import { AccountRow } from "../ui/AccountRow";
@@ -20,6 +21,7 @@ import { FolderRow } from "../ui/FolderRow";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { icons, type IconName } from "../ui/icons.ts";
+import { symbols } from "../ui/symbols.ts";
 import { Menu } from "../ui/Menu";
 import { MessageRow } from "../ui/MessageRow";
 import { PersonRow } from "../ui/PersonRow";
@@ -60,19 +62,23 @@ export default function Blocks() {
   if (scene) {
     return <Look look={looks[0]}>{scene}</Look>;
   }
-  return looks.map((look) => (
-    <Look key={look.theme + look.mode} look={look} className="p-6">
-      <h1 className="mb-4 text-26 font-semibold">
-        {look.theme}, {look.mode}
-      </h1>
-      <Gallery />
-      <div className="mt-6 flex flex-wrap gap-4 max-md:hidden">
-        {(["phone-list", "phone-menu", "phone-message"] as const).map((name) => (
-          <iframe key={name} title={name} src={`/dev/ui?scene=${name}&theme=${look.theme}&mode=${look.mode}`} className="h-211 w-97.5 border border-line-strong" />
-        ))}
-      </div>
-    </Look>
-  ));
+  return (
+    <main>
+      {looks.map((look) => (
+        <Look key={look.theme + look.mode} look={look} className="p-6">
+          <h1 className="mb-4 text-26 font-semibold">
+            {look.theme}, {look.mode}
+          </h1>
+          <Gallery />
+          <div className="mt-6 flex flex-wrap gap-4 max-md:hidden">
+            {(["phone-list", "phone-menu", "phone-message"] as const).map((name) => (
+              <iframe key={name} title={name} src={`/dev/ui?scene=${name}&theme=${look.theme}&mode=${look.mode}`} className="h-211 w-97.5 border border-line-strong" />
+            ))}
+          </div>
+        </Look>
+      ))}
+    </main>
+  );
 }
 
 function Part({ title, on = "bg-surface-list", children, className = "" }: { title: string; on?: string; children: ReactNode; className?: string }) {
@@ -180,6 +186,14 @@ function Gallery() {
           </div>
         ))}
         <div className={line}>{accounts.map((a) => <AccountMark key={a.name} name={a.name} initials={a.name[0]} color={a.color} />)}</div>
+        {[28, 20].map((size) => (
+          <div key={size} data-symbols={size} className="flex flex-wrap gap-1.5">
+            {Object.keys(symbols).flatMap((name) => palette.map((color) => <Avatar key={name + color} initials="?" symbol={name} color={color} size={size} />))}
+          </div>
+        ))}
+        <div data-symbols={32} className="flex flex-wrap gap-1.5">
+          {Object.keys(symbols).flatMap((name) => palette.map((color) => <Avatar key={name + color} initials="?" symbol={name} color={color} size={32} shared={color === palette[0]} />))}
+        </div>
       </Part>
       <Part title="AccountRow" on="bg-surface-side">
         <AccountsOpen />

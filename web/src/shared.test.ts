@@ -25,9 +25,9 @@ test("each share of mail has one button", () => {
 });
 
 test("whose mail it is", () => {
-  const accounts = [{ id: 1, name: "Work", color: "#fff" } as Account];
+  const accounts = [{ id: 1, name: "Work", color: "#fff", icon: "work" } as Account];
   const shares = mailShares([share(1, { accountId: 4 })]);
-  assert.deepEqual(originOf({ accountId: 1, mailboxId: 1 }, accounts, shares), { name: "Work", color: "#fff" });
+  assert.deepEqual(originOf({ accountId: 1, mailboxId: 1 }, accounts, shares), { name: "Work", color: "#fff", icon: "work" });
   assert.equal(originOf({ accountId: 4, mailboxId: 41 }, accounts, shares)?.name, "anna");
   assert.equal(originOf({ accountId: 9, mailboxId: 9 }, accounts, shares), undefined);
 });

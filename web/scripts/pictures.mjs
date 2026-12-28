@@ -18,8 +18,8 @@ if (!path) {
   process.exit(1);
 }
 const wide = { width: 1440, height: 810 };
-/** What there is besides the usual: tasks, and mail that others share. All accounts are closed, so that each of them shows. */
-const usual = { language: "en", tasks: true, sharedMail: true };
+/** What there is besides the usual: tasks, icons for the accounts, and mail that others share. All accounts are closed, so that each of them shows. */
+const usual = { language: "en", tasks: true, icons: ["home", "work", "people"], sharedMail: true, sharedIcon: "music" };
 const before = "localStorage.setItem('scrinium.openAccounts', '[]');";
 const pictures = {
   mail: { path: "/", size: wide, first: "document.querySelector('[data-list] li[data-message] button').click()", shows: "document.querySelector('main h1, main h2')?.innerText.includes('Grandma') && document.body.innerText.includes('11 unread')" },

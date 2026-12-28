@@ -2,10 +2,13 @@ import { useState } from "react";
 import { useShades } from "../themes";
 import { onButton, palette } from "../themes/data.ts";
 import { Icon } from "./Icon";
+import { drawingOf } from "./symbols.ts";
 
 type Props = {
   /** One or two letters. */
   initials: string;
+  /** In place of them: the name of an icon that the user has chosen for an account, see symbols.ts. */
+  symbol?: string;
   /** Of the account. People without one get one of the usual colours by their name, always the same. */
   color?: string;
   name?: string;
@@ -30,10 +33,11 @@ export function colorOf(name: string): string {
 }
 
 /** An account, a person, or their photo. What is around it says who that is. */
-export function Avatar({ initials, color, name = initials, photo, label = "", size = 40, shared = false, className = "" }: Props) {
+export function Avatar({ initials, symbol, color, name = initials, photo, label = "", size = 40, shared = false, className = "" }: Props) {
   const [failed, setFailed] = useState("");
   const shades = useShades();
   const round = { width: size, height: size };
+  const drawing = drawingOf(symbol);
   const shown = photo && failed !== photo;
   return (
     <span aria-hidden={!shown || !label} className={`relative inline-flex shrink-0 ${className}`} style={round}>
@@ -44,7 +48,7 @@ export function Avatar({ initials, color, name = initials, photo, label = "", si
           className="flex size-full items-center justify-center rounded-full font-semibold"
           style={{ backgroundColor: shades(color ?? colorOf(name)).button, color: onButton, fontSize: Math.round(size * (initials.length > 1 ? 0.35 : 0.39) + (size < 40 ? 1.5 : 0)) }}
         >
-          {initials}
+          {drawing ? <Icon name={drawing} size={Math.round(size * (size < 24 ? 0.65 : 0.6))} stroke={size < 36 && size > 20 ? 2 : undefined} /> : initials}
         </span>
       )}
       {shared && (

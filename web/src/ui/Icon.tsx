@@ -7,6 +7,8 @@ type Props = {
   name: IconName;
   /** In pixels: 20, 18 in lists, 16 for arrows. */
   size?: number;
+  /** How thick the lines are, in units, where the usual is too thin. */
+  stroke?: number;
   /** For a set star. */
   filled?: boolean;
   /** For screen readers. Without it, what is around the icon has to say it. */
@@ -15,7 +17,7 @@ type Props = {
 };
 
 /** A drawing of lines in the colour of the text around it. */
-export function Icon({ name, size = 20, filled = false, label, className = "" }: Props) {
+export function Icon({ name, size = 20, stroke, filled = false, label, className = "" }: Props) {
   return (
     <svg
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
@@ -24,7 +26,7 @@ export function Icon({ name, size = 20, filled = false, label, className = "" }:
       height={size}
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth={strokes[name] ?? (size < 14 ? 2.4 : 1.8)}
+      strokeWidth={stroke ?? strokes[name] ?? (size < 14 ? 2.4 : 1.8)}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={`shrink-0 ${className}`}

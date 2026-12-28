@@ -406,6 +406,29 @@ export type AuthMethod =
   | "xoauth2"; // with tokens of an OAuth provider
 
 /**
+ * AccountIcon is what the round button of an account shows in place of its letter. The
+ * database knows the same names, and the browser has the drawings.
+ */
+export type AccountIcon =
+  | "" // the letter
+  | "home"
+  | "work"
+  | "people"
+  | "family"
+  | "school"
+  | "shop"
+  | "travel"
+  | "money"
+  | "health"
+  | "sport"
+  | "music"
+  | "star"
+  | "globe"
+  | "letter"
+  | "tool"
+  | "leaf";
+
+/**
  * AccountSettings is everything about an account that the user can edit, except the
  * passwords. It has mail, calendars and contacts, or both.
  */
@@ -413,6 +436,8 @@ export type AccountSettings = {
   name: string;
   /** #rrggbb */
   color: string;
+  /** empty for the letter */
+  icon: AccountIcon;
   /** false pauses syncing */
   enabled: boolean;
   /**
@@ -525,6 +550,8 @@ export type Account = {
   id: number;
   name: string;
   color: string;
+  /** empty for its letter */
+  icon: AccountIcon;
   enabled: boolean;
   readOnly: boolean;
   /** null if it has none */
@@ -630,6 +657,7 @@ export type SignInRequest = {
   email?: string;
   name?: string;
   color?: string;
+  icon?: AccountIcon;
   /** only for a new one */
   readOnly?: boolean;
   accountId?: number;
@@ -2930,6 +2958,8 @@ export type ReceivedShare = ReceivedShareChoice & {
   /** collectionId is a calendar or an address book. */
   collectionId?: number;
   color: string;
+  /** icon is that of a shared account, if its owner has chosen one. */
+  icon?: AccountIcon;
   /** hasInbox means that InInbox and Notify are about something. */
   hasInbox: boolean;
   state?: ReceivedShareState;

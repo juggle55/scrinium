@@ -45,6 +45,7 @@ type Account struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	Color    string `json:"color"`
+	Icon     Icon   `json:"icon"` // empty for its letter
 	Enabled  bool   `json:"enabled"`
 	ReadOnly bool   `json:"readOnly"`
 	Mail     *Mail  `json:"mail"` // null if it has none
@@ -96,7 +97,7 @@ const (
 
 // Settings returns what the user can edit.
 func (a Account) Settings() Settings {
-	in := Settings{Name: a.Name, Color: a.Color, Enabled: a.Enabled, ReadOnly: a.ReadOnly}
+	in := Settings{Name: a.Name, Color: a.Color, Icon: a.Icon, Enabled: a.Enabled, ReadOnly: a.ReadOnly}
 	if a.Mail != nil {
 		in.Mail = &a.Mail.MailSettings
 	}
@@ -237,7 +238,7 @@ func (s *Store) load(ctx context.Context, q *queries.Queries, userID, id int64) 
 		return nil, err
 	}
 	for _, r := range rows {
-		a := stored{Account: Account{ID: r.ID, Name: r.Name, Color: r.Color, Enabled: r.Enabled, ReadOnly: r.ReadOnly}}
+		a := stored{Account: Account{ID: r.ID, Name: r.Name, Color: r.Color, Icon: Icon(r.Icon), Enabled: r.Enabled, ReadOnly: r.ReadOnly}}
 		if i := slices.IndexFunc(mails, func(m queries.MailSettingsRow) bool { return m.AccountID == r.ID }); i >= 0 {
 			a.mailLogin = byID[mails[i].LoginID]
 			a.Mail = s.mail(mails[i], a.mailLogin)
@@ -434,7 +435,7 @@ func (s *Store) create(ctx context.Context, userID int64, in Settings, g given) 
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		id, err := q.AddAccount(ctx, queries.AddAccountParams{UserID: userID, Name: in.Name, Color: in.Color, Enabled: in.Enabled, ReadOnly: in.ReadOnly})
+		id, err := q.AddAccount(ctx, queries.AddAccountParams{UserID: userID, Name: in.Name, Color: in.Color, Icon: string(in.Icon), Enabled: in.Enabled, ReadOnly: in.ReadOnly})
 		if err != nil {
 			return err
 		}
@@ -466,7 +467,7 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		if err != nil {
 			return err
 		}
-		if err := q.UpdateAccount(ctx, queries.UpdateAccountParams{Name: in.Name, Color: in.Color, Enabled: in.Enabled, ReadOnly: in.ReadOnly, UpdatedAt: db.Timestamp(time.Now()), ID: id}); err != nil {
+		if err := q.UpdateAccount(ctx, queries.UpdateAccountParams{Name: in.Name, Color: in.Color, Icon: string(in.Icon), Enabled: in.Enabled, ReadOnly: in.ReadOnly, UpdatedAt: db.Timestamp(time.Now()), ID: id}); err != nil {
 			return err
 		}
 		a, err = s.write(ctx, q, userID, was, in, g)

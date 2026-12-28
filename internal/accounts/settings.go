@@ -21,6 +21,7 @@ import (
 type Settings struct {
 	Name    string `json:"name"`
 	Color   string `json:"color"`   // #rrggbb
+	Icon    Icon   `json:"icon"`    // empty for the letter
 	Enabled bool   `json:"enabled"` // false pauses syncing
 	// ReadOnly changes nothing on the servers and sends nothing. The SMTP server can
 	// be missing then; one from before stays as it is.
@@ -124,6 +125,9 @@ func (in *Settings) normalize() error {
 	}
 	if !validColor.MatchString(in.Color) {
 		return invalid.New(phrase.BadColor.Say())
+	}
+	if !in.Icon.valid() {
+		return invalid.New(phrase.BadIcon.Say())
 	}
 	return nil
 }

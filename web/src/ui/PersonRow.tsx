@@ -9,7 +9,7 @@ type Props = {
   children: ReactNode;
   current?: boolean;
   /** Whose contact it is, in lists with those of several accounts. */
-  origin?: { name: string; initials: string; color: string };
+  origin?: { name: string; initials: string; symbol?: string; color: string };
   onOpen: () => void;
   /** In a list, Tab leads to one row only, and the arrow keys to the others. */
   tabStop?: boolean;
@@ -35,7 +35,7 @@ export function PersonRow({ name, detail, children, current = false, origin, onO
         <span className="block truncate font-semibold">{name}</span>
         {detail && <span className="block truncate text-13 text-muted">{detail}</span>}
       </span>
-      {origin && <AccountMark name={origin.name} initials={origin.initials} color={origin.color} />}
+      {origin && <AccountMark name={origin.name} initials={origin.initials} symbol={origin.symbol} color={origin.color} />}
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import { letterOf } from "./accounts.ts";
+import { buttonOf } from "./accounts.ts";
 import { initials } from "./contacts/contacts.ts";
 import type { Origin } from "./shared.ts";
 import type { CollectionOwner, ReceivedShare, ShareKind, ShareLogEntry } from "./api";
@@ -10,11 +10,11 @@ export type ShareTarget = { kind: ShareKind; id: number; name: string };
 /** Servers call the inbox "INBOX", in every language. */
 export const nameOf = (name: string) => (name.toUpperCase() === "INBOX" ? t.folders.inbox : name);
 
-/** What is shared, and by whom: "Inbox, shared by anna". */
 /** What the small button of an account shows in a list, or that of whoever shares the message. */
-export const markOf = ({ name, color, shared }: Origin) =>
-  shared ? { name: shareLabel(shared), initials: initials({ name: shared.owner, firstName: "", lastName: "" }), color } : { name, initials: letterOf({ name }), color };
+export const markOf = ({ name, color, icon, shared }: Origin) =>
+  shared ? { name: shareLabel(shared), initials: initials({ name: shared.owner, firstName: "", lastName: "" }), symbol: icon, color } : { name, ...buttonOf({ name, color, icon }) };
 
+/** What is shared, and by whom: "Inbox, shared by anna". */
 export const shareLabel = (s: ReceivedShare) => t.received.label({ name: nameOf(s.name), owner: s.owner });
 
 /** The name of a calendar or an address book, and whose it is if someone else shares it. */

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { letterOf } from "./accounts.ts";
+import { buttonOf } from "./accounts.ts";
 import type { CollectionOwner, DAVAccountStatus } from "./api";
 import { useFold, type FoldKind } from "./closedLists";
 import { initials } from "./contacts/contacts.ts";
@@ -53,8 +53,7 @@ export function AccountSections<T extends Item>({ kind, items, statuses, row, cr
                 <AccountRow
                   name={a.name}
                   title={a.name}
-                  initials={letterOf(a)}
-                  color={a.color}
+                  {...buttonOf(a)}
                   faint={!a.enabled}
                   // The page says what is wrong, for each account.
                   alert={!!statuses?.find((s) => s.accountId === a.id)?.lastError}

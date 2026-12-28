@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { buttonOf } from "../accounts.ts";
 import { showDialog } from "../actions";
 import { api, type Account, type AccountStatus, type DAVAccountStatus } from "../api";
 import { fullDateTime } from "../format";
@@ -91,7 +92,7 @@ function Entry({ account }: { account: Account }) {
     <li aria-labelledby={name} className={`space-y-3 ${card}`}>
       <div className="flex items-center gap-3.5">
         {/* As in the column, but larger. */}
-        <Avatar initials={/[\p{L}\p{N}]/u.exec(account.name)?.[0].toUpperCase() ?? "?"} color={account.color} size={40} className={account.enabled ? "" : "opacity-50"} />
+        <Avatar {...buttonOf(account)} size={40} className={account.enabled ? "" : "opacity-50"} />
         <div className="min-w-0 flex-1">
           <h2 id={name} className="flex items-center gap-2 text-15 font-semibold">
             <span className="min-w-0 truncate">{account.name}</span>

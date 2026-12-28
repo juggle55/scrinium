@@ -177,7 +177,7 @@ func changedAccount(change map[string]any) string {
 	mail := m["mail"].(map[string]any)
 	for k, v := range change {
 		in := mail
-		if slices.Contains([]string{"name", "color", "enabled", "readOnly", "password", "davPassword", "accountId", "dav", "mail"}, k) {
+		if slices.Contains([]string{"name", "color", "icon", "enabled", "readOnly", "password", "davPassword", "accountId", "dav", "mail"}, k) {
 			in = m
 		}
 		if in[k] = v; v == nil && k != "mail" {
@@ -242,7 +242,7 @@ func TestAccountValidation(t *testing.T) {
 	t.Parallel()
 	s := newAccountServer(t, testBox(t))
 	for _, change := range []map[string]any{
-		{"email": "nonsense"}, {"email": "A <a@example.test>"}, {"username": ""}, {"color": "red"},
+		{"email": "nonsense"}, {"email": "A <a@example.test>"}, {"username": ""}, {"color": "red"}, {"icon": "unicorn"}, {"icon": "Home"},
 		{"imapHost": ""}, {"imapHost": "https://imap.example.test"}, {"smtpHost": "a b"},
 		{"imapPort": 0}, {"smtpPort": 70000}, {"imapSecurity": "ssl"}, {"imapPort": "993"},
 		{"password": ""}, {"password": "a\r\nb"}, {"username": "a\nb"},
@@ -252,6 +252,34 @@ func TestAccountValidation(t *testing.T) {
 	s.call(s.alice, "POST", "/api/v1/accounts", "nonsense", 400)
 	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 0 {
 		t.Errorf("rejected accounts were stored: %+v", list)
+	}
+}
+
+func TestAccountIcons(t *testing.T) {
+	t.Parallel()
+	s := newAccountServer(t, testBox(t))
+	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
+	if a.Icon != accounts.NoIcon {
+		t.Errorf("a new account has the icon %q", a.Icon)
+	}
+	path := fmt.Sprint("/api/v1/accounts/", a.ID)
+	stored := func() accounts.Icon {
+		return decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200))[0].Icon
+	}
+	// Also in the database, which has a list of its own.
+	for _, icon := range append(accounts.Icons, accounts.IconWork) {
+		s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"icon":%q}`, icon), 200)
+		if got := stored(); got != icon {
+			t.Errorf("%q: got %q", icon, got)
+		}
+	}
+	s.call(s.alice, "PATCH", path, `{"icon":"unicorn"}`, 400)
+	s.call(s.alice, "PATCH", path, `{"name":"Other"}`, 200) // from a page that knows no icons yet
+	if got := stored(); got != accounts.IconWork {
+		t.Errorf("the icon is %q now", got)
+	}
+	if _, err := s.db.Exec(`UPDATE accounts SET icon = 'unicorn'`); err == nil || !strings.Contains(err.Error(), "accounts_icon") {
+		t.Errorf("the database accepts any name: %v", err)
 	}
 }
 

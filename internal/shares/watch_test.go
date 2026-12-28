@@ -25,6 +25,7 @@ func TestWatcher(t *testing.T) {
 	defer cancelCarol()
 	for _, change := range []string{
 		`UPDATE accounts SET name = 'Home' WHERE id = 10`,
+		`UPDATE accounts SET icon = 'music' WHERE id = 10`,
 		`UPDATE accounts SET read_only = 1 WHERE id = 10`,
 		`UPDATE dav_collections SET user_read_only = 1 WHERE id = 12`,
 		`UPDATE dav_collections SET name = 'Family' WHERE id = 13`,

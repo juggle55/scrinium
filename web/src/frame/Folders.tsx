@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { inAccount } from "../AccountSections";
 import { showDialog } from "../actions";
-import { letterOf, type MailAccount } from "../accounts.ts";
+import { buttonOf, type MailAccount } from "../accounts.ts";
 import type { Mailbox, Role } from "../api";
 import { useNow } from "../calendar/shown";
 import { initials } from "../contacts/contacts.ts";
@@ -169,8 +169,7 @@ function AccountFolders({ account, place, chosen, fold }: { account: MailAccount
       <AccountRow
         name={account.name}
         title={nameAndAddress(account)}
-        initials={letterOf(account)}
-        color={account.color}
+        {...buttonOf(account)}
         faint={!account.enabled}
         alert={hasProblem(status)}
         count={unread}
@@ -207,6 +206,7 @@ function SharedFolders({ share, place, chosen, fold }: { share: MailShare; place
         name={shareLabel(share)}
         title={[shareLabel(share), share.mailboxId && share.account].filter(Boolean).join(", ")}
         initials={initials({ name: share.owner, firstName: "", lastName: "" })}
+        symbol={share.icon}
         color={share.color}
         shared
         faint={share.state === "paused"}

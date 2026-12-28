@@ -21,6 +21,7 @@ type Pending struct {
 	Email     string
 	Name      string
 	Color     string
+	Icon      string
 	ReadOnly  bool
 }
 

@@ -38,6 +38,7 @@ export type Texts = {
     encryption: string;
     find: string;
     finding: string;
+    firstLetter: string;
     has: string;
     hasBoth: string;
     hasDav: string;
@@ -47,6 +48,25 @@ export type Texts = {
       google: string;
       imapFirst: string;
       microsoft: string;
+    };
+    icon: string;
+    icons: {
+      family: string;
+      globe: string;
+      health: string;
+      home: string;
+      leaf: string;
+      letter: string;
+      money: string;
+      music: string;
+      people: string;
+      school: string;
+      shop: string;
+      sport: string;
+      star: string;
+      tool: string;
+      travel: string;
+      work: string;
     };
     incoming: string;
     isReadOnly: string;

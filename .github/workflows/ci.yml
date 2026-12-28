@@ -39,7 +39,14 @@ jobs:
         env:
           ENGINE: docker
       - run: go vet ./...
-      - run: go test ./...
+      - name: go test ./...
+        # What fails is shown at the run, too, where nobody needs a login to read it.
+        shell: bash
+        run: |
+          go test ./... 2>&1 | tee test.log || {
+            grep -E -A 3 '^ *--- FAIL|^panic:' test.log | head -n 30 | sed 's/^/::error::/'
+            exit 1
+          }
         env:
           SCRINIUM_TEST_GREENMAIL: 1 # fail instead of skipping without GreenMail
           SCRINIUM_TEST_DOVECOT: 1
@@ -104,6 +111,8 @@ jobs:
       - uses: docker/setup-docker-action@v4
         with:
           rootless: true
+          # The user here has no session of systemd, which would otherwise manage the containers.
+          daemon-config: '{"exec-opts": ["native.cgroupdriver=cgroupfs"]}'
       - run: docker info -f '{{.SecurityOptions}}' | grep rootless
       - run: docker load -i scrinium-amd64.tar
       - run: ENGINE=docker sh dev/compose-test.sh localhost/scrinium:amd64

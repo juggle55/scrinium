@@ -14,7 +14,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 SQLC    := CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed app-up app-down compose-test clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed app-up app-down compose-test licenses clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -52,6 +52,9 @@ types: ## Update what the frontend knows about the API and the texts
 
 sqlc: ## Write the Go code for the queries in .sql files, after changing them or the schema
 	$(SQLC) generate
+
+licenses: ## Write the list of licences for "About Scrinium", after changing a dependency
+	cd web && node scripts/licenses.mjs
 
 locales: ## Compare the languages with English, and write the pseudo-language
 	cd web && npm run --silent locales

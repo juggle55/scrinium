@@ -5,8 +5,7 @@
 Planned in `docs/ui-plan.md`, with designs in `docs/ui/`, light and dark. M11 built all of it, and M16 the menu
 of the mix (section 11 of the plan).
 
-**Still changing in M16 and M17** (tasks 65 to 68; the pictures in `docs/ui/` already show it): calendar, tasks and contacts
-group by account; accounts can have an icon instead of a letter; messages and contacts can be dragged; shortcuts can be
+**Still changing in M16 and M17** (tasks 66 to 68): accounts can have an icon instead of a letter; messages and contacts can be dragged; shortcuts can be
 changed. Each task rewrites what it changes below.
 
 - **A narrow bar on the left** (the rail): on top the button that creates what the open part is for, then refresh, then
@@ -69,7 +68,7 @@ changed. Each task rewrites what it changes below.
 
 **The calendar**
 
-- **The column** has a small month to jump with, and the calendars. The month marks
+- **The column** has a small month to jump with, and the calendars, see [below](#the-columns-by-account). The month marks
   today, the days in view and those with events of calendars that are shown; its own arrows leave
   the view alone. Between 768 and 1199 px all of it is in the drawer, which the title opens.
   Phones have a field for the date instead of the month.
@@ -83,7 +82,7 @@ changed. Each task rewrites what it changes below.
   the page, so between the edges the calendar keeps the movement for itself. A finger that starts
   within 32 px of an edge belongs to the phone.
 - **The forms for events, tasks and contacts** share `PanelForm.tsx`: the panel, the keys, the buttons that stay in
-  view, and what the user can do if something was not saved. The lists in the columns share `FoldSection.tsx`.
+  view, and what the user can do if something was not saved.
 - **The width of the list** next to a message or a contact can be pulled (`ListDivider.tsx`, `ui/Divider.tsx`). `listWidth` in
   `place.ts` has the limits: the list has at least 18 rem, and what is next to it what its bar of buttons needs. The width that the
   user wants is kept when there is less room for it. It is in `localStorage`, in rem, one for all lists and only on this device, also after
@@ -100,7 +99,7 @@ changed. Each task rewrites what it changes below.
 
 **The contacts**
 
-- **The column** has the address books. Between 768 and 1199 px it is in the drawer,
+- **The column** has "All contacts", the address books and the groups, see [below](#the-columns-by-account). Between 768 and 1199 px it is in the drawer,
   which the title opens.
 - **The list** is as wide as that of the mail, with the filter and the order above it. `useRowFocus` has
   what both lists share: Tab leads to one row and the arrow keys to the others, and closing something leads
@@ -114,6 +113,22 @@ changed. Each task rewrites what it changes below.
   The search also finds longer addresses that contain it; the list does not.
 - **Copying** (`copy.ts`) also works without HTTPS, where browsers have no clipboard.
 - The avatar has the same colour as in a message, because both take it from the address.
+
+### The columns by account
+
+`AccountSections.tsx` is what the calendar, the tasks and the contacts have in common: "Accounts" with a row for each, then what belongs to
+none, then "Shared" by person. The mail has rows of the same kind (`AccountRow`), but its names lead to the inbox. Here, all of a row opens and closes it.
+
+- **An account also shows without any calendars, lists or address books,** as long as it can get one. The button for that is in its row, so
+  the dialog has no account to ask for. In the settings, it still asks.
+- **Calendars** have a box in their colour (`ColorCheck`), filled while they show and only a border while they are hidden. Users and servers choose the
+  colours, so the box takes the shade of it that can be seen on every surface (`shades`), as dots do.
+- **"Other calendars"** are those from an address, and the birthdays. They have no account.
+- **Address books are chosen, not ticked,** like lists of tasks. The list then shows only this one, and a new contact goes into it. This is kept
+  until the page is loaded again, as for a group. Hiding is in the menu of each: it leaves an address book out of "All contacts", and
+  its birthdays out of the calendar.
+- **Whose a contact is** (`contacts/origin.ts`) shows as the small round button in lists with contacts of several accounts, and in the tag of the open one.
+- **What is closed** (`closedLists.ts`) is kept on the device until the user logs out, for each part by itself.
 
 **The form for writing**
 

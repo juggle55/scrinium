@@ -64,8 +64,9 @@ account has, and how many events and contacts could not be read.
 
 ## Changing events and calendars
 
-Click on a free time, press `c` or use **New event**. Calendars are created with the
-plus in the sidebar; the pencil next to a calendar changes its name and colour, or
+Click on a free time, press `c` or use **New event**. The sidebar lists the
+calendars by account: the plus next to an account creates one there, the box in front of
+a calendar shows or hides it, and the pencil next to it changes its name and colour, or
 deletes it. All changes go to the calendar server at once, so your phone gets them,
 too.
 
@@ -101,7 +102,8 @@ another program has created show without that.
 
 Press `c` or use **New contact**. In a message, a click on the sender or a recipient
 opens the contact, or a form for a new one. Address books are created and renamed in the
-sidebar, like calendars.
+sidebar, like calendars. Choose one there to see only its contacts; a new contact then goes
+into it. **All contacts** shows everything again.
 
 - **Nothing gets lost:** fields that Scrinium does not know, groups and photos stay when you
   change a contact. Photos can only be changed in other programs for now.
@@ -111,7 +113,8 @@ sidebar, like calendars.
   everywhere: contacts, events and messages.
 - **Photos that are only links** are not shown, because loading them would tell their server
   when you look at someone.
-- **Hidden address books** are left out of the list, but still suggested while you write.
+- **Hidden address books** (in the menu of each: **Leave out of “All contacts”**) are left out of the list and of the
+  birthdays, but still suggested while you write.
 
 ## Sharing
 

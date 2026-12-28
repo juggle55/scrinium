@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { notify } from "./actions";
 import { api, ApiError, type PasskeyLogin } from "./api";
-import { Front } from "./Front";
+import { Fields, Front, Problem } from "./Front";
 import { t } from "./i18n";
-import { Failure } from "./parts";
 import { explainPasskeyError, loginWithPasskey, passkeysSupported, suggestPasskeys } from "./passkeys";
 import { farewell, setUser } from "./session";
 import { Button } from "./ui/Button";
 import { Field, Input } from "./ui/Field";
+import { PasswordField } from "./ui/PasswordField";
 
 /** Less than the server remembers a challenge. */
 const renewal = 4 * 60_000;
@@ -74,6 +74,7 @@ export default function Login() {
   const said = farewell.use();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
   const login = useMutation({
     mutationFn: () => api.login({ name: name.trim(), password }),
     onSuccess: setUser,
@@ -82,54 +83,58 @@ export default function Login() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    setShown(false);
     passkey.forget();
     login.mutate();
   }
 
+  const error = passkey.error ? explainPasskey(passkey.error) : login.error && explain(login.error);
   return (
-    <Front>
+    <Front title={t.login.logIn} about={t.login.about} quiet note={t.login.noAccess}>
       <form onSubmit={submit} className="space-y-4">
         {said && <p role="status">{said}</p>}
-        <Field label={t.userName}>
-          <Input
-            name="username"
-            autoComplete="username webauthn"
-            autoCapitalize="none"
-            autoFocus
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-        <Field label={t.password}>
-          <Input
+        <Fields failed={!!error}>
+          <Field label={t.userName}>
+            <Input
+              name="username"
+              autoComplete="username webauthn"
+              autoCapitalize="none"
+              autoFocus
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <PasswordField
+            label={t.password}
             name="password"
-            type="password"
             autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            shown={shown}
+            onShow={setShown}
           />
-        </Field>
-        {(passkey.error ?? login.error) && (
-          <Failure>
-            {passkey.error ? explainPasskey(passkey.error) : explain(login.error!)}
-          </Failure>
-        )}
+        </Fields>
+        {error && <Problem>{error}</Problem>}
         <Button kind="main" type="submit" disabled={login.isPending} className="w-full">
           {login.isPending ? t.login.loggingIn : t.login.logIn}
         </Button>
         {passkey.possible && (
-          <Button
-            disabled={passkey.pending || login.isPending}
-            onClick={() => {
-              login.reset();
-              passkey.start();
-            }}
-            className="w-full"
-          >
-            {t.login.passkey}
-          </Button>
+          <>
+            <p className="flex items-center gap-3 text-13 text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">{t.login.or}</p>
+            <Button
+              icon="key"
+              disabled={passkey.pending || login.isPending}
+              onClick={() => {
+                login.reset();
+                passkey.start();
+              }}
+              className="w-full"
+            >
+              {t.login.passkey}
+            </Button>
+          </>
         )}
       </form>
     </Front>

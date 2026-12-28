@@ -1,6 +1,21 @@
 // Generated from the Go code by `make types`. Do not edit.
 
 export type Texts = {
+  about: {
+    all: string;
+    database: (args: { version: string }) => string;
+    free: string;
+    licence: string;
+    name: string;
+    nameText: string;
+    others: string;
+    othersNote: string;
+    radicale: string;
+    source: string;
+    text: string;
+    version: (args: { version: string }) => string;
+    what: string;
+  };
   account: {
     add: string;
     allow: (args: { host: string }) => string;
@@ -128,7 +143,6 @@ export type Texts = {
     offline: string;
     offlineTitle: string;
     tryAgain: string;
-    version: string;
     ways: {
       firefox: string;
       firefoxAndroid: string;
@@ -150,6 +164,10 @@ export type Texts = {
   };
   archive: string;
   areas: {
+    about: {
+      about: string;
+      title: string;
+    };
     accounts: {
       about: string;
       title: string;
@@ -803,6 +821,25 @@ export type Texts = {
     write: string;
     writeFrom: string;
   };
+  front: {
+    about: string;
+    foot: string;
+    line: string;
+    parts: {
+      calendar: {
+        about: string;
+        name: string;
+      };
+      contacts: {
+        about: string;
+        name: string;
+      };
+      mail: {
+        about: string;
+        name: string;
+      };
+    };
+  };
   groups: {
     all: string;
     book: string;
@@ -1003,12 +1040,17 @@ export type Texts = {
   };
   loading: string;
   login: {
+    about: string;
     failed: (args: { reason: string }) => string;
+    hidePassword: string;
     logIn: string;
     logOut: string;
     logOutFailed: string;
     loggingIn: string;
+    noAccess: string;
+    or: string;
     passkey: string;
+    showPassword: string;
     wait: (args: { seconds: number }) => string;
     wrong: string;
     wrongPasskey: string;

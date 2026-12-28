@@ -7,6 +7,9 @@ import { luminance, over, parse, readableOn, shade } from "./color.ts";
 /** To choose from: terracotta, sky, ochre, plum, sage, teal. White can be read on each. */
 export const palette = ["#b5473a", "#3f6e9e", "#8a5f0e", "#7a4e86", "#4e7a4a", "#2e7470"];
 
+/** The compartments of the icon, in its colours, on the pages in front. White icons are on them in every theme. */
+export const compartments = { mail: palette[0], calendar: palette[2], contacts: palette[1] };
+
 /** For the next account or calendar: one that is not in use yet, otherwise in turn. */
 export const nextColor = (used: string[]) => palette.find((c) => !used.some((u) => u.toLowerCase() === c)) ?? palette[used.length % palette.length];
 

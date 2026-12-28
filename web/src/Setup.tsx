@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
-import { Front } from "./Front";
+import { Fields, Front, Problem } from "./Front";
 import { t } from "./i18n";
 import { welcome } from "./Invite";
 import { NewPassword, nothingChosen } from "./NewPassword";
-import { Failure, Marked } from "./parts";
+import { Marked } from "./parts";
 import { useFragment } from "./router";
 import { farewell, needsSetup, setUser } from "./session";
 import { Button } from "./ui/Button";
@@ -44,14 +44,16 @@ export default function Setup() {
         }}
         className="space-y-4"
       >
-        <Field label={t.setup.code} note={<Marked text={t.setup.codeNote} />}>
-          <Input name="setup-code" autoComplete="off" autoCapitalize="characters" spellCheck={false} required maxLength={40} autoFocus={!linked} value={code} onChange={(e) => setCode(e.target.value)} />
-        </Field>
-        <Field label={t.userName} note={t.setup.nameNote}>
-          <Input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} autoFocus={!!linked} value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <NewPassword value={chosen} onChange={setChosen} labels={{ first: t.joining.password, again: t.joining.again }} />
-        {create.isError && <Failure>{explain(create.error)}</Failure>}
+        <Fields failed={create.isError}>
+          <Field label={t.setup.code} note={<Marked text={t.setup.codeNote} />}>
+            <Input name="setup-code" autoComplete="off" autoCapitalize="characters" spellCheck={false} required maxLength={40} autoFocus={!linked} value={code} onChange={(e) => setCode(e.target.value)} />
+          </Field>
+          <Field label={t.userName} note={t.setup.nameNote}>
+            <Input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} autoFocus={!!linked} value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <NewPassword value={chosen} onChange={setChosen} labels={{ first: t.joining.password, again: t.joining.again }} />
+        </Fields>
+        {create.isError && <Problem>{explain(create.error)}</Problem>}
         <Button kind="main" type="submit" disabled={create.isPending} className="w-full">
           {t.setup.go}
         </Button>

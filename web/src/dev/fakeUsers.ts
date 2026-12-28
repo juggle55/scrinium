@@ -1,8 +1,8 @@
 // The part of the made-up API that has users and their login, see fakeApi.ts.
 
 import type {
-  BackupState, ChosenPassword, CreatedUser, DeletedUser, FirstUser, InvitationToken, InvitedUser, LoginRequest, NewUser, PasswordReset, PasswordResetDone, User,
-  UserInvitation, UserList, UserLock, UserRole,
+  BackupState, ChosenPassword, CreatedUser, DeletedUser, FirstUser, InvitationToken, InvitedUser, LoginRequest, NewUser, PasskeyAssertion,
+  PasskeyLogin, PasskeyRequest, PasswordReset, PasswordResetDone, User, UserInvitation, UserList, UserLock, UserRole,
 } from "../apiTypes.ts";
 import { day, hour, now, refused, text } from "./fakeData.ts";
 
@@ -121,9 +121,22 @@ export function fakeUsers({ users: others, admins, out, setupCode, publicUrl, to
       case "GET /auth/me": return !loggedOut ? whoAmI() : refused(401, { error: setupCode ? text("setupNeeded", "There is no user yet.") : text("notLoggedIn", "Not logged in.") });
       case "POST /auth/logout": loggedOut = true; return null;
       case "POST /auth/login":
+        if (tooManyAttempts) {
+          return wait();
+        }
+        if ((body as LoginRequest).password === "wrong password") {
+          return refused(401, { error: text("wrongLogin", "Wrong user name or password.") });
+        }
         mine = people.find((u) => u.name === (body as LoginRequest).name)?.id ?? 1;
         loggedOut = false;
         return whoAmI();
+      case "POST /auth/passkey/options": return { challenge: "bWFkZXVw", rpId: "localhost", allowed: [] } satisfies PasskeyRequest;
+      case "POST /auth/passkey":
+        if ((body as PasskeyAssertion).id === "d3Jvbmc") { // "wrong"
+          return refused(401, { error: text("wrongPasskey", "This passkey was not accepted.") });
+        }
+        loggedOut = false;
+        return { user: whoAmI() as User, copied: false } satisfies PasskeyLogin;
       case "POST /setup": {
         const { code, name, password } = body as FirstUser;
         if (!setupCode) {

@@ -51,6 +51,10 @@
 
   --shared: #52525B;
   --on-shared: #FFFFFF;
+
+  --surface-brand: #27272A;
+  --on-brand: #FAFAFA;
+  --on-brand-muted: #D4D4D8;
 }
 
 [data-theme="neutral"][data-mode="dark"] {
@@ -103,4 +107,8 @@
 
   --shared: #B4B4BD;
   --on-shared: #09090B;
+
+  --surface-brand: #09090B;
+  --on-brand: #FAFAFA;
+  --on-brand-muted: #D4D4D8;
 }

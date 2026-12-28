@@ -13,6 +13,7 @@ import "./screens/divider.test.mjs";
 import "./screens/duplicates.test.mjs";
 import "./screens/feeds.test.mjs";
 import "./screens/folders.test.mjs";
+import "./screens/front.test.mjs";
 import "./screens/groups.test.mjs";
 import "./screens/images.test.mjs";
 import "./screens/invite.test.mjs";

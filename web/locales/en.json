@@ -30,6 +30,25 @@
   "thatFailed": "That did not work: {reason}",
   "removalFailed": "Failed: {reason}",
   "passwordUnreadable": "The stored password can't be read with the current key.",
+  "front": {
+    "line": "Mail, calendar and contacts in one place",
+    "about": "Your accounts with different providers, together in one app, on a server of your own.",
+    "parts": {
+      "mail": {
+        "name": "Mail",
+        "about": "All accounts in one inbox"
+      },
+      "calendar": {
+        "name": "Calendar",
+        "about": "Events from every calendar"
+      },
+      "contacts": {
+        "name": "Contacts",
+        "about": "Address books, with photos and birthdays"
+      }
+    },
+    "foot": "Self-hosted · free software"
+  },
   "login": {
     "logIn": "Log in",
     "loggingIn": "Logging in…",
@@ -39,7 +58,12 @@
     "wait": "Too many failed attempts. Try again in {seconds, plural, other {# seconds}}.",
     "failed": "Login failed: {reason}",
     "passkey": "Log in with a passkey",
-    "wrongPasskey": "This passkey was not accepted. Try again, or use your password."
+    "wrongPasskey": "This passkey was not accepted. Try again, or use your password.",
+    "about": "With your Scrinium login.",
+    "showPassword": "Show the password",
+    "hidePassword": "Hide the password",
+    "or": "or",
+    "noAccess": "No access yet? The person who runs Scrinium here sets it up for you."
   },
   "setup": {
     "title": "Set up Scrinium",
@@ -859,7 +883,11 @@
     },
     "app": {
       "title": "App",
-      "about": "Installing Scrinium, version"
+      "about": "Installing Scrinium"
+    },
+    "about": {
+      "title": "About Scrinium",
+      "about": "Version, licences, the name"
     }
   },
   "settings": {
@@ -951,8 +979,22 @@
     "tryAgain": "Try again",
     "newVersion": "There is a new version of Scrinium.",
     "load": "Load it",
-    "installing": "Install on this device",
-    "version": "Version"
+    "installing": "Install on this device"
+  },
+  "about": {
+    "what": "Mail, calendar and contacts in one place, on a server of your own.",
+    "version": "Version {version}",
+    "database": "Database version {version}",
+    "source": "Source code",
+    "licence": "Licence",
+    "free": "Scrinium is free software under the MIT licence. You may use, change and pass it on.",
+    "text": "Show the licence",
+    "others": "What Scrinium is built with",
+    "othersNote": "Each part has a licence of its own.",
+    "all": "The texts of all licences",
+    "radicale": "Radicale, the calendar server that usually runs next to Scrinium, is a program of its own, under the GPL 3.",
+    "name": "Where the name comes from",
+    "nameText": "A scrinium was the case in which the Romans kept their scrolls. Here, mail, calendar and contacts are kept together."
   },
   "notifications": {
     "about": "This device can show new mail and remind you of events, also when Scrinium is closed. The messages go through a service of your browser's maker, such as Apple, Google or Mozilla. It cannot read them, but it sees that your server sends something to this device, and when.",

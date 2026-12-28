@@ -47,6 +47,9 @@
   --text-22--line-height: 1.875rem;
   --text-26: 1.625rem;
   --text-26--line-height: 2.125rem;
+  /* Only on the pages in front. */
+  --text-36: 2.25rem;
+  --text-36--line-height: 2.75rem;
   /* Labels of sections, in capitals. */
   --text-label: 0.6875rem;
   --text-label--line-height: 1rem;
@@ -110,6 +113,9 @@
   --color-folder-other: var(--folder-other);
   --color-shared: var(--shared);
   --color-on-shared: var(--on-shared);
+  --color-surface-brand: var(--surface-brand);
+  --color-on-brand: var(--on-brand);
+  --color-on-brand-muted: var(--on-brand-muted);
 }
 
 @layer base {

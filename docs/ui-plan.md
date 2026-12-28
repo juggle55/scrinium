@@ -27,7 +27,7 @@ languages from files (task 31), themes as files with light and dark (task 37).
 
 **Built for the mail** (tasks 38 and 46), the calendar (task 43), the contacts (task 44) and the settings (task 45).
 
-**Replaced (27 December) by the menu of the mix, see section 11.** What follows is what was
+**Replaced (27 December) by the menu of the mix, see section 11,** which task 64 has built. What follows is what was
 built in M11.
 
 **Decided (24 December), after comparing Hylki and Bulwark:** the menu as in

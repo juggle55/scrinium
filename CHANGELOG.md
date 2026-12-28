@@ -4,6 +4,11 @@
 
 The menu of the mix (milestone M16).
 
+- **A new menu.** The bar on the left has the parts now: mail, calendar, tasks and contacts, with a button on top that creates what the open part is for. An arrow, a
+  right click or a long press on it offers other senders and templates. At the foot are the settings and your own menu.
+- **The mail beside it** shows all accounts together, then each account with its folders below, then what others share with you. An arrow opens an account, and your device
+  remembers which ones are open. Junk and trash are in the folders of each account.
+- **In lists of several accounts,** each message has the round button of its account instead of a dot.
 - **New pages in front of Scrinium:** the login, an invitation and the first user have the new icon and say in a few words what Scrinium is. On a computer
   that is a half of its own.
 - **The login shows the password** if you want to see what you have typed. What went wrong is in a box above the button.

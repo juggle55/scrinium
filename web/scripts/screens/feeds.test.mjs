@@ -99,7 +99,7 @@ inBrowser("a calendar that cannot be loaded any more says since when", "/calenda
 inBrowser("the calendar without a calendar server", "/calendar/week/2026-12-24", wide, async (page) => {
   await until(page, "document.querySelector('[data-view] [data-event=\"950:\"]')");
   assert.equal(await ask(page, "!!button('Neuer Termin')"), false);
-  await click(page, "Neuer Kalender");
+  await click(page, "Kalender abonnieren"); // in the row of the other calendars
   await until(page, `${dialog}?.innerText.includes("Adresse des Kalenders")`);
 }, { login: false, received: [], subscribed: "works" });
 

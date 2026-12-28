@@ -120,6 +120,8 @@ export type Options = {
   calendarStopped?: boolean;
   /** The user has another account with calendars and contacts, on a server of their own. */
   ownServer?: "works" | "stopped";
+  /** Each account has mail, calendars and contacts, in place of one of its own for these. */
+  allInOne?: boolean;
   /** There is no built-in calendar server, or the user has not connected to it yet. */
   builtinServer?: "none" | "unused";
   /** Address books by their id that can only be read. */
@@ -161,7 +163,7 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), dav: null,
@@ -176,7 +178,12 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     },
   }));
   const davOf = (dav: DAVSettings) => ({ ...dav, hasPassword: true, ...(dav.builtin && { address: builtin }) });
-  if (login && builtinServer === undefined) {
+  if (allInOne) {
+    accounts.forEach((a) => (a.dav = davOf({ builtin: false, address: "https://dav.example.org/", mailLogin: true, username: a.mail!.username })));
+  }
+  /** Whose the calendars, address books and lists of tasks are, one after the other. */
+  const accountOf = (i: number) => (allInOne ? (i % accounts.length) + 1 : ownServer && i === 1 ? 91 : 90);
+  if (login && !allInOne && builtinServer === undefined) {
     accounts.push({ id: 90, name: "Scrinium", color: palette[5], enabled: true, readOnly: false, mail: null, dav: davOf({ builtin: true, address: "", mailLogin: false, username: "robin" }) });
   }
   if (ownServer) {
@@ -483,18 +490,18 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const people = fakeUsers({ users: others, admins, out, setupCode, publicUrl, tooManyAttempts, backups, unconfirmed: () => confirmFirst, ended: () => publish("session.ended", {}) });
   const davStatuses = (): DAVAccountStatus[] =>
     accounts.filter((a) => a.dav).map((a) => {
-      const refusing = a.id === (ownServer === "stopped" ? 91 : calendarStopped ? 90 : 0);
+      const refusing = a.id === (ownServer === "stopped" ? 91 : calendarStopped ? accountOf(0) : 0);
       return { accountId: a.id, state: refusing ? "stopped" : a.enabled ? "idle" : "paused", lastSuccess: new Date(now).toISOString(), ...(refusing && { lastError: text("loginRefused", "The server refused the login.") }) };
     });
-  const taskLists: Calendar[] = (withTasks ? more.taskLists : []).map((name, i) => ({ id: 71 + i, accountId: 90, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i + 1], readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false }));
+  const taskLists: Calendar[] = (withTasks ? more.taskLists : []).map((name, i) => ({ id: 71 + i, accountId: accountOf(allInOne ? i : 0), name: long && i === 0 ? `${name} ${word}` : name, color: palette[i + 1], readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false }));
   const { contacts, addressBooks, entries, conflict, ...addressBook } = fakeContacts({
-    long, photos, many: manyContacts, readOnlyBooks, login, ownServer: !!ownServer, statuses: davStatuses, received: () => ofOthers("addressbook"), messagesWith, changed: () => publish("contacts.changed", {}),
+    long, photos, many: manyContacts, readOnlyBooks, login, accountOf, statuses: davStatuses, received: () => ofOthers("addressbook"), messagesWith, changed: () => publish("contacts.changed", {}),
   });
   if (sharedCalendars) {
     contacts.push({ ...contacts[0], id: 901, addressBookId: 91, firstName: "Clara", lastName: "Wells", name: "Clara Wells", organization: "", hasPhoto: false, emails: entries([["home", "clara.wells@example.org"]]), phones: [] });
   }
   const { calendars, events, ...calendar } = fakeCalendar({
-    long, some, hidden: hiddenCalendars, onlyToRead: onlyCalendarsToRead, birthdays, subscribed, login, ownServer: !!ownServer, statuses: davStatuses, shared: sharedCalendars, received: () => ofOthers("calendar").filter((c) => !isTaskList(c)),
+    long, some, hidden: hiddenCalendars, onlyToRead: onlyCalendarsToRead, birthdays, subscribed, login, accountOf, statuses: davStatuses, shared: sharedCalendars, received: () => ofOthers("calendar").filter((c) => !isTaskList(c)),
     taskLists, address: accounts[0]?.mail?.email ?? "", contacts, changed: () => publish("calendar.changed", {}),
   });
   const rules = fakeRules(sieve, { accounts, mailboxes, refused, changed: () => publish("rules.changed", {}) });

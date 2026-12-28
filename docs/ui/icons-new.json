@@ -1,6 +1,4 @@
 {
   "_about": "Icons the designs of M16 use that web/src/ui/icons.ts does not have yet, drawn like the others (viewBox 0 0 24 24, stroke 1.8). The task that first needs one adds it to icons.ts and moves it into icons.json, which a test compares with icons.ts. The designs also use check, phone, envelope, back and drafts: there the paths of icons.ts are the right ones.",
-  "icons": {
-    "addressBook": "M6.5 3.5H18a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 18V6a2.5 2.5 0 0 1 2.5-2.5zM4 18a2.5 2.5 0 0 1 2.5-2.5H19M9 8h6"
-  }
+  "icons": {}
 }

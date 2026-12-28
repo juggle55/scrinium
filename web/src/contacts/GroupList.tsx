@@ -7,8 +7,8 @@ import { Lock } from "../parts";
 import { groupsQuery } from "../queries";
 import { navigate } from "../router";
 import { errorText } from "../ui/classes";
+import { ColumnPart } from "../ui/ColumnPart";
 import { FolderRow } from "../ui/FolderRow";
-import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { useCollections } from "../useShares";
@@ -35,17 +35,17 @@ export function useGroupItems() {
   };
 }
 
-/** The groups in the column, below the address books. */
+/** The groups in the column, between the address books of one's own and those of others. */
 export default function GroupList({ elsewhere = false }: { /** Something else of the column is open, and no list. */ elsewhere?: boolean }) {
   const usable = useCollections("addressbook");
   const { data, error } = useQuery({ ...groupsQuery, enabled: usable });
-  const { open, onToggle } = useFold("groups")();
+  const fold = useFold("groups")();
   const books = useBooks();
   const chosen = useChosenGroup();
   const itemsOf = useGroupItems();
   const hidden = new Set(books.filter((b) => b.hidden).map((b) => b.id));
   const groups = sortGroups(data?.filter((g) => !hidden.has(g.addressBookId)) ?? [], locale);
-  const showGroup = (g: ContactGroup | undefined) => {
+  const showGroup = (g: ContactGroup) => {
     chooseGroup(g);
     if (elsewhere) {
       navigate("/contacts");
@@ -56,49 +56,35 @@ export default function GroupList({ elsewhere = false }: { /** Something else of
     return null;
   }
   return (
-    <section aria-label={t.groups.title} className="pt-2">
-      <div className="flex items-center justify-between">
-        <h2 className="min-w-0 flex-1 text-13 font-semibold text-muted">
-          <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 w-full items-center gap-2 rounded-row px-2.5 text-left hover:bg-selected/50 max-md:min-h-12">
-            <span className="min-w-0 flex-1 truncate">{t.groups.title}</span>
-            <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />
-          </button>
-        </h2>
-        {canCreate && <IconButton icon="add" iconSize={18} label={t.groups.create} tone="plain" onClick={() => showDialog({ kind: "group" })} />}
-      </div>
+    <ColumnPart title={t.groups.title} fold={fold} action={canCreate && <IconButton icon="add" iconSize={18} label={t.groups.create} tone="plain" onClick={() => showDialog({ kind: "group" })} />}>
       {error && <p className={`px-2.5 pb-1 text-12 ${errorText}`}>{t.groups.failed({ reason: error.message })}</p>}
-      {open && groups.length > 0 && (
-        <>
-          <FolderRow name={t.groups.all} icon="contacts" tone="contacts" current={!chosen && !elsewhere} onSelect={() => showGroup(undefined)} menu={null} />
-          {groups.map((g) => {
-            const items = itemsOf(g);
-            const n = g.members.length + g.addresses.length;
-            const book = books.find((b) => b.id === g.addressBookId);
-            return (
-              <FolderRow
-                key={groupKey(g)}
-                name={g.name}
-                icon="users"
-                tone="plain"
-                count={n}
-                countKind="quiet"
-                countLabel={t.groups.count({ n })}
-                current={!elsewhere && !!chosen && groupKey(chosen) === groupKey(g)}
-                onSelect={() => showGroup(g)}
-                menu={
-                  items.length > 0 ? (
-                    <Menu narrow items={items} label={t.groups.menu({ name: g.name })}>
-                      {(trigger) => <IconButton icon="more" label={t.groups.menu({ name: g.name })} iconSize={16} {...trigger} />}
-                    </Menu>
-                  ) : null
-                }
-              >
-                {book?.readOnly && <Lock label={t.collections.readOnly} />}
-              </FolderRow>
-            );
-          })}
-        </>
-      )}
-    </section>
+      {groups.map((g) => {
+        const items = itemsOf(g);
+        const n = g.members.length + g.addresses.length;
+        const book = books.find((b) => b.id === g.addressBookId);
+        return (
+          <FolderRow
+            key={groupKey(g)}
+            name={g.name}
+            icon="users"
+            tone="plain"
+            count={n}
+            countKind="quiet"
+            countLabel={t.groups.count({ n })}
+            current={!elsewhere && !!chosen && groupKey(chosen) === groupKey(g)}
+            onSelect={() => showGroup(g)}
+            menu={
+              items.length > 0 ? (
+                <Menu narrow items={items} label={t.groups.menu({ name: g.name })}>
+                  {(trigger) => <IconButton icon="more" label={t.groups.menu({ name: g.name })} iconSize={16} {...trigger} />}
+                </Menu>
+              ) : null
+            }
+          >
+            {book?.readOnly && <Lock label={t.collections.readOnly} />}
+          </FolderRow>
+        );
+      })}
+    </ColumnPart>
   );
 }

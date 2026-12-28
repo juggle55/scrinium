@@ -15,6 +15,8 @@ import { photoChanged } from "./known";
 export type FormState = {
   /** Fills a new contact in, */
   prefill?: { firstName: string; lastName: string; email: string };
+  /** into this address book, */
+  book?: number;
   /** or this one is changed. */
   edit?: number;
   /** Input that was not saved when the form was closed, see contactKeeper. */

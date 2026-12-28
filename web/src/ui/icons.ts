@@ -2,6 +2,7 @@
 // same as in docs/ui/icons.json; a test compares them. The others were drawn for pages
 // that have no design.
 export const icons = {
+  addressBook: "M6.5 3.5H18a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 18V6a2.5 2.5 0 0 1 2.5-2.5zM4 18a2.5 2.5 0 0 1 2.5-2.5H19M9 8h6",
   archive: "M4 4h16a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 9v10h14V9M10 13h4",
   back: "M15 5l-7 7 7 7",
   bell: "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16zM10 20a2 2 0 0 0 4 0",

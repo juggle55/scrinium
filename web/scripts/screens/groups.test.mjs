@@ -24,7 +24,7 @@ const id = (api, name) => api.groups.find((g) => g.name === name).id;
 
 describe("groups of contacts", { concurrency: 4 }, () => {
 inBrowser("a group shows its contacts, and the way back shows all", "/contacts", wide, async (page) => {
-  await until(page, `${section} && ${rows} === "Alle Kontakte,Chor,Familie,Nachbarn"`);
+  await until(page, `${section} && ${rows} === "Chor,Familie,Nachbarn"`);
   await until(page, `${shown} !== ""`);
   const all = await ask(page, shown);
   await ask(page, `${row("Chor")}.click()`);

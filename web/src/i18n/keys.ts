@@ -123,6 +123,9 @@ export type Texts = {
     change: string;
     changeOne: (args: { name: string }) => string;
     create: string;
+    hidden: string;
+    hide: string;
+    more: (args: { name: string }) => string;
     name: string;
     readOnly: string;
     readOnlyNote: string;
@@ -132,6 +135,7 @@ export type Texts = {
     removed: (args: { name: string }) => string;
     save: string;
     serverReadOnly: string;
+    show: string;
     typeName: string;
   };
   app: {
@@ -311,6 +315,7 @@ export type Texts = {
     nothing: string;
     nothingInDays: (args: { n: number }) => string;
     nothingLeft: string;
+    others: string;
     outdated: string;
     previous: {
       day: string;
@@ -355,6 +360,7 @@ export type Texts = {
     calendarsFailed: (args: { reason: string }) => string;
     changeToContinue: string;
     contacts: (args: { n: number }) => string;
+    createIn: (args: { what: string; account: string }) => string;
     inAccount: (args: { account: string; name: string }) => string;
     lastSynced: (args: { time: string }) => string;
     loadingCalendars: string;

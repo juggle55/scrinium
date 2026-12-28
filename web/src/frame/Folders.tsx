@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { inAccount } from "../AccountSections";
 import { showDialog } from "../actions";
 import { letterOf, type MailAccount } from "../accounts.ts";
 import type { Mailbox, Role } from "../api";
@@ -19,20 +19,13 @@ import { accountPath, rulesPath } from "../settings/areas.ts";
 import { firstFolder, foldersOf, type MailShare } from "../shared.ts";
 import { shareLabel } from "../sharing";
 import { AccountRow } from "../ui/AccountRow";
+import { ColumnPart, type Fold } from "../ui/ColumnPart";
 import { FolderRow } from "../ui/FolderRow";
 import { IconButton } from "../ui/IconButton";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { useShares } from "../useShares";
 import { useOpenAccounts } from "./openAccounts";
 import { hasProblem, useStatuses } from "./statuses";
-
-/** A part of the column with a small heading. */
-const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="not-first:mt-3 not-first:border-t not-first:border-line not-first:pt-3">
-    <h2 className="px-2 pb-1 text-label font-semibold text-muted uppercase">{title}</h2>
-    {children}
-  </section>
-);
 
 type Props = { place: Place; /** The account whose folder is open, or 0. */ chosen: number; /** The same for what others share. */ share?: MailShare };
 
@@ -43,22 +36,22 @@ export function Folders({ place, chosen, share }: Props) {
   const opened = useOpenAccounts(accounts[0] && String(accounts[0].id));
   return (
     <>
-      <Part title={t.frame.allAccounts}>
+      <ColumnPart title={t.frame.allAccounts}>
         <Together place={place} accounts={accounts} />
-      </Part>
+      </ColumnPart>
       {accounts.length > 0 && (
-        <Part title={t.frame.accounts}>
+        <ColumnPart title={t.frame.accounts}>
           {accounts.map((a) => (
             <AccountFolders key={a.id} account={a} place={place} chosen={a.id === chosen} fold={opened(String(a.id))} />
           ))}
-        </Part>
+        </ColumnPart>
       )}
       {shares.length > 0 && (
-        <Part title={t.frame.shared}>
+        <ColumnPart title={t.frame.shared}>
           {shares.map((s) => (
             <SharedFolders key={s.id} share={s} place={place} chosen={s.id === share?.id} fold={opened(`s${s.id}`)} />
           ))}
-        </Part>
+        </ColumnPart>
       )}
     </>
   );
@@ -163,8 +156,6 @@ const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "
   inbox: "inbox", sent: "sent", drafts: "drafts", trash: "trash", junk: "junk", archive: "archive", later: "outbox",
 };
 
-type Fold = { open: boolean; onToggle: () => void };
-
 const nameAndAddress = ({ name, mail: { email } }: MailAccount) => (name === email ? email : `${name}, ${email}`);
 
 /** An account, and below it its folders, its own ones as a tree. */
@@ -197,7 +188,7 @@ function AccountFolders({ account, place, chosen, fold }: { account: MailAccount
       {fold.open && (
         <>
           <Tree folders={folders} place={place} editable={!account.readOnly} />
-          {!account.readOnly && <FolderRow name={t.folder.create} icon="add" tone="plain" depth={below} onSelect={() => showDialog({ kind: "folder", accountId: account.id })} menu={null} />}
+          {!account.readOnly && <FolderRow name={t.folder.create} icon="add" tone="plain" depth={inAccount} onSelect={() => showDialog({ kind: "folder", accountId: account.id })} menu={null} />}
         </>
       )}
     </div>
@@ -275,9 +266,6 @@ function FolderMenu({ folder, name, editable }: { folder: Mailbox; name: string;
   );
 }
 
-/** How far the folders of an account are to the right, in steps of the tree. */
-const below = 2.5;
-
 function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place: Place; editable?: boolean }) {
   return (
     <>
@@ -287,7 +275,7 @@ function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place:
           name={label}
           icon={mailbox.role ? icons[mailbox.role] : "folder"}
           tone={mailbox.role && mailbox.role !== "later" ? mailbox.role : "folder"}
-          depth={depth + below}
+          depth={depth + inAccount}
           count={mailbox.unread}
           countLabel={t.pages.unread({ n: mailbox.unread })}
           countKind="strong"

@@ -2,7 +2,7 @@
 
 import type {
   AnsweredInvitation, BirthdaySettings, BirthdaysChange, Calendar, CalendarAddress, CalendarEventDetails, CalendarPeriod, CalendarPreview, Calendars, ContactDetails,
-  DAVAccountStatus, EventAnswer, EventChange, EventRefusal, EventRemoval, EventTimes, NewEvent, NewSubscription, RemovedEvent, SavedEvent, SubscriptionChange,
+  DAVAccountStatus, NewCalendar, EventAnswer, EventChange, EventRefusal, EventRemoval, EventTimes, NewEvent, NewSubscription, RemovedEvent, SavedEvent, SubscriptionChange,
 } from "../apiTypes.ts";
 import { addDays, startOfDay, wall } from "../calendar/dates.ts";
 import { palette } from "../themes/data.ts";
@@ -26,8 +26,8 @@ type Surroundings = {
   subscribed?: "works" | "fails";
   /** There is an account with calendars. Otherwise, there is only what others share. */
   login: boolean;
-  /** The second one belongs to another account of the user, 91 instead of 90. */
-  ownServer: boolean;
+  /** The account of the first, second and third one. */
+  accountOf: (i: number) => number;
   statuses: () => DAVAccountStatus[];
   /** The calendars that others share, with their events. */
   shared: boolean;
@@ -41,10 +41,10 @@ type Surroundings = {
   changed: () => void;
 };
 
-export function fakeCalendar({ long, some, hidden: hiddenCalendars, onlyToRead, birthdays, subscribed, login, ownServer, statuses, shared, received, taskLists, address, contacts, changed }: Surroundings) {
+export function fakeCalendar({ long, some, hidden: hiddenCalendars, onlyToRead, birthdays, subscribed, login, accountOf, statuses, shared, received, taskLists, address, contacts, changed }: Surroundings) {
   const word = long ? more.word : "";
   const calendars: Calendar[] = more.calendars.map((name, i) => ({
-    id: i + 1, accountId: ownServer && i === 1 ? 91 : 90, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: onlyToRead || i === 2, serverReadOnly: onlyToRead || i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
+    id: i + 1, accountId: accountOf(i), name: long && i === 0 ? `${name} ${word}` : name, color: palette[i], readOnly: onlyToRead || i === 2, serverReadOnly: onlyToRead || i === 2, hidden: hiddenCalendars.includes(i + 1), unreadable: 0, invitations: i === 0,
   }));
   const born: BirthdaySettings = { shown: false, hidden: false, remind: "", ...birthdays };
   const feeds: Calendar[] = [];
@@ -99,6 +99,11 @@ export function fakeCalendar({ long, some, hidden: hiddenCalendars, onlyToRead, 
     const id = Number(/^\/[\w-]+\/(\d+)/.exec(path)?.[1]);
     switch (`${method} ${path.replace(/\/\d+(?=\/|$)/g, "/#")}`) {
       case "GET /calendars": return { calendars: [...(login ? calendars : []), ...feeds, ...(born.shown ? [{ id: 0, accountId: null, name: "", color: palette[3], readOnly: true, serverReadOnly: true, hidden: born.hidden, unreadable: 0, invitations: false, birthdays: true }] : []), ...received()], birthdays: { ...born }, statuses: statuses() } satisfies Calendars;
+      case "POST /calendars": {
+        const { accountId, name, color } = body as NewCalendar;
+        calendars.push({ id: 40 + calendars.length, accountId, name, color, readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false });
+        return null;
+      }
       case "PATCH /calendars/#": Object.assign([...calendars, ...feeds, ...taskLists].find((c) => c.id === id)!, body); return null;
       case "DELETE /calendars/#": taskLists.splice(taskLists.findIndex((c) => c.id === id), 1); return null;
       case "PATCH /calendars/birthdays": Object.assign(born, body as Partial<BirthdaysChange>); changed(); return null;

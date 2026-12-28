@@ -11,8 +11,11 @@ const shared = { sharedCalendars: true };
 const event = (id) => `document.querySelector('[data-view] [data-event^="${id}:"]')`;
 const panel = "document.querySelector('[data-panel]')";
 const column = "document.querySelector('nav[aria-label=Kalender]')";
-const section = (title) => `[...document.querySelectorAll("section")].find((s) => s.ariaLabel === ${JSON.stringify(title)})`;
+/** An account, or someone who shares something, with what is below. */
+const section = (title) => `[...document.querySelectorAll("nav [role=group]")].find((s) => s.ariaLabel === ${JSON.stringify(title)})`;
 const box = (title, name) => `[...(${section(title)}?.querySelectorAll("label") ?? [])].find((l) => l.innerText.includes(${JSON.stringify(name)}))?.querySelector("input")`;
+/** The same for what has no box, such as an address book. */
+const entry = (title, name) => `${section(title)}?.querySelector("span[title='${name}']")`;
 const options = (label) => `[...([...document.querySelectorAll("[data-panel] label")].find((l) => l.innerText.startsWith(${JSON.stringify(label)}))?.querySelectorAll("option") ?? [])].map((o) => o.text)`;
 const choose = (page, label, option) =>
   ask(page, `(() => { const s = [...document.querySelectorAll("[data-panel] label")].find((l) => l.innerText.startsWith(${JSON.stringify(label)})).querySelector("select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, [...s.options].find((o) => o.text === ${JSON.stringify(option)}).value); s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -28,7 +31,7 @@ inBrowser("shared calendars are below one's own, and can be hidden there", day, 
   assert.ok(await ask(page, `!!${box("Geteilt von tom", "Practice")}`));
   // They are not Robin's to change, so the only button opens and closes the list.
   assert.equal(await ask(page, `${section("Geteilt von anna")}.querySelectorAll("button").length`), 1);
-  assert.equal(await ask(page, `${section("Kalender")}.innerText.includes("Choir")`), false);
+  assert.equal(await ask(page, `${section("Scrinium")}.innerText.includes("Choir")`), false);
   await ask(page, `${box("Geteilt von anna", "Choir")}.click()`);
   await until(page, `!${event(801)} && ${event(822)} && ${box("Geteilt von anna", "Choir")} && !${box("Geteilt von anna", "Choir")}.checked`);
   await ask(page, `${box("Geteilt von anna", "Choir")}.click()`);
@@ -48,10 +51,10 @@ for (const [size, at] of [[wide, day], [phone, day], [wide, "/contacts"]]) {
       await until(page, fold);
     };
     await start();
-    assert.ok(await ask(page, `!!${box("Geteilt von anna", name)} && ${fold}.ariaExpanded === "true"`));
+    assert.ok(await ask(page, `!!${entry("Geteilt von anna", name)} && ${fold}.ariaExpanded === "true"`));
     assert.ok(await ask(page, `${fold}.getBoundingClientRect().height >= ${size === phone ? 48 : 44}`));
     await ask(page, `${fold}.click()`);
-    await until(page, `${fold}.ariaExpanded === "false" && !${box("Geteilt von anna", name)}`);
+    await until(page, `${fold}.ariaExpanded === "false" && !${entry("Geteilt von anna", name)}`);
     if (at === day) {
       // Its events stay, and the other list is another one.
       await until(page, `${event(801)} && ${box("Geteilt von tom", "Practice")}`);
@@ -62,17 +65,17 @@ for (const [size, at] of [[wide, day], [phone, day], [wide, "/contacts"]]) {
     await start();
     assert.equal(await ask(page, `${fold}.ariaExpanded`), "false");
     await ask(page, `${fold}.click()`);
-    await until(page, box("Geteilt von anna", name));
+    await until(page, entry("Geteilt von anna", name));
     assert.equal(await ask(page, "localStorage.getItem('scrinium.closedLists')"), null);
   }, shared);
 }
 
-for (const [at, title, name] of [[day, "Kalender", "Family"], ["/contacts", "Adressbücher", "Contacts"]]) {
-  inBrowser(`one's own list can be closed on ${at}, and new ones still created`, at, wide, async (page) => {
+for (const [at, title, name] of [[day, "Scrinium", "Family"], ["/contacts", "Scrinium", "Contacts"]]) {
+  inBrowser(`an account can be closed on ${at}, and new ones still created in it`, at, wide, async (page) => {
     const fold = `${section(title)}?.querySelector("button[aria-expanded]")`;
-    await until(page, `${fold} && ${box(title, name)}`);
+    await until(page, `${fold} && ${entry(title, name)}`);
     await ask(page, `${fold}.click()`);
-    await until(page, `${fold}.ariaExpanded === "false" && !${box(title, name)}`);
+    await until(page, `${fold}.ariaExpanded === "false" && !${entry(title, name)}`);
     // The lists of others are not concerned.
     assert.equal(await ask(page, `${section("Geteilt von anna")}.querySelector("button").ariaExpanded`), "true");
     assert.equal(await ask(page, `${section(title)}.querySelectorAll("button").length`), 2);
@@ -134,7 +137,7 @@ inBrowser("a new event can go to someone else, and then invites nobody", day, wi
 
 inBrowser("without a login of one's own, there is what others share", day, wide, async (page) => {
   await until(page, `${event(801)} && ${section("Geteilt von anna")}`);
-  assert.equal(await ask(page, `!!${section("Kalender")}`), false);
+  assert.equal(await ask(page, `!!${section("Scrinium")}`), false);
   await click(page, "Kontakte");
   await until(page, `document.querySelector("main, [data-list]").innerText.includes("Clara")`);
   assert.equal(await ask(page, "document.querySelectorAll('[data-list] li').length"), 1);
@@ -146,7 +149,7 @@ inBrowser("without a login and without shares, the page says how to get one", da
 
 inBrowser("a shared contact, and where it can go", "/contacts/901", wide, async (page) => {
   await until(page, `heading() === "Clara Wells" && ${section("Geteilt von anna")}`);
-  assert.ok(await ask(page, `document.querySelector("main").innerText.includes("Singers, geteilt von anna")`));
+  await until(page, `document.querySelector("main [title='Singers, geteilt von anna']")?.innerText.includes("anna · Singers")`);
   await click(page, "Kontakt ändern");
   await until(page, `document.querySelector("form select option")`);
   const books = await ask(page, `[...document.querySelectorAll("form select")].map((s) => [...s.options].map((o) => o.text)).find((o) => o.some((x) => x.includes("Singers")))`);
@@ -177,7 +180,7 @@ inBrowser("the owner has to connect the calendar server again", day, wide, async
 inBrowser("on phones, shared calendars are in the drawer", day, phone, async (page) => {
   await until(page, event(801));
   await click(page, "Menü");
-  await until(page, `${drawer}?.innerText.includes("Geteilt von anna")`);
+  await until(page, `${drawer}?.querySelector("[role=group][aria-label='Geteilt von anna']")`);
   const small = `[...${drawer}.querySelectorAll("label")].filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.innerText)`;
   assert.deepEqual(await ask(page, small), []);
   assert.equal(await ask(page, "document.documentElement.scrollWidth <= innerWidth"), true);

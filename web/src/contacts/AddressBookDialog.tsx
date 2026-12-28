@@ -6,9 +6,9 @@ import { reloadContacts } from "../queries";
 import { useForNew } from "../useShares";
 
 /** Creates an address book, or changes and deletes one. */
-export default function AddressBookDialog({ addressBook }: { addressBook?: AddressBook }) {
+export default function AddressBookDialog({ addressBook, accountId }: { addressBook?: AddressBook; accountId?: number }) {
   const before = { name: addressBook?.name ?? "", readOnly: !!addressBook?.readOnly };
-  const accounts = useForNew();
+  const accounts = useForNew(accountId);
   const locked = useLocked(addressBook?.accountId);
   return (
     <CollectionDialog

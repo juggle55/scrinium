@@ -123,10 +123,10 @@ export default function Overlays() {
       {dialog?.kind === "unsubscribe" && dialog.message.unsubscribe && <UnsubscribeDialog message={dialog.message} newsletter={dialog.message.unsubscribe} />}
       {dialog?.kind === "pickTemplate" && <PickTemplate onPick={dialog.onPick} />}
       {dialog?.kind === "saveTemplate" && <SaveTemplate content={dialog.content} />}
-      {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} />}
-      {dialog?.kind === "taskList" && <TaskListDialog list={dialog.list} />}
+      {dialog?.kind === "calendar" && <CalendarDialog calendar={dialog.calendar} accountId={dialog.accountId} />}
+      {dialog?.kind === "taskList" && <TaskListDialog list={dialog.list} accountId={dialog.accountId} />}
       {dialog?.kind === "subscription" && <SubscriptionDialog calendar={dialog.calendar} />}
-      {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} />}
+      {dialog?.kind === "addressBook" && <AddressBookDialog addressBook={dialog.addressBook} accountId={dialog.accountId} />}
       {dialog?.kind === "group" && <GroupDialog group={dialog.group} />}
       {dialog?.kind === "groupMembers" && <GroupMembers group={dialog.group} />}
       {dialog?.kind === "groupsOf" && <GroupsOf contact={dialog.contact} />}

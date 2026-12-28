@@ -41,8 +41,9 @@ export function ColumnContent({ user, place, chosen, share }: Props) {
   if (place.part === "contacts") {
     return (
       <>
-        <AddressBookList />
-        <GroupList elsewhere={place.duplicates} />
+        <AddressBookList elsewhere={place.duplicates}>
+          <GroupList elsewhere={place.duplicates} />
+        </AddressBookList>
         <DuplicatesRow current={!!place.duplicates} />
       </>
     );

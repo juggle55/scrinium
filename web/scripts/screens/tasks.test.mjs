@@ -244,7 +244,7 @@ inBrowser("the keyboard", "/tasks/today", wide, async (page, api) => {
 inBrowser("a list of someone else that can only be read", "/tasks/today", wide, async (page) => {
   await until(page, `!!${row(11)}`);
   assert.ok(await ask(page, `${box(11)}.disabled`));
-  assert.ok(await ask(page, "all('nav').some((n) => n.innerText.includes('Geteilt von tom'))"));
+  assert.ok(await ask(page, "!!document.querySelector('nav [role=group][aria-label=\"Geteilt von tom\"]')"));
   assert.equal(await ask(page, "[...document.querySelectorAll('[data-tasks] form option')].length"), 2);
   await ask(page, `${row(11)}.querySelector("button:last-of-type").click()`);
   await loaded(page);

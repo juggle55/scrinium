@@ -1,23 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
+import { AccountSections, inAccount } from "../AccountSections";
 import { showDialog } from "../actions";
 import { api, type TaskList } from "../api";
-import { useFold } from "../closedLists";
-import { useCollectionLabel } from "../davStatus";
 import { useNow } from "../calendar/shown";
 import { currentZone } from "../calendar/zone.ts";
-import { FoldSection } from "../FoldSection";
 import { t } from "../i18n";
 import { Lock } from "../parts";
 import { reloadShares, taskListsQuery, updateNow } from "../queries";
 import { navigate, usePageState, usePath } from "../router";
 import { besideForm } from "../place.ts";
-import { byOwner } from "../shared.ts";
 import { filled } from "../themes/data.ts";
 import { CreateButton } from "../ui/CreateButton";
 import { FolderRow } from "../ui/FolderRow";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
-import { useCanCreate } from "../useShares";
 import { readTasks, viewPath, waitingToday, type TaskView } from "./tasks.ts";
 import { openNew, useOpenTasks, type PageState } from "./useTasks.ts";
 
@@ -38,27 +34,13 @@ const views = [
   ["done", "check"],
 ] as const;
 
-/** By when tasks are due, and below that the lists. */
+/** By when tasks are due, and below that the lists of each account and of others. */
 export function TaskColumn() {
   const { view } = readTasks(besideForm(usePath()));
   const { tasks } = useOpenTasks();
   const { data } = useQuery(taskListsQuery);
-  const fold = useFold("tasks");
-  const canCreate = useCanCreate();
-  const label = useCollectionLabel();
   const now = useNow();
   const waiting = waitingToday(tasks, now, currentZone());
-  const own = data?.lists.filter((l) => !l.owner) ?? [];
-  const lists = (title: string, items: TaskList[], owner?: string, note?: string) => {
-    const create = !owner && canCreate ? { label: t.taskList.create, run: () => showDialog({ kind: "taskList" }) } : undefined;
-    return (
-      <FoldSection key={title} title={title} fold={fold(owner)} create={create} note={note}>
-        {items.map((l) => (
-          <ListRow key={l.id} list={l} name={owner ? l.name : label(l)} current={view === l.id} />
-        ))}
-      </FoldSection>
-    );
-  };
   return (
     <>
       {views.map(([name, icon]) => (
@@ -73,13 +55,22 @@ export function TaskColumn() {
           onSelect={() => navigate(viewPath(name))}
         />
       ))}
-      {(own.length > 0 || canCreate) && lists(t.taskList.lists, own)}
-      {byOwner(data?.lists ?? []).map(({ owner, items }) => lists(t.received.fromOwner({ owner: owner.name }), items, owner.name, owner.stopped ? t.received.states.stoppedDav({ owner: owner.name }) : undefined))}
+      {data && (
+        <div className="mt-3 border-t border-line pt-3">
+          <AccountSections
+            kind="tasks"
+            items={data.lists}
+            statuses={data.statuses}
+            row={(l) => <ListRow key={l.id} list={l} current={view === l.id} />}
+            create={{ label: t.taskList.create, run: (accountId) => showDialog({ kind: "taskList", accountId }) }}
+          />
+        </div>
+      )}
     </>
   );
 }
 
-function ListRow({ list: l, name, current }: { list: TaskList; /** With its account, if there are several. */ name: string; current: boolean }) {
+function ListRow({ list: l, current }: { list: TaskList; current: boolean }) {
   const hide = () =>
     void updateNow(
       taskListsQuery.queryKey,
@@ -88,7 +79,8 @@ function ListRow({ list: l, name, current }: { list: TaskList; /** With its acco
     );
   return (
     <FolderRow
-      name={name}
+      name={l.name}
+      depth={inAccount}
       color={filled(l.color).backgroundColor}
       current={current}
       count={l.open}

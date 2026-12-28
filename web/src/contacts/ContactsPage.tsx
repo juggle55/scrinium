@@ -29,7 +29,8 @@ import { useRowFocus } from "../useRowFocus";
 import Avatar from "./Avatar";
 import ContactDetails from "./ContactDetails";
 import ContactForm from "./ContactForm";
-import { chooseGroup, useChosenGroup, useWriteToGroup } from "./changeGroups";
+import { chooseAll, useChosenBook, useChosenGroup, useWriteToGroup } from "./changeGroups";
+import { useBookOrigin, type BookOrigin } from "./origin";
 import { useGroupItems } from "./GroupList";
 import { filterContacts, searchable, secondLine, sortContacts } from "./contacts.ts";
 import Duplicates from "./Duplicates";
@@ -84,13 +85,18 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
 
   const list = books.data?.addressBooks;
   const group = useChosenGroup();
+  const book = useChosenBook();
   const members = group?.members;
   const sorted = useMemo(() => {
     const shown = new Set(list?.filter((b) => !b.hidden).map((b) => b.id));
     const inGroup = members && new Set(members); // also those in address books that are hidden
-    return sortContacts(contacts.data?.filter((c) => (inGroup ? inGroup.has(c.id) : shown.has(c.addressBookId))) ?? [], order, locale).map(searchable);
-  }, [contacts.data, list, order, locale, members]);
+    // One that is chosen shows also if it is hidden among all of them.
+    return sortContacts(contacts.data?.filter((c) => (inGroup ? inGroup.has(c.id) : book ? c.addressBookId === book.id : shown.has(c.addressBookId))) ?? [], order, locale).map(searchable);
+  }, [contacts.data, list, order, locale, members, book?.id]);
   const found = useMemo(() => filterContacts(sorted, filter), [sorted, filter]);
+  // Whose contact it is only says something where there are those of several.
+  const originOf = useBookOrigin();
+  const several = useMemo(() => new Set(sorted.map((c) => originOf(c.contact.addressBookId)?.key)).size > 1, [sorted, originOf]);
 
   const create = useNewContact();
   const open = id !== undefined || duplicates || !!form || !!writing;
@@ -129,14 +135,14 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
         className={`relative min-h-0 w-full min-w-0 flex-col bg-surface-list outline-none ${listColumn.large} ${open && !beside ? "hidden" : "flex"}`}
       >
         <ListHead
-          title={group ? group.name : t.contacts.title}
+          title={group?.name ?? book?.name ?? t.contacts.title}
           detail={count}
           below={open}
           opens={t.addressBook.addressBooks}
           actions={
             <>
               {group && <GroupMenu group={group} />}
-              {group && <IconButton icon="close" label={t.groups.close} onClick={() => chooseGroup(undefined)} />}
+              {(group || book) && <IconButton icon="close" label={t.groups.close} onClick={chooseAll} />}
             </>
           }
         />
@@ -184,7 +190,7 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
           </button>
         )}
         {found.length > 0 ? (
-          <Rows contacts={found} selected={id} isOpen={open} writing={!!writing} hidden={open && !beside} floating={phone && !!create} onOpen={show} />
+          <Rows contacts={found} selected={id} isOpen={open} writing={!!writing} hidden={open && !beside} floating={phone && !!create} originOf={several ? originOf : undefined} onOpen={show} />
         ) : (
           !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : group ? t.groups.empty : t.contacts.none}</p>
         )}
@@ -274,10 +280,10 @@ function Order({ order }: { order: ContactOrder }) {
   );
 }
 
-type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** The form for a message is open. */ writing: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; onOpen: (id: number) => void };
+type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** The form for a message is open. */ writing: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; /** Whose they are, if that says something. */ originOf?: (book: number) => BookOrigin | undefined; onOpen: (id: number) => void };
 
 /** Draws only the rows on screen. */
-function Rows({ contacts, selected, isOpen, writing, hidden, floating, onOpen }: RowsProps) {
+function Rows({ contacts, selected, isOpen, writing, hidden, floating, originOf, onOpen }: RowsProps) {
   const phone = useScreen() === "phone";
   const height = useMemo(() => pixels(phone ? personRowHeight.phone : personRowHeight.computer), [phone]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -319,7 +325,7 @@ function Rows({ contacts, selected, isOpen, writing, hidden, floating, onOpen }:
               className="absolute inset-x-0 top-0"
               style={{ height, transform: `translateY(${row.start}px)` }}
             >
-              <PersonRow name={c.name || t.contacts.noName} detail={secondLine(c)} current={c.id === selected} tabStop={row.index === tabStop} onOpen={() => onOpen(c.id)}>
+              <PersonRow name={c.name || t.contacts.noName} detail={secondLine(c)} current={c.id === selected} tabStop={row.index === tabStop} origin={originOf?.(c.addressBookId)} onOpen={() => onOpen(c.id)}>
                 <Avatar contact={c} address={c.emails[0]} size={40} />
               </PersonRow>
             </li>

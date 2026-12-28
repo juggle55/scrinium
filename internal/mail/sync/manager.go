@@ -259,6 +259,13 @@ func (m *Manager) hold(accountID int64, change func() error) error {
 	return change()
 }
 
+// settled waits until nobody holds an account.
+func (m *Manager) settled(accountID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.awaitHeld(accountID)
+}
+
 // awaitHeld waits until nobody holds an account. The caller has the lock, which is free
 // meanwhile.
 func (m *Manager) awaitHeld(accountID int64) {

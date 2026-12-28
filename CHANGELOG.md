@@ -62,6 +62,7 @@ Less to do by hand (milestone M14).
   Podman next to each other, and `docs/backup.md` how to move between them.
 - **For a Raspberry Pi or a NAS:** the image is there for arm64, too.
 - **The backup script** works with Podman and Docker.
+- **Moving a message while Scrinium creates a folder** no longer fails now and then, such as when several are put away for the first time.
 - **Clearer messages at the start:** if the key is missing or cannot be read, or if another program uses the port, the log says what to do.
 
 ## v0.13.0

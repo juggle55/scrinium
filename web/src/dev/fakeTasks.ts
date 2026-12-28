@@ -48,6 +48,8 @@ export function fakeTasks(madeUp: MadeUpTask[], { lists, received, many, statuse
   }
   let before: TaskDetails[] = [];
   let version = 1;
+  /** What another program changes right before the page does, so that the page cannot know. */
+  let justBefore: { id: number; change: Partial<TaskDetails> } | undefined;
   const short = ({ notes: _, url: __, when: ___, recurrence: ____, reminders: _____, ...x }: TaskDetails): Task => x;
   const text = (code: ServerText[number]["code"], text: string) => [{ code, text }] as ServerText;
   const conflict = (current: TaskDetails | null) => refused(409, { error: text("taskConflict", "Someone else has changed it."), reason: current ? "changed" : "deleted", current } satisfies TaskRefusal);
@@ -126,6 +128,10 @@ export function fakeTasks(madeUp: MadeUpTask[], { lists, received, many, statuse
         case "GET /tasks/#": return give(x);
         case "PUT /tasks/#": {
           const { etag, listId, parentId, ...fields } = body as TaskChange;
+          if (x && justBefore?.id === id) {
+            Object.assign(x, justBefore.change, { etag: String(++version) });
+            justBefore = undefined;
+          }
           if (x?.etag !== etag) {
             return give(conflict(x ?? null));
           }
@@ -154,6 +160,10 @@ export function fakeTasks(madeUp: MadeUpTask[], { lists, received, many, statuse
     changeElsewhere(id: number, change: Partial<TaskDetails>) {
       Object.assign(tasks.find((t) => t.id === id)!, change, { etag: String(++version) });
       publish("calendar.changed", {});
+    },
+    /** The same, but only when the next change of the page arrives. */
+    changeJustBefore(id: number, change: Partial<TaskDetails>) {
+      justBefore = { id, change };
     },
     removeElsewhere(id: number) {
       tasks.splice(tasks.findIndex((t) => t.id === id), 1);

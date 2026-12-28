@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, inBrowser, phone, press, quiet, tooSmall, until, wide } from "../browser.mjs";
 import { panel, pick } from "../panel.mjs";
 
 const grandma = "1:";
@@ -502,6 +502,7 @@ inBrowser("participants are asked about, also on the way back", week, wide, asyn
 
 inBrowser("someone else has changed the event meanwhile", week, wide, async (page, api) => {
   await until(page, event(breakfast));
+  await quiet(api); // it loads everything again when it is connected, and would know
   const theirs = api.events.find((e) => e.eventId === 5);
   Object.assign(theirs, { etag: "7", start: "2026-12-24T06:45:00.000Z", times: { ...theirs.times, start: "2026-12-24T07:45" } }); // and nobody has said so
   await pull(page, breakfast, 1, 0);

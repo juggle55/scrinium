@@ -1,8 +1,10 @@
 # Setting up calendar and contacts
 
 Scrinium does not store calendars and contacts itself. They live on a CalDAV and
-CardDAV server, which your phone can use directly, too. The units in `deploy/` run
-[Radicale](https://radicale.org/) for this, next to Scrinium in one pod.
+CardDAV server, which your phone can use directly, too. The files in `deploy/` run
+[Radicale](https://radicale.org/) for this, next to Scrinium.
+
+**Where a command begins with `podman`, write `docker` if you use Docker.**
 
 - [Creating users](#creating-users)
 - [Connecting Scrinium](#connecting-scrinium)
@@ -17,7 +19,13 @@ CardDAV server, which your phone can use directly, too. The units in `deploy/` r
 ## Creating users
 
 Radicale has its own users and passwords. It does not start without the first
-one, so create it before starting the pod. The command asks for a password:
+one, so create it before the first start. The command asks for a password. With Docker:
+
+```sh
+docker compose run --rm --entrypoint htpasswd radicale -B -c /var/lib/radicale/users me
+```
+
+With Podman:
 
 ```sh
 podman run --rm -it -v radicale-data:/var/lib/radicale --entrypoint htpasswd \
@@ -39,11 +47,8 @@ from the internet.
 
 ## Connecting Scrinium
 
-`deploy/scrinium.container` already contains the address:
-
-```ini
-Environment=SCRINIUM_DAV_URL=http://localhost:5232
-```
+The files in `deploy/` already contain the address, `SCRINIUM_DAV_URL`: `http://radicale:5232` in `compose.yaml`, where each container has a
+name in their network, and `http://localhost:5232` in `scrinium.container`, because containers in a pod share `localhost`.
 
 It is the address as Scrinium reaches the server, not the one your phone uses.
 Only you as the administrator can set it. Then each user opens **Accounts** in the settings of
@@ -149,7 +154,9 @@ The proxy has to **remove `/radicale` from the path** and name it in the header
 `X-Script-Name`. Otherwise Radicale refuses the requests or answers with wrong
 addresses.
 
-Caddy:
+With `compose.caddy.yaml`, remove the `#` in front of these lines in the `Caddyfile`, and restart Caddy.
+
+A Caddy of your own:
 
 ```
 mail.example.org {
@@ -181,7 +188,7 @@ Radicale user name and password. If the program asks for a complete address, use
 `https://mail.example.org/radicale/`. Android needs an app for this, such as DAVx⁵.
 
 If you use calendar and contacts only in Scrinium, leave this out and remove the line with
-port 5232 from `scrinium.pod`.
+port 5232 from `scrinium.pod`, or that with `RADICALE_PORT` from `compose.yaml`.
 
 ## Moving from the single container
 
@@ -229,7 +236,7 @@ Every user can add the calendars and contacts of other servers, next to the buil
 ## Another server in place of Radicale
 
 Any CalDAV server can take Radicale's place: set `SCRINIUM_DAV_URL` to its address
-and leave out `radicale.container`. Scrinium is tested with Radicale and with
+and leave out `radicale.container`, or use `compose.mail.yaml` with the address in it. Scrinium is tested with Radicale and with
 [RustiCal](https://github.com/lennart-k/rustical), which needs an app token instead
 of the password.
 

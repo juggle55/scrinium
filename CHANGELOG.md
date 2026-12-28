@@ -58,6 +58,11 @@ Less to do by hand (milestone M14).
   older version without a backup, so make one first.
 - **Scrinium starts on slow disks, too.** It gave up if opening the database took more than five seconds, for example after a crash.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
+- **With Docker, too:** `deploy/compose.yaml` runs Scrinium and Radicale with one file, and there are two more for mail only and for HTTPS with Caddy. The README shows Docker and
+  Podman next to each other, and `docs/backup.md` how to move between them.
+- **For a Raspberry Pi or a NAS:** the image is there for arm64, too.
+- **The backup script** works with Podman and Docker.
+- **Clearer messages at the start:** if the key is missing or cannot be read, or if another program uses the port, the log says what to do.
 
 ## v0.13.0
 

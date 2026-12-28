@@ -15,6 +15,8 @@ pages in `docs/architecture/` about what you change, and the task brief in
 - `make services-up && make seed` for test servers: GreenMail (IMAP/SMTP), Dovecot (IMAP),
   Radicale and RustiCal (CalDAV/CardDAV); `make rustical-user` once for a
   RustiCal user
+- `make compose-test` after changing `deploy/` or the image: from nothing to the first mail, with a backup and an update.
+  The names of containers and volumes are the same in `compose.yaml` and the Quadlet units, because the docs rely on it
 
 ## Rules
 

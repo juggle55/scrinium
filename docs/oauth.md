@@ -34,7 +34,33 @@ of this. Outlook.com and Microsoft 365 accept no passwords.
    `https://mail.example.org/api/v1/oauth/callback`
 4. Copy the client ID and the **client secret**. Google shows the secret only
    once.
-5. Give both to Scrinium. With Podman:
+5. Give both to Scrinium. With Docker, next to `compose.yaml`:
+
+   ```sh
+   printf %s 'the client secret' > secrets/google.secret && chmod 644 secrets/google.secret
+   ```
+
+   In a new file `compose.oauth.yaml`:
+
+   ```yaml
+   services:
+     scrinium:
+       secrets: [scrinium-google]
+   secrets:
+     scrinium-google:
+       file: ./secrets/google.secret
+   ```
+
+   In `.env`, with the other files that you use:
+
+   ```ini
+   COMPOSE_FILE=compose.yaml:compose.oauth.yaml
+   SCRINIUM_PUBLIC_URL=https://mail.example.org
+   SCRINIUM_GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com
+   SCRINIUM_GOOGLE_CLIENT_SECRET_FILE=/run/secrets/scrinium-google
+   ```
+
+   Then run `docker compose up -d`. With Podman:
 
    ```sh
    printf %s 'the client secret' | podman secret create scrinium-google -
@@ -109,7 +135,33 @@ This covers Outlook.com (also Hotmail, Live and MSN) and Microsoft 365.
 4. Under **Certificates & secrets**, create a **client secret** and copy its
    *Value*, which is shown only once. Note when it expires: after 24 months at
    most.
-5. Give the application (client) ID and the secret to Scrinium. With Podman:
+5. Give the application (client) ID and the secret to Scrinium. With Docker, next to `compose.yaml`:
+
+   ```sh
+   printf %s 'the client secret' > secrets/microsoft.secret && chmod 644 secrets/microsoft.secret
+   ```
+
+   In a new file `compose.oauth.yaml`:
+
+   ```yaml
+   services:
+     scrinium:
+       secrets: [scrinium-microsoft]
+   secrets:
+     scrinium-microsoft:
+       file: ./secrets/microsoft.secret
+   ```
+
+   In `.env`, with the other files that you use:
+
+   ```ini
+   COMPOSE_FILE=compose.yaml:compose.oauth.yaml
+   SCRINIUM_PUBLIC_URL=https://mail.example.org
+   SCRINIUM_MICROSOFT_CLIENT_ID=11111111-2222-3333-4444-555555555555
+   SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE=/run/secrets/scrinium-microsoft
+   ```
+
+   Then run `docker compose up -d`. With Podman:
 
    ```sh
    printf %s 'the client secret' | podman secret create scrinium-microsoft -
@@ -136,7 +188,8 @@ and to allow IMAP and "Authenticated SMTP" for the mailbox.
 ### When the client secret expires
 
 Scrinium then says so for every Microsoft account. Nobody has to sign in again,
-unless it takes longer than 90 days. Create a new secret as in step 4, then:
+unless it takes longer than 90 days. Create a new secret as in step 4. With Docker, write it into `secrets/microsoft.secret` as in step 5, and run
+`docker compose restart scrinium`. With Podman:
 
 ```sh
 podman secret rm scrinium-microsoft

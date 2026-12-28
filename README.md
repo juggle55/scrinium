@@ -37,7 +37,7 @@ small server.
   list, sort and search.
 - **Small footprint:** one static Go binary, one SQLite file, no Postgres, no
   Redis, no object storage. Tens of MB of RAM.
-- **Easy to run:** Podman Quadlet units for one pod: Scrinium, and Radicale for
+- **Easy to run:** with Docker or Podman, on amd64 and arm64: Scrinium, and Radicale for
   calendars and contacts. Backups are made while it runs. For mail only, one container is enough.
 - **Calendar and contacts** of your mail provider, of any other CalDAV server, or stored in Radicale
   running next to Scrinium in the same pod. Phones sync with Radicale
@@ -77,7 +77,7 @@ or tickets, AI features.
 
 ## Quick start (development)
 
-Requirements: Go 1.27+, Node 24+, Podman (for the test servers and image).
+Requirements: Go 1.27+, Node 24+, Podman or Docker (for the test servers and image).
 
 ```sh
 make deps        # first time: go mod tidy + npm ci
@@ -103,32 +103,79 @@ Tests that need a server are skipped while it is not running. Those for RustiCal
 also need `SCRINIUM_TEST_RUSTICAL`, which `make rustical-user` prints.
 
 Other targets: `make test`, `make build`, `make run`, `make container`,
-`make pod-up` (image + Radicale + GreenMail as one pod). `make help` lists
-them all.
+`make app-up` (the image next to the test servers) and `make compose-test` (tries `deploy/compose.yaml` from nothing to the first mail).
+`make help` lists them all.
 
-## Running it (Podman)
+## Running it
+
+Scrinium and Radicale, the server for calendars and contacts, run next to each other in two containers, for PCs and servers
+(amd64) and for a Raspberry Pi or a NAS with a 64-bit system (arm64). Choose one:
+
+- **[Docker](#docker),** with one file for Docker Compose. On a server, a NAS or your own computer.
+- **[Podman](#podman),** with units for systemd (Quadlet). Without root, and with updates by itself.
+
+Everything after that is the same for both, because the containers and volumes have the same names. **Where a command begins with `podman`,
+write `docker` if you use Docker.**
+
+### Docker
+
+You need Docker with Compose 2.24 or newer (`docker compose version`). In a new folder:
 
 ```sh
+curl -O https://raw.githubusercontent.com/juggle55/scrinium/main/deploy/compose.yaml
+
+# Once: the key that encrypts your mail passwords
+mkdir -m 700 secrets && docker run --rm ghcr.io/juggle55/scrinium keygen > secrets/scrinium.key && chmod 644 secrets/scrinium.key
+
+# Once: the first user of the calendar and contacts server, asks for a password
+docker compose run --rm --entrypoint htpasswd radicale -B -c /var/lib/radicale/users me
+
+docker compose up -d
+```
+
+- **The key** can only be reached by you and root, because nobody else may open the folder `secrets`. The file in it has to stay readable, or
+  Scrinium cannot use it.
+- **Settings** go into a file `.env` in the same folder. [`.env.example`](deploy/.env.example) has those to look at first; all of
+  them are [below](#configuration). `docker compose up -d` applies a change.
+- **For mail only,** without Radicale, also get [`compose.mail.yaml`](deploy/compose.mail.yaml) and leave out the
+  command for its user. The file says at the top what to write into `.env`.
+- **With HTTPS:** [`compose.caddy.yaml`](deploy/compose.caddy.yaml) and its [`Caddyfile`](deploy/Caddyfile) add Caddy, which gets a
+  certificate for your domain by itself. What belongs into `.env` is at the top of the first one.
+- **Updates:** `docker compose pull && docker compose up -d`. Make a [backup](docs/backup.md) first.
+- **If a port is in use** ("port is already allocated"), choose another one with `SCRINIUM_PORT` or `RADICALE_PORT` in `.env`.
+
+`podman compose` can use the same files, but the units below fit Podman better.
+
+### Podman
+
+```sh
+git clone https://github.com/juggle55/scrinium.git && cd scrinium
+
 # Once: the key that encrypts your mail passwords
 podman run --rm ghcr.io/juggle55/scrinium keygen | podman secret create scrinium-key -
-
-mkdir -p ~/.config/containers/systemd
-cp deploy/scrinium.pod deploy/*.container ~/.config/containers/systemd/
 
 # Once: the first user of the calendar and contacts server, asks for a password
 podman run --rm -it -v radicale-data:/var/lib/radicale --entrypoint htpasswd \
   ghcr.io/kozea/radicale:3.9.4 -B -c /var/lib/radicale/users me
 
+mkdir -p ~/.config/containers/systemd
+cp deploy/scrinium.pod deploy/*.container ~/.config/containers/systemd/
 systemctl --user daemon-reload
 systemctl --user start scrinium-pod
+loginctl enable-linger "$USER"   # keeps it running after you log out
 ```
 
-This starts Scrinium and Radicale in one pod. [docs/calendar.md](docs/calendar.md)
-explains how to connect them and your phone, and how to
-**move from the single container** of earlier versions. That one keeps working; to
-run Scrinium for mail only, see the comment in `deploy/scrinium.container`.
+- **The key** is a secret of Podman.
+- **Settings** go into `~/.config/containers/systemd/scrinium.container`, as lines with `Environment=`. Then run
+  `systemctl --user daemon-reload` and `systemctl --user restart scrinium-pod`.
+- **For mail only,** without Radicale, see the comment in `deploy/scrinium.container`. The single container of earlier versions
+  keeps working, too, and [docs/calendar.md](docs/calendar.md#moving-from-the-single-container) explains how to move from it.
+- **Updates:** `podman auto-update` installs the next release, and `systemctl --user enable --now podman-auto-update.timer` does that every night.
+- **If a port is in use,** change `PublishPort` in `scrinium.pod`.
 
-**Back up the key** somewhere other than the data volume:
+### Keep the key
+
+**Save the key** somewhere other than the data. With Docker, it is the file `secrets/scrinium.key`. With Podman, this shows it:
 
 ```sh
 podman secret inspect --showsecret --format '{{.SecretData}}' scrinium-key
@@ -138,9 +185,12 @@ A backup does not contain it, on purpose: whoever gets hold of
 one cannot read your mail passwords. If you lose the key, nothing else is
 lost, but every mail password has to be entered again.
 
-[docs/backup.md](docs/backup.md) explains how to back up the rest every night, and how to go back.
+[docs/backup.md](docs/backup.md) explains how to back up the rest every night, how to go back, and how to move between Docker and
+Podman. [docs/calendar.md](docs/calendar.md) explains how to connect the calendar server and your phone.
 
-Then create the first user. Open Scrinium in a browser and enter the setup code, a name and a password. The code is
+### The first user
+
+Open Scrinium in a browser, at `http://localhost:8080` on the same computer, and enter the setup code, a name and a password. The code is
 in the log, so that nobody else can do that before you, and there is a new one with every start:
 
 ```sh
@@ -173,13 +223,18 @@ calendars or contacts. What a command changes reaches open pages within half a m
 
 Everyone changes their own password in the settings, under "Security".
 
-It listens on `127.0.0.1:8080`; put a reverse proxy with TLS in front.
+### From other devices
 
-Container images are published to `ghcr.io/juggle55/scrinium` by the CI workflow:
+Scrinium only listens on `127.0.0.1:8080`. To use it from other computers and phones, put a [reverse proxy](#reverse-proxy) with HTTPS in front.
+Without HTTPS, nobody can log in from another device.
+
+### Versions
+
+The images are at `ghcr.io/juggle55/scrinium`:
 
 | Tag | |
 |-----|---|
-| `latest` | The last release. The unit files use it, and `podman auto-update` installs the next one |
+| `latest` | The last release. The files in `deploy/` use it |
 | `0.13.0` | This release, and never another one |
 | `edge` | What is in `main` right now, to try new things out. It may have mistakes |
 
@@ -204,6 +259,8 @@ with the password and add new ones. If Scrinium can be reached at several addres
 
 ### Reverse proxy
 
+`deploy/compose.caddy.yaml` is an example that does all of this by itself. For a proxy of your own:
+
 - **TLS is required.** The session cookie is only sent over HTTPS, and browsers install Scrinium
   as an app only then.
 - **Pass the `Host` header through unchanged.** Scrinium compares it with the
@@ -219,7 +276,8 @@ with the password and add new ones. If Scrinium can be reached at several addres
   setting all clients share the proxy's address, so one attacker can delay
   logins for everyone by up to 15 minutes. The address to enter is the one
   Scrinium sees, which with containers is often not the proxy's own: log in
-  with a wrong password and look for `msg="failed login" ip=...` in the log.
+  with a wrong password and look for `msg="failed login" ip=...` in the log. With rootless Docker or Podman, the proxy in a container may see
+  the same address for everyone, too.
 - **Allow large requests.** Attachments are uploaded one by one, up to the
   limit below. nginx refuses more than 1 MB by default and needs
   `client_max_body_size 30m;`.
@@ -278,8 +336,8 @@ a server does not answer in time, try again later.
 cmd/scrinium/         main: config, startup, graceful shutdown, healthcheck, keygen and user commands
 internal/             the backend, see the packages in docs/architecture.md
 web/                  React + Vite + Tailwind frontend, embedded via web/embed.go
-deploy/               Podman Quadlet units
-dev/                  test servers (GreenMail, Dovecot, Radicale, RustiCal), dev pod, seed script
+deploy/               files for Docker Compose, units for Podman Quadlet, an example with Caddy, the backup script
+dev/                  test servers (GreenMail, Dovecot, Radicale, RustiCal), seed script, the test of compose.yaml
 docs/calendar.md      setting up calendar and contacts, phones
 docs/backup.md        making backups and going back
 docs/oauth.md         setting up the sign-in with Google and Microsoft

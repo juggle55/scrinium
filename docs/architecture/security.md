@@ -48,7 +48,7 @@
   that session, action or attempt (`internal/contain`), not Scrinium.
 - **Stored secrets** (the passwords and OAuth refresh tokens of accounts, all in `logins`)
   are encrypted with AES-256-GCM. The key is *not* in
-  the database: `SCRINIUM_SECRET_KEY_FILE` (Podman secret). Each value starts
+  the database: `SCRINIUM_SECRET_KEY_FILE` (a secret of Podman, or a file secret of Compose in a folder that only its owner can open). Each value starts
   with a version and a key id, so keys can be rotated later, and is bound to
   its row, so it cannot be copied to another account. Without a key Scrinium
   runs, but stores and reads no passwords. Cypht's idea of deriving the key

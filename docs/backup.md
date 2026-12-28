@@ -129,7 +129,7 @@ Scrinium empties its copy when it finds an empty server.
    ```
 
 2. Create Radicale's users again, see [calendar.md](calendar.md).
-3. Each user enters the login in the settings, under "Calendar and contacts", if it is another one, and
-   imports their file there.
+3. Each user enters the login in the settings, under "Accounts", if it is another one, and
+   imports their file under "Calendar and contacts".
 
 What was shared of them has to be shared again: the calendars are new ones.

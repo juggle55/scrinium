@@ -31,7 +31,7 @@ How the parts work, each on a page of its own:
 - [Languages](architecture/languages.md): texts, plurals and what differs between languages
 - [Security](architecture/security.md): logins, passwords, remote images, unsubscribing and passkeys
 - [Users, read-only connections and sharing](architecture/users.md): administrators, invitations, read-only connections and sharing
-- [One account for mail, calendars and contacts](architecture/accounts.md): what an account is from task 62 on, its logins and the built-in calendar server
+- [One account for mail, calendars and contacts](architecture/accounts.md): what an account is, its logins, finding a server and the built-in calendar server
 - [Gmail and Outlook.com: mail only](architecture/providers.md): signing in at Google and Microsoft
 - [Backup](architecture/backup.md): making and restoring backups
 - [The database](database.md): every table, what can be thrown away, the rules, and changing the schema
@@ -42,7 +42,7 @@ Scrinium is a **modular monolith**: one Go binary, shipped as one container,
 with a strict boundary between backend and frontend.
 
 - **Backend (Go):** JSON API under `/api/v1/`, background workers (one IMAP
-  sync worker per account, one DAV sync worker) as goroutines in the same
+  sync worker per account, two for its calendars and contacts) as goroutines in the same
   process, live updates to the browser via server-sent events.
 - **Frontend (React):** a single-page app built to static files and embedded
   with `go:embed`. It talks to the backend only through `/api/v1/`.
@@ -60,7 +60,7 @@ in the same process and its state lives in SQLite.
 
 ```
 internal/access            who may read or change what, with shares
-internal/accounts          mail accounts of each user
+internal/accounts          accounts of each user: mail, calendars and contacts, and their logins
 internal/auth              login, passkeys, sessions, users and invitations
 internal/backup            copies of the database: making, checking and restoring them
 internal/calendar          calendars, events and tasks
@@ -72,7 +72,7 @@ internal/contacts/vcard    reading, changing and merging vCards
 internal/contain           keeps a panic from ending the program
 internal/contentline       the lines that iCalendar and vCard consist of
 internal/dav               CalDAV/CardDAV client
-internal/davstore          login, sync, copy and writing, shared by calendar and contacts
+internal/davstore          sync, copy and writing for each account, shared by calendar and contacts
 internal/db                SQLite connection, embedded migrations, helpers for transactions
 internal/events            live updates for the browsers of a user
 internal/invalid           the error for input that the user has to correct
@@ -144,11 +144,10 @@ internal/webauthn          checking passkeys
   without exposing it.
 - Radicale uses htpasswd (bcrypt) authentication. Scrinium stores each
   user's Radicale credentials encrypted, like mail credentials. The address of
-  this built-in server is configured by the administrator. From task 62 on,
-  users can also add the calendars and contacts of other servers to their
-  accounts, as they add mail servers; a password still goes only to the server
-  it was entered for. Single
-  sign-on
+  this built-in server is configured by the administrator. Users can also add the
+  calendars and contacts of other servers, as they add mail servers, see
+  [accounts](architecture/accounts.md); a password goes only to the server
+  it was entered for. Single sign-on
   through Radicale's reverse-proxy header authentication is worth evaluating
   later.
 - The reverse proxy removes `/radicale` from the path and sends it as
@@ -340,3 +339,7 @@ internal/webauthn          checking passkeys
 | 2026-12-28 | Values from a list are checked by the database (M15) | A state that does not exist would hide a message or a draft without an error. Languages and themes stay free, because they change without a migration |
 | 2026-12-28 | No statistics for SQLite; the order of joins is written down where it matters (M15) | Its plans are then the same for everyone and can be tested. SQLite would otherwise read the calendars and contacts of all users to sort those of one |
 | 2026-12-28 | The database is made smaller only when Scrinium starts, and only if half of it is empty (M15) | It takes exclusive use of the file. SQLite fills empty space again, so it is seldom worth it |
+| 2026-12-28 | Secrets move to a table of their own, `logins`, and the update needs the key (M15) | Mail and calendars can share a login, and changing the password in one place is enough. Secrets are sealed for their row, so they cannot move without being opened. Stopping without a key loses nothing; going on would lose every password |
+| 2026-12-28 | An account has two addresses for calendars and contacts, and a collection has its user next to its account (M15) | Some providers have a server for each. The user in the collection saves reading those of everyone, and a foreign key over both keeps them right |
+| 2026-12-28 | A login goes to another host only after the user has allowed that host by name (M15) | Some large providers keep the data on another host than the one that is known. Following by itself would hand the password to whoever can change an answer |
+| 2026-12-28 | Moving, merging and groups stay within one account (M15) | Members of a group are named by a number that only one server knows, and moving between servers can lose what the other does not store |

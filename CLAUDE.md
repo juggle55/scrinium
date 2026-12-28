@@ -24,9 +24,11 @@ pages in `docs/architecture/` about what you change, and the task brief in
 - The IMAP servers are the source of truth for mail. Never store full message
   bodies in SQLite. The only exception is what the user writes: drafts, their
   attachments and the outbox, which exist nowhere else until they are sent.
-- Radicale is the source of truth for calendars and contacts. Scrinium keeps
+- The calendar servers are the source of truth for calendars and contacts, Radicale by default. Scrinium keeps
   a complete, disposable cache in SQLite (raw iCalendar/vCard included) and
-  writes to Radicale first, with ETag preconditions.
+  writes to the server first, with ETag preconditions.
+- An account has mail, calendars and contacts, or both. Never send a password anywhere but to `logins.hosts`; see
+  `docs/architecture/accounts.md`.
 - One binary: backend and frontend talk only through `/api/v1/`. Background
   work runs as goroutines in the same process; no queues or extra services.
 - Migrations in `internal/db/migrations` are append-only: add a new numbered

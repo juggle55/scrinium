@@ -11,7 +11,8 @@ CardDAV server, which your phone can use directly, too. The units in `deploy/` r
 - [Phones and desktop programs](#phones-and-desktop-programs)
 - [Moving from the single container](#moving-from-the-single-container)
 - [Backup](#backup)
-- [Another server](#another-server)
+- [Calendars at your mail provider, or anywhere else](#calendars-at-your-mail-provider-or-anywhere-else)
+- [Another server in place of Radicale](#another-server-in-place-of-radicale)
 
 ## Creating users
 
@@ -45,13 +46,13 @@ Environment=SCRINIUM_DAV_URL=http://localhost:5232
 ```
 
 It is the address as Scrinium reaches the server, not the one your phone uses.
-Only you as the administrator can set it. Then each user opens **Calendar and contacts**
-in the settings of Scrinium and logs in with their Radicale user name and password.
-Scrinium stores the password encrypted, with the same key as mail passwords.
+Only you as the administrator can set it. Then each user opens **Accounts** in the settings of
+Scrinium, adds an account with **Calendar and contacts**, and enters their Radicale user name and password.
+The server is "Built-in server". Scrinium stores the password encrypted, with the same key as mail passwords.
 
-From then on Scrinium asks the server every two minutes for changes. The same page
-shows when that worked last, what went wrong, and how many events and contacts could
-not be read.
+From then on Scrinium asks the server every two minutes for changes. The list of accounts
+shows when that worked last and what went wrong. **Calendar and contacts** in the settings shows what each
+account has, and how many events and contacts could not be read.
 
 **Contacts** from all address books are suggested while you write a message, see
 [Contacts](#contacts).
@@ -212,7 +213,20 @@ Radicale's volume `radicale-data` holds the only complete copy of your calendars
 your phone, and Radicale's users. [backup.md](backup.md) explains how to save it together with
 Scrinium's database, and how to go back.
 
-## Another server
+## Calendars at your mail provider, or anywhere else
+
+Every user can add the calendars and contacts of other servers, next to the built-in one or without it. This needs nothing from the administrator.
+
+- **At your mail provider:** open the account in the settings and choose **Mail, calendar and contacts**. "Find" asks the
+  provider for the address. Most providers accept the login of the mail; some want an app password.
+- **Anywhere else:** add an account with **Calendar and contacts** and enter the address of the server, or only its domain and press "Find".
+- **If nothing is found,** look for "CalDAV" in the help pages of the provider and enter that address. Some have another one for contacts (CardDAV).
+- **If Scrinium names another host** and asks whether to allow it, the provider keeps your data there. Your password goes there only after you
+  have allowed it. Compare the name with the help pages first.
+- **Google and Microsoft** do not work here: Google's calendars need another kind of sign-in, and Microsoft has no CalDAV.
+- Events, tasks and contacts can be moved between the calendars and address books of one account, not between accounts.
+
+## Another server in place of Radicale
 
 Any CalDAV server can take Radicale's place: set `SCRINIUM_DAV_URL` to its address
 and leave out `radicale.container`. Scrinium is tested with Radicale and with
@@ -224,4 +238,4 @@ of the password.
 - If the server is on another machine, use `https://`. With `http://`, passwords
   cross the network without encryption, and Scrinium warns about it in the log.
 - Scrinium only sends passwords to this address. If the server points to another
-  host or port, connecting fails with a message that says so.
+  host or port, connecting fails with a message that names it.

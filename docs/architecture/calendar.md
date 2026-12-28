@@ -1,6 +1,7 @@
 # Calendar and contacts (M4, M5)
 
-Radicale is the source of truth. Scrinium is a CalDAV/CardDAV client with a
+The calendar servers are the source of truth, Radicale in the pod by default. An
+[account](accounts.md) has calendars and contacts, and there can be several. Scrinium is a CalDAV/CardDAV client with a
 **complete local cache in SQLite**, because searching, range queries ("this
 week") and address autocomplete while typing must answer in milliseconds, and
 CalDAV queries against a server that stores one file per item cannot.
@@ -34,9 +35,9 @@ therefore never read the raw text.
 6. If the user changes something through Scrinium while a sync is running, that sync
    stores nothing more and starts again: its answers may be from before the change.
 
-Calendars and contacts each have one goroutine, which works for all users (from task 62
-on: all accounts with calendars and contacts), one after the other, and a state of their own: trouble with one does not hold up the other. Only
-a refused login stops both. Who had an error waits
+Each account has one goroutine for its calendars and one for its contacts, each with a state of its own: trouble with one, or
+a slow server, does not hold up the others. Only
+a refused login stops both of an account. After an error, it waits
 10 seconds, then longer and longer, up to 15 minutes. If a login that worked before
 is refused three times in a row, the sync stops until the login is changed.
 
@@ -169,9 +170,9 @@ apply wherever the user is; for both, the browser sends its zone.
 
 - **They are in `dav_collections`,** marked as `subscribed` and always read-only. So the list, the periods, the search, shares, reminders and what
   is private work as for all others. `subscriptions` has the address and the state of loading.
-- **The sync with the server leaves them alone,** and so does removing or changing the login: the queries in `davstore.sql` say `NOT subscribed`
+- **The sync with the server leaves them alone,** and so does removing or changing an account: the queries in `davstore.sql` say `NOT subscribed`
   wherever they are about the server. Imports, exports and invitations do not look at them either.
-- **No login is needed.** Collections belong to a row in `dav_accounts`, so such a user has one with an empty name, which counts as no login.
+- **No account is needed.** They belong to their user, and their `account_id` is empty.
 - **The address can be a secret,** so it is sealed like a password. Only its host is shown and logged, and no error of `net/http` is passed on, because these
   name the address. It cannot be shown again or changed.
 - **Only `https` and only public addresses** (`publicnet`), also after each of at most five redirects. No addresses with a password.

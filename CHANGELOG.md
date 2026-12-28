@@ -49,6 +49,13 @@ Less to do by hand (milestone M14).
   With the keyboard, `Tab` leads to the line and the arrow keys move it. Each device remembers its own width.
 - **A new message that arrives at the moment when Scrinium opens the inbox** shows at once, also with servers that contradict themselves then. It could take up to five minutes.
 - A message that was moved away no longer shows in its old folder for some minutes if Scrinium was just looking there.
+- **Calendars and contacts from any server.** Each user can add those of their mail provider, or of any other CalDAV and CardDAV server, as many as they like. "Find" asks the
+  provider for the address. Google and Microsoft do not offer this.
+- **One account for all of it:** an account has mail, calendars and contacts, or both, with one name, one colour and, if you want, one login. The list is in the settings, under
+  "Accounts". Your login to the built-in calendar server is there now, too, as the account "Scrinium", with everything that was loaded.
+- **Trouble with one server** no longer holds up the others, and each account says for itself what is wrong.
+- **For administrators:** this update needs the secret key if there are stored passwords. Without it, Scrinium does not start, says so and changes nothing. There is no way back to an
+  older version without a backup, so make one first.
 - **The container image `latest` is always the last release now.** What is being worked on is in `edge`.
 
 ## v0.13.0

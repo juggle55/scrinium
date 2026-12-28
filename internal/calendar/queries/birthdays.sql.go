@@ -27,7 +27,7 @@ func (q *Queries) BirthdaySettings(ctx context.Context, id int64) (BirthdaySetti
 }
 
 const birthdays = `-- name: Birthdays :many
-SELECT k.object_id AS id, k.name, CAST(k.birthday AS TEXT) AS birthday FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+SELECT k.object_id AS id, k.name, CAST(k.birthday AS TEXT) AS birthday FROM dav_collections AS c CROSS JOIN contacts AS k ON k.collection_id = c.id
 WHERE k.birthday <> '' AND ((c.user_id = ?1 AND NOT c.hidden)
     OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden))
 ORDER BY c.user_id <> ?1, k.object_id
@@ -40,7 +40,8 @@ type BirthdaysRow struct {
 }
 
 // Of the address books that the user has not hidden, also those that others share. It must not
-// read the vCards, because photos make them large.
+// read the vCards, because photos make them large. The address books come first, see events.sql for
+// CROSS JOIN.
 func (q *Queries) Birthdays(ctx context.Context, userID int64) ([]BirthdaysRow, error) {
 	rows, err := q.db.QueryContext(ctx, birthdays, userID)
 	if err != nil {

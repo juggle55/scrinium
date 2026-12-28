@@ -2594,8 +2594,6 @@ export type TaskList = {
   serverReadOnly: boolean;
   hidden: boolean;
   unreadable: number;
-  /** withEvents means that it is among the calendars, too. */
-  withEvents: boolean;
   /**
    * noRepeats means that the server does not store repeating tasks: it has refused one,
    * or left out the repetition.

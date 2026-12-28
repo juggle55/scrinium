@@ -51,8 +51,6 @@ type TaskList struct {
 	ServerReadOnly bool `json:"serverReadOnly"`
 	Hidden         bool `json:"hidden"`
 	Unreadable     int  `json:"unreadable"`
-	// WithEvents means that it is among the calendars, too.
-	WithEvents bool `json:"withEvents"`
 	// NoRepeats means that the server does not store repeating tasks: it has refused one, or left
 	// out the repetition.
 	NoRepeats bool `json:"noRepeats"`
@@ -69,12 +67,12 @@ func (s *Store) TaskLists(ctx context.Context, userID int64) ([]TaskList, error)
 	out := []TaskList{}
 	for _, c := range rows {
 		out = append(out, TaskList{ID: c.ID, Name: c.Name, Color: c.Color, Open: int(c.Open), ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
-			Unreadable: int(c.Unreadable), WithEvents: c.Events, NoRepeats: c.RepeatsLost})
+			Unreadable: int(c.Unreadable), NoRepeats: c.RepeatsLost})
 	}
 	shared, err := s.q.SharedTaskLists(ctx, userID)
 	for _, c := range shared {
 		out = append(out, TaskList{ID: c.ID, Name: c.Name, Color: c.Color, Open: int(c.Open), ReadOnly: !c.Writable, ServerReadOnly: !c.Writable, Hidden: c.Hidden,
-			WithEvents: c.Events, NoRepeats: c.RepeatsLost, Owner: &davstore.Owner{Name: c.Owner, ShareID: c.ShareID, UserID: c.OwnerID}})
+			NoRepeats: c.RepeatsLost, Owner: &davstore.Owner{Name: c.Owner, ShareID: c.ShareID, UserID: c.OwnerID}})
 	}
 	return out, err
 }

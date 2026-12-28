@@ -182,11 +182,12 @@ func (s *Store) Contacts(ctx context.Context, userID int64) ([]Contact, error) {
 }
 
 // contacts loads those in some collections, which is davstore.Listed or Searchable. rest is the end of the query. It is not in a .sql
-// file, because the conditions of a search depend on what the user looks for.
+// file, because the conditions of a search depend on what the user looks for. CROSS JOIN keeps SQLite from
+// reading the contacts of all users, see EventsBetween in the calendar.
 func (s *Store) contacts(ctx context.Context, where, rest string, userID int64, args ...any) ([]Contact, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT k.object_id, k.collection_id, k.name, k.first_name, k.last_name, k.nickname, k.organization, k.phones, k.has_photo,
 		(SELECT json_group_array(addr) FROM (SELECT addr FROM contact_emails WHERE object_id = k.object_id ORDER BY position))
-		FROM contacts k JOIN dav_collections c ON c.id = k.collection_id WHERE `+where+rest, append([]any{userID, userID}, args...)...)
+		FROM dav_collections c CROSS JOIN contacts k ON k.collection_id = c.id WHERE `+where+rest, append([]any{userID, userID}, args...)...)
 	if err != nil {
 		return nil, err
 	}

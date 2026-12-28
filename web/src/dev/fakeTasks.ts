@@ -92,7 +92,7 @@ export function fakeTasks(madeUp: MadeUpTask[], { lists, received, many, status,
         case "GET /tasks/lists":
           return give({
             lists: all().map(({ id, name, color, readOnly, serverReadOnly, hidden, owner }): TaskList => ({
-              id, name, color, readOnly, serverReadOnly, hidden, unreadable: 0, withEvents: false, noRepeats: false, open: tasks.filter((t) => t.listId === id && !t.done).length, ...(owner && { owner }),
+              id, name, color, readOnly, serverReadOnly, hidden, unreadable: 0, noRepeats: false, open: tasks.filter((t) => t.listId === id && !t.done).length, ...(owner && { owner }),
             })),
             status: status(),
           } satisfies TaskLists);

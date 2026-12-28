@@ -159,6 +159,7 @@ func run() error {
 	} else if n > 0 {
 		slog.Info("found the conversations of messages", "messages", n, "took", time.Since(started).Round(time.Millisecond))
 	}
+	go mailStore.RunCleanup(ctx)
 	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind, contacts.Kind)
 	calendars := calendar.NewStore(davStore)
 	devices := push.NewStore(database, box)

@@ -135,7 +135,7 @@ func (s *signInServer) state(id int64) string {
 }
 
 const (
-	newAccountAt = `{"email":"alice@gmail.test","displayName":"Private","color":"#aa3300"}`
+	newAccountAt = `{"email":"alice@gmail.test","name":"Private","color":"#aa3300"}`
 	hello        = "From: bob@example.test\nTo: alice@gmail.test\nSubject: Hello\n\nHi"
 )
 
@@ -157,7 +157,7 @@ func testSignIn(t *testing.T, provider string) {
 		t.Errorf("result told twice: %s", body)
 	}
 	a := s.account(r.AccountID)
-	if a.DisplayName != "Private" || a.Username != gmailAlice || a.SaveSent || !a.Enabled || a.AuthMethod != accounts.XOAuth2 || a.Provider != provider || a.NeedsSignIn {
+	if a.Name != "Private" || a.Mail.Username != gmailAlice || a.Mail.SaveSent || !a.Enabled || a.Mail.AuthMethod != accounts.XOAuth2 || a.Mail.Provider != provider || a.Mail.NeedsSignIn {
 		t.Errorf("account %+v", a)
 	}
 	s.eventually("mail is synced", func() bool { return len(s.inbox()) == 1 })
@@ -174,11 +174,11 @@ func testSignIn(t *testing.T, provider string) {
 	s.eventually("the message is sent", func() bool { return len(s.g.Sent()) == 1 })
 
 	// The token cannot be sent elsewhere, but harmless settings can change.
-	for _, change := range []string{`{"imapHost":"evil.example"}`, `{"smtpPort":25}`, `{"imapSecurity":"none"}`, `{"username":"bob@gmail.test"}`} {
+	for _, change := range []string{`{"mail":{"imapHost":"evil.example"}}`, `{"mail":{"smtpPort":25}}`, `{"mail":{"imapSecurity":"none"}}`, `{"mail":{"username":"bob@gmail.test"}}`} {
 		s.call(s.alice, "PATCH", path, change, 400)
 	}
 	s.call(s.alice, "POST", "/api/v1/accounts/test", withoutPassword(a.ID, map[string]any{"imapHost": "evil.example"}), 400)
-	s.call(s.alice, "PATCH", path, `{"displayName":"Work"}`, 200)
+	s.call(s.alice, "PATCH", path, `{"name":"Work"}`, 200)
 	s.call(s.bob, "POST", "/api/v1/oauth/"+s.g.Provider.ID+"/start", fmt.Sprintf(`{"accountId":%d}`, a.ID), 404)
 }
 
@@ -268,11 +268,7 @@ func testCallbackBelongsToTheSession(t *testing.T, provider string) {
 func (s *signInServer) addPassword(user, host string) int64 {
 	s.t.Helper()
 	p := s.g.Provider
-	a, err := s.opts.Accounts.Create(context.Background(), 1, accounts.Settings{
-		Email: gmailAlice, Username: user, Enabled: true, SaveSent: true,
-		IMAPHost: host, IMAPPort: p.IMAPPort, IMAPSecurity: "tls",
-		SMTPHost: p.SMTPHost, SMTPPort: p.SMTPPort, SMTPSecurity: p.SMTPSecurity,
-	}, oauthtest.AppPassword)
+	a, err := s.opts.Accounts.Create(context.Background(), 1, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: gmailAlice, Username: user, SaveSent: true, IMAPHost: host, IMAPPort: p.IMAPPort, IMAPSecurity: "tls", SMTPHost: p.SMTPHost, SMTPPort: p.SMTPPort, SMTPSecurity: p.SMTPSecurity}}, accounts.MailPassword(oauthtest.AppPassword))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -297,7 +293,7 @@ func testSwitchingFromAnAppPasswordAndBack(t *testing.T, provider string) {
 	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != nil || r.AccountID != id {
 		t.Fatalf("result %+v", r)
 	}
-	if a := s.account(id); a.AuthMethod != accounts.XOAuth2 || a.HasPassword || a.SaveSent {
+	if a := s.account(id); a.Mail.AuthMethod != accounts.XOAuth2 || a.Mail.HasPassword || a.Mail.SaveSent {
 		t.Errorf("after switching: %+v", a)
 	}
 	if list := s.inbox(); len(list) != 1 || list[0].ID != message {
@@ -306,7 +302,7 @@ func testSwitchingFromAnAppPasswordAndBack(t *testing.T, provider string) {
 	s.eventually("syncing with a token", func() bool { return s.state(id) == "idle" && s.g.Logins() > 2 })
 
 	s.call(s.alice, "PATCH", fmt.Sprint("/api/v1/accounts/", id), `{"password":"`+oauthtest.AppPassword+`"}`, 200)
-	if a := s.account(id); a.AuthMethod != accounts.Password || !a.HasPassword || a.Provider != "" {
+	if a := s.account(id); a.Mail.AuthMethod != accounts.Password || !a.Mail.HasPassword || a.Mail.Provider != "" {
 		t.Errorf("after switching back: %+v", a)
 	}
 	logins := s.g.Logins()
@@ -328,7 +324,7 @@ func testSignInAgainAfterThePermissionEnded(t *testing.T, provider string) {
 
 	s.g.Revoke()
 	s.opts.Sync.Refresh(id)
-	s.eventually("syncing stops", func() bool { return s.state(id) == "stopped" && s.account(id).NeedsSignIn })
+	s.eventually("syncing stops", func() bool { return s.state(id) == "stopped" && s.account(id).Mail.NeedsSignIn })
 	if e := s.opts.Sync.Status(id).LastError.String(); !strings.Contains(e, "Sign in again") {
 		t.Errorf("status: %s", e)
 	}
@@ -341,7 +337,7 @@ func testSignInAgainAfterThePermissionEnded(t *testing.T, provider string) {
 	}
 
 	// The wrong address changes nothing.
-	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailBob); r.Error == nil || !s.account(id).NeedsSignIn {
+	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailBob); r.Error == nil || !s.account(id).Mail.NeedsSignIn {
 		t.Errorf("wrong address: %+v", r)
 	}
 	if r := s.signIn(fmt.Sprintf(`{"accountId":%d}`, id), gmailAlice); r.Error != nil || r.AccountID != id {

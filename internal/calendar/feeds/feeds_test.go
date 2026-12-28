@@ -144,7 +144,7 @@ func TestSubscribing(t *testing.T) {
 	if err != nil || p != (Preview{Name: "School holidays", Color: "#aabbcc", Host: "127.0.0.1", Events: 2}) {
 		t.Fatalf("%+v, %v", p, err)
 	}
-	if n := b.Count(`SELECT COUNT(*) FROM dav_accounts`); n != 0 {
+	if n := b.Count(`SELECT COUNT(*) FROM accounts`); n != 0 {
 		t.Error("looking has stored something")
 	}
 	id := b.subscribe()
@@ -158,8 +158,8 @@ func TestSubscribing(t *testing.T) {
 	if n := b.Count(`SELECT COUNT(*) FROM subscriptions WHERE instr(address_enc, '` + secret + `')`); n != 0 {
 		t.Error("the address is not sealed")
 	}
-	if a, err := b.Store.Account(t.Context(), 1); err != nil || a.Username != "" || a.NeedsPassword {
-		t.Errorf("a login has appeared: %+v, %v", a, err)
+	if a := b.AccountOf(1); a != 0 {
+		t.Errorf("an account has appeared: %d", a)
 	}
 	name, bad, remind := "Free", "red", true
 	if err := b.Change(t.Context(), 1, id, Change{Name: &name, Remind: &remind}); err != nil {
@@ -181,7 +181,7 @@ func TestSubscribing(t *testing.T) {
 	if err := b.Remove(t.Context(), 1, id); err != nil {
 		t.Fatal(err)
 	}
-	if n := b.Count(`SELECT (SELECT COUNT(*) FROM dav_accounts) + (SELECT COUNT(*) FROM dav_collections) + (SELECT COUNT(*) FROM subscriptions) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM event_search)`); n != 0 {
+	if n := b.Count(`SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM dav_collections) + (SELECT COUNT(*) FROM subscriptions) + (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM event_search)`); n != 0 {
 		t.Errorf("%d rows are left", n)
 	}
 }
@@ -337,7 +337,7 @@ func TestWhatIsRefused(t *testing.T) {
 			}
 		})
 	}
-	if n := b.Count(`SELECT (SELECT COUNT(*) FROM dav_accounts) + (SELECT COUNT(*) FROM subscriptions)`); n != 0 {
+	if n := b.Count(`SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM subscriptions)`); n != 0 {
 		t.Errorf("%d rows", n)
 	}
 	// Up to the limit it works, and in a reasonable time.
@@ -403,7 +403,7 @@ func TestLimits(t *testing.T) {
 // TestStrangeContents has what a file can say about the user.
 func TestStrangeContents(t *testing.T) {
 	b := start(t)
-	b.Exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (3, 1, 'a', 'me@x.test', 'x', 'x', 'a')`)
+	b.Exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (3, 1, 'a', ''); INSERT INTO logins (id, account_id, username) VALUES (3, 3, 'a'); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (3, 3, 'me@x.test', 'x', 'x')`)
 	alarm := "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:x\r\nTRIGGER:-PT15M\r\nEND:VALARM"
 	b.answer = text(strings.Replace(file1(
 		event("1", "Alarm", alarm),
@@ -498,7 +498,7 @@ func TestTheLoginAndTheSync(t *testing.T) {
 	b.Settle()
 	has("after the same login", "Holidays", "Work")
 	work := b.CollectionID("Work")
-	b.Exec(`UPDATE dav_accounts SET username = 'someone else'`)
+	b.Exec(`UPDATE logins SET username = 'someone else'`)
 	b.Login(1, "alice", davtest.SimPassword)
 	b.Settle()
 	has("after another login", "Holidays", "Work")
@@ -508,13 +508,10 @@ func TestTheLoginAndTheSync(t *testing.T) {
 	if known, err := b.Store.Known(context.Background(), 1, calendar.Kind); err != nil || len(known) != 0 {
 		t.Errorf("an import would take it for known: %v, %v", known, err)
 	}
-	if err := b.Store.Delete(context.Background(), 1); err != nil {
-		t.Fatal(err)
-	}
-	b.Sync.LoginRemoved(1)
+	b.Logout(1)
 	has("without the login", "Holidays")
-	if a, err := b.Store.Account(context.Background(), 1); err != nil || a.Username != "" {
-		t.Errorf("%+v, %v", a, err)
+	if a := b.AccountOf(1); a != 0 {
+		t.Errorf("account %d is still there", a)
 	}
 	if n := b.Count(`SELECT id FROM dav_collections`); int64(n) != id {
 		t.Error("it has another id")

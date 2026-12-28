@@ -68,14 +68,15 @@ func (q *Queries) AddContactEmail(ctx context.Context, arg AddContactEmailParams
 }
 
 const addressBooks = `-- name: AddressBooks :many
-SELECT id, name, writable, read_only, hidden,
+SELECT id, COALESCE(account_id, 0) AS account_id, name, writable, read_only, hidden,
     (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = c.id AND o.unreadable) AS unreadable
-FROM dav_collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY name COLLATE NOCASE, id
+FROM collections AS c WHERE user_id = ? AND kind = 'addressbook' ORDER BY name COLLATE NOCASE, id
 `
 
 type AddressBooksRow struct {
 	ID         int64
+	AccountID  int64
 	Name       string
 	Writable   bool
 	ReadOnly   bool
@@ -95,6 +96,7 @@ func (q *Queries) AddressBooks(ctx context.Context, userID int64) ([]AddressBook
 		var i AddressBooksRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.AccountID,
 			&i.Name,
 			&i.Writable,
 			&i.ReadOnly,
@@ -186,21 +188,22 @@ func (q *Queries) IndexContactWords(ctx context.Context, arg IndexContactWordsPa
 }
 
 const sharedAddressBooks = `-- name: SharedAddressBooks :many
-SELECT c.id, c.name, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner,
+SELECT c.id, c.name, CAST(w.permission = 'write' AND c.writable AS BOOLEAN) AS writable, CAST(w.hidden AS BOOLEAN) AS hidden, w.id AS share_id, w.owner_id, o.name AS owner, COALESCE(c.account_id, 0) AS account_id,
     (SELECT COUNT(*) FROM contacts AS k WHERE k.collection_id = c.id) AS contacts
-FROM working_shares AS w JOIN dav_collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
+FROM working_shares AS w JOIN collections AS c ON c.id = w.collection_id JOIN users AS o ON o.id = w.owner_id
 WHERE w.grantee_id = ?1 AND w.kind = 'addressbook' ORDER BY o.name, c.name COLLATE NOCASE, c.id
 `
 
 type SharedAddressBooksRow struct {
-	ID       int64
-	Name     string
-	Writable bool
-	Hidden   bool
-	ShareID  int64
-	OwnerID  int64
-	Owner    string
-	Contacts int64
+	ID        int64
+	Name      string
+	Writable  bool
+	Hidden    bool
+	ShareID   int64
+	OwnerID   int64
+	Owner     string
+	AccountID int64
+	Contacts  int64
 }
 
 // What others share with a user, also what they hide.
@@ -221,6 +224,7 @@ func (q *Queries) SharedAddressBooks(ctx context.Context, userID int64) ([]Share
 			&i.ShareID,
 			&i.OwnerID,
 			&i.Owner,
+			&i.AccountID,
 			&i.Contacts,
 		); err != nil {
 			return nil, err

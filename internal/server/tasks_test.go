@@ -31,10 +31,8 @@ func TestSharedTasks(t *testing.T) {
 		t := s.t
 		// The calendars of real servers take no tasks, so this needs a list.
 		name := fmt.Sprint("Tasks", time.Now().UnixNano())
-		s.call(s.alice, "POST", tasksPath+"/lists", fmt.Sprintf(`{"name":%q,"color":"#336699"}`, name), 204)
-		if err := s.db.QueryRow(`SELECT id FROM dav_collections WHERE name = ?`, name).Scan(&s.team); err != nil {
-			t.Fatal(err)
-		}
+		s.call(s.alice, "POST", tasksPath+"/lists", fmt.Sprintf(`{"accountId":%d,"name":%q,"color":"#336699"}`, s.davAccount(s.alice).ID, name), 204)
+		s.team = s.collectionID(name)
 		t.Cleanup(func() {
 			do(s.h, "DELETE", fmt.Sprint("/api/v1/calendars/", s.team), fmt.Sprintf(`{"name":%q}`, name), s.alice)
 		})
@@ -101,12 +99,12 @@ func TestTaskLists(t *testing.T) {
 	sim.Put("alice", "work", "1.ics", davtest.Task("1", "Milk"))
 	sim.Put("alice", "work", "2.ics", davtest.Event("2", "20260302T090000Z", "Meeting"))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davtest.SimPassword), 200)
+	s.connect(s.alice, "alice", davtest.SimPassword, 200)
 	work := s.waitCalendars(s.alice, "idle", "Work").Calendars[0].ID
-	s.call(s.alice, "POST", tasksPath+"/lists", `{"name":"","color":"#112233"}`, 400)
-	s.call(s.alice, "POST", tasksPath+"/lists", `{"name":"Todo","color":"#112233"}`, 204)
+	s.call(s.alice, "POST", tasksPath+"/lists", fmt.Sprintf(`{"accountId":%d,"name":"","color":"#112233"}`, s.davAccount(s.alice).ID), 400)
+	s.call(s.alice, "POST", tasksPath+"/lists", fmt.Sprintf(`{"accountId":%d,"name":"Todo","color":"#112233"}`, s.davAccount(s.alice).ID), 204)
 	lists := decode[taskLists](t, s.call(s.alice, "GET", tasksPath+"/lists", "", 200))
-	if len(lists.Lists) != 2 || lists.Status == nil || lists.Lists[1].Open != 1 {
+	if len(lists.Lists) != 2 || len(lists.Statuses) != 1 || lists.Lists[1].Open != 1 {
 		t.Fatalf("%+v", lists)
 	}
 	todo := lists.Lists[0].ID

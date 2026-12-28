@@ -72,7 +72,7 @@ func senders(ctx context.Context, q *queries.Queries, userID, accountID int64) (
 
 // DefaultSender is the address for new messages.
 func (a Account) DefaultSender() Sender {
-	for _, s := range a.Senders {
+	for _, s := range a.Senders() {
 		if s.Default {
 			return s
 		}
@@ -85,7 +85,7 @@ func (a Account) DefaultSender() Sender {
 func DefaultSender(list []Account) Sender {
 	for _, inUse := range []bool{true, false} {
 		for _, a := range list {
-			if a.Enabled == inUse && !a.ReadOnly {
+			if a.Mail != nil && a.Enabled == inUse && !a.ReadOnly {
 				return a.DefaultSender()
 			}
 		}
@@ -104,7 +104,7 @@ func (a Account) SenderFor(m *mime.Message) Sender {
 	candidates = append(candidates, m.DeliveredTo...)
 	for _, matches := range []func(addr, own string) bool{strings.EqualFold, mime.BelongsTo} {
 		for _, addr := range candidates {
-			for _, s := range a.Senders {
+			for _, s := range a.Senders() {
 				if matches(addr, s.Address) {
 					return s
 				}
@@ -112,6 +112,15 @@ func (a Account) SenderFor(m *mime.Message) Sender {
 		}
 	}
 	return a.DefaultSender()
+}
+
+// withMail is get for what only an account with mail has.
+func (s *Store) withMail(ctx context.Context, q *queries.Queries, userID, id int64) (stored, error) {
+	a, err := s.get(ctx, q, userID, id)
+	if err == nil && a.Mail == nil {
+		err = ErrNotFound
+	}
+	return a, err
 }
 
 // AddSender adds an address to an account.
@@ -135,14 +144,14 @@ func (s *Store) AddSender(ctx context.Context, userID, accountID int64, in NewSe
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		a, _, err := s.get(ctx, q, userID, accountID)
+		a, err := s.withMail(ctx, q, userID, accountID)
 		if err != nil {
 			return err
 		}
 		if a.has(address) {
 			return invalid.New(phrase.SenderExists.Say(address))
 		}
-		if len(a.Senders) >= maxSenders {
+		if len(a.Senders()) >= maxSenders {
 			return invalid.New(phrase.TooManySenders.Say())
 		}
 		out = Sender{Address: address, Name: in.Name, Signature: in.Signature}
@@ -153,7 +162,7 @@ func (s *Store) AddSender(ctx context.Context, userID, accountID int64, in NewSe
 }
 
 func (a Account) has(address string) bool {
-	return slices.ContainsFunc(a.Senders, func(s Sender) bool { return strings.EqualFold(s.Address, address) })
+	return slices.ContainsFunc(a.Senders(), func(s Sender) bool { return strings.EqualFold(s.Address, address) })
 }
 
 // ChangeSender changes the name, the signature or the default.
@@ -207,7 +216,7 @@ func setDefault(ctx context.Context, q *queries.Queries, accountID, id int64) er
 func (s *Store) RemoveSender(ctx context.Context, userID, accountID, id int64) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		a, _, err := s.get(ctx, q, userID, accountID)
+		a, err := s.withMail(ctx, q, userID, accountID)
 		if err != nil {
 			return err
 		}
@@ -222,18 +231,18 @@ func (s *Store) RemoveSender(ctx context.Context, userID, accountID, id int64) e
 			return err
 		}
 		if old.Default {
-			return setDefault(ctx, q, accountID, a.Senders[0].ID)
+			return setDefault(ctx, q, accountID, a.Senders()[0].ID)
 		}
 		return nil
 	})
 }
 
 func (s *Store) sender(ctx context.Context, q *queries.Queries, userID, accountID, id int64) (Sender, error) {
-	a, _, err := s.get(ctx, q, userID, accountID)
+	a, err := s.withMail(ctx, q, userID, accountID)
 	if err != nil {
 		return Sender{}, err
 	}
-	for _, s := range a.Senders {
+	for _, s := range a.Senders() {
 		if s.ID == id {
 			return s, nil
 		}

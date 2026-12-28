@@ -443,7 +443,7 @@ func TestDeletingAUserAPI(t *testing.T) {
 	if st := s.opts.Sync.Status(account); st.State != mailsync.Syncing || st.LastError != nil {
 		t.Errorf("the sync is still known: %+v", st)
 	}
-	if s.opts.DAVSync.Status(2, calendar.Kind) != nil {
+	if len(s.opts.DAVSync.Statuses(2, calendar.Kind)) != 0 {
 		t.Error("the calendar is still synced")
 	}
 	if _, ok := s.opts.Transfer.Owner(bob["$import"]); ok {
@@ -454,7 +454,7 @@ func TestDeletingAUserAPI(t *testing.T) {
 	}
 	// Alice has lost nothing.
 	s.call(s.alice, "GET", "/api/v1/auth/me", "", 200)
-	if s.opts.DAVSync.Status(1, calendar.Kind) == nil || s.opts.Transfer.Current(1) == nil {
+	if len(s.opts.DAVSync.Statuses(1, calendar.Kind)) != 1 || s.opts.Transfer.Current(1) == nil {
 		t.Error("alice's calendar or import is gone")
 	}
 	hasCode(t, s.call(s.alice, "DELETE", user(2, ""), "", 404), "noSuchUser")

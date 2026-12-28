@@ -5,12 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/contain"
+	"github.com/juggle55/scrinium/internal/dav"
+	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -21,37 +28,50 @@ func (s *server) listAccounts(ctx context.Context, _ none) ([]accounts.Account, 
 	return s.opts.Accounts.List(ctx, userID(ctx))
 }
 
-// createRequest is an account and its password.
+// createRequest is an account and its passwords.
 type createRequest struct {
 	accounts.Settings
-	Password string `json:"password"`
+	accounts.Passwords
 }
 
 // UnmarshalJSON turns on what the request does not mention.
 func (req *createRequest) UnmarshalJSON(text []byte) error {
 	type fields createRequest
-	var given fields
-	given.Enabled, given.SaveSent, given.SaveDrafts = true, true, true
+	given := fields{Settings: accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{SaveSent: true, SaveDrafts: true}}}
 	err := json.Unmarshal(text, &given)
+	if given.Mail != nil && *given.Mail == (accounts.MailSettings{SaveSent: true, SaveDrafts: true}) {
+		given.Mail = nil // it was not mentioned either
+	}
 	*req = createRequest(given)
 	return err
 }
 
-func (s *server) createAccount(ctx context.Context, in with[createRequest]) (accounts.Account, error) {
-	a, err := s.opts.Accounts.Create(ctx, userID(ctx), in.Body.Settings, in.Body.Password)
-	if err == nil {
+// createAccount logs in to the calendar server first, and stores nothing if that fails. Mail is only
+// tried if the user wants that, see testAccount.
+func (s *server) createAccount(ctx context.Context, in with[createRequest]) (a accounts.Account, err error) {
+	servers, err := s.opts.Accounts.Servers(ctx, userID(ctx), 0, in.Body.Settings, in.Body.Passwords)
+	if err != nil {
+		return a, err
+	}
+	found, err := s.findCollections(ctx, servers.DAV)
+	if err != nil {
+		return a, err
+	}
+	if a, err = s.opts.Accounts.Create(ctx, userID(ctx), in.Body.Settings, in.Body.Passwords); err == nil {
 		s.opts.Sync.Refresh(a.ID)
+		s.davChanged(ctx, userID(ctx), a.ID, found)
 	}
 	return a, err
 }
 
-// accountChange keeps the stored password if there is none in it.
+// accountChange keeps the stored passwords if there are none in it.
 type accountChange struct {
 	accounts.Settings
-	Password *string `json:"password,omitempty"`
+	accounts.Passwords
 }
 
-// updateAccount changes the fields that are given and keeps the rest.
+// updateAccount changes the fields that are given and keeps the rest. Null takes mail, or calendars and contacts,
+// out of the account.
 func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountChange]]) (a accounts.Account, err error) {
 	edit := func(current *accounts.Settings) error {
 		changed := accountChange{Settings: *current}
@@ -59,21 +79,108 @@ func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountC
 		*current = changed.Settings
 		return err
 	}
+	g, err := s.may(ctx, access.Write, access.Account, in.ID)
+	if err != nil {
+		return a, err
+	}
+	passwords := in.Body.Given.Passwords
+	server, err := s.opts.Accounts.DAVAfterChange(ctx, g.Owner, in.ID, edit, passwords)
+	if err != nil {
+		return a, err
+	}
+	found, err := s.findCollections(ctx, server)
+	if err != nil {
+		return a, err
+	}
 	err = s.changeAccount(ctx, in.ID, func(owner int64) (err error) {
-		a, err = s.opts.Accounts.Update(ctx, owner, in.ID, edit, in.Body.Given.Password)
+		a, err = s.opts.Accounts.Update(ctx, owner, in.ID, edit, passwords)
 		return err
 	})
-	if err == nil && in.Body.Given.Email != "" {
+	if err != nil {
+		return a, err
+	}
+	s.davChanged(ctx, g.Owner, in.ID, found)
+	if m := in.Body.Given.Mail; m != nil && m.Email != "" {
 		s.opts.Rules.SendersChanged(userID(ctx), in.ID)
 	}
-	return a, err
+	return a, nil
 }
 
 func (s *server) deleteAccount(ctx context.Context, in byID) error {
-	return s.changeAccount(ctx, in.ID, func(owner int64) error {
+	err := s.changeAccount(ctx, in.ID, func(owner int64) error {
 		return s.opts.Accounts.Delete(ctx, owner, in.ID)
 	})
+	if err == nil {
+		s.opts.DAVSync.AccountRemoved(in.ID)
+	}
+	return err
 }
+
+const calendarTimeout = 20 * time.Second
+
+// findCollections logs in to a calendar server. It finds nothing without one.
+func (s *server) findCollections(ctx context.Context, server *accounts.DAVServer) (found davstore.Found, err error) {
+	if server == nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, calendarTimeout)
+	defer cancel()
+	err = contain.Panics(func() (err error) {
+		found, err = s.opts.DAV.Find(ctx, *server)
+		return err
+	})
+	return found, err
+}
+
+// davChanged goes on with an account that was stored. found is what its server has, if that was asked.
+func (s *server) davChanged(ctx context.Context, owner, id int64, found davstore.Found) {
+	ctx = context.WithoutCancel(ctx)
+	if found != nil {
+		if err := s.opts.DAV.SaveFound(ctx, id, found); err != nil {
+			slog.Warn("cannot store the calendars of a new login, the sync does it", "account", id, "err", err)
+		}
+	}
+	s.opts.DAVSync.AccountChanged(ctx, id)
+	// Whether something can be changed depends on the account.
+	for _, status := range []events.Type{events.TypeCalendarStatus, events.TypeContactsStatus} {
+		s.opts.Events.Publish(owner, events.Event{Type: status})
+	}
+}
+
+// --- finding a calendar server ---------------------------------------------------
+
+// calendarServerOf is whose server to look for: an address of mail, or a domain.
+type calendarServerOf struct {
+	Of string `json:"of"`
+}
+
+type foundCalendarServer struct {
+	Address string `json:"address"`
+	// ContactsAddress is only there if the contacts are somewhere else.
+	ContactsAddress string `json:"contactsAddress,omitempty"`
+}
+
+// findCalendarServer asks the domain, without any password, before the user decides to trust what it says.
+func (s *server) findCalendarServer(ctx context.Context, in with[calendarServerOf]) (out foundCalendarServer, err error) {
+	domain := strings.ToLower(strings.TrimSpace(in.Body.Of))
+	domain = domain[strings.LastIndex(domain, "@")+1:]
+	if !validDomain.MatchString(domain) {
+		return out, invalid.New(phrase.CalendarAddress.Say())
+	}
+	calendars, contacts := s.opts.Finder.Find(ctx, domain)
+	switch {
+	case calendars == "" && contacts == "":
+		return out, refuse(http.StatusNotFound, phrase.CalendarNotFound.Say(domain))
+	case calendars == "":
+		calendars = contacts
+	}
+	if out.Address = calendars; contacts != calendars {
+		out.ContactsAddress = contacts
+	}
+	return out, nil
+}
+
+var validDomain = regexp.MustCompile(`^([a-z0-9_]([a-z0-9_-]{0,62})\.)+[a-z0-9-]{2,63}$`)
 
 // changeAccount runs change while the account's sync is stopped. Accounts of
 // other users are refused before touching their sync.
@@ -151,17 +258,18 @@ func (s *server) senderToChange(ctx context.Context, in senderOf) (owner int64, 
 // --- trying the connection -------------------------------------------------------
 
 // accountTest is what to try. Without a password, the stored one of the account
-// is used.
+// is used, if it was entered for the same servers.
 type accountTest struct {
 	accounts.Settings
-	Password  *string `json:"password,omitempty"`
-	AccountID int64   `json:"accountId,omitempty"`
+	accounts.Passwords
+	AccountID int64 `json:"accountId,omitempty"`
 }
 
+// accountTestResult is null for what the account does not have.
 type accountTestResult struct {
-	IMAP connectionResult `json:"imap"`
-	// SMTP is null for a read-only account, which has no login for sending.
-	SMTP *connectionResult `json:"smtp"`
+	IMAP *connectionResult `json:"imap"`
+	SMTP *connectionResult `json:"smtp"` // a read-only account has no login for sending
+	DAV  *connectionResult `json:"dav"`
 }
 
 type connectionResult struct {
@@ -172,23 +280,32 @@ type connectionResult struct {
 // testAccount tries to log in without saving anything.
 func (s *server) testAccount(ctx context.Context, in with[accountTest]) (out accountTestResult, err error) {
 	req, owner := in.Body, userID(ctx)
-	if req.Password == nil { // otherwise the account does not matter
+	if req.AccountID != 0 {
 		g, err := s.may(ctx, access.Write, access.Account, req.AccountID)
 		if err != nil {
 			return out, err
 		}
 		owner = g.Owner
 	}
-	imapServer, smtpServer, err := s.opts.Accounts.Servers(ctx, owner, req.AccountID, req.Settings, req.Password)
+	servers, err := s.opts.Accounts.Servers(ctx, owner, req.AccountID, req.Settings, req.Passwords)
 	if err != nil {
 		return out, err
 	}
-	imapErr, smtpErr := tryLogins(ctx, imapServer, smtpServer)
-	out.IMAP = toResult(imapErr)
-	if smtpServer.Host != "" {
-		result := toResult(smtpErr)
-		out.SMTP = &result
+	var trying sync.WaitGroup
+	trying.Go(func() {
+		if servers.DAV != nil {
+			_, err := s.findCollections(ctx, servers.DAV)
+			out.DAV = toResult(err)
+		}
+	})
+	if servers.IMAP.Host != "" {
+		imapErr, smtpErr := tryLogins(ctx, servers.IMAP, servers.SMTP)
+		out.IMAP = toResult(imapErr)
+		if servers.SMTP.Host != "" {
+			out.SMTP = toResult(smtpErr)
+		}
 	}
+	trying.Wait()
 	return out, nil
 }
 
@@ -223,14 +340,17 @@ func tryLogins(ctx context.Context, imapServer, smtpServer connect.Server) (imap
 	return imapErr, smtpErr
 }
 
-func toResult(err error) connectionResult {
+func toResult(err error) *connectionResult {
 	var refused *connect.Error
+	var dav *dav.Error
 	switch {
 	case err == nil:
-		return connectionResult{OK: true}
+		return &connectionResult{OK: true}
 	case errors.As(err, &refused):
-		return connectionResult{Error: refused.Message}
+		return &connectionResult{Error: refused.Message}
+	case errors.As(err, &dav):
+		return &connectionResult{Error: dav.Message}
 	}
 	slog.Error("cannot test an account", "err", err)
-	return connectionResult{Error: phrase.InternalError.Say()}
+	return &connectionResult{Error: phrase.InternalError.Say()}
 }

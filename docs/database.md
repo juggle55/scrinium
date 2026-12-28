@@ -11,7 +11,6 @@ How the parts use it is on the pages in [`architecture/`](architecture.md#topics
 - [Changing the schema](#changing-the-schema)
 - [How it runs](#how-it-runs)
 - [What was looked at and stays](#what-was-looked-at-and-stays)
-- [For task 62](#for-task-62)
 
 ## What can be thrown away
 
@@ -22,12 +21,13 @@ remember. A mistake in a migration of the first costs time, one in the second co
 ```mermaid
 flowchart LR
     users --> sessions --> push_devices
-    users --> accounts & drafts & shares & templates & dav_accounts
+    users --> accounts & drafts & shares & templates
+    accounts --> logins & mail_settings & dav_settings
     accounts --> senders & later & awaited & draft_copies & outbox
     drafts --> uploads
     accounts --> mailboxes --> messages
     accounts --> conversation_ids & addresses
-    dav_accounts --> dav_collections --> dav_objects
+    accounts & users --> dav_collections --> dav_objects
     dav_collections --> subscriptions
     dav_objects --> events & tasks & contacts & contact_groups
     events --> event_texts
@@ -38,13 +38,13 @@ flowchart LR
     classDef only fill:#fde68a,stroke:#b45309,color:#111
     classDef both fill:#e9d5ff,stroke:#7e22ce,color:#111
     class mailboxes,messages,conversation_ids,addresses,dav_objects,events,tasks,contacts,contact_groups,event_texts,contact_emails,contact_categories,contact_group_members cache
-    class users,sessions,push_devices,accounts,drafts,shares,templates,dav_accounts,senders,later,awaited,draft_copies,outbox,uploads,subscriptions only
+    class users,sessions,push_devices,accounts,drafts,shares,templates,logins,mail_settings,dav_settings,senders,later,awaited,draft_copies,outbox,uploads,subscriptions only
     class dav_collections both
 ```
 
 Blue is cache, yellow the only copy, and purple has both. An arrow means that the rows go with what they belong to
 (`ON DELETE CASCADE`), except from `accounts` to `outbox`: an account cannot be deleted while something is unsent. Tables
-that hang only from `users` are left out.
+that hang only from `users` are left out. `dav_collections` hangs from an account, or, for a calendar from an address, from its user.
 
 ## The tables
 
@@ -65,12 +65,22 @@ Sizes are for 50,000 messages, 5,000 events and 700 contacts with small photos, 
 | `settings` | what is about the whole installation: `last_user_id` and, in a backup, `backup_made_at` | everyone | two rows |
 | `schema_migrations` | which migrations have run | everyone | a row each |
 
+### Accounts and their logins: the only copy
+
+An account is what the user sees and owns. It has mail, calendars and contacts, or both, and says nothing about servers.
+
+| Table | What for | Belongs to | How large, and what cleans it up |
+|-------|----------|------------|----------------------------------|
+| `accounts` | name, colour, and whether it is paused or read-only | user | a row each |
+| `logins` | how Scrinium signs in: user name, sealed secret, and the places that it was entered for | account | one or two each. Mail and calendars can share one |
+| `mail_settings` | the address, the servers, and what is only about mail: folders by name, what was last seen of the rules | account | a row for each that has mail |
+| `dav_settings` | the address of the calendar server, or that it is the built-in one | account | a row for each that has calendars and contacts |
+
 ### Mail
 
 | Table | | What for | Belongs to | How large, and what cleans it up |
 |-------|-|----------|------------|----------------------------------|
-| `accounts` | only copy | mail accounts with their login and settings, and what was last seen of the rules | user | a row each |
-| `senders` | only copy | addresses to write from, with name and signature. The first is that of the account, kept by triggers | account | a few |
+| `senders` | only copy | addresses to write from, with name and signature. The first is that of `mail_settings`, kept by triggers | account | a few |
 | `mailboxes` | cache | folders, and how far each is synced | account | with the folder on the server. What is shared with it goes too |
 | `messages` | cache | what lists show of a message | folder | 16 MB, and 9 MB for its indexes. With the message on the server |
 | `message_search` | cache | index of texts | message, by triggers | 28 MB, the largest of all: trigrams find parts of words |
@@ -91,8 +101,7 @@ Sizes are for 50,000 messages, 5,000 events and 700 contacts with small photos, 
 
 | Table | | What for | Belongs to | How large, and what cleans it up |
 |-------|-|----------|------------|----------------------------------|
-| `dav_accounts` | only copy | the login to the calendar server | user | one each. With an empty name it only holds calendars from an address |
-| `dav_collections` | both | calendars, task lists and address books. `hidden`, `user_read_only` and the row of a subscribed calendar are the only copy | `dav_accounts` | with the collection on the server |
+| `dav_collections` | both | calendars, task lists and address books. `hidden`, `user_read_only` and the row of a subscribed calendar are the only copy | account, or user | with the collection on the server |
 | `subscriptions` | only copy | the address of a calendar that is no one's on the server, and how loading it went | collection | a row each |
 | `dav_objects` | cache | events, tasks and contacts as the server has them | collection | a few KB each, contacts with photos up to 1 MB. Never read it for a list |
 | `events` | cache | when an event takes place | object | |
@@ -112,7 +121,7 @@ Sizes are for 50,000 messages, 5,000 events and 700 contacts with small photos, 
 | `shares` | who shares what with whom, and what the other one has chosen for it | owner, grantee and target | a row each |
 | `share_log` | what others have changed | owner | after 90 days. Outlives the share, so it has names of that time |
 
-**Views:** `working_admins` (who can manage users), `working_shares` (shares that count, because nobody is locked), and
+**Views:** `collections` (`dav_collections`, and whether something can be changed there: that takes the server, the user and the account to agree), `working_admins` (who can manage users), `working_shares` (shares that count, because nobody is locked), and
 `message_search_source` (what the index has of a message).
 
 ## Rules
@@ -128,7 +137,9 @@ Sizes are for 50,000 messages, 5,000 events and 700 contacts with small photos, 
 - **Ids that a browser remembers** are never used again: `AUTOINCREMENT`, and `settings.last_user_id` for users.
 - **Something is in two places** only if a trigger, a generated column or one single function keeps them together, and it says so
   here:
-  - `accounts.email` and the first of `senders`: triggers.
+  - `mail_settings.email` and the first of `senders`: triggers.
+  - `dav_collections.user_id` repeats the owner of the account, so that queries can start with the collections of a user. Without
+    it, SQLite would read those of all users. A foreign key over both columns refuses any other user.
   - `messages.seen` and `flagged` repeat `flags`, for the indexes. `Store.Save` and `Store.UpdateFlags` write all three.
   - `collection_id` in `events`, `tasks`, `contacts` and `contact_groups` repeats that of the object, for the indexes. An object never
     changes its collection: moving makes a new one.
@@ -149,6 +160,11 @@ Sizes are for 50,000 messages, 5,000 events and 700 contacts with small photos, 
 - **A new `CHECK` needs no new table:** `ALTER TABLE … ADD CONSTRAINT … CHECK (…)`. It fails if a row does not fit.
 - **What does not fit is repaired before, and counted:** the `UPDATE` is in the migration, and `internal/db/repairs.go` has a query for each,
   whose number goes to the log.
+- **A migration can go on in Go** (`steps` in `internal/db/secrets.go`), in the same transaction, for what SQL cannot do. Secrets are sealed
+  with their row, so moving one means opening and sealing it again.
+- **That needs the secret key,** which everyone who opens the database hands over (`db.WithKey`). Without a key, an update that has passwords to move
+  changes nothing (`db.ErrKeyNeeded`). Those that another key has sealed could not be read before either: they are left out, counted in the log, and
+  entered again. Only copies of a backup go on without a key (`db.Without`), because the backup still has them.
 - **An older Scrinium does not open a newer database** (`db.ErrNewer`), from the version with migration 0043 on. The way back is a
   backup from before the update.
 - **Tests:** `dbtest.Filled` makes databases of earlier versions with something in every table, and `TestUpdateLosesNothing` compares them row
@@ -186,6 +202,10 @@ From task 59, with the reasons, so that nobody has to look again:
 - **`later.due_at`** is when a message comes back, and later when it came back. Nothing needs both.
 - **`push_devices.user_id`** is that of its session. Both are written by one function from the same login.
 - **`Address` and `Suggestion`** look the same in the API, but only by accident: one is from a message, the other a guess.
+- **The state of a sync** is in memory, for mail as for calendars. After a restart everything is compared anyway, and a login that was refused is tried
+  three times more. What has to last is in the rows it is about: `last_synced_at` of folders, and the tokens of collections.
+- **`logins` has no server for the OAuth provider.** Its id says it all: the addresses are in `internal/oauth`.
+- **`accounts.updated_at`** and `users.updated_at` are written and never read, except by people who look for a mistake.
 - **`Status.schemaVersion`** is read by no page, but by people who look for a mistake.
 - **The slowest queries** are those that look for text in `addresses` (2.5 ms) and for the newest messages for previews (5 ms), and stay that way.
 
@@ -195,23 +215,3 @@ From task 59, with the reasons, so that nobody has to look again:
 | open tasks | 1.7 ms | 0.15 ms |
 | events of six weeks | 1.8 ms | 1.1 ms |
 | birthdays | 0.41 ms | 0.33 ms |
-
-## For task 62
-
-[Task 62](tasks/62-accounts.md) builds `accounts`, `dav_accounts` and `dav_collections` anew. What it should know:
-
-- **Migrations have foreign keys off,** so tables can be dropped and renamed as SQLite describes it. Views and triggers that name a table have to
-  go before it is dropped, and come back afterwards: `working_shares` stays, but `senders_add`, `senders_follow` and
-  `shares_only_ones_own` read `accounts`, `mailboxes` or `dav_collections`.
-- **There is no step in Go yet.** Sealing the secrets anew has to happen in the same transaction as the SQL, in `applyAll`, and needs the secret
-  key. `db.Open` does not have it, and is also called by the command line and for restoring a backup (`backup.Open`). Without the
-  key, or with another one, the secrets that cannot be opened have to be entered again, as today.
-- **Three secrets are sealed with their row:** `accounts.secret_enc`, `dav_accounts.password_enc` and `subscriptions.address_enc`.
-  `Sealed` in `internal/backup` lists them all.
-- **`dav_accounts` with an empty user name** is no login. `UsersWithLogin`, `Sealed` and others leave it out.
-- **`dav_collections.subscribed` and a row in `subscriptions`** say the same. With `account_id` as `NULL` for them, the column can go.
-- **`accounts` can say what cannot be true:** `xoauth2` without a provider, or a time for a reply while `reply_on` is 0.
-  `later_folder` and `archive_folder` name a folder by text, and `Rename` follows them.
-- **Another server for the same account** makes `accounts.Update` forget the cache, but not `later` and `awaited`. These then
-  wait for messages that are not there, until the server says so.
-- **`accounts.updated_at`** and `users.updated_at` are written and never read.

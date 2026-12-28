@@ -133,11 +133,14 @@ func onServer[R ~onServerRow](name string, find func(*queries.Queries, context.C
 }
 
 var (
-	// Account is the connection to a mail account, with its settings.
+	// Account is the connection to an account, with its settings.
 	Account = here("account", (*queries.Queries).AccountOwners)
 	// Mail is everything in an account on its server, with the id of the account. It
 	// is for what concerns no folder that exists, such as creating one.
 	Mail = shareable(onServer("mail", (*queries.Queries).MailOwners), (*queries.Queries).MailShares)
+	// CalendarServer is where an account has its calendars and contacts, with the id of the account. It
+	// is for creating some there. What is there already is a Collection.
+	CalendarServer = onServer("calendar server", (*queries.Queries).CalendarServerOwners)
 	// Mailbox is a folder of an account, and what is in it.
 	Mailbox = shareable(onServer("mailbox", (*queries.Queries).MailboxOwners), (*queries.Queries).MailboxShares)
 	Message = shareable(onServer("message", (*queries.Queries).MessageOwners), (*queries.Queries).MessageShares)

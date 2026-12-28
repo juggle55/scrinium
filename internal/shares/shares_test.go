@@ -29,10 +29,10 @@ func newTestStore(t *testing.T) (*Store, func(query string, args ...any)) {
 		}
 	}
 	exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'alice', ''), (2, 'bob', ''), (3, 'carol', '')`)
-	exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (10, 1, '', 'alice@x.test', '', '', '')`)
+	exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (10, 1, 'alice@x.test', ''); INSERT INTO logins (id, account_id, username) VALUES (10, 10, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (10, 10, 'alice@x.test', '', '')`)
 	exec(`INSERT INTO mailboxes (id, account_id, name) VALUES (11, 10, 'Bills'), (14, 10, 'Travel')`)
-	exec(`INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (1, '', '')`)
-	exec(`INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (12, 1, 'calendar', 'c', 'Work', '', 0), (13, 1, 'addressbook', 'b', 'Friends', '', 0)`)
+	exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (7001, 1, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7001, 7001, ''); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7001, 7001, 1)`)
+	exec(`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (12, 1, 7001, 'calendar', 'c', 'Work', '', 0), (13, 1, 7001, 'addressbook', 'b', 'Friends', '', 0)`)
 	return NewStore(database), exec
 }
 

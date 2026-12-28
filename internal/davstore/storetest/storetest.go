@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
@@ -20,13 +21,15 @@ import (
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
-// Bench has the users 1 and 2 and a store that is synced.
+// Bench has the users 1 and 2 and a store that is synced. Everyone has at most one account, on the server
+// at the address, which is the built-in one.
 type Bench struct {
-	T     *testing.T
-	DB    *sql.DB
-	Store *davstore.Store
-	Sync  *davstore.Syncer
-	Opts  davstore.Options // after a change, Restart
+	T        *testing.T
+	DB       *sql.DB
+	Accounts *accounts.Store
+	Store    *davstore.Store
+	Sync     *davstore.Syncer
+	Opts     davstore.Options // after a change, Restart
 	// Kind is the one that the methods look at.
 	Kind *davstore.Kind
 	// Only limits Compare to collections with this beginning of the name. Real
@@ -54,7 +57,9 @@ func New(t *testing.T, address string, kinds ...*davstore.Kind) *Bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &Bench{T: t, DB: database, Store: davstore.NewStore(database, box, u, kinds...), Kind: kinds[0],
+	store := accounts.NewStore(database, box)
+	store.SetBuiltin(u)
+	b := &Bench{T: t, DB: database, Accounts: store, Store: davstore.NewStore(database, store, kinds...), Kind: kinds[0],
 		Opts: davstore.Options{Poll: time.Hour, MinBackoff: 10 * time.Millisecond}}
 	b.Restart()
 	return b
@@ -73,18 +78,70 @@ func (b *Bench) Restart() {
 	b.T.Cleanup(b.Sync.Close)
 }
 
+// Login connects a user to the server, or gives them another login there.
 func (b *Bench) Login(userID int64, name, password string) {
 	b.T.Helper()
-	if err := b.Store.Save(context.Background(), userID, name, password); err != nil {
+	if _, err := b.TryLogin(userID, name, password); err != nil {
 		b.T.Fatal(err)
 	}
-	b.Sync.LoginChanged(userID)
+}
+
+// TryLogin does what the handler for accounts does.
+func (b *Bench) TryLogin(userID int64, name, password string) (id int64, err error) {
+	id = b.AccountOf(userID)
+	in := accounts.Settings{Enabled: true, DAV: &accounts.DAVSettings{Builtin: true, Username: name}}
+	if id, err = b.Save(userID, id, in, accounts.Passwords{DAVPassword: &password}); err == nil {
+		b.Sync.AccountChanged(context.Background(), id)
+	}
+	return id, err
+}
+
+// Save tries and stores an account. The id is 0 for a new one.
+func (b *Bench) Save(userID, id int64, in accounts.Settings, p accounts.Passwords) (int64, error) {
+	ctx := context.Background()
+	servers, err := b.Accounts.Servers(ctx, userID, id, in, p)
+	if err != nil {
+		return id, err
+	}
+	found, err := b.Store.Find(ctx, *servers.DAV)
+	if err != nil {
+		return id, err
+	}
+	if id == 0 {
+		var a accounts.Account
+		a, err = b.Accounts.Create(ctx, userID, in, p)
+		id = a.ID
+	} else {
+		_, err = b.Accounts.Update(ctx, userID, id, func(s *accounts.Settings) error { *s = in; return nil }, p)
+	}
+	if err != nil {
+		return id, err
+	}
+	return id, b.Store.SaveFound(ctx, id, found)
+}
+
+// Logout deletes the account of a user.
+func (b *Bench) Logout(userID int64) {
+	b.T.Helper()
+	id := b.AccountOf(userID)
+	if err := b.Accounts.Delete(context.Background(), userID, id); err != nil {
+		b.T.Fatal(err)
+	}
+	b.Sync.AccountRemoved(id)
+}
+
+// AccountOf returns the first account of a user with calendars and contacts, or 0.
+func (b *Bench) AccountOf(userID int64) (id int64) {
+	b.DB.QueryRow(`SELECT a.id FROM accounts AS a JOIN dav_settings ON account_id = a.id WHERE a.user_id = ? ORDER BY a.id`, userID).Scan(&id) //nolint:errcheck // 0 without one
+	return id
 }
 
 // Now starts a sync.
 func (b *Bench) Now(userID int64) { b.Sync.Now(userID, b.Kind) }
 
-func (b *Bench) Status(userID int64) *davstore.Status { return b.Sync.Status(userID, b.Kind) }
+func (b *Bench) Status(userID int64) *davstore.Status {
+	return b.Sync.Status(b.AccountOf(userID), b.Kind)
+}
 
 // Wait gives slow computers a lot of time: the first sync of the test with the
 // most events takes 8 seconds on a fast one, and 16 on a single core.
@@ -100,7 +157,7 @@ func (b *Bench) Wait(what string, ok func() bool) {
 // Settle waits until no sync is running or due, so that none hides a mistake.
 func (b *Bench) Settle() {
 	b.T.Helper()
-	b.Wait("the sync to rest", func() bool { return b.Sync.Resting(1, b.Kind) })
+	b.Wait("the sync to rest", func() bool { return b.Sync.Resting(b.AccountOf(1), b.Kind) })
 }
 
 func (b *Bench) Exec(query string) {

@@ -49,7 +49,7 @@ func (s *server) waysToEnd(ctx context.Context, g access.Grant, l cache.Location
 		return ways, nil
 	}
 	account, err := s.opts.Accounts.Get(ctx, g.Owner, l.AccountID)
-	return m.Unsubscribe(account.AuthServer), err
+	return m.Unsubscribe(account.AuthServer()), err
 }
 
 func (s *server) describeNewsletter(ctx context.Context, g access.Grant, l cache.Location, m *mime.Message) (*newsletter, error) {

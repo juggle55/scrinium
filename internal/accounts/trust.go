@@ -20,7 +20,7 @@ const maxImageSenders = 2000
 // SetAuthServer stores the name with which the server of an account signs its
 // checks of senders, see mime.AuthResults. An empty name ends the trust.
 func (s *Store) SetAuthServer(ctx context.Context, userID, id int64, server string) error {
-	found, err := s.q.SetAuthServer(ctx, queries.SetAuthServerParams{AuthServer: server, ID: id, UserID: userID})
+	found, err := s.q.SetAuthServer(ctx, queries.SetAuthServerParams{AuthServer: server, AccountID: id, UserID: userID})
 	if err == nil && found == 0 {
 		return ErrNotFound
 	}
@@ -30,7 +30,7 @@ func (s *Store) SetAuthServer(ctx context.Context, userID, id int64, server stri
 // UnnamedAuthServer reports whether the servers of an account are known to
 // leave out their name.
 func (a Account) UnnamedAuthServer() bool {
-	return a.Provider == "microsoft" || strings.HasSuffix(a.IMAPHost, ".office365.com") || strings.HasSuffix(a.IMAPHost, ".outlook.com")
+	return a.Mail != nil && (a.Mail.Provider == "microsoft" || strings.HasSuffix(a.Mail.IMAPHost, ".office365.com") || strings.HasSuffix(a.Mail.IMAPHost, ".outlook.com"))
 }
 
 // ImageSenders returns the addresses whose images are loaded without asking.

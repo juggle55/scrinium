@@ -327,7 +327,7 @@ func target(t queries.TargetRow, err error) (Target, error) {
 func (s *Store) SetArchive(ctx context.Context, t Target) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := q.SetArchiveFolder(ctx, queries.SetArchiveFolderParams{ArchiveFolder: text(t.Name), ID: t.AccountID}); err != nil {
+		if err := q.SetArchiveFolder(ctx, queries.SetArchiveFolderParams{ArchiveFolder: text(t.Name), AccountID: t.AccountID}); err != nil {
 			return err
 		}
 		return q.SetArchiveRole(ctx, queries.SetArchiveRoleParams{ID: t.ID, AccountID: t.AccountID})
@@ -337,7 +337,7 @@ func (s *Store) SetArchive(ctx context.Context, t Target) error {
 // SetLater makes a folder the one for what is put away, by its name. It gets its role with the
 // next look at the folders.
 func (s *Store) SetLater(ctx context.Context, accountID int64, name string) error {
-	return s.q.SetLaterFolder(ctx, queries.SetLaterFolderParams{LaterFolder: text(name), ID: accountID})
+	return s.q.SetLaterFolder(ctx, queries.SetLaterFolderParams{LaterFolder: text(name), AccountID: accountID})
 }
 
 // ByID lists messages of a user in no particular order. Unknown ones are left out.

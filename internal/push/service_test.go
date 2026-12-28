@@ -76,13 +76,13 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { e.db.Close() })
 	e.auth, e.mail, e.store = auth.New(e.db), cache.NewStore(e.db), NewStore(e.db, testBox(t, 1))
 	authtest.AddUser(t, e.db, "alice")
-	e.exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (5, 1, 'a', 'a@x.test', 'x', 'x', 'a')`)
+	e.exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (5, 1, 'a', ''); INSERT INTO logins (id, account_id, username) VALUES (5, 5, 'a'); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (5, 5, 'a@x.test', 'x', 'x')`)
 	e.exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (7, 5, 'INBOX', 'inbox'), (8, 5, 'Junk', 'junk')`)
 	e.inbox = 7
 
 	e.remote = httptest.NewTLSServer(http.HandlerFunc(e.receive))
 	t.Cleanup(e.remote.Close)
-	e.calendar = calendar.NewStore(davstore.NewStore(e.db, nil, nil, calendar.Kind))
+	e.calendar = calendar.NewStore(davstore.NewStore(e.db, nil, calendar.Kind))
 	e.service = NewService(e.store, e.mail, e.calendar, e.hub, e.options())
 	t.Cleanup(func() { e.service.Close() })
 	e.session = e.login()

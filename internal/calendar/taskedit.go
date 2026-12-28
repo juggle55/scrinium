@@ -74,11 +74,11 @@ func (d *TaskEditor) Deleted(userID int64, undo string) (owner, collectionID int
 func (d *TaskEditor) Forget(userID int64) { d.dav.Forget(userID) }
 
 // CreateList adds a list where the user has their calendars.
-func (d *TaskEditor) CreateList(ctx context.Context, userID int64, c NewCalendar) (id int64, err error) {
+func (d *TaskEditor) CreateList(ctx context.Context, c NewCalendar) (id int64, err error) {
 	if err := CheckLook(&c.Name, &c.Color); err != nil {
 		return 0, err
 	}
-	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
+	return d.dav.CreateCollection(ctx, c.AccountID, func(ctx context.Context, client *dav.Client, path string) error {
 		return client.MakeCalendar(ctx, path, c.Name, c.Color, "VTODO")
 	})
 }
@@ -98,7 +98,7 @@ func (d *TaskEditor) Create(ctx context.Context, userID int64, n NewTask, loc *t
 	if err != nil {
 		return SavedTask{}, err
 	}
-	s, err := d.dav.Session(ctx, userID)
+	s, err := d.dav.Session(ctx, to.AccountID)
 	if err != nil {
 		return SavedTask{}, err
 	}

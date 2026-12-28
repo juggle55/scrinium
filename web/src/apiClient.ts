@@ -28,6 +28,7 @@ import type {
   CalendarPeriod,
   CalendarPreview,
   CalendarRemoval,
+  CalendarServerOf,
   Calendars,
   ChosenPassword,
   Confirmation,
@@ -49,8 +50,6 @@ import type {
   CreatedFolder,
   CreatedUser,
   CurrentImport,
-  DAVAccount,
-  DAVLogin,
   DeletedUser,
   Draft,
   DraftContent,
@@ -70,6 +69,7 @@ import type {
   FolderProgress,
   FolderToEmpty,
   FolderUnmark,
+  FoundCalendarServer,
   FoundContacts,
   FoundEvents,
   FoundTasks,
@@ -378,6 +378,10 @@ export const setAccountNotify = (id: number, body: AccountNotify) =>
 export const listAccounts = () =>
   request<Account[]>("GET", "/api/v1/accounts");
 
+/**
+ * createAccount logs in to the calendar server first, and stores nothing if that fails.
+ * Mail is only tried if the user wants that, see testAccount.
+ */
 export const createAccount = (body: NewAccount) =>
   request<Account>("POST", "/api/v1/accounts", body);
 
@@ -385,11 +389,21 @@ export const createAccount = (body: NewAccount) =>
 export const testAccount = (body: AccountTest) =>
   request<AccountTestResult>("POST", "/api/v1/accounts/test", body);
 
+/**
+ * findCalendarServer asks the domain, without any password, before the user decides to trust
+ * what it says.
+ */
+export const findCalendarServer = (body: CalendarServerOf) =>
+  request<FoundCalendarServer>("POST", "/api/v1/accounts/calendar-server", body);
+
 /** refreshAccounts looks for changes in all accounts now, and does not wait for it. */
 export const refreshAccounts = () =>
   request<void>("POST", "/api/v1/accounts/refresh");
 
-/** updateAccount changes the fields that are given and keeps the rest. */
+/**
+ * updateAccount changes the fields that are given and keeps the rest. Null takes mail,
+ * or calendars and contacts, out of the account.
+ */
 export const updateAccount = (id: number, body: Partial<AccountChange>) =>
   request<Account>("PATCH", `/api/v1/accounts/${id}`, body);
 
@@ -688,7 +702,7 @@ export const suggestAddresses = (query: { q: string }) =>
 
 /**
  * listCalendars returns the calendars as they were loaded last, with those that others
- * share. Someone without a login can have some of these.
+ * share. Someone without an account can have some of these.
  */
 export const listCalendars = () =>
   request<Calendars>("GET", "/api/v1/calendars");
@@ -809,16 +823,6 @@ export const getInvitation = (id: number, query: { timeZone: string }) =>
  */
 export const answerInvitation = (id: number, body: InvitationAnswer, query: { timeZone: string }) =>
   request<AnsweredInvitation>("POST", withQuery(`/api/v1/messages/${id}/invitation`, query), body);
-
-export const getDAVAccount = () =>
-  request<DAVAccount>("GET", "/api/v1/dav/account");
-
-/** saveDAVAccount logs in first and stores nothing if that fails. */
-export const saveDAVAccount = (body: DAVLogin) =>
-  request<DAVAccount>("PUT", "/api/v1/dav/account", body);
-
-export const deleteDAVAccount = () =>
-  request<void>("DELETE", "/api/v1/dav/account");
 
 /**
  * listAddressBooks returns the address books as they were loaded last, with those that

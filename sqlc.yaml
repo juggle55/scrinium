@@ -100,12 +100,13 @@ overrides:
     overrides:
       # SQLite has no booleans.
       - {column: accounts.enabled, go_type: bool}
-      - {column: accounts.has_rules, go_type: bool}
-      - {column: accounts.notify, go_type: bool}
       - {column: accounts.read_only, go_type: bool}
-      - {column: accounts.reply_on, go_type: bool}
-      - {column: accounts.save_drafts, go_type: bool}
-      - {column: accounts.save_sent, go_type: bool}
+      - {column: mail_settings.has_rules, go_type: bool}
+      - {column: mail_settings.notify, go_type: bool}
+      - {column: mail_settings.reply_on, go_type: bool}
+      - {column: mail_settings.save_drafts, go_type: bool}
+      - {column: mail_settings.save_sent, go_type: bool}
+      - {column: dav_settings.builtin, go_type: bool}
       - {column: contacts.has_photo, go_type: bool}
       - {column: dav_collections.events, go_type: bool}
       - {column: dav_collections.hidden, go_type: bool}
@@ -114,7 +115,14 @@ overrides:
       - {column: dav_collections.subscribed, go_type: bool}
       - {column: dav_collections.tasks, go_type: bool}
       - {column: dav_collections.user_read_only, go_type: bool}
-      - {column: dav_collections.writable, go_type: bool}
+      - {column: collections.events, go_type: bool}
+      - {column: collections.hidden, go_type: bool}
+      - {column: collections.read_only, go_type: bool}
+      - {column: collections.repeats_lost, go_type: bool}
+      - {column: collections.subscribed, go_type: bool}
+      - {column: collections.tasks, go_type: bool}
+      - {column: collections.user_read_only, go_type: bool}
+      - {column: collections.writable, go_type: bool}
       - {column: dav_objects.unreadable, go_type: bool}
       - {column: event_texts.repeats, go_type: bool}
       - {column: awaited.reminded, go_type: bool}
@@ -145,8 +153,8 @@ overrides:
       - {column: users.reminders, go_type: bool}
       - {column: users.unread_badge, go_type: bool}
       # Numbers that Go keeps in another type.
-      - {column: accounts.imap_port, go_type: int}
-      - {column: accounts.smtp_port, go_type: int}
+      - {column: mail_settings.imap_port, go_type: int}
+      - {column: mail_settings.smtp_port, go_type: int}
       - {column: draft_copies.uid, go_type: uint32}
       - {column: draft_copies.uidvalidity, go_type: uint32}
       - {column: messages.uid, go_type: uint32}

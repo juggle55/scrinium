@@ -54,11 +54,7 @@ func TestDovecot(t *testing.T) {
 		deliver("INBOX", s)
 		deliver("Work", s)
 	}
-	a, err := e.store.Create(t.Context(), userID, accounts.Settings{
-		Email: "x@example.test", Username: user, Enabled: true,
-		IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None,
-		SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None,
-	}, "pass")
+	a, err := e.store.Create(t.Context(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "x@example.test", Username: user, IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None, SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword("pass"))
 	e.must(err)
 	e.account = a
 	e.must(e.manager.Start())
@@ -138,11 +134,7 @@ func TestDovecotFolderNames(t *testing.T) {
 			t.Errorf("others do not see %s:\n%s", name, list)
 		}
 	}
-	e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
-		Email: "x@example.test", Username: user, Enabled: true,
-		IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None,
-		SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None,
-	}, "pass")
+	e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "x@example.test", Username: user, IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None, SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword("pass"))
 	e.must(err)
 	e.must(e.manager.Start())
 	t.Cleanup(e.manager.Close)

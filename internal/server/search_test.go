@@ -118,7 +118,7 @@ func TestSearchElsewhere(t *testing.T) {
 	sim.Put("alice", "b", "c", davtest.Contact("c", "Regatta Verein"))
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	s.waitCalendars(s.alice, davstore.Idle, "Work")
 	s.waitAddressBooks(s.alice, davstore.Idle, 1)
 

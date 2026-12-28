@@ -47,8 +47,9 @@ func aboutTask(err error) error {
 
 // taskLists has the lists as they were loaded last.
 type taskLists struct {
-	Lists  []calendar.TaskList `json:"lists"`
-	Status *davstore.Status    `json:"status"` // null without a login
+	Lists []calendar.TaskList `json:"lists"`
+	// Statuses are those of the accounts that have calendars, because the lists are among them.
+	Statuses []davstore.AccountStatus `json:"statuses"`
 }
 
 func (s *server) listTaskLists(ctx context.Context, _ none) (taskLists, error) {
@@ -56,11 +57,14 @@ func (s *server) listTaskLists(ctx context.Context, _ none) (taskLists, error) {
 	for _, c := range list {
 		s.ownerState(c.Owner, calendar.Kind)
 	}
-	return taskLists{list, s.opts.DAVSync.Status(userID(ctx), calendar.Kind)}, err
+	return taskLists{list, s.opts.DAVSync.Statuses(userID(ctx), calendar.Kind)}, err
 }
 
 func (s *server) createTaskList(ctx context.Context, in with[calendar.NewCalendar]) error {
-	_, err := s.opts.TaskEditor.CreateList(ctx, userID(ctx), in.Body)
+	_, err := s.may(ctx, access.Write, access.CalendarServer, in.Body.AccountID)
+	if err == nil {
+		_, err = s.opts.TaskEditor.CreateList(ctx, in.Body)
+	}
 	return err
 }
 

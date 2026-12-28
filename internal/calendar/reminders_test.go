@@ -45,7 +45,7 @@ func TestRemindersOfHiddenAndDeclined(t *testing.T) {
 		}
 		return text
 	}))
-	if _, err := store.db.Exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (3, 1, 'a', 'me@x.test', 'x', 'x', 'a');
+	if _, err := store.db.Exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (3, 1, 'a', ''); INSERT INTO logins (id, account_id, username) VALUES (3, 3, 'a'); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (3, 3, 'me@x.test', 'x', 'x');
 		INSERT OR IGNORE INTO senders (account_id, address, main, is_default) VALUES (3, 'me@x.test', 1, 1)`); err != nil {
 		t.Fatal(err)
 	}

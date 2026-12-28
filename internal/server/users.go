@@ -209,7 +209,7 @@ func (s *server) deleteUser(ctx context.Context, in byID) (out deletedUser, err 
 	for _, account := range had.Accounts {
 		s.opts.Send.AccountChanged(in.ID, account)
 	}
-	s.opts.DAVSync.LoginRemoved(in.ID)
+	s.opts.DAVSync.Forget(in.ID)
 	s.opts.Transfer.Forget(in.ID)
 	s.opts.Unsubscribe.Forget(in.ID)
 	s.opts.CalendarEditor.Forget(in.ID)

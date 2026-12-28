@@ -45,7 +45,7 @@ func (d *Editor) Undo(ctx context.Context, owner int64, key string) (id int64, e
 	if !ok || back.owner != owner {
 		return 0, ErrUndoTooLate
 	}
-	s, err := d.Session(ctx, owner)
+	s, err := d.Session(ctx, back.object.AccountID)
 	if err != nil {
 		return 0, err
 	}

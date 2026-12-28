@@ -158,7 +158,7 @@ func testEndedPermission(t *testing.T, id string) {
 	if err := connectIMAP(s, a.ID); !errors.As(err, &signIn) || g.Renewals() != renewals {
 		t.Errorf("after a restart: %v, %d more renewals", err, g.Renewals()-renewals)
 	}
-	if got, _ := s.Get(ctx, 1, a.ID); !got.NeedsSignIn || got.HasPassword || got.Provider != id {
+	if got, _ := s.Get(ctx, 1, a.ID); !got.Mail.NeedsSignIn || got.Mail.HasPassword || got.Mail.Provider != id {
 		t.Errorf("got %+v", got)
 	}
 
@@ -201,17 +201,17 @@ func testPasswordsAndTokensAreNotMixedUp(t *testing.T, id string) {
 	g, database, box := setup(t, id)
 	s := NewStore(database, box, g.Provider)
 	a := signedIn(t, s, g)
-	if _, err := database.Exec(`UPDATE accounts SET auth_method = 'password', oauth_provider = NULL`); err != nil {
+	if _, err := database.Exec(`UPDATE logins SET method = 'password', oauth_provider = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ForSync(ctx, a.ID); !errors.Is(err, ErrPasswordNeeded) {
 		t.Errorf("a token was used as password: %v", err)
 	}
 	password := oauthtest.AppPassword
-	if _, err := s.Update(ctx, 1, a.ID, func(*Settings) error { return nil }, &password); err != nil {
+	if _, err := s.Update(ctx, 1, a.ID, func(*Settings) error { return nil }, MailPassword(password)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec(`UPDATE accounts SET auth_method = 'xoauth2', oauth_provider = ?`, id); err != nil {
+	if _, err := database.Exec(`UPDATE logins SET method = 'xoauth2', oauth_provider = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	if err := connectIMAP(s, a.ID); err == nil || g.Renewals() != 0 {
@@ -265,9 +265,7 @@ func testSwitchingKeepsTheCacheOfTheSameMailbox(t *testing.T, id string) {
 		{"Alice@Gmail.test", g.Provider.IMAPHost, 1},
 		{"alice", g.Provider.IMAPHost, 0},
 	} {
-		a, err := s.Create(ctx, 1, Settings{Email: alice, Username: c.username,
-			IMAPHost: c.host, IMAPPort: g.Provider.IMAPPort, IMAPSecurity: connect.TLS,
-			SMTPHost: "smtp.googlemail.com", SMTPPort: 465, SMTPSecurity: connect.TLS}, "x")
+		a, err := s.Create(ctx, 1, Settings{Mail: &MailSettings{Email: alice, Username: c.username, IMAPHost: c.host, IMAPPort: g.Provider.IMAPPort, IMAPSecurity: connect.TLS, SMTPHost: "smtp.googlemail.com", SMTPPort: 465, SMTPSecurity: connect.TLS}}, MailPassword("x"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -294,7 +292,7 @@ func testSwitchingKeepsTheCacheOfTheSameMailbox(t *testing.T, id string) {
 func storedRefresh(t *testing.T, database *sql.DB, box *secrets.Box, id int64) string {
 	t.Helper()
 	var sealed []byte
-	if err := database.QueryRow(`SELECT secret_enc FROM accounts WHERE id = ?`, id).Scan(&sealed); err != nil {
+	if err := database.QueryRow(`SELECT id, secret_enc FROM logins WHERE account_id = ?`, id).Scan(&id, &sealed); err != nil {
 		t.Fatal(err)
 	}
 	plain, err := box.Open(sealed, secret{provider: "microsoft"}.context(id))
@@ -340,7 +338,7 @@ func TestSigningInDuringARenewalWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec(`UPDATE accounts SET secret_enc = ? WHERE id = ?`, sealed, a.ID); err != nil {
+	if _, err := database.Exec(`UPDATE logins SET secret_enc = ? WHERE id = ?`, sealed, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
@@ -361,7 +359,7 @@ func TestFailingToStoreANewTokenIsReported(t *testing.T) {
 	a := signedIn(t, s, g)
 	before := storedRefresh(t, database, box, a.ID)
 	g.Set(oauthtest.Knobs{KeepOld: true})
-	if _, err := database.Exec(`CREATE TRIGGER full BEFORE UPDATE OF secret_enc ON accounts BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+	if _, err := database.Exec(`CREATE TRIGGER full BEFORE UPDATE OF secret_enc ON logins BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
 		t.Fatal(err)
 	}
 	var failed *connect.Error

@@ -101,11 +101,12 @@ func read(data string) (uid string, index davstore.Index, err error) {
 
 // AddressBook is an address book on the server.
 type AddressBook struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	ReadOnly bool   `json:"readOnly"`
+	ID        int64  `json:"id"`
+	AccountID *int64 `json:"accountId"` // null for what others share
+	Name      string `json:"name"`
+	ReadOnly  bool   `json:"readOnly"`
 	// ServerReadOnly means that the server allows nothing else. Without it, the user
-	// has chosen that.
+	// has chosen that, for this address book or for its whole account, or has paused the account.
 	ServerReadOnly bool `json:"serverReadOnly"`
 	// Hidden address books are left out by the browser, not by the API.
 	Hidden   bool `json:"hidden"`
@@ -138,12 +139,12 @@ func (s *Store) AddressBooks(ctx context.Context, userID int64) ([]AddressBook, 
 	}
 	out := []AddressBook{}
 	for _, b := range rows {
-		out = append(out, AddressBook{ID: b.ID, Name: b.Name, ReadOnly: !b.Writable, ServerReadOnly: b.ReadOnly, Hidden: b.Hidden, Contacts: int(b.Contacts), Unreadable: int(b.Unreadable)})
+		out = append(out, AddressBook{ID: b.ID, AccountID: davstore.Of(b.AccountID), Name: b.Name, ReadOnly: !b.Writable, ServerReadOnly: b.ReadOnly, Hidden: b.Hidden, Contacts: int(b.Contacts), Unreadable: int(b.Unreadable)})
 	}
 	shared, err := s.q.SharedAddressBooks(ctx, userID)
 	for _, b := range shared {
 		out = append(out, AddressBook{ID: b.ID, Name: b.Name, ReadOnly: !b.Writable, ServerReadOnly: !b.Writable, Hidden: b.Hidden, Contacts: int(b.Contacts),
-			Owner: &davstore.Owner{Name: b.Owner, ShareID: b.ShareID, UserID: b.OwnerID}})
+			Owner: &davstore.Owner{Name: b.Owner, ShareID: b.ShareID, UserID: b.OwnerID, AccountID: b.AccountID}})
 	}
 	return out, err
 }
@@ -187,7 +188,7 @@ func (s *Store) Contacts(ctx context.Context, userID int64) ([]Contact, error) {
 func (s *Store) contacts(ctx context.Context, where, rest string, userID int64, args ...any) ([]Contact, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT k.object_id, k.collection_id, k.name, k.first_name, k.last_name, k.nickname, k.organization, k.phones, k.has_photo,
 		(SELECT json_group_array(addr) FROM (SELECT addr FROM contact_emails WHERE object_id = k.object_id ORDER BY position))
-		FROM dav_collections c CROSS JOIN contacts k ON k.collection_id = c.id WHERE `+where+rest, append([]any{userID, userID}, args...)...)
+		FROM collections c CROSS JOIN contacts k ON k.collection_id = c.id WHERE `+where+rest, append([]any{userID, userID}, args...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -287,7 +287,7 @@ func (c *backupCLI) export(ctx context.Context, from, user string) error {
 		return err
 	}
 	// Only for reading, so nothing here needs the calendar server or the key.
-	store := davstore.NewStore(found.DB, nil, nil, calendar.Kind, contacts.Kind)
+	store := davstore.NewStore(found.DB, nil, calendar.Kind, contacts.Kind)
 	service := transfer.NewService(store, nil, nil, nil, nil, nil)
 	defer service.Close()
 	file, err := service.Everything(ctx, id, c.now())

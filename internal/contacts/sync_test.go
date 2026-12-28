@@ -215,7 +215,7 @@ func TestServersWithOnlyOneKind(t *testing.T) {
 	sim := davtest.NewSim(t)
 	sim.NoBooks, sim.NoCalendars = true, true
 	b := newBench(t, sim.URL)
-	if err := b.Store.Save(context.Background(), 1, "alice", davtest.SimPassword); err == nil || !strings.Contains(err.Error(), "neither") {
+	if _, err := b.TryLogin(1, "alice", davtest.SimPassword); err == nil || !strings.Contains(err.Error(), "neither") {
 		t.Errorf("neither of both: %v", err)
 	}
 }
@@ -344,8 +344,6 @@ func TestIndexing(t *testing.T) {
 	if n := b.Count(`SELECT length(name) + length(other) + length(numbers) FROM contact_search`); n > 100 {
 		t.Errorf("%d characters in the index", n)
 	}
-	if err := b.Store.Delete(context.Background(), 1); err != nil {
-		t.Fatal(err)
-	}
+	b.Logout(1)
 	b.CheckIndex("without a login")
 }

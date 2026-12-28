@@ -46,7 +46,7 @@ func (q *Queries) AccountOwners(ctx context.Context, ids string) ([]AccountOwner
 }
 
 const addressBookOwners = `-- name: AddressBookOwners :many
-SELECT id, user_id, writable FROM dav_collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT id, user_id, writable FROM collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type AddressBookOwnersRow struct {
@@ -79,7 +79,7 @@ func (q *Queries) AddressBookOwners(ctx context.Context, ids string) ([]AddressB
 }
 
 const calendarOwners = `-- name: CalendarOwners :many
-SELECT id, user_id, writable FROM dav_collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT id, user_id, writable FROM collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type CalendarOwnersRow struct {
@@ -111,8 +111,42 @@ func (q *Queries) CalendarOwners(ctx context.Context, ids string) ([]CalendarOwn
 	return items, nil
 }
 
+const calendarServerOwners = `-- name: CalendarServerOwners :many
+SELECT id, user_id, CAST(enabled AND NOT read_only AS BOOLEAN) AS writable FROM accounts JOIN dav_settings ON account_id = id WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type CalendarServerOwnersRow struct {
+	ID       int64
+	UserID   int64
+	Writable bool
+}
+
+// The same for calendars and contacts. Nothing is changed while the account is paused.
+func (q *Queries) CalendarServerOwners(ctx context.Context, ids string) ([]CalendarServerOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, calendarServerOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CalendarServerOwnersRow
+	for rows.Next() {
+		var i CalendarServerOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Writable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const collectionOwners = `-- name: CollectionOwners :many
-SELECT id, user_id, writable FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT id, user_id, writable FROM collections WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type CollectionOwnersRow struct {
@@ -177,7 +211,7 @@ func (q *Queries) CollectionSettingsOwners(ctx context.Context, ids string) ([]C
 }
 
 const contactGroupOwners = `-- name: ContactGroupOwners :many
-SELECT g.object_id AS id, c.user_id, c.writable FROM contact_groups AS g JOIN dav_collections AS c ON c.id = g.collection_id
+SELECT g.object_id AS id, c.user_id, c.writable FROM contact_groups AS g JOIN collections AS c ON c.id = g.collection_id
 WHERE g.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
@@ -211,7 +245,7 @@ func (q *Queries) ContactGroupOwners(ctx context.Context, ids string) ([]Contact
 }
 
 const contactOwners = `-- name: ContactOwners :many
-SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN collections AS c ON c.id = k.collection_id
 WHERE k.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
@@ -309,7 +343,7 @@ func (q *Queries) DraftOwners(ctx context.Context, ids string) ([]DraftOwnersRow
 }
 
 const eventOwners = `-- name: EventOwners :many
-SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
+SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN collections AS c ON c.id = e.collection_id
 WHERE e.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
@@ -343,7 +377,7 @@ func (q *Queries) EventOwners(ctx context.Context, ids string) ([]EventOwnersRow
 }
 
 const mailOwners = `-- name: MailOwners :many
-SELECT id, user_id, CAST(NOT read_only AS BOOLEAN) AS writable FROM accounts WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT id, user_id, CAST(NOT read_only AS BOOLEAN) AS writable FROM accounts JOIN mail_settings ON account_id = id WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 
 type MailOwnersRow struct {
@@ -352,7 +386,7 @@ type MailOwnersRow struct {
 	Writable bool
 }
 
-// By the id of the account.
+// By the id of the account, if it has mail.
 func (q *Queries) MailOwners(ctx context.Context, ids string) ([]MailOwnersRow, error) {
 	rows, err := q.db.QueryContext(ctx, mailOwners, ids)
 	if err != nil {
@@ -608,7 +642,7 @@ func (q *Queries) ShareGrantees(ctx context.Context, ids string) ([]ShareGrantee
 }
 
 const taskOwners = `-- name: TaskOwners :many
-SELECT t.object_id AS id, c.user_id, c.writable FROM tasks AS t JOIN dav_collections AS c ON c.id = t.collection_id
+SELECT t.object_id AS id, c.user_id, c.writable FROM tasks AS t JOIN collections AS c ON c.id = t.collection_id
 WHERE t.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
 

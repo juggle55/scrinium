@@ -77,13 +77,9 @@ func newEnv(t *testing.T) *env {
 	box, err := secrets.New(make([]byte, 32))
 	e.must(err)
 	e.store = accounts.NewStore(e.db, box)
-	a, err := e.store.Create(context.Background(), userID, accounts.Settings{
-		Email: "alice@example.test", Username: "alice", Enabled: true, SaveSent: true,
-		IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None,
-		SMTPHost: "127.0.0.1", SMTPPort: l.Addr().(*net.TCPAddr).Port, SMTPSecurity: connect.None,
-	}, password)
+	a, err := e.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: "alice", SaveSent: true, IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: l.Addr().(*net.TCPAddr).Port, SMTPSecurity: connect.None}}, accounts.MailPassword(password))
 	e.must(err)
-	e.account, e.sender = a.ID, a.Senders[0].ID
+	e.account, e.sender = a.ID, a.Senders()[0].ID
 	e.newService()
 	return e
 }
@@ -366,11 +362,11 @@ func (e *env) breakingProxy() *proxy {
 	e.t.Helper()
 	p := &proxy{breaking: true}
 	var port int
-	e.must(e.db.QueryRow(`SELECT smtp_port FROM accounts`).Scan(&port))
+	e.must(e.db.QueryRow(`SELECT smtp_port FROM mail_settings`).Scan(&port))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	e.must(err)
 	e.t.Cleanup(func() { l.Close() })
-	_, err = e.db.Exec(`UPDATE accounts SET smtp_port = ?`, l.Addr().(*net.TCPAddr).Port)
+	_, err = e.db.Exec(`UPDATE mail_settings SET smtp_port = ?`, l.Addr().(*net.TCPAddr).Port)
 	e.must(err)
 	go func() {
 		for {
@@ -452,7 +448,7 @@ func TestStoppingDoesNotCountAsFailure(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0") // accepts, but never says anything
 	e.must(err)
 	defer l.Close()
-	_, err = e.db.Exec(`UPDATE accounts SET smtp_port = ?`, l.Addr().(*net.TCPAddr).Port)
+	_, err = e.db.Exec(`UPDATE mail_settings SET smtp_port = ?`, l.Addr().(*net.TCPAddr).Port)
 	e.must(err)
 	e.queue("bob@x.test")
 	e.must(e.service.Start())
@@ -494,7 +490,7 @@ func testCopyIsRepeated(t *testing.T, saveErr error) {
 
 func TestNoCopyIfTheProviderSavesIt(t *testing.T) {
 	e := newEnv(t)
-	_, err := e.db.Exec(`UPDATE accounts SET save_sent = 0`)
+	_, err := e.db.Exec(`UPDATE mail_settings SET save_sent = 0`)
 	e.must(err)
 	e.queue("bob@x.test")
 	e.must(e.service.Start())
@@ -876,7 +872,7 @@ func TestFormattedDraft(t *testing.T) {
 func TestUnsubscribingCountsOnceSent(t *testing.T) {
 	for _, saveSent := range []bool{true, false} {
 		e := newEnv(t)
-		_, err := e.db.Exec(`UPDATE accounts SET save_sent = ?`, saveSent)
+		_, err := e.db.Exec(`UPDATE mail_settings SET save_sent = ?`, saveSent)
 		e.must(err)
 		_, err = e.db.Exec(`UPDATE senders SET signature = 'My signature'`)
 		e.must(err)

@@ -20,8 +20,8 @@ func TestMicrosoftServersForSending(t *testing.T) {
 		if r.Error != nil {
 			t.Fatalf("work = %v: %+v", work, r)
 		}
-		if a := s.account(r.AccountID); a.SMTPHost != want {
-			t.Errorf("work = %v: sends through %s, want %s", work, a.SMTPHost, want)
+		if a := s.account(r.AccountID); a.Mail.SMTPHost != want {
+			t.Errorf("work = %v: sends through %s, want %s", work, a.Mail.SMTPHost, want)
 		}
 	}
 }
@@ -61,7 +61,7 @@ func TestAuthenticatedButNotConnected(t *testing.T) {
 		t.Fatalf("result %+v", r)
 	}
 	s.eventually("syncing waits to retry", func() bool { return s.state(r.AccountID) == "retrying" })
-	if e := s.opts.Sync.Status(r.AccountID).LastError.String(); !strings.Contains(e, "keeps trying") || s.account(r.AccountID).NeedsSignIn {
+	if e := s.opts.Sync.Status(r.AccountID).LastError.String(); !strings.Contains(e, "keeps trying") || s.account(r.AccountID).Mail.NeedsSignIn {
 		t.Errorf("status: %s", e)
 	}
 	s.g.Set(oauthtest.Knobs{NotConnected: 1})

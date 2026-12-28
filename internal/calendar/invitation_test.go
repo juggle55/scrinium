@@ -11,6 +11,8 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/invalid"
+
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 )
 
 var inviteNow = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -27,7 +29,7 @@ func meeting(day, sequence string) string {
 }
 
 func (b *bench) account() {
-	b.Exec(`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (1, 1, 'a', 'me@x.test', 'x', 'x', 'a'), (2, 2, 'b', 'other@x.test', 'x', 'x', 'b')`)
+	b.Exec(dbtest.MailAccount(101, 1, "me@x.test") + dbtest.MailAccount(102, 2, "other@x.test"))
 }
 
 func (b *bench) invitation(mail InvitationMail) *Invitation {

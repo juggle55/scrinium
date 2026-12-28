@@ -49,10 +49,8 @@ func birthdayStore(t *testing.T) *Store {
 		UPDATE dav_objects SET data = replace(data, 'DTEND:', 'DTEND;VALUE=DATE:');
 		UPDATE dav_collections SET read_only = 1;
 		INSERT INTO users (id, name, password_hash) VALUES (2, 'b', 'x');
-		INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (2, 'b', 'x');
-		INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only, hidden) VALUES
-			(10, 1, 'addressbook', '/1/', '1', '', 0, 0), (11, 1, 'addressbook', '/2/', '2', '', 0, 1),
-			(12, 2, 'addressbook', '/3/', '3', '', 0, 1), (13, 2, 'addressbook', '/4/', '4', '', 0, 0), (14, 2, 'addressbook', '/5/', '5', '', 0, 0);
+		INSERT INTO accounts (id, user_id, name, color) VALUES (7002, 2, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7002, 7002, 'b'); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7002, 7002, 1);
+		INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only, hidden) VALUES (10, 1, 1, 'addressbook', '/1/', '1', '', 0, 0), (11, 1, 1, 'addressbook', '/2/', '2', '', 0, 1), (12, 2, 7002, 'addressbook', '/3/', '3', '', 0, 1), (13, 2, 7002, 'addressbook', '/4/', '4', '', 0, 0), (14, 2, 7002, 'addressbook', '/5/', '5', '', 0, 0);
 		INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, hidden, created_at) VALUES
 			(2, 1, 'addressbook', 12, 'read', 0, ''), (2, 1, 'addressbook', 13, 'read', 1, '')`)
 	if err != nil {

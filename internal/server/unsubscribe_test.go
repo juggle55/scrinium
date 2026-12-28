@@ -55,7 +55,7 @@ func TestUnsubscribe(t *testing.T) {
 		t.Errorf("unchecked: %+v", n)
 	}
 	end(ids[0], "oneClick", 400)
-	if _, err := s.db.Exec(`UPDATE accounts SET auth_server = 'mx.example.org'`); err != nil {
+	if _, err := s.db.Exec(`UPDATE mail_settings SET auth_server = 'mx.example.org'`); err != nil {
 		t.Fatal(err)
 	}
 	if n := s.ended(s.alice, ids[0]); !n.OneClick || n.Obstacle != "" {

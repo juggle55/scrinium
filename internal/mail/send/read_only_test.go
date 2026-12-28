@@ -17,7 +17,7 @@ import (
 // readOnly makes the account read-only, or ends that.
 func (e *env) readOnly(on bool) {
 	e.t.Helper()
-	_, err := e.store.Update(context.Background(), userID, e.account, func(s *accounts.Settings) error { s.ReadOnly = on; return nil }, nil)
+	_, err := e.store.Update(context.Background(), userID, e.account, func(s *accounts.Settings) error { s.ReadOnly = on; return nil }, accounts.Passwords{})
 	e.must(err)
 	e.service.AccountChanged(userID, e.account)
 }
@@ -27,9 +27,9 @@ func (e *env) writable() accounts.Account {
 	e.t.Helper()
 	a, err := e.store.Get(context.Background(), userID, e.account)
 	e.must(err)
-	other := a.Settings
-	other.Email, other.ReadOnly = "other@example.test", false
-	a, err = e.store.Create(context.Background(), userID, other, password)
+	other := a.Settings()
+	other.Mail.Email, other.ReadOnly = "other@example.test", false
+	a, err = e.store.Create(context.Background(), userID, other, accounts.MailPassword(password))
 	e.must(err)
 	return a
 }
@@ -94,7 +94,7 @@ func TestReadOnlyAccountSendsNothing(t *testing.T) {
 		t.Errorf("the draft proposes sender %d", d.SenderID)
 	}
 	other := e.writable()
-	e.must(e.service.UpdateDraft(ctx, userID, back, Content{SenderID: other.Senders[0].ID, To: "bob@x.test", Subject: "From the other one"}))
+	e.must(e.service.UpdateDraft(ctx, userID, back, Content{SenderID: other.Senders()[0].ID, To: "bob@x.test", Subject: "From the other one"}))
 	_, err = e.service.Queue(ctx, userID, back, When{})
 	e.must(err)
 	e.wait("from the other address", func(list []Item) bool { return len(list) == 2 })
@@ -203,8 +203,7 @@ func TestDraftsStayAwayFromAReadOnlyAccount(t *testing.T) {
 // unreachable is the address of an account whose server does not answer.
 func (b *box) unreachable() (senderID int64) {
 	b.t.Helper()
-	a, err := b.store.Create(context.Background(), userID, accounts.Settings{Email: "b@example.test", Username: "b", Enabled: true, SaveDrafts: true,
-		IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: connect.None}, "x")
+	a, err := b.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "b@example.test", Username: "b", SaveDrafts: true, IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 1, SMTPSecurity: connect.None}}, accounts.MailPassword("x"))
 	b.must(err)
-	return a.Senders[0].ID
+	return a.Senders()[0].ID
 }

@@ -17,13 +17,13 @@ type Bulk struct {
 	resume func()
 }
 
-// Bulk logs in for many changes. Close has to follow.
-func (d *Editor) Bulk(ctx context.Context, userID int64) (*Bulk, error) {
-	s, err := d.Session(ctx, userID)
+// Bulk logs in for many changes in one account. Close has to follow.
+func (d *Editor) Bulk(ctx context.Context, accountID int64) (*Bulk, error) {
+	s, err := d.Session(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}
-	return &Bulk{s, d.sync.pause(userID, d.kind)}, nil
+	return &Bulk{s, d.sync.pause(accountID, d.kind)}, nil
 }
 
 // LetSync gives the sync a chance during a long import, and waits until it is
@@ -32,13 +32,13 @@ func (b *Bulk) LetSync(ctx context.Context, longest time.Duration) {
 	b.resume()
 	ctx, cancel := context.WithTimeout(ctx, longest)
 	defer cancel()
-	for !b.s.sync.Resting(b.s.userID, b.s.kind) && ctx.Err() == nil {
+	for !b.s.sync.Resting(b.s.accountID, b.s.kind) && ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	b.resume = b.s.sync.pause(b.s.userID, b.s.kind)
+	b.resume = b.s.sync.pause(b.s.accountID, b.s.kind)
 }
 
 // Close starts the sync again.
@@ -95,7 +95,7 @@ func (b *Bulk) Flush(collection Collection, paths []string) (etags map[string]st
 		if err != nil {
 			return etags, err
 		}
-		if err := s.store.write(s.Ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
+		if err := s.store.write(s.Ctx, s.login, func(tx *sql.Tx) error {
 			for _, item := range items {
 				var err error
 				switch {
@@ -122,7 +122,7 @@ func (b *Bulk) Flush(collection Collection, paths []string) (etags map[string]st
 // Forget removes objects from the copy that were deleted.
 func (b *Bulk) Forget(collectionID int64, paths []string) error {
 	s := b.s
-	return s.store.write(s.Ctx, s.userID, s.sealed, func(tx *sql.Tx) error {
+	return s.store.write(s.Ctx, s.login, func(tx *sql.Tx) error {
 		for _, path := range paths {
 			if err := deleteObject(s.Ctx, tx, collectionID, path); err != nil {
 				return err
@@ -143,8 +143,8 @@ func (b *Bulk) RemoveIfEmpty(ctx context.Context, c Collection) error {
 
 // Known is an object in the copy, without its data.
 type Known struct {
-	ID, CollectionID int64
-	Path, ETag       string
+	ID, CollectionID, AccountID int64
+	Path, ETag                  string
 }
 
 // Known returns everything of one kind that a user has, by UID.
@@ -155,7 +155,7 @@ func (s *Store) Known(ctx context.Context, userID int64, kind *Kind) (map[string
 	}
 	out := map[string][]Known{}
 	for _, o := range rows {
-		out[o.UID] = append(out[o.UID], Known{ID: o.ID, CollectionID: o.CollectionID, Path: o.Path, ETag: o.Etag})
+		out[o.UID] = append(out[o.UID], Known{ID: o.ID, CollectionID: o.CollectionID, AccountID: o.AccountID, Path: o.Path, ETag: o.Etag})
 	}
 	return out, nil
 }

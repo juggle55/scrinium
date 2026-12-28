@@ -42,17 +42,17 @@ func newInstance(t *testing.T, name string, d davtest.Server) *instance {
 		s.opts.Sync.Close()
 	})
 	s.withCalendar(testBox(t), d.URL.String())
-	s.call(s.alice, "PUT", "/api/v1/dav/account", fmt.Sprintf(`{"username":%q,"password":%q}`, d.Username, d.Password), 200)
-	s.call(s.alice, "POST", "/api/v1/accounts", fmt.Sprintf(`{"email":%q,"username":%q,"password":"x","saveSent":true,"imapHost":"localhost","imapPort":3143,"imapSecurity":"none",
-		"smtpHost":"localhost","smtpPort":3025,"smtpSecurity":"none"}`, s.email, s.email), 201)
+	s.connect(s.alice, d.Username, d.Password, 200)
+	s.call(s.alice, "POST", "/api/v1/accounts", fmt.Sprintf(`{"password":"x","mail":{"email":%q,"username":%q,"saveSent":true,"imapHost":"localhost","imapPort":3143,"imapSecurity":"none",
+		"smtpHost":"localhost","smtpPort":3025,"smtpSecurity":"none"}}`, s.email, s.email), 201)
 	s.eventually("the calendar", func() bool {
 		for _, c := range s.calendars(s.alice).Calendars {
 			if c.Name == calendarName {
 				s.calendar = c.ID
 			}
 		}
-		state := s.calendars(s.alice).Status
-		return s.calendar != 0 && state != nil && state.State == davstore.Idle
+		states := s.calendars(s.alice).Statuses
+		return s.calendar != 0 && len(states) == 1 && states[0].State == davstore.Idle
 	})
 	return s
 }

@@ -108,7 +108,7 @@ func (d *Editor) Create(ctx context.Context, userID int64, e NewEvent, loc *time
 	if err != nil {
 		return Saved{}, err
 	}
-	s, err := d.dav.Session(ctx, userID)
+	s, err := d.dav.Session(ctx, to.AccountID)
 	if err != nil {
 		return Saved{}, err
 	}
@@ -286,8 +286,9 @@ func (d *Editor) saved(ctx context.Context, userID, id int64, key string, loc *t
 
 // NewCalendar is a calendar to create.
 type NewCalendar struct {
-	Name  string `json:"name"`
-	Color string `json:"color"` // #rrggbb
+	AccountID int64  `json:"accountId"`
+	Name      string `json:"name"`
+	Color     string `json:"color"` // #rrggbb
 }
 
 var validColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -308,11 +309,11 @@ func CheckLook(name, color *string) error {
 }
 
 // CreateCalendar adds a calendar where the user has theirs.
-func (d *Editor) CreateCalendar(ctx context.Context, userID int64, c NewCalendar) (id int64, err error) {
+func (d *Editor) CreateCalendar(ctx context.Context, c NewCalendar) (id int64, err error) {
 	if err := CheckLook(&c.Name, &c.Color); err != nil {
 		return 0, err
 	}
-	return d.dav.CreateCollection(ctx, userID, func(ctx context.Context, client *dav.Client, path string) error {
+	return d.dav.CreateCollection(ctx, c.AccountID, func(ctx context.Context, client *dav.Client, path string) error {
 		return client.MakeCalendar(ctx, path, c.Name, c.Color, "VEVENT")
 	})
 }

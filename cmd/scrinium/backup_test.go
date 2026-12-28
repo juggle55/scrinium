@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/backup"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -40,11 +41,12 @@ func newBackups(t *testing.T) *backups {
 		if _, _, err := auth.New(database).Create(t.Context(), auth.NewUser{Name: "alice", Password: testPassword}); err != nil {
 			t.Fatal(err)
 		}
-		sealed, _ := b.cli.box.Seal([]byte("secret"), "account:1:secret")
-		b.exec(database, `INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username, secret_enc) VALUES (1, 1, '', 'marked@example.test', '', '', '', ?)`, sealed)
+		sealed, _ := b.cli.box.Seal([]byte("secret"), "login:1:password")
+		b.exec(database, dbtest.MailAccount(1, 1, "marked@example.test"))
 		b.exec(database, `INSERT INTO outbox (user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (1, 1, '', '', '[]', 'Marked subject', x'00', '', '')`)
-		b.exec(database, `INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (1, 'alice', ?)`, sealed)
-		b.exec(database, `INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (1, 1, 'calendar', '/c/', 'Work', '', 0)`)
+		b.exec(database, dbtest.DAVAccount(7001, 1))
+		b.exec(database, `UPDATE logins SET secret_enc = ?`, sealed)
+		b.exec(database, `INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1, 1, 7001, 'calendar', '/c/', 'Work', '', 0)`)
 		b.exec(database, `INSERT INTO dav_objects (collection_id, path, etag, uid, data) VALUES (1, '/c/a', '', 'a', ?)`,
 			"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261224T180000Z\r\nSUMMARY:Dinner\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
 	})

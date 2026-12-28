@@ -235,11 +235,7 @@ func TestMarkFolderOnServers(t *testing.T) {
 		e.must(reader.Store(imap.UIDSetNum(3, 5, 8), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}, nil).Close())
 		reader.Close()
 		var err error
-		e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
-			Email: user, Username: user, Enabled: true,
-			IMAPHost: "localhost", IMAPPort: server.Port, IMAPSecurity: connect.None,
-			SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None,
-		}, "pass")
+		e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: user, Username: user, IMAPHost: "localhost", IMAPPort: server.Port, IMAPSecurity: connect.None, SMTPHost: "localhost", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword("pass"))
 		e.must(err)
 		e.must(e.manager.Start())
 		t.Cleanup(e.manager.Close)

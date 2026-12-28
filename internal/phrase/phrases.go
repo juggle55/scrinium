@@ -269,6 +269,16 @@ var (
 	CalendarTimeout            = define("calendarTimeout")
 	CalendarBadRequest         = define("calendarBadRequest")
 	CalendarElsewhere          = define("calendarElsewhere")
+	// The user has chosen the server. The browser asks whether the password may go there, too.
+	CalendarOtherServer   = define("calendarOtherServer")
+	CalendarOtherInsecure = define("calendarOtherInsecure")
+	CalendarCertificate   = define("calendarCertificate")
+	CalendarAddress       = define("calendarAddress")
+	CalendarNotFound      = define("calendarNotFound")
+	MailOnly              = define("mailOnly")
+	NothingInAccount      = define("nothingInAccount")
+	BuiltinOnce           = define("builtinOnce")
+	OnlyWithinAccount     = define("onlyWithinAccount")
 
 	EventTimes        = define("eventTimes")
 	EventZone         = define("eventZone")

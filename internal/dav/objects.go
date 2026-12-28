@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -71,6 +72,9 @@ func (c *Client) Multiget(ctx context.Context, content *Content, collection stri
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<` + content.multiget + ` ` + namespaces + `><D:prop><D:getetag/><` + content.data + `/></D:prop>`)
 	for _, p := range paths {
+		if u, err := url.Parse(p); err == nil && u.IsAbs() {
+			p = u.EscapedPath() // it is the server that gets this request
+		}
 		b.WriteString(`<D:href>` + escape(p) + `</D:href>`)
 	}
 	b.WriteString(`</` + content.multiget + `>`)

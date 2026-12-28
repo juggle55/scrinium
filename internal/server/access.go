@@ -19,10 +19,11 @@ import (
 // the packages that would look for them, so that nobody can tell the difference
 // between nothing and something of someone else.
 var absent = map[access.Kind]error{
-	access.Account: accounts.ErrNotFound,
-	access.Mail:    accounts.ErrNotFound,
-	access.Mailbox: cache.ErrNoFolder,
-	access.Message: cache.ErrNotFound,
+	access.Account:        accounts.ErrNotFound,
+	access.Mail:           accounts.ErrNotFound,
+	access.CalendarServer: accounts.ErrNotFound,
+	access.Mailbox:        cache.ErrNoFolder,
+	access.Message:        cache.ErrNotFound,
 
 	access.Sender:   accounts.ErrNoSender,
 	access.Draft:    send.ErrNotFound,
@@ -51,10 +52,11 @@ var absent = map[access.Kind]error{
 // closed has the errors for what can only be read, in the same way. They say what it
 // is, and where the user can change that.
 var closed = map[access.Kind]error{
-	access.Mail:    accounts.ErrReadOnly,
-	access.Mailbox: accounts.ErrReadOnly,
-	access.Message: accounts.ErrReadOnly,
-	access.Sender:  accounts.ErrReadOnly,
+	access.Mail:           accounts.ErrReadOnly,
+	access.CalendarServer: accounts.ErrReadOnly,
+	access.Mailbox:        accounts.ErrReadOnly,
+	access.Message:        accounts.ErrReadOnly,
+	access.Sender:         accounts.ErrReadOnly,
 
 	access.Calendar:     davstore.ErrReadOnly,
 	access.Event:        davstore.ErrReadOnly,

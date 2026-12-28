@@ -120,7 +120,7 @@ func (s *Service) Start() error {
 	sending, abort := context.WithCancel(context.Background())
 	s.stop, s.abort = stop, abort
 	s.worker.Go(func() { s.run(ctx, sending) })
-	ids, err := s.accounts.IDs(ctx)
+	ids, err := s.accounts.WithMail(ctx)
 	if err != nil {
 		return err
 	}

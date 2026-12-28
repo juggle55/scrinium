@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"maps"
 	"net/mail"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -123,7 +122,7 @@ func (s *Service) open(ctx context.Context, accountID int64) (st state, err erro
 	case account.ReadOnly:
 		return st, accounts.ErrReadOnly
 	}
-	if name := provider(account.IMAP.Host); name != "" {
+	if name := accounts.MailOnly(account.IMAP.Host); name != "" {
 		return st, &connect.Error{Message: phrase.RulesOfProvider.Say(name)}
 	}
 	if account.Sieve.Host == "" {
@@ -174,21 +173,6 @@ func (st state) explain(err error) error {
 		return invalid.New(phrase.Join(phrase.RulesRefused.Say(), st.server.Quote(refused.Text)))
 	}
 	return &connect.Error{Message: phrase.MailServerFailed.Say(), Err: err}
-}
-
-var providers = map[string]*regexp.Regexp{
-	"Gmail":       regexp.MustCompile(`(^|\.)(gmail|googlemail)\.com$`),
-	"Outlook.com": regexp.MustCompile(`(^|\.)(outlook|office365)\.com$`),
-}
-
-// provider names those that are known to have no such server, so that nobody waits for it.
-func provider(host string) string {
-	for name, hosts := range providers {
-		if hosts.MatchString(host) {
-			return name
-		}
-	}
-	return ""
 }
 
 func version(script string) string {
@@ -352,7 +336,7 @@ func (s *Service) surroundings(ctx context.Context, userID, accountID int64, f F
 	if err != nil {
 		return by, err
 	}
-	for _, x := range a.Senders {
+	for _, x := range a.Senders() {
 		by.Addresses = append(by.Addresses, x.Address)
 	}
 	by.From = mailbox(a.DefaultSender())
@@ -375,7 +359,7 @@ func mailbox(x accounts.Sender) string {
 // account without any.
 func (s *Service) update(ctx context.Context, userID, accountID int64, change func(*stored) (needed bool)) error {
 	a, err := s.accounts.Get(ctx, userID, accountID)
-	if err != nil || !a.HasRules || a.ReadOnly {
+	if err != nil || a.Mail == nil || !a.Mail.HasRules || a.ReadOnly {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)

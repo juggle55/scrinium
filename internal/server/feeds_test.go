@@ -38,7 +38,7 @@ func TestCalendarsFromAnAddress(t *testing.T) {
 	s.call(s.alice, "POST", path, fmt.Sprintf(`{"address":%q,"name":"","color":"#112233"}`, remote.URL), 400)
 	s.call(s.alice, "POST", path, fmt.Sprintf(`{"address":%q,"name":"Free","color":"#112233"}`, remote.URL), 204)
 	list := s.calendars(s.alice)
-	if len(list.Calendars) != 1 || list.Status != nil || list.Calendars[0].Subscription == nil {
+	if len(list.Calendars) != 1 || len(list.Statuses) != 0 || list.Calendars[0].Subscription == nil {
 		t.Fatalf("%+v", list)
 	}
 	id := list.Calendars[0].ID

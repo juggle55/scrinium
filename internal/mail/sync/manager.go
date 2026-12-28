@@ -117,7 +117,7 @@ func (m *Manager) Start() error {
 	m.mu.Lock()
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.mu.Unlock()
-	ids, err := m.accounts.IDs(m.ctx)
+	ids, err := m.accounts.WithMail(m.ctx)
 	if err != nil {
 		return err
 	}
@@ -161,7 +161,7 @@ func (m *Manager) watch(ctx context.Context) {
 }
 
 func (m *Manager) dropDeleted(ctx context.Context) error {
-	ids, err := m.accounts.IDs(ctx)
+	ids, err := m.accounts.WithMail(ctx)
 	if err != nil {
 		return err
 	}

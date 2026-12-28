@@ -32,7 +32,7 @@ func (q *Queries) AccountShareFor(ctx context.Context, arg AccountShareForParams
 
 const accountTarget = `-- name: AccountTarget :one
 
-SELECT CAST(COALESCE(NULLIF(display_name, ''), email) AS TEXT) AS name, read_only FROM accounts WHERE id = ?1 AND user_id = ?2
+SELECT a.name, a.read_only FROM accounts AS a JOIN mail_settings AS s ON s.account_id = a.id WHERE a.id = ?1 AND a.user_id = ?2
 `
 
 type AccountTargetParams struct {
@@ -45,7 +45,7 @@ type AccountTargetRow struct {
 	ReadOnly bool
 }
 
-// The next three find a target of its owner: its name, and whether the connection to it is
+// Sharing an account is sharing its mail. The next three find a target of its owner: its name, and whether the connection to it is
 // only for reading.
 func (q *Queries) AccountTarget(ctx context.Context, arg AccountTargetParams) (AccountTargetRow, error) {
 	row := q.db.QueryRowContext(ctx, accountTarget, arg.ID, arg.OwnerID)
@@ -114,13 +114,13 @@ func (q *Queries) AddToLog(ctx context.Context, arg AddToLogParams) error {
 }
 
 const asReceived = `-- name: AsReceived :many
-SELECT s.id, s.owner_id, s.grantee_id, CAST(o.name || char(10) || COALESCE(a.display_name || char(10) || a.email, b.name, c.name, '') || char(10) || s.permission || char(10)
-    || COALESCE(a.read_only, ba.read_only, NOT c.writable) || COALESCE(a.enabled, ba.enabled, 1) || COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS looks,
+SELECT s.id, s.owner_id, s.grantee_id, CAST(o.name || char(10) || COALESCE(a.name, b.name, c.name, '') || char(10) || s.permission || char(10)
+    || COALESCE(a.read_only, ba.read_only, NOT c.writable) || COALESCE(a.enabled, ba.enabled, ca.enabled, 1) || COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS looks,
     CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id, s.kind
 FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
     LEFT JOIN accounts AS a ON a.id = s.account_id
     LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
-    LEFT JOIN dav_collections AS c ON c.id = s.collection_id
+    LEFT JOIN collections AS c ON c.id = s.collection_id LEFT JOIN accounts AS ca ON ca.id = c.account_id
 `
 
 type AsReceivedRow struct {
@@ -237,7 +237,7 @@ func (q *Queries) Choice(ctx context.Context, arg ChoiceParams) (ChoiceRow, erro
 }
 
 const collectionTarget = `-- name: CollectionTarget :one
-SELECT name, CAST(NOT writable AS BOOLEAN) AS read_only FROM dav_collections WHERE id = ?1 AND user_id = ?2 AND kind = ?3
+SELECT name, CAST(NOT writable AS BOOLEAN) AS read_only FROM collections WHERE id = ?1 AND user_id = ?2 AND kind = ?3
 `
 
 type CollectionTargetParams struct {
@@ -485,38 +485,39 @@ func (q *Queries) SetChoice(ctx context.Context, arg SetChoiceParams) (int64, er
 
 const sharedWith = `-- name: SharedWith :many
 SELECT s.id, s.kind, o.name AS owner, CAST(s.hidden AS BOOLEAN) AS hidden,
-    CAST(COALESCE(NULLIF(a.display_name, ''), a.email, b.name, c.name, '') AS TEXT) AS title,
-    CAST(COALESCE(NULLIF(ba.display_name, ''), ba.email, '') AS TEXT) AS account,
+    CAST(COALESCE(a.name, b.name, c.name, '') AS TEXT) AS title,
+    CAST(COALESCE(ba.name, '') AS TEXT) AS account,
     CAST(s.permission = 'write' AND NOT COALESCE(a.read_only, ba.read_only, NOT c.writable) AS BOOLEAN) AS writable,
     CAST(COALESCE(a.id, ba.id, 0) AS INTEGER) AS account_id, CAST(COALESCE(b.id, 0) AS INTEGER) AS mailbox_id,
-    CAST(COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS color, CAST(COALESCE(a.enabled, ba.enabled, 1) AS BOOLEAN) AS enabled,
+    CAST(COALESCE(a.color, ba.color, c.color, '') AS TEXT) AS color, CAST(COALESCE(a.enabled, ba.enabled, ca.enabled, 1) AS BOOLEAN) AS enabled,
     CAST(s.kind = 'account' OR COALESCE(b.role, '') = 'inbox' AS BOOLEAN) AS has_inbox, CAST(s.in_inbox AS BOOLEAN) AS in_inbox, CAST(s.notify AS BOOLEAN) AS notify,
-    CAST(s.remind AS BOOLEAN) AS remind, s.owner_id, CAST(COALESCE(c.id, 0) AS INTEGER) AS collection_id
+    CAST(s.remind AS BOOLEAN) AS remind, s.owner_id, CAST(COALESCE(c.id, 0) AS INTEGER) AS collection_id, CAST(COALESCE(c.account_id, 0) AS INTEGER) AS collection_account_id
 FROM working_shares AS s JOIN users AS o ON o.id = s.owner_id
     LEFT JOIN accounts AS a ON a.id = s.account_id
     LEFT JOIN mailboxes AS b ON b.id = s.mailbox_id LEFT JOIN accounts AS ba ON ba.id = b.account_id
-    LEFT JOIN dav_collections AS c ON c.id = s.collection_id
+    LEFT JOIN collections AS c ON c.id = s.collection_id LEFT JOIN accounts AS ca ON ca.id = c.account_id
 WHERE s.grantee_id = ?1 ORDER BY o.name, s.kind, title, s.id
 `
 
 type SharedWithRow struct {
-	ID           int64
-	Kind         string
-	Owner        string
-	Hidden       bool
-	Title        string
-	Account      string
-	Writable     bool
-	AccountID    int64
-	MailboxID    int64
-	Color        string
-	Enabled      bool
-	HasInbox     bool
-	InInbox      bool
-	Notify       bool
-	Remind       bool
-	OwnerID      int64
-	CollectionID int64
+	ID                  int64
+	Kind                string
+	Owner               string
+	Hidden              bool
+	Title               string
+	Account             string
+	Writable            bool
+	AccountID           int64
+	MailboxID           int64
+	Color               string
+	Enabled             bool
+	HasInbox            bool
+	InInbox             bool
+	Notify              bool
+	Remind              bool
+	OwnerID             int64
+	CollectionID        int64
+	CollectionAccountID int64
 }
 
 // What others share with a user. writable is also about the connection of the owner.
@@ -547,6 +548,7 @@ func (q *Queries) SharedWith(ctx context.Context, userID int64) ([]SharedWithRow
 			&i.Remind,
 			&i.OwnerID,
 			&i.CollectionID,
+			&i.CollectionAccountID,
 		); err != nil {
 			return nil, err
 		}

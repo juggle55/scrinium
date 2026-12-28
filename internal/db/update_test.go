@@ -75,8 +75,11 @@ func compare(t *testing.T, before, after map[string][]dbtest.Row, allowed func(t
 
 // readAgain is what 0038 to 0040 want to be read again in the background, and the time that 0042
 // brings into the form of the others.
+// The secrets are sealed anew, see dbtest.AsBefore, and an account without a colour has the usual one.
 func readAgain(table, column, old, new string) bool {
-	return table == "messages" && (column == "returned_at" || column == "listed_at") && strings.Contains(old, "10:00:00.123Z") && strings.HasSuffix(new, "10:00:00Z")
+	return column == "secret_enc" && strings.HasPrefix(new, "account:") || column == "password_enc" && strings.HasPrefix(new, "dav:") ||
+		table == "accounts" && column == "color" && old == "<nil> <nil>" && new == "string #1f4e79" ||
+		table == "messages" && (column == "returned_at" || column == "listed_at") && strings.Contains(old, "10:00:00.123Z") && strings.HasSuffix(new, "10:00:00Z")
 }
 
 func TestUpdateLosesNothing(t *testing.T) {
@@ -86,12 +89,12 @@ func TestUpdateLosesNothing(t *testing.T) {
 			t.Parallel()
 			path := dbtest.Filled(t, version)
 			before := contents(t, path)
-			database, err := Open(t.Context(), path)
+			database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
 			if err != nil {
 				t.Fatal(err)
 			}
 			dbtest.CheckAtEnd(t, database)
-			compare(t, before, dbtest.Contents(t, database), readAgain)
+			compare(t, before, dbtest.AsBefore(t, database), readAgain)
 			// The schema is the same as in a new installation.
 			fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), "fresh.db"))
 			if err != nil {
@@ -143,7 +146,7 @@ func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the 
 	var log bytes.Buffer
 	old := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	database, err := Open(t.Context(), path)
+	database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
 	slog.SetDefault(old)
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +154,7 @@ func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the 
 	dbtest.CheckAtEnd(t, database)
 
 	changed := map[string]string{}
-	compare(t, before, dbtest.Contents(t, database), func(table, column, old, new string) bool {
+	compare(t, before, dbtest.AsBefore(t, database), func(table, column, old, new string) bool {
 		if !readAgain(table, column, old, new) {
 			changed[table+"."+column] = new
 		}
@@ -164,7 +167,7 @@ func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the 
 	if !maps.Equal(changed, want) {
 		t.Errorf("changed %q", changed)
 	}
-	if n := strings.Count(log.String(), "has repaired rows"); n != len(want) || strings.Count(log.String(), "rows=1") != n {
+	if n := strings.Count(log.String(), "has repaired rows"); n != len(want)+1 || strings.Count(log.String(), "rows=1") != n-1 { // both users have an account without a colour
 		t.Errorf("the log says\n%s", log.String())
 	}
 	// And from now on:
@@ -233,6 +236,9 @@ func TestUpdateIsInterrupted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if _, err := conn.ExecContext(t.Context(), `PRAGMA foreign_keys = OFF`); err != nil { // as migrate does
+				t.Fatal(err)
+			}
 			for i := range len(list) + 1 {
 				broken := append(slices.Clone(list[:i]), migration{99, "broken", `INSERT INTO nothing VALUES (1)`, nil})
 				if _, err := applyAll(t.Context(), conn, broken, &keyring{box: dbtest.Box()}); err == nil || !strings.Contains(err.Error(), "0099_broken") {
@@ -260,11 +266,11 @@ func TestUpdateIsInterrupted(t *testing.T) {
 					t.Fatal(err)
 				}
 				same(t, fmt.Sprintf("power off after %d steps", i), crashed, before, then)
-				after, err := Open(t.Context(), crashed)
+				after, err := Open(t.Context(), crashed, WithKey(dbtest.Box()))
 				if err != nil {
 					t.Fatalf("the next start after %d steps: %v", i, err)
 				}
-				compare(t, before, dbtest.Contents(t, after), readAgain)
+				compare(t, before, dbtest.AsBefore(t, after), readAgain)
 				after.Close()
 			}
 			conn.Close()
@@ -309,7 +315,7 @@ func TestUpdateOnAFullDisk(t *testing.T) {
 	if refused == 0 {
 		t.Error("the update needed no room, so this has tested nothing")
 	}
-	compare(t, before, dbtest.Contents(t, database), readAgain)
+	compare(t, before, dbtest.AsBefore(t, database), readAgain)
 	dbtest.Check(t, database)
 }
 
@@ -318,7 +324,7 @@ func TestUpdateRefusesRowsThatReferToNothing(t *testing.T) {
 	path := dbtest.Filled(t, 41)
 	dbtest.Exec(t, path, `PRAGMA foreign_keys = OFF`, `INSERT INTO uploads (draft_id, name, type, size, data) VALUES (999, '', '', 0, x'')`)
 	before := contents(t, path)
-	database, err := Open(t.Context(), path)
+	database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
 	if err == nil {
 		database.Close()
 	}
@@ -443,7 +449,7 @@ func TestStepInGo(t *testing.T) {
 func TestNewerDatabaseIsRefused(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.db")
-	database, err := Open(t.Context(), path)
+	database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +457,7 @@ func TestNewerDatabaseIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	database.Close()
-	if database, err := Open(t.Context(), path); !errors.Is(err, ErrNewer) {
+	if database, err := Open(t.Context(), path, WithKey(dbtest.Box())); !errors.Is(err, ErrNewer) {
 		t.Errorf("err = %v", err)
 		if err == nil {
 			database.Close()
@@ -505,7 +511,7 @@ func TestEveryTableIsDescribed(t *testing.T) {
 func TestShrink(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.db")
-	database, err := Open(t.Context(), path)
+	database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -583,20 +589,24 @@ func TestMeasureUpdate(t *testing.T) {
 	}
 	for _, version := range dbtest.Versions {
 		path := dbtest.Filled(t, version)
-		dbtest.Exec(t, path, `INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json, sent_at, received_at, size, flags, seen, snippet, conversation)
+		fill := `INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json, sent_at, received_at, size, flags, seen, snippet, conversation)
 			WITH RECURSIVE n (i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 50099)
 			SELECT 10 + i % 3, i, i, hex(randomblob(12)) || '@example.test', iif(i % 3, NULL, 'a@example.test'), iif(i % 3, NULL, 'a@example.test'), 'Subject of message ' || i || hex(randomblob(8)), 'Sender ' || i % 500,
 				'sender' || i % 500 || '@example.test', '[{"name":"Me","addr":"me@example.test"}]', '[]', '2026-01-01T00:00:00Z', strftime('%Y-%m-%dT%H:%M:%SZ', 1700000000 + i * 1000, 'unixepoch'),
-				i, iif(i % 20, '\Seen', ''), i % 20 > 0, iif(i % 4, NULL, hex(randomblob(90))), 1000 + i FROM n`)
+				i, iif(i % 20, '\Seen', ''), i % 20 > 0, iif(i % 4, NULL, hex(randomblob(90))), 1000 + i FROM n`
+		if version > 41 { // without two columns that nobody has read
+			fill = strings.NewReplacer("uid, modseq,", "uid,", "10 + i % 3, i, i,", "10 + i % 3, i,", "cc_json, sent_at,", "cc_json,", "'[]', '2026-01-01T00:00:00Z',", "'[]',").Replace(fill)
+		}
+		dbtest.Exec(t, path, fill)
 		before := contents(t, path)
 		size, _ := os.Stat(path)
 		started := time.Now()
-		database, err := Open(t.Context(), path)
+		database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
 		if err != nil {
 			t.Fatal(err)
 		}
 		took := time.Since(started)
-		compare(t, before, dbtest.Contents(t, database), readAgain)
+		compare(t, before, dbtest.AsBefore(t, database), readAgain)
 		dbtest.Check(t, database)
 		database.Close()
 		t.Logf("from version %d, %d messages, %d MB: %v", version, len(before["messages"]), size.Size()>>20, took.Round(time.Millisecond))

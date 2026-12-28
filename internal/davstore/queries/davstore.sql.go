@@ -35,15 +35,6 @@ func (q *Queries) AddSubscribed(ctx context.Context, arg AddSubscribedParams) (i
 	return id, err
 }
 
-const addWithoutLogin = `-- name: AddWithoutLogin :exec
-INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?, '', x'') ON CONFLICT (user_id) DO NOTHING
-`
-
-func (q *Queries) AddWithoutLogin(ctx context.Context, userID int64) error {
-	_, err := q.db.ExecContext(ctx, addWithoutLogin, userID)
-	return err
-}
-
 const changeSubscribed = `-- name: ChangeSubscribed :execrows
 UPDATE dav_collections SET name = COALESCE(?1, name), color = COALESCE(?2, color)
 WHERE id = ?3 AND user_id = ?4 AND subscribed
@@ -71,7 +62,7 @@ func (q *Queries) ChangeSubscribed(ctx context.Context, arg ChangeSubscribedPara
 }
 
 const collection = `-- name: Collection :one
-SELECT id, path, name, writable, events, tasks FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?
+SELECT id, COALESCE(account_id, 0) AS account_id, path, name, writable, events, tasks FROM collections WHERE id = ? AND user_id = ? AND kind = ?
 `
 
 type CollectionParams struct {
@@ -81,12 +72,13 @@ type CollectionParams struct {
 }
 
 type CollectionRow struct {
-	ID       int64
-	Path     string
-	Name     string
-	Writable bool
-	Events   bool
-	Tasks    bool
+	ID        int64
+	AccountID int64
+	Path      string
+	Name      string
+	Writable  bool
+	Events    bool
+	Tasks     bool
 }
 
 func (q *Queries) Collection(ctx context.Context, arg CollectionParams) (CollectionRow, error) {
@@ -94,6 +86,7 @@ func (q *Queries) Collection(ctx context.Context, arg CollectionParams) (Collect
 	var i CollectionRow
 	err := row.Scan(
 		&i.ID,
+		&i.AccountID,
 		&i.Path,
 		&i.Name,
 		&i.Writable,
@@ -145,25 +138,24 @@ func (q *Queries) CollectionNames(ctx context.Context, arg CollectionNamesParams
 }
 
 const collections = `-- name: Collections :many
-SELECT id, path, name, writable, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed ORDER BY id
+SELECT id, path, name, sync_token, seen_token FROM dav_collections WHERE account_id = CAST(?1 AS INTEGER) AND kind = ?2 ORDER BY id
 `
 
 type CollectionsParams struct {
-	UserID int64
-	Kind   string
+	AccountID int64
+	Kind      string
 }
 
 type CollectionsRow struct {
 	ID        int64
 	Path      string
 	Name      string
-	Writable  bool
 	SyncToken string
 	SeenToken string
 }
 
 func (q *Queries) Collections(ctx context.Context, arg CollectionsParams) ([]CollectionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, collections, arg.UserID, arg.Kind)
+	rows, err := q.db.QueryContext(ctx, collections, arg.AccountID, arg.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +167,6 @@ func (q *Queries) Collections(ctx context.Context, arg CollectionsParams) ([]Col
 			&i.ID,
 			&i.Path,
 			&i.Name,
-			&i.Writable,
 			&i.SyncToken,
 			&i.SeenToken,
 		); err != nil {
@@ -193,12 +184,12 @@ func (q *Queries) Collections(ctx context.Context, arg CollectionsParams) ([]Col
 }
 
 const collectionsAsListed = `-- name: CollectionsAsListed :many
-SELECT path, name, color, read_only, events, tasks FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed
+SELECT path, name, color, read_only, events, tasks FROM dav_collections WHERE account_id = CAST(?1 AS INTEGER) AND kind = ?2
 `
 
 type CollectionsAsListedParams struct {
-	UserID int64
-	Kind   string
+	AccountID int64
+	Kind      string
 }
 
 type CollectionsAsListedRow struct {
@@ -212,7 +203,7 @@ type CollectionsAsListedRow struct {
 
 // As the server lists them, so without what only Scrinium knows.
 func (q *Queries) CollectionsAsListed(ctx context.Context, arg CollectionsAsListedParams) ([]CollectionsAsListedRow, error) {
-	rows, err := q.db.QueryContext(ctx, collectionsAsListed, arg.UserID, arg.Kind)
+	rows, err := q.db.QueryContext(ctx, collectionsAsListed, arg.AccountID, arg.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -242,25 +233,17 @@ func (q *Queries) CollectionsAsListed(ctx context.Context, arg CollectionsAsList
 }
 
 const deleteCollection = `-- name: DeleteCollection :exec
-DELETE FROM dav_collections WHERE user_id = ? AND path = ?
+DELETE FROM dav_collections WHERE account_id = CAST(?1 AS INTEGER) AND kind = ?2 AND path = ?3
 `
 
 type DeleteCollectionParams struct {
-	UserID int64
-	Path   string
+	AccountID int64
+	Kind      string
+	Path      string
 }
 
 func (q *Queries) DeleteCollection(ctx context.Context, arg DeleteCollectionParams) error {
-	_, err := q.db.ExecContext(ctx, deleteCollection, arg.UserID, arg.Path)
-	return err
-}
-
-const deleteFromServer = `-- name: DeleteFromServer :exec
-DELETE FROM dav_collections WHERE user_id = ? AND NOT subscribed
-`
-
-func (q *Queries) DeleteFromServer(ctx context.Context, userID int64) error {
-	_, err := q.db.ExecContext(ctx, deleteFromServer, userID)
+	_, err := q.db.ExecContext(ctx, deleteCollection, arg.AccountID, arg.Kind, arg.Path)
 	return err
 }
 
@@ -275,21 +258,6 @@ type DeleteObjectParams struct {
 
 func (q *Queries) DeleteObject(ctx context.Context, arg DeleteObjectParams) error {
 	_, err := q.db.ExecContext(ctx, deleteObject, arg.CollectionID, arg.Path)
-	return err
-}
-
-const deleteOfOtherLogin = `-- name: DeleteOfOtherLogin :exec
-DELETE FROM dav_collections WHERE user_id = CAST(?1 AS INTEGER) AND NOT subscribed
-    AND NOT EXISTS (SELECT 1 FROM dav_accounts AS a WHERE a.user_id = ?1 AND a.username = CAST(?2 AS TEXT))
-`
-
-type DeleteOfOtherLoginParams struct {
-	UserID   int64
-	Username string
-}
-
-func (q *Queries) DeleteOfOtherLogin(ctx context.Context, arg DeleteOfOtherLoginParams) error {
-	_, err := q.db.ExecContext(ctx, deleteOfOtherLogin, arg.UserID, arg.Username)
 	return err
 }
 
@@ -310,16 +278,6 @@ func (q *Queries) DeleteSubscribed(ctx context.Context, arg DeleteSubscribedPara
 	return result.RowsAffected()
 }
 
-const deleteUnused = `-- name: DeleteUnused :exec
-DELETE FROM dav_accounts WHERE dav_accounts.user_id = ? AND username = ''
-    AND NOT EXISTS (SELECT 1 FROM dav_collections AS c WHERE c.user_id = dav_accounts.user_id)
-`
-
-func (q *Queries) DeleteUnused(ctx context.Context, userID int64) error {
-	_, err := q.db.ExecContext(ctx, deleteUnused, userID)
-	return err
-}
-
 const forgetInvitationCalendar = `-- name: ForgetInvitationCalendar :exec
 UPDATE users SET invitation_calendar = NULL WHERE id = ? AND invitation_calendar = ?
 `
@@ -334,17 +292,8 @@ func (q *Queries) ForgetInvitationCalendar(ctx context.Context, arg ForgetInvita
 	return err
 }
 
-const forgetLogin = `-- name: ForgetLogin :exec
-UPDATE dav_accounts SET username = '', password_enc = x'' WHERE user_id = ?
-`
-
-func (q *Queries) ForgetLogin(ctx context.Context, userID int64) error {
-	_, err := q.db.ExecContext(ctx, forgetLogin, userID)
-	return err
-}
-
 const knownObjects = `-- name: KnownObjects :many
-SELECT o.uid, o.id, o.collection_id, o.path, o.etag FROM dav_objects AS o
+SELECT o.uid, o.id, o.collection_id, COALESCE(c.account_id, 0) AS account_id, o.path, o.etag FROM dav_objects AS o
 JOIN dav_collections AS c ON c.id = o.collection_id WHERE c.user_id = ? AND c.kind = ? AND NOT c.subscribed AND o.uid <> '' ORDER BY o.id
 `
 
@@ -357,6 +306,7 @@ type KnownObjectsRow struct {
 	UID          string
 	ID           int64
 	CollectionID int64
+	AccountID    int64
 	Path         string
 	Etag         string
 }
@@ -374,6 +324,7 @@ func (q *Queries) KnownObjects(ctx context.Context, arg KnownObjectsParams) ([]K
 			&i.UID,
 			&i.ID,
 			&i.CollectionID,
+			&i.AccountID,
 			&i.Path,
 			&i.Etag,
 		); err != nil {
@@ -390,36 +341,29 @@ func (q *Queries) KnownObjects(ctx context.Context, arg KnownObjectsParams) ([]K
 	return items, nil
 }
 
-const login = `-- name: Login :one
-
-SELECT username, password_enc FROM dav_accounts WHERE user_id = ? AND username <> ''
-`
-
-type LoginRow struct {
-	Username    string
-	PasswordEnc []byte
-}
-
-// An account without a user name is no login. It only holds calendars from other addresses,
-// see migration 0033.
-func (q *Queries) Login(ctx context.Context, userID int64) (LoginRow, error) {
-	row := q.db.QueryRowContext(ctx, login, userID)
-	var i LoginRow
-	err := row.Scan(&i.Username, &i.PasswordEnc)
-	return i, err
-}
-
 const loginIsStill = `-- name: LoginIsStill :one
-SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE user_id = ? AND username <> '' AND password_enc = ?)
+SELECT EXISTS (SELECT 1 FROM dav_settings AS s JOIN logins AS l ON l.id = s.login_id
+    WHERE s.account_id = ?1 AND l.username = ?2 AND l.secret_enc = ?3 AND s.address = ?4 AND s.contacts_address = ?5)
 `
 
 type LoginIsStillParams struct {
-	UserID      int64
-	PasswordEnc []byte
+	AccountID       int64
+	Username        string
+	SecretEnc       []byte
+	Address         string
+	ContactsAddress string
 }
 
+// Whether an account still has the server and the login that something was loaded with. The secret differs
+// each time that a password is entered.
 func (q *Queries) LoginIsStill(ctx context.Context, arg LoginIsStillParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, loginIsStill, arg.UserID, arg.PasswordEnc)
+	row := q.db.QueryRowContext(ctx, loginIsStill,
+		arg.AccountID,
+		arg.Username,
+		arg.SecretEnc,
+		arg.Address,
+		arg.ContactsAddress,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -543,24 +487,26 @@ func (q *Queries) ObjectsAfter(ctx context.Context, arg ObjectsAfterParams) ([]O
 }
 
 const putCollection = `-- name: PutCollection :exec
-INSERT INTO dav_collections (user_id, kind, path, name, color, read_only, events, tasks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (user_id, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only, events = excluded.events, tasks = excluded.tasks
+INSERT INTO dav_collections (user_id, account_id, kind, path, name, color, read_only, events, tasks) VALUES (?, CAST(? AS INTEGER), ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (account_id, kind, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only, events = excluded.events, tasks = excluded.tasks
 `
 
 type PutCollectionParams struct {
-	UserID   int64
-	Kind     string
-	Path     string
-	Name     string
-	Color    string
-	ReadOnly bool
-	Events   bool
-	Tasks    bool
+	UserID    int64
+	AccountID int64
+	Kind      string
+	Path      string
+	Name      string
+	Color     string
+	ReadOnly  bool
+	Events    bool
+	Tasks     bool
 }
 
 func (q *Queries) PutCollection(ctx context.Context, arg PutCollectionParams) error {
 	_, err := q.db.ExecContext(ctx, putCollection,
 		arg.UserID,
+		arg.AccountID,
 		arg.Kind,
 		arg.Path,
 		arg.Name,
@@ -599,22 +545,6 @@ func (q *Queries) PutObject(ctx context.Context, arg PutObjectParams) (int64, er
 	var id int64
 	err := row.Scan(&id)
 	return id, err
-}
-
-const saveLogin = `-- name: SaveLogin :exec
-INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?, ?, ?)
-ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, password_enc = excluded.password_enc
-`
-
-type SaveLoginParams struct {
-	UserID      int64
-	Username    string
-	PasswordEnc []byte
-}
-
-func (q *Queries) SaveLogin(ctx context.Context, arg SaveLoginParams) error {
-	_, err := q.db.ExecContext(ctx, saveLogin, arg.UserID, arg.Username, arg.PasswordEnc)
-	return err
 }
 
 const setHidden = `-- name: SetHidden :execrows
@@ -678,31 +608,4 @@ type SetTokensParams struct {
 func (q *Queries) SetTokens(ctx context.Context, arg SetTokensParams) error {
 	_, err := q.db.ExecContext(ctx, setTokens, arg.SyncToken, arg.SeenToken, arg.ID)
 	return err
-}
-
-const usersWithLogin = `-- name: UsersWithLogin :many
-SELECT user_id FROM dav_accounts WHERE username <> ''
-`
-
-func (q *Queries) UsersWithLogin(ctx context.Context) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, usersWithLogin)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int64
-	for rows.Next() {
-		var user_id int64
-		if err := rows.Scan(&user_id); err != nil {
-			return nil, err
-		}
-		items = append(items, user_id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

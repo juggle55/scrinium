@@ -17,7 +17,8 @@ import (
 type Target struct {
 	CollectionID int64  `json:"collectionId"`
 	NewName      string `json:"newName"`
-	Color        string `json:"color"` // #rrggbb, for a new calendar
+	AccountID    int64  `json:"accountId"` // of the new one
+	Color        string `json:"color"`     // #rrggbb, for a new calendar
 }
 
 func (t Target) nowhere() bool { return t.CollectionID == 0 && t.NewName == "" }
@@ -28,7 +29,7 @@ type Preview struct {
 	Same int `json:"same"` // there already, and the same
 	// Different are there already, but not the same.
 	Different int `json:"different"`
-	// Elsewhere are in another calendar or address book of the user.
+	// Elsewhere are in another calendar or address book of the same account.
 	Elsewhere int `json:"elsewhere"`
 	// Twice are more than once in the files.
 	Twice int `json:"twice"`
@@ -55,13 +56,19 @@ func printOf(kind *davstore.Kind, data string) (contentline.Print, bool) {
 	return vcard.Print(data)
 }
 
-// plan compares the entries of all sources with what the user has.
+// plan compares the entries of all sources with what the user has. Each account is on its own: what one has does not
+// keep it out of another one, so that a file can bring everything from one provider to the next.
 func (s *Service) plan(ctx context.Context, userID int64, sources []source, targets []Target) (previews []Preview, steps [][]step, err error) {
 	if len(targets) != len(sources) {
 		return nil, nil, invalid.New(phrase.ImportNoTarget.Say())
 	}
 	known := map[*davstore.Kind]map[string][]davstore.Known{}
-	taken := map[*davstore.Kind]map[string]bool{} // UIDs from the files
+	type place struct {
+		account int64
+		kind    *davstore.Kind
+		uid     string
+	}
+	taken := map[place]bool{} // by entries of the files
 	previews, steps = make([]Preview, len(sources)), make([][]step, len(sources))
 	for i, source := range sources {
 		target, kind := targets[i], source.kind
@@ -69,25 +76,28 @@ func (s *Service) plan(ctx context.Context, userID int64, sources []source, targ
 		if target.nowhere() {
 			continue
 		}
+		account := target.AccountID
 		if target.CollectionID != 0 {
-			if _, err := s.kinds[kind].editor.Target(ctx, userID, target.CollectionID); err != nil {
+			to, err := s.kinds[kind].editor.Target(ctx, userID, target.CollectionID)
+			if err != nil {
 				return nil, nil, err
 			}
+			account = to.AccountID
 		}
 		if known[kind] == nil {
 			if known[kind], err = s.store.Known(ctx, userID, kind); err != nil {
 				return nil, nil, err
 			}
-			taken[kind] = map[string]bool{}
 		}
-		c := comparison{s, userID, kind, target.CollectionID, known[kind], nil, map[int64]bool{}}
+		c := comparison{s, userID, kind, account, target.CollectionID, known[kind], nil, map[int64]bool{}}
 		for j := range source.Entries {
 			entry := &source.Entries[j]
-			if taken[kind][entry.UID] {
+			here := place{account, kind, entry.UID}
+			if taken[here] {
 				previews[i].Twice++
 				continue
 			}
-			taken[kind][entry.UID] = true
+			taken[here] = true
 			found, elsewhere, err := c.find(ctx, entry)
 			if err != nil {
 				return nil, nil, err
@@ -122,6 +132,7 @@ type comparison struct {
 	s          *Service
 	userID     int64
 	kind       *davstore.Kind
+	account    int64
 	collection int64 // 0 for a new one
 	known      map[string][]davstore.Known
 	people     map[string]person // by vcard.Traits, see find
@@ -139,7 +150,7 @@ func (c *comparison) find(ctx context.Context, entry *contentline.Entry) (found 
 			c.used[k.ID] = true
 			return &k, false, nil
 		}
-		elsewhere = true
+		elsewhere = elsewhere || k.AccountID == c.account
 	}
 	if elsewhere || !entry.Invented || c.collection == 0 || inCalendars(c.kind) {
 		return nil, elsewhere, nil

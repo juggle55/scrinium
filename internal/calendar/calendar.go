@@ -74,12 +74,14 @@ func read(data string) (uid string, index davstore.Index, err error) {
 
 // Calendar is a calendar on the server.
 type Calendar struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Color    string `json:"color"` // #rrggbb or #rrggbbaa, empty if the server has none
-	ReadOnly bool   `json:"readOnly"`
+	ID int64 `json:"id"`
+	// AccountID is null for a calendar that is from an address, for birthdays, and for what others share.
+	AccountID *int64 `json:"accountId"`
+	Name      string `json:"name"`
+	Color     string `json:"color"` // #rrggbb or #rrggbbaa, empty if the server has none
+	ReadOnly  bool   `json:"readOnly"`
 	// ServerReadOnly means that the server allows nothing else. Without it, the user
-	// has chosen that.
+	// has chosen that, for this calendar or for its whole account, or has paused the account.
 	ServerReadOnly bool `json:"serverReadOnly"`
 	// Hidden calendars are left out by the browser, not by the API.
 	Hidden bool `json:"hidden"`
@@ -129,7 +131,7 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 	}
 	out := []Calendar{}
 	for _, c := range rows {
-		calendar := Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
+		calendar := Calendar{ID: c.ID, AccountID: davstore.Of(c.AccountID), Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
 			Unreadable: int(c.Unreadable), Invitations: c.Invitations}
 		if c.Subscribed {
 			calendar.Subscription = &Subscription{Host: c.Host, Remind: c.Remind, LastSuccess: c.LastSuccess}
@@ -152,7 +154,7 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 	shared, err := s.q.SharedCalendars(ctx, userID)
 	for _, c := range shared {
 		out = append(out, Calendar{ID: c.ID, Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: !c.Writable, Hidden: c.Hidden,
-			Owner: &davstore.Owner{Name: c.Owner, ShareID: c.ShareID, UserID: c.OwnerID}})
+			Owner: &davstore.Owner{Name: c.Owner, ShareID: c.ShareID, UserID: c.OwnerID, AccountID: c.AccountID}})
 	}
 	return out, err
 }

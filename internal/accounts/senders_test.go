@@ -30,8 +30,7 @@ func senderStore(t *testing.T) (*Store, Account) {
 		t.Fatal(err)
 	}
 	s := NewStore(database, box)
-	a, err := s.Create(ctx, 1, Settings{Email: "me@example.org", Username: "me", IMAPHost: "x", IMAPPort: 1, IMAPSecurity: connect.TLS,
-		SMTPHost: "x", SMTPPort: 1, SMTPSecurity: connect.TLS}, "password")
+	a, err := s.Create(ctx, 1, Settings{Mail: &MailSettings{Email: "me@example.org", Username: "me", IMAPHost: "x", IMAPPort: 1, IMAPSecurity: connect.TLS, SMTPHost: "x", SMTPPort: 1, SMTPSecurity: connect.TLS}}, MailPassword("password"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,10 +40,10 @@ func senderStore(t *testing.T) (*Store, Account) {
 func TestSenders(t *testing.T) {
 	ctx := context.Background()
 	s, a := senderStore(t)
-	if len(a.Senders) != 1 || a.Senders[0].Address != "me@example.org" || !a.Senders[0].Main || !a.Senders[0].Default || !a.Senders[0].NeedsName {
-		t.Fatalf("a new account has %+v", a.Senders)
+	if len(a.Senders()) != 1 || a.Senders()[0].Address != "me@example.org" || !a.Senders()[0].Main || !a.Senders()[0].Default || !a.Senders()[0].NeedsName {
+		t.Fatalf("a new account has %+v", a.Senders())
 	}
-	main := a.Senders[0].ID
+	main := a.Senders()[0].ID
 	must := func(out Sender, err error) Sender {
 		t.Helper()
 		if err != nil {
@@ -65,8 +64,8 @@ func TestSenders(t *testing.T) {
 	if got := must(s.ChangeSender(ctx, 1, a.ID, shop.ID, SenderChange{Default: &yes})); !got.Default || got.Signature != "Zoë\nShop" {
 		t.Errorf("default %+v", got)
 	}
-	if got, err := s.Get(ctx, 1, a.ID); err != nil || got.DefaultSender().ID != shop.ID || !got.Senders[0].Main || got.Senders[0].Default {
-		t.Errorf("%+v %v", got.Senders, err)
+	if got, err := s.Get(ctx, 1, a.ID); err != nil || got.DefaultSender().ID != shop.ID || !got.Senders()[0].Main || got.Senders()[0].Default {
+		t.Errorf("%+v %v", got.Senders(), err)
 	}
 
 	var wrong *invalid.Error
@@ -84,7 +83,7 @@ func TestSenders(t *testing.T) {
 
 	// The main one follows the account, unless that address is taken.
 	email := func(to string) error {
-		_, err := s.Update(ctx, 1, a.ID, func(in *Settings) error { in.Email = to; return nil }, nil)
+		_, err := s.Update(ctx, 1, a.ID, func(in *Settings) error { in.Mail.Email = to; return nil }, Passwords{})
 		return err
 	}
 	if err := email("shop@example.org"); !errors.As(err, &wrong) {
@@ -93,12 +92,12 @@ func TestSenders(t *testing.T) {
 	if err := email("new@example.org"); err != nil {
 		t.Error(err)
 	}
-	if got, _ := s.Get(ctx, 1, a.ID); got.Senders[0].Address != "new@example.org" || got.Senders[0].ID != main {
-		t.Errorf("after a change of the account: %+v", got.Senders)
+	if got, _ := s.Get(ctx, 1, a.ID); got.Senders()[0].Address != "new@example.org" || got.Senders()[0].ID != main {
+		t.Errorf("after a change of the account: %+v", got.Senders())
 	}
 
 	// Bob has no access, not even through an account of his own.
-	other, err := s.Create(ctx, 2, a.Settings, "password")
+	other, err := s.Create(ctx, 2, a.Settings(), MailPassword("password"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,20 +112,20 @@ func TestSenders(t *testing.T) {
 	if _, err := s.AddSender(ctx, 2, a.ID, NewSender{Address: "bob@x.test"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob adds: %v", err)
 	}
-	if list, err := s.List(ctx, 2); err != nil || len(list) != 1 || len(list[0].Senders) != 1 {
+	if list, err := s.List(ctx, 2); err != nil || len(list) != 1 || len(list[0].Senders()) != 1 {
 		t.Errorf("bob sees %+v %v", list, err)
 	}
 
 	if err := s.RemoveSender(ctx, 1, a.ID, shop.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Get(ctx, 1, a.ID); len(got.Senders) != 1 || !got.Senders[0].Default {
-		t.Errorf("the default is gone: %+v", got.Senders)
+	if got, _ := s.Get(ctx, 1, a.ID); len(got.Senders()) != 1 || !got.Senders()[0].Default {
+		t.Errorf("the default is gone: %+v", got.Senders())
 	}
 }
 
 func TestSenderFor(t *testing.T) {
-	a := Account{Senders: []Sender{{ID: 1, Address: "me@x.test", Main: true}, {ID: 2, Address: "Shop@x.test"}, {ID: 3, Address: "work@x.test", Default: true}}}
+	a := Account{Mail: &Mail{Senders: []Sender{{ID: 1, Address: "me@x.test", Main: true}, {ID: 2, Address: "Shop@x.test"}, {ID: 3, Address: "work@x.test", Default: true}}}}
 	list := func(addrs ...string) (out []mime.Address) {
 		for _, x := range addrs {
 			out = append(out, mime.Address{Addr: x})

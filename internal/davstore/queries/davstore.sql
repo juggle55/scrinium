@@ -1,32 +1,8 @@
--- An account without a user name is no login. It only holds calendars from other addresses,
--- see migration 0033.
-
--- name: Login :one
-SELECT username, password_enc FROM dav_accounts WHERE user_id = ? AND username <> '';
-
 -- name: LoginIsStill :one
-SELECT EXISTS (SELECT 1 FROM dav_accounts WHERE user_id = ? AND username <> '' AND password_enc = ?);
-
--- name: DeleteOfOtherLogin :exec
-DELETE FROM dav_collections WHERE user_id = CAST(@user_id AS INTEGER) AND NOT subscribed
-    AND NOT EXISTS (SELECT 1 FROM dav_accounts AS a WHERE a.user_id = @user_id AND a.username = CAST(@username AS TEXT));
-
--- name: SaveLogin :exec
-INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?, ?, ?)
-ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, password_enc = excluded.password_enc;
-
--- name: DeleteFromServer :exec
-DELETE FROM dav_collections WHERE user_id = ? AND NOT subscribed;
-
--- name: ForgetLogin :exec
-UPDATE dav_accounts SET username = '', password_enc = x'' WHERE user_id = ?;
-
--- name: AddWithoutLogin :exec
-INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (?, '', x'') ON CONFLICT (user_id) DO NOTHING;
-
--- name: DeleteUnused :exec
-DELETE FROM dav_accounts WHERE dav_accounts.user_id = ? AND username = ''
-    AND NOT EXISTS (SELECT 1 FROM dav_collections AS c WHERE c.user_id = dav_accounts.user_id);
+-- Whether an account still has the server and the login that something was loaded with. The secret differs
+-- each time that a password is entered.
+SELECT EXISTS (SELECT 1 FROM dav_settings AS s JOIN logins AS l ON l.id = s.login_id
+    WHERE s.account_id = @account_id AND l.username = @username AND l.secret_enc = @secret_enc AND s.address = @address AND s.contacts_address = @contacts_address);
 
 -- name: AddSubscribed :one
 INSERT INTO dav_collections (user_id, kind, path, name, color, read_only, subscribed) VALUES (?, ?, ?, ?, ?, 1, 1) RETURNING id;
@@ -39,18 +15,15 @@ DELETE FROM dav_collections WHERE id = ? AND user_id = ? AND subscribed;
 UPDATE dav_collections SET name = COALESCE(sqlc.narg('name'), name), color = COALESCE(sqlc.narg('color'), color)
 WHERE id = @id AND user_id = @user_id AND subscribed;
 
--- name: UsersWithLogin :many
-SELECT user_id FROM dav_accounts WHERE username <> '';
-
 -- name: Collections :many
-SELECT id, path, name, writable, sync_token, seen_token FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed ORDER BY id;
+SELECT id, path, name, sync_token, seen_token FROM dav_collections WHERE account_id = CAST(@account_id AS INTEGER) AND kind = @kind ORDER BY id;
 
 -- name: Collection :one
-SELECT id, path, name, writable, events, tasks FROM dav_collections WHERE id = ? AND user_id = ? AND kind = ?;
+SELECT id, COALESCE(account_id, 0) AS account_id, path, name, writable, events, tasks FROM collections WHERE id = ? AND user_id = ? AND kind = ?;
 
 -- name: CollectionsAsListed :many
 -- As the server lists them, so without what only Scrinium knows.
-SELECT path, name, color, read_only, events, tasks FROM dav_collections WHERE user_id = ? AND kind = ? AND NOT subscribed;
+SELECT path, name, color, read_only, events, tasks FROM dav_collections WHERE account_id = CAST(@account_id AS INTEGER) AND kind = @kind;
 
 -- name: CollectionNames :many
 -- All of a kind on the server, or only the one with an id if that is not 0.
@@ -58,11 +31,11 @@ SELECT id, name, color FROM dav_collections WHERE user_id = @user_id AND kind = 
 ORDER BY name COLLATE NOCASE, id;
 
 -- name: PutCollection :exec
-INSERT INTO dav_collections (user_id, kind, path, name, color, read_only, events, tasks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (user_id, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only, events = excluded.events, tasks = excluded.tasks;
+INSERT INTO dav_collections (user_id, account_id, kind, path, name, color, read_only, events, tasks) VALUES (?, CAST(@account_id AS INTEGER), ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (account_id, kind, path) DO UPDATE SET name = excluded.name, color = excluded.color, read_only = excluded.read_only, events = excluded.events, tasks = excluded.tasks;
 
 -- name: DeleteCollection :exec
-DELETE FROM dav_collections WHERE user_id = ? AND path = ?;
+DELETE FROM dav_collections WHERE account_id = CAST(@account_id AS INTEGER) AND kind = @kind AND path = @path;
 
 -- name: SetHidden :execrows
 UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = ?;
@@ -97,7 +70,7 @@ SELECT collection_id, data FROM dav_objects WHERE id = ? AND NOT unreadable;
 SELECT id, data FROM dav_objects WHERE collection_id = @collection_id AND id > @after ORDER BY id LIMIT 50;
 
 -- name: KnownObjects :many
-SELECT o.uid, o.id, o.collection_id, o.path, o.etag FROM dav_objects AS o
+SELECT o.uid, o.id, o.collection_id, COALESCE(c.account_id, 0) AS account_id, o.path, o.etag FROM dav_objects AS o
 JOIN dav_collections AS c ON c.id = o.collection_id WHERE c.user_id = ? AND c.kind = ? AND NOT c.subscribed AND o.uid <> '' ORDER BY o.id;
 
 -- name: ObjectData :one

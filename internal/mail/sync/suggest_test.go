@@ -31,7 +31,7 @@ func TestSuggest(t *testing.T) {
 	save(1, 1, 2, me, cache.Address{Name: "Carol Bobson", Addr: "carol@x.test"})
 	save(2, 1, 9, cache.Address{Name: "Bob Spam", Addr: "bob@spam.test"}, me)
 
-	known := contacts.NewStore(davstore.NewStore(e.db, nil, nil))
+	known := contacts.NewStore(davstore.NewStore(e.db, nil))
 	for query, want := range map[string]string{
 		"bob": "carol@x.test bobby@y.test bob@x.test", "BUILD": "bob@x.test", "x.t": "carol@x.test bob@x.test",
 		"100%": "z@z.test", "%": "", "real_": "z@z.test", "a_ice": "", " ": "", "alice@": "alice@example.test",

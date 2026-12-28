@@ -24,6 +24,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/feeds"
 	"github.com/juggle55/scrinium/internal/config"
 	"github.com/juggle55/scrinium/internal/contacts"
+	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
@@ -162,7 +163,8 @@ func run() error {
 		slog.Info("found the conversations of messages", "messages", n, "took", time.Since(started).Round(time.Millisecond))
 	}
 	go mailStore.RunCleanup(ctx)
-	davStore := davstore.NewStore(database, box, cfg.DAVURL, calendar.Kind, contacts.Kind)
+	accountStore.SetBuiltin(cfg.DAVURL)
+	davStore := davstore.NewStore(database, accountStore, calendar.Kind, contacts.Kind)
 	calendars := calendar.NewStore(davStore)
 	devices := push.NewStore(database, box)
 	notifier := push.NewService(devices, mailStore, calendars, hub, push.Options{})
@@ -223,6 +225,7 @@ func run() error {
 			DB:              database,
 			Auth:            authService,
 			Accounts:        accountStore,
+			Finder:          dav.NewFinder(),
 			Mail:            mailStore,
 			Sync:            manager,
 			Events:          hub,

@@ -29,7 +29,7 @@ func (s *accountServer) waitAddressBooks(who *http.Cookie, state davstore.State,
 		for _, b := range got.AddressBooks {
 			n += b.Contacts
 		}
-		if got.Status != nil && got.Status.State == state && n == contacts {
+		if len(got.Statuses) == 1 && got.Statuses[0].State == state && n == contacts {
 			return got
 		}
 		if time.Now().After(deadline) {
@@ -47,7 +47,7 @@ func TestContacts(t *testing.T) {
 	sim.Put("alice", "b", "bad", "x")
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	got := s.waitAddressBooks(s.alice, davstore.Idle, 1)
 	if b := got.AddressBooks[0]; len(got.AddressBooks) != 1 || b.Name != "Friends" || b.Unreadable != 1 {
 		t.Errorf("%+v", got)
@@ -70,7 +70,7 @@ func TestContacts(t *testing.T) {
 	}
 	s.call(nil, "POST", "/api/v1/address-books/refresh", "", 401)
 
-	s.call(s.alice, "DELETE", "/api/v1/dav/account", "", 204)
+	s.disconnect(s.alice)
 	if body := s.call(s.alice, "GET", "/api/v1/addresses?q=zoe", "", 200).Body.String(); body != "[]\n" {
 		t.Errorf("after removing the login: %s", body)
 	}
@@ -128,7 +128,7 @@ func TestContactEditing(t *testing.T) {
 	sim.Put("alice", "b", "s", davtest.Contact("s", "Svg", "PHOTO;ENCODING=b;TYPE=JPEG:"+base64.StdEncoding.EncodeToString([]byte("<svg onload='x'/>"))))
 	s := newAccountServer(t, testBox(t))
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	books := s.waitAddressBooks(s.alice, davstore.Idle, 3).AddressBooks
 	readOnly, book := books[0].ID, books[1].ID
 
@@ -216,8 +216,8 @@ func TestContactEditing(t *testing.T) {
 	}
 
 	const all = "/api/v1/address-books"
-	s.call(s.alice, "POST", all, `{"name":"New"}`, 204)
-	s.call(s.alice, "POST", all, `{"name":""}`, 400)
+	s.call(s.alice, "POST", all, `{"accountId":1,"name":"New"}`, 204)
+	s.call(s.alice, "POST", all, `{"accountId":1,"name":""}`, 400)
 	books = s.waitAddressBooks(s.alice, davstore.Idle, 4).AddressBooks
 	added := fmt.Sprintf("%s/%d", all, books[2].ID)
 	s.call(s.alice, "PATCH", added, `{"name":"Newer","hidden":true}`, 204)

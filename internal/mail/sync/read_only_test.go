@@ -54,10 +54,7 @@ func eachReadOnly(t *testing.T, test func(e *env, log *commandLog, other *imapcl
 		put("INBOX", "one")
 		put("INBOX", "two")
 		put("Work", "three")
-		e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
-			Email: "alice@example.test", Username: user, Enabled: true, SaveSent: true, SaveDrafts: true, ReadOnly: true,
-			IMAPHost: "127.0.0.1", IMAPPort: log.Port, IMAPSecurity: connect.None,
-		}, pass)
+		e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{Enabled: true, ReadOnly: true, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: user, SaveSent: true, SaveDrafts: true, IMAPHost: "127.0.0.1", IMAPPort: log.Port, IMAPSecurity: connect.None}}, accounts.MailPassword(pass))
 		e.must(err)
 		e.must(e.manager.Start())
 		t.Cleanup(func() { e.manager.Close() }) // the one at the end
@@ -240,10 +237,7 @@ func TestAccountBecomesReadOnly(t *testing.T) {
 		e.deliver("INBOX", s, "")
 	}
 	var err error
-	e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{
-		Email: "alice@example.test", Username: username, Enabled: true, IMAPHost: "127.0.0.1", IMAPPort: log.Port, IMAPSecurity: connect.None,
-		SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None,
-	}, password)
+	e.account, err = e.store.Create(t.Context(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: username, IMAPHost: "127.0.0.1", IMAPPort: log.Port, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: 25, SMTPSecurity: connect.None}}, accounts.MailPassword(password))
 	e.must(err)
 	e.must(e.manager.Start())
 	t.Cleanup(e.manager.Close)
@@ -251,7 +245,7 @@ func TestAccountBecomesReadOnly(t *testing.T) {
 	readOnly := func(on bool) {
 		t.Helper()
 		e.must(e.manager.Change(e.account.ID, func() error {
-			_, err := e.store.Update(context.Background(), userID, e.account.ID, func(s *accounts.Settings) error { s.ReadOnly = on; return nil }, nil)
+			_, err := e.store.Update(context.Background(), userID, e.account.ID, func(s *accounts.Settings) error { s.ReadOnly = on; return nil }, accounts.Passwords{})
 			return err
 		}))
 		e.eventuallyState(Idle)

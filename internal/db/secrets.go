@@ -58,4 +58,6 @@ func (k *keyring) tell() {
 
 // steps are what migrations do in Go after their SQL, in the same transaction, by version. If
 // one fails, everything stays as it was.
-var steps = map[int]func(ctx context.Context, tx *sql.Tx, key *keyring) error{}
+var steps = map[int]func(ctx context.Context, tx *sql.Tx, key *keyring) error{
+	44: sealLogins,
+}

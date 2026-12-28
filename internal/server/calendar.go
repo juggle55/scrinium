@@ -18,46 +18,17 @@ import (
 	"github.com/juggle55/scrinium/internal/shares"
 )
 
-const calendarTimeout = 20 * time.Second
-
-func (s *server) getDAVAccount(ctx context.Context, _ none) (davstore.Account, error) {
-	return s.opts.DAV.Account(ctx, userID(ctx))
-}
-
-type davLoginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-// saveDAVAccount logs in first and stores nothing if that fails.
-func (s *server) saveDAVAccount(ctx context.Context, in with[davLoginRequest]) (davstore.Account, error) {
-	trying, cancel := context.WithTimeout(ctx, calendarTimeout)
-	defer cancel()
-	if err := s.opts.DAV.Save(trying, userID(ctx), in.Body.Username, in.Body.Password); err != nil {
-		return davstore.Account{}, err
-	}
-	s.opts.DAVSync.LoginChanged(userID(ctx))
-	return s.opts.DAV.Account(ctx, userID(ctx))
-}
-
-func (s *server) deleteDAVAccount(ctx context.Context, _ none) error {
-	err := s.opts.DAV.Delete(ctx, userID(ctx))
-	if err == nil {
-		s.opts.DAVSync.LoginRemoved(userID(ctx))
-	}
-	return err
-}
-
 // calendarsResponse has the calendars as they were loaded last.
 type calendarsResponse struct {
 	Calendars []calendar.Calendar `json:"calendars"`
-	Status    *davstore.Status    `json:"status"` // null without a login
+	// Statuses are those of the accounts that have calendars, also while they have none yet.
+	Statuses []davstore.AccountStatus `json:"statuses"`
 	// Birthdays are the settings for that calendar, which is only in the list if it is shown.
 	Birthdays calendar.BirthdaySettings `json:"birthdays"`
 }
 
 // listCalendars returns the calendars as they were loaded last, with those that others share.
-// Someone without a login can have some of these.
+// Someone without an account can have some of these.
 func (s *server) listCalendars(ctx context.Context, _ none) (calendarsResponse, error) {
 	list, err := s.opts.Calendar.Calendars(ctx, userID(ctx))
 	for _, c := range list {
@@ -67,11 +38,14 @@ func (s *server) listCalendars(ctx context.Context, _ none) (calendarsResponse, 
 		return calendarsResponse{}, err
 	}
 	birthdays, err := s.opts.Calendar.Birthdays(ctx, userID(ctx))
-	return calendarsResponse{list, s.opts.DAVSync.Status(userID(ctx), calendar.Kind), birthdays}, err
+	return calendarsResponse{list, s.opts.DAVSync.Statuses(userID(ctx), calendar.Kind), birthdays}, err
 }
 
 func (s *server) createCalendar(ctx context.Context, in with[calendar.NewCalendar]) error {
-	_, err := s.opts.CalendarEditor.CreateCalendar(ctx, userID(ctx), in.Body)
+	_, err := s.may(ctx, access.Write, access.CalendarServer, in.Body.AccountID)
+	if err == nil {
+		_, err = s.opts.CalendarEditor.CreateCalendar(ctx, in.Body)
+	}
 	return err
 }
 

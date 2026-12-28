@@ -76,7 +76,7 @@ func TestInvitationsAPI(t *testing.T) {
 		t.Errorf("without a calendar: %+v", v)
 	}
 	s.withCalendar(testBox(t), sim.URL)
-	s.call(s.alice, "PUT", "/api/v1/dav/account", davLogin("alice", davPassword), 200)
+	s.connect(s.alice, "alice", davPassword, 200)
 	work := s.waitCalendars(s.alice, davstore.Idle, "Work").Calendars[0].ID
 
 	for i, name := range names {

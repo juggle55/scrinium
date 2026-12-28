@@ -144,7 +144,7 @@ func TestWhatKeepsAScheduledMessage(t *testing.T) {
 		return ""
 	}
 	enable := func(on bool) {
-		_, err := e.store.Update(ctx, userID, e.account, func(s *accounts.Settings) error { s.Enabled = on; return nil }, nil)
+		_, err := e.store.Update(ctx, userID, e.account, func(s *accounts.Settings) error { s.Enabled = on; return nil }, accounts.Passwords{})
 		e.must(err)
 		e.service.AccountChanged(userID, e.account)
 	}

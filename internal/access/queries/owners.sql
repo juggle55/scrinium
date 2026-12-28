@@ -6,8 +6,12 @@
 SELECT id, user_id FROM accounts WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: MailOwners :many
--- By the id of the account.
-SELECT id, user_id, CAST(NOT read_only AS BOOLEAN) AS writable FROM accounts WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+-- By the id of the account, if it has mail.
+SELECT id, user_id, CAST(NOT read_only AS BOOLEAN) AS writable FROM accounts JOIN mail_settings ON account_id = id WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- name: CalendarServerOwners :many
+-- The same for calendars and contacts. Nothing is changed while the account is paused.
+SELECT id, user_id, CAST(enabled AND NOT read_only AS BOOLEAN) AS writable FROM accounts JOIN dav_settings ON account_id = id WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: MailboxOwners :many
 SELECT b.id, a.user_id, CAST(NOT a.read_only AS BOOLEAN) AS writable FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
@@ -35,31 +39,31 @@ WHERE u.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 SELECT id, user_id FROM outbox WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: CalendarOwners :many
-SELECT id, user_id, writable FROM dav_collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+SELECT id, user_id, writable FROM collections WHERE kind = 'calendar' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: EventOwners :many
-SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN dav_collections AS c ON c.id = e.collection_id
+SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN collections AS c ON c.id = e.collection_id
 WHERE e.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: TaskOwners :many
-SELECT t.object_id AS id, c.user_id, c.writable FROM tasks AS t JOIN dav_collections AS c ON c.id = t.collection_id
+SELECT t.object_id AS id, c.user_id, c.writable FROM tasks AS t JOIN collections AS c ON c.id = t.collection_id
 WHERE t.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: CollectionOwners :many
-SELECT id, user_id, writable FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+SELECT id, user_id, writable FROM collections WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: CollectionSettingsOwners :many
 SELECT id, user_id FROM dav_collections WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: AddressBookOwners :many
-SELECT id, user_id, writable FROM dav_collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+SELECT id, user_id, writable FROM collections WHERE kind = 'addressbook' AND id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: ContactOwners :many
-SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+SELECT k.object_id AS id, c.user_id, c.writable FROM contacts AS k JOIN collections AS c ON c.id = k.collection_id
 WHERE k.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: ContactGroupOwners :many
-SELECT g.object_id AS id, c.user_id, c.writable FROM contact_groups AS g JOIN dav_collections AS c ON c.id = g.collection_id
+SELECT g.object_id AS id, c.user_id, c.writable FROM contact_groups AS g JOIN collections AS c ON c.id = g.collection_id
 WHERE g.object_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- name: DeviceOwners :many

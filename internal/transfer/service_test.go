@@ -284,7 +284,7 @@ func TestReplaceAndUndo(t *testing.T) {
 
 		// A new address book goes away with what was in it.
 		made := name + " new"
-		i = b.start(b.read(contact("z", "Zoe", "TEL:1")), false, Target{NewName: made})
+		i = b.start(b.read(contact("z", "Zoe", "TEL:1")), false, Target{NewName: made, AccountID: b.AccountOf(1)})
 		if i.State != Done || i.Added != 1 || len(b.content(b.collection(contacts.Kind, made))) != 1 {
 			t.Fatalf("%+v", i)
 		}
@@ -564,7 +564,7 @@ func TestImportTasks(t *testing.T) {
 	if len(i.Sources) != 2 || i.Sources[0].Kind != Events || i.Sources[1].Kind != Tasks || i.Sources[1].Entries != 1 || i.Sources[0].Others != 0 {
 		t.Fatalf("%+v", i.Sources)
 	}
-	into, list := Target{CollectionID: work}, Target{NewName: "Todo", Color: "#112233"}
+	into, list := Target{CollectionID: work}, Target{NewName: "Todo", Color: "#112233", AccountID: b.AccountOf(1)}
 	if got := b.preview(i, into, list); got != "1 new 0 same 0 different 0 elsewhere 0 twice, 1 new 0 same 0 different 0 elsewhere 0 twice" {
 		t.Error(got)
 	}

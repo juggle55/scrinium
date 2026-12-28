@@ -28,6 +28,11 @@ export type Status = {
   accounts: number;
   /** hasSecretKey is false if mail passwords cannot be stored or read. */
   hasSecretKey: boolean;
+  /**
+   * calendarServer is the address of the built-in server for calendars and contacts, or empty
+   * if the administrator has set none.
+   */
+  calendarServer: string;
   /** maxUploadBytes limits all attachments of a message together. */
   maxUploadBytes: number;
 };
@@ -402,13 +407,28 @@ export type AuthMethod =
 
 /**
  * AccountSettings is everything about an account that the user can edit, except the
- * password.
+ * passwords. It has mail, calendars and contacts, or both.
  */
 export type AccountSettings = {
-  displayName: string;
-  email: string;
+  name: string;
   /** #rrggbb */
   color: string;
+  /** false pauses syncing */
+  enabled: boolean;
+  /**
+   * readOnly changes nothing on the servers and sends nothing. The SMTP server can be missing
+   * then; one from before stays as it is.
+   */
+  readOnly: boolean;
+  /** null if it has none */
+  mail: MailSettings | null;
+  /** the same for calendars, contacts and tasks */
+  dav: DAVSettings | null;
+};
+
+/** MailSettings are those of an account that has mail. */
+export type MailSettings = {
+  email: string;
   imapHost: string;
   imapPort: number;
   imapSecurity: Security;
@@ -416,8 +436,6 @@ export type AccountSettings = {
   smtpPort: number;
   smtpSecurity: Security;
   username: string;
-  /** false pauses syncing */
-  enabled: boolean;
   /**
    * saveSent stores a copy of sent mail in the Sent folder. Off if the provider does that
    * itself.
@@ -425,26 +443,46 @@ export type AccountSettings = {
   saveSent: boolean;
   /** saveDrafts keeps copies of drafts in the Drafts folder. */
   saveDrafts: boolean;
-  /**
-   * readOnly changes nothing in the mailbox and sends nothing. The SMTP server can be missing
-   * then; one from before stays as it is.
-   */
-  readOnly: boolean;
   /** The server for rules (ManageSieve). What is empty is that of IMAP, or usual. */
   sieveHost?: string;
   sievePort?: number;
   sieveSecurity?: Security;
 };
 
-/** NewAccount is an account and its password. */
-export type NewAccount = AccountSettings & {
-  password: string;
+/** DAVSettings are those of an account that has calendars, contacts and tasks. */
+export type DAVSettings = {
+  /** builtin is the server that the administrator has set. Its address cannot be changed. */
+  builtin: boolean;
+  address: string;
+  /** contactsAddress is only for providers that have the contacts on another server. */
+  contactsAddress?: string;
+  /** mailLogin uses the login of the mail. Then the user name is that one. */
+  mailLogin: boolean;
+  username: string;
+  /**
+   * alsoTo are other servers that the login may go to, because the one of the address has said
+   * that the data is there. See dav.Origin.
+   */
+  alsoTo?: string[];
 };
 
-/** AccountChange keeps the stored password if there is none in it. */
-export type AccountChange = AccountSettings & {
+/**
+ * Passwords are those that the user has entered. Nil keeps the stored one, which is only
+ * allowed while it goes to the same places: otherwise someone with access to an open session
+ * could send it to a server of their own.
+ */
+export type Passwords = {
+  /** of the mail */
   password?: string;
+  /** davPassword is for a login of its own, not for that of the mail. */
+  davPassword?: string;
 };
+
+/** NewAccount is an account and its passwords. */
+export type NewAccount = AccountSettings & Passwords;
+
+/** AccountChange keeps the stored passwords if there are none in it. */
+export type AccountChange = AccountSettings & Passwords;
 
 /**
  * Sender is an address that an account can send from. Whether the server accepts it shows
@@ -479,9 +517,24 @@ export type SenderChange = {
   default?: boolean;
 };
 
-/** Account is a stored account. The password is never part of it. */
-export type Account = AccountSettings & {
+/**
+ * Account is a stored account. The passwords are never part of it. Its first fields are
+ * those of Settings, so that a change can be laid over them.
+ */
+export type Account = {
   id: number;
+  name: string;
+  color: string;
+  enabled: boolean;
+  readOnly: boolean;
+  /** null if it has none */
+  mail: AccountMail | null;
+  /** the same for calendars, contacts and tasks */
+  dav: AccountDAV | null;
+};
+
+/** AccountMail is what an account has of mail. */
+export type AccountMail = MailSettings & {
   /** hasPassword is false if there is no password, or none that the current key can decrypt. */
   hasPassword: boolean;
   authMethod: AuthMethod;
@@ -505,9 +558,17 @@ export type Account = AccountSettings & {
   autoReply?: AutoReply;
 };
 
-/** AccountTest is what to try. Without a password, the stored one of the account is used. */
-export type AccountTest = AccountSettings & {
-  password?: string;
+/** AccountDAV is what an account has of calendars, contacts and tasks. */
+export type AccountDAV = DAVSettings & {
+  /** hasPassword is about the login that it uses, which can be that of the mail. */
+  hasPassword: boolean;
+};
+
+/**
+ * AccountTest is what to try. Without a password, the stored one of the account is used,
+ * if it was entered for the same servers.
+ */
+export type AccountTest = AccountSettings & Passwords & {
   accountId?: number;
 };
 
@@ -516,10 +577,23 @@ export type ConnectionResult = {
   error?: ServerText;
 };
 
+/** AccountTestResult is null for what the account does not have. */
 export type AccountTestResult = {
-  imap: ConnectionResult;
-  /** smtp is null for a read-only account, which has no login for sending. */
+  imap: ConnectionResult | null;
+  /** a read-only account has no login for sending */
   smtp: ConnectionResult | null;
+  dav: ConnectionResult | null;
+};
+
+/** CalendarServerOf is whose server to look for: an address of mail, or a domain. */
+export type CalendarServerOf = {
+  of: string;
+};
+
+export type FoundCalendarServer = {
+  address: string;
+  /** contactsAddress is only there if the contacts are somewhere else. */
+  contactsAddress?: string;
 };
 
 /** AccountState is what a worker is doing. */
@@ -554,7 +628,7 @@ export type Provider = {
 /** SignInRequest is for a new account, or for one that signs in again. */
 export type SignInRequest = {
   email?: string;
-  displayName?: string;
+  name?: string;
   color?: string;
   /** only for a new one */
   readOnly?: boolean;
@@ -1483,21 +1557,6 @@ export type NewTime = {
   at: string;
 };
 
-export type DAVLogin = {
-  username: string;
-  password: string;
-};
-
-/** DAVAccount is a user's login. The password is never part of it. */
-export type DAVAccount = {
-  /** configured is false if the administrator has not set up a server. */
-  configured: boolean;
-  /** empty without a login */
-  username: string;
-  /** needsPassword means that the stored password cannot be read. */
-  needsPassword: boolean;
-};
-
 /** ImportState says what is going on with an import. */
 export type ImportState =
   | "ready" // read, waits for the user
@@ -1566,6 +1625,8 @@ export type Import = {
 export type ImportTarget = {
   collectionId: number;
   newName: string;
+  /** of the new one */
+  accountId: number;
   /** #rrggbb, for a new calendar */
   color: string;
 };
@@ -1577,7 +1638,7 @@ export type ImportPreview = {
   same: number;
   /** different are there already, but not the same. */
   different: number;
-  /** elsewhere are in another calendar or address book of the user. */
+  /** elsewhere are in another calendar or address book of the same account. */
   elsewhere: number;
   /** twice are more than once in the files. */
   twice: number;
@@ -1606,11 +1667,13 @@ export type CurrentImport = {
 /** AddressBook is an address book on the server. */
 export type AddressBook = {
   id: number;
+  /** null for what others share */
+  accountId: number | null;
   name: string;
   readOnly: boolean;
   /**
    * serverReadOnly means that the server allows nothing else. Without it, the user has chosen
-   * that.
+   * that, for this address book or for its whole account, or has paused the account.
    */
   serverReadOnly: boolean;
   /** hidden address books are left out by the browser, not by the API. */
@@ -1628,12 +1691,16 @@ export type AddressBook = {
 /** addressBooks has the address books as they were loaded last. */
 export type AddressBooks = {
   addressBooks: AddressBook[];
-  /** null without a login */
-  status: DAVStatus | null;
+  /**
+   * statuses are those of the accounts that have contacts, also while they have no address
+   * books yet.
+   */
+  statuses: DAVAccountStatus[];
 };
 
 /** NewAddressBook is an address book to create. */
 export type NewAddressBook = {
+  accountId: number;
   name: string;
 };
 
@@ -1894,7 +1961,7 @@ export type ContactGroupChange = {
   name?: string;
   add?: number[];
   remove?: number[];
-  /** forgetUnknown removes the members that the owner has no contact for. */
+  /** forgetUnknown removes the members that the account has no contact for. */
   forgetUnknown?: boolean;
 };
 
@@ -1977,13 +2044,18 @@ export type UndoneMerge = {
 /** Calendar is a calendar on the server. */
 export type Calendar = {
   id: number;
+  /**
+   * accountId is null for a calendar that is from an address, for birthdays, and for what
+   * others share.
+   */
+  accountId: number | null;
   name: string;
   /** #rrggbb or #rrggbbaa, empty if the server has none */
   color: string;
   readOnly: boolean;
   /**
    * serverReadOnly means that the server allows nothing else. Without it, the user has chosen
-   * that.
+   * that, for this calendar or for its whole account, or has paused the account.
    */
   serverReadOnly: boolean;
   /** hidden calendars are left out by the browser, not by the API. */
@@ -2083,6 +2155,7 @@ export type Birthday = {
 
 /** NewCalendar is a calendar to create. */
 export type NewCalendar = {
+  accountId: number;
   name: string;
   /** #rrggbb */
   color: string;
@@ -2102,12 +2175,13 @@ export type CalendarRemoval = {
   name: string;
 };
 
-/** DAVState is what the sync of a user is doing. */
+/** DAVState is what the sync of an account is doing. */
 export type DAVState =
   | "syncing" // the first time, or after a new login
   | "idle" // up to date
   | "retrying" // failed, will try again
-  | "stopped"; // failed, waits for a new login
+  | "stopped" // failed, waits for a new login
+  | "paused"; // the user does not want it for now
 
 /** DAVStatus is shown to the user. */
 export type DAVStatus = {
@@ -2118,11 +2192,16 @@ export type DAVStatus = {
   lastError?: ServerText;
 };
 
+/** DAVAccountStatus is the state of one of several accounts. */
+export type DAVAccountStatus = DAVStatus & {
+  accountId: number;
+};
+
 /** Calendars has the calendars as they were loaded last. */
 export type Calendars = {
   calendars: Calendar[];
-  /** null without a login */
-  status: DAVStatus | null;
+  /** statuses are those of the accounts that have calendars, also while they have none yet. */
+  statuses: DAVAccountStatus[];
   /** birthdays are the settings for that calendar, which is only in the list if it is shown. */
   birthdays: BirthdaySettings;
 };
@@ -2582,6 +2661,8 @@ export type MessagePlace = {
 /** TaskList is a calendar that can hold tasks. Most hold nothing else. */
 export type TaskList = {
   id: number;
+  /** null for what others share */
+  accountId: number | null;
   name: string;
   /** like that of a calendar */
   color: string;
@@ -2603,8 +2684,8 @@ export type TaskList = {
 /** TaskLists has the lists as they were loaded last. */
 export type TaskLists = {
   lists: TaskList[];
-  /** null without a login */
-  status: DAVStatus | null;
+  /** statuses are those of the accounts that have calendars, because the lists are among them. */
+  statuses: DAVAccountStatus[];
 };
 
 /** TaskPriority is what programs show. The numbers of iCalendar go from 1 to 9. */

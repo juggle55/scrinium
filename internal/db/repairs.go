@@ -22,4 +22,9 @@ var repairs = map[int][]repair{
 		{what: "messages that were put away in an unknown state, which come back when they are due", count: `SELECT COUNT(*) FROM later WHERE state NOT IN ('away', 'returning', 'back')`},
 		{what: "unsent messages whose error has moved to another column", count: `SELECT COUNT(*) FROM outbox WHERE error <> '' AND error_text = ''`},
 	},
+	44: {
+		{what: "accounts that sign in with a provider nobody knows, whose password has to be entered", count: `SELECT COUNT(*) FROM accounts WHERE auth_method = 'xoauth2' AND oauth_provider IS NULL`},
+		{what: "accounts with an unknown encryption for the server of rules, which have the usual one now", count: `SELECT COUNT(*) FROM accounts WHERE sieve_security NOT IN ('', 'tls', 'starttls', 'none')`},
+		{what: "accounts without a colour, which have the usual one now", count: `SELECT COUNT(*) FROM accounts WHERE COALESCE(color, '') = ''`},
+	},
 }

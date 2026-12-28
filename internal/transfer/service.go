@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/calendar"
 	"github.com/juggle55/scrinium/internal/contacts"
 	"github.com/juggle55/scrinium/internal/contain"
@@ -89,7 +90,7 @@ type Start struct {
 
 type kindTools struct {
 	editor *davstore.Editor
-	create func(ctx context.Context, userID int64, t Target) (int64, error)
+	create func(ctx context.Context, t Target) (int64, error)
 }
 
 // Service has at most one import for each user.
@@ -118,14 +119,14 @@ func NewService(store *davstore.Store, syncer *davstore.Syncer, hub *events.Hub,
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{store: store, hub: hub, ctx: ctx, stop: stop, jobs: map[int64]*job{}, Waits: []time.Duration{time.Second, 5 * time.Second, 15 * time.Second}, SyncEvery: 3 * time.Minute,
 		kinds: map[*davstore.Kind]kindTools{
-			calendar.Kind: {davstore.NewEditor(store, syncer, calendar.Kind), func(ctx context.Context, userID int64, t Target) (int64, error) {
-				return cals.CreateCalendar(ctx, userID, calendar.NewCalendar{Name: t.NewName, Color: t.Color})
+			calendar.Kind: {davstore.NewEditor(store, syncer, calendar.Kind), func(ctx context.Context, t Target) (int64, error) {
+				return cals.CreateCalendar(ctx, calendar.NewCalendar{AccountID: t.AccountID, Name: t.NewName, Color: t.Color})
 			}},
-			calendar.TaskKind: {davstore.NewEditor(store, syncer, calendar.TaskKind), func(ctx context.Context, userID int64, t Target) (int64, error) {
-				return tasks.CreateList(ctx, userID, calendar.NewCalendar{Name: t.NewName, Color: t.Color})
+			calendar.TaskKind: {davstore.NewEditor(store, syncer, calendar.TaskKind), func(ctx context.Context, t Target) (int64, error) {
+				return tasks.CreateList(ctx, calendar.NewCalendar{AccountID: t.AccountID, Name: t.NewName, Color: t.Color})
 			}},
-			contacts.Kind: {davstore.NewEditor(store, syncer, contacts.Kind), func(ctx context.Context, userID int64, t Target) (int64, error) {
-				return books.CreateAddressBook(ctx, userID, t.NewName)
+			contacts.Kind: {davstore.NewEditor(store, syncer, contacts.Kind), func(ctx context.Context, t Target) (int64, error) {
+				return books.CreateAddressBook(ctx, t.AccountID, t.NewName)
 			}},
 		}}
 }
@@ -432,7 +433,7 @@ func (s *Service) save(ctx context.Context, userID int64, j *job, start Start) e
 			return errStopped
 		}
 		tools := s.kinds[j.sources[i].kind]
-		id, err := tools.create(ctx, userID, t)
+		id, err := tools.create(ctx, t)
 		if err != nil {
 			return err
 		}
@@ -442,7 +443,7 @@ func (s *Service) save(ctx context.Context, userID int64, j *job, start Start) e
 		}
 		// Two sources can go into the same new one.
 		for k := i; k < len(targets); k++ {
-			if targets[k].NewName == t.NewName && targets[k].CollectionID == 0 && j.sources[k].kind == j.sources[i].kind {
+			if targets[k].NewName == t.NewName && targets[k].AccountID == t.AccountID && targets[k].CollectionID == 0 && j.sources[k].kind == j.sources[i].kind {
 				targets[k].CollectionID = id
 			}
 		}
@@ -487,7 +488,7 @@ func (s *Service) storeInto(ctx context.Context, userID int64, j *job, kind *dav
 	if err != nil {
 		return named(err, kind)
 	}
-	bulk, err := editor.Bulk(ctx, userID)
+	bulk, err := editor.Bulk(ctx, to.AccountID)
 	if err != nil {
 		return err
 	}
@@ -621,7 +622,7 @@ func ends(err error) bool {
 	if errors.As(err, &failed) {
 		return failed.Kind != dav.Status && failed.Kind != dav.TooLarge
 	}
-	for _, all := range []error{davstore.ErrChanged, davstore.ErrNoLogin, davstore.ErrPasswordNeeded, davstore.ErrNotConfigured, davstore.ErrUnclear, davstore.ErrReadOnly, context.Canceled} {
+	for _, all := range []error{davstore.ErrChanged, davstore.ErrNoLogin, davstore.ErrPasswordNeeded, accounts.ErrNoBuiltin, davstore.ErrUnclear, davstore.ErrReadOnly, context.Canceled} {
 		if errors.Is(err, all) {
 			return true
 		}
@@ -675,16 +676,21 @@ func reason(err error, otherwise phrase.Phrase) phrase.Text {
 
 func (s *Service) undo(ctx context.Context, userID int64, j *job) error {
 	s.update(userID, j, true, func(v *Import) { v.Total = len(j.changes) })
-	bulks := map[*davstore.Kind]*davstore.Bulk{}
-	open := func(kind *davstore.Kind) (*davstore.Bulk, error) {
-		if bulks[kind] == nil {
-			b, err := s.kinds[kind].editor.Bulk(ctx, userID)
+	type place struct {
+		kind    *davstore.Kind
+		account int64
+	}
+	bulks := map[place]*davstore.Bulk{}
+	open := func(kind *davstore.Kind, in davstore.Collection) (*davstore.Bulk, error) {
+		at := place{kind, in.AccountID}
+		if bulks[at] == nil {
+			b, err := s.kinds[kind].editor.Bulk(ctx, in.AccountID)
 			if err != nil {
 				return nil, err
 			}
-			bulks[kind] = b
+			bulks[at] = b
 		}
-		return bulks[kind], nil
+		return bulks[at], nil
 	}
 	defer func() {
 		for _, b := range bulks {
@@ -696,7 +702,7 @@ func (s *Service) undo(ctx context.Context, userID int64, j *job) error {
 	// left can be tried again.
 	for len(j.changes) > 0 {
 		c := j.changes[len(j.changes)-1]
-		bulk, err := open(c.kind)
+		bulk, err := open(c.kind, c.collection)
 		if err != nil {
 			return err
 		}
@@ -715,7 +721,7 @@ func (s *Service) undo(ctx context.Context, userID int64, j *job) error {
 	}
 	for len(j.made) > 0 {
 		last := len(j.made) - 1
-		bulk, err := open(j.kinds[last])
+		bulk, err := open(j.kinds[last], j.made[last])
 		if err != nil {
 			return err
 		}

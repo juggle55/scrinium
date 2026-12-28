@@ -79,8 +79,8 @@ func newAccounts(t *testing.T, in accounts.Settings, password string) (*sql.DB, 
 	box, err := secrets.New(make([]byte, 32))
 	must(t, err)
 	store := accounts.NewStore(database, box)
-	in.SMTPHost, in.SMTPPort, in.SMTPSecurity, in.Enabled = "localhost", 25, connect.None, true
-	a, err := store.Create(t.Context(), userID, in, password)
+	in.Mail.SMTPHost, in.Mail.SMTPPort, in.Mail.SMTPSecurity, in.Enabled = "localhost", 25, connect.None, true
+	a, err := store.Create(t.Context(), userID, in, accounts.MailPassword(password))
 	must(t, err)
 	return database, store, a.ID
 }
@@ -91,9 +91,7 @@ func newBench(t *testing.T, names ...string) *bench {
 		t.Skip("not running")
 	}
 	b := &bench{T: t, user: fmt.Sprintf("rules%d", time.Now().UnixNano()), folders: &folders{names: map[string]int64{"INBOX": 1, "Trash": 2}}}
-	b.db, b.store, b.account = newAccounts(t, accounts.Settings{
-		Email: b.user + "@example.test", Username: b.user, IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None, SievePort: 34190,
-	}, "pass")
+	b.db, b.store, b.account = newAccounts(t, accounts.Settings{Mail: &accounts.MailSettings{Email: b.user + "@example.test", Username: b.user, IMAPHost: "localhost", IMAPPort: 31143, IMAPSecurity: connect.None, SievePort: 34190}}, "pass")
 	b.service = NewService(b.store, b.folders, events.NewHub())
 	t.Cleanup(b.service.Close)
 	b.imap = login(t, "localhost:31143", b.user, "pass")
@@ -237,7 +235,7 @@ func TestRulesSortMail(t *testing.T) {
 	if !p.Active || p.Version == "" || len(p.Rules) != 10 || p.ByHand != "" || len(p.Missing) != 0 {
 		t.Fatalf("%+v", p)
 	}
-	if a, err := b.store.Get(t.Context(), userID, b.account); err != nil || !a.HasRules || a.AutoReply != nil {
+	if a, err := b.store.Get(t.Context(), userID, b.account); err != nil || !a.Mail.HasRules || a.Mail.AutoReply != nil {
 		t.Errorf("%+v, %v", a, err)
 	}
 	b.deliver("boss@x.test", "Subject: work", "x")
@@ -303,14 +301,14 @@ func TestReply(t *testing.T) {
 	name, other := `Ann "A" Müller, \o/`, "info"+b.user+"@example.test"
 	a, err := b.store.Get(t.Context(), userID, b.account)
 	must(t, err)
-	_, err = b.store.ChangeSender(t.Context(), userID, b.account, a.Senders[0].ID, accounts.SenderChange{Name: &name})
+	_, err = b.store.ChangeSender(t.Context(), userID, b.account, a.Senders()[0].ID, accounts.SenderChange{Name: &name})
 	must(t, err)
 	day := func(d int) string { return time.Now().AddDate(0, 0, d).Format(time.RFC3339) }
 	reply := Reply{On: true, From: day(-1), Until: day(1), Subject: "Grüße; \"away\"", Text: "Back soon.\n.\n..dots \"quoted\" \\ ${subject}\n\nAnn"}
 	b.save(Content{Reply: reply, Rules: []Rule{rule(Condition{Field: Subject, Match: Contains, Text: "a"}, Then{Trash: true, Stop: true})}})
 	a, err = b.store.Get(t.Context(), userID, b.account)
-	if err != nil || a.AutoReply == nil || a.AutoReply.Until != reply.Until {
-		t.Errorf("%+v, %v", a.AutoReply, err)
+	if err != nil || a.Mail.AutoReply == nil || a.Mail.AutoReply.Until != reply.Until {
+		t.Errorf("%+v, %v", a.Mail.AutoReply, err)
 	}
 	wait := func(c *imapclient.Client, n int) {
 		t.Helper()
@@ -333,7 +331,7 @@ func TestReply(t *testing.T) {
 	got, err := bobs.Fetch(imap.SeqSetNum(1), &imap.FetchOptions{Envelope: true, BodySection: []*imap.FetchItemBodySection{{Specifier: imap.PartSpecifierText}}}).Collect()
 	must(t, err)
 	e, text := got[0].Envelope, strings.TrimRight(string(got[0].BodySection[0].Bytes), "\r\n")
-	if e.Subject != reply.Subject || e.From[0].Name != name || e.From[0].Addr() != a.Email || text != strings.ReplaceAll(reply.Text, "\n", "\r\n") {
+	if e.Subject != reply.Subject || e.From[0].Name != name || e.From[0].Addr() != a.Mail.Email || text != strings.ReplaceAll(reply.Text, "\n", "\r\n") {
 		t.Errorf("%+v\n%q", e, text)
 	}
 	// With other words, it is still the same one.
@@ -372,8 +370,8 @@ func TestReply(t *testing.T) {
 	wait(programs, 0)
 	reply.On = false
 	b.save(Content{Reply: reply})
-	if a, err := b.store.Get(t.Context(), userID, b.account); err != nil || a.AutoReply != nil {
-		t.Errorf("%+v, %v", a.AutoReply, err)
+	if a, err := b.store.Get(t.Context(), userID, b.account); err != nil || a.Mail.AutoReply != nil {
+		t.Errorf("%+v, %v", a.Mail.AutoReply, err)
 	}
 }
 
@@ -529,16 +527,16 @@ func TestNoRulesHere(t *testing.T) {
 		in   accounts.Settings
 		want string
 	}{
-		"Gmail":            {accounts.Settings{IMAPHost: "imap.gmail.com"}, "rulesOfProvider"},
-		"Outlook":          {accounts.Settings{IMAPHost: "outlook.office365.com"}, "rulesOfProvider"},
-		"nothing there":    {accounts.Settings{IMAPHost: "127.0.0.1", SievePort: port(closed)}, "rulesUnsupported"},
-		"says nothing":     {accounts.Settings{IMAPHost: "127.0.0.1", SievePort: port(silent)}, "rulesUnsupported"},
-		"something else":   {accounts.Settings{IMAPHost: "127.0.0.1", SievePort: port(imapd)}, "connectionFailed"},
-		"another computer": {accounts.Settings{IMAPHost: "imap.example.test", SieveHost: "127.0.0.1", SievePort: port(closed)}, "rulesUnsupported"},
+		"Gmail":            {accounts.Settings{Mail: &accounts.MailSettings{IMAPHost: "imap.gmail.com"}}, "rulesOfProvider"},
+		"Outlook":          {accounts.Settings{Mail: &accounts.MailSettings{IMAPHost: "outlook.office365.com"}}, "rulesOfProvider"},
+		"nothing there":    {accounts.Settings{Mail: &accounts.MailSettings{IMAPHost: "127.0.0.1", SievePort: port(closed)}}, "rulesUnsupported"},
+		"says nothing":     {accounts.Settings{Mail: &accounts.MailSettings{IMAPHost: "127.0.0.1", SievePort: port(silent)}}, "rulesUnsupported"},
+		"something else":   {accounts.Settings{Mail: &accounts.MailSettings{IMAPHost: "127.0.0.1", SievePort: port(imapd)}}, "connectionFailed"},
+		"another computer": {accounts.Settings{Mail: &accounts.MailSettings{IMAPHost: "imap.example.test", SieveHost: "127.0.0.1", SievePort: port(closed)}}, "rulesUnsupported"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			x.in.Email, x.in.Username, x.in.IMAPPort, x.in.IMAPSecurity = "ann@example.test", "ann", 143, connect.None
+			x.in.Mail.Email, x.in.Mail.Username, x.in.Mail.IMAPPort, x.in.Mail.IMAPSecurity = "ann@example.test", "ann", 143, connect.None
 			_, store, id := newAccounts(t, x.in, "pass")
 			s := NewService(store, &folders{}, events.NewHub())
 			defer s.Close()
@@ -555,7 +553,7 @@ func TestNoRulesHere(t *testing.T) {
 			if err := s.FolderRenamed(t.Context(), userID, id, cache.Folder{Name: "a"}, "b"); err != nil || time.Since(start) > time.Second/2 {
 				t.Error(err, time.Since(start))
 			}
-			_, err = store.Update(t.Context(), userID, id, func(in *accounts.Settings) error { in.ReadOnly = true; return nil }, nil)
+			_, err = store.Update(t.Context(), userID, id, func(in *accounts.Settings) error { in.ReadOnly = true; return nil }, accounts.Passwords{})
 			must(t, err)
 			if _, err := s.Load(t.Context(), userID, id); !errors.Is(err, accounts.ErrReadOnly) {
 				t.Error(err)

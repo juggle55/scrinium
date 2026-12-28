@@ -17,11 +17,11 @@ type Pending struct {
 	UserID   int64
 	Verifier string // for PKCE
 
-	AccountID   int64 // 0 for a new account
-	Email       string
-	DisplayName string
-	Color       string
-	ReadOnly    bool
+	AccountID int64 // 0 for a new account
+	Email     string
+	Name      string
+	Color     string
+	ReadOnly  bool
 }
 
 // Result is how a sign-in ended.

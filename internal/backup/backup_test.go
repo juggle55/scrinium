@@ -409,7 +409,7 @@ func TestRestoreOnlyWhileNobodyUsesTheDatabase(t *testing.T) {
 
 func TestWhatDoesNotComeBack(t *testing.T) {
 	b := newBench(t)
-	b.exec(alice, `INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (1, 1, '', 'a@example.test', '', '', '')`,
+	b.exec(alice, `INSERT INTO accounts (id, user_id, name, color) VALUES (1, 1, 'a@example.test', ''); INSERT INTO logins (id, account_id, username) VALUES (1, 1, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (1, 1, 'a@example.test', '', '')`,
 		`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (1, x'01', 1, '', '', '')`,
 		`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (1, 1, x'01', x'', '', '', '', '')`,
 		`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (1, x'01', '', '')`)
@@ -485,7 +485,7 @@ func TestWhoWasLockedStaysLocked(t *testing.T) {
 
 func TestSharesThatHaveEnded(t *testing.T) {
 	b := newBench(t)
-	b.exec(alice, bob, `INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (1, 1, '', 'a@example.test', '', '', '')`,
+	b.exec(alice, bob, `INSERT INTO accounts (id, user_id, name, color) VALUES (1, 1, 'a@example.test', ''); INSERT INTO logins (id, account_id, username) VALUES (1, 1, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (1, 1, 'a@example.test', '', '')`,
 		`INSERT INTO mailboxes (id, account_id, name) VALUES (1, 1, 'A'), (2, 1, 'B'), (3, 1, 'C')`,
 		`INSERT INTO shares (id, owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 1, 2, 'mailbox', 1, 'read', ''), (2, 1, 2, 'mailbox', 2, 'write', ''), (3, 1, 2, 'mailbox', 3, 'read', '')`)
 	copied := b.make("copy")
@@ -516,9 +516,12 @@ func TestRestoreFromAnEarlierVersion(t *testing.T) {
 			if info, err := Make(t.Context(), old, name, time.Now()); err != nil || info.Version != version {
 				t.Fatalf("version %d, %v", info.Version, err)
 			}
-			c, err := OpenFile(t.Context(), name, dir, nil)
+			c, err := OpenFile(t.Context(), name, dir, dbtest.Box())
 			if err != nil {
 				t.Fatal(err)
+			}
+			if k, err := c.Key(t.Context()); err != nil || k.Sealed != k.Fit || k.Fit < 6 {
+				t.Errorf("the key: %+v, %v", k, err)
 			}
 			if done, err := c.Restore(t.Context(), target, Since{}, time.Now()); err != nil || done.Held != 4 {
 				t.Fatalf("%+v, %v", done, err)
@@ -528,7 +531,7 @@ func TestRestoreFromAnEarlierVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 			dbtest.CheckAtEnd(t, database)
-			after := dbtest.Contents(t, database)
+			after := dbtest.AsBefore(t, database)
 			for table, rows := range before {
 				switch table {
 				case "sessions", "push_devices", "user_invitations":
@@ -543,7 +546,16 @@ func TestRestoreFromAnEarlierVersion(t *testing.T) {
 			for _, table := range []string{"accounts", "senders", "drafts", "uploads", "templates", "dav_accounts", "dav_collections", "shares", "subscriptions"} {
 				for i, row := range before[table] {
 					for column, value := range row {
-						if now := after[table][i][column]; now != value {
+						if column == "password_enc" || column == "secret_enc" {
+							value = "dav:" // the secrets say where they come from, and AsBefore has compared that
+							if table == "accounts" {
+								value = "account:"
+							}
+							if now := after[table][i][column]; strings.HasPrefix(now, value) {
+								continue
+							}
+						}
+						if now := after[table][i][column]; now != value && !(column == "color" && value == "<nil> <nil>") {
 							t.Errorf("%s.%s: %s, was %s", table, column, now, value)
 						}
 					}

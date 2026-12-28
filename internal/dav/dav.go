@@ -5,12 +5,14 @@ package dav
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,10 +29,12 @@ const (
 )
 
 // Client talks to one server as one user. The password is only ever sent to
-// the scheme, host and port of the configured address, whatever the server
-// answers.
+// the scheme, host and port of the configured address, and to those that the user
+// has allowed, whatever the server answers.
 type Client struct {
 	base               *url.URL
+	others             []string // see Origin
+	chosen             bool     // by the user, and not by the administrator
 	username, password string
 	http               *http.Client
 	maxAnswer          int64
@@ -54,6 +58,18 @@ func New(base *url.URL, username, password string) *Client {
 	}}
 }
 
+// Allow says that the user has chosen the server, and to which other places the password
+// may go, see Origin.
+func (c *Client) Allow(others []string) *Client {
+	c.others, c.chosen = others, true
+	return c
+}
+
+// Origin is where a password goes to: scheme, host and port, such as https://dav.example.org:443.
+func Origin(u *url.URL) string {
+	return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port(u)
+}
+
 // Kind is the broad reason a request failed.
 type Kind int
 
@@ -74,6 +90,8 @@ type Error struct {
 	Status  int // HTTP status, 0 if there was none
 	Message phrase.Text
 	Err     error
+	// Origin is that of the other server if Kind is Foreign, and the user could allow it.
+	Origin string
 }
 
 func (e *Error) Error() string { return e.Message.String() }
@@ -111,10 +129,13 @@ var errTooLarge = errors.New("answer too large")
 
 func connectionError(err error) *Error {
 	var netErr net.Error
+	var certErr *tls.CertificateVerificationError
 	e := &Error{Kind: Unreachable, Err: err, Message: phrase.CalendarUnreachable.Say()}
 	switch {
 	case errors.Is(err, errTooLarge):
 		e.Kind, e.Message = TooLarge, phrase.CalendarTooLarge.Say()
+	case errors.As(err, &certErr):
+		e.Message = phrase.CalendarCertificate.Say()
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		e.Message = phrase.CalendarTimeout.Say()
 	}
@@ -178,12 +199,26 @@ func (c *Client) resolve(from *url.URL, ref string) (*url.URL, error) {
 	if err != nil {
 		return nil, notDAV(errors.New("invalid address"))
 	}
-	if u.Scheme != c.base.Scheme || !strings.EqualFold(u.Hostname(), c.base.Hostname()) || port(u) != port(c.base) {
-		return nil, &Error{Kind: Foreign, Err: errors.New("address on another server"),
-			Message: phrase.CalendarElsewhere.Say()}
-	}
 	u.User, u.Fragment, u.RawFragment = nil, "", ""
+	if to := Origin(u); to != Origin(c.base) && !slices.Contains(c.others, to) {
+		e := &Error{Kind: Foreign, Err: errors.New("address on another server"), Message: phrase.CalendarElsewhere.Say()}
+		if c.chosen && u.Scheme == "https" && u.Hostname() != "" {
+			e.Origin, e.Message = to, phrase.CalendarOtherServer.Say(u.Host)
+		} else if c.chosen {
+			e.Message = phrase.CalendarOtherInsecure.Say()
+		}
+		return nil, e
+	}
 	return u, nil
+}
+
+// place is how an address on the server is kept: a path, or everything if the server is
+// not that of the configured address.
+func (c *Client) place(u *url.URL) string {
+	if Origin(u) == Origin(c.base) {
+		return u.EscapedPath()
+	}
+	return u.Scheme + "://" + u.Host + u.EscapedPath()
 }
 
 func port(u *url.URL) string {

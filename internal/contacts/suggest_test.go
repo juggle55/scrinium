@@ -11,6 +11,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 )
 
 func suggestions(t *testing.T, s *Store, userID int64, query string) string {
@@ -66,10 +67,10 @@ func TestSuggest(t *testing.T) {
 	})
 
 	for _, q := range []string{
-		`INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (1, 1, 'a', 'a', 'x', 'x', 'a'), (2, 1, 'b', 'b', 'x', 'x', 'b'), (3, 2, 'c', 'c', 'x', 'x', 'c')`,
+		dbtest.MailAccount(101, 1, "a") + dbtest.MailAccount(102, 1, "b") + dbtest.MailAccount(103, 2, "c"),
 		`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES
-			(1, 'shop@else.example', 'Boot Shop', 0, '2026-03-01'), (1, 'last@boot.example', 'Old Name', 1, '2026-01-01'), (2, 'last@boot.example', 'Old Name', 0, '2026-01-02'),
-			(1, 'ZOE@work.example', 'Z. from mail', 1, '2026-02-01'), (2, 'emile@old.example', 'Boot E.', 0, '2026-04-01'), (3, 'other@boot.example', 'Boot of Bob', 1, '2026-05-01')`,
+			(101, 'shop@else.example', 'Boot Shop', 0, '2026-03-01'), (101, 'last@boot.example', 'Old Name', 1, '2026-01-01'), (102, 'last@boot.example', 'Old Name', 0, '2026-01-02'),
+			(101, 'ZOE@work.example', 'Z. from mail', 1, '2026-02-01'), (102, 'emile@old.example', 'Boot E.', 0, '2026-04-01'), (103, 'other@boot.example', 'Boot of Bob', 1, '2026-05-01')`,
 	} {
 		b.Exec(q)
 	}
@@ -92,9 +93,9 @@ func fillMany(tb testing.TB, database *sql.DB) {
 	first, last := []string{"Anna", "Émile", "Jürgen", "Lena", "Zoë", "Marie", "Paul"}, []string{"Müller", "Jansen", "Söder", "Łukasz", "Schmidt", "Weber"}
 	picture := photo(1 << 20)
 	err := db.Transaction(ctx, database, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO dav_accounts (user_id, username, password_enc) VALUES (1, 'x', 'x');
-			INSERT INTO dav_collections (id, user_id, kind, path, name, color, read_only) VALUES (1, 1, 'addressbook', '/', 'x', '', 0);
-			INSERT INTO accounts (id, user_id, display_name, email, imap_host, smtp_host, username) VALUES (1, 1, 'a', 'a', 'x', 'x', 'a')`); err != nil {
+		if _, err := tx.Exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (7001, 1, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7001, 7001, 'x'); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7001, 7001, 1);
+			INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1, 1, 7001, 'addressbook', '/', 'x', '', 0);
+			INSERT INTO accounts (id, user_id, name, color) VALUES (1, 1, 'a', ''); INSERT INTO logins (id, account_id, username) VALUES (1, 1, 'a'); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (1, 1, 'a', 'x', 'x')`); err != nil {
 			return err
 		}
 		for i := range 5000 {

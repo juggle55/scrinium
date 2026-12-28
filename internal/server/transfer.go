@@ -137,12 +137,17 @@ func (s *server) mayImport(ctx context.Context, need access.Level, id string) (o
 	return g.Owner, err
 }
 
-// importInto also asks about the collections that the entries go into.
+// importInto also asks about the collections that the entries go into, and the accounts that get new ones.
 func (s *server) importInto(ctx context.Context, need access.Level, id string, targets []transfer.Target) (owner int64, err error) {
 	if owner, err = s.mayImport(ctx, need, id); err != nil {
 		return 0, noImport(err)
 	}
 	for _, t := range targets {
+		if t.CollectionID == 0 && t.NewName != "" {
+			if _, err := s.may(ctx, access.Write, access.CalendarServer, t.AccountID); err != nil {
+				return 0, err
+			}
+		}
 		if t.CollectionID != 0 {
 			_, err := s.may(ctx, access.Write, access.Collection, t.CollectionID)
 			if errors.Is(err, davstore.ErrReadOnly) {

@@ -82,7 +82,7 @@ func (d *Editor) changeFollowing(ctx context.Context, userID, id int64, c EventC
 	if added, err = ics.Edit(added, "", false, c.Change, c.DropMisfits, now, own.has); err != nil {
 		return Saved{}, missing(err)
 	}
-	to := davstore.Collection{ID: o.CollectionID, Path: collectionPath(o.Path)}
+	to := davstore.Collection{ID: o.CollectionID, AccountID: o.AccountID, Path: collectionPath(o.Path)}
 	if c.CalendarID != 0 && c.CalendarID != o.CollectionID {
 		if to, err = d.dav.Target(ctx, userID, c.CalendarID); err != nil {
 			return Saved{}, err

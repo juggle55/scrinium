@@ -1,5 +1,5 @@
-// Package davstore keeps each user's login to the calendar and contacts server,
-// and a copy of what is there. It syncs the copy and changes objects on the
+// Package davstore keeps a copy of the calendars and contacts of each account that
+// has some, see package accounts. It syncs the copy and changes objects on the
 // server. What the objects mean is up to the packages for events and contacts,
 // see Kind.
 package davstore
@@ -9,28 +9,24 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"net/url"
-	"strings"
 	"sync"
-	"unicode"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore/queries"
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
-	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 var (
-	// ErrNotConfigured means that Scrinium has no server to log in to.
-	ErrNotConfigured = errors.New("no server is configured")
-	// ErrNoLogin means that the user has not entered a login.
+	// ErrNoLogin means that an account does not exist, or has no calendars and contacts.
 	ErrNoLogin = errors.New("no login for the server")
 	// ErrPasswordNeeded means that the current key cannot read the password.
 	ErrPasswordNeeded = errors.New("the password must be entered again")
+	// ErrOtherAccount means that something would have to go from one account to another.
+	ErrOtherAccount = errors.New("the objects are in different accounts")
 	// ErrChanged means that the login was changed or removed meanwhile.
 	ErrChanged = errors.New("the login has changed")
 	// ErrNotFound means that the object does not exist, or belongs to someone
@@ -81,107 +77,47 @@ type Kind struct {
 // Index stores what lists need to know about an object.
 type Index func(ctx context.Context, tx *sql.Tx, collectionID, objectID int64) error
 
-// Account is a user's login. The password is never part of it.
-type Account struct {
-	// Configured is false if the administrator has not set up a server.
-	Configured bool   `json:"configured"`
-	Username   string `json:"username"` // empty without a login
-	// NeedsPassword means that the stored password cannot be read.
-	NeedsPassword bool `json:"needsPassword"`
-}
-
-// Store reads and writes logins, collections and objects. Every method is
-// limited to one user.
+// Store reads and writes collections and objects. Every method is limited to one user, or
+// to one account.
 type Store struct {
-	db    *sql.DB
-	q     *queries.Queries
-	box   *secrets.Box
-	url   *url.URL
-	kinds []*Kind
+	db       *sql.DB
+	q        *queries.Queries
+	accounts *accounts.Store
+	kinds    []*Kind
 	// writing lets one change of an object follow the other, see oneAtATime.
 	writing [64]sync.Mutex
 }
 
-// NewStore returns a Store. url is nil without a server.
-func NewStore(db *sql.DB, box *secrets.Box, url *url.URL, kinds ...*Kind) *Store {
-	return &Store{db: db, q: queries.New(db), box: box, url: url, kinds: kinds}
+// NewStore returns a Store. accounts has the logins, and can be nil for only reading the copy.
+func NewStore(db *sql.DB, accounts *accounts.Store, kinds ...*Kind) *Store {
+	return &Store{db: db, q: queries.New(db), accounts: accounts, kinds: kinds}
 }
 
 // DB is for the packages that know what the objects mean.
 func (s *Store) DB() *sql.DB { return s.db }
 
-// sealContext binds a sealed password to its user and purpose.
-func sealContext(userID int64) string { return fmt.Sprintf("dav:%d:password", userID) }
+// Found are the collections on a server.
+type Found map[*Kind][]dav.Collection
 
-func (s *Store) login(ctx context.Context, userID int64) (username string, sealed []byte, err error) {
-	login, err := s.q.Login(ctx, userID)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = ErrNoLogin
-	}
-	return login.Username, login.PasswordEnc, err
-}
-
-// Account returns the user's login.
-func (s *Store) Account(ctx context.Context, userID int64) (Account, error) {
-	a := Account{Configured: s.url != nil}
-	username, sealed, err := s.login(ctx, userID)
-	if errors.Is(err, ErrNoLogin) {
-		return a, nil
-	}
-	a.Username, a.NeedsPassword = username, !s.box.Matches(sealed)
-	return a, err
-}
-
-// Save logs in and stores the login together with the collections. Nothing
-// changes if the login fails.
-func (s *Store) Save(ctx context.Context, userID int64, username, password string) error {
-	if s.url == nil {
-		return ErrNotConfigured
-	}
-	username = strings.TrimSpace(username)
-	if err := validate(username, password); err != nil {
-		return err
-	}
-	sealed, err := s.box.Seal([]byte(password), sealContext(userID))
-	if err != nil {
-		return err
-	}
-	found, err := s.find(ctx, dav.New(s.url, username, password))
-	if err != nil {
-		return err
-	}
-	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		q := s.q.WithTx(tx)
-		// Another user on the server has other calendars, even at the same path.
-		if err := q.DeleteOfOtherLogin(ctx, queries.DeleteOfOtherLoginParams{UserID: userID, Username: username}); err != nil {
-			return err
-		}
-		if err := q.SaveLogin(ctx, queries.SaveLoginParams{UserID: userID, Username: username, PasswordEnc: sealed}); err != nil {
-			return err
-		}
-		for kind, list := range found {
-			if _, err := replaceCollections(ctx, tx, userID, kind, list); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-// find loads the collections of all kinds. One is enough: the server may have
-// no others, and the sync says what is wrong with them.
-func (s *Store) find(ctx context.Context, client *dav.Client) (map[*Kind][]dav.Collection, error) {
-	found, any := map[*Kind][]dav.Collection{}, false
+// Find logs in and loads the collections of all kinds, without storing anything. One kind is enough: the
+// server may have no others, and the sync says what is wrong with them. If there is something that the user can
+// do about it, though, that is the error: see dav.Error.Origin.
+func (s *Store) Find(ctx context.Context, server accounts.DAVServer) (Found, error) {
+	found, any := Found{}, false
 	var first error
 	for _, kind := range s.kinds {
+		client := server.Client(kind.Content)
 		homes, err := client.Homes(ctx, kind.Content)
 		var list []dav.Collection
 		if err == nil {
 			list, err = client.Collections(ctx, kind.Content, homes)
 		}
 		var failed *dav.Error
-		if errors.As(err, &failed) && failed.Kind == dav.Login {
+		if errors.As(err, &failed) && (failed.Kind == dav.Login || failed.Origin != "") {
 			return nil, err
+		}
+		if err != nil && kind.Content == dav.AddressBooks && server.Contacts != server.Address {
+			return nil, err // the user has entered an address just for them
 		}
 		if err != nil {
 			first = cmp.Or(first, err)
@@ -198,59 +134,47 @@ func (s *Store) find(ctx context.Context, client *dav.Client) (map[*Kind][]dav.C
 	return nil, &dav.Error{Kind: dav.NotDAV, Err: errors.New("no home set"), Message: phrase.NothingForUser.Say()}
 }
 
-func validate(username, password string) error {
-	control := func(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
-	switch {
-	case username == "" || password == "":
-		return invalid.New(phrase.EnterCalendarLogin.Say())
-	case len(username) > 255 || len(password) > 1024:
-		return invalid.New(phrase.CalendarLoginTooLong.Say())
-	case control(username) || control(password):
-		return invalid.New(phrase.CalendarLoginCharacters.Say())
-	case strings.Contains(username, ":"):
-		// HTTP separates user name and password with it.
-		return invalid.New(phrase.CalendarLoginColon.Say())
+// SaveFound stores what Find has found for an account that has this server now, so that nobody has
+// to wait for the first sync to see it.
+func (s *Store) SaveFound(ctx context.Context, accountID int64, found Found) error {
+	l, err := s.login(ctx, accountID)
+	if err != nil {
+		return err
 	}
-	return nil
-}
-
-// Delete forgets the login and everything loaded with it. The server is not
-// asked and keeps everything. Calendars from other addresses stay.
-func (s *Store) Delete(ctx context.Context, userID int64) error {
-	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		q := s.q.WithTx(tx)
-		return errors.Join(q.DeleteFromServer(ctx, userID), q.ForgetLogin(ctx, userID), q.DeleteUnused(ctx, userID))
+	return s.write(ctx, l, func(tx *sql.Tx) error {
+		for kind, list := range found {
+			if _, err := replaceCollections(ctx, tx, l, kind, list); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
-// users returns everyone with a login.
-func (s *Store) users(ctx context.Context) ([]int64, error) { return s.q.UsersWithLogin(ctx) }
+// login is how to reach the server of an account, as it was when something has begun.
+type login struct {
+	accountID, userID int64
+	enabled, builtin  bool
+	server            accounts.DAVServer
+}
 
-// client returns a client with the user's login. sealed identifies the login,
-// see write.
-func (s *Store) client(ctx context.Context, userID int64) (c *dav.Client, sealed []byte, err error) {
-	if s.url == nil {
-		return nil, nil, ErrNotConfigured
+func (s *Store) login(ctx context.Context, accountID int64) (login, error) {
+	a, err := s.accounts.ForDAV(ctx, accountID)
+	switch {
+	case errors.Is(err, accounts.ErrNotFound):
+		err = ErrNoLogin
+	case errors.Is(err, accounts.ErrPasswordNeeded), errors.Is(err, secrets.ErrNoKey):
+		err = ErrPasswordNeeded
 	}
-	username, sealed, err := s.login(ctx, userID)
-	if err != nil {
-		return nil, nil, err
-	}
-	password, err := s.box.Open(sealed, sealContext(userID))
-	if errors.Is(err, secrets.ErrOtherKey) || errors.Is(err, secrets.ErrMalformed) || errors.Is(err, secrets.ErrNoKey) {
-		return nil, nil, ErrPasswordNeeded
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	return dav.New(s.url, username, string(password)), sealed, nil
+	return login{accountID, a.UserID, a.Enabled, a.Builtin, a.Server}, err
 }
 
 // write stores what was loaded with a login, unless the user has changed or
 // removed that meanwhile.
-func (s *Store) write(ctx context.Context, userID int64, sealed []byte, change func(tx *sql.Tx) error) error {
+func (s *Store) write(ctx context.Context, l login, change func(tx *sql.Tx) error) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
-		same, err := s.q.WithTx(tx).LoginIsStill(ctx, queries.LoginIsStillParams{UserID: userID, PasswordEnc: sealed})
+		m := l.server.Mark()
+		same, err := s.q.WithTx(tx).LoginIsStill(ctx, queries.LoginIsStillParams{AccountID: l.accountID, Username: m.Username, SecretEnc: m.Sealed, Address: m.Address, ContactsAddress: m.ContactsAddress})
 		if err != nil {
 			return err
 		}

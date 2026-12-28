@@ -316,7 +316,7 @@ func TestAnsweringSharedMail(t *testing.T) {
 	}
 	for _, mode := range []string{"reply", "replyAll", "forward"} {
 		d := decode[send.Draft](t, s.call(s.bob, "POST", "/api/v1/drafts", fmt.Sprintf(`{"mode":%q,"messageId":%d}`, mode, ids[0]), 201))
-		if d.AccountID != bobs[0].ID || d.SenderID != bobs[0].Senders[0].ID {
+		if d.AccountID != bobs[0].ID || d.SenderID != bobs[0].Mail.Senders[0].ID {
 			t.Errorf("%s: %+v", mode, d)
 		}
 		if mode == "replyAll" && !strings.Contains(d.To+d.Cc, "alice@example.test") {

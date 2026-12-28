@@ -53,5 +53,5 @@
   - **Written by hand** are eight queries that are put together at runtime, each with a
     comment: the lists of messages, both searches for mail, those for events and
     contacts (`cache`, `calendar`, `contacts`), and four in `davstore` whose table
-    depends on the kind. So are the five of `internal/db` for the migrations
-    themselves, whose table is not in the schema.
+    depends on the kind. So are those of `internal/db` for the migrations
+    themselves, whose table is not in the schema, and for what they repair.

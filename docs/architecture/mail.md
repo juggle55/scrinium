@@ -102,6 +102,7 @@ Lists show the start of each text. The sync loads it after the message itself
   matter, and neither does a message in the middle that is missing, as long as the next one
   names an id that is known. A message that belongs to two conversations joins them. Subjects
   do not count.
+- Once a day, `Store.ForgetConversations` deletes the ids of conversations of which no message is left.
 - Messages from before 0022 are joined at the next start, 100,000 in about a second.
 - **Anyone can name any message,** so a stranger who knows an id can get into a conversation.
   Nothing depends on belonging to one: images, the check of the sender and notifications look

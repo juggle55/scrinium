@@ -30,7 +30,8 @@ pages in `docs/architecture/` about what you change, and the task brief in
 - One binary: backend and frontend talk only through `/api/v1/`. Background
   work runs as goroutines in the same process; no queues or extra services.
 - Migrations in `internal/db/migrations` are append-only: add a new numbered
-  file, never edit a released one.
+  file, never edit a released one. Foreign keys are off in them, so nothing cascades. What they repair in a table
+  with the only copy of something is counted in `internal/db/repairs.go`. See `docs/database.md`, where each table has a line.
 - New queries go into the `.sql` files in the folder `queries` of their package, for
   sqlc, unless they are put together at runtime: those need a comment that says why.
   Never edit the generated code. What sqlc gets wrong is in
@@ -41,7 +42,7 @@ pages in `docs/architecture/` about what you change, and the task brief in
   line there. The exception is `/api/v1/admin/`, where ids are those of users: only
   administrators get there, because of the path, and they never see what others have.
 - What belongs to a user has a reference with `ON DELETE CASCADE`, and a new table gets a
-  row in `everything` in `internal/auth/users_test.go`. What is kept in memory for a
+  row in `everything` in `internal/auth/users_test.go`, and in `filling` in `internal/db/dbtest`. What is kept in memory for a
   user ends in `deleteUser` in `internal/server/users.go`.
 - What must not come back with an old backup, such as logins, ends in `prepare` in
   `internal/backup/restore.go`.

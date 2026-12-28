@@ -389,6 +389,38 @@ func TestRepairsBelongToMigrations(t *testing.T) {
 	}
 }
 
+// docs/database.md says of each table what it is for, and whether it can be thrown away.
+func TestEveryTableIsDescribed(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile(filepath.Join(root, "docs", "database.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	database, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	tables, indexes := dbtest.Tables(t, database)
+	described := map[string]bool{}
+	for _, line := range strings.Split(string(text), "\n") {
+		if cell, _, ok := strings.Cut(strings.TrimPrefix(line, "| "), " |"); ok && strings.HasPrefix(line, "| `") {
+			for _, name := range strings.Split(cell, ", ") {
+				described[strings.Trim(name, "`")] = true
+			}
+		}
+	}
+	for _, table := range append(tables, indexes...) {
+		if !described[table] {
+			t.Errorf("%s has no line in docs/database.md", table)
+		}
+		delete(described, table)
+	}
+	for table := range described {
+		t.Errorf("docs/database.md describes %s, which does not exist", table)
+	}
+}
+
 func TestShrink(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.db")

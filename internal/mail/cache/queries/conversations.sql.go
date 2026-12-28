@@ -181,6 +181,21 @@ func (q *Queries) ConversationOf(ctx context.Context, arg ConversationOfParams) 
 	return conversation, err
 }
 
+const forgetConversations = `-- name: ForgetConversations :execrows
+DELETE FROM conversation_ids WHERE conversation_ids.conversation IN (
+    SELECT c.conversation FROM conversation_ids AS c WHERE NOT EXISTS (SELECT 1 FROM messages AS m WHERE m.conversation = c.conversation) LIMIT 2000)
+`
+
+// The ids of conversations of which no message is left, some at a time. Should an answer come after
+// all, it names them again.
+func (q *Queries) ForgetConversations(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, forgetConversations)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const lastConversation = `-- name: LastConversation :one
 SELECT CAST(COALESCE(MAX(conversation), 0) AS INTEGER) AS last FROM conversation_ids
 `

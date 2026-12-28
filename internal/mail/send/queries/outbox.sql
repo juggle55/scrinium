@@ -11,7 +11,7 @@ UPDATE outbox SET next_attempt_at = ? WHERE id = ?;
 UPDATE outbox SET next_attempt_at = @at, send_at = @at, message = x'' WHERE id = @id;
 
 -- name: Reschedule :execrows
-UPDATE outbox SET state = 'queued', next_attempt_at = @at, send_at = @at, message = x'', attempts = 0, error = '', error_text = ''
+UPDATE outbox SET state = 'queued', next_attempt_at = @at, send_at = @at, message = x'', attempts = 0, error_text = ''
 WHERE id = @id AND user_id = @user_id AND state <> 'sent' AND draft_id IS NOT NULL;
 
 -- name: Retry :execrows
@@ -31,7 +31,7 @@ UPDATE outbox SET save_copy = 0 WHERE id = ?;
 UPDATE outbox SET sender = ?, recipients = ?, bcc_header = ?, message = ? WHERE id = ?;
 
 -- name: Outbox :many
-SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error, o.error_text, o.attempts, o.next_attempt_at, o.created_at,
+SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error_text, o.next_attempt_at, o.created_at,
     CAST(o.draft_id IS NOT NULL AND o.state <> 'sent' AS BOOLEAN) AS editable, o.send_at, COALESCE(d.sender_id, 0) AS sender_id, a.enabled, a.read_only
 FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id LEFT JOIN drafts AS d ON d.id = o.draft_id
 WHERE o.user_id = ? ORDER BY o.id;
@@ -70,7 +70,7 @@ FROM outbox WHERE id = ?;
 DELETE FROM drafts WHERE drafts.id = (SELECT o.draft_id FROM outbox AS o WHERE o.id = ?);
 
 -- name: SetSent :exec
-UPDATE outbox SET state = 'sent', error = '', error_text = '', attempts = 0 WHERE id = ?;
+UPDATE outbox SET state = 'sent', error_text = '', attempts = 0 WHERE id = ?;
 
 -- name: SetFailed :exec
 UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1 WHERE id = ?;

@@ -401,8 +401,8 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 // replacement has everything but listed_at, which SQLite makes.
 func replacement(m queries.Message) queries.ReplaceMessageParams {
 	return queries.ReplaceMessageParams{
-		ID: m.ID, MailboxID: m.MailboxID, UID: m.UID, ModSeq: m.ModSeq, MessageID: m.MessageID, InReplyTo: m.InReplyTo, ThreadKey: m.ThreadKey,
-		Subject: m.Subject, FromName: m.FromName, FromAddr: m.FromAddr, ToJSON: m.ToJSON, CcJSON: m.CcJSON, SentAt: m.SentAt, ReceivedAt: m.ReceivedAt,
+		ID: m.ID, MailboxID: m.MailboxID, UID: m.UID, MessageID: m.MessageID, InReplyTo: m.InReplyTo, ThreadKey: m.ThreadKey,
+		Subject: m.Subject, FromName: m.FromName, FromAddr: m.FromAddr, ToJSON: m.ToJSON, CcJSON: m.CcJSON, ReceivedAt: m.ReceivedAt,
 		Size: m.Size, Flags: m.Flags, Seen: m.Seen, Flagged: m.Flagged, HasAttachments: m.HasAttachments, Snippet: m.Snippet, Conversation: m.Conversation,
 		ReturnedAt: m.ReturnedAt, Automatic: m.Automatic,
 	}

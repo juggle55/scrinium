@@ -31,6 +31,12 @@ UPDATE messages SET conversation = @into WHERE conversation = @other;
 -- name: MergeConversationIDs :exec
 UPDATE conversation_ids SET conversation = @into WHERE conversation = @other;
 
+-- name: ForgetConversations :execrows
+-- The ids of conversations of which no message is left, some at a time. Should an answer come after
+-- all, it names them again.
+DELETE FROM conversation_ids WHERE conversation_ids.conversation IN (
+    SELECT c.conversation FROM conversation_ids AS c WHERE NOT EXISTS (SELECT 1 FROM messages AS m WHERE m.conversation = c.conversation) LIMIT 2000);
+
 -- The next two have only what the user may read: other folders of someone else's account
 -- would show who writes to them. The user has written what is in the Sent folder or comes from one of
 -- the account's own addresses. Drafts are also outside of their folder: Gmail's "All

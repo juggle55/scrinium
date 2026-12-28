@@ -97,7 +97,7 @@ func room(ctx context.Context, source *sql.DB, dir string) error {
 }
 
 func roomFor(size int64, dir string) error {
-	free, err := freeSpace(dir)
+	free, err := db.FreeSpace(dir)
 	if err != nil {
 		return err
 	}

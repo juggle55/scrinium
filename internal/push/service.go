@@ -550,9 +550,6 @@ func (s *Service) send(ctx context.Context, id int64, lifetime time.Duration, te
 	io.Copy(io.Discard, io.LimitReader(res.Body, 4<<10)) //nolint:errcheck // so that the connection can be used again
 
 	r = result{status: res.StatusCode, after: retryAfter(res.Header.Get("Retry-After"))}
-	if r.ok() {
-		return r, s.store.sent(ctx, id)
-	}
 	if r.gone() {
 		return r, s.store.forget(ctx, t)
 	}

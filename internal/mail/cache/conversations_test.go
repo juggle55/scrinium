@@ -402,3 +402,55 @@ func TestManyConversations(t *testing.T) {
 		t.Error("too slow")
 	}
 }
+
+// What is known about a conversation goes with its last message, and is found again if another one
+// comes that belongs to it.
+func TestForgetConversations(t *testing.T) {
+	t.Parallel()
+	e := convEnv(t)
+	e.save("1/INBOX", mail(1, "Ada", "a"), mail(2, "Bob", "b", "a"), mail(3, "Eve", "x"), mail(4, "Eve", "y", "x"), mail(5, "Dan", ""))
+	e.save("2/INBOX", mail(6, "Ada", "a"))
+	ids := func() (n int) {
+		t.Helper()
+		if err := e.db.QueryRow(`SELECT COUNT(*) FROM conversation_ids`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	forget := func(want int64) {
+		t.Helper()
+		if n, err := e.store.ForgetConversations(t.Context()); err != nil || n != want {
+			t.Errorf("forgot %d ids, %v, want %d", n, err, want)
+		}
+	}
+	forget(0)
+	remove := func(box string, uids ...uint32) {
+		t.Helper()
+		if err := e.store.Delete(t.Context(), e.boxes[box], uids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove("1/INBOX", 1, 3, 4) // of the first conversation, the answer is left
+	forget(2)
+	if ids() != 3 {
+		t.Errorf("%d ids are left", ids())
+	}
+	e.save("1/INBOX", mail(7, "Ada", "c", "a"), mail(8, "Eve", "z", "x"), mail(9, "Eve", "w", "x"))
+	if got := e.groups(); got != "2 7 | 5 | 6 | 8 9" {
+		t.Errorf("got %s", got)
+	}
+}
+
+// More than one step.
+func TestForgetManyConversations(t *testing.T) {
+	t.Parallel()
+	e := convEnv(t)
+	e.exec(`INSERT INTO conversation_ids (account_id, message_id, conversation) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) SELECT 1, i, i FROM n`)
+	e.save("1/INBOX", mail(1, "Ada", "a"))
+	if n, err := e.store.ForgetConversations(t.Context()); err != nil || n != 5000 {
+		t.Errorf("forgot %d, %v", n, err)
+	}
+	if got := e.groups(); got != "1" {
+		t.Errorf("got %s", got)
+	}
+}

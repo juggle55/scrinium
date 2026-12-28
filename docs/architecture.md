@@ -34,6 +34,7 @@ How the parts work, each on a page of its own:
 - [One account for mail, calendars and contacts](architecture/accounts.md): what an account is from task 62 on, its logins and the built-in calendar server
 - [Gmail and Outlook.com: mail only](architecture/providers.md): signing in at Google and Microsoft
 - [Backup](architecture/backup.md): making and restoring backups
+- [The database](database.md): every table, what can be thrown away, the rules, and changing the schema
 
 ## Shape of the system: one binary, two layers
 
@@ -334,3 +335,8 @@ internal/webauthn          checking passkeys
 | 2026-12-27 | Dragging is an addition, never the only way: the move dialog gets the key `v` (M17) | Dragging needs a pointer and a steady hand; the keyboard and screen readers need another way to the same |
 | 2026-12-27 | Shortcuts of one's own: single keys only, stored as what differs from the default (M17) | Keys with Ctrl, Alt or Meta and sequences collide with browsers and systems. Storing only the differences lets new commands arrive with their default |
 | 2026-12-27 | Each user chooses how often Scrinium looks, above a floor the administrator sets (M17) | A small server or a slow provider needs fewer requests, an impatient user more; the floor keeps one user from loading a server that others share |
+| 2026-12-28 | All pending migrations run in one transaction, with foreign keys off and checked at the end (M15) | A failed update leaves a database that the version before can still open. With foreign keys on, building a table anew deletes everything that refers to it |
+| 2026-12-28 | An older Scrinium refuses a database from a newer one (M15) | It would write into tables that it does not understand. A backup from before the update is the way back |
+| 2026-12-28 | Values from a list are checked by the database (M15) | A state that does not exist would hide a message or a draft without an error. Languages and themes stay free, because they change without a migration |
+| 2026-12-28 | No statistics for SQLite; the order of joins is written down where it matters (M15) | Its plans are then the same for everyone and can be tested. SQLite would otherwise read the calendars and contacts of all users to sort those of one |
+| 2026-12-28 | The database is made smaller only when Scrinium starts, and only if half of it is empty (M15) | It takes exclusive use of the file. SQLite fills empty space again, so it is seldom worth it |

@@ -60,7 +60,7 @@ func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) 
 }
 
 const categories = `-- name: Categories :many
-SELECT x.name, x.object_id FROM contact_categories AS x JOIN contacts AS k ON k.object_id = x.object_id JOIN dav_collections AS c ON c.id = k.collection_id
+SELECT x.name, x.object_id FROM dav_collections AS c CROSS JOIN contacts AS k ON k.collection_id = c.id CROSS JOIN contact_categories AS x ON x.object_id = k.object_id
 WHERE c.user_id = CAST(?1 AS INTEGER) OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden)
 ORDER BY x.name, x.object_id
 `
@@ -99,7 +99,7 @@ SELECT m.group_id, m.addr, CAST(COALESCE((
     WHERE k.uid = m.uid AND m.uid <> '' AND kc.user_id = c.user_id
         AND (kc.user_id = ?1 OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = kc.id AND NOT w.hidden))
     ORDER BY k.collection_id <> g.collection_id, k.object_id LIMIT 1), 0) AS INTEGER) AS contact_id
-FROM contact_group_members AS m JOIN contact_groups AS g ON g.object_id = m.group_id JOIN dav_collections AS c ON c.id = g.collection_id
+FROM dav_collections AS c CROSS JOIN contact_groups AS g ON g.collection_id = c.id CROSS JOIN contact_group_members AS m ON m.group_id = g.object_id
 WHERE c.user_id = CAST(?1 AS INTEGER) OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden)
 ORDER BY m.group_id, m.position
 `
@@ -136,11 +136,14 @@ func (q *Queries) GroupMembers(ctx context.Context, userID int64) ([]GroupMember
 }
 
 const groups = `-- name: Groups :many
-SELECT g.object_id, g.collection_id, g.name FROM contact_groups AS g JOIN dav_collections AS c ON c.id = g.collection_id
+
+SELECT g.object_id, g.collection_id, g.name FROM dav_collections AS c CROSS JOIN contact_groups AS g ON g.collection_id = c.id
 WHERE c.user_id = CAST(?1 AS INTEGER) OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = ?1 AND w.collection_id = c.id AND NOT w.hidden)
 ORDER BY g.object_id
 `
 
+// The address books come first in the next three: otherwise SQLite would read what all users have, see
+// EventsBetween in the calendar.
 // One's own, and what others share.
 func (q *Queries) Groups(ctx context.Context, userID int64) ([]ContactGroup, error) {
 	rows, err := q.db.QueryContext(ctx, groups, userID)

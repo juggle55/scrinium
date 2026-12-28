@@ -106,7 +106,7 @@ func TestTaskLists(t *testing.T) {
 	s.call(s.alice, "POST", tasksPath+"/lists", `{"name":"","color":"#112233"}`, 400)
 	s.call(s.alice, "POST", tasksPath+"/lists", `{"name":"Todo","color":"#112233"}`, 204)
 	lists := decode[taskLists](t, s.call(s.alice, "GET", tasksPath+"/lists", "", 200))
-	if len(lists.Lists) != 2 || lists.Status == nil || lists.Lists[1].Open != 1 || !lists.Lists[1].WithEvents {
+	if len(lists.Lists) != 2 || lists.Status == nil || lists.Lists[1].Open != 1 {
 		t.Fatalf("%+v", lists)
 	}
 	todo := lists.Lists[0].ID

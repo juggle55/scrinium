@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/mail/cache/queries"
@@ -118,6 +120,35 @@ func (s *Store) joinNew(ctx context.Context, mailboxID int64) error {
 		}
 		return join(ctx, q, accountID, list)
 	})
+}
+
+// ForgetConversations deletes what is known about conversations of which no message is left,
+// and returns how many ids that were. It works in steps, because everyone else waits for the
+// database meanwhile.
+func (s *Store) ForgetConversations(ctx context.Context) (n int64, err error) {
+	for {
+		some, err := s.q.ForgetConversations(ctx)
+		n += some
+		if err != nil || some == 0 {
+			return n, err
+		}
+	}
+}
+
+// RunCleanup does this now and then once a day until ctx ends.
+func (s *Store) RunCleanup(ctx context.Context) {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		if _, err := s.ForgetConversations(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("cannot forget old conversations", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // --- lists -------------------------------------------------------------------------

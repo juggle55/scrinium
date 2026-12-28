@@ -331,8 +331,6 @@ export type NotificationDevice = {
   id: number;
   name: string;
   createdAt: string;
-  /** lastSentAt is when a notification was last sent there, or empty. */
-  lastSentAt: string;
   /** current is the browser that asks. */
   current: boolean;
 };
@@ -1457,7 +1455,6 @@ export type OutboxItem = {
   state: OutboxState;
   /** of the last attempt */
   error?: ServerText;
-  attempts: number;
   nextAttemptAt: string;
   createdAt: string;
   /**
@@ -2594,8 +2591,6 @@ export type TaskList = {
   serverReadOnly: boolean;
   hidden: boolean;
   unreadable: number;
-  /** withEvents means that it is among the calendars, too. */
-  withEvents: boolean;
   /**
    * noRepeats means that the server does not store repeating tasks: it has refused one,
    * or left out the repetition.

@@ -249,7 +249,7 @@ func (q *Queries) IsKnown(ctx context.Context, arg IsKnownParams) (bool, error) 
 
 const locate = `-- name: Locate :many
 
-SELECT m.id, m.mailbox_id, m.uid, m.modseq, m.message_id, m.in_reply_to, m.thread_key, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.sent_at, m.received_at, m.size, m.flags, m.seen, m.flagged, m.has_attachments, m.snippet, m.conversation, m.returned_at, m.listed_at, m.automatic, b.account_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, COALESCE(b.role, '') AS role
+SELECT m.id, m.mailbox_id, m.uid, m.message_id, m.in_reply_to, m.thread_key, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.received_at, m.size, m.flags, m.seen, m.flagged, m.has_attachments, m.snippet, m.conversation, m.returned_at, m.listed_at, m.automatic, b.account_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, COALESCE(b.role, '') AS role
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND a.user_id = ?2 ORDER BY m.id
 `
@@ -281,7 +281,6 @@ func (q *Queries) Locate(ctx context.Context, arg LocateParams) ([]LocateRow, er
 			&i.Message.ID,
 			&i.Message.MailboxID,
 			&i.Message.UID,
-			&i.Message.ModSeq,
 			&i.Message.MessageID,
 			&i.Message.InReplyTo,
 			&i.Message.ThreadKey,
@@ -290,7 +289,6 @@ func (q *Queries) Locate(ctx context.Context, arg LocateParams) ([]LocateRow, er
 			&i.Message.FromAddr,
 			&i.Message.ToJSON,
 			&i.Message.CcJSON,
-			&i.Message.SentAt,
 			&i.Message.ReceivedAt,
 			&i.Message.Size,
 			&i.Message.Flags,
@@ -497,16 +495,15 @@ func (q *Queries) Newest(ctx context.Context, arg NewestParams) ([]NewestRow, er
 }
 
 const replaceMessage = `-- name: ReplaceMessage :execrows
-INSERT OR REPLACE INTO messages (id, mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT OR REPLACE INTO messages (id, mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ReplaceMessageParams struct {
 	ID             int64
 	MailboxID      int64
 	UID            uint32
-	ModSeq         sql.NullInt64
 	MessageID      sql.NullString
 	InReplyTo      sql.NullString
 	ThreadKey      sql.NullString
@@ -515,7 +512,6 @@ type ReplaceMessageParams struct {
 	FromAddr       sql.NullString
 	ToJSON         sql.NullString
 	CcJSON         sql.NullString
-	SentAt         sql.NullString
 	ReceivedAt     string
 	Size           sql.NullInt64
 	Flags          string
@@ -533,7 +529,6 @@ func (q *Queries) ReplaceMessage(ctx context.Context, arg ReplaceMessageParams) 
 		arg.ID,
 		arg.MailboxID,
 		arg.UID,
-		arg.ModSeq,
 		arg.MessageID,
 		arg.InReplyTo,
 		arg.ThreadKey,
@@ -542,7 +537,6 @@ func (q *Queries) ReplaceMessage(ctx context.Context, arg ReplaceMessageParams) 
 		arg.FromAddr,
 		arg.ToJSON,
 		arg.CcJSON,
-		arg.SentAt,
 		arg.ReceivedAt,
 		arg.Size,
 		arg.Flags,
@@ -593,18 +587,17 @@ func (q *Queries) SaveAddress(ctx context.Context, arg SaveAddressParams) (int64
 }
 
 const saveMessage = `-- name: SaveMessage :execrows
-INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO messages (mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (mailbox_id, uid) DO UPDATE SET
-    modseq = excluded.modseq, flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
+    flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
 WHERE flags <> excluded.flags
 `
 
 type SaveMessageParams struct {
 	MailboxID      int64
 	UID            uint32
-	ModSeq         sql.NullInt64
 	MessageID      sql.NullString
 	InReplyTo      sql.NullString
 	ThreadKey      sql.NullString
@@ -613,7 +606,6 @@ type SaveMessageParams struct {
 	FromAddr       sql.NullString
 	ToJSON         sql.NullString
 	CcJSON         sql.NullString
-	SentAt         sql.NullString
 	ReceivedAt     string
 	Size           sql.NullInt64
 	Flags          string
@@ -627,7 +619,6 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64
 	result, err := q.db.ExecContext(ctx, saveMessage,
 		arg.MailboxID,
 		arg.UID,
-		arg.ModSeq,
 		arg.MessageID,
 		arg.InReplyTo,
 		arg.ThreadKey,
@@ -636,7 +627,6 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64
 		arg.FromAddr,
 		arg.ToJSON,
 		arg.CcJSON,
-		arg.SentAt,
 		arg.ReceivedAt,
 		arg.Size,
 		arg.Flags,
@@ -851,12 +841,11 @@ func (q *Queries) UnreadIn(ctx context.Context, arg UnreadInParams) ([]uint32, e
 }
 
 const updateFlags = `-- name: UpdateFlags :execrows
-UPDATE messages SET modseq = ?1, flags = ?2, seen = ?3, flagged = ?4
-WHERE mailbox_id = ?5 AND uid = ?6 AND flags <> ?2
+UPDATE messages SET flags = ?1, seen = ?2, flagged = ?3
+WHERE mailbox_id = ?4 AND uid = ?5 AND flags <> ?1
 `
 
 type UpdateFlagsParams struct {
-	ModSeq    sql.NullInt64
 	Flags     string
 	Seen      bool
 	Flagged   bool
@@ -866,7 +855,6 @@ type UpdateFlagsParams struct {
 
 func (q *Queries) UpdateFlags(ctx context.Context, arg UpdateFlagsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateFlags,
-		arg.ModSeq,
 		arg.Flags,
 		arg.Seen,
 		arg.Flagged,

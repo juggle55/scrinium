@@ -718,7 +718,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         const outboxId = ++lastId;
         queued.set(outboxId, d);
         if (at) {
-          outbox.push({ id: outboxId, accountId: d.accountId, to: d.to, subject: d.subject, state: "queued", attempts: 0, nextAttemptAt: at, createdAt: new Date(now).toISOString(), editable: true, scheduledAt: at, senderId: d.senderId });
+          outbox.push({ id: outboxId, accountId: d.accountId, to: d.to, subject: d.subject, state: "queued", nextAttemptAt: at, createdAt: new Date(now).toISOString(), editable: true, scheduledAt: at, senderId: d.senderId });
         }
         publish("outbox.changed", {});
         return { outboxId, undoSeconds: settings.undoSeconds } satisfies SendResponse;
@@ -737,7 +737,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
 
       case "GET /image-senders": return imageSenders;
       case "DELETE /image-senders": imageSenders = imageSenders.filter((a) => a !== (body as { address: string }).address); return null;
-      case "GET /notifications": return { publicKey: secretKey ? "made-up" : "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), lastSentAt: "", current: true }] : [], silent } satisfies NotificationSettings;
+      case "GET /notifications": return { publicKey: secretKey ? "made-up" : "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), current: true }] : [], silent } satisfies NotificationSettings;
       case "PUT /notifications/accounts/#": silent.splice(0, silent.length, ...silent.filter((a) => a !== Number(path.split("/").at(-1))), ...((body as { notify: boolean }).notify ? [] : [Number(path.split("/").at(-1))])); return null;
       case "GET /oauth/providers": return google.length > 0 ? [{ id: "google", name: "Google" }] : [];
       case "POST /oauth/google/start": return { url: "/settings/accounts?signin" };
@@ -856,7 +856,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     addresses,
     /** Something that waits to be sent, and needs the user. */
     fillOutbox() {
-      outbox = [{ id: 1, accountId: 1, ...more.waiting, state: "failed", attempts: 3, nextAttemptAt: "", createdAt: new Date(now - hour).toISOString(), editable: true, scheduledAt: "", senderId: 10 }];
+      outbox = [{ id: 1, accountId: 1, ...more.waiting, state: "failed", nextAttemptAt: "", createdAt: new Date(now - hour).toISOString(), editable: true, scheduledAt: "", senderId: 10 }];
       publish("outbox.changed", {});
     },
     /** For the server of Vite. Returns false if a request is none for the API. */

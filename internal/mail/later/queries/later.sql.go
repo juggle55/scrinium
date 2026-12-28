@@ -360,13 +360,15 @@ func (q *Queries) IsOwn(ctx context.Context, id int64) (bool, error) {
 }
 
 const markReturned = `-- name: MarkReturned :execrows
-UPDATE messages SET returned_at = (SELECT l.due_at FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
+UPDATE messages SET returned_at = (SELECT substr(l.due_at, 1, 19) || 'Z' FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
 WHERE messages.returned_at IS NULL AND messages.message_id IN (SELECT l.message_id FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back' AND l.message_id <> '')
-    AND messages.mailbox_id IN (SELECT b.id FROM mailboxes AS b WHERE b.account_id = ?1
+    AND +messages.mailbox_id IN (SELECT b.id FROM mailboxes AS b WHERE b.account_id = ?1
         AND (b.role = 'inbox' OR b.id IN (SELECT l.home_id FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back')))
 `
 
-// The place in the list of messages that are back, if the cache had to load them again.
+// The place in the list of messages that are back, if the cache had to load them again. Times of messages
+// have no fractions of a second. The plus sign makes SQLite look for the few ids instead of
+// reading the folders.
 func (q *Queries) MarkReturned(ctx context.Context, accountID int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, markReturned, accountID)
 	if err != nil {

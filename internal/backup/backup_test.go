@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 )
 
 var now = time.Date(2026, 12, 26, 3, 0, 0, 0, time.UTC)
@@ -491,5 +492,63 @@ func TestSharesThatHaveEnded(t *testing.T) {
 	b.exec(`DELETE FROM shares WHERE id = 1`, `UPDATE shares SET permission = 'read' WHERE id = 2`, `UPDATE shares SET permission = 'write' WHERE id = 3`)
 	if got := fmt.Sprint(b.compare(b.open(copied)).Shares); got != "[{alice bob mailbox false} {alice bob mailbox true}]" {
 		t.Errorf("shares = %s", got)
+	}
+}
+
+// A backup that an earlier version has made comes back with everything, but for what never does.
+func TestRestoreFromAnEarlierVersion(t *testing.T) {
+	t.Parallel()
+	for _, version := range dbtest.Versions {
+		t.Run(fmt.Sprint(version), func(t *testing.T) {
+			t.Parallel()
+			contents := func(path string) map[string][]dbtest.Row {
+				t.Helper()
+				database, err := db.OpenFile(path, "rw")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer database.Close()
+				return dbtest.Contents(t, database)
+			}
+			old, dir := dbtest.Filled(t, version), t.TempDir()
+			before := contents(old)
+			name, target := filepath.Join(dir, "backup.db"), filepath.Join(dir, "restored.db")
+			if info, err := Make(t.Context(), old, name, time.Now()); err != nil || info.Version != version {
+				t.Fatalf("version %d, %v", info.Version, err)
+			}
+			c, err := OpenFile(t.Context(), name, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done, err := c.Restore(t.Context(), target, Since{}, time.Now()); err != nil || done.Held != 4 {
+				t.Fatalf("%+v, %v", done, err)
+			}
+			database, err := db.Open(t.Context(), target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dbtest.CheckAtEnd(t, database)
+			after := dbtest.Contents(t, database)
+			for table, rows := range before {
+				switch table {
+				case "sessions", "push_devices", "user_invitations":
+					rows = nil
+				case "schema_migrations":
+					continue
+				}
+				if len(after[table]) != len(rows) {
+					t.Errorf("%s has %d rows, and had %d", table, len(after[table]), len(rows))
+				}
+			}
+			for _, table := range []string{"accounts", "senders", "drafts", "uploads", "templates", "dav_accounts", "dav_collections", "shares", "subscriptions"} {
+				for i, row := range before[table] {
+					for column, value := range row {
+						if now := after[table][i][column]; now != value {
+							t.Errorf("%s.%s: %s, was %s", table, column, now, value)
+						}
+					}
+				}
+			}
+		})
 	}
 }

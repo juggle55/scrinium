@@ -6,8 +6,9 @@ UPDATE users SET birthdays = ?, birthdays_hidden = ?, birthdays_remind = ? WHERE
 
 -- name: Birthdays :many
 -- Of the address books that the user has not hidden, also those that others share. It must not
--- read the vCards, because photos make them large.
-SELECT k.object_id AS id, k.name, CAST(k.birthday AS TEXT) AS birthday FROM contacts AS k JOIN dav_collections AS c ON c.id = k.collection_id
+-- read the vCards, because photos make them large. The address books come first, see events.sql for
+-- CROSS JOIN.
+SELECT k.object_id AS id, k.name, CAST(k.birthday AS TEXT) AS birthday FROM dav_collections AS c CROSS JOIN contacts AS k ON k.collection_id = c.id
 WHERE k.birthday <> '' AND ((c.user_id = @user_id AND NOT c.hidden)
     OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grantee_id = @user_id AND w.collection_id = c.id AND NOT w.hidden))
 ORDER BY c.user_id <> @user_id, k.object_id;

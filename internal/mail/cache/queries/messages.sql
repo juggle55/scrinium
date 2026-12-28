@@ -6,9 +6,9 @@ FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a
 WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND a.user_id = @user_id ORDER BY m.id;
 
 -- name: ReplaceMessage :execrows
-INSERT OR REPLACE INTO messages (id, mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO messages (id, mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: SeenHere :many
 -- Who has read messages without the server knowing it.
@@ -45,15 +45,15 @@ DELETE FROM seen_here WHERE user_id = @user_id AND message_id IN (
     WHERE m.mailbox_id = @mailbox_id AND COALESCE(b.uidvalidity, 0) = CAST(@uidvalidity AS INTEGER) AND m.uid IN (SELECT value FROM json_each(CAST(@uids AS TEXT))));
 
 -- name: SaveMessage :execrows
-INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, sent_at, received_at, size, flags, seen, flagged, has_attachments, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO messages (mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, automatic)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (mailbox_id, uid) DO UPDATE SET
-    modseq = excluded.modseq, flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
+    flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
 WHERE flags <> excluded.flags;
 
 -- name: UpdateFlags :execrows
-UPDATE messages SET modseq = @modseq, flags = @flags, seen = @seen, flagged = @flagged
+UPDATE messages SET flags = @flags, seen = @seen, flagged = @flagged
 WHERE mailbox_id = @mailbox_id AND uid = @uid AND flags <> @flags;
 
 -- name: SaveAddress :execrows

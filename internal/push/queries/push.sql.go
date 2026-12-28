@@ -89,7 +89,7 @@ func (q *Queries) DeviceOf(ctx context.Context, arg DeviceOfParams) (int64, erro
 }
 
 const devices = `-- name: Devices :many
-SELECT d.id, d.name, d.created_at, d.last_sent_at, d.session_id = ?1 AS current
+SELECT d.id, d.name, d.created_at, d.session_id = ?1 AS current
 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ?2 AND d.user_id = ?3 ORDER BY d.id
 `
 
@@ -100,11 +100,10 @@ type DevicesParams struct {
 }
 
 type DevicesRow struct {
-	ID         int64
-	Name       string
-	CreatedAt  string
-	LastSentAt string
-	Current    bool
+	ID        int64
+	Name      string
+	CreatedAt string
+	Current   bool
 }
 
 func (q *Queries) Devices(ctx context.Context, arg DevicesParams) ([]DevicesRow, error) {
@@ -120,7 +119,6 @@ func (q *Queries) Devices(ctx context.Context, arg DevicesParams) ([]DevicesRow,
 			&i.ID,
 			&i.Name,
 			&i.CreatedAt,
-			&i.LastSentAt,
 			&i.Current,
 		); err != nil {
 			return nil, err
@@ -390,20 +388,6 @@ func (q *Queries) RemindersAgain(ctx context.Context, userID int64) ([]Reminders
 		return nil, err
 	}
 	return items, nil
-}
-
-const setLastSent = `-- name: SetLastSent :exec
-UPDATE push_devices SET last_sent_at = ? WHERE id = ?
-`
-
-type SetLastSentParams struct {
-	LastSentAt string
-	ID         int64
-}
-
-func (q *Queries) SetLastSent(ctx context.Context, arg SetLastSentParams) error {
-	_, err := q.db.ExecContext(ctx, setLastSent, arg.LastSentAt, arg.ID)
-	return err
 }
 
 const setNotify = `-- name: SetNotify :exec

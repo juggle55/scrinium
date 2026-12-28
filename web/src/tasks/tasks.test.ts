@@ -39,6 +39,6 @@ test("what belongs to a task is below it, whatever others have written", () => {
 });
 
 test("hidden lists are left out", () => {
-  const list = (id: number, hidden: boolean): TaskList => ({ id, name: "", color: "", open: 0, readOnly: false, serverReadOnly: false, hidden, unreadable: 0, withEvents: false, noRepeats: false });
+  const list = (id: number, hidden: boolean): TaskList => ({ id, name: "", color: "", open: 0, readOnly: false, serverReadOnly: false, hidden, unreadable: 0, noRepeats: false });
   assert.deepEqual(ofShownLists([task(1), task(2, "", { listId: 2 }), task(3, "", { listId: 3 })], [list(1, false), list(2, true)]).map((x) => x.id), [1]);
 });

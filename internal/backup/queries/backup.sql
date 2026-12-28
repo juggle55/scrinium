@@ -38,7 +38,7 @@ DELETE FROM user_invitations;
 
 -- name: HoldBack :execrows
 -- Those that are sent only wait for their copy, which is looked for before it is stored.
-UPDATE outbox SET state = 'unclear', error = '', error_text = ? WHERE state <> 'sent';
+UPDATE outbox SET state = 'unclear', error_text = ? WHERE state <> 'sent';
 
 -- name: LastUserID :one
 SELECT CAST(value AS INTEGER) AS id FROM settings WHERE key = 'last_user_id';

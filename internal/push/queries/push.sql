@@ -31,7 +31,7 @@ ON CONFLICT (session_id) DO UPDATE SET endpoint_hash = excluded.endpoint_hash, s
     contact = excluded.contact, name = excluded.name, language = excluded.language;
 
 -- name: Devices :many
-SELECT d.id, d.name, d.created_at, d.last_sent_at, d.session_id = @session_id AS current
+SELECT d.id, d.name, d.created_at, d.session_id = @session_id AS current
 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.user_id = @user_id ORDER BY d.id;
 
 -- name: DeleteDevice :exec
@@ -73,9 +73,6 @@ FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires
 -- name: ForgetSubscription :exec
 -- Not if the browser has renewed it meanwhile.
 DELETE FROM push_devices WHERE id = ? AND endpoint_hash = ?;
-
--- name: SetLastSent :exec
-UPDATE push_devices SET last_sent_at = ? WHERE id = ?;
 
 -- name: TimeZone :one
 SELECT time_zone FROM users WHERE id = ?;

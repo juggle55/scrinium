@@ -1931,6 +1931,7 @@
     "feedUnreadable": "Die Adresse lässt sich nicht mehr lesen, weil sich der geheime Schlüssel von Scrinium geändert hat. Entferne diesen Kalender und abonniere ihn neu.",
     "badRequest": "Scrinium hat diese Anfrage nicht verstanden. Vielleicht hilft es, die Seite neu zu laden.",
     "internalError": "In Scrinium ist etwas schiefgegangen. Einzelheiten stehen im Log.",
+    "diskFull": "Die Festplatte des Servers ist voll, deshalb lässt sich nichts speichern. Wer Scrinium betreibt, muss erst Platz schaffen.",
     "notLoggedIn": "Du bist nicht angemeldet.",
     "wrongLogin": "Benutzername oder Passwort ist falsch.",
     "tooManyAttempts": "Zu viele Fehlversuche.",

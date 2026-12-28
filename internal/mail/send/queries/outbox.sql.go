@@ -176,7 +176,7 @@ func (q *Queries) NoteUnsubscribed(ctx context.Context, arg NoteUnsubscribedPara
 }
 
 const outbox = `-- name: Outbox :many
-SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error, o.error_text, o.attempts, o.next_attempt_at, o.created_at,
+SELECT o.id, o.account_id, o.recipients, o.subject, o.state, o.error_text, o.next_attempt_at, o.created_at,
     CAST(o.draft_id IS NOT NULL AND o.state <> 'sent' AS BOOLEAN) AS editable, o.send_at, COALESCE(d.sender_id, 0) AS sender_id, a.enabled, a.read_only
 FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id LEFT JOIN drafts AS d ON d.id = o.draft_id
 WHERE o.user_id = ? ORDER BY o.id
@@ -188,9 +188,7 @@ type OutboxRow struct {
 	Recipients    string
 	Subject       string
 	State         string
-	Error         string
 	ErrorText     string
-	Attempts      int
 	NextAttemptAt string
 	CreatedAt     string
 	Editable      bool
@@ -215,9 +213,7 @@ func (q *Queries) Outbox(ctx context.Context, userID int64) ([]OutboxRow, error)
 			&i.Recipients,
 			&i.Subject,
 			&i.State,
-			&i.Error,
 			&i.ErrorText,
-			&i.Attempts,
 			&i.NextAttemptAt,
 			&i.CreatedAt,
 			&i.Editable,
@@ -317,7 +313,7 @@ func (q *Queries) References(ctx context.Context, id int64) (ReferencesRow, erro
 }
 
 const reschedule = `-- name: Reschedule :execrows
-UPDATE outbox SET state = 'queued', next_attempt_at = ?1, send_at = ?1, message = x'', attempts = 0, error = '', error_text = ''
+UPDATE outbox SET state = 'queued', next_attempt_at = ?1, send_at = ?1, message = x'', attempts = 0, error_text = ''
 WHERE id = ?2 AND user_id = ?3 AND state <> 'sent' AND draft_id IS NOT NULL
 `
 
@@ -441,7 +437,7 @@ func (q *Queries) SetSending(ctx context.Context, id int64) (int64, error) {
 }
 
 const setSent = `-- name: SetSent :exec
-UPDATE outbox SET state = 'sent', error = '', error_text = '', attempts = 0 WHERE id = ?
+UPDATE outbox SET state = 'sent', error_text = '', attempts = 0 WHERE id = ?
 `
 
 func (q *Queries) SetSent(ctx context.Context, id int64) error {

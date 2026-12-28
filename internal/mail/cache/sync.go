@@ -40,14 +40,12 @@ type SyncBox struct {
 // Envelope is what the cache keeps of a message.
 type Envelope struct {
 	UID            uint32
-	ModSeq         uint64
 	MessageID      string
 	InReplyTo      string
 	ThreadKey      string
 	Subject        string
 	From           Address
 	To, Cc         []Address
-	SentAt         time.Time // zero if there is no valid Date header
 	ReceivedAt     time.Time
 	Size           int64
 	Flags          Flags
@@ -211,16 +209,12 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 		if s.left.has(mailboxID, m.UID) {
 			return 0, nil // it was moved away since the folder was asked
 		}
-		var sent string
-		if !m.SentAt.IsZero() {
-			sent = formatTime(m.SentAt)
-		}
 		return q.SaveMessage(ctx, queries.SaveMessageParams{
-			MailboxID: mailboxID, UID: m.UID, ModSeq: modSeqOrNull(m.ModSeq),
+			MailboxID: mailboxID, UID: m.UID,
 			MessageID: orNull(m.MessageID), InReplyTo: orNull(m.InReplyTo), ThreadKey: orNull(m.ThreadKey),
 			Subject: text(m.Subject), FromName: text(m.From.Name), FromAddr: text(m.From.Addr),
 			ToJSON: text(addressJSON(m.To)), CcJSON: text(addressJSON(m.Cc)),
-			SentAt: orNull(sent), ReceivedAt: formatTime(m.ReceivedAt), Size: number(m.Size),
+			ReceivedAt: formatTime(m.ReceivedAt), Size: number(m.Size),
 			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments, Automatic: m.Automatic,
 		})
 	})
@@ -232,9 +226,8 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 
 // FlagUpdate is the current flags of a message.
 type FlagUpdate struct {
-	UID    uint32
-	ModSeq uint64
-	Flags  Flags
+	UID   uint32
+	Flags Flags
 }
 
 // UpdateFlags changes the flags of cached messages and ignores others. It
@@ -243,7 +236,7 @@ func (s *Store) UpdateFlags(ctx context.Context, mailboxID int64, updates []Flag
 	return s.each(ctx, len(updates), func(q *queries.Queries, i int) (int64, error) {
 		u := updates[i]
 		return q.UpdateFlags(ctx, queries.UpdateFlagsParams{
-			ModSeq: modSeqOrNull(u.ModSeq), Flags: u.Flags.String(), Seen: u.Flags.has(`\Seen`), Flagged: u.Flags.has(`\Flagged`),
+			Flags: u.Flags.String(), Seen: u.Flags.has(`\Seen`), Flagged: u.Flags.has(`\Flagged`),
 			MailboxID: mailboxID, UID: u.UID,
 		})
 	})

@@ -897,7 +897,7 @@
   },
   "settings": {
     "accountsFailed": "Can't load your accounts: {reason}",
-    "noKey": "Scrinium has no secret key, so it cannot store or read mail passwords. Create one with `scrinium keygen` and set `SCRINIUM_SECRET_KEY_FILE`; the README explains how.",
+    "noKey": "Scrinium has no secret key, so it cannot store or read mail passwords. Create one with `scrinium keygen` and set `SCRINIUM_SECRET_KEY_FILE`; docs/install.md explains how.",
     "signInFailed": "Signing in did not work. {reason}",
     "signedIn": "You are signed in.",
     "noAccounts": "No accounts yet.",
@@ -1036,7 +1036,7 @@
     "thisDevice": "This device",
     "allDevices": "On all your devices",
     "howToInstall": "How to install it",
-    "noKey": "Scrinium has no secret key, so it cannot send notifications. Create one with `scrinium keygen` and set `SCRINIUM_SECRET_KEY_FILE`; the README explains how."
+    "noKey": "Scrinium has no secret key, so it cannot send notifications. Create one with `scrinium keygen` and set `SCRINIUM_SECRET_KEY_FILE`; docs/install.md explains how."
   },
   "imageSettings": {
     "title": "Images from trusted senders",
@@ -2016,7 +2016,7 @@
     "wrongOrigin": "The request does not come from the address of Scrinium. A reverse proxy must pass on the Host header.",
     "tooLong": "This text is too long.",
     "tooLongToFormat": "This text is too long to be formatted.",
-    "noKey": "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see the README.",
+    "noKey": "Scrinium has no secret key, so it cannot store or read passwords. Set SCRINIUM_SECRET_KEY_FILE, see docs/install.md.",
     "noAccount": "This account does not exist.",
     "passwordNeeded": "Enter the password again. It is needed when the server, encryption or user name changes, or when the stored one cannot be read.",
     "unsent": "This account still has messages in the outbox. Send or discard them first.",
@@ -2040,7 +2040,7 @@
     "passwordUnreadable": "The stored password cannot be read. Edit the account and enter it again.",
     "noKeyForPassword": "Scrinium has no secret key, so it cannot read the password.",
     "accountUnreadable": "The account could not be read.",
-    "providerNotSetUp": "Scrinium is no longer set up for signing in with {provider}. See SCRINIUM_PUBLIC_URL in the README.",
+    "providerNotSetUp": "Scrinium is no longer set up for signing in with {provider}. See SCRINIUM_PUBLIC_URL in docs/configuration.md.",
     "notOfProvider": "This account does not belong to {provider}.",
     "newAccessNotStored": "Scrinium could not store the new access from {provider}. Its log has the details.",
     "permissionEnded": "{provider} no longer allows Scrinium to use this account. Sign in again.",

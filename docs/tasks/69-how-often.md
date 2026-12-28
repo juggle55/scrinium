@@ -24,7 +24,7 @@ In a new area of the settings, "Advanced", at its end:
 ## The limits
 
 - **The administrator sets the floor:** `SCRINIUM_MIN_SYNC_MINUTES` (default 1). Shorter choices are not offered,
-  and the server refuses them. It goes into the table of variables in the README and the test that compares them.
+  and the server refuses them. It goes into the table of variables in `docs/configuration.md` and the test that compares them.
 - Refresh in the rail still looks at once, whatever is chosen.
 - After errors the waiting is as today, whatever is chosen.
 

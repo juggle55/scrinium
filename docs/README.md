@@ -1,0 +1,25 @@
+# Documentation
+
+**Running Scrinium**
+
+- [Installing and updating](install.md): Docker and Podman, the key, versions, notifications
+- [Settings](configuration.md): every environment variable
+- [Reverse proxy and HTTPS](reverse-proxy.md): using it from other devices
+- [Users](users.md): the first one, everyone else, passkeys
+- [Backup](backup.md): every night, going back, moving between Docker and Podman
+- [Calendar and contacts](calendar.md): Radicale, phones, other calendar servers, sharing, import and export
+- [Signing in with Google and Microsoft](oauth.md)
+
+**Using it**
+
+- [Searching](search.md): what is found, and what depends on your mail server
+- [Calendar, tasks and contacts](calendar.md#changing-events-and-calendars)
+
+**Taking part**
+
+- [Developing](development.md): a running copy, and where things are
+- [Translating](translating.md): adding or correcting a language, also without building Scrinium
+- [Architecture](architecture.md): the decisions and their reasons, with [a page about each part](architecture.md#topics)
+- [The database](database.md)
+- [The plan for the interface](ui-plan.md)
+- [Task briefs](tasks/README.md): what was built, and what comes next

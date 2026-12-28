@@ -897,7 +897,7 @@
   },
   "settings": {
     "accountsFailed": "Deine Konten lassen sich nicht laden: {reason}",
-    "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Mailpasswörter speichern oder lesen. Erzeuge einen mit `scrinium keygen` und setze `SCRINIUM_SECRET_KEY_FILE`; die README erklärt, wie das geht.",
+    "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Mailpasswörter speichern oder lesen. Erzeuge einen mit `scrinium keygen` und setze `SCRINIUM_SECRET_KEY_FILE`; docs/install.md erklärt, wie das geht.",
     "signInFailed": "Die Anmeldung hat nicht geklappt. {reason}",
     "signedIn": "Du bist angemeldet.",
     "noAccounts": "Noch keine Konten.",
@@ -1036,7 +1036,7 @@
     "thisDevice": "Dieses Gerät",
     "allDevices": "Auf allen deinen Geräten",
     "howToInstall": "So installierst du es",
-    "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Benachrichtigungen schicken. Erzeuge einen mit `scrinium keygen` und setze `SCRINIUM_SECRET_KEY_FILE`; die README erklärt, wie das geht."
+    "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Benachrichtigungen schicken. Erzeuge einen mit `scrinium keygen` und setze `SCRINIUM_SECRET_KEY_FILE`; docs/install.md erklärt, wie das geht."
   },
   "imageSettings": {
     "title": "Bilder von vertrauten Absendern",
@@ -2016,7 +2016,7 @@
     "wrongOrigin": "Die Anfrage kommt nicht von der Adresse von Scrinium. Ein Reverse Proxy muss den Host-Header weitergeben.",
     "tooLong": "Dieser Text ist zu lang.",
     "tooLongToFormat": "Dieser Text ist zu lang, um ihn zu formatieren.",
-    "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Passwörter speichern oder lesen. Setze SCRINIUM_SECRET_KEY_FILE, siehe README.",
+    "noKey": "Scrinium hat keinen geheimen Schlüssel und kann daher keine Passwörter speichern oder lesen. Setze SCRINIUM_SECRET_KEY_FILE, siehe docs/install.md.",
     "noAccount": "Dieses Konto gibt es nicht.",
     "passwordNeeded": "Gib das Passwort noch einmal ein. Das ist nötig, wenn sich Server, Verschlüsselung oder Benutzername ändern oder das gespeicherte nicht lesbar ist.",
     "unsent": "Dieses Konto hat noch Nachrichten im Postausgang. Sende oder verwirf sie zuerst.",
@@ -2040,7 +2040,7 @@
     "passwordUnreadable": "Das gespeicherte Passwort lässt sich nicht lesen. Bearbeite das Konto und gib es noch einmal ein.",
     "noKeyForPassword": "Scrinium hat keinen geheimen Schlüssel und kann das Passwort daher nicht lesen.",
     "accountUnreadable": "Das Konto ließ sich nicht lesen.",
-    "providerNotSetUp": "Scrinium ist nicht mehr für die Anmeldung mit {provider} eingerichtet. Siehe SCRINIUM_PUBLIC_URL in der README.",
+    "providerNotSetUp": "Scrinium ist nicht mehr für die Anmeldung mit {provider} eingerichtet. Siehe SCRINIUM_PUBLIC_URL in docs/configuration.md.",
     "notOfProvider": "Dieses Konto gehört nicht zu {provider}.",
     "newAccessNotStored": "Scrinium konnte den neuen Zugang von {provider} nicht speichern. Einzelheiten stehen im Log.",
     "permissionEnded": "{provider} erlaubt Scrinium den Zugriff auf dieses Konto nicht mehr. Melde dich neu an.",

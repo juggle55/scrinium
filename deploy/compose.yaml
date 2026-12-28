@@ -1,6 +1,6 @@
 # Scrinium with Radicale, its calendar server, for Docker Compose. "podman compose" can use this file,
 # too, but with Podman the Quadlet units next to it are the better way: they start with the computer
-# and update themselves. The README explains both, under "Running it".
+# and update themselves. The README and docs/install.md explain both.
 #
 #   mkdir -m 700 secrets && docker run --rm ghcr.io/juggle55/scrinium keygen > secrets/scrinium.key && chmod 644 secrets/scrinium.key
 #   docker compose run --rm --entrypoint htpasswd radicale -B -c /var/lib/radicale/users me
@@ -13,7 +13,7 @@ name: scrinium
 services:
   scrinium:
     container_name: scrinium
-    # The last release. ":edge" is what is being worked on, see the README.
+    # The last release. ":edge" is what is being worked on, see docs/install.md.
     image: ${SCRINIUM_IMAGE:-ghcr.io/juggle55/scrinium:latest}
     restart: unless-stopped
     # On localhost only. Put a reverse proxy with TLS in front, such as the one in compose.caddy.yaml.
@@ -26,7 +26,7 @@ services:
       - scrinium-backups:/backups
     secrets:
       - scrinium-key
-    # Your settings. All of those in the README can be there, under "Configuration".
+    # Your settings. All of those in docs/configuration.md can be there.
     env_file:
       - path: .env
         required: false

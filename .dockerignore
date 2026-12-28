@@ -2,6 +2,8 @@
 .git
 .github
 .data
+deploy/.env
+deploy/secrets
 bin
 web/node_modules
 web/dist

@@ -222,7 +222,7 @@ books (task 42).
   contacts are nowhere: not in the calendar, the search, the suggestions or the reminders. What the owner hides is only hidden for the owner.
 - **Without an account** with calendars there are still shares: `statuses` is empty then, and the pages show what others share
   (`useCollections` in `web/src/useShares.ts`).
-- **The lists in the column** can be closed, one's own and that of each owner (`closedLists.ts`), which changes nothing about what shows. The device remembers
+- **The lists in the column** can be closed, that of each account and of each owner (`closedLists.ts`), which changes nothing about what shows. The device remembers
   it until the user logs out, because the names of others are in it.
 - **Everything comes from the copy of the owner.** `davstore.Listed` and `Searchable` are the conditions for it in queries that are put
   together, and `working_shares` in the others.

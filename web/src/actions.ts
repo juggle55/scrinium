@@ -17,14 +17,14 @@ type Dialog =
   | { kind: "archive"; messages: Target[] }
   | { kind: "confirm"; title: string; text: string; button: string; run: () => void; onCancel?: () => void }
   | { kind: "choose"; title: string; options: { label: string; run: () => void }[]; onCancel?: () => void }
-  /** Without a calendar, it creates one. */
-  | { kind: "calendar"; calendar?: Calendar }
+  /** Without a calendar, it creates one, in this account or in one that the user chooses. */
+  | { kind: "calendar"; calendar?: Calendar; accountId?: number }
   /** The same for a list of tasks. */
-  | { kind: "taskList"; list?: TaskList }
+  | { kind: "taskList"; list?: TaskList; accountId?: number }
   /** A calendar from an address. Without one, it subscribes to it. */
   | { kind: "subscription"; calendar?: Calendar }
   /** The same for an address book. */
-  | { kind: "addressBook"; addressBook?: AddressBook }
+  | { kind: "addressBook"; addressBook?: AddressBook; accountId?: number }
   /** Creates a group of contacts, or gives one another name. */
   | { kind: "group"; group?: ContactGroup }
   /** Who is in a group. */

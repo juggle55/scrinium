@@ -15,8 +15,8 @@ type Surroundings = {
   readOnlyBooks: number[];
   /** There is an account with contacts. Otherwise, there is only what others share. */
   login: boolean;
-  /** The second one belongs to another account of the user, 91 instead of 90. */
-  ownServer: boolean;
+  /** The account of the first, second and third one. */
+  accountOf: (i: number) => number;
   statuses: () => DAVAccountStatus[];
   /** The address books that others share. */
   received: () => AddressBook[];
@@ -25,7 +25,7 @@ type Surroundings = {
   changed: () => void;
 };
 
-export function fakeContacts({ long, photos, many, readOnlyBooks, login, ownServer, statuses, received, messagesWith, changed }: Surroundings) {
+export function fakeContacts({ long, photos, many, readOnlyBooks, login, accountOf, statuses, received, messagesWith, changed }: Surroundings) {
   const word = long ? more.word : "";
   let lastEntry = 0;
   const entries = (list: [ContactKind, string][]): ContactEntry[] => list.map(([kind, value]) => ({ id: `e${++lastEntry}`, kind, label: "", value, preferred: false }));
@@ -47,7 +47,7 @@ export function fakeContacts({ long, photos, many, readOnlyBooks, login, ownServ
   const listed = ({ emails, phones, id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto }: ContactDetails): Contact => ({
     id, addressBookId, name, firstName, lastName, nickname, organization, hasPhoto, emails: emails.map((e) => e.value), phones: phones.map((e) => e.value),
   });
-  const addressBooks = more.addressBooks.map((name, i) => ({ id: i + 1, accountId: ownServer && i === 1 ? 91 : 90, name: long && i === 0 ? `${name} ${word}` : name, readOnly: readOnlyBooks.includes(i + 1), serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0 }));
+  const addressBooks = more.addressBooks.map((name, i) => ({ id: i + 1, accountId: accountOf(i), name: long && i === 0 ? `${name} ${word}` : name, readOnly: readOnlyBooks.includes(i + 1), serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0 }));
   let removedContact: ContactDetails | undefined;
   /** Takes over what the form has sent. */
   function changeContact(c: ContactDetails, change: Partial<ContactChange>): SavedContact {

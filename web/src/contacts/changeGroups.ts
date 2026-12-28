@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { defaultSender } from "../accounts.ts";
 import { notify, showDialog } from "../actions";
-import { api, type Address, type Contact, type ContactGroup } from "../api";
+import { api, type Address, type AddressBook, type Contact, type ContactGroup } from "../api";
 import { composeTo } from "../drafts";
 import { nameList } from "../format";
 import { t } from "../i18n";
@@ -13,17 +13,34 @@ import { queryClient } from "../session";
 import { createStore } from "../store";
 import { groupKey, many, peopleOf, withMember } from "./groups.ts";
 
-/** The group that the list shows, until the page is loaded again. */
-const chosen = createStore<string | undefined>(undefined);
+/** The group or the address book that the list shows, until the page is loaded again. Without one, it shows all contacts. */
+const chosen = createStore<{ group?: string; book?: number }>({});
 
-export function chooseGroup(group: Pick<ContactGroup, "id" | "name"> | undefined) {
-  chosen.set(group && groupKey(group));
+export function chooseGroup(group: Pick<ContactGroup, "id" | "name">) {
+  chosen.set({ group: groupKey(group) });
   closeDrawer();
 }
 
-/** The one that is chosen, as it is now. */
+export function chooseBook(book: number) {
+  chosen.set({ book });
+  closeDrawer();
+}
+
+export function chooseAll() {
+  chosen.set({});
+  closeDrawer();
+}
+
+/** The address book that is chosen, as it is now. */
+export function useChosenBook(): AddressBook | undefined {
+  const { book } = chosen.use();
+  const books = useQuery({ ...addressBooksQuery, enabled: book !== undefined }).data?.addressBooks;
+  return book === undefined ? undefined : books?.find((b) => b.id === book);
+}
+
+/** The group that is chosen, as it is now. */
 export function useChosenGroup(): ContactGroup | undefined {
-  const key = chosen.use();
+  const key = chosen.use().group;
   const groups = useQuery({ ...groupsQuery, enabled: key !== undefined }).data;
   return key === undefined ? undefined : groups?.find((g) => groupKey(g) === key);
 }

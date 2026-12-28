@@ -50,7 +50,7 @@ for (const [width, want] of Object.entries({
     assert.ok(!besides || (contact > 400 && list > 288 && list < 442), `${list} and ${contact}`);
     assert.ok(Number(width) < 1200 || list >= 400, String(list));
     // Two large buttons, only on phones, where deleting is under "more".
-    assert.deepEqual(await ask(page, "[!!button('Schreiben'), !!button('Anrufen'), !!button('Löschen'), !!button('Mehr')]"), onPhone ? [true, true, false, true] : [false, false, true, false]);
+    assert.deepEqual(await ask(page, "[!!button('Schreiben'), !!button('Anrufen'), !!button('Löschen'), all('main button').some((b) => b.ariaLabel === 'Mehr')]"), onPhone ? [true, true, false, true] : [false, false, true, false]);
 
     await click(page, "Kontakt ändern");
     await until(page, `${field("Vorname")}?.value === "Anna"`);
@@ -81,9 +81,9 @@ for (const width of [320, 390, 768, 1024, 1200, 1440]) {
 
 inBrowser("a contact: addresses and numbers first, then the messages, then the rest", "/contacts/1", wide, async (page) => {
   // The names of the address book and of the accounts come with requests of their own.
-  await until(page, `${latest}.length === 5 && ${panel}.innerText.includes("Adressbuch") && ${latest}[0].querySelector("[title=Personal]")`);
+  await until(page, `${latest}.length === 5 && ${panel}.innerText.includes("Scrinium · Contacts") && ${latest}[0].querySelector("[title=Personal]")`);
   const text = await ask(page, `${panel}.innerText`);
-  const order = ["Anna Bennett", "Architect, Studio North", "anna.bennett@example.org", "+1 202 555 0123", "Letzte Nachrichten", "Christmas with Grandma", "Alle Nachrichten mit anna.bennett@example.org", "4 Linden Street", "https://studio-north.example", "Annie", "14. März 1986", "Brussels sprouts", "Adressbuch"];
+  const order = ["Anna Bennett", "Architect, Studio North", "Scrinium · Contacts", "anna.bennett@example.org", "+1 202 555 0123", "Letzte Nachrichten", "Christmas with Grandma", "Alle Nachrichten mit anna.bennett@example.org", "4 Linden Street", "https://studio-north.example", "Annie", "14. März 1986", "Brussels sprouts"];
   const places = order.map((what) => text.indexOf(what));
   assert.ok(places.every((at, i) => at >= 0 && (i === 0 || at > places[i - 1])), JSON.stringify(places));
   // Whether it came or went, the subject, the account and the date. Nothing from the trash.
@@ -320,10 +320,20 @@ inBrowser("address books: hidden ones, the lock and the dialog", "/contacts", wi
   await until(page, `${names}.includes("Petra Lane")`);
   const column = "all('nav').find((n) => n.getAttribute('aria-label') === 'Adressbücher')";
   assert.equal(await ask(page, `[...${column}.querySelectorAll("[aria-label='nur lesen']")].length`), 1);
-  await ask(page, `[...${column}.querySelectorAll("label")].find((l) => l.innerText.trim() === "Club").click()`);
-  await until(page, `!${names}.includes("Petra Lane") && document.querySelector("[data-list]").innerText.includes("9 Kontakte")`);
+  const menu = async (item) => {
+    await click(page, "Mehr zu Club");
+    await until(page, "document.querySelector('[role=menu]')");
+    await ask(page, `[...document.querySelectorAll("[role=menuitem]")].find((i) => i.innerText.trim() === ${JSON.stringify(item)}).click()`);
+  };
+  await menu("Aus „Alle Kontakte“ weglassen");
+  await until(page, `!${names}.includes("Petra Lane") && document.querySelector("[data-list]").innerText.includes("9 Kontakte") && ${column}.innerText.includes("weggelassen")`);
   await happens(() => api.addressBooks[1].hidden);
-  await click(page, "Adressbuch Club ändern");
+  // Whoever chooses it sees its contacts all the same.
+  await ask(page, `${column}.querySelector("span[title=Club]").closest("button").click()`);
+  await until(page, `heading() === "Club" && ${names}.includes("Petra Lane") && document.querySelector("[data-list]").innerText.includes("2 Kontakte")`);
+  await ask(page, `${column}.querySelector("button").click()`);
+  await until(page, `heading() === "Kontakte" && !${names}.includes("Petra Lane")`);
+  await menu("Adressbuch ändern");
   await until(page, "document.querySelector('dialog[open]')?.innerText.includes('Dieses Adressbuch nur lesen')");
   await page.press("Escape");
   await until(page, "!document.querySelector('dialog[open]')");
@@ -332,7 +342,7 @@ inBrowser("address books: hidden ones, the lock and the dialog", "/contacts", wi
 inBrowser("a read-only contact opens, but cannot change", "/contacts/3", phone, async (page) => {
   await loaded(page);
   assert.deepEqual(await ask(page, "[button('Kontakt ändern'), button('Mehr'), button('Schreiben')].map(Boolean)"), [false, false, true]);
-  await until(page, `${panel}.querySelectorAll("dl [aria-label='nur lesen']").length === 1`);
+  await until(page, `${panel}.querySelectorAll("p [aria-label='nur lesen']").length === 1`);
 });
 
 inBrowser("nothing new where all address books are read-only", "/contacts", { width: 1024 }, async (page) => {

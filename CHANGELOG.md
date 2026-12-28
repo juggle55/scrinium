@@ -9,6 +9,10 @@ The menu of the mix (milestone M16).
 - **The mail beside it** shows all accounts together, then each account with its folders below, then what others share with you. An arrow opens an account, and your device
   remembers which ones are open. Junk and trash are in the folders of each account.
 - **In lists of several accounts,** each message has the round button of its account instead of a dot.
+- **Calendars, lists of tasks and address books by account,** each with a button to add another one there. Calendars have a box in their colour, and those from an address and the birthdays
+  are "Other calendars".
+- **Choose an address book** to see only its contacts. A new contact goes there. What used to be the tick is in the menu of each address book now: "Leave out of “All contacts”".
+- **A contact says in its tag** which account and address book it is in, and the list shows it where there are several.
 - **New pages in front of Scrinium:** the login, an invitation and the first user have the new icon and say in a few words what Scrinium is. On a computer
   that is a half of its own.
 - **The login shows the password** if you want to see what you have typed. What went wrong is in a box above the button.

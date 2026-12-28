@@ -1254,6 +1254,7 @@
     "discardText": "The account has not been saved."
   },
   "collections": {
+    "createIn": "{what} in {account}",
     "title": "Calendars and address books",
     "none": "No account has calendars and contacts yet. You can add one, or turn them on in an account that you have.",
     "inAccount": "{account} · {name}",
@@ -1331,6 +1332,7 @@
   "calendar": {
     "title": "Calendar",
     "calendars": "Calendars",
+    "others": "Other calendars",
     "create": "New calendar",
     "change": "Change calendar",
     "changeOne": "Change calendar {name}",
@@ -1509,6 +1511,10 @@
     "undone": "Both contacts are there again."
   },
   "addressBook": {
+    "hide": "Leave out of “All contacts”",
+    "show": "Show in “All contacts”",
+    "more": "More about {name}",
+    "hidden": "left out",
     "addressBooks": "Address books",
     "create": "New address book",
     "change": "Change address book",

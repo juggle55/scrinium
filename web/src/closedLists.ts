@@ -1,5 +1,5 @@
-// Which lists are closed in the columns of the calendar, the tasks and the contacts: one's own, and one for
-// each person who shares something.
+// What is closed in the columns of the calendar, the tasks and the contacts: accounts, what belongs to none, and
+// people who share something.
 // Only this device remembers it, until the user logs out: the names of others are in it.
 
 import { createStore } from "./store";
@@ -31,11 +31,13 @@ function store(next: string[]) {
   }
 }
 
-/** Whether a list is open, and how to change that. Without an owner, it is one's own. */
-export function useFold(kind: "calendar" | "tasks" | "addressbook" | "groups") {
+export type FoldKind = "calendar" | "tasks" | "addressbook" | "groups";
+
+/** Whether something is open, and how to change that: an account, what someone shares, or what belongs to nobody. */
+export function useFold(kind: FoldKind) {
   const now = closed.use();
-  return (owner?: string) => {
-    const name = owner === undefined ? kind : `${kind}:${owner}`;
+  return (of: { account?: number; owner?: string } = {}) => {
+    const name = of.account !== undefined ? `${kind}@${of.account}` : of.owner !== undefined ? `${kind}:${of.owner}` : kind;
     return { open: !now.includes(name), onToggle: () => toggle(name) };
   };
 }

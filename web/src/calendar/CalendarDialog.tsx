@@ -8,9 +8,9 @@ import { filled, palette } from "../themes/data.ts";
 import { useForNew } from "../useShares";
 
 /** Creates a calendar, or changes and deletes one. */
-export default function CalendarDialog({ calendar }: { calendar?: Calendar }) {
+export default function CalendarDialog({ calendar, accountId }: { calendar?: Calendar; accountId?: number }) {
   const before = { name: calendar?.name ?? "", color: calendar ? filled(calendar.color).backgroundColor : palette[0], readOnly: !!calendar?.readOnly };
-  const accounts = useForNew();
+  const accounts = useForNew(accountId);
   const locked = useLocked(calendar?.accountId);
   return (
     <CollectionDialog

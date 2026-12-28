@@ -15,18 +15,20 @@ import { accountsQuery, contactMessagesQuery, contactQuery, contactsQuery, group
 import { navigate } from "../router";
 import { useScreen } from "../screen";
 import { queryClient } from "../session";
-import { useCollectionLabel } from "../davStatus";
+import { collectionLabel } from "../sharing";
 import { Button, LinkButton } from "../ui/Button";
 import { errorBox } from "../ui/classes";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
+import { Tag } from "../ui/Tag";
 import Avatar from "./Avatar";
 import { chooseGroup, useBooks } from "./changeGroups";
 import { canChange, groupKey, sortGroups } from "./groups.ts";
 import { addressLines, mailAddresses, phoneLink, position, websiteLink } from "./contacts.ts";
 import { removeContact } from "./edit.ts";
 import LatestMessages from "./LatestMessages";
+import { useBookOrigin } from "./origin";
 
 type Props = { id: number; addressBooks: AddressBook[]; fromSearch?: boolean; onClose: () => void; onEdit: () => void };
 
@@ -76,7 +78,7 @@ export default function ContactDetails({ id, addressBooks, fromSearch, onClose, 
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 md:px-6 md:py-7 wide:px-10">
         {c ? (
-          <Content contact={c} addressBook={book} />
+          <Content contact={c} />
         ) : (
           <>
             {!phone && <h1 className="sr-only">{t.contacts.label}</h1>}
@@ -96,8 +98,8 @@ export default function ContactDetails({ id, addressBooks, fromSearch, onClose, 
   );
 }
 
-function Content({ contact: c, addressBook }: { contact: Details; addressBook?: AddressBook }) {
-  const label = useCollectionLabel();
+function Content({ contact: c }: { contact: Details }) {
+  const origin = useBookOrigin()(c.addressBookId);
   const phone = useScreen() === "phone";
   useQuery(accountsQuery); // so that they are there when someone writes
   const write = useMutation({
@@ -120,6 +122,14 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
         <div className="min-w-0">
           <h1 className="text-22 font-bold break-words wide:text-26">{c.name || t.contacts.noName}</h1>
           {subtitle && subtitle !== c.name && <p className="break-words text-muted">{subtitle}</p>}
+          {origin && (
+            <p className="mt-1.5 flex items-center gap-2">
+              <Tag color={origin.color} shared={!!origin.book.owner} title={origin.book.owner && collectionLabel(origin.book)} className="!max-w-full">
+                {`${origin.name} · ${origin.book.name}`}
+              </Tag>
+              {origin.book.readOnly && <Lock label={t.collections.readOnly} />}
+            </p>
+          )}
         </div>
       </div>
       {phone && (address || number) && (
@@ -190,14 +200,6 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
           </Row>
         )}
         <Groups contact={c} />
-        {addressBook && (
-          <Row label={t.contactForm.addressBook}>
-            <span className="flex items-center gap-2">
-              <span className="min-w-0 break-words">{label(addressBook)}</span>
-              {addressBook.readOnly && <Lock label={t.collections.readOnly} />}
-            </span>
-          </Row>
-        )}
       </dl>
     </div>
   );

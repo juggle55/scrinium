@@ -9,9 +9,9 @@ import { viewPath } from "./tasks.ts";
 import { useForNew } from "../useShares";
 
 /** Creates a list of tasks, or changes and deletes one. */
-export default function TaskListDialog({ list }: { list?: TaskList }) {
+export default function TaskListDialog({ list, accountId }: { list?: TaskList; accountId?: number }) {
   const before = { name: list?.name ?? "", color: list ? filled(list.color).backgroundColor : palette[4], readOnly: !!list?.readOnly };
-  const accounts = useForNew();
+  const accounts = useForNew(accountId);
   const locked = useLocked(list?.accountId);
   return (
     <CollectionDialog

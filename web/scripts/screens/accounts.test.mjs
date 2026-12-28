@@ -72,7 +72,7 @@ inBrowser("mail and calendars in one account share a login, or do not", "/settin
   await until(page, listed("neu@example.org"));
   const [created] = sent(api, "POST /accounts");
   assert.deepEqual([created.password, created.davPassword, created.dav.mailLogin, created.dav.username], ["geheim", "other", false, "robin"]);
-  assert.equal(await ask(page, `${box("neu@example.org")}.innerText.includes("Kalender und Kontakte: Aktuell")`), true);
+  await until(page, `${box("neu@example.org")}.innerText.includes("Kalender und Kontakte: Aktuell")`); // its state comes after it
 }, { builtinServer: "none" });
 
 inBrowser("a server that keeps the data elsewhere gets the login there only if the user allows it", "/settings/accounts/new", wide, async (page, api) => {
@@ -157,15 +157,14 @@ inBrowser("trouble with one server says nothing about the other", "/calendar", w
   await until(page, `${nav}.querySelectorAll("[role=img]").length === 1`);
 }, { ownServer: "stopped" });
 
-inBrowser("with two accounts, a new calendar goes to the chosen one", "/calendar", wide, async (page, api) => {
-  await click(page, "Neuer Kalender");
-  await until(page, `${dialog}?.querySelector("select")`);
-  assert.deepEqual(await ask(page, `[...${dialog}.querySelector("select").options].map((o) => o.text)`), ["Scrinium", "Team"]);
+inBrowser("with two accounts, a new calendar goes to the one in whose row the button is", "/calendar", wide, async (page, api) => {
+  await click(page, "Neuer Kalender in Team");
+  await until(page, dialog);
+  assert.equal(await ask(page, `!!${dialog}.querySelector("select")`), false); // there is nothing left to ask
   await ask(page, `${dialog}.querySelector("input:not([type=checkbox]):not([type=radio])").focus()`);
   await page.type("Training");
-  await ask(page, `(() => { const f = ${dialog}.querySelector("select"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(f, f.options[1].value); f.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await ask(page, `${dialog}.querySelector("form").requestSubmit()`);
-  await until(page, `!${dialog}`);
+  await until(page, `!${dialog} && document.querySelector("nav [role=group][aria-label=Team] span[title=Training]")`);
   assert.equal(sent(api, "POST /calendars")[0].accountId, 91);
 }, { ownServer: "works" });
 

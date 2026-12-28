@@ -20,8 +20,8 @@ export function useOrigin() {
   return (m: { accountId: number; mailboxId: number }) => originOf(m, accounts, shares);
 }
 
-/** The accounts that can get another calendar, list of tasks or address book. */
-export const useForNew = () => forNewCollections(useQuery(davAccountsQuery).data ?? []);
+/** The accounts that can get another calendar, list of tasks or address book. With an id, only this one. */
+export const useForNew = (only?: number) => forNewCollections(useQuery(davAccountsQuery).data ?? []).filter((a) => only === undefined || a.id === only);
 export const useCanCreate = () => useForNew().length > 0;
 
 /**

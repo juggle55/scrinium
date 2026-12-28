@@ -59,7 +59,7 @@ export default function ContactForm(props: Props) {
   } else if (restored) {
     body = <Fields {...props} close={close} addressBooks={restored.contact ? sameAccount(writable, restored.contact.addressBookId) : writable} input={restored} />;
   } else if (form.edit === undefined) {
-    const book = writable.find((b) => b.id === lastBook) ?? writable.find((b) => !b.hidden) ?? writable[0];
+    const book = writable.find((b) => b.id === form.book) ?? writable.find((b) => b.id === lastBook) ?? writable.find((b) => !b.hidden) ?? writable[0];
     const values = newValues(book.id, form.prefill);
     body = <Fields {...props} close={close} addressBooks={writable} input={{ before: values, values }} />;
   } else if (contact.data) {

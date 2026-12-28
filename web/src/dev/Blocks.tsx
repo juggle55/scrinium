@@ -3,10 +3,13 @@ import { visibleDays } from "../calendar/dates.ts";
 import { ShownTheme, themes, type Shown } from "../themes";
 import { tokens, tokenNames } from "../themes/tokens.ts";
 import { AccountMark } from "../ui/AccountMark";
+import { AccountRow } from "../ui/AccountRow";
 import { Attachment } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
 import { Button, LinkButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
+import { ColorCheck } from "../ui/ColorCheck";
+import { ColumnPart } from "../ui/ColumnPart";
 import { Count } from "../ui/Count";
 import { CreateButton } from "../ui/CreateButton";
 import { Divider } from "../ui/Divider";
@@ -180,6 +183,24 @@ function Gallery() {
       </Part>
       <Part title="AccountRow" on="bg-surface-side">
         <AccountsOpen />
+        <AccountRow name={accounts[0].name} title={accounts[0].name} initials={accounts[0].name[0]} color={accounts[0].color} alert open onToggle={none} action={<IconButton icon="add" label={parts.calendar} iconSize={18} />}>
+          <Icon name="lock" size={14} className="text-muted" />
+        </AccountRow>
+        <AccountRow name={accounts[1].name} title={accounts[1].name} initials={accounts[1].name[0]} color={accounts[1].color} faint count={3} countKind="quiet" open={false} onToggle={none} />
+        <AccountRow name="Anna Bennett" title="Anna Bennett" initials="AB" shared open onToggle={none} />
+        <AccountRow name={parts.calendar} title={parts.calendar} icon="calendar" open onToggle={none} />
+      </Part>
+      <Part title="ColumnPart, ColorCheck" on="bg-surface-side">
+        <ColumnPart title={parts.calendar} action={<IconButton icon="add" label={parts.calendar} iconSize={18} />}>
+          {accounts.map((a, i) => (
+            <ColorCheck key={a.name} color={a.color} checked={i !== 1} onChange={none} className="px-2">
+              <span className="truncate">{a.name}</span>
+            </ColorCheck>
+          ))}
+        </ColumnPart>
+        <ColumnPart title={parts.mail} fold={{ open: false, onToggle: none }}>
+          {null}
+        </ColumnPart>
       </Part>
       <Part title="Attachment" on="bg-surface-read" className="space-y-3">
         <Attachment name={sample.file} size={sample.fileSize} href="#" className="w-64" />
@@ -238,7 +259,7 @@ function Gallery() {
       </Part>
       <Part title="PersonRow" className="space-y-0.5">
         {accounts.map((a, i) => (
-          <PersonRow key={a.name} name={a.name} detail={i < 2 ? a.address : undefined} current={i === 1} onOpen={none}>
+          <PersonRow key={a.name} name={a.name} detail={i < 2 ? a.address : undefined} current={i === 1} origin={i > 0 ? { name: a.name, initials: a.name[0], color: a.color } : undefined} onOpen={none}>
             <Avatar initials={a.name[0]} color={a.color} />
           </PersonRow>
         ))}

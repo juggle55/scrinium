@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AccountMark } from "./AccountMark";
 
 type Props = {
   name: string;
@@ -7,6 +8,8 @@ type Props = {
   /** An Avatar of 40 px. */
   children: ReactNode;
   current?: boolean;
+  /** Whose contact it is, in lists with those of several accounts. */
+  origin?: { name: string; initials: string; color: string };
   onOpen: () => void;
   /** In a list, Tab leads to one row only, and the arrow keys to the others. */
   tabStop?: boolean;
@@ -16,7 +19,7 @@ type Props = {
 export const personRowHeight = { computer: 3.75, phone: 4.25 };
 
 /** A person in a list: 58 px high on computers, 68 on phones. */
-export function PersonRow({ name, detail, children, current = false, onOpen, tabStop = true }: Props) {
+export function PersonRow({ name, detail, children, current = false, origin, onOpen, tabStop = true }: Props) {
   return (
     <button
       type="button"
@@ -32,6 +35,7 @@ export function PersonRow({ name, detail, children, current = false, onOpen, tab
         <span className="block truncate font-semibold">{name}</span>
         {detail && <span className="block truncate text-13 text-muted">{detail}</span>}
       </span>
+      {origin && <AccountMark name={origin.name} initials={origin.initials} color={origin.color} />}
     </button>
   );
 }

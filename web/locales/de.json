@@ -1254,6 +1254,7 @@
     "discardText": "Das Konto ist noch nicht gespeichert."
   },
   "collections": {
+    "createIn": "{what} in {account}",
     "title": "Kalender und Adressbücher",
     "none": "Noch kein Konto hat Kalender und Kontakte. Du kannst eines hinzufügen oder sie in einem Konto einschalten, das du schon hast.",
     "inAccount": "{account} · {name}",
@@ -1331,6 +1332,7 @@
   "calendar": {
     "title": "Kalender",
     "calendars": "Kalender",
+    "others": "Andere Kalender",
     "create": "Neuer Kalender",
     "change": "Kalender ändern",
     "changeOne": "Kalender {name} ändern",
@@ -1509,6 +1511,10 @@
     "undone": "Beide Kontakte sind wieder da."
   },
   "addressBook": {
+    "hide": "Aus „Alle Kontakte“ weglassen",
+    "show": "In „Alle Kontakte“ zeigen",
+    "more": "Mehr zu {name}",
+    "hidden": "weggelassen",
     "addressBooks": "Adressbücher",
     "create": "Neues Adressbuch",
     "change": "Adressbuch ändern",

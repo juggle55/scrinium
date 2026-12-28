@@ -5,7 +5,7 @@
 Planned in `docs/ui-plan.md`, with designs in `docs/ui/`, light and dark. M11 built all of it, and M16 the menu
 of the mix (section 11 of the plan).
 
-**Still changing in M16 and M17** (tasks 66 to 68): accounts can have an icon instead of a letter; messages and contacts can be dragged; shortcuts can be
+**Still changing in M17** (tasks 67 and 68): messages and contacts can be dragged; shortcuts can be
 changed. Each task rewrites what it changes below.
 
 - **A narrow bar on the left** (the rail): on top the button that creates what the open part is for, then refresh, then
@@ -127,6 +127,9 @@ none, then "Shared" by person. The mail has rows of the same kind (`AccountRow`)
 - **Address books are chosen, not ticked,** like lists of tasks. The list then shows only this one, and a new contact goes into it. This is kept
   until the page is loaded again, as for a group. Hiding is in the menu of each: it leaves an address book out of "All contacts", and
   its birthdays out of the calendar.
+- **The round button of an account** has its first letter, or the icon that the user has chosen (`accounts.icon`). `buttonOf` in `accounts.ts` has what every place
+  passes on, `ui/symbols.ts` the drawing for each name, and `SymbolPicker` the choice. A name that the page does not know, because the server is newer, shows the letter.
+  Whoever gets a whole account sees its icon, and otherwise the initials of the owner. Screen readers only get the name of the account.
 - **Whose a contact is** (`contacts/origin.ts`) shows as the small round button in lists with contacts of several accounts, and in the tag of the open one.
 - **What is closed** (`closedLists.ts`) is kept on the device until the user logs out, for each part by itself.
 
@@ -272,7 +275,7 @@ on that number. Another number gives another order, and the same one the same or
   script: it is saved again whenever the theme, the mode or the language changes. The font
   comes from what the browser still has.
 - **Accounts have a colour of their own,** which no theme can know. `web/src/themes/data.ts`
-  calculates what is shown: the colour itself behind white initials, and for dots, tags and
+  calculates what is shown: the colour itself behind white initials and icons, and for dots, tags and
   text the closest shade of it that can be seen on every surface of the theme. Nothing
   calculated is stored. New accounts and calendars take the next one of six colours; those
   that exist keep theirs.

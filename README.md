@@ -200,8 +200,9 @@ young, and there is no version 1.0 yet. Nobody from outside has reviewed its sec
 
 | | |
 |---|---|
-| **The menu of the mix** (almost done) | Icons for accounts instead of letters |
-| **One's own way** | Dragging messages onto folders and contacts onto address books, shortcuts of one's own, and how often Scrinium looks for new mail |
+| **Drag and drop** | Messages onto folders, and contacts onto address books |
+| **Shortcuts of one's own** | Another key for whatever you do often |
+| **How often Scrinium looks** | A choice for new mail, calendars and contacts |
 
 The [task briefs](docs/tasks/README.md) have the details, and the [changelog](CHANGELOG.md) what is done.
 

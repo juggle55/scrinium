@@ -355,3 +355,4 @@ internal/webauthn          checking passkeys
 | 2026-12-28 | Mail only, and Caddy, are files that add to `compose.yaml` (M15) | Nothing is there twice. A profile would have to be asked for with every command, or Radicale would not be the default |
 | 2026-12-28 | The test servers start with a script, `dev/services.sh`, not from Kubernetes YAML (M15) | Docker cannot read that, and the script is the same for Podman, Docker and CI |
 | 2026-12-28 | The licences of all packages go along in the program (M16) | MIT and BSD ask for their notices in every copy, and a list by hand would be out of date with the next update |
+| 2026-12-28 | The icons for accounts are a fixed list, checked by the database, and no pictures of one's own (M16) | Sixteen drawings in the style of the others can be told apart at 20 px and fit every colour. Another one needs a migration, but they rarely change |

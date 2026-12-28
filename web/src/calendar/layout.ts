@@ -28,7 +28,7 @@ export function taskEntry(task: Task, list: TaskList, day: Day): Entry {
   const event: CalendarEvent = {
     eventId: 0, calendarId: list.id, key: `task:${task.id}`, start: day, end: addDays(day, 1), allDay: true, title: task.title, location: "", repeats: task.repeats, cancelled: false, declined: false, incomplete: false, fixed: true,
   };
-  const calendar: Calendar = { id: list.id, name: list.name, color: list.color, readOnly: list.readOnly, serverReadOnly: list.serverReadOnly, hidden: list.hidden, unreadable: 0, invitations: false, owner: list.owner };
+  const calendar: Calendar = { id: list.id, accountId: list.accountId, name: list.name, color: list.color, readOnly: list.readOnly, serverReadOnly: list.serverReadOnly, hidden: list.hidden, unreadable: 0, invitations: false, owner: list.owner };
   return { ...toEntry(event, calendar, "UTC"), task };
 }
 

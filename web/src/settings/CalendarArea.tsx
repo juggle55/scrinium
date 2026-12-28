@@ -1,13 +1,13 @@
-import DavSettings from "./DavSettings";
+import Collections from "./Collections";
 import ImportExport from "./ImportExport";
 import OtherCalendars from "./OtherCalendars";
 import TaskSettings from "./TaskSettings";
 
-/** The login to the calendar and contacts server, and moving in and out. */
+/** Calendars, address books and tasks, and moving in and out. */
 export default function CalendarArea() {
   return (
     <>
-      <DavSettings />
+      <Collections />
       <OtherCalendars />
       <TaskSettings />
       <ImportExport />

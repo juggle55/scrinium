@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "../actions";
-import type { Account, Rule, RulesPage } from "../api";
+import type { Rule, RulesPage } from "../api";
+import type { MailAccount } from "../accounts.ts";
 import { say, t } from "../i18n";
 import { Failure } from "../parts";
 import { mailboxesQuery, rulesQuery } from "../queries";
@@ -19,7 +20,7 @@ import { useSaveRules, useStoring, whyNot } from "./saveRules";
 import { card, Section } from "./Section";
 
 /** The rules of an account and its holiday reply. They are on the mail server, and only there. */
-export default function Rules({ account }: { account: Account }) {
+export default function Rules({ account }: { account: MailAccount }) {
   const query = useQuery({ ...rulesQuery(account.id), enabled: !account.readOnly });
   if (account.readOnly) {
     return <p className="text-muted">{t.rules.readOnly}</p>;
@@ -45,7 +46,7 @@ export default function Rules({ account }: { account: Account }) {
   return <Loaded account={account} page={query.data!} />;
 }
 
-function Loaded({ account, page }: { account: Account; page: RulesPage }) {
+function Loaded({ account, page }: { account: MailAccount; page: RulesPage }) {
   // Whoever gives up what was changed by hand may still have to decide about the other program.
   const [givenUp, setGivenUp] = useState(false);
   if (page.byHand && !givenUp) {
@@ -63,7 +64,7 @@ function Loaded({ account, page }: { account: Account; page: RulesPage }) {
   );
 }
 
-function ByHand({ account, page, onGiveUp }: { account: Account; page: RulesPage; onGiveUp: () => void }) {
+function ByHand({ account, page, onGiveUp }: { account: MailAccount; page: RulesPage; onGiveUp: () => void }) {
   const save = useSaveRules(account.id);
   const mailboxes = useMailboxes(account);
   const goBack = () => (page.other ? onGiveUp() : save.mutate({ replaceByHand: true }));
@@ -98,7 +99,7 @@ function ByHand({ account, page, onGiveUp }: { account: Account; page: RulesPage
 }
 
 /** Only one script counts, so the user decides what happens to that of another program. */
-function OtherScript({ account, name, canInclude, replaceByHand }: { account: Account; name: string; canInclude: boolean; replaceByHand: boolean }) {
+function OtherScript({ account, name, canInclude, replaceByHand }: { account: MailAccount; name: string; canInclude: boolean; replaceByHand: boolean }) {
   const save = useSaveRules(account.id);
   const agreed = replaceByHand ? { replaceByHand } : {};
   return (
@@ -124,7 +125,7 @@ function OtherScript({ account, name, canInclude, replaceByHand }: { account: Ac
 }
 
 /** Nothing counts on the server, and no other program is the reason. */
-function Inactive({ account }: { account: Account }) {
+function Inactive({ account }: { account: MailAccount }) {
   const save = useSaveRules(account.id);
   return (
     <div className={`space-y-3 ${warningBox}`}>
@@ -137,9 +138,9 @@ function Inactive({ account }: { account: Account }) {
   );
 }
 
-const useMailboxes = (account: Account) => useQuery(mailboxesQuery).data?.filter((b) => b.accountId === account.id && !b.shared) ?? [];
+const useMailboxes = (account: MailAccount) => useQuery(mailboxesQuery).data?.filter((b) => b.accountId === account.id && !b.shared) ?? [];
 
-function RuleList({ account, page }: { account: Account; page: RulesPage }) {
+function RuleList({ account, page }: { account: MailAccount; page: RulesPage }) {
   const { rules, features } = page;
   const given = usePageState<RuleState>()?.rule;
   const [editing, setEditing] = useState<Rule | "new" | undefined>(given && "new");
@@ -244,7 +245,7 @@ type RowProps = {
   /** Its number, from 1. */
   n: string;
   rule: Rule;
-  account: Account;
+  account: MailAccount;
   missing: string[];
   disabled: boolean;
   onEdit: () => void;

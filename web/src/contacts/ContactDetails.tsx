@@ -15,7 +15,7 @@ import { accountsQuery, contactMessagesQuery, contactQuery, contactsQuery, group
 import { navigate } from "../router";
 import { useScreen } from "../screen";
 import { queryClient } from "../session";
-import { collectionLabel } from "../sharing";
+import { useCollectionLabel } from "../davStatus";
 import { Button, LinkButton } from "../ui/Button";
 import { errorBox } from "../ui/classes";
 import { Icon } from "../ui/Icon";
@@ -97,6 +97,7 @@ export default function ContactDetails({ id, addressBooks, fromSearch, onClose, 
 }
 
 function Content({ contact: c, addressBook }: { contact: Details; addressBook?: AddressBook }) {
+  const label = useCollectionLabel();
   const phone = useScreen() === "phone";
   useQuery(accountsQuery); // so that they are there when someone writes
   const write = useMutation({
@@ -192,8 +193,8 @@ function Content({ contact: c, addressBook }: { contact: Details; addressBook?: 
         {addressBook && (
           <Row label={t.contactForm.addressBook}>
             <span className="flex items-center gap-2">
-              <span className="min-w-0 break-words">{collectionLabel(addressBook)}</span>
-              {addressBook.readOnly && <Lock label={t.davLogin.readOnly} />}
+              <span className="min-w-0 break-words">{label(addressBook)}</span>
+              {addressBook.readOnly && <Lock label={t.collections.readOnly} />}
             </span>
           </Row>
         )}

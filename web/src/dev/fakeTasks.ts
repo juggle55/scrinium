@@ -1,7 +1,7 @@
 // The part of the made-up API that has tasks, see fakeApi.ts.
 
 import type {
-  Calendar, CollectionOwner, DAVStatus, EventRepeat, FoundTasks, LiveEvent, MessagePlace, NewCalendar, NewTask, RemovedTask, SavedTask, SearchRequest, ServerText, Task, TaskChange, TaskDetails, TaskDue, TaskFields, TaskList,
+  Calendar, CollectionOwner, DAVAccountStatus, EventRepeat, FoundTasks, LiveEvent, MessagePlace, NewCalendar, NewTask, RemovedTask, SavedTask, SearchRequest, ServerText, Task, TaskChange, TaskDetails, TaskDue, TaskFields, TaskList,
   TaskLists, TaskRefusal, TaskRemoval, Tasks,
 } from "../apiTypes.ts";
 import { addDays } from "../calendar/dates.ts";
@@ -26,7 +26,7 @@ type Surroundings = {
   /** Those that others share. */
   received: () => (Calendar & { owner?: CollectionOwner })[];
   many: number;
-  status: () => DAVStatus | null;
+  statuses: () => DAVAccountStatus[];
   color: string;
   publish: (event: LiveEvent, data: unknown) => void;
   refused: (status: number, body: unknown) => unknown;
@@ -35,7 +35,7 @@ type Surroundings = {
   now: number;
 };
 
-export function fakeTasks(madeUp: MadeUpTask[], { lists, received, many, status, color, publish, refused, moment, now }: Surroundings) {
+export function fakeTasks(madeUp: MadeUpTask[], { lists, received, many, statuses, color, publish, refused, moment, now }: Surroundings) {
   const zone = "Europe/Berlin";
   const due = (when: TaskDue): Pick<TaskDetails, "due" | "allDay" | "when"> => ({ due: !when.at ? "" : when.allDay ? when.at : moment(when.at, when.timeZone), allDay: when.allDay, when });
   const dueAt = (at = "") => due({ at, allDay: at !== "" && !at.includes("T"), timeZone: at.includes("T") ? zone : "" });
@@ -91,14 +91,14 @@ export function fakeTasks(madeUp: MadeUpTask[], { lists, received, many, status,
       switch (`${method} ${id ? "/tasks/#" : path}`) {
         case "GET /tasks/lists":
           return give({
-            lists: all().map(({ id, name, color, readOnly, serverReadOnly, hidden, owner }): TaskList => ({
-              id, name, color, readOnly, serverReadOnly, hidden, unreadable: 0, noRepeats: false, open: tasks.filter((t) => t.listId === id && !t.done).length, ...(owner && { owner }),
+            lists: all().map(({ id, accountId, name, color, readOnly, serverReadOnly, hidden, owner }): TaskList => ({
+              id, accountId, name, color, readOnly, serverReadOnly, hidden, unreadable: 0, noRepeats: false, open: tasks.filter((t) => t.listId === id && !t.done).length, ...(owner && { owner }),
             })),
-            status: status(),
+            statuses: statuses(),
           } satisfies TaskLists);
         case "POST /tasks/lists": {
-          const { name, color: chosen } = body as NewCalendar;
-          lists.push({ id: 71 + lists.length, name, color: chosen || color, readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false });
+          const { accountId, name, color: chosen } = body as NewCalendar;
+          lists.push({ id: 71 + lists.length, accountId, name, color: chosen || color, readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false });
           return give(null);
         }
         case "GET /tasks": {

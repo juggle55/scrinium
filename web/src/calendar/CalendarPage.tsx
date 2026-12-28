@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { contactPath } from "../contacts/edit.ts";
 import { MenuButton } from "../frame/MenuButton";
-import { say, t } from "../i18n";
-import { Marked } from "../parts";
+import { t } from "../i18n";
 import { layoutOf } from "../place.ts";
-import { calendarsQuery, davAccountQuery, receivedQuery } from "../queries";
+import { DavTrouble, someSyncing } from "../davStatus";
+import { accountsQuery, calendarsQuery, receivedQuery } from "../queries";
 import { navigate, usePageState } from "../router";
 import { useScreen } from "../screen";
 import { openTask } from "../tasks/useTasks.ts";
@@ -66,27 +66,23 @@ export default function CalendarPage({ writing }: Props) {
     }
   }, [complete, !writing, view, day]);
 
-  const account = useQuery(davAccountQuery);
+  const accounts = useQuery(accountsQuery);
   const usable = useLogin();
   const shares = useQuery(receivedQuery);
   const others = useQuery(calendarsQuery);
   // Not before it is known that nobody shares a calendar either.
-  if (!usable && (account.isError || (account.data && !shares.isPending && !others.isPending))) {
+  if (!usable && (accounts.isError || (accounts.data && !shares.isPending && !others.isPending))) {
     return writing || (
       <Alone>
-        {account.isError ? (
-          <p className={errorBox}>{t.calendar.failed({ reason: account.error.message })}</p>
-        ) : account.data?.configured ? (
+        {accounts.isError ? (
+          <p className={errorBox}>{t.calendar.failed({ reason: accounts.error.message })}</p>
+        ) : (
           <>
-            <p className="text-muted">{t.calendar.logIn}</p>
-            <Button kind="main" onClick={() => navigate(areaPath("calendar"))}>
+            <p className="text-muted">{t.calendar.noAccount}</p>
+            <Button kind="main" onClick={() => navigate(areaPath("accounts"))}>
               {t.openSettings}
             </Button>
           </>
-        ) : (
-          <p className="text-muted">
-            <Marked text={t.calendar.notSetUp} />
-          </p>
         )}
       </Alone>
     );
@@ -158,8 +154,7 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
   const surface = useRef<HTMLDivElement>(null);
   useSwipe(surface, narrow && (view === "day" || view === "week") ? step : undefined);
 
-  const status = calendars.data?.status;
-  const loading = !events.data ? !events.isError : status?.state === "syncing";
+  const loading = !events.data ? !events.isError : someSyncing(calendars.data?.statuses);
   // Where an event would go. It stays there until the server has answered and the list is new.
   const [target, setTarget] = useState<{ entry: Entry; stored: boolean; finger?: boolean }>();
   const shown = useMemo(
@@ -259,16 +254,7 @@ function Calendar({ place, now, writing }: Props & { place: ReturnType<typeof us
             {t.calendar.eventsFailed({ reason: (events.error ?? calendars.error)?.message ?? "" })}
           </p>
         )}
-        {status?.lastError && (
-          <p role="status" className={`${warningBox} m-3 py-2`}>
-            {say(status.lastError)} {t.calendar.outdated}{" "}
-            {status.state === "stopped" && (
-              <button type="button" onClick={() => navigate(areaPath("calendar"))} className="underline">
-                {t.openSettings}
-              </button>
-            )}
-          </p>
-        )}
+        <DavTrouble statuses={calendars.data?.statuses} outdated={t.calendar.outdated} className="m-3" />
         {events.data?.truncated && (
           <p role="status" className={`${warningBox} m-3 py-2`}>
             {t.calendar.truncated}

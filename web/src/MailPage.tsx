@@ -10,7 +10,7 @@ import { say, t } from "./i18n";
 import { ListHead } from "./ListHead";
 import MessageList from "./MessageList";
 import { accountPath, chosenAccount, layoutOf, type List, type Place } from "./place.ts";
-import { accountsQuery, mailboxesQuery, messagesKey, searchKey, viewKey, viewsQuery, type SearchScope } from "./queries";
+import { mailAccountsQuery, mailboxesQuery, messagesKey, searchKey, viewKey, viewsQuery, type SearchScope } from "./queries";
 import { navigate, pageState, usePageState } from "./router";
 import { useScreen } from "./screen";
 import { areaPath } from "./settings/areas.ts";
@@ -37,7 +37,7 @@ type Props = {
 
 /** A folder, or one kind of folder of all accounts, with the open message. Remount it to switch to another. */
 export default function MailPage({ place, list, selected, writing }: Props) {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const mailboxes = useQuery(mailboxesQuery).data;
   const views = useQuery(viewsQuery).data;
   const screen = useScreen();
@@ -77,7 +77,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   // For when it ends while the folder is open.
   const owner = useRef("");
   owner.current = share?.owner ?? owner.current;
-  const where = share ? t.received.fromOwner({ owner: share.owner }) : (account?.displayName ?? (phone && view ? t.frame.allAccounts : ""));
+  const where = share ? t.received.fromOwner({ owner: share.owner }) : (account?.name ?? (phone && view ? t.frame.allAccounts : ""));
   const head = (name: string) => (
     <ListHead
       title={name}
@@ -193,7 +193,7 @@ function Alone({ head, children }: { head: ReactNode; children: ReactNode }) {
 /** Until an account has an inbox. */
 function Waiting({ account }: { account: number }) {
   const mailboxes = useQuery(mailboxesQuery).data;
-  const found = useQuery(accountsQuery).data?.find((a) => a.id === account);
+  const found = useQuery(mailAccountsQuery).data?.find((a) => a.id === account);
   const status = useStatuses().get(account);
   const path = accountPath(account, mailboxes);
   const there = mailboxes && !path.startsWith("/account/");
@@ -203,7 +203,7 @@ function Waiting({ account }: { account: number }) {
     }
   }, [there, path]);
   return (
-    <Alone head={<ListHead title={found?.displayName ?? t.list.noFolder} />}>
+    <Alone head={<ListHead title={found?.name ?? t.list.noFolder} />}>
       <p className="text-muted">{found ? t.list.waiting : t.list.noFolderText}</p>
       {status?.lastError && <p className="text-danger">{say(status.lastError)}</p>}
     </Alone>

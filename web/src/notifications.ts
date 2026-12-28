@@ -9,7 +9,7 @@ import { language, t } from "./i18n";
 import { notify } from "./actions";
 import { failedButton, installWay, thisDevice } from "./install";
 import { deviceName } from "./deviceName";
-import { accountsQuery, mailboxesQuery, notificationsQuery, preferencesQuery } from "./queries";
+import { mailAccountsQuery, mailboxesQuery, notificationsQuery, preferencesQuery } from "./queries";
 import { unreadOfShares } from "./shared.ts";
 import { useShares } from "./useShares";
 import { queryClient } from "./session";
@@ -107,7 +107,7 @@ export function useFailedButton() {
 export function useUnreadBadge() {
   const settings = useQuery(notificationsQuery).data;
   const wanted = useQuery(preferencesQuery).data?.unreadBadge;
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const mailboxes = useQuery(mailboxesQuery).data;
   const counted = new Set(accounts?.filter((a) => a.enabled && !settings?.silent.includes(a.id)).map((a) => a.id));
   const shares = useShares();

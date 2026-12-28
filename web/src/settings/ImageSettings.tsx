@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, type Account } from "../api";
+import type { MailAccount } from "../accounts.ts";
+import { api } from "../api";
 import { t } from "../i18n";
 import { Failure } from "../parts";
-import { accountsQuery, imageSendersQuery, reloadAccounts } from "../queries";
+import { mailAccountsQuery, imageSendersQuery, reloadAccounts } from "../queries";
 import { queryClient } from "../session";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
@@ -11,7 +12,7 @@ import { card, Section } from "./Section";
 
 /** Whose images are loaded without asking, and which mail servers say who a sender really is. */
 export default function ImageSettings() {
-  const accounts = useQuery(accountsQuery).data ?? [];
+  const accounts = useQuery(mailAccountsQuery).data ?? [];
   const senders = useQuery(imageSendersQuery).data ?? [];
   const remove = useMutation({
     mutationFn: (address: string) => api.deleteImageSender({ address }),
@@ -48,7 +49,7 @@ export default function ImageSettings() {
 const serverName = (server: string) => (server === "-" ? t.imageSettings.unnamed : server);
 
 /** Finds the name of an account's mail server. Only the user can say that it is right. */
-function AuthServer({ account }: { account: Account }) {
+function AuthServer({ account }: { account: MailAccount }) {
   const [asked, setAsked] = useState(false);
   const find = useQuery({ queryKey: ["authServer", account.id], queryFn: () => api.getAuthServer(account.id), enabled: asked, gcTime: 0, retry: false });
   const set = useMutation({
@@ -61,12 +62,12 @@ function AuthServer({ account }: { account: Account }) {
     <li className={`space-y-3 ${card}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="min-w-0 flex-1 @max-lg:basis-full">
-          <span className="font-semibold">{account.displayName}</span>
+          <span className="font-semibold">{account.name}</span>
           <span className="block break-words text-muted">
-            {account.authServer ? t.imageSettings.trusted({ server: serverName(account.authServer) }) : t.imageSettings.notTrusted}
+            {account.mail.authServer ? t.imageSettings.trusted({ server: serverName(account.mail.authServer) }) : t.imageSettings.notTrusted}
           </span>
         </span>
-        {account.authServer ? (
+        {account.mail.authServer ? (
           <Button disabled={set.isPending} onClick={() => set.mutate("")}>
             {t.imageSettings.stop}
           </Button>

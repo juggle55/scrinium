@@ -50,10 +50,13 @@ export function fakeRules({ rules, reply, otherScript, changedByHand = false, in
   function tell(id: number) {
     const { version, active, reply: { on, from, until } } = scripts.get(id)!;
     const a = accounts.find((a) => a.id === id)!;
-    a.hasRules = version > 0;
-    delete a.autoReply;
+    if (!a.mail) {
+      return;
+    }
+    a.mail.hasRules = version > 0;
+    delete a.mail.autoReply;
     if (on && active) {
-      a.autoReply = { ...(from && { from }), ...(until && { until }) };
+      a.mail.autoReply = { ...(from && { from }), ...(until && { until }) };
     }
   }
   accounts.forEach((a) => tell(a.id));

@@ -15,8 +15,8 @@ import { FormPanel, NotLoaded, NotSaved, PanelForm, type Close } from "../PanelF
 import { reloadTasks, taskKey, taskQuery } from "../queries";
 import { navigate } from "../router";
 import { queryClient } from "../session";
-import { sameOwner } from "../shared.ts";
-import { collectionLabel } from "../sharing";
+import { sameAccount } from "../shared.ts";
+import { useCollectionLabel } from "../davStatus";
 import { Button, LinkButton } from "../ui/Button";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
@@ -50,7 +50,8 @@ export default function TaskForm(props: Props) {
   const { id, form, restore, lists } = props;
   const timeZone = currentZone();
   const present = today(Date.now(), timeZone);
-  const restored = taskKeeper.get(restore);
+  // Asked for once: another form that is left takes its place there.
+  const [restored] = useState(() => taskKeeper.get(restore));
   // The version that the form begins with. What happens meanwhile shows when saving.
   const query = useQuery({ ...taskQuery(id ?? 0, timeZone), enabled: id !== undefined && !restored });
   const task = restored?.task ?? query.data;
@@ -105,6 +106,7 @@ export default function TaskForm(props: Props) {
 type FieldsProps = Props & { input: Entered; readOnly: boolean; close: Close };
 
 function Fields({ id, lists, open = [], onDone, onRestore, input, readOnly, close }: FieldsProps) {
+  const label = useCollectionLabel();
   const timeZone = currentZone();
   // The first values stay, even if the page draws this again with others.
   const [first] = useState(input);
@@ -112,7 +114,7 @@ function Fields({ id, lists, open = [], onDone, onRestore, input, readOnly, clos
   const set = (patch: Partial<Values>) => setValues((old) => ({ ...old, ...patch }));
   const task = first.task;
   const writable = lists.filter((l) => !l.readOnly);
-  const choices = task ? sameOwner(readOnly ? lists : writable, task.listId) : writable;
+  const choices = task ? sameAccount(readOnly ? lists : writable, task.listId) : writable;
   const list = lists.find((l) => l.id === v.listId);
   const parents = open.filter((x) => x.listId === v.listId && x.id !== id && !x.busy && !isBelow(open, x, id));
 
@@ -236,7 +238,7 @@ function Fields({ id, lists, open = [], onDone, onRestore, input, readOnly, clos
           <Select value={v.listId} onChange={(e) => set({ listId: Number(e.target.value), parentId: 0 })}>
             {choices.map((l) => (
               <option key={l.id} value={l.id}>
-                {collectionLabel(l)}
+                {label(l)}
               </option>
             ))}
           </Select>

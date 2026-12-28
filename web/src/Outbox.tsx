@@ -6,13 +6,13 @@ import { showDialog } from "./actions";
 import { compose, openDraft } from "./drafts";
 import { dateTime, pickedTime } from "./format";
 import { say, t } from "./i18n";
-import { accountsQuery, draftsQuery, outboxQuery } from "./queries";
+import { mailAccountsQuery, draftsQuery, outboxQuery } from "./queries";
 import { Button } from "./ui/Button";
 import { errorBox, errorText } from "./ui/classes";
 
 export function Drafts() {
   const drafts = useQuery(draftsQuery);
-  const accounts = useQuery(accountsQuery);
+  const accounts = useQuery(mailAccountsQuery);
   const goOn = useMutation({ mutationFn: compose });
   if (drafts.isError) {
     return <p className={errorBox}>{t.outbox.draftsFailed({ reason: drafts.error.message })}</p>;
@@ -44,7 +44,7 @@ export function Drafts() {
                 <span className="block truncate text-muted">{d.to || t.outbox.noRecipient}</span>
                 {d.messageId && (
                   <span className="block truncate text-12 text-muted">
-                    {t.outbox.elsewhere({ account: accounts.data?.find((a) => a.id === d.accountId)?.displayName ?? "" })}
+                    {t.outbox.elsewhere({ account: accounts.data?.find((a) => a.id === d.accountId)?.name ?? "" })}
                   </span>
                 )}
                 {d.notice && <span className="block text-12 text-warning">{t.compose.notices[d.notice]}</span>}
@@ -117,7 +117,7 @@ function Item({ item }: { item: OutboxItem }) {
   const error = retry.error ?? reschedule.error ?? discard.error ?? edit.error;
   const attention = item.state === "failed" || item.state === "unclear";
   /** Nothing goes out, whatever the user does here. */
-  const stays = isReadOnly(item, useQuery(accountsQuery).data);
+  const stays = isReadOnly(item, useQuery(mailAccountsQuery).data);
 
   return (
     <li className="space-y-2 rounded-control border border-line-strong bg-surface-raised p-3 text-14">

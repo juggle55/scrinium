@@ -1,10 +1,12 @@
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { notify } from "../actions";
 import { initials } from "../contacts/contacts.ts";
-import { api, type Account, type AccountStatus } from "../api";
+import type { MailAccount } from "../accounts.ts";
+import { api, type AccountStatus } from "../api";
+import { someSyncing } from "../davStatus";
 import { say, t } from "../i18n";
 import { accountPath, mailboxPath, type Part } from "../place.ts";
-import { accountsQuery, accountStatusQuery, calendarsQuery, davAccountQuery, mailboxesQuery, viewsQuery } from "../queries";
+import { mailAccountsQuery, accountStatusQuery, calendarsQuery, davAccountsQuery, mailboxesQuery, viewsQuery } from "../queries";
 import { navigate, openDrawer } from "../router";
 import { firstFolder, type MailShare } from "../shared.ts";
 import { shareLabel } from "../sharing";
@@ -19,7 +21,7 @@ export const useUnread = () => useQuery(viewsQuery).data?.find((v) => v.view ===
 
 /** The states of all accounts, by their id. */
 export function useStatuses(): Map<number, AccountStatus> {
-  const accounts = useQuery(accountsQuery).data ?? [];
+  const accounts = useQuery(mailAccountsQuery).data ?? [];
   const all = useQueries({ queries: accounts.map((a) => accountStatusQuery(a.id)) });
   return new Map(all.flatMap(({ data }) => (data ? [[data.accountId, data]] : [])));
 }
@@ -27,7 +29,7 @@ export function useStatuses(): Map<number, AccountStatus> {
 /** Whether the user has to do something about an account, or wait. */
 export const hasProblem = (status?: AccountStatus) => status?.state === "stopped" || status?.state === "retrying";
 
-const nameAndAddress = ({ displayName, email }: Account) => (displayName === email ? email : `${displayName}, ${email}`);
+const nameAndAddress = ({ name, mail: { email } }: MailAccount) => (name === email ? email : `${name}, ${email}`);
 
 type AccountsProps = {
   /** The id of the account that is chosen, or 0 for all. Missing outside of the mail. */
@@ -42,7 +44,7 @@ type AccountsProps = {
 
 /** All accounts together, one button for each, and one for everything that others share. */
 export function Accounts({ chosen, share, inRow = false, stops = true }: AccountsProps) {
-  const accounts = useQuery(accountsQuery).data ?? [];
+  const accounts = useQuery(mailAccountsQuery).data ?? [];
   const mailboxes = useQuery(mailboxesQuery).data;
   const statuses = useStatuses();
   const shares = useShares();
@@ -79,7 +81,7 @@ export function Accounts({ chosen, share, inRow = false, stops = true }: Account
             alert={hasProblem(status) ? say(status?.lastError) : undefined}
             onClick={() => choose(accountPath(a.id, mailboxes))}
           >
-            <Avatar initials={/[\p{L}\p{N}]/u.exec(a.displayName)?.[0].toUpperCase() ?? "?"} color={a.color} size={inRow ? 44 : 40} className={a.enabled ? "" : "opacity-50"} />
+            <Avatar initials={/[\p{L}\p{N}]/u.exec(a.name)?.[0].toUpperCase() ?? "?"} color={a.color} size={inRow ? 44 : 40} className={a.enabled ? "" : "opacity-50"} />
           </RailItem>
         );
       })}
@@ -110,14 +112,14 @@ export function Accounts({ chosen, share, inRow = false, stops = true }: Account
 export function Rail({ part, chosen, share }: { part: Part; chosen?: number; share?: MailShare }) {
   const statuses = useStatuses();
   const hasTasks = useHasTasks();
-  const login = !!useQuery(davAccountQuery).data?.username;
+  const login = !!useQuery(davAccountsQuery).data?.length;
   const calendars = useQuery({ ...calendarsQuery, enabled: login }).data;
   const refresh = useMutation({
     // The calendars, too: the button is also there.
     mutationFn: () => Promise.all([api.refreshAccounts(), ...(login ? [api.refreshCalendars(), api.refreshAddressBooks()] : [])]),
     onError: (err) => notify(t.thatFailed({ reason: err.message }), true),
   });
-  const syncing = calendars?.status?.state === "syncing" || [...statuses.values()].some((s) => s.state === "syncing");
+  const syncing = someSyncing(calendars?.statuses) || [...statuses.values()].some((s) => s.state === "syncing");
   const page = (name: Exclude<Part, "mail">) => (
     <RailItem icon={name} tone={name === "settings" ? "plain" : name} label={t.pages[name]} current={part === name} tabIndex={part === name ? undefined : -1} onClick={() => navigate(name === "tasks" ? "/tasks/today" : `/${name}`)} />
   );

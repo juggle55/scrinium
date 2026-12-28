@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, until, wide } from "./browser.mjs";
 // In the same process, so that there is one browser and one server for all pages.
+import "./screens/accounts.test.mjs";
 import "./screens/calendar.test.mjs";
 import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";

@@ -7,7 +7,7 @@ import { folderLabel } from "./folders";
 import { t } from "./i18n";
 import { ListHead } from "./ListHead";
 import MessageList from "./MessageList";
-import { accountsQuery, mailboxesQuery, searchKey } from "./queries";
+import { mailAccountsQuery, mailboxesQuery, searchKey } from "./queries";
 import { stateBesideForm } from "./drafts";
 import { navigate, usePageState } from "./router";
 import { useShortcuts } from "./shortcuts";
@@ -50,7 +50,7 @@ export default function Search({ selected, writing }: { selected?: number; writi
   const state: SearchState = { query: "", from: "/", ...usePageState<SearchState>() };
   const { query, from } = state;
   const hasTasks = useHasTasks();
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const shares = useShares();
   const mailbox = useQuery(mailboxesQuery).data?.find((m) => m.id === state.mailbox);
   const only = state.only === "here" && !state.mailbox ? undefined : state.only;
@@ -187,9 +187,9 @@ function emptyText({ state }: TextSearch): string {
 
 /** Offers to search message texts and tells how that is going. */
 function Texts({ search, onStart, onCancel }: { search: TextSearch; onStart: () => void; onCancel: () => void }) {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const shares = useShares();
-  const name = (id: number) => accounts?.find((a) => a.id === id)?.displayName ?? shares.find((s) => s.accountId === id)?.owner ?? t.searching.anAccount;
+  const name = (id: number) => accounts?.find((a) => a.id === id)?.name ?? shares.find((s) => s.accountId === id)?.owner ?? t.searching.anAccount;
   const { state, searching, errors, incomplete, found, stopped } = search;
   const running = state === "running";
   return (

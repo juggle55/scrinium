@@ -6,7 +6,7 @@ import { folderLabel, leafName, parentOf, possibleParents } from "./folders";
 import { locale, say, t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { mailboxPath } from "./place.ts";
-import { accountsQuery, mailboxesQuery } from "./queries";
+import { mailAccountsQuery, mailboxesQuery } from "./queries";
 import { navigate } from "./router";
 import { queryClient } from "./session";
 import { Button } from "./ui/Button";
@@ -218,7 +218,7 @@ function leaveFolder(folder: Mailbox) {
 
 /** Empties the trash or the junk folder, of one account or of several. */
 export function EmptyFolders({ folders }: { folders: Mailbox[] }) {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const contents = useContents(folders);
   const { left, run } = useParts();
   const [refused, setRefused] = useState<number>(); // the folder with "othersDeleted"
@@ -261,7 +261,7 @@ export function EmptyFolders({ folders }: { folders: Mailbox[] }) {
           {folders.length > 1 && all > 0 && (
             <ul className="text-muted">
               {contents.data.filter((c) => c.messages > 0).map((c) => (
-                <li key={c.id}>{t.folder.ofAccount({ account: accounts?.find((a) => a.id === folders.find((f) => f.id === c.id)?.accountId)?.displayName ?? "", n: c.messages })}</li>
+                <li key={c.id}>{t.folder.ofAccount({ account: accounts?.find((a) => a.id === folders.find((f) => f.id === c.id)?.accountId)?.name ?? "", n: c.messages })}</li>
               ))}
             </ul>
           )}

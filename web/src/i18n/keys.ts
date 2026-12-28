@@ -3,14 +3,30 @@
 export type Texts = {
   account: {
     add: string;
+    allow: (args: { host: string }) => string;
+    alsoTo: (args: { hosts: string }) => string;
     asUsual: string;
+    builtin: string;
     chooseMicrosoft: (args: { name: string }) => string;
     color: string;
     colorNamed: (args: { color: string }) => string;
+    contactsAddress: string;
+    contactsAddressNote: string;
+    davAddress: string;
+    davAddressNote: string;
+    davNote: string;
+    davPassword: string;
+    davUserName: string;
     discardText: string;
     edit: (args: { name: string }) => string;
     email: string;
     encryption: string;
+    find: string;
+    finding: string;
+    has: string;
+    hasBoth: string;
+    hasDav: string;
+    hasMail: string;
     hints: {
       appPassword: string;
       google: string;
@@ -20,11 +36,13 @@ export type Texts = {
     incoming: string;
     isReadOnly: string;
     loginWorks: (args: { protocol: string }) => string;
+    mailLogin: string;
     name: string;
     nameExamples: string;
     noEncryption: string;
     otherColor: string;
     otherProvider: string;
+    otherServer: string;
     outgoing: string;
     passwordAgain: string;
     passwordInstead: string;
@@ -32,6 +50,8 @@ export type Texts = {
     provider: string;
     readOnly: string;
     readOnlyNote: string;
+    removesDav: string;
+    removesMail: string;
     ruleServer: string;
     ruleServerNote: string;
     saveDrafts: string;
@@ -45,6 +65,7 @@ export type Texts = {
     testing: string;
     unchanged: string;
     unencrypted: string;
+    which: string;
   };
   actions: {
     allReadOnly: string;
@@ -258,7 +279,6 @@ export type Texts = {
     isCancelled: string;
     isDeclined: string;
     isToday: string;
-    logIn: string;
     month: string;
     more: (args: { n: number }) => string;
     moreOn: (args: { n: number; day: string }) => string;
@@ -270,7 +290,7 @@ export type Texts = {
       threeDays: string;
       week: string;
     };
-    notSetUp: string;
+    noAccount: string;
     nothing: string;
     nothingInDays: (args: { n: number }) => string;
     nothingLeft: string;
@@ -309,6 +329,28 @@ export type Texts = {
   };
   cancel: string;
   close: string;
+  collections: {
+    account: string;
+    accountPaused: (args: { name: string }) => string;
+    accountReadOnly: (args: { name: string }) => string;
+    addressBooks: string;
+    addressBooksFailed: (args: { reason: string }) => string;
+    calendarsFailed: (args: { reason: string }) => string;
+    changeToContinue: string;
+    contacts: (args: { n: number }) => string;
+    inAccount: (args: { account: string; name: string }) => string;
+    lastSynced: (args: { time: string }) => string;
+    loadingCalendars: string;
+    loadingContacts: string;
+    noAddressBooks: string;
+    noCalendars: string;
+    none: string;
+    readOnly: string;
+    title: string;
+    unreadableContacts: (args: { n: number }) => string;
+    unreadableEvents: (args: { n: number }) => string;
+    willRetry: string;
+  };
   compose: {
     actions: string;
     attach: string;
@@ -450,10 +492,10 @@ export type Texts = {
     found: (args: { n: string; total: string }) => string;
     gone: string;
     label: string;
-    logIn: string;
     messages: string;
     noAccount: string;
     noAddressBook: string;
+    noDavAccount: string;
     noMatch: string;
     noName: string;
     none: string;
@@ -483,33 +525,6 @@ export type Texts = {
   };
   copied: (args: { text: string }) => string;
   copy: (args: { text: string }) => string;
-  davLogin: {
-    addressBooks: string;
-    addressBooksFailed: (args: { reason: string }) => string;
-    calendarsFailed: (args: { reason: string }) => string;
-    change: string;
-    changeToContinue: string;
-    contacts: (args: { n: number }) => string;
-    discardText: string;
-    failed: (args: { reason: string }) => string;
-    lastSynced: (args: { time: string }) => string;
-    loadingCalendars: string;
-    loadingContacts: string;
-    loggedInAs: string;
-    noAddressBooks: string;
-    noCalendars: string;
-    notSetUp: string;
-    note: string;
-    passwordAgain: string;
-    readOnly: string;
-    reallyRemove: string;
-    remove: string;
-    removeLogin: string;
-    title: string;
-    unreadableContacts: (args: { n: number }) => string;
-    unreadableEvents: (args: { n: number }) => string;
-    willRetry: string;
-  };
   delete: string;
   discard: string;
   duplicates: {
@@ -1465,6 +1480,7 @@ export type Texts = {
     backToAccounts: string;
     conversations: string;
     conversationsNote: string;
+    davState: (args: { state: string }) => string;
     deleteAccount: string;
     formatting: string;
     formattingNote: string;

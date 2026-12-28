@@ -61,7 +61,7 @@ inBrowser("creating with an invitation: the link is shown once", "/settings/user
   await click(page, "Benutzer hinzufügen");
   await until(page, `document.activeElement === ${field("Benutzername")}`);
   await page.type("emily");
-  await click(page, "Mailkonten"); // not created yet
+  await click(page, "Konten"); // not created yet
   await until(page, `${dialog}?.innerText.includes("Der Benutzer ist noch nicht angelegt.")`);
   await stay(page);
   await click(page, "Benutzer anlegen");

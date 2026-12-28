@@ -93,7 +93,7 @@ export default function GroupList({ elsewhere = false }: { /** Something else of
                   ) : null
                 }
               >
-                {book?.readOnly && <Lock label={t.davLogin.readOnly} />}
+                {book?.readOnly && <Lock label={t.collections.readOnly} />}
               </FolderRow>
             );
           })}

@@ -316,7 +316,7 @@ inBrowser("the server for rules can be another one, and as usual again", "/setti
   await click(page, "Speichern");
   await until(page, at("/settings/accounts"));
   const [first] = sent(api, "PATCH /accounts/1");
-  assert.deepEqual([first.sieveHost, first.sievePort, first.hasRules, first.autoReply], ["sieve.example.org", 2000, undefined, undefined]);
+  assert.deepEqual([first.mail.sieveHost, first.mail.sievePort, first.mail.hasRules, first.mail.autoReply], ["sieve.example.org", 2000, undefined, undefined]);
   await click(page, "Personal bearbeiten");
   await until(page, `document.querySelector("main details")?.open`);
   await ask(page, `(${inside(0)}.focus(), ${inside(0)}.select())`);
@@ -327,7 +327,7 @@ inBrowser("the server for rules can be another one, and as usual again", "/setti
   await click(page, "Speichern");
   await until(page, at("/settings/accounts"));
   const second = sent(api, "PATCH /accounts/1").at(-1);
-  assert.deepEqual([second.sieveHost, second.sievePort], ["", 0]);
+  assert.deepEqual([second.mail.sieveHost, second.mail.sievePort], ["", 0]);
 });
 
 inBrowser("a folder with a new name says if the rules did not follow", "/mailbox/100", wide, async (page) => {

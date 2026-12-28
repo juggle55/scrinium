@@ -11,7 +11,7 @@ import { contactKey, contactQuery, contactsQuery, duplicatesQuery, reloadContact
 import { navigate, usePageState } from "../router";
 import { useScreen } from "../screen";
 import { queryClient } from "../session";
-import { collectionLabel } from "../sharing";
+import { useCollectionLabel } from "../davStatus";
 import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
 import { Check } from "../ui/Field";
@@ -136,6 +136,7 @@ function Compare({ pair, addressBooks, onDone }: { pair: [number, number]; addre
 }
 
 function Both({ both, addressBooks, onDone }: { both: [ContactDetails, ContactDetails]; addressBooks: AddressBook[]; onDone: () => void }) {
+  const label = useCollectionLabel();
   const [chosen, setChosen] = useState<{ [choice in Choice]?: Side }>({});
   const side = (choice: Choice): Side => chosen[choice] ?? 0;
   const bookOf = (c: ContactDetails) => addressBooks.find((b) => b.id === c.addressBookId);
@@ -154,7 +155,7 @@ function Both({ both, addressBooks, onDone }: { both: [ContactDetails, ContactDe
   if (both[0].addressBookId !== both[1].addressBookId) {
     const book = (c: ContactDetails) => {
       const b = bookOf(c);
-      return b ? collectionLabel(b) : "";
+      return b ? label(b) : "";
     };
     choices.push({ choice: "book", options: [book(both[0]), book(both[1])] });
   }
@@ -248,6 +249,7 @@ async function takeBack(undo: string) {
 
 /** All of a contact, in few lines. */
 function Summary({ title, contact: c, book }: { title: string; contact: ContactDetails; book?: AddressBook }) {
+  const label = useCollectionLabel();
   const lines = [
     position(c), ...c.emails.map((e) => e.value), ...c.phones.map((p) => p.value), ...c.addresses.map((a) => addressLines(a)), ...c.websites.map((w) => w.value),
     c.nickname && `${t.contactForm.nickname}: ${c.nickname}`, c.birthday && `${t.contactForm.birthday}: ${birthday(c.birthday)}`, c.note,
@@ -264,7 +266,7 @@ function Summary({ title, contact: c, book }: { title: string; contact: ContactD
           {line}
         </p>
       ))}
-      {book && <p className="text-13 wrap-anywhere text-muted">{collectionLabel(book)}</p>}
+      {book && <p className="text-13 wrap-anywhere text-muted">{label(book)}</p>}
     </section>
   );
 }

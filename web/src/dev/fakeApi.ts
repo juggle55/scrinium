@@ -3,13 +3,14 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, ContactDetails, ContactGroup,
-  ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccount, DAVLogin, DAVStatus, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
-  FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
+  Account, AccountChange, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, ContactDetails, ContactGroup,
+  ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccountStatus, DAVSettings, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
+  FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
   NewAccount, NewPasskeyRequest, NewSender, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
   ReceivedShare, RenamedFolder, RichText, Role, SearchRequest, SendRequest, SendResponse, Sender, SenderChange, ServerText, Share, ShareChange, ShareLogEntry, Sharing,
   SignInResult, Status, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
 } from "../apiTypes.ts";
+import { withMail } from "../accounts.ts";
 import { startOfDay } from "../calendar/dates.ts";
 import { views } from "../place.ts";
 import { palette } from "../themes/data.ts";
@@ -110,13 +111,17 @@ export type Options = {
   formatting?: boolean;
   /** This browser gets notifications. */
   notified?: boolean;
-  /** Without one, there are no calendars and no contacts. */
+  /** Whether there is an account with calendars and contacts. */
   login?: boolean;
   /** Only the events with these ids. */
   events?: number[];
   hiddenCalendars?: number[];
   /** The calendar server refuses the login that worked before. */
   calendarStopped?: boolean;
+  /** The user has another account with calendars and contacts, on a server of their own. */
+  ownServer?: "works" | "stopped";
+  /** There is no built-in calendar server, or the user has not connected to it yet. */
+  builtinServer?: "none" | "unused";
   /** Address books by their id that can only be read. */
   readOnlyBooks?: number[];
   /** No calendar can be changed. */
@@ -151,18 +156,42 @@ const unchosen = { hidden: false, inInbox: false, notify: false, remind: false }
 
 export type FakeApi = ReturnType<typeof fakeApi>;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
+const builtin = "http://radicale:5232/";
+/** This one keeps the data on another server, which the user has to allow. */
+const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
+const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
+
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
-    id: i + 1, displayName: long && i === 0 ? `${a.name} ${word}` : a.name, email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, color: palette[a.color], username: a.address,
-    enabled: !paused.includes(i + 1), imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
-    readOnly: readOnly.includes(i + 1), hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "", hasRules: false,
-    ...(google.includes(i + 1) ? { authMethod: "xoauth2", provider: "google" } : { authMethod: "password" }),
-    senders: [
-      { id: (i + 1) * 10, address: a.address, name: nameless.includes(i + 1) ? "" : more.me, signature: i === 0 ? more.signature : "", main: true, default: true, needsName: nameless.includes(i + 1) },
-      ...(i === 0 ? more.moreAddresses.map((address, n) => ({ id: 11 + n, address, name: more.me, signature: "", main: false, default: false, needsName: false })) : []),
-    ],
+    id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), dav: null,
+    mail: {
+      email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, username: a.address, imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
+      hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "", hasRules: false,
+      ...(google.includes(i + 1) ? { authMethod: "xoauth2", provider: "google" } : { authMethod: "password" }),
+      senders: [
+        { id: (i + 1) * 10, address: a.address, name: nameless.includes(i + 1) ? "" : more.me, signature: i === 0 ? more.signature : "", main: true, default: true, needsName: nameless.includes(i + 1) },
+        ...(i === 0 ? more.moreAddresses.map((address, n) => ({ id: 11 + n, address, name: more.me, signature: "", main: false, default: false, needsName: false })) : []),
+      ],
+    },
   }));
+  const davOf = (dav: DAVSettings) => ({ ...dav, hasPassword: true, ...(dav.builtin && { address: builtin }) });
+  if (login && builtinServer === undefined) {
+    accounts.push({ id: 90, name: "Scrinium", color: palette[5], enabled: true, readOnly: false, mail: null, dav: davOf({ builtin: true, address: "", mailLogin: false, username: "robin" }) });
+  }
+  if (ownServer) {
+    accounts.push({ id: 91, name: "Team", color: palette[4], enabled: true, readOnly: false, mail: null, dav: davOf({ builtin: false, address: "https://dav.example.org/", mailLogin: false, username: "robin" }) });
+  }
+  /** What an account has after a change. What is not mentioned stays. */
+  const partsOf = (fields: Partial<AccountChange>, before: Account): Partial<Account> => ({
+    ...(fields.mail && {
+      mail: {
+        ...(before.mail ?? { hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "", hasRules: false, senders: [{ id: ++lastId, address: fields.mail.email, name: "", signature: "", main: true, default: true, needsName: true }] }),
+        ...fields.mail, hasPassword: true,
+      },
+    }),
+    ...(fields.dav && { dav: davOf({ ...fields.dav, ...(fields.dav.mailLogin && { username: (fields.mail ?? before.mail)?.username ?? "" }) }) }),
+  });
   const roles: Role[] = ["inbox", "drafts", "sent", "archive", "junk", "trash"];
   const names: Record<string, string> = { inbox: "INBOX", drafts: "Drafts", sent: "Sent", archive: "Archive", junk: "Junk", trash: "Trash" };
   const mailboxes: Mailbox[] = accounts.flatMap((a) => [
@@ -238,7 +267,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     received
       .filter((r) => r.kind === kind && r.collectionId)
       .map((r) => ({
-        id: r.collectionId!, name: r.name, color: r.color, readOnly: r.permission === "read", serverReadOnly: r.permission === "read", hidden: r.hidden, unreadable: 0, invitations: false, contacts: 0,
+        id: r.collectionId!, accountId: null, name: r.name, color: r.color, readOnly: r.permission === "read", serverReadOnly: r.permission === "read", hidden: r.hidden, unreadable: 0, invitations: false, contacts: 0,
         owner: { name: r.owner, shareId: r.id, ...(r.state === "stopped" && { stopped: true }) },
       }));
   /** Calendars that hold nothing but tasks are no calendars for the pages. */
@@ -305,7 +334,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
 
   function summaries(): ViewSummary[] {
     return views.flatMap((view) => {
-      const parts = accounts
+      const parts = withMail(accounts)
         .filter((a) => a.enabled && mailboxes.some((b) => b.accountId === a.id && (view === "starred" || b.role === view)))
         .map((a) => ({ accountId: a.id, unread: messages.filter(inView(view, a.id)).filter((m) => !m.seen).length }));
       const others = view === "inbox" ? sharedInboxes().map((b) => ({ mailboxId: b.id, unread: messages.filter((m) => m.mailboxId === b.id && !m.seen).length })) : [];
@@ -328,7 +357,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const people = (list: [string, string][]) => list.map(([name, addr]) => ({ name, addr }));
     return {
       id: m.id, ref: refOf(m.id), mailboxId: m.mailboxId, accountId: m.accountId, subject: m.subject, from: [{ name: m.fromName, addr: m.fromAddr }],
-      to: first ? people(more.to) : [{ name: more.me, addr: accounts.find((a) => a.id === m.accountId)?.email ?? "choir@example.org" }], cc: first ? people(more.cc) : [], date: m.receivedAt,
+      to: first ? people(more.to) : [{ name: more.me, addr: accounts.find((a) => a.id === m.accountId)?.mail?.email ?? "choir@example.org" }], cc: first ? people(more.cc) : [], date: m.receivedAt,
       text: first ? sample.body.join("\n\n") : `${m.snippet}\n\n${more.greeting}\n${m.fromName}`, earlierText: "", html: m.id === 1002 ? more.html + more.htmlLine.repeat(30) : "",
       remoteImages: remoteImages && m.id === 1002 ? 2 : 0, attachments: first || m.hasAttachments ? [{ id: "2", name: first ? sample.file : `${m.subject.replace(/[^\p{L}\d ]/gu, "")}.pdf`, type: "application/pdf", size: 48_000 }] : [],
       incomplete: false, draft: roleOf(m.mailboxId) === "drafts" && accounts.some((a) => a.id === m.accountId && !a.readOnly), invitation: false, senderCheck: remoteImages ? "noServer" : senderCheck, senderListed: false, origin: { returnPath: "", server: "", spf: "", dkim: "", dmarc: "" },
@@ -452,18 +481,21 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       .map(({ id, mailboxId, accountId, subject, receivedAt }) => ({ id, mailboxId, accountId, subject, receivedAt, sent: roleOf(mailboxId) === "sent" }));
   }
   const people = fakeUsers({ users: others, admins, out, setupCode, publicUrl, tooManyAttempts, backups, unconfirmed: () => confirmFirst, ended: () => publish("session.ended", {}) });
-  const davStatus = (): DAVStatus | null =>
-    login ? { state: calendarStopped ? "stopped" : "idle", lastSuccess: new Date(now).toISOString(), ...(calendarStopped && { lastError: [{ code: "loginRefused", text: "The server refused the login." }] as AccountStatus["lastError"] }) } : null;
-  const taskLists: Calendar[] = (withTasks ? more.taskLists : []).map((name, i) => ({ id: 71 + i, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i + 1], readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false }));
+  const davStatuses = (): DAVAccountStatus[] =>
+    accounts.filter((a) => a.dav).map((a) => {
+      const refusing = a.id === (ownServer === "stopped" ? 91 : calendarStopped ? 90 : 0);
+      return { accountId: a.id, state: refusing ? "stopped" : a.enabled ? "idle" : "paused", lastSuccess: new Date(now).toISOString(), ...(refusing && { lastError: text("loginRefused", "The server refused the login.") }) };
+    });
+  const taskLists: Calendar[] = (withTasks ? more.taskLists : []).map((name, i) => ({ id: 71 + i, accountId: 90, name: long && i === 0 ? `${name} ${word}` : name, color: palette[i + 1], readOnly: false, serverReadOnly: false, hidden: false, unreadable: 0, invitations: false }));
   const { contacts, addressBooks, entries, conflict, ...addressBook } = fakeContacts({
-    long, photos, many: manyContacts, readOnlyBooks, login, received: () => ofOthers("addressbook"), messagesWith, changed: () => publish("contacts.changed", {}),
+    long, photos, many: manyContacts, readOnlyBooks, login, ownServer: !!ownServer, statuses: davStatuses, received: () => ofOthers("addressbook"), messagesWith, changed: () => publish("contacts.changed", {}),
   });
   if (sharedCalendars) {
     contacts.push({ ...contacts[0], id: 901, addressBookId: 91, firstName: "Clara", lastName: "Wells", name: "Clara Wells", organization: "", hasPhoto: false, emails: entries([["home", "clara.wells@example.org"]]), phones: [] });
   }
   const { calendars, events, ...calendar } = fakeCalendar({
-    long, some, hidden: hiddenCalendars, onlyToRead: onlyCalendarsToRead, birthdays, subscribed, login, status: davStatus, shared: sharedCalendars, received: () => ofOthers("calendar").filter((c) => !isTaskList(c)),
-    taskLists, address: accounts[0]?.email ?? "", contacts, changed: () => publish("calendar.changed", {}),
+    long, some, hidden: hiddenCalendars, onlyToRead: onlyCalendarsToRead, birthdays, subscribed, login, ownServer: !!ownServer, statuses: davStatuses, shared: sharedCalendars, received: () => ofOthers("calendar").filter((c) => !isTaskList(c)),
+    taskLists, address: accounts[0]?.mail?.email ?? "", contacts, changed: () => publish("calendar.changed", {}),
   });
   const rules = fakeRules(sieve, { accounts, mailboxes, refused, changed: () => publish("rules.changed", {}) });
   const contactGroups = fakeGroups({ contacts, given: givenGroups, changed: () => publish("contacts.changed", {}) });
@@ -485,12 +517,11 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     later.wait(planning.id, at(3, 8));
   }
   const toDo = fakeTasks(withTasks ? more.tasks.map((x, i) => (long && i === 1 ? { ...x, title: `${x.title} ${word}`, notes: word } : x)) : [], {
-    lists: taskLists, received: () => ofOthers("calendar").filter(isTaskList), many: manyTasks, status: davStatus, color: palette[4], publish, refused, moment, now,
+    lists: taskLists, received: () => ofOthers("calendar").filter(isTaskList), many: manyTasks, statuses: davStatuses, color: palette[4], publish, refused, moment, now,
   });
   const passkeys = more.passkeys.map((name, i) => ({ id: i + 1, name, createdAt: new Date(now - 30 * day).toISOString(), lastUsedAt: i === 0 ? new Date(now - day).toISOString() : "", elsewhere: false, copied: copiedPasskey && i === 0 }));
   const silent: number[] = [];
   const logins = [{ id: 2, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile Safari/604.1", createdAt: new Date(now - 9 * day).toISOString(), lastSeenAt: new Date(now - day).toISOString(), method: "passkey", current: false }] satisfies LoginEntry[];
-  let user = login ? "robin" : "";
   let lastId = 100;
   let result: SignInResult | null = signedIn ? { accountId: 1, ...(signedIn === "badly" && { error: text("signInUsed", "This sign-in has ended.") }) } : null;
   const shares = new Map(Object.entries(given));
@@ -574,30 +605,46 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /shared": return received;
       case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); publish("shares.changed", {}); return null;
       case "PATCH /preferences": return Object.assign(settings, body);
-      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, maxUploadBytes: 25_000_000 } satisfies Status;
+      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, calendarServer: builtinServer === "none" ? "" : builtin, maxUploadBytes: 25_000_000 } satisfies Status;
       case "GET /accounts": return accounts;
       case "POST /accounts": {
-        const { password: _, ...fields } = body as NewAccount;
-        const a: Account = { ...fields, displayName: fields.displayName || fields.email, id: ++lastId, hasPassword: true, authMethod: "password", needsSignIn: false, authServer: "", hasRules: false, senders: [{ id: ++lastId, address: fields.email, name: "", signature: "", main: true, default: true, needsName: true }] };
-        accounts.push(a);
+        const { password: _, davPassword: _own, ...fields } = body as NewAccount;
+        if (fields.dav && elsewhere(fields.dav)) {
+          return refused(409, { error: keptElsewhere });
+        }
+        const a: Account = { ...fields, name: fields.name || fields.mail?.email || "Scrinium", id: ++lastId, mail: null, dav: null };
+        accounts.push(Object.assign(a, partsOf(fields, a)));
         return a;
       }
       case "PATCH /accounts/#": {
-        const { password, ...fields } = body as Partial<AccountChange>;
+        const { password: _, davPassword: _own, ...fields } = body as Partial<AccountChange>;
         const a = accounts.find((a) => a.id === id);
-        return a && Object.assign(a, fields, password && { hasPassword: true });
+        return a && Object.assign(a, fields, partsOf(fields, a));
       }
       case "DELETE /accounts/#": accounts.splice(accounts.findIndex((a) => a.id === id), 1); return null;
-      case "POST /accounts/test": return { imap: { ok: true }, smtp: { ok: false, error: text("loginRefused", "The server refused the login.") } } satisfies AccountTestResult;
+      case "POST /accounts/test": {
+        const { mail, dav } = body as NewAccount;
+        return {
+          imap: mail && { ok: true }, smtp: mail && { ok: false, error: text("loginRefused", "The server refused the login.") },
+          dav: dav && (elsewhere(dav) ? { ok: false, error: keptElsewhere } : { ok: true }),
+        } satisfies AccountTestResult;
+      }
+      case "POST /accounts/calendar-server": {
+        const { of } = body as CalendarServerOf;
+        if (!of.endsWith("example.org")) {
+          return refused(404, { error: [{ code: "calendarNotFound", values: { domain: of }, text: `Scrinium has found no server for calendars and contacts at ${of}. Enter its address.` }] });
+        }
+        return { address: "https://calendars.example.org/", contactsAddress: "https://contacts.example.org/" } satisfies FoundCalendarServer;
+      }
       case "GET /accounts/#/auth-server": return { server: "mx.example.org", messages: 20, named: 18 } satisfies AuthServer;
-      case "PUT /accounts/#/auth-server": accounts.find((a) => a.id === Number(path.split("/")[2]))!.authServer = (body as { server: string }).server; return null;
+      case "PUT /accounts/#/auth-server": accounts.find((a) => a.id === Number(path.split("/")[2]))!.mail!.authServer = (body as { server: string }).server; return null;
       case "POST /accounts/#/senders": {
         const s: Sender = { ...(body as NewSender), id: ++lastId, main: false, default: false, needsName: false };
-        accounts.find((a) => a.id === id)!.senders.push(s);
+        accounts.find((a) => a.id === id)!.mail!.senders.push(s);
         return s;
       }
       case "PATCH /accounts/#/senders/#": {
-        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!;
+        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!.mail!;
         const s = senders.find((s) => s.id === Number(path.split("/").at(-1)))!;
         const change = body as SenderChange;
         if (change.default) {
@@ -606,7 +653,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return Object.assign(s, change, change.name !== undefined && { needsName: false });
       }
       case "DELETE /accounts/#/senders/#": {
-        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!;
+        const { senders } = accounts.find((a) => a.id === Number(path.split("/")[2]))!.mail!;
         senders.splice(senders.findIndex((s) => s.id === Number(path.split("/").at(-1))), 1);
         return null;
       }
@@ -768,9 +815,6 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         return null;
       case "GET /auth/sessions": return [{ id: 1, userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140", createdAt: new Date(now - day).toISOString(), lastSeenAt: new Date(now).toISOString(), method: "password", current: true }, ...logins] as LoginEntry[];
       case "DELETE /auth/sessions": logins.length = 0; return null;
-      case "GET /dav/account": return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
-      case "PUT /dav/account": user = (body as DAVLogin).username; return { configured: true, username: user, needsPassword: false } satisfies DAVAccount;
-      case "DELETE /dav/account": user = ""; return null;
       case "GET /import": return { import: null } satisfies CurrentImport;
     }
     const view = /^\/views\/(\w+)$/.exec(path)?.[1] as View | undefined;

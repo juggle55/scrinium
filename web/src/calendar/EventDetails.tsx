@@ -8,10 +8,10 @@ import { fullDateTime } from "../format";
 import { Panel } from "../frame/Panel";
 import { language, say, t } from "../i18n";
 import { Failure, Lock } from "../parts";
-import { accountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, receivedQuery, reloadCalendar } from "../queries";
+import { mailAccountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, receivedQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { useScreen } from "../screen";
-import { collectionLabel } from "../sharing";
+import { useCollectionLabel } from "../davStatus";
 import { Button } from "../ui/Button";
 import { errorBox, errorText, warningBox } from "../ui/classes";
 import { Dot } from "../ui/Dot";
@@ -107,6 +107,7 @@ export default function EventDetails({ id, occurrence, timeZone, calendars, onCl
 }
 
 function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails; calendar: Calendar; timeZone: string }) {
+  const label = useCollectionLabel();
   const own = ownTime(e, timeZone);
   // Phones show nothing else, so it is the heading of the page there.
   const Title = useScreen() === "phone" ? "h1" : "h2";
@@ -130,8 +131,8 @@ function Content({ event: e, calendar, timeZone }: { event: CalendarEventDetails
         <Row label={t.event.calendar}>
           <span className="flex items-center gap-2">
             <Dot color={filled(calendar.color).backgroundColor} size={10} />
-            <span className="min-w-0 break-words">{collectionLabel(calendar)}</span>
-            {calendar.readOnly && <Lock label={t.davLogin.readOnly} />}
+            <span className="min-w-0 break-words">{label(calendar)}</span>
+            {calendar.readOnly && <Lock label={t.collections.readOnly} />}
           </span>
         </Row>
         {e.location && (
@@ -207,8 +208,8 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
       void queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
     },
   });
-  const accounts = useQuery(accountsQuery).data;
-  if (accounts?.find((a) => a.senders.some((s) => s.id === e.senderId))?.readOnly) {
+  const accounts = useQuery(mailAccountsQuery).data;
+  if (accounts?.find((a) => a.mail.senders.some((s) => s.id === e.senderId))?.readOnly) {
     return e.unsent > 0 ? (
       <p className={warningBox}>
         {t.notices.unsent({ n: e.unsent })} {t.notices.onlySilent}
@@ -238,10 +239,10 @@ function Invites({ event: e, timeZone }: { event: CalendarEventDetails; timeZone
 
 /** Changes the answer to an invitation. */
 function MyAnswer({ event: e, timeZone }: { event: CalendarEventDetails; timeZone: string }) {
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   // Only matters if the answer cannot come from the address that was invited.
   const [chosen, setChosen] = useState<number>();
-  const senderId = chosen ?? accounts?.find((a) => a.id === defaultSender(accounts))?.senders.find((s) => s.default)?.id ?? 0;
+  const senderId = chosen ?? accounts?.find((a) => a.id === defaultSender(accounts))?.mail.senders.find((s) => s.default)?.id ?? 0;
   const save = useMutation({
     mutationFn: ({ answer, only }: { answer: Answer; only: boolean }) =>
       api.answerEvent(e.eventId, { ...answer, etag: e.etag, key: e.key, only, senderId, language }, { timeZone }),

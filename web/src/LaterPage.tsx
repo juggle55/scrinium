@@ -8,7 +8,7 @@ import { together } from "./later";
 import { AwayButtons, awayText, WaitingButtons, waitingText } from "./LaterLines";
 import type { OpenedFrom } from "./MessageList";
 import { mailboxPath } from "./place.ts";
-import { accountsQuery, laterQuery, preferencesQuery } from "./queries";
+import { mailAccountsQuery, laterQuery, preferencesQuery } from "./queries";
 import { navigate } from "./router";
 import { errorBox } from "./ui/classes";
 import { Dot } from "./ui/Dot";
@@ -95,7 +95,7 @@ type RowProps = {
 const open = (m: Message) => navigate(`${mailboxPath(m.mailboxId)}/m/${m.id}`, { state: { openedFrom: "later" } satisfies OpenedFrom });
 
 function Row({ message: m, count = 1, state, urgent = false, sent = false, children }: RowProps) {
-  const accounts = useQuery(accountsQuery).data ?? [];
+  const accounts = useQuery(mailAccountsQuery).data ?? [];
   const account = accounts.length > 1 ? accounts.find((a) => a.id === m.accountId) : undefined;
   return (
     <li data-later={m.id} className="rounded-control border border-line-strong bg-surface-raised p-3 text-14">
@@ -108,7 +108,7 @@ function Row({ message: m, count = 1, state, urgent = false, sent = false, child
           </time>
         </span>
         <span className="mt-0.5 flex items-center gap-2 text-muted">
-          {account && <Dot color={account.color} label={account.displayName} />}
+          {account && <Dot color={account.color} label={account.name} />}
           <span className="min-w-0 truncate">{sent ? m.snippet : m.fromName || m.fromAddr || t.list.noSender}</span>
         </span>
       </button>

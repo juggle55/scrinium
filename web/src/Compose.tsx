@@ -15,7 +15,7 @@ import { fileSize, pickedTime } from "./format";
 import { MenuButton } from "./frame/MenuButton";
 import { t } from "./i18n";
 import { PlainText } from "./PlainText";
-import { accountsQuery, draftsQuery, outboxQuery } from "./queries";
+import { mailAccountsQuery, draftsQuery, outboxQuery } from "./queries";
 import Recipients from "./Recipients";
 import RichEditor from "./RichEditor";
 import type { Range } from "./richText.ts";
@@ -90,7 +90,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   const queryClient = useQueryClient();
   const screen = useScreen();
   const phone = screen === "phone";
-  const accounts = useQuery(accountsQuery);
+  const accounts = useQuery(mailAccountsQuery);
   const [content, setContent] = useState<DraftContent>(() => contentOf(draft));
   const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
   const status = storing.useStatus(id);

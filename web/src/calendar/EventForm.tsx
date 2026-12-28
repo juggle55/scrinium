@@ -7,10 +7,10 @@ import type { Attempt, Compared } from "../Decision";
 import { language, say, t } from "../i18n";
 import { Failure } from "../parts";
 import { FormPanel, NotLoaded, NotSaved, PanelForm, type Close } from "../PanelForm";
-import { accountsQuery, outboxQuery, reloadCalendar } from "../queries";
+import { mailAccountsQuery, outboxQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
-import { sameOwner } from "../shared.ts";
-import { collectionLabel } from "../sharing";
+import { sameAccount } from "../shared.ts";
+import { useCollectionLabel } from "../davStatus";
 import { warningBox } from "../ui/classes";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
 import { useUnsaved } from "../unsaved";
@@ -38,7 +38,8 @@ type Props = {
 /** Creates or changes an event, next to the calendar. */
 export default function EventForm(props: Props) {
   const { form, timeZone, calendars } = props;
-  const restored = eventKeeper.get(form.restore);
+  // Asked for once: another form that is left takes its place there.
+  const [restored] = useState(() => eventKeeper.get(form.restore));
   const { edit } = form;
   // Loaded once: what changes meanwhile must not change the input. The server
   // notices it when saving.
@@ -58,7 +59,7 @@ export default function EventForm(props: Props) {
   if (writable.length === 0) {
     body = null; // the calendars are loading
   } else if (restored) {
-    body = <Fields {...props} close={close} calendars={restored.event ? sameOwner(writable, restored.event.calendarId) : writable} input={restored} />;
+    body = <Fields {...props} close={close} calendars={restored.event ? sameAccount(writable, restored.event.calendarId) : writable} input={restored} />;
   } else if (!edit) {
     const calendar = calendarForNew(writable)!;
     const fresh = newValues(form.day ?? today(Date.now(), timeZone), form.minutes ?? 9 * 60, timeZone, calendar.id);
@@ -66,7 +67,7 @@ export default function EventForm(props: Props) {
     body = <Fields {...props} close={close} calendars={writable} input={{ before: values, values }} />;
   } else if (event.data) {
     const values = toValues(event.data, timeZone);
-    body = <Fields {...props} close={close} calendars={sameOwner(writable, event.data.calendarId)} input={{ before: values, values, event: event.data }} />;
+    body = <Fields {...props} close={close} calendars={sameAccount(writable, event.data.calendarId)} input={{ before: values, values, event: event.data }} />;
   } else if (event.isError) {
     body = <NotLoaded error={event.error} gone={t.event.gone} />;
   }
@@ -88,6 +89,7 @@ export function calendarForNew(calendars: Calendar[]): Calendar | undefined {
 
 
 function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: Props & { input: Entered; close: Close }) {
+  const label = useCollectionLabel();
   // The first values stay, even if the page draws this again with others.
   const [first] = useState(input);
   const [v, setValues] = useState(input.values);
@@ -100,7 +102,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
   /** Nobody invites in the name of someone else. */
   const owner = calendars.find((c) => c.id === v.calendarId)?.owner;
   const values = owner ? { ...v, people: [] } : left.people.length > 0 ? { ...v, people: addPeople(v.people, left.people) } : v;
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const senders = possibleSenders(accounts, v.senderId);
   // The address from before may be one of a read-only account by now.
   const senderId = (senders.find((s) => s.id === v.senderId) ?? senders.find((s) => s.default) ?? senders[0])?.id ?? 0;
@@ -224,7 +226,7 @@ function Fields({ form, timeZone, calendars, onDone, onRestore, input, close }: 
         <Select value={v.calendarId} disabled={edit?.only} onChange={(e) => set({ calendarId: Number(e.target.value) })}>
           {calendars.map((c) => (
             <option key={c.id} value={c.id}>
-              {collectionLabel(c)}
+              {label(c)}
             </option>
           ))}
         </Select>

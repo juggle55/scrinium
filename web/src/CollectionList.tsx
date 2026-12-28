@@ -13,6 +13,8 @@ type Props<T extends Item> = {
   title: string;
   texts: CollectionTexts;
   items: T[];
+  /** The name to show, if it is not just that. */
+  label?: (item: T) => string;
   /** The colour of those that have one. */
   color?: (item: T) => string;
   /** Shows the result at once, and what the server says later. */
@@ -28,7 +30,7 @@ type Props<T extends Item> = {
 };
 
 /** Calendars or address books in the column, to hide, show and change them. */
-export default function CollectionList<T extends Item>({ title, texts, items, color, onHide, onCreate, onChange, trouble, note, fold }: Props<T>) {
+export default function CollectionList<T extends Item>({ title, texts, items, label = (item) => item.name, color, onHide, onCreate, onChange, trouble, note, fold }: Props<T>) {
   const hide = useMutation({ mutationFn: ({ item, hidden }: { item: T; hidden: boolean }) => onHide(item, hidden) });
   return (
     <FoldSection
@@ -49,11 +51,11 @@ export default function CollectionList<T extends Item>({ title, texts, items, co
           <div className="flex items-center rounded-row pl-2.5 hover:bg-selected/50">
             <Check checked={!item.hidden} onChange={(e) => hide.mutate({ item, hidden: !e.target.checked })} className="flex-1">
               {color && <Dot color={color(item)} size={10} />}
-              <span className={`min-w-0 truncate ${item.hidden ? "text-muted" : ""}`} title={item.name}>
-                {item.name}
+              <span className={`min-w-0 truncate ${item.hidden ? "text-muted" : ""}`} title={label(item)}>
+                {label(item)}
               </span>
             </Check>
-            {item.readOnly && <Lock label={t.davLogin.readOnly} />}
+            {item.readOnly && <Lock label={t.collections.readOnly} />}
             {onChange ? (
               <IconButton icon="drafts" iconSize={16} label={texts.changeOne({ name: item.name })} tone="plain" onClick={() => onChange(item)} />
             ) : (

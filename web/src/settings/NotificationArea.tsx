@@ -4,7 +4,7 @@ import { api, type NotifyDetail } from "../api";
 import { t } from "../i18n";
 import { notificationState, turnOn } from "../notifications";
 import { Failure, Marked } from "../parts";
-import { accountsQuery, notificationsQuery, reloadLogins, updateNow } from "../queries";
+import { mailAccountsQuery, notificationsQuery, reloadLogins, updateNow } from "../queries";
 import { navigate } from "../router";
 import { Button } from "../ui/Button";
 import { warningBox } from "../ui/classes";
@@ -16,7 +16,7 @@ import { usePreferences } from "./usePreferences";
 /** Whether this device shows new mail, and for all devices, which and how much. */
 export default function NotificationArea() {
   const settings = useQuery(notificationsQuery).data;
-  const accounts = useQuery(accountsQuery).data ?? [];
+  const accounts = useQuery(mailAccountsQuery).data ?? [];
   const { preferences, save, failure } = usePreferences();
   const [tested, setTested] = useState(false);
   const change = useMutation({
@@ -83,7 +83,7 @@ export default function NotificationArea() {
               {accounts.map((a) => (
                 <Check key={a.id} checked={!settings.silent.includes(a.id)} onChange={(e) => listen.mutate({ id: a.id, notify: e.target.checked })}>
                   <span className="min-w-0 break-words">
-                    {a.displayName}
+                    {a.name}
                     {!a.enabled && <span className="text-muted"> ({t.notifications.paused})</span>}
                   </span>
                 </Check>

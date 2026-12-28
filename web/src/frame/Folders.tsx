@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "../actions";
-import type { Account, Mailbox, Role, View } from "../api";
+import type { MailAccount } from "../accounts.ts";
+import type { Mailbox, Role, View } from "../api";
 import { useNow } from "../calendar/shown";
 import { sortFolders } from "../folders";
 import { pickedTime } from "../format";
@@ -9,7 +10,7 @@ import { together } from "../later";
 import { markAll } from "../markAll";
 import { Lock } from "../parts";
 import { mailboxPath, viewPath, views, type Place } from "../place.ts";
-import { accountsQuery, draftsQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, viewsQuery } from "../queries";
+import { mailAccountsQuery, draftsQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, viewsQuery } from "../queries";
 import { navigate } from "../router";
 import { stateOf } from "../rules.ts";
 import { accountPath, rulesPath } from "../settings/areas.ts";
@@ -50,7 +51,7 @@ function toggle(view: View) {
 
 /** Every kind of folder, of all accounts together, with an arrow that opens it per account. */
 export function AllFolders({ place }: { place: Place }) {
-  const accounts = useQuery(accountsQuery).data ?? [];
+  const accounts = useQuery(mailAccountsQuery).data ?? [];
   const summaries = useQuery(viewsQuery).data ?? [];
   const drafts = useQuery(draftsQuery).data?.length ?? 0;
   const open = opened.use();
@@ -99,7 +100,7 @@ export function AllFolders({ place }: { place: Place }) {
                   account && (
                     <FolderRow
                       key={p.accountId}
-                      name={account.displayName}
+                      name={account.name}
                       color={account.color}
                       count={p.unread}
                       countLabel={t.pages.unread({ n: p.unread })}
@@ -178,7 +179,7 @@ function OutboxRow({ current }: { current: boolean }) {
 }
 
 /** What keeps accounts from being synced. */
-function Problems({ accounts }: { accounts: Account[] }) {
+function Problems({ accounts }: { accounts: MailAccount[] }) {
   const statuses = useStatuses();
   const list = accounts.filter((a) => hasProblem(statuses.get(a.id)));
   if (list.length === 0) {
@@ -196,7 +197,7 @@ function Problems({ accounts }: { accounts: Account[] }) {
 }
 
 /** Leads to where it can be solved. */
-function Problem({ account, named = false }: { account: Account; named?: boolean }) {
+function Problem({ account, named = false }: { account: MailAccount; named?: boolean }) {
   const status = useStatuses().get(account.id);
   if (!hasProblem(status)) {
     return null;
@@ -206,7 +207,7 @@ function Problem({ account, named = false }: { account: Account; named?: boolean
       {named && (
         <span className="mb-0.5 flex items-center gap-2 font-semibold">
           <Dot color={account.color} />
-          <span className="truncate">{account.displayName}</span>
+          <span className="truncate">{account.name}</span>
         </span>
       )}
       {say(status?.lastError)}
@@ -215,21 +216,21 @@ function Problem({ account, named = false }: { account: Account; named?: boolean
 }
 
 /** While someone gets a holiday reply, nobody should forget it. */
-function Replies({ accounts, named = true }: { accounts: Account[]; named?: boolean }) {
+function Replies({ accounts, named = true }: { accounts: MailAccount[]; named?: boolean }) {
   const now = useNow();
-  const list = accounts.filter((a) => a.enabled && stateOf(a.autoReply, now) === "on");
+  const list = accounts.filter((a) => a.enabled && stateOf(a.mail.autoReply, now) === "on");
   if (list.length === 0) {
     return null;
   }
   return (
     <ul className={named ? "mt-3 border-t border-line pt-2" : ""}>
-      {list.map(({ id, color, displayName, autoReply }) => (
+      {list.map(({ id, color, name, mail: { autoReply } }) => (
         <li key={id}>
           <button type="button" data-away onClick={() => navigate(rulesPath(id))} className="block min-h-11 w-full rounded-row px-2.5 py-1.5 text-left text-12 break-words hover:underline">
             {named && (
               <span className="mb-0.5 flex items-center gap-2 font-semibold">
                 <Dot color={color} />
-                <span className="truncate">{displayName}</span>
+                <span className="truncate">{name}</span>
               </span>
             )}
             {autoReply?.until ? t.away.noteUntil({ until: pickedTime(autoReply.until) }) : t.away.note}
@@ -245,15 +246,15 @@ const icons: Record<Exclude<Role, "">, "inbox" | "sent" | "drafts" | "trash" | "
 };
 
 /** The folders of one account, its own ones as a tree. */
-export function AccountFolders({ account, place }: { account: Account; place: Place }) {
+export function AccountFolders({ account, place }: { account: MailAccount; place: Place }) {
   const mailboxes = useQuery(mailboxesQuery).data ?? [];
   const status = useStatuses().get(account.id);
   return (
-    <section aria-label={account.displayName}>
+    <section aria-label={account.name}>
       <h2 className="flex min-h-8 items-center gap-2 px-2.5 pb-1 text-12 font-semibold text-muted">
         <Dot color={account.color} />
-        <span className="min-w-0 flex-1 truncate" title={account.email}>
-          {account.displayName}
+        <span className="min-w-0 flex-1 truncate" title={account.mail.email}>
+          {account.name}
         </span>
         {account.readOnly && <Lock label={t.account.isReadOnly} />}
         {status?.state === "syncing" && <span className="font-normal">{t.pages.syncing}</span>}

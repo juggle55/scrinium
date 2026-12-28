@@ -18,7 +18,7 @@ import { askToRemind, isSent, useWaiting } from "./later";
 import { WaitingLine } from "./LaterLines";
 import MessageFrame from "./MessageFrame";
 import { printFrame } from "./print";
-import { accountsQuery, imageSendersQuery, mailboxesQuery, messageQuery } from "./queries";
+import { mailAccountsQuery, imageSendersQuery, mailboxesQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { useScreen } from "./screen";
 import { oauthProvider } from "./presets";
@@ -135,7 +135,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
   usePrintKey(active ? print : undefined);
 
   const start = useMutation({ mutationFn: compose, onError: (err) => notify(err.message, true) });
-  const accounts = useQuery(accountsQuery).data;
+  const accounts = useQuery(mailAccountsQuery).data;
   const answer = (mode: "reply" | "replyAll" | "forward" | "continue") => {
     if (accounts?.length === 0) {
       notify(t.received.noSender, true); // whoever has only what others share
@@ -150,7 +150,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
   const canWait = !waiting && own;
   const rule = ruleFor(m);
   // Gmail and Outlook.com have no such rules.
-  const canSort = !!rule && !own && !m.draft && !!accounts?.some((a) => a.id === m.accountId && !a.readOnly && !oauthProvider(a.imapHost));
+  const canSort = !!rule && !own && !m.draft && !!accounts?.some((a) => a.id === m.accountId && !a.readOnly && !oauthProvider(a.mail.imapHost));
   const latest = useRef<Commands["run"]>(undefined);
   latest.current = (what) => {
     switch (what) {

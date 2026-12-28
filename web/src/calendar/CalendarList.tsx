@@ -4,17 +4,21 @@ import { api, type Calendar } from "../api";
 import { useFold } from "../closedLists";
 import CollectionList from "../CollectionList";
 import { SharedCollections } from "../SharedCollections";
+import { useCollectionLabel } from "../davStatus";
 import { fullDateTime } from "../format";
 import { t } from "../i18n";
 import { calendarsQuery, updateNow } from "../queries";
 import { navigate } from "../router";
 import { areaPath } from "../settings/areas.ts";
 import { filled } from "../themes/data.ts";
+import { useCanCreate } from "../useShares";
 
 /** The calendars, below the small month. */
 export default function CalendarList() {
   const { data } = useQuery(calendarsQuery);
   const fold = useFold("calendar");
+  const canCreate = useCanCreate();
+  const label = useCollectionLabel();
   if (!data) {
     return null;
   }
@@ -25,16 +29,17 @@ export default function CalendarList() {
   const color = (c: Calendar) => filled(c.color).backgroundColor;
   return (
     <>
-      {/* Without a login, only those that need no server. */}
-      {(data.status || own.length > 0) && (
+      {/* Without an account, only those that need no server. */}
+      {(canCreate || own.length > 0) && (
         <CollectionList
           title={t.calendar.calendars}
           texts={t.calendar}
           items={own}
+          label={label}
           color={color}
           onHide={({ id, birthdays }, hidden) => hideNow(id, hidden, () => (birthdays ? api.updateBirthdays({ hidden }) : api.updateCalendar(id, { hidden })))}
           fold={fold()}
-          onCreate={() => showDialog({ kind: data.status ? "calendar" : "subscription" })}
+          onCreate={() => showDialog({ kind: canCreate ? "calendar" : "subscription" })}
           onChange={(calendar) => {
             if (calendar.birthdays) {
               navigate(areaPath("calendar"));

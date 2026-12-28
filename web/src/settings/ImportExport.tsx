@@ -2,12 +2,14 @@ import { useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { api, requestForm, type Import, type ImportProblem, type ImportSource, type ImportTarget } from "../api";
 import { say, t } from "../i18n";
-import { newTarget, targetFor, type Choice, type Place } from "../importTargets.ts";
+import { choiceOf, newTarget, targetFor, type Choice, type Place } from "../importTargets.ts";
 import { Failure } from "../parts";
-import { addressBooksQuery, calendarsQuery, davAccountQuery, importPreviewKey, importQuery, taskListsQuery } from "../queries";
+import { useCollectionLabel } from "../davStatus";
+import { addressBooksQuery, calendarsQuery, davAccountsQuery, importPreviewKey, importQuery, taskListsQuery } from "../queries";
 import { queryClient } from "../session";
 import { Button, LinkButton } from "../ui/Button";
 import { Check, Field, Select } from "../ui/Field";
+import { useForNew } from "../useShares";
 import { card, Section } from "./Section";
 
 const show = (current: Import | null) => queryClient.setQueryData(importQuery.queryKey, { import: current });
@@ -21,11 +23,11 @@ function readFiles(files: File[]): Promise<Import> {
 
 /** Brings events and contacts in from files, and saves all of them. */
 export default function ImportExport() {
-  const account = useQuery(davAccountQuery).data;
+  const accounts = useQuery(davAccountsQuery).data;
   const current = useQuery(importQuery).data?.import;
   const picker = useRef<HTMLInputElement>(null);
   const read = useMutation({ mutationFn: readFiles, onSuccess: show });
-  if (!account?.configured || !account.username || account.needsPassword) {
+  if (!accounts?.some((a) => a.dav.hasPassword)) {
     return null;
   }
   const busy = current?.state === "running" || current?.state === "undoing";
@@ -70,9 +72,11 @@ function Plan({ current }: { current: Import }) {
   const books = useQuery(addressBooksQuery).data?.addressBooks;
   const [choices, setChoices] = useState<Record<number, Choice>>({});
   const [replace, setReplace] = useState(false);
+  const accounts = useForNew();
+  const label = useCollectionLabel();
   const ready = !!calendars && !!lists && !!books;
   const places = (s: ImportSource): Place[] => ((s.kind === "events" ? calendars : s.kind === "tasks" ? lists : books) ?? []).filter((p) => !p.readOnly && !p.owner);
-  const targets: ImportTarget[] = current.sources.map((s, i) => targetFor(s, places(s), choices[i], i, t.transfer.unnamed));
+  const targets: ImportTarget[] = current.sources.map((s, i) => targetFor(s, places(s), accounts.map((a) => a.id), choices[i], i, t.transfer.unnamed));
   const somewhere = targets.some((x) => x.collectionId || x.newName);
   const preview = useQuery({
     queryKey: [...importPreviewKey, current.id, current.added, targets],
@@ -102,16 +106,23 @@ function Plan({ current }: { current: Import }) {
               {s.entries > 0 && (
                 <Field label={t.transfer.into}>
                   <Select
-                    value={target.collectionId ? String(target.collectionId) : target.newName ? "new" : "none"}
-                    onChange={(e) => setChoices({ ...choices, [i]: e.target.value === "new" || e.target.value === "none" ? e.target.value : Number(e.target.value) })}
+                    value={String(choiceOf(target))}
+                    onChange={(e) => setChoices({ ...choices, [i]: (Number(e.target.value) || e.target.value) as Choice })}
                   >
                     {places(s).map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {label(c)}
                       </option>
                     ))}
-                    {newTarget(s, places(s), i, t.transfer.unnamed) && (
-                      <option value="new">{(s.kind === "events" ? t.transfer.newCalendar : s.kind === "tasks" ? t.transfer.newTaskList : t.transfer.newAddressBook)({ name: s.name || t.transfer.unnamed })}</option>
+                    {accounts.map(
+                      (a) =>
+                        newTarget(s, places(s), a.id, i, t.transfer.unnamed) && (
+                          <option key={a.id} value={`new:${a.id}`}>
+                            {(s.kind === "events" ? t.transfer.newCalendar : s.kind === "tasks" ? t.transfer.newTaskList : t.transfer.newAddressBook)({
+                              name: accounts.length > 1 ? t.collections.inAccount({ account: a.name, name: s.name || t.transfer.unnamed }) : s.name || t.transfer.unnamed,
+                            })}
+                          </option>
+                        ),
                     )}
                     <option value="none">{t.transfer.leaveOut}</option>
                   </Select>

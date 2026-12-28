@@ -26,7 +26,7 @@ test("groups are found by the beginnings of words", () => {
 });
 
 test("who can be put where", () => {
-  const book = (id: number, change: Partial<AddressBook> = {}): AddressBook => ({ id, name: "", readOnly: false, serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0, ...change });
+  const book = (id: number, change: Partial<AddressBook> = {}): AddressBook => ({ id, accountId: change.owner ? null : 1, name: "", readOnly: false, serverReadOnly: false, hidden: false, contacts: 0, unreadable: 0, ...change });
   const owner = { name: "anna", shareId: 1 } as AddressBook["owner"];
   const books = [book(1), book(2, { readOnly: true }), book(3, { owner }), book(4)];
   const [mine, readOnly, annas, other] = [1, 2, 3, 4].map((b) => ({ addressBookId: b }));
@@ -34,6 +34,7 @@ test("who can be put where", () => {
   assert.deepEqual([mine, annas].map((c) => canChange(group({ addressBookId: 3 }), c, books)), [false, true]);
   assert.equal(canChange(group({ addressBookId: 2 }), mine, books), false);
   assert.deepEqual([mine, readOnly, annas].map((c) => canChange(group({ id: 0, addressBookId: 0 }), c, books)), [true, false, true]); // the contact changes
+  assert.equal(canChange(group({}), { addressBookId: 5 }, [...books, book(5, { accountId: 2 })]), false); // another server
 });
 
 test("order, keys and members", () => {

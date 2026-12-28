@@ -1,0 +1,491 @@
+package db
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/juggle55/scrinium/internal/db/dbtest"
+)
+
+// plain opens a database as Open does, but does not update it.
+func plain(t testing.TB, path string) *sql.DB {
+	t.Helper()
+	database, err := sql.Open(driverName, dsn(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	database.SetMaxOpenConns(1)
+	t.Cleanup(func() { database.Close() })
+	return database
+}
+
+func contents(t testing.TB, path string) map[string][]dbtest.Row {
+	t.Helper()
+	database := plain(t, path)
+	defer database.Close()
+	return dbtest.Contents(t, database)
+}
+
+// gone are the columns that later versions no longer have.
+var gone = map[string][]string{
+	"messages": {"sent_at", "modseq"}, "mailboxes": {"subscribed"}, "outbox": {"error"}, "push_devices": {"last_sent_at"},
+}
+
+// compare finds every row of before again in after, with the same values in the columns that are
+// still there. Only what allowed says may be different. New columns do not matter.
+func compare(t *testing.T, before, after map[string][]dbtest.Row, allowed func(table, column, old, new string) bool) {
+	t.Helper()
+	for table, rows := range before {
+		now, exists := after[table]
+		if table == "schema_migrations" {
+			now = now[:min(len(now), len(rows))]
+		}
+		if !exists || len(rows) != len(now) {
+			t.Errorf("%s had %d rows and has %d", table, len(rows), len(now))
+			continue
+		}
+		for i, row := range rows {
+			for column, old := range row {
+				new, exists := now[i][column]
+				if !exists && !slices.Contains(gone[table], column) {
+					t.Fatalf("%s.%s is gone", table, column)
+				}
+				if exists && new != old && !allowed(table, column, old, new) {
+					t.Errorf("%s.%s, row %d: %.200s, was %.200s", table, column, i, new, old)
+				}
+			}
+		}
+	}
+}
+
+// readAgain is what 0038 to 0040 want to be read again in the background, and the time that 0042
+// brings into the form of the others.
+func readAgain(table, column, old, new string) bool {
+	return table == "messages" && (column == "returned_at" || column == "listed_at") && strings.Contains(old, "10:00:00.123Z") && strings.HasSuffix(new, "10:00:00Z")
+}
+
+func TestUpdateLosesNothing(t *testing.T) {
+	t.Parallel()
+	for _, version := range dbtest.Versions {
+		t.Run(fmt.Sprint("from ", version), func(t *testing.T) {
+			t.Parallel()
+			path := dbtest.Filled(t, version)
+			before := contents(t, path)
+			database, err := Open(t.Context(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dbtest.CheckAtEnd(t, database)
+			compare(t, before, dbtest.Contents(t, database), readAgain)
+			// The schema is the same as in a new installation.
+			fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), "fresh.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer fresh.Close()
+			a, b := schema(t, database), schema(t, fresh)
+			for _, s := range a {
+				if !slices.Contains(b, s) {
+					t.Errorf("a new database does not have\n%s", s)
+				}
+			}
+			if len(a) != len(b) {
+				t.Errorf("%d tables and indexes, and %d in a new database", len(a), len(b))
+			}
+		})
+	}
+}
+
+// schema is without the table that dbtest writes in its own words.
+func schema(t testing.TB, database *sql.DB) (out []string) {
+	t.Helper()
+	rows, err := database.Query(`SELECT COALESCE(sql, name) FROM sqlite_schema WHERE name <> 'schema_migrations' ORDER BY type, name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// What Go never writes, and what the rules of 0042 and 0043 make of it.
+func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the log
+	path := dbtest.Filled(t, 41)
+	dbtest.Exec(t, path,
+		`UPDATE mailboxes SET role = 'nonsense' WHERE id = 12`,
+		`UPDATE users SET contact_order = '', notify_detail = 'all', color_mode = 'blue' WHERE id = 2`,
+		`UPDATE drafts SET notice = 'what', remind_after = 60, remind_at = '2027-01-01T00:00:00.000Z' WHERE id = 10`,
+		`UPDATE later SET state = 'lost' WHERE account_id = 1 AND message_id = 'x'`,
+		`UPDATE outbox SET error_text = '', error = 'It said "no"' WHERE user_id = 1 AND state = 'failed'`)
+	before := contents(t, path)
+
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	database, err := Open(t.Context(), path)
+	slog.SetDefault(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbtest.CheckAtEnd(t, database)
+
+	changed := map[string]string{}
+	compare(t, before, dbtest.Contents(t, database), func(table, column, old, new string) bool {
+		if !readAgain(table, column, old, new) {
+			changed[table+"."+column] = new
+		}
+		return true
+	})
+	want := map[string]string{
+		"mailboxes.role": "<nil> <nil>", "users.contact_order": "string last", "users.notify_detail": "string none", "users.color_mode": "string system",
+		"drafts.notice": "string ", "drafts.remind_after": "int64 0", "later.state": "string away", "outbox.error_text": `string [{"text":"It said \"no\""}]`,
+	}
+	if !maps.Equal(changed, want) {
+		t.Errorf("changed %q", changed)
+	}
+	if n := strings.Count(log.String(), "has repaired rows"); n != len(want) || strings.Count(log.String(), "rows=1") != n {
+		t.Errorf("the log says\n%s", log.String())
+	}
+	// And from now on:
+	for _, wrong := range []string{
+		`UPDATE mailboxes SET role = 'nonsense'`, `UPDATE users SET contact_order = ''`, `UPDATE users SET notify_detail = 'all'`, `UPDATE users SET color_mode = 'blue'`,
+		`UPDATE drafts SET notice = 'what'`, `UPDATE drafts SET remind_after = 60, remind_at = 'x'`, `UPDATE later SET state = 'lost'`,
+	} {
+		if _, err := database.Exec(wrong); err == nil || !strings.Contains(err.Error(), "CHECK") {
+			t.Errorf("%s: %v", wrong, err)
+		}
+	}
+}
+
+// steps are the migrations that a database does not have yet.
+func steps(t testing.TB, database *sql.DB) []migration {
+	t.Helper()
+	list, _, err := pending(context.Background(), database)
+	if err != nil || len(list) == 0 {
+		t.Fatalf("%d migrations, %v", len(list), err)
+	}
+	return list
+}
+
+func same(t *testing.T, when, path string, before map[string][]dbtest.Row, then []string) {
+	t.Helper()
+	database := plain(t, path)
+	defer database.Close()
+	if !reflect.DeepEqual(schema(t, database), then) || !reflect.DeepEqual(dbtest.Contents(t, database), before) {
+		t.Errorf("%s: the database is not as before", when)
+	}
+	dbtest.Check(t, database)
+}
+
+func copyFile(t testing.TB, from, to string) {
+	t.Helper()
+	in, err := os.Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	out, err := os.Create(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A mistake or the end of the power after each step leaves the old state, and the next start
+// makes the new one of it.
+func TestUpdateIsInterrupted(t *testing.T) {
+	t.Parallel()
+	for _, version := range dbtest.Versions {
+		t.Run(fmt.Sprint("from ", version), func(t *testing.T) {
+			t.Parallel()
+			path := dbtest.Filled(t, version)
+			before := contents(t, path)
+			database := plain(t, path)
+			then := schema(t, database)
+			list := steps(t, database)
+			conn, err := database.Conn(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range len(list) + 1 {
+				broken := append(slices.Clone(list[:i]), migration{99, "broken", `INSERT INTO nothing VALUES (1)`})
+				if _, err := applyAll(t.Context(), conn, broken); err == nil || !strings.Contains(err.Error(), "0099_broken") {
+					t.Fatalf("after %d steps: %v", i, err)
+				}
+				// The files as they are in the middle of it are what the next start finds.
+				tx, err := conn.BeginTx(t.Context(), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, m := range list[:i] {
+					if _, err := tx.Exec(m.body); err != nil {
+						t.Fatal(err)
+					}
+				}
+				crashed := filepath.Join(t.TempDir(), "crashed.db")
+				copyFile(t, path, crashed)
+				copyFile(t, path+"-wal", crashed+"-wal")
+				if err := tx.Rollback(); err != nil {
+					t.Fatal(err)
+				}
+				same(t, fmt.Sprintf("power off after %d steps", i), crashed, before, then)
+				after, err := Open(t.Context(), crashed)
+				if err != nil {
+					t.Fatalf("the next start after %d steps: %v", i, err)
+				}
+				compare(t, before, dbtest.Contents(t, after), readAgain)
+				after.Close()
+			}
+			conn.Close()
+			database.Close()
+			same(t, "after all mistakes", path, before, then)
+		})
+	}
+}
+
+// With less room than it needs, an update changes nothing. SQLite says the same when the
+// database may not grow as when the disk is full.
+func TestUpdateOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	path := dbtest.Filled(t, 33)
+	before := contents(t, path)
+	database := plain(t, path)
+	then := schema(t, database)
+	var pages int
+	if err := database.QueryRow(`SELECT page_count FROM pragma_page_count`).Scan(&pages); err != nil {
+		t.Fatal(err)
+	}
+	refused := 0
+	for ; ; refused++ {
+		if _, err := database.Exec(fmt.Sprintf(`PRAGMA max_page_count = %d`, pages+refused)); err != nil {
+			t.Fatal(err)
+		}
+		err := migrate(t.Context(), database)
+		if err == nil {
+			break
+		}
+		if !IsFull(err) {
+			t.Fatalf("%d pages more: %v", refused, err)
+		}
+		if !reflect.DeepEqual(schema(t, database), then) || !reflect.DeepEqual(dbtest.Contents(t, database), before) {
+			t.Fatalf("%d pages more: something has changed", refused)
+		}
+		var on bool
+		if err := database.QueryRow(`PRAGMA foreign_keys`).Scan(&on); err != nil || !on {
+			t.Fatalf("foreign keys are off after a failure, %v", err)
+		}
+	}
+	if refused == 0 {
+		t.Error("the update needed no room, so this has tested nothing")
+	}
+	compare(t, before, dbtest.Contents(t, database), readAgain)
+	dbtest.Check(t, database)
+}
+
+func TestUpdateRefusesRowsThatReferToNothing(t *testing.T) {
+	t.Parallel()
+	path := dbtest.Filled(t, 41)
+	dbtest.Exec(t, path, `PRAGMA foreign_keys = OFF`, `INSERT INTO uploads (draft_id, name, type, size, data) VALUES (999, '', '', 0, x'')`)
+	before := contents(t, path)
+	database, err := Open(t.Context(), path)
+	if err == nil {
+		database.Close()
+	}
+	if err == nil || !strings.Contains(err.Error(), "nothing was changed: 1 rows of uploads refer to rows of drafts") {
+		t.Errorf("err = %v", err)
+	}
+	if !reflect.DeepEqual(contents(t, path), before) {
+		t.Error("something has changed")
+	}
+}
+
+// A table that others refer to can be built anew without losing what they have.
+func TestBuildingATableAnew(t *testing.T) {
+	t.Parallel()
+	path := dbtest.Filled(t, 41)
+	before := contents(t, path)
+	database := plain(t, path)
+	conn, err := database.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(t.Context(), `PRAGMA foreign_keys = OFF`); err != nil { // as migrate does
+		t.Fatal(err)
+	}
+	if _, err := applyAll(t.Context(), conn, []migration{{99, "anew", `
+		CREATE TABLE templates_new (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			name TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, rich TEXT, updated_at TEXT NOT NULL);
+		INSERT INTO templates_new SELECT * FROM templates;
+		DROP TABLE templates;
+		ALTER TABLE templates_new RENAME TO templates;
+		CREATE TABLE drafts_new AS SELECT * FROM drafts;
+		DROP TABLE drafts;
+		CREATE TABLE drafts (id INTEGER PRIMARY KEY AUTOINCREMENT);
+		INSERT INTO drafts SELECT id FROM drafts_new;
+		DROP TABLE drafts_new;`}}); err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	after := dbtest.Contents(t, database)
+	for _, table := range []string{"templates", "uploads", "draft_copies", "outbox"} { // the last three refer to drafts
+		if !reflect.DeepEqual(after[table], before[table]) {
+			t.Errorf("%s: %v, was %v", table, after[table], before[table])
+		}
+	}
+}
+
+func TestNewerDatabaseIsRefused(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "test.db")
+	database, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO schema_migrations (version, name) VALUES (?, 'later')`, LatestVersion()+1); err != nil {
+		t.Fatal(err)
+	}
+	database.Close()
+	if database, err := Open(t.Context(), path); !errors.Is(err, ErrNewer) {
+		t.Errorf("err = %v", err)
+		if err == nil {
+			database.Close()
+		}
+	}
+}
+
+// Every repair belongs to a migration, and is counted with a query that this version can run.
+func TestRepairsBelongToMigrations(t *testing.T) {
+	t.Parallel()
+	files, _ := fs.Glob(migrationFS, "migrations/*.sql")
+	for version := range repairs {
+		if !slices.ContainsFunc(files, func(f string) bool { return strings.HasPrefix(f, fmt.Sprintf("migrations/%04d_", version)) }) {
+			t.Errorf("there is no migration %d", version)
+		}
+	}
+}
+
+func TestShrink(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "test.db")
+	database, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbtest.CheckAtEnd(t, database)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := database.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	size := func() int64 {
+		t.Helper()
+		exec(`PRAGMA wal_checkpoint`)
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Size() >> 20
+	}
+	exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'a', 'x')`)
+	exec(`INSERT INTO drafts (id, user_id, body, created_at, updated_at) VALUES (1, 1, 'stays', '', '')`)
+	add := func(id, megabytes int) {
+		exec(`INSERT INTO uploads (id, draft_id, name, type, size, data) VALUES (?, 1, '', '', 0, zeroblob(?))`, id, megabytes<<20)
+	}
+	add(1, 30)
+	add(2, 60)
+	exec(`DELETE FROM uploads WHERE id = 1`)
+	Shrink(t.Context(), database, path)
+	if n := size(); n < 90 {
+		t.Errorf("%d MB: a little empty space is no reason", n)
+	}
+	exec(`DELETE FROM uploads`)
+	if n := size(); n < 90 {
+		t.Errorf("%d MB: SQLite gives space back by itself, so Shrink is not needed", n)
+	}
+	Shrink(t.Context(), database, path)
+	if n := size(); n > 2 {
+		t.Errorf("%d MB after shrinking", n)
+	}
+	exec(`UPDATE users SET name = 'b'`) // the next change begins the -wal file anew
+	if info, err := os.Stat(path + "-wal"); err != nil || info.Size() > 17<<20 {
+		t.Errorf("the -wal file has %d MB, %v", info.Size()>>20, err)
+	}
+}
+
+func TestDiskIsFull(t *testing.T) {
+	t.Parallel()
+	database, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbtest.CheckAtEnd(t, database)
+	if _, err := database.Exec(`INSERT INTO settings (key, value) VALUES ('large', hex(zeroblob(100000))); PRAGMA max_page_count = 1`); err != nil {
+		t.Fatal(err)
+	}
+	const add = `INSERT INTO settings (key, value) VALUES ('new', hex(zeroblob(200000)))`
+	if _, err := database.Exec(add); !IsFull(fmt.Errorf("wrapped: %w", err)) {
+		t.Errorf("err = %v", err)
+	}
+	if IsFull(nil) || IsFull(sql.ErrNoRows) {
+		t.Error("not every error is a full disk")
+	}
+	// Whoever deletes something can go on.
+	if _, err := database.Exec(`DELETE FROM settings WHERE key = 'large'; INSERT INTO settings (key, value) VALUES ('small', 'x')`); err != nil {
+		t.Error(err)
+	}
+}
+
+// How long an update takes with a large mailbox, and that nothing is lost:
+//
+//	SCRINIUM_MEASURE=1 go test ./internal/db -run MeasureUpdate -v
+func TestMeasureUpdate(t *testing.T) {
+	if os.Getenv("SCRINIUM_MEASURE") == "" {
+		t.Skip("SCRINIUM_MEASURE is not set")
+	}
+	for _, version := range dbtest.Versions {
+		path := dbtest.Filled(t, version)
+		dbtest.Exec(t, path, `INSERT INTO messages (mailbox_id, uid, modseq, message_id, in_reply_to, thread_key, subject, from_name, from_addr, to_json, cc_json, sent_at, received_at, size, flags, seen, snippet, conversation)
+			WITH RECURSIVE n (i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 50099)
+			SELECT 10 + i % 3, i, i, hex(randomblob(12)) || '@example.test', iif(i % 3, NULL, 'a@example.test'), iif(i % 3, NULL, 'a@example.test'), 'Subject of message ' || i || hex(randomblob(8)), 'Sender ' || i % 500,
+				'sender' || i % 500 || '@example.test', '[{"name":"Me","addr":"me@example.test"}]', '[]', '2026-01-01T00:00:00Z', strftime('%Y-%m-%dT%H:%M:%SZ', 1700000000 + i * 1000, 'unixepoch'),
+				i, iif(i % 20, '\Seen', ''), i % 20 > 0, iif(i % 4, NULL, hex(randomblob(90))), 1000 + i FROM n`)
+		before := contents(t, path)
+		size, _ := os.Stat(path)
+		started := time.Now()
+		database, err := Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		took := time.Since(started)
+		compare(t, before, dbtest.Contents(t, database), readAgain)
+		dbtest.Check(t, database)
+		database.Close()
+		t.Logf("from version %d, %d messages, %d MB: %v", version, len(before["messages"]), size.Size()>>20, took.Round(time.Millisecond))
+	}
+}

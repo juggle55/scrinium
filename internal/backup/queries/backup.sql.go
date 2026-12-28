@@ -57,7 +57,7 @@ func (q *Queries) ForgetMadeAt(ctx context.Context) error {
 }
 
 const holdBack = `-- name: HoldBack :execrows
-UPDATE outbox SET state = 'unclear', error = '', error_text = ? WHERE state <> 'sent'
+UPDATE outbox SET state = 'unclear', error_text = ? WHERE state <> 'sent'
 `
 
 // Those that are sent only wait for their copy, which is looked for before it is stored.

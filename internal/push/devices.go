@@ -55,8 +55,6 @@ type Device struct {
 	ID        int64  `json:"id"`
 	Name      string `json:"name"`
 	CreatedAt string `json:"createdAt"`
-	// LastSentAt is when a notification was last sent there, or empty.
-	LastSentAt string `json:"lastSentAt"`
 	// Current is the browser that asks.
 	Current bool `json:"current"`
 }
@@ -219,7 +217,7 @@ func (s *Store) Devices(ctx context.Context, userID, sessionID int64) ([]Device,
 	}
 	list := []Device{}
 	for _, d := range rows {
-		list = append(list, Device{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt, LastSentAt: d.LastSentAt, Current: d.Current})
+		list = append(list, Device{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt, Current: d.Current})
 	}
 	return list, nil
 }
@@ -322,8 +320,4 @@ func (s *Store) Unread(ctx context.Context, userID, sessionID int64) (*int, erro
 func (s *Store) forget(ctx context.Context, t target) error {
 	hash := sha256.Sum256([]byte(t.endpoint.String()))
 	return s.q.ForgetSubscription(ctx, queries.ForgetSubscriptionParams{ID: t.id, EndpointHash: hash[:]})
-}
-
-func (s *Store) sent(ctx context.Context, id int64) error {
-	return s.q.SetLastSent(ctx, queries.SetLastSentParams{LastSentAt: db.Timestamp(time.Now()), ID: id})
 }

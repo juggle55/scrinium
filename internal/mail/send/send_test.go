@@ -197,6 +197,13 @@ func (e *env) outbox() []Item {
 	return list
 }
 
+// attempts is how often the only message in the outbox was tried without success.
+func (e *env) attempts() (n int) {
+	e.t.Helper()
+	e.must(e.db.QueryRow(`SELECT attempts FROM outbox`).Scan(&n))
+	return n
+}
+
 // wait returns the outbox as soon as ok accepts it.
 func (e *env) wait(what string, ok func([]Item) bool) []Item {
 	e.t.Helper()
@@ -428,8 +435,8 @@ func TestRestart(t *testing.T) {
 	e.must(e.service.Start())
 	list := e.wait("after a crash", in(Unclear))
 
-	// Before migration 0012 there was only the text.
-	_, err = e.db.Exec(`UPDATE outbox SET error = 'Old text.', error_text = ''`)
+	// Before migration 0012 there was only the text. 0043 makes this of it.
+	_, err = e.db.Exec(`UPDATE outbox SET error_text = '[{"text":"Old text."}]'`)
 	e.must(err)
 	if old := e.outbox()[0].Error; old.String() != "Old text." || old[0].Code != "" {
 		t.Errorf("old error = %+v", old)
@@ -451,7 +458,7 @@ func TestStoppingDoesNotCountAsFailure(t *testing.T) {
 	e.must(e.service.Start())
 	e.wait("connecting", in(Sending))
 	e.service.Close()
-	if list := e.outbox(); !in(Queued)(list) || list[0].Attempts != 0 || list[0].Error != nil {
+	if list := e.outbox(); !in(Queued)(list) || e.attempts() != 0 || list[0].Error != nil {
 		t.Errorf("outbox = %+v", list)
 	}
 }
@@ -467,7 +474,7 @@ func testCopyIsRepeated(t *testing.T, saveErr error) {
 	e.saveErr = saveErr
 	e.queue("bob@x.test")
 	e.must(e.service.Start())
-	e.wait("copy failed twice", func(l []Item) bool { return in(Sent)(l) && l[0].Attempts > 1 })
+	e.wait("copy failed twice", func(l []Item) bool { return in(Sent)(l) && e.attempts() > 1 })
 	if e.drafts() != 0 {
 		t.Error("the draft of a sent message is still there")
 	}

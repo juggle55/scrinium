@@ -38,7 +38,6 @@ type Item struct {
 	Subject       string      `json:"subject"`
 	State         State       `json:"state"`
 	Error         phrase.Text `json:"error,omitempty"` // of the last attempt
-	Attempts      int         `json:"attempts"`
 	NextAttemptAt string      `json:"nextAttemptAt"`
 	CreatedAt     string      `json:"createdAt"`
 	// Editable is false for messages that Scrinium has written, such as the
@@ -394,15 +393,13 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	list := []Item{}
 	for _, r := range rows {
 		i := Item{
-			ID: r.ID, AccountID: r.AccountID, Subject: r.Subject, State: State(r.State), Attempts: r.Attempts, NextAttemptAt: r.NextAttemptAt,
+			ID: r.ID, AccountID: r.AccountID, Subject: r.Subject, State: State(r.State), NextAttemptAt: r.NextAttemptAt,
 			CreatedAt: r.CreatedAt, Editable: r.Editable, ScheduledAt: r.SendAt, SenderID: r.SenderID,
 		}
 		if r.ErrorText != "" {
 			if err := json.Unmarshal([]byte(r.ErrorText), &i.Error); err != nil {
 				return nil, err
 			}
-		} else if r.Error != "" {
-			i.Error = phrase.Untranslated(r.Error)
 		}
 		var to []string
 		if err := json.Unmarshal([]byte(r.Recipients), &to); err != nil {

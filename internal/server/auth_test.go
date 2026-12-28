@@ -14,6 +14,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 )
 
 const goodLogin = `{"name":"alice","password":"correct horse battery"}`
@@ -25,7 +26,7 @@ func newTestServer(t *testing.T, opts Options) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { database.Close() })
+	dbtest.CheckAtEnd(t, database)
 	opts.DB, opts.Auth = database, auth.New(database)
 	if opts.Accounts == nil {
 		opts.Accounts = accounts.NewStore(database, testBox(t))

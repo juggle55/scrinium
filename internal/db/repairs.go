@@ -13,4 +13,13 @@ var repairs = map[int][]repair{
 	42: {
 		{what: "folders with an unknown purpose, which are ordinary ones now", count: `SELECT COUNT(*) FROM mailboxes WHERE role NOT IN ('inbox', 'sent', 'drafts', 'trash', 'junk', 'archive', 'later')`},
 	},
+	43: {
+		{what: "users with an unknown order of contacts, who have the usual one now", count: `SELECT COUNT(*) FROM users WHERE contact_order NOT IN ('last', 'first')`},
+		{what: "users with an unknown choice for notifications, which say as little as possible now", count: `SELECT COUNT(*) FROM users WHERE notify_detail NOT IN ('subject', 'sender', 'none')`},
+		{what: "users with neither light nor dark, who have what their device says now", count: `SELECT COUNT(*) FROM users WHERE color_mode NOT IN ('system', 'light', 'dark')`},
+		{what: "drafts with an unknown notice, which have none now", count: `SELECT COUNT(*) FROM drafts WHERE notice NOT IN ('', 'changedElsewhere', 'changedTwice', 'notOnServer', 'copyRefused', 'copyUnknown')`},
+		{what: "drafts with two times to remind, of which the exact one stays", count: `SELECT COUNT(*) FROM drafts WHERE remind_after <> 0 AND remind_at <> ''`},
+		{what: "messages that were put away in an unknown state, which come back when they are due", count: `SELECT COUNT(*) FROM later WHERE state NOT IN ('away', 'returning', 'back')`},
+		{what: "unsent messages whose error has moved to another column", count: `SELECT COUNT(*) FROM outbox WHERE error <> '' AND error_text = ''`},
+	},
 }

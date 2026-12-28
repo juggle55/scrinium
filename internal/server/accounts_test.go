@@ -21,6 +21,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth/authtest"
 	"github.com/juggle55/scrinium/internal/dav/davtest"
 	"github.com/juggle55/scrinium/internal/db"
+	"github.com/juggle55/scrinium/internal/db/dbtest"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
 
@@ -56,7 +57,7 @@ func newAccountServer(t *testing.T, box *secrets.Box) *accountServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { database.Close() })
+	dbtest.CheckAtEnd(t, database)
 	s := &accountServer{t: t, db: database}
 	users := auth.New(database)
 	s.opts = withMail(Options{DB: database, Auth: users, Accounts: accounts.NewStore(database, box), Frontend: fstest.MapFS{}})

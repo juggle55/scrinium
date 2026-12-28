@@ -239,8 +239,17 @@ draft=$(call POST /api/v1/drafts '{}' | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
 curl -sSk --fail-with-body $caddy -H "Origin: $base" -H "Cookie: $cookie" -F "draftId=$draft" -F "file=@-;filename=big.txt" "$base/api/v1/uploads" < big.txt | grep -q big.txt || fail "no upload"
 if curl -sk -o /dev/null --fail $caddy -H "Origin: https://other.example" -H "Content-Type: application/json" --data-binary '{}' "$base/api/v1/auth/login"; then fail "another site can log in"; fi
 curl -sk -o /dev/null $caddy -H "Origin: $base" -H "X-Forwarded-For: 6.6.6.6" -H "Content-Type: application/json" --data-binary '{"name":"me","password":"wrong"}' "$base/api/v1/auth/login"
-$engine logs scrinium 2>&1 | grep 'failed login' | tail -n 1 | tee login.log
-if grep -q '6\.6\.6\.6\|10\.231\.64\.200' login.log || ! grep -q 'ip=[0-9]' login.log; then fail "Scrinium does not know who asks"; fi
+who=$($engine logs scrinium 2>&1 | grep 'failed login' | tail -n 1 | sed -n 's/.* ip=\([0-9a-f.:]*\).*/\1/p')
+echo "Scrinium sees $who"
+case $who in
+'') fail "Scrinium does not know who asks" ;;
+6.6.6.6) fail "Scrinium believes an address that the client has made up" ;;
+10.231.64.200)
+  # Podman without root passes on what arrives at a port from within the network of the container,
+  # so everyone has Caddy's own address. compose.caddy.yaml says what that means.
+  [ "$engine" = podman ] || fail "Scrinium takes everyone for Caddy ($who)"
+  ;;
+esac
 
 step "Without the calendar"
 down

@@ -8,6 +8,9 @@ export type DAVAccount = Account & { dav: AccountDAV };
 export const withMail = (accounts: Account[]): MailAccount[] => accounts.filter((a): a is MailAccount => !!a.mail);
 export const withDAV = (accounts: Account[]): DAVAccount[] => accounts.filter((a): a is DAVAccount => !!a.dav);
 
+/** What is in the round button of an account: the first letter or number of its name. */
+export const letterOf = ({ name }: { name: string }) => /[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? "?";
+
 /** Those that can get another calendar, list of tasks or address book. */
 export const forNewCollections = (accounts: DAVAccount[]): DAVAccount[] => accounts.filter((a) => a.enabled && !a.readOnly);
 

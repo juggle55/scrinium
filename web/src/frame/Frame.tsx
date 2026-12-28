@@ -10,9 +10,11 @@ import type { MailShare } from "../shared.ts";
 import { BottomBar } from "../ui/BottomBar";
 import { Drawer, DrawerContent } from "../ui/Drawer";
 import { FolderRow } from "../ui/FolderRow";
-import { Column, ColumnContent, columnLabel, columnTitle, CreateButton } from "./Column";
+import { Column, ColumnContent, columnLabel, columnTitle } from "./Column";
 import { useHasTasks } from "../tasks/useTasks.ts";
-import { Accounts, Rail, useUnread } from "./Rail";
+import { Rail } from "./Rail";
+import { useUnread } from "./statuses";
+import { UserMenu } from "./UserMenu";
 
 type Props = {
   user: User;
@@ -22,7 +24,7 @@ type Props = {
   opened?: Open;
   /** Where in the mail the user is, also while searching or writing. */
   context: Place;
-  /** The account that is chosen there, or 0 for all. */
+  /** The account whose folder is open there, or 0 for all. */
   chosen: number;
   /** What is chosen there of the things that others share. */
   share?: MailShare;
@@ -43,7 +45,7 @@ export default function Frame({ user, place, opened, context, chosen, share, chi
     <div data-page={screen === "phone" && (bottom || opened === "message" || place.draft) ? "bar" : ""} className={`flex h-full flex-col ${screen === "phone" ? "bg-surface-side" : ""}`}>
       <NewVersion />
       <div className="flex min-h-0 flex-1">
-        {rail && <Rail part={place.part} chosen={place.part === "mail" ? chosen : undefined} share={place.part === "mail" ? share : undefined} />}
+        {rail && <Rail user={user} place={place} context={context} chosen={chosen} />}
         {column && <Column place={context} chosen={chosen} share={share} user={user} />}
         {children}
         {today && <TodayColumn />}
@@ -71,7 +73,7 @@ function Parts({ place }: { place: Place }) {
   );
 }
 
-/** The folders where they have no column of their own. On phones, it also has what is in the rail otherwise. */
+/** The folders where they have no column of their own. On phones, it also has the user and the settings, which are in the rail otherwise. */
 function FrameDrawer({ user, place, context, chosen, share, phone }: Omit<Props, "opened" | "children"> & { phone: boolean }) {
   useEffect(
     () => () => {
@@ -88,19 +90,16 @@ function FrameDrawer({ user, place, context, chosen, share, phone }: Omit<Props,
   // The page of the settings has the areas itself, so the drawer leads back to the mail.
   const settings = place.part === "settings";
   const shown: Place = settings ? { part: "mail", path: place.path } : context;
-  const mail = place.part === "mail" || settings;
   return (
     <Drawer label={t.menu} onClose={closeDrawer} className={phone ? undefined : "ml-16 w-76"}>
       {/* What is open already closes the drawer, too. */}
       <div className="contents" onClick={(e) => (e.target as HTMLElement).closest("[aria-current=page]") && closeDrawer()}>
         <DrawerContent
-          title={columnTitle(shown)}
+          head={phone ? <UserMenu user={user} named /> : columnTitle(shown)}
           label={columnLabel(shown)}
           onClose={closeDrawer}
-          accounts={phone && mail ? <Accounts inRow chosen={place.part === "mail" ? chosen : undefined} share={place.part === "mail" ? share : undefined} /> : undefined}
           foot={phone ? <FolderRow name={t.pages.settings} icon="settings" tone="plain" current={settings} onSelect={() => navigate("/settings")} /> : undefined}
         >
-          {!phone && <CreateButton place={shown} chosen={chosen} className="mb-3 w-full" />}
           <ColumnContent user={user} place={shown} chosen={chosen} share={share} />
         </DrawerContent>
       </div>

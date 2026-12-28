@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Account, AccountStatus } from "../api";
-import { useStatuses } from "../frame/Rail";
+import { useStatuses } from "../frame/statuses";
 import { withDAV } from "../accounts.ts";
 import { accountsQuery, addressBooksQuery, calendarsQuery, passkeysQuery } from "../queries";
 import type { AreaId } from "./areas.ts";

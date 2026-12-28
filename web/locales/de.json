@@ -114,10 +114,15 @@
     "trash": "Papierkorb"
   },
   "frame": {
-    "rail": "Konten und Seiten",
+    "rail": "Hauptmenü",
     "folders": "Ordner",
     "parts": "Seiten",
     "allAccounts": "Alle Konten",
+    "accounts": "Konten",
+    "shared": "Geteilt",
+    "userMenu": "Menü von {name}",
+    "foldersOf": "Ordner von {name}",
+    "trouble": "Problem mit {names}",
     "refresh": "Aktualisieren",
     "mail": "Mail",
     "write": "Schreiben",
@@ -958,7 +963,6 @@
   "blocks": {
     "more": "Mehr",
     "close": "Schließen",
-    "perAccount": "{name} nach Konten",
     "download": "{name} herunterladen",
     "remove": "{name} entfernen"
   },

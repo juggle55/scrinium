@@ -5,11 +5,11 @@ import { api, type MessagePage } from "./api";
 import { currentZone } from "./calendar/zone.ts";
 import { filterQueries, knownFilter, type Filter, type FilterState } from "./filters.ts";
 import { folderLabel } from "./folders";
-import { useStatuses } from "./frame/Rail";
+import { useStatuses } from "./frame/statuses";
 import { say, t } from "./i18n";
 import { ListHead } from "./ListHead";
 import MessageList from "./MessageList";
-import { accountPath, chosenAccount, layoutOf, type List, type Place } from "./place.ts";
+import { accountPath, chosenAccount, type List, type Place } from "./place.ts";
 import { mailAccountsQuery, mailboxesQuery, messagesKey, searchKey, viewKey, viewsQuery, type SearchScope } from "./queries";
 import { navigate, pageState, usePageState } from "./router";
 import { useScreen } from "./screen";
@@ -92,13 +92,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
           )}
           {/* A folder of one account. A view of several has no owner of its own. */}
           {mailbox && !mailbox.shared && <IconButton icon="shared" label={t.sharing.shareOne({ name })} onClick={() => showDialog({ kind: "share", target: { kind: "mailbox", id: mailbox.id, name } })} />}
-          {phone ? (
-            <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />
-          ) : (
-            // Where the folders have a column, "New message" is there.
-            !layoutOf(screen, "mail").column &&
-            sender !== undefined && <IconButton icon="compose" label={t.pages.newMessage} shortcut="c" disabled={isPending} onClick={() => write()} />
-          )}
+          {phone && <IconButton icon="search" label={t.search} shortcut="/" onClick={search} />}
         </>
       }
     >
@@ -141,7 +135,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
       title={title}
       head={head(title)}
       tools={<Filters filter={filter} without={view?.view === "starred" ? "starred" : undefined} />}
-      // Without a second account, the dots would all be the same.
+      // Without a second account, the buttons would all be the same.
       showAccounts={!!view && !view.account && (accounts?.length ?? 0) + (summary?.shared?.length ?? 0) > 1}
       showFolders={view?.view === "starred"}
       emptyText={filter ? t.list.noMatch : view ? t.list.empty : t.list.emptyFolder}

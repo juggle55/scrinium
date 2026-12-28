@@ -7,8 +7,10 @@ import { areaPath, areas, type Area, type AreaId } from "./settings/areas.ts";
 /** The parts of Scrinium. */
 export type Part = "mail" | "calendar" | "tasks" | "contacts" | "settings";
 
-/** The kinds of folders, in the order of the menu. */
-export const views: View[] = ["inbox", "starred", "sent", "drafts", "archive", "junk", "trash"];
+/** The kinds of folders that a page can show of all accounts together. */
+export const views: View[] = ["inbox", "starred", "drafts", "sent", "archive", "junk", "trash"];
+/** Those in the column, in this order. Junk and trash are in the folders of each account. */
+export const together: View[] = ["inbox", "starred", "drafts", "sent", "archive"];
 
 /** A list of messages. */
 export type List =
@@ -105,7 +107,7 @@ function readPage(address: string, seen: Area[]): Place {
   return { part: "mail", list: { view, account }, path: viewPath(view, account), message };
 }
 
-/** The account that is chosen in the rail, or 0 for all of them. */
+/** The account whose folder is open, or 0 for all of them. */
 export function chosenAccount(list: List | undefined, mailboxes: Mailbox[] | undefined): number {
   if (!list || "view" in list) {
     return 0;
@@ -113,7 +115,7 @@ export function chosenAccount(list: List | undefined, mailboxes: Mailbox[] | und
   return "waiting" in list ? list.waiting : (mailboxes?.find((m) => m.id === list.mailbox)?.accountId ?? 0);
 }
 
-/** Where an account in the rail leads: to its inbox, if it has one already. */
+/** Where an account in the column leads: to its inbox, if it has one already. */
 export function accountPath(account: number, mailboxes: Mailbox[] | undefined): string {
   const inbox = mailboxes?.find((m) => m.accountId === account && m.role === "inbox");
   return inbox ? mailboxPath(inbox.id) : `/account/${account}`;

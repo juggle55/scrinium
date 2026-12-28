@@ -2,11 +2,13 @@ import { useId, useState, type ReactNode } from "react";
 import { visibleDays } from "../calendar/dates.ts";
 import { ShownTheme, themes, type Shown } from "../themes";
 import { tokens, tokenNames } from "../themes/tokens.ts";
+import { AccountMark } from "../ui/AccountMark";
 import { Attachment } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
 import { Button, LinkButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Count } from "../ui/Count";
+import { CreateButton } from "../ui/CreateButton";
 import { Divider } from "../ui/Divider";
 import { Dot } from "../ui/Dot";
 import { EntryRow } from "../ui/EntryRow";
@@ -26,7 +28,7 @@ import { SplitButton } from "../ui/SplitButton";
 import { Tag } from "../ui/Tag";
 import { Toolbar, ToolbarGroup } from "../ui/Toolbar";
 import sample from "./sample.json";
-import { accounts, Actions, Filters, Folders, more, scenes } from "./Scenes";
+import { accounts, AccountsOpen, Actions, Filters, Folders, more, plum, scenes } from "./Scenes";
 
 // /dev/ui shows every block with its states, in every theme and mode. It needs no
 // server and no login.
@@ -102,7 +104,6 @@ function Halves() {
 
 function Gallery() {
   const look = useId();
-  const rail = { inRow: true, onClick: none };
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <Part title="Button, LinkButton, SplitButton" on="bg-surface-read" className="space-y-3">
@@ -156,27 +157,29 @@ function Gallery() {
         </div>
         <div className={line}>{accounts.map((a) => <Tag key={a.name} color={a.color}>{a.name}</Tag>)}</div>
       </Part>
-      <Part title="RailItem, Avatar" on="bg-surface-rail" className="space-y-3">
-        <div className={line}>
-          <RailItem {...rail} icon="inbox" label={sample.allAccounts} current count={12} countLabel={sample.unread} />
-          <RailItem {...rail} icon="inbox" label={sample.allAccounts} />
-          <RailItem {...rail} icon="calendar" tone="calendar" label={parts.calendar} />
-          <RailItem {...rail} icon="contacts" tone="contacts" label={parts.contacts} />
-          <RailItem {...rail} icon="refresh" label={actions.refresh} disabled />
+      <Part title="CreateButton, RailItem" on="bg-surface-rail" className="space-y-3">
+        <div className="flex w-60 flex-wrap gap-y-3 *:w-16">
+          <div><CreateButton icon="compose" label={sample.newMessage} onClick={none} menuLabel={sample.from} items={accounts.map((a) => ({ label: a.address, mark: <Dot color={a.color} />, onSelect: none }))} /></div>
+          <div><CreateButton icon="add" label={parts.calendar} onClick={none} /></div>
+          <div><CreateButton icon="add" label={parts.contacts} onClick={none} disabled /></div>
+          <RailItem icon="inbox" tone="mail" label={parts.mail} current count={12} countLabel={sample.unread} onClick={none} />
+          <RailItem icon="inbox" tone="mail" label={parts.mail} alert={actions.delete} onClick={none} />
+          <RailItem icon="calendar" tone="calendar" label={parts.calendar} onClick={none} />
+          <RailItem icon="contacts" tone="contacts" label={parts.contacts} onClick={none} />
+          <RailItem icon="refresh" label={actions.refresh} busy onClick={none} />
         </div>
-        <div className={line}>
-          {accounts.map((a, i) => (
-            <RailItem key={a.name} {...rail} label={a.name} current={i === 0}>
-              <Avatar initials={a.name[0]} color={a.color} />
-            </RailItem>
-          ))}
-          <RailItem {...rail} label="Anna Bennett">
-            <Avatar initials="AB" name="Anna Bennett" shared />
-          </RailItem>
-          <Avatar initials="TW" name="Tom Weber" size={32} />
-          <Avatar initials="AB" photo="/icon-192.png" size={48} />
-          <Avatar initials="LF" photo="/missing.png" name="Lena Fischer" size={48} />
-        </div>
+      </Part>
+      <Part title="Avatar, AccountMark" on="bg-surface-side" className="space-y-3">
+        {[40, 32, 28].map((size) => (
+          <div key={size} className={`${line} [--around:var(--surface-side)]`}>
+            {accounts.map((a) => <Avatar key={a.name} initials={a.name[0]} color={a.color} size={size} />)}
+            <Avatar initials="AB" color={plum} size={size} shared />
+          </div>
+        ))}
+        <div className={line}>{accounts.map((a) => <AccountMark key={a.name} name={a.name} initials={a.name[0]} color={a.color} />)}</div>
+      </Part>
+      <Part title="AccountRow" on="bg-surface-side">
+        <AccountsOpen />
       </Part>
       <Part title="Attachment" on="bg-surface-read" className="space-y-3">
         <Attachment name={sample.file} size={sample.fileSize} href="#" className="w-64" />
@@ -207,7 +210,6 @@ function Gallery() {
           count={3}
           countKind="badge"
           onSelect={none}
-          onToggle={none}
           menu={
             <Menu label={actions.menu} items={[{ label: actions.delete, icon: "trash", tone: "danger", onSelect: none }]}>
               {(trigger) => <IconButton icon="more" label={actions.menu} iconSize={16} {...trigger} />}

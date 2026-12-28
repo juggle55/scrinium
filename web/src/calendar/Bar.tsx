@@ -23,12 +23,10 @@ type Props = {
   onToday: () => void;
   onView: (view: View) => void;
   onDay: (day: Day) => void;
-  /** Missing if there is no calendar to write into. */
-  onNew?: () => void;
 };
 
 /** On top of the calendar: which days show, and how to get to others. */
-export function CalendarBar({ view, day, days, note, onStep, onToday, onView, onDay, onNew }: Props) {
+export function CalendarBar({ view, day, days, note, onStep, onToday, onView, onDay }: Props) {
   const screen = useScreen();
   const open = useDrawer();
   const phone = screen === "phone";
@@ -124,7 +122,6 @@ export function CalendarBar({ view, day, days, note, onStep, onToday, onView, on
           <h1 className="min-w-0 truncate text-20 font-bold">{heading}</h1>
           {/* Gives way before the heading does. */}
           <span className="min-w-0 shrink-[999] truncate pt-1 text-13 text-muted">{line([week, note])}</span>
-          {!column && onNew && <IconButton icon="add" label={t.form.create} shortcut="c" onClick={onNew} className="-mr-2 ml-auto @min-[53rem]:mr-1" />}
         </div>
         {/* Without the room, below the title, as the filters in the mail. */}
         <div role="group" aria-label={t.calendar.view} className="flex shrink-0 gap-1.5 @max-[53rem]:w-full @max-[53rem]:pb-3">

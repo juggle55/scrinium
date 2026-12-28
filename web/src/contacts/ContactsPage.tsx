@@ -74,7 +74,7 @@ const Alone = ({ children }: { children: ReactNode }) => (
 function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: boolean }) {
   const screen = useScreen();
   const phone = screen === "phone";
-  const { column, beside } = layoutOf(screen, "contacts");
+  const { beside } = layoutOf(screen, "contacts");
   const books = useQuery({ ...addressBooksQuery, enabled: ready });
   const contacts = useQuery({ ...contactsQuery, enabled: ready });
   const order = useQuery(preferencesQuery).data?.contactOrder ?? "last";
@@ -133,10 +133,8 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
           detail={count}
           below={open}
           opens={t.addressBook.addressBooks}
-          // Where the address books have a column, "New contact" is there.
           actions={
             <>
-              {!phone && !column && create && <IconButton icon="add" label={t.contactForm.create} shortcut="c" disabled={!!form && form.edit === undefined} onClick={create} />}
               {group && <GroupMenu group={group} />}
               {group && <IconButton icon="close" label={t.groups.close} onClick={() => chooseGroup(undefined)} />}
             </>

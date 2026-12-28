@@ -44,9 +44,9 @@ const helpers = `
   // The one with exactly this name, or else one that begins with it.
   const named = (says) => all("button, a[href]").find((b) => (b.getAttribute("aria-label") ?? b.innerText).split("\\n").some((line) => says(line.trim())));
   window.button = (name) => named((line) => line === name) ?? named((line) => line.startsWith(name));
-  window.rail = () => all("nav").find((n) => n.getAttribute("aria-label") === "Konten und Seiten");
+  window.rail = () => all("nav").find((n) => n.getAttribute("aria-label") === "Hauptmen\\u00fc");
   window.folders = () => all("nav").find((n) => n.getAttribute("aria-label") === "Ordner");
-  window.current = (nav) => [...(nav?.querySelectorAll("[aria-current=page]") ?? [])].map((b) => (b.getAttribute("aria-label") ?? b.querySelector("span[title]")?.title ?? b.innerText).split(",")[0]).join("|");
+  window.current = (nav) => [...(nav?.querySelectorAll("[aria-current=page]") ?? [])].map((b) => (b.getAttribute("aria-label") ?? (b.title || b.querySelector("span[title]")?.title || b.innerText)).split(",")[0]).join("|");
   window.subjects = () => all("[data-list] li[data-message]").map((li) => li.querySelector("button > span:nth-child(2)").innerText);
   window.heading = () => all("h1").map((h) => h.innerText).join("|");
   true`;
@@ -99,6 +99,7 @@ export const tooSmall = (least) =>
     while (around && !/auto|scroll/.test(getComputedStyle(around).overflowY)) around = around.parentElement;
     const seen = around?.getBoundingClientRect();
     if (seen && (r.bottom > seen.bottom - 1 || r.top < seen.top + 1)) return false; // half scrolled away
+    if ("also" in b.dataset) return false;
     if (b.disabled || r.bottom > innerHeight - 1 || r.top < 1 || r.right > innerWidth - 1 || (box && r.right > box.right)) return false;
     const reach = ${least} / 2 - 1;
     const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];

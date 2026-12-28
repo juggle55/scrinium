@@ -14,21 +14,26 @@ const there = (...ids) => `subjects().length > 0 && ${JSON.stringify(ids)}.every
 const openRow = (page, id) => ask(page, `${row(id)}.querySelector("button").click()`);
 
 describe("mail that others share", { concurrency: 4 }, () => {
-inBrowser("each share has a button in the rail, with its folders beside it", "/", wide, async (page) => {
+inBrowser("each share has a row below the accounts, with its folders", "/", wide, async (page) => {
   await until(page, `button(${JSON.stringify(office)})`);
-  // Below the accounts, and none of them is chosen.
-  assert.deepEqual(await ask(page, `[...rail().querySelectorAll("button")].map((b) => b.ariaLabel).filter((l) => l.includes("geteilt von"))`), [office, bills]);
+  const part = `[...folders().querySelectorAll("section")].at(-1)`;
+  assert.deepEqual(await ask(page, `[${part}.ariaLabel, ...[...${part}.querySelectorAll("[role=group]")].map((g) => g.ariaLabel)]`), ["Geteilt", office, bills]);
+  // The initials of the owner, and the mark for what is shared.
+  assert.deepEqual(await ask(page, `[...${part}.querySelectorAll("[role=group]")].map((g) => [g.innerText[0], !!g.querySelector("button[title] svg")])`), [["A", true], ["T", true]]);
   await click(page, office);
-  await until(page, `${path("/mailbox/800")} && ${there(8001, 8002)}`);
-  assert.equal(await ask(page, "current(rail())"), "Choir office");
-  const names = await ask(page, `[...folders().querySelectorAll("section button:not([aria-haspopup])")].map((b) => b.innerText.split("\\n")[0])`);
-  assert.deepEqual(names, ["Posteingang", "Entwürfe", "Gesendet", "Spam", "Papierkorb"]);
-  assert.ok(await ask(page, `folders().innerText.includes("Geteilt von anna")`));
+  await until(page, `${path("/mailbox/800")} && ${there(8001, 8002)} && current(folders()) === "Choir office"`);
   assert.equal(await ask(page, "!!button('Posteingang teilen')"), false); // it is not Robin's to share
+  // Its folders show below it, and then the open one is chosen there.
+  const names = (label) => ask(page, `[...folders().querySelectorAll('[role=group][aria-label="${label}"] span[title]')].map((s) => s.title).filter((t) => t !== "Nur lesen")`);
+  await click(page, `Ordner von ${office}`);
+  await until(page, "current(folders()) === 'Posteingang'");
+  assert.deepEqual(await names(office), ["Posteingang", "Entwürfe", "Gesendet", "Spam", "Papierkorb"]);
 
   await click(page, bills);
-  await until(page, `${path("/mailbox/900")} && ${there(9001)}`);
-  assert.equal(await ask(page, `folders().querySelectorAll("section button:not([aria-haspopup])").length`), 1);
+  await until(page, `${path("/mailbox/900")} && ${there(9001)} && current(folders()) === "Bills"`);
+  await click(page, `Ordner von ${bills}`);
+  await until(page, `document.querySelectorAll('[role=group][aria-label="${bills}"] [aria-current=page]').length === 1 && button('Ordner von ${bills}').ariaExpanded === "true"`);
+  assert.deepEqual(await names(bills), ["Bills"]);
 }, mail);
 
 inBrowser("what is only to be read offers no changes, and says why", "/mailbox/900/m/9001", wide, async (page, api) => {
@@ -73,7 +78,7 @@ inBrowser("the share is among all inboxes if one wants that", "/settings/shared"
   assert.equal(await ask(page, `document.querySelectorAll("[role=group]").length`), 1);
   await ask(page, `${box("In allen Posteingängen")}.click()`);
   await until(page, `${box("In allen Posteingängen")}.checked && !${box("benachrichtigen")}.checked`);
-  await click(page, "Alle Konten");
+  await click(page, "Mail");
   await until(page, `${path("/")} && ${there(8001, 1001)}`);
   await until(page, `${row(8001)}.innerHTML.includes("${office}")`); // whose it is
   assert.ok(await ask(page, `${row(8001)}.innerText.includes("anna")`));
@@ -84,6 +89,7 @@ inBrowser("hidden shares are gone from the mail", "/settings/shared", wide, asyn
   const show = `document.querySelector("input[aria-label='Choir office von anna anzeigen']")`;
   await until(page, show);
   await ask(page, `${show}.click()`);
+  await click(page, "Mail");
   await until(page, `!button(${JSON.stringify(office)}) && button(${JSON.stringify(bills)})`);
 }, mail);
 
@@ -98,7 +104,7 @@ inBrowser("the owner has to connect the account again", "/mailbox/800", wide, as
   await until(page, there(8001));
   api.share(api.received().map((r) => (r.id === 2 ? { ...r, state: "stopped" } : r)));
   await until(page, `folders().innerText.includes("anna muss dieses Konto neu verbinden.")`);
-  await until(page, `button(${JSON.stringify(office)}).ariaLabel.includes("neu verbinden")`);
+  await until(page, `button("Mail").ariaLabel.includes("Problem mit ${office}")`);
 }, mail);
 
 inBrowser("the search finds shared mail and says whose it is", "/search", wide, async (page) => {
@@ -111,13 +117,12 @@ inBrowser("the search finds shared mail and says whose it is", "/search", wide, 
 
 inBrowser("on phones, the shares are in the drawer", "/", phone, async (page) => {
   await click(page, "Menü");
-  await until(page, `${drawer}?.querySelector("button[aria-label='${office}']:enabled")`); // once its folders are known
-  await ask(page, `${drawer}.querySelector("button[aria-label='${office}']").click()`);
-  await until(page, `${path("/mailbox/800")} && ${drawer}?.innerText.includes("Geteilt von anna")`);
+  const name = `${drawer}?.querySelector("[role=group][aria-label='${office}'] button[title^='Choir']:enabled")`;
+  await until(page, name); // once its folders are known
   const small = `[...${drawer}.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 48).map((b) => b.outerHTML.slice(0, 120))`;
   assert.deepEqual(await ask(page, small), []);
-  await page.press("Escape");
-  await until(page, `!${drawer} && ${there(8001)}`);
+  await ask(page, `${name}.click()`);
+  await until(page, `${path("/mailbox/800")} && !${drawer} && ${there(8001)}`);
   assert.deepEqual(await ask(page, tooSmall(48)), []);
   assert.ok(await ask(page, `document.querySelector("[data-bar]").innerText.includes("Geteilt von anna")`));
   await openRow(page, 8001);

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { letterOf } from "../accounts.ts";
 import type { ContactDetails, ContactMessage } from "../api";
 import { fullDateTime, shortDate } from "../format";
 import { t } from "../i18n";
@@ -8,7 +9,7 @@ import { mailboxPath } from "../place.ts";
 import { mailAccountsQuery, contactMessagesQuery } from "../queries";
 import { navigate } from "../router";
 import { openSearch } from "../Search";
-import { Dot } from "../ui/Dot";
+import { AccountMark } from "../ui/AccountMark";
 import { Icon } from "../ui/Icon";
 import { asWord, mailAddresses } from "./contacts.ts";
 import { contactPath } from "./edit.ts";
@@ -60,7 +61,7 @@ function Row({ message: m, account }: { message: ContactMessage; account?: { nam
     <button type="button" data-latest={m.id} onClick={() => open(m)} className="flex min-h-11 w-full items-center gap-3.5 rounded-row px-2.5 text-left hover:bg-selected/40 max-md:min-h-12">
       <Icon name={m.sent ? "sent" : "inbox"} size={18} label={m.sent ? t.contacts.sent : t.contacts.received} className={`mx-px ${m.sent ? "text-folder-sent" : "text-folder-inbox"}`} />
       <span className="min-w-0 flex-1 truncate">{m.subject || t.noSubject}</span>
-      {account && <Dot color={account.color} label={account.name} />}
+      {account && <AccountMark name={account.name} initials={letterOf(account)} color={account.color} />}
       <time dateTime={m.receivedAt} title={fullDateTime(m.receivedAt)} className="shrink-0 text-12 text-muted">
         {shortDate(m.receivedAt)}
       </time>

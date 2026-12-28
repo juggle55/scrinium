@@ -1,32 +1,27 @@
 # The interface and its themes
 
-## The interface (M11)
+## The interface (M11, M16)
 
-Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
-dark. All of it is built.
+Planned in `docs/ui-plan.md`, with designs in `docs/ui/`, light and dark. M11 built all of it, and M16 the menu
+of the mix (section 11 of the plan).
 
-**Changing in M16 and M17** (section 11 of `docs/ui-plan.md`, tasks 64 to 68; the pictures in
-`docs/ui/` already show it): the parts move into the rail, which keeps refresh and gets the
-button that creates; the column shows all accounts and then each account with a round button
-of 28 px, and the list a button of 20 px instead of the dot; calendar, tasks and contacts group
-by account; messages and
-contacts can be dragged; shortcuts can be changed. Each task rewrites what it changes below.
+**Still changing in M16 and M17** (tasks 65 to 68; the pictures in `docs/ui/` already show it): calendar, tasks and contacts
+group by account; accounts can have an icon instead of a letter; messages and contacts can be dragged; shortcuts can be
+changed. Each task rewrites what it changes below.
 
-- **A narrow bar on the left** (the rail): refresh at the top, then "All
-  accounts", one round button per account in its colour, and below a line one
-  per share (M12) with the owner's initials and a mark for shared. Calendar,
-  contacts and settings sit at its foot.
-- **Beside it the folders of all accounts together**: inbox, starred, sent,
-  drafts, archive, junk and trash, each with an arrow that opens it per account.
-  "New message" sits above them, with a menu for other kinds. Choosing an
-  account in the rail shows only its folders, its own ones included.
+- **A narrow bar on the left** (the rail): on top the button that creates what the open part is for, then refresh, then
+  the parts (mail with the count of unread messages, calendar, tasks where there are some, contacts), at the foot the settings
+  and the user with a menu (shortcuts, settings, "About Scrinium", log out).
+- **Beside it the column.** For the mail, it has three sections: all accounts together (inbox, starred, drafts, sent,
+  archive), each account with its round button and its folders below, and what others share. Junk and trash are only in the
+  folders of an account.
 - **Then the list and the message.** The list has a search field and filters,
   and two lines and a preview for each message: a dot for unread, the sender,
-  the account's colour, the time, the subject, attachment and star. The
+  the round button of the account at 20 px where there are several, the time, the subject, attachment and star. The
   message has a bar of icons on top: reply, reply to all, forward, star,
   archive, junk, delete, more.
 - **On phones** the parts (mail, calendar, contacts) move to a bar at the
-  bottom, the rail and folders into a drawer with the accounts in a row on top,
+  bottom, the column into a drawer with the user on top and the settings at its foot,
   writing into a floating button, and the bar of a message to the bottom, in
   reach of the thumb. Junk is under "more" there.
 - **Colours:** each part and each kind of folder has its own, from the icon
@@ -39,18 +34,24 @@ contacts can be dragged; shortcuts can be changed. Each task rewrites what it ch
   and what has its place where at which width. `layoutOf` is the one place for that; the
   components only ask it. Phones end at 768 px, and from 1200 px on the folders have a column.
   Both are in `rem`, so with larger text the page changes earlier.
-- **Addresses:** `/` is all inboxes, `/all/sent` another kind, `/all/sent/3` the same of one
-  account, `/mailbox/5` a folder, and each with `/m/7` for an open message. What is chosen in
-  the rail follows from it: `/mailbox/5` is a folder of an account, the others are among all
-  accounts. `/account/3` waits for the inbox of a new account. Filters are in the state of the
+- **Addresses:** `/` is all inboxes, `/all/sent` another kind, `/mailbox/5` a folder, and each with `/m/7` for an open
+  message. What is chosen in the column follows from it. `/all/sent/3` is a kind in one account: nothing leads there any more, but old links work.
+  `/account/3` waits for the inbox of a new account. Filters are in the state of the
   history, as the search is.
 - **`web/src/frame/`** is around every page: `Rail`, `Column` with the `Folders`, and for phones
   the parts at the bottom and the drawer. A page brings its `main`. What the column shows
   depends on the part (`ColumnContent`). `MenuButton` belongs at the
   start of the bar on top of a page and shows only where there is a drawer. While searching, the folders stay as they were.
+- **What creates something** is only in the rail (`Create`), and on phones the floating button of the page. Where there is nothing to create, such as in
+  the settings, its place stays empty, so that nothing moves. `CreateButton` opens its menu with a small arrow, a right click and a long press: not
+  every phone and tablet says `contextmenu`, so it also counts the time.
+- **Which accounts are open** is kept on the device until the user logs out (`openAccounts.ts`). At the beginning it is the first one. The arrow
+  opens and closes, and the name leads to the inbox. While the folders do not show, the account itself is marked for the folder in it that is open.
+- **Trouble** shows at the account, with the reason below it. The rail has a mark at the mail for it, because the column is not there at every width and in every part.
+- **The open part** has a marker at the edge besides its field, which the designs do not have: the field alone has a contrast of 1.1 to 1.8 to the rail.
 - **The drawer is an entry in the history** (`web/src/router.ts`), so the back button and the
-  back gesture close it. What is chosen in it takes the place of that entry. An account that is
-  chosen there shows its folders, so the drawer stays open.
+  back gesture close it. What is chosen in it takes the place of that entry. The arrow of an account
+  only opens its folders, so the drawer stays.
 - **Leaving a page that would lose something** asks first: `useAskFirst` in `unsaved.ts`, over
   `holdPage` and `leave` in the router. Nothing can stop the back button, so the router goes to the page
   again and then asks. For that, every entry of the history has a number (`at` in its state), which
@@ -60,7 +61,7 @@ contacts can be dragged; shortcuts can be changed. Each task rewrites what it ch
   has plain text, reaches them through `CommandsContext`. In a conversation that is the active
   message, and every message has the same as a menu.
 - **"Drafts" opens the page with all drafts,** not the view of the Drafts folders: what was
-  written here may not be in any folder, or be older there. The arrow shows the folders.
+  written here may not be in any folder, or be older there.
 - **The preview** comes a moment after the message, see [Previews](mail.md#previews-m11).
 - **Keyboard:** Tab leads to one entry of the rail and one row of the list, and the arrow keys
   move there. The heading of the page (`h1`) is the subject of the open message, otherwise the
@@ -68,7 +69,7 @@ contacts can be dragged; shortcuts can be changed. Each task rewrites what it ch
 
 **The calendar**
 
-- **The column** has "New event", a small month to jump with, and the calendars. The month marks
+- **The column** has a small month to jump with, and the calendars. The month marks
   today, the days in view and those with events of calendars that are shown; its own arrows leave
   the view alone. Between 768 and 1199 px all of it is in the drawer, which the title opens.
   Phones have a field for the date instead of the month.
@@ -99,8 +100,8 @@ contacts can be dragged; shortcuts can be changed. Each task rewrites what it ch
 
 **The contacts**
 
-- **The column** has "New contact" and the address books. Between 768 and 1199 px it is in the drawer,
-  which the title opens, and "New contact" is also a button next to the title.
+- **The column** has the address books. Between 768 and 1199 px it is in the drawer,
+  which the title opens.
 - **The list** is as wide as that of the mail, with the filter and the order above it. `useRowFocus` has
   what both lists share: Tab leads to one row and the arrow keys to the others, and closing something leads
   back to its row. A list that was hidden behind what is open finds its place again there.
@@ -181,7 +182,7 @@ contacts can be dragged; shortcuts can be changed. Each task rewrites what it ch
   where something can be solved, those about a mail account to its form.
 - **On a computer** the areas have the column at every width, because nothing is beside the open one, and there
   is no drawer. **On a phone** the list is a page with the parts at the bottom, and an area fills the
-  screen. The drawer still has the accounts and folders there.
+  screen. The drawer still has the folders of the mail there.
 - **One level up** (`useUp`) is a step back in the history if the page was opened from there, and otherwise takes the
   place of the entry. So neither a form that was saved nor an area opened from elsewhere comes up again.
 - **The focus** goes to the heading of an area, and on the way back to the entry that was open (`data-entry`).

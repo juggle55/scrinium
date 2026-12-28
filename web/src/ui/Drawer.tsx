@@ -20,6 +20,8 @@ export function Drawer({ label, onClose, children, className = "w-79 max-w-[85vw
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    // Not on the first button, which may be that of the user.
+    dialog.querySelector<HTMLElement>("[data-close]")?.focus();
     return () => dialog.close();
   }, []);
   return (
@@ -43,26 +45,24 @@ export function Drawer({ label, onClose, children, className = "w-79 max-w-[85vw
 }
 
 type ContentProps = {
-  title: string;
+  /** A title, or on phones the button of the user. */
+  head: ReactNode;
   /** What the list is, for screen readers. */
   label: string;
   onClose: () => void;
-  /** RailItems and RailLines, with inRow. */
-  accounts?: ReactNode;
   /** What is always in view at the end, such as the settings. */
   foot?: ReactNode;
   children: ReactNode;
 };
 
-/** What is in the drawer: the accounts in a row on top, then the folders, then the foot. */
-export function DrawerContent({ title, label, onClose, accounts, foot, children }: ContentProps) {
+/** What is in the drawer: who is logged in or a title, then the folders, then the foot. */
+export function DrawerContent({ head, label, onClose, foot, children }: ContentProps) {
   return (
     <>
-      <div className="mt-1.5 flex h-15 shrink-0 items-center justify-between pr-3.5 pl-4">
-        <span className="text-18 font-bold">{title}</span>
-        <IconButton icon="close" label={t.blocks.close} onClick={onClose} />
+      <div className="mt-1.5 flex h-15 shrink-0 items-center justify-between gap-2 pr-3.5 pl-4">
+        {typeof head === "string" ? <span className="text-18 font-bold">{head}</span> : head}
+        <IconButton data-close icon="close" label={t.blocks.close} onClick={onClose} />
       </div>
-      {accounts && <div className="mx-2.5 flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-1 pt-0.5 pb-3">{accounts}</div>}
       <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
         {children}
       </nav>

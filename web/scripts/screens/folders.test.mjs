@@ -186,8 +186,8 @@ inBrowser("read-only accounts and shared folders can only be marked as read", "/
   };
   assert.deepEqual(await offers("Papierkorb"), [markAll]);
   assert.equal(await ask(page, `!!button("Leeren") || !!button("Neuer Ordner")`), false);
-  await click(page, "Choir office, geteilt von anna");
-  await until(page, `${path("/mailbox/800")} && folders()?.innerText.includes('Geteilt von anna')`);
+  await click(page, "Ordner von Personal"); // closes them
+  await click(page, "Ordner von Choir office, geteilt von anna");
   assert.deepEqual(await offers("Papierkorb"), [markAll]);
   assert.equal(await ask(page, `!!button("Leeren") || !!button("Neuer Ordner")`), false);
 }, { readOnly: [1], sharedMail: true });
@@ -250,8 +250,10 @@ inBrowser("if the server gives up halfway, it says how many are left", "/mailbox
 inBrowser("a folder that can only be read has nothing else in its menu", "/mailbox/900", wide, async (page, api) => {
   await until(page, "subjects().length > 0");
   api.messages.filter((m) => m.mailboxId === 900).forEach((m) => (m.seen = false));
-  await until(page, has("Bills"));
-  await ask(page, `document.querySelector('[aria-label="Mehr zu Bills"][aria-haspopup]').click()`);
+  await click(page, "Ordner von Bills, geteilt von tom");
+  const menu = `document.querySelector("[role=group][aria-label^='Bills'] [aria-label='Mehr zu Bills'][aria-haspopup]")`;
+  await until(page, menu);
+  await ask(page, `${menu}.click()`);
   await until(page, "document.querySelector('[role=menu]')");
   assert.deepEqual(await ask(page, `[...document.querySelectorAll("[role=menuitem]")].map((i) => i.innerText.trim())`), [markAll]);
   await ask(page, "document.querySelector('[role=menuitem]').click()");

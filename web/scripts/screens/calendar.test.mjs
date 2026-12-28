@@ -187,10 +187,8 @@ inBrowser("the drawer with the small month", week, { width: 1024 }, async (page)
   await page.run("history.back()");
   await until(page, `location.pathname === "${week}"`);
   assert.equal(await ask(page, "!!document.querySelector('dialog[open]')"), false);
-  await ask(page, "all('[data-menu]')[0].click()");
-  await until(page, drawer);
-  await ask(page, `[...${drawer}.querySelectorAll("button")].find((b) => b.innerText.trim() === "Neuer Termin").click()`);
-  await until(page, `!document.querySelector('dialog[open]') && visible(${panel}) && ${panel}.ariaLabel === "Neuer Termin"`);
+  await click(page, "Neuer Termin"); // in the rail
+  await until(page, `visible(${panel}) && ${panel}.ariaLabel === "Neuer Termin"`);
 });
 
 inBrowser("the drawer on phones has the calendars, and the settings", "/calendar", phone, async (page) => {

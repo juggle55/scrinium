@@ -90,7 +90,7 @@ function Entry({ account }: { account: Account }) {
   return (
     <li aria-labelledby={name} className={`space-y-3 ${card}`}>
       <div className="flex items-center gap-3.5">
-        {/* As in the rail. */}
+        {/* As in the column, but larger. */}
         <Avatar initials={/[\p{L}\p{N}]/u.exec(account.name)?.[0].toUpperCase() ?? "?"} color={account.color} size={40} className={account.enabled ? "" : "opacity-50"} />
         <div className="min-w-0 flex-1">
           <h2 id={name} className="flex items-center gap-2 text-15 font-semibold">

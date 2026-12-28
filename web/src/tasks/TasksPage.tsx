@@ -21,7 +21,6 @@ import { Button } from "../ui/Button";
 import { errorBox } from "../ui/classes";
 import { Input, Select } from "../ui/Field";
 import { FloatingButton } from "../ui/FloatingButton";
-import { IconButton } from "../ui/IconButton";
 import { tick, undoable, useMarked } from "./edit.ts";
 import TaskForm, { lastList, rememberList } from "./TaskForm";
 import { TaskRow } from "./TaskRow";
@@ -37,7 +36,7 @@ const part = 200;
 export default function TasksPage({ view, id, writing }: Props) {
   const screen = useScreen();
   const phone = screen === "phone";
-  const { column, beside } = layoutOf(screen, "tasks");
+  const { beside } = layoutOf(screen, "tasks");
   const now = useNow();
   const timeZone = currentZone();
   const listsQuery = useQuery(taskListsQuery);
@@ -100,7 +99,6 @@ export default function TasksPage({ view, id, writing }: Props) {
           title={title}
           detail={count}
           opens={t.taskList.lists}
-          actions={!phone && !column && create && <IconButton icon="add" label={t.tasks.create} shortcut="c" disabled={!!form} onClick={create} />}
         />
         <p role="status" className="sr-only">
           {count}

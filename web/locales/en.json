@@ -114,10 +114,15 @@
     "trash": "Trash"
   },
   "frame": {
-    "rail": "Accounts and pages",
+    "rail": "Main menu",
     "folders": "Folders",
     "parts": "Pages",
     "allAccounts": "All accounts",
+    "accounts": "Accounts",
+    "shared": "Shared",
+    "userMenu": "Menu of {name}",
+    "foldersOf": "Folders of {name}",
+    "trouble": "Trouble with {names}",
     "refresh": "Refresh",
     "mail": "Mail",
     "write": "Write",
@@ -958,7 +963,6 @@
   "blocks": {
     "more": "More",
     "close": "Close",
-    "perAccount": "{name} per account",
     "download": "Download {name}",
     "remove": "Remove {name}"
   },

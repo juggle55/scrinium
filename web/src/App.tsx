@@ -6,6 +6,7 @@ import CalendarPage from "./calendar/CalendarPage";
 import type { PageState as CalendarState } from "./calendar/events";
 import { forgetToday } from "./calendar/todayHidden";
 import { forgetClosedLists } from "./closedLists";
+import { forgetOpenAccounts } from "./frame/openAccounts";
 import Compose from "./Compose";
 import ContactsPage from "./contacts/ContactsPage";
 import type { PageState as ContactState } from "./contacts/edit";
@@ -72,6 +73,7 @@ export default function App() {
     if (me.data === null) {
       forgetToday();
       forgetClosedLists();
+      forgetOpenAccounts();
       storing.clearShelf();
       stay();
     }

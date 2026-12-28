@@ -18,6 +18,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
@@ -138,6 +139,9 @@ func explain(err error) (status int, text phrase.Text) {
 	var elsewhere *otherAddress
 	var feed *feeds.Error
 	switch {
+	case db.IsFull(err):
+		slog.Error("the disk is full", "err", err)
+		return http.StatusInsufficientStorage, phrase.DiskFull.Say()
 	case errors.As(err, &feed):
 		return http.StatusBadGateway, feed.Reason
 	case errors.As(err, &wrong):

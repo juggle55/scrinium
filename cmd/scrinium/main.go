@@ -134,6 +134,7 @@ func run() error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer database.Close()
+	db.Shrink(ctx, database, cfg.DatabasePath())
 
 	authService := auth.New(database)
 	go authService.RunCleanup(ctx)

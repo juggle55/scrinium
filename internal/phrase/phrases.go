@@ -7,6 +7,7 @@ package phrase
 var (
 	BadRequest       = define("badRequest")
 	InternalError    = define("internalError")
+	DiskFull         = define("diskFull")
 	NotLoggedIn      = define("notLoggedIn")
 	WrongLogin       = define("wrongLogin")
 	TooManyAttempts  = define("tooManyAttempts")

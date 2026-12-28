@@ -91,6 +91,7 @@ func TestConnectionSettings(t *testing.T) {
 		"busy_timeout":       "5000",
 		"synchronous":        "1", // NORMAL
 		"recursive_triggers": "1",
+		"journal_size_limit": "16777216",
 	} {
 		var got string
 		if err := database.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {

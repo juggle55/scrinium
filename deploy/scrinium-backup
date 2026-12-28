@@ -1,5 +1,5 @@
 #!/bin/sh
-# Saves Scrinium's database and Radicale's volume while both run, see docs/backup.md.
+# Saves Scrinium's database and Radicale's volume while both run, with Podman or Docker, see docs/backup.md.
 # Files get their names when they are complete, and old ones are only deleted after that.
 set -eu
 umask 077
@@ -8,16 +8,33 @@ dir=${SCRINIUM_BACKUPS:-$HOME/scrinium-backups}
 days=${SCRINIUM_BACKUP_DAYS:-14}
 day=$(date +%F)
 
+# The one that has Scrinium, if there are both.
+engine=${SCRINIUM_ENGINE:-}
+for try in podman docker; do
+  if [ -z "$engine" ] && $try container inspect scrinium >/dev/null 2>&1; then engine=$try; fi
+done
+if [ -z "$engine" ]; then
+  echo "error: neither Podman nor Docker has a container \"scrinium\" for this user. Is it running, and may $(id -un) use Docker?" >&2
+  exit 1
+fi
+
 mkdir -p "$dir"
 trap 'rm -f "$dir/scrinium-$day.db.partial" "$dir/radicale-$day.tar.partial"' EXIT
 
-podman exec scrinium /scrinium backup > "$dir/scrinium-$day.db.partial"
+$engine exec scrinium /scrinium backup > "$dir/scrinium-$day.db.partial"
 mv "$dir/scrinium-$day.db.partial" "$dir/scrinium-$day.db"
 
 # Radicale writes every entry into a new file first, so each is complete in the copy.
-if podman volume exists radicale-data; then
-  podman volume export radicale-data > "$dir/radicale-$day.tar.partial"
+if $engine container inspect radicale >/dev/null 2>&1; then
+  $engine cp radicale:/var/lib/radicale/. - > "$dir/radicale-$day.tar.partial"
   mv "$dir/radicale-$day.tar.partial" "$dir/radicale-$day.tar"
+elif $engine volume inspect radicale-data >/dev/null 2>&1; then
+  if [ "$engine" = podman ]; then # its units remove a container that is stopped
+    podman volume export radicale-data > "$dir/radicale-$day.tar.partial"
+    mv "$dir/radicale-$day.tar.partial" "$dir/radicale-$day.tar"
+  else # Docker can only copy out of a container
+    echo "warning: there is a volume radicale-data, but no container radicale, so it was not saved" >&2
+  fi
 fi
 
 date='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'

@@ -5,11 +5,11 @@
 Planned in `docs/ui-plan.md`, with designs for mail on a computer and on a phone, light and
 dark. All of it is built.
 
-**Changing in M16 and M17** (section 11 of `docs/ui-plan.md`, tasks 63 to 68; the pictures in
+**Changing in M16 and M17** (section 11 of `docs/ui-plan.md`, tasks 64 to 68; the pictures in
 `docs/ui/` already show it): the parts move into the rail, which keeps refresh and gets the
 button that creates; the column shows all accounts and then each account with a round button
 of 28 px, and the list a button of 20 px instead of the dot; calendar, tasks and contacts group
-by account; the pages in front and the page about Scrinium get the new icon; messages and
+by account; messages and
 contacts can be dragged; shortcuts can be changed. Each task rewrites what it changes below.
 
 - **A narrow bar on the left** (the rail): refresh at the top, then "All
@@ -152,6 +152,22 @@ contacts can be dragged; shortcuts can be changed. Each task rewrites what it ch
   the text says where that is.
 - **Today's events** stay next to the form from 1600 px on, as next to a message, so that nothing moves when an answer begins.
 - **The state** ("saved") is announced the first time, when storing fails, and when it works again.
+
+**The pages in front** (M16)
+
+- **`Front.tsx`** frames the login, the invitation and the first user. It knows no part and no place, so it is not in
+  `layoutOf`: from 1024 px on, the left half says what Scrinium is, and below that a few words above the card do. Both
+  are in the page, and the styles show one.
+- **The heading is the title of the card.** On phones, that of the login is only for screen readers, because the button says the same.
+- **Errors** are in one box (`Problem`) above the button. `Fields` is around the fields of a form and makes each of them point
+  to that box, next to its own note (`ProblemId` in `web/src/ui/Field.tsx`).
+- **`PasswordField`** has the button that shows a password. The login hides it again before it sends the form, so that browsers know
+  what they store. The button is outside of the label, or it would be part of the name of the field.
+- **`compartments`** in `web/src/themes/data.ts` has the colours of the icon. They are the same in every theme, because white icons are on them.
+
+**About Scrinium** (`AboutArea.tsx`) has the version from `/api/v1/status` and the licences from `web/src/licenses.json`. Their texts are in
+`/licenses.txt`, which only loads when someone opens it. `make licenses` writes both, see
+[Licensing notes](../architecture.md#licensing-notes).
 
 **The settings**
 

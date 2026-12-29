@@ -37,6 +37,9 @@ type Sim struct {
 	// Simplify is what a server makes of an object that does not store all of it, such as the
 	// repetition of a task. It can be nil.
 	Simplify func(data string) string
+	// Meanwhile runs after the changes for an answer were read, and before their token is. What it stores is
+	// missing in the answer, as with RustiCal. It can be nil.
+	Meanwhile func(put func(name, data string))
 	// NoSync answers like a server without sync tokens.
 	NoSync bool
 	// PageSize limits how many changes come at once, 0 means all.
@@ -354,6 +357,9 @@ func (s *Sim) changes(w http.ResponseWriter, c *simCalendar, path, body string) 
 		}
 		n, next = n+1, l.version
 		out += c.entry(path, l.name, false)
+	}
+	if s.Meanwhile != nil {
+		s.Meanwhile(func(name, data string) { s.put(c, name, data) })
 	}
 	if more {
 		out += `<response><href>` + path + `</href><status>HTTP/1.1 507 Insufficient Storage</status></response>`

@@ -24,7 +24,9 @@ therefore never read the raw text.
    because of their photos). Each batch is stored at once,
    the token with the last one, so an interrupted sync continues where it stopped.
    The token of the report is stored next to the one of the overview, because
-   RustiCal writes them differently.
+   RustiCal writes them differently. If there are changes, `Client.Changes` asks twice and keeps the
+   first token with the second list: RustiCal 0.20.3 reads the list and the token in two steps, and what
+   is stored in between would be missing until everything is compared.
 4. At startup, once a day and if a token is rejected, compare everything:
    `sync-collection` without a token lists all items with their ETags (`PROPFIND`
    does on servers without tokens). Load what differs, delete what is missing.

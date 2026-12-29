@@ -24,7 +24,20 @@ const maxPages = 1000
 
 // Changes returns what is new, changed or gone since the token (RFC 6578), and
 // the next token. Without a token, it returns all objects.
+//
+// It asks twice if there is something new, because RustiCal 0.20.3 reads the objects and the token
+// in two steps: what is stored in between is not in the answer, but the token says that it was, and no
+// later answer would have it. The second answer has all that the first token stands for. What is
+// even newer comes once more with the next token.
 func (c *Client) Changes(ctx context.Context, collection, token string) (items []Item, next string, err error) {
+	items, next, err = c.changes(ctx, collection, token)
+	if err == nil && next != token {
+		items, _, err = c.changes(ctx, collection, token)
+	}
+	return items, next, err
+}
+
+func (c *Client) changes(ctx context.Context, collection, token string) (items []Item, next string, err error) {
 	for range maxPages {
 		body := xmlHeader + `<D:sync-collection ` + namespaces + `><D:sync-token>` + escape(token) +
 			`</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`

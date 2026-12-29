@@ -414,6 +414,30 @@ func TestQuietSync(t *testing.T) {
 	}
 }
 
+// RustiCal can hand out a token for something that is not in its answer.
+func TestStoredWhileListing(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "a", "A")
+	sim.Put("alice", "a", "x", ev("x", 1))
+	late := make(chan string, 1)
+	sim.Meanwhile = func(put func(name, data string)) {
+		select {
+		case name := <-late:
+			put(name, ev(name, 1))
+		default:
+		}
+	}
+	late <- "first"
+	b := newBench(t, sim.URL)
+	b.Login(1, "alice", davtest.SimPassword)
+	b.waitFor("first,x")
+	b.Settle()
+	late <- "second"
+	sim.Put("alice", "a", "y", ev("y", 1))
+	b.Now(1)
+	b.waitFor("first,second,x,y")
+}
+
 // Tests wait for the sync to rest. One that is still running does not, even if
 // the next one is far away.
 func TestRestingWhileSyncing(t *testing.T) {

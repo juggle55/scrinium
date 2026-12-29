@@ -10,6 +10,7 @@ Settings of one's own (milestone M17).
 - **Dropping on "Later"** asks until when.
 - **Drag contacts** onto another address book of the same account, or onto a group. Both can be undone.
 - **`v` moves messages** without a mouse: it opens the list of folders.
+- **With RustiCal, nothing is missing any more** that another program stores while Scrinium is looking for changes. Such an event or contact could stay invisible for up to a day.
 
 ## v0.15.0
 

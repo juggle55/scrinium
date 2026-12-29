@@ -517,7 +517,7 @@ func (y *Syncer) sync(ctx context.Context, accountID int64, kind *Kind, job kind
 	if err != nil {
 		return nil, err
 	}
-	client := l.server.Client(kind.Content)
+	client := l.server.Client(kind.Content).Patient()
 	write := func(change func(tx *sql.Tx) error) error {
 		return y.store.write(ctx, l, func(tx *sql.Tx) error {
 			if y.overtaken(accountID, kind, job.edits) {
@@ -531,7 +531,7 @@ func (y *Syncer) sync(ctx context.Context, accountID int64, kind *Kind, job kind
 			return nil, err
 		}
 	}
-	list, err := client.Collections(ctx, kind.Content, homes)
+	list, err := client.States(ctx, kind.Content, homes)
 	if err != nil {
 		return nil, err
 	}

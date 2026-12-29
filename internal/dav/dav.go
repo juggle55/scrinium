@@ -22,6 +22,7 @@ import (
 
 const (
 	requestTimeout = 30 * time.Second
+	patientTimeout = 2 * time.Minute // see Patient
 	// maxAnswer is far more than an ordinary answer needs, as objects are
 	// loaded in batches.
 	maxAnswer    = 32 << 20
@@ -62,6 +63,14 @@ func New(base *url.URL, username, password string) *Client {
 // may go, see Origin.
 func (c *Client) Allow(others []string) *Client {
 	c.others, c.chosen = others, true
+	return c
+}
+
+// Patient lets the server take longer to answer. It is for work in the background that nobody waits for:
+// Radicale 3.9 reads each object of a new or restored collection again before it can say which state
+// that has, which takes a slow computer with thousands of events more than half a minute.
+func (c *Client) Patient() *Client {
+	c.http.Timeout = patientTimeout
 	return c
 }
 

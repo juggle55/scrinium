@@ -239,6 +239,22 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+func TestPatient(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	c := testClient(t, srv.URL)
+	c.http.Timeout = 50 * time.Millisecond
+	if _, err := c.all(); kindOf(err) != Unreachable {
+		t.Errorf("a slow answer: %v", err)
+	}
+	if _, err := c.Patient().all(); kindOf(err) != Login {
+		t.Errorf("with patience: %v", err)
+	}
+}
+
 func TestRealCalendars(t *testing.T) {
 	davtest.Each(t, "alice", func(t *testing.T, s davtest.Server) {
 		events := s.MakeCalendar(t, "Büro &amp; Privat", "#aa3300ff", "VEVENT")

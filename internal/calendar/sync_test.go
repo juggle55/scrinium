@@ -375,7 +375,8 @@ func TestManyEventsOnRealServers(t *testing.T) {
 		b := newBench(t, s.URL.String())
 		start := time.Now()
 		b.Login(1, s.Username, s.Password)
-		b.Wait("all", func() bool { return b.Status(1).State == davstore.Idle })
+		login := time.Since(start)
+		b.WaitUpTo(3*time.Minute, "all", func() bool { return b.Status(1).State == davstore.Idle }) // see dav.Client.Patient
 		if got := b.Count(`SELECT COUNT(*) FROM events`); got < n {
 			t.Errorf("%d events, want at least %d", got, n)
 		}
@@ -386,8 +387,32 @@ func TestManyEventsOnRealServers(t *testing.T) {
 		start = time.Now()
 		b.Restart()
 		b.Wait("compared", func() bool { return b.Status(1).State == davstore.Idle })
-		t.Logf("%s: first sync %s, a year of events %s, comparing everything %s", s.Name, first, listed, time.Since(start))
+		t.Logf("%s: login %s, first sync %s, a year of events %s, comparing everything %s", s.Name, login, first, listed, time.Since(start))
 	})
+}
+
+// The state of a collection can take a server long, so only the sync may ask for it.
+func TestLoginDoesNotAskForStates(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "a", "A")
+	sim.Put("alice", "a", "x", ev("x", 1))
+	var slow atomic.Bool
+	slow.Store(true)
+	sim.Hook = func(w http.ResponseWriter, r *http.Request, body string) bool {
+		if r.Method == "PROPFIND" && strings.Contains(body, "sync-token") && slow.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	}
+	b := newBench(t, sim.URL)
+	b.Login(1, "alice", davtest.SimPassword)
+	if n := b.Count(`SELECT COUNT(*) FROM dav_collections`); n != 1 {
+		t.Errorf("%d calendars, want 1", n)
+	}
+	slow.Store(false)
+	b.Now(1)
+	b.waitFor("x")
 }
 
 // Without changes, a sync is a single request.

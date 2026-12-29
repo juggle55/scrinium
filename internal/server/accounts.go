@@ -106,6 +106,20 @@ func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountC
 	return a, nil
 }
 
+// setPace says how often to look at an account. Unlike other changes of an account, it needs no new
+// connection.
+func (s *server) setPace(ctx context.Context, in byIDWith[accounts.Pace]) error {
+	g, err := s.may(ctx, access.Write, access.Account, in.ID)
+	if err == nil {
+		err = s.opts.Accounts.SetPace(ctx, g.Owner, in.ID, in.Body)
+	}
+	if err == nil {
+		s.opts.Sync.PaceChanged(g.Owner)
+		s.opts.DAVSync.PaceChanged(g.Owner)
+	}
+	return err
+}
+
 func (s *server) deleteAccount(ctx context.Context, in byID) error {
 	err := s.changeAccount(ctx, in.ID, func(owner int64) error {
 		return s.opts.Accounts.Delete(ctx, owner, in.ID)

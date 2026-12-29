@@ -41,22 +41,34 @@ func (q *Queries) CountSubscriptions(ctx context.Context, userID int64) (int64, 
 	return count, err
 }
 
+const feedsMinutes = `-- name: FeedsMinutes :one
+SELECT sync_feeds_minutes FROM users WHERE id = ?
+`
+
+func (q *Queries) FeedsMinutes(ctx context.Context, id int64) (int, error) {
+	row := q.db.QueryRowContext(ctx, feedsMinutes, id)
+	var sync_feeds_minutes int
+	err := row.Scan(&sync_feeds_minutes)
+	return sync_feeds_minutes, err
+}
+
 const nextSubscription = `-- name: NextSubscription :one
-SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures
+SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures, u.sync_feeds_minutes
 FROM subscriptions AS s JOIN dav_collections AS c ON c.id = s.collection_id JOIN users AS u ON u.id = c.user_id
 WHERE NOT u.locked ORDER BY s.next_at, s.collection_id LIMIT 1
 `
 
 type NextSubscriptionRow struct {
-	CollectionID int64
-	UserID       int64
-	AddressEnc   []byte
-	Host         string
-	Etag         string
-	LastModified string
-	NextAt       int64
-	EverySeconds int64
-	Failures     int
+	CollectionID     int64
+	UserID           int64
+	AddressEnc       []byte
+	Host             string
+	Etag             string
+	LastModified     string
+	NextAt           int64
+	EverySeconds     int64
+	Failures         int
+	SyncFeedsMinutes int
 }
 
 // The one that waits the longest.
@@ -73,8 +85,25 @@ func (q *Queries) NextSubscription(ctx context.Context) (NextSubscriptionRow, er
 		&i.NextAt,
 		&i.EverySeconds,
 		&i.Failures,
+		&i.SyncFeedsMinutes,
 	)
 	return i, err
+}
+
+const reschedule = `-- name: Reschedule :exec
+UPDATE subscriptions SET next_at = CAST(strftime('%s', last_success) AS INTEGER) + iif(CAST(?1 AS INTEGER) = 0, every_seconds, CAST(?1 AS INTEGER) * 60)
+WHERE failures = 0 AND last_success <> '' AND collection_id IN (SELECT id FROM dav_collections WHERE user_id = ?2 AND subscribed)
+`
+
+type RescheduleParams struct {
+	Minutes int64
+	UserID  int64
+}
+
+// Those that do not work wait as long as before.
+func (q *Queries) Reschedule(ctx context.Context, arg RescheduleParams) error {
+	_, err := q.db.ExecContext(ctx, reschedule, arg.Minutes, arg.UserID)
+	return err
 }
 
 const setFailed = `-- name: SetFailed :exec

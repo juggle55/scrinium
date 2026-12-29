@@ -43,7 +43,7 @@ type Status struct {
 
 // Options tune the timing. Zero values mean the defaults.
 type Options struct {
-	Poll       time.Duration // between two syncs of an account
+	Poll       time.Duration // between two syncs of an account, instead of what its user has chosen; for tests
 	Full       time.Duration // between two comparisons of everything
 	MinBackoff time.Duration // before the first retry, see package retry
 }
@@ -96,9 +96,6 @@ var errOvertaken = errors.New("overtaken by a change")
 
 // NewSyncer returns a Syncer that does nothing before Start.
 func NewSyncer(store *Store, hub *events.Hub, opts Options) *Syncer {
-	if opts.Poll == 0 {
-		opts.Poll = 2 * time.Minute
-	}
 	if opts.Full == 0 {
 		opts.Full = 24 * time.Hour
 	}
@@ -370,12 +367,47 @@ func (y *Syncer) take(kind *Kind) (accountID int64, u *kindSync, wait time.Durat
 	if wait := time.Until(first.next); wait > 0 {
 		return 0, nil, wait
 	}
-	// Counts from the start, so that Now during the sync starts another one.
-	first.next, first.running = time.Now().Add(y.opts.Poll), true
+	// syncAccount says when, because that has to be read from the database.
+	first.next, first.running = time.Now().Add(time.Hour), true
 	return accountID, first, 0
 }
 
+// schedule sets when an account is due again after a sync that begins now, so that Now during the sync
+// starts another one. What the user has chosen is read without the lock: someone who writes to the
+// database may be waiting for it.
+func (y *Syncer) schedule(ctx context.Context, accountID int64, u *kindSync) {
+	next := time.Now()
+	if y.opts.Poll != 0 {
+		next = next.Add(y.opts.Poll)
+	} else {
+		next = next.Add(y.store.accounts.RoundsOf(ctx, accountID).DAV)
+	}
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	if !u.next.IsZero() {
+		u.next = next
+	}
+}
+
+// PaceChanged looks at the accounts of a user now, and from then on as often as they have chosen since.
+// Those that wait after an error go on waiting.
+func (y *Syncer) PaceChanged(userID int64) {
+	y.mu.Lock()
+	for _, a := range y.accounts {
+		for _, u := range a.kinds {
+			if a.userID == userID && (u.running || u.status.State != Retrying) {
+				u.hurry()
+			}
+		}
+	}
+	y.mu.Unlock()
+	for _, kind := range y.store.kinds {
+		y.look(kind)
+	}
+}
+
 func (y *Syncer) syncAccount(ctx context.Context, accountID int64, kind *Kind, u *kindSync) {
+	y.schedule(ctx, accountID, u)
 	y.mu.Lock()
 	job := *u
 	y.mu.Unlock()

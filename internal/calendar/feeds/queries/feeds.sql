@@ -6,9 +6,17 @@ SELECT COUNT(*) FROM dav_collections WHERE user_id = ? AND subscribed;
 
 -- name: NextSubscription :one
 -- The one that waits the longest.
-SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures
+SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures, u.sync_feeds_minutes
 FROM subscriptions AS s JOIN dav_collections AS c ON c.id = s.collection_id JOIN users AS u ON u.id = c.user_id
 WHERE NOT u.locked ORDER BY s.next_at, s.collection_id LIMIT 1;
+
+-- name: FeedsMinutes :one
+SELECT sync_feeds_minutes FROM users WHERE id = ?;
+
+-- name: Reschedule :exec
+-- Those that do not work wait as long as before.
+UPDATE subscriptions SET next_at = CAST(strftime('%s', last_success) AS INTEGER) + iif(CAST(@minutes AS INTEGER) = 0, every_seconds, CAST(@minutes AS INTEGER) * 60)
+WHERE failures = 0 AND last_success <> '' AND collection_id IN (SELECT id FROM dav_collections WHERE user_id = @user_id AND subscribed);
 
 -- name: SetLoaded :exec
 UPDATE subscriptions SET etag = ?, last_modified = ?, every_seconds = ?, next_at = ?, failures = 0, last_success = ?, error_text = '', left_out = ? WHERE collection_id = ?;

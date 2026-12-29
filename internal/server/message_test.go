@@ -211,6 +211,23 @@ func TestPreferences(t *testing.T) {
 	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); p.Theme != "neutral" || p.ColorMode != auth.ModeDark {
 		t.Errorf("theme %q, mode %q", p.Theme, p.ColorMode)
 	}
+	if p := decode[auth.Preferences](t, s.call(s.bob, "GET", prefs, "", 200)); p.SyncFoldersMinutes != 5 || p.SyncDAVMinutes != 2 || p.SyncFeedsMinutes != 0 {
+		t.Errorf("by default, Scrinium looks %+v", p)
+	}
+	s.call(s.alice, "PATCH", prefs, `{"syncFoldersMinutes":1,"syncDavMinutes":60,"syncFeedsMinutes":1440}`, 200)
+	s.opts.Accounts.SetMinPace(15)
+	for _, bad := range []string{`{"syncFoldersMinutes":5}`, `{"syncDavMinutes":2}`, `{"syncDavMinutes":45}`, `{"syncFeedsMinutes":15}`, `{"syncFoldersMinutes":0}`} {
+		s.call(s.alice, "PATCH", prefs, bad, 400)
+	}
+	// What was chosen before the limit does not get in the way of anything else.
+	s.call(s.alice, "PATCH", prefs, `{"theme":""}`, 200)
+	s.call(s.alice, "PATCH", prefs, `{"syncDavMinutes":15}`, 200)
+	if p := decode[auth.Preferences](t, s.call(s.alice, "GET", prefs, "", 200)); p.SyncFoldersMinutes != 1 || p.SyncDAVMinutes != 15 || p.SyncFeedsMinutes != 1440 {
+		t.Errorf("chosen: %+v", p)
+	}
+	if n := decode[statusResponse](t, s.call(s.alice, "GET", "/api/v1/status", "", 200)).MinSyncMinutes; n != 15 {
+		t.Errorf("the page learns of %d minutes", n)
+	}
 	path := fmt.Sprint("/api/v1/messages/", ids[0], "/opened")
 	s.call(s.alice, "POST", path, "", 204)
 	if s.seen(ids[0]) {

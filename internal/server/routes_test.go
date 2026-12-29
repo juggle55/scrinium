@@ -137,6 +137,7 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/accounts/refresh":         nil, // all of the user
 	"PATCH /api/v1/accounts/{id}":           {{path: "/api/v1/accounts/$account", body: `{"name":"x"}`, code: "noAccount", writes: true}},
 	"DELETE /api/v1/accounts/{id}":          {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},
+	"PUT /api/v1/accounts/{id}/pace":        {{path: "/api/v1/accounts/$account/pace", body: `{"syncFoldersMinutes":15}`, code: "noAccount", writes: true}},
 	"GET /api/v1/accounts/{id}/status": {
 		{path: "/api/v1/accounts/$account/status", code: "noAccount"},
 	},

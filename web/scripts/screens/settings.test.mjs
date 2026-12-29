@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
 import { notice } from "../writing.mjs";
 import { areas, at, dialog, discard, entry, field, nav, open, pick, sent, stay, type } from "../settings.mjs";
 
@@ -52,6 +52,57 @@ for (const [id, title] of Object.entries(areas)) {
     assert.equal(await ask(page, "location.pathname"), `/settings/${id}`);
   });
 }
+
+/** What each list of values says, by the group it is in: that of an account, or none. */
+const chosen = `[...document.querySelectorAll("main select")].map((s) => [s.closest("fieldset")?.querySelector("legend > span:last-child").innerText ?? "", s.closest("label").innerText.split("\\n")[0], s.selectedOptions[0].text].join(": "))`;
+const choices = (name) => `[...${field(name)}.options].map((o) => o.text)`;
+const choose = (page, account, name, value) =>
+  ask(page, `(() => {
+    const f = [...document.querySelectorAll("fieldset")].find((f) => f.querySelector("legend").innerText.endsWith(${JSON.stringify(account)}));
+    const s = [...f.querySelectorAll("label")].find((l) => l.innerText.startsWith(${JSON.stringify(name)})).querySelector("select");
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+
+inBrowser("how often Scrinium looks", "/settings/advanced", wide, async (page, api) => {
+  await until(page, `${chosen}.length === 7`);
+  assert.deepEqual(await ask(page, chosen), [
+    ": Andere Mailordner: Alle 5 Minuten", ": Kalender, Kontakte und Aufgaben: Alle 2 Minuten", ": Kalender von einer Adresse: Wie der Kalender selbst es will",
+    // Each account has only what there is of it.
+    "Personal: Andere Mailordner: Wie bei allen Konten", "Work: Andere Mailordner: Wie bei allen Konten", "Club: Andere Mailordner: Wie bei allen Konten", "Scrinium: Kalender, Kontakte und Aufgaben: Wie bei allen Konten",
+  ]);
+  assert.deepEqual(await ask(page, choices("Andere Mailordner")), ["Jede Minute", "Alle 2 Minuten", "Alle 5 Minuten", "Alle 15 Minuten", "Alle 30 Minuten", "Jede Stunde"]);
+  assert.deepEqual(await ask(page, choices("Kalender von einer Adresse")), ["Wie der Kalender selbst es will", "Jede Stunde", "Alle sechs Stunden", "Einmal am Tag"]);
+  assert.ok(!(await ask(page, "document.querySelector('main').innerText.includes('Auf diesem Server')")));
+
+  await pick(page, "Andere Mailordner", "15");
+  await pick(page, "Kalender, Kontakte und Aufgaben", "60");
+  await pick(page, "Kalender von einer Adresse", "1440");
+  await choose(page, "Work", "Andere", "60");
+  await choose(page, "Scrinium", "Kalender", "1");
+  await happens(() => sent(api, "PATCH /preferences").length === 3 && api.asked.filter((a) => a.includes("/pace")).length === 2);
+  assert.deepEqual(sent(api, "PATCH /preferences"), [{ syncFoldersMinutes: 15 }, { syncDavMinutes: 60 }, { syncFeedsMinutes: 1440 }]);
+  assert.deepEqual([...sent(api, "PUT /accounts/2/pace"), ...sent(api, "PUT /accounts/90/pace")], [{ syncFoldersMinutes: 60, syncDavMinutes: 0 }, { syncFoldersMinutes: 0, syncDavMinutes: 1 }]);
+  await page.reload();
+  await until(page, `${chosen}.length === 7`);
+  assert.deepEqual((await ask(page, chosen)).map((c) => c.split(": ").at(-1)), ["Alle 15 Minuten", "Jede Stunde", "Einmal am Tag", "Wie bei allen Konten", "Jede Stunde", "Wie bei allen Konten", "Jede Minute"]);
+});
+
+inBrowser("no more often than the administrator allows", "/settings/advanced", wide, async (page, api) => {
+  await until(page, `${chosen}.length === 7`);
+  assert.deepEqual(await ask(page, choices("Andere Mailordner")), ["Alle 15 Minuten", "Alle 30 Minuten", "Jede Stunde"]);
+  // What was chosen before shows as what counts now.
+  assert.deepEqual((await ask(page, chosen)).slice(0, 2).map((c) => c.split(": ").at(-1)), ["Alle 15 Minuten", "Jede Stunde"]);
+  assert.ok(await ask(page, "document.querySelector('main').innerText.includes('Auf diesem Server höchstens alle 15 Minuten.')"));
+  assert.deepEqual(sent(api, "PATCH /preferences"), []);
+}, { minSyncMinutes: 15, pace: { syncFoldersMinutes: 1, syncDavMinutes: 60 } });
+
+inBrowser("a choice that cannot be stored goes back", "/settings/advanced", wide, async (page) => {
+  await until(page, `${chosen}.length === 7`);
+  await choose(page, "Work", "Andere", "60");
+  await until(page, `document.querySelector("main [role=alert]") && ${chosen}[4].endsWith("Wie bei allen Konten")`);
+  await pick(page, "Andere Mailordner", "60");
+  await until(page, `document.querySelectorAll("main [role=alert]").length === 2 && ${chosen}[0].endsWith("Alle 5 Minuten")`);
+}, { failing: ["PATCH /preferences", "PUT /accounts/2/pace"] });
 
 inBrowser("an account and its addresses have addresses", "/settings/accounts", wide, async (page) => {
   const list = `${open("accounts")} && ${at("/settings/accounts")}`;
@@ -142,6 +193,9 @@ const settings = [
   ["Chrome, Linux löschen", "security"],
   ["Überall sonst abmelden", "security"],
   ["Benutzer hinzufügen", "users"],
+  ["Andere Mailordner", "advanced", "syncFoldersMinutes"],
+  ["Kalender, Kontakte und Aufgaben", "advanced", "syncDavMinutes"],
+  ["Kalender von einer Adresse", "advanced", "syncFeedsMinutes"],
 ];
 /** What the browser has for each control in the area: its label, or its own text. */
 const controls = `[...document.querySelectorAll("main button, main a[href], main label")].filter(visible).map((el) =>
@@ -163,7 +217,7 @@ inBrowser("every setting is in exactly one area, and changes what it is for", "/
   // All preferences that the API knows, but for the order of the contacts, which is on their page.
   const preferences = settings.filter(([, , key]) => key);
   assert.deepEqual(preferences.map(([, , key]) => key).sort(), api.preferences.filter((key) => key !== "contactOrder").sort());
-  const values = { undoSeconds: "20", notifyDetail: "none", language: "en" };
+  const values = { undoSeconds: "20", notifyDetail: "none", language: "en", syncFoldersMinutes: "1", syncDavMinutes: "30", syncFeedsMinutes: "360" };
   for (const [name, area, key] of preferences.toSorted(([, , a]) => (a === "language" ? 1 : -1))) {
     await click(page, areas[area]);
     await until(page, `${open(area)} && document.querySelector("main label")`);
@@ -180,6 +234,7 @@ inBrowser("every setting is in exactly one area, and changes what it is for", "/
   }
   assert.deepEqual(Object.assign({}, ...sent(api, "PATCH /preferences")), {
     markSeenOnOpen: false, conversations: false, formatting: true, undoSeconds: 20, theme: "contrast", colorMode: "dark", notifyDetail: "none", reminders: false, unreadBadge: false, tasksInCalendar: false, language: "en",
+    syncFoldersMinutes: 1, syncDavMinutes: 30, syncFeedsMinutes: 360,
   });
   await until(page, "heading() === 'Appearance'");
 }, { notified: true, imageSenders: ["travel@example.org"], tasks: true });
@@ -344,7 +399,7 @@ inBrowser("logging out on a phone", "/settings", phone, async (page, api) => {
 inBrowser("after choosing an area, the focus is on its heading", "/settings", wide, async (page) => {
   await until(page, open("accounts"));
   assert.equal(await ask(page, "document.activeElement === document.body"), true); // nobody has chosen it
-  await ask(page, `[...${nav}.querySelectorAll("button")].at(-4).focus()`);
+  await ask(page, `[...${nav}.querySelectorAll("button")].at(-5).focus()`);
   await page.press("Enter");
   await until(page, `${open("security")} && document.activeElement === document.querySelector("h1")`);
   await page.press("Tab");

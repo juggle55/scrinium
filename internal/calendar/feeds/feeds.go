@@ -376,7 +376,8 @@ func (s *Service) again(ctx context.Context, row queries.NextSubscriptionRow) er
 	}
 	if f.unchanged {
 		// How often is in the file, which nobody has sent.
-		err := s.q.SetUnchanged(ctx, queries.SetUnchangedParams{NextAt: s.now().Add(time.Duration(row.EverySeconds) * time.Second).Unix(), LastSuccess: s.stamp(), CollectionID: row.CollectionID})
+		every := chosen(row.SyncFeedsMinutes, time.Duration(row.EverySeconds)*time.Second)
+		err := s.q.SetUnchanged(ctx, queries.SetUnchangedParams{NextAt: s.now().Add(every).Unix(), LastSuccess: s.stamp(), CollectionID: row.CollectionID})
 		s.publish(row.UserID, events.TypeCalendarStatus)
 		return err
 	}
@@ -390,8 +391,12 @@ func (s *Service) again(ctx context.Context, row queries.NextSubscriptionRow) er
 // keep stores the events, and then that they are current.
 func (s *Service) keep(ctx context.Context, userID, id int64, c contents, f file) error {
 	changed, err := s.store.StoreSubscribed(ctx, calendar.Kind, id, c.items)
+	var minutes int
 	if err == nil {
-		err = s.q.SetLoaded(ctx, queries.SetLoadedParams{Etag: f.etag, LastModified: f.lastModified, EverySeconds: int64(c.every / time.Second), NextAt: s.now().Add(c.every).Unix(),
+		minutes, err = s.q.FeedsMinutes(ctx, userID)
+	}
+	if err == nil {
+		err = s.q.SetLoaded(ctx, queries.SetLoadedParams{Etag: f.etag, LastModified: f.lastModified, EverySeconds: int64(c.every / time.Second), NextAt: s.now().Add(chosen(minutes, c.every)).Unix(),
 			LastSuccess: s.stamp(), LeftOut: int64(c.leftOut), CollectionID: id})
 	}
 	if changed {
@@ -399,6 +404,22 @@ func (s *Service) keep(ctx context.Context, userID, id int64, c contents, f file
 	} else {
 		s.publish(userID, events.TypeCalendarStatus)
 	}
+	return err
+}
+
+// chosen is how often to load a calendar: as often as the user wants, or else as its file does.
+func chosen(minutes int, file time.Duration) time.Duration {
+	if minutes != 0 {
+		return time.Duration(minutes) * time.Minute
+	}
+	return file
+}
+
+// PaceChanged counts from when each calendar was loaded last, so that changing it back and forth does not
+// ask anyone more often.
+func (s *Service) PaceChanged(ctx context.Context, userID int64, minutes int) error {
+	err := s.q.Reschedule(ctx, queries.RescheduleParams{Minutes: int64(minutes), UserID: userID})
+	s.look()
 	return err
 }
 

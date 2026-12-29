@@ -236,6 +236,67 @@ func TestHowOften(t *testing.T) {
 	}
 }
 
+// What the user has chosen counts more than the file, from the last time on.
+func TestChosenPace(t *testing.T) {
+	b := start(t)
+	b.answer = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", "x")
+		if r.Header.Get("If-None-Match") != "" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		fmt.Fprint(w, strings.Replace(file1(event("1", "x")), "PRODID:x\r\n", "PRODID:x\r\nX-PUBLISHED-TTL:PT2H\r\n", 1))
+	}
+	choose := func(minutes int) {
+		t.Helper()
+		b.Exec(fmt.Sprintf(`UPDATE users SET sync_feeds_minutes = %d WHERE id = 1`, minutes))
+		if err := b.Service.PaceChanged(t.Context(), 1, minutes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	every := func(hours time.Duration) {
+		t.Helper()
+		for range 2 {
+			if b.after(hours*time.Hour - time.Minute) {
+				t.Errorf("sooner than after %d hours", hours)
+			}
+			if !b.after(time.Minute) {
+				t.Errorf("not after %d hours", hours)
+			}
+		}
+	}
+	choose(1440)
+	b.subscribe()
+	every(24)
+	choose(60)
+	every(1)
+	// Back and forth does not ask more often.
+	for range 3 {
+		choose(1440)
+		choose(60)
+		if b.after(time.Minute) {
+			t.Error("asked again because of the choice")
+		}
+	}
+	b.after(time.Hour)
+	choose(0)
+	every(2)
+	// One that is overdue with the new choice comes at once.
+	choose(1440)
+	b.after(3 * time.Hour)
+	choose(60)
+	if !b.after(0) {
+		t.Error("it goes on waiting")
+	}
+	// Trouble does not count from the last success, which is long ago.
+	b.answer = http.NotFound
+	b.after(time.Hour)
+	choose(360)
+	if b.after(30 * time.Minute) {
+		t.Error("asked again too early after an error")
+	}
+}
+
 func TestTrouble(t *testing.T) {
 	b := start(t)
 	b.subscribe()

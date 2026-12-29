@@ -3,7 +3,7 @@
 -- user if account_id is 0.
 
 -- name: Accounts :many
-SELECT id, name, color, icon, enabled, read_only FROM accounts WHERE user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR id = @account_id) ORDER BY id;
+SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR id = @account_id) ORDER BY id;
 
 -- name: Logins :many
 SELECT l.id, l.account_id, l.method, l.username, l.secret_enc, COALESCE(l.oauth_provider, '') AS oauth_provider, l.hosts
@@ -37,6 +37,17 @@ INSERT INTO accounts (user_id, name, color, icon, enabled, read_only) VALUES (?,
 
 -- name: UpdateAccount :exec
 UPDATE accounts SET name = ?, color = ?, icon = ?, enabled = ?, read_only = ?, updated_at = ? WHERE id = ?;
+
+-- name: Pace :one
+SELECT sync_folders_minutes, sync_dav_minutes FROM accounts WHERE id = ? AND user_id = ?;
+
+-- name: SetPace :exec
+UPDATE accounts SET sync_folders_minutes = ?, sync_dav_minutes = ? WHERE id = ? AND user_id = ?;
+
+-- name: RoundsOf :one
+SELECT CAST(iif(a.sync_folders_minutes = 0, u.sync_folders_minutes, a.sync_folders_minutes) AS INTEGER) AS folders,
+    CAST(iif(a.sync_dav_minutes = 0, u.sync_dav_minutes, a.sync_dav_minutes) AS INTEGER) AS dav
+FROM accounts AS a JOIN users AS u ON u.id = a.user_id WHERE a.id = ?;
 
 -- name: DeleteAccount :execrows
 -- sqlc does not know "accounts.id", and then no type at all.

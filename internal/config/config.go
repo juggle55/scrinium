@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/juggle55/scrinium/internal/pace"
 )
 
 const (
@@ -64,6 +66,9 @@ type Config struct {
 	// BackupKeep how many of them stay (SCRINIUM_BACKUP_KEEP). Empty means none.
 	BackupDir  string
 	BackupKeep int
+	// MinSyncMinutes is the shortest time between two looks at a server that users can choose
+	// (SCRINIUM_MIN_SYNC_MINUTES).
+	MinSyncMinutes int
 }
 
 // Load reads the environment and makes sure the data directory exists.
@@ -92,6 +97,9 @@ func Load() (Config, error) {
 	cfg.MaxUpload = int64(megabytes) * 1_000_000
 	if cfg.BackupKeep, err = strconv.Atoi(env("SCRINIUM_BACKUP_KEEP", "7")); err != nil || cfg.BackupKeep < 1 || cfg.BackupKeep > 366 {
 		return Config{}, fmt.Errorf("SCRINIUM_BACKUP_KEEP: must be a number from 1 to 366")
+	}
+	if cfg.MinSyncMinutes, err = strconv.Atoi(env("SCRINIUM_MIN_SYNC_MINUTES", "1")); err != nil || !pace.Known(cfg.MinSyncMinutes) {
+		return Config{}, fmt.Errorf("SCRINIUM_MIN_SYNC_MINUTES: must be 1, 2, 5, 15, 30 or 60")
 	}
 	if err := cfg.loadOAuth(); err != nil {
 		return Config{}, err

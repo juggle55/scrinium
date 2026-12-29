@@ -8,6 +8,7 @@ import type {
   Account,
   AccountChange,
   AccountNotify,
+  AccountPace,
   AccountStatus,
   AccountTest,
   AccountTestResult,
@@ -409,6 +410,13 @@ export const updateAccount = (id: number, body: Partial<AccountChange>) =>
 
 export const deleteAccount = (id: number) =>
   request<void>("DELETE", `/api/v1/accounts/${id}`);
+
+/**
+ * setPace says how often to look at an account. Unlike other changes of an account, it needs
+ * no new connection.
+ */
+export const setPace = (id: number, body: AccountPace) =>
+  request<void>("PUT", `/api/v1/accounts/${id}/pace`, body);
 
 /** accountStatus says how the sync of an account is going. */
 export const accountStatus = (id: number) =>

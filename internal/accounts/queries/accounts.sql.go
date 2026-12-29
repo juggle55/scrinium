@@ -23,7 +23,7 @@ func (q *Queries) AccountUser(ctx context.Context, id int64) (int64, error) {
 
 const accounts = `-- name: Accounts :many
 
-SELECT id, name, color, icon, enabled, read_only FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY id
+SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY id
 `
 
 type AccountsParams struct {
@@ -32,12 +32,14 @@ type AccountsParams struct {
 }
 
 type AccountsRow struct {
-	ID       int64
-	Name     string
-	Color    string
-	Icon     string
-	Enabled  bool
-	ReadOnly bool
+	ID                 int64
+	Name               string
+	Color              string
+	Icon               string
+	Enabled            bool
+	ReadOnly           bool
+	SyncFoldersMinutes int
+	SyncDavMinutes     int
 }
 
 // An account is put together in Go: what the user sees, its logins, and the settings for mail and for
@@ -59,6 +61,8 @@ func (q *Queries) Accounts(ctx context.Context, arg AccountsParams) ([]AccountsR
 			&i.Icon,
 			&i.Enabled,
 			&i.ReadOnly,
+			&i.SyncFoldersMinutes,
+			&i.SyncDavMinutes,
 		); err != nil {
 			return nil, err
 		}
@@ -491,6 +495,27 @@ func (q *Queries) MailSettings(ctx context.Context, arg MailSettingsParams) ([]M
 	return items, nil
 }
 
+const pace = `-- name: Pace :one
+SELECT sync_folders_minutes, sync_dav_minutes FROM accounts WHERE id = ? AND user_id = ?
+`
+
+type PaceParams struct {
+	ID     int64
+	UserID int64
+}
+
+type PaceRow struct {
+	SyncFoldersMinutes int
+	SyncDavMinutes     int
+}
+
+func (q *Queries) Pace(ctx context.Context, arg PaceParams) (PaceRow, error) {
+	row := q.db.QueryRowContext(ctx, pace, arg.ID, arg.UserID)
+	var i PaceRow
+	err := row.Scan(&i.SyncFoldersMinutes, &i.SyncDavMinutes)
+	return i, err
+}
+
 const putDAVSettings = `-- name: PutDAVSettings :exec
 INSERT INTO dav_settings (account_id, login_id, builtin, address, contacts_address) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (account_id) DO UPDATE SET login_id = excluded.login_id, builtin = excluded.builtin, address = excluded.address, contacts_address = excluded.contacts_address
@@ -599,6 +624,24 @@ func (q *Queries) ReplaceSecret(ctx context.Context, arg ReplaceSecretParams) (i
 	return result.RowsAffected()
 }
 
+const roundsOf = `-- name: RoundsOf :one
+SELECT CAST(iif(a.sync_folders_minutes = 0, u.sync_folders_minutes, a.sync_folders_minutes) AS INTEGER) AS folders,
+    CAST(iif(a.sync_dav_minutes = 0, u.sync_dav_minutes, a.sync_dav_minutes) AS INTEGER) AS dav
+FROM accounts AS a JOIN users AS u ON u.id = a.user_id WHERE a.id = ?
+`
+
+type RoundsOfRow struct {
+	Folders int64
+	Dav     int64
+}
+
+func (q *Queries) RoundsOf(ctx context.Context, id int64) (RoundsOfRow, error) {
+	row := q.db.QueryRowContext(ctx, roundsOf, id)
+	var i RoundsOfRow
+	err := row.Scan(&i.Folders, &i.Dav)
+	return i, err
+}
+
 const setAuthServer = `-- name: SetAuthServer :execrows
 UPDATE mail_settings SET auth_server = ?1 WHERE account_id = (SELECT a.id FROM accounts AS a WHERE a.id = ?2 AND a.user_id = ?3)
 `
@@ -639,6 +682,27 @@ func (q *Queries) SetLogin(ctx context.Context, arg SetLoginParams) error {
 		arg.SecretEnc,
 		arg.Hosts,
 		arg.ID,
+	)
+	return err
+}
+
+const setPace = `-- name: SetPace :exec
+UPDATE accounts SET sync_folders_minutes = ?, sync_dav_minutes = ? WHERE id = ? AND user_id = ?
+`
+
+type SetPaceParams struct {
+	SyncFoldersMinutes int
+	SyncDavMinutes     int
+	ID                 int64
+	UserID             int64
+}
+
+func (q *Queries) SetPace(ctx context.Context, arg SetPaceParams) error {
+	_, err := q.db.ExecContext(ctx, setPace,
+		arg.SyncFoldersMinutes,
+		arg.SyncDavMinutes,
+		arg.ID,
+		arg.UserID,
 	)
 	return err
 }

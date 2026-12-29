@@ -112,6 +112,8 @@ export function applyPending<T extends Target>(messages: T[], pending: Pending[]
 const maxIds = 1000; // the server's limit
 
 type Options = { mailboxId?: number; allowExpunge?: boolean };
+/** Messages, and the folder that they move to. */
+type Part = { messages: Target[]; mailboxId?: number };
 
 const effects: Record<Action, Omit<Pending, "ids">> = {
   seen: { seen: true },
@@ -136,15 +138,28 @@ export async function act(messages: Target[], action: Action, options: Options =
   } else if (action === "notJunk") {
     messages = messages.filter((m) => roleOf(m) === "junk");
   }
-  if (messages.length === 0) {
-    return;
+  if (messages.length > 0) {
+    await actOn([{ messages, mailboxId: options.mailboxId }], action, options.allowExpunge);
   }
+}
+
+/** Moves messages to several folders, as one action: with one notice, and taken back together. */
+export const moveEach = (parts: Part[]) => actOn(parts, "move");
+
+async function actOn(parts: Part[], action: Action, allowExpunge?: boolean) {
   await carryOut(
-    messages,
+    parts.map(({ messages, mailboxId }) => ({ messages, send: (ids) => api.messageActions({ ids, action, mailboxId, allowExpunge }) })),
     effects[action],
-    (ids) => api.messageActions({ ids, action, ...options }),
-    (results, failure) => report(messages, action, options, results, failure),
+    (results, failure) => report(parts, action, results, failure),
   );
+}
+
+/** Adds stars, and says so: where the messages were dropped, they do not show. */
+export async function star(messages: Target[]) {
+  await carryOut([{ messages, send: (ids) => api.messageActions({ ids, action: "flag" }) }], effects.flag, (results, failure) => {
+    const starred = messages.filter((m) => results.some((r) => r.id === m.id && r.ok));
+    tell(messages, results, failure, starred.length > 0 ? t.actions.starred({ n: starred.length }) : undefined, () => void act(starred, "unflag"));
+  });
 }
 
 /** Whether a message is in the folder for later. */
@@ -153,27 +168,31 @@ export const isAway = (m: Target) => roleOf(m) === "later";
 /** Puts messages away until a time, or gives those that are away another one. */
 export async function putAway(messages: Target[], at: string) {
   const stay = messages.every(isAway);
-  await carryOut(messages, stay ? {} : { hidden: true }, (ids) => api.putAway({ ids, at }), (results, failure) => {
+  await carryOut([{ messages, send: (ids) => api.putAway({ ids, at }) }], stay ? {} : { hidden: true }, (results, failure) => {
     const n = results.filter((r) => r.ok).length;
     const time = pickedTime(at);
     tell(messages, results, failure, n > 0 ? (stay ? t.putAway.changed({ n, time }) : t.putAway.done({ n, time })) : undefined);
   });
 }
 
+type Sending = { messages: Target[]; send: (ids: number[]) => Promise<ActionResults> };
+
 /** Shows an effect at once, asks the server in parts, and says how it went. */
-async function carryOut(messages: Target[], effect: Omit<Pending, "ids">, send: (ids: number[]) => Promise<ActionResults>, done: (results: ActionResult[], failure: string) => void) {
-  const mine: Pending = { ids: new Set(messages.map((m) => m.id)), ...effect };
+async function carryOut(parts: Sending[], effect: Omit<Pending, "ids">, done: (results: ActionResult[], failure: string) => void) {
+  const mine: Pending = { ids: new Set(parts.flatMap((p) => p.messages.map((m) => m.id))), ...effect };
   update({ pending: [...store.get().pending, mine], notice: undefined });
 
   const results: ActionResult[] = [];
   let failure = "";
-  try {
-    for (let i = 0; i < messages.length; i += maxIds) {
-      const ids = messages.slice(i, i + maxIds).map((m) => m.id);
-      results.push(...(await send(ids)).results);
+  for (const { messages, send } of parts) {
+    try {
+      for (let i = 0; i < messages.length; i += maxIds) {
+        const ids = messages.slice(i, i + maxIds).map((m) => m.id);
+        results.push(...(await send(ids)).results);
+      }
+    } catch (err) {
+      failure ||= (err as Error).message; // another account may still work
     }
-  } catch (err) {
-    failure = (err as Error).message;
   }
   const kept = { ...mine, ids: new Set(results.filter((r) => r.ok).map((r) => r.id)) };
   update({ pending: store.get().pending.map((p) => (p === mine ? kept : p)) });
@@ -193,7 +212,8 @@ export async function reloadMail() {
   ]).catch(() => {});
 }
 
-function report(messages: Target[], action: Action, options: Options, results: ActionResult[], failure: string) {
+function report(parts: Part[], action: Action, results: ActionResult[], failure: string) {
+  const messages = parts.flatMap((p) => p.messages);
   const withCode = (code: string) => {
     const ids = new Set(results.filter((r) => r.code === code).map((r) => r.id));
     return messages.filter((m) => ids.has(m.id));
@@ -211,29 +231,31 @@ function report(messages: Target[], action: Action, options: Options, results: A
       title: t.actions.removeOthers,
       text: t.actions.removeOthersText({ reason: say(results.find((r) => r.code === "othersDeleted")?.error) }),
       button: t.actions.goOn,
-      run: () => void act(others, action, { ...options, allowExpunge: true }),
+      run: () => void actOn(parts.map((p) => ({ ...p, messages: p.messages.filter((m) => others.includes(m)) })).filter((p) => p.messages.length > 0), action, true),
     });
   }
 
   const count = results.filter((r) => r.ok).length;
   let text: string | undefined;
   if (count > 0 && effects[action].hidden) { // flags are visible in the list
-    const target = mailbox(options.mailboxId);
+    // The inboxes of several accounts have the same name.
+    const names = new Set(parts.map((p) => mailbox(p.mailboxId)).map((box) => box && folderLabel(box)));
+    const [folder] = names;
     const texts: Partial<Record<Action, string>> = {
       archive: t.actions.archived({ n: count }),
       junk: t.actions.junked({ n: count }),
       notJunk: t.actions.notJunked({ n: count }),
       trash: t.actions.trashed({ n: count }),
       delete: t.actions.deleted({ n: count }),
-      move: target ? t.actions.moved({ n: count, folder: folderLabel(target) }) : t.actions.movedElsewhere({ n: count }),
+      move: folder && names.size === 1 ? t.actions.moved({ n: count, folder }) : t.actions.movedElsewhere({ n: count }),
     };
     text = texts[action];
   }
   tell(messages, results, failure, text);
 }
 
-/** Says what was done, if there is something to say, and what was not. What has moved can be moved back. */
-function tell(messages: Target[], results: ActionResult[], failure: string, text?: string) {
+/** Says what was done, if there is something to say, and what was not. What has moved can be moved back, and takeBack is for the rest. */
+function tell(messages: Target[], results: ActionResult[], failure: string, text?: string, takeBack?: () => void) {
   const errors = results.filter((r) => !r.ok && !r.code);
   const failed = failure ? messages.length - results.length + errors.length : errors.length;
   const undoable = results.filter((r) => r.movedFrom);
@@ -242,7 +264,7 @@ function tell(messages: Target[], results: ActionResult[], failure: string, text
     parts.push(t.actions.notChanged({ n: failed, reason: failure || say(errors[0].error) }));
   }
   if (parts.length > 0) {
-    notify(parts.join(" "), failed > 0, undoable.length > 0 ? () => void undo(undoable) : undefined);
+    notify(parts.join(" "), failed > 0, undoable.length > 0 ? () => void undo(undoable) : text ? takeBack : undefined);
   }
 }
 

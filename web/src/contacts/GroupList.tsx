@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "../actions";
 import type { ContactGroup } from "../api";
 import { useFold } from "../closedLists";
+import { useRest } from "../dragging";
+import { DropRow } from "../DropRow";
 import { locale, t } from "../i18n";
 import { Lock } from "../parts";
 import { groupsQuery } from "../queries";
 import { navigate } from "../router";
 import { errorText } from "../ui/classes";
 import { ColumnPart } from "../ui/ColumnPart";
-import { FolderRow } from "../ui/FolderRow";
 import { IconButton } from "../ui/IconButton";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { useCollections } from "../useShares";
@@ -40,6 +41,7 @@ export default function GroupList({ elsewhere = false }: { /** Something else of
   const usable = useCollections("addressbook");
   const { data, error } = useQuery({ ...groupsQuery, enabled: usable });
   const fold = useFold("groups")();
+  const rest = useRest(fold.open ? undefined : fold.onToggle);
   const books = useBooks();
   const chosen = useChosenGroup();
   const itemsOf = useGroupItems();
@@ -56,15 +58,16 @@ export default function GroupList({ elsewhere = false }: { /** Something else of
     return null;
   }
   return (
-    <ColumnPart title={t.groups.title} fold={fold} action={canCreate && <IconButton icon="add" iconSize={18} label={t.groups.create} tone="plain" onClick={() => showDialog({ kind: "group" })} />}>
+    <ColumnPart title={t.groups.title} fold={fold} drop={rest} action={canCreate && <IconButton icon="add" iconSize={18} label={t.groups.create} tone="plain" onClick={() => showDialog({ kind: "group" })} />}>
       {error && <p className={`px-2.5 pb-1 text-12 ${errorText}`}>{t.groups.failed({ reason: error.message })}</p>}
       {groups.map((g) => {
         const items = itemsOf(g);
         const n = g.members.length + g.addresses.length;
         const book = books.find((b) => b.id === g.addressBookId);
         return (
-          <FolderRow
+          <DropRow
             key={groupKey(g)}
+            target={{ group: g }}
             name={g.name}
             icon="users"
             tone="plain"
@@ -82,7 +85,7 @@ export default function GroupList({ elsewhere = false }: { /** Something else of
             }
           >
             {book?.readOnly && <Lock label={t.collections.readOnly} />}
-          </FolderRow>
+          </DropRow>
         );
       })}
     </ColumnPart>

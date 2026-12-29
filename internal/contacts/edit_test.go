@@ -199,6 +199,14 @@ func TestEditContacts(t *testing.T) {
 		if current := b.conflict("the old one", err); current != nil {
 			t.Errorf("the old one: %+v", current)
 		}
+		// Moving it back at once is how the browser undoes that. A server may remember the name of the file.
+		for _, book := range []int64{saved.Contact.AddressBookID, second} {
+			moved, err = b.change(moved.Contact, ContactChange{AddressBookID: book})
+			if err != nil || moved.Contact.AddressBookID != book || !moved.Contact.HasPhoto || len(moved.Warning) > 0 {
+				t.Fatalf("to %d: %+v %v", book, moved, err)
+			}
+			b.check("Bo Ü;1,Moved")
+		}
 
 		undo, err := b.remove(moved.Contact)
 		if err != nil || undo == "" {

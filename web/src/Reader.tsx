@@ -62,7 +62,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
   const unread = messages.some((m) => !m.seen);
   const more: MenuItem[] = [
     ...(loaded && seenChangeable ? [{ label: unread ? t.list.markAsRead : t.list.markAsUnread, icon: "envelope", shortcut: "u", onSelect: () => does.toggleSeen(messages) } satisfies MenuItem] : []),
-    ...(loaded && changeable ? [{ label: t.move, icon: "move", onSelect: () => does.move(messages) } satisfies MenuItem] : []),
+    ...(loaded && changeable ? [{ label: t.move, icon: "move", shortcut: "v", onSelect: () => does.move(messages) } satisfies MenuItem] : []),
     ...(loaded && canPutAway ? [{ ...putAwayItem(), onSelect: () => does.putAway(messages) } satisfies MenuItem] : []),
     ...(phone && loaded && changeable ? [{ ...junkItem(isJunk), onSelect: () => does.junk(messages) } satisfies MenuItem] : []),
     ...(commands ? viewItems(commands) : []),

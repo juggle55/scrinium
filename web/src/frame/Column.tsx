@@ -5,6 +5,7 @@ import CalendarList from "../calendar/CalendarList";
 import AddressBookList from "../contacts/AddressBookList";
 import { DuplicatesRow } from "../contacts/Duplicates";
 import GroupList from "../contacts/GroupList";
+import { useEdgeScroll } from "../dragging";
 import { t } from "../i18n";
 import type { Place } from "../place.ts";
 import { mailAccountsQuery } from "../queries";
@@ -60,9 +61,10 @@ export function ColumnContent({ user, place, chosen, share }: Props) {
 
 /** Beside the rail, where there is room. */
 export function Column({ place, chosen, share, user }: Props) {
+  const scroll = useEdgeScroll();
   return (
     <nav aria-label={columnLabel(place)} className="flex w-68 shrink-0 flex-col border-r border-line bg-surface-side">
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+      <div {...scroll} data-column className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         <ColumnContent user={user} place={place} chosen={chosen} share={share} />
       </div>
     </nav>

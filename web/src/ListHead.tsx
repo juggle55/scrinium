@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useRestOpensDrawer } from "./dragging";
 import { MenuButton } from "./frame/MenuButton";
 import { t } from "./i18n";
 import { layoutOf } from "./place.ts";
@@ -24,6 +25,7 @@ type Props = {
 export function ListHead({ title, detail, below = false, opens = t.frame.folders, actions, children }: Props) {
   const screen = useScreen();
   const open = useDrawer();
+  const rest = useRestOpensDrawer();
   const { column } = layoutOf(screen, "mail");
   const Heading = below ? "h2" : "h1";
   if (screen === "phone") {
@@ -45,7 +47,7 @@ export function ListHead({ title, detail, below = false, opens = t.frame.folders
           {column ? (
             title
           ) : (
-            <button type="button" data-menu aria-haspopup="dialog" aria-expanded={open} title={opens} onClick={openDrawer} className="flex h-11 max-w-full items-center gap-1.5 rounded-control px-2 hover:bg-selected/50">
+            <button {...rest} type="button" data-menu aria-haspopup="dialog" aria-expanded={open} title={opens} onClick={openDrawer} className="flex h-11 max-w-full items-center gap-1.5 rounded-control px-2 hover:bg-selected/50">
               <span className="truncate">{title}</span>
               <Icon name="chevronDown" size={16} />
             </button>

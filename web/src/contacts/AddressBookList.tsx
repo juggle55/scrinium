@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AccountSections, inAccount } from "../AccountSections";
 import { showDialog } from "../actions";
 import { api, type AddressBook } from "../api";
+import { DropRow } from "../DropRow";
 import { t } from "../i18n";
 import { Lock } from "../parts";
 import { addressBooksQuery, reloadShares, updateNow } from "../queries";
@@ -74,7 +75,8 @@ function BookRow({ book: b, current, onSelect }: { book: AddressBook; current: b
       () => (b.owner ? api.changeReceived(b.owner.shareId, { hidden: !b.hidden }).finally(reloadShares) : api.updateAddressBook(b.id, { hidden: !b.hidden })),
     );
   return (
-    <FolderRow
+    <DropRow
+      target={{ addressBook: b.id }}
       name={b.name}
       icon="addressBook"
       tone="contacts"
@@ -99,6 +101,6 @@ function BookRow({ book: b, current, onSelect }: { book: AddressBook; current: b
     >
       {b.readOnly && <Lock label={t.collections.readOnly} />}
       {b.hidden && <span className="shrink-0 text-12 font-normal text-muted">{t.addressBook.hidden}</span>}
-    </FolderRow>
+    </DropRow>
   );
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Count } from "./Count";
 import { Dot } from "./Dot";
+import { overRow, type Dropping } from "./dropping.ts";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons.ts";
 import { tones, type Tone } from "./tones.ts";
@@ -24,17 +25,21 @@ type Props = {
   children?: ReactNode;
   /** At the end: a menu, or null for its room where the rows next to it have one. With a mouse, it shows when the row is pointed at. */
   menu?: ReactNode;
+  /** If something can be dropped on it. */
+  drop?: Dropping;
 };
 
 /** A folder, or something else that can be chosen in the column.
  *  On computers, the field behind the chosen one is 4 px less high than the row. */
-export function FolderRow({ name, icon, tone = "folder", color, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, depth = 0, children, menu }: Props) {
+export function FolderRow({ name, icon, tone = "folder", color, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, depth = 0, children, menu, drop: { over, ...onDrag } = {} }: Props) {
   // A mouse finds the menu in the place of the number. For fingers, both are there, and so is its room in the rows without one.
   return (
     <div
+      {...onDrag}
+      data-over={over || undefined}
       className={`group/row relative isolate flex h-11 has-[[role=menu]]:z-10 items-center before:absolute before:inset-x-0 before:inset-y-0.5 before:-z-1 before:rounded-row max-md:h-12 max-md:before:inset-y-0 ${
         current ? "font-semibold text-accent-text before:bg-selected" : `${tone === "plain" ? "text-icon" : "text-text"} hover:before:bg-selected/50`
-      }`}
+      } ${over ? overRow : ""}`}
     >
       <button
         type="button"

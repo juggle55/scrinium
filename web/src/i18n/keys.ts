@@ -133,7 +133,9 @@ export type Texts = {
     readOnly: string;
     removeOthers: string;
     removeOthersText: (args: { reason: string }) => string;
+    severalAccounts: string;
     sharedToRead: string;
+    starred: (args: { n: number }) => string;
     trashed: (args: { n: number }) => string;
     undo: string;
     whereArchive: string;
@@ -542,6 +544,9 @@ export type Texts = {
     noMatch: string;
     noName: string;
     none: string;
+    notIn: (args: { name: string; place: string }) => string;
+    notMoved: (args: { name: string; reason: string }) => string;
+    nowIn: (args: { name: string; place: string }) => string;
     order: string;
     orders: {
       first: string;
@@ -1674,6 +1679,7 @@ export type Texts = {
       forward: string;
       help: string;
       junk: string;
+      move: string;
       newContact: string;
       newEvent: string;
       newTask: string;

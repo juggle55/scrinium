@@ -81,11 +81,22 @@ export const click = async (page, name) => {
     // It may have been drawn again since, or be gone for a moment.
   } while (!(await page.run(`(() => { const b = ${button}; const can = !!b && !b.disabled; if (can) b.click(); return can; })()`)));
 };
+const middle = (page, element) => ask(page, `(() => { const r = (${element}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 /** Clicks as a mouse or a finger does, in the middle of something. */
-export const press = async (page, element) => {
-  const [x, y] = await ask(page, `(() => { const r = (${element}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-  await page.clickAt(x, y);
-};
+export const press = async (page, element) => page.clickAt(...(await middle(page, element)));
+/** Picks something up with the mouse. */
+export async function pickUp(page, element) {
+  const [x, y] = await middle(page, element);
+  // The first steps say that this is no click.
+  await page.mouse(["move", x, y], ["down", x, y], ["move", x + 4, y + 3], ["move", x + 12, y + 6]);
+}
+/** Moves what was picked up to the middle of something, and stays there. */
+export async function carry(page, element) {
+  const [x, y] = await middle(page, element);
+  await page.mouse(["move", x - 3, y], ["move", x, y]);
+}
+/** Lets go of it there. */
+export const letGo = async (page, element) => page.mouse(["up", ...(await middle(page, element))]);
 export const drawer = "document.querySelector('dialog[open] [data-drawer]')";
 
 /** Asks for everything that can be clicked and is smaller than this. Give each of them `least` pixels.

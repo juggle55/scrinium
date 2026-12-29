@@ -45,7 +45,7 @@ type Collection struct {
 	ReadOnly bool
 	// Events and Tasks say what a calendar can hold. Address books have neither.
 	Events, Tasks bool
-	// SyncToken changes with the content. It is empty if the server has none.
+	// SyncToken changes with the content. It is empty if the server has none, and without States.
 	SyncToken string
 }
 
@@ -145,9 +145,19 @@ func (c *Client) homes(ctx context.Context, principal string, content *Content) 
 
 // Collections returns what is in the homes.
 func (c *Client) Collections(ctx context.Context, content *Content, homes []string) ([]Collection, error) {
+	return c.collections(ctx, content, homes, "")
+}
+
+// States does this with the SyncToken of each. That can take a server long, see Patient, so it is
+// not for anything that someone waits for.
+func (c *Client) States(ctx context.Context, content *Content, homes []string) ([]Collection, error) {
+	return c.collections(ctx, content, homes, `<D:sync-token/>`)
+}
+
+func (c *Client) collections(ctx context.Context, content *Content, homes []string, more string) ([]Collection, error) {
 	out, seen := []Collection{}, map[string]bool{}
 	for _, home := range homes {
-		list, err := c.Propfind(ctx, home, 1, `<D:resourcetype/><D:displayname/>`+content.properties+`<D:current-user-privilege-set/><D:sync-token/>`)
+		list, err := c.Propfind(ctx, home, 1, `<D:resourcetype/><D:displayname/>`+content.properties+`<D:current-user-privilege-set/>`+more)
 		if err != nil {
 			return nil, err
 		}

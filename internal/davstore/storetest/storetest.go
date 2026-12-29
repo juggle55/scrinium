@@ -143,11 +143,17 @@ func (b *Bench) Status(userID int64) *davstore.Status {
 	return b.Sync.Status(b.AccountOf(userID), b.Kind)
 }
 
-// Wait gives slow computers a lot of time: the first sync of the test with the
-// most events takes 8 seconds on a fast one, and 16 on a single core.
+// Wait gives slow computers a lot of time.
 func (b *Bench) Wait(what string, ok func() bool) {
 	b.T.Helper()
-	for deadline := time.Now().Add(time.Minute); !ok(); time.Sleep(3 * time.Millisecond) {
+	b.WaitUpTo(time.Minute, what, ok)
+}
+
+// WaitUpTo is for what takes a server long: the first sync of the test with the most events needs
+// 8 seconds on a fast computer, 16 on a single core, and more than 30 next to other tests in CI.
+func (b *Bench) WaitUpTo(longest time.Duration, what string, ok func() bool) {
+	b.T.Helper()
+	for deadline := time.Now().Add(longest); !ok(); time.Sleep(3 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			b.T.Fatalf("%s: status %+v", what, b.Status(1))
 		}

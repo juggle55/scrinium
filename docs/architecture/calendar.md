@@ -19,6 +19,9 @@ therefore never read the raw text.
    may have only one of the two; the login fails only if it has neither.
 2. One `PROPFIND` on the home set returns names, colours and `sync-token` of all
    calendars, another one those of all address books. Usually nothing changed, and this is the only request.
+   Radicale reads all objects of a new or restored collection again before it can name its `sync-token`. So only
+   the sync asks for it (`Client.States`), and gives each answer two minutes. Adding an account and changing a collection
+   ask for the rest (`Client.Collections`), and wait 30 seconds at most.
 3. If a token is new, ask with `sync-collection` (RFC 6578) what changed since the
    last time, and `multiget` it in batches of 100 (contacts: 20,
    because of their photos). Each batch is stored at once,

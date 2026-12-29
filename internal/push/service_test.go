@@ -390,12 +390,17 @@ func TestWhatDoesNotNotify(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := newEnv(t)
-			// Prevents that anything is sent before the preparation is done.
+			// Prevents that anything is sent before the preparation is done, however long that takes:
+			// a password needs its time on a busy computer. The page is for the moment before the lock.
 			closePage := e.hub.OpenPage(1, "p")
 			e.hub.SetVisible(1, "p", true)
 			ids := e.deliver("Ada: Hi")
-			prepare(e, ids)
-			closePage()
+			func() {
+				e.service.mu.Lock()
+				defer e.service.mu.Unlock()
+				prepare(e, ids)
+				closePage()
+			}()
 			e.never("")
 		})
 	}

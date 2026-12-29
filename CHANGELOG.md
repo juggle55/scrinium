@@ -30,6 +30,7 @@ The menu of the mix, and settings of one's own (milestones M16 and M17). There i
   can differ, for example one on a slow server. The refresh button still looks at once.
 - **For administrators:** `SCRINIUM_MIN_SYNC_MINUTES` sets how often users can choose at most, see [Settings](docs/configuration.md).
 - **With RustiCal, nothing is missing any more** that another program stores while Scrinium is looking for changes. Such an event or contact could stay invisible for up to a day.
+- **Large calendars on slow servers:** an account can be added at once, also while Radicale is still reading thousands of new events. Before, that could end with "did not answer in time".
 
 ## v0.14.0
 

@@ -36,7 +36,9 @@ func Open(ctx context.Context, path string, options ...Option) (*sql.DB, error) 
 		lock.Close()
 		return nil, err
 	}
-	db := sql.OpenDB(&connector{&sqlite.Driver{}, dsn(path), lock})
+	c := &connector{driver: &sqlite.Driver{}, dsn: dsn(path), lock: lock}
+	db := sql.OpenDB(c)
+	c.db = db
 
 	// SQLite allows one writer at a time, so a single connection for everything
 	// avoids SQLITE_BUSY. That is fast enough while transactions stay short.

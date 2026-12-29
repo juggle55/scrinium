@@ -9,7 +9,8 @@
 - **Every night** (`Keeper`): a goroutine that looks every ten minutes whether there is a file for the last
   night, so a missed one is made up for. Only files with exactly its own names are deleted, and only after
   a new one is complete. After an error it waits an hour. Administrators see the state, never the files.
-- **Who uses the database:** `db.Open` holds a shared lock on `scrinium.db.lock` until it is closed,
+- **Who uses the database:** `db.Open` holds a shared lock on `scrinium.db.lock` until it is closed (`Close` waits for
+  what Go still ends in the background),
   `db.Reserve` an exclusive one. It is a file of its own, because closing any handle of the database would
   end the locks of SQLite. It works between containers. Earlier versions do not know it, so `Reserve`
   also tries to leave the WAL mode, which SQLite allows only without other connections.

@@ -2,11 +2,13 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"modernc.org/sqlite"
 )
@@ -90,10 +92,24 @@ type connector struct {
 	driver driver.Driver
 	dsn    string
 	lock   *os.File
+	db     *sql.DB
 }
 
 func (c *connector) Connect(context.Context) (driver.Conn, error) { return c.driver.Open(c.dsn) }
 func (c *connector) Driver() driver.Driver                        { return c.driver }
 
-// Close is called by sql.DB, after its connections are closed.
-func (c *connector) Close() error { return c.lock.Close() }
+// lastWait is less than the time that containers have to stop.
+const lastWait = 3 * time.Second
+
+// Close is called by sql.DB at the end of its own Close, which only closes the connections that nobody
+// uses. After a context has ended, it rolls back a transaction in the background, and may still open
+// another connection in place of the old one. So this waits for them: the database is in use until then.
+func (c *connector) Close() error {
+	for deadline := time.Now().Add(lastWait); c.db.Stats().OpenConnections > 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			slog.Warn("something still uses the database while it closes")
+			break
+		}
+	}
+	return c.lock.Close()
+}

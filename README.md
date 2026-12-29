@@ -201,7 +201,6 @@ young, and there is no version 1.0 yet. Nobody from outside has reviewed its sec
 | | |
 |---|---|
 | **Shortcuts of one's own** | Another key for whatever you do often |
-| **How often Scrinium looks** | A choice for new mail, calendars and contacts |
 
 The [task briefs](docs/tasks/README.md) have the details, and the [changelog](CHANGELOG.md) what is done.
 

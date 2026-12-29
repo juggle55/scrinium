@@ -40,7 +40,7 @@ type Status struct {
 
 // Options tune the timing. Zero values mean the defaults.
 type Options struct {
-	Poll        time.Duration // between checks of folders without IDLE
+	Poll        time.Duration // between two rounds, instead of what the user has chosen; for tests
 	MinBackoff  time.Duration // before the first retry, see package retry
 	TextTimeout time.Duration // for searching the texts of one folder
 	// PreviewTimeout is for one batch of them, see previews.go.
@@ -96,9 +96,6 @@ type handle struct {
 }
 
 func NewManager(accounts *accounts.Store, cache *cache.Store, hub *events.Hub, opts Options) *Manager {
-	if opts.Poll == 0 {
-		opts.Poll = 5 * time.Minute
-	}
 	if opts.MinBackoff == 0 {
 		opts.MinBackoff = 10 * time.Second
 	}
@@ -191,6 +188,28 @@ func (m *Manager) Poke(accountID int64) {
 	}
 }
 
+// PaceChanged makes the workers of a user look now, and from then on as often as the user has chosen
+// since. Those that wait after an error go on waiting.
+func (m *Manager) PaceChanged(userID int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, h := range m.workers {
+		if h.userID == userID {
+			h.hurry()
+		}
+	}
+}
+
+// hurry does not wait: one that has not begun yet is about to look anyway.
+func (h *handle) hurry() {
+	for _, c := range []chan struct{}{h.look, h.poke} {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+}
+
 // SyncNow makes the workers of all accounts of a user look for changes now, in the
 // inbox, too. Until they have, their state is Syncing. One that waits after an error
 // tries again. One that was refused by the server stays stopped: more attempts with
@@ -211,12 +230,7 @@ func (m *Manager) SyncNow(userID int64) {
 			m.setStatus(userID, s)
 			fallthrough
 		default:
-			for _, c := range []chan struct{}{h.look, h.poke} {
-				select {
-				case c <- struct{}{}:
-				default: // it is about to look anyway
-				}
-			}
+			h.hurry()
 		}
 	}
 }
@@ -366,6 +380,7 @@ func (m *Manager) start(accountID int64) {
 		cache: m.cache, opts: m.opts, log: slog.With("account", accountID),
 		status:  Status{AccountID: accountID, State: Syncing, LastSuccess: last},
 		publish: m.hub.Publish, report: m.setStatus, poke: h.poke, look: h.look,
+		rounds: func() accounts.Rounds { return m.accounts.RoundsOf(ctx, accountID) },
 		wanted: previewQueue{wake: make(chan struct{}, 1)}, previewBackoff: retry.Backoff{Shortest: m.opts.MinBackoff}, failedPreviews: map[int64]bool{},
 	}
 	m.statusMu.Lock()

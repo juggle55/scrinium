@@ -893,10 +893,31 @@
       "title": "App",
       "about": "Scrinium installieren"
     },
+    "advanced": {
+      "title": "Erweitert",
+      "about": "Wie oft Scrinium nach Änderungen sieht"
+    },
     "about": {
       "title": "Über Scrinium",
       "about": "Version, Lizenzen, der Name"
     }
+  },
+  "advanced": {
+    "title": "Wie oft Scrinium nachsieht",
+    "about": "Der Knopf zum Aktualisieren sieht sofort nach, was du hier auch wählst.",
+    "every": "{n, plural, =1 {Jede Minute} =60 {Jede Stunde} =360 {Alle sechs Stunden} =1440 {Einmal am Tag} other {Alle # Minuten}}",
+    "folders": "Andere Mailordner",
+    "foldersNote": "Öfter heißt mehr Anfragen an den Mailserver. Seltener heißt, dass Mails, die Regeln in Ordner sortieren, und Entwürfe aus anderen Programmen später erscheinen. Neue Mails im Posteingang erscheinen meistens sofort, was du auch wählst. Nur wenn der Server sie nicht melden kann, gelten 15 Minuten und mehr auch für den Posteingang.",
+    "dav": "Kalender, Kontakte und Aufgaben",
+    "davNote": "Öfter heißt mehr Anfragen an den Kalenderserver. Seltener heißt, dass Änderungen von deinem Handy später erscheinen, und dass eine Erinnerung an einen dort gerade erst angelegten Termin zu spät kommen kann.",
+    "feeds": "Kalender von einer Adresse",
+    "feedsNote": "Öfter heißt mehr Anfragen an ihre Anbieter. Die meisten ändern sich selten.",
+    "asInFile": "Wie der Kalender selbst es will",
+    "limit": "Auf diesem Server höchstens {every}.",
+    "limitEvery": "{n, plural, =60 {jede Stunde} other {alle # Minuten}}",
+    "accounts": "Konten, die abweichen",
+    "accountsAbout": "Zum Beispiel für ein Konto auf einem langsamen Server.",
+    "asForAll": "Wie bei allen Konten"
   },
   "settings": {
     "accountsFailed": "Deine Konten lassen sich nicht laden: {reason}",

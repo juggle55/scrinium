@@ -55,7 +55,7 @@ Only you as the administrator can set it. Then each user opens **Accounts** in t
 Scrinium, adds an account with **Calendar and contacts**, and enters their Radicale user name and password.
 The server is "Built-in server". Scrinium stores the password encrypted, with the same key as mail passwords.
 
-From then on Scrinium asks the server every two minutes for changes. The list of accounts
+From then on Scrinium asks the server every two minutes for changes, or as often as you choose in the settings under "Advanced". The list of accounts
 shows when that worked last and what went wrong. **Calendar and contacts** in the settings shows what each
 account has, and how many events and contacts could not be read.
 

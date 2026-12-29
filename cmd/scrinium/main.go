@@ -164,6 +164,7 @@ func run() error {
 	}
 	go mailStore.RunCleanup(ctx)
 	accountStore.SetBuiltin(cfg.DAVURL)
+	accountStore.SetMinPace(cfg.MinSyncMinutes)
 	davStore := davstore.NewStore(database, accountStore, calendar.Kind, contacts.Kind)
 	calendars := calendar.NewStore(davStore)
 	devices := push.NewStore(database, box)

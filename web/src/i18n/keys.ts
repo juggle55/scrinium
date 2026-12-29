@@ -160,6 +160,23 @@ export type Texts = {
     show: string;
     typeName: string;
   };
+  advanced: {
+    about: string;
+    accounts: string;
+    accountsAbout: string;
+    asForAll: string;
+    asInFile: string;
+    dav: string;
+    davNote: string;
+    every: (args: { n: number }) => string;
+    feeds: string;
+    feedsNote: string;
+    folders: string;
+    foldersNote: string;
+    limit: (args: { every: string }) => string;
+    limitEvery: (args: { n: number }) => string;
+    title: string;
+  };
   app: {
     about: string;
     install: string;
@@ -195,6 +212,10 @@ export type Texts = {
       title: string;
     };
     accounts: {
+      about: string;
+      title: string;
+    };
+    advanced: {
       about: string;
       title: string;
     };

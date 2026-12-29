@@ -43,6 +43,23 @@ func TestLoadAuthSettings(t *testing.T) {
 	}
 }
 
+func TestLoadMinSync(t *testing.T) {
+	t.Setenv("SCRINIUM_DATA_DIR", t.TempDir())
+	if cfg, err := Load(); err != nil || cfg.MinSyncMinutes != 1 {
+		t.Errorf("%d, %v", cfg.MinSyncMinutes, err)
+	}
+	t.Setenv("SCRINIUM_MIN_SYNC_MINUTES", "15")
+	if cfg, err := Load(); err != nil || cfg.MinSyncMinutes != 15 {
+		t.Errorf("%d, %v", cfg.MinSyncMinutes, err)
+	}
+	for _, bad := range []string{"0", "3", "120", "often"} { // only what a user can choose
+		t.Setenv("SCRINIUM_MIN_SYNC_MINUTES", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
 func TestLoadBackups(t *testing.T) {
 	t.Setenv("SCRINIUM_DATA_DIR", t.TempDir())
 	if cfg, err := Load(); err != nil || cfg.BackupDir != "" || cfg.BackupKeep != 7 {

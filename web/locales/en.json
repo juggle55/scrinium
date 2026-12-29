@@ -893,10 +893,31 @@
       "title": "App",
       "about": "Installing Scrinium"
     },
+    "advanced": {
+      "title": "Advanced",
+      "about": "How often Scrinium looks for changes"
+    },
     "about": {
       "title": "About Scrinium",
       "about": "Version, licences, the name"
     }
+  },
+  "advanced": {
+    "title": "How often Scrinium looks",
+    "about": "The refresh button looks at once, whatever you choose here.",
+    "every": "{n, plural, =1 {Every minute} =60 {Every hour} =360 {Every six hours} =1440 {Once a day} other {Every # minutes}}",
+    "folders": "Other mail folders",
+    "foldersNote": "More often means more requests to the mail server. Less often, mail that rules sort into folders and drafts from other programs appear later. New mail in the inbox usually shows at once, whatever you choose. Only if the server cannot announce it, 15 minutes and more count for the inbox, too.",
+    "dav": "Calendars, contacts and tasks",
+    "davNote": "More often means more requests to the calendar server. Less often, changes from your phone appear later, and a reminder for an event that was just added there can be late.",
+    "feeds": "Calendars from an address",
+    "feedsNote": "More often means more requests to whoever offers them. Most of them change rarely.",
+    "asInFile": "As the calendar itself says",
+    "limit": "On this server, no more often than {every}.",
+    "limitEvery": "{n, plural, =60 {every hour} other {every # minutes}}",
+    "accounts": "Accounts that differ",
+    "accountsAbout": "For an account on a slow server, for example.",
+    "asForAll": "As for all accounts"
   },
   "settings": {
     "accountsFailed": "Can't load your accounts: {reason}",

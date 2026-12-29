@@ -157,11 +157,13 @@ type statusResponse struct {
 	CalendarServer string `json:"calendarServer"`
 	// MaxUploadBytes limits all attachments of a message together.
 	MaxUploadBytes int64 `json:"maxUploadBytes"`
+	// MinSyncMinutes is the shortest time between two looks at a server that can be chosen.
+	MinSyncMinutes int `json:"minSyncMinutes"`
 }
 
 // status tells the frontend what this installation can do, and its version.
 func (s *server) status(ctx context.Context, _ none) (statusResponse, error) {
-	out := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), CalendarServer: s.opts.Accounts.Builtin(), MaxUploadBytes: s.opts.Send.MaxUpload()}
+	out := statusResponse{Version: s.opts.Version, HasSecretKey: s.opts.Accounts.HasKey(), CalendarServer: s.opts.Accounts.Builtin(), MaxUploadBytes: s.opts.Send.MaxUpload(), MinSyncMinutes: s.opts.Accounts.MinPace()}
 	var err error
 	if out.SchemaVersion, err = db.SchemaVersion(ctx, s.opts.DB); err == nil {
 		out.Accounts, err = s.opts.Accounts.Count(ctx, userID(ctx))

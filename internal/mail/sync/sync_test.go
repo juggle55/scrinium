@@ -49,7 +49,8 @@ type env struct {
 	manager *Manager
 	account accounts.Account
 	caps    []imap.Cap // of the server, besides IDLE
-	noIdle  bool
+	// noIdle leaves IDLE out of what the server can. It has to be set before start.
+	noIdle bool
 	// patience is how long to wait for something, 10 seconds if it is 0.
 	patience time.Duration
 	gmail    atomic.Bool // says that it has labels
@@ -101,6 +102,10 @@ type badConn struct {
 var searchAnswer = regexp.MustCompile(`\* SEARCH[^\r]*`)
 
 func (c badConn) Write(b []byte) (int, error) {
+	if c.env.noIdle && bytes.Contains(b, []byte("CAPABILITY")) { // the library always has it
+		_, err := c.Conn.Write(bytes.ReplaceAll(b, []byte(" IDLE"), nil))
+		return len(b), err
+	}
 	if c.env.gmail.Load() {
 		_, err := c.Conn.Write(bytes.ReplaceAll(b, []byte("CAPABILITY IMAP4rev1"), []byte("CAPABILITY IMAP4rev1 X-GM-EXT-1")))
 		return len(b), err
@@ -215,10 +220,7 @@ func (s searchHook) Search(kind imapserver.NumKind, c *imap.SearchCriteria, o *i
 func (e *env) serve(addr string) {
 	mem := imapmemserver.New()
 	mem.AddUser(e.user)
-	caps := imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIdle: {}}
-	if e.noIdle {
-		delete(caps, imap.CapIdle)
-	}
+	caps := imap.CapSet{imap.CapIMAP4rev1: {}}
 	for _, c := range e.caps {
 		caps[c] = struct{}{}
 	}
@@ -492,9 +494,7 @@ func TestReconnectsAndCatchesUp(t *testing.T) {
 // Nothing is due for an hour, and the server announces nothing.
 func TestSyncNow(t *testing.T) {
 	e := newEnv(t)
-	e.must(e.srv.Close())
 	e.noIdle = true
-	e.serve("127.0.0.1:0")
 	e.manager = NewManager(e.store, e.cache, e.hub, Options{Poll: time.Hour, MinBackoff: time.Hour})
 	e.must(e.user.Create("Work", nil))
 	e.start(password)
@@ -524,6 +524,7 @@ func TestSyncNow(t *testing.T) {
 
 	// After an error, it tries again without waiting.
 	e.must(e.srv.Close())
+	e.manager.SyncNow(userID) // without IDLE, only a round notices
 	e.eventuallyState(Retrying)
 	e.deliver("Work", "three", "")
 	e.serve(e.addr.String())
@@ -697,4 +698,96 @@ func TestBackfillAlwaysGoesOn(t *testing.T) {
 	}
 	e.start(password)
 	e.eventually("messages", func() string { return fmt.Sprint(len(strings.Fields(e.list("Work")))) }, fmt.Sprint(n))
+}
+
+// A minute takes a fifth of a second here, so an hour is long enough to see that nothing happens.
+func TestPace(t *testing.T) {
+	for _, noIdle := range []bool{false, true} {
+		t.Run(fmt.Sprintf("noIdle=%v", noIdle), func(t *testing.T) {
+			e := newEnv(t)
+			e.noIdle = noIdle
+			e.store.Minute = time.Second / 5
+			e.manager = NewManager(e.store, e.cache, e.hub, Options{MinBackoff: 20 * time.Millisecond})
+			e.must(e.user.Create("Lists", nil))
+			choose := func(minutes int) {
+				t.Helper()
+				_, err := e.db.Exec(`UPDATE users SET sync_folders_minutes = ?`, minutes)
+				e.must(err)
+			}
+			stays := func(mailbox, want string) {
+				t.Helper()
+				time.Sleep(600 * time.Millisecond)
+				if got := e.list(mailbox); got != want {
+					t.Errorf("%s = %q, want %q", mailbox, got, want)
+				}
+			}
+			choose(60)
+			e.start(password)
+			e.eventuallyState(Idle)
+			time.Sleep(3 * settle) // opening the inbox makes the worker look once more
+			e.deliver("Lists", "one", "")
+			e.deliver("INBOX", "first", "")
+			if noIdle {
+				stays("INBOX", "") // someone wants to spare the server
+			} else {
+				e.eventuallyList("INBOX", "first*") // IDLE does not depend on it
+			}
+			stays("Lists", "")
+			e.manager.SyncNow(userID)
+			e.eventuallyList("Lists", "one*")
+			e.eventuallyList("INBOX", "first*")
+
+			// At once, and not after the hour that has begun.
+			choose(1)
+			e.deliver("Lists", "two", "")
+			e.manager.PaceChanged(userID)
+			e.eventuallyList("Lists", "two* one*")
+			for i, want := range []string{"3* two* one*", "4* 3* two* one*"} {
+				e.deliver("Lists", fmt.Sprint(i+3), "")
+				e.eventuallyList("Lists", want)
+			}
+			e.deliver("INBOX", "second", "")
+			e.eventuallyList("INBOX", "second* first*")
+		})
+	}
+}
+
+// A server without IDLE may hang up while Scrinium waits for the next round. Nobody should read of an error.
+func TestHangUpWithoutIdle(t *testing.T) {
+	e := newEnv(t)
+	e.noIdle = true
+	e.manager = NewManager(e.store, e.cache, e.hub, Options{Poll: time.Hour, MinBackoff: time.Hour})
+	e.start(password)
+	e.eventuallyState(Idle)
+	time.Sleep(3 * settle) // see TestPace
+	updates, cancel := e.hub.Subscribe(userID)
+	defer cancel()
+	for _, subject := range []string{"one", "two"} {
+		e.connMu.Lock()
+		for _, c := range e.conns {
+			c.Close()
+		}
+		e.conns = nil
+		e.connMu.Unlock()
+		e.deliver("INBOX", subject, "")
+		time.Sleep(3 * settle)
+		if s := e.manager.Status(e.account.ID); s.State != Idle || s.LastError != nil {
+			t.Fatalf("%s: %+v", subject, s)
+		}
+		e.manager.SyncNow(userID)
+		e.eventually("newest", func() string { return strings.Fields(e.list("INBOX") + " -")[0] }, subject+"*")
+		e.eventuallyState(Idle)
+		time.Sleep(3 * settle)
+	}
+	for {
+		select {
+		case u := <-updates:
+			if s, ok := u.Data.(Status); ok && s.LastError != nil {
+				t.Errorf("shown meanwhile: %+v", s)
+			}
+			continue
+		default:
+		}
+		break
+	}
 }

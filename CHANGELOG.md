@@ -10,6 +10,9 @@ Settings of one's own (milestone M17).
 - **Dropping on "Later"** asks until when.
 - **Drag contacts** onto another address book of the same account, or onto a group. Both can be undone.
 - **`v` moves messages** without a mouse: it opens the list of folders.
+- **Choose how often Scrinium looks** for changes in the settings under "Advanced": in the other mail folders, in calendars, contacts and tasks, and in calendars from an address. An account
+  can differ, for example one on a slow server. The refresh button still looks at once.
+- **For administrators:** `SCRINIUM_MIN_SYNC_MINUTES` sets how often users can choose at most, see [Settings](docs/configuration.md).
 - **With RustiCal, nothing is missing any more** that another program stores while Scrinium is looking for changes. Such an event or contact could stay invisible for up to a day.
 
 ## v0.15.0

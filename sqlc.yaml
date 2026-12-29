@@ -163,3 +163,8 @@ overrides:
       - {column: passkeys.counter, go_type: uint32}
       - {column: subscriptions.failures, go_type: int}
       - {column: users.undo_seconds, go_type: int}
+      - {column: users.sync_folders_minutes, go_type: int}
+      - {column: users.sync_dav_minutes, go_type: int}
+      - {column: users.sync_feeds_minutes, go_type: int}
+      - {column: accounts.sync_folders_minutes, go_type: int}
+      - {column: accounts.sync_dav_minutes, go_type: int}

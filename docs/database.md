@@ -71,7 +71,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 
 | Table | What for | Belongs to | How large, and what cleans it up |
 |-------|----------|------------|----------------------------------|
-| `accounts` | name, colour, icon, and whether it is paused or read-only | user | a row each |
+| `accounts` | name, colour, icon, how often to look, and whether it is paused or read-only | user | a row each |
 | `logins` | how Scrinium signs in: user name, sealed secret, and the places that it was entered for | account | one or two each. Mail and calendars can share one |
 | `mail_settings` | the address, the servers, and what is only about mail: folders by name, what was last seen of the rules | account | a row for each that has mail |
 | `dav_settings` | the address of the calendar server, or that it is the built-in one | account | a row for each that has calendars and contacts |

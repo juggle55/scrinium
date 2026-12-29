@@ -35,6 +35,8 @@ export type Status = {
   calendarServer: string;
   /** maxUploadBytes limits all attachments of a message together. */
   maxUploadBytes: number;
+  /** minSyncMinutes is the shortest time between two looks at a server that can be chosen. */
+  minSyncMinutes: number;
 };
 
 export type LoginRequest = {
@@ -314,6 +316,18 @@ export type Preferences = {
   colorMode: ColorMode;
   /** tasksInCalendar shows tasks in the calendar on the day they are due. */
   tasksInCalendar: boolean;
+  /**
+   * syncFoldersMinutes is how often Scrinium looks into the folders of the mail, but the
+   * inbox, and syncDavMinutes the same for calendars, contacts and tasks. Both are one of
+   * pace.Choices, and each account can have its own.
+   */
+  syncFoldersMinutes: number;
+  syncDavMinutes: number;
+  /**
+   * syncFeedsMinutes is for calendars from an address: 60, 360 or 1440, or 0 for as often as
+   * their file says.
+   */
+  syncFeedsMinutes: number;
 };
 
 /**
@@ -427,6 +441,17 @@ export type AccountIcon =
   | "letter"
   | "tool"
   | "leaf";
+
+/**
+ * AccountPace is how often Scrinium looks at one account, in minutes. 0 is as for all
+ * accounts of the user.
+ */
+export type AccountPace = {
+  /** the folders of the mail, but the inbox */
+  syncFoldersMinutes: number;
+  /** calendars, contacts and tasks */
+  syncDavMinutes: number;
+};
 
 /**
  * AccountSettings is everything about an account that the user can edit, except the
@@ -546,7 +571,7 @@ export type SenderChange = {
  * Account is a stored account. The passwords are never part of it. Its first fields are
  * those of Settings, so that a change can be laid over them.
  */
-export type Account = {
+export type Account = AccountPace & {
   id: number;
   name: string;
   color: string;

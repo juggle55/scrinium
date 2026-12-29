@@ -1,6 +1,7 @@
 package mailsync
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
@@ -27,11 +29,15 @@ const (
 	connectTimeout = time.Minute
 	attemptTimeout = 20 * time.Minute       // for storing a sent message
 	maxNewsAge     = time.Hour              // older mail is not announced any more
-	noIdlePoll     = time.Minute            // inbox checks if the server has no IDLE
+	idlePoll       = 5 * time.Minute        // inbox checks in spite of IDLE, whatever the user has chosen
 	settle         = 100 * time.Millisecond // collects changes that arrive together
 )
 
-var errClosed = errors.New("connection closed")
+var (
+	errClosed = errors.New("connection closed")
+	// errHungUp is no trouble: the next round begins with a new connection.
+	errHungUp = errors.New("the server has hung up while nothing was asked")
+)
 
 // worker syncs one account. It uses two connections: "watch" stays in the
 // inbox and waits for changes, "rest" takes care of all other folders and of
@@ -48,6 +54,7 @@ type worker struct {
 	report  func(userID int64, s Status)
 	poke    chan struct{}   // look at all folders now
 	look    <-chan struct{} // the same for the inbox, which has its own connection
+	rounds  func() accounts.Rounds
 
 	statusMu sync.Mutex
 	status   Status
@@ -75,6 +82,9 @@ func (w *worker) run(ctx context.Context) {
 		}
 		if w.lastSuccess() != started {
 			backoff.Worked()
+		}
+		if errors.Is(err, errHungUp) {
+			continue
 		}
 
 		message := phrase.Interrupted.Say()
@@ -188,12 +198,14 @@ func (w *worker) connect(ctx context.Context) (*conn, error) {
 
 // watchInbox keeps the inbox current, using IDLE if the server has it.
 func (w *worker) watchInbox(ctx context.Context, c *conn, inbox cache.SyncBox) error {
-	interval := w.opts.Poll // flags may change without notice, so check anyway
 	idle := c.Caps().Has(imap.CapIdle)
-	if !idle {
-		interval = min(interval, noIdlePoll)
-	}
 	for {
+		// Flags may change without notice, so check anyway. It also shows whether the connection still
+		// works: one that is dead can be silent for hours, and so would new mail be.
+		interval := cmp.Or(w.opts.Poll, idlePoll)
+		if !idle && w.opts.Poll == 0 {
+			interval = w.rounds().Inbox
+		}
 		if err := waitForChange(ctx, c, w.look, idle, interval); err != nil {
 			return err
 		}
@@ -227,7 +239,18 @@ func waitForChange(ctx context.Context, c *conn, look <-chan struct{}, idle bool
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-c.Closed():
-		return errClosed
+		if idle {
+			return errClosed
+		}
+		// Nothing keeps this connection busy, so servers may hang up, many after half an hour. If it is
+		// the network, the next round notices.
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+		case <-look:
+		}
+		return errHungUp
 	case <-timer.C:
 	case <-look:
 	case <-c.changed:
@@ -280,7 +303,7 @@ func (w *worker) syncRest(ctx context.Context, c *conn) (err error) {
 		}
 	}()
 	for {
-		nextPoll := time.Now().Add(w.opts.Poll)
+		nextPoll := time.Now().Add(w.betweenRounds())
 		due := func() bool { return !time.Now().Before(nextPoll) }
 		inbox, boxes, err := w.syncFolders(ctx, c)
 		if err != nil {
@@ -336,6 +359,13 @@ func (w *worker) syncRest(ctx context.Context, c *conn) (err error) {
 			return err
 		}
 	}
+}
+
+func (w *worker) betweenRounds() time.Duration {
+	if w.opts.Poll != 0 {
+		return w.opts.Poll
+	}
+	return w.rounds().Folders
 }
 
 // wait loads previews and waits until it is time to look at the folders again. If not

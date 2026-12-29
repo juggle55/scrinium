@@ -252,14 +252,30 @@ func (s *server) getPreferences(ctx context.Context, _ none) (auth.Preferences, 
 // updatePreferences changes the fields that are given.
 func (s *server) updatePreferences(ctx context.Context, in with[partial[auth.Preferences]]) (auth.Preferences, error) {
 	p, err := s.opts.Auth.Preferences(ctx, userID(ctx))
+	was := p
 	if err == nil {
 		err = in.Body.over(&p)
+	}
+	// What was chosen before the administrator has set another limit can stay.
+	for _, c := range [][2]int{{p.SyncFoldersMinutes, was.SyncFoldersMinutes}, {p.SyncDAVMinutes, was.SyncDAVMinutes}} {
+		if err == nil && c[0] != c[1] && !s.opts.Accounts.AllowedPace(c[0]) {
+			err = errBadRequest
+		}
 	}
 	if err == nil {
 		err = s.opts.Auth.SetPreferences(ctx, userID(ctx), p)
 	}
 	if err == nil {
 		s.opts.Push.RemindersChanged(userID(ctx))
+		if p.SyncFoldersMinutes != was.SyncFoldersMinutes {
+			s.opts.Sync.PaceChanged(userID(ctx))
+		}
+		if p.SyncDAVMinutes != was.SyncDAVMinutes {
+			s.opts.DAVSync.PaceChanged(userID(ctx))
+		}
+		if p.SyncFeedsMinutes != was.SyncFeedsMinutes {
+			err = s.opts.Feeds.PaceChanged(ctx, userID(ctx), p.SyncFeedsMinutes)
+		}
 		s.opts.Events.Publish(userID(ctx), events.Event{Type: events.TypePreferencesChanged, Data: struct{}{}})
 	}
 	return p, err

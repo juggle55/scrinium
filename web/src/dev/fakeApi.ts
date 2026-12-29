@@ -152,12 +152,17 @@ export type Options = {
   birthdays?: Partial<BirthdaySettings>;
   /** Calendars from an address: one that works, or one whose server does not answer any more. */
   subscribed?: "works" | "fails";
+  /** The administrator lets nobody look more often. */
+  minSyncMinutes?: number;
+  /** How often Robin wants Scrinium to look. */
+  pace?: Partial<Preferences>;
   /** How many messages one request removes from a folder. */
   partSize?: number;
   /** Another program has marked messages as deleted, and the server removes all of them at once. */
   othersDeleted?: boolean;
 };
 
+const asForAll = { syncFoldersMinutes: 0, syncDavMinutes: 0 };
 const unchosen = { hidden: false, inInbox: false, notify: false, remind: false };
 
 export type FakeApi = ReturnType<typeof fakeApi>;
@@ -167,10 +172,10 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
-    id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), dav: null,
+    id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), ...asForAll, dav: null,
     mail: {
       email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, username: a.address, imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
       hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "", hasRules: false,
@@ -188,10 +193,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   /** Whose the calendars, address books and lists of tasks are, one after the other. */
   const accountOf = (i: number) => (allInOne ? (i % accounts.length) + 1 : ownServer && i === 1 ? 91 : 90);
   if (login && !allInOne && builtinServer === undefined) {
-    accounts.push({ id: 90, name: "Scrinium", color: palette[5], icon: "", enabled: true, readOnly: false, mail: null, dav: davOf({ builtin: true, address: "", mailLogin: false, username: "robin" }) });
+    accounts.push({ id: 90, name: "Scrinium", color: palette[5], icon: "", enabled: true, readOnly: false, ...asForAll, mail: null, dav: davOf({ builtin: true, address: "", mailLogin: false, username: "robin" }) });
   }
   if (ownServer) {
-    accounts.push({ id: 91, name: "Team", color: palette[4], icon: "", enabled: true, readOnly: false, mail: null, dav: davOf({ builtin: false, address: "https://dav.example.org/", mailLogin: false, username: "robin" }) });
+    accounts.push({ id: 91, name: "Team", color: palette[4], icon: "", enabled: true, readOnly: false, ...asForAll, mail: null, dav: davOf({ builtin: false, address: "https://dav.example.org/", mailLogin: false, username: "robin" }) });
   }
   /** What an account has after a change. What is not mentioned stays. */
   const partsOf = (fields: Partial<AccountChange>, before: Account): Partial<Account> => ({
@@ -289,6 +294,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
 
   const settings: Preferences = {
     markSeenOnOpen: true, language, contactOrder: "last", notifyDetail: "sender", formatting, conversations, reminders: true, unreadBadge: true, undoSeconds: 10, theme, colorMode: dark ? "dark" : "light", tasksInCalendar: true,
+    syncFoldersMinutes: 5, syncDavMinutes: 2, syncFeedsMinutes: 0, ...pace,
   };
   const drafts: (Draft & { /** Someone has written something. Otherwise no list has it. */ edited?: boolean; replaces?: number })[] = [];
   /** Drafts whose message is in the outbox, by its number there. */
@@ -616,14 +622,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /shared": return received;
       case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); publish("shares.changed", {}); return null;
       case "PATCH /preferences": return Object.assign(settings, body);
-      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, calendarServer: builtinServer === "none" ? "" : builtin, maxUploadBytes: 25_000_000 } satisfies Status;
+      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, calendarServer: builtinServer === "none" ? "" : builtin, maxUploadBytes: 25_000_000, minSyncMinutes } satisfies Status;
       case "GET /accounts": return accounts;
       case "POST /accounts": {
         const { password: _, davPassword: _own, ...fields } = body as NewAccount;
         if (fields.dav && elsewhere(fields.dav)) {
           return refused(409, { error: keptElsewhere });
         }
-        const a: Account = { ...fields, name: fields.name || fields.mail?.email || "Scrinium", id: ++lastId, mail: null, dav: null };
+        const a: Account = { ...fields, name: fields.name || fields.mail?.email || "Scrinium", id: ++lastId, ...asForAll, mail: null, dav: null };
         accounts.push(Object.assign(a, partsOf(fields, a)));
         return a;
       }
@@ -632,6 +638,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         const a = accounts.find((a) => a.id === id);
         return a && Object.assign(a, fields, partsOf(fields, a));
       }
+      case "PUT /accounts/#/pace": Object.assign(accounts.find((a) => a.id === Number(path.split("/")[2]))!, body); return null;
       case "DELETE /accounts/#": accounts.splice(accounts.findIndex((a) => a.id === id), 1); return null;
       case "POST /accounts/test": {
         const { mail, dav } = body as NewAccount;

@@ -87,6 +87,7 @@ var whenReadOnly = map[string][]string{
 	"DELETE /api/v1/accounts/{id}":                  {onlyHere}, // but not while it has messages to send
 	"PUT /api/v1/accounts/{id}/rules":               {account},
 	"PUT /api/v1/accounts/{id}/auth-server":         {onlyHere},
+	"PUT /api/v1/accounts/{id}/pace":                {onlyHere},
 	"PUT /api/v1/notifications/accounts/{id}":       {onlyHere},
 	"POST /api/v1/oauth/{provider}/start":           {onlyHere},
 	"PUT /api/v1/accounts/{id}/archive":             {account},

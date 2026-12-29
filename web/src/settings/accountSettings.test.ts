@@ -6,7 +6,7 @@ import { davLoginMoves, davOf, hasOf, mailLoginMoves, mailOf, same, type Setting
 const mail = { email: "a@x.test", username: "a", imapHost: "i", imapPort: 993, imapSecurity: "tls", smtpHost: "s", smtpPort: 465, smtpSecurity: "tls", saveSent: true, saveDrafts: true } as const;
 const dav: DAVSettings = { builtin: false, address: "https://dav.x.test/", mailLogin: true, username: "a" };
 const account = (change: Partial<Account> = {}): Account => ({
-  id: 1, name: "A", color: "#123456", icon: "", enabled: true, readOnly: false,
+  id: 1, name: "A", color: "#123456", icon: "", enabled: true, readOnly: false, syncFoldersMinutes: 0, syncDavMinutes: 0,
   mail: { ...mail, hasPassword: true, authMethod: "password", needsSignIn: false, senders: [], authServer: "", hasRules: false },
   dav: { ...dav, hasPassword: true }, ...change,
 });

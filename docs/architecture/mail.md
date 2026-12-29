@@ -25,6 +25,15 @@
   stays in the inbox and waits with IDLE; the other polls the remaining
   folders every five minutes and loads older messages, so a long first sync
   does not delay new mail. Folders are opened read-only.
+  - **How often** (M17) is up to the user, and to each account: `sync_folders_minutes` in `users` and
+    `accounts`, where 0 is as for all. `Store.RoundsOf` in `internal/accounts/pace.go` puts it together with
+    `SCRINIUM_MIN_SYNC_MINUTES`. A worker asks it before each pause, so choices from before a new limit need no
+    change. After a choice, `PaceChanged` makes the workers look at once: from an hour to a minute would
+    otherwise take an hour. One that waits after an error goes on waiting.
+  - **The inbox does not follow it:** with IDLE it is compared every five minutes anyway, because flags
+    change without notice and a dead connection can be silent for hours. Without IDLE it is asked every minute, or
+    as seldom as chosen from 15 minutes on, because whoever chooses that wants to spare the server.
+    A server that hangs up meanwhile is no error, and the next round connects again.
   - The newest 200 inbox messages come first, then the newest of every other
     folder, then the older ones in batches.
   - **Changed flags:** with CONDSTORE (RFC 7162) only what changed since

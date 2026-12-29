@@ -48,8 +48,9 @@ type Account struct {
 	Icon     Icon   `json:"icon"` // empty for its letter
 	Enabled  bool   `json:"enabled"`
 	ReadOnly bool   `json:"readOnly"`
-	Mail     *Mail  `json:"mail"` // null if it has none
-	DAV      *DAV   `json:"dav"`  // the same for calendars, contacts and tasks
+	Pace
+	Mail *Mail `json:"mail"` // null if it has none
+	DAV  *DAV  `json:"dav"`  // the same for calendars, contacts and tasks
 }
 
 // Mail is what an account has of mail.
@@ -162,6 +163,9 @@ type Store struct {
 	box       *secrets.Box
 	builtin   *url.URL                   // the calendar server of the administrator, or nil
 	providers map[string]*oauth.Provider // by id
+	minPace   int                        // see SetMinPace
+	// Minute is what one of those in a Pace takes. It is shorter in tests.
+	Minute time.Duration
 
 	tokensMu sync.Mutex
 	tokens   map[int64]*accessToken // by account
@@ -172,7 +176,7 @@ type Store struct {
 //
 // Accounts of OAuth providers that are not passed cannot log in.
 func NewStore(db *sql.DB, box *secrets.Box, providers ...*oauth.Provider) *Store {
-	s := &Store{db: db, q: queries.New(db), box: box, providers: map[string]*oauth.Provider{}, tokens: map[int64]*accessToken{}}
+	s := &Store{db: db, q: queries.New(db), box: box, providers: map[string]*oauth.Provider{}, tokens: map[int64]*accessToken{}, Minute: time.Minute}
 	for _, p := range providers {
 		s.providers[p.ID] = p
 	}
@@ -238,7 +242,8 @@ func (s *Store) load(ctx context.Context, q *queries.Queries, userID, id int64) 
 		return nil, err
 	}
 	for _, r := range rows {
-		a := stored{Account: Account{ID: r.ID, Name: r.Name, Color: r.Color, Icon: Icon(r.Icon), Enabled: r.Enabled, ReadOnly: r.ReadOnly}}
+		a := stored{Account: Account{ID: r.ID, Name: r.Name, Color: r.Color, Icon: Icon(r.Icon), Enabled: r.Enabled, ReadOnly: r.ReadOnly,
+			Pace: Pace{SyncFoldersMinutes: r.SyncFoldersMinutes, SyncDAVMinutes: r.SyncDavMinutes}}}
 		if i := slices.IndexFunc(mails, func(m queries.MailSettingsRow) bool { return m.AccountID == r.ID }); i >= 0 {
 			a.mailLogin = byID[mails[i].LoginID]
 			a.Mail = s.mail(mails[i], a.mailLogin)

@@ -20,6 +20,7 @@ import (
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/locale"
+	"github.com/juggle55/scrinium/internal/pace"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -280,6 +281,14 @@ type Preferences struct {
 	ColorMode ColorMode `json:"colorMode"`
 	// TasksInCalendar shows tasks in the calendar on the day they are due.
 	TasksInCalendar bool `json:"tasksInCalendar"`
+	// SyncFoldersMinutes is how often Scrinium looks into the folders of the mail, but the inbox, and
+	// SyncDAVMinutes the same for calendars, contacts and tasks. Both are one of pace.Choices, and
+	// each account can have its own.
+	SyncFoldersMinutes int `json:"syncFoldersMinutes"`
+	SyncDAVMinutes     int `json:"syncDavMinutes"`
+	// SyncFeedsMinutes is for calendars from an address: 60, 360 or 1440, or 0 for as often as their
+	// file says.
+	SyncFeedsMinutes int `json:"syncFeedsMinutes"`
 }
 
 // Preferences returns what a user has chosen.
@@ -290,6 +299,7 @@ func (s *Service) Preferences(ctx context.Context, userID int64) (Preferences, e
 		NotifyDetail: NotifyDetail(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
 		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
 		Theme: p.Theme, ColorMode: ColorMode(p.ColorMode), TasksInCalendar: p.TasksInCalendar,
+		SyncFoldersMinutes: p.SyncFoldersMinutes, SyncDAVMinutes: p.SyncDavMinutes, SyncFeedsMinutes: p.SyncFeedsMinutes,
 	}, err
 }
 
@@ -312,11 +322,15 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 	if !themeID.MatchString(p.Theme) || !slices.Contains([]ColorMode{ModeSystem, ModeLight, ModeDark}, p.ColorMode) {
 		return invalid.New(phrase.BadRequest.Say())
 	}
+	if !pace.Known(p.SyncFoldersMinutes) || !pace.Known(p.SyncDAVMinutes) || !slices.Contains([]int{0, 60, 360, 1440}, p.SyncFeedsMinutes) {
+		return invalid.New(phrase.BadRequest.Say())
+	}
 	return s.q.SetPreferences(ctx, queries.SetPreferencesParams{
 		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: string(p.ContactOrder),
 		NotifyDetail: string(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
 		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
 		Theme: p.Theme, ColorMode: string(p.ColorMode), TasksInCalendar: p.TasksInCalendar,
+		SyncFoldersMinutes: p.SyncFoldersMinutes, SyncDavMinutes: p.SyncDAVMinutes, SyncFeedsMinutes: p.SyncFeedsMinutes,
 		Now: s.now().Unix(), ID: userID,
 	})
 }

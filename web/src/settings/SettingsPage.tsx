@@ -8,6 +8,7 @@ import { meKey, queryClient } from "../session";
 import AboutArea from "./AboutArea";
 import AccountPage from "./AccountPage";
 import Accounts from "./Accounts";
+import AdvancedArea from "./AdvancedArea";
 import AppArea from "./AppArea";
 import AppearanceArea from "./AppearanceArea";
 import { AreaPage } from "./AreaList";
@@ -31,6 +32,7 @@ const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   shared: Received,
   security: SecurityArea,
   users: Users,
+  advanced: AdvancedArea,
   app: AppArea,
   about: AboutArea,
 };

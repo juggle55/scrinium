@@ -225,6 +225,9 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
   password that can be read, a sign-in or a name for others, also if only its calendars or contacts have stopped, and a passkey that
   may have a copy. An account that is tried again by itself has none.
 - **Each preference is stored at once** and shows at once (`usePreferences`). If that fails, it goes back and says why.
+- **"Advanced"** has how often Scrinium looks, also for each account. What the administrator does not allow (`minSyncMinutes` in the
+  status) is not offered, and a shorter choice from before shows as what counts now. An account has a route of its own for it
+  (`PUT …/pace`), because saving its form makes it connect again.
 - **Pausing an account is not part of its form,** so saving does not undo what another window did.
 
 **The users and the invitation**

@@ -2,22 +2,7 @@
 
 ## v0.16.0
 
-Settings of one's own (milestone M17).
-
-- **Drag messages onto folders** with a mouse or a pen: one message, or all that are selected. Folders that take them light up. A closed account opens when you rest on it, and the list of
-  folders scrolls near its top and bottom. In smaller windows, rest on the title of the list to open the folders.
-- **Messages of several accounts** can go onto "Inboxes", "Archive" and "Starred" under "All accounts". Each one stays in its own account, and one click takes all of it back.
-- **Dropping on "Later"** asks until when.
-- **Drag contacts** onto another address book of the same account, or onto a group. Both can be undone.
-- **`v` moves messages** without a mouse: it opens the list of folders.
-- **Choose how often Scrinium looks** for changes in the settings under "Advanced": in the other mail folders, in calendars, contacts and tasks, and in calendars from an address. An account
-  can differ, for example one on a slow server. The refresh button still looks at once.
-- **For administrators:** `SCRINIUM_MIN_SYNC_MINUTES` sets how often users can choose at most, see [Settings](docs/configuration.md).
-- **With RustiCal, nothing is missing any more** that another program stores while Scrinium is looking for changes. Such an event or contact could stay invisible for up to a day.
-
-## v0.15.0
-
-The menu of the mix (milestone M16).
+The menu of the mix, and settings of one's own (milestones M16 and M17). There is no v0.15.0.
 
 - **A new menu.** The bar on the left has the parts now: mail, calendar, tasks and contacts, with a button on top that creates what the open part is for. An arrow, a
   right click or a long press on it offers other senders and templates. At the foot are the settings and your own menu.
@@ -35,6 +20,16 @@ The menu of the mix (milestone M16).
 - **The login shows the password** if you want to see what you have typed. What went wrong is in a box above the button.
 - **A new README** with pictures and the shortest way to install. The details have pages of their own in [`docs/`](docs/README.md): installing, settings, reverse proxy, users, searching and developing.
 - **"About Scrinium"** at the end of the settings: the version, the licence, where the name comes from, and what Scrinium is built with, with all licences.
+- **Drag messages onto folders** with a mouse or a pen: one message, or all that are selected. Folders that take them light up. A closed account opens when you rest on it, and the list of
+  folders scrolls near its top and bottom. In smaller windows, rest on the title of the list to open the folders.
+- **Messages of several accounts** can go onto "Inboxes", "Archive" and "Starred" under "All accounts". Each one stays in its own account, and one click takes all of it back.
+- **Dropping on "Later"** asks until when.
+- **Drag contacts** onto another address book of the same account, or onto a group. Both can be undone.
+- **`v` moves messages** without a mouse: it opens the list of folders.
+- **Choose how often Scrinium looks** for changes in the settings under "Advanced": in the other mail folders, in calendars, contacts and tasks, and in calendars from an address. An account
+  can differ, for example one on a slow server. The refresh button still looks at once.
+- **For administrators:** `SCRINIUM_MIN_SYNC_MINUTES` sets how often users can choose at most, see [Settings](docs/configuration.md).
+- **With RustiCal, nothing is missing any more** that another program stores while Scrinium is looking for changes. Such an event or contact could stay invisible for up to a day.
 
 ## v0.14.0
 

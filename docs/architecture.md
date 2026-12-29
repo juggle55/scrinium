@@ -360,3 +360,4 @@ internal/webauthn          checking passkeys
 | 2026-12-29 | Dragging uses what browsers have for it, not the events of the pointer (M17) | The picture at the pointer, the sign for "not here" and Escape come from the system. It does not start with a finger, which scrolls the list |
 | 2026-12-29 | How often Scrinium looks does not count for the inbox, unless someone chooses 15 minutes or more and the server has no IDLE (M17) | New mail should not wait because someone wants to spare the server the other folders. And the look every five minutes is what finds a dead connection |
 | 2026-12-29 | The floor is one of the choices, and what was chosen below it stays stored (M17) | Then there is always something to choose, and lowering the floor again gives everyone back what they had |
+| 2026-12-29 | No shortcuts of one's own after all (M17) | Dropped before anything of it was built. The keys are the same for everyone, and the overview (`?`) shows them |

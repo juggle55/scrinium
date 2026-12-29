@@ -5,8 +5,6 @@
 Planned in `docs/ui-plan.md`, with designs in `docs/ui/`, light and dark. M11 built all of it, and M16 the menu
 of the mix (section 11 of the plan).
 
-**Still changing in M17** (task 68): shortcuts can be changed. It rewrites what it changes below.
-
 - **A narrow bar on the left** (the rail): on top the button that creates what the open part is for, then refresh, then
   the parts (mail with the count of unread messages, calendar, tasks where there are some, contacts), at the foot the settings
   and the user with a menu (shortcuts, settings, "About Scrinium", log out).

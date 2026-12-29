@@ -5,8 +5,7 @@
 Planned in `docs/ui-plan.md`, with designs in `docs/ui/`, light and dark. M11 built all of it, and M16 the menu
 of the mix (section 11 of the plan).
 
-**Still changing in M17** (tasks 67 and 68): messages and contacts can be dragged; shortcuts can be
-changed. Each task rewrites what it changes below.
+**Still changing in M17** (task 68): shortcuts can be changed. It rewrites what it changes below.
 
 - **A narrow bar on the left** (the rail): on top the button that creates what the open part is for, then refresh, then
   the parts (mail with the count of unread messages, calendar, tasks where there are some, contacts), at the foot the settings
@@ -132,6 +131,24 @@ none, then "Shared" by person. The mail has rows of the same kind (`AccountRow`)
   Whoever gets a whole account sees its icon, and otherwise the initials of the owner. Screen readers only get the name of the account.
 - **Whose a contact is** (`contacts/origin.ts`) shows as the small round button in lists with contacts of several accounts, and in the tag of the open one.
 - **What is closed** (`closedLists.ts`) is kept on the device until the user logs out, for each part by itself.
+
+**Dragging** (M17)
+
+Messages can be dragged from the list onto folders, and a contact onto an address book or a group.
+
+- **`drop.ts` decides.** Given what is dragged, the target and what the browser knows of the accounts, `outcomeOf` says what happens or why nothing does. It needs no
+  browser, and `drop.test.ts` has every kind of target. Everything after that is the action behind the buttons, with its questions, notice and undo.
+- **What is dragged:** a row that is selected takes the selection with it. Any other goes alone, and the selection stays. A conversation is its messages in the open folder.
+- **Several accounts:** only the kinds under "All accounts" take messages of more than one. `moveEach` moves them into the folder of each account as one action, so there is one
+  notice, and undo takes all of it back.
+- **Trash and junk** are the actions with these names. **Later** asks until when, because nothing would come back from there without a time. **Starred** says what it did, because the
+  star may be out of sight.
+- **`dragging.ts` has the browser's side.** Pages may only read what is dragged after the drop, so it is kept in memory, and `dataTransfer` has a type of our own with ids. Nothing
+  comes from other programs or windows, and nothing goes to them. `DropRow` is a row of the column that takes something, `OpeningRow` an account that opens after 0.6 s.
+- **Without a column,** resting on the title of the list opens the drawer. It closes after the drop, and only then something happens, because the drawer is an entry in the history.
+- **A finger drags nothing:** `draggable` is only set once a mouse or a pen is down. Moving is in the menu, and `v` opens the same dialog from the keyboard.
+- **A contact that has moved** is another one for the server, with another id. If it is open, the page goes on with that. Undo moves it back. While it is in the form, it cannot be dragged.
+- **Tests** use the mouse of the browser, which starts a real drag. During one, keys go to the system, so Escape is a command to the browser (`cancelDrag`).
 
 **The form for writing**
 

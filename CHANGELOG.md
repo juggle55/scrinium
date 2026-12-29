@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.16.0
+
+Settings of one's own (milestone M17).
+
+- **Drag messages onto folders** with a mouse or a pen: one message, or all that are selected. Folders that take them light up. A closed account opens when you rest on it, and the list of
+  folders scrolls near its top and bottom. In smaller windows, rest on the title of the list to open the folders.
+- **Messages of several accounts** can go onto "Inboxes", "Archive" and "Starred" under "All accounts". Each one stays in its own account, and one click takes all of it back.
+- **Dropping on "Later"** asks until when.
+- **Drag contacts** onto another address book of the same account, or onto a group. Both can be undone.
+- **`v` moves messages** without a mouse: it opens the list of folders.
+
 ## v0.15.0
 
 The menu of the mix (milestone M16).

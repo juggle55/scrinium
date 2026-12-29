@@ -4,11 +4,11 @@ import { buttonOf } from "./accounts.ts";
 import type { CollectionOwner, DAVAccountStatus } from "./api";
 import { useFold, type FoldKind } from "./closedLists";
 import { initials } from "./contacts/contacts.ts";
+import { OpeningRow } from "./DropRow";
 import { t } from "./i18n";
 import { Lock } from "./parts";
 import { davAccountsQuery } from "./queries";
 import { byOwner } from "./shared.ts";
-import { AccountRow } from "./ui/AccountRow";
 import { errorText } from "./ui/classes";
 import { ColumnPart } from "./ui/ColumnPart";
 import { IconButton } from "./ui/IconButton";
@@ -50,7 +50,7 @@ export function AccountSections<T extends Item>({ kind, items, statuses, row, cr
             const { open, onToggle } = fold({ account: a.id });
             return (
               <div key={a.id} role="group" aria-label={a.name}>
-                <AccountRow
+                <OpeningRow
                   name={a.name}
                   title={a.name}
                   {...buttonOf(a)}
@@ -64,7 +64,7 @@ export function AccountSections<T extends Item>({ kind, items, statuses, row, cr
                 >
                   {a.readOnly && <Lock label={t.account.isReadOnly} />}
                   {!a.enabled && <span className="shrink-0 text-12 font-normal text-muted">{t.pages.paused}</span>}
-                </AccountRow>
+                </OpeningRow>
                 {open && own.map(row)}
               </div>
             );
@@ -86,7 +86,7 @@ function Shared<T extends Item>({ items, row, counted, fold }: Pick<Props<T>, "i
           const { open, onToggle } = fold({ owner: owner.name });
           return (
             <div key={owner.name} role="group" aria-label={t.received.fromOwner({ owner: owner.name })}>
-              <AccountRow
+              <OpeningRow
                 name={owner.name}
                 title={t.received.fromOwner({ owner: owner.name })}
                 initials={initials({ name: owner.name, firstName: "", lastName: "" })}

@@ -292,6 +292,12 @@ export class Page {
     }
   }
 
+  /** Ends a drag as Escape does. During one, the key goes to the system and never to the page, so there is a command for it. */
+  async cancelDrag() {
+    await this.#send("Input.cancelDragging");
+    this.#pressed = false;
+  }
+
   /** Moves a finger from one place to another, as [x, y]. */
   async swipe(from, to) {
     const at = (share) => [{ x: from[0] + (to[0] - from[0]) * share, y: from[1] + (to[1] - from[1]) * share }];

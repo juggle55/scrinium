@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { notify } from "../actions";
 import { api, type Contact, type ContactGroup, type ContactOrder } from "../api";
+import { draggable } from "../dragging";
 import { insteadOfForm } from "../drafts";
 import { locale, t } from "../i18n";
 import { ListDivider, listColumn } from "../ListDivider";
@@ -190,7 +191,7 @@ function Contacts({ id, duplicates = false, writing, ready }: Props & { ready: b
           </button>
         )}
         {found.length > 0 ? (
-          <Rows contacts={found} selected={id} isOpen={open} writing={!!writing} hidden={open && !beside} floating={phone && !!create} originOf={several ? originOf : undefined} onOpen={show} />
+          <Rows contacts={found} selected={id} isOpen={open} writing={!!writing} hidden={open && !beside} floating={phone && !!create} edited={form?.edit} originOf={several ? originOf : undefined} onOpen={show} />
         ) : (
           !loading && !error && <p className="p-6 text-center text-14 text-muted">{total > 0 ? t.contacts.noMatch : group ? t.groups.empty : t.contacts.none}</p>
         )}
@@ -280,10 +281,10 @@ function Order({ order }: { order: ContactOrder }) {
   );
 }
 
-type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** The form for a message is open. */ writing: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; /** Whose they are, if that says something. */ originOf?: (book: number) => BookOrigin | undefined; onOpen: (id: number) => void };
+type RowsProps = { contacts: Contact[]; selected?: number; isOpen: boolean; /** The form for a message is open. */ writing: boolean; /** What is open takes its place. */ hidden: boolean; /** A button floats above their end. */ floating: boolean; /** The one in the form. It stays where it is until that is closed. */ edited?: number; /** Whose they are, if that says something. */ originOf?: (book: number) => BookOrigin | undefined; onOpen: (id: number) => void };
 
 /** Draws only the rows on screen. */
-function Rows({ contacts, selected, isOpen, writing, hidden, floating, originOf, onOpen }: RowsProps) {
+function Rows({ contacts, selected, isOpen, writing, hidden, floating, edited, originOf, onOpen }: RowsProps) {
   const phone = useScreen() === "phone";
   const height = useMemo(() => pixels(phone ? personRowHeight.phone : personRowHeight.computer), [phone]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -319,6 +320,7 @@ function Rows({ contacts, selected, isOpen, writing, hidden, floating, originOf,
             <li
               key={row.key}
               data-contact={c.id}
+              {...(c.id !== edited && draggable(() => ({ what: { contact: c }, label: c.name || t.contacts.noName })))}
               aria-posinset={row.index + 1}
               aria-setsize={contacts.length}
               onFocus={() => onFocus(c.id)}

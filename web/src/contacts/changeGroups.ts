@@ -1,6 +1,6 @@
 // Changing groups of contacts, and writing to them.
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { MutationObserver, mutationOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { defaultSender } from "../accounts.ts";
 import { notify, showDialog } from "../actions";
 import { api, type Address, type AddressBook, type Contact, type ContactGroup } from "../api";
@@ -47,26 +47,37 @@ export function useChosenGroup(): ContactGroup | undefined {
 
 type Membership = { group: ContactGroup; contact: Pick<Contact, "id">; member: boolean };
 
+const mutationKey = ["membership"];
+const membership = mutationOptions({
+  mutationKey,
+  scope: { id: "membership" },
+  onMutate: async ({ group, contact, member }: Membership) => {
+    await queryClient.cancelQueries({ queryKey: groupsQuery.queryKey });
+    queryClient.setQueryData(groupsQuery.queryKey, (old) => old?.map((g) => (groupKey(g) === groupKey(group) ? withMember(g, contact.id, member) : g)));
+  },
+  mutationFn: ({ group, contact, member }: Membership) =>
+    group.id ? api.updateContactGroup(group.id, member ? { add: [contact.id] } : { remove: [contact.id] }) : api.setContactCategory(contact.id, { name: group.name, member }),
+  onError: (err) => notify(t.thatFailed({ reason: err.message }), true),
+  onSettled: () => {
+    if (queryClient.isMutating({ mutationKey }) === 1) { // only this one
+      reloadContacts();
+    }
+  },
+});
+
 /** Puts a contact into a group, or takes it out. It shows at once, and one change follows the other. */
-export function useMembership() {
-  const mutationKey = ["membership"];
-  return useMutation({
-    mutationKey,
-    scope: { id: "membership" },
-    onMutate: async ({ group, contact, member }: Membership) => {
-      await queryClient.cancelQueries({ queryKey: groupsQuery.queryKey });
-      queryClient.setQueryData(groupsQuery.queryKey, (old) => old?.map((g) => (groupKey(g) === groupKey(group) ? withMember(g, contact.id, member) : g)));
-    },
-    mutationFn: ({ group, contact, member }: Membership) =>
-      group.id ? api.updateContactGroup(group.id, member ? { add: [contact.id] } : { remove: [contact.id] }) : api.setContactCategory(contact.id, { name: group.name, member }),
-    onError: (err) => notify(t.thatFailed({ reason: err.message }), true),
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey }) === 1) { // only this one
-        reloadContacts();
-      }
-    },
-  });
+export const useMembership = () => useMutation(membership);
+
+/** The same for one that was dropped on the group. Says so, and offers to undo it. */
+export async function putInto(group: ContactGroup, contact: Pick<Contact, "id" | "name">) {
+  const change = new MutationObserver(queryClient, membership);
+  const texts = { name: contact.name || t.contacts.noName, place: group.name };
+  const takeOut = () => change.mutate({ group, contact, member: false }).then(() => notify(t.contacts.notIn(texts)), said);
+  await change.mutate({ group, contact, member: true }).then(() => notify(t.contacts.nowIn(texts), false, () => void takeOut()), said);
 }
+
+/** The mutation has a notice for what went wrong. */
+const said = () => {};
 
 /** Deletes a group, and offers to undo it. */
 export function askToDelete(group: ContactGroup) {

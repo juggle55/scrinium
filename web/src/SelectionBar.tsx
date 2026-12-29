@@ -49,7 +49,7 @@ export default function SelectionBar({ chosen, count, loaded, more, onToggleAll,
     ...(changeable
       ? [
           { label: chosen.some((m) => !m.flagged) ? t.list.flag : t.list.unflag, icon: "starred", tone: "starred", shortcut: "s", onSelect: () => does.toggleFlag(chosen) } satisfies MenuItem,
-          { label: sameAccount(chosen) ? t.move : t.list.moveOneAccount, icon: "move", disabled: !sameAccount(chosen), onSelect: () => does.move(chosen) } satisfies MenuItem,
+          { label: sameAccount(chosen) ? t.move : t.list.moveOneAccount, icon: "move", shortcut: "v", disabled: !sameAccount(chosen), onSelect: () => does.move(chosen) } satisfies MenuItem,
         ]
       : []),
     ...(canPutAway ? [{ ...putAwayItem(), onSelect: () => does.putAway(chosen) } satisfies MenuItem] : []),

@@ -5,6 +5,7 @@ import { applyPending, notify, useActionState, type Target } from "./actions";
 import { isBadRequest, type MessagePage } from "./api";
 import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversations.ts";
 import ConversationView from "./ConversationView";
+import { draggable } from "./dragging";
 import { insteadOfForm } from "./drafts";
 import { t } from "./i18n";
 import { ListDivider, listColumn } from "./ListDivider";
@@ -195,8 +196,10 @@ export default function MessageList({
   }
 
   /** After messages went away, the next one opens instead of the open one. */
-  function leave(gone: Target[]) {
-    endSelection();
+  function leave(gone: Target[], keepSelection = false) {
+    if (!keepSelection) {
+      endSelection();
+    }
     if (selected === undefined || !gone.some((m) => m.id === selected || current.some((c) => c.id === m.id))) {
       return;
     }
@@ -209,6 +212,20 @@ export default function MessageList({
       close(true);
     }
   }
+
+  // The list goes on while something is dragged, so what counts is how it is in the end.
+  const latest = useRef(leave);
+  latest.current = leave;
+  /** One that is selected takes the others with it. Any other goes alone, and the selection stays. */
+  const drag = (m: Entry) => {
+    const together = selection.has(m.id);
+    const messages = together ? all(chosen) : m.members;
+    return {
+      what: { messages },
+      label: messages.length > 1 ? t.conversation.count({ n: messages.length }) : m.subject || t.noSubject,
+      leave: (gone: Target[]) => latest.current(gone, !together),
+    };
+  };
 
   const { does, ifPossible, offered } = useMessageActions({ leave, endSelection });
   const shortcut = (run: (list: Target[]) => void, toggleSeen = false) => () => ifPossible(targets(), run, toggleSeen);
@@ -231,6 +248,7 @@ export default function MessageList({
       }
     },
     e: shortcut(does.archive),
+    v: shortcut(does.move),
     z: shortcut((list) => (offered(list).canPutAway ? does.putAway(list) : notify(t.putAway.notHere, true))),
     "!": shortcut(does.junk),
     "#": shortcut(does.remove),
@@ -317,6 +335,7 @@ export default function MessageList({
                     <li
                       key={row.key}
                       data-message={m.id}
+                      {...draggable(() => drag(m))}
                       aria-posinset={row.index + 1}
                       aria-setsize={hasNextPage ? -1 : messages.length}
                       onFocus={() => onFocus(m.id)}

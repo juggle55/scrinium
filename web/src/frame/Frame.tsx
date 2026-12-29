@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { TodayColumn } from "../calendar/TodayColumn";
 import type { User } from "../api";
+import { useEdgeScroll } from "../dragging";
 import { t } from "../i18n";
 import { NewVersion } from "../NewVersion";
 import { layoutOf, type Open, type Place } from "../place.ts";
@@ -87,6 +88,7 @@ function FrameDrawer({ user, place, context, chosen, share, phone }: Omit<Props,
     },
     [],
   );
+  const scroll = useEdgeScroll();
   // The page of the settings has the areas itself, so the drawer leads back to the mail.
   const settings = place.part === "settings";
   const shown: Place = settings ? { part: "mail", path: place.path } : context;
@@ -98,6 +100,7 @@ function FrameDrawer({ user, place, context, chosen, share, phone }: Omit<Props,
           head={phone ? <UserMenu user={user} named /> : columnTitle(shown)}
           label={columnLabel(shown)}
           onClose={closeDrawer}
+          drop={scroll}
           foot={phone ? <FolderRow name={t.pages.settings} icon="settings" tone="plain" current={settings} onSelect={() => navigate("/settings")} /> : undefined}
         >
           <ColumnContent user={user} place={shown} chosen={chosen} share={share} />

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useScreen } from "../screen";
 import { Avatar } from "./Avatar";
 import { Count } from "./Count";
+import type { Dropping } from "./dropping.ts";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons.ts";
 import { AlertMark } from "./RailItem";
@@ -39,14 +40,17 @@ type Props = {
   action?: ReactNode;
   /** After the name, such as the lock of what is read-only. */
   children?: ReactNode;
+  /** What happens while something is dragged over it. It takes nothing itself. */
+  drop?: Dropping;
 };
 
 /** An account or a share in the column: an arrow that opens what is in it, its round button, and its name. */
-export function AccountRow({ name, title, initials = "", symbol, icon, color, shared, faint, alert, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, open, onToggle, toggleLabel, action, children }: Props) {
+export function AccountRow({ name, title, initials = "", symbol, icon, color, shared, faint, alert, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, open, onToggle, toggleLabel, action, children, drop }: Props) {
   const size = useScreen() === "phone" ? 32 : 28;
   const arrow = <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />;
   return (
     <div
+      {...drop}
       className={`relative isolate flex h-11 items-center before:absolute before:inset-x-0 before:inset-y-0.5 before:-z-1 before:rounded-row max-md:h-12 max-md:before:inset-y-0 ${
         current ? "text-accent-text before:bg-selected" : "text-text hover:before:bg-selected/50"
       }`}

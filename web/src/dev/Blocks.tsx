@@ -238,6 +238,8 @@ function Gallery() {
           }
         />
         <FolderRow name={folders.archive} icon="archive" tone="archive" count={3} onSelect={none} menu={null} />
+        {/* Something is above it that it would take. */}
+        <FolderRow name={folders.own} icon="folder" onSelect={none} drop={{ over: true }} />
         <FolderRow
           name={folders.inbox}
           icon="inbox"

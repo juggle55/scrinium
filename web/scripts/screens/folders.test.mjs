@@ -163,7 +163,7 @@ inBrowser("a message is moved to a new folder", "/mailbox/100/m/1001", wide, asy
   await until(page, "document.querySelector('main [aria-haspopup=menu]')");
   await ask(page, "[...document.querySelectorAll('main [aria-haspopup=menu]')].at(-1).click()");
   await until(page, "document.querySelector('[role=menu]')");
-  await ask(page, "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.innerText.trim() === 'Verschieben').click()");
+  await ask(page, "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.innerText.trim().split('\\n')[0] === 'Verschieben').click()");
   await until(page, said("Neuer Ordner"));
   await inDialog(page, "Neuer Ordner");
   await write(page, "Chor");

@@ -33,7 +33,9 @@ export function useMessageActions({ leave, endSelection }: Options) {
     },
     remove: (list) => remove(list, () => leave(list)),
     move: (list) => {
-      if (list.length > 0 && sameAccount(list)) {
+      if (list.length > 0 && !sameAccount(list)) {
+        notify(t.actions.severalAccounts, true);
+      } else if (list.length > 0) {
         showDialog({ kind: "move", messages: list, onDone: () => leave(list) });
       }
     },

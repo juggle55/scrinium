@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { t } from "../i18n";
+import type { Dropping } from "./dropping.ts";
 import { IconButton } from "./IconButton";
 
 type Props = {
@@ -52,18 +53,20 @@ type ContentProps = {
   onClose: () => void;
   /** What is always in view at the end, such as the settings. */
   foot?: ReactNode;
+  /** What happens while something is dragged over the list. */
+  drop?: Dropping;
   children: ReactNode;
 };
 
 /** What is in the drawer: who is logged in or a title, then the folders, then the foot. */
-export function DrawerContent({ head, label, onClose, foot, children }: ContentProps) {
+export function DrawerContent({ head, label, onClose, foot, drop, children }: ContentProps) {
   return (
     <>
       <div className="mt-1.5 flex h-15 shrink-0 items-center justify-between gap-2 pr-3.5 pl-4">
         {typeof head === "string" ? <span className="text-18 font-bold">{head}</span> : head}
         <IconButton data-close icon="close" label={t.blocks.close} onClick={onClose} />
       </div>
-      <nav aria-label={label} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+      <nav {...drop} aria-label={label} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
         {children}
       </nav>
       {foot && <div className="mx-2.5 shrink-0 border-t border-line py-1.5">{foot}</div>}

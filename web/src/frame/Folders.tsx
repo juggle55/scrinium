@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { inAccount } from "../AccountSections";
 import { showDialog } from "../actions";
+import type { DropTarget } from "../drop.ts";
+import { DropRow, OpeningRow } from "../DropRow";
 import { buttonOf, type MailAccount } from "../accounts.ts";
 import type { Mailbox, Role } from "../api";
 import { useNow } from "../calendar/shown";
@@ -18,7 +20,6 @@ import { stateOf } from "../rules.ts";
 import { accountPath, rulesPath } from "../settings/areas.ts";
 import { firstFolder, foldersOf, type MailShare } from "../shared.ts";
 import { shareLabel } from "../sharing";
-import { AccountRow } from "../ui/AccountRow";
 import { ColumnPart, type Fold } from "../ui/ColumnPart";
 import { FolderRow } from "../ui/FolderRow";
 import { IconButton } from "../ui/IconButton";
@@ -76,8 +77,9 @@ function Together({ place, accounts }: { place: Place; accounts: MailAccount[] }
         const path = view === "drafts" ? "/drafts" : viewPath(view);
         const count = view === "drafts" ? drafts : (summaries.find((s) => s.view === view)?.unread ?? 0);
         return (
-          <FolderRow
+          <DropRow
             key={view}
+            target={{ view }}
             name={t.views[view]}
             icon={view}
             tone={view}
@@ -97,6 +99,8 @@ function Together({ place, accounts }: { place: Place; accounts: MailAccount[] }
   );
 }
 
+const later: DropTarget = { later: true };
+
 /** Only there while something is put away, or waits for an answer. */
 function LaterRow({ current }: { current: boolean }) {
   const { away = [], waiting = [] } = useQuery(laterQuery).data ?? {};
@@ -105,7 +109,7 @@ function LaterRow({ current }: { current: boolean }) {
   if (count === 0 && !current) {
     return null;
   }
-  return <FolderRow name={t.pages.later} icon="outbox" tone="folder" count={count} countKind="quiet" countLabel={t.putAway.count({ n: count })} current={current} onSelect={() => navigate("/later")} menu={null} />;
+  return <DropRow target={later} name={t.pages.later} icon="outbox" tone="folder" count={count} countKind="quiet" countLabel={t.putAway.count({ n: count })} current={current} onSelect={() => navigate("/later")} menu={null} />;
 }
 
 /** Only there while something waits to be sent. */
@@ -166,7 +170,7 @@ function AccountFolders({ account, place, chosen, fold }: { account: MailAccount
   const unread = account.enabled ? (folders.find((m) => m.role === "inbox")?.unread ?? 0) : 0;
   return (
     <div role="group" aria-label={account.name}>
-      <AccountRow
+      <OpeningRow
         name={account.name}
         title={nameAndAddress(account)}
         {...buttonOf(account)}
@@ -181,7 +185,7 @@ function AccountFolders({ account, place, chosen, fold }: { account: MailAccount
       >
         {account.readOnly && <Lock label={t.account.isReadOnly} />}
         {!account.enabled ? <State>{t.pages.paused}</State> : status?.state === "syncing" && <State>{t.pages.syncing}</State>}
-      </AccountRow>
+      </OpeningRow>
       <Problem account={account} />
       <Reply account={account} />
       {fold.open && (
@@ -202,7 +206,7 @@ function SharedFolders({ share, place, chosen, fold }: { share: MailShare; place
   const unread = share.state === "paused" ? 0 : (folders.find((m) => m.role === "inbox")?.unread ?? 0);
   return (
     <div role="group" aria-label={shareLabel(share)}>
-      <AccountRow
+      <OpeningRow
         name={shareLabel(share)}
         title={[shareLabel(share), share.mailboxId && share.account].filter(Boolean).join(", ")}
         initials={initials({ name: share.owner, firstName: "", lastName: "" })}
@@ -220,7 +224,7 @@ function SharedFolders({ share, place, chosen, fold }: { share: MailShare; place
       >
         {share.permission === "read" && <Lock label={t.sharing.permissions.read} />}
         {share.state === "paused" && <State>{t.pages.paused}</State>}
-      </AccountRow>
+      </OpeningRow>
       {share.state === "stopped" && <p className="py-1.5 pr-2.5 pl-19 text-12 text-danger max-md:pl-22">{t.received.states.stopped({ owner: share.owner })}</p>}
       {fold.open && <Tree folders={folders} place={place} />}
     </div>
@@ -270,8 +274,9 @@ function Tree({ folders, place, editable = false }: { folders: Mailbox[]; place:
   return (
     <>
       {sortFolders(folders).map(({ mailbox, label, depth }) => (
-        <FolderRow
+        <DropRow
           key={mailbox.id}
+          target={{ mailbox: mailbox.id }}
           name={label}
           icon={mailbox.role ? icons[mailbox.role] : "folder"}
           tone={mailbox.role && mailbox.role !== "later" ? mailbox.role : "folder"}

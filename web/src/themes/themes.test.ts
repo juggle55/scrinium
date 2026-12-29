@@ -30,7 +30,7 @@ const pairs: { what: Token[]; on: Token[]; kind: Kind; why: string; over?: [Toke
   { what: ["icon"], on: everywhere, kind: "text", why: "names in the bar at the bottom and in the drawer have this colour, too" },
   { what: ["accent-text"], on: ["selected", ...pages], kind: "text", why: "the chosen folder, and links in it" },
   { what: ["accent"], on: pages, kind: "text", why: "links" },
-  { what: ["accent"], on: ["surface-rail", "selected"], kind: "shape", why: "the marker at the open part and the button that creates in the rail, the button for writing" },
+  { what: ["accent"], on: ["surface-rail", "selected"], kind: "shape", why: "the marker at the open part and the button that creates in the rail, the button for writing, the border of a row that takes what is dragged" },
   { what: ["on-accent"], on: ["accent"], kind: "text", why: "the main button, the chosen filter" },
   { what: ["on-count"], on: ["count"], kind: "text", why: "numbers of unread messages" },
   { what: ["on-danger"], on: ["danger"], kind: "text", why: "the button that deletes" },

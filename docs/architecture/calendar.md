@@ -32,8 +32,8 @@ therefore never read the raw text.
    does on servers without tokens). Load what differs, delete what is missing.
    Changes alone are not enough: RustiCal 0.20.3 answers an invalid token with the
    full list, which does not say what was deleted.
-5. Run at startup, every two minutes, when the settings are opened, and right after
-   Scrinium's own writes.
+5. Run at startup, every two minutes or as often as the user has chosen (`sync_dav_minutes`, see
+   [Mail](mail.md)), when the settings are opened, and right after Scrinium's own writes.
 6. If the user changes something through Scrinium while a sync is running, that sync
    stores nothing more and starts again: its answers may be from before the change.
 
@@ -179,7 +179,8 @@ apply wherever the user is; for both, the browser sends its zone.
   name the address. It cannot be shown again or changed.
 - **Only `https` and only public addresses** (`publicnet`), also after each of at most five redirects. No addresses with a password.
   30 attempts per user and hour, 30 calendars per user.
-- **How often:** every six hours, or as the file says (`REFRESH-INTERVAL`, `X-PUBLISHED-TTL`), between one hour and a week, with `If-None-Match` and
+- **How often:** as the user has chosen (`users.sync_feeds_minutes`), or else every six hours or as the file says (`REFRESH-INTERVAL`, `X-PUBLISHED-TTL`), between one hour and a week. `every_seconds` keeps
+  what the file says. Another choice counts from the last time, so changing it back and forth asks nobody more often. Always with `If-None-Match` and
   `If-Modified-Since`. After errors, after one hour, two, four, up to a day. The old events stay, and the list says since when.
 - **Up to 5 MB,** also after unpacking, and 10,000 events, which take less than a second to store. `ics.ReadFile` takes the file apart; what is damaged is left
   out and counted. Events that say the same as before keep their row and id, whatever `DTSTAMP` says.

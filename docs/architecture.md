@@ -90,6 +90,7 @@ internal/mail/sync         IMAP sync engine, opening and changing messages
 internal/mail/templates    texts for messages
 internal/mail/unsubscribe  ending newsletters
 internal/oauth             signing in at mail providers
+internal/pace              how often Scrinium can look at a server
 internal/phrase            everything the server says to users, for translating it
 internal/publicnet         connecting to addresses from strangers without exposing the network
 internal/push              notifications on phones and computers (Web Push)
@@ -357,3 +358,5 @@ internal/webauthn          checking passkeys
 | 2026-12-28 | The licences of all packages go along in the program (M16) | MIT and BSD ask for their notices in every copy, and a list by hand would be out of date with the next update |
 | 2026-12-28 | The icons for accounts are a fixed list, checked by the database, and no pictures of one's own (M16) | Sixteen drawings in the style of the others can be told apart at 20 px and fit every colour. Another one needs a migration, but they rarely change |
 | 2026-12-29 | Dragging uses what browsers have for it, not the events of the pointer (M17) | The picture at the pointer, the sign for "not here" and Escape come from the system. It does not start with a finger, which scrolls the list |
+| 2026-12-29 | How often Scrinium looks does not count for the inbox, unless someone chooses 15 minutes or more and the server has no IDLE (M17) | New mail should not wait because someone wants to spare the server the other folders. And the look every five minutes is what finds a dead connection |
+| 2026-12-29 | The floor is one of the choices, and what was chosen below it stays stored (M17) | Then there is always something to choose, and lowering the floor again gives everyone back what they had |

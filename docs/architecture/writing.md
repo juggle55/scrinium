@@ -107,7 +107,7 @@ part, over a connection of its own. One job per account runs at a time.
   the old copy is only marked as well, and tried again with the next version or after an hour.
 - **What is missing is checked on the server by UID,** never by searching: some servers do not find
   at once what was just stored. The sync only says when to look. It looks at the Drafts folder
-  every five minutes, so that is how long changes from elsewhere can take.
+  every five minutes, or as often as the user has chosen, so that is how long changes from elsewhere can take.
 - **Changed in another program:** the copy is gone, and there is another message with its
   `Message-ID`. That one becomes a draft of its own. If ours has not changed since the last copy,
   it is hidden (`superseded_by`) instead of being overwritten, because it may be open in a

@@ -21,6 +21,7 @@ If a setting is wrong, Scrinium does not start, and its log says why.
 | `SCRINIUM_DAV_URL` | | Address of the built-in calendar and contacts server as Scrinium reaches it, such as `http://localhost:5232`, see [Calendar and contacts](calendar.md). Without it, users can still add the calendars and contacts of other servers |
 | `SCRINIUM_BACKUP_DIR` | | Directory in which Scrinium stores a copy of its database every night, see [Backup](backup.md). Without it there are none |
 | `SCRINIUM_BACKUP_KEEP` | `7` | How many of them stay, 1 to 366 |
+| `SCRINIUM_MIN_SYNC_MINUTES` | `1` | The shortest time between two looks at a mail or calendar server that users can choose under "Advanced": 1, 2, 5, 15, 30 or 60 minutes. Whoever has chosen less gets this. New mail in the inbox does not wait for it if the mail server can announce it |
 | `SCRINIUM_INSECURE_COOKIES` | `0` | `1` allows the session cookie over plain HTTP; local development only |
 | `SCRINIUM_PUBLIC_URL` | | Address users open, such as `https://mail.example.org`. Needed for signing in with Google or Microsoft, and for inviting users. Passkeys belong to its domain: after changing it, they have to be added again. Push services see it as the sender of notifications; without it, they see the address the browser used |
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [Signing in with Google and Microsoft](oauth.md) |

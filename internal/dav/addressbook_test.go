@@ -2,6 +2,7 @@ package dav
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -159,6 +160,54 @@ func TestChangeRealAddressBooks(t *testing.T) {
 		}
 		if err := c.DeleteCollection(ctx, path); err != nil || find() != "" {
 			t.Errorf("deleted %q %v", find(), err)
+		}
+	})
+}
+
+// What someone stores while Scrinium asks for changes must not be lost: a token that stands for it means
+// that no later answer has it.
+func TestNothingIsLostBetweenTokens(t *testing.T) {
+	davtest.Each(t, "dave", func(t *testing.T, s davtest.Server) {
+		ctx := context.Background()
+		book := s.MakeAddressBook(t, "Busy")
+		c := New(s.URL, s.Username, s.Password)
+		_, token, err := c.Changes(ctx, book, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const n = 200
+		stored := make(chan struct{})
+		go func() {
+			defer close(stored)
+			for i := range n {
+				name := fmt.Sprintf("c%d", i)
+				if status := s.Do(t, "PUT", book+name+".vcf", davtest.Contact(name, name)); status != 201 {
+					t.Errorf("PUT: status %d", status)
+				}
+			}
+		}()
+		seen := map[string]bool{}
+		for last := false; ; {
+			items, next, err := c.Changes(ctx, book, token)
+			if err != nil {
+				<-stored
+				t.Fatal(err)
+			}
+			for _, item := range items {
+				seen[PathKey(item.Path)] = true
+			}
+			token = next
+			if last {
+				break
+			}
+			select {
+			case <-stored:
+				last = true
+			default:
+			}
+		}
+		if len(seen) != n {
+			t.Errorf("%d of %d", len(seen), n)
 		}
 	})
 }

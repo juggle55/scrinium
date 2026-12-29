@@ -1,6 +1,6 @@
 // Mail that others share with the user. This file needs nothing of the browser.
 
-import type { Account, CollectionOwner, Mailbox, ReceivedShare } from "./apiTypes.ts";
+import type { Account, AccountIcon, CollectionOwner, Mailbox, ReceivedShare } from "./apiTypes.ts";
 
 /** A share of mail. */
 export type MailShare = ReceivedShare & { accountId: number };
@@ -35,15 +35,15 @@ export function firstFolder(share: MailShare, mailboxes: Mailbox[] | undefined):
 }
 
 /** Whose mail it is, in the way that a list shows it. */
-export type Origin = { name: string; color: string; shared?: MailShare };
+export type Origin = { name: string; color: string; icon?: AccountIcon; shared?: MailShare };
 
 export function originOf(m: Placed, accounts: Account[] | undefined, shares: MailShare[]): Origin | undefined {
   const account = accounts?.find((a) => a.id === m.accountId);
   if (account) {
-    return { name: account.name, color: account.color };
+    return { name: account.name, color: account.color, icon: account.icon };
   }
   const shared = shareOf(m, shares);
-  return shared && { name: shared.owner, color: shared.color, shared };
+  return shared && { name: shared.owner, color: shared.color, icon: shared.icon, shared };
 }
 
 /** What someone else shares, by whose it is: the owners in the order of the list. */

@@ -23,7 +23,7 @@ func (q *Queries) AccountUser(ctx context.Context, id int64) (int64, error) {
 
 const accounts = `-- name: Accounts :many
 
-SELECT id, name, color, enabled, read_only FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY id
+SELECT id, name, color, icon, enabled, read_only FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY id
 `
 
 type AccountsParams struct {
@@ -35,6 +35,7 @@ type AccountsRow struct {
 	ID       int64
 	Name     string
 	Color    string
+	Icon     string
 	Enabled  bool
 	ReadOnly bool
 }
@@ -55,6 +56,7 @@ func (q *Queries) Accounts(ctx context.Context, arg AccountsParams) ([]AccountsR
 			&i.ID,
 			&i.Name,
 			&i.Color,
+			&i.Icon,
 			&i.Enabled,
 			&i.ReadOnly,
 		); err != nil {
@@ -72,13 +74,14 @@ func (q *Queries) Accounts(ctx context.Context, arg AccountsParams) ([]AccountsR
 }
 
 const addAccount = `-- name: AddAccount :execlastid
-INSERT INTO accounts (user_id, name, color, enabled, read_only) VALUES (?, ?, ?, ?, ?)
+INSERT INTO accounts (user_id, name, color, icon, enabled, read_only) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type AddAccountParams struct {
 	UserID   int64
 	Name     string
 	Color    string
+	Icon     string
 	Enabled  bool
 	ReadOnly bool
 }
@@ -88,6 +91,7 @@ func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, 
 		arg.UserID,
 		arg.Name,
 		arg.Color,
+		arg.Icon,
 		arg.Enabled,
 		arg.ReadOnly,
 	)
@@ -668,12 +672,13 @@ func (q *Queries) SetRules(ctx context.Context, arg SetRulesParams) (int64, erro
 }
 
 const updateAccount = `-- name: UpdateAccount :exec
-UPDATE accounts SET name = ?, color = ?, enabled = ?, read_only = ?, updated_at = ? WHERE id = ?
+UPDATE accounts SET name = ?, color = ?, icon = ?, enabled = ?, read_only = ?, updated_at = ? WHERE id = ?
 `
 
 type UpdateAccountParams struct {
 	Name      string
 	Color     string
+	Icon      string
 	Enabled   bool
 	ReadOnly  bool
 	UpdatedAt string
@@ -684,6 +689,7 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) er
 	_, err := q.db.ExecContext(ctx, updateAccount,
 		arg.Name,
 		arg.Color,
+		arg.Icon,
 		arg.Enabled,
 		arg.ReadOnly,
 		arg.UpdatedAt,

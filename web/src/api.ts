@@ -1,7 +1,7 @@
 // How the browser talks to the server. The functions for its routes are generated,
 // see apiClient.ts.
 
-import type { ContactRefusal, ErrorResponse, EventRefusal } from "./apiTypes.ts";
+import type { AccountIcon, ContactRefusal, ErrorResponse, EventRefusal } from "./apiTypes.ts";
 import { say, t } from "./i18n/index.ts";
 
 export * as api from "./apiClient.ts";
@@ -12,7 +12,7 @@ export type * from "./apiTypes.ts";
 
 export type SignInStart =
   | { accountId: number }
-  | { email: string; name: string; color: string; readOnly: boolean };
+  | { email: string; name: string; color: string; icon: AccountIcon; readOnly: boolean };
 
 export type NewDraft =
   /** From the default address of the account, unless it is from another one. */

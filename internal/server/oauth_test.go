@@ -135,7 +135,7 @@ func (s *signInServer) state(id int64) string {
 }
 
 const (
-	newAccountAt = `{"email":"alice@gmail.test","name":"Private","color":"#aa3300"}`
+	newAccountAt = `{"email":"alice@gmail.test","name":"Private","color":"#aa3300","icon":"star"}`
 	hello        = "From: bob@example.test\nTo: alice@gmail.test\nSubject: Hello\n\nHi"
 )
 
@@ -157,7 +157,7 @@ func testSignIn(t *testing.T, provider string) {
 		t.Errorf("result told twice: %s", body)
 	}
 	a := s.account(r.AccountID)
-	if a.Name != "Private" || a.Mail.Username != gmailAlice || a.Mail.SaveSent || !a.Enabled || a.Mail.AuthMethod != accounts.XOAuth2 || a.Mail.Provider != provider || a.Mail.NeedsSignIn {
+	if a.Name != "Private" || a.Icon != accounts.IconStar || a.Mail.Username != gmailAlice || a.Mail.SaveSent || !a.Enabled || a.Mail.AuthMethod != accounts.XOAuth2 || a.Mail.Provider != provider || a.Mail.NeedsSignIn {
 		t.Errorf("account %+v", a)
 	}
 	s.eventually("mail is synced", func() bool { return len(s.inbox()) == 1 })
@@ -180,6 +180,7 @@ func testSignIn(t *testing.T, provider string) {
 	s.call(s.alice, "POST", "/api/v1/accounts/test", withoutPassword(a.ID, map[string]any{"imapHost": "evil.example"}), 400)
 	s.call(s.alice, "PATCH", path, `{"name":"Work"}`, 200)
 	s.call(s.bob, "POST", "/api/v1/oauth/"+s.g.Provider.ID+"/start", fmt.Sprintf(`{"accountId":%d}`, a.ID), 404)
+	s.call(s.alice, "POST", "/api/v1/oauth/"+s.g.Provider.ID+"/start", strings.Replace(newAccountAt, "star", "unicorn", 1), 400)
 }
 
 func (s *signInServer) send(accountID int64) {

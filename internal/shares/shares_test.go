@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/db"
 )
 
@@ -113,6 +114,25 @@ func TestSharing(t *testing.T) {
 }
 
 // TestTwoChangesAtOnce changes and ends the same share from several windows.
+// TestIconOfAShare is that of a whole account. Whoever gets one folder sees only the owner.
+func TestIconOfAShare(t *testing.T) {
+	s, exec := newTestStore(t)
+	for _, target := range targets {
+		must(t, s.Put(t.Context(), alice, target, bob, Read))
+	}
+	exec(`UPDATE accounts SET icon = 'music'`)
+	list, err := s.With(t.Context(), bob)
+	must(t, err)
+	for _, r := range list {
+		if want := map[Kind]accounts.Icon{Account: accounts.IconMusic}[r.Kind]; r.Icon != want {
+			t.Errorf("%s: %q", r.Kind, r.Icon)
+		}
+	}
+	if len(list) != len(targets) {
+		t.Errorf("%d shares", len(list))
+	}
+}
+
 func TestTwoChangesAtOnce(t *testing.T) {
 	s, _ := newTestStore(t)
 	for range 20 {

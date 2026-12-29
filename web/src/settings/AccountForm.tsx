@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { buttonOf } from "../accounts.ts";
 import { api, ApiError, type Account, type ConnectionResult, type DAVSettings, type MailSettings, type Provider, type Security, type ServerText } from "../api";
 import ColorPicker from "../ColorPicker";
+import SymbolPicker from "../SymbolPicker";
 import { say, t } from "../i18n";
 import { isOutlookAddress, microsoft, oauthProvider, presets } from "../presets";
 import { accountsQuery, providersQuery, reloadAccounts, statusQuery } from "../queries";
@@ -40,7 +42,7 @@ export default function AccountForm({
   const [has, setHas] = useState(had);
   const [preset, setPreset] = useState(0);
   // Choosing a provider is no input that could be lost.
-  const [before] = useState({ name: account?.name ?? "", color: account?.color ?? nextColor, readOnly: account?.readOnly ?? false });
+  const [before] = useState({ name: account?.name ?? "", color: account?.color ?? nextColor, icon: account?.icon ?? "", readOnly: account?.readOnly ?? false });
   const [common, setCommon] = useState(before);
   const mailBefore = (index: number): MailSettings => (account && mailOf(account)) ?? { ...noMail, ...presets[index].servers };
   const davBefore = (index: number): DAVSettings => (account && davOf(account)) ?? { ...noDav, ...presets[index].dav };
@@ -152,9 +154,9 @@ export default function AccountForm({
     event.preventDefault();
     resetResults();
     if (newWithoutPassword && provider) {
-      const { name, color, readOnly } = common;
+      const { name, color, icon, readOnly } = common;
       // The provider's page takes the place of this one, and the account is there afterwards.
-      signIn.mutate({ provider: provider.id, body: { email: mail.email, name, color, readOnly }, onLeave: saved });
+      signIn.mutate({ provider: provider.id, body: { email: mail.email, name, color, icon, readOnly }, onLeave: saved });
     } else {
       save.mutate(settings);
     }
@@ -279,6 +281,7 @@ export default function AccountForm({
           )}
 
           <ColorPicker value={common.color} onChange={(color) => change({ color })} />
+          <SymbolPicker value={common.icon} onChange={(icon) => change({ icon })} {...buttonOf({ ...common, name: common.name || mail.email })} />
 
           <Check checked={common.readOnly} note={t.account.readOnlyNote} onChange={(e) => changeReadOnly(e.target.checked)}>
             {t.account.readOnly}

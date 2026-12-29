@@ -9,6 +9,8 @@ The menu of the mix (milestone M16).
 - **The mail beside it** shows all accounts together, then each account with its folders below, then what others share with you. An arrow opens an account, and your device
   remembers which ones are open. Junk and trash are in the folders of each account.
 - **In lists of several accounts,** each message has the round button of its account instead of a dot.
+- **Icons for accounts:** in place of its letter, the round button of an account can show one of sixteen icons, such as a house, a bag or a heart. Choose it below the colour in the settings of the
+  account. Others see it if you share the whole account.
 - **Calendars, lists of tasks and address books by account,** each with a button to add another one there. Calendars have a box in their colour, and those from an address and the birthdays
   are "Other calendars".
 - **Choose an address book** to see only its contacts. A new contact goes there. What used to be the tick is in the menu of each address book now: "Leave out of “All contacts”".

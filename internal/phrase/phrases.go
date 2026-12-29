@@ -98,6 +98,7 @@ var (
 	MainSenderStays     = define("mainSenderStays")
 	OtherAuthServer     = define("otherAuthServer")
 	BadColor            = define("badColor")
+	BadIcon             = define("badIcon")
 	EnterMailUser       = define("enterMailUser")
 	EnterMailPassword   = define("enterMailPassword")
 	BadHost             = define("badHost")

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { letterOf } from "./accounts.ts";
+import { buttonOf } from "./accounts.ts";
 import { applyPending, useActionState } from "./actions";
 import type { Message } from "./api";
 import { fullDateTime, shortDate } from "./format";
@@ -109,7 +109,7 @@ function Row({ message: m, count = 1, state, urgent = false, sent = false, child
           </time>
         </span>
         <span className="mt-0.5 flex items-center gap-2 text-muted">
-          {account && <AccountMark name={account.name} initials={letterOf(account)} color={account.color} />}
+          {account && <AccountMark name={account.name} {...buttonOf(account)} />}
           <span className="min-w-0 truncate">{sent ? m.snippet : m.fromName || m.fromAddr || t.list.noSender}</span>
         </span>
       </button>

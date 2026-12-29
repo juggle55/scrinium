@@ -6,11 +6,11 @@ import { davLoginMoves, davOf, hasOf, mailLoginMoves, mailOf, same, type Setting
 const mail = { email: "a@x.test", username: "a", imapHost: "i", imapPort: 993, imapSecurity: "tls", smtpHost: "s", smtpPort: 465, smtpSecurity: "tls", saveSent: true, saveDrafts: true } as const;
 const dav: DAVSettings = { builtin: false, address: "https://dav.x.test/", mailLogin: true, username: "a" };
 const account = (change: Partial<Account> = {}): Account => ({
-  id: 1, name: "A", color: "#123456", enabled: true, readOnly: false,
+  id: 1, name: "A", color: "#123456", icon: "", enabled: true, readOnly: false,
   mail: { ...mail, hasPassword: true, authMethod: "password", needsSignIn: false, senders: [], authServer: "", hasRules: false },
   dav: { ...dav, hasPassword: true }, ...change,
 });
-const settings = (a: Account, change: Partial<Settings> = {}): Settings => ({ name: a.name, color: a.color, readOnly: a.readOnly, mail: mailOf(a) ?? null, dav: davOf(a) ?? null, ...change });
+const settings = (a: Account, change: Partial<Settings> = {}): Settings => ({ name: a.name, color: a.color, icon: a.icon, readOnly: a.readOnly, mail: mailOf(a) ?? null, dav: davOf(a) ?? null, ...change });
 
 test("what an account has", () => {
   assert.deepEqual([account(), account({ dav: null }), account({ mail: null })].map(hasOf), ["both", "mail", "dav"]);

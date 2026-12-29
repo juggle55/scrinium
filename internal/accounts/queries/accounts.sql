@@ -3,7 +3,7 @@
 -- user if account_id is 0.
 
 -- name: Accounts :many
-SELECT id, name, color, enabled, read_only FROM accounts WHERE user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR id = @account_id) ORDER BY id;
+SELECT id, name, color, icon, enabled, read_only FROM accounts WHERE user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR id = @account_id) ORDER BY id;
 
 -- name: Logins :many
 SELECT l.id, l.account_id, l.method, l.username, l.secret_enc, COALESCE(l.oauth_provider, '') AS oauth_provider, l.hosts
@@ -33,10 +33,10 @@ SELECT COUNT(*) FROM accounts WHERE user_id = ?;
 SELECT user_id FROM accounts WHERE id = ?;
 
 -- name: AddAccount :execlastid
-INSERT INTO accounts (user_id, name, color, enabled, read_only) VALUES (?, ?, ?, ?, ?);
+INSERT INTO accounts (user_id, name, color, icon, enabled, read_only) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: UpdateAccount :exec
-UPDATE accounts SET name = ?, color = ?, enabled = ?, read_only = ?, updated_at = ? WHERE id = ?;
+UPDATE accounts SET name = ?, color = ?, icon = ?, enabled = ?, read_only = ?, updated_at = ? WHERE id = ?;
 
 -- name: DeleteAccount :execrows
 -- sqlc does not know "accounts.id", and then no type at all.

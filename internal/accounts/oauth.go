@@ -90,7 +90,7 @@ func (s *Store) PrepareSignIn(ctx context.Context, p *oauth.Pending) error {
 			p.Email = a.Mail.Username
 		}
 	}
-	in := Settings{Name: p.Name, Color: p.Color, ReadOnly: p.ReadOnly, Mail: &MailSettings{Email: p.Email}}
+	in := Settings{Name: p.Name, Color: p.Color, Icon: Icon(p.Icon), ReadOnly: p.ReadOnly, Mail: &MailSettings{Email: p.Email}}
 	in.Mail.use(p.Provider, p.Email, false)
 	if err := in.normalize(); err != nil {
 		return err
@@ -127,7 +127,7 @@ func (s *Store) SignIn(ctx context.Context, p oauth.Pending, t oauth.Token) (Acc
 	var a stored
 	var err error
 	if p.AccountID == 0 {
-		in := Settings{Name: p.Name, Color: p.Color, Enabled: true, ReadOnly: p.ReadOnly, Mail: &MailSettings{Email: p.Email, SaveDrafts: true}}
+		in := Settings{Name: p.Name, Color: p.Color, Icon: Icon(p.Icon), Enabled: true, ReadOnly: p.ReadOnly, Mail: &MailSettings{Email: p.Email, SaveDrafts: true}}
 		in.Mail.use(p.Provider, p.Email, t.Personal)
 		a, err = s.create(ctx, p.UserID, in, g)
 	} else {

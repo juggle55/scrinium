@@ -196,14 +196,6 @@ loginctl enable-linger "$USER"   # keeps it running after you log out
 **How far it is:** everything above works, and each change is tested with real mail and calendar servers (Dovecot, GreenMail, Radicale and RustiCal). But Scrinium is
 young, and there is no version 1.0 yet. Nobody from outside has reviewed its security. Make [backups](docs/backup.md), and read the [changelog](CHANGELOG.md) before you update.
 
-## What comes next
-
-| | |
-|---|---|
-| **Shortcuts of one's own** | Another key for whatever you do often |
-
-The [task briefs](docs/tasks/README.md) have the details, and the [changelog](CHANGELOG.md) what is done.
-
 ## Developing
 
 With Go 1.27, Node 24, and Podman or Docker:

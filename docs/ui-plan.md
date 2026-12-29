@@ -145,9 +145,9 @@ appearance, notifications, and users for administrators (task 39). Task 45 has t
   colours and line icons of the parts. Below 48 px only the three colours. The capsa of the first icon
   is the illustration on the page about Scrinium, where it tells where the name comes from, and nowhere
   else, so that nobody wonders whether they are in the right place.
-- **Settings of one's own** (tasks 67 to 69): dragging messages onto folders and contacts onto address
-  books, with the key `v` for the move dialog; shortcuts that each user can change; how often Scrinium
-  looks, in an area "Advanced".
+- **Settings of one's own** (tasks 67 and 69): dragging messages onto folders and contacts onto address
+  books, with the key `v` for the move dialog; how often Scrinium looks, in an area "Advanced".
+  Shortcuts that each user can change were planned, too, and dropped on 29 December.
 
 Hylki's way was dropped because its rail serves only mail: calendar, tasks and contacts sat at its foot
 and had no column grouped like the mail.

@@ -38,7 +38,7 @@ web/                  React + Vite + Tailwind frontend, embedded via web/embed.g
 deploy/               files for Docker Compose, units for Podman Quadlet, an example with Caddy, the backup script
 dev/                  test servers (GreenMail, Dovecot, Radicale, RustiCal), seed script, the test of compose.yaml
 docs/                 these pages, see docs/README.md
-docs/tasks/           task briefs for the next steps, one pull request each
+docs/tasks/           task briefs, one pull request each
 ```
 
 ## Before a pull request

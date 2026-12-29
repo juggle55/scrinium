@@ -86,6 +86,9 @@ type kindSync struct {
 	// one may have old answers, and must not store them.
 	edits   int
 	running bool
+	// broken are the objects that the server has failed with. The first time, that may be over in a
+	// moment. Only the sync uses it, which runs once at a time.
+	broken map[string]bool
 }
 
 // waits reports whether nothing happens until the user does something.
@@ -167,7 +170,7 @@ func (y *Syncer) AccountChanged(ctx context.Context, id int64) {
 	}
 	a := &accountSync{userID: l.userID, mark: l.server.Mark(), kinds: map[*Kind]*kindSync{}}
 	for _, kind := range y.store.kinds {
-		a.kinds[kind] = &kindSync{status: Status{State: state}, backoff: retry.Backoff{Shortest: y.opts.MinBackoff}}
+		a.kinds[kind] = &kindSync{status: Status{State: state}, backoff: retry.Backoff{Shortest: y.opts.MinBackoff}, broken: map[string]bool{}}
 		if old != nil {
 			a.kinds[kind].status.LastSuccess = old.kinds[kind].status.LastSuccess
 		}
@@ -532,6 +535,9 @@ func (y *Syncer) sync(ctx context.Context, accountID int64, kind *Kind, job kind
 		}
 	}
 	list, err := client.States(ctx, kind.Content, homes)
+	if crashes(err) {
+		list, err = client.Collections(ctx, kind.Content, homes) // then each one is asked for changes
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -561,11 +567,12 @@ func (y *Syncer) sync(ctx context.Context, accountID int64, kind *Kind, job kind
 		if !full && seen != "" && seen == c.seenToken {
 			continue
 		}
-		job := collectionSync{y.store, client, kind, write, c, seen, publish}
+		job := collectionSync{y.store, client, kind, write, c, seen, publish, job.broken}
 		if err := job.run(ctx, full); err != nil {
 			var failed *dav.Error
 			if errors.As(err, &failed) && failed.Kind == dav.Status && ctx.Err() == nil {
 				// Something about this collection. The others may still work.
+				slog.Warn("cannot sync a calendar or address book", "account", accountID, "collection", c.ID, "err", describe(err))
 				firstErr = cmp.Or(firstErr, err)
 				continue
 			}
@@ -584,6 +591,7 @@ type collectionSync struct {
 	c       Collection
 	seen    string // the token in the list of collections
 	publish func()
+	broken  map[string]bool // see kindSync
 }
 
 // run loads what changed. Everything is stored in batches, and the token only
@@ -600,7 +608,7 @@ func (j collectionSync) run(ctx context.Context, full bool) error {
 		items, next, err = j.client.Changes(ctx, j.c.Path, token)
 	}
 	if refusesRequest(err) {
-		// A server without sync tokens.
+		// A server without sync tokens, or one that fails with them.
 		items, err = j.client.List(ctx, j.c.Path)
 	}
 	if err != nil {
@@ -636,12 +644,25 @@ func (j collectionSync) run(ctx context.Context, full bool) error {
 		}
 	}
 
+	var failed error
 	for len(load) > 0 {
 		batch := load[:min(j.kind.BatchSize, len(load))]
 		load = load[len(batch):]
-		found, err := j.load(ctx, batch, etags)
+		found, broken, err := j.load(ctx, batch, etags)
 		if err != nil {
 			return err
+		}
+		for _, item := range found {
+			delete(j.broken, dav.PathKey(item.Path))
+		}
+		for path, err := range broken {
+			key := dav.PathKey(path)
+			if !j.broken[key] {
+				failed = err // perhaps only for a moment
+			} else if _, exists := stored[key]; !exists {
+				found = append(found, dav.Item{Path: path}) // unreadable, without an ETag: everything is compared once a day, and then it is tried again
+			}
+			j.broken[key] = true
 		}
 		if err := j.write(func(tx *sql.Tx) error {
 			for _, item := range found {
@@ -658,6 +679,9 @@ func (j collectionSync) run(ctx context.Context, full bool) error {
 			return err
 		}
 		j.publish()
+	}
+	if failed != nil {
+		return failed // without the token, so that the next pass finds them again
 	}
 	if err := j.write(func(tx *sql.Tx) error {
 		for _, path := range gone {
@@ -680,30 +704,60 @@ func (j collectionSync) run(ctx context.Context, full bool) error {
 func refusesRequest(err error) bool {
 	var failed *dav.Error
 	return errors.As(err, &failed) && failed.Kind == dav.Status && failed.Status >= 400 &&
-		(failed.Status < 500 || failed.Status == http.StatusNotImplemented)
+		(failed.Status < 500 || failed.Status == http.StatusNotImplemented || crashes(err))
 }
+
+// crashes reports whether the server has a mistake of its own with a request. Another question may
+// still work: mailbox.org answers one of them like this. Other errors from 502 on are about the whole server.
+func crashes(err error) bool { return dav.HasStatus(err, http.StatusInternalServerError) }
+
+// mostBroken is how many objects in a row may fail before it must be the server and not them.
+const mostBroken = 10
 
 // load returns one item for each path, spelled as in paths. What the server does
 // not send becomes an unreadable object, so that it is counted and not asked for
-// again and again.
-func (j collectionSync) load(ctx context.Context, paths []string, etags map[string]string) ([]dav.Item, error) {
-	found, err := j.client.Multiget(ctx, j.kind.Content, j.c.Path, paths)
-	var failed *dav.Error
-	if errors.As(err, &failed) && failed.Kind == dav.TooLarge {
-		if len(paths) > 1 {
+// again and again. broken has those that the server fails with, even when it is asked for them alone.
+func (j collectionSync) load(ctx context.Context, paths []string, etags map[string]string) (items []dav.Item, broken map[string]error, err error) {
+	broken = map[string]error{}
+	inRow := 0
+	var load func(paths []string) error
+	load = func(paths []string) error {
+		found, err := j.client.Multiget(ctx, j.kind.Content, j.c.Path, paths)
+		var failed *dav.Error
+		tooLarge := errors.As(err, &failed) && failed.Kind == dav.TooLarge
+		switch {
+		case (tooLarge || crashes(err)) && len(paths) > 1:
 			half := len(paths) / 2
-			first, err := j.load(ctx, paths[:half], etags)
-			if err != nil {
-				return nil, err
+			if err := load(paths[:half]); err != nil {
+				return err
 			}
-			second, err := j.load(ctx, paths[half:], etags)
-			return append(first, second...), err
+			return load(paths[half:])
+		case crashes(err):
+			data, etag, alone := j.client.Get(ctx, paths[0])
+			if crashes(alone) {
+				broken[paths[0]] = err
+				if inRow++; inRow >= mostBroken {
+					return err
+				}
+				return nil
+			}
+			if alone != nil && !dav.IsGone(alone) {
+				return alone
+			}
+			found = []dav.Item{{Path: paths[0], ETag: etag, Data: string(data), Gone: alone != nil}}
+		case err != nil && !tooLarge:
+			return err
 		}
-		err = nil
+		inRow = 0
+		items = append(items, complete(paths, found, etags)...)
+		return nil
 	}
-	if err != nil {
-		return nil, err
-	}
+	err = load(paths)
+	return items, broken, err
+}
+
+// complete returns one item for each path.
+func complete(paths []string, found []dav.Item, etags map[string]string) []dav.Item {
 	byKey := map[string]dav.Item{}
 	for _, item := range found {
 		byKey[dav.PathKey(item.Path)] = item
@@ -718,5 +772,5 @@ func (j collectionSync) load(ctx context.Context, paths []string, etags map[stri
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out
 }

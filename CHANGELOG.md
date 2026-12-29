@@ -1,8 +1,13 @@
 # Changelog
 
-## v0.16.0
+## v0.16.2
 
-The menu of the mix, and settings of one's own (milestones M16 and M17). There is no v0.15.0.
+- **Calendar servers that answer some requests with an error 500,** as seen with mailbox.org: Scrinium asks in another way then, and loads the rest if the server fails with a single event.
+  The log names the request that went wrong.
+
+## v0.16.1
+
+The menu of the mix, and settings of one's own (milestones M16 and M17). There is no v0.15.0, and v0.16.0 was never published.
 
 - **A new menu.** The bar on the left has the parts now: mail, calendar, tasks and contacts, with a button on top that creates what the open part is for. An arrow, a
   right click or a long press on it offers other senders and templates. At the foot are the settings and your own menu.

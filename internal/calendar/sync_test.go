@@ -415,6 +415,86 @@ func TestLoginDoesNotAskForStates(t *testing.T) {
 	b.waitFor("x")
 }
 
+// Some servers fail with one kind of question, or with one event, and answer everything else.
+func TestServerFailsWithSomeRequests(t *testing.T) {
+	for name, fails := range map[string]func(r *http.Request, body string) bool{
+		"states": func(r *http.Request, body string) bool {
+			return r.Method == "PROPFIND" && strings.Contains(body, "sync-token")
+		},
+		"changes":      func(_ *http.Request, body string) bool { return strings.Contains(body, "sync-collection") },
+		"both":         func(_ *http.Request, body string) bool { return strings.Contains(body, "sync-") },
+		"many at once": func(_ *http.Request, body string) bool { return strings.Contains(body, "multiget") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sim := davtest.NewSim(t)
+			sim.Set("alice", "a", "A")
+			for i, id := range []string{"x", "y", "z"} {
+				sim.Put("alice", "a", id, ev(id, i+1))
+			}
+			sim.Hook = func(w http.ResponseWriter, r *http.Request, body string) bool {
+				if fails(r, body) {
+					http.Error(w, "broken", http.StatusInternalServerError)
+					return true
+				}
+				return false
+			}
+			b := newBench(t, sim.URL)
+			b.Login(1, "alice", davtest.SimPassword)
+			b.waitFor("x,y,z")
+			b.Settle()
+			sim.Put("alice", "a", "y", ev("new", 2))
+			sim.Put("alice", "a", "z", "")
+			b.Now(1)
+			b.waitFor("x,new")
+			b.Settle()
+		})
+	}
+}
+
+func TestServerFailsWithOneEvent(t *testing.T) {
+	sim := davtest.NewSim(t)
+	sim.Set("alice", "a", "A")
+	for i := range 20 {
+		sim.Put("alice", "a", fmt.Sprintf("e%02d", i), ev(fmt.Sprintf("e%02d", i), i+1))
+	}
+	var fails, asked atomic.Int32 // fails counts down
+	fails.Store(1 << 30)
+	sim.Hook = func(w http.ResponseWriter, r *http.Request, body string) bool {
+		if strings.Contains(r.URL.Path+body, "e07") && (r.Method == "GET" || r.Method == "REPORT") {
+			asked.Add(1)
+			if fails.Add(-1) >= 0 {
+				http.Error(w, "broken", http.StatusInternalServerError)
+				return true
+			}
+		}
+		return false
+	}
+	b := newBench(t, sim.URL)
+	b.Login(1, "alice", davtest.SimPassword)
+	b.Settle()
+	if n, unreadable := b.Count(`SELECT COUNT(*) FROM events`), b.Count(`SELECT COUNT(*) FROM dav_objects WHERE unreadable`); n != 19 || unreadable != 1 {
+		t.Errorf("%d events and %d unreadable, want 19 and 1", n, unreadable)
+	}
+	before := asked.Load()
+	b.Now(1)
+	b.Settle()
+	if asked.Load() != before {
+		t.Error("asks for it again and again")
+	}
+	// Comparing everything tries it again.
+	fails.Store(0)
+	b.Restart()
+	b.Wait("all of them", func() bool { return b.Count(`SELECT COUNT(*) FROM events`) == 20 })
+
+	// What only fails for a moment is there soon after, and nothing of it is lost meanwhile.
+	b.Settle()
+	fails.Store(2)
+	sim.Put("alice", "a", "e07", ev("changed", 8))
+	b.Now(1)
+	b.Wait("the change", func() bool { return strings.Contains(b.titles(1), "changed") })
+}
+
 // Without changes, a sync is a single request.
 func TestQuietSync(t *testing.T) {
 	sim := davtest.NewSim(t)

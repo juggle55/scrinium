@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -257,9 +258,30 @@ func (c *Client) multistatus(ctx context.Context, method, path string, depth int
 		"Content-Type": {"application/xml; charset=utf-8"}, "Depth": {fmt.Sprint(depth)},
 	}, []byte(body))
 	if err != nil {
+		var failed *Error
+		if errors.As(err, &failed) {
+			failed.Err = fmt.Errorf("%s: %w", question(method, body), failed.Err)
+		}
 		return nil, "", err
 	}
 	return c.parse(a)
+}
+
+var elements = regexp.MustCompile(`<[A-Z]:([\w-]+)`)
+
+// question names a request for the log: the kind of a REPORT, or what a PROPFIND asks for. It has no
+// addresses, because names of users and calendars can be in them.
+func question(method, body string) string {
+	names := []string{method}
+	for i, m := range elements.FindAllStringSubmatch(body, -1) {
+		if method == "REPORT" && i > 0 {
+			break
+		}
+		if name := m[1]; name != "propfind" && name != "prop" {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, " ")
 }
 
 // Get returns an object as the server has it, and its ETag.

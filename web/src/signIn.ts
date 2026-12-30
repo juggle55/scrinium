@@ -1,14 +1,34 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, type SignInResult, type SignInStart } from "./api";
+import { showDialog } from "./actions";
+import { api, type Provider, type SignInResult, type SignInStart } from "./api";
 import { isReturn } from "./install";
 
-/** Leaves Scrinium for the provider's page, which returns to the settings. */
+type Start = {
+  provider: Provider;
+  body: SignInStart;
+  /** Whose account it is. */
+  email: string;
+  /** Right before leaving, or once the user has signed in with a code. */
+  onLeave?: () => void;
+  /** Only after a code. Otherwise the page is loaded again. */
+  onSignedIn?: () => void;
+};
+
+/** Leaves Scrinium for the provider's page, which returns to the settings, or shows a code to enter there. */
 export function useSignIn() {
   return useMutation({
-    mutationFn: ({ provider, body }: { provider: string; body: SignInStart; /** Right before that. */ onLeave?: () => void }) => api.startSignIn(provider, body),
-    onSuccess: ({ url }, { onLeave }) => {
-      onLeave?.();
-      window.location.assign(url);
+    mutationFn: ({ provider, body }: Start) => api.startSignIn(provider.id, body),
+    onSuccess: ({ url, code }, { provider, email, onLeave, onSignedIn }) => {
+      const leave = () => {
+        onLeave?.();
+        onSignedIn?.();
+      };
+      if (code) {
+        showDialog({ kind: "signInCode", provider, code, email, onSignedIn: leave });
+      } else if (url) {
+        onLeave?.();
+        window.location.assign(url);
+      }
     },
   });
 }

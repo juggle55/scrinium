@@ -966,6 +966,8 @@
     "scheduledStuck": "{n, plural, =1 {Eine geplante Nachricht geht} other {# geplante Nachrichten gehen}} so nicht raus:",
     "back": "Zurück zu den Einstellungen",
     "backToAccounts": "Zurück zu den Konten",
+    "order": "Zieh ein Konto an seinem Griff an eine andere Stelle. Alle Listen folgen dieser Reihenfolge, und neue Nachrichten kommen vom ersten Konto.",
+    "orderOf": "Reihenfolge von {name}",
     "attention": "braucht deine Aufmerksamkeit",
     "noSuchAccount": "Dieses Konto gibt es nicht, oder nicht mehr.",
     "languageOf": "Sprache von Scrinium"

@@ -107,6 +107,7 @@ var apiTypes = []struct {
 	{"Security", connect.Security("")},
 	{"AuthMethod", accounts.AuthMethod("")},
 	{"AccountIcon", accounts.Icon("")},
+	{"AccountOrder", accountOrder{}},
 	{"AccountPace", accounts.Pace{}},
 	{"AccountSettings", accounts.Settings{}},
 	{"MailSettings", accounts.MailSettings{}},

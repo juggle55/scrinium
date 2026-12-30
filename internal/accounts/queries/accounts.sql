@@ -3,7 +3,7 @@
 -- user if account_id is 0.
 
 -- name: Accounts :many
-SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR id = @account_id) ORDER BY id;
+SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR id = @account_id) ORDER BY position, id;
 
 -- name: Logins :many
 SELECT l.id, l.account_id, l.method, l.username, l.secret_enc, COALESCE(l.oauth_provider, '') AS oauth_provider, l.hosts
@@ -33,10 +33,18 @@ SELECT COUNT(*) FROM accounts WHERE user_id = ?;
 SELECT user_id FROM accounts WHERE id = ?;
 
 -- name: AddAccount :execlastid
-INSERT INTO accounts (user_id, name, color, icon, enabled, read_only) VALUES (?, ?, ?, ?, ?, ?);
+-- A new one is the last.
+INSERT INTO accounts (user_id, name, color, icon, enabled, read_only, position)
+VALUES (@user_id, @name, @color, @icon, @enabled, @read_only, (SELECT COALESCE(MAX(position), 0) + 1 FROM accounts WHERE user_id = @user_id));
 
 -- name: UpdateAccount :exec
 UPDATE accounts SET name = ?, color = ?, icon = ?, enabled = ?, read_only = ?, updated_at = ? WHERE id = ?;
+
+-- name: AccountOrder :many
+SELECT id FROM accounts WHERE user_id = ? ORDER BY position, id;
+
+-- name: SetPosition :exec
+UPDATE accounts SET position = ? WHERE id = ? AND user_id = ?;
 
 -- name: Pace :one
 SELECT sync_folders_minutes, sync_dav_minutes FROM accounts WHERE id = ? AND user_id = ?;

@@ -106,6 +106,26 @@ func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountC
 	return a, nil
 }
 
+const maxAccountOrder = 1000
+
+// accountOrder has the ids of accounts, the first one first.
+type accountOrder struct {
+	IDs []int64 `json:"ids"`
+}
+
+// sortAccounts puts the accounts of the user into an order. What others share has none.
+func (s *server) sortAccounts(ctx context.Context, in with[accountOrder]) error {
+	if len(in.Body.IDs) > maxAccountOrder {
+		return errBadRequest
+	}
+	for _, id := range in.Body.IDs {
+		if _, err := s.may(ctx, access.Read, access.Account, id); err != nil {
+			return err
+		}
+	}
+	return s.opts.Accounts.Sort(ctx, userID(ctx), in.Body.IDs)
+}
+
 // setPace says how often to look at an account. Unlike other changes of an account, it needs no new
 // connection.
 func (s *server) setPace(ctx context.Context, in byIDWith[accounts.Pace]) error {

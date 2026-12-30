@@ -7,11 +7,14 @@ import { fullDateTime } from "../format";
 import { say, t } from "../i18n";
 import { ConfirmRemoval, Failure, Lock, Marked } from "../parts";
 import { accountsQuery, outboxQuery, reloadAccounts, statusQuery } from "../queries";
+import { queryClient } from "../session";
 import { useSignInResult } from "../signIn";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
 import { IconButton } from "../ui/IconButton";
+import { Menu } from "../ui/Menu";
+import { useSorting, type Sorting } from "../ui/useSorting";
 import { AccountTrouble, useDavStatus, useMailStatus } from "./AccountTrouble";
 import { accountPath, rulesPath, sendersPath } from "./areas.ts";
 import { replyText, stateOf } from "../rules.ts";
@@ -26,6 +29,16 @@ export default function Accounts() {
   const accounts = useQuery(accountsQuery);
   const noKey = useQuery(statusQuery).data?.hasSecretKey === false;
   const signedIn = useSignInResult();
+  const sort = useMutation({
+    mutationFn: (ids: number[]) => api.sortAccounts({ ids }),
+    onSettled: () => void reloadAccounts(),
+  });
+  const sorting = useSorting(accounts.data?.map((a) => a.id) ?? [], (ids) => {
+    // The page does not wait for the server, and a request from before must not turn it back.
+    void queryClient.cancelQueries({ queryKey: accountsQuery.queryKey });
+    queryClient.setQueryData(accountsQuery.queryKey, (list) => list && ids.flatMap((id) => list.find((a) => a.id === id) ?? []));
+    sort.mutate(ids);
+  });
   if (accounts.isError) {
     return <p className={errorBox}>{t.settings.accountsFailed({ reason: accounts.error.message })}</p>;
   }
@@ -50,11 +63,14 @@ export default function Accounts() {
         </p>
       )}
       {accounts.data.length === 0 && <p className="text-muted">{t.settings.noAccounts}</p>}
+      {accounts.data.length > 1 && <p className="text-muted">{t.settings.order}</p>}
       <ul className="space-y-3">
-        {accounts.data.map((a) => (
-          <Entry key={a.id} account={a} />
-        ))}
+        {sorting.order.flatMap((id) => {
+          const account = accounts.data.find((a) => a.id === id);
+          return account ? <Entry key={id} account={account} sorting={sorting} /> : [];
+        })}
       </ul>
+      {sort.isError && <Failure>{t.thatFailed({ reason: sort.error.message })}</Failure>}
       <Button kind="main" icon="add" data-entry={accountPath("new")} disabled={noKey} onClick={() => openBelow(accountPath("new"))}>
         {t.settings.addAccount}
       </Button>
@@ -63,7 +79,7 @@ export default function Accounts() {
 }
 
 /** Everything that can be done with an account. */
-function Entry({ account }: { account: Account }) {
+function Entry({ account, sorting }: { account: Account; sorting: Sorting }) {
   const name = useId();
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
@@ -89,7 +105,7 @@ function Entry({ account }: { account: Account }) {
   const failed = toggle.error ?? stayNameless.error;
 
   return (
-    <li aria-labelledby={name} className={`space-y-3 ${card}`}>
+    <li {...sorting.item(account.id)} aria-labelledby={name} className={`relative space-y-3 bg-surface-read data-held:z-10 data-held:shadow-float data-held:ring-2 data-held:ring-accent ${card}`}>
       <div className="flex items-center gap-3.5">
         {/* As in the column, but larger. */}
         <Avatar {...buttonOf(account)} size={40} className={account.enabled ? "" : "opacity-50"} />
@@ -109,6 +125,18 @@ function Entry({ account }: { account: Account }) {
             </p>
           )}
         </div>
+        {sorting.order.length > 1 && (
+          <Menu
+            label={t.settings.orderOf({ name: account.name })}
+            items={[
+              { label: t.rules.up, disabled: sorting.order[0] === account.id, onSelect: () => sorting.move(account.id, -1) },
+              { label: t.rules.down, disabled: sorting.order.at(-1) === account.id, onSelect: () => sorting.move(account.id, 1) },
+            ]}
+            className="self-start"
+          >
+            {(trigger) => <IconButton {...sorting.handle(account.id)} {...trigger} icon="grip" tone="plain" label={t.settings.orderOf({ name: account.name })} className="cursor-grab touch-none" />}
+          </Menu>
+        )}
       </div>
       <AccountTrouble account={account} />
       {unnamed && (

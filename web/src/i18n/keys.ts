@@ -1591,6 +1591,8 @@ export type Texts = {
     noAccounts: string;
     noKey: string;
     noSuchAccount: string;
+    order: string;
+    orderOf: (args: { name: string }) => string;
     passwordAgain: string;
     passwordHere: string;
     pause: string;

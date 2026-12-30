@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
 import { at, dialog, field, nav, open, pick, sent, type } from "../settings.mjs";
 
 const [has, address, contacts, user, password] = ["Was das Konto hat", "Adresse", "Adresse für Kontakte", "Benutzername", "Passwort"];
@@ -138,7 +138,7 @@ inBrowser("an account whose mail was taken away says nothing about mail", "/sett
 inBrowser("the list: an account without mail has no addresses, no rules, and is not shared as a whole", "/settings/accounts", wide, async (page) => {
   await until(page, `${box("Scrinium")}?.innerText.includes("Aktuell")`);
   assert.equal(await ask(page, `${box("Scrinium")}.innerText.includes("robin · radicale:5232")`), true);
-  assert.deepEqual(await ask(page, labels("Scrinium")), ["Scrinium bearbeiten", "Pausieren", "Konto löschen"]);
+  assert.deepEqual(await ask(page, labels("Scrinium")), ["Reihenfolge von Scrinium", "Scrinium bearbeiten", "Pausieren", "Konto löschen"]);
   assert.ok((await ask(page, labels("Personal"))).length > 3);
 });
 for (const detail of ["senders", "rules"]) {
@@ -194,4 +194,68 @@ for (const what of ["dav", "both"]) {
     assert.deepEqual(await ask(page, tooSmall(48)), []);
   }, { builtinServer: "none" });
 }
+
+/** The accounts as the settings list them, and the handle of one of them. */
+const names = "[...document.querySelectorAll('main li h2')].map((h) => h.innerText).join()";
+const handle = (name) => `button("Reihenfolge von ${name}")`;
+const middleOf = (page, element) => ask(page, `(() => { const r = (${element}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+const inColumn = `[...folders().querySelectorAll("[role=group]")].map((g) => g.ariaLabel).filter((n) => ["Personal", "Work", "Club"].includes(n)).join()`;
+
+inBrowser("the order: with the mouse, and everything follows it", "/settings/accounts", { ...wide, height: 1200 }, async (page, api) => {
+  await until(page, `${names} === "Personal,Work,Club,Scrinium"`);
+  const [x, y] = await middleOf(page, handle("Personal"));
+  const [, below] = await middleOf(page, handle("Club"));
+  await page.mouse(["move", x, y], ["down", x, y], ["move", x, y + 8], ["move", x, below]);
+  await until(page, `${names} === "Work,Personal,Club,Scrinium"`); // not below the middle of the next one yet
+  await page.mouse(["move", x, below + 80]);
+  await until(page, `${names} === "Work,Club,Personal,Scrinium"`);
+  assert.deepEqual(sent(api, "PUT /accounts/order"), []);
+  // Escape gives up.
+  await page.press("Escape");
+  await until(page, `${names} === "Personal,Work,Club,Scrinium" && !document.querySelector("[data-held]")`);
+  await page.mouse(["up", x, below + 80]);
+  assert.deepEqual(sent(api, "PUT /accounts/order"), []);
+
+  await page.mouse(["move", x, y], ["down", x, y], ["move", x, y + 8], ["move", x, below + 80], ["up", x, below + 80]);
+  await until(page, `${names} === "Work,Club,Personal,Scrinium" && !document.querySelector("[data-held], [role=menu]")`); // it was no click
+  await happens(() => sent(api, "PUT /accounts/order").length === 1);
+  assert.deepEqual(sent(api, "PUT /accounts/order"), [{ ids: [2, 3, 1, 90] }]);
+  await page.reload();
+  await until(page, `${names} === "Work,Club,Personal,Scrinium"`);
+  await page.run(`(history.pushState(null, "", "/"), dispatchEvent(new Event("popstate")))`);
+  await until(page, `folders() && ${inColumn} === "Work,Club,Personal"`);
+});
+
+inBrowser("the order: with a finger, which also scrolls the page along", "/settings/accounts", phone, async (page, api) => {
+  await until(page, `${names} === "Personal,Work,Club,Scrinium"`);
+  const [x, y] = await middleOf(page, handle("Personal"));
+  await page.fingers([[x, y]], [[x, y + 10]], [[x, 835]]); // at the lower edge
+  await until(page, `${names} === "Work,Club,Scrinium,Personal"`);
+  await page.fingers([]);
+  await happens(() => sent(api, "PUT /accounts/order").length === 1);
+  assert.deepEqual(sent(api, "PUT /accounts/order"), [{ ids: [2, 3, 90, 1] }]);
+});
+
+inBrowser("the order: with the menu, for whom dragging is no way", "/settings/accounts", wide, async (page, api) => {
+  await until(page, `${names} === "Personal,Work,Club,Scrinium"`);
+  await click(page, "Reihenfolge von Personal");
+  await until(page, "button('Nach oben')?.disabled");
+  await click(page, "Nach unten");
+  await until(page, `${names} === "Work,Personal,Club,Scrinium" && document.activeElement.ariaLabel === "Reihenfolge von Personal"`);
+  await happens(() => sent(api, "PUT /accounts/order").length === 1);
+  assert.deepEqual(sent(api, "PUT /accounts/order"), [{ ids: [2, 1, 3, 90] }]);
+});
+
+inBrowser("one account alone has no order", "/settings/accounts", wide, async (page) => {
+  await until(page, `${names} === "Personal"`);
+  assert.equal(await ask(page, `!!${handle("Personal")}`), false);
+}, { accounts: 1, login: false });
+
+inBrowser("the button that deletes an account is red, and next to the others", "/settings/accounts", { ...wide, language: "en-GB" }, async (page) => {
+  await until(page, "button('Delete account') && button('Share Personal')");
+  const [share, trash] = await ask(page, "['Share Personal', 'Delete account'].map((n) => button(n)).map((b) => ({ top: b.getBoundingClientRect().top, left: b.getBoundingClientRect().left, right: b.getBoundingClientRect().right, colour: getComputedStyle(b).backgroundColor }))");
+  assert.equal(trash.top, share.top);
+  assert.ok(trash.left - share.right < 10, `${trash.left - share.right}`);
+  assert.equal(trash.colour, "rgb(181, 71, 58)");
+}, { language: "en" });
 });

@@ -1,4 +1,5 @@
-// Dragging messages and contacts with a mouse or a pen. What happens after that is decided in drop.ts.
+// Dragging messages and contacts, with what browsers have for a mouse or a pen, and with a finger that holds them. What
+// happens after that is decided in drop.ts.
 
 import { useEffect, useRef, useState, type DragEvent, type HTMLAttributes, type PointerEvent } from "react";
 import { act, moveEach, putAway, remove, showDialog, star, type Target } from "./actions";
@@ -6,6 +7,7 @@ import { putInto } from "./contacts/changeGroups";
 import { moveContact } from "./contacts/move";
 import { outcomeOf, type Dragged, type DropTarget, type Outcome } from "./drop.ts";
 import { accountsQuery, addressBooksQuery, mailboxesQuery } from "./queries";
+import { holdTime, holdTouch, shaking } from "./holding.ts";
 import { closeDrawer, drawerOpen, openDrawer } from "./router";
 import { queryClient } from "./session";
 import type { Dropping } from "./ui/dropping.ts";
@@ -33,12 +35,24 @@ function end(then = () => {}) {
   openedDrawer = false;
 }
 
-/** What has to be on a row so that it can be dragged. label is what follows the pointer. */
-export function draggable(start: () => Drag & { label: string }) {
+type Start = () => Drag & { label: string };
+
+/** For the rows: a finger that holds one selects no text. */
+export const holdable = "[@media(hover:none)]:select-none [-webkit-touch-callout:none] data-lifted:opacity-50";
+
+/**
+ * What has to be on a row so that it can be dragged. label is what follows the pointer. onHeld is for a finger that has
+ * held it and not moved. What the row is in needs useHoldable.
+ */
+export function draggable(start: Start, onHeld?: () => void) {
   return {
-    // A finger scrolls, and holding it selects. This comes before the browser decides what the pointer does.
+    // This comes before the browser decides what the pointer does.
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      e.currentTarget.draggable = e.pointerType !== "touch";
+      const finger = e.pointerType === "touch";
+      e.currentTarget.draggable = !finger;
+      if (finger) {
+        hold(e, start, onHeld);
+      }
     },
     onDragStart: (e: DragEvent) => {
       const { label, ...drag } = start();
@@ -52,13 +66,133 @@ export function draggable(start: () => Drag & { label: string }) {
   } satisfies HTMLAttributes<HTMLElement>;
 }
 
-/** The browser takes a picture of an element, which has to be on the page for that. */
-function follow(data: DataTransfer, label: string) {
+/** What follows the pointer. It is out of sight at first. */
+function draw(label: string): HTMLElement {
   const element = document.createElement("div");
   element.dataset.dragged = "";
-  element.className = "fixed -top-24 left-0 max-w-72 truncate rounded-control bg-accent px-3 py-2 text-14 font-medium text-on-accent";
+  element.className = "pointer-events-none fixed -top-24 left-0 z-50 max-w-72 truncate rounded-control bg-accent px-3 py-2 text-14 font-medium text-on-accent";
   element.textContent = label;
   document.body.append(element);
+  return element;
+}
+
+let giveUp = () => {};
+/** So often, browsers say where a mouse is, also while it rests. */
+const often = 50;
+
+/**
+ * Browsers drag nothing with a finger, or each in its own way. So this does it, and tells the elements below the finger
+ * the same as browsers do with a mouse. Where the folders have no column, their drawer opens as soon as the finger moves.
+ */
+function hold(e: PointerEvent<HTMLElement>, start: Start, onHeld?: () => void) {
+  giveUp(); // of one that was never let go
+  if (!e.isPrimary || (window.visualViewport?.scale ?? 1) > 1.01) {
+    return;
+  }
+  const { pointerId, clientX, clientY, currentTarget: row } = e;
+  const life = new AbortController();
+  const listen = { signal: life.signal, capture: true };
+  let [x, y] = [clientX, clientY];
+  let label: HTMLElement | undefined; // since it is held
+  let left = false; // the place where it was
+  let below: Element | null = null;
+  let ticking = 0;
+
+  const data = { types: [type], items: [], files: [], effectAllowed: "move", dropEffect: "none", getData: () => "" };
+  const tell = (what: string, element: Element | null, relatedTarget: Element | null = null) => {
+    const event = new MouseEvent(what, { bubbles: true, cancelable: true, clientX: x, clientY: y, relatedTarget });
+    element?.dispatchEvent(Object.defineProperty(event, "dataTransfer", { value: data }));
+  };
+  const look = () => {
+    const at = document.elementFromPoint(x, y);
+    if (at !== below) {
+      tell("dragleave", below, at);
+      tell("dragenter", at, below);
+      below = at;
+    }
+    tell("dragover", at);
+  };
+  const trail = () => {
+    // Nothing is above a modal dialog but what is in it.
+    const home = document.querySelector("dialog[open]") ?? document.body;
+    if (label!.parentElement !== home) {
+      home.append(label!);
+    }
+    const { offsetWidth: width, offsetHeight: height } = label!;
+    label!.style.top = `${Math.max(8, y - height - 28)}px`; // where the finger does not cover it
+    label!.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, x - width / 2))}px`;
+  };
+  const finish = (drop: boolean) => {
+    life.abort();
+    window.clearTimeout(timer);
+    window.clearInterval(ticking);
+    giveUp = () => {};
+    if (!label) {
+      return;
+    }
+    label.remove();
+    delete row.dataset.lifted;
+    if (left) {
+      look();
+      tell(drop ? "drop" : "dragleave", below);
+    }
+    end();
+    if (drop && !left) {
+      onHeld?.();
+    }
+  };
+  const timer = window.setTimeout(() => {
+    const { label: text, ...drag } = start();
+    now = drag;
+    label = draw(text);
+    row.dataset.lifted = "";
+    trail();
+    navigator.vibrate?.(10); // not on iPhones
+  }, holdTime);
+  giveUp = () => finish(false);
+  holdTouch(e.target as Element, () => !!label);
+
+  window.addEventListener("pointermove", (m) => {
+    if (m.pointerId !== pointerId) {
+      return;
+    }
+    [x, y] = [m.clientX, m.clientY];
+    const far = Math.hypot(x - clientX, y - clientY) >= shaking;
+    if (!label) {
+      if (far) {
+        finish(false); // it scrolls, or moves the row aside
+      }
+      return;
+    }
+    m.stopPropagation();
+    if (far && !left) {
+      left = true;
+      ticking = window.setInterval(look, often);
+      if ([...document.querySelectorAll("[data-menu]")].some((b) => b.checkVisibility())) {
+        openedDrawer = true;
+        openDrawer();
+      }
+    }
+    trail();
+  }, listen);
+  window.addEventListener("pointerup", (u) => {
+    if (u.pointerId === pointerId) {
+      if (label) {
+        u.stopPropagation();
+        [x, y] = [u.clientX, u.clientY];
+      }
+      finish(true);
+    }
+  }, listen);
+  window.addEventListener("pointercancel", (c) => c.pointerId === pointerId && finish(false), listen);
+  window.addEventListener("contextmenu", (c) => c.preventDefault(), listen);
+  // The second finger wants something else, such as to zoom. The first one is on its way here while this begins to listen.
+  window.addEventListener("pointerdown", (d) => d.pointerId !== pointerId && finish(false), listen);
+}
+
+/** The browser takes a picture of an element, which has to be on the page for that. */
+function follow(data: DataTransfer, label: string) {
+  const element = draw(label);
   data.setDragImage(element, -12, -8);
   setTimeout(() => element.remove());
 }

@@ -184,6 +184,12 @@
     "selectAll": "Alle auswählen",
     "selectLoaded": "Alle geladenen auswählen",
     "selectedMessages": "Ausgewählte Nachrichten",
+    "swipe": {
+      "read": "Gelesen",
+      "unread": "Ungelesen",
+      "flag": "Stern",
+      "unflag": "Kein Stern"
+    },
     "markAsRead": "Als gelesen markieren",
     "markAsUnread": "Als ungelesen markieren",
     "moveOneAccount": "Verschieben (nur innerhalb eines Kontos)"
@@ -966,6 +972,8 @@
     "scheduledStuck": "{n, plural, =1 {Eine geplante Nachricht geht} other {# geplante Nachrichten gehen}} so nicht raus:",
     "back": "Zurück zu den Einstellungen",
     "backToAccounts": "Zurück zu den Konten",
+    "order": "Zieh ein Konto an seinem Griff an eine andere Stelle. Alle Listen folgen dieser Reihenfolge, und neue Nachrichten kommen vom ersten Konto, außer du bist gerade in einem Ordner eines anderen.",
+    "orderOf": "Reihenfolge von {name}",
     "attention": "braucht deine Aufmerksamkeit",
     "noSuchAccount": "Dieses Konto gibt es nicht, oder nicht mehr.",
     "languageOf": "Sprache von Scrinium"

@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountChange, AccountIcon, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, ContactDetails, ContactGroup,
+  Account, AccountChange, AccountIcon, AccountOrder, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, ContactDetails, ContactGroup,
   ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccountStatus, DAVSettings, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
   FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
   NewAccount, NewPasskeyRequest, NewSender, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
@@ -637,6 +637,12 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         const { password: _, davPassword: _own, ...fields } = body as Partial<AccountChange>;
         const a = accounts.find((a) => a.id === id);
         return a && Object.assign(a, fields, partsOf(fields, a));
+      }
+      case "PUT /accounts/order": {
+        const { ids } = body as AccountOrder;
+        const place = (a: Account) => (ids.includes(a.id) ? ids.indexOf(a.id) : ids.length);
+        accounts.sort((a, b) => place(a) - place(b));
+        return null;
       }
       case "PUT /accounts/#/pace": Object.assign(accounts.find((a) => a.id === Number(path.split("/")[2]))!, body); return null;
       case "DELETE /accounts/#": accounts.splice(accounts.findIndex((a) => a.id === id), 1); return null;

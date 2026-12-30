@@ -93,7 +93,7 @@ func (q *Queries) InvitationCalendar(ctx context.Context, userID int64) (int64, 
 
 const ownAddresses = `-- name: OwnAddresses :many
 SELECT s.id, s.address, COALESCE(s.name, '') AS name, a.read_only FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
-WHERE a.user_id = ?1 ORDER BY s.account_id = ?2 DESC, s.account_id, s.main DESC, s.id
+WHERE a.user_id = ?1 ORDER BY s.account_id = ?2 DESC, a.position, s.account_id, s.main DESC, s.id
 `
 
 type OwnAddressesParams struct {

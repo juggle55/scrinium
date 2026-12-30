@@ -1,5 +1,5 @@
-// Dragging messages onto folders and contacts onto address books and groups, with the mouse of a real browser and a
-// made-up API. See browser.mjs. What is taken where is tested in drop.test.ts.
+// Dragging messages onto folders and contacts onto address books and groups, with the mouse of a real browser, or a
+// finger, and a made-up API. See browser.mjs. What is taken where is tested in drop.test.ts.
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
@@ -27,6 +27,9 @@ const last = async (api, wanted) => {
 const undo = (page) => ask(page, "[...document.querySelectorAll('[role=status].fixed button')].find((b) => b.innerText === 'Rückgängig').click()");
 /** The first messages of one's own account, which begin in the folders 100 to 106. */
 const first = (page, n, mailbox = 100) => ask(page, `Promise.resolve(all("[data-list] li[data-message]").slice(0, ${n}).map((li) => Number(li.dataset.message)))`, mailbox);
+
+const contact = (id) => `document.querySelector('[data-list] li[data-contact="${id}"]')`;
+const cell = (part, name) => `[...document.querySelectorAll("section")].find((s) => s.ariaLabel === "${part}" && visible(s)).querySelector('span[title="${name}"]').closest(".group\\\\/row")`;
 
 describe("dragging", { concurrency: 4 }, () => {
 inBrowser("a message onto a folder, and back", "/mailbox/100", { ...wide, height: 1000 }, async (page, api) => {
@@ -267,20 +270,138 @@ inBrowser("something put on Later comes back at a time", "/mailbox/100", { ...wi
   await happens(() => sent(api, "POST /later").some(({ ids }) => ids.join() === String(one)));
 }, { later: true });
 
-inBrowser("a finger scrolls and drags nothing", "/mailbox/100", phone, async (page, api) => {
+// --- with a finger --------------------------------------------------------------
+
+const lifted = "document.querySelector('[data-dragged]')";
+const middle = (page, element) => ask(page, `(() => { const r = (${element}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+/** Holds something until it is lifted. */
+const lift = async (page, element) => {
+  const place = await middle(page, element);
+  await page.fingers([place]);
+  await until(page, lifted);
+  return place;
+};
+/** Moves the finger there, and stays. */
+const over = async (page, element) => page.fingers([await middle(page, element)]);
+
+inBrowser("on a phone, the folders open as soon as a held message moves", "/mailbox/100", phone, async (page, api) => {
+  await until(page, rows);
+  const [one, two, three] = await first(page, 3);
+  const steps = await ask(page, "history.length");
+  const [x, y] = await lift(page, message(two));
+  assert.equal(await ask(page, `!!${drawer}`), false);
+  await page.fingers([[x + 6, y + 20]]);
+  await until(page, drawer);
+  await over(page, folder("Bills", "Personal"));
+  await until(page, `${lit} === "Bills" && ${lifted}.closest("dialog[open]")`);
+  // What takes nothing does not light up, and a finger that rests lets nothing go dark.
+  await over(page, account("Personal"));
+  await until(page, `${lit} === ""`);
+  await over(page, folder("Bills", "Personal"));
+  await until(page, `${lit} === "Bills"`);
+  await page.fingers([]);
+  await until(page, `!${drawer} && !${lifted} && ${gone(two)} && ${message(one)} && ${at("/mailbox/100")} && ${notice}?.startsWith("Nachricht nach „Bills“ verschoben")`);
+  await last(api, [{ ids: [two], action: "move", mailboxId: 150 }]);
+  assert.ok((await ask(page, "history.length")) <= steps + 1);
+  await undo(page);
+  await until(page, message(two));
+
+  // Let go where nothing takes it, all is as it was.
+  await lift(page, message(three));
+  await page.fingers([[x, y + 100]]);
+  await until(page, drawer);
+  await page.fingers([[380, 500]]);
+  await page.fingers([]);
+  await until(page, `!${drawer} && !${lifted} && ${message(three)} && !document.querySelector("[data-lifted]")`);
+  assert.equal(actions(api).length, 2);
+});
+
+inBrowser("on a phone, a closed account opens under a finger that rests, and the drawer scrolls along", "/mailbox/200", { width: 390, height: 520 }, async (page, api) => {
   await until(page, rows);
   const [one] = await first(page, 1);
-  const [x, y] = await ask(page, `(({ x, y }) => [x + 100, y + 30])(${message(one)}.getBoundingClientRect())`);
-  await page.fingers([[x, y]]);
-  await until(page, `${message(one)}.draggable === false`);
+  const [x, y] = await lift(page, message(one));
+  await page.fingers([[x, y + 20]]);
+  await until(page, `${drawer} && ${account("Work")}`);
+  const list = `${drawer}.querySelector("nav")`;
+  const box = await ask(page, `(({ bottom }) => bottom)(${list}.getBoundingClientRect())`);
+  await page.fingers([[60, box - 30]]);
+  await until(page, `${account("Work")}.getBoundingClientRect().bottom < ${box - 60}`);
+  await page.fingers([[60, 250]]);
+  await over(page, account("Work"));
+  await until(page, `${account("Work")}.querySelector("[aria-expanded]").ariaExpanded === "true"`);
+  await page.fingers([[60, 250]]);
+  await ask(page, `${folder("Papierkorb", "Work")}.scrollIntoView({ block: "center" })`);
+  await over(page, folder("Papierkorb", "Work"));
+  await until(page, `${lit} === "Papierkorb"`);
   await page.fingers([]);
+  await until(page, `!${drawer} && ${gone(one)}`);
+  await last(api, [{ ids: [one], action: "trash" }]);
+});
+
+inBrowser("a message that is held and let go is selected, and takes the others along", "/mailbox/100", phone, async (page, api) => {
+  await until(page, rows);
+  const [one, two, three] = await first(page, 3);
+  await lift(page, message(one));
+  await page.fingers([]);
+  await until(page, `${chosen} === "${one}" && !${lifted}`);
+  await lift(page, message(three));
+  await page.fingers([]);
+  await until(page, `${chosen} === "${one},${three}"`);
+  assert.deepEqual([await ask(page, "location.pathname"), actions(api)], ["/mailbox/100", []]);
+  const [x, y] = await lift(page, message(three));
+  assert.equal(await ask(page, `${lifted}.innerText`), "2 Nachrichten");
+  await page.fingers([[x, y + 20]]);
+  await until(page, drawer);
+  await over(page, folder("Papierkorb", "Personal"));
+  await page.fingers([]);
+  await until(page, `${gone(one, three)} && ${message(two)}`);
+  await last(api, [{ ids: [one, three], action: "trash" }]);
+});
+
+inBrowser("with a finger next to the folders, on a large tablet", "/mailbox/100", { ...wide, height: 1000, finger: true }, async (page, api) => {
+  await until(page, rows);
+  const [one] = await first(page, 1);
+  await lift(page, message(one));
+  await over(page, folder("Archiv"));
+  await until(page, `${lit} === "Archiv" && !${drawer}`);
+  await page.fingers([]);
+  await until(page, gone(one));
+  await last(api, [{ ids: [one], action: "archive" }]);
+});
+
+inBrowser("a finger that moves at once scrolls, and a second one gives up", "/mailbox/100", phone, async (page, api) => {
+  await until(page, rows);
+  const [one, , three] = await first(page, 3);
+  const [x, y] = await lift(page, message(one));
+  await page.fingers([[x, y + 20]]);
+  await until(page, drawer);
+  await page.fingers([[x, y + 20], [x, y + 200]]);
+  await until(page, `!${lifted} && !${drawer}`);
+  await page.fingers([]);
+  const from = await middle(page, message(three));
+  await page.swipe(from, [from[0], from[1] - 150]);
+  await until(page, "document.querySelector('[data-list] ul').parentElement.scrollTop > 0");
+  assert.equal(await ask(page, `!!${lifted}`), false);
   assert.deepEqual(actions(api), []);
 });
 
+inBrowser("on a phone, a contact onto another address book, and one that is only held opens", "/contacts", phone, async (page, api) => {
+  await until(page, contact(1));
+  const [x, y] = await lift(page, contact(1));
+  await page.fingers([[x, y + 20]]);
+  await until(page, `${drawer} && ${cell("Konten", "Club")}`);
+  await over(page, cell("Konten", "Club"));
+  await until(page, `${lit} === "Club"`);
+  await page.fingers([]);
+  await until(page, `!${drawer} && ${notice}?.includes("ist jetzt in „Club“")`);
+  assert.deepEqual(sent(api, "PUT /contacts/1"), [{ etag: "1", addressBookId: 2 }]);
+  await lift(page, contact(2));
+  await page.fingers([]);
+  await until(page, at("/contacts/2"));
+}, { readOnlyBooks: [] });
+
 // --- contacts -------------------------------------------------------------------
 
-const contact = (id) => `document.querySelector('[data-list] li[data-contact="${id}"]')`;
-const cell = (part, name) => `[...document.querySelectorAll("section")].find((s) => s.ariaLabel === "${part}" && visible(s)).querySelector('span[title="${name}"]').closest(".group\\\\/row")`;
 const groups = [{ name: "Chor", members: [2] }, { name: "Nachbarn", id: 0, members: [4] }];
 
 inBrowser("a contact onto another address book, and back", "/contacts/1", { ...wide, height: 1000 }, async (page, api) => {

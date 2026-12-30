@@ -8,6 +8,7 @@ import type {
   Account,
   AccountChange,
   AccountNotify,
+  AccountOrder,
   AccountPace,
   AccountStatus,
   AccountTest,
@@ -410,6 +411,10 @@ export const updateAccount = (id: number, body: Partial<AccountChange>) =>
 
 export const deleteAccount = (id: number) =>
   request<void>("DELETE", `/api/v1/accounts/${id}`);
+
+/** sortAccounts puts the accounts of the user into an order. What others share has none. */
+export const sortAccounts = (body: AccountOrder) =>
+  request<void>("PUT", "/api/v1/accounts/order", body);
 
 /**
  * setPace says how often to look at an account. Unlike other changes of an account, it needs

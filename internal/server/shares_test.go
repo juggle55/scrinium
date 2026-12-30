@@ -50,6 +50,7 @@ var whenShared = map[string][]shareResult{
 	"GET /api/v1/accounts/{id}/auth-server":         {{likeNothing, likeNothing}},
 	"PUT /api/v1/accounts/{id}/auth-server":         {{likeNothing, likeNothing}},
 	"PUT /api/v1/accounts/{id}/pace":                {{likeNothing, likeNothing}},
+	"PUT /api/v1/accounts/order":                    {{likeNothing, likeNothing}},
 	"POST /api/v1/oauth/{provider}/start":           {{likeNothing, likeNothing}},
 	"PUT /api/v1/notifications/accounts/{id}":       {{likeNothing, likeNothing}},
 	"POST /api/v1/notifications/messages":           {{works, works}, {works, works}},

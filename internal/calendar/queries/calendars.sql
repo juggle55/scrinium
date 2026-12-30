@@ -23,7 +23,7 @@ SELECT CAST(COALESCE((SELECT c.id FROM collections AS c JOIN users AS u ON u.inv
 -- The addresses of the user, those of an account first. Nothing can be sent from those of a
 -- read-only account, but they still are the user.
 SELECT s.id, s.address, COALESCE(s.name, '') AS name, a.read_only FROM senders AS s JOIN accounts AS a ON a.id = s.account_id
-WHERE a.user_id = @user_id ORDER BY s.account_id = @first_account_id DESC, s.account_id, s.main DESC, s.id;
+WHERE a.user_id = @user_id ORDER BY s.account_id = @first_account_id DESC, a.position, s.account_id, s.main DESC, s.id;
 
 -- name: SetInvitationCalendar :exec
 UPDATE users SET invitation_calendar = ? WHERE id = ?;

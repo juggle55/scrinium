@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import type { ViewProps } from "./CalendarPage";
 import type { Entry } from "./layout.ts";
+import { holdTime, holdTouch, ignoreClick, shaking, useHoldable } from "../holding.ts";
 import { canMove, isStill, pullOf, type Pull, type Spot } from "./move.ts";
 
 /** What usePull does with a pointer from when it goes down. */
@@ -18,9 +19,6 @@ type Grasp = {
 
 /** A click may shake this much. */
 const threshold = 5;
-/** A finger scrolls and swipes. It moves an event after it has stayed on it for so many milliseconds, and shakes more. */
-const hold = 400;
-const shaking = 10;
 /** So close to the edge, the page scrolls along, by up to so many pixels at a time. A finger covers more of it. */
 const margin = 32;
 const fingerMargin = 56;
@@ -41,12 +39,7 @@ export function usePull(options: Options) {
   const [className, setClassName] = useState("");
   const giveUp = useRef(() => {});
   useEffect(() => () => giveUp.current(), []);
-  useEffect(() => {
-    // Browsers only wait for an answer to touches, and can be kept from scrolling, where such a listener is from the start.
-    const life = new AbortController();
-    latest.current.scroller.current?.addEventListener("touchmove", () => {}, { passive: false, signal: life.signal });
-    return () => life.abort();
-  }, []);
+  useHoldable(options.scroller);
 
   const grab = (entry: Entry, e: ReactPointerEvent) => {
     if (e.button !== 0 || e.ctrlKey || !e.isPrimary || !latest.current.onPull) {
@@ -169,7 +162,7 @@ export function usePull(options: Options) {
         start();
         follow();
         navigator.vibrate?.(10); // not on iPhones
-      }, hold);
+      }, holdTime);
       // The second finger wants something else, such as to zoom.
       window.addEventListener("pointerdown", () => end(false), listen);
       window.addEventListener("contextmenu", (c) => c.preventDefault(), listen);
@@ -219,40 +212,4 @@ export function usePull(options: Options) {
     }, listen);
   };
   return { grab, draw, className };
-}
-
-/**
- * Keeps a finger from scrolling, swiping and clicking from when it holds something until it is gone. All of a touch goes to
- * the element where it began, even when that is no longer on the page because the event is drawn in another day.
- */
-function holdTouch(target: Element, holds: () => boolean) {
-  const life = new AbortController();
-  const keep = (e: Event) => {
-    if (holds()) {
-      if (e.cancelable) {
-        e.preventDefault();
-      }
-      e.stopPropagation();
-    }
-  };
-  const over = (e: Event) => (e as TouchEvent).targetTouches.length === 0 && life.abort();
-  target.addEventListener("touchmove", keep, { passive: false, signal: life.signal });
-  target.addEventListener("touchend", (e) => {
-    keep(e);
-    over(e);
-  }, { passive: false, signal: life.signal });
-  target.addEventListener("touchcancel", over, { signal: life.signal });
-}
-
-/** Letting go is not a click, neither on the event nor on a free time. */
-function ignoreClick() {
-  const life = new AbortController();
-  const listen = { signal: life.signal, capture: true };
-  window.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-  }, listen);
-  // The click comes right after the pointer has gone up.
-  window.addEventListener("pointerup", () => setTimeout(() => life.abort()), listen);
-  window.addEventListener("pointerdown", () => life.abort(), listen);
 }

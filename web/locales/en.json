@@ -184,6 +184,12 @@
     "selectAll": "Select all",
     "selectLoaded": "Select all loaded",
     "selectedMessages": "Selected messages",
+    "swipe": {
+      "read": "Read",
+      "unread": "Unread",
+      "flag": "Star",
+      "unflag": "No star"
+    },
     "markAsRead": "Mark as read",
     "markAsUnread": "Mark as unread",
     "moveOneAccount": "Move (only within one account)"
@@ -966,6 +972,8 @@
     "scheduledStuck": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} will not go out as things are:",
     "back": "Back to the settings",
     "backToAccounts": "Back to the accounts",
+    "order": "Drag an account by its handle to put it elsewhere. All lists follow this order, and new messages come from the first account, unless you are in a folder of another one.",
+    "orderOf": "Order of {name}",
     "attention": "needs your attention",
     "noSuchAccount": "This account does not exist, or not any more.",
     "languageOf": "Language of Scrinium"

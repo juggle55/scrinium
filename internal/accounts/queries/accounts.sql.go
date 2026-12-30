@@ -10,6 +10,33 @@ import (
 	"database/sql"
 )
 
+const accountOrder = `-- name: AccountOrder :many
+SELECT id FROM accounts WHERE user_id = ? ORDER BY position, id
+`
+
+func (q *Queries) AccountOrder(ctx context.Context, userID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, accountOrder, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const accountUser = `-- name: AccountUser :one
 SELECT user_id FROM accounts WHERE id = ?
 `
@@ -23,7 +50,7 @@ func (q *Queries) AccountUser(ctx context.Context, id int64) (int64, error) {
 
 const accounts = `-- name: Accounts :many
 
-SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY id
+SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY position, id
 `
 
 type AccountsParams struct {
@@ -78,7 +105,8 @@ func (q *Queries) Accounts(ctx context.Context, arg AccountsParams) ([]AccountsR
 }
 
 const addAccount = `-- name: AddAccount :execlastid
-INSERT INTO accounts (user_id, name, color, icon, enabled, read_only) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO accounts (user_id, name, color, icon, enabled, read_only, position)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT COALESCE(MAX(position), 0) + 1 FROM accounts WHERE user_id = ?1))
 `
 
 type AddAccountParams struct {
@@ -90,6 +118,7 @@ type AddAccountParams struct {
 	ReadOnly bool
 }
 
+// A new one is the last.
 func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, addAccount,
 		arg.UserID,
@@ -704,6 +733,21 @@ func (q *Queries) SetPace(ctx context.Context, arg SetPaceParams) error {
 		arg.ID,
 		arg.UserID,
 	)
+	return err
+}
+
+const setPosition = `-- name: SetPosition :exec
+UPDATE accounts SET position = ? WHERE id = ? AND user_id = ?
+`
+
+type SetPositionParams struct {
+	Position int64
+	ID       int64
+	UserID   int64
+}
+
+func (q *Queries) SetPosition(ctx context.Context, arg SetPositionParams) error {
+	_, err := q.db.ExecContext(ctx, setPosition, arg.Position, arg.ID, arg.UserID)
 	return err
 }
 

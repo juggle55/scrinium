@@ -442,6 +442,11 @@ export type AccountIcon =
   | "tool"
   | "leaf";
 
+/** AccountOrder has the ids of accounts, the first one first. */
+export type AccountOrder = {
+  ids: number[];
+};
+
 /**
  * AccountPace is how often Scrinium looks at one account, in minutes. 0 is as for all
  * accounts of the user.

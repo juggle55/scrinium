@@ -29,6 +29,7 @@ import "./screens/setup.test.mjs";
 import "./screens/sharedcalendar.test.mjs";
 import "./screens/sharedmail.test.mjs";
 import "./screens/shares.test.mjs";
+import "./screens/swiping.test.mjs";
 import "./screens/tasks.test.mjs";
 import "./screens/templates.test.mjs";
 import "./screens/users.test.mjs";

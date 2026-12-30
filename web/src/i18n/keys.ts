@@ -1090,6 +1090,12 @@ export type Texts = {
     selectLoaded: string;
     selected: (args: { n: number }) => string;
     selectedMessages: string;
+    swipe: {
+      flag: string;
+      read: string;
+      unflag: string;
+      unread: string;
+    };
     unflag: string;
     unread: string;
     waiting: string;
@@ -1591,6 +1597,8 @@ export type Texts = {
     noAccounts: string;
     noKey: string;
     noSuchAccount: string;
+    order: string;
+    orderOf: (args: { name: string }) => string;
     passwordAgain: string;
     passwordHere: string;
     pause: string;

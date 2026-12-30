@@ -199,7 +199,7 @@ SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, '') AS delimiter, COALE
         AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)) AS unread
 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
 WHERE a.user_id = ?
-ORDER BY b.account_id, b.name
+ORDER BY a.position, b.account_id, b.name
 `
 
 type MailboxesRow struct {

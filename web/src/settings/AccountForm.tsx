@@ -156,7 +156,7 @@ export default function AccountForm({
     if (newWithoutPassword && provider) {
       const { name, color, icon, readOnly } = common;
       // The provider's page takes the place of this one, and the account is there afterwards.
-      signIn.mutate({ provider: provider.id, body: { email: mail.email, name, color, icon, readOnly }, onLeave: saved });
+      signIn.mutate({ provider, body: { email: mail.email, name, color, icon, readOnly }, email: mail.email, onLeave: saved, onSignedIn: onDone });
     } else {
       save.mutate(settings);
     }
@@ -254,7 +254,7 @@ export default function AccountForm({
               passwordPossible={!oauthOnly}
               unsaved={!!account && unsaved}
               busy={busy}
-              onSignIn={(accountId) => signIn.mutate({ provider: provider.id, body: { accountId } })}
+              onSignIn={(accountId) => signIn.mutate({ provider, body: { accountId }, email: mail.email, onLeave: saved, onSignedIn: onDone })}
               onSwitch={() => {
                 setUsePassword(withoutPassword);
                 setPassword("");

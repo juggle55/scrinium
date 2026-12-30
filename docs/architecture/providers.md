@@ -6,7 +6,7 @@
   Graph APIs, so there is one mail code path.
 - Each self-hoster registers their own OAuth client, set with environment
   variables. The sign-in is a redirect in the browser (authorization code with
-  PKCE), because Google's device flow does not allow the scope for mail.
+  PKCE), because Google's device flow does not allow the scope for mail. Microsoft can also do it with a code, see below.
 - **Google:** a client with the audience "Personal" only works for the account
   of its owner, without a warning or a time limit. For several users it has to
   be "External" and *In production*: in *Testing*, refresh tokens expire after 7
@@ -43,10 +43,15 @@
   after logging in to both servers, and always redirects, so the code does not
   stay in the address bar. The result is kept in memory and
   `GET /api/v1/oauth/result` tells it once.
+- **Signing in with a code** (RFC 8628, `oauth/code.go`), at Microsoft without a client secret: it needs no address to come back to.
+  `POST /api/v1/oauth/{provider}/start` returns a code instead of an address, and the page that shows it asks
+  `POST /api/v1/oauth/code` every two seconds. Nothing runs in the background: Scrinium only asks Microsoft when the page asks, and not more often than
+  Microsoft wants, so closing the page gives up. A session has one code at a time. The tokens come only once, so what
+  follows goes on even if the browser gives up, and the next question gets the result. The checks before storing an account are the same.
 - **The servers are fixed** for such accounts, so an open session cannot send a
   token elsewhere.
 - `internal/oauth/oauthtest` simulates Google and Microsoft with mail
-  servers. The tests of the sign-in run for both.
+  servers. The tests of the sign-in run for both, and for Microsoft with a code.
 - **Out of scope:** calendars and contacts stored at Google or Microsoft.
   Google's CalDAV API requires OAuth, and Microsoft offers calendars only
   through the Graph API, not CalDAV.

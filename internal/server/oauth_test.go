@@ -93,11 +93,35 @@ func (s *signInServer) start(body string) string {
 // signIn goes all the way; choose is the address picked at the provider.
 func (s *signInServer) signIn(body, choose string) oauth.Result {
 	s.t.Helper()
+	if s.g.Provider.ByCode() {
+		if err := s.g.Enter(s.startCode(body).Code, choose); err != nil {
+			s.t.Fatal(err)
+		}
+		return s.untilEntered()
+	}
 	back, err := s.g.Agree(s.start(body), choose)
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	return s.comeBack(s.alice, back)
+}
+
+// startCode returns the code that the user has to enter.
+func (s *signInServer) startCode(body string) oauth.Code {
+	s.t.Helper()
+	return *decode[signInResponse](s.t, s.call(s.alice, "POST", "/api/v1/oauth/"+s.g.Provider.ID+"/start", body, 200)).Code
+}
+
+func (s *signInServer) askForCode(who *http.Cookie) oauth.Result {
+	s.t.Helper()
+	return decode[oauth.Result](s.t, s.call(who, "POST", "/api/v1/oauth/code", "", 200))
+}
+
+// untilEntered asks as the page does.
+func (s *signInServer) untilEntered() (r oauth.Result) {
+	s.t.Helper()
+	s.eventually("the code counts", func() bool { r = s.askForCode(s.alice); return !r.Waiting })
+	return r
 }
 
 func (s *signInServer) comeBack(who *http.Cookie, address string) oauth.Result {
@@ -146,7 +170,7 @@ func testSignIn(t *testing.T, provider string) {
 	if err := s.g.Append(gmailAlice, hello); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.call(s.alice, "GET", "/api/v1/oauth/providers", "", 200).Body.String(); got != `[{"id":"`+provider+`","name":"`+s.g.Provider.Name+`"}]`+"\n" {
+	if got := s.call(s.alice, "GET", "/api/v1/oauth/providers", "", 200).Body.String(); got != `[{"id":"`+s.g.Provider.ID+`","name":"`+s.g.Provider.Name+`"}]`+"\n" {
 		t.Errorf("providers: %s", got)
 	}
 	r := s.signIn(newAccountAt, gmailAlice)
@@ -157,7 +181,7 @@ func testSignIn(t *testing.T, provider string) {
 		t.Errorf("result told twice: %s", body)
 	}
 	a := s.account(r.AccountID)
-	if a.Name != "Private" || a.Icon != accounts.IconStar || a.Mail.Username != gmailAlice || a.Mail.SaveSent || !a.Enabled || a.Mail.AuthMethod != accounts.XOAuth2 || a.Mail.Provider != provider || a.Mail.NeedsSignIn {
+	if a.Name != "Private" || a.Icon != accounts.IconStar || a.Mail.Username != gmailAlice || a.Mail.SaveSent || !a.Enabled || a.Mail.AuthMethod != accounts.XOAuth2 || a.Mail.Provider != s.g.Provider.ID || a.Mail.NeedsSignIn {
 		t.Errorf("account %+v", a)
 	}
 	s.eventually("mail is synced", func() bool { return len(s.inbox()) == 1 })
@@ -211,7 +235,9 @@ func testSignInFailures(t *testing.T, provider string) {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}
-	if r := s.comeBack(s.alice, "/api/v1/oauth/callback?state="+stateOf(t, s.start(newAccountAt))+"&error=server_error&error_description=%3Cb%3Eoops"); !strings.HasSuffix(r.Error.String(), "server_error: <b>oops") {
+	if s.g.Provider.ByCode() {
+		// There is nothing to come back to.
+	} else if r := s.comeBack(s.alice, "/api/v1/oauth/callback?state="+stateOf(t, s.start(newAccountAt))+"&error=server_error&error_description=%3Cb%3Eoops"); !strings.HasSuffix(r.Error.String(), "server_error: <b>oops") {
 		t.Errorf("error of the provider: %+v", r)
 	}
 	if list := decode[[]accounts.Account](t, s.call(s.alice, "GET", "/api/v1/accounts", "", 200)); len(list) != 0 {
@@ -224,7 +250,12 @@ func testSignInFailures(t *testing.T, provider string) {
 
 	s.opts.PublicURL = "https://mail.example.org"
 	s.h = New(s.opts)
-	if body := s.call(s.alice, "POST", "/api/v1/oauth/"+s.g.Provider.ID+"/start", newAccountAt, 409).Body.String(); !strings.Contains(body, s.opts.PublicURL) {
+	if s.g.Provider.ByCode() {
+		s.g.Set(oauthtest.Knobs{})
+		if r := s.signIn(newAccountAt, gmailAlice); r.Error != nil {
+			t.Errorf("a code works at every address: %+v", r)
+		}
+	} else if body := s.call(s.alice, "POST", "/api/v1/oauth/"+s.g.Provider.ID+"/start", newAccountAt, 409).Body.String(); !strings.Contains(body, s.opts.PublicURL) {
 		t.Errorf("at another address: %s", body)
 	}
 }
@@ -241,6 +272,9 @@ func TestCallbackBelongsToTheSession(t *testing.T) {
 }
 
 func testCallbackBelongsToTheSession(t *testing.T, provider string) {
+	if provider == oauthtest.ByCode {
+		t.Skip("nobody comes back, see TestCodeBelongsToTheSession")
+	}
 	s := newSignInServer(t, provider)
 	back, err := s.g.Agree(s.start(newAccountAt), gmailAlice)
 	if err != nil {

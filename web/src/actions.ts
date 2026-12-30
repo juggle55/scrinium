@@ -4,6 +4,7 @@ import { say, t } from "./i18n";
 import { pickedTime } from "./format";
 import { conversationKey, laterQuery, mailboxesQuery, viewsQuery } from "./queries";
 import { queryClient } from "./session";
+import type { CodeToEnter } from "./SignInCode";
 import type { ShareTarget } from "./sharing";
 import { createStore } from "./store";
 
@@ -56,6 +57,8 @@ type Dialog =
   | { kind: "deleteFolder"; folder: Mailbox }
   /** Empties the trash or the junk folder, of one account or of several. */
   | { kind: "emptyFolders"; folders: Mailbox[] }
+  /** Shows a code for signing in at a provider, and waits. */
+  | ({ kind: "signInCode" } & CodeToEnter)
   | { kind: "shortcuts" };
 
 /** What the server has not confirmed yet, or what the lists do not show yet. */

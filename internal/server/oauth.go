@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
@@ -40,8 +41,10 @@ type signInRequest struct {
 	AccountID int64         `json:"accountId,omitempty"`
 }
 
+// signInResponse has one of them.
 type signInResponse struct {
-	URL string `json:"url"` // where the browser has to go
+	URL  string      `json:"url,omitempty"`  // where the browser has to go
+	Code *oauth.Code `json:"code,omitempty"` // or what the user has to enter, see signInByCode
 }
 
 type signInAt struct {
@@ -50,7 +53,7 @@ type signInAt struct {
 }
 
 // startSignIn returns the page of the provider where the user agrees. The browser has
-// to go there.
+// to go there. Or it returns a code that the user has to enter there.
 func (s *server) startSignIn(ctx context.Context, in signInAt) (out signInResponse, err error) {
 	req := in.Body
 	provider := s.opts.Accounts.Provider(in.Provider)
@@ -59,7 +62,7 @@ func (s *server) startSignIn(ctx context.Context, in signInAt) (out signInRespon
 	}
 	// The browser comes back to the public address. Elsewhere it has another
 	// session, or none.
-	if u, err := url.Parse(s.opts.PublicURL); err != nil || !sameHost(u, requestOf(ctx).Host) {
+	if u, err := url.Parse(s.opts.PublicURL); !provider.ByCode() && (err != nil || !sameHost(u, requestOf(ctx).Host)) {
 		return out, refuse(http.StatusConflict, phrase.SignInElsewhere.Say(s.opts.PublicURL))
 	}
 	if req.AccountID != 0 {
@@ -71,6 +74,17 @@ func (s *server) startSignIn(ctx context.Context, in signInAt) (out signInRespon
 		AccountID: req.AccountID, Email: req.Email, Name: req.Name, Color: req.Color, Icon: string(req.Icon), ReadOnly: req.ReadOnly}
 	if err := s.opts.Accounts.PrepareSignIn(ctx, &pending); err != nil {
 		return out, err
+	}
+	if provider.ByCode() {
+		code, err := provider.NewCode(ctx)
+		var failed *oauth.Error
+		if errors.As(err, &failed) {
+			return out, refuse(http.StatusBadGateway, failed.Message)
+		} else if err != nil {
+			return out, err
+		}
+		s.signIns.StartCode(s.sessionToken(ctx), pending, code)
+		return signInResponse{Code: &code}, nil
 	}
 	state, verifier := s.signIns.Start(s.sessionToken(ctx), pending)
 	out.URL = provider.SignInURL(s.opts.PublicURL+oauthCallback, state, verifier, pending.Email)
@@ -117,6 +131,46 @@ func (s *server) finishSignIn(w http.ResponseWriter, r *http.Request, in provide
 	redirect(w, accountSettings+"?signin")
 }
 
+// finishTime is enough for trying both servers.
+const finishTime = 2 * time.Minute
+
+// signInByCode tells whether the user has entered the code, and adds the account then. The page that
+// shows the code asks this again and again.
+func (s *server) signInByCode(ctx context.Context, _ none) (oauth.Result, error) {
+	session := s.sessionToken(ctx)
+	waiting, ok := s.signIns.Waiting(session)
+	if !ok {
+		// Perhaps the browser has gone while it was finished.
+		if result, ok := s.signIns.Result(session); ok {
+			return result, nil
+		}
+		return oauth.Result{Error: phrase.SignInExpired.Say()}, nil
+	}
+	if !waiting.Begin() {
+		return oauth.Result{Waiting: true}, nil
+	}
+	defer waiting.End()
+	// The provider hands out the tokens only once, so this goes on if the browser gives up.
+	going, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTime)
+	defer cancel()
+	token, wait, err := waiting.Ask(going)
+	if wait {
+		return oauth.Result{Waiting: true}, nil
+	}
+	result := oauth.Result{AccountID: waiting.AccountID}
+	if err == nil {
+		result.AccountID, err = s.tryAndStore(going, waiting.Pending, token)
+	}
+	if err != nil {
+		result = oauth.Result{AccountID: waiting.AccountID, Error: signInError(err)}
+	}
+	s.signIns.Done(session, waiting)
+	if ctx.Err() != nil {
+		s.signIns.Finish(session, result)
+	}
+	return result, nil
+}
+
 func redirect(w http.ResponseWriter, path string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Location", path)
@@ -128,7 +182,7 @@ type signInFailure phrase.Text
 
 func (f signInFailure) Error() string { return phrase.Text(f).String() }
 
-// signIn fetches the tokens, tries them, and only then stores the account.
+// signIn fetches the tokens for what the provider has added to the address.
 func (s *server) signIn(ctx context.Context, p oauth.Pending, in providerAnswer) (accountID int64, err error) {
 	if code := in.Error; code == "access_denied" && p.Provider.ConsentHint == nil {
 		return 0, signInFailure(phrase.YouDidNotAllow.Say(p.Provider.Name))
@@ -141,6 +195,11 @@ func (s *server) signIn(ctx context.Context, p oauth.Pending, in providerAnswer)
 	if err != nil {
 		return 0, err
 	}
+	return s.tryAndStore(ctx, p, token)
+}
+
+// tryAndStore logs in with the tokens, and only then stores the account.
+func (s *server) tryAndStore(ctx context.Context, p oauth.Pending, token oauth.Token) (accountID int64, err error) {
 	imapServer, smtpServer := accounts.SignInServers(p, token)
 	imapErr, smtpErr := tryLogins(ctx, imapServer, smtpServer)
 	var refused *connect.Error

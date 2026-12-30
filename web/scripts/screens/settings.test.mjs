@@ -489,6 +489,50 @@ inBrowser("signing in at a provider leaves the page without a question", "/setti
   assert.equal(sent(api, "POST /oauth/google/start")[0].email, "neu@gmail.example");
 }, { google: [2] });
 
+const code = `${dialog}?.querySelector("[data-code]")?.innerText`;
+const questions = (api) => api.asked.filter((a) => a.startsWith("POST /oauth/code")).length;
+
+inBrowser("signing in with a code", "/settings/accounts/new", wide, async (page, api) => {
+  await until(page, field("Anbieter"));
+  await pick(page, "Anbieter", await ask(page, `[...${field("Anbieter")}.options].find((o) => o.text.startsWith("Outlook.com")).value`));
+  await type(page, "E-Mail-Adresse", "neu@outlook.example");
+  await click(page, "Mit Microsoft anmelden");
+  await until(page, `${code} === "ABCD2345E"`);
+  assert.deepEqual(await ask(page, `(() => { const a = ${dialog}.querySelector("a"); return [a.href, a.target, a.rel, document.activeElement === a]; })()`), ["https://microsoft.example/link", "_blank", "noreferrer", true]);
+  assert.match(await ask(page, `${dialog}.innerText`), /neu@outlook\.example[^]*gilt bis/);
+  // A click next to it is easily made after coming back, and must not end it.
+  await page.mouse(["down", 5, 5], ["up", 5, 5]);
+  assert.equal(await ask(page, `!!${dialog}`), true);
+  await until(page, `!${dialog} && ${at("/settings/accounts")} && document.body.innerText.includes("Du bist angemeldet.")`);
+  assert.deepEqual(page.questions(), []);
+  assert.equal(sent(api, "POST /oauth/microsoft/start")[0].email, "neu@outlook.example");
+  // It has the answer, and asks no more.
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(questions(api), 3);
+}, { microsoft: { ends: "well" } });
+
+inBrowser("signing in again with a code, which is refused", "/settings/accounts", phone, async (page, api) => {
+  await click(page, "Neu anmelden");
+  await until(page, `${code} === "ABCD2345E"`);
+  assert.equal(await ask(page, "document.documentElement.scrollWidth <= innerWidth"), true);
+  await until(page, `${dialog}?.querySelector("[role=alert]")`);
+  assert.equal(await ask(page, `!!${code}`), false);
+  await page.press("Escape");
+  await until(page, `!${dialog} && button("Neu anmelden")`);
+  assert.deepEqual(sent(api, "POST /oauth/microsoft/start")[0], { accountId: 2 });
+}, { microsoft: { accounts: [2], ends: "badly" } });
+
+inBrowser("closing the code gives up", "/settings/accounts", wide, async (page, api) => {
+  await click(page, "Neu anmelden");
+  await until(page, `${code} === "ABCD2345E"`);
+  await page.press("Escape");
+  await until(page, `!${dialog}`);
+  const asked = questions(api);
+  assert.ok(asked > 0);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(questions(api), asked);
+}, { microsoft: { accounts: [2], ends: "well" } });
+
 inBrowser("deleting a passkey asks who is there", "/settings/security", wide, async (page, api) => {
   await click(page, "iPhone löschen");
   await until(page, "document.querySelector('main [role=alert] button')");

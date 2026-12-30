@@ -141,7 +141,7 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/accounts/order", body: `{"ids":[$account]}`, code: "noAccount", writes: true},
 		{path: "/api/v1/accounts/order", body: `{"ids":[$ownAccount,$account]}`, code: "noAccount", writes: true},
 	},
-	"PUT /api/v1/accounts/{id}/pace":        {{path: "/api/v1/accounts/$account/pace", body: `{"syncFoldersMinutes":15}`, code: "noAccount", writes: true}},
+	"PUT /api/v1/accounts/{id}/pace": {{path: "/api/v1/accounts/$account/pace", body: `{"syncFoldersMinutes":15}`, code: "noAccount", writes: true}},
 	"GET /api/v1/accounts/{id}/status": {
 		{path: "/api/v1/accounts/$account/status", code: "noAccount"},
 	},
@@ -166,6 +166,7 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/oauth/providers":         nil,
 	"POST /api/v1/oauth/{provider}/start": {{path: "/api/v1/oauth/$provider/start", body: `{"accountId":$account}`, code: "noAccount", writes: true}},
 	"GET /api/v1/oauth/result":            nil,
+	"POST /api/v1/oauth/code":             nil, // only the session that started
 	"GET /api/v1/oauth/callback":          nil, // the state in it only counts for the session that started
 
 	"GET /api/v1/mailboxes": nil,

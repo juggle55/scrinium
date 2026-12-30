@@ -27,7 +27,7 @@ If a setting is wrong, Scrinium does not start, and its log says why.
 | `SCRINIUM_GOOGLE_CLIENT_ID` | | OAuth client for signing in with Google, see [Signing in with Google and Microsoft](oauth.md) |
 | `SCRINIUM_GOOGLE_CLIENT_SECRET_FILE` | | File with the secret of that client |
 | `SCRINIUM_MICROSOFT_CLIENT_ID` | | OAuth client for signing in with Microsoft, see [Signing in with Google and Microsoft](oauth.md) |
-| `SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE` | | File with the secret of that client |
+| `SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE` | | File with the secret of that client. Without one, users sign in with a code, and `SCRINIUM_PUBLIC_URL` is not needed for it |
 | `SCRINIUM_MICROSOFT_TENANT` | `common` | Who can sign in: `common`, `consumers` (personal accounts), `organizations` (work and school) or the id of a directory |
 
 ## Only with Docker Compose

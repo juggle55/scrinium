@@ -174,6 +174,8 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
 - **`swiping.ts` decides** where a row stays: closed, open from half of its actions on, or far enough for the outermost one at once.
 - **Anything else that is touched only closes it.** The click after that is swallowed within the list, so that nothing opens by mistake.
 - **From the left edge** a finger goes back, as everywhere on phones.
+- **The drawer** (`ui/Drawer.tsx`) follows a finger to the left, from anywhere on the page, and closes after a third of its width or a short and fast way (`closes` in `swiping.ts`). Scrolling, tapping and dragging
+  messages onto folders stay as they are.
 
 **The order of the accounts** (`ui/useSorting.ts`)
 

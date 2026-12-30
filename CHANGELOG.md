@@ -4,6 +4,7 @@
 
 - **Mail fits the screen** of phones and tablets: tables, columns and images with a fixed width wrap, and the text stays as large as it is. What cannot wrap gets smaller. "Original size" above the message
   shows it as it came.
+- **Swipe to the left to close the menu** on phones and tablets.
 
 ## v0.17.0
 

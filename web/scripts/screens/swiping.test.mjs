@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, happens, inBrowser, phone, until } from "../browser.mjs";
+import { ask, drawer, happens, inBrowser, phone, until } from "../browser.mjs";
 import { at, sent } from "../settings.mjs";
 import { notice } from "../writing.mjs";
 
@@ -144,4 +144,62 @@ inBrowser("in an account that is only read, nothing can be deleted", "/mailbox/1
   await aside(page, two, 120);
   await until(page, `${offered} === "Gelesen"`);
 }, { readOnly: [1] });
+
+// --- the menu -------------------------------------------------------------------
+
+const list = `${drawer}?.querySelector("nav")`;
+const openMenu = async (page) => {
+  await until(page, `${rows} && all("[data-menu]")[0]`);
+  await ask(page, "all('[data-menu]')[0].click()");
+  await until(page, `${drawer} && ${drawer}.getBoundingClientRect().x >= 0`);
+};
+const moved = "document.querySelector('dialog[open]').style.transform";
+/** Slowly, so that only the way counts. */
+const slowly = async (page, ...places) => {
+  for (const place of places) {
+    await page.fingers(place === null ? [] : [place]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+};
+
+for (const [what, size, from] of [["over the folders", phone, 250], ["next to it", phone, 370], ["on a tablet", { width: 820, height: 1000, finger: true }, 300]]) {
+  inBrowser(`the menu closes to the left, from ${what}`, "/mailbox/100", size, async (page) => {
+    const steps = await ask(page, "history.length");
+    await openMenu(page);
+    await page.fingers([[from, 300]], [[from - 20, 302]], [[from - 60, 304]]);
+    await until(page, `${moved} === "translateX(-60px)"`); // it follows
+    await slowly(page, [from - 150, 305], [from - 150, 305], [from - 150, 305], null);
+    await until(page, `!${drawer}`);
+    // Nothing was chosen, and it is no step to go back to.
+    assert.equal(await ask(page, "location.pathname"), "/mailbox/100");
+    assert.ok((await ask(page, "history.length")) <= steps + 1);
+    await openMenu(page); // and it can be opened again
+  });
+}
+
+inBrowser("a short way to the left leaves the menu open, and a fast one closes it", "/mailbox/100", phone, async (page) => {
+  await openMenu(page);
+  await slowly(page, [250, 300], [230, 300], [190, 300], [190, 300], [190, 300], null);
+  await until(page, `${moved} === ""`);
+  assert.equal(await ask(page, `!!${drawer}`), true);
+  await page.swipe([250, 300], [180, 302]);
+  await until(page, `!${drawer}`);
+});
+
+inBrowser("in the open menu, a finger still scrolls", "/mailbox/100", { width: 390, height: 500 }, async (page) => {
+  await openMenu(page);
+  await page.swipe([150, 400], [140, 250]);
+  await until(page, `${list}.scrollTop > 0`);
+  assert.equal(await ask(page, moved), "");
+  await page.swipe([100, 300], [250, 305]); // to the right
+  assert.equal(await ask(page, `!!${drawer} && ${moved} === ""`), true);
+});
+
+// On a page of its own: after scrolling, browsers take a tap for the end of that.
+inBrowser("in the open menu, a tap still chooses", "/mailbox/100", phone, async (page) => {
+  await openMenu(page);
+  const at = await ask(page, `(() => { const r = [...${list}.querySelectorAll("span[title]")].find((s) => s.title === "Archiv").getBoundingClientRect(); return [r.x + 20, r.y + 8]; })()`);
+  await page.fingers([at], []);
+  await until(page, `!${drawer} && location.pathname === "/all/archive"`);
+});
 });

@@ -20,7 +20,7 @@ import MessageFrame from "./MessageFrame";
 import { printFrame } from "./print";
 import { mailAccountsQuery, imageSendersQuery, mailboxesQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
-import { useScreen } from "./screen";
+import { useScreen, useTouch } from "./screen";
 import { oauthProvider } from "./presets";
 import { ruleFor } from "./rules.ts";
 import { areaPath } from "./settings/areas.ts";
@@ -39,6 +39,7 @@ import { NewsletterLine } from "./Unsubscribe";
 /** One opened message. Remount it to switch to another. */
 export default function MessageView({ id }: { id: number }) {
   const query = useQuery(messageQuery(id));
+  const fit = useFit();
   const loaded = query.isSuccess;
   useEffect(() => {
     if (loaded) {
@@ -50,9 +51,15 @@ export default function MessageView({ id }: { id: number }) {
     <article data-open className="flex min-h-0 flex-1 flex-col overflow-y-auto *:shrink-0">
       {query.isPending && <Loading />}
       {query.isError && <LoadFailed error={query.error} onRetry={() => query.refetch()} />}
-      {query.data && <MessageContent message={query.data} active whole={false} />}
+      {query.data && <MessageContent message={query.data} active whole={fit} />}
     </article>
   );
+}
+
+/** Phones and tablets have little room, and no way to make a window wider. There, a message that is too wide is made to fit. */
+function useFit(): boolean {
+  const phone = useScreen() === "phone";
+  return useTouch() || phone;
 }
 
 /** While a message is loading. It has the heading of the page. */
@@ -81,6 +88,7 @@ type ContentProps = {
 /** A message that is loaded. */
 export function MessageContent({ message: m, active, whole, among = false, showSubject = true }: ContentProps) {
   const phone = useScreen() === "phone";
+  const fit = useFit();
   const [plain, setPlain] = useState(false);
   const real = m.senderCheck === "real";
   const [remote, setRemote] = useState(m.senderListed && real);
@@ -259,7 +267,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
         // A new key makes a new frame: changing srcDoc would add a step to the
         // history.
         <div className={`wide:px-4 ${whole ? "" : "flex min-h-[max(16rem,50%)] flex-1 flex-col max-md:min-h-[85%]"}`}>
-          <MessageFrame key={images.dataUpdatedAt} whole={whole} srcDoc={page(fill(whole ? fixHeights(m.html) : m.html, images.data?.urls, t.message.earlier), whole ? wholeStyle : "")} />
+          <MessageFrame key={images.dataUpdatedAt} whole={whole} fit={fit} srcDoc={page(fill(whole ? fixHeights(m.html) : m.html, images.data?.urls, t.message.earlier), whole ? wholeStyle : "")} />
         </div>
       ) : (
         <div className="px-5 pb-4 text-reading break-words max-md:leading-[1.5625rem] md:px-6 wide:px-10">

@@ -160,6 +160,13 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
 - **A contact that has moved** is another one for the server, with another id. If it is open, the page goes on with that. Undo moves it back. While it is in the form, it cannot be dragged.
 - **Tests** use the mouse of the browser, which starts a real drag. During one, keys go to the system, so Escape is a command to the browser (`cancelDrag`).
 
+**Mail that is too wide** (`fitMessage.ts`)
+
+- **Only on phones and tablets,** where nobody can make the window wider. There, the frame of a message always has our origin and is as high as the message, because we have to look inside. It still runs no scripts.
+- **First it wraps:** tables, columns and boxes with a fixed width get no wider than the room there is, and images give way with their shape. The text stays as large as it is. **Then it shrinks,** if something
+  cannot wrap, down to 40 percent. Older browsers without `zoom` scroll sideways instead.
+- **"Original size"** takes all of it back. A phone that is turned begins anew. Printing uses a frame of its own, where nothing is changed.
+
 **Swiping messages** (`ui/SwipeRow.tsx`)
 
 - **To the left** are archive and delete, **to the right** read and star, as `aside` in `MessageList.tsx` decides from what is possible there. They are the actions behind the buttons, with
@@ -167,6 +174,8 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
 - **`swiping.ts` decides** where a row stays: closed, open from half of its actions on, or far enough for the outermost one at once.
 - **Anything else that is touched only closes it.** The click after that is swallowed within the list, so that nothing opens by mistake.
 - **From the left edge** a finger goes back, as everywhere on phones.
+- **The drawer** (`ui/Drawer.tsx`) follows a finger to the left, from anywhere on the page, and closes after a third of its width or a short and fast way (`closes` in `swiping.ts`). Scrolling, tapping and dragging
+  messages onto folders stay as they are.
 
 **The order of the accounts** (`ui/useSorting.ts`)
 

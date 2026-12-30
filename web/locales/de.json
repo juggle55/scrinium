@@ -489,6 +489,8 @@
       "failed": "Du lädst die Bilder dieses Absenders immer, aber laut deinem Mailserver stammt diese Nachricht vielleicht nicht von ihm.",
       "unknown": "Du lädst die Bilder dieses Absenders immer, aber niemand hat bestätigt, dass diese Nachricht von ihm stammt."
     },
+    "originalSize": "Originalgröße",
+    "fitScreen": "An den Bildschirm anpassen",
     "earlier": "Frühere Nachrichten anzeigen",
     "print": "Drucken",
     "printNew": "Ohne frühere Nachrichten",

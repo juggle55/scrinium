@@ -7,7 +7,7 @@ import { colorOf } from "../ui/Avatar";
 import { initials } from "./contacts.ts";
 
 /** Whose contacts are in an address book: those of an account, or of someone who shares them. */
-export type BookOrigin = { /** The same for all address books of one. */ key: string; name: string; initials: string; symbol?: string; color: string; book: AddressBook };
+export type BookOrigin = { /** The same for all address books of one. */ key: string; name: string; initials: string; symbol?: string; picture?: string; color: string; book: AddressBook };
 
 /** Finds whose an address book is. */
 export function useBookOrigin(): (id: number) => BookOrigin | undefined {

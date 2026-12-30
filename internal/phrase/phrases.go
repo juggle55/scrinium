@@ -99,6 +99,8 @@ var (
 	OtherAuthServer     = define("otherAuthServer")
 	BadColor            = define("badColor")
 	BadIcon             = define("badIcon")
+	BadPicture          = define("badPicture")
+	NoPicture           = define("noPicture")
 	EnterMailUser       = define("enterMailUser")
 	EnterMailPassword   = define("enterMailPassword")
 	BadHost             = define("badHost")

@@ -1,10 +1,16 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"maps"
 	"net"
 	"net/http"
@@ -25,6 +31,7 @@ import (
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/db/dbtest"
 	"github.com/juggle55/scrinium/internal/secrets"
+	"github.com/juggle55/scrinium/internal/shares"
 )
 
 const (
@@ -177,7 +184,7 @@ func changedAccount(change map[string]any) string {
 	mail := m["mail"].(map[string]any)
 	for k, v := range change {
 		in := mail
-		if slices.Contains([]string{"name", "color", "icon", "enabled", "readOnly", "password", "davPassword", "accountId", "dav", "mail"}, k) {
+		if slices.Contains([]string{"name", "color", "icon", "enabled", "readOnly", "password", "davPassword", "accountId", "dav", "mail", "newPicture"}, k) {
 			in = m
 		}
 		if in[k] = v; v == nil && k != "mail" {
@@ -281,6 +288,90 @@ func TestAccountIcons(t *testing.T) {
 	if _, err := s.db.Exec(`UPDATE accounts SET icon = 'unicorn'`); err == nil || !strings.Contains(err.Error(), "accounts_icon") {
 		t.Errorf("the database accepts any name: %v", err)
 	}
+}
+
+func TestAccountPictures(t *testing.T) {
+	t.Parallel()
+	s, alice, bob := newRouteServer(t)
+	list := func(who *http.Cookie, id string) string {
+		for _, a := range decode[[]accounts.Account](t, s.call(who, "GET", "/api/v1/accounts", "", 200)) {
+			if fmt.Sprint(a.ID) == id {
+				return a.Picture
+			}
+		}
+		return "no such account"
+	}
+	of := func(c color.Color) string {
+		m := image.NewNRGBA(image.Rect(0, 0, accounts.PictureSide, accounts.PictureSide))
+		draw.Draw(m, m.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+		var out bytes.Buffer
+		if err := png.Encode(&out, m); err != nil {
+			t.Fatal(err)
+		}
+		return base64.StdEncoding.EncodeToString(out.Bytes())
+	}
+	for _, id := range []string{alice["$account"], alice["$davAccount"]} { // also without mail
+		path := "/api/v1/accounts/" + id
+		s.call(s.alice, "GET", path+"/picture", "", 404)
+		red := decode[accounts.Account](t, s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"newPicture":%q}`, of(color.NRGBA{200, 0, 0, 255})), 200)).Picture
+		if red == "" || list(s.alice, id) != red {
+			t.Errorf("%s: %q, and in the list %q", id, red, list(s.alice, id))
+		}
+		got := s.call(s.alice, "GET", path+"/picture", "", 200)
+		h := got.Header()
+		if m, err := png.Decode(got.Body); err != nil || m.Bounds().Dx() != accounts.PictureSide || h.Get("Content-Type") != "image/png" ||
+			!strings.Contains(h.Get("Content-Security-Policy"), "sandbox") || h.Get("Cache-Control") != "private, no-cache" || h.Get("ETag") == "" {
+			t.Errorf("%s: %v %v", id, err, h)
+		}
+		// What is refused, or is about something else, changes nothing.
+		svg := base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
+		s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"name":"X","newPicture":%q}`, svg), 400)
+		s.call(s.alice, "PATCH", path, `{"icon":"home"}`, 200)
+		if now := list(s.alice, id); now != red {
+			t.Errorf("%s: %q now", id, now)
+		}
+		if blue := decode[accounts.Account](t, s.call(s.alice, "PATCH", path, fmt.Sprintf(`{"newPicture":%q}`, of(color.NRGBA{0, 0, 200, 255})), 200)).Picture; blue == red {
+			t.Errorf("%s: the same version for another picture", id)
+		}
+		s.call(s.bob, "GET", path+"/picture", "", 404)
+	}
+
+	// Those who share the whole account see it, and nobody else.
+	path := "/api/v1/accounts/" + alice["$account"]
+	share := func(what string) {
+		s.call(s.alice, "PUT", alice.fill("/api/v1/shares/"+what+"/")+bob["$user"], `{"permission":"read"}`, 204)
+	}
+	received := func(kind string) string {
+		for _, r := range decode[[]shares.Received](t, s.call(s.bob, "GET", "/api/v1/shared", "", 200)) {
+			if string(r.Kind) == kind {
+				return r.Picture
+			}
+		}
+		return "no such share"
+	}
+	share("mailbox/$mailbox")
+	s.call(s.bob, "GET", path+"/picture", "", 404)
+	if got := received("mailbox"); got != "" {
+		t.Errorf("a shared folder has %q", got)
+	}
+	share("account/$account")
+	s.call(s.bob, "GET", path+"/picture", "", 200)
+	if got := received("account"); got == "" || got != list(s.alice, alice["$account"]) {
+		t.Errorf("the shared account has %q", got)
+	}
+	s.call(s.bob, "PATCH", path, `{"newPicture":""}`, 404)
+	s.call(s.alice, "PATCH", path, `{"newPicture":""}`, 200)
+	if list(s.alice, alice["$account"]) != "" || received("account") != "" {
+		t.Error("it is still there")
+	}
+	s.call(s.bob, "GET", path+"/picture", "", 404)
+
+	// With a new account.
+	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", changedAccount(map[string]any{"email": "new@example.test", "newPicture": of(color.Black)}), 201))
+	if a.Picture == "" {
+		t.Error("a new account has no picture")
+	}
+	s.call(s.alice, "POST", "/api/v1/accounts", changedAccount(map[string]any{"email": "newer@example.test", "newPicture": "x"}), 400)
 }
 
 func TestAccountsWithoutOrWithOtherKey(t *testing.T) {

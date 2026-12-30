@@ -113,6 +113,7 @@ var apiTypes = []struct {
 	{"MailSettings", accounts.MailSettings{}},
 	{"DAVSettings", accounts.DAVSettings{}},
 	{"Passwords", accounts.Passwords{}},
+	{"PictureChange", accounts.PictureChange{}},
 	{"NewAccount", createRequest{}},
 	{"AccountChange", accountChange{}},
 	{"Sender", accounts.Sender{}},

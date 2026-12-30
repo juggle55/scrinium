@@ -20,7 +20,7 @@ for (const size of [wide, phone]) {
   inBrowser(`an icon is chosen in the form of an account, at ${size.width} px`, "/settings/accounts", size, async (page, api) => {
     await click(page, "Personal bearbeiten");
     await until(page, `${picker} && ${choice("Anfangsbuchstabe")}.checked`);
-    assert.equal(await ask(page, `${picker}.querySelectorAll("input").length`), 17);
+    assert.equal(await ask(page, `${picker}.querySelectorAll("input[type=radio]").length`), 24);
     // The names are there for screen readers and on hover, and each choice looks as it will.
     assert.deepEqual(await ask(page, `[...${picker}.querySelectorAll("label")].filter((l) => !l.title || l.title !== l.querySelector("input").ariaLabel).length`), 0);
     assert.equal(await ask(page, `[...${picker}.querySelectorAll("label")].every((l) => l.getBoundingClientRect().height >= ${size === phone ? 48 : 44} && l.getBoundingClientRect().width >= 44)`), true);
@@ -122,6 +122,151 @@ inBrowser("every icon can be seen at every size, on every colour, in every theme
     }
     return { seen, wrong: [...new Set(wrong)] };
   })()`);
-  assert.deepEqual(found, { seen: 18 * 16 * 6, wrong: [] });
+  assert.deepEqual(found, { seen: 18 * 23 * 6, wrong: [] });
 }, {});
+
+// --- pictures of one's own ------------------------------------------------------
+
+/** Chooses a file, as its text or as what the page makes. */
+const chooseFile = (page, name, type, content) =>
+  ask(page, `(async () => {
+    const input = ${picker}.querySelector("input[type=file]");
+    const data = new DataTransfer();
+    data.items.add(new File([${content}], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} }));
+    input.files = data.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+/** The colours of a picture in some places, as "r,g,b,a". */
+const colours = (page, png, places) =>
+  ask(page, `(async () => {
+    const image = new Image();
+    image.src = "data:image/png;base64,${png}";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [image.width, image.height];
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    return [image.width + "x" + image.height, ...${JSON.stringify(places)}.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data].join())];
+  })()`);
+const save = (page) => ask(page, "document.querySelector('main form').requestSubmit()");
+const own = choice("Dein eigenes Bild");
+const pictureIn = (el) => `${el}?.querySelector("span[aria-hidden=true] > span.rounded-full > img")`;
+const loaded = (el) => `(${pictureIn(el)}?.naturalWidth === 160 && ${pictureIn(el)}.complete)`;
+
+inBrowser("an SVG becomes a small picture, and its scripts and addresses come to nothing", "/settings/accounts/1", wide, async (page, api) => {
+  await until(page, picker);
+  assert.equal(await ask(page, `!!${own}`), false);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 50 50" onload="window.hacked = 1"><script>window.hacked = 2</script>
+    <image href="/api/v1/stolen" width="9" height="9"/><foreignObject width="1" height="1"><img xmlns="http://www.w3.org/1999/xhtml" src="x" onerror="window.hacked = 3"/></foreignObject>
+    <rect x="10" y="10" width="30" height="30" fill="#00cc00"/></svg>`;
+  await chooseFile(page, "logo.svg", "image/svg+xml", JSON.stringify(svg));
+  await until(page, `${own}?.checked`);
+  assert.equal(sent(api, "PATCH /accounts/1").length, 0);
+  await save(page);
+  await until(page, `button("Personal bearbeiten") && ${loaded("[...document.querySelectorAll('main li')].find((li) => li.innerText.includes('Personal'))")}`);
+  const [{ newPicture }] = sent(api, "PATCH /accounts/1");
+  assert.ok(!atob(newPicture).includes("script"));
+  // The square is whole, in a circle that shows the colour of the account around it.
+  assert.deepEqual(await colours(page, newPicture, [[80, 80], [30, 30], [130, 130], [2, 2], [80, 8]]), ["160x160", "0,204,0,255", "0,204,0,255", "0,204,0,255", "0,0,0,0", "0,0,0,0"]);
+  assert.equal(await ask(page, "window.hacked"), undefined);
+  assert.equal(api.asked.some((a) => a.includes("stolen")), false);
+  // Everywhere at once.
+  await page.run(`(history.pushState(null, "", "/"), dispatchEvent(new Event("popstate")))`);
+  await until(page, `${group("Personal")} && ${loaded(group("Personal"))} && !${pictureIn(group("Work"))}`);
+  await until(page, `${loaded("[...document.querySelectorAll('li[data-message] [data-account]')].find((m) => m.title === 'Personal')")}`);
+});
+
+/** One that works: a red square. */
+const redSquare = (page) => chooseFile(page, "red.svg", "image/svg+xml", `'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><path d="M0 0h10v10H0z" fill="#ff0000"/></svg>'`);
+
+inBrowser("an icon of a mail provider has the colour of the account, and stays chosen", "/settings/accounts/1", phone, async (page, api) => {
+  await until(page, picker);
+  const names = await ask(page, `[...${picker}.querySelectorAll("input[type=radio]")].map((i) => i.ariaLabel).slice(-7)`);
+  assert.deepEqual(names, ["Gmail", "Outlook.com", "Posteo", "mailbox.org", "Fastmail", "GMX", "Web.de"]);
+  await ask(page, `${choice("mailbox.org")}.closest("label").click()`);
+  await until(page, `${choice("mailbox.org")}.checked`);
+  await save(page);
+  const entry = "[...document.querySelectorAll('main li')].find((li) => li.innerText.includes('Personal'))";
+  await until(page, `button("Personal bearbeiten") && ${inside(entry)} === ${JSON.stringify(drawing("mailboxorg"))}`);
+  assert.equal(await ask(page, `getComputedStyle(${entry}.querySelector("span[aria-hidden=true] > span.rounded-full")).backgroundColor`), "rgb(181, 71, 58)");
+  assert.deepEqual(sent(api, "PATCH /accounts/1").map((a) => [a.icon, a.newPicture]), [["mailboxorg", undefined]]);
+  await click(page, "Personal bearbeiten");
+  await until(page, `${choice("mailbox.org")}?.checked`);
+});
+
+inBrowser("an icon or the letter takes the place of a picture, and it can come back", "/settings/accounts/1", phone, async (page, api) => {
+  await until(page, picker);
+  await redSquare(page);
+  await until(page, `${own}?.checked`);
+  assert.deepEqual(await ask(page, tooSmall(44)), []);
+  assert.equal(await ask(page, "document.documentElement.scrollWidth <= innerWidth"), true);
+  await ask(page, `${choice("Zuhause")}.closest("label").click()`);
+  await until(page, `${choice("Zuhause")}.checked && !${own}.checked`);
+  await ask(page, `${own}.closest("label").click()`);
+  await until(page, `${own}.checked`);
+  await save(page);
+  await until(page, "button('Personal bearbeiten')");
+  const [first] = sent(api, "PATCH /accounts/1");
+  // One colour alone goes up to the edges.
+  assert.deepEqual(await colours(page, first.newPicture, [[1, 80], [158, 80]]), ["160x160", "255,0,0,255", "255,0,0,255"]);
+
+  await click(page, "Personal bearbeiten");
+  await until(page, `${own}?.checked`);
+  await save(page); // nothing about the picture
+  await until(page, "button('Personal bearbeiten')");
+  await click(page, "Personal bearbeiten");
+  await until(page, `${own}?.checked`);
+  await ask(page, `${choice("Anfangsbuchstabe")}.closest("label").click()`);
+  await save(page);
+  await until(page, `button("Personal bearbeiten") && ${inside("[...document.querySelectorAll('main li')].find((li) => li.innerText.includes('Personal'))")} === "P"`);
+  assert.deepEqual(sent(api, "PATCH /accounts/1").slice(1).map((a) => a.newPicture), [undefined, ""]);
+});
+
+inBrowser("a file that is no picture says so, and changes nothing", "/settings/accounts/1", wide, async (page) => {
+  await until(page, picker);
+  const said = `${picker}.querySelector("[role=alert]")?.innerText.includes("kein Bild machen")`;
+  for (const [name, type, content] of [
+    ["note.txt", "text/plain", '"hello"'],
+    ["broken.png", "image/png", '"nothing"'],
+    ["broken.svg", "image/svg+xml", '"<svg"'],
+    ["empty.svg", "image/svg+xml", `'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"/>'`],
+    ["page.svg", "image/svg+xml", `'<html xmlns="http://www.w3.org/1999/xhtml"/>'`],
+  ]) {
+    await chooseFile(page, name, type, content);
+    await until(page, said);
+    assert.equal(await ask(page, `!!${own}`), false, name);
+    await redSquare(page); // which works, and takes the sentence away
+    await until(page, `${own}?.checked && !${said}`);
+    await page.reload();
+    await until(page, picker);
+  }
+});
+
+inBrowser("a photo and a logo on a ground of its own, with a new account", "/settings/accounts/new", wide, async (page, api) => {
+  await until(page, picker);
+  const drawn = (width, height, script) =>
+    `await (async () => { const c = document.createElement("canvas"); [c.width, c.height] = [${width}, ${height}]; const x = c.getContext("2d"); ${script}; return new Promise((r) => c.toBlob(r, "image/png")); })()`;
+  await chooseFile(page, "logo.png", "image/png", drawn(300, 100, `x.fillStyle = "#ffee00"; x.fillRect(0, 0, 300, 100); x.fillStyle = "#0000ff"; x.fillRect(100, 30, 100, 40)`));
+  await until(page, `${own}?.checked`);
+  await pick(page, "Was das Konto hat", "mail");
+  await type(page, "E-Mail-Adresse", "neu@example.org");
+  await type(page, "Passwort", "geheim");
+  await type(page, "Server", "imap.example.org").catch(() => {});
+  await ask(page, "document.querySelector('main form').noValidate = true");
+  await save(page);
+  await happens(() => sent(api, "POST /accounts").length === 1);
+  assert.deepEqual(await colours(page, sent(api, "POST /accounts")[0].newPicture, [[80, 80], [1, 80], [80, 1]]), ["160x160", "0,0,255,255", "255,238,0,255", "255,238,0,255"]);
+}, { builtinServer: "none" });
+
+inBrowser("signing in with Google keeps the picture", "/settings/accounts/new", wide, async (page, api) => {
+  await until(page, field("Was das Konto hat"));
+  await pick(page, "Was das Konto hat", "mail");
+  await pick(page, "Anbieter", await ask(page, `[...${field("Anbieter")}.options].find((o) => o.text === "Gmail").value`));
+  await type(page, "E-Mail-Adresse", "neu@gmail.example");
+  await redSquare(page);
+  await until(page, `${own}?.checked`);
+  await click(page, "Mit Google anmelden");
+  await happens(() => sent(api, "POST /oauth/google/start").length === 1);
+  assert.ok(sent(api, "POST /oauth/google/start")[0].newPicture.length > 100);
+}, { google: [2] });
 });

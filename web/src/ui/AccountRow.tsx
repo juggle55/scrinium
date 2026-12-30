@@ -15,6 +15,8 @@ type Props = {
   initials?: string;
   /** In place of them: the icon that the user has chosen for the account. */
   symbol?: string;
+  /** The address of one, in place of both. */
+  picture?: string;
   /** In place of the round button, for what is no account. */
   icon?: IconName;
   /** Without one, it follows from the name, as for people. */
@@ -45,7 +47,7 @@ type Props = {
 };
 
 /** An account or a share in the column: an arrow that opens what is in it, its round button, and its name. */
-export function AccountRow({ name, title, initials = "", symbol, icon, color, shared, faint, alert, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, open, onToggle, toggleLabel, action, children, drop }: Props) {
+export function AccountRow({ name, title, initials = "", symbol, picture, icon, color, shared, faint, alert, count = 0, countLabel = "", countKind = "strong", current = false, onSelect, open, onToggle, toggleLabel, action, children, drop }: Props) {
   const size = useScreen() === "phone" ? 32 : 28;
   const arrow = <Icon name={open ? "chevronDown" : "chevronRight"} size={16} />;
   return (
@@ -75,7 +77,7 @@ export function AccountRow({ name, title, initials = "", symbol, icon, color, sh
           </span>
         ) : (
           <span className="relative flex shrink-0 [--around:var(--surface-side)]">
-            <Avatar initials={initials} symbol={symbol} name={name} color={color} size={size} shared={shared} className={faint ? "opacity-50" : ""} />
+            <Avatar initials={initials} symbol={symbol} picture={picture} name={name} color={color} size={size} shared={shared} className={faint ? "opacity-50" : ""} />
             {alert && <AlertMark />}
           </span>
         )}

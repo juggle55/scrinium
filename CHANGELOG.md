@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.18.0
+
+- **Your own picture for an account:** choose an SVG, PNG, JPEG, WebP or GIF below the icons in the settings of the account. It shows on the round button everywhere, also for those with whom you share the
+  whole account. Your browser makes a small picture of the file, and only that is stored.
+- **Icons for mail providers,** next to the others: Gmail, Outlook.com, Posteo, mailbox.org, Fastmail, GMX and Web.de. They are drawn for Scrinium and are not the logos.
+
 ## v0.17.0
 
 - **Sort your accounts** in the settings under "Accounts": drag one by its handle, or click on the handle for "Move up" and "Move down". Mail, calendars, tasks and contacts follow the order,
@@ -12,6 +18,7 @@
 - **Sign in to Outlook.com with a code:** Scrinium shows a code, you enter it on Microsoft's page, and the account is there. This needs no `https://` address and no client secret that expires.
   Whoever runs Scrinium registers it at Microsoft once and sets `SCRINIUM_MICROSOFT_CLIENT_ID`, see [Signing in without a password](docs/oauth.md#personal-accounts-with-a-code).
   With a client secret, everything stays as it was.
+- **Deleting an event, a task or a contact** that is already gone, for example because you have deleted it on your phone, no longer says that it was changed elsewhere.
 
 ## v0.16.3
 

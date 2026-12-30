@@ -142,6 +142,12 @@ func (s *Store) SignIn(ctx context.Context, p oauth.Pending, t oauth.Token) (Acc
 	if err != nil {
 		return Account{}, err
 	}
+	if p.AccountID == 0 && p.Picture != nil {
+		// The account is there without it, too.
+		if a.Picture, err = s.SetPicture(ctx, p.UserID, a.ID, p.Picture); err != nil {
+			slog.Error("cannot store the picture of an account", "account", a.ID, "err", err)
+		}
+	}
 	at := s.accessToken(a.ID)
 	if at.acquire(ctx) == nil {
 		at.sealed, at.token = a.mailLogin.SecretEnc, t

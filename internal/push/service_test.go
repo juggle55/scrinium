@@ -248,6 +248,7 @@ func (e *env) devices() int {
 func TestNewMail(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
+	e.service.opts.Interval = 2 * time.Second // on a busy computer, the two deliveries below are not close to each other
 	ids := e.deliver("Ada: Lunch?")
 	first := fmt.Sprintf("Ada|Lunch?|/m/%d", ids[0])
 	e.eventually(first)

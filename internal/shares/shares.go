@@ -85,6 +85,8 @@ type Received struct {
 	Color        string `json:"color"`
 	// Icon is that of a shared account, if its owner has chosen one.
 	Icon accounts.Icon `json:"icon,omitempty"`
+	// Picture is the version of its picture, which goes before the icon.
+	Picture string `json:"picture,omitempty"`
 	// HasInbox means that InInbox and Notify are about something.
 	HasInbox bool  `json:"hasInbox"`
 	State    State `json:"state,omitempty"`
@@ -227,7 +229,7 @@ func (s *Store) With(ctx context.Context, userID int64) ([]Received, error) {
 		}
 		list = append(list, Received{
 			ID: r.ID, Kind: Kind(r.Kind), Owner: r.Owner, Name: r.Title, Account: r.Account, Permission: p, Choice: Choice{r.Hidden, r.InInbox, r.Notify, r.Remind},
-			AccountID: r.AccountID, MailboxID: r.MailboxID, Color: r.Color, Icon: accounts.Icon(r.Icon), HasInbox: r.HasInbox, State: state, CollectionID: r.CollectionID, OwnerID: r.OwnerID, DAVAccount: r.CollectionAccountID,
+			AccountID: r.AccountID, MailboxID: r.MailboxID, Color: r.Color, Icon: accounts.Icon(r.Icon), Picture: r.Picture, HasInbox: r.HasInbox, State: state, CollectionID: r.CollectionID, OwnerID: r.OwnerID, DAVAccount: r.CollectionAccountID,
 		})
 	}
 	return list, err

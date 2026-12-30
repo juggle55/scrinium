@@ -3,7 +3,7 @@ import { inAccount } from "../AccountSections";
 import { showDialog } from "../actions";
 import type { DropTarget } from "../drop.ts";
 import { DropRow, OpeningRow } from "../DropRow";
-import { buttonOf, type MailAccount } from "../accounts.ts";
+import { buttonOf, pictureOf, type MailAccount } from "../accounts.ts";
 import type { Mailbox, Role } from "../api";
 import { useNow } from "../calendar/shown";
 import { initials } from "../contacts/contacts.ts";
@@ -211,6 +211,7 @@ function SharedFolders({ share, place, chosen, fold }: { share: MailShare; place
         title={[shareLabel(share), share.mailboxId && share.account].filter(Boolean).join(", ")}
         initials={initials({ name: share.owner, firstName: "", lastName: "" })}
         symbol={share.icon}
+        picture={pictureOf(share.accountId, share.picture)}
         color={share.color}
         shared
         faint={share.state === "paused"}

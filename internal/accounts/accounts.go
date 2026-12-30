@@ -48,6 +48,8 @@ type Account struct {
 	Icon     Icon   `json:"icon"` // empty for its letter
 	Enabled  bool   `json:"enabled"`
 	ReadOnly bool   `json:"readOnly"`
+	// Picture goes before the icon. It is empty without one, and otherwise another text for each picture.
+	Picture string `json:"picture,omitempty"`
 	Pace
 	Mail *Mail `json:"mail"` // null if it has none
 	DAV  *DAV  `json:"dav"`  // the same for calendars, contacts and tasks
@@ -242,7 +244,7 @@ func (s *Store) load(ctx context.Context, q *queries.Queries, userID, id int64) 
 		return nil, err
 	}
 	for _, r := range rows {
-		a := stored{Account: Account{ID: r.ID, Name: r.Name, Color: r.Color, Icon: Icon(r.Icon), Enabled: r.Enabled, ReadOnly: r.ReadOnly,
+		a := stored{Account: Account{ID: r.ID, Name: r.Name, Color: r.Color, Icon: Icon(r.Icon), Enabled: r.Enabled, ReadOnly: r.ReadOnly, Picture: r.Picture,
 			Pace: Pace{SyncFoldersMinutes: r.SyncFoldersMinutes, SyncDAVMinutes: r.SyncDavMinutes}}}
 		if i := slices.IndexFunc(mails, func(m queries.MailSettingsRow) bool { return m.AccountID == r.ID }); i >= 0 {
 			a.mailLogin = byID[mails[i].LoginID]

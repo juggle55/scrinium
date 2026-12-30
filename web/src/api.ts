@@ -12,7 +12,7 @@ export type * from "./apiTypes.ts";
 
 export type SignInStart =
   | { accountId: number }
-  | { email: string; name: string; color: string; icon: AccountIcon; readOnly: boolean };
+  | { email: string; name: string; color: string; icon: AccountIcon; newPicture?: string; readOnly: boolean };
 
 export type NewDraft =
   /** From the default address of the account, unless it is from another one. */

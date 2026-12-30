@@ -11,8 +11,8 @@ export type ShareTarget = { kind: ShareKind; id: number; name: string };
 export const nameOf = (name: string) => (name.toUpperCase() === "INBOX" ? t.folders.inbox : name);
 
 /** What the small button of an account shows in a list, or that of whoever shares the message. */
-export const markOf = ({ name, color, icon, shared }: Origin) =>
-  shared ? { name: shareLabel(shared), initials: initials({ name: shared.owner, firstName: "", lastName: "" }), symbol: icon, color } : { name, ...buttonOf({ name, color, icon }) };
+export const markOf = ({ name, color, icon, picture, shared }: Origin) =>
+  shared ? { name: shareLabel(shared), initials: initials({ name: shared.owner, firstName: "", lastName: "" }), symbol: icon, picture, color } : { name, ...buttonOf({ name, color, icon }), picture };
 
 /** What is shared, and by whom: "Inbox, shared by anna". */
 export const shareLabel = (s: ReceivedShare) => t.received.label({ name: nameOf(s.name), owner: s.owner });

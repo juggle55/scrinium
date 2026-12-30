@@ -24,10 +24,20 @@ const (
 	IconLetter Icon = "letter"
 	IconTool   Icon = "tool"
 	IconLeaf   Icon = "leaf"
+
+	// For mail providers. These are drawings of ours and not the logos.
+	IconGmail      Icon = "gmail"
+	IconOutlook    Icon = "outlook"
+	IconPosteo     Icon = "posteo"
+	IconMailboxOrg Icon = "mailboxorg"
+	IconFastmail   Icon = "fastmail"
+	IconGMX        Icon = "gmx"
+	IconWebDe      Icon = "webde"
 )
 
 // Icons are all of them.
 var Icons = []Icon{NoIcon, IconHome, IconWork, IconPeople, IconFamily, IconSchool, IconShop, IconTravel, IconMoney, IconHealth,
-	IconSport, IconMusic, IconStar, IconGlobe, IconLetter, IconTool, IconLeaf}
+	IconSport, IconMusic, IconStar, IconGlobe, IconLetter, IconTool, IconLeaf,
+	IconGmail, IconOutlook, IconPosteo, IconMailboxOrg, IconFastmail, IconGMX, IconWebDe}
 
 func (i Icon) valid() bool { return slices.Contains(Icons, i) }

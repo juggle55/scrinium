@@ -33,12 +33,13 @@ func (s *server) oauthProviders(context.Context, none) ([]oauth.Provider, error)
 
 // signInRequest is for a new account, or for one that signs in again.
 type signInRequest struct {
-	Email     string        `json:"email,omitempty"`
-	Name      string        `json:"name,omitempty"`
-	Color     string        `json:"color,omitempty"`
-	Icon      accounts.Icon `json:"icon,omitempty"`
-	ReadOnly  bool          `json:"readOnly,omitempty"` // only for a new one
-	AccountID int64         `json:"accountId,omitempty"`
+	Email string        `json:"email,omitempty"`
+	Name  string        `json:"name,omitempty"`
+	Color string        `json:"color,omitempty"`
+	Icon  accounts.Icon `json:"icon,omitempty"`
+	accounts.PictureChange
+	ReadOnly  bool  `json:"readOnly,omitempty"` // only for a new one
+	AccountID int64 `json:"accountId,omitempty"`
 }
 
 // signInResponse has one of them.
@@ -70,8 +71,12 @@ func (s *server) startSignIn(ctx context.Context, in signInAt) (out signInRespon
 			return out, err
 		}
 	}
+	picture, err := req.PNG()
+	if err != nil {
+		return out, err
+	}
 	pending := oauth.Pending{Provider: provider, UserID: userID(ctx),
-		AccountID: req.AccountID, Email: req.Email, Name: req.Name, Color: req.Color, Icon: string(req.Icon), ReadOnly: req.ReadOnly}
+		AccountID: req.AccountID, Email: req.Email, Name: req.Name, Color: req.Color, Icon: string(req.Icon), Picture: picture, ReadOnly: req.ReadOnly}
 	if err := s.opts.Accounts.PrepareSignIn(ctx, &pending); err != nil {
 		return out, err
 	}

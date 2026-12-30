@@ -22,7 +22,7 @@ remember. A mistake in a migration of the first costs time, one in the second co
 flowchart LR
     users --> sessions --> push_devices
     users --> accounts & drafts & shares & templates
-    accounts --> logins & mail_settings & dav_settings
+    accounts --> logins & mail_settings & dav_settings & account_pictures
     accounts --> senders & later & awaited & draft_copies & outbox
     drafts --> uploads
     accounts --> mailboxes --> messages
@@ -38,7 +38,7 @@ flowchart LR
     classDef only fill:#fde68a,stroke:#b45309,color:#111
     classDef both fill:#e9d5ff,stroke:#7e22ce,color:#111
     class mailboxes,messages,conversation_ids,addresses,dav_objects,events,tasks,contacts,contact_groups,event_texts,contact_emails,contact_categories,contact_group_members cache
-    class users,sessions,push_devices,accounts,drafts,shares,templates,logins,mail_settings,dav_settings,senders,later,awaited,draft_copies,outbox,uploads,subscriptions only
+    class users,sessions,push_devices,accounts,drafts,shares,templates,logins,mail_settings,dav_settings,account_pictures,senders,later,awaited,draft_copies,outbox,uploads,subscriptions only
     class dav_collections both
 ```
 
@@ -72,6 +72,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 | Table | What for | Belongs to | How large, and what cleans it up |
 |-------|----------|------------|----------------------------------|
 | `accounts` | name, colour, icon, place in the order, how often to look, and whether it is paused or read-only | user | a row each |
+| `account_pictures` | the picture on the round button, as PNG of 160 pixels | account | one for each that has one, up to 110 kB |
 | `logins` | how Scrinium signs in: user name, sealed secret, and the places that it was entered for | account | one or two each. Mail and calendars can share one |
 | `mail_settings` | the address, the servers, and what is only about mail: folders by name, what was last seen of the rules | account | a row for each that has mail |
 | `dav_settings` | the address of the calendar server, or that it is the built-in one | account | a row for each that has calendars and contacts |

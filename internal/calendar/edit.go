@@ -222,8 +222,18 @@ func (d *Editor) explain(ctx context.Context, err error, userID, id int64, key s
 }
 
 // Delete removes an event or some occurrences. undo brings it back, unless
-// participants are told that it is cancelled.
+// participants are told that it is cancelled. What is gone already, on the server or by a
+// sync that has noticed it, counts as deleted, unless the participants should hear of it.
 func (d *Editor) Delete(ctx context.Context, userID, id int64, r EventRemoval, loc *time.Location) (undo string, letters []Letter, err error) {
+	undo, letters, err = d.delete(ctx, userID, id, r, loc)
+	var conflict *Conflict
+	if errors.As(err, &conflict) && conflict.Current == nil && r.Notify != SendNotices {
+		return "", nil, nil
+	}
+	return undo, letters, err
+}
+
+func (d *Editor) delete(ctx context.Context, userID, id int64, r EventRemoval, loc *time.Location) (undo string, letters []Letter, err error) {
 	s, o, err := d.dav.Open(ctx, userID, id, r.ETag)
 	if err != nil {
 		return "", nil, d.explain(ctx, err, userID, id, r.Key, r.Only, loc)

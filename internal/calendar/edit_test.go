@@ -260,6 +260,12 @@ func TestEditConflicts(t *testing.T) {
 			t.Errorf("deleted: %+v", current)
 		}
 		b.check("mine")
+		// Whoever deletes it, too, has what they wanted, unless others should hear of it.
+		if undo, letters, err := b.editor.Delete(context.Background(), 1, second.EventID, EventRemoval{ETag: second.ETag}, time.UTC); err != nil || undo != "" || letters != nil {
+			t.Errorf("deleting what is gone: %q %v %v", undo, letters, err)
+		}
+		_, _, err = b.editor.Delete(context.Background(), 1, second.EventID, EventRemoval{ETag: second.ETag, Notify: SendNotices}, time.UTC)
+		b.conflict("deleting what is gone, and telling others", err)
 	})
 }
 

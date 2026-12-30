@@ -30,8 +30,9 @@ const (
 
 	// The owner would hear the same: the event in the test is no series, and the contact
 	// has no photo.
-	noSeries = "noEvent"
-	noPhoto  = "noContact"
+	noSeries  = "noEvent"
+	noPhoto   = "noContact"
+	noPicture = "noPicture"
 )
 
 // shareResult is what happens with a share to read, and with one to write.
@@ -44,6 +45,7 @@ var whenShared = map[string][]shareResult{
 	"POST /api/v1/accounts/test":                    {{likeNothing, likeNothing}},
 	"PATCH /api/v1/accounts/{id}":                   {{likeNothing, likeNothing}},
 	"DELETE /api/v1/accounts/{id}":                  {{likeNothing, likeNothing}},
+	"GET /api/v1/accounts/{id}/picture":             {{noPicture, noPicture}}, // allowed, but there is none
 	"GET /api/v1/accounts/{id}/status":              {{likeNothing, likeNothing}},
 	"GET /api/v1/accounts/{id}/rules":               {{reading, owner}},
 	"PUT /api/v1/accounts/{id}/rules":               {{reading, owner}},

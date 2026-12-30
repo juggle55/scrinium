@@ -91,10 +91,10 @@ inBrowser("anything else closes it, and opens nothing", "/mailbox/100", phone, a
   await open(two);
   assert.equal(await ask(page, "document.querySelectorAll('[data-swiped]:not([inert])').length"), 1);
   await aside(page, two, 100); // back
-  await until(page, none);
+  await until(page, "!document.querySelector('[data-swiped]:not([inert])')");
   assert.equal(await ask(page, "location.pathname"), "/mailbox/100");
   assert.deepEqual(actions(api), []);
-  // After all that, a tap opens a message as before.
+  // After all that, a tap opens a message as before, also right after.
   await tap(page, three);
   await until(page, at(`/mailbox/100/m/${three}`));
 });

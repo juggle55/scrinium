@@ -83,6 +83,7 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/accounts/test":                    {needsServer},
 	"POST /api/v1/accounts/refresh":                 {takesNothing},
 	"POST /api/v1/accounts/calendar-server":         {takesNothing},
+	"POST /api/v1/accounts/mail-server":             {takesNothing},
 	"PATCH /api/v1/accounts/{id}":                   {onlyHere},
 	"DELETE /api/v1/accounts/{id}":                  {onlyHere}, // but not while it has messages to send
 	"PUT /api/v1/accounts/{id}/rules":               {account},

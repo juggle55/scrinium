@@ -5,7 +5,7 @@ import { applyPending, notify, useActionState, type Target } from "./actions";
 import { isBadRequest, type MessagePage } from "./api";
 import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversations.ts";
 import ConversationView from "./ConversationView";
-import { draggable } from "./dragging";
+import { draggable, holdable } from "./dragging";
 import { insteadOfForm } from "./drafts";
 import { useHoldable } from "./holding.ts";
 import { t } from "./i18n";
@@ -356,11 +356,11 @@ export default function MessageList({
                     <li
                       key={row.key}
                       data-message={m.id}
-                      {...draggable(() => drag(m))}
+                      {...draggable(() => drag(m), () => selection.toggle(m.id))}
                       aria-posinset={row.index + 1}
                       aria-setsize={hasNextPage ? -1 : messages.length}
                       onFocus={() => onFocus(m.id)}
-                      className="absolute inset-x-0 top-0"
+                      className={`absolute inset-x-0 top-0 ${holdable}`}
                       style={{ height: rowHeight, transform: `translateY(${row.start - head}px)` }}
                     >
                       <SwipeRow actions={selecting ? undefined : () => aside(m.members)}>

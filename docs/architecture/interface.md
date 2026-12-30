@@ -144,9 +144,26 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
 - **`dragging.ts` has the browser's side.** Pages may only read what is dragged after the drop, so it is kept in memory, and `dataTransfer` has a type of our own with ids. Nothing
   comes from other programs or windows, and nothing goes to them. `DropRow` is a row of the column that takes something, `OpeningRow` an account that opens after 0.6 s.
 - **Without a column,** resting on the title of the list opens the drawer. It closes after the drop, and only then something happens, because the drawer is an entry in the history.
-- **A finger drags nothing:** `draggable` is only set once a mouse or a pen is down. Moving is in the menu, and `v` opens the same dialog from the keyboard.
+- **A finger holds first.** Browsers drag nothing with a finger, or each in its own way. So after 0.4 seconds in the same place `hold` lifts the row, and tells what is below the finger the same as
+  browsers do with a mouse: `DropRow` and the others do not know the difference. Where the folders have no column, the drawer opens as soon as the finger moves. A message that is
+  only held is selected, and a contact opens. A second finger gives up. `holding.ts` has what this shares with the calendar and the swiping: `useHoldable` belongs to whatever scrolls around such rows.
+- **Without a pointer,** moving is in the menu, and `v` opens the same dialog.
 - **A contact that has moved** is another one for the server, with another id. If it is open, the page goes on with that. Undo moves it back. While it is in the form, it cannot be dragged.
 - **Tests** use the mouse of the browser, which starts a real drag. During one, keys go to the system, so Escape is a command to the browser (`cancelDrag`).
+
+**Swiping messages** (`ui/SwipeRow.tsx`)
+
+- **To the left** are archive and delete, **to the right** read and star, as `aside` in `MessageList.tsx` decides from what is possible there. They are the actions behind the buttons, with
+  their questions and undo. While messages are selected, no row moves.
+- **`swiping.ts` decides** where a row stays: closed, open from half of its actions on, or far enough for the outermost one at once.
+- **Anything else that is touched only closes it.** The click after that is swallowed within the list, so that nothing opens by mistake.
+- **From the left edge** a finger goes back, as everywhere on phones.
+
+**The order of the accounts** (`ui/useSorting.ts`)
+
+- The list in the settings can be sorted by a handle, with a mouse or a finger, or with the menu that a click on it opens. `accounts.position` has the order, and `GET /accounts` returns it, so every
+  list that goes through the accounts has it, too. `defaultSender` takes the first account that can send.
+- The page shows the new order before the server has it. Accounts that are missing in the request come last.
 
 **The form for writing**
 

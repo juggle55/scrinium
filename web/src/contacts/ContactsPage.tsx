@@ -3,7 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { notify } from "../actions";
 import { api, type Contact, type ContactGroup, type ContactOrder } from "../api";
-import { draggable } from "../dragging";
+import { draggable, holdable } from "../dragging";
+import { useHoldable } from "../holding.ts";
 import { insteadOfForm } from "../drafts";
 import { locale, t } from "../i18n";
 import { ListDivider, listColumn } from "../ListDivider";
@@ -288,6 +289,7 @@ function Rows({ contacts, selected, isOpen, writing, hidden, floating, edited, o
   const phone = useScreen() === "phone";
   const height = useMemo(() => pixels(phone ? personRowHeight.phone : personRowHeight.computer), [phone]);
   const scroller = useRef<HTMLDivElement>(null);
+  useHoldable(scroller);
   const virtualizer = useVirtualizer({
     count: contacts.length,
     getScrollElement: () => scroller.current,
@@ -320,11 +322,11 @@ function Rows({ contacts, selected, isOpen, writing, hidden, floating, edited, o
             <li
               key={row.key}
               data-contact={c.id}
-              {...(c.id !== edited && draggable(() => ({ what: { contact: c }, label: c.name || t.contacts.noName })))}
+              {...(c.id !== edited && draggable(() => ({ what: { contact: c }, label: c.name || t.contacts.noName }), () => onOpen(c.id)))}
               aria-posinset={row.index + 1}
               aria-setsize={contacts.length}
               onFocus={() => onFocus(c.id)}
-              className="absolute inset-x-0 top-0"
+              className={`absolute inset-x-0 top-0 ${holdable}`}
               style={{ height, transform: `translateY(${row.start}px)` }}
             >
               <PersonRow name={c.name || t.contacts.noName} detail={secondLine(c)} current={c.id === selected} tabStop={row.index === tabStop} origin={originOf?.(c.addressBookId)} onOpen={() => onOpen(c.id)}>

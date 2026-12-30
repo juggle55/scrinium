@@ -89,7 +89,7 @@ Share a mail folder, a calendar or an address book with others on the same Scrin
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/phone-dark.svg"><img src="docs/images/icons/phone-light.svg" width="28" height="28" alt=""></picture>
 
 **On your phone**<br>
-Install it from the browser, with notifications. Your phone's own calendar can use the same calendars.
+Install it from the browser, with notifications. Swipe messages, or hold and drag them onto folders. Your phone's own calendar can use the same calendars.
 
 </td>
 <td valign="top">

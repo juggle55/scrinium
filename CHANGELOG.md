@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.17.0
+
+- **Sort your accounts** in the settings under "Accounts": drag one by its handle, or click on the handle for "Move up" and "Move down". Mail, calendars, tasks and contacts follow the order,
+  on all your devices. New messages come from the first account that can send, so the order also decides about that.
+- **Swipe messages** on phones and tablets: to the left for "Archive" and "Delete", to the right for "Read" and "Star". Swipe further, and the outermost one happens at once. What leaves the
+  list can be undone.
+- **Hold and drag with a finger:** hold a message until it lifts, and the folders open as soon as you move it. Drop it on one of them, as with a mouse. Contacts go onto address books and groups
+  in the same way. A message that you only hold is selected.
+- **The button that deletes an account** is red, and next to the others.
+
 ## v0.16.3
 
 - **A new icon:** an envelope with three strips, for mail, calendar and contacts. It is in the browser tab, on the login and in "About Scrinium". Where Scrinium is installed as an app,

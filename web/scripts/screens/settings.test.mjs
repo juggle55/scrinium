@@ -376,16 +376,13 @@ for (const [size, dark] of [[phone, false], [{ width: 768 }, true], [{ width: 10
     })()`);
     assert.deepEqual(shows, {
       parts: parts.length, react: true, hidden: true, links: ["https://github.com/juggle55/scrinium _blank noreferrer", "/licenses.txt _blank noreferrer"],
-      logo: ["/icon.svg 96", "/capsa.svg 200"], sideways: false,
+      logo: ["/icon.svg 96"], sideways: false,
     });
     await ask(page, "document.querySelector('main summary').click()");
     await until(page, "visible(document.querySelector('main details p'))");
     const words = (text) => text.replace(/\s+/g, " ").trim();
     assert.equal(words(await ask(page, "document.querySelector('main details p').innerText")), words(own));
     assert.match(await page.run("fetch('/licenses.txt').then((r) => r.text())"), /SIL OPEN FONT LICENSE/i);
-    // The old picture is only there.
-    await ask(page, "document.querySelector('img[src=\"/capsa.svg\"]').scrollIntoView()");
-    await until(page, "document.querySelector('img[src=\"/capsa.svg\"]').naturalWidth > 0");
     assert.deepEqual(await ask(page, tooSmall(44)), []);
   });
 }

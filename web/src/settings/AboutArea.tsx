@@ -38,10 +38,7 @@ export default function AboutArea() {
         </LinkButton>
       </Section>
       <Section title={t.about.name}>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          <img src="/capsa.svg" alt="" loading="lazy" className="size-50" />
-          <p className="min-w-0 flex-1 basis-60">{t.about.nameText}</p>
-        </div>
+        <p>{t.about.nameText}</p>
       </Section>
       <Section title={t.about.others} about={t.about.othersNote}>
         <ul className="grid gap-x-8 gap-y-1.5 text-14 @lg:grid-cols-2">

@@ -117,7 +117,7 @@ inBrowser("dropping can be taken back", "/mailbox/100", { ...wide, height: 1200 
   await carry(page, row("Büro"));
   await letGo(page, row("Büro"));
   await until(page, `${labels(one)}.includes("Büro")`);
-  await ask(page, "[...document.querySelectorAll('[role=status].fixed button')].find((b) => b.innerText === 'Rückgängig').click()");
+  await click(page, "Rückgängig"); // once the server has answered
   await until(page, `!${labels(one)}.includes("Büro")`);
   assert.deepEqual(actions(api).map((a) => [a.ids, a.action]), [[[one], "tag"], [[one], "untag"]]);
 }, some);

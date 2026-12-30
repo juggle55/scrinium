@@ -182,8 +182,13 @@ inBrowser("a short way to the left leaves the menu open, and a fast one closes i
   await slowly(page, [250, 300], [230, 300], [190, 300], [190, 300], [190, 300], null);
   await until(page, `${moved} === ""`);
   assert.equal(await ask(page, `!!${drawer}`), true);
-  await page.swipe([250, 300], [180, 302]);
+  await page.flick([250, 300], [180, 302], 120);
   await until(page, `!${drawer}`);
+  // The same way in more time is not fast.
+  await openMenu(page);
+  await page.flick([250, 300], [180, 302], 600);
+  await until(page, `${moved} === ""`);
+  assert.equal(await ask(page, `!!${drawer}`), true);
 });
 
 inBrowser("in the open menu, a finger still scrolls", "/mailbox/100", { width: 390, height: 500 }, async (page) => {

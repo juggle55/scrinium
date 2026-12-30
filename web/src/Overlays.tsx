@@ -14,6 +14,7 @@ import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { PutAway, RemindMe, SendLater } from "./SendLater";
 import ShareDialog from "./ShareDialog";
+import SignInCode from "./SignInCode";
 import { mailAccountsQuery, mailboxesQuery } from "./queries";
 import { PickTemplate, SaveTemplate } from "./Templates";
 import TaskListDialog from "./tasks/TaskListDialog";
@@ -130,6 +131,7 @@ export default function Overlays() {
       {dialog?.kind === "group" && <GroupDialog group={dialog.group} />}
       {dialog?.kind === "groupMembers" && <GroupMembers group={dialog.group} />}
       {dialog?.kind === "groupsOf" && <GroupsOf contact={dialog.contact} />}
+      {dialog?.kind === "signInCode" && <SignInCode {...dialog} />}
       {dialog?.kind === "shortcuts" && (
         <Modal title={t.shortcuts.title}>
           <ShortcutList list={shortcuts} />

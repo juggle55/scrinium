@@ -125,6 +125,8 @@ var (
 	RenewalFailed       = define("renewalFailed")
 	ClientSecretExpired = define("clientSecretExpired")
 	ClientRefused       = define("clientRefused")
+	ClientUnknown       = define("clientUnknown")
+	CodesNotAllowed     = define("codesNotAllowed")
 	ProviderRefused     = define("providerRefused")
 
 	WorkIMAPOff    = define("workImapOff")

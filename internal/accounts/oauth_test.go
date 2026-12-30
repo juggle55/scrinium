@@ -158,7 +158,7 @@ func testEndedPermission(t *testing.T, id string) {
 	if err := connectIMAP(s, a.ID); !errors.As(err, &signIn) || g.Renewals() != renewals {
 		t.Errorf("after a restart: %v, %d more renewals", err, g.Renewals()-renewals)
 	}
-	if got, _ := s.Get(ctx, 1, a.ID); !got.Mail.NeedsSignIn || got.Mail.HasPassword || got.Mail.Provider != id {
+	if got, _ := s.Get(ctx, 1, a.ID); !got.Mail.NeedsSignIn || got.Mail.HasPassword || got.Mail.Provider != g.Provider.ID {
 		t.Errorf("got %+v", got)
 	}
 

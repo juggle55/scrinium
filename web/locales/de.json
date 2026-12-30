@@ -1219,6 +1219,15 @@
     "after": "{n, plural, one {nach # Tag} other {nach # Tagen}}",
     "discardText": "Die Abwesenheitsantwort ist noch nicht gespeichert."
   },
+  "signInCode": {
+    "what": "Öffne die Seite von {provider}, gib dort diesen Code ein und melde dich als {email} an. Danach macht Scrinium von allein weiter.",
+    "open": "Seite von {provider} öffnen",
+    "copy": "Code kopieren",
+    "copied": "Der Code ist kopiert.",
+    "waiting": "Scrinium wartet darauf, dass du ihn eingibst. Der Code gilt bis {time}.",
+    "noAnswer": "Scrinium antwortet gerade nicht und versucht es weiter: {reason}",
+    "warning": "Gib nur einen Code ein, den du hier in deinem eigenen Scrinium siehst, und nie einen, den dir jemand geschickt hat. Wer ihn schickt, bekäme Zugriff auf deine Mails."
+  },
   "account": {
     "edit": "{name} bearbeiten",
     "add": "Konto hinzufügen",
@@ -2114,6 +2123,8 @@
     "renewalFailed": "{provider} kann den Zugang gerade nicht erneuern (Status {status}).",
     "clientSecretExpired": "Der geheime Clientschlüssel (Client Secret) für {provider} ist abgelaufen. Der Administrator von Scrinium muss einen neuen erstellen, siehe docs/oauth.md.",
     "clientRefused": "{provider} akzeptiert die Client-ID oder das Client Secret von Scrinium nicht. Der Administrator von Scrinium muss beides prüfen, siehe docs/oauth.md.",
+    "clientUnknown": "{provider} kennt die Client-ID von Scrinium nicht. Der Administrator von Scrinium muss sie prüfen, siehe docs/oauth.md.",
+    "codesNotAllowed": "{provider} erlaubt keine Anmeldung mit einem Code. Der Administrator von Scrinium muss dort „Öffentliche Clientflows zulassen“ einschalten, siehe docs/oauth.md.",
     "providerRefused": "{provider} hat die Anfrage abgelehnt.",
     "workImapOff": "Bei einem Geschäfts-, Schul- oder Unikonto hat der Administrator IMAP vielleicht abgeschaltet.",
     "outlookImapOff": "Bei Outlook.com muss IMAP eingeschaltet sein: Einstellungen, E-Mail, Weiterleitung und IMAP, „Geräten und Apps die Verwendung von IMAP erlauben“.",

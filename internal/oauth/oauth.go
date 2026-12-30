@@ -1,5 +1,6 @@
 // Package oauth asks mail providers for permission to use an account: the
-// authorization code flow of OAuth 2.0 (RFC 6749) with PKCE (RFC 7636).
+// authorization code flow of OAuth 2.0 (RFC 6749) with PKCE (RFC 7636), or signing in with a code
+// that the user enters there, see code.go.
 package oauth
 
 import (
@@ -33,6 +34,7 @@ type Provider struct {
 
 	AuthURL  string `json:"-"` // where the browser goes
 	TokenURL string `json:"-"` // asked by Scrinium itself
+	CodeURL  string `json:"-"` // the same, for a code; only without a secret
 	// Scopes must all be granted.
 	Scopes       []string   `json:"-"`
 	AuthParams   url.Values `json:"-"` // extra ones for AuthURL
@@ -77,13 +79,15 @@ func Google(clientID, clientSecret string) *Provider {
 // https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
 const personalTenant = "9188040d-6c67-4c5b-b112-36a304b66dad"
 
-// Microsoft is Outlook.com and Microsoft 365. tenant limits who can sign in.
+// Microsoft is Outlook.com and Microsoft 365. tenant limits who can sign in. Without a secret, users
+// sign in with a code.
 func Microsoft(tenant, clientID, clientSecret string) *Provider {
 	base := "https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/"
 	return &Provider{
 		ID: "microsoft", Name: "Microsoft",
 		AuthURL:  base + "authorize",
 		TokenURL: base + "token",
+		CodeURL:  base + "devicecode",
 		// openid tells personal accounts from others, as they use another SMTP
 		// server. offline_access asks for a refresh token.
 		Scopes: []string{"https://outlook.office.com/IMAP.AccessAsUser.All", "https://outlook.office.com/SMTP.Send", "offline_access", "openid"},
@@ -120,7 +124,8 @@ type Error struct {
 	// Revoked means that the permission is gone, so trying again is useless.
 	Revoked bool
 	Err     error
-	expired bool // the code from the sign-in page cannot be used any more
+	expired bool   // the code from the sign-in page cannot be used any more
+	code    string // of the provider, such as invalid_grant
 }
 
 func (e *Error) Error() string { return e.Message.String() }
@@ -156,6 +161,11 @@ func (p *Provider) Exchange(ctx context.Context, redirect, code, verifier string
 		}
 		return Token{}, err
 	}
+	return p.complete(t, scope)
+}
+
+// complete checks that a sign-in has given everything that Scrinium needs.
+func (p *Provider) complete(t Token, scope string) (Token, error) {
 	// If all scopes are granted, the provider may leave them out.
 	if scope != "" {
 		for _, s := range p.Scopes {
@@ -192,64 +202,92 @@ var client = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func (p *Provider) request(ctx context.Context, form url.Values) (t Token, scope string, err error) {
-	secrets := []string{p.ClientSecret, form.Get("code"), form.Get("code_verifier"), form.Get("refresh_token")}
-	form.Set("client_id", p.ClientID)
-	form.Set("client_secret", p.ClientSecret)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.TokenURL, strings.NewReader(form.Encode()))
+// post sends a form. The error of a connection is one for the user.
+func (p *Provider) post(ctx context.Context, address string, form url.Values) (status int, body []byte, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, strings.NewReader(form.Encode()))
 	if err != nil {
-		return t, "", err
+		return 0, nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	asked := time.Now()
 	res, err := client.Do(req)
 	if err != nil {
-		return t, "", &Error{Message: phrase.RenewalUnreachable.Say(p.Name), Err: err}
+		return 0, nil, &Error{Message: phrase.RenewalUnreachable.Say(p.Name), Err: err}
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
+	body, err = io.ReadAll(io.LimitReader(res.Body, maxAnswer))
 	if err != nil {
-		return t, "", &Error{Message: phrase.RenewalUnreachable.Say(p.Name), Err: err}
+		return 0, nil, &Error{Message: phrase.RenewalUnreachable.Say(p.Name), Err: err}
+	}
+	return res.StatusCode, body, nil
+}
+
+// failure is what providers answer instead of a token or a code.
+type failure struct {
+	Codes       []int  `json:"error_codes"` // only Microsoft
+	Error       string `json:"error"`
+	Description string `json:"error_description"`
+}
+
+func (p *Provider) request(ctx context.Context, form url.Values) (t Token, scope string, err error) {
+	secrets := []string{p.ClientSecret, form.Get("code"), form.Get("code_verifier"), form.Get("refresh_token"), form.Get("device_code")}
+	form.Set("client_id", p.ClientID)
+	if !p.ByCode() {
+		form.Set("client_secret", p.ClientSecret)
+	}
+	asked := time.Now()
+	status, body, err := p.post(ctx, p.TokenURL, form)
+	if err != nil {
+		return t, "", err
 	}
 
 	var answer struct {
+		failure
 		AccessToken  string `json:"access_token"`
 		RefreshToken string `json:"refresh_token"`
 		ExpiresIn    int64  `json:"expires_in"`
 		Scope        string `json:"scope"`
 		IDToken      string `json:"id_token"`
-		Codes        []int  `json:"error_codes"` // only Microsoft
-		Error        string `json:"error"`
-		Description  string `json:"error_description"`
 	}
 	// Errors of the decoder could quote the answer, so they are not passed on.
 	valid := json.Unmarshal(body, &answer) == nil
-	switch {
-	case res.StatusCode == http.StatusOK && valid && answer.AccessToken != "" && answer.ExpiresIn > 0:
+	if status == http.StatusOK && valid && answer.AccessToken != "" && answer.ExpiresIn > 0 {
 		return Token{
 			Access: answer.AccessToken, Refresh: answer.RefreshToken,
 			Expires:  asked.Add(time.Duration(min(answer.ExpiresIn, 24*3600)) * time.Second),
 			Personal: tenantOf(answer.IDToken) == personalTenant,
 		}, answer.Scope, nil
-	case res.StatusCode == http.StatusBadRequest && valid && slices.Contains(needSignIn, answer.Error):
-		if form.Get("grant_type") == "refresh_token" {
-			return t, "", &Error{Message: phrase.PermissionEnded.Say(p.Name), Revoked: true}
-		}
-		return t, "", &Error{
-			Message: p.Denied(answer.Error, answer.Description, secrets...),
-			expired: answer.Error == "invalid_grant" && !slices.ContainsFunc(answer.Codes, isConsent),
-		}
-	case res.StatusCode >= 400 && res.StatusCode < 500 && valid && answer.Error == "invalid_client":
-		if slices.Contains(answer.Codes, secretExpired) {
-			return t, "", &Error{Message: phrase.ClientSecretExpired.Say(p.Name)}
-		}
-		return t, "", &Error{Message: phrase.ClientRefused.Say(p.Name)}
-	case res.StatusCode >= 400 && res.StatusCode < 500 && valid && answer.Error != "":
-		return t, "", &Error{Message: p.Refusal(answer.Error, answer.Description, secrets...)}
-	default:
-		return t, "", &Error{Message: phrase.RenewalFailed.Say(p.Name, strconv.Itoa(res.StatusCode))}
 	}
+	return t, "", p.failed(status, valid, answer.failure, form.Get("grant_type"), secrets...)
+}
+
+// failed says what an answer without a token or a code means.
+func (p *Provider) failed(status int, valid bool, f failure, grant string, secrets ...string) *Error {
+	refused := status >= 400 && status < 500 && valid && f.Error != ""
+	has := func(codes ...int) bool {
+		return slices.ContainsFunc(f.Codes, func(c int) bool { return slices.Contains(codes, c) })
+	}
+	switch {
+	case !refused:
+		return &Error{Message: phrase.RenewalFailed.Say(p.Name, strconv.Itoa(status))}
+	case status == http.StatusBadRequest && slices.Contains(needSignIn, f.Error):
+		if grant == "refresh_token" {
+			return &Error{code: f.Error, Message: phrase.PermissionEnded.Say(p.Name), Revoked: true}
+		}
+		return &Error{
+			code: f.Error, Message: p.Denied(f.Error, f.Description, secrets...),
+			expired: f.Error == "invalid_grant" && !slices.ContainsFunc(f.Codes, isConsent),
+		}
+	case p.ByCode() && has(secretMissing, notPublic):
+		return &Error{code: f.Error, Message: phrase.CodesNotAllowed.Say(p.Name)}
+	case f.Error == "invalid_client" && has(secretExpired):
+		return &Error{code: f.Error, Message: phrase.ClientSecretExpired.Say(p.Name)}
+	case p.ByCode() && (f.Error == "invalid_client" || has(unknownClient)):
+		return &Error{code: f.Error, Message: phrase.ClientUnknown.Say(p.Name)}
+	case f.Error == "invalid_client":
+		return &Error{code: f.Error, Message: phrase.ClientRefused.Say(p.Name)}
+	}
+	return &Error{code: f.Error, Message: p.Refusal(f.Error, f.Description, secrets...)}
 }
 
 // needSignIn are the errors that only the user can solve, by signing in again.
@@ -257,7 +295,12 @@ var needSignIn = []string{"invalid_grant", "interaction_required", "consent_requ
 
 // Codes of Microsoft, without AADSTS in front of them.
 // https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes
-const secretExpired = 7000222
+const (
+	secretExpired = 7000222
+	secretMissing = 7000218 // the application does not allow public client flows
+	notPublic     = 70002   // the same, for personal accounts
+	unknownClient = 700016
+)
 
 func isConsent(code int) bool { return code == 65001 || code == 90094 }
 

@@ -31,7 +31,8 @@ export function AccountTrouble({ account, inForm = false }: { account: Account; 
   const providers = useQuery({ ...providersQuery, enabled: !!provider });
   const signIn = useSignIn();
   const stopped = sync?.state === "stopped";
-  const canSignIn = !!provider && !!providers.data?.some((p) => p.id === provider) && (mail?.needsSignIn || stopped);
+  const at = providers.data?.find((p) => p.id === provider);
+  const canSignIn = mail?.needsSignIn || stopped;
   const said: ReactNode[] = [];
   const unreadable = (mail?.authMethod === "password" && !mail.hasPassword) || (dav && !dav.mailLogin && !dav.hasPassword);
   if (unreadable && !noKey) {
@@ -58,9 +59,9 @@ export function AccountTrouble({ account, inForm = false }: { account: Account; 
       );
     }
   }
-  if (canSignIn && !inForm) {
+  if (mail && at && canSignIn && !inForm) {
     said.push(
-      <Button key="signIn" kind="main" disabled={noKey || signIn.isPending} onClick={() => signIn.mutate({ provider, body: { accountId: account.id } })}>
+      <Button key="signIn" kind="main" disabled={noKey || signIn.isPending} onClick={() => signIn.mutate({ provider: at, body: { accountId: account.id }, email: mail.email })}>
         {t.settings.signInAgain}
       </Button>,
     );

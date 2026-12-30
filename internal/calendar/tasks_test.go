@@ -211,11 +211,26 @@ func TestTaskConflicts(t *testing.T) {
 		if x.Title != "Oat milk" || !x.Done {
 			t.Errorf("%+v", x)
 		}
+		b.Settle() // otherwise a sync could notice first that it is gone
 		b.server.Do(t, "DELETE", path, "")
 		if _, err := b.tasks.Delete(ctx, 1, x.ID, x.ETag, time.UTC); err != nil {
 			t.Errorf("deleting what is gone: %v", err)
 		}
 		b.check("")
+
+		// If a sync has noticed it first, there is no task to delete any more, and the page says so.
+		y := b.create("Bread", ics.TaskChange{}, 0)
+		if err := b.DB.QueryRow(`SELECT path FROM dav_objects WHERE id = ?`, y.ID).Scan(&path); err != nil {
+			t.Fatal(err)
+		}
+		b.Settle()
+		b.server.Do(t, "DELETE", path, "")
+		b.Now(1)
+		b.Wait("the sync to notice", func() bool { return b.say(false) == "" })
+		conflict = nil
+		if _, err := b.tasks.Delete(ctx, 1, y.ID, y.ETag, time.UTC); !errors.As(err, &conflict) || conflict.Current != nil {
+			t.Errorf("after a sync: %v", err)
+		}
 	})
 }
 

@@ -91,9 +91,10 @@ type Sim struct {
 
 	mu       sync.Mutex
 	knobs    Knobs
-	codes    map[string]grant  // by code
-	refresh  map[string]string // address by refresh token
-	access   map[string]string // address by access token
+	codes    map[string]grant    // by code
+	devices  map[string]*entered // by the code that stands for the one the user enters
+	refresh  map[string]string   // address by refresh token
+	access   map[string]string   // address by access token
 	users    map[string]*imapmemserver.User
 	renewals int
 	logins   int
@@ -103,6 +104,15 @@ type Sim struct {
 }
 
 type grant struct{ email, redirect, challenge string }
+
+// entered is a code that a user has to enter.
+type entered struct {
+	user, email string
+	done        bool
+}
+
+// ByCode is the id of a Microsoft without a secret, where users sign in with a code.
+const ByCode = "microsoft with a code"
 
 // Knobs make the provider misbehave.
 type Knobs struct {
@@ -119,6 +129,8 @@ type Knobs struct {
 	LaterToo     bool   // the same failure, but after the login
 	SMTPError    string // refuses to send with this text
 	Work         bool   // the account is not a personal one
+	SlowDown     bool   // wants to be asked for the tokens of a code less often
+	Private      bool   // the application does not allow public client flows
 	KeepOld      bool   // refresh tokens stay valid after use, as the real ones do for a while
 }
 
@@ -135,14 +147,14 @@ func Start(t testing.TB, id string, emails ...string) *Sim {
 
 // Each runs a test for every provider.
 func Each(t *testing.T, test func(t *testing.T, id string)) {
-	for _, id := range []string{"google", "microsoft"} {
+	for _, id := range []string{"google", "microsoft", ByCode} {
 		t.Run(id, func(t *testing.T) { test(t, id) })
 	}
 }
 
 // New runs the servers until Close.
 func New(id string, emails ...string) (*Sim, error) {
-	g := &Sim{codes: map[string]grant{}, refresh: map[string]string{}, access: map[string]string{},
+	g := &Sim{codes: map[string]grant{}, devices: map[string]*entered{}, refresh: map[string]string{}, access: map[string]string{},
 		users: map[string]*imapmemserver.User{}, mem: imapmemserver.New()}
 	for _, e := range emails {
 		u := imapmemserver.NewUser(e, AppPassword)
@@ -153,7 +165,10 @@ func New(id string, emails ...string) (*Sim, error) {
 		g.mem.AddUser(u)
 	}
 	page := httptest.NewServer(http.HandlerFunc(g.page))
-	token := httptest.NewUnstartedServer(http.HandlerFunc(g.token))
+	asked := http.NewServeMux()
+	asked.HandleFunc("/token", g.token)
+	asked.HandleFunc("/devicecode", g.newCode)
+	token := httptest.NewUnstartedServer(asked)
 	token.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}}
 	token.StartTLS()
 	g.closers = append(g.closers, page.Close, token.Close)
@@ -170,8 +185,12 @@ func New(id string, emails ...string) (*Sim, error) {
 	smtpSrv.Domain, smtpSrv.AllowInsecureAuth, smtpSrv.ErrorLog = "test", true, quiet
 	g.Provider = oauth.Google(ClientID, ClientSecret)
 	smtpTLS := true
-	if id == "microsoft" {
-		g.Provider = oauth.Microsoft("common", ClientID, ClientSecret)
+	if id == "microsoft" || id == ByCode {
+		secret := ClientSecret
+		if id == ByCode {
+			secret = ""
+		}
+		g.Provider = oauth.Microsoft("common", ClientID, secret)
 		g.Provider.PersonalSMTPHost = "localhost"
 		smtpTLS, smtpSrv.TLSConfig = false, &tls.Config{Certificates: []tls.Certificate{certificate}}
 	}
@@ -186,6 +205,7 @@ func New(id string, emails ...string) (*Sim, error) {
 	g.closers = append(g.closers, func() { imapSrv.Close() }, func() { smtpSrv.Close() })
 
 	g.Provider.AuthURL, g.Provider.TokenURL = page.URL+"/auth", token.URL+"/token"
+	g.Provider.CodeURL = token.URL + "/devicecode"
 	g.Provider.IMAPHost, g.Provider.IMAPPort, g.Provider.OldIMAPHosts = "127.0.0.1", imapPort, nil
 	g.Provider.SMTPHost, g.Provider.SMTPPort = "127.0.0.1", smtpPort
 	return g, nil
@@ -316,6 +336,36 @@ func (g *Sim) Agree(signInURL, email string) (string, error) {
 	return q.Get("redirect_uri") + "?" + back.Encode(), nil
 }
 
+// newCode hands out a code for the user, and another one for asking.
+func (g *Sim) newCode(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if r.PostFormValue("client_id") != ClientID || r.PostFormValue("scope") != strings.Join(g.Provider.Scopes, " ") || g.Provider.ClientSecret != "" {
+		w.WriteHeader(400)
+		io.WriteString(w, `{"error":"unauthorized_client","error_codes":[700016],"error_description":"simulated"}`) //nolint:errcheck
+		return
+	}
+	device, user := Mark+"-device-"+rand.Text(), rand.Text()[:9]
+	g.devices[device] = &entered{user: user}
+	json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck
+		"device_code": device, "user_code": user, "verification_uri": "https://microsoft.test/link", "expires_in": 900, "interval": 1,
+	})
+}
+
+// Enter does what a user does on the page for codes. An empty address means that the user refuses.
+func (g *Sim) Enter(code, email string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, e := range g.devices {
+		if e.user == code && !e.done {
+			e.email, e.done = email, true
+			return nil
+		}
+	}
+	return fmt.Errorf("nobody has asked for the code %q", code)
+}
+
 // page is for trying it with a real browser.
 func (g *Sim) page(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -352,7 +402,7 @@ func (g *Sim) token(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(v) //nolint:errcheck
 	}
 	fail := func(code string) { answer(400, map[string]string{"error": code, "error_description": "simulated"}) }
-	if r.PostFormValue("client_id") != ClientID || r.PostFormValue("client_secret") != ClientSecret || r.URL.RawQuery != "" {
+	if r.PostFormValue("client_id") != ClientID || r.PostFormValue("client_secret") != g.Provider.ClientSecret || r.PostForm.Has("client_secret") == (g.Provider.ClientSecret == "") || r.URL.RawQuery != "" {
 		fail("invalid_client")
 		return
 	}
@@ -376,6 +426,33 @@ func (g *Sim) token(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		email = c.email
+		if !k.NoRefresh {
+			t := Mark + "-refresh-" + rand.Text()
+			g.refresh[t] = email
+			out["refresh_token"] = t
+		}
+	case "urn:ietf:params:oauth:grant-type:device_code":
+		device := r.PostFormValue("device_code")
+		e := g.devices[device]
+		switch {
+		case e == nil:
+			fail("bad_verification_code")
+			return
+		case k.SlowDown:
+			fail("slow_down")
+			return
+		case !e.done:
+			fail("authorization_pending")
+			return
+		case k.Private:
+			answer(401, map[string]any{"error": "invalid_client", "error_codes": []int{7000218}, "error_description": "simulated"})
+			return
+		}
+		delete(g.devices, device) // it works once
+		if email = e.email; email == "" {
+			fail("authorization_declined")
+			return
+		}
 		if !k.NoRefresh {
 			t := Mark + "-refresh-" + rand.Text()
 			g.refresh[t] = email

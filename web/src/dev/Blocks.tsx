@@ -29,6 +29,7 @@ import { RailItem } from "../ui/RailItem";
 import { PasswordField } from "../ui/PasswordField";
 import { SearchField } from "../ui/SearchField";
 import { SmallMonth } from "../ui/SmallMonth";
+import { SwipeRow } from "../ui/SwipeRow";
 import { SplitButton } from "../ui/SplitButton";
 import { Tag } from "../ui/Tag";
 import { Toolbar, ToolbarGroup } from "../ui/Toolbar";
@@ -268,6 +269,12 @@ function Gallery() {
             check={i > 1 ? { checked: i === 2, always: i === 3, label: m.subject, onChange: none } : undefined}
           />
         ))}
+      </Part>
+      <Part title="SwipeRow" className="!px-0">
+        {/* Only a finger moves it. */}
+        <SwipeRow actions={() => ({ start: [{ label: actions.star, icon: "starred", look: "main", run: none }], end: [{ label: actions.archive, icon: "archive", run: none }, { label: actions.delete, icon: "trash", look: "danger", run: none }] })}>
+          <MessageRow {...messages[0]} account={undefined} onOpen={none} />
+        </SwipeRow>
       </Part>
       <Part title="EntryRow" className="!px-0">
         <EntryRow icon="envelope" name={parts.mail} detail={sample.messages[1].preview} alert={actions.delete} />

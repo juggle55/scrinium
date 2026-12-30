@@ -184,6 +184,12 @@
     "selectAll": "Select all",
     "selectLoaded": "Select all loaded",
     "selectedMessages": "Selected messages",
+    "swipe": {
+      "read": "Read",
+      "unread": "Unread",
+      "flag": "Star",
+      "unflag": "No star"
+    },
     "markAsRead": "Mark as read",
     "markAsUnread": "Mark as unread",
     "moveOneAccount": "Move (only within one account)"

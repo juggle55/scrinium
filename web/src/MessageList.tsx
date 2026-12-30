@@ -7,6 +7,7 @@ import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversati
 import ConversationView from "./ConversationView";
 import { draggable } from "./dragging";
 import { insteadOfForm } from "./drafts";
+import { useHoldable } from "./holding.ts";
 import { t } from "./i18n";
 import { ListDivider, listColumn } from "./ListDivider";
 import MessageView from "./MessageView";
@@ -23,6 +24,7 @@ import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { errorBox } from "./ui/classes";
 import { MessageRow, rowHeight as rowHeights } from "./ui/MessageRow";
+import { SwipeRow, type SwipeActions } from "./ui/SwipeRow";
 import { useKeepInPlace } from "./useKeepInPlace";
 import { useMessageActions } from "./useMessageActions";
 import { focusedRow, useRowFocus } from "./useRowFocus";
@@ -115,6 +117,7 @@ export default function MessageList({
   );
 
   const scroller = useRef<HTMLDivElement>(null);
+  useHoldable(scroller);
   const [headRef, head] = useHeight();
   const virtualizer = useVirtualizer({
     count: messages.length,
@@ -228,6 +231,24 @@ export default function MessageList({
   };
 
   const { does, ifPossible, offered } = useMessageActions({ leave, endSelection });
+  /** What a finger finds next to a row. */
+  const aside = (list: Target[]): SwipeActions => {
+    const { changeable, seenChangeable, isJunk } = offered(list);
+    const [unread, starred] = [list.some((m) => !m.seen), list.every((m) => m.flagged)];
+    const archived = list.every((m) => mailboxes.data?.find((b) => b.id === m.mailboxId)?.role === "archive");
+    return {
+      start: [
+        ...(seenChangeable ? [{ label: unread ? t.list.swipe.read : t.list.swipe.unread, icon: "envelope", look: "main", run: () => does.toggleSeen(list) } as const] : []),
+        ...(changeable ? [{ label: starred ? t.list.swipe.unflag : t.list.swipe.flag, icon: "starred", run: () => does.toggleFlag(list) } as const] : []),
+      ],
+      end: changeable
+        ? [
+            ...(isJunk ? [{ label: t.message.notJunk, icon: "inbox", run: () => does.junk(list) } as const] : archived ? [] : [{ label: t.archive, icon: "archive", run: () => does.archive(list) } as const]),
+            { label: t.delete, icon: "trash", look: "danger", run: () => does.remove(list) },
+          ]
+        : [],
+    };
+  };
   const shortcut = (run: (list: Target[]) => void, toggleSeen = false) => () => ifPossible(targets(), run, toggleSeen);
 
   function step(by: number) {
@@ -342,32 +363,34 @@ export default function MessageList({
                       className="absolute inset-x-0 top-0"
                       style={{ height: rowHeight, transform: `translateY(${row.start - head}px)` }}
                     >
-                      <MessageRow
-                        from={(c && c.count > 1 && peopleText(c.people, t.conversation.me)) || m.fromName || m.fromAddr || t.list.noSender}
-                        address={m.fromAddr}
-                        subject={m.subject || t.noSubject}
-                        preview={m.snippet}
-                        {...times(m)}
-                        unread={!m.seen}
-                        starred={m.flagged}
-                        attachment={m.hasAttachments}
-                        messages={c?.count}
-                        account={origin && markOf(origin)}
-                        folder={[origin?.shared?.owner, folder && folderLabel(folder)].filter(Boolean).join(" · ") || undefined}
-                        current={isIn(marked)(m)}
-                        onOpen={() => open(m.id)}
-                        tabStop={row.index === tabStop}
-                        check={
-                          touch && !selecting
-                            ? undefined
-                            : {
-                                checked: selection.has(m.id),
-                                always: selecting,
-                                label: t.list.select({ subject: m.subject || t.noSubject }),
-                                onChange: (range) => selection.toggle(m.id, range),
-                              }
-                        }
-                      />
+                      <SwipeRow actions={selecting ? undefined : () => aside(m.members)}>
+                        <MessageRow
+                          from={(c && c.count > 1 && peopleText(c.people, t.conversation.me)) || m.fromName || m.fromAddr || t.list.noSender}
+                          address={m.fromAddr}
+                          subject={m.subject || t.noSubject}
+                          preview={m.snippet}
+                          {...times(m)}
+                          unread={!m.seen}
+                          starred={m.flagged}
+                          attachment={m.hasAttachments}
+                          messages={c?.count}
+                          account={origin && markOf(origin)}
+                          folder={[origin?.shared?.owner, folder && folderLabel(folder)].filter(Boolean).join(" · ") || undefined}
+                          current={isIn(marked)(m)}
+                          onOpen={() => open(m.id)}
+                          tabStop={row.index === tabStop}
+                          check={
+                            touch && !selecting
+                              ? undefined
+                              : {
+                                  checked: selection.has(m.id),
+                                  always: selecting,
+                                  label: t.list.select({ subject: m.subject || t.noSubject }),
+                                  onChange: (range) => selection.toggle(m.id, range),
+                                }
+                          }
+                        />
+                      </SwipeRow>
                     </li>
                   );
                 })}

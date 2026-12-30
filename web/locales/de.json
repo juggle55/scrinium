@@ -184,6 +184,12 @@
     "selectAll": "Alle auswählen",
     "selectLoaded": "Alle geladenen auswählen",
     "selectedMessages": "Ausgewählte Nachrichten",
+    "swipe": {
+      "read": "Gelesen",
+      "unread": "Ungelesen",
+      "flag": "Stern",
+      "unflag": "Kein Stern"
+    },
     "markAsRead": "Als gelesen markieren",
     "markAsUnread": "Als ungelesen markieren",
     "moveOneAccount": "Verschieben (nur innerhalb eines Kontos)"

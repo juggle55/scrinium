@@ -1090,6 +1090,12 @@ export type Texts = {
     selectLoaded: string;
     selected: (args: { n: number }) => string;
     selectedMessages: string;
+    swipe: {
+      flag: string;
+      read: string;
+      unflag: string;
+      unread: string;
+    };
     unflag: string;
     unread: string;
     waiting: string;

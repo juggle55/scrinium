@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.18.0
+
+- **Mail fits the screen** of phones and tablets: tables, columns and images with a fixed width wrap, and the text stays as large as it is. What cannot wrap gets smaller. "Original size" above the message
+  shows it as it came.
+
 ## v0.17.0
 
 There is no v0.16.3: its new icon is in here.

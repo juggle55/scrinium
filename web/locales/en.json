@@ -489,6 +489,8 @@
       "failed": "You always load this sender’s images, but your mail server says that this message may not be from them.",
       "unknown": "You always load this sender’s images, but nobody has confirmed that this message is from them."
     },
+    "originalSize": "Original size",
+    "fitScreen": "Fit to the screen",
     "earlier": "Show earlier messages",
     "print": "Print",
     "printNew": "Without earlier messages",

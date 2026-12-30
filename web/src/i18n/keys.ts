@@ -1158,6 +1158,7 @@ export type Texts = {
     details: string;
     download: string;
     earlier: string;
+    fitScreen: string;
     formatted: string;
     forward: string;
     from: string;
@@ -1176,6 +1177,7 @@ export type Texts = {
       unknown: string;
     };
     original: string;
+    originalSize: string;
     others: (args: { n: number }) => string;
     plain: string;
     print: string;

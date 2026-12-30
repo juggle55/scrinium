@@ -14,6 +14,7 @@ import "./screens/divider.test.mjs";
 import "./screens/dragging.test.mjs";
 import "./screens/duplicates.test.mjs";
 import "./screens/feeds.test.mjs";
+import "./screens/fitting.test.mjs";
 import "./screens/folders.test.mjs";
 import "./screens/front.test.mjs";
 import "./screens/groups.test.mjs";

@@ -79,6 +79,7 @@ internal/invalid           the error for input that the user has to correct
 internal/locale            the languages, from web/locales and the data directory
 internal/mail/cache        folders, message envelopes and the search index in SQLite
 internal/mail/connect      logging in to mail servers
+internal/mail/find         whose mail server a domain has, by its name server
 internal/mail/images       loading remote images
 internal/mail/later        putting mail away, and reminding of what nobody has answered
 internal/mail/managesieve  client for the scripts of a mail server
@@ -369,3 +370,4 @@ internal/webauthn          checking passkeys
 | 2026-12-30 | Accounts can have a picture of one's own after all, made into a small PNG by the browser | People want to tell accounts by the logos that they know. The server neither stores nor serves an SVG, so it needs nothing to clean one. Replaces "no pictures of one's own" of 2026-12-28; the sixteen icons stay |
 | 2026-12-30 | For mail providers, icons of our own in the same list, and no logos | The logos are trademarks, also in sets of icons with a free licence. Whoever wants one uploads it to their own server |
 | 2026-12-30 | On phones and tablets, wide mail is made to fit by changing its widths in the frame, and the server keeps no style sheets | What newsletters say about phones is in style sheets, which could load or cover things and would need a parser of their own. Changing widths after the browser has drawn them also helps mail that says nothing about phones |
+| 2026-12-30 | The form for accounts knows providers by a list of our own and by the name server, and asks no service such as that of Thunderbird | The domain of someone is nobody else's business, and the name server is asked anyway once mail is loaded. A list of all providers would be out of date without it, ours only has those with something to explain |

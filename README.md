@@ -187,7 +187,7 @@ loginctl enable-linger "$USER"   # keeps it running after you log out
   moment. Radicale comes on top.
 - **Disk:** about 25 MB for the program, and 20 MB for the lists of 20,000 messages. The messages themselves stay on the mail server.
 - **Mail accounts with IMAP and SMTP.** Google Workspace, Outlook.com and Microsoft 365 need [a sign-in that you set up once](docs/oauth.md); personal Gmail accounts also work with
-  an app password.
+  an app password, and the form for a new account shows how.
 - **A domain with HTTPS,** as soon as you want to use it from another device.
 
 ## What it is not

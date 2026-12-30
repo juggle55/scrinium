@@ -44,6 +44,7 @@
 ## The form for a new account
 
 `AccountForm.tsx`, with all that Scrinium knows about providers in `web/src/presets.ts`: their domains, servers, and what they want first.
+[Adding a mail provider](../adding-a-provider.md) says what belongs into it.
 
 - **The address decides the provider,** until the user chooses one or changes a server. For known ones, the form only asks for the address, the
   password and a name; user name and servers are under "Server settings".
@@ -52,8 +53,8 @@
   only those with encryption count. They show in the form with where they come from, because a name server can be wrong: the
   password goes there only after the user has tested or saved.
 - **Steps** (`ProviderSteps.tsx`) lead to the provider's own pages, never to those of others. The addresses are in `presets.ts`, next to the documentation that names them.
-- **App passwords of Google:** its spaces are taken out, and anything but 16 letters is noticed in the browser, before it goes anywhere. Those of
-  others may contain spaces, so they stay as they are.
+- **App passwords:** where the provider says what they look like (`AppPassword` in `presets.ts`: Google and Fastmail), anything else is noticed in the browser, before it goes anywhere, and
+  spaces that are only there for reading are taken out. Everywhere else, a password stays as it was entered.
 - **Saving a new account with mail tests it first.** If a login fails, the form stays open, with "Save anyway" for a server that is only down. The route for
   creating an account does not test mail itself, so that others can use it without a connection.
 

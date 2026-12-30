@@ -7,8 +7,9 @@ Adding accounts is easier (milestone M18).
 - **Enter your address, and Scrinium knows the provider:** Gmail, Outlook.com, Posteo, mailbox.org, Fastmail, GMX, Web.de and, new, iCloud. For a domain of your own, it asks the name server who runs its mail.
   Servers and ports only show where you have to enter them.
 - **What your provider wants first** is in the form, step by step and with links: an app password for Gmail, Fastmail and iCloud, or switching on IMAP at GMX, Web.de and Outlook.com.
-- **App passwords from Google** can be pasted with their spaces. If you enter your normal password, Scrinium says so before it sends it anywhere.
+- **App passwords from Google and Fastmail** can be pasted with their spaces. If you enter your normal password, Scrinium says so before it sends it anywhere.
 - **A new account is tested before it is saved.** If the login does not work, the form stays open. "Save anyway" is there if a server is only down for a moment.
+- **For developers:** one entry in a list is enough for [another provider](docs/adding-a-provider.md).
 
 ## v0.18.0
 

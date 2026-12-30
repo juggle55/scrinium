@@ -50,7 +50,9 @@ func (q *Queries) AccountUser(ctx context.Context, id int64) (int64, error) {
 
 const accounts = `-- name: Accounts :many
 
-SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR id = ?2) ORDER BY position, id
+SELECT a.id, a.name, a.color, a.icon, a.enabled, a.read_only, a.sync_folders_minutes, a.sync_dav_minutes, COALESCE(p.version, '') AS picture
+FROM accounts AS a LEFT JOIN account_pictures AS p ON p.account_id = a.id
+WHERE a.user_id = ?1 AND (CAST(?2 AS INTEGER) = 0 OR a.id = ?2) ORDER BY a.position, a.id
 `
 
 type AccountsParams struct {
@@ -67,6 +69,7 @@ type AccountsRow struct {
 	ReadOnly           bool
 	SyncFoldersMinutes int
 	SyncDavMinutes     int
+	Picture            string
 }
 
 // An account is put together in Go: what the user sees, its logins, and the settings for mail and for
@@ -90,6 +93,7 @@ func (q *Queries) Accounts(ctx context.Context, arg AccountsParams) ([]AccountsR
 			&i.ReadOnly,
 			&i.SyncFoldersMinutes,
 			&i.SyncDavMinutes,
+			&i.Picture,
 		); err != nil {
 			return nil, err
 		}
@@ -250,6 +254,20 @@ type DeleteOtherLoginsParams struct {
 
 func (q *Queries) DeleteOtherLogins(ctx context.Context, arg DeleteOtherLoginsParams) error {
 	_, err := q.db.ExecContext(ctx, deleteOtherLogins, arg.AccountID, arg.MailLogin, arg.DavLogin)
+	return err
+}
+
+const deletePicture = `-- name: DeletePicture :exec
+DELETE FROM account_pictures WHERE account_id = (SELECT a.id FROM accounts AS a WHERE a.id = ?1 AND a.user_id = ?2)
+`
+
+type DeletePictureParams struct {
+	AccountID int64
+	UserID    int64
+}
+
+func (q *Queries) DeletePicture(ctx context.Context, arg DeletePictureParams) error {
+	_, err := q.db.ExecContext(ctx, deletePicture, arg.AccountID, arg.UserID)
 	return err
 }
 
@@ -545,6 +563,22 @@ func (q *Queries) Pace(ctx context.Context, arg PaceParams) (PaceRow, error) {
 	return i, err
 }
 
+const picture = `-- name: Picture :one
+SELECT p.png FROM account_pictures AS p JOIN accounts AS a ON a.id = p.account_id WHERE a.id = ? AND a.user_id = ?
+`
+
+type PictureParams struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) Picture(ctx context.Context, arg PictureParams) ([]byte, error) {
+	row := q.db.QueryRowContext(ctx, picture, arg.ID, arg.UserID)
+	var png []byte
+	err := row.Scan(&png)
+	return png, err
+}
+
 const putDAVSettings = `-- name: PutDAVSettings :exec
 INSERT INTO dav_settings (account_id, login_id, builtin, address, contacts_address) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (account_id) DO UPDATE SET login_id = excluded.login_id, builtin = excluded.builtin, address = excluded.address, contacts_address = excluded.contacts_address
@@ -610,6 +644,28 @@ func (q *Queries) PutMailSettings(ctx context.Context, arg PutMailSettingsParams
 		arg.SieveSecurity,
 		arg.SaveSent,
 		arg.SaveDrafts,
+	)
+	return err
+}
+
+const putPicture = `-- name: PutPicture :exec
+INSERT INTO account_pictures (account_id, version, png) SELECT a.id, ?1, ?2 FROM accounts AS a WHERE a.id = ?3 AND a.user_id = ?4
+ON CONFLICT (account_id) DO UPDATE SET version = excluded.version, png = excluded.png
+`
+
+type PutPictureParams struct {
+	Version   string
+	Png       []byte
+	AccountID int64
+	UserID    int64
+}
+
+func (q *Queries) PutPicture(ctx context.Context, arg PutPictureParams) error {
+	_, err := q.db.ExecContext(ctx, putPicture,
+		arg.Version,
+		arg.Png,
+		arg.AccountID,
+		arg.UserID,
 	)
 	return err
 }

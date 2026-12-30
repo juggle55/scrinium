@@ -565,6 +565,7 @@ var everything = []string{
 
 	// The account has its sender by a trigger.
 	`INSERT INTO accounts (id, user_id, name, color) VALUES (?1, ?1, 'me@example.test', ''); INSERT INTO logins (id, account_id, username) VALUES (?1, ?1, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (?1, ?1, 'me@example.test', '', '')`,
+	`INSERT INTO account_pictures (account_id, version, png) VALUES (?1, 'v', x'')`,
 	`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'friend@example.test', '', 0, '')`,
 	`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?1, ?1, 'INBOX', 'inbox')`,
 	`INSERT INTO messages (mailbox_id, uid, subject, received_at, conversation) VALUES (?1, 1, 'Subject', '', 1)`,

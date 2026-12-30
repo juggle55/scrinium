@@ -26,6 +26,7 @@ func TestWatcher(t *testing.T) {
 	for _, change := range []string{
 		`UPDATE accounts SET name = 'Home' WHERE id = 10`,
 		`UPDATE accounts SET icon = 'music' WHERE id = 10`,
+		`INSERT INTO account_pictures (account_id, version, png) VALUES (10, 'v', x'')`,
 		`UPDATE accounts SET read_only = 1 WHERE id = 10`,
 		`UPDATE dav_collections SET user_read_only = 1 WHERE id = 12`,
 		`UPDATE dav_collections SET name = 'Family' WHERE id = 13`,

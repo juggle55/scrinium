@@ -28,10 +28,14 @@ func (s *server) listAccounts(ctx context.Context, _ none) ([]accounts.Account, 
 	return s.opts.Accounts.List(ctx, userID(ctx))
 }
 
-// createRequest is an account and its passwords.
+// maxAccountJSON has room for a picture.
+const maxAccountJSON = 16<<10 + accounts.MaxPicture*4/3
+
+// createRequest is an account, its passwords and its picture.
 type createRequest struct {
 	accounts.Settings
 	accounts.Passwords
+	accounts.PictureChange
 }
 
 // UnmarshalJSON turns on what the request does not mention.
@@ -49,6 +53,10 @@ func (req *createRequest) UnmarshalJSON(text []byte) error {
 // createAccount logs in to the calendar server first, and stores nothing if that fails. Mail is only
 // tried if the user wants that, see testAccount.
 func (s *server) createAccount(ctx context.Context, in with[createRequest]) (a accounts.Account, err error) {
+	picture, err := in.Body.PNG()
+	if err != nil {
+		return a, err
+	}
 	servers, err := s.opts.Accounts.Servers(ctx, userID(ctx), 0, in.Body.Settings, in.Body.Passwords)
 	if err != nil {
 		return a, err
@@ -60,14 +68,18 @@ func (s *server) createAccount(ctx context.Context, in with[createRequest]) (a a
 	if a, err = s.opts.Accounts.Create(ctx, userID(ctx), in.Body.Settings, in.Body.Passwords); err == nil {
 		s.opts.Sync.Refresh(a.ID)
 		s.davChanged(ctx, userID(ctx), a.ID, found)
+		if picture != nil {
+			a.Picture, err = s.opts.Accounts.SetPicture(ctx, userID(ctx), a.ID, picture)
+		}
 	}
 	return a, err
 }
 
-// accountChange keeps the stored passwords if there are none in it.
+// accountChange keeps the stored passwords and the picture if there are none in it.
 type accountChange struct {
 	accounts.Settings
 	accounts.Passwords
+	accounts.PictureChange
 }
 
 // updateAccount changes the fields that are given and keeps the rest. Null takes mail, or calendars and contacts,
@@ -84,6 +96,10 @@ func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountC
 		return a, err
 	}
 	passwords := in.Body.Given.Passwords
+	picture, err := in.Body.Given.PNG()
+	if err != nil {
+		return a, err
+	}
 	server, err := s.opts.Accounts.DAVAfterChange(ctx, g.Owner, in.ID, edit, passwords)
 	if err != nil {
 		return a, err
@@ -94,6 +110,9 @@ func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountC
 	}
 	err = s.changeAccount(ctx, in.ID, func(owner int64) (err error) {
 		a, err = s.opts.Accounts.Update(ctx, owner, in.ID, edit, passwords)
+		if err == nil && in.Body.Given.NewPicture != nil {
+			a.Picture, err = s.opts.Accounts.SetPicture(ctx, owner, in.ID, picture)
+		}
 		return err
 	})
 	if err != nil {
@@ -104,6 +123,23 @@ func (s *server) updateAccount(ctx context.Context, in byIDWith[partial[accountC
 		s.opts.Rules.SendersChanged(userID(ctx), in.ID)
 	}
 	return a, nil
+}
+
+// getAccountPicture is also for those who share the whole account: they see its button, too.
+func (s *server) getAccountPicture(w http.ResponseWriter, r *http.Request, in byID) {
+	g, err := s.mayShared(r.Context(), access.Read, access.Mail, in.ID)
+	if err != nil { // it may have no mail
+		g, err = s.may(r.Context(), access.Read, access.Account, in.ID)
+	}
+	var data []byte
+	if err == nil {
+		data, err = s.opts.Accounts.Picture(r.Context(), g.Owner, in.ID)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writePicture(w, r, "image/png", "picture", data)
 }
 
 const maxAccountOrder = 1000

@@ -204,6 +204,8 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusForbidden, phrase.OnlyOwner.Say()
 	case errors.Is(err, accounts.ErrReadOnly):
 		return http.StatusForbidden, phrase.AccountReadOnly.Say()
+	case errors.Is(err, accounts.ErrNoPicture):
+		return http.StatusNotFound, phrase.NoPicture.Say()
 	case errors.Is(err, accounts.ErrNotFound):
 		return http.StatusNotFound, phrase.NoAccount.Say()
 	case errors.Is(err, accounts.ErrNoSender):

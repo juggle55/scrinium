@@ -23,6 +23,7 @@ export type Texts = {
     asUsual: string;
     builtin: string;
     chooseMicrosoft: (args: { name: string }) => string;
+    choosePicture: string;
     color: string;
     colorNamed: (args: { color: string }) => string;
     contactsAddress: string;
@@ -33,6 +34,8 @@ export type Texts = {
     davPassword: string;
     davUserName: string;
     discardText: string;
+    drawingFor: (args: { name: string }) => string;
+    drawings: string;
     edit: (args: { name: string }) => string;
     email: string;
     encryption: string;
@@ -75,12 +78,15 @@ export type Texts = {
     name: string;
     nameExamples: string;
     noEncryption: string;
+    noPicture: string;
     otherColor: string;
     otherProvider: string;
     otherServer: string;
     outgoing: string;
     passwordAgain: string;
     passwordInstead: string;
+    picture: string;
+    pictureNote: string;
     port: string;
     provider: string;
     readOnly: string;

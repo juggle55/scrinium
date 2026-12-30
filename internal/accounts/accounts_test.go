@@ -242,6 +242,7 @@ func TestTakingAPartAway(t *testing.T) {
 			`INSERT INTO messages (mailbox_id, uid, message_id, received_at) VALUES (?1, 1, 'x', '')`,
 			`INSERT INTO conversation_ids (account_id, message_id, conversation) VALUES (?1, 'x', 1)`,
 			`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'x@x.test', '', 0, '')`,
+			`INSERT INTO account_pictures (account_id, version, png) VALUES (?1, 'v', x'')`,
 			`INSERT INTO later (account_id, cached_id, message_id, since, due_at) VALUES (?1, 1, 'x', '', '')`,
 			`INSERT INTO awaited (account_id, message_id, due_at) VALUES (?1, 'x', '')`,
 			`INSERT INTO drafts (id, user_id, account_id, sender_id, body, created_at, updated_at) VALUES (?1, 1, ?1, (SELECT id FROM senders WHERE account_id = ?1), 'only here', '', '')`,
@@ -297,7 +298,7 @@ func TestTakingAPartAway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(left(id)); got != "[dav_collections dav_settings logins]" || a.Mail != nil || a.DAV.Username != "ann" {
+	if got := fmt.Sprint(left(id)); got != "[account_pictures dav_collections dav_settings logins]" || a.Mail != nil || a.DAV.Username != "ann" {
 		t.Errorf("without mail: %s, %+v", got, a)
 	}
 	if got := logins(t, s, id); got != "dav ann m https://dav.x.test/ https://dav.x.test/" {
@@ -314,7 +315,7 @@ func TestTakingAPartAway(t *testing.T) {
 	if got := left(other); slices.Contains(got, "dav_collections") || slices.Contains(got, "dav_settings") || !slices.Contains(got, "mailboxes") {
 		t.Errorf("without calendars: %q", got)
 	}
-	if got := left(id); len(got) != 3 {
+	if got := left(id); len(got) != 4 {
 		t.Errorf("the first one has lost something: %q", got)
 	}
 	var wrong *invalid.Error

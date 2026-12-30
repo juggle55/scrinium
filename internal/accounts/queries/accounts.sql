@@ -3,7 +3,9 @@
 -- user if account_id is 0.
 
 -- name: Accounts :many
-SELECT id, name, color, icon, enabled, read_only, sync_folders_minutes, sync_dav_minutes FROM accounts WHERE user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR id = @account_id) ORDER BY position, id;
+SELECT a.id, a.name, a.color, a.icon, a.enabled, a.read_only, a.sync_folders_minutes, a.sync_dav_minutes, COALESCE(p.version, '') AS picture
+FROM accounts AS a LEFT JOIN account_pictures AS p ON p.account_id = a.id
+WHERE a.user_id = @user_id AND (CAST(@account_id AS INTEGER) = 0 OR a.id = @account_id) ORDER BY a.position, a.id;
 
 -- name: Logins :many
 SELECT l.id, l.account_id, l.method, l.username, l.secret_enc, COALESCE(l.oauth_provider, '') AS oauth_provider, l.hosts
@@ -45,6 +47,16 @@ SELECT id FROM accounts WHERE user_id = ? ORDER BY position, id;
 
 -- name: SetPosition :exec
 UPDATE accounts SET position = ? WHERE id = ? AND user_id = ?;
+
+-- name: Picture :one
+SELECT p.png FROM account_pictures AS p JOIN accounts AS a ON a.id = p.account_id WHERE a.id = ? AND a.user_id = ?;
+
+-- name: PutPicture :exec
+INSERT INTO account_pictures (account_id, version, png) SELECT a.id, @version, @png FROM accounts AS a WHERE a.id = @account_id AND a.user_id = @user_id
+ON CONFLICT (account_id) DO UPDATE SET version = excluded.version, png = excluded.png;
+
+-- name: DeletePicture :exec
+DELETE FROM account_pictures WHERE account_id = (SELECT a.id FROM accounts AS a WHERE a.id = @account_id AND a.user_id = @user_id);
 
 -- name: Pace :one
 SELECT sync_folders_minutes, sync_dav_minutes FROM accounts WHERE id = ? AND user_id = ?;

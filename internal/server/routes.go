@@ -70,11 +70,12 @@ func (s *server) routes() []route {
 		{"PUT /api/v1/notifications/accounts/{id}", users, does(s.setAccountNotify)},
 
 		{"GET /api/v1/accounts", users, answers(s.listAccounts)},
-		{"POST /api/v1/accounts", users, creates(s.createAccount)},
+		{"POST /api/v1/accounts", users, creates(s.createAccount).upTo(maxAccountJSON)},
 		{"POST /api/v1/accounts/test", users, answers(s.testAccount)},
 		{"POST /api/v1/accounts/calendar-server", users, answers(s.findCalendarServer)},
 		{"POST /api/v1/accounts/refresh", users, does(s.refreshAccounts)},
-		{"PATCH /api/v1/accounts/{id}", users, answers(s.updateAccount)},
+		{"PATCH /api/v1/accounts/{id}", users, answers(s.updateAccount).upTo(maxAccountJSON)},
+		{"GET /api/v1/accounts/{id}/picture", users, raw(s.getAccountPicture)},
 		{"DELETE /api/v1/accounts/{id}", users, does(s.deleteAccount)},
 		{"PUT /api/v1/accounts/order", users, does(s.sortAccounts)},
 		{"PUT /api/v1/accounts/{id}/pace", users, does(s.setPace)},
@@ -90,7 +91,7 @@ func (s *server) routes() []route {
 		{"POST /api/v1/image-senders", users, does(s.addImageSender)},
 		{"DELETE /api/v1/image-senders", users, does(s.deleteImageSender)},
 		{"GET /api/v1/oauth/providers", users, answers(s.oauthProviders)},
-		{"POST /api/v1/oauth/{provider}/start", users, answers(s.startSignIn)},
+		{"POST /api/v1/oauth/{provider}/start", users, answers(s.startSignIn).upTo(maxAccountJSON)},
 		{"GET /api/v1/oauth/result", users, answers(s.signInResult)},
 		{"GET /api/v1/oauth/callback", anyone, raw(s.finishSignIn)}, // checks the session itself, see oauthCallback
 

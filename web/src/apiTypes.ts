@@ -533,11 +533,23 @@ export type Passwords = {
   davPassword?: string;
 };
 
-/** NewAccount is an account and its passwords. */
-export type NewAccount = AccountSettings & Passwords;
+/**
+ * PictureChange is a picture that comes with an account. The browser makes a PNG of any
+ * file, also of an SVG: that could have scripts, so it never gets here.
+ */
+export type PictureChange = {
+  /**
+   * newPicture is a PNG of 160 x 160 pixels in base64. Without it, the picture stays, and if
+   * it is empty, it goes.
+   */
+  newPicture?: string;
+};
 
-/** AccountChange keeps the stored passwords if there are none in it. */
-export type AccountChange = AccountSettings & Passwords;
+/** NewAccount is an account, its passwords and its picture. */
+export type NewAccount = AccountSettings & Passwords & PictureChange;
+
+/** AccountChange keeps the stored passwords and the picture if there are none in it. */
+export type AccountChange = AccountSettings & Passwords & PictureChange;
 
 /**
  * Sender is an address that an account can send from. Whether the server accepts it shows
@@ -584,6 +596,11 @@ export type Account = AccountPace & {
   icon: AccountIcon;
   enabled: boolean;
   readOnly: boolean;
+  /**
+   * picture goes before the icon. It is empty without one, and otherwise another text for each
+   * picture.
+   */
+  picture?: string;
   /** null if it has none */
   mail: AccountMail | null;
   /** the same for calendars, contacts and tasks */
@@ -683,7 +700,7 @@ export type Provider = {
 };
 
 /** SignInRequest is for a new account, or for one that signs in again. */
-export type SignInRequest = {
+export type SignInRequest = PictureChange & {
   email?: string;
   name?: string;
   color?: string;
@@ -2990,6 +3007,8 @@ export type ReceivedShare = ReceivedShareChoice & {
   color: string;
   /** icon is that of a shared account, if its owner has chosen one. */
   icon?: AccountIcon;
+  /** picture is the version of its picture, which goes before the icon. */
+  picture?: string;
   /** hasInbox means that InInbox and Notify are about something. */
   hasInbox: boolean;
   state?: ReceivedShareState;

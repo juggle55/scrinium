@@ -167,8 +167,12 @@ func (s *server) getContactPhoto(w http.ResponseWriter, r *http.Request, in byID
 		fail(w, contactError(err))
 		return
 	}
-	// A list shows many photos again and again while it is scrolled. The browser
-	// may keep them, but has to ask each time, which needs a session.
+	writePicture(w, r, mediaType, "photo", data)
+}
+
+// writePicture is for lists that show many pictures again and again while they are scrolled. The
+// browser may keep them, but has to ask each time, which needs a session.
+func writePicture(w http.ResponseWriter, r *http.Request, mediaType, name string, data []byte) {
 	sum := sha256.Sum256(data)
 	etag := `"` + hex.EncodeToString(sum[:12]) + `"`
 	w.Header().Set("ETag", etag)
@@ -177,7 +181,7 @@ func (s *server) getContactPhoto(w http.ResponseWriter, r *http.Request, in byID
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	writeData(w, mediaType, mime.Disposition(true, "photo"), "private, no-cache", data)
+	writeData(w, mediaType, mime.Disposition(true, name), "private, no-cache", data)
 }
 
 // maxContact is the size of a request with a contact. The note is the largest

@@ -22,6 +22,7 @@ type Pending struct {
 	Name      string
 	Color     string
 	Icon      string
+	Picture   []byte // PNG, or nil
 	ReadOnly  bool
 }
 

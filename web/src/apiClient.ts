@@ -409,6 +409,9 @@ export const refreshAccounts = () =>
 export const updateAccount = (id: number, body: Partial<AccountChange>) =>
   request<Account>("PATCH", `/api/v1/accounts/${id}`, body);
 
+/** getAccountPicture is also for those who share the whole account: they see its button, too. */
+export const getAccountPictureUrl = (id: number) => `/api/v1/accounts/${id}/picture`;
+
 export const deleteAccount = (id: number) =>
   request<void>("DELETE", `/api/v1/accounts/${id}`);
 

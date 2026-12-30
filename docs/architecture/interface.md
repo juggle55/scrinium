@@ -137,7 +137,7 @@ none, then "Shared" by person. The mail has rows of the same kind (`AccountRow`)
 - **`pictureFit.ts` decides** how it fits into the circle: nothing of a logo is cut off, a ground of its own goes on around it, and a photo fills the button with its middle. Where one can see through, the colour of the
   account shows.
 - **`account_pictures`** has them, and `picture` of an account is the version, for an address that changes with it (`pictureOf` in `accounts.ts`). It goes before the icon. Whoever shares the whole account sees it, too.
-- **For mail providers** there are drawings of our own (`ui/providers.ts`). They are chosen like a file. The logos are trademarks, so none is in the source; a user can upload one.
+- **For mail providers** there are icons of our own at the end of the same list (`ui/symbols.ts`), in the colour of the account like all of them. The logos are trademarks, so none is in the source; a user can upload one.
 
 **Dragging** (M17)
 

@@ -148,6 +148,7 @@ type statement struct {
 var filling = []statement{
 	{0, 0, `INSERT INTO users (id, name, password_hash, created_at, language, theme, color_mode, contact_order, notify_detail, undo_seconds, reminders, time_zone, birthdays, birthdays_remind, passkey_handle, admin)
 		VALUES (?1, 'user' || ?1, 'hash' || ?1, '2026-12-0' || ?1 || 'T00:00:00.000Z', 'de', 'contrast', 'dark', 'first', 'sender', 30, 1, 'Europe/Berlin', 1, 'dayBefore', randomblob(16), ?1 = 1)`},
+	{45, 0, `UPDATE accounts SET icon = 'music' WHERE id = ?1`},
 	{48, 0, `INSERT INTO account_pictures (account_id, version, png) VALUES (?1, 'v', x'89504e47')`},
 	{46, 0, `UPDATE users SET sync_folders_minutes = 15, sync_dav_minutes = 60, sync_feeds_minutes = 1440 WHERE id = ?1`},
 	{0, 0, `INSERT INTO settings (key, value) VALUES ('something' || ?1, 'x')`},

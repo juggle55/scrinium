@@ -18,6 +18,13 @@ export const symbols = {
   letter: "envelope",
   tool: "tool",
   leaf: "leaf",
+  gmail: "plane",
+  outlook: "panes",
+  posteo: "sprout",
+  mailboxorg: "postbox",
+  fastmail: "bolt",
+  gmx: "compass",
+  webde: "sign",
 } satisfies Record<string, IconName>;
 
 /** The drawing for a name. Undefined for the letter, also if a newer server has a name that this page does not know. */

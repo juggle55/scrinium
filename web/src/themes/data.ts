@@ -10,10 +10,6 @@ export const palette = ["#b5473a", "#3f6e9e", "#8a5f0e", "#7a4e86", "#4e7a4a", "
 /** Mail, calendar and contacts on the pages in front, in the order of the strips in the icon, but darker. White icons are on them in every theme. */
 export const compartments = { mail: palette[0], calendar: palette[2], contacts: palette[1] };
 
-/** Grounds of our own drawings for mail providers, and what is drawn on them. Close to the colours that people know, but none of theirs. */
-export const providerGrounds = { red: "#bf4233", blue: "#2563a8", green: "#2f7a52", olive: "#5b7420", violet: "#5450a0", navy: "#24407f", yellow: "#eec23c" };
-export const providerInk = { light: "#ffffff", dark: "#2b2a26" };
-
 /** For the next account or calendar: one that is not in use yet, otherwise in turn. */
 export const nextColor = (used: string[]) => palette.find((c) => !used.some((u) => u.toLowerCase() === c)) ?? palette[used.length % palette.length];
 

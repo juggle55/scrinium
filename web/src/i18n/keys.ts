@@ -34,8 +34,6 @@ export type Texts = {
     davPassword: string;
     davUserName: string;
     discardText: string;
-    drawingFor: (args: { name: string }) => string;
-    drawings: string;
     edit: (args: { name: string }) => string;
     email: string;
     encryption: string;
@@ -55,20 +53,27 @@ export type Texts = {
     icon: string;
     icons: {
       family: string;
+      fastmail: string;
       globe: string;
+      gmail: string;
+      gmx: string;
       health: string;
       home: string;
       leaf: string;
       letter: string;
+      mailboxorg: string;
       money: string;
       music: string;
+      outlook: string;
       people: string;
+      posteo: string;
       school: string;
       shop: string;
       sport: string;
       star: string;
       tool: string;
       travel: string;
+      webde: string;
       work: string;
     };
     incoming: string;

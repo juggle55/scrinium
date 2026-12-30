@@ -4,7 +4,7 @@
 
 - **Your own picture for an account:** choose an SVG, PNG, JPEG, WebP or GIF below the icons in the settings of the account. It shows on the round button everywhere, also for those with whom you share the
   whole account. Your browser makes a small picture of the file, and only that is stored.
-- **Drawings for mail providers:** Gmail, Outlook.com, Posteo, mailbox.org, Fastmail, GMX and Web.de. They are drawn for Scrinium and are not the logos.
+- **Icons for mail providers,** next to the others: Gmail, Outlook.com, Posteo, mailbox.org, Fastmail, GMX and Web.de. They are drawn for Scrinium and are not the logos.
 
 ## v0.17.0
 

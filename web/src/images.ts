@@ -126,13 +126,6 @@ export async function accountPicture(file: File): Promise<string> {
   return base64(await encode(context.canvas, "image/png"));
 }
 
-/** The same for a drawing of our own, which is a square already. */
-export async function ownDrawing(svg: string): Promise<string> {
-  const context = canvasOf(buttonSide, buttonSide);
-  context.drawImage(await drawingOf(svg), 0, 0, buttonSide, buttonSide);
-  return base64(await encode(context.canvas, "image/png"));
-}
-
 function canvasOf(width: number, height: number): CanvasRenderingContext2D {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [width, height];

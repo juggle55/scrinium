@@ -1,12 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
 import { t } from "./i18n";
 import type { AccountIcon } from "./api";
-import { accountPicture, accountPictures, ownDrawing } from "./images";
+import { accountPicture, accountPictures } from "./images";
 import { Failure } from "./parts";
 import { Avatar } from "./ui/Avatar";
 import { Button } from "./ui/Button";
 import type { IconName } from "./ui/icons.ts";
-import { drawingFile, providerDrawings } from "./ui/providers.ts";
 import { symbols } from "./ui/symbols.ts";
 
 type Props = {
@@ -34,9 +33,9 @@ export default function SymbolPicker({ value, onChange, stored, picture, onPictu
   const file = useRef<HTMLInputElement>(null);
   const shown = picture === undefined ? !!stored : picture !== "";
   const offered = chosen ? `data:image/png;base64,${chosen}` : stored;
-  const take = async (made: Promise<string>) => {
+  const take = async (one: File) => {
     try {
-      const next = await made;
+      const next = await accountPicture(one);
       setChosen(next);
       onPicture(next);
       setFailed(false);
@@ -67,18 +66,6 @@ export default function SymbolPicker({ value, onChange, stored, picture, onPictu
         )}
         {offered && choice(t.account.picture, shown, () => onPicture(chosen), <Avatar initials={initials} picture={offered} color={color} size={28} />)}
       </div>
-      <p className="mt-3 text-13 text-muted">{t.account.drawings}</p>
-      <div className="-ml-2 flex flex-wrap items-center">
-        {Object.entries(providerDrawings).map(([name, drawing]) => {
-          const svg = drawingFile(drawing);
-          const label = t.account.drawingFor({ name });
-          return (
-            <button key={name} type="button" aria-label={label} title={label} onClick={() => void take(ownDrawing(svg))} className="flex size-11 items-center justify-center rounded-row hover:bg-selected/50 max-md:size-12">
-              <Avatar initials={initials} picture={`data:image/svg+xml,${encodeURIComponent(svg)}`} color={color} size={28} />
-            </button>
-          );
-        })}
-      </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button icon="image" onClick={() => file.current?.click()}>
           {t.account.choosePicture}
@@ -95,7 +82,7 @@ export default function SymbolPicker({ value, onChange, stored, picture, onPictu
         onChange={(e) => {
           const [one] = e.target.files ?? [];
           if (one) {
-            void take(accountPicture(one));
+            void take(one);
           }
           e.target.value = ""; // so that the same file can be chosen again
         }}

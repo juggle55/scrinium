@@ -440,7 +440,14 @@ export type AccountIcon =
   | "globe"
   | "letter"
   | "tool"
-  | "leaf";
+  | "leaf"
+  | "gmail"
+  | "outlook"
+  | "posteo"
+  | "mailboxorg"
+  | "fastmail"
+  | "gmx"
+  | "webde";
 
 /** AccountOrder has the ids of accounts, the first one first. */
 export type AccountOrder = {

@@ -20,7 +20,7 @@ for (const size of [wide, phone]) {
   inBrowser(`an icon is chosen in the form of an account, at ${size.width} px`, "/settings/accounts", size, async (page, api) => {
     await click(page, "Personal bearbeiten");
     await until(page, `${picker} && ${choice("Anfangsbuchstabe")}.checked`);
-    assert.equal(await ask(page, `${picker}.querySelectorAll("input[type=radio]").length`), 17);
+    assert.equal(await ask(page, `${picker}.querySelectorAll("input[type=radio]").length`), 24);
     // The names are there for screen readers and on hover, and each choice looks as it will.
     assert.deepEqual(await ask(page, `[...${picker}.querySelectorAll("label")].filter((l) => !l.title || l.title !== l.querySelector("input").ariaLabel).length`), 0);
     assert.equal(await ask(page, `[...${picker}.querySelectorAll("label")].every((l) => l.getBoundingClientRect().height >= ${size === phone ? 48 : 44} && l.getBoundingClientRect().width >= 44)`), true);
@@ -122,7 +122,7 @@ inBrowser("every icon can be seen at every size, on every colour, in every theme
     }
     return { seen, wrong: [...new Set(wrong)] };
   })()`);
-  assert.deepEqual(found, { seen: 18 * 16 * 6, wrong: [] });
+  assert.deepEqual(found, { seen: 18 * 23 * 6, wrong: [] });
 }, {});
 
 // --- pictures of one's own ------------------------------------------------------
@@ -176,9 +176,27 @@ inBrowser("an SVG becomes a small picture, and its scripts and addresses come to
   await until(page, `${loaded("[...document.querySelectorAll('li[data-message] [data-account]')].find((m) => m.title === 'Personal')")}`);
 });
 
+/** One that works: a red square. */
+const redSquare = (page) => chooseFile(page, "red.svg", "image/svg+xml", `'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><path d="M0 0h10v10H0z" fill="#ff0000"/></svg>'`);
+
+inBrowser("an icon of a mail provider has the colour of the account, and stays chosen", "/settings/accounts/1", phone, async (page, api) => {
+  await until(page, picker);
+  const names = await ask(page, `[...${picker}.querySelectorAll("input[type=radio]")].map((i) => i.ariaLabel).slice(-7)`);
+  assert.deepEqual(names, ["Gmail", "Outlook.com", "Posteo", "mailbox.org", "Fastmail", "GMX", "Web.de"]);
+  await ask(page, `${choice("mailbox.org")}.closest("label").click()`);
+  await until(page, `${choice("mailbox.org")}.checked`);
+  await save(page);
+  const entry = "[...document.querySelectorAll('main li')].find((li) => li.innerText.includes('Personal'))";
+  await until(page, `button("Personal bearbeiten") && ${inside(entry)} === ${JSON.stringify(drawing("mailboxorg"))}`);
+  assert.equal(await ask(page, `getComputedStyle(${entry}.querySelector("span[aria-hidden=true] > span.rounded-full")).backgroundColor`), "rgb(181, 71, 58)");
+  assert.deepEqual(sent(api, "PATCH /accounts/1").map((a) => [a.icon, a.newPicture]), [["mailboxorg", undefined]]);
+  await click(page, "Personal bearbeiten");
+  await until(page, `${choice("mailbox.org")}?.checked`);
+});
+
 inBrowser("an icon or the letter takes the place of a picture, and it can come back", "/settings/accounts/1", phone, async (page, api) => {
   await until(page, picker);
-  await click(page, "Zeichnung für Gmail");
+  await redSquare(page);
   await until(page, `${own}?.checked`);
   assert.deepEqual(await ask(page, tooSmall(44)), []);
   assert.equal(await ask(page, "document.documentElement.scrollWidth <= innerWidth"), true);
@@ -189,8 +207,8 @@ inBrowser("an icon or the letter takes the place of a picture, and it can come b
   await save(page);
   await until(page, "button('Personal bearbeiten')");
   const [first] = sent(api, "PATCH /accounts/1");
-  // It has the colour of its ground up to the edges.
-  assert.deepEqual(await colours(page, first.newPicture, [[1, 80], [158, 80]]), ["160x160", "191,66,51,255", "191,66,51,255"]);
+  // One colour alone goes up to the edges.
+  assert.deepEqual(await colours(page, first.newPicture, [[1, 80], [158, 80]]), ["160x160", "255,0,0,255", "255,0,0,255"]);
 
   await click(page, "Personal bearbeiten");
   await until(page, `${own}?.checked`);
@@ -217,7 +235,7 @@ inBrowser("a file that is no picture says so, and changes nothing", "/settings/a
     await chooseFile(page, name, type, content);
     await until(page, said);
     assert.equal(await ask(page, `!!${own}`), false, name);
-    await click(page, "Zeichnung für GMX"); // which works, and takes the sentence away
+    await redSquare(page); // which works, and takes the sentence away
     await until(page, `${own}?.checked && !${said}`);
     await page.reload();
     await until(page, picker);
@@ -245,7 +263,7 @@ inBrowser("signing in with Google keeps the picture", "/settings/accounts/new", 
   await pick(page, "Was das Konto hat", "mail");
   await pick(page, "Anbieter", await ask(page, `[...${field("Anbieter")}.options].find((o) => o.text === "Gmail").value`));
   await type(page, "E-Mail-Adresse", "neu@gmail.example");
-  await click(page, "Zeichnung für Gmail");
+  await redSquare(page);
   await until(page, `${own}?.checked`);
   await click(page, "Mit Google anmelden");
   await happens(() => sent(api, "POST /oauth/google/start").length === 1);

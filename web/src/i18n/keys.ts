@@ -82,7 +82,7 @@ export type Texts = {
     microsoftMissing: string;
     name: string;
     nameExamples: string;
-    noAppPassword: string;
+    noAppPassword: (args: { example: string }) => string;
     noEncryption: string;
     noPicture: string;
     onlyMail: (args: { name: string }) => string;
@@ -120,14 +120,13 @@ export type Texts = {
     steps: {
       appleAppPassword: string;
       fastmailAppPassword: string;
-      gmxImap: string;
       googleAppPassword: string;
       googleTwoStep: string;
+      imapOn: (args: { name: string }) => string;
       maybeAppPassword: string;
       outlookImap: string;
       pasteAppPassword: string;
       thenSignIn: string;
-      webdeImap: string;
     };
     stepsFor: (args: { name: string }) => string;
     test: string;

@@ -10,9 +10,9 @@ test("every icon of an account can be told from the others", () => {
   assert.equal(new Set(drawn).size, drawn.length);
 });
 
-test("every provider that Scrinium knows has one", () => {
-  // iCloud has none: a new icon needs a migration.
-  const names = presets.filter((p) => p.name !== "iCloud").map((p) => p.name.split(/ |\.com/)[0].toLowerCase().replace(/[^a-z]/g, "")).filter(Boolean);
-  assert.equal(names.length, 7);
-  assert.deepEqual(names.filter((name) => !Object.hasOwn(symbols, name)), []);
+test("the icons for providers belong to those that Scrinium knows", () => {
+  // Not every provider has one: a new icon needs a migration.
+  const names = presets.map((p) => p.name.split(/ |\.com/)[0].toLowerCase().replace(/[^a-z]/g, ""));
+  const drawn = ["gmail", "outlook", "posteo", "mailboxorg", "fastmail", "gmx", "webde"];
+  assert.deepEqual(drawn.filter((name) => !Object.hasOwn(symbols, name) || !names.includes(name)), []);
 });

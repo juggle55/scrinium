@@ -1241,8 +1241,7 @@
       "fastmailAppPassword": "Erstelle bei Fastmail ein App-Passwort. Mit dem Tarif „Basic“ geht das nicht.",
       "appleAppPassword": "Erstelle ein anwendungsspezifisches Passwort für dein Apple-Konto.",
       "pasteAppPassword": "Füge es unten ein. Dein normales Passwort funktioniert hier nicht.",
-      "gmxImap": "Schalte in den Einstellungen von GMX den Zugriff über POP3 und IMAP ein.",
-      "webdeImap": "Schalte in den Einstellungen von Web.de den Zugriff über POP3 und IMAP ein.",
+      "imapOn": "Schalte in den Einstellungen von {name} den Zugriff über POP3 und IMAP ein.",
       "maybeAppPassword": "Mit Zwei-Faktor-Authentifizierung brauchst du von dort auch ein anwendungsspezifisches Passwort. Sonst funktioniert dein normales Passwort.",
       "outlookImap": "Schalte in den Einstellungen von Outlook.com IMAP ein. Bei Konten von Firmen und Schulen ist das nicht nötig.",
       "thenSignIn": "Melde dich dann mit dem Knopf unten an."
@@ -1262,7 +1261,7 @@
     "foundServers": "{domain} nennt diese Server selbst. Dein Passwort geht dorthin.",
     "servers": "Servereinstellungen",
     "appPassword": "App-Passwort",
-    "noAppPassword": "Das sieht nicht nach einem App-Passwort aus, das hat 16 Buchstaben. Dein normales Passwort funktioniert hier nicht.",
+    "noAppPassword": "Das sieht nicht nach einem App-Passwort aus, wie „{example}“. Dein normales Passwort funktioniert hier nicht.",
     "seeSteps": "Hast du oben alle Schritte für {name} gemacht?",
     "saveAnyway": "Trotzdem speichern",
     "chooseMicrosoft": "Outlook.com nimmt hier keine Passwörter an. Wähle „{name}“ als Anbieter.",

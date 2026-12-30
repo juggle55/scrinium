@@ -6,6 +6,12 @@ import { loadUser, meKey } from "../session";
 import { LinkButton } from "../ui/Button";
 import { warningBox } from "../ui/classes";
 
+/** Some texts have the name of the provider in them, and are for several. */
+function say(step: Step["text"], name: string): string {
+  const text = t.account.steps[step];
+  return typeof text === "function" ? text({ name }) : text;
+}
+
 const elsewhere = { target: "_blank", rel: "noreferrer" };
 
 /** What has to be done at a provider before its account can be added, with the pages for it. */
@@ -21,7 +27,7 @@ export function ProviderSteps({ ref, name, steps, work }: { ref?: Ref<HTMLElemen
           <li key={text} className="flex items-baseline gap-2.5">
             <span className="w-4 shrink-0 font-semibold text-muted tabular-nums">{i + 1}.</span>
             <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-2">
-              <p className="min-w-0 basis-60 grow">{t.account.steps[text]}</p>
+              <p className="min-w-0 basis-60 grow">{say(text, name)}</p>
               {link && (
                 <LinkButton href={link.to} {...elsewhere}>
                   {t.account.stepLinks[link.label]}

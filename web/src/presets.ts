@@ -6,6 +6,17 @@ type ServerSettings = Omit<MailSettings, "email" | "username" | "saveDrafts">;
 /** What people have to do at their provider, with the page where it is done or explained. */
 export type Step = { text: keyof Texts["account"]["steps"]; link?: { to: string; label: keyof Texts["account"]["stepLinks"] } };
 
+/** What the app passwords of a provider look like, if its documentation says so. */
+export type AppPassword = {
+  /** Made up, as the provider shows them. */
+  example: string;
+  /** Anything else is likely to be the normal password. Without spaces, if they do not count. */
+  pattern: RegExp;
+  /** The provider shows spaces that are only there for reading. */
+  spaces?: boolean;
+};
+
+/** To add a provider, see docs/adding-a-provider.md. */
 export type Preset = {
   /** Empty for any other provider. */
   name: string;
@@ -15,8 +26,8 @@ export type Preset = {
   exchangers?: RegExp;
   /** What has to be done before a password works. The pages are those of the provider's own documentation. */
   steps?: Step[];
-  /** The normal password does not work, only one for programs. */
-  appPassword?: boolean;
+  /** The normal password does not work, only one for programs, and perhaps what that looks like. */
+  appPassword?: true | AppPassword;
   /** Id of the OAuth provider that can replace the password. */
   oauth?: string;
   /** The provider accepts no passwords at all. */
@@ -65,7 +76,7 @@ export const presets: Preset[] = [
     domains: /^(gmail|googlemail)\.com$/,
     exchangers: /(^|\.)(google|googlemail)\.com$/,
     oauth: "google",
-    appPassword: true,
+    appPassword: { example: "abcd efgh ijkl mnop", pattern: /^[a-z]{16}$/i, spaces: true },
     steps: [
       // https://support.google.com/accounts/answer/185839
       { text: "googleTwoStep", link: { to: "https://myaccount.google.com/signinoptions/two-step-verification", label: "googleTwoStep" } },
@@ -93,7 +104,7 @@ export const presets: Preset[] = [
     name: "Fastmail",
     domains: /^fastmail\.(com|fm)$/, // the many others are known by their exchangers
     exchangers: /\.messagingengine\.com$/,
-    appPassword: true,
+    appPassword: { example: "ab2c 3d4e 5fgh 6j7k", pattern: /^[a-z0-9]{16}$/i, spaces: true },
     steps: [{ text: "fastmailAppPassword", link: { to: "https://www.fastmail.com/help/articles/360058752854/", label: "how" } }, paste],
     servers: servers("imap.fastmail.com", "smtp.fastmail.com"),
     // https://www.fastmail.com/help/articles/1500000278342 ("Server names and ports")
@@ -102,13 +113,13 @@ export const presets: Preset[] = [
   {
     name: "GMX",
     domains: /^gmx\.(net|de|at|ch)$/, // gmx.com has other servers
-    steps: [{ text: "gmxImap", link: { to: "https://hilfe.gmx.net/pop-imap/einschalten.html", label: "how" } }, { text: "maybeAppPassword" }],
+    steps: [{ text: "imapOn", link: { to: "https://hilfe.gmx.net/pop-imap/einschalten.html", label: "how" } }, { text: "maybeAppPassword" }],
     servers: servers("imap.gmx.net", "mail.gmx.net"),
   },
   {
     name: "Web.de",
     domains: /^web\.de$/,
-    steps: [{ text: "webdeImap", link: { to: "https://hilfe.web.de/pop-imap/einschalten.html", label: "how" } }, { text: "maybeAppPassword" }],
+    steps: [{ text: "imapOn", link: { to: "https://hilfe.web.de/pop-imap/einschalten.html", label: "how" } }, { text: "maybeAppPassword" }],
     servers: servers("imap.web.de", "smtp.web.de", "starttls"),
   },
   {
@@ -136,21 +147,35 @@ export function presetBehind({ exchangers, imap }: FoundMailServer): number {
   return Math.max(0, exchangers.map(receives).find((i) => i > 0) ?? presets.findIndex((p) => p.name && p.servers.imapHost === imap?.host));
 }
 
-const isGmail = (imapHost: string) => /^imap\.(gmail|googlemail)\.com$/.test(imapHost);
+/** Other names of servers. */
+const sameHost: Record<string, string> = { "imap.googlemail.com": "imap.gmail.com" };
 
-/** Google shows app passwords in four groups, and the spaces between them do not belong to it. Those of others may have spaces. */
-export function cleanPassword(imapHost: string, password: string): string {
-  const joined = password.replace(/\s/g, "");
-  return isGmail(imapHost) && /^\s*[a-z]{4}(\s[a-z]{4}){3}\s*$/i.test(password) ? joined : password;
+/** The provider that an IMAP server belongs to, also for accounts that are there already. */
+const presetAt = (imapHost: string) => presets.find((p) => p.name && p.servers.imapHost === (sameHost[imapHost] ?? imapHost));
+
+/** What the app passwords for this server look like, if that is known. */
+export function appPasswordOf(imapHost: string): AppPassword | undefined {
+  const { appPassword } = presetAt(imapHost) ?? {};
+  return typeof appPassword === "object" ? appPassword : undefined;
 }
 
-/** Google's app passwords are 16 letters, so anything else is likely to be the normal password, which should not go anywhere. */
-export const isNoAppPassword = (imapHost: string, password: string) => isGmail(imapHost) && password !== "" && !/^[a-z]{16}$/i.test(cleanPassword(imapHost, password));
+const isOne = ({ pattern, spaces }: AppPassword, password: string) => pattern.test(spaces ? password.replace(/\s/g, "") : password);
+
+/** Takes out spaces that are only there for reading. Everything that is no app password stays as it was entered. */
+export function cleanPassword(imapHost: string, password: string): string {
+  const format = appPasswordOf(imapHost);
+  return format?.spaces && isOne(format, password) ? password.replace(/\s/g, "") : password;
+}
+
+/** Whether this is likely to be the normal password, which should not go anywhere. */
+export function isNoAppPassword(imapHost: string, password: string): boolean {
+  const format = appPasswordOf(imapHost);
+  return !!format && password !== "" && !isOne(format, password);
+}
 
 /** The OAuth provider that an IMAP server belongs to. */
 export function oauthProvider(imapHost: string): string | undefined {
-  const host = imapHost === "imap.googlemail.com" ? "imap.gmail.com" : imapHost;
-  return presets.find((p) => p.oauth && p.servers.imapHost === host)?.oauth;
+  return presetAt(imapHost)?.oauth;
 }
 
 export const microsoft = presets.findIndex((p) => p.oauth === "microsoft");

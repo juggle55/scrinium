@@ -5,7 +5,7 @@ import { api, ApiError, type Account, type ConnectionResult, type DAVSettings, t
 import ColorPicker from "../ColorPicker";
 import SymbolPicker from "../SymbolPicker";
 import { say, t } from "../i18n";
-import { cleanPassword, domainOf, isNoAppPassword, oauthProvider, presetBehind, presetOf, presets } from "../presets";
+import { appPasswordOf, cleanPassword, domainOf, isNoAppPassword, oauthProvider, presetBehind, presetOf, presets } from "../presets";
 import { accountsQuery, providersQuery, reloadAccounts, statusQuery } from "../queries";
 import { useSignIn } from "../signIn";
 import { Button } from "../ui/Button";
@@ -398,7 +398,7 @@ export default function AccountForm({
           )}
           {wrongKind && (
             <p role="status" className={warningBox}>
-              {t.account.noAppPassword}
+              {t.account.noAppPassword({ example: appPasswordOf(mail.imapHost)!.example })}
             </p>
           )}
           {provider && (account || !oauthOnly) && (

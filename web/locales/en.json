@@ -1241,8 +1241,7 @@
       "fastmailAppPassword": "Create an app password at Fastmail. The Basic plan does not allow that.",
       "appleAppPassword": "Create an app-specific password for your Apple account.",
       "pasteAppPassword": "Paste it below. Your normal password does not work here.",
-      "gmxImap": "Turn on access via POP3 and IMAP in the settings of GMX.",
-      "webdeImap": "Turn on access via POP3 and IMAP in the settings of Web.de.",
+      "imapOn": "Turn on access via POP3 and IMAP in the settings of {name}.",
       "maybeAppPassword": "With two-factor authentication, create an app-specific password there, too. Otherwise, your normal password works.",
       "outlookImap": "Turn on IMAP in the settings of Outlook.com. Work and school accounts do not need this.",
       "thenSignIn": "Then sign in with the button below."
@@ -1262,7 +1261,7 @@
     "foundServers": "{domain} names these servers itself. Your password goes there.",
     "servers": "Server settings",
     "appPassword": "App password",
-    "noAppPassword": "This does not look like an app password, which has 16 letters. Your normal password does not work here.",
+    "noAppPassword": "This does not look like an app password, such as “{example}”. Your normal password does not work here.",
     "seeSteps": "Have you done all the steps for {name} above?",
     "saveAnyway": "Save anyway",
     "chooseMicrosoft": "Outlook.com accepts no passwords here. Choose “{name}” as the provider.",

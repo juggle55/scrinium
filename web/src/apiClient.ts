@@ -481,7 +481,7 @@ export const oauthProviders = () =>
 
 /**
  * startSignIn returns the page of the provider where the user agrees. The browser has to go
- * there.
+ * there. Or it returns a code that the user has to enter there.
  */
 export const startSignIn = (provider: string, body: SignInRequest) =>
   request<SignInResponse>("POST", `/api/v1/oauth/${encodeURIComponent(provider)}/start`, body);
@@ -489,6 +489,13 @@ export const startSignIn = (provider: string, body: SignInRequest) =>
 /** signInResult tells how the last sign-in of this session ended, once. Then it is null. */
 export const signInResult = () =>
   request<SignInResult | null>("GET", "/api/v1/oauth/result");
+
+/**
+ * signInByCode tells whether the user has entered the code, and adds the account then.
+ * The page that shows the code asks this again and again.
+ */
+export const signInByCode = () =>
+  request<SignInResult>("POST", "/api/v1/oauth/code");
 
 /**
  * finishSignIn is where the provider sends the browser. It always redirects, so that the

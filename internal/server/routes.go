@@ -93,6 +93,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/oauth/providers", users, answers(s.oauthProviders)},
 		{"POST /api/v1/oauth/{provider}/start", users, answers(s.startSignIn).upTo(maxAccountJSON)},
 		{"GET /api/v1/oauth/result", users, answers(s.signInResult)},
+		{"POST /api/v1/oauth/code", users, answers(s.signInByCode)},
 		{"GET /api/v1/oauth/callback", anyone, raw(s.finishSignIn)}, // checks the session itself, see oauthCallback
 
 		{"GET /api/v1/mailboxes", users, answers(s.listMailboxes)},

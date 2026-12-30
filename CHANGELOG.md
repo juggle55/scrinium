@@ -15,6 +15,9 @@
 - **Hold and drag with a finger:** hold a message until it lifts, and the folders open as soon as you move it. Drop it on one of them, as with a mouse. Contacts go onto address books and groups
   in the same way. A message that you only hold is selected.
 - **The button that deletes an account** is red, and next to the others.
+- **Sign in to Outlook.com with a code:** Scrinium shows a code, you enter it on Microsoft's page, and the account is there. This needs no `https://` address and no client secret that expires.
+  Whoever runs Scrinium registers it at Microsoft once and sets `SCRINIUM_MICROSOFT_CLIENT_ID`, see [Signing in without a password](docs/oauth.md#personal-accounts-with-a-code).
+  With a client secret, everything stays as it was.
 - **Deleting an event, a task or a contact** that is already gone, for example because you have deleted it on your phone, no longer says that it was changed elsewhere.
 
 ## v0.16.3

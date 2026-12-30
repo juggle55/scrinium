@@ -1219,6 +1219,15 @@
     "after": "{n, plural, one {after # day} other {after # days}}",
     "discardText": "The holiday reply has not been saved."
   },
+  "signInCode": {
+    "what": "Open {provider}'s page, enter this code there, and sign in as {email}. Scrinium then goes on by itself.",
+    "open": "Open {provider}'s page",
+    "copy": "Copy code",
+    "copied": "The code has been copied.",
+    "waiting": "Waiting for you to enter it. The code is valid until {time}.",
+    "noAnswer": "Scrinium does not answer right now, and tries again: {reason}",
+    "warning": "Only enter a code that you see here in your own Scrinium, and never one that someone has sent you. Whoever sends it would get access to your mail."
+  },
   "account": {
     "edit": "Edit {name}",
     "add": "Add account",
@@ -2127,6 +2136,8 @@
     "renewalFailed": "{provider} cannot renew the access right now (status {status}).",
     "clientSecretExpired": "The client secret for {provider} has expired. The administrator of Scrinium has to create a new one, see docs/oauth.md.",
     "clientRefused": "{provider} does not accept Scrinium's client ID or secret. The administrator of Scrinium has to check them, see docs/oauth.md.",
+    "clientUnknown": "{provider} does not know the client ID of Scrinium. The administrator of Scrinium has to check it, see docs/oauth.md.",
+    "codesNotAllowed": "{provider} does not allow signing in with a code. The administrator of Scrinium has to turn on “Allow public client flows” there, see docs/oauth.md.",
     "providerRefused": "{provider} refused the request.",
     "workImapOff": "With a work or school account, the administrator may have switched off IMAP.",
     "outlookImapOff": "In Outlook.com, IMAP must be switched on: Settings, Mail, Forwarding and IMAP, \"Let devices and apps use IMAP\".",

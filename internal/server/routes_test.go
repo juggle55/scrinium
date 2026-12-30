@@ -167,6 +167,7 @@ var routes = map[string][]routeCall{
 	"GET /api/v1/oauth/providers":         nil,
 	"POST /api/v1/oauth/{provider}/start": {{path: "/api/v1/oauth/$provider/start", body: `{"accountId":$account}`, code: "noAccount", writes: true}},
 	"GET /api/v1/oauth/result":            nil,
+	"POST /api/v1/oauth/code":             nil, // only the session that started
 	"GET /api/v1/oauth/callback":          nil, // the state in it only counts for the session that started
 
 	"GET /api/v1/mailboxes": nil,

@@ -1742,6 +1742,15 @@ export type Texts = {
     note: string;
     title: string;
   };
+  signInCode: {
+    copied: string;
+    copy: string;
+    noAnswer: (args: { reason: string }) => string;
+    open: (args: { provider: string }) => string;
+    waiting: (args: { time: string }) => string;
+    warning: string;
+    what: (args: { provider: string; email: string }) => string;
+  };
   subscription: {
     about: string;
     address: string;

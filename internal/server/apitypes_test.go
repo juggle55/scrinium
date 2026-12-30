@@ -132,6 +132,7 @@ var apiTypes = []struct {
 	{"ArchiveFolder", archiveFolder{}},
 	{"Provider", oauth.Provider{}},
 	{"SignInRequest", signInRequest{}},
+	{"SignInCode", oauth.Code{}},
 	{"SignInResponse", signInResponse{}},
 	{"SignInResult", oauth.Result{}},
 

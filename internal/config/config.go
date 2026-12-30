@@ -54,7 +54,8 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 	// The same for Microsoft (SCRINIUM_MICROSOFT_CLIENT_ID,
-	// SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE). MicrosoftTenant says which
+	// SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE). Without a secret, users sign in with a
+	// code, which needs no public address. MicrosoftTenant says which
 	// accounts may sign in (SCRINIUM_MICROSOFT_TENANT).
 	MicrosoftClientID     string
 	MicrosoftClientSecret string
@@ -152,11 +153,17 @@ func (c *Config) loadOAuth() (err error) {
 }
 
 // oauthClient reads the client for one provider. All is empty if it is not
-// configured.
+// configured. Microsoft can do without a secret, see oauth.Provider.ByCode.
 func (c *Config) oauthClient(provider, prefix, public string) (id, secret string, err error) {
 	id, file := env(prefix+"CLIENT_ID", ""), env(prefix+"CLIENT_SECRET_FILE", "")
 	if id == "" && file == "" {
 		return "", "", nil
+	}
+	if provider == "Microsoft" && file == "" {
+		if c.SecretKeyFile == "" {
+			return "", "", fmt.Errorf("SCRINIUM_SECRET_KEY_FILE is missing: signing in with %s needs it", provider)
+		}
+		return id, "", nil
 	}
 	for _, v := range []struct{ name, value string }{
 		{"SCRINIUM_PUBLIC_URL", public},

@@ -8,7 +8,7 @@ import type {
   FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
   NewAccount, NewPasskeyRequest, NewSender, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
   ReceivedShare, RenamedFolder, RichText, Role, SearchRequest, SendRequest, SendResponse, Sender, SenderChange, ServerText, Share, ShareChange, ShareLogEntry, Sharing,
-  SignInResult, Status, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
+  SignInResponse, SignInResult, Status, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
 } from "../apiTypes.ts";
 import { withMail } from "../accounts.ts";
 import { startOfDay } from "../calendar/dates.ts";
@@ -56,6 +56,8 @@ export type Options = {
   secretKey?: boolean;
   /** How the sign-in ended that the browser comes back from. */
   signedIn?: "well" | "badly";
+  /** Accounts at Microsoft, where users sign in with a code, and how that ends once it was entered. */
+  microsoft?: { accounts?: number[]; ends: "well" | "badly" };
   /** Whose images are loaded without asking. */
   imageSenders?: string[];
   /** Passkeys are changed only after a confirmation. */
@@ -172,14 +174,14 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), ...asForAll, dav: null,
     mail: {
       email: long && i === 0 ? `robin.${word.toLowerCase()}@example.org` : a.address, username: a.address, imapHost: "imap.example.org", imapPort: 993, imapSecurity: "tls", smtpHost: "smtp.example.org", smtpPort: 465, smtpSecurity: "tls", saveDrafts: true, saveSent: true,
-      hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1), needsSignIn: false, authServer: "", hasRules: false,
-      ...(google.includes(i + 1) ? { authMethod: "xoauth2", provider: "google" } : { authMethod: "password" }),
+      hasPassword: !withoutPassword.includes(i + 1) && !google.includes(i + 1) && !microsoft?.accounts?.includes(i + 1), needsSignIn: !!microsoft?.accounts?.includes(i + 1), authServer: "", hasRules: false,
+      ...(microsoft?.accounts?.includes(i + 1) ? { authMethod: "xoauth2", provider: "microsoft" } : google.includes(i + 1) ? { authMethod: "xoauth2", provider: "google" } : { authMethod: "password" }),
       senders: [
         { id: (i + 1) * 10, address: a.address, name: nameless.includes(i + 1) ? "" : more.me, signature: i === 0 ? more.signature : "", main: true, default: true, needsName: nameless.includes(i + 1) },
         ...(i === 0 ? more.moreAddresses.map((address, n) => ({ id: 11 + n, address, name: more.me, signature: "", main: false, default: false, needsName: false })) : []),
@@ -549,6 +551,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const silent: number[] = [];
   const logins = [{ id: 2, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile Safari/604.1", createdAt: new Date(now - 9 * day).toISOString(), lastSeenAt: new Date(now - day).toISOString(), method: "passkey", current: false }] satisfies LoginEntry[];
   let lastId = 100;
+  let codeAsked = 0;
   let result: SignInResult | null = signedIn ? { accountId: 1, ...(signedIn === "badly" && { error: text("signInUsed", "This sign-in has ended.") }) } : null;
   const shares = new Map(Object.entries(given));
   /** Of the user who is logged in. */
@@ -819,7 +822,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "DELETE /image-senders": imageSenders = imageSenders.filter((a) => a !== (body as { address: string }).address); return null;
       case "GET /notifications": return { publicKey: secretKey ? "made-up" : "", devices: notified ? [{ id: 1, name: "Chrome", createdAt: new Date(now).toISOString(), current: true }] : [], silent } satisfies NotificationSettings;
       case "PUT /notifications/accounts/#": silent.splice(0, silent.length, ...silent.filter((a) => a !== Number(path.split("/").at(-1))), ...((body as { notify: boolean }).notify ? [] : [Number(path.split("/").at(-1))])); return null;
-      case "GET /oauth/providers": return google.length > 0 ? [{ id: "google", name: "Google" }] : [];
+      case "GET /oauth/providers": return [...(google.length > 0 ? [{ id: "google", name: "Google" }] : []), ...(microsoft ? [{ id: "microsoft", name: "Microsoft" }] : [])];
+      case "POST /oauth/microsoft/start": codeAsked = 0; return { code: { code: "ABCD2345E", page: "https://microsoft.example/link", expires: new Date(now + 15 * 60_000).toISOString() } } satisfies SignInResponse;
+      case "POST /oauth/code": // entered before the third question
+        return (++codeAsked < 3 ? { waiting: true } : microsoft?.ends === "badly" ? { error: text("signInExpired", "The sign-in has expired.") } : { accountId: 1 }) satisfies SignInResult;
       case "POST /oauth/google/start": return { url: "/settings/accounts?signin" };
       case "GET /oauth/result": {
         const told = result;

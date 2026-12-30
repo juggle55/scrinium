@@ -91,6 +91,7 @@ var whenReadOnly = map[string][]string{
 	"PUT /api/v1/accounts/order":                    {onlyHere},
 	"PUT /api/v1/notifications/accounts/{id}":       {onlyHere},
 	"POST /api/v1/oauth/{provider}/start":           {onlyHere},
+	"POST /api/v1/oauth/code":                       {takesNothing},
 	"PUT /api/v1/accounts/{id}/archive":             {account},
 	"POST /api/v1/accounts/{id}/senders":            {account},
 	"PATCH /api/v1/accounts/{id}/senders/{sender}":  {account},

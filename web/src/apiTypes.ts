@@ -717,9 +717,19 @@ export type SignInRequest = PictureChange & {
   accountId?: number;
 };
 
+/** SignInCode is what the user has to enter, and where. */
+export type SignInCode = {
+  code: string;
+  page: string;
+  expires: string;
+};
+
+/** SignInResponse has one of them. */
 export type SignInResponse = {
   /** where the browser has to go */
-  url: string;
+  url?: string;
+  /** or what the user has to enter, see signInByCode */
+  code?: SignInCode;
 };
 
 /** SignInResult is how a sign-in ended. */
@@ -727,6 +737,8 @@ export type SignInResult = {
   accountId?: number;
   /** why it failed */
   error?: ServerText;
+  /** waiting means that the user has not entered the code yet, so there is no result. */
+  waiting?: boolean;
 };
 
 /** Role is what a folder is for. */

@@ -83,6 +83,15 @@ func TestLoadMicrosoftSettings(t *testing.T) {
 	if err != nil || cfg.MicrosoftTenant != "consumers" || cfg.GoogleClientID != "g" {
 		t.Errorf("both: %+v, %v", cfg, err)
 	}
+	// Without a secret, users sign in with a code, which needs no address.
+	byCode := map[string]string{"SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE": "", "SCRINIUM_PUBLIC_URL": ""}
+	if cfg, err := load(byCode); err != nil || cfg.MicrosoftClientID != "id" || cfg.MicrosoftClientSecret != "" || cfg.MicrosoftTenant != "common" {
+		t.Errorf("with a code: %+v, %v", cfg, err)
+	}
+	byCode["SCRINIUM_SECRET_KEY_FILE"] = ""
+	if _, err := load(byCode); err == nil || !strings.HasPrefix(err.Error(), "SCRINIUM_SECRET_KEY_FILE") {
+		t.Errorf("with a code, but without a key: %v", err)
+	}
 	none := map[string]string{"SCRINIUM_MICROSOFT_CLIENT_ID": "", "SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE": ""}
 	if cfg, err := load(none); err != nil || cfg.PublicURL != "https://mail.example.org" { // passkeys belong to it
 		t.Errorf("an address without a provider: %q, %v", cfg.PublicURL, err)
@@ -92,7 +101,7 @@ func TestLoadMicrosoftSettings(t *testing.T) {
 		t.Errorf("only a tenant: %v", err)
 	}
 	for name, bad := range map[string]string{
-		"SCRINIUM_MICROSOFT_CLIENT_ID": "", "SCRINIUM_MICROSOFT_CLIENT_SECRET_FILE": "", "SCRINIUM_SECRET_KEY_FILE": "",
+		"SCRINIUM_MICROSOFT_CLIENT_ID": "", "SCRINIUM_SECRET_KEY_FILE": "",
 		"SCRINIUM_PUBLIC_URL": "", "SCRINIUM_MICROSOFT_TENANT": "common/../x",
 	} {
 		if _, err := load(map[string]string{name: bad}); err == nil || !strings.HasPrefix(err.Error(), name) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.16.3
+
+- **A new icon:** an envelope with three strips, for mail, calendar and contacts. It is in the browser tab, on the login and in "About Scrinium". Where Scrinium is installed as an app,
+  the device may show the old one for a while.
+- **"About Scrinium"** has only this icon now. The picture of the first one is gone, and the text still says where the name comes from.
+
 ## v0.16.2
 
 - **Calendar servers that answer some requests with an error 500,** as seen with mailbox.org: Scrinium asks in another way then, and loads the rest if the server fails with a single event.

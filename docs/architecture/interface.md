@@ -197,7 +197,8 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
   to that box, next to its own note (`ProblemId` in `web/src/ui/Field.tsx`).
 - **`PasswordField`** has the button that shows a password. The login hides it again before it sends the form, so that browsers know
   what they store. The button is outside of the label, or it would be part of the name of the field.
-- **`compartments`** in `web/src/themes/data.ts` has the colours of the icon. They are the same in every theme, because white icons are on them.
+- **`compartments`** in `web/src/themes/data.ts` has the colours of the three parts, in the order of the strips in the icon. They are
+  darker than there and the same in every theme, because white icons are on them.
 
 **About Scrinium** (`AboutArea.tsx`) has the version from `/api/v1/status` and the licences from `web/src/licenses.json`. Their texts are in
 `/licenses.txt`, which only loads when someone opens it. `make licenses` writes both, see

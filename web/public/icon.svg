@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <title>Scrinium</title>
-<rect width="512" height="512" rx="112" fill="#F7F2E7"/>
-<rect x="56" y="56" width="400" height="176" rx="44" fill="#B5473A"/>
-<rect x="56" y="256" width="188" height="200" rx="44" fill="#8A5F0E"/>
-<rect x="268" y="256" width="188" height="200" rx="44" fill="#3F6E9E"/>
-<path transform="translate(169.6 57.6) scale(7.2)" d="M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM3.5 7l8.5 6 8.5-6" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-<path transform="translate(73.2 282.4) scale(6.4)" d="M5.5 5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 10h17M8 3v4M16 3v4" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-<path transform="translate(282.8 273.5) scale(6.6)" d="M12 5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7zM5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect width="512" height="512" rx="112" fill="#1F3A5F"/>
+<g transform="translate(256 256) scale(1.12) translate(-256 -256)">
+<rect x="120" y="116" width="82" height="260" rx="16" fill="#E2694F"/>
+<rect x="215" y="116" width="82" height="260" rx="16" fill="#E9B44C"/>
+<rect x="310" y="116" width="82" height="260" rx="16" fill="#7FB0DE"/>
+<path d="M120 222L256 318L392 222V352A44 44 0 0 1 348 396H164A44 44 0 0 1 120 352Z" fill="#F7F2E7" stroke="#1F3A5F" stroke-width="26" stroke-linejoin="round" paint-order="stroke"/>
+</g>
 </svg>

@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="web/public/icon.svg" width="96" height="96" alt="The icon of Scrinium: an envelope, a calendar and a person in three coloured boxes">
-
-# Scrinium
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" width="338" height="96" alt="Scrinium">
+  </picture>
+</h1>
 
 **All your mail, calendars and contacts in one small self-hosted app.**
 

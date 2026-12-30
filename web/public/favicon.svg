@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <title>Scrinium</title>
-<rect x="40" y="40" width="432" height="190" rx="44" fill="#B5473A"/>
-<rect x="40" y="258" width="202" height="214" rx="44" fill="#8A5F0E"/>
-<rect x="270" y="258" width="202" height="214" rx="44" fill="#3F6E9E"/>
+<rect width="512" height="512" rx="88" fill="#1F3A5F"/>
+<path d="M56 32H160V270L32 164V56A24 24 0 0 1 56 32Z" fill="#E2694F"/>
+<path d="M192 32H320V296L256 348L192 296Z" fill="#E9B44C"/>
+<path d="M352 32H456A24 24 0 0 1 480 56V164L352 270Z" fill="#7FB0DE"/>
+<path d="M32 210L256 394L480 210V416A64 64 0 0 1 416 480H96A64 64 0 0 1 32 416Z" fill="#F7F2E7"/>
 </svg>

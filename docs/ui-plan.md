@@ -141,10 +141,10 @@ appearance, notifications, and users for administrators (task 39). Task 45 has t
 - **The pages in front** (task 63): on a computer the icon and the three parts on ink on the left, the
   form on a card on the right; on a phone the icon above the card. A button shows the password; errors
   are in a box above the button. "No access yet? The person who runs Scrinium here sets it up for you."
-- **The icon** (in `web/public/` already): a cabinet with three compartments, mail on top, in the
-  colours and line icons of the parts. Below 48 px only the three colours. The capsa of the first icon
-  is the illustration on the page about Scrinium, where it tells where the name comes from, and nowhere
-  else, so that nobody wonders whether they are in the right place.
+- **The icon** (in `web/public/`): three strips in an envelope, in lighter colours of mail, calendar and
+  contacts, on ink. In the tab it fills the square. It replaced a cabinet with three compartments on
+  30 December. The capsa of the first icon is gone from the page about Scrinium, too: next to the new
+  icon it looked like a second one.
 - **Settings of one's own** (tasks 67 and 69): dragging messages onto folders and contacts onto address
   books, with the key `v` for the move dialog; how often Scrinium looks, in an area "Advanced".
   Shortcuts that each user can change were planned, too, and dropped on 29 December.

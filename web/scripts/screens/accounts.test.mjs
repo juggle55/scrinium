@@ -32,8 +32,9 @@ inBrowser("the built-in server needs only a login", "/settings/accounts/new", wi
 inBrowser("another server is found by the address of the user", "/settings/accounts/new", wide, async (page, api) => {
   await until(page, field(has));
   await pick(page, has, "dav");
+  await until(page, field("Server")); // once it is known which one is built in
   await pick(page, "Server", "other");
-  await until(page, "button('Suchen').disabled"); // nothing to ask for
+  await until(page, "button('Suchen')?.disabled"); // nothing to ask for
   await type(page, address, "robin@nowhere.example");
   await click(page, "Suchen");
   await until(page, said("keinen Server"));
@@ -170,9 +171,9 @@ inBrowser("with two accounts, a new calendar goes to the one in whose row the bu
 
 inBrowser("the calendar settings list what each account has", "/settings/calendar", wide, async (page) => {
   const part = (name) => `document.querySelector('main section[aria-label="${name}"]')`;
-  await until(page, `${part("Scrinium")}?.innerText.includes("Zuletzt abgeglichen") && ${part("Team")}`);
+  // Calendars and address books come one after the other. Team has one of each.
+  await until(page, `${part("Scrinium")}?.innerText.includes("Zuletzt abgeglichen") && ${part("Scrinium")}.querySelectorAll("li").length > 2 && ${part("Team")}?.querySelectorAll("li").length === 2`);
   assert.equal(await ask(page, `${part("Scrinium")}.querySelectorAll("li").length > ${part("Team")}.querySelectorAll("li").length`), true);
-  assert.equal(await ask(page, `${part("Team")}.querySelectorAll("li").length`), 2); // a calendar and an address book
 }, { ownServer: "works" });
 inBrowser("without such an account, they lead to a new one", "/settings/calendar", wide, async (page) => {
   await click(page, "Konto hinzufügen");
@@ -201,8 +202,11 @@ const handle = (name) => `button("Reihenfolge von ${name}")`;
 const middleOf = (page, element) => ask(page, `(() => { const r = (${element}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 const inColumn = `[...folders().querySelectorAll("[role=group]")].map((g) => g.ariaLabel).filter((n) => ["Personal", "Work", "Club"].includes(n)).join()`;
 
+/** The state of each account makes its box higher, so nothing is measured before. */
+const settled = `${names} === "Personal,Work,Club,Scrinium" && [...document.querySelectorAll("main li")].every((li) => li.innerText.includes("Aktuell"))`;
+
 inBrowser("the order: with the mouse, and everything follows it", "/settings/accounts", { ...wide, height: 1200 }, async (page, api) => {
-  await until(page, `${names} === "Personal,Work,Club,Scrinium"`);
+  await until(page, settled);
   const [x, y] = await middleOf(page, handle("Personal"));
   const [, below] = await middleOf(page, handle("Club"));
   await page.mouse(["move", x, y], ["down", x, y], ["move", x, y + 8], ["move", x, below]);
@@ -227,7 +231,7 @@ inBrowser("the order: with the mouse, and everything follows it", "/settings/acc
 });
 
 inBrowser("the order: with a finger, which also scrolls the page along", "/settings/accounts", phone, async (page, api) => {
-  await until(page, `${names} === "Personal,Work,Club,Scrinium"`);
+  await until(page, settled);
   const [x, y] = await middleOf(page, handle("Personal"));
   await page.fingers([[x, y]], [[x, y + 10]], [[x, 835]]); // at the lower edge
   await until(page, `${names} === "Work,Club,Scrinium,Personal"`);

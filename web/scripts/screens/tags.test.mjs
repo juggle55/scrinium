@@ -119,6 +119,7 @@ inBrowser("dropping can be taken back", "/mailbox/100", { ...wide, height: 1200 
   await until(page, `${labels(one)}.includes("Büro")`);
   await click(page, "Rückgängig"); // once the server has answered
   await until(page, `!${labels(one)}.includes("Büro")`);
+  await happens(() => actions(api).length === 2); // the page shows it before
   assert.deepEqual(actions(api).map((a) => [a.ids, a.action]), [[[one], "tag"], [[one], "untag"]]);
 }, some);
 

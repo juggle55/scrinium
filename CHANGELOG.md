@@ -8,6 +8,7 @@
   mail servers do not keep tags, and then Scrinium says so.
 - **In the settings** under "Reading and writing" you create, rename, sort and delete them, and add marks that other mail programs have made.
 - **The search** knows `tag:`, and a **rule** can give new mail a tag.
+- **"Bring back now" on the page "Later"** always works. Right after the page was opened, a click could do nothing.
 
 ## v0.18.0
 

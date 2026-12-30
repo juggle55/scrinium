@@ -20,6 +20,8 @@ inBrowser("each share has a row below the accounts, with its folders", "/", wide
   assert.deepEqual(await ask(page, `[${part}.ariaLabel, ...[...${part}.querySelectorAll("[role=group]")].map((g) => g.ariaLabel)]`), ["Geteilt", office, bills]);
   // The initials of the owner, and the mark for what is shared.
   assert.deepEqual(await ask(page, `[...${part}.querySelectorAll("[role=group]")].map((g) => [g.innerText[0], !!g.querySelector("button[title] svg")])`), [["A", true], ["T", true]]);
+  // Until its folders are there, the name only opens and closes the row, as the arrow does.
+  await until(page, `button("Ordner von ${office}")`);
   await click(page, office);
   await until(page, `${path("/mailbox/800")} && ${there(8001, 8002)} && current(folders()) === "Choir office"`);
   assert.equal(await ask(page, "!!button('Posteingang teilen')"), false); // it is not Robin's to share

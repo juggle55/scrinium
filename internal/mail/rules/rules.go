@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/juggle55/scrinium/internal/invalid"
+	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -74,6 +75,8 @@ type Then struct {
 	Trash bool `json:"trash"`
 	Read  bool `json:"read"`
 	Star  bool `json:"star"`
+	// Tag is the keyword of a tag, or empty.
+	Tag string `json:"tag,omitempty"`
 	// Stop means that the rules after this one do not count for it.
 	Stop bool `json:"stop"`
 }
@@ -148,9 +151,9 @@ func (r *Rule) check() error {
 	}
 	t := r.Then
 	switch {
-	case t.Trash && t.Folder != "", !oneLine(t.Folder, maxFolder):
+	case t.Trash && t.Folder != "", !oneLine(t.Folder, maxFolder), t.Tag != "" && !tags.Valid(t.Tag):
 		return bad
-	case !t.Trash && t.Folder == "" && !t.Read && !t.Star && !t.Stop:
+	case !t.Trash && t.Folder == "" && !t.Read && !t.Star && t.Tag == "" && !t.Stop:
 		return invalid.New(phrase.RuleDoesNothing.Say())
 	}
 	return nil

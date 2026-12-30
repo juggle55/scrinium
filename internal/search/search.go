@@ -28,14 +28,17 @@ const (
 	Attachment
 	Before // Time, not included
 	After  // Time, included
+	Tag    // the beginning of its name
 )
 
 // Condition is one part of a query.
 type Condition struct {
 	Kind Kind
 	Not  bool
-	Text string    // for the first five kinds
+	Text string    // for the first five kinds and Tag
 	Time time.Time // for Before and After
+	// Keywords are those of the tags with this name. Whoever knows the tags of the user fills them in.
+	Keywords []string
 }
 
 // IsText reports whether the condition looks for a text in a message.
@@ -67,7 +70,7 @@ func (q Query) Words(dates bool) Query {
 
 const maxLength = 500
 
-var textFilters = map[string]Kind{"from": From, "to": To, "subject": Subject, "in": In}
+var textFilters = map[string]Kind{"from": From, "to": To, "subject": Subject, "in": In, "tag": Tag}
 
 // Parse reads a query. Days begin at midnight in loc. Filters without a value
 // are ignored, because the user is probably still typing.
@@ -113,7 +116,7 @@ func takeFilter(rest *[]rune) string {
 	}
 	name := strings.ToLower(string((*rest)[:end]))
 	switch name {
-	case "from", "to", "subject", "in", "is", "has", "before", "after":
+	case "from", "to", "subject", "in", "is", "has", "before", "after", "tag":
 		*rest = (*rest)[end+1:]
 		return name
 	}

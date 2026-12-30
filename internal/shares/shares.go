@@ -284,6 +284,8 @@ const (
 	Unseen  Action = "unseen"
 	Flag    Action = "flag"
 	Unflag  Action = "unflag"
+	Tag     Action = "tag"
+	Untag   Action = "untag"
 	Move    Action = "move"
 	Archive Action = "archive"
 	Junk    Action = "junk"

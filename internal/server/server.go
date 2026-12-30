@@ -29,6 +29,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/mail/unsubscribe"
 	"github.com/juggle55/scrinium/internal/oauth"
@@ -48,6 +49,7 @@ type Options struct {
 	Events    *events.Hub
 	Images    *images.Loader
 	Templates *templates.Store
+	Tags      *tags.Store
 	// Unsubscribe ends newsletters.
 	Unsubscribe *unsubscribe.Client
 	Send        *send.Service

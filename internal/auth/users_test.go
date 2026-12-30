@@ -561,6 +561,7 @@ var everything = []string{
 	`INSERT INTO shown_reminders (user_id, mark, at, again_at, expires_at) VALUES (?1, x'00', 0, 0, 0)`,
 	`INSERT INTO image_senders (user_id, address) VALUES (?1, 'news@example.test')`,
 	`INSERT INTO templates (user_id, name, subject, body, updated_at) VALUES (?1, 'Thanks', '', '', '')`,
+	`INSERT INTO tags (user_id, keyword, name, color) VALUES (?1, 'tax', 'Tax', '')`,
 	`INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?1, 'from:news@example.test', 'mail', '')`,
 
 	// The account has its sender by a trigger.

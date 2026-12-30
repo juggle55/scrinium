@@ -7,8 +7,8 @@ WHERE m.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND a.user_id = 
 
 -- name: ReplaceMessage :execrows
 INSERT OR REPLACE INTO messages (id, mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic, keywords)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: SeenHere :many
 -- Who has read messages without the server knowing it.
@@ -46,14 +46,14 @@ DELETE FROM seen_here WHERE user_id = @user_id AND message_id IN (
 
 -- name: SaveMessage :execrows
 INSERT INTO messages (mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, automatic, keywords)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (mailbox_id, uid) DO UPDATE SET
-    flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
+    flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged, keywords = excluded.keywords
 WHERE flags <> excluded.flags;
 
 -- name: UpdateFlags :execrows
-UPDATE messages SET flags = @flags, seen = @seen, flagged = @flagged
+UPDATE messages SET flags = @flags, seen = @seen, flagged = @flagged, keywords = @keywords
 WHERE mailbox_id = @mailbox_id AND uid = @uid AND flags <> @flags;
 
 -- name: SaveAddress :execrows
@@ -156,3 +156,22 @@ WHERE +m.id IN (SELECT rowid FROM message_search WHERE message_search MATCH CAST
         OR EXISTS (SELECT 1 FROM json_each(m.cc_json) AS t WHERE lower(json_extract(t.value, '$.addr')) IN (SELECT value FROM json_each(CAST(@addresses AS TEXT)))))
     AND (' ' || m.flags || ' ') NOT LIKE '% \Draft %'
 ORDER BY m.received_at DESC, m.id DESC LIMIT @max;
+
+-- name: UnreadTagged :many
+-- What is tagged and unread in the enabled accounts, but not in junk or trash. A copy has the same message id.
+SELECT m.id, COALESCE(m.message_id, '') AS message_id, m.keywords
+FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.keywords <> '' AND m.seen = 0 AND a.user_id = @user_id AND a.enabled AND COALESCE(b.role, '') NOT IN ('junk', 'trash')
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id);
+
+-- name: KeywordsInUse :many
+SELECT DISTINCT m.keywords FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.keywords <> '' AND a.user_id = @user_id;
+
+-- name: TaggedWith :many
+-- All of the user, wherever they are.
+SELECT m.id FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.keywords <> '' AND a.user_id = @user_id AND instr(' ' || m.keywords || ' ', ' ' || CAST(@keyword AS TEXT) || ' ') > 0 ORDER BY m.id;
+
+-- name: TagNames :many
+SELECT name, keyword FROM tags WHERE user_id = ? AND NOT hidden;

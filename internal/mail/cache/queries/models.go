@@ -31,6 +31,7 @@ type Message struct {
 	ReturnedAt     sql.NullString
 	ListedAt       string
 	Automatic      bool
+	Keywords       string
 }
 
 type SeenHere struct {

@@ -160,7 +160,7 @@ func (w *writer) rule(r Rule) error {
 			return errNoTrash
 		}
 	}
-	if folder != "" && !w.Move || (r.Then.Read || r.Then.Star) && !w.Flags {
+	if folder != "" && !w.Move || (r.Then.Read || r.Then.Star || r.Then.Tag != "") && !w.Flags {
 		return errLacks
 	}
 	var tests []string
@@ -185,7 +185,7 @@ func (w *writer) rule(r Rule) error {
 	for _, f := range []struct {
 		set  bool
 		flag string
-	}{{r.Then.Read, `\Seen`}, {r.Then.Star, `\Flagged`}} {
+	}{{r.Then.Read, `\Seen`}, {r.Then.Star, `\Flagged`}, {r.Then.Tag != "", r.Then.Tag}} {
 		if f.set {
 			w.need("imap4flags")
 			w.line("  addflag %s;", quote(f.flag))

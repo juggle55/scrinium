@@ -836,6 +836,8 @@ export type Message = {
    */
   seenOnServer?: boolean;
   flagged: boolean;
+  /** keywords are what tags are on the server. There can be some that the user has no tag for. */
+  keywords?: string[];
   hasAttachments: boolean;
   /** snippet is the start of the text. The sync fills it in later than the rest. */
   snippet: string;
@@ -880,6 +882,8 @@ export type ConversationMember = {
   /** see Message */
   seenOnServer?: boolean;
   flagged: boolean;
+  /** see Message */
+  keywords?: string[];
 };
 
 /** ConversationMessage is a message below others. */
@@ -1069,6 +1073,8 @@ export type Action =
   | "unseen"
   | "flag"
   | "unflag"
+  | "tag" // with Keyword
+  | "untag"
   | "move"
   | "archive"
   | "junk"
@@ -1247,6 +1253,8 @@ export type RuleActions = {
   trash: boolean;
   read: boolean;
   star: boolean;
+  /** tag is the keyword of a tag, or empty. */
+  tag?: string;
   /** stop means that the rules after this one do not count for it. */
   stop: boolean;
 };
@@ -1336,6 +1344,8 @@ export type ActionRequest = {
   action: Action;
   /** only for move */
   mailboxId?: number;
+  /** only for tag and untag */
+  tagId?: number;
   /** allowExpunge confirms the code othersDeleted. */
   allowExpunge?: boolean;
 };
@@ -1400,6 +1410,52 @@ export type RichBlock = {
   spans: RichSpan[];
   /** image is only there for an image, which has no text. */
   image?: RichImage;
+};
+
+/** TagLook is what the user chooses for a tag. */
+export type TagLook = {
+  name: string;
+  color: string;
+};
+
+/** NewTag is a tag to add. */
+export type NewTag = TagLook & {
+  /** keyword is for one that is on the messages already. Otherwise, it follows from the name. */
+  keyword?: string;
+};
+
+/** Tag is a mark for messages. A message has it if it has the keyword. */
+export type Tag = TagLook & {
+  id: number;
+  /** keyword stays the same when the name changes. */
+  keyword: string;
+};
+
+/** TagSummary is a tag, and how many unread messages have it. */
+export type TagSummary = Tag & {
+  unread: number;
+};
+
+export type TagList = {
+  tags: TagSummary[];
+  /**
+   * found are keywords of messages without a tag: other mail programs have set them. Those
+   * that the user has deleted before are not among them, if they belong to every mail program.
+   */
+  found: string[];
+};
+
+/** TagOrder has the ids of tags, the first one first. */
+export type TagOrder = {
+  ids: number[];
+};
+
+/**
+ * RemovedTag says how many messages still have the keyword, although it should be gone.
+ * Then the tag is still there.
+ */
+export type RemovedTag = {
+  left: number;
 };
 
 /** TemplateContent is what the user writes. */
@@ -2932,6 +2988,7 @@ export type LiveEvent =
   | "import.changed" // the progress of an import, without data
   | "logins.changed" // logins or passkeys, without data
   | "preferences.changed" // in another window, without data
+  | "tags.changed" // names, colours or the order, without data
   | "shares.changed" // of the owner or the grantee, without data
   | "shares.logged" // someone has changed something of the user, without data
   | "session.ended"; // the last one: nobody is logged in here any more
@@ -2958,6 +3015,8 @@ export type ShareAction =
   | "unseen"
   | "flag"
   | "unflag"
+  | "tag"
+  | "untag"
   | "move"
   | "archive"
   | "junk"

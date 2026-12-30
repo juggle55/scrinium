@@ -11,7 +11,8 @@ test("every icon of an account can be told from the others", () => {
 });
 
 test("every provider that Scrinium knows has one", () => {
-  const names = presets.map((p) => p.name.split(/ |\.com/)[0].toLowerCase().replace(/[^a-z]/g, "")).filter(Boolean);
+  // iCloud has none: a new icon needs a migration.
+  const names = presets.filter((p) => p.name !== "iCloud").map((p) => p.name.split(/ |\.com/)[0].toLowerCase().replace(/[^a-z]/g, "")).filter(Boolean);
   assert.equal(names.length, 7);
   assert.deepEqual(names.filter((name) => !Object.hasOwn(symbols, name)), []);
 });

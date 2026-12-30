@@ -10,6 +10,9 @@ of this. Outlook.com and Microsoft 365 accept no passwords.
 
 ## Before you start
 
+This is for Google, and for Microsoft [with a client secret](#work-accounts-with-a-client-secret). Signing in to Microsoft
+with a code needs none of it.
+
 - Scrinium needs an address that starts with `https://` and has a public domain
   ending, such as `https://mail.example.org`. It does not have to be reachable
   from the internet: only your browser goes there. The exception is
@@ -77,13 +80,13 @@ of this. Outlook.com and Microsoft 365 accept no passwords.
 
    Then run `systemctl --user daemon-reload` and restart Scrinium. If a setting
    is missing or wrong, it does not start, and its log says why.
-6. In the settings, under **Mail accounts**, add an account and choose Gmail, or edit an
+6. In the settings, under **Accounts**, add an account and choose Gmail, or edit an
    existing Gmail account. Both offer **Sign in with Google**. An account that already uses its
    full address as user name keeps its loaded mail.
 
 ### When access ends
 
-Scrinium then shows **Sign in again** in the settings, under **Mail accounts**. Messages in the outbox
+Scrinium then shows **Sign in again** in the settings, under **Accounts**. Messages in the outbox
 stay there; press "Retry" after signing in. Access ends when
 
 - you change your Google password,
@@ -114,11 +117,51 @@ These rules are from Google's documentation of December 2026:
 
 ## Microsoft
 
-This covers Outlook.com (also Hotmail, Live and MSN) and Microsoft 365.
+This covers Outlook.com (also Hotmail, Live and MSN) and Microsoft 365. There are two ways:
 
-1. You need an Azure account with an active subscription. Some users report
-   trouble getting one with a personal Outlook.com account. Open the
-   [Microsoft Entra admin center](https://entra.microsoft.com/) and go to
+| | With a code | With a client secret |
+|---|---|---|
+| Good for | personal accounts | work and school accounts |
+| Signing in | Scrinium shows a code, which you enter on Microsoft's page | Microsoft's page leads back to Scrinium |
+| Address of Scrinium | any, also `http://192.168.1.5:8080` | `https://`, or `localhost` |
+| Client secret | none | a new one every 24 months at most |
+
+Microsoft [advises companies](https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-block-authentication-flows) to block signing in with a code. That is why work accounts are better off with a secret.
+
+**Both need an Azure account** with an active subscription. Microsoft wants a phone number and a credit or debit card for it, and says that signing up costs
+nothing. With a personal account that has none, the admin center says that the account "does not exist in tenant 'Microsoft Services'": create a
+[free Azure account](https://azure.microsoft.com/free/) first, in a private window of the browser.
+
+### Personal accounts, with a code
+
+1. Open the [Microsoft Entra admin center](https://entra.microsoft.com/) and go to
+   **Entra ID > App registrations > New registration**. As the supported account types, choose **Personal accounts only**.
+2. Under **Authentication**, turn on **Allow public client flows**. You need neither a redirect URI nor a secret.
+3. Give the application (client) ID to Scrinium. With Docker, in `.env` next to `compose.yaml`:
+
+   ```ini
+   SCRINIUM_MICROSOFT_CLIENT_ID=11111111-2222-3333-4444-555555555555
+   SCRINIUM_MICROSOFT_TENANT=consumers
+   ```
+
+   Then run `docker compose up -d`. With Podman, in `~/.config/containers/systemd/scrinium.container`:
+
+   ```ini
+   Environment=SCRINIUM_MICROSOFT_CLIENT_ID=11111111-2222-3333-4444-555555555555
+   Environment=SCRINIUM_MICROSOFT_TENANT=consumers
+   ```
+
+   Then run `systemctl --user daemon-reload` and restart Scrinium.
+4. In Outlook.com, switch on IMAP: **Settings > Mail > Forwarding and IMAP**,
+   "Let devices and apps use IMAP".
+5. In Scrinium's settings, under **Accounts**, add an account and choose Outlook.com / Microsoft 365. Scrinium shows a code. Open Microsoft's
+   page from there, enter the code, and sign in. Keep Scrinium open meanwhile: it adds the account by itself.
+
+**Only enter a code that you see in your own Scrinium.** Someone who sends you a code wants access to your mail.
+
+### Work accounts, with a client secret
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com/), go to
    **Entra ID > App registrations > New registration**.
 2. Choose the **supported account types**. Scrinium has to know your choice:
 
@@ -180,7 +223,7 @@ This covers Outlook.com (also Hotmail, Live and MSN) and Microsoft 365.
    Then run `systemctl --user daemon-reload` and restart Scrinium.
 6. In Outlook.com, switch on IMAP: **Settings > Mail > Forwarding and IMAP**,
    "Let devices and apps use IMAP".
-7. In Scrinium's settings, under **Mail accounts**, add an account and choose Outlook.com / Microsoft 365.
+7. In Scrinium's settings, under **Accounts**, add an account and choose Outlook.com / Microsoft 365.
 
 With a work or school account, the administrator may have to approve Scrinium,
 and to allow IMAP and "Authenticated SMTP" for the mailbox.
@@ -205,7 +248,7 @@ can end it yourself in the
 [apps with access](https://account.microsoft.com/privacy/app-access) of a personal
 account, or in [My Apps](https://myapps.microsoft.com/) or through the
 administrator for a work account. Then press **Sign in again** in the settings,
-under **Mail accounts**.
+under **Accounts**.
 
 ### If signing in with Microsoft fails
 
@@ -216,10 +259,14 @@ under **Mail accounts**.
 | Microsoft does not let Scrinium send mail | The administrator has to allow [Authenticated SMTP](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission) for the mailbox |
 | The administrator may have to approve Scrinium | Ask the administrator of your organisation |
 | Microsoft does not accept Scrinium's client ID or secret | Copy the *Value* of the secret, not its ID |
-| `AADSTS50194` (at Microsoft) | The tenant setting does not match the account types, see step 2 |
+| Microsoft does not know the client ID of Scrinium | Check the ID, and that `SCRINIUM_MICROSOFT_TENANT` matches the account types |
+| Microsoft does not allow signing in with a code | Turn on **Allow public client flows**, see step 2 for personal accounts |
+| The sign-in has expired | A code is valid for 15 minutes. Start again for a new one |
+| `AADSTS50194` (at Microsoft) | The tenant setting does not match the account types, see step 2 for work accounts |
 
 These rules are from Microsoft's documentation of December 2026:
 [registering](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app),
 [redirect addresses](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url),
+[signing in with a code](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code),
 [secrets](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-credentials),
 [tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens).

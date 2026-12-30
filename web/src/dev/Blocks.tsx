@@ -142,6 +142,7 @@ function Gallery() {
           <IconButton icon="starred" label={actions.star} tone="starred" pressed />
           <IconButton icon="trash" label={actions.delete} tone="danger" />
           <IconButton icon="archive" label={actions.archive} tone="archive" disabled />
+          <IconButton icon="trash" label={actions.delete} kind="danger" />
         </div>
       </Part>
       <Part title="Chip, SearchField" className="space-y-3">

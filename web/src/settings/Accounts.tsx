@@ -127,7 +127,7 @@ function Entry({ account }: { account: Account }) {
           {t.settings.scheduledStuck({ n: stuck.length })} {stuck.map((i) => i.subject || t.noSubject).join(", ")}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         <Button data-entry={accountPath(account.id)} aria-label={t.account.edit({ name: account.name })} onClick={() => openBelow(accountPath(account.id))}>
           {t.edit}
         </Button>
@@ -150,7 +150,7 @@ function Entry({ account }: { account: Account }) {
             {t.sharing.share}
           </Button>
         )}
-        <IconButton icon="trash" tone="danger" label={t.settings.deleteAccount} disabled={confirming} onClick={() => setConfirming(true)} className="ml-auto" />
+        <IconButton icon="trash" kind="danger" label={t.settings.deleteAccount} disabled={confirming} onClick={() => setConfirming(true)} />
       </div>
       {failed && <Failure>{t.thatFailed({ reason: failed.message })}</Failure>}
       {confirming && (

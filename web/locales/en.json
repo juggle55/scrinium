@@ -972,7 +972,7 @@
     "scheduledStuck": "{n, plural, =1 {One scheduled message} other {# scheduled messages}} will not go out as things are:",
     "back": "Back to the settings",
     "backToAccounts": "Back to the accounts",
-    "order": "Drag an account by its handle to put it elsewhere. All lists follow this order, and new messages come from the first account.",
+    "order": "Drag an account by its handle to put it elsewhere. All lists follow this order, and new messages come from the first account, unless you are in a folder of another one.",
     "orderOf": "Order of {name}",
     "attention": "needs your attention",
     "noSuchAccount": "This account does not exist, or not any more.",

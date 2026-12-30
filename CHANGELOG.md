@@ -3,7 +3,7 @@
 ## v0.17.0
 
 - **Sort your accounts** in the settings under "Accounts": drag one by its handle, or click on the handle for "Move up" and "Move down". Mail, calendars, tasks and contacts follow the order,
-  on all your devices. New messages come from the first account that can send, so the order also decides about that.
+  on all your devices. New messages come from the first account that can send, unless you are in a folder of another one.
 - **Swipe messages** on phones and tablets: to the left for "Archive" and "Delete", to the right for "Read" and "Star". Swipe further, and the outermost one happens at once. What leaves the
   list can be undone.
 - **Hold and drag with a finger:** hold a message until it lifts, and the folders open as soon as you move it. Drop it on one of them, as with a mouse. Contacts go onto address books and groups

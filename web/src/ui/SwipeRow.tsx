@@ -238,4 +238,6 @@ function swallowClick() {
   }, listen);
   window.addEventListener("pointerup", () => setTimeout(() => life.abort(), 400), listen);
   window.addEventListener("pointercancel", () => life.abort(), listen);
+  // The next touch means something of its own. The one that is beginning now has been here already.
+  window.addEventListener("pointerdown", () => life.abort(), listen);
 }

@@ -130,6 +130,15 @@ none, then "Shared" by person. The mail has rows of the same kind (`AccountRow`)
 - **Whose a contact is** (`contacts/origin.ts`) shows as the small round button in lists with contacts of several accounts, and in the tag of the open one.
 - **What is closed** (`closedLists.ts`) is kept on the device until the user logs out, for each part by itself.
 
+**Pictures of one's own on the round button**
+
+- **The browser makes a PNG of 160 pixels of any file** (`accountPicture` in `images.ts`), and only that goes to the server, as `newPicture` with the account. An SVG can have scripts: in an image,
+  browsers run none and load nothing that it names, and after drawing it on a canvas, nothing of the file is left. `internal/accounts/picture.go` takes no other size or type, and writes the PNG anew.
+- **`pictureFit.ts` decides** how it fits into the circle: nothing of a logo is cut off, a ground of its own goes on around it, and a photo fills the button with its middle. Where one can see through, the colour of the
+  account shows.
+- **`account_pictures`** has them, and `picture` of an account is the version, for an address that changes with it (`pictureOf` in `accounts.ts`). It goes before the icon. Whoever shares the whole account sees it, too.
+- **For mail providers** there are drawings of our own (`ui/providers.ts`). They are chosen like a file. The logos are trademarks, so none is in the source; a user can upload one.
+
 **Dragging** (M17)
 
 Messages can be dragged from the list onto folders, and a contact onto an address book or a group.

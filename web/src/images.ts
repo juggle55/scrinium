@@ -1,6 +1,8 @@
 // Makes images ready for a message. This also removes what a camera has noted in them, such as
 // the place where a photo was taken.
 
+import { fitOf } from "./pictureFit.ts";
+
 /** The longer side, in pixels. */
 const maxSide = 1600;
 const quality = 0.85;
@@ -44,6 +46,8 @@ export async function shrink(file: File): Promise<Blob> {
 const encode = (canvas: HTMLCanvasElement, type: string, how = quality) =>
   new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob?.type === type ? resolve(blob) : reject(new Error("no image"))), type, how));
 
+const base64 = async (blob: Blob) => btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""));
+
 /** Of a photo of a contact, in pixels and in bytes: each change sends it with everything else. */
 const portraitSide = 512;
 const portraitSize = 100_000;
@@ -66,7 +70,7 @@ export async function portrait(file: File): Promise<string> {
     for (const how of [quality, 0.7, 0.5, 0.3, 0.1]) {
       const blob = await encode(canvas, "image/jpeg", how);
       if (blob.size < portraitSize) {
-        return btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(""));
+        return base64(blob);
       }
     }
     throw new Error("too large");
@@ -83,4 +87,88 @@ function seesThrough(context: CanvasRenderingContext2D): boolean {
     }
   }
   return false;
+}
+
+/** Of a picture for an account, in pixels: what the server takes. */
+const buttonSide = 160;
+/** Large enough to find what is drawn, and to make it smaller well. */
+const lookSide = 480;
+/** Nobody has a logo larger than that, and reading it would take long. */
+const maxFile = 10_000_000;
+export const isSVG = (file: File) => file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+/** What can be chosen for an account. */
+export const accountPictures = "image/svg+xml,.svg,image/png,image/jpeg,image/webp,image/gif";
+
+/**
+ * Makes the picture of an account of a file, as PNG in base64. Nothing of the file itself is kept: an SVG could have scripts.
+ * In an image, browsers run none of them, and load nothing that it names. Throws if the browser cannot show it.
+ */
+export async function accountPicture(file: File): Promise<string> {
+  if (file.size > maxFile || !(isSVG(file) || isPicture(file.type))) {
+    throw new Error("no image");
+  }
+  const picture = isSVG(file) ? await drawingOf(await file.text()) : await createImageBitmap(file, { imageOrientation: "from-image" });
+  const share = lookSide / Math.max(picture.width, picture.height);
+  const [width, height] = [picture.width, picture.height].map((n) => Math.max(1, Math.round(n * share)));
+  const look = canvasOf(width, height);
+  look.drawImage(picture, 0, 0, width, height);
+  const fit = fitOf(look.getImageData(0, 0, width, height).data, width, height);
+  if (!fit) {
+    throw new Error("nothing to see");
+  }
+  const context = canvasOf(buttonSide, buttonSide);
+  if (fit.ground) {
+    context.fillStyle = fit.ground;
+    context.fillRect(0, 0, buttonSide, buttonSide);
+  }
+  const scale = buttonSide / 2 / fit.radius;
+  context.drawImage(picture, buttonSide / 2 - fit.x * scale, buttonSide / 2 - fit.y * scale, width * scale, height * scale);
+  return base64(await encode(context.canvas, "image/png"));
+}
+
+/** The same for a drawing of our own, which is a square already. */
+export async function ownDrawing(svg: string): Promise<string> {
+  const context = canvasOf(buttonSide, buttonSide);
+  context.drawImage(await drawingOf(svg), 0, 0, buttonSide, buttonSide);
+  return base64(await encode(context.canvas, "image/png"));
+}
+
+function canvasOf(width: number, height: number): CanvasRenderingContext2D {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [width, height];
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.imageSmoothingQuality = "high";
+  return context;
+}
+
+/** An SVG as an image. It gets a size, because without one, not every browser can draw it. */
+async function drawingOf(text: string): Promise<HTMLImageElement> {
+  const root = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+  if (root.localName !== "svg" || root.querySelector("parsererror")) {
+    throw new Error("no image");
+  }
+  // Scripts would not run anyway. With HTML in it, which some programs add for themselves, browsers do not let us read the picture.
+  root.querySelectorAll("script, foreignObject").forEach((part) => part.remove());
+  const own = ["width", "height"].map((name) => (/^\s*[\d.]+(px)?\s*$/.test(root.getAttribute(name) ?? "") ? parseFloat(root.getAttribute(name)!) : 0));
+  const box = (root.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+  const hasBox = box.length === 4 && box[2] > 0 && box[3] > 0;
+  const [width, height] = hasBox ? [box[2], box[3]] : own;
+  if (!(width > 0 && height > 0)) {
+    throw new Error("no size");
+  }
+  if (!hasBox) {
+    root.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  }
+  const share = lookSide / Math.max(width, height);
+  root.setAttribute("width", String(width * share));
+  root.setAttribute("height", String(height * share));
+  const address = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)], { type: "image/svg+xml" }));
+  try {
+    const image = new Image();
+    image.src = address;
+    await image.decode();
+    return image;
+  } finally {
+    URL.revokeObjectURL(address);
+  }
 }

@@ -9,6 +9,8 @@ type Props = {
   initials: string;
   /** In place of them: the name of an icon that the user has chosen for an account, see symbols.ts. */
   symbol?: string;
+  /** In place of both: the address of a picture that the user has chosen for an account. Its colour shows where one can see through. */
+  picture?: string;
   /** Of the account. People without one get one of the usual colours by their name, always the same. */
   color?: string;
   name?: string;
@@ -33,12 +35,13 @@ export function colorOf(name: string): string {
 }
 
 /** An account, a person, or their photo. What is around it says who that is. */
-export function Avatar({ initials, symbol, color, name = initials, photo, label = "", size = 40, shared = false, className = "" }: Props) {
+export function Avatar({ initials, symbol, picture, color, name = initials, photo, label = "", size = 40, shared = false, className = "" }: Props) {
   const [failed, setFailed] = useState("");
   const shades = useShades();
   const round = { width: size, height: size };
   const drawing = drawingOf(symbol);
   const shown = photo && failed !== photo;
+  const pictured = picture && failed !== picture;
   return (
     <span aria-hidden={!shown || !label} className={`relative inline-flex shrink-0 ${className}`} style={round}>
       {shown ? (
@@ -48,7 +51,13 @@ export function Avatar({ initials, symbol, color, name = initials, photo, label 
           className="flex size-full items-center justify-center rounded-full font-semibold"
           style={{ backgroundColor: shades(color ?? colorOf(name)).button, color: onButton, fontSize: Math.round(size * (initials.length > 1 ? 0.35 : 0.39) + (size < 40 ? 1.5 : 0)) }}
         >
-          {drawing ? <Icon name={drawing} size={Math.round(size * (size < 24 ? 0.65 : 0.6))} stroke={size < 36 && size > 20 ? 2 : undefined} /> : initials}
+          {pictured ? (
+            <img key={picture} src={picture} alt="" decoding="async" draggable={false} onError={() => setFailed(picture)} className="size-full rounded-full" />
+          ) : drawing ? (
+            <Icon name={drawing} size={Math.round(size * (size < 24 ? 0.65 : 0.6))} stroke={size < 36 && size > 20 ? 2 : undefined} />
+          ) : (
+            initials
+          )}
         </span>
       )}
       {shared && (

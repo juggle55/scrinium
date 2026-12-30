@@ -1,5 +1,6 @@
 // What can be done with the accounts. This file needs nothing of the browser.
 
+import { getAccountPictureUrl } from "./apiClient.ts";
 import type { Account, AccountDAV, AccountMail, Mailbox, Message, Sender } from "./apiTypes.ts";
 
 /** An account that has mail, and one that has calendars and contacts. It can have both. */
@@ -8,10 +9,14 @@ export type DAVAccount = Account & { dav: AccountDAV };
 export const withMail = (accounts: Account[]): MailAccount[] => accounts.filter((a): a is MailAccount => !!a.mail);
 export const withDAV = (accounts: Account[]): DAVAccount[] => accounts.filter((a): a is DAVAccount => !!a.dav);
 
-/** The round button of an account: its colour, and the icon that the user has chosen or the first letter or number of its name. */
-export const buttonOf = ({ name, color, icon }: Pick<Account, "name" | "color"> & Partial<Pick<Account, "icon">>) => ({
+/** Where the picture of an account is. The address is another one after each change, so that browsers ask again. */
+export const pictureOf = (id: number | undefined, version: string | undefined) => (id && version ? `${getAccountPictureUrl(id)}#${version}` : undefined);
+
+/** The round button of an account: its colour, and the picture or icon that the user has chosen or the first letter or number of its name. */
+export const buttonOf = ({ id, name, color, icon, picture }: Pick<Account, "name" | "color"> & Partial<Pick<Account, "id" | "icon" | "picture">>) => ({
   initials: /[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? "?",
   symbol: icon,
+  picture: pictureOf(id, picture),
   color,
 });
 

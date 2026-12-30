@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { buttonOf } from "../accounts.ts";
+import { buttonOf, pictureOf } from "../accounts.ts";
 import { api, ApiError, type Account, type ConnectionResult, type DAVSettings, type MailSettings, type Provider, type Security, type ServerText } from "../api";
 import ColorPicker from "../ColorPicker";
 import SymbolPicker from "../SymbolPicker";
@@ -44,6 +44,8 @@ export default function AccountForm({
   // Choosing a provider is no input that could be lost.
   const [before] = useState({ name: account?.name ?? "", color: account?.color ?? nextColor, icon: account?.icon ?? "", readOnly: account?.readOnly ?? false });
   const [common, setCommon] = useState(before);
+  /** See SymbolPicker. */
+  const [newPicture, setNewPicture] = useState<string>();
   const mailBefore = (index: number): MailSettings => (account && mailOf(account)) ?? { ...noMail, ...presets[index].servers };
   const davBefore = (index: number): DAVSettings => (account && davOf(account)) ?? { ...noDav, ...presets[index].dav };
   const [mail, setMail] = useState(() => mailBefore(0));
@@ -70,7 +72,7 @@ export default function AccountForm({
   const signedIn = account?.mail?.authMethod === "xoauth2";
   const withoutPassword = !usePassword && (signedIn || !!provider);
   const oauthOnly = !!presets.find((p) => p.oauth === provider?.id)?.oauthOnly;
-  const unsaved = password !== "" || davPassword !== "" || has !== had || !same(common, before) || !same(mail, mailBefore(preset)) || !same(dav, davBefore(preset));
+  const unsaved = newPicture !== undefined || password !== "" || davPassword !== "" || has !== had || !same(common, before) || !same(mail, mailBefore(preset)) || !same(dav, davBefore(preset));
 
   const [ownRuleServer] = useState(!!(mail.sieveHost || mail.sievePort || mail.sieveSecurity));
   const mailMoves = !!account && mailLoginMoves(settings, account);
@@ -87,7 +89,7 @@ export default function AccountForm({
     mutationFn: () => api.testAccount({ enabled: account?.enabled ?? true, ...settings, ...passwords, accountId: account?.id }),
   });
   const save = useMutation({
-    mutationFn: (now: Settings) => (account ? api.updateAccount(account.id, { ...now, ...passwords }) : api.createAccount({ enabled: true, ...now, ...passwords })),
+    mutationFn: (now: Settings) => (account ? api.updateAccount(account.id, { ...now, ...passwords, newPicture }) : api.createAccount({ enabled: true, ...now, ...passwords, newPicture })),
     onSuccess: async () => {
       await reloadAccounts();
       saved();
@@ -156,7 +158,7 @@ export default function AccountForm({
     if (newWithoutPassword && provider) {
       const { name, color, icon, readOnly } = common;
       // The provider's page takes the place of this one, and the account is there afterwards.
-      signIn.mutate({ provider: provider.id, body: { email: mail.email, name, color, icon, readOnly }, onLeave: saved });
+      signIn.mutate({ provider: provider.id, body: { email: mail.email, name, color, icon, readOnly, newPicture }, onLeave: saved });
     } else {
       save.mutate(settings);
     }
@@ -281,7 +283,15 @@ export default function AccountForm({
           )}
 
           <ColorPicker value={common.color} onChange={(color) => change({ color })} />
-          <SymbolPicker value={common.icon} onChange={(icon) => change({ icon })} {...buttonOf({ ...common, name: common.name || mail.email })} />
+          <SymbolPicker
+            value={common.icon}
+            onChange={(icon) => change({ icon })}
+            stored={pictureOf(account?.id, account?.picture)}
+            picture={newPicture}
+            onPicture={setNewPicture}
+            initials={buttonOf({ ...common, name: common.name || mail.email }).initials}
+            color={common.color}
+          />
 
           <Check checked={common.readOnly} note={t.account.readOnlyNote} onChange={(e) => changeReadOnly(e.target.checked)}>
             {t.account.readOnly}

@@ -198,6 +198,15 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   if (ownServer) {
     accounts.push({ id: 91, name: "Team", color: palette[4], icon: "", enabled: true, readOnly: false, ...asForAll, mail: null, dav: davOf({ builtin: false, address: "https://dav.example.org/", mailLogin: false, username: "robin" }) });
   }
+  /** The pictures of accounts, as they came. */
+  const accountPictures = new Map<number, string>();
+  const pictured = (id: number, picture: string | undefined): Partial<Account> => {
+    if (picture === undefined) {
+      return {};
+    }
+    accountPictures.set(id, picture);
+    return { picture: picture && `v${++lastId}` };
+  };
   /** What an account has after a change. What is not mentioned stays. */
   const partsOf = (fields: Partial<AccountChange>, before: Account): Partial<Account> => ({
     ...(fields.mail && {
@@ -625,18 +634,18 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, calendarServer: builtinServer === "none" ? "" : builtin, maxUploadBytes: 25_000_000, minSyncMinutes } satisfies Status;
       case "GET /accounts": return accounts;
       case "POST /accounts": {
-        const { password: _, davPassword: _own, ...fields } = body as NewAccount;
+        const { password: _, davPassword: _own, newPicture, ...fields } = body as NewAccount;
         if (fields.dav && elsewhere(fields.dav)) {
           return refused(409, { error: keptElsewhere });
         }
         const a: Account = { ...fields, name: fields.name || fields.mail?.email || "Scrinium", id: ++lastId, ...asForAll, mail: null, dav: null };
-        accounts.push(Object.assign(a, partsOf(fields, a)));
+        accounts.push(Object.assign(a, partsOf(fields, a), pictured(a.id, newPicture)));
         return a;
       }
       case "PATCH /accounts/#": {
-        const { password: _, davPassword: _own, ...fields } = body as Partial<AccountChange>;
+        const { password: _, davPassword: _own, newPicture, ...fields } = body as Partial<AccountChange>;
         const a = accounts.find((a) => a.id === id);
-        return a && Object.assign(a, fields, partsOf(fields, a));
+        return a && Object.assign(a, fields, partsOf(fields, a), pictured(id, newPicture));
       }
       case "PUT /accounts/order": {
         const { ids } = body as AccountOrder;
@@ -953,6 +962,12 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }
       if (/^\/contacts\/\d+\/photo$/.test(path)) {
         res.writeHead(302, { Location: "/icon-192.png" }).end();
+        return true;
+      }
+      const button = /^\/accounts\/(\d+)\/picture$/.exec(path);
+      if (button) {
+        const png = accountPictures.get(Number(button[1]));
+        res.writeHead(png ? 200 : 404, { "Content-Type": "image/png" }).end((png ? Uint8Array.from(atob(png), (c) => c.charCodeAt(0)) : "") as unknown as string);
         return true;
       }
       if (path === "/events") {

@@ -29,6 +29,7 @@ import { RailItem } from "../ui/RailItem";
 import { PasswordField } from "../ui/PasswordField";
 import { SearchField } from "../ui/SearchField";
 import { SmallMonth } from "../ui/SmallMonth";
+import { drawingFile, providerDrawings } from "../ui/providers.ts";
 import { SwipeRow } from "../ui/SwipeRow";
 import { SplitButton } from "../ui/SplitButton";
 import { Tag } from "../ui/Tag";
@@ -186,6 +187,9 @@ function Gallery() {
             {accounts.map((a) => <Avatar key={a.name} initials={a.name[0]} color={a.color} size={size} />)}
             <Avatar initials="AB" color={plum} size={size} shared />
           </div>
+        ))}
+        {[40, 28, 20].map((size) => (
+          <div key={size} className={line}>{Object.values(providerDrawings).map((d) => <Avatar key={d.path} initials="?" picture={`data:image/svg+xml,${encodeURIComponent(drawingFile(d))}`} color={palette[0]} size={size} />)}</div>
         ))}
         <div className={line}>{accounts.map((a) => <AccountMark key={a.name} name={a.name} initials={a.name[0]} color={a.color} />)}</div>
         {[28, 20].map((size) => (

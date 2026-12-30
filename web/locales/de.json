@@ -427,6 +427,8 @@
       "unseen": "als ungelesen markiert",
       "flag": "mit Stern",
       "unflag": "ohne Stern",
+      "tag": "mit Schlagwort",
+      "untag": "ohne Schlagwort",
       "move": "verschoben",
       "archive": "archiviert",
       "junk": "in den Spam verschoben",
@@ -651,6 +653,40 @@
     "saved": "Vorlage „{name}“ gespeichert",
     "discardText": "Die Vorlage ist noch nicht gespeichert."
   },
+  "tags": {
+    "title": "Schlagwörter",
+    "menu": "Schlagwörter …",
+    "about": "Markierungen für Nachrichten in allen Konten. Sie liegen auf deinen Mailservern, also können andere Mailprogramme sie auch zeigen.",
+    "choose": "{n, plural, =1 {Schlagwörter dieser Nachricht} other {Schlagwörter von # Nachrichten}}",
+    "none": "Es gibt noch keine Schlagwörter.",
+    "new": "Neues Schlagwort",
+    "add": "Hinzufügen",
+    "name": "Name",
+    "create": "Schlagwort anlegen",
+    "edit": "{name} bearbeiten",
+    "remove": "{name} löschen",
+    "orderOf": "Reihenfolge von {name}",
+    "deleteTitle": "Schlagwort „{name}“ löschen?",
+    "onlyHere": "Nur in Scrinium, die Nachrichten behalten die Markierung",
+    "everywhere": "Auch von allen Nachrichten entfernen",
+    "notEverywhere": "{n, plural, one {# Nachricht hat} other {# Nachrichten haben}} das Schlagwort noch, also gibt es es noch. Versuch es später noch einmal.",
+    "tagged": "{n, plural, =1 {Nachricht hat} other {# Nachrichten haben}} jetzt das Schlagwort „{name}“",
+    "found": "Auf deinen Mailservern gibt es weitere Markierungen, von anderen Mailprogrammen:",
+    "addFound": "{name} hinzufügen",
+    "empty": "Keine Nachricht hat dieses Schlagwort.",
+    "gone": "Kein solches Schlagwort",
+    "goneText": "Dieses Schlagwort gibt es nicht, oder nicht mehr.",
+    "change": "Schlagwörter ändern: {names}",
+    "more": "{n, plural, other {# weitere}}",
+    "discardText": "Was du an diesem Schlagwort geändert hast, ist nicht gespeichert.",
+    "standard": {
+      "label1": "Wichtig",
+      "label2": "Arbeit",
+      "label3": "Persönlich",
+      "label4": "Zu erledigen",
+      "label5": "Später"
+    }
+  },
   "unsubscribe": {
     "button": "Abbestellen",
     "again": "Noch einmal abbestellen",
@@ -750,7 +786,7 @@
   },
   "shortcuts": {
     "title": "Tastenkürzel",
-    "note": "Sind Nachrichten ausgewählt, gelten e, v, z, !, #, u und s für alle davon. Hast du in eine formatierte Nachricht geklickt, klicke zuerst wieder daneben.",
+    "note": "Sind Nachrichten ausgewählt, gelten e, v, t, z, !, #, u und s für alle davon. Hast du in eine formatierte Nachricht geklickt, klicke zuerst wieder daneben.",
     "inCalendar": "Im Kalender",
     "inTasks": "In den Aufgaben",
     "inContacts": "In den Kontakten",
@@ -762,6 +798,7 @@
       "select": "Geöffnete Nachricht auswählen",
       "archive": "Archivieren",
       "move": "In einen anderen Ordner verschieben",
+      "tag": "Schlagwörter ändern",
       "putAway": "Für später weglegen",
       "junk": "In den Spam-Ordner verschieben, oder heraus",
       "delete": "Löschen",
@@ -833,6 +870,10 @@
       "subject": {
         "query": "subject:rechnung",
         "meaning": "Betreff"
+      },
+      "tag": {
+        "query": "tag:steuer",
+        "meaning": "Schlagwort, oder wie es anfängt"
       },
       "folder": {
         "query": "in:archiv",
@@ -1147,7 +1188,8 @@
       "read": "Als gelesen markieren",
       "star": "Mit Stern markieren",
       "stays": "Im Posteingang lassen",
-      "goesOn": "Weitere Regeln gelten auch"
+      "goesOn": "Weitere Regeln gelten auch",
+      "tag": "bekommt das Schlagwort „{name}“"
     },
     "missing": "Den Ordner „{folder}“ gibt es nicht mehr. Bis du einen anderen wählst, lässt diese Regel Mails, wo sie sind.",
     "form": "Regel",
@@ -1168,6 +1210,8 @@
     "goneFolder": "{folder} (gibt es nicht mehr)",
     "read": "Als gelesen markieren",
     "star": "Mit einem Stern markieren",
+    "tag": "Schlagwort",
+    "noTag": "Keins",
     "stop": "Die Regeln nach dieser nicht mehr anwenden",
     "discardText": "Die Regel ist noch nicht gespeichert.",
     "changed": "Die Regeln wurden inzwischen anderswo geändert, und du siehst jetzt die neuen. Schau sie dir an und versuche es noch einmal.",

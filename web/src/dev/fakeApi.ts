@@ -6,9 +6,9 @@ import type {
   Account, AccountChange, AccountIcon, AccountOrder, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, ContactDetails, ContactGroup,
   ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccountStatus, DAVSettings, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
   FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
-  NewAccount, NewPasskeyRequest, NewSender, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
+  NewAccount, NewPasskeyRequest, NewSender, NewTag, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
   ReceivedShare, RenamedFolder, RichText, Role, SearchRequest, SendRequest, SendResponse, Sender, SenderChange, ServerText, Share, ShareChange, ShareLogEntry, Sharing,
-  SignInResponse, SignInResult, Status, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
+  SignInResponse, SignInResult, Status, Tag, TagList, TagOrder, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
 } from "../apiTypes.ts";
 import { withMail } from "../accounts.ts";
 import { startOfDay } from "../calendar/dates.ts";
@@ -142,6 +142,10 @@ export type Options = {
   duplicates?: DuplicateContacts[];
   /** What merging says in the end. */
   merging?: { dropped?: string[]; warning?: ServerText };
+  /** The tags there are, and keywords of messages by their id. noKeywords are accounts whose server keeps none. */
+  tags?: Omit<Tag, "id">[];
+  keywords?: Record<number, string[]>;
+  noKeywords?: number[];
   /** What is in the message 1002, as the server would send it. */
   html?: string;
   /** Contacts by their id that have a photo. */
@@ -176,7 +180,7 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), ...asForAll, dav: null,
@@ -349,7 +353,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
               ...m,
               conversation: {
                 id: together.includes(m.id) ? 1 : -m.id, count: all.length, people: all.length > 1 ? [{ name: all[0].fromName, me: false }, { name: more.me, me: true }] : [{ name: m.fromName, me: false }],
-                members: members ? newest(all).filter((x) => x.mailboxId === m.mailboxId).map(({ id, seen, flagged }) => ({ id, seen, flagged })) : [],
+                members: members ? newest(all).filter((x) => x.mailboxId === m.mailboxId).map(({ id, seen, flagged, keywords }) => ({ id, seen, flagged, keywords })) : [],
               },
             }
           : m;
@@ -374,10 +378,11 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   }
 
   function search({ query, view, accountId = 0, mailboxId, keep = [], ...rest }: SearchRequest): MessagePage {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = query.toLowerCase().match(/tag:"[^"]*"|\S+/g) ?? [];
+    const tagged = (m: Stored, name: string) => tags.some((x) => x.name.toLowerCase().startsWith(name) && m.keywords!.includes(x.keyword));
     const fits = (m: Stored) =>
       keep.includes(m.id) ||
-      words.every((w) => (w === "is:unread" ? !m.seen : w === "is:flagged" ? m.flagged : w === "has:attachment" ? m.hasAttachments : `${m.subject} ${m.fromName} ${m.fromAddr} ${(m.to ?? []).join(" ")} ${m.snippet}`.toLowerCase().includes(w)));
+      words.every((w) => (w.startsWith("tag:") ? tagged(m, w.slice(4).replaceAll('"', "")) : w === "is:unread" ? !m.seen : w === "is:flagged" ? m.flagged : w === "has:attachment" ? m.hasAttachments : `${m.subject} ${m.fromName} ${m.fromAddr} ${(m.to ?? []).join(" ")} ${m.snippet}`.toLowerCase().includes(w)));
     const where = view ? inView(view, accountId) : mailboxId ? (m: Stored) => m.mailboxId === mailboxId : (m: Stored) => searched(m) && !["junk", "trash"].includes(roleOf(m.mailboxId));
     return page(messages.filter((m) => where(m) && fits(m)), rest, true, false);
   }
@@ -396,7 +401,19 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     };
   }
 
-  function act({ ids, action, mailboxId }: ActionRequest): ActionResults {
+  let lastTag = 0;
+  const tags: Tag[] = givenTags.map((x) => ({ ...x, id: ++lastTag }));
+  for (const m of messages) {
+    m.keywords = keywords[m.id] ?? [];
+  }
+  const counts = (m: Stored) => enabled(m) && !["junk", "trash"].includes(roleOf(m.mailboxId));
+  const unwanted = new Set<string>();
+  const listTags = (): TagList => ({
+    tags: tags.map((x) => ({ ...x, unread: messages.filter((m) => counts(m) && !m.seen && m.keywords!.includes(x.keyword)).length })),
+    found: [...new Set(messages.flatMap((m) => m.keywords!))].filter((k) => !unwanted.has(k) && !tags.some((x) => x.keyword === k)).sort(),
+  });
+
+  function act({ ids, action, mailboxId, tagId }: ActionRequest): ActionResults {
     const changed = new Set<number>();
     const results = ids.map((id) => {
       const m = messages.find((x) => x.id === id);
@@ -407,6 +424,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       changed.add(from);
       switch (action) {
         case "seen": case "unseen": m.seen = action === "seen"; return { id, ok: true };
+        case "tag": case "untag": {
+          const { keyword } = tags.find((x) => x.id === tagId)!;
+          if (action === "tag" && noKeywords.includes(m.accountId)) {
+            return { id, ok: false, error: text("noKeywords", "This mail server does not keep tags in this folder.") };
+          }
+          m.keywords = [...m.keywords!.filter((k) => k !== keyword), ...(action === "tag" ? [keyword] : [])];
+          return { id, ok: true };
+        }
         case "flag": case "unflag": m.flagged = action === "flag"; return { id, ok: true };
         case "delete": messages.splice(messages.indexOf(m), 1); return { id, ok: true };
         default: {
@@ -742,6 +767,34 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "POST /search": return search(body as SearchRequest);
 
       case "POST /search/calendar": return { events: [], more: false, skipped: false } satisfies FoundEvents;
+      case "GET /tags": return listTags();
+      case "POST /tags": {
+        const { name, color, keyword } = body as NewTag;
+        if (tags.some((x) => x.name.toLowerCase() === name.toLowerCase())) {
+          return refused(400, { error: [{ code: "tagExists", text: `There is already a tag “${name}”.`, values: { name } }] });
+        }
+        const tag = { id: ++lastTag, name: name.trim(), color, keyword: keyword ?? name.trim().toLowerCase().replaceAll(" ", "_") };
+        tags.push(tag);
+        return tag;
+      }
+      case "PUT /tags/order": {
+        const { ids } = body as TagOrder;
+        tags.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        return null;
+      }
+      case "PUT /tags/#": Object.assign(tags.find((x) => x.id === id)!, body); return null;
+      case "DELETE /tags/#": {
+        const [tag] = tags.splice(tags.findIndex((x) => x.id === id), 1);
+        if (query.get("messages")) {
+          messages.forEach((m) => (m.keywords = m.keywords!.filter((k) => k !== tag.keyword)));
+        }
+        unwanted.add(tag.keyword);
+        return { left: 0 };
+      }
+      case "GET /tags/#/messages": {
+        const keyword = tags.find((x) => x.id === Number(path.split("/")[2]))?.keyword;
+        return keyword && page(messages.filter((m) => counts(m) && m.keywords!.includes(keyword)), query, grouped, false);
+      }
       case "GET /templates": return templates;
       case "POST /templates": {
         const { fromMessage: _, ...content } = body as NewTemplate;

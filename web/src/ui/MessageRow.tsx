@@ -2,6 +2,7 @@ import { t } from "../i18n";
 import { AccountMark } from "./AccountMark";
 import { Dot } from "./Dot";
 import { Icon } from "./Icon";
+import { TagLabels, type TagLook } from "./TagLabels";
 
 type Props = {
   /** The sender, or everyone in a conversation. */
@@ -17,6 +18,8 @@ type Props = {
   unread?: boolean;
   starred?: boolean;
   attachment?: boolean;
+  /** Two of them show, and how many more there are. */
+  tags?: TagLook[];
   /** How many messages the conversation has. */
   messages?: number;
   /** Only in views of several accounts. */
@@ -38,7 +41,7 @@ type Props = {
 export const rowHeight = { computer: 4.75, phone: 5.1875 };
 
 /** A message or a conversation in the list: 74 px high on computers, 83 on phones. */
-export function MessageRow({ from, address, subject, preview, time, fullTime, dateTime, unread = false, starred = false, attachment = false, messages = 1, account, folder, current = false, onOpen, check, tabStop = true }: Props) {
+export function MessageRow({ from, address, subject, preview, time, fullTime, dateTime, unread = false, starred = false, attachment = false, tags = [], messages = 1, account, folder, current = false, onOpen, check, tabStop = true }: Props) {
   const weight = unread ? "font-bold" : "";
   const boxShown = check && (check.checked || check.always);
   return (
@@ -74,6 +77,7 @@ export function MessageRow({ from, address, subject, preview, time, fullTime, da
         {/* As high without a preview, which may come later. */}
         <span className="flex h-4.75 w-full items-center gap-1.5 text-13 leading-[19px] text-muted">
           <span className="min-w-0 flex-1 truncate">{preview}</span>
+          {tags.length > 0 && <TagLabels tags={tags} more={t.tags.more({ n: tags.length - 2 })} />}
           {folder && <span className="max-w-28 shrink-0 truncate text-12">{folder}</span>}
           {/* Always as wide as both, so that the symbols of all rows are below each other. */}
           <span className="ml-0.5 flex w-8.5 shrink-0 items-center justify-between">

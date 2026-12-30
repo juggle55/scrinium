@@ -39,7 +39,7 @@ export function toEntries(messages: Message[], grouped: boolean): Entry[] {
 export function summarize(entries: Entry[], change: (members: Target[]) => Target[]): Entry[] {
   return entries.flatMap((e) => {
     const members = change(e.members);
-    return members.length === 0 ? [] : [{ ...e, members, seen: members.every((m) => m.seen), flagged: members.some((m) => m.flagged) }];
+    return members.length === 0 ? [] : [{ ...e, members, seen: members.every((m) => m.seen), flagged: members.some((m) => m.flagged), keywords: [...new Set(members.flatMap((m) => m.keywords ?? []))] }];
   });
 }
 

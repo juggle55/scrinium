@@ -4,7 +4,7 @@ import { IconButton } from "./ui/IconButton";
 import { Menu, type MenuItem } from "./ui/Menu";
 
 /** What can be done with messages, one or many. */
-export type MessageActions = Record<"archive" | "putAway" | "junk" | "remove" | "move" | "toggleSeen" | "toggleFlag", (list: Target[]) => void>;
+export type MessageActions = Record<"archive" | "putAway" | "junk" | "remove" | "move" | "tag" | "toggleSeen" | "toggleFlag", (list: Target[]) => void>;
 
 /** What is possible with them. */
 export type Offered = {
@@ -20,6 +20,9 @@ export type Offered = {
 
 /** Puts messages away until a time. */
 export const putAwayItem = () => ({ label: t.putAway.menu, icon: "outbox", shortcut: "z" }) as const;
+
+/** Asks which tags messages should have. */
+export const tagItem = () => ({ label: t.tags.menu, icon: "tag", shortcut: "t" }) as const;
 
 /** Moves messages into the junk folder, or out of it. */
 export const junkItem = (isJunk: boolean) =>
@@ -50,6 +53,7 @@ export default function SelectionBar({ chosen, count, loaded, more, onToggleAll,
       ? [
           { label: chosen.some((m) => !m.flagged) ? t.list.flag : t.list.unflag, icon: "starred", tone: "starred", shortcut: "s", onSelect: () => does.toggleFlag(chosen) } satisfies MenuItem,
           { label: sameAccount(chosen) ? t.move : t.list.moveOneAccount, icon: "move", shortcut: "v", disabled: !sameAccount(chosen), onSelect: () => does.move(chosen) } satisfies MenuItem,
+          { ...tagItem(), onSelect: () => does.tag(chosen) } satisfies MenuItem,
         ]
       : []),
     ...(canPutAway ? [{ ...putAwayItem(), onSelect: () => does.putAway(chosen) } satisfies MenuItem] : []),

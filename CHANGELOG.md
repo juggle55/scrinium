@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.19.0
+
+- **Tags for messages,** with names and colours of your own, for all accounts together. Give a message some in its menu, with the key `t`, or for several selected ones at once, and drag messages onto a tag in the
+  menu. Each tag lists its messages from all accounts.
+- **They are kept on your mail server,** so they are still there after a new installation. The five standard tags of Thunderbird show in both, and so do your own if a tag has the same name there. Some
+  mail servers do not keep tags, and then Scrinium says so.
+- **In the settings** under "Reading and writing" you create, rename, sort and delete them, and add marks that other mail programs have made.
+- **The search** knows `tag:`, and a **rule** can give new mail a tag.
+
 ## v0.18.0
 
 - **Mail fits the screen** of phones and tablets: tables, columns and images with a fixed width wrap, and the text stays as large as it is. What cannot wrap gets smaller. "Original size" above the message

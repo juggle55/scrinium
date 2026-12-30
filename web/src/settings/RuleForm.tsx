@@ -5,6 +5,7 @@ import { folderLabel, sortFolders } from "../folders";
 import { t } from "../i18n";
 import { Failure } from "../parts";
 import { mailboxesQuery } from "../queries";
+import { useTags } from "../tags.ts";
 import { megabyte, newRule, put, same } from "../rules.ts";
 import { leave } from "../router";
 import { queryClient } from "../session";
@@ -50,6 +51,7 @@ export default function RuleForm({ account, mailboxes, features, rule: given, is
   // Someone who adds a rule should not forget to say where the mail goes.
   const [undecided, setUndecided] = useState(isNew && features.move);
   const saved = useAskFirst(!same(rule, before) || (isNew && features.move && !undecided), t.rules.discardText);
+  const tags = useTags();
   const save = useSaveRules(account.id);
   const heading = useId();
   const change = (patch: Partial<Rule>) => {
@@ -164,6 +166,19 @@ export default function RuleForm({ account, mailboxes, features, rule: given, is
               <Check checked={rule.then.star} onChange={(e) => then({ star: e.target.checked })}>
                 {t.rules.star}
               </Check>
+              {(tags.length > 0 || rule.then.tag) && (
+                <Field label={t.rules.tag} className="my-2 max-w-80">
+                  <Select value={rule.then.tag ?? ""} onChange={(e) => then({ tag: e.target.value || undefined })}>
+                    <option value="">{t.rules.noTag}</option>
+                    {rule.then.tag && !tags.some((x) => x.keyword === rule.then.tag) && <option value={rule.then.tag}>{rule.then.tag}</option>}
+                    {tags.map((x) => (
+                      <option key={x.id} value={x.keyword}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
             </>
           )}
           <Check checked={rule.then.stop} onChange={(e) => then({ stop: e.target.checked })}>

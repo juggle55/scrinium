@@ -17,6 +17,8 @@ export type List =
   /** One kind of folder, of all accounts or of the one with this id. */
   | { view: View; account: number }
   | { mailbox: number }
+  /** What has a tag, in all accounts. */
+  | { tag: number }
   /** An account that has no inbox yet. */
   | { waiting: number };
 
@@ -47,6 +49,7 @@ export type Place = {
 };
 
 export const viewPath = (view: View, account = 0) => (view === "inbox" && !account ? "/" : `/all/${view}${account ? `/${account}` : ""}`);
+export const tagPath = (id: number) => `/tag/${id}`;
 export const mailboxPath = (id: number) => `/mailbox/${id}`;
 
 const id = (text: string | undefined) => (text ? Number(text) : undefined);
@@ -96,6 +99,10 @@ function readPage(address: string, seen: Area[]): Place {
   if (mailbox) {
     return { part: "mail", list: { mailbox }, path: mailboxPath(mailbox), message };
   }
+  const tag = id(/^\/tag\/(\d+)$/.exec(before)?.[1]);
+  if (tag) {
+    return { part: "mail", list: { tag }, path: tagPath(tag), message };
+  }
   const waiting = id(/^\/account\/(\d+)$/.exec(before)?.[1]);
   if (waiting) {
     return { part: "mail", list: { waiting }, path: before, message };
@@ -109,7 +116,7 @@ function readPage(address: string, seen: Area[]): Place {
 
 /** The account whose folder is open, or 0 for all of them. */
 export function chosenAccount(list: List | undefined, mailboxes: Mailbox[] | undefined): number {
-  if (!list || "view" in list) {
+  if (!list || "view" in list || "tag" in list) {
     return 0;
   }
   return "waiting" in list ? list.waiting : (mailboxes?.find((m) => m.id === list.mailbox)?.accountId ?? 0);

@@ -41,6 +41,7 @@ export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: a
 export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.getPreferences });
 export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
 /** What is unread in the views across accounts, for the menu. */
+export const tagsQuery = queryOptions({ queryKey: ["tags"], queryFn: api.listTags });
 export const viewsQuery = queryOptions({ queryKey: ["views"], queryFn: api.listViews });
 export const templatesQuery = queryOptions({ queryKey: ["templates"], queryFn: api.listTemplates });
 export const reloadTemplates = () => void queryClient.invalidateQueries({ queryKey: templatesQuery.queryKey });
@@ -130,6 +131,7 @@ export const conversationQuery = (id: number) =>
 export const messagesKey = (mailbox: number) => ["messages", mailbox];
 /** A view across accounts, or only what one account has there. */
 export const viewKey = (view: View, account: number) => ["messages", "view", view, account];
+export const tagKey = (tag: number) => ["messages", "tag", tag];
 export const searchKey = (query: string, scope: SearchScope) => ["messages", "search", query, scope];
 export type SearchScope = Pick<SearchRequest, "mailboxId" | "view" | "accountId">;
 
@@ -160,7 +162,7 @@ export const reloadTasks = () => Promise.all(taskKeys.map((queryKey) => queryCli
 export function reloadAccounts(): Promise<void> {
   reloadCalendar();
   reloadContacts();
-  for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages", "view"], contactMessagesKey]) {
+  for (const queryKey of [statusQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, viewsQuery.queryKey, tagsQuery.queryKey, ["messages", "view"], ["messages", "tag"], contactMessagesKey]) {
     queryClient.invalidateQueries({ queryKey });
   }
   return queryClient.invalidateQueries({ queryKey: accountsQuery.queryKey });

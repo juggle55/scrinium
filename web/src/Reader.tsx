@@ -8,9 +8,10 @@ import { AwayLine } from "./LaterLines";
 import { layoutOf } from "./place.ts";
 import { OriginTag } from "./OriginTag";
 import { useScreen } from "./screen";
-import { junkItem, putAwayItem, type MessageActions, type Offered } from "./SelectionBar";
+import { junkItem, putAwayItem, tagItem, type MessageActions, type Offered } from "./SelectionBar";
 import type { Origin } from "./shared.ts";
 import { taskFrom } from "./tasks/fromMessage.ts";
+import { TagLine } from "./Tags";
 import { useHasTasks } from "./tasks/useTasks.ts";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";
@@ -62,7 +63,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
   const unread = messages.some((m) => !m.seen);
   const more: MenuItem[] = [
     ...(loaded && seenChangeable ? [{ label: unread ? t.list.markAsRead : t.list.markAsUnread, icon: "envelope", shortcut: "u", onSelect: () => does.toggleSeen(messages) } satisfies MenuItem] : []),
-    ...(loaded && changeable ? [{ label: t.move, icon: "move", shortcut: "v", onSelect: () => does.move(messages) } satisfies MenuItem] : []),
+    ...(loaded && changeable ? [{ label: t.move, icon: "move", shortcut: "v", onSelect: () => does.move(messages) } satisfies MenuItem, { ...tagItem(), onSelect: () => does.tag(messages) } satisfies MenuItem] : []),
     ...(loaded && canPutAway ? [{ ...putAwayItem(), onSelect: () => does.putAway(messages) } satisfies MenuItem] : []),
     ...(phone && loaded && changeable ? [{ ...junkItem(isJunk), onSelect: () => does.junk(messages) } satisfies MenuItem] : []),
     ...(commands ? viewItems(commands) : []),
@@ -97,6 +98,7 @@ export default function Reader({ title, messages, origin, back, onClose, does, c
         </Toolbar>
       )}
       <AwayLine messages={messages} />
+      <TagLine messages={messages} onChange={changeable ? () => does.tag(messages) : undefined} />
       <CommandsContext value={setCommands}>{children}</CommandsContext>
       {phone && (
         <Toolbar label={t.message.actions} bottom>

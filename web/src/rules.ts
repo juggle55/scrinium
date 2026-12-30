@@ -1,6 +1,6 @@
 // What the rules of an account and its holiday reply say, in words.
 
-import type { AutoReply, HolidayReply, Mailbox, Rule, RuleCondition, RulesContent, RulesPage } from "./apiTypes.ts";
+import type { AutoReply, HolidayReply, Mailbox, Rule, RuleCondition, RulesContent, RulesPage, Tag } from "./apiTypes.ts";
 import { folderLabel } from "./folders.ts";
 import { fileSize, nameList, oneOf, pickedTime } from "./format.ts";
 import { t } from "./i18n/index.ts";
@@ -22,12 +22,13 @@ export function nameOfFolder(name: string, mailboxes: Mailbox[]): string {
 }
 
 /** When a rule counts, and what it does. The folders are those of the account. */
-export function describe({ any, if: conditions, then }: Rule, mailboxes: Mailbox[]): { when: string; does: string } {
+export function describe({ any, if: conditions, then }: Rule, mailboxes: Mailbox[], tags: Pick<Tag, "keyword" | "name">[] = []): { when: string; does: string } {
   const does = [
     then.folder && t.rules.does.folder({ folder: nameOfFolder(then.folder, mailboxes) }),
     then.trash && t.rules.does.trash,
     then.read && t.rules.does.read,
     then.star && t.rules.does.star,
+    then.tag && t.rules.does.tag({ name: tags.find((x) => x.keyword === then.tag)?.name ?? then.tag }),
   ].filter(Boolean);
   if (does.length === 0) {
     does.push(t.rules.does.stays);

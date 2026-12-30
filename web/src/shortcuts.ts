@@ -12,6 +12,7 @@ export const shortcuts: Shortcut[] = [
   ["x", "select"],
   ["e", "archive"],
   ["v", "move"],
+  ["t", "tag"],
   ["z", "putAway"],
   ["!", "junk"],
   ["#", "delete"],

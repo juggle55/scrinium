@@ -39,6 +39,11 @@ export function useMessageActions({ leave, endSelection }: Options) {
         showDialog({ kind: "move", messages: list, onDone: () => leave(list) });
       }
     },
+    tag: (list) => {
+      if (list.length > 0) {
+        showDialog({ kind: "tags", messages: list });
+      }
+    },
     putAway: (list) => {
       if (list.length > 0) {
         showDialog({

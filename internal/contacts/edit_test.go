@@ -272,6 +272,10 @@ func TestEditConflicts(t *testing.T) {
 			t.Errorf("deleted: %+v", current)
 		}
 		b.check("Elsewhere")
+		// Whoever deletes it, too, has what they wanted.
+		if undo, err := b.editor.Delete(context.Background(), 1, bo.ID, bo.ETag); err != nil || undo != "" {
+			t.Errorf("deleting what is gone: %q %v", undo, err)
+		}
 	})
 }
 

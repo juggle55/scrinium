@@ -237,14 +237,19 @@ func (d *TaskEditor) move(s *davstore.Session, userID int64, o davstore.Object, 
 	return out, err
 }
 
-// Delete removes a task. Those that belong to it stay.
+// Delete removes a task. Those that belong to it stay. One that is gone already, on the server or by a sync that has
+// noticed it, counts as deleted, but then there may be nothing to undo.
 func (d *TaskEditor) Delete(ctx context.Context, userID, id int64, etag string, loc *time.Location) (undo string, err error) {
 	s, o, err := d.dav.Open(ctx, userID, id, etag)
 	if err == nil {
 		ctx, err = s.Ctx, s.Remove(o)
 	}
 	if err != nil {
-		return "", d.explain(ctx, err, userID, id, loc)
+		var conflict *TaskConflict
+		if err = d.explain(ctx, err, userID, id, loc); errors.As(err, &conflict) && conflict.Current == nil {
+			return "", nil
+		}
+		return "", err
 	}
 	return d.dav.Keep(userID, o, ""), nil
 }

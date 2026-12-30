@@ -216,6 +216,18 @@ func TestTaskConflicts(t *testing.T) {
 			t.Errorf("deleting what is gone: %v", err)
 		}
 		b.check("")
+
+		// The same if a sync has noticed it first.
+		x = b.create("Bread", ics.TaskChange{}, 0)
+		if err := b.DB.QueryRow(`SELECT path FROM dav_objects WHERE id = ?`, x.ID).Scan(&path); err != nil {
+			t.Fatal(err)
+		}
+		b.server.Do(t, "DELETE", path, "")
+		b.Settle()
+		b.check("")
+		if undo, err := b.tasks.Delete(ctx, 1, x.ID, x.ETag, time.UTC); err != nil || undo != "" {
+			t.Errorf("deleting what a sync has removed: %q %v", undo, err)
+		}
 	})
 }
 

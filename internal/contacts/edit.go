@@ -144,14 +144,19 @@ func (d *Editor) explain(ctx context.Context, err error, userID, id int64) error
 	return &Conflict{&current}
 }
 
-// Delete removes a contact. The result is for Undo.
+// Delete removes a contact. The result is for Undo. One that is gone already, on the server or by a sync that has
+// noticed it, counts as deleted, but then there may be nothing to undo.
 func (d *Editor) Delete(ctx context.Context, userID, id int64, etag string) (undo string, err error) {
 	s, o, err := d.dav.Open(ctx, userID, id, etag)
-	if err != nil {
-		return "", d.explain(ctx, err, userID, id)
+	if err == nil {
+		ctx, err = s.Ctx, s.Remove(o)
 	}
-	if err := s.Remove(o); err != nil {
-		return "", d.explain(s.Ctx, err, userID, id)
+	if err != nil {
+		var conflict *Conflict
+		if err = d.explain(ctx, err, userID, id); errors.As(err, &conflict) && conflict.Current == nil {
+			return "", nil
+		}
+		return "", err
 	}
 	return d.dav.Keep(userID, o, ""), nil
 }

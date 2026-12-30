@@ -66,7 +66,7 @@ const reason = (err: unknown) => (err instanceof Error ? err.message : "");
 export async function removeContact(c: ContactDetails): Promise<boolean> {
   try {
     const { undo } = await api.deleteContact(c.id, { etag: c.etag });
-    notify(t.contactForm.removed, false, () => void restore(undo));
+    notify(t.contactForm.removed, false, undo ? () => void restore(undo) : undefined);
     return true;
   } catch (err) {
     notify(t.form.notRemoved({ reason: reason(err) }), true);

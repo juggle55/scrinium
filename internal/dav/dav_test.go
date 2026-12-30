@@ -255,6 +255,23 @@ func TestPatient(t *testing.T) {
 	}
 }
 
+func TestQuestion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
+	defer srv.Close()
+	c := testClient(t, srv.URL)
+	_, _, changes := c.Changes(t.Context(), "/private/", "secret")
+	_, one := c.Multiget(t.Context(), Calendars, "/private/", []string{"/private/secret.ics"})
+	_, list := c.List(t.Context(), "/private/")
+	for want, err := range map[string]error{
+		"REPORT sync-collection: status 500": changes, "REPORT calendar-multiget: status 500": one, "PROPFIND getetag: status 500": list,
+	} {
+		var failed *Error
+		if !errors.As(err, &failed) || failed.Err.Error() != want || strings.Contains(failed.Message.String(), "REPORT") {
+			t.Errorf("%v, want %q", err, want)
+		}
+	}
+}
+
 func TestRealCalendars(t *testing.T) {
 	davtest.Each(t, "alice", func(t *testing.T, s davtest.Server) {
 		events := s.MakeCalendar(t, "Büro &amp; Privat", "#aa3300ff", "VEVENT")

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juggle55/scrinium/internal/db/dbtest"
 )
@@ -259,5 +260,33 @@ func TestUpgradeToAdministrators(t *testing.T) {
 	}
 	if want := "bob b00, alice a10, carol c00 | 2 | 2"; got != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// Go ends a transaction in the background after its context, and Close has to wait for that.
+func TestCloseWaitsForConnections(t *testing.T) {
+	t.Parallel()
+	db, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- db.Close() }()
+	select {
+	case <-closed:
+		conn.Close()
+		t.Fatal("closed while someone uses it")
+	case <-time.After(100 * time.Millisecond):
+	}
+	conn.Close()
+	if err := <-closed; err != nil {
+		t.Error(err)
+	}
+	if n := db.Stats().OpenConnections; n != 0 {
+		t.Errorf("%d connections are still open", n)
 	}
 }

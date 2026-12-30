@@ -91,7 +91,7 @@ func (b *Bulk) Flush(collection Collection, paths []string) (etags map[string]st
 	for len(paths) > 0 {
 		batch := paths[:min(s.kind.BatchSize, len(paths))]
 		paths = paths[len(batch):]
-		items, err := job.load(s.Ctx, batch, nil)
+		items, _, err := job.load(s.Ctx, batch, nil)
 		if err != nil {
 			return etags, err
 		}

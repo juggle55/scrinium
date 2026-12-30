@@ -49,6 +49,17 @@ is refused three times in a row, the sync stops until the login is changed.
 An item that cannot be read, is too large or is missing in the answer is stored as
 unreadable, counted in the settings, and loaded again only when it changes.
 
+**Status 500** is a mistake of the server with one request, and another one may work (mailbox.org has answered like that):
+
+- The list with tokens: the list without them, and then each collection is asked for changes.
+- `sync-collection`: everything with a `PROPFIND`, as on servers without tokens.
+- `multiget`: half of the objects, and so on, down to a `GET` for a single one. An object that fails with that, too, ends
+  the sync with an error the first time, because it may be over in a moment. The second time, it is left out: a new one counts as
+  unreadable, and of a known one the last version stays. It is tried again once a day, when everything is compared. Ten in a row
+  are taken for a server in trouble.
+
+The log says what was asked (`question` in `dav.go`), and never an address, because names can be in it.
+
 **Writes** go to Radicale first, with `If-Match` (update) or
 `If-None-Match: *` (create). A `412 Precondition Failed` means someone else
 changed the item: refetch it and show the conflict. After a successful write the

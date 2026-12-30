@@ -1,13 +1,12 @@
 # Changelog
 
-## v0.18.0
+## v0.17.0
+
+There is no v0.16.3: its new icon is in here.
 
 - **Your own picture for an account:** choose an SVG, PNG, JPEG, WebP or GIF below the icons in the settings of the account. It shows on the round button everywhere, also for those with whom you share the
   whole account. Your browser makes a small picture of the file, and only that is stored.
 - **Icons for mail providers,** next to the others: Gmail, Outlook.com, Posteo, mailbox.org, Fastmail, GMX and Web.de. They are drawn for Scrinium and are not the logos.
-
-## v0.17.0
-
 - **Sort your accounts** in the settings under "Accounts": drag one by its handle, or click on the handle for "Move up" and "Move down". Mail, calendars, tasks and contacts follow the order,
   on all your devices. New messages come from the first account that can send, unless you are in a folder of another one.
 - **Swipe messages** on phones and tablets: to the left for "Archive" and "Delete", to the right for "Read" and "Star". Swipe further, and the outermost one happens at once. What leaves the
@@ -19,9 +18,6 @@
   Whoever runs Scrinium registers it at Microsoft once and sets `SCRINIUM_MICROSOFT_CLIENT_ID`, see [Signing in without a password](docs/oauth.md#personal-accounts-with-a-code).
   With a client secret, everything stays as it was.
 - **Deleting an event, a task or a contact** that is already gone, for example because you have deleted it on your phone, no longer says that it was changed elsewhere.
-
-## v0.16.3
-
 - **A new icon:** an envelope with three strips, for mail, calendar and contacts. It is in the browser tab, on the login and in "About Scrinium". Where Scrinium is installed as an app,
   the device may show the old one for a while.
 - **"About Scrinium"** has only this icon now. The picture of the first one is gone, and the text still says where the name comes from.

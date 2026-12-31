@@ -29,7 +29,7 @@ How the parts work, each on a page of its own:
 - [The installed app and its notifications](architecture/notifications.md): the service worker, Web Push, reminders and the number on the icon
 - [Typed routes and queries](architecture/api.md): from the handler in Go to the call in the browser, and the queries of the database
 - [Languages](architecture/languages.md): texts, plurals and what differs between languages
-- [Security](architecture/security.md): logins, passwords, remote images, unsubscribing and passkeys
+- [Security](architecture/security.md): logins, passwords, codes from an app, remote images, unsubscribing and passkeys
 - [Users, read-only connections and sharing](architecture/users.md): administrators, invitations, read-only connections and sharing
 - [One account for mail, calendars and contacts](architecture/accounts.md): what an account is, its logins, finding a server and the built-in calendar server
 - [Gmail and Outlook.com: mail only](architecture/providers.md): signing in at Google and Microsoft
@@ -61,7 +61,7 @@ in the same process and its state lives in SQLite.
 ```
 internal/access            who may read or change what, with shares
 internal/accounts          accounts of each user: mail, calendars and contacts, and their logins
-internal/auth              login, passkeys, sessions, users and invitations
+internal/auth              login, codes, passkeys, sessions, users and invitations
 internal/backup            copies of the database: making, checking and restoring them
 internal/calendar          calendars, events and tasks
 internal/calendar/feeds    calendars from an address
@@ -372,3 +372,7 @@ internal/webauthn          checking passkeys
 | 2026-12-30 | On phones and tablets, wide mail is made to fit by changing its widths in the frame, and the server keeps no style sheets | What newsletters say about phones is in style sheets, which could load or cover things and would need a parser of their own. Changing widths after the browser has drawn them also helps mail that says nothing about phones |
 | 2026-12-30 | Tags are IMAP keywords, made as Thunderbird does it, and only names and colours are in Scrinium | They survive a new installation and show in other programs. Considered: a table of messages and tags (works on every server, but only here, and is lost when a message is moved elsewhere). Where a server keeps no keywords, there are no tags |
 | 2026-12-30 | The form for accounts knows providers by a list of our own and by the name server, and asks no service such as that of Thunderbird | The domain of someone is nobody else's business, and the name server is asked anyway once mail is loaded. A list of all providers would be out of date without it, ours only has those with something to explain |
+| 2026-12-31 | The second factor is a code from an app (TOTP), which each user turns on for themselves | It works at every address, also without https, and with every app. Passkeys stay the better way, and need no code because the device asks for a finger, a face or a PIN. Mail would arrive inside Scrinium, and text messages need a service |
+| 2026-12-31 | No browser is trusted after a code, and administrators cannot demand the second factor | A login lasts until 30 days without use, so the code is asked for rarely. A trusted browser would be one more thing that gives access. Demanding it would lock people out who have no app |
+| 2026-12-31 | Wrong codes have a limit of their own, and recovery codes count only for the address | There are only a million codes, so waiting has to take longer than after wrong passwords. Whoever knows the password must not be able to keep the user out |
+| 2026-12-31 | QR codes are drawn by about 200 lines of our own in the browser | One picture is not worth a dependency, and the key goes nowhere else |

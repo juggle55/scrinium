@@ -141,7 +141,7 @@ func run() error {
 	defer database.Close()
 	db.Shrink(ctx, database, cfg.DatabasePath())
 
-	authService := auth.New(database)
+	authService := auth.New(database, box)
 	go authService.RunCleanup(ctx)
 	if err := sayHowToBegin(ctx, authService, cfg); err != nil {
 		return err

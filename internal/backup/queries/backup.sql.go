@@ -38,6 +38,16 @@ func (q *Queries) EndInvitations(ctx context.Context) error {
 	return err
 }
 
+const endRecoveryCodes = `-- name: EndRecoveryCodes :exec
+DELETE FROM recovery_codes
+`
+
+// Which of them were used since, nobody knows any more. The app still works.
+func (q *Queries) EndRecoveryCodes(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, endRecoveryCodes)
+	return err
+}
+
 const endSessions = `-- name: EndSessions :exec
 DELETE FROM sessions
 `

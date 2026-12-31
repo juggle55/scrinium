@@ -27,7 +27,7 @@ func newTestServer(t *testing.T, opts Options) http.Handler {
 		t.Fatal(err)
 	}
 	dbtest.CheckAtEnd(t, database)
-	opts.DB, opts.Auth = database, auth.New(database)
+	opts.DB, opts.Auth = database, auth.New(database, nil)
 	if opts.Accounts == nil {
 		opts.Accounts = accounts.NewStore(database, testBox(t))
 	}

@@ -231,7 +231,7 @@ func TestCallers(t *testing.T) {
 	// Anything new here has to be meant.
 	for _, pattern := range []string{
 		"GET /healthz", "GET /locales/{$}", "GET /locales/{file}", "GET /api/v1/oauth/callback",
-		"POST /api/v1/auth/login", "POST /api/v1/auth/passkey", "POST /api/v1/auth/passkey/options",
+		"POST /api/v1/auth/login", "POST /api/v1/auth/login/code", "POST /api/v1/auth/passkey", "POST /api/v1/auth/passkey/options",
 		"POST /api/v1/invite", "POST /api/v1/invite/name", "POST /api/v1/setup",
 	} {
 		if !open[pattern] {

@@ -22,7 +22,8 @@ DELETE FROM users WHERE id = ?;
 SELECT u.id, u.name, u.admin, u.locked,
     CAST(COALESCE((SELECT MAX(s.last_seen_at) FROM sessions AS s WHERE s.user_id = u.id), '') AS TEXT) AS last_seen_at,
     CAST(COALESCE((SELECT i.expires_at FROM user_invitations AS i WHERE i.user_id = u.id AND i.used_at = '' AND i.expires_at > @now), '') AS TEXT) AS invited_until,
-    EXISTS (SELECT 1 FROM working_admins AS a WHERE a.id = u.id AND (SELECT COUNT(*) FROM working_admins) = 1) AS last_admin
+    EXISTS (SELECT 1 FROM working_admins AS a WHERE a.id = u.id AND (SELECT COUNT(*) FROM working_admins) = 1) AS last_admin,
+    EXISTS (SELECT 1 FROM second_factors AS f WHERE f.user_id = u.id) AS second_factor
 FROM users AS u ORDER BY u.name;
 
 -- name: IsLastAdmin :one

@@ -28,6 +28,7 @@ const userUsage = `usage:
   scrinium user invite <name>           print a link with which the user chooses a password
   scrinium user list                    show all users
   scrinium user admin <name> on|off     make someone an administrator, or take it back
+  scrinium user factor <name> off       log in without a code again, for someone who has lost the app and the recovery codes
   scrinium user lock <name>             end all logins of a user, and allow no new ones
   scrinium user unlock <name>
   scrinium user delete <name>           delete a user and everything that Scrinium has of them`
@@ -54,7 +55,7 @@ func userCommand(args []string) error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer database.Close()
-	c.users, c.publicURL = auth.New(database), cfg.PublicURL
+	c.users, c.publicURL = auth.New(database, box), cfg.PublicURL
 	return run(ctx)
 }
 
@@ -93,6 +94,11 @@ func (c *userCLI) parse(args []string) (run func(ctx context.Context) error, err
 			return nil, usage
 		}
 		return c.with(args[0], func(ctx context.Context, u auth.UserEntry) error { return c.admin(ctx, u, args[1] == "on") }), nil
+	case "factor": // only its user can turn it on
+		if len(args) != 2 || args[1] != "off" {
+			return nil, usage
+		}
+		return c.with(args[0], c.factorOff), nil
 	}
 	known := map[string]func(context.Context, auth.UserEntry) error{
 		"passwd": c.passwd, "invite": c.invite, "lock": c.lock, "unlock": c.unlock, "delete": c.remove,
@@ -165,6 +171,9 @@ func (c *userCLI) passwd(ctx context.Context, u auth.UserEntry) error {
 		return err
 	}
 	fmt.Fprintf(c.out, "password of %q changed, all sessions ended\n", u.Name)
+	if u.SecondFactor {
+		fmt.Fprintf(c.notes, "A code is still needed, too. Without the app and the recovery codes: scrinium user factor %s off\n", u.Name)
+	}
 	return nil
 }
 
@@ -180,9 +189,9 @@ func (c *userCLI) list(ctx context.Context) error {
 		return "-"
 	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tADMINISTRATOR\tLOCKED\tLAST SEEN\tINVITED UNTIL")
+	fmt.Fprintln(w, "NAME\tADMINISTRATOR\tLOCKED\tCODE\tLAST SEEN\tINVITED UNTIL")
 	for _, u := range list {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", u.Name, yes(u.Admin), yes(u.Locked), localTime(u.LastSeenAt), localTime(u.InvitedUntil))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", u.Name, yes(u.Admin), yes(u.Locked), yes(u.SecondFactor), localTime(u.LastSeenAt), localTime(u.InvitedUntil))
 	}
 	return w.Flush()
 }
@@ -205,6 +214,14 @@ func (c *userCLI) admin(ctx context.Context, u auth.UserEntry, on bool) error {
 	} else {
 		fmt.Fprintf(c.out, "user %q is not an administrator\n", u.Name)
 	}
+	return nil
+}
+
+func (c *userCLI) factorOff(ctx context.Context, u auth.UserEntry) error {
+	if err := c.users.RemoveSecondFactor(ctx, u.ID); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "user %q logs in without a code\n", u.Name)
 	return nil
 }
 

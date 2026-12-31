@@ -141,7 +141,7 @@ func TestLastAdministratorWithTwoRequests(t *testing.T) {
 		database, err := db.Open(t.Context(), path)
 		must(t, err)
 		t.Cleanup(func() { database.Close() })
-		services[i] = New(database)
+		services[i] = New(database, nil)
 	}
 	ctx := t.Context()
 	change := map[string]func(s *Service, id int64) error{
@@ -556,6 +556,8 @@ var everything = []string{
 	`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?1, randomblob(32), ?1, '', '', '')`,
 	`INSERT INTO passkeys (user_id, credential_id, public_key, algorithm, rp_id, name, created_at) VALUES (?1, randomblob(16), x'', -7, '', 'Key', '')`,
 	`INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, x'00', '')`,
+	`INSERT INTO second_factors (user_id, key_enc, last_step, created_at) VALUES (?1, x'00', 1, '')`,
+	`INSERT INTO recovery_codes (user_id, code_hash) VALUES (?1, x'00')`,
 	`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (?1, randomblob(32), '', '')`,
 	`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (?1, ?1, randomblob(32), x'', '', '', '', '')`,
 	`INSERT INTO shown_reminders (user_id, mark, at, again_at, expires_at) VALUES (?1, x'00', 0, 0, 0)`,
@@ -675,7 +677,7 @@ func TestEverythingComesBackFromABackup(t *testing.T) {
 	tables, indexes := tablesOf(t, database)
 	tables = append(tables, "users")
 	want := contentsOf(t, database, tables, indexes)
-	for _, table := range []string{"sessions", "push_devices", "user_invitations"} {
+	for _, table := range []string{"sessions", "push_devices", "user_invitations", "recovery_codes"} {
 		want[table] = ""
 	}
 

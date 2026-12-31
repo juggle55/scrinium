@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { notify } from "./actions";
 import { api, ApiError, type PasskeyLogin } from "./api";
+import { CodeStep } from "./CodeStep";
 import { Fields, Front, Problem } from "./Front";
 import { t } from "./i18n";
 import { explainPasskeyError, loginWithPasskey, passkeysSupported, suggestPasskeys } from "./passkeys";
@@ -75,20 +76,36 @@ export default function Login() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [shown, setShown] = useState(false);
+  /** Set after the right password, if a code is needed, too. */
+  const [ticket, setTicket] = useState<string>();
+  const [over, setOver] = useState<Error>();
   const login = useMutation({
     mutationFn: () => api.login({ name: name.trim(), password }),
-    onSuccess: setUser,
-    onError: () => setPassword(""),
+    onSuccess: ({ user, ticket }) => (user ? setUser(user) : setTicket(ticket)),
+    onSettled: () => setPassword(""),
   });
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setShown(false);
     passkey.forget();
+    setOver(undefined);
     login.mutate();
   }
 
-  const error = passkey.error ? explainPasskey(passkey.error) : login.error && explain(login.error);
+  const error = passkey.error ? explainPasskey(passkey.error) : login.error ? explain(login.error) : over?.message;
+  if (ticket) {
+    return (
+      <CodeStep
+        ticket={ticket}
+        onDone={setUser}
+        onBack={(err) => {
+          setTicket(undefined);
+          setOver(err);
+        }}
+      />
+    );
+  }
   return (
     <Front title={t.login.logIn} about={t.login.about} quiet note={t.login.noAccess}>
       <form onSubmit={submit} className="space-y-4">
@@ -128,6 +145,7 @@ export default function Login() {
               disabled={passkey.pending || login.isPending}
               onClick={() => {
                 login.reset();
+                setOver(undefined);
                 passkey.start();
               }}
               className="w-full"

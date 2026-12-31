@@ -33,6 +33,7 @@ import type {
   CalendarServerOf,
   Calendars,
   ChosenPassword,
+  CodeLogin,
   Confirmation,
   ConfirmedServer,
   Contact,
@@ -63,6 +64,7 @@ import type {
   EventChange,
   EventInvite,
   EventRemoval,
+  FactorProof,
   FirstUser,
   FolderContents,
   FolderLimit,
@@ -88,8 +90,10 @@ import type {
   LaterList,
   LaterRequest,
   Locale,
+  LoginAnswer,
   LoginEntry,
   LoginRequest,
+  LoginWithCode,
   MailServerOf,
   Mailbox,
   MergePreview,
@@ -104,6 +108,7 @@ import type {
   NewContactGroup,
   NewDevice,
   NewEvent,
+  NewFactor,
   NewPasskey,
   NewPasskeyRequest,
   NewSender,
@@ -130,6 +135,7 @@ import type {
   Provider,
   ReceivedShare,
   ReceivedShareChoice,
+  RecoveryCodes,
   ReminderMark,
   RemovedContact,
   RemovedEvent,
@@ -143,6 +149,7 @@ import type {
   SavedTask,
   SearchElsewhereRequest,
   SearchRequest,
+  SecondFactorSettings,
   SendRequest,
   SendResponse,
   Sender,
@@ -204,7 +211,10 @@ export const setVisibility = (body: PageVisibility) =>
   request<void>("POST", "/api/v1/visibility", body);
 
 export const login = (body: LoginRequest) =>
-  request<User>("POST", "/api/v1/auth/login", body);
+  request<LoginAnswer>("POST", "/api/v1/auth/login", body);
+
+export const loginCode = (body: LoginWithCode) =>
+  request<CodeLogin>("POST", "/api/v1/auth/login/code", body);
 
 /** askPasskey begins a login with a passkey. */
 export const askPasskey = () =>
@@ -238,6 +248,31 @@ export const askConfirmation = () =>
 export const confirm = (body: Confirmation) =>
   request<void>("POST", "/api/v1/auth/confirm", body);
 
+export const getSecondFactor = () =>
+  request<SecondFactorSettings>("GET", "/api/v1/auth/second-factor");
+
+/**
+ * addSecondFactor turns it on. It asks for no confirmation: only the login that has got the
+ * key can do this, and installing an app can take longer than a confirmation lasts.
+ */
+export const addSecondFactor = (body: FactorProof) =>
+  request<RecoveryCodes>("POST", "/api/v1/auth/second-factor", body);
+
+/** removeSecondFactor turns it off. Status 403 asks for a confirmation, see confirm. */
+export const removeSecondFactor = () =>
+  request<void>("DELETE", "/api/v1/auth/second-factor");
+
+/** askSecondFactor begins to turn it on. Status 403 asks for a confirmation, see confirm. */
+export const askSecondFactor = () =>
+  request<NewFactor>("POST", "/api/v1/auth/second-factor/options");
+
+/**
+ * newRecoveryCodes replaces the recovery codes. Status 403 asks for a confirmation,
+ * see confirm.
+ */
+export const newRecoveryCodes = () =>
+  request<RecoveryCodes>("POST", "/api/v1/auth/second-factor/codes");
+
 export const listPasskeys = () =>
   request<PasskeySettings>("GET", "/api/v1/auth/passkeys");
 
@@ -267,9 +302,12 @@ export const changePassword = (body: PasswordChange) =>
 export const setUp = (body: FirstUser) =>
   request<User>("POST", "/api/v1/setup", body);
 
-/** acceptUserInvitation sets the password and logs in. */
+/**
+ * acceptUserInvitation sets the password and logs in. Someone with a second factor needs a
+ * code, too.
+ */
 export const acceptUserInvitation = (body: ChosenPassword) =>
-  request<User>("POST", "/api/v1/invite", body);
+  request<LoginAnswer>("POST", "/api/v1/invite", body);
 
 /**
  * readUserInvitation returns the name for the page on which a password is chosen. The

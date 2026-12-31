@@ -290,7 +290,7 @@ func (c *Copy) prepare(ctx context.Context, path string, since Since) (held int,
 			return err
 		}
 		held = int(n)
-		for _, end := range []func(context.Context) error{q.EndDevices, q.EndSessions, q.EndInvitations, q.ForgetMadeAt} {
+		for _, end := range []func(context.Context) error{q.EndDevices, q.EndSessions, q.EndInvitations, q.EndRecoveryCodes, q.ForgetMadeAt} {
 			if err := end(ctx); err != nil {
 				return err
 			}

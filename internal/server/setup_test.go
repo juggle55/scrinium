@@ -21,7 +21,7 @@ func TestSetup(t *testing.T) {
 	log, before := &logBuffer{}, slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(before) })
-	s.opts.Auth = auth.New(s.db)
+	s.opts.Auth = auth.New(s.db, nil)
 	code, err := s.opts.Auth.OpenSetup(t.Context())
 	if err != nil {
 		t.Fatal(err)

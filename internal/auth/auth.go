@@ -22,6 +22,7 @@ import (
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/pace"
 	"github.com/juggle55/scrinium/internal/phrase"
+	"github.com/juggle55/scrinium/internal/secrets"
 )
 
 const (
@@ -63,20 +64,27 @@ type User struct {
 type Service struct {
 	db      *sql.DB
 	q       *queries.Queries
+	box     *secrets.Box // nil without a secret key
 	limiter *limiter
 	// challenges are what passkeys were asked to sign.
-	challenges *challenges
+	challenges challenges
+	halfway    *tickets[halfway]
+	newFactors *tickets[newFactor]
 	hashing    chan struct{}
 	setupCode  atomic.Pointer[string] // nil if there is a user, see setup.go
 	now        func() time.Time
 }
 
-func New(db *sql.DB) *Service {
+// New needs the secret key for the second factor. Without one, box is nil and nobody can turn it on.
+func New(db *sql.DB, box *secrets.Box) *Service {
 	return &Service{
 		db:         db,
 		q:          queries.New(db),
+		box:        box,
 		limiter:    newLimiter(),
 		challenges: newChallenges(),
+		halfway:    newTickets[halfway](halfwayTime),
+		newFactors: newTickets[newFactor](setupTime),
 		hashing:    make(chan struct{}, maxParallelHashes),
 		now:        time.Now,
 	}
@@ -159,8 +167,8 @@ func (s *Service) checkPassword(ctx context.Context, name, password string, ip n
 	return user, hash, nil
 }
 
-// Login checks a password and creates a session. ErrLocked is only for those who
-// know the password.
+// Login checks a password and creates a session. With a second factor, it returns a ticket instead, see LoginCode.
+// ErrLocked is only for those who have proven who they are.
 func (s *Service) Login(ctx context.Context, name, password string, c Client) (out Session, err error) {
 	user, hash, err := s.checkPassword(ctx, name, password, c.IP)
 	if err != nil {
@@ -176,7 +184,7 @@ func (s *Service) Login(ctx context.Context, name, password string, c Client) (o
 		if !same {
 			return ErrInvalidLogin
 		}
-		out, err = s.start(ctx, q, user, ByPassword, false, c)
+		out, err = s.startOrAsk(ctx, q, user, proof{method: ByPassword}, hash, c)
 		return err
 	})
 	if err == nil || errors.Is(err, ErrLocked) { // the password was right

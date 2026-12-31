@@ -72,10 +72,12 @@ func (s *server) askConfirmation(ctx context.Context, _ none) (req auth.PasskeyR
 	return s.opts.Auth.AskConfirmation(ctx, userID(ctx), party)
 }
 
-// confirmation has one of both.
+// confirmation has a password or a passkey.
 type confirmation struct {
-	Password string              `json:"password,omitempty"`
-	Passkey  *webauthn.Assertion `json:"passkey,omitempty"`
+	Password string `json:"password,omitempty"`
+	// Code belongs to the password, for users with a second factor.
+	Code    string              `json:"code,omitempty"`
+	Passkey *webauthn.Assertion `json:"passkey,omitempty"`
 }
 
 // confirm proves with a password or a passkey who the user is. It counts for five
@@ -88,7 +90,9 @@ func (s *server) confirm(ctx context.Context, in with[confirmation]) error {
 	case in.Body.Passkey != nil:
 		return s.opts.Auth.ConfirmPasskey(ctx, owner, session, *in.Body.Passkey)
 	}
-	return s.opts.Auth.ConfirmPassword(ctx, owner, session, in.Body.Password, s.clientIP(requestOf(ctx)))
+	err = s.opts.Auth.ConfirmPassword(ctx, owner, session, in.Body.Password, in.Body.Code, s.clientIP(requestOf(ctx)))
+	s.tellAboutCodes(err)
+	return err
 }
 
 // confirmed returns the user, who has to have proven a moment ago who they are.

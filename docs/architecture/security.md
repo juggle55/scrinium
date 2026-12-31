@@ -3,7 +3,7 @@
 - **Login:** the first user is created in the browser with a code from the log, or on the command
   line (`scrinium user add`), and the others there or by
   [administrators](users.md#users-and-administrators-m10-m11) in the settings. They log in
-  with a password (Argon2id, RFC 9106's second recommended option)
+  with a password (Argon2id, RFC 9106's second recommended option), and a [code from an app](#the-second-factor) if they want,
   or with a [passkey](#passkeys-and-logins-m9). A reverse proxy's forward-auth header may come later.
 - **Sessions:** a random token in an `HttpOnly`, `Secure`, `SameSite=Lax`
   cookie whose name starts with `__Host-`, so no other subdomain can set it;
@@ -126,6 +126,27 @@
 - **Not offered** in the junk folder, where an answer would tell that somebody reads there, nor for mail that others share. The server
   refuses both.
 
+## The second factor
+
+`internal/auth/factor.go` has the rules, and `totp.go` the codes.
+
+- **Codes** are those of RFC 6238: SHA-1, six digits, 30 seconds, because apps ignore other values. The one before and the one after the current
+  one count, too. `second_factors.last_step` makes each work once, also for turning it on.
+- **After the password** there is no session, only a ticket in memory (`tickets.go`) that lasts five minutes. It belongs to the hash of the
+  password, so a new password ends it. `start` in `sessions.go`, the only place that makes sessions, refuses a password without a code. So the link
+  of an invitation does not get around it either.
+- **What the first answer says:** whoever gets a ticket learns that the password is right. That a user is locked, they learn only after the code.
+- **The limit** for codes is per user: after five wrong ones the wait doubles, up to 15 minutes, and they are forgotten only after a day. That is
+  about 110 tries in a day, a chance of 1 in 3,000. The fifth one is announced on the user's devices.
+- **Recovery codes** have 80 random bits, so the database has only their SHA-256, and they are deleted when used. They count only for the
+  address: whoever knows the password can use up the limit for codes, but not lock the user out.
+- **Confirming** takes the password and a code, or a passkey. Changing the password asks only for the old one, and so does not count as a
+  confirmation if there is a second factor. Otherwise an open session and the password would be enough to add a passkey.
+- **The key** is sealed with the secret key and bound to its user. Turning it on needs a confirmation, then the first code within 30 minutes, from
+  the same login. Before that, nothing is stored.
+- **A restored backup** has no recovery codes: which of them were used since, nobody knows.
+- **The QR code** is made in the browser (`web/src/qr.ts`), dark on light in every theme.
+
 ## Passkeys and logins (M9)
 
 - **Checked with the standard library** (`internal/webauthn`), after sections 7.1 and 7.2 of
@@ -146,7 +167,7 @@
   is proven, but is told so now and in the settings. The highest number is kept, so a copy that
   lags behind is noticed each time.
 - **The limiter** counts failures by address only. With the name, strangers could lock people out.
-- **Adding and deleting needs a confirmation** (`sessions.confirmed_at`): the password or a passkey,
+- **Adding and deleting needs a confirmation** (`sessions.confirmed_at`): the password (with a code, if there is a [second factor](#the-second-factor)) or a passkey,
   a login with a passkey, or a password that was chosen just now, in the last five minutes. So does
   what administrators do to let someone else in. An open window is not enough. Guessing the
   password there is limited like at the login.

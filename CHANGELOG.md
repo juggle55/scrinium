@@ -2,6 +2,12 @@
 
 ## v0.20.0
 
+- **Login in two steps:** after the password, Scrinium asks for a code from an app on your phone, such as Aegis, Google Authenticator or your password manager. Turn it on in the settings under "Security": scan
+  a QR code and enter the first code. Passkeys need no code.
+- **Ten recovery codes** get you in if you lose the app. Each works once.
+- **If someone has your password** and enters several wrong codes, they have to wait, and your devices with notifications say so.
+- **For administrators:** the list of users shows who logs in in two steps. Resetting a password can turn it off for someone who has lost everything, and so does the new command `scrinium user factor <name> off`.
+  It needs a secret key (`SCRINIUM_SECRET_KEY_FILE`). After restoring a backup, everyone has to make new recovery codes.
 - **A message that you are writing is stored after you log in again,** also if its form is not open any more. If your login ended while you were writing, the text could be left only in the window until you opened the
   draft. If you were just going back at that moment, the form was sometimes not there either.
 

@@ -76,11 +76,13 @@ export const reloadContactMessages = () => reloadQueries(queryClient, { queryKey
 export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.listImageSenders });
 export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.getNotifications });
 export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.listPasskeys });
+/** Whether the user needs a code after the password. */
+export const secondFactorQuery = queryOptions({ queryKey: ["secondFactor"], queryFn: api.getSecondFactor });
 /** Where the user is logged in. */
 export const loginsQuery = queryOptions({ queryKey: ["logins"], queryFn: api.listLogins });
 /** Everything that depends on a login, also its notifications. */
 export function reloadLogins() {
-  [passkeysQuery.queryKey, loginsQuery.queryKey, notificationsQuery.queryKey].forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
+  [passkeysQuery.queryKey, secondFactorQuery.queryKey, loginsQuery.queryKey, notificationsQuery.queryKey].forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
 /**
  * For administrators. Nobody announces what another one or the command line does, so it is loaded

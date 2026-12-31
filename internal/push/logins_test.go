@@ -25,6 +25,14 @@ func TestNewLoginIsAnnounced(t *testing.T) {
 	e.eventually("New login: Firefox, Linux|" + advice + "|/settings/security\nNew login: an unknown browser|" + advice + "|/settings/security")
 }
 
+func TestWrongCodesAreAnnounced(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.service.WrongCodes(2) // nobody
+	e.service.WrongCodes(1)
+	e.eventually("Someone may know your password|It was right, but the codes after it were wrong several times. Was it not you? Change your password.|/settings/security")
+}
+
 // The same as in web/src/deviceName.test.ts, as far as the server can know it.
 func TestDeviceName(t *testing.T) {
 	t.Parallel()

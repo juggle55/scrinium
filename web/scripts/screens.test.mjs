@@ -14,6 +14,7 @@ import "./screens/contacts.test.mjs";
 import "./screens/divider.test.mjs";
 import "./screens/dragging.test.mjs";
 import "./screens/duplicates.test.mjs";
+import "./screens/editor.test.mjs";
 import "./screens/encryption.test.mjs";
 import "./screens/feeds.test.mjs";
 import "./screens/fitting.test.mjs";

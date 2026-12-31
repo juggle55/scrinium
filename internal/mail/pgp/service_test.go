@@ -401,16 +401,6 @@ func TestSearching(t *testing.T) {
 // GnuPG takes a message apart by the rules of RFC 3156, and not by ours.
 func TestWholeMessagesWithGnuPG(t *testing.T) {
 	t.Parallel()
-	g := newGnuPG(t)
-	s, _ := newService(t)
-	exchange(t, s)
-	for _, user := range []int64{alice, bob} {
-		list, err := s.Own(t.Context(), user, 0)
-		must(t, err)
-		backup, err := s.Backup(t.Context(), user, list[0].ID)
-		must(t, err)
-		g.run(backup, "--import")
-	}
 	parts := func(raw []byte) [][]byte {
 		_, after, _ := bytes.Cut(raw, []byte(`boundary="`))
 		boundary, _, _ := bytes.Cut(after, []byte(`"`))
@@ -420,38 +410,53 @@ func TestWholeMessagesWithGnuPG(t *testing.T) {
 		for _, p := range all[1 : len(all)-1] {
 			out = append(out, bytes.TrimPrefix(p, []byte("\r\n")))
 		}
+		if len(out) != 2 {
+			t.Fatalf("%d parts:\n%s", len(out), raw)
+		}
 		return out
 	}
 	content := func(part []byte) []byte { _, body, _ := bytes.Cut(part, []byte("\r\n\r\n")); return body }
-	message := func(w Wish) []byte {
-		w.From, w.To = aliceAt, []string{bobAt}
-		seal, key, err := s.Sealer(t.Context(), alice, 10, w)
-		must(t, err)
-		raw, err := mime.Outgoing{MessageID: "1@x.test", Date: time.Now(), From: mime.Address{Addr: aliceAt}, To: []mime.Address{{Addr: bobAt}}, Subject: "Hi", Text: "Grüße \n-- \nAlice", Attachments: []mime.Attachment{key}}.Build()
-		must(t, err)
-		raw, err = seal.Seal(raw)
-		must(t, err)
-		return raw
-	}
-	signed := parts(message(Wish{Sign: true}))
-	if len(signed) != 2 {
-		t.Fatalf("%d parts", len(signed))
-	}
-	file := filepath.Join(g.home, "part")
-	must(t, os.WriteFile(file, signed[0], 0o600))
-	must(t, os.WriteFile(file+".asc", content(signed[1]), 0o600))
-	if _, status := g.run(nil, "--verify", file+".asc", file); !strings.Contains(status, "GOODSIG") {
-		t.Errorf("signed:\n%s", status)
-	}
-	out, status := g.decrypt(func() []byte {
-		t.Helper()
-		p := parts(message(Wish{Sign: true, Encrypt: true}))
-		if len(p) != 2 || string(content(p[0])) != "Version: 1\r\n" {
-			t.Fatalf("%q", p)
+	newGnuPG(t) // skips the test without it
+	withNewKeys(t, func() error {
+		g := newGnuPG(t)
+		s, _ := newService(t)
+		exchange(t, s)
+		message := func(w Wish) [][]byte {
+			t.Helper()
+			w.From, w.To = aliceAt, []string{bobAt}
+			seal, key, err := s.Sealer(t.Context(), alice, 10, w)
+			must(t, err)
+			raw, err := mime.Outgoing{MessageID: "1@x.test", Date: time.Now(), From: mime.Address{Addr: aliceAt}, To: []mime.Address{{Addr: bobAt}}, Subject: "Hi", Text: "Grüße \n-- \nAlice", Attachments: []mime.Attachment{key}}.Build()
+			must(t, err)
+			raw, err = seal.Seal(raw)
+			must(t, err)
+			return parts(raw)
 		}
-		return content(p[1])
+		for _, user := range []int64{alice, bob} {
+			list, err := s.Own(t.Context(), user, 0)
+			must(t, err)
+			backup, err := s.Backup(t.Context(), user, list[0].ID)
+			must(t, err)
+			g.run(backup, "--import")
+		}
+		signed := message(Wish{Sign: true})
+		file := filepath.Join(g.home, "part")
+		must(t, os.WriteFile(file, signed[0], 0o600))
+		must(t, os.WriteFile(file+".asc", content(signed[1]), 0o600))
+		if _, status := g.run(nil, "--verify", file+".asc", file); !strings.Contains(status, "GOODSIG") {
+			t.Errorf("signed:\n%s", status)
+		}
+		encrypted := message(Wish{Sign: true, Encrypt: true})
+		if string(content(encrypted[0])) != "Version: 1\r\n" {
+			t.Errorf("%q", encrypted[0])
+		}
+		out, status, err := g.try(content(encrypted[1]), "--decrypt")
+		if err != nil {
+			return err
+		}
+		if m := mime.Parse(out); !strings.Contains(status, "GOODSIG") || !strings.HasPrefix(m.Text, "Grüße") || len(m.Parts) != 1 {
+			t.Errorf("encrypted: %+v\n%s", m, status)
+		}
+		return nil
 	})
-	if m := mime.Parse(out); !strings.Contains(status, "GOODSIG") || !strings.HasPrefix(m.Text, "Grüße") || len(m.Parts) != 1 {
-		t.Errorf("encrypted: %+v\n%s", m, status)
-	}
 }

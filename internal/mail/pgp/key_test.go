@@ -170,9 +170,53 @@ func TestSigning(t *testing.T) {
 type gnupg struct {
 	t    *testing.T
 	home string
-	// tries is more than one for libgcrypt 1.12.0, which Ubuntu 26.04 has. It often fails with secret keys on Curve25519,
-	// whoever has made them, see https://dev.gnupg.org/T8094.
-	tries int
+}
+
+// keysToTry is more than one for libgcrypt 1.12.0, which Ubuntu 26.04 has. When GnuPG unlocks an imported key for the first time, it computes
+// it again to check it. With that version, this goes wrong for many keys on Curve25519, see https://dev.gnupg.org/T8094, and
+// GnuPG says "Bad passphrase". Whoever has made the key: it depends on its number.
+func keysToTry(t *testing.T) int {
+	t.Helper()
+	version, err := exec.Command("gpg", "--version").Output()
+	must(t, err)
+	if regexp.MustCompile(`(?m)^libgcrypt 1\.12\.0\b`).Match(version) {
+		return 20
+	}
+	return 1
+}
+
+// withNewKeys lets GnuPG open something with keys of ours that it has imported. open makes new ones each time. If none of them work, but some
+// that GnuPG has made itself do, something is wrong with ours.
+func withNewKeys(t *testing.T, open func() error) {
+	t.Helper()
+	tries := keysToTry(t)
+	var err error
+	for range tries {
+		if err = open(); err == nil {
+			return
+		}
+	}
+	if tries > 1 && !opensItsOwn(t, tries) {
+		t.Skipf("this GnuPG cannot use any imported key, whoever has made it: %v", err)
+	}
+	t.Fatal(err)
+}
+
+// opensItsOwn does the same with keys of GnuPG.
+func opensItsOwn(t *testing.T, tries int) bool {
+	t.Helper()
+	from, to := newGnuPG(t), newGnuPG(t)
+	for i := range tries {
+		name := fmt.Sprintf("own-%d@example.test", i)
+		from.run(nil, "--quick-gen-key", name, "future-default", "default", "never")
+		key, _ := from.run(nil, "--armor", "--export-secret-keys", name)
+		to.run(key, "--import")
+		message, _ := from.run([]byte("x"), "--encrypt", "--recipient", name)
+		if _, _, err := to.try(message, "--decrypt"); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func newGnuPG(t *testing.T) gnupg {
@@ -185,16 +229,11 @@ func newGnuPG(t *testing.T) gnupg {
 	}
 	home, err := os.MkdirTemp("", "gpg") // its sockets need a short path
 	must(t, err)
-	g := gnupg{t, home, 1}
+	g := gnupg{t, home}
 	t.Cleanup(func() {
 		exec.Command("gpgconf", "--homedir", home, "--kill", "all").Run() //nolint:errcheck
 		os.RemoveAll(home)
 	})
-	version, err := exec.Command("gpg", "--version").Output()
-	must(t, err)
-	if regexp.MustCompile(`(?m)^libgcrypt 1\.12\.0\b`).Match(version) {
-		g.tries = 12
-	}
 	return g
 }
 
@@ -218,58 +257,11 @@ func (g gnupg) try(input []byte, args ...string) (out []byte, status string, err
 
 func (g gnupg) run(input []byte, args ...string) (out []byte, status string) {
 	g.t.Helper()
-	var err error
-	for range g.tries {
-		if out, status, err = g.try(input, args...); err == nil {
-			return out, status
-		}
+	out, status, err := g.try(input, args...)
+	if err != nil {
+		g.t.Fatal(err)
 	}
-	g.t.Fatal(err)
-	return nil, ""
-}
-
-// decrypt opens a message. Where GnuPG has the error from above, it gets others until it can open one. If it can open none, but
-// can with a key of its own, something is wrong with ours.
-func (g gnupg) decrypt(message func() []byte) (out []byte, status string) {
-	g.t.Helper()
-	var err error
-	for range g.tries {
-		if out, status, err = g.try(message(), "--decrypt"); err == nil {
-			return out, status
-		}
-	}
-	if g.tries > 1 && !g.opensItsOwn() {
-		g.t.Skipf("this GnuPG cannot decrypt anything with an imported key, whoever has made it: %v", err)
-	}
-	g.t.Fatal(err)
-	return nil, ""
-}
-
-// opensItsOwn does with keys and messages of GnuPG what decrypt does with ours.
-func (g gnupg) opensItsOwn() bool {
-	g.t.Helper()
-	from, to := newGnuPG(g.t), newGnuPG(g.t)
-	const name = "own@example.test"
-	from.run(nil, "--quick-gen-key", name, "future-default", "default", "never")
-	key, _ := from.run(nil, "--armor", "--export-secret-keys", name)
-	to.run(key, "--import")
-	for range g.tries {
-		message, _ := from.run([]byte("x"), "--encrypt", "--recipient", name)
-		if _, _, err := to.try(message, "--decrypt"); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-// encrypted returns a function that encrypts a text anew each time.
-func encrypted(t *testing.T, text []byte, signer *Unlocked, to ...Key) func() []byte {
-	return func() []byte {
-		t.Helper()
-		raw, err := Encrypt(text, to, signer, time.Now)
-		must(t, err)
-		return raw
-	}
+	return out, status
 }
 
 // GnuPG reads what Scrinium writes, and the other way round.
@@ -300,10 +292,12 @@ func TestWithGnuPG(t *testing.T) {
 		}
 		anna := keys[0]
 
-		if out, status := g.decrypt(encrypted(t, text, &robinOpen, anna, robin.Key)); !bytes.Equal(out, text) || !strings.Contains(status, "GOODSIG") {
+		raw, err := Encrypt(text, []Key{anna, robin.Key}, &robinOpen, time.Now)
+		must(t, err)
+		if out, status := g.run(raw, "--decrypt"); !bytes.Equal(out, text) || !strings.Contains(status, "GOODSIG") {
 			t.Errorf("%s: GnuPG reads %q\n%s", algorithm, out, status)
 		}
-		raw, _ := g.run(text, "--armor", "--encrypt", "--sign", "--local-user", name, "--recipient", "robin@example.test")
+		raw, _ = g.run(text, "--armor", "--encrypt", "--sign", "--local-user", name, "--recipient", "robin@example.test")
 		if d, err := Decrypt(raw, []Unlocked{robinOpen}, []Key{anna}, time.Now); err != nil || !bytes.Equal(d.Data, text) || d.Signature != Valid || d.Signer != anna.Fingerprint {
 			t.Errorf("%s: from GnuPG: %+v, %v", algorithm, d, err)
 		}
@@ -334,9 +328,16 @@ func TestWithGnuPG(t *testing.T) {
 	}
 
 	// And back: the copy of a key that Scrinium has made.
-	other := newGnuPG(t)
-	other.run(robin.Armored, "--import")
-	if out, _ := other.decrypt(encrypted(t, text, nil, robin.Key)); !bytes.Equal(out, text) {
-		t.Errorf("GnuPG with the key of Scrinium: %q", out)
-	}
+	withNewKeys(t, func() error {
+		other := newGnuPG(t)
+		key, _ := generate(t, "robin@example.test")
+		other.run(key.Armored, "--import")
+		raw, err := Encrypt(text, []Key{key.Key}, nil, time.Now)
+		must(t, err)
+		out, _, err := other.try(raw, "--decrypt")
+		if err == nil && !bytes.Equal(out, text) {
+			t.Errorf("GnuPG with the key of Scrinium: %q", out)
+		}
+		return err
+	})
 }

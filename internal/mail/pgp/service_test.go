@@ -443,11 +443,14 @@ func TestWholeMessagesWithGnuPG(t *testing.T) {
 	if _, status := g.run(nil, "--verify", file+".asc", file); !strings.Contains(status, "GOODSIG") {
 		t.Errorf("signed:\n%s", status)
 	}
-	encrypted := parts(message(Wish{Sign: true, Encrypt: true}))
-	if len(encrypted) != 2 || string(content(encrypted[0])) != "Version: 1\r\n" {
-		t.Fatalf("%q", encrypted)
-	}
-	out, status := g.run(content(encrypted[1]), "--decrypt")
+	out, status := g.decrypt(func() []byte {
+		t.Helper()
+		p := parts(message(Wish{Sign: true, Encrypt: true}))
+		if len(p) != 2 || string(content(p[0])) != "Version: 1\r\n" {
+			t.Fatalf("%q", p)
+		}
+		return content(p[1])
+	})
 	if m := mime.Parse(out); !strings.Contains(status, "GOODSIG") || !strings.HasPrefix(m.Text, "Grüße") || len(m.Parts) != 1 {
 		t.Errorf("encrypted: %+v\n%s", m, status)
 	}

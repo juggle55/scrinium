@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, quiet, until, wide } from "../browser.mjs";
 import { notice, path } from "../writing.mjs";
 
 const dialog = "[...document.querySelectorAll('dialog[open]')].at(-1)";
@@ -128,10 +128,10 @@ inBrowser("agreeing for one trash is not agreeing for the next", "/all/trash", w
   await inDialog(page, "Leeren");
   await until(page, said("Wenn du fortfährst"));
   await inDialog(page, "Fortfahren");
-  // It asks again, for the second one.
-  while (left(105) > 0) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  // It asks again, for the second one. The page can show the first question for a moment longer.
+  await happens(() => api.asked.some((a) => a.startsWith("POST /mailboxes/205/empty")));
+  assert.equal(left(105), 0);
+  await quiet(api);
   await until(page, said("Wenn du fortfährst"));
   assert.ok(left(205) > 0);
   await inDialog(page, "Fortfahren");

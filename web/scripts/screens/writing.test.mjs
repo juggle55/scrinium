@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, happens, inBrowser, phone, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, quiet, until, wide } from "../browser.mjs";
 import { alert, answer, atOnce, choose, closeForm, field, hasAsked, loaded, never, notice, path, stored, words } from "../writing.mjs";
 
 const logIn = async (page) => {
@@ -254,6 +254,47 @@ for (const [how, end] of Object.entries({
     await stored(page, api);
   });
 }
+
+// The components hear a moment after the page that nobody is logged in. Here that moment lasts until the browser has gone back.
+const late = `${never.before} {
+  const { setTimeout } = window;
+  const waiting = [];
+  window.setTimeout = (run, ms, ...more) => (window.holding && !ms ? waiting.push(run) : setTimeout(run, ms, ...more));
+  window.goOn = () => { window.holding = false; waiting.splice(0).forEach((run) => run()); };
+}`;
+inBrowser("the text is still there when asking who is logged in notices the end of the session, and the user goes back", "/m/1001", { ...wide, before: late }, async (page, api) => {
+  await answer(page);
+  await quiet(api);
+  api.endSession({ silently: true });
+  await page.run(`import('/src/session.ts').then(({ queryClient, meKey }) => {
+    const end = queryClient.getQueryCache().subscribe(({ query }) => {
+      if (query.queryKey[0] === meKey[0] && query.state.data === null) {
+        end();
+        window.holding = true;
+        document.execCommand("insertText", false, "x"); // draws the form once more
+        addEventListener("popstate", () => (window.wentBack = true), { once: true });
+        history.back();
+      }
+    });
+    void queryClient.refetchQueries({ queryKey: meKey });
+  })`);
+  await until(page, "window.wentBack");
+  await until(page, path("/compose/1"));
+  await page.run("goOn()");
+  await logIn(page);
+  await until(page, `${field}?.value.startsWith(${JSON.stringify(words)})`);
+  await stored(page, api);
+});
+
+inBrowser("the text is stored after logging in again, also if its form is not open any more", "/m/1001", { ...wide, ...never }, async (page, api) => {
+  await answer(page);
+  api.endSession();
+  await until(page, "document.querySelector('input[type=password]')");
+  await page.run("history.back()"); // nothing holds the login page
+  await until(page, path("/m/1001"));
+  await logIn(page);
+  await stored(page, api);
+});
 
 inBrowser("what could not be stored does not stay on the device after the session has ended", "/m/1001", { ...wide, ...never }, async (page, api) => {
   const kept = "sessionStorage.getItem('scrinium-unsaved')";

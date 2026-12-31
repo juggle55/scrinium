@@ -2,7 +2,7 @@ import { useId, type Ref } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "../i18n";
 import type { Step } from "../presets";
-import { loadUser, meKey } from "../session";
+import { meQuery } from "../session";
 import { LinkButton } from "../ui/Button";
 import { warningBox } from "../ui/classes";
 
@@ -46,7 +46,7 @@ const setup = "https://github.com/juggle55/scrinium/blob/main/docs/oauth.md#micr
 
 /** Microsoft needs that Scrinium is registered there, which only administrators can do. */
 export function MicrosoftMissing() {
-  const admin = useQuery({ queryKey: meKey, queryFn: loadUser, staleTime: Infinity }).data?.admin;
+  const admin = useQuery({ ...meQuery, staleTime: Infinity }).data?.admin;
   return (
     <div className={`space-y-3 ${warningBox}`}>
       <p>{admin ? t.account.microsoftAdmin : t.account.microsoftMissing}</p>

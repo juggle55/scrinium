@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { Chrome, findChrome, slow } from "./chrome.mjs";
 import { engine, OtherBrowser, Unable } from "./otherBrowsers.mjs";
+import { Safari } from "./safari.mjs";
 import { serve } from "./screens.mjs";
 
 const path = engine ? undefined : findChrome();
@@ -12,7 +13,7 @@ const skip = engine || path || process.env.SCRINIUM_TEST_BROWSER ? false : "ther
 let chrome, server;
 before(async () => {
   if (!skip) {
-    [chrome, server] = await Promise.all([engine ? OtherBrowser.start() : Chrome.start(path), serve()]);
+    [chrome, server] = await Promise.all([engine === "safari" ? Safari.start() : engine ? OtherBrowser.start() : Chrome.start(path), serve()]);
   }
 });
 after(async () => {
@@ -25,7 +26,16 @@ export const wide = { width: 1440 };
 /** A test with a page of its own. */
 export function inBrowser(name, at, size, run, options) {
   test(name, { skip }, async (t) => {
-    const { page, api } = await server.open(chrome, at, size, options);
+    let page, api;
+    try {
+      ({ page, api } = await server.open(chrome, at, size, options));
+    } catch (err) {
+      if (err instanceof Unable) {
+        t.skip(`${engine}: ${err.message}`);
+        return;
+      }
+      throw err;
+    }
     try {
       await run(page, api);
       assert.deepEqual(page.complaints().filter((c) => !api.missing && !api.missed.length || !c.includes("a page is missing")), []);

@@ -305,7 +305,8 @@ Playwright brings them, with a fixed version in the `Makefile`. It is none of th
 - **`otherBrowsers.mjs` has the same functions as `chrome.mjs`,** so a test does not know where it runs. What a browser cannot do throws `Unable`, and the test is skipped with that reason.
 - **Fingers are made by a script on the page** (`fingers.mjs`), because Playwright only taps. It shows whether Scrinium does the right thing with the events of a finger, not whether a phone sends them.
 - **Three things are evened out for WebKit:** after dragging, it takes the button of the mouse for still being pressed; it says nothing of a mouse that rests; and on Linux it has no passkeys.
-- **It is not Safari.** On a Mac it is close, so CI has it there as well as on Linux. The keyboard of a phone, installing, notifications and scrolling need a real one.
+- **It is not Safari.** On a Mac it is close, so CI has it there as well as on Linux. `safari.mjs` drives the real one over Apple's `safaridriver`, for some of the files (`make test-safari`): it has only one window
+  at a time, and neither fingers nor an input method. The keyboard of a phone, installing, notifications and scrolling need a real phone.
 - **When writing a test:** `innerText` puts a line between a number and its hidden words in Chrome, and nothing in WebKit ("1212 ungelesen"). No mouse leaves the window, because Firefox does not tell. Nobody can make a
   `Touch` in WebKit.
 

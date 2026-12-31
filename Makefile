@@ -22,7 +22,7 @@ PLAYWRIGHT := playwright-core@1.66.1
 BROWSERS   := web/node_modules/.browsers
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types sqlc locales test browsers test-browsers container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test browsers test-browsers test-safari container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -84,6 +84,9 @@ browsers: ## Get Firefox and WebKit, the engine of Safari, for the tests of the 
 ENGINES ?= webkit firefox
 test-browsers: ## Test the pages in these, too, after `make browsers`
 	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test scripts/screens.test.mjs || exit 1; done
+
+test-safari: ## Test writing, the menu and dragging in Safari itself (on a Mac, after sudo safaridriver --enable)
+	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu dragging))
 
 container: ## Build the container image $(IMAGE)
 	$(ENGINE) build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

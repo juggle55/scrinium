@@ -32,3 +32,21 @@ jobs:
       - run: cd web && npm ci
       - run: make browsers WITH_DEPS=--with-deps
       - run: make test-browsers ENGINES=${{ matrix.engine }}
+
+  # The real one, for what is most likely to differ: writing, the mouse and what a click gives the focus to. It has one
+  # window at a time, so all pages would take too long.
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: cd web && npm ci
+      - name: Let Safari be driven, in the time zone of the tests, and let it find their pages
+        run: |
+          sudo safaridriver --enable
+          sudo systemsetup -settimezone Europe/Berlin || sudo ln -sf /var/db/timezone/zoneinfo/Europe/Berlin /etc/localtime
+          for i in $(seq 600); do echo "127.0.0.1 page$i.localhost"; done | sudo tee -a /etc/hosts > /dev/null
+      - run: make test-safari

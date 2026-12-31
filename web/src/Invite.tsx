@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { notify } from "./actions";
 import { api, ApiError, type User } from "./api";
+import { thisBrowser } from "./deviceName";
 import { CodeStep } from "./CodeStep";
 import { Fields, Front, Problem } from "./Front";
 import { t } from "./i18n";
@@ -13,7 +14,6 @@ import { passkeysQuery } from "./queries";
 import { navigate, useFragment, usePageState } from "./router";
 import { loadUser, meKey, queryClient, setUser } from "./session";
 import { useConfirmed } from "./settings/confirmed";
-import { thisBrowser } from "./settings/SecurityArea";
 import { Button } from "./ui/Button";
 
 // The link is an address with a token after the "#", which browsers do not send. This page

@@ -1181,6 +1181,7 @@
     "offlineTitle": "Scrinium ist nicht erreichbar",
     "offline": "Entweder hat dieses Gerät keine Verbindung, oder der Server läuft nicht.",
     "tryAgain": "Noch einmal versuchen",
+    "pageMissing": "Diese Seite ließ sich nicht laden.",
     "newVersion": "Es gibt eine neue Version von Scrinium.",
     "load": "Laden",
     "installing": "Auf diesem Gerät installieren"

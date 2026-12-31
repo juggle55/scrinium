@@ -49,7 +49,7 @@ export class Chrome {
         this.send("Page.handleJavaScriptDialog", { accept: !this.refusing.has(sessionId) }, sessionId).catch(() => {});
       } else if (method === "Runtime.exceptionThrown") {
         this.#complain(sessionId, JSON.stringify(params.exceptionDetails.exception?.description ?? params));
-      } else if (method === "Runtime.consoleAPICalled" && params?.type === "error") {
+      } else if (method === "Runtime.consoleAPICalled" && (params?.type === "error" || String(params?.args[0]?.value).startsWith("a page is missing"))) {
         this.#complain(sessionId, JSON.stringify(params.args.map((a) => a.value ?? a.description)));
       }
     });

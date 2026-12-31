@@ -20,3 +20,6 @@ export function deviceName(userAgent: string, touchPoints: number): string {
   ]);
   return [browser, system].filter(Boolean).join(", ");
 }
+
+/** What a passkey or a login of this browser is called. */
+export const thisBrowser = () => deviceName(navigator.userAgent, navigator.maxTouchPoints);

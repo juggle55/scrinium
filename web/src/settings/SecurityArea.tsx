@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, type LoginEntry, type Passkey, type User } from "../api";
-import { deviceName } from "../deviceName";
+import { deviceName, thisBrowser } from "../deviceName";
 import { dateTime } from "../format";
 import { say, t } from "../i18n";
 import { ConfirmRemoval, Failure } from "../parts";
@@ -15,9 +15,6 @@ import { useConfirmed } from "./confirmed";
 import { OwnPassword } from "./OwnPassword";
 import { card, Section } from "./Section";
 import { TwoSteps } from "./TwoSteps";
-
-/** What a passkey or a login of this browser is called. */
-export const thisBrowser = () => deviceName(navigator.userAgent, navigator.maxTouchPoints);
 
 /** The password, a code after it, passkeys, and where the user is logged in. */
 export default function SecurityArea({ user }: { user: User }) {

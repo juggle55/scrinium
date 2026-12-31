@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { api, type Provider, type SignInResult, type SignInStart } from "./api";
-import { isReturn } from "./install";
+import { returned } from "./install";
 
 type Start = {
   provider: Provider;
@@ -32,10 +32,6 @@ export function useSignIn() {
     },
   });
 }
-
-// The server adds this when it sends the browser back. Read once, before startApp cleans up
-// the address, and coming back always loads the page anew.
-const returned = isReturn(window.location);
 
 /** How the sign-in ended that the browser just came back from. Leaving the accounts forgets it. */
 export function useSignInResult(): SignInResult | null | undefined {

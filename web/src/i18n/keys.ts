@@ -219,6 +219,7 @@ export type Texts = {
     newVersion: string;
     offline: string;
     offlineTitle: string;
+    pageMissing: string;
     tryAgain: string;
     ways: {
       firefox: string;

@@ -34,7 +34,15 @@ export async function serve() {
         name: "fake-api",
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
-            const answer = () => apis.get(req.headers.host.split(".")[0])?.handle(req, res) || next();
+            const api = apis.get(req.headers.host.split(".")[0]);
+            // Files that are gone, as after an update.
+            if (api?.missing?.test(req.url)) {
+              api.missed.push(req.url);
+              res.writeHead(404).end();
+              return;
+            }
+            api?.files.push(req.url);
+            const answer = () => api?.handle(req, res) || next();
             if (slow && req.url.startsWith("/api/")) {
               setTimeout(answer, 50 + (createHash("sha256").update(`${slow} ${req.method} ${req.url}`).digest().readUInt16BE() % 400));
             } else {
@@ -50,7 +58,8 @@ export async function serve() {
   return {
     /** Opens a page with an API of its own. */
     async open(chrome, path, size, options = {}) {
-      const api = fakeApi({ dark: size.dark, ...options });
+      const { missing, ...others } = options;
+      const api = Object.assign(fakeApi({ dark: size.dark, ...others }), { missing, missed: [], files: [] });
       const name = `page${apis.size + 1}`;
       apis.set(name, api);
       const page = await chrome.open({ ...size, before: clock + (size.before ?? "") });

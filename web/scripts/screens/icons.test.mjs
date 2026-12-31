@@ -47,7 +47,7 @@ inBrowser("the colour of the icons follows, and the letter the name", "/settings
   await until(page, `${letter} === "V"`);
   await ask(page, `[...document.querySelectorAll("main button")].find((b) => b.ariaLabel === "Farbe #2e7470").click()`);
   await until(page, `getComputedStyle(${choice("Stern")}.closest("label").querySelector("span[aria-hidden=true] > span")).backgroundColor === "rgb(46, 116, 112)"`);
-  assert.equal(api.asked.some((a) => a.startsWith("POST /accounts")), false);
+  assert.equal(api.asked.some((a) => a.startsWith("POST /accounts {")), false);
 }, { builtinServer: "none" });
 
 inBrowser("signing in with Google keeps the choice", "/settings/accounts/new", wide, async (page, api) => {

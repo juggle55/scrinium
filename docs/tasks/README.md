@@ -76,11 +76,14 @@ previous one.
 | 66 | [Icons for accounts instead of letters](66-account-icons.md) | M16 |
 | 67 | [Drag and drop: messages onto folders, contacts onto address books](67-drag-and-drop.md) | M17 |
 | 69 | [How often Scrinium looks](69-how-often.md) | M17 |
+| 71 | [A form that helps with adding an account](71-guided-accounts.md) | M18 |
+| 73 | [One Microsoft client ID for everyone](73-one-client-id.md), once the owner has decided | M18 |
+| 72 | [Setting up Microsoft in the settings](72-microsoft-settings.md), if it is still worth it after 73 | M18 |
 
 **The order is that of the table, not of the numbers:** 43 to 46 were written later and come
 before 39, 62 comes right after 59, so that the database changes in one round, 70 was built before
 59, and 61 comes after 65, because its pictures show the new menu and the calendar. There is no 68: shortcuts of
-one's own were planned and dropped. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has the designs of
+one's own were planned and dropped. 73 comes before 72, which may not be needed after it. M18 makes adding accounts easier. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has the designs of
 the menu of the mix (M16): mail on a computer and a phone, the calendar, the contacts and the login, light and
 dark.
 

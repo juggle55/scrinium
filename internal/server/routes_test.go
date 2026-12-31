@@ -135,6 +135,7 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/accounts/test", body: `{"accountId":$davAccount,"dav":{"builtin":true,"username":"alice"}}`, code: "noAccount", writes: true},
 	},
 	"POST /api/v1/accounts/calendar-server": nil, // asks strangers, and nobody here
+	"POST /api/v1/accounts/mail-server":     nil,
 	"POST /api/v1/accounts/refresh":         nil, // all of the user
 	"PATCH /api/v1/accounts/{id}":           {{path: "/api/v1/accounts/$account", body: `{"name":"x"}`, code: "noAccount", writes: true}},
 	"DELETE /api/v1/accounts/{id}":          {{path: "/api/v1/accounts/$account", code: "noAccount", writes: true}},

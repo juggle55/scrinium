@@ -18,8 +18,9 @@
 **Taking part**
 
 - [Developing](development.md): a running copy, and where things are
+- [Adding a mail provider](adding-a-provider.md): so that the form for new accounts knows it
 - [Translating](translating.md): adding or correcting a language, also without building Scrinium
 - [Architecture](architecture.md): the decisions and their reasons, with [a page about each part](architecture.md#topics)
 - [The database](database.md)
 - [The plan for the interface](ui-plan.md)
-- [Task briefs](tasks/README.md): what was built, one step at a time
+- [Task briefs](tasks/README.md): what was built, one step at a time, and what comes next

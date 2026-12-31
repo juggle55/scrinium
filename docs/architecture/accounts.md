@@ -41,7 +41,24 @@
 - **The built-in server** is the choice of the administrator. A new `SCRINIUM_DAV_URL` counts at once.
 - **Certificates** are always checked. Plain `http` has to be written in the address, and the form warns about it.
 
-## Finding the server
+## The form for a new account
+
+`AccountForm.tsx`, with all that Scrinium knows about providers in `web/src/presets.ts`: their domains, servers, and what they want first.
+[Adding a mail provider](../adding-a-provider.md) says what belongs into it.
+
+- **The address decides the provider,** until the user chooses one or changes a server. For known ones, the form only asks for the address, the
+  password and a name; user name and servers are under "Server settings".
+- **Any other domain:** when the user leaves the field, `POST /api/v1/accounts/mail-server` asks the name server (`internal/mail/find`), without a password and nobody
+  else. `MX` tells who receives the mail, and `presets.ts` knows whose hosts those are. `SRV` (RFC 6186, RFC 8314) can name the servers;
+  only those with encryption count. They show in the form with where they come from, because a name server can be wrong: the
+  password goes there only after the user has tested or saved.
+- **Steps** (`ProviderSteps.tsx`) lead to the provider's own pages, never to those of others. The addresses are in `presets.ts`, next to the documentation that names them.
+- **App passwords:** where the provider says what they look like (`AppPassword` in `presets.ts`: Google and Fastmail), anything else is noticed in the browser, before it goes anywhere, and
+  spaces that are only there for reading are taken out. Everywhere else, a password stays as it was entered.
+- **Saving a new account with mail tests it first.** If a login fails, the form stays open, with "Save anyway" for a server that is only down. The route for
+  creating an account does not test mail itself, so that others can use it without a connection.
+
+## Finding the calendar server
 
 `dav.Finder` looks for it when the user presses "Find", by the address that was typed, or that of the mail:
 

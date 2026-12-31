@@ -30,6 +30,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/find"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/later"
 	"github.com/juggle55/scrinium/internal/mail/rules"
@@ -228,6 +229,7 @@ func run() error {
 			Auth:            authService,
 			Accounts:        accountStore,
 			Finder:          dav.NewFinder(),
+			MailFinder:      find.New(),
 			Mail:            mailStore,
 			Sync:            manager,
 			Events:          hub,

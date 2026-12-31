@@ -6,8 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
-	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/find"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
 
@@ -232,9 +231,8 @@ type foundCalendarServer struct {
 
 // findCalendarServer asks the domain, without any password, before the user decides to trust what it says.
 func (s *server) findCalendarServer(ctx context.Context, in with[calendarServerOf]) (out foundCalendarServer, err error) {
-	domain := strings.ToLower(strings.TrimSpace(in.Body.Of))
-	domain = domain[strings.LastIndex(domain, "@")+1:]
-	if !validDomain.MatchString(domain) {
+	domain := find.Domain(in.Body.Of)
+	if domain == "" {
 		return out, invalid.New(phrase.CalendarAddress.Say())
 	}
 	calendars, contacts := s.opts.Finder.Find(ctx, domain)
@@ -250,7 +248,20 @@ func (s *server) findCalendarServer(ctx context.Context, in with[calendarServerO
 	return out, nil
 }
 
-var validDomain = regexp.MustCompile(`^([a-z0-9_]([a-z0-9_-]{0,62})\.)+[a-z0-9-]{2,63}$`)
+// mailServerOf is an address of mail, or a domain.
+type mailServerOf struct {
+	Of string `json:"of"`
+}
+
+// findMailServer asks the name server whose mail server a domain has, for the form of an account. It has no
+// password. Without a result, the user enters the servers.
+func (s *server) findMailServer(ctx context.Context, in with[mailServerOf]) (out find.Found, err error) {
+	domain := find.Domain(in.Body.Of)
+	if domain == "" {
+		return out, invalid.New(phrase.BadEmail.Say())
+	}
+	return s.opts.MailFinder.Find(ctx, domain), nil
+}
 
 // changeAccount runs change while the account's sync is stopped. Accounts of
 // other users are refused before touching their sync.

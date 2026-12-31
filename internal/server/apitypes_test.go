@@ -31,6 +31,7 @@ import (
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
+	"github.com/juggle55/scrinium/internal/mail/find"
 	"github.com/juggle55/scrinium/internal/mail/later"
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/rich"
@@ -128,6 +129,9 @@ var apiTypes = []struct {
 	{"AccountTestResult", accountTestResult{}},
 	{"CalendarServerOf", calendarServerOf{}},
 	{"FoundCalendarServer", foundCalendarServer{}},
+	{"MailServerOf", mailServerOf{}},
+	{"MailServer", find.Server{}},
+	{"FoundMailServer", find.Found{}},
 	{"AccountState", mailsync.State("")},
 	{"AccountStatus", mailsync.Status{}},
 	{"ArchiveFolder", archiveFolder{}},

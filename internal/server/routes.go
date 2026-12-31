@@ -73,6 +73,7 @@ func (s *server) routes() []route {
 		{"POST /api/v1/accounts", users, creates(s.createAccount).upTo(maxAccountJSON)},
 		{"POST /api/v1/accounts/test", users, answers(s.testAccount)},
 		{"POST /api/v1/accounts/calendar-server", users, answers(s.findCalendarServer)},
+		{"POST /api/v1/accounts/mail-server", users, answers(s.findMailServer)},
 		{"POST /api/v1/accounts/refresh", users, does(s.refreshAccounts)},
 		{"PATCH /api/v1/accounts/{id}", users, answers(s.updateAccount).upTo(maxAccountJSON)},
 		{"GET /api/v1/accounts/{id}/picture", users, raw(s.getAccountPicture)},

@@ -1,8 +1,9 @@
 // Drives Firefox and WebKit, the engine of Safari, for the same tests as Chrome: this has the same functions as chrome.mjs.
 // It needs Playwright, which is not one of the packages: `make browsers` gets it, with the version that is written there.
 
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { addFingers } from "./fingers.mjs";
 
 /** How long something may take before a test gives up. */
@@ -30,8 +31,11 @@ export class OtherBrowser {
   #now;
 
   static async start() {
-    const from = process.env.PLAYWRIGHT ?? "playwright-core";
-    const playwright = createRequire(import.meta.url)(from.startsWith("/") ? join(from, "index.js") : from);
+    const folder = fileURLToPath(new URL("../node_modules/.browsers/node_modules/playwright-core", import.meta.url));
+    if (!existsSync(folder)) {
+      throw new Error("Playwright is missing: run make browsers");
+    }
+    const playwright = createRequire(import.meta.url)(folder);
     if (!["firefox", "webkit"].includes(engine)) {
       throw new Error(`SCRINIUM_TEST_ENGINE can be firefox or webkit, and not ${engine}`);
     }

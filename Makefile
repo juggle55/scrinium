@@ -18,6 +18,8 @@ GOVULN  := CGO_ENABLED=0 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 # Neither is this one of the packages in web/package.json. It brings Firefox and WebKit with it.
 PLAYWRIGHT := playwright-core@1.66.1
+# In a folder of its own, because npm would change the versions of the others.
+BROWSERS   := web/node_modules/.browsers
 
 .DEFAULT_GOAL := help
 .PHONY: help deps web build run dev-api dev-web types sqlc locales test browsers test-browsers container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
@@ -75,7 +77,9 @@ test: ## Run the Go and TypeScript tests and type checks
 	cd web && npm run typecheck && npm test
 
 browsers: ## Get Firefox and WebKit, the engine of Safari, for the tests of the pages (600 MB)
-	cd web && npm install --no-save --no-package-lock --no-audit --no-fund $(PLAYWRIGHT) && npx playwright-core install $(WITH_DEPS) firefox webkit
+	mkdir -p $(BROWSERS)
+	npm install --prefix $(BROWSERS) --no-package-lock --no-audit --no-fund $(PLAYWRIGHT)
+	node $(BROWSERS)/node_modules/playwright-core/cli.js install $(WITH_DEPS) firefox webkit
 
 ENGINES ?= webkit firefox
 test-browsers: ## Test the pages in these, too, after `make browsers`

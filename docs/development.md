@@ -21,7 +21,8 @@ and user name, any password, server `localhost`, IMAP port 3143, SMTP port
 For calendar and contacts, `make dev-api` uses Radicale at `localhost:5232`: add an account with "Calendar and contacts" and log in with
 `alice`, `bob`, `carol`, `dave` or `erin` and the password `pass`.
 
-`make test` also opens the pages in Chrome or Chromium, if one is installed.
+`make test` also opens the pages in Chrome or Chromium, if one is installed. `make browsers` gets Firefox and WebKit, the engine of Safari, and `make test-browsers` runs the
+same tests there. It takes some minutes, and GitHub does it for each pull request.
 Tests that need a server are skipped while it is not running. Those for RustiCal
 also need `SCRINIUM_TEST_RUSTICAL`, which `make rustical-user` prints.
 

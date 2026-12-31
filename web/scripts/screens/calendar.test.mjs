@@ -398,7 +398,7 @@ inBrowser("the lower edge of an event moves only its end", week, wide, async (pa
   await until(page, "button('Rückgängig')");
   assert.deepEqual(at(api, 5), ["2026-12-24T06:30-08:15"]);
   await settled(page);
-  await pull(page, breakfast, 0, -6, "end");
+  await pull(page, breakfast, 0, -3, "end"); // above its beginning, and still in the window
   await until(page, `${event(breakfast)}.getBoundingClientRect().height < 24`);
   await settled(page);
   assert.deepEqual(at(api, 5), ["2026-12-24T06:30-06:45"]);
@@ -893,8 +893,9 @@ inBrowser("a finger leads through the days on a phone", week, { ...phone, before
   const drag = (from, to) => page.run(`(() => {
     const surface = document.querySelector("[data-view]");
     const send = (type, x, ended) => {
-      const touch = new Touch({ identifier: 1, target: surface, clientX: x, clientY: 600 });
-      const event = new TouchEvent(type, { touches: ended ? [] : [touch], changedTouches: [touch], bubbles: true, cancelable: true });
+      const touch = { identifier: 1, target: surface, clientX: x, clientY: 600 };
+      // Not every browser lets a page make a TouchEvent.
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: ended ? [] : [touch], changedTouches: [touch] });
       surface.dispatchEvent(event);
       return event.defaultPrevented;
     };

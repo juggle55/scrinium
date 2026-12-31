@@ -299,6 +299,16 @@ wants to see in the made-up server goes into `happens`, not right into an `asser
 on that number. Another number gives another order, and the same one the same order again. For a new page, run its file with two or three numbers:
 `cd web && SCRINIUM_TEST_SLOW=1 node --test scripts/screens/later.test.mjs`.
 
+**The same tests in Firefox and in WebKit,** the engine of Safari: `make browsers` gets both once, and `make test-browsers` runs the tests in them. In CI, the workflow `browsers` does it.
+Playwright brings them, with a fixed version in the `Makefile`. It is none of the packages, like sqlc. For one file: `cd web && SCRINIUM_TEST_ENGINE=webkit node --test scripts/screens/later.test.mjs`.
+
+- **`otherBrowsers.mjs` has the same functions as `chrome.mjs`,** so a test does not know where it runs. What a browser cannot do throws `Unable`, and the test is skipped with that reason.
+- **Fingers are made by a script on the page** (`fingers.mjs`), because Playwright only taps. It shows whether Scrinium does the right thing with the events of a finger, not whether a phone sends them.
+- **Three things are evened out for WebKit:** after dragging, it takes the button of the mouse for still being pressed; it says nothing of a mouse that rests; and on Linux it has no passkeys.
+- **It is not Safari.** On a Mac it is close, so CI has it there as well as on Linux. The keyboard of a phone, installing, notifications and scrolling need a real one.
+- **When writing a test:** `innerText` puts a line between a number and its hidden words in Chrome, and nothing in WebKit ("1212 ungelesen"). No mouse leaves the window, because Firefox does not tell. Nobody can make a
+  `Touch` in WebKit.
+
 ## What is loaded when (M20)
 
 - **Five pages have files of their own:** the form for writing, calendar, contacts, tasks and settings (`loadedLater` in `App.tsx`). They are loaded in this order as soon as the inbox

@@ -1,0 +1,287 @@
+// Drives Firefox and WebKit, the engine of Safari, for the same tests as Chrome: this has the same functions as chrome.mjs.
+// It needs Playwright, which is not one of the packages: `make browsers` gets it, with the version that is written there.
+
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { addFingers } from "./fingers.mjs";
+
+/** How long something may take before a test gives up. */
+const patience = Number(process.env.PATIENCE ?? 30_000);
+
+/** What a browser cannot do. The test is skipped, and says why. */
+export class Unable extends Error {}
+
+/** firefox or webkit. Without it, the tests run in Chrome. */
+export const engine = process.env.SCRINIUM_TEST_ENGINE;
+
+/** Without an answer, a test would never end and not say why. */
+function answered(promise, what) {
+  let timer;
+  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`the browser has not answered: ${what}`)), 2 * patience)));
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+export class OtherBrowser {
+  #browser;
+
+  static async start() {
+    const from = process.env.PLAYWRIGHT ?? "playwright-core";
+    const playwright = createRequire(import.meta.url)(from.startsWith("/") ? join(from, "index.js") : from);
+    if (!["firefox", "webkit"].includes(engine)) {
+      throw new Error(`SCRINIUM_TEST_ENGINE can be firefox or webkit, and not ${engine}`);
+    }
+    const other = new OtherBrowser();
+    other.#browser = await playwright[engine].launch();
+    return other;
+  }
+
+  /** A window with a history and a storage of its own. */
+  async open({ before, language = "de-DE", width, height = 900, dark = false, scale = 1, finger = width < 768 }) {
+    const context = await this.#browser.newContext({
+      locale: language,
+      timezoneId: "Europe/Berlin",
+      viewport: { width, height },
+      deviceScaleFactor: scale,
+      hasTouch: finger,
+      ...(engine === "webkit" && { isMobile: width < 768 }),
+      colorScheme: dark ? "dark" : "light",
+      reducedMotion: "reduce",
+    });
+    context.setDefaultTimeout(patience);
+    await context.addInitScript(addFingers);
+    // Safari has it, but not WebKit on Linux. The tests bring their own passkeys.
+    await context.addInitScript(() => "credentials" in navigator || Object.defineProperty(navigator, "credentials", { value: {}, configurable: true }));
+    if (before) {
+      await context.addInitScript({ content: before });
+    }
+    const page = await context.newPage();
+    if (engine === "firefox") {
+      await page.goto("data:text/html,"); // the empty page at the beginning counts in the history of the others
+    }
+    return new Page(context, page, finger);
+  }
+
+  close() {
+    return this.#browser.close();
+  }
+}
+
+class Page {
+  #context;
+  #page;
+  #finger;
+  #complaints = [];
+  #questions = [];
+  #refusing = false;
+  #downs = { at: "", count: 0 };
+  #pressed = false;
+  #pulled = false;
+  #resting;
+  #lastRest;
+
+  constructor(context, page, finger) {
+    this.#context = context;
+    this.#page = page;
+    this.#finger = finger;
+    // What a browser says by itself is no mistake of the page: about a file that is missing, and that what was left to
+    // measure is measured with the next picture.
+    const complain = (what) => /Loading module from|ResizeObserver loop/.test(what) || this.#complaints.push(JSON.stringify(what));
+    page.on("pageerror", (err) => complain(`${err.message}\n${err.stack}`));
+    page.on("console", (said) => {
+      if ((said.type() === "error" && said.args().length > 0) || said.text().startsWith("a page is missing")) {
+        complain(said.text());
+      }
+    });
+    // Whoever leaves a page while it loads another one ends that, and here the page still hears of it.
+    page.on("domcontentloaded", () => (this.#complaints = this.#complaints.filter((c) => !c.includes("a page is missing"))));
+    page.on("dialog", (dialog) => {
+      this.#questions.push(dialog.type());
+      (this.#refusing ? dialog.dismiss() : dialog.accept()).catch(() => {});
+    });
+  }
+
+  complaints() {
+    return this.#complaints;
+  }
+
+  questions() {
+    return this.#questions;
+  }
+
+  travel() {
+    throw new Unable("the time zone stays that of the start");
+  }
+
+  async resize({ width, height = 900, dark = false, finger = width < 768 }) {
+    if (finger !== this.#finger) {
+      throw new Unable("a finger is there from the start, or never");
+    }
+    await this.#page.setViewportSize({ width, height });
+    await this.#page.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
+  }
+
+  /** Evaluates an expression, and waits for a promise. */
+  run(expression) {
+    const answer = this.#page.evaluate(async (code) => {
+      const value = await (0, eval)(code);
+      return value === undefined || typeof value === "function" ? undefined : JSON.parse(JSON.stringify(value) ?? "null");
+    }, expression);
+    return answered(answer, expression.slice(0, 300));
+  }
+
+  /** Waits until an expression is true. What it needs on the page goes into `first`, which is evaluated before it each time. */
+  async until(expression, first = "true") {
+    const end = Date.now() + patience;
+    for (;;) {
+      // A page that is being loaded has no context to ask.
+      if (await this.run(`${first} && !!(${expression})`).catch(() => false)) {
+        return;
+      }
+      if (Date.now() > end) {
+        throw new Error(`still not true: ${expression}\nat ${await this.run("location.href")}: ${await this.run("document.body.innerText.slice(0, 500)")}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  async goto(url) {
+    await this.#page.goto(url, { waitUntil: "commit" });
+  }
+
+  async reload() {
+    await this.run("window.beforeReload = true");
+    await this.#page.reload({ waitUntil: "commit" }).catch(() => {}); // if the browser asks first, the answer is lost on the way
+    await this.until("!window.beforeReload && document.readyState === 'complete'");
+  }
+
+  /** Tries to load the page again, and says no when the browser asks. */
+  async reloadAndStay() {
+    const before = this.#questions.length;
+    this.#refusing = true;
+    this.#page.reload({ waitUntil: "commit" }).catch(() => {});
+    const end = Date.now() + patience;
+    while (this.#questions.length === before) {
+      if (Date.now() > end) {
+        throw new Error("the browser has not asked");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    this.#refusing = false;
+  }
+
+  /** Closes the window as its user does, and says yes or no if the browser asks. */
+  async closeWindow({ stay = false } = {}) {
+    this.#refusing ||= stay;
+    this.#page.close({ runBeforeUnload: true }).catch(() => {});
+  }
+
+  /** Drags files over an element, and drops them there: "over" and "drop" are for each part. The page only gets the events. */
+  async dragFiles(files, x, y, what) {
+    const { readFileSync } = await import("node:fs");
+    const { basename } = await import("node:path");
+    const content = files.map((path) => ({ name: basename(path), type: path.endsWith(".png") ? "image/png" : "", base64: readFileSync(path).toString("base64") }));
+    await this.#page.evaluate(
+      ({ content, x, y, types }) => {
+        const dataTransfer = new DataTransfer();
+        for (const { name, type, base64 } of content) {
+          dataTransfer.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, { type }));
+        }
+        for (const type of types) {
+          document.elementFromPoint(x, y).dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, dataTransfer }));
+        }
+      },
+      { content, x, y, types: what === "over" ? ["dragenter", "dragover"] : ["drop"] },
+    );
+  }
+
+  /** Presses a key: "Escape", "Tab", "e". */
+  async press(key, { shift = false, ctrl = false } = {}) {
+    await this.#page.keyboard.press(`${ctrl ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`);
+  }
+
+  async type(text) {
+    if (text) { // Firefox does not know what to do with nothing
+      await this.#page.keyboard.insertText(text);
+    }
+  }
+
+  /** Clicks a place on the page, with whatever is there. */
+  async clickAt(x, y) {
+    await this.#page.mouse.click(x, y);
+  }
+
+  /** What a mouse does, one thing after the other: ["down", x, y], ["move", x, y], ["up", x, y]. */
+  async mouse(...steps) {
+    const { mouse } = this.#page;
+    clearInterval(this.#resting);
+    await this.#lastRest;
+    for (const [what, x, y] of steps) {
+      await mouse.move(x, y);
+      if (what === "down") {
+        // Twice at the same place is a double click.
+        const at = `${x} ${y}`;
+        this.#downs = { at, count: this.#downs.at === at ? this.#downs.count + 1 : 1 };
+        await mouse.down({ clickCount: this.#downs.count });
+      } else if (what === "up") {
+        await mouse.up({ clickCount: this.#downs.count });
+        if (this.#pulled && engine === "webkit") {
+          await mouse.up(); // it takes the first one for the end of dragging, and the button for still being pressed
+        }
+      } else {
+        this.#downs.at = "";
+      }
+      this.#pulled = what === "move" && (this.#pulled || this.#pressed);
+      this.#pressed = what === "down" || (what === "move" && this.#pressed);
+    }
+    // Browsers go on saying where something is dragged while the mouse rests. Here, only a movement does that.
+    const [, x, y] = steps.at(-1);
+    if (this.#pulled) {
+      let by = 0;
+      this.#resting = setInterval(() => (this.#lastRest = mouse.move(x + (by = 0.5 - by), y).catch(() => {})), 100);
+    }
+  }
+
+  cancelDrag() {
+    throw new Unable("nothing can press Escape for the system while something is dragged");
+  }
+
+  /** Moves a finger from one place to another, as [x, y]. */
+  async swipe(from, to) {
+    const at = (share) => [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share];
+    await this.fingers([from], [at(0.25)], [at(0.5)], [at(0.75)], [to], []);
+  }
+
+  /** The same within so many milliseconds, as the page sees it. */
+  async flick(from, to, duration) {
+    const begin = await this.run("performance.now()");
+    const steps = 4;
+    for (let i = 0; i <= steps + 1; i++) {
+      const share = Math.min(1, i / steps);
+      const places = i > steps ? [] : [[from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share]];
+      await this.#fingers(places, begin + share * duration);
+    }
+  }
+
+  /** What fingers do, one thing after the other: where all of them are on the page, as [x, y]. None is left after []. */
+  async fingers(...steps) {
+    for (const places of steps) {
+      await this.#fingers(places);
+    }
+  }
+
+  async #fingers(places, time) {
+    // One after the other, with a picture in between, as a screen would report them.
+    const moved = this.#page.evaluate(([places, time]) => new Promise((done) => requestAnimationFrame(done)).then(() => window.scriniumFingers(places, time)), [places, time]);
+    await answered(moved, `fingers at ${JSON.stringify(places)}`);
+  }
+
+  /** A picture as PNG. */
+  picture() {
+    return this.#page.screenshot();
+  }
+
+  async close() {
+    clearInterval(this.#resting);
+    await answered(this.#context.close(), "close");
+  }
+}

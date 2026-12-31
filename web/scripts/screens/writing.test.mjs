@@ -209,6 +209,7 @@ inBrowser("without the server, logging out does not close the form", "/m/1001", 
   await click(page, "Trotzdem verlassen");
   await until(page, `${notice}.includes("noch angemeldet")`);
   assert.ok(await ask(page, `${field}.value.startsWith(${JSON.stringify(words)})`));
+  await ask(page, `${field}.focus()`); // the menu has it since it was closed
   await page.type("More. ");
   api.setDown(false);
   await page.run("history.back()"); // it is held again

@@ -16,8 +16,11 @@ SQLC    := CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 # The same for this one.
 GOVULN  := CGO_ENABLED=0 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
+# Neither is this one of the packages in web/package.json. It brings Firefox and WebKit with it.
+PLAYWRIGHT := playwright-core@1.66.1
+
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test browsers test-browsers container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -70,6 +73,13 @@ test: ## Run the Go and TypeScript tests and type checks
 	go vet ./...
 	go test ./...
 	cd web && npm run typecheck && npm test
+
+browsers: ## Get Firefox and WebKit, the engine of Safari, for the tests of the pages (600 MB)
+	cd web && npm install --no-save --no-package-lock --no-audit --no-fund $(PLAYWRIGHT) && npx playwright-core install $(WITH_DEPS) firefox webkit
+
+ENGINES ?= webkit firefox
+test-browsers: ## Test the pages in these, too, after `make browsers`
+	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test scripts/screens.test.mjs || exit 1; done
 
 container: ## Build the container image $(IMAGE)
 	$(ENGINE) build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

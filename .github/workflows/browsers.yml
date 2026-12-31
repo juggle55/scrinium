@@ -1,0 +1,34 @@
+# The tests of the pages in Firefox and in WebKit, the engine of Safari. ci.yml has them in Chrome. They are apart, because
+# they take longer than everything else.
+name: browsers
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: firefox, os: ubuntu-latest}
+          - {engine: webkit, os: ubuntu-latest}
+          # On a Mac, it treats the keyboard and what a click gives the focus to as Safari does.
+          - {engine: webkit, os: macos-latest}
+    name: ${{ matrix.engine }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: cd web && npm ci
+      - run: make browsers WITH_DEPS=--with-deps
+      - run: make test-browsers ENGINES=${{ matrix.engine }}

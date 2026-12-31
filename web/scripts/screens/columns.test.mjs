@@ -121,7 +121,7 @@ const marks = "[...new Set([...document.querySelectorAll('li[data-contact] [data
 const chosen = "current(all('nav')[1])";
 inBrowser("all contacts say whose they are, and those of one address book do not", "/contacts", wide, async (page, api) => {
   await until(page, `${marks} === "Personal,Work,anna" && ${chosen} === "Alle Kontakte"`);
-  const count = (row) => `Number(/\\d+/.exec(${row}.innerText.replace(/^\\D*/, ""))?.[0])`;
+  const count = (row) => `Number([...${row}.querySelectorAll("span[aria-hidden]")].find((n) => /^\\d+$/.test(n.textContent))?.textContent)`;
   const total = await ask(page, count("all('nav')[1].querySelector('button')"));
   assert.equal(total, await ask(page, `Number(/(\\d+) Kontakte/.exec(document.querySelector("[data-list]").innerText)[1])`));
   await ask(page, `${group("Personal")}.querySelector("span[title=Contacts]").closest("button").click()`);

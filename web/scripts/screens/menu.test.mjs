@@ -135,7 +135,7 @@ inBrowser("the menu of the user", "/", wide, async (page, api) => {
 
 inBrowser("the numbers are those of the inboxes, and follow them", "/", wide, async (page) => {
   await until(page, rows);
-  const number = (name) => `Number(/(\\d+) ungelesen/.exec([...folders().querySelectorAll("section > div, section > [role=group] > div:first-child")].find((r) => r.innerText.includes("${name}")).innerText)?.[1] ?? 0)`;
+  const number = (name) => `Number(/^(\\d+) ungelesen/m.exec([...[...folders().querySelectorAll("section > div, section > [role=group] > div:first-child")].find((r) => r.innerText.includes("${name}")).querySelectorAll(".sr-only")].map((s) => s.textContent).join("\\n"))?.[1] ?? 0)`;
   const all = `[${number("Posteingänge")}, ${number("Personal")}, ${number("Work")}, ${number("Club")}, Number(/\\d+/.exec(button("Mail").ariaLabel)?.[0])]`;
   await until(page, `${all}.join() === "12,7,4,1,12"`);
   await ask(page, "document.querySelector('li[data-message=\"1001\"] button').click()");

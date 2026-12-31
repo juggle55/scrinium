@@ -126,7 +126,8 @@ What was in the database before is kept next to it, as `scrinium-before-….db`.
   have gone out since.
 - Who was locked or deleted since the backup comes back locked. An administrator can unlock or delete
   them.
-- What was shared at that time is shared again, and passwords and passkeys are those of that time. If
+- What was shared at that time is shared again, and passwords, second factors and passkeys are those of that time.
+  [Recovery codes](users.md#login-in-two-steps) do not work any more, because nobody knows which of them were used since: everyone makes new ones in the settings. If
   you have changed a password because someone else knew it, change it again.
 - A draft that was sent since can be there again as a draft.
 

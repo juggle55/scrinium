@@ -5,7 +5,7 @@
 - [Installing and updating](install.md): Docker and Podman, the key, versions, notifications
 - [Settings](configuration.md): every environment variable
 - [Reverse proxy and HTTPS](reverse-proxy.md): using it from other devices
-- [Users](users.md): the first one, everyone else, passkeys
+- [Users](users.md): the first one, everyone else, codes from an app, passkeys
 - [Backup](backup.md): every night, going back, moving between Docker and Podman
 - [Calendar and contacts](calendar.md): Radicale, phones, other calendar servers, sharing, import and export
 - [Signing in with Google and Microsoft](oauth.md)

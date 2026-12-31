@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { notify } from "./actions";
 import { api, ApiError, type User } from "./api";
+import { CodeStep } from "./CodeStep";
 import { Fields, Front, Problem } from "./Front";
 import { t } from "./i18n";
 import { storeWritten, useLogout } from "./logout";
@@ -34,9 +35,26 @@ const tokenIn = (fragment: string) => /^#([\w-]{43})(?![\w-])/.exec(fragment)?.[
 export default function Invite({ user }: { user: User | null }) {
   const token = tokenIn(useFragment());
   const done = usePageState<PageState>()?.invite;
+  /** The password is chosen, but a code is needed, too. */
+  const [ticket, setTicket] = useState<string>();
+  if (ticket) {
+    return (
+      <>
+        <CodeStep
+          ticket={ticket}
+          onDone={(who) => {
+            setUser(who);
+            enter();
+          }}
+          onBack={enter} // to the login, where the new password counts
+        />
+        <Overlays />
+      </>
+    );
+  }
   return (
     <>
-      {token ? <Invitation key={token} token={token} user={user} /> : done === "done" ? user ? <Welcome user={user} /> : <Expected /> : done === "over" ? <Over /> : <Incomplete />}
+      {token ? <Invitation key={token} token={token} user={user} onTicket={setTicket} /> : done === "done" ? user ? <Welcome user={user} /> : <Expected /> : done === "over" ? <Over /> : <Incomplete />}
       <Overlays />
     </>
   );
@@ -77,7 +95,9 @@ function Expected() {
 
 const has = (err: Error | null, code: string) => err instanceof ApiError && err.code === code;
 
-function Invitation({ token, user }: { token: string; user: User | null }) {
+type InvitationProps = { token: string; user: User | null; onTicket: (ticket: string) => void };
+
+function Invitation({ token, user, onTicket }: InvitationProps) {
   // Not again by itself: every wrong link counts as a failed login.
   const invited = useQuery({ queryKey: ["invited"], queryFn: () => api.readUserInvitation({ token }), retry: false, staleTime: Infinity, gcTime: 0 });
   const [over, setOver] = useState(false);
@@ -102,7 +122,7 @@ function Invitation({ token, user }: { token: string; user: User | null }) {
     );
   }
   const { name } = invited.data;
-  return user && user.name !== name ? <OtherUser user={user} name={name} /> : <Choose token={token} name={name} onOver={() => setOver(true)} />;
+  return user && user.name !== name ? <OtherUser user={user} name={name} /> : <Choose token={token} name={name} onTicket={onTicket} onOver={() => setOver(true)} />;
 }
 
 /** Someone else is logged in here, and may have written something. */
@@ -122,7 +142,9 @@ function OtherUser({ user, name }: { user: User; name: string }) {
   );
 }
 
-function Choose({ token, name, onOver }: { token: string; name: string; onOver: () => void }) {
+type ChooseProps = { token: string; name: string; onTicket: (ticket: string) => void; onOver: () => void };
+
+function Choose({ token, name, onTicket, onOver }: ChooseProps) {
   const [chosen, setChosen] = useState(nothingChosen);
   const accept = useMutation({
     mutationFn: async () => {
@@ -135,7 +157,12 @@ function Choose({ token, name, onOver }: { token: string; name: string; onOver: 
       return { accepted: await api.acceptUserInvitation({ token, password: chosen.password }) };
     },
     onSuccess: ({ now, accepted }) => {
-      setUser(accepted ?? now!);
+      if (accepted?.ticket) {
+        setUser(null); // all logins from before are over
+        onTicket(accepted.ticket);
+        return;
+      }
+      setUser(accepted?.user ?? now!);
       if (accepted) {
         forget("done");
       }

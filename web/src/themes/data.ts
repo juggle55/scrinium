@@ -31,6 +31,9 @@ export function filled(color: string): { backgroundColor: string; color: string 
 /** Initials on the colour of an account or a person. */
 export const onButton = "#ffffff";
 
+/** A QR code, which most apps only read dark on light. */
+export const qrColors = { dark: "#000000", light: "#ffffff" };
+
 export type Shades = {
   /** Behind white initials: the colour itself, darker if white could not be read on it. */
   button: string;

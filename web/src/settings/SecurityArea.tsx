@@ -14,15 +14,17 @@ import { useAskFirst } from "../unsaved";
 import { useConfirmed } from "./confirmed";
 import { OwnPassword } from "./OwnPassword";
 import { card, Section } from "./Section";
+import { TwoSteps } from "./TwoSteps";
 
 /** What a passkey or a login of this browser is called. */
 export const thisBrowser = () => deviceName(navigator.userAgent, navigator.maxTouchPoints);
 
-/** The password, passkeys, and where the user is logged in. */
+/** The password, a code after it, passkeys, and where the user is logged in. */
 export default function SecurityArea({ user }: { user: User }) {
   return (
     <>
       <OwnPassword user={user} />
+      <TwoSteps user={user} />
       <Passkeys />
       <Logins />
     </>

@@ -78,6 +78,7 @@ export function describe(u: UserEntry, me: User): string {
     u.id === me.id && t.users.you,
     u.admin && t.users.admin,
     u.locked && t.users.locked,
+    u.secondFactor && t.users.twoSteps,
     u.invitedUntil && t.users.invited({ date: dateTime(u.invitedUntil) }),
     u.lastSeenAt ? t.users.lastSeen({ date: dateTime(u.lastSeenAt) }) : !u.invitedUntil && !u.locked && t.users.notSeen,
   ]

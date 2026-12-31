@@ -120,8 +120,17 @@ inBrowser("without an address, the page says why there are no invitations", "/se
   await choose(page, "another password");
   await page.press("Enter");
   await until(page, says("Das alte Passwort von anna gilt nicht mehr"));
-  assert.deepEqual(sent(api, "POST /admin/users/2/password"), [{ removePasskeys: false, password: "another password" }]);
+  assert.deepEqual(sent(api, "POST /admin/users/2/password"), [{ removePasskeys: false, removeSecondFactor: false, password: "another password" }]);
 }, { publicUrl: false });
+
+inBrowser("someone without the app gets in again", "/settings/users/2", wide, async (page, api) => {
+  await until(page, says("meldet sich in zwei Schritten an"));
+  await click(page, "Passwort zurücksetzen");
+  await check(page, "Auch die Anmeldung in zwei Schritten ausschalten");
+  await click(page, "Passwort zurücksetzen");
+  await until(page, `${link} && !${says("meldet sich in zwei Schritten an")}`);
+  assert.deepEqual(sent(api, "POST /admin/users/2/password"), [{ removePasskeys: false, removeSecondFactor: true }]);
+}, { users: { anna: "twoSteps", tom: "" } });
 
 inBrowser("resetting a password asks who is there, and makes an invitation", "/settings/users/2", wide, async (page, api) => {
   await click(page, "Passwort zurücksetzen");
@@ -136,7 +145,7 @@ inBrowser("resetting a password asks who is there, and makes an invitation", "/s
   await click(page, "Passwort zurücksetzen");
   await confirm(page);
   await until(page, `${link} && ${says("Das alte Passwort von anna gilt nicht mehr")} && ${says("eingeladen bis")}`);
-  assert.deepEqual(sent(api, "POST /admin/users/2/password").at(-1), { removePasskeys: true });
+  assert.deepEqual(sent(api, "POST /admin/users/2/password").at(-1), { removePasskeys: true, removeSecondFactor: false });
   const first = await ask(page, link);
   await onlyOnThePage(page, api, first.split("#")[1]);
 

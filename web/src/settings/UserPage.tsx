@@ -227,8 +227,9 @@ function ResetForm({ user: u, problem, onCancel, onReset }: ResetProps) {
   const [wish, setWish] = useState<Chosen>();
   const chosen = choiceOf(wish, problem);
   const [removePasskeys, setRemovePasskeys] = useState(false);
-  const saved = useAskFirst(removePasskeys || entered(chosen), t.users.resetDiscardText);
-  const reset = useConfirmed(() => api.resetPassword(u.id, { removePasskeys, ...(chosen && { password: chosen.password }) }), {
+  const [removeSecondFactor, setRemoveSecondFactor] = useState(false);
+  const saved = useAskFirst(removePasskeys || removeSecondFactor || entered(chosen), t.users.resetDiscardText);
+  const reset = useConfirmed(() => api.resetPassword(u.id, { removePasskeys, removeSecondFactor, ...(chosen && { password: chosen.password }) }), {
     reload: reloadUsers,
     onSuccess: ({ invitation }) => {
       saved();
@@ -248,6 +249,11 @@ function ResetForm({ user: u, problem, onCancel, onReset }: ResetProps) {
       <Check checked={removePasskeys} onChange={(e) => setRemovePasskeys(e.target.checked)} note={t.users.removePasskeysNote({ name: u.name })}>
         {t.users.removePasskeys}
       </Check>
+      {u.secondFactor && (
+        <Check checked={removeSecondFactor} onChange={(e) => setRemoveSecondFactor(e.target.checked)} note={t.users.removeTwoStepsNote({ name: u.name })}>
+          {t.users.removeTwoSteps}
+        </Check>
+      )}
       <Failed error={reset.error} />
       <div className="flex flex-wrap gap-2">
         <Button kind="main" type="submit" disabled={reset.isPending}>

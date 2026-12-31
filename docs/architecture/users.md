@@ -47,7 +47,7 @@ pages do is under [The interface](interface.md#the-interface-m11-m16).
     (`password_hash` is empty). Inviting again changes nothing for someone who has one.
   - Using it ends all sessions from before, and counts as a confirmation, for adding a passkey right after.
   - An invitation that has ended, was replaced or never existed gets the same answer.
-- **Resetting a password** logs the user out everywhere. Passkeys (task 30) stay, unless the
+- **Resetting a password** logs the user out everywhere. The [second factor](security.md#the-second-factor) and passkeys (task 30) stay, unless the
   administrator also removes them, for example after a lost device.
 - **Deleting a user** removes everything Scrinium has of them, drafts and outbox included. Mail
   stays on the mail servers and collections on the calendar servers; Scrinium

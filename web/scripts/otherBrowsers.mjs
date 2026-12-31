@@ -12,13 +12,16 @@ const patience = Number(process.env.PATIENCE ?? 30_000);
 /** What a browser cannot do. The test is skipped, and says why. */
 export class Unable extends Error {}
 
+/** A browser has not answered. */
+export class Silent extends Error {}
+
 /** firefox or webkit. Without it, the tests run in Chrome. */
 export const engine = process.env.SCRINIUM_TEST_ENGINE;
 
 /** Without an answer, a test would never end and not say why. */
 function answered(promise, what) {
   let timer;
-  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`the browser has not answered: ${what}`)), 2 * patience)));
+  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Silent(`the browser has not answered: ${what}`)), 2 * patience)));
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
@@ -29,6 +32,8 @@ export class OtherBrowser {
   #kind;
   /** The one that opens windows now, and how many it has had and has. */
   #now;
+  /** All that were started. The process does not end before they do. */
+  #all = [];
 
   static async start() {
     const folder = fileURLToPath(new URL("../node_modules/.browsers/node_modules/playwright-core", import.meta.url));
@@ -47,24 +52,34 @@ export class OtherBrowser {
   }
 
   #launch() {
-    return { browser: this.#kind.launch(), had: 0, has: 0 };
+    const one = { browser: this.#kind.launch(), had: 0, has: 0 };
+    this.#all.push(one);
+    return one;
   }
 
   /** One that is no longer the current one goes with its last window. */
   async #left(one) {
     one.has--;
     if (one !== this.#now && one.has === 0) {
-      await (await one.browser).close();
+      await this.#end(one);
     }
   }
 
+  async #end(one) {
+    await answered(one.browser.then((b) => b.close()), "the end of a browser");
+  }
+
   /** A window with a history and a storage of its own. */
-  async open({ before, language = "de-DE", width, height = 900, dark = false, scale = 1, finger = width < 768 }) {
+  open(options) {
+    return answered(this.#open(options), "a new window");
+  }
+
+  async #open({ before, language = "de-DE", width, height = 900, dark = false, scale = 1, finger = width < 768 }) {
     if (engine === "firefox" && this.#now.had >= enough) {
       const old = this.#now;
       this.#now = this.#launch();
       if (old.has === 0) {
-        await (await old.browser).close(); // no window is left that would do it, and the tests would never end
+        await this.#end(old); // no window is left that would do it, and the tests would never end
       }
     }
     const one = this.#now;
@@ -91,11 +106,19 @@ export class OtherBrowser {
     if (engine === "firefox") {
       await page.goto("data:text/html,"); // the empty page at the beginning counts in the history of the others
     }
-    return new Page(context, page, finger, () => this.#left(one));
+    return new Page(context, page, finger, one, () => this.#left(one));
+  }
+
+  /** Opens the next windows in another one, because this page has no answer any more. The old one goes at the end. */
+  leave(page) {
+    if (page.abandon() === this.#now) {
+      this.#now = this.#launch();
+    }
   }
 
   async close() {
-    await (await this.#now.browser).close();
+    // Also those with a window that did not close.
+    await Promise.all(this.#all.map((one) => this.#end(one).catch(() => {})));
   }
 }
 
@@ -103,6 +126,7 @@ class Page {
   #context;
   #page;
   #finger;
+  #browser;
   #left;
   #complaints = [];
   #questions = [];
@@ -113,7 +137,8 @@ class Page {
   #resting;
   #lastRest;
 
-  constructor(context, page, finger, left) {
+  constructor(context, page, finger, browser, left) {
+    this.#browser = browser;
     this.#context = context;
     this.#page = page;
     this.#finger = finger;
@@ -151,8 +176,8 @@ class Page {
     if (finger !== this.#finger) {
       throw new Unable("a finger is there from the start, or never");
     }
-    await this.#page.setViewportSize({ width, height });
-    await this.#page.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
+    await answered(this.#page.setViewportSize({ width, height }), "another size");
+    await answered(this.#page.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" }), "other colours");
   }
 
   /** Evaluates an expression, and waits for a promise. */
@@ -219,7 +244,7 @@ class Page {
     const { readFileSync } = await import("node:fs");
     const { basename } = await import("node:path");
     const content = files.map((path) => ({ name: basename(path), type: path.endsWith(".png") ? "image/png" : "", base64: readFileSync(path).toString("base64") }));
-    await this.#page.evaluate(
+    const dragged = this.#page.evaluate(
       ({ content, x, y, types }) => {
         const dataTransfer = new DataTransfer();
         for (const { name, type, base64 } of content) {
@@ -231,16 +256,17 @@ class Page {
       },
       { content, x, y, types: what === "over" ? ["dragenter", "dragover"] : ["drop"] },
     );
+    await answered(dragged, `files at ${x}, ${y}`);
   }
 
   /** Presses a key: "Escape", "Tab", "e". */
   async press(key, { shift = false, ctrl = false } = {}) {
-    await this.#page.keyboard.press(`${ctrl ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`);
+    await answered(this.#page.keyboard.press(`${ctrl ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`), `the key ${key}`);
   }
 
   async type(text) {
     if (text) { // Firefox does not know what to do with nothing
-      await this.#page.keyboard.insertText(text);
+      await answered(this.#page.keyboard.insertText(text), `writing ${text.slice(0, 100)}`);
     }
   }
 
@@ -254,11 +280,15 @@ class Page {
 
   /** Clicks a place on the page, with whatever is there. */
   async clickAt(x, y) {
-    await this.#page.mouse.click(x, y);
+    await answered(this.#page.mouse.click(x, y), `a click at ${x}, ${y}`);
   }
 
   /** What a mouse does, one thing after the other: ["down", x, y], ["move", x, y], ["up", x, y]. */
-  async mouse(...steps) {
+  mouse(...steps) {
+    return answered(this.#mouse(steps), `the mouse at ${JSON.stringify(steps)}`);
+  }
+
+  async #mouse(steps) {
     const { mouse } = this.#page;
     clearInterval(this.#resting);
     await this.#lastRest;
@@ -284,7 +314,13 @@ class Page {
     const [, x, y] = steps.at(-1);
     if (this.#pulled) {
       let by = 0;
-      this.#resting = setInterval(() => (this.#lastRest = mouse.move(x + (by = 0.5 - by), y).catch(() => {})), 100);
+      let done = true;
+      this.#resting = setInterval(() => {
+        if (done) { // a slow computer would have more and more of them to do
+          done = false;
+          this.#lastRest = mouse.move(x + (by = 0.5 - by), y).catch(() => {}).finally(() => (done = true));
+        }
+      }, 100);
     }
   }
 
@@ -331,6 +367,12 @@ class Page {
   /** A picture as PNG. */
   picture() {
     return this.#page.screenshot();
+  }
+
+  /** Stops without closing it, which would not be answered either. Says which browser it is in. */
+  abandon() {
+    clearInterval(this.#resting);
+    return this.#browser;
   }
 
   async close() {

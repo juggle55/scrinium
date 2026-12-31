@@ -86,10 +86,10 @@ REPORT  := $(if $(GITHUB_ACTIONS),--test-reporter=spec --test-reporter-destinati
 ENGINES ?= webkit firefox
 SHARD   ?= 1/1
 test-browsers: ## Test the pages in these, too, after `make browsers`
-	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test --test-isolation=none $(REPORT) --test-shard=$(SHARD) scripts/screens/*.test.mjs || exit 1; done
+	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test --test-isolation=none --test-force-exit $(REPORT) --test-shard=$(SHARD) scripts/screens/*.test.mjs || exit 1; done
 
 test-safari: ## Test writing, the menu and dragging in Safari itself (on a Mac, after sudo safaridriver --enable)
-	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none $(REPORT) $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu dragging))
+	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none --test-force-exit $(REPORT) $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu dragging))
 
 container: ## Build the container image $(IMAGE)
 	$(ENGINE) build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

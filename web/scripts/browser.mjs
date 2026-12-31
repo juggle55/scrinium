@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { Chrome, findChrome, slow } from "./chrome.mjs";
-import { engine, OtherBrowser, Unable } from "./otherBrowsers.mjs";
+import { engine, OtherBrowser, Silent, Unable } from "./otherBrowsers.mjs";
 import { Safari } from "./safari.mjs";
 import { serve } from "./screens.mjs";
 
@@ -23,39 +23,59 @@ after(async () => {
 export const phone = { width: 390, height: 844 };
 export const wide = { width: 1440 };
 
+/** In milliseconds. Nothing takes that long, unless it never ends. Without it, nobody would know which test that is. */
+const timeout = 240_000;
+
 /** A test with a page of its own. */
 export function inBrowser(name, at, size, run, options) {
-  test(name, { skip }, async (t) => {
-    let page, api;
+  test(name, { skip, timeout }, async (t) => {
     try {
-      ({ page, api } = await server.open(chrome, at, size, options));
+      await once(t, at, size, run, options);
     } catch (err) {
-      if (err instanceof Unable) {
-        t.skip(`${engine}: ${err.message}`);
-        return;
+      // While several windows drag something, Firefox now and then leaves a movement of the mouse without an answer for ever.
+      if (engine !== "firefox" || !(err instanceof Silent)) {
+        throw err;
       }
-      throw err;
+      t.diagnostic(`begins again, because ${err.message}`);
+      await once(t, at, size, run, options);
     }
-    try {
-      await run(page, api);
-      assert.deepEqual(page.complaints().filter((c) => !api.missing && !api.missed.length || !c.includes("a page is missing")), []);
-    } catch (err) {
-      if (err instanceof Unable) {
-        await page.close();
-        t.skip(`${engine}: ${err.message}`);
-        return;
-      }
-      // Why a page has not come is only in its console.
-      const why = page.complaints().filter((c) => c.includes("a page is missing"));
-      if (why.length > 0 && api.missed.length === 0) {
-        err.message += `\n${why.join("\n")}`;
-      }
-      // What went wrong counts, and not what it does to closing the page.
-      await page.close().catch(() => {});
-      throw err;
-    }
-    await page.close();
   });
+}
+
+async function once(t, at, size, run, options) {
+  let page, api;
+  try {
+    ({ page, api } = await server.open(chrome, at, size, options));
+  } catch (err) {
+    if (err instanceof Unable) {
+      t.skip(`${engine}: ${err.message}`);
+      return;
+    }
+    throw err;
+  }
+  try {
+    await run(page, api);
+    assert.deepEqual(page.complaints().filter((c) => !api.missing && !api.missed.length || !c.includes("a page is missing")), []);
+  } catch (err) {
+    if (err instanceof Unable) {
+      await page.close();
+      t.skip(`${engine}: ${err.message}`);
+      return;
+    }
+    if (err instanceof Silent) {
+      chrome.leave(page);
+      throw err;
+    }
+    // Why a page has not come is only in its console.
+    const why = page.complaints().filter((c) => c.includes("a page is missing"));
+    if (why.length > 0 && api.missed.length === 0) {
+      err.message += `\n${why.join("\n")}`;
+    }
+    // What went wrong counts, and not what it does to closing the page.
+    await page.close().catch(() => {});
+    throw err;
+  }
+  await page.close();
 }
 
 /** Helpers that run on the page. A thing is visible if it takes up room and nothing hides it. */

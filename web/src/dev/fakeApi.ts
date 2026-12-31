@@ -3,9 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import type {
-  Account, AccountChange, AccountIcon, AccountOrder, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, ContactDetails, ContactGroup,
+  Account, AccountChange, AccountIcon, AccountOrder, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, MailServerOf, ContactDetails, ContactGroup,
   ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccountStatus, DAVSettings, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
-  FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
+  FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundMailServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
   NewAccount, NewPasskeyRequest, NewSender, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
   ReceivedShare, RenamedFolder, RichText, Role, SearchRequest, SendRequest, SendResponse, Sender, SenderChange, ServerText, Share, ShareChange, ShareLogEntry, Sharing,
   SignInResponse, SignInResult, Status, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
@@ -661,9 +661,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "PUT /accounts/#/pace": Object.assign(accounts.find((a) => a.id === Number(path.split("/")[2]))!, body); return null;
       case "DELETE /accounts/#": accounts.splice(accounts.findIndex((a) => a.id === id), 1); return null;
       case "POST /accounts/test": {
-        const { mail, dav } = body as NewAccount;
+        const { mail, dav, password } = body as NewAccount;
+        const login = password === "wrong" ? { ok: false, error: text("loginRefused", "The server refused the login.") } : { ok: true };
         return {
-          imap: mail && { ok: true }, smtp: mail && { ok: false, error: text("loginRefused", "The server refused the login.") },
+          imap: mail && login, smtp: mail && login,
           dav: dav && (elsewhere(dav) ? { ok: false, error: keptElsewhere } : { ok: true }),
         } satisfies AccountTestResult;
       }
@@ -673,6 +674,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
           return refused(404, { error: [{ code: "calendarNotFound", values: { domain: of }, text: `Scrinium has found no server for calendars and contacts at ${of}. Enter its address.` }] });
         }
         return { address: "https://calendars.example.org/", contactsAddress: "https://contacts.example.org/" } satisfies FoundCalendarServer;
+      }
+      case "POST /accounts/mail-server": {
+        const { of } = body as MailServerOf;
+        const known: Record<string, FoundMailServer> = {
+          "company.example": { exchangers: ["aspmx.l.google.com"] }, "firm.example": { exchangers: ["firm-example.mail.protection.outlook.com"] },
+          "own.example": { exchangers: ["mx.own.example"], imap: { host: "mail.own.example", port: 993, security: "tls" }, smtp: { host: "mail.own.example", port: 587, security: "starttls" } },
+        };
+        return known[of] ?? ({ exchangers: [] } satisfies FoundMailServer);
       }
       case "GET /accounts/#/auth-server": return { server: "mx.example.org", messages: 20, named: 18 } satisfies AuthServer;
       case "PUT /accounts/#/auth-server": accounts.find((a) => a.id === Number(path.split("/")[2]))!.mail!.authServer = (body as { server: string }).server; return null;

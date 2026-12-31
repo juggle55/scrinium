@@ -20,6 +20,7 @@ export type Texts = {
     add: string;
     allow: (args: { host: string }) => string;
     alsoTo: (args: { hosts: string }) => string;
+    appPassword: string;
     asUsual: string;
     builtin: string;
     chooseMicrosoft: (args: { name: string }) => string;
@@ -40,16 +41,11 @@ export type Texts = {
     find: string;
     finding: string;
     firstLetter: string;
+    foundServers: (args: { domain: string }) => string;
     has: string;
     hasBoth: string;
     hasDav: string;
     hasMail: string;
-    hints: {
-      appPassword: string;
-      google: string;
-      imapFirst: string;
-      microsoft: string;
-    };
     icon: string;
     icons: {
       family: string;
@@ -79,11 +75,17 @@ export type Texts = {
     incoming: string;
     isReadOnly: string;
     loginWorks: (args: { protocol: string }) => string;
+    looking: (args: { domain: string }) => string;
     mailLogin: string;
+    microsoftAdmin: string;
+    microsoftHow: string;
+    microsoftMissing: string;
     name: string;
     nameExamples: string;
+    noAppPassword: (args: { example: string }) => string;
     noEncryption: string;
     noPicture: string;
+    onlyMail: (args: { name: string }) => string;
     otherColor: string;
     otherProvider: string;
     otherServer: string;
@@ -100,18 +102,39 @@ export type Texts = {
     removesMail: string;
     ruleServer: string;
     ruleServerNote: string;
+    saveAnyway: string;
     saveDrafts: string;
     saveDraftsNote: string;
     saveFirst: string;
     saveSent: string;
+    seeSteps: (args: { name: string }) => string;
     server: string;
+    servers: string;
     signInInstead: (args: { provider: string }) => string;
     signInWith: (args: { provider: string }) => string;
+    stepLinks: {
+      googleAppPassword: string;
+      googleTwoStep: string;
+      how: string;
+    };
+    steps: {
+      appleAppPassword: string;
+      fastmailAppPassword: string;
+      googleAppPassword: string;
+      googleTwoStep: string;
+      imapOn: (args: { name: string }) => string;
+      maybeAppPassword: string;
+      outlookImap: string;
+      pasteAppPassword: string;
+      thenSignIn: string;
+    };
+    stepsFor: (args: { name: string }) => string;
     test: string;
     testing: string;
     unchanged: string;
     unencrypted: string;
     which: string;
+    workGoogle: string;
   };
   actions: {
     allReadOnly: string;

@@ -677,6 +677,30 @@ export type FoundCalendarServer = {
   contactsAddress?: string;
 };
 
+/** MailServerOf is an address of mail, or a domain. */
+export type MailServerOf = {
+  of: string;
+};
+
+/** MailServer is where to log in. */
+export type MailServer = {
+  host: string;
+  port: number;
+  security: Security;
+};
+
+/** FoundMailServer is what a name server says about the mail of a domain. */
+export type FoundMailServer = {
+  /**
+   * exchangers are the hosts that receive its mail. They tell who runs it, such as Google for
+   * the domain of a company. The browser knows whose they are, see web/src/presets.ts.
+   */
+  exchangers: string[];
+  /** imap and SMTP are missing if the domain does not name them (RFC 6186, RFC 8314). */
+  imap?: MailServer;
+  smtp?: MailServer;
+};
+
 /** AccountState is what a worker is doing. */
 export type AccountState =
   | "syncing" // connecting, or loading older messages

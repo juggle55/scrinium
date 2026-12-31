@@ -74,6 +74,7 @@ import type {
   FoundCalendarServer,
   FoundContacts,
   FoundEvents,
+  FoundMailServer,
   FoundTasks,
   ImageSender,
   Import,
@@ -89,6 +90,7 @@ import type {
   Locale,
   LoginEntry,
   LoginRequest,
+  MailServerOf,
   Mailbox,
   MergePreview,
   MergedContact,
@@ -397,6 +399,13 @@ export const testAccount = (body: AccountTest) =>
  */
 export const findCalendarServer = (body: CalendarServerOf) =>
   request<FoundCalendarServer>("POST", "/api/v1/accounts/calendar-server", body);
+
+/**
+ * findMailServer asks the name server whose mail server a domain has, for the form of an
+ * account. It has no password. Without a result, the user enters the servers.
+ */
+export const findMailServer = (body: MailServerOf) =>
+  request<FoundMailServer>("POST", "/api/v1/accounts/mail-server", body);
 
 /** refreshAccounts looks for changes in all accounts now, and does not wait for it. */
 export const refreshAccounts = () =>

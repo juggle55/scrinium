@@ -27,7 +27,13 @@ func (s *server) getLocale(w http.ResponseWriter, r *http.Request, in localeFile
 		writeError(w, http.StatusNotFound, phrase.Untranslated("there is no such language"))
 		return
 	}
-	data, etag := locale.In(code).JSON()
+	l := locale.In(code)
+	data, etag := l.JSON()
+	varyByEncoding(w)
+	if understands(r, "gzip") {
+		data, etag = l.Gzip()
+		setEncoding(w, "gzip", int64(len(data)))
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "no-cache") // asks each time, and mostly gets a 304

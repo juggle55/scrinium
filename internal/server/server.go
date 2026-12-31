@@ -185,7 +185,6 @@ func (s *server) page(w http.ResponseWriter, r *http.Request, _ none) {
 // spa serves the built frontend. Unknown paths get index.html so client-side
 // routes like /inbox/123 work on reload.
 func spa(dist fs.FS) http.Handler {
-	files := http.FileServerFS(dist)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -195,7 +194,7 @@ func spa(dist fs.FS) http.Handler {
 
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		isAsset := strings.HasPrefix(name, "assets/")
-		if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() && name != "index.html" {
+		if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() && name != "index.html" && !isCopy(name) {
 			switch {
 			case isAsset:
 				// Vite puts a content hash in every asset file name.
@@ -208,7 +207,7 @@ func spa(dist fs.FS) http.Handler {
 			if name == "manifest.json" {
 				w.Header().Set("Content-Type", "application/manifest+json")
 			}
-			files.ServeHTTP(w, r)
+			serveSmallest(w, r, dist, name)
 			return
 		}
 		// A page instead of a missing script or icon would only confuse. Our

@@ -17,11 +17,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {engine: firefox, os: ubuntu-latest}
+          # It takes twice as long as the others.
+          - {engine: firefox, os: ubuntu-latest, shard: 1/3}
+          - {engine: firefox, os: ubuntu-latest, shard: 2/3}
+          - {engine: firefox, os: ubuntu-latest, shard: 3/3}
           - {engine: webkit, os: ubuntu-latest}
           # On a Mac, it treats the keyboard and what a click gives the focus to as Safari does.
           - {engine: webkit, os: macos-latest}
-    name: ${{ matrix.engine }} on ${{ matrix.os }}
+    name: ${{ matrix.engine }} on ${{ matrix.os }} ${{ matrix.shard }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -31,7 +34,7 @@ jobs:
           node-version: 24
       - run: cd web && npm ci
       - run: make browsers WITH_DEPS=--with-deps
-      - run: make test-browsers ENGINES=${{ matrix.engine }}
+      - run: make test-browsers ENGINES=${{ matrix.engine }} SHARD=${{ matrix.shard || '1/1' }}
 
   # The real one, for what is most likely to differ: writing, the mouse and what a click gives the focus to. It has one
   # window at a time, so all pages would take too long.

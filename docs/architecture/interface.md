@@ -289,8 +289,8 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data, with the parts for users, contacts,
 calendars, tasks and others next to it. Nothing in it waits
-for a time, only for something to happen; the only exception is `quiet`, which waits until a page asks for nothing more. Everything but the mail has its tests in
-`screens/`, which run in the same process, with the same browser. Without a browser it is skipped, unless
+for a time, only for something to happen; the only exception is `quiet`, which waits until a page asks for nothing more. The tests of each part are in
+`screens/`, and run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 The pages show a change before the server has heard of it, and CI is several times slower than most computers. So what a test

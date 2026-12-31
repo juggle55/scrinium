@@ -3,6 +3,9 @@
 The browser gets all of Scrinium in one script: 1.06 MB, which would be 333 KB with gzip. Neither Scrinium nor the `Caddyfile` in `deploy/` compresses it, so a phone
 loads all of it before it shows the first message. And nobody learns by themselves when a package that reads mail from strangers has a known hole.
 
+**Built on 2026-12-31.** Compressing saves 58 % the first time, and loading pages later another 60 KB before the inbox shows. There is no Dependabot; the decision log says why. The workflow for
+known holes stands by itself, so it needs no list of exceptions.
+
 Needs v0.20.0 to be out. Read "Typed routes" in [Typed routes and queries](../architecture/api.md) and
 [The installed app](../architecture/notifications.md) first.
 

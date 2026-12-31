@@ -299,6 +299,18 @@ wants to see in the made-up server goes into `happens`, not right into an `asser
 on that number. Another number gives another order, and the same one the same order again. For a new page, run its file with two or three numbers:
 `cd web && SCRINIUM_TEST_SLOW=1 node --test scripts/screens/later.test.mjs`.
 
+## What is loaded when (M20)
+
+- **Five pages have files of their own:** the form for writing, calendar, contacts, tasks and settings (`loadedLater` in `App.tsx`). They are loaded in this order as soon as the inbox
+  is there and the browser has nothing to do, so whoever opens one hardly ever waits. Everything else is in the first script. Most of that is React and what all pages
+  share, so more files would save little.
+- **Such a file must not read the address or anything else that changes while it is loaded.** By then, `startApp` has cleaned up the address. What is needed of it is remembered there, as `returned` for signing in at a provider.
+- **A file can be gone,** because an update brings other ones. `loadedLater.tsx` tries twice, then asks `checkVersion`, and says in the place of the page that there is a new version, or that there is no
+  connection. Its button loads everything anew, through `leave`, so what was written is stored first. It does not try only the file again: some browsers remember that it was missing.
+- **Compressed copies** (`.br` and `.gz`) are made by `web/scripts/compress.mjs` after `vite build`. `internal/server/compressed.go` picks one by `Accept-Encoding`. Languages can also
+  come from the data directory, so Go compresses them itself, once. **Answers of the API are never compressed,** and a test looks for that.
+- **Measure again** with `make web`: Vite prints the size of each file.
+
 ## Themes (M11)
 
 - **Components name roles, never colours:** `bg-surface-side`, `text-muted`, `border-line`,

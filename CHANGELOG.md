@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.21.0
+
+- **Scrinium loads faster,** above all on phones: the first time, a browser gets less than half as much as before. It also gets pages such as the calendar and the settings only after the inbox is there.
+- **If a page cannot be loaded,** because the connection is gone or Scrinium was just updated, it says so. What you were writing is stored.
+
 ## v0.20.0
 
 - **Encrypted mail with OpenPGP,** as in Thunderbird and GnuPG. Make a key in the new settings under "Encryption", or bring yours. It is on your server, and only your passphrase opens it, once for each login.

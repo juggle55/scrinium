@@ -44,6 +44,8 @@ type Outgoing struct {
 	// Calendar is an iCalendar object that says the same as the text, for
 	// programs. Method is the one inside of it.
 	Calendar, Method string
+	// Secret means that it quotes something that was encrypted.
+	Secret bool
 }
 
 // Attachment is a file to be sent.
@@ -416,7 +418,7 @@ const maxReferences = 20
 // Reply prepares an answer to m. own are the user's addresses, which get no
 // copy of a reply to all. The language is that of the line above the quotation.
 func Reply(m *Message, all bool, own []string, l *locale.Language) Outgoing {
-	o := Outgoing{Subject: ReplySubject(m.Subject, l), InReplyTo: m.MessageID, References: m.References}
+	o := Outgoing{Secret: m.Secret, Subject: ReplySubject(m.answerSubject(), l), InReplyTo: m.MessageID, References: m.References}
 	if len(o.References) == 0 && len(m.InReplyTo) == 1 {
 		o.References = slices.Clone(m.InReplyTo)
 	}
@@ -505,7 +507,7 @@ func quoted(text string) string {
 // Forward prepares passing m on, with everything that is attached to it.
 // Images from inside the text become attachments as well.
 func Forward(m *Message, l *locale.Language) Outgoing {
-	o := Outgoing{Subject: ForwardSubject(m.Subject, l)}
+	o := Outgoing{Secret: m.Secret, Subject: ForwardSubject(m.answerSubject(), l)}
 	var out strings.Builder
 	out.WriteString("\n\n---------- " + l.Text("quote.forwarded", nil) + " ----------\n")
 	line := func(key, value string) {

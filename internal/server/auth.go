@@ -167,6 +167,7 @@ func (s *server) logout(ctx context.Context, _ none) error {
 	}
 	s.setCookie(ctx, sessionCookie, "", -time.Second) // delete it
 	s.opts.Events.EndSession(owner, session)          // other windows of this browser
+	s.opts.PGP.Lock(session)
 	s.loginsChanged(owner)
 	return nil
 }

@@ -45,17 +45,17 @@ func TestReadOnlyAccountSendsNothing(t *testing.T) {
 	e.readOnly(true)
 
 	for what, err := range map[string]error{
-		"now":    second(e.service.Queue(ctx, userID, draft, When{})),
-		"later":  second(e.service.Queue(ctx, userID, draft, When{At: time.Now().Add(time.Hour)})),
+		"now":    second(e.service.Queue(ctx, userID, 0, draft, When{})),
+		"later":  second(e.service.Queue(ctx, userID, 0, draft, When{At: time.Now().Add(time.Hour)})),
 		"letter": e.service.QueueLetters(ctx, userID, e.sender, letter),
-		"retry":  e.service.Retry(ctx, userID, now),
-		"time":   e.service.Reschedule(ctx, userID, later, time.Now().Add(2*time.Hour)),
+		"retry":  e.service.Retry(ctx, userID, 0, now),
+		"time":   e.service.Reschedule(ctx, userID, 0, later, time.Now().Add(2*time.Hour)),
 	} {
 		if !errors.Is(err, accounts.ErrReadOnly) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if err := e.service.Retry(ctx, 2, now); !errors.Is(err, ErrNotFound) {
+	if err := e.service.Retry(ctx, 2, 0, now); !errors.Is(err, ErrNotFound) {
 		t.Errorf("of someone else: %v", err)
 	}
 	for _, i := range e.outbox() {
@@ -95,7 +95,7 @@ func TestReadOnlyAccountSendsNothing(t *testing.T) {
 	}
 	other := e.writable()
 	e.must(e.service.UpdateDraft(ctx, userID, back, Content{SenderID: other.Senders()[0].ID, To: "bob@x.test", Subject: "From the other one"}))
-	_, err = e.service.Queue(ctx, userID, back, When{})
+	_, err = e.service.Queue(ctx, userID, 0, back, When{})
 	e.must(err)
 	e.wait("from the other address", func(list []Item) bool { return len(list) == 2 })
 	e.set(func() {
@@ -110,7 +110,7 @@ func TestReadOnlyAccountSendsNothing(t *testing.T) {
 		t.Errorf("the draft has lost its sender: %+v, %v", d.Content, err)
 	}
 	e.wait("still there", failed(2))
-	e.must(e.service.Retry(ctx, userID, now))
+	e.must(e.service.Retry(ctx, userID, 0, now))
 	e.wait("sent after switching back", func(list []Item) bool { return len(list) == 1 })
 }
 
@@ -121,7 +121,7 @@ func second[T any](_ T, err error) error { return err }
 func TestSentCopyWaits(t *testing.T) {
 	b := newBox(t, imap.CapUIDPlus)
 	ctx := context.Background()
-	id, err := b.service.Queue(ctx, userID, b.write("one"), When{})
+	id, err := b.service.Queue(ctx, userID, 0, b.write("one"), When{})
 	b.must(err)
 	b.must(b.service.storeSuccess(ctx, message{id: id, userID: userID}, true))
 	b.readOnly(true)

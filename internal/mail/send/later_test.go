@@ -17,7 +17,7 @@ import (
 func (e *env) schedule(to string, at time.Time) (draftID, id int64) {
 	e.t.Helper()
 	draftID = e.draft(to)
-	id, err := e.service.Queue(context.Background(), userID, draftID, When{At: at})
+	id, err := e.service.Queue(context.Background(), userID, 0, draftID, When{At: at})
 	e.must(err)
 	return draftID, id
 }
@@ -39,7 +39,7 @@ func TestSendLater(t *testing.T) {
 	if len(list) != 1 || list[0].State != Queued || list[0].ScheduledAt != db.Timestamp(at) || !list[0].Editable || list[0].Blocked != nil {
 		t.Fatalf("outbox = %+v", list)
 	}
-	if _, err := e.service.Queue(context.Background(), userID, draft, When{At: at}); !errors.Is(err, ErrNotFound) {
+	if _, err := e.service.Queue(context.Background(), userID, 0, draft, When{At: at}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a second window schedules it as well: %v", err)
 	}
 	// Until then, everything is looked up anew.
@@ -61,12 +61,12 @@ func TestProblemsShowWhenScheduling(t *testing.T) {
 	e := newEnv(t)
 	ctx, id := context.Background(), e.draft("nobody")
 	var wrong *invalid.Error
-	if _, err := e.service.Queue(ctx, userID, id, When{At: time.Now().Add(time.Hour)}); !errors.As(err, &wrong) || !strings.Contains(err.Error(), "nobody") {
+	if _, err := e.service.Queue(ctx, userID, 0, id, When{At: time.Now().Add(time.Hour)}); !errors.As(err, &wrong) || !strings.Contains(err.Error(), "nobody") {
 		t.Errorf("a wrong address: %v", err)
 	}
 	e.must(e.service.UpdateDraft(ctx, userID, id, Content{SenderID: e.sender, To: "bob@x.test"}))
 	for _, at := range []time.Time{time.Now().Add(-time.Hour), time.Now().Add(2 * 366 * 24 * time.Hour)} {
-		if _, err := e.service.Queue(ctx, userID, id, When{At: at}); !errors.As(err, &wrong) {
+		if _, err := e.service.Queue(ctx, userID, 0, id, When{At: at}); !errors.As(err, &wrong) {
 			t.Errorf("%v: %v", at, err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestRestartAroundTheTime(t *testing.T) {
 				if list[0].Error[0].Code != "tooLateToSend" {
 					t.Errorf("error = %+v", list[0].Error)
 				}
-				e.must(e.service.Retry(context.Background(), userID, id)) // the user still wants it
+				e.must(e.service.Retry(context.Background(), userID, 0, id)) // the user still wants it
 				e.wait("sent", empty)
 			}
 		})
@@ -116,15 +116,15 @@ func TestAnotherTime(t *testing.T) {
 	e.must(e.service.Start())
 	_, id := e.schedule("bob@x.test", time.Now().Add(time.Hour))
 	var wrong *invalid.Error
-	if err := e.service.Reschedule(ctx, userID, id, time.Now().Add(-time.Hour)); !errors.As(err, &wrong) {
+	if err := e.service.Reschedule(ctx, userID, 0, id, time.Now().Add(-time.Hour)); !errors.As(err, &wrong) {
 		t.Errorf("in the past: %v", err)
 	}
-	if err := e.service.Reschedule(ctx, 2, id, time.Now()); !errors.Is(err, ErrNotFound) {
+	if err := e.service.Reschedule(ctx, 2, 0, id, time.Now()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob: %v", err)
 	}
-	e.must(e.service.Reschedule(ctx, userID, id, time.Now().Add(100*time.Millisecond)))
+	e.must(e.service.Reschedule(ctx, userID, 0, id, time.Now().Add(100*time.Millisecond)))
 	e.wait("sent", empty)
-	if err := e.service.Reschedule(ctx, userID, id, time.Now().Add(time.Hour)); !errors.Is(err, ErrNotFound) {
+	if err := e.service.Reschedule(ctx, userID, 0, id, time.Now().Add(time.Hour)); !errors.Is(err, ErrNotFound) {
 		t.Errorf("after it was sent: %v", err)
 	}
 }
@@ -135,7 +135,7 @@ func TestWhatKeepsAScheduledMessage(t *testing.T) {
 	shop := e.addSender(accounts.NewSender{Address: "shop@x.test"})
 	d := e.draft("bob@x.test")
 	e.must(e.service.UpdateDraft(ctx, userID, d, Content{SenderID: shop, To: "bob@x.test"}))
-	id, err := e.service.Queue(ctx, userID, d, When{At: time.Now().Add(time.Hour)})
+	id, err := e.service.Queue(ctx, userID, 0, d, When{At: time.Now().Add(time.Hour)})
 	e.must(err)
 	blocked := func() string {
 		if b := e.outbox()[0].Blocked; b != nil {
@@ -187,7 +187,7 @@ func TestTakingBack(t *testing.T) {
 	ctx := context.Background()
 	e.must(e.service.Start())
 	d := e.draft("bob@x.test")
-	id, err := e.service.Queue(ctx, userID, d, When{Wait: 300 * time.Millisecond})
+	id, err := e.service.Queue(ctx, userID, 0, d, When{Wait: 300 * time.Millisecond})
 	e.must(err)
 	back, err := e.service.Edit(ctx, userID, id)
 	e.must(err)
@@ -198,7 +198,7 @@ func TestTakingBack(t *testing.T) {
 	if len(e.received) != 0 {
 		t.Error("sent although it was taken back")
 	}
-	_, err = e.service.Queue(ctx, userID, d, When{Wait: 50 * time.Millisecond}) // nobody has to do anything
+	_, err = e.service.Queue(ctx, userID, 0, d, When{Wait: 50 * time.Millisecond}) // nobody has to do anything
 	e.must(err)
 	e.wait("sent", empty)
 }
@@ -212,7 +212,7 @@ func TestTakingBackInTheLastMoment(t *testing.T) {
 	taken := 0
 	for i := range n {
 		d := e.draft("bob@x.test")
-		id, err := e.service.Queue(ctx, userID, d, When{Wait: wait})
+		id, err := e.service.Queue(ctx, userID, 0, d, When{Wait: wait})
 		e.must(err)
 		before := e.receivedCount()
 		time.Sleep(wait - 5*time.Millisecond + time.Duration(i%10)*time.Millisecond)
@@ -286,7 +286,7 @@ func TestWaitsForAnAnswer(t *testing.T) {
 	}
 	const threeDays = 3 * 24 * 3600
 	for _, r := range []*Remind{nil, {AfterSeconds: threeDays}} {
-		_, err := e.service.Queue(ctx, userID, remind(r), When{})
+		_, err := e.service.Queue(ctx, userID, 0, remind(r), When{})
 		e.must(err)
 		e.wait("sent", empty)
 	}
@@ -295,7 +295,7 @@ func TestWaitsForAnAnswer(t *testing.T) {
 	}
 	// It counts from when it is really sent.
 	later := time.Now().Add(1200 * time.Millisecond)
-	_, err := e.service.Queue(ctx, userID, remind(&Remind{AfterSeconds: threeDays}), When{At: later})
+	_, err := e.service.Queue(ctx, userID, 0, remind(&Remind{AfterSeconds: threeDays}), When{At: later})
 	e.must(err)
 	if len(awaited()) != 1 {
 		t.Error("it waits before it was sent")
@@ -308,7 +308,7 @@ func TestWaitsForAnAnswer(t *testing.T) {
 	at := time.Now().Add(time.Hour)
 	id := remind(&Remind{At: at.Format(time.RFC3339)})
 	var wrong *invalid.Error
-	if _, err := e.service.Queue(ctx, userID, id, When{At: at.Add(time.Hour)}); !errors.As(err, &wrong) {
+	if _, err := e.service.Queue(ctx, userID, 0, id, When{At: at.Add(time.Hour)}); !errors.As(err, &wrong) {
 		t.Error(err)
 	}
 	for _, r := range []Remind{{AfterSeconds: -1}, {AfterSeconds: 1 << 40}, {At: "tomorrow"}} {
@@ -316,7 +316,7 @@ func TestWaitsForAnAnswer(t *testing.T) {
 			t.Errorf("%+v: %v", r, err)
 		}
 	}
-	_, err = e.service.Queue(ctx, userID, id, When{})
+	_, err = e.service.Queue(ctx, userID, 0, id, When{})
 	e.must(err)
 	e.wait("sent", empty)
 	if due := awaited(); len(due) != 3 || !due[2].Equal(at.Truncate(time.Second)) {

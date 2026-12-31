@@ -152,6 +152,9 @@ var (
 	Template = here("template", (*queries.Queries).TemplateOwners)
 	// Tag is the name and the colour of a keyword.
 	Tag = here("tag", (*queries.Queries).TagOwners)
+	// OwnKey is a key of the user for encrypted mail, and OtherKey that of someone they write to.
+	OwnKey   = here("own key", (*queries.Queries).OwnKeyOwners)
+	OtherKey = here("key of someone else", (*queries.Queries).OtherKeyOwners)
 	// Upload is a file that is attached to a draft.
 	Upload = here("upload", (*queries.Queries).UploadOwners)
 	// Outgoing is a message in the outbox. Whether its account may send is asked

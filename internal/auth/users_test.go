@@ -558,6 +558,8 @@ var everything = []string{
 	`INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, x'00', '')`,
 	`INSERT INTO second_factors (user_id, key_enc, last_step, created_at) VALUES (?1, x'00', 1, '')`,
 	`INSERT INTO recovery_codes (user_id, code_hash) VALUES (?1, x'00')`,
+	`INSERT INTO pgp_keys (user_id, fingerprint, public_key, key_enc, created_at) VALUES (?1, 'A', x'00', x'00', '')`,
+	`INSERT INTO pgp_others (user_id, address, fingerprint, public_key, source, added_at) VALUES (?1, 'friend@example.test', 'B', x'00', 'file', '')`,
 	`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (?1, randomblob(32), '', '')`,
 	`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (?1, ?1, randomblob(32), x'', '', '', '', '')`,
 	`INSERT INTO shown_reminders (user_id, mark, at, again_at, expires_at) VALUES (?1, x'00', 0, 0, 0)`,

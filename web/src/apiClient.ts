@@ -87,6 +87,12 @@ import type {
   InvitationAnswer,
   InvitationToken,
   InvitedUser,
+  KeyAddress,
+  KeyBackup,
+  KeyFile,
+  KeyList,
+  KeyPassphrase,
+  KeyVerified,
   LaterList,
   LaterRequest,
   Locale,
@@ -109,6 +115,8 @@ import type {
   NewDevice,
   NewEvent,
   NewFactor,
+  NewKey,
+  NewOtherKeys,
   NewPasskey,
   NewPasskeyRequest,
   NewSender,
@@ -733,6 +741,51 @@ export const convertText = (body: Partial<ConvertRequest>) =>
  */
 export const uploadUrl = () => "/api/v1/uploads";
 
+export const listKeys = () =>
+  request<KeyList>("GET", "/api/v1/keys");
+
+export const createKey = (body: NewKey) =>
+  request<KeyList>("POST", "/api/v1/keys", body);
+
+export const importKey = (body: KeyFile) =>
+  request<KeyList>("POST", "/api/v1/keys/import", body);
+
+/** unlockKeys opens the user's keys for this login, until it ends. */
+export const unlockKeys = (body: KeyPassphrase) =>
+  request<void>("POST", "/api/v1/keys/unlock", body);
+
+/** lockKeys forgets them again. */
+export const lockKeys = () =>
+  request<void>("POST", "/api/v1/keys/lock");
+
+/**
+ * backupKey needs a confirmation, see confirm: whoever has the file can try passphrases for
+ * as long as they want.
+ */
+export const backupKey = (id: number) =>
+  request<KeyBackup>("GET", `/api/v1/keys/${id}/backup`);
+
+/**
+ * deleteKey needs a confirmation, too: what was encrypted to the key is lost without a
+ * backup.
+ */
+export const deleteKey = (id: number) =>
+  request<void>("DELETE", `/api/v1/keys/${id}`);
+
+export const addOtherKeys = (body: NewOtherKeys) =>
+  request<KeyList>("POST", "/api/v1/keys/others", body);
+
+/** searchOtherKey asks the domain of an address for its key. */
+export const searchOtherKey = (body: KeyAddress) =>
+  request<KeyList>("POST", "/api/v1/keys/others/search", body);
+
+/** verifyOtherKey notes that the user has compared the fingerprint. */
+export const verifyOtherKey = (id: number, body: KeyVerified) =>
+  request<void>("PATCH", `/api/v1/keys/others/${id}`, body);
+
+export const deleteOtherKey = (id: number) =>
+  request<void>("DELETE", `/api/v1/keys/others/${id}`);
+
 export const listTags = () =>
   request<TagList>("GET", "/api/v1/tags");
 
@@ -775,7 +828,10 @@ export const getUploadUrl = (id: number) => `/api/v1/uploads/${id}`;
 export const deleteUpload = (id: number) =>
   request<void>("DELETE", `/api/v1/uploads/${id}`);
 
-/** sendMessage puts a draft into the outbox. It is sent in the background. */
+/**
+ * sendMessage puts a draft into the outbox. It is sent in the background. Status 403 can ask
+ * for the passphrase of the user's key, see unlockKeys.
+ */
 export const sendMessage = (body: SendRequest) =>
   request<SendResponse>("POST", "/api/v1/messages/send", body);
 

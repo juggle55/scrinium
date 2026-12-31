@@ -242,8 +242,20 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/drafts/{id}/closed": {{path: "/api/v1/drafts/$draft/closed", code: "noDraft", writes: true}},
 	"POST /api/v1/drafts/convert":     nil,
 	"POST /api/v1/uploads":            {{path: "/api/v1/uploads", body: "--b\r\nContent-Disposition: form-data; name=\"draftId\"\r\n\r\n$draft\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x\"\r\n\r\nx\r\n--b--\r\n", code: "noDraft", writes: true}},
-	"GET /api/v1/tags":                nil,
-	"POST /api/v1/tags":               nil,
+	"GET /api/v1/keys":                nil,
+	"POST /api/v1/keys":               nil,
+	"POST /api/v1/keys/import":        nil,
+	"POST /api/v1/keys/unlock":        nil,
+	"POST /api/v1/keys/lock":          nil,
+	"GET /api/v1/keys/{id}/backup":    {{path: "/api/v1/keys/$ownKey/backup", code: "noSuchKey"}},
+	"DELETE /api/v1/keys/{id}":        {{path: "/api/v1/keys/$ownKey", code: "noSuchKey", writes: true}},
+	"POST /api/v1/keys/others":        {{path: "/api/v1/keys/others", body: `{"messageId":$message,"part":"2"}`, code: "noMessage", writes: true}},
+	"POST /api/v1/keys/others/search": nil,
+	"PATCH /api/v1/keys/others/{id}":  {{path: "/api/v1/keys/others/$otherKey", body: `{"verified":true}`, code: "noSuchKey", writes: true}},
+	"DELETE /api/v1/keys/others/{id}": {{path: "/api/v1/keys/others/$otherKey", code: "noSuchKey", writes: true}},
+
+	"GET /api/v1/tags":  nil,
+	"POST /api/v1/tags": nil,
 	"PUT /api/v1/tags/order": {
 		{path: "/api/v1/tags/order", body: `{"ids":[$tag]}`, code: "noTag", writes: true},
 		{path: "/api/v1/tags/order", body: `{"ids":[$ownTag,$tag]}`, code: "noTag", writes: true},
@@ -518,6 +530,10 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		d := draft()
 		put("draft", d)
 		put("template", decode[templates.Template](t, s.call(who, "POST", "/api/v1/templates", fmt.Sprintf(`{"name":"%s-secret"}`, name), 201)).ID)
+		keys := decode[keyList](t, s.call(who, "POST", "/api/v1/keys", `{"addresses":["alice@example.test"],"passphrase":"correct horse battery"}`, 200))
+		keys = decode[keyList](t, s.call(who, "POST", "/api/v1/keys/others", inBody(newOtherKeys{Key: keys.Own[0].Public}), 200))
+		put("ownKey", keys.Own[0].ID)
+		put("otherKey", keys.Others[0].ID)
 		put("tag", decode[tags.Tag](t, s.call(who, "POST", "/api/v1/tags", fmt.Sprintf(`{"name":"%s-secret","color":"#112233"}`, name), 201)).ID)
 		put("upload", decode[send.Upload](t, s.upload(who, d, "a.txt", 10, 201)).ID)
 

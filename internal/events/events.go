@@ -39,6 +39,7 @@ const (
 	TypeLoginsChanged      Type = "logins.changed"      // logins or passkeys, without data
 	TypePreferencesChanged Type = "preferences.changed" // in another window, without data
 	TypeTagsChanged        Type = "tags.changed"        // names, colours or the order, without data
+	TypeKeysChanged        Type = "keys.changed"        // for encrypted mail, or whether they are unlocked, without data
 	TypeSharesChanged      Type = "shares.changed"      // of the owner or the grantee, without data
 	TypeShareLogged        Type = "shares.logged"       // someone has changed something of the user, without data
 	TypeSessionEnded       Type = "session.ended"       // the last one: nobody is logged in here any more

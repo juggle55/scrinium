@@ -189,6 +189,7 @@ const settings = [
   ["Anzeigen", "shared"],
   ["Passwort ändern", "security"],
   ["Einschalten", "security"],
+  ["Schlüssel erzeugen", "encryption"],
   ["Passkey hinzufügen", "security"],
   ["Chrome, Linux umbenennen", "security"],
   ["Chrome, Linux löschen", "security"],
@@ -397,7 +398,7 @@ inBrowser("logging out on a phone", "/settings", phone, async (page, api) => {
 inBrowser("after choosing an area, the focus is on its heading", "/settings", wide, async (page) => {
   await until(page, open("accounts"));
   assert.equal(await ask(page, "document.activeElement === document.body"), true); // nobody has chosen it
-  await ask(page, `[...${nav}.querySelectorAll("button")].at(-5).focus()`);
+  await ask(page, `[...${nav}.querySelectorAll("button")].at(-6).focus()`);
   await page.press("Enter");
   await until(page, `${open("security")} && document.activeElement === document.querySelector("h1")`);
   await page.press("Tab");

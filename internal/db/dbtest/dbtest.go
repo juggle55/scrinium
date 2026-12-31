@@ -157,6 +157,8 @@ var filling = []statement{
 	{0, 0, `INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at, user_agent, method, confirmed_at) VALUES (?1, randomblob(32), ?1, 'a', 'b', 'c', 'Firefox', 'passkey', 'd')`},
 	{0, 0, `INSERT INTO passkeys (user_id, credential_id, public_key, algorithm, rp_id, counter, name, created_at) VALUES (?1, randomblob(16), x'07', -7, 'example.test', 5, 'Key', 'a')`},
 	{51, 0, `INSERT INTO second_factors (user_id, key_enc, last_step, created_at) VALUES (?1, x'0a0b', 5, 'a')`},
+	{52, 0, `INSERT INTO pgp_keys (user_id, fingerprint, public_key, key_enc, created_at) VALUES (?1, 'A', x'01', x'02', 'a')`},
+	{52, 0, `INSERT INTO pgp_others (user_id, address, fingerprint, public_key, source, verified, added_at) VALUES (?1, 'friend@x.test', 'B', x'03', 'domain', 1, 'a')`},
 	{51, 0, `INSERT INTO recovery_codes (user_id, code_hash) VALUES (?1, x'01'), (?1, x'02')`},
 	{0, 0, `INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, randomblob(32), 'a')`},
 	{0, 0, `INSERT INTO user_invitations (user_id, token_hash, created_by, created_at, expires_at) VALUES (?1, randomblob(32), 1, 'a', 'b')`},

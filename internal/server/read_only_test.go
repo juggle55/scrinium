@@ -122,6 +122,15 @@ var whenReadOnly = map[string][]string{
 	"POST /api/v1/search/calendar":           {takesNothing},
 
 	// A draft belongs to the user, who can choose another address.
+	"POST /api/v1/keys":               {takesNothing},
+	"POST /api/v1/keys/import":        {takesNothing},
+	"POST /api/v1/keys/unlock":        {takesNothing},
+	"POST /api/v1/keys/lock":          {takesNothing},
+	"DELETE /api/v1/keys/{id}":        {takesNothing},
+	"POST /api/v1/keys/others":        {takesNothing},
+	"POST /api/v1/keys/others/search": {takesNothing},
+	"PATCH /api/v1/keys/others/{id}":  {takesNothing},
+	"DELETE /api/v1/keys/others/{id}": {takesNothing},
 	"POST /api/v1/tags":               {takesNothing},
 	"PUT /api/v1/tags/order":          {onlyHere},
 	"PUT /api/v1/tags/{id}":           {onlyHere},

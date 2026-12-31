@@ -113,8 +113,9 @@ part, over a connection of its own. One job per account runs at a time.
   it is hidden (`superseded_by`) instead of being overwritten, because it may be open in a
   window. Whoever goes on typing there gets it back, and has two drafts.
 - **Gone without another one:** the draft stays, says so, and is copied again when it changes.
+- **Encrypted:** the copy of a draft that will be encrypted is, too, see [encrypted mail](encryption.md#writing).
 - **Written in another program:** "Go on writing" makes a draft of the message. Nothing changes on
-  the server until the draft does. What cannot be read completely, such as encrypted drafts,
+  the server until the draft does. What cannot be read completely, such as drafts encrypted to a key that is not here,
   stays where it is. Images from inside the text become attachments. `format=flowed` is joined to
   paragraphs again.
 - **Turning copies off** deletes them. What another program has written stays if it was only

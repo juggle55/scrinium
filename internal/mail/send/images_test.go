@@ -81,7 +81,7 @@ func TestImagesInTheText(t *testing.T) {
 		t.Error("it does not come back")
 	}
 	e.write(id, withImages(cat))
-	_, err := e.service.Queue(ctx, userID, id, When{})
+	_, err := e.service.Queue(ctx, userID, 0, id, When{})
 	e.must(err)
 	e.wait("sent", empty)
 	m := mime.Parse([]byte(e.received[0].data))
@@ -146,7 +146,7 @@ func TestImagesAndTheLimit(t *testing.T) {
 		t.Errorf("what was removed does not fill the disk: %v", err)
 	}
 	e.write(id, withImages(first, second)) // both are back
-	if _, err := e.service.Queue(ctx, userID, id, When{}); !errors.Is(err, ErrTooLarge) {
+	if _, err := e.service.Queue(ctx, userID, 0, id, When{}); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("sending both: %v", err)
 	}
 }
@@ -173,7 +173,7 @@ func TestDraftWithImagesThereAndBack(t *testing.T) {
 		Images:      []mime.InlineImage{{Upload: 7, Type: "image/png", Width: 3000, Data: picture(t, 0)}, {Upload: 8, Type: "image/png", Width: 3000, Data: picture(t, 1)}},
 		Attachments: []mime.Attachment{{Name: "a.txt", Data: []byte("a")}}}.BuildDraft(mime.Recipients{To: "bob@x.test"})
 	e.must(err)
-	d, err := e.service.Continue(ctx, userID, e.account, mailsync.DraftPlace{Mailbox: "Drafts", UIDValidity: 1, UID: 1}, func() ([]byte, error) { return raw, nil })
+	d, err := e.service.Continue(ctx, userID, e.account, mailsync.DraftPlace{Mailbox: "Drafts", UIDValidity: 1, UID: 1}, func() (Loaded, error) { return Loaded{Raw: raw}, nil })
 	e.must(err)
 	images := d.Rich.Images()
 	if d.Text != doc.Text() || len(images) != 3 || len(d.Images) != 2 || images[0].Upload != d.Images[0].ID || images[2].Upload != images[0].Upload || images[1].Upload != d.Images[1].ID ||

@@ -34,6 +34,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/find"
 	"github.com/juggle55/scrinium/internal/mail/later"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
@@ -70,6 +71,21 @@ var apiTypes = []struct {
 	{"FactorProof", factorProof{}},
 	{"RecoveryCodes", recoveryCodes{}},
 	{"User", auth.User{}},
+	{"KeyList", keyList{}},
+	{"OwnKey", pgp.Own{}},
+	{"OtherKey", pgp.Other{}},
+	{"NewKey", newKey{}},
+	{"KeyFile", keyFile{}},
+	{"KeyPassphrase", keyPassphrase{}},
+	{"KeyBackup", keyBackup{}},
+	{"NewOtherKeys", newOtherKeys{}},
+	{"KeyAddress", keyAddress{}},
+	{"KeyVerified", keyVerified{}},
+	{"Protection", pgp.Protection{}},
+	{"KeyOffer", pgp.Offer{}},
+	{"KeySource", pgp.Source("")},
+	{"ProtectionState", pgp.State("")},
+	{"SignatureState", pgp.Signature("")},
 	{"UserEntry", auth.UserEntry{}},
 	{"UserList", userList{}},
 	{"UserInvitation", userInvitation{}},

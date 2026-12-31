@@ -28,6 +28,7 @@ func (s *server) endSessions(owner int64, ids []int64) {
 	for _, id := range ids {
 		s.opts.Events.EndSession(owner, id)
 	}
+	s.opts.PGP.Lock(ids...)
 }
 
 // --- what administrators do --------------------------------------------------------
@@ -219,6 +220,7 @@ func (s *server) deleteUser(ctx context.Context, in byID) (out deletedUser, err 
 	s.opts.CalendarEditor.Forget(in.ID)
 	s.opts.TaskEditor.Forget(in.ID)
 	s.opts.Feeds.Forget(in.ID)
+	s.opts.PGP.Forget(in.ID)
 	s.opts.ContactsEditor.Forget(in.ID)
 	return deletedUser{phrase.UserDeleted.Say()}, nil
 }

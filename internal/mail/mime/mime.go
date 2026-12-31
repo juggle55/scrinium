@@ -54,6 +54,13 @@ type Message struct {
 	unquoted    string // for Snippet, if Text comes from HTML with a quotation
 
 	unsubscribing unsubscribing // see Unsubscribe
+
+	// Envelope is set if the message is encrypted or signed, see envelope.go.
+	Envelope Envelope
+	// Secret means that it was encrypted, see Unwrap.
+	Secret bool
+	// openSubject is the one that everybody could read, if Subject is another one.
+	openSubject string
 }
 
 // Address is a name and an email address, of which one may be empty.
@@ -88,7 +95,7 @@ func (m *Message) Invitation() (data, method string, ok bool) {
 
 // Size estimates the memory a message takes.
 func (m *Message) Size() int {
-	n := 1024 + len(m.Text) + len(m.HTML) + len(m.authResults) + len(m.unquoted)
+	n := 1024 + len(m.Envelope.Data) + len(m.Envelope.Signature) + len(m.Text) + len(m.HTML) + len(m.authResults) + len(m.unquoted)
 	for _, u := range m.RemoteImages {
 		n += len(u)
 	}
@@ -123,6 +130,7 @@ func (p *parser) parse(raw []byte) *Message {
 	content := p.walk(header, body, "", 0)
 	p.msg.Text = content.text
 	p.sanitize(content.html)
+	p.findEnvelope(header, body)
 	return p.msg
 }
 

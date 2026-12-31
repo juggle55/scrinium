@@ -15,6 +15,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/later"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -34,11 +35,12 @@ func withMail(opts Options) Options {
 	opts.Tags = tags.NewStore(opts.DB)
 	opts.Unsubscribe = unsubscribe.New(publicnet.Contains, nil)
 	opts.Sync = mailsync.NewManager(opts.Accounts, opts.Mail, opts.Events, mailsync.Options{})
-	opts.Send = send.NewService(opts.DB, opts.Accounts, opts.Sync, opts.Events, send.Options{MaxUpload: 1000})
 	box, err := secrets.New(make([]byte, 32))
 	if err != nil {
 		panic(err)
 	}
+	opts.PGP = pgp.New(opts.DB, box)
+	opts.Send = send.NewService(opts.DB, opts.Accounts, opts.Sync, opts.PGP, opts.Events, send.Options{MaxUpload: 1000})
 	opts.Devices = push.NewStore(opts.DB, box)
 	opts.Shares = shares.NewStore(opts.DB)
 	opts.Push = push.NewService(opts.Devices, opts.Mail, nil, opts.Events, push.Options{})

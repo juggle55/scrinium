@@ -27,6 +27,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/find"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/later"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -52,6 +53,8 @@ type Options struct {
 	Images     *images.Loader
 	Templates  *templates.Store
 	Tags       *tags.Store
+	// PGP has the keys for encrypted mail. The caller runs it.
+	PGP *pgp.Service
 	// Unsubscribe ends newsletters.
 	Unsubscribe *unsubscribe.Client
 	Send        *send.Service

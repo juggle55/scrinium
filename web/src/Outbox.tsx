@@ -4,6 +4,7 @@ import { isReadOnly } from "./accounts.ts";
 import { api, type OutboxItem } from "./api";
 import { showDialog } from "./actions";
 import { compose, openDraft } from "./drafts";
+import { needsPassphrase, unlockFirst } from "./unlocking";
 import { dateTime, pickedTime } from "./format";
 import { say, t } from "./i18n";
 import { mailAccountsQuery, draftsQuery, outboxQuery } from "./queries";
@@ -13,7 +14,7 @@ import { errorBox, errorText } from "./ui/classes";
 export function Drafts() {
   const drafts = useQuery(draftsQuery);
   const accounts = useQuery(mailAccountsQuery);
-  const goOn = useMutation({ mutationFn: compose });
+  const goOn = useMutation({ mutationFn: compose, onError: (err, what) => void unlockFirst(err, () => goOn.mutate(what)) });
   if (drafts.isError) {
     return <p className={errorBox}>{t.outbox.draftsFailed({ reason: drafts.error.message })}</p>;
   }
@@ -25,7 +26,7 @@ export function Drafts() {
       <p className="text-14 text-muted">
         {drafts.data.length === 0 ? t.outbox.noDrafts : t.outbox.draftsStored}
       </p>
-      {goOn.isError && (
+      {goOn.isError && !needsPassphrase(goOn.error) && (
         <p role="alert" className={errorBox}>
           {goOn.error.message}
         </p>
@@ -105,8 +106,8 @@ function Item({ item }: { item: OutboxItem }) {
     queryClient.invalidateQueries({ queryKey: outboxQuery.queryKey });
     queryClient.invalidateQueries({ queryKey: draftsQuery.queryKey });
   };
-  const retry = useMutation({ mutationFn: () => api.retryOutbox(item.id), onSettled });
-  const reschedule = useMutation({ mutationFn: (at: string) => api.rescheduleOutbox(item.id, { at }), onSettled });
+  const retry = useMutation({ mutationFn: () => api.retryOutbox(item.id), onSettled, onError: (err) => void unlockFirst(err, () => retry.mutate()) });
+  const reschedule = useMutation({ mutationFn: (at: string) => api.rescheduleOutbox(item.id, { at }), onSettled, onError: (err, at) => void unlockFirst(err, () => reschedule.mutate(at)) });
   const discard = useMutation({ mutationFn: () => api.discardOutbox(item.id), onSettled });
   const edit = useMutation({
     mutationFn: () => api.editOutbox(item.id),
@@ -114,7 +115,7 @@ function Item({ item }: { item: OutboxItem }) {
     onSettled,
   });
   const busy = item.state === "sending" || retry.isPending || reschedule.isPending || discard.isPending || edit.isPending;
-  const error = retry.error ?? reschedule.error ?? discard.error ?? edit.error;
+  const error = [retry.error, reschedule.error].find((e) => e && !needsPassphrase(e)) ?? discard.error ?? edit.error;
   const attention = item.state === "failed" || item.state === "unclear";
   /** Nothing goes out, whatever the user does here. */
   const stays = isReadOnly(item, useQuery(mailAccountsQuery).data);

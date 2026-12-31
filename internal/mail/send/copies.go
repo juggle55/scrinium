@@ -17,6 +17,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/send/queries"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/retry"
@@ -358,7 +359,7 @@ func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, a
 				here = true
 				continue
 			}
-			others = append(others, foreign{place, raw, sum})
+			others = append(others, foreign{place, raw, sum, false})
 		}
 	}
 	for _, c := range unconfirmed {
@@ -412,8 +413,55 @@ func (s *Service) forgetCopies(ctx context.Context, draftID int64, ids []int64, 
 	})
 }
 
+// Loaded is a message from the server. Open is what it says, if it was encrypted.
+type Loaded struct{ Raw, Open []byte }
+
+// errOtherSender means that a draft has changed while its copy was prepared.
+var errOtherSender = errors.New("the draft comes from another address by now")
+
+// draftSeal encrypts the copy of a draft, if the user wants that. It is made before the transaction: there is only one connection
+// to the database.
+type draftSeal struct {
+	mime.Seal
+	from string
+}
+
+func (s *Service) draftSeal(ctx context.Context, d source) (*draftSeal, error) {
+	if !d.Encrypt {
+		return nil, nil
+	}
+	from, err := getSender(ctx, s.q, d.userID, d.SenderID)
+	if err == nil && from.id == 0 {
+		from, err = mainSender(ctx, s.q, d.AccountID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	seal, err := s.pgp.DraftSealer(ctx, d.userID, from.address)
+	return &draftSeal{seal, from.address}, err
+}
+
 // storeCopy puts a new version next to the old one.
 func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d source) error {
+	seal, err := s.draftSeal(ctx, d)
+	if errors.Is(err, pgp.ErrNoOwnKey) {
+		// Better none than one that everybody at the provider can read. The next change tries again.
+		if d.Notice != CopyRefused {
+			defer s.draftsChanged(d.userID)
+		}
+		return s.q.CopyFailed(ctx, queries.CopyFailedParams{Copied: d.version, Notice: string(CopyRefused), ID: d.ID})
+	} else if err != nil {
+		return err
+	}
+	err = s.storeSealed(ctx, folder, d, seal)
+	if errors.Is(err, errOtherSender) {
+		s.pokeCopies() // it is due again
+		return nil
+	}
+	return err
+}
+
+func (s *Service) storeSealed(ctx context.Context, folder *mailsync.DraftFolder, d source, seal *draftSeal) error {
 	var raw []byte
 	var copyID int64
 	var date time.Time
@@ -435,6 +483,9 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 				return err
 			}
 		}
+		if d.Encrypt && (seal == nil || seal.from != from.address) {
+			return errOtherSender
+		}
 		if d.messageID == "" {
 			if d.messageID, err = mime.NewMessageID(from.address); err != nil {
 				return err
@@ -450,6 +501,11 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 		}
 		if raw, err = o.BuildDraft(mime.Recipients{To: d.To, Cc: d.Cc, Bcc: d.Bcc}); err != nil {
 			return err
+		}
+		if d.Encrypt {
+			if raw, err = seal.Seal.Seal(raw); err != nil {
+				return err
+			}
 		}
 		// Before the server gets it, so that nothing is there that nobody knows.
 		copyID, err = q.AddCopy(ctx, queries.AddCopyParams{AccountID: d.AccountID, DraftID: known(d.ID), MessageID: d.messageID, Digest: digest(raw)})
@@ -581,6 +637,7 @@ type foreign struct {
 	place  mailsync.DraftPlace
 	raw    []byte
 	digest string
+	secret bool // it was encrypted, and raw is what was in it
 }
 
 // takeOver makes drafts of the versions that another program has stored in place
@@ -653,7 +710,7 @@ func (s *Service) adopt(ctx context.Context, q *queries.Queries, userID, account
 		UserID: userID, AccountID: known(accountID), SenderID: orNull(senderID),
 		ToText: u.Typed.To, CcText: u.Typed.Cc, BccText: u.Typed.Bcc, Subject: u.Subject, Body: text, Rich: formatted,
 		InReplyTo: u.InReplyTo, Refs: strings.Join(u.References, " "), CreatedAt: db.Timestamp(time.Now()), UpdatedAt: db.Timestamp(at),
-		MessageID: messageID, CopyDigest: v.digest, Notice: string(notice),
+		MessageID: messageID, CopyDigest: v.digest, Notice: string(notice), Encrypt: v.secret,
 	}); err != nil {
 		return 0, err
 	}
@@ -714,15 +771,19 @@ func senderOf(ctx context.Context, q *queries.Queries, accountID int64, address 
 // Continue returns the draft for a message in the Drafts folder. If it was
 // written by another program, a draft is made of it, and load has to return the
 // message. Nothing changes on the server until the user changes the draft.
-func (s *Service) Continue(ctx context.Context, userID, accountID int64, place mailsync.DraftPlace, load func() ([]byte, error)) (d Draft, err error) {
+func (s *Service) Continue(ctx context.Context, userID, accountID int64, place mailsync.DraftPlace, load func() (Loaded, error)) (d Draft, err error) {
 	if id, err := s.draftAt(ctx, s.q, accountID, place); err != nil {
 		return d, err
 	} else if id != 0 {
 		return s.Draft(ctx, userID, id)
 	}
-	raw, err := load()
+	found, err := load()
 	if err != nil {
 		return d, err
+	}
+	raw, secret := found.Raw, found.Open != nil
+	if secret {
+		raw = found.Open
 	}
 	created := false
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
@@ -743,7 +804,7 @@ func (s *Service) Continue(ctx context.Context, userID, accountID int64, place m
 			if taken {
 				u.MessageID = ""
 			}
-			if id, err = s.adopt(ctx, q, userID, accountID, foreign{place, raw, digest(raw)}, u.MessageID, NoNotice); err != nil {
+			if id, err = s.adopt(ctx, q, userID, accountID, foreign{place, raw, digest(found.Raw), secret}, u.MessageID, NoNotice); err != nil {
 				return err
 			}
 			created = true

@@ -23,6 +23,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/mail/tags"
@@ -139,6 +140,7 @@ func explain(err error) (status int, text phrase.Text) {
 	var notTested *push.TestError
 	var elsewhere *otherAddress
 	var feed *feeds.Error
+	var changed *pgp.Changed
 	switch {
 	case db.IsFull(err):
 		slog.Error("the disk is full", "err", err)
@@ -217,6 +219,26 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusForbidden, phrase.OnlyOwner.Say()
 	case errors.Is(err, accounts.ErrReadOnly):
 		return http.StatusForbidden, phrase.AccountReadOnly.Say()
+	case errors.As(err, &changed):
+		end := func(fingerprint string) string { return fingerprint[max(0, len(fingerprint)-8):] }
+		return http.StatusConflict, phrase.KeyChanged.Say(changed.Address, end(changed.Before), end(changed.Now))
+	case errors.Is(err, pgp.ErrNotFound):
+		return http.StatusNotFound, phrase.NoSuchKey.Say()
+	// Not 401: the session is all right.
+	case errors.Is(err, pgp.ErrLocked):
+		return http.StatusForbidden, phrase.UnlockFirst.Say()
+	case errors.Is(err, pgp.ErrPassphrase):
+		return http.StatusBadRequest, phrase.WrongPassphrase.Say()
+	case errors.Is(err, pgp.ErrNoOwnKey):
+		return http.StatusBadRequest, phrase.NoOwnKey.Say()
+	case errors.Is(err, pgp.ErrNoKeyFound):
+		return http.StatusBadRequest, phrase.NoKeyInFile.Say()
+	case errors.Is(err, pgp.ErrUnusable):
+		return http.StatusBadRequest, phrase.KeyUnusable.Say()
+	case errors.Is(err, pgp.ErrKnown):
+		return http.StatusConflict, phrase.KeyThere.Say()
+	case errors.Is(err, pgp.ErrNotPublished):
+		return http.StatusNotFound, phrase.KeyNotPublished.Say()
 	case errors.Is(err, tags.ErrNotFound):
 		return http.StatusNotFound, phrase.NoTag.Say()
 	case errors.Is(err, accounts.ErrNoPicture):

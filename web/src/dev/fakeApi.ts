@@ -6,7 +6,7 @@ import type {
   Account, AccountChange, AccountIcon, AccountOrder, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, MailServerOf, ContactDetails, ContactGroup,
   ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccountStatus, DAVSettings, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
   FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundMailServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
-  Confirmation, NewAccount, NewPasskeyRequest, NewSender, NewTag, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
+  Confirmation, KeyOffer, NewAccount, Protection, NewPasskeyRequest, NewSender, NewTag, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
   ReceivedShare, RenamedFolder, RichText, Role, SearchRequest, SendRequest, SendResponse, Sender, SenderChange, ServerText, Share, ShareChange, ShareLogEntry, Sharing,
   SignInResponse, SignInResult, Status, Tag, TagList, TagOrder, Template, UnsubscribeAnswer, UnsubscribeRequest, Upload, View, ViewSummary,
 } from "../apiTypes.ts";
@@ -19,6 +19,7 @@ import { fakeContacts } from "./fakeContacts.ts";
 import { asNull, day, hour, more, now, Refused, refused, sample, text, type Stored } from "./fakeData.ts";
 import { fakeDuplicates } from "./fakeDuplicates.ts";
 import { fakeGroups } from "./fakeGroups.ts";
+import { fakeKeys } from "./fakeKeys.ts";
 import { fakeLater } from "./fakeLater.ts";
 import { fakeRules, type RuleOptions } from "./fakeRules.ts";
 import { fakeTasks, placeOf, refOf } from "./fakeTasks.ts";
@@ -73,6 +74,14 @@ export type Options = {
   /** Their names, and who else there is: "locked", or "invited". */
   users?: Record<string, "" | "locked" | "invited">;
   /** The backups that Scrinium makes: "off", none yet, "made", or the last one "failed". */
+  /** Robin's key for encrypted mail. Its passphrase is "correct horse battery". */
+  keys?: "locked" | "unlocked";
+  /** Addresses whose keys Robin has. */
+  otherKeys?: string[];
+  /** Messages that are encrypted or signed. "locked" is one that can be read once the key is open. */
+  protections?: Record<number, Protection>;
+  /** Messages with the key of their sender. */
+  offers?: Record<number, KeyOffer>;
   backups?: "off" | "none" | "made" | "failed";
   /** The server knows its address, so there can be invitations. */
   publicUrl?: boolean;
@@ -182,7 +191,7 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, keys, otherKeys = [], protections = {}, offers = {}, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), ...asForAll, dav: null,
@@ -537,6 +546,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       .slice(0, 5)
       .map(({ id, mailboxId, accountId, subject, receivedAt }) => ({ id, mailboxId, accountId, subject, receivedAt, sent: roleOf(mailboxId) === "sent" }));
   }
+  const envelopes = fakeKeys({ keys, otherKeys, protections, offers, secretKey, unconfirmed: () => confirmFirst, changed: () => publish("keys.changed", {}) });
   const people = fakeUsers({ users: others, admins, out, setupCode, publicUrl, tooManyAttempts, backups, twoSteps, secretKey, unconfirmed: () => confirmFirst, ended: () => publish("session.ended", {}) });
   const davStatuses = (): DAVAccountStatus[] =>
     accounts.filter((a) => a.dav).map((a) => {
@@ -612,6 +622,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     const aboutLater = later.answer(method, path, body);
     if (aboutLater) {
       return aboutLater.body;
+    }
+    const aboutKeys = envelopes.answer(method, path, query, body);
+    if (aboutKeys !== undefined) {
+      return aboutKeys;
     }
     const aboutDuplicates = lookSame.answer(method, path, body);
     if (aboutDuplicates) {
@@ -760,14 +774,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
           return refused(502, { error: [{ code: "endRefused", text: "news.example.org has refused it (error 404).", values: { host: "news.example.org", status: "404" } }] });
         }
         if (way === "mail") {
-          drafts.push({ id: ++lastDraft, accountId: 1, senderId: 10, to: newsletters[id].mail ?? "", cc: "", bcc: "", rich: null, subject: "unsubscribe", text: "", attachments: [], images: [], updatedAt: new Date(now).toISOString(), notice: "" });
+          drafts.push({ id: ++lastDraft, accountId: 1, senderId: 10, to: newsletters[id].mail ?? "", cc: "", bcc: "", rich: null, subject: "unsubscribe", text: "", attachments: [], images: [], updatedAt: new Date(now).toISOString(), notice: "", encrypt: false, sign: false, quotesSecret: false });
           return { draftId: lastDraft } satisfies UnsubscribeAnswer;
         }
         newsletters[id].done = { way, at: new Date(now).toISOString() };
         return {} satisfies UnsubscribeAnswer;
       }
       case "POST /messages/actions": return act(body as ActionRequest);
-      case "GET /messages/#": return message && detail(message);
+      case "GET /messages/#": return message && envelopes.protect(detail(message));
       case "GET /messages/#/conversation": return message && conversationOf(id).map((m): ConversationMessage => ({ ...m, me: roleOf(m.mailboxId) === "sent" }));
       case "POST /messages/#/opened":
         if (message && !message.seen) {
@@ -821,10 +835,14 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "POST /drafts": {
         const from = body as { mode: string; accountId?: number; senderId?: number; messageId?: number };
         const answered = messages.find((m) => m.id === from.messageId);
+        if (answered && envelopes.closed(answered.id)) {
+          return envelopes.unlockFirst();
+        }
         const accountId = from.accountId ?? accounts.find((a) => a.id === answered?.accountId)?.id ?? 1; // nobody writes for others
         const d: Draft = {
           id: ++lastDraft, accountId, senderId: from.senderId ?? accountId * 10, to: answered && from.mode !== "forward" ? `${answered.fromName} <${answered.fromAddr}>` : "", cc: "", bcc: "", rich: null,
           subject: answered ? `${from.mode === "forward" ? "Fwd" : "Re"}: ${answered.subject}` : "", text: answered ? more.quoted : "", attachments: [], images: [], updatedAt: new Date(now).toISOString(), notice: "",
+          encrypt: envelopes.secret(from.messageId), sign: envelopes.secret(from.messageId), quotesSecret: envelopes.secret(from.messageId),
         };
         if (settings.formatting) {
           d.rich = toRich(d.text);
@@ -859,6 +877,10 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         const d = remove(draftId);
         if (!d) {
           return undefined;
+        }
+        if (envelopes.mustUnlock(d)) {
+          drafts.push(d);
+          return envelopes.unlockFirst();
         }
         if (!d.to.includes("@")) {
           drafts.push(d);

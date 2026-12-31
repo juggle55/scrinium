@@ -478,6 +478,38 @@ func (q *Queries) MessageOwners(ctx context.Context, ids string) ([]MessageOwner
 	return items, nil
 }
 
+const otherKeyOwners = `-- name: OtherKeyOwners :many
+SELECT id, user_id FROM pgp_others WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type OtherKeyOwnersRow struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) OtherKeyOwners(ctx context.Context, ids string) ([]OtherKeyOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, otherKeyOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OtherKeyOwnersRow
+	for rows.Next() {
+		var i OtherKeyOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const outgoingOwners = `-- name: OutgoingOwners :many
 SELECT id, user_id FROM outbox WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 `
@@ -496,6 +528,38 @@ func (q *Queries) OutgoingOwners(ctx context.Context, ids string) ([]OutgoingOwn
 	var items []OutgoingOwnersRow
 	for rows.Next() {
 		var i OutgoingOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ownKeyOwners = `-- name: OwnKeyOwners :many
+SELECT id, user_id FROM pgp_keys WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type OwnKeyOwnersRow struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) OwnKeyOwners(ctx context.Context, ids string) ([]OwnKeyOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, ownKeyOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OwnKeyOwnersRow
+	for rows.Next() {
+		var i OwnKeyOwnersRow
 		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
 			return nil, err
 		}

@@ -112,7 +112,7 @@ func (q *Queries) MadeAt(ctx context.Context) (string, error) {
 
 const sealed = `-- name: Sealed :many
 SELECT CAST(secret_enc AS BLOB) AS sealed FROM logins WHERE secret_enc IS NOT NULL
-UNION ALL SELECT address_enc FROM subscriptions
+UNION ALL SELECT address_enc FROM subscriptions UNION ALL SELECT key_enc FROM pgp_keys
 `
 
 // Everything that needs the secret key, apart from what a restore removes or Scrinium makes anew.

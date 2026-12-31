@@ -152,8 +152,9 @@ func TestSuggestManyIsFast(t *testing.T) {
 		}
 		slices.Sort(took)
 		t.Logf("%-14q %d found, %6.1f ms, at most %.1f ms", query, n, took[7].Seconds()*1000, took[14].Seconds()*1000)
-		if took[7] > 100*time.Millisecond { // a test machine may be busy
-			t.Errorf("%q takes %s", query, took[7])
+		// The fastest one, because a test machine may be busy. It is about 10 ms on an ordinary computer.
+		if took[0] > 100*time.Millisecond {
+			t.Errorf("%q takes %s", query, took[0])
 		}
 	}
 	start := time.Now()

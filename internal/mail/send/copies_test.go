@@ -29,6 +29,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/imaptest"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
@@ -190,7 +191,7 @@ func (b *box) connect(t *testing.T) {
 	e.must(err)
 	key, err := secrets.New(make([]byte, 32))
 	e.must(err)
-	e.store = accounts.NewStore(e.db, key)
+	e.store, e.keys = accounts.NewStore(e.db, key), pgp.New(e.db, key)
 	host, port, err := net.SplitHostPort(b.addr)
 	e.must(err)
 	var n int
@@ -201,7 +202,7 @@ func (b *box) connect(t *testing.T) {
 	b.manager = mailsync.NewManager(e.store, cache.NewStore(e.db), e.hub, mailsync.Options{Poll: 50 * time.Millisecond, MinBackoff: 10 * time.Millisecond})
 	e.must(b.manager.Start())
 	t.Cleanup(b.manager.Close)
-	e.service = NewService(e.db, e.store, b.manager, e.hub, Options{MaxUpload: 10_000, MinBackoff: time.Millisecond, CopyDelay: time.Nanosecond})
+	e.service = NewService(e.db, e.store, b.manager, e.keys, e.hub, Options{MaxUpload: 10_000, MinBackoff: time.Millisecond, CopyDelay: time.Nanosecond})
 }
 
 // run does what is due now, one after the other, and compares all drafts.
@@ -817,7 +818,7 @@ func (b *box) tryContinue(subject string) (Draft, error) {
 	l, err := cache.NewStore(b.db).Locate(ctx, userID, id)
 	b.must(err)
 	return b.service.Continue(ctx, userID, l.AccountID, mailsync.DraftPlace{Mailbox: l.Mailbox, UIDValidity: l.UIDValidity, UID: l.UID},
-		func() ([]byte, error) { return b.manager.Source(ctx, l) })
+		func() (Loaded, error) { raw, err := b.manager.Source(ctx, l); return Loaded{Raw: raw}, err })
 }
 
 func TestGoingOnWithADraftFromElsewhere(t *testing.T) {
@@ -851,7 +852,7 @@ func TestGoingOnWithADraftFromElsewhere(t *testing.T) {
 			t.Errorf("copy = %+v", now.Message)
 		}
 		b.synced()
-		_, err := b.service.Queue(ctx, userID, d.ID, When{At: time.Now().Add(time.Hour)})
+		_, err := b.service.Queue(ctx, userID, 0, d.ID, When{At: time.Now().Add(time.Hour)})
 		b.must(err)
 		if _, err := b.tryContinue("ours now"); !errors.Is(err, ErrWaiting) {
 			t.Errorf("opened while it waits: %v", err)
@@ -917,7 +918,7 @@ func TestCopyOfASentMessageIsDeleted(t *testing.T) {
 	ctx := context.Background()
 	id := b.write("one")
 	b.mustRun()
-	item, err := b.service.Queue(ctx, userID, id, When{})
+	item, err := b.service.Queue(ctx, userID, 0, id, When{})
 	b.must(err)
 	b.must(b.service.storeSuccess(ctx, message{id: item, userID: userID}, true))
 	b.mustRun()

@@ -2,6 +2,13 @@
 
 ## v0.20.0
 
+- **Encrypted mail with OpenPGP,** as in Thunderbird and GnuPG. Make a key in the new settings under "Encryption", or bring yours. It is on your server, and only your passphrase opens it, once for each login.
+  Download a backup of it: without the key, encrypted mail can never be read again.
+- **Reading it:** encrypted messages open after the passphrase, with their attachments. Below the sender it says whether the signature is right, and whether you have compared the key.
+- **Writing it:** "Encrypt" and "Sign" in the form, once you have a key. Answers to encrypted mail are encrypted, and so are copies of such drafts on the mail server.
+- **Keys of others** come with their mail, from their domain, or from a file. If someone has another key than before, Scrinium asks first.
+- **Good to know about it:** the subject and the addresses are not encrypted, the search does not look into encrypted mail, and whoever controls the running server could read along. More is in
+  [Encrypted mail](docs/encryption.md).
 - **Login in two steps:** after the password, Scrinium asks for a code from an app on your phone, such as Aegis, Google Authenticator or your password manager. Turn it on in the settings under "Security": scan
   a QR code and enter the first code. Passkeys need no code.
 - **Ten recovery codes** get you in if you lose the app. Each works once.

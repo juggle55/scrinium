@@ -33,6 +33,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/find"
 	"github.com/juggle55/scrinium/internal/mail/images"
 	"github.com/juggle55/scrinium/internal/mail/later"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -180,7 +181,9 @@ func run() error {
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("start sync: %w", err)
 	}
-	sender := send.NewService(database, accountStore, manager, hub, send.Options{MaxUpload: cfg.MaxUpload})
+	keys := pgp.New(database, box)
+	go keys.Run(ctx)
+	sender := send.NewService(database, accountStore, manager, keys, hub, send.Options{MaxUpload: cfg.MaxUpload})
 	defer sender.Close() // before the sync, which stores the copies
 	if err := sender.Start(); err != nil {
 		return fmt.Errorf("start sending: %w", err)
@@ -236,6 +239,7 @@ func run() error {
 			Images:          images.NewLoader(),
 			Templates:       templates.NewStore(database),
 			Tags:            tags.NewStore(database),
+			PGP:             keys,
 			Unsubscribe:     unsubscribe.New(publicnet.Contains, nil),
 			Send:            sender,
 			Later:           putOff,

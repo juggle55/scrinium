@@ -48,6 +48,8 @@ type Dialog =
   | { kind: "remindMe"; onPick: (remind: Remind) => void }
   /** Asks who is there, and then goes on. */
   | { kind: "identity"; run: () => void }
+  /** Asks for the passphrase of the user's key, and then goes on. */
+  | { kind: "passphrase"; run?: () => void }
   /** With whom to share something. */
   | { kind: "share"; target: ShareTarget }
   /** Asks for a template. */

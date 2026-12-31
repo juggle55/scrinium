@@ -29,7 +29,7 @@ import { besideForm, chosenAccount, readPlace, type Open } from "./place.ts";
 import { localeQuery, localesQuery, mailboxesQuery, preferencesQuery } from "./queries";
 import { moveOn, usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
-import { loadUser, meKey, needsSetup } from "./session";
+import { meQuery, needsSetup } from "./session";
 import { areasOf } from "./settings/areas.ts";
 import SettingsPage from "./settings/SettingsPage";
 import Setup from "./Setup";
@@ -45,7 +45,7 @@ import { useChosenShare } from "./useShares";
 import { useWrite } from "./write";
 
 export default function App() {
-  const me = useQuery({ queryKey: meKey, queryFn: loadUser });
+  const me = useQuery(meQuery);
   const invited = /^\/invite\/?$/.test(usePath());
   const preferences = useQuery({ ...preferencesQuery, enabled: !!me.data });
   const locales = useQuery(localesQuery);

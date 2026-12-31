@@ -1,4 +1,4 @@
-import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, queryOptions, type QueryKey } from "@tanstack/react-query";
 import { api, ApiError, isBadRequest, isUnauthorized, type User } from "./api";
 import { moveOn, stay } from "./router.ts";
 import { createStore } from "./store";
@@ -23,6 +23,18 @@ export async function loadUser(): Promise<User | null> {
     throw err;
   }
 }
+
+/** Who is logged in. If this is the first to notice that nobody is, the page is held as in setUser. */
+export const meQuery = queryOptions({
+  queryKey: meKey,
+  queryFn: async () => {
+    const user = await loadUser();
+    if (!user) {
+      stay();
+    }
+    return user;
+  },
+});
 
 /** What belongs to nobody: who is logged in, and the languages. */
 const stays = (key: QueryKey) => key[0] === meKey[0] || key[0] === "locales";

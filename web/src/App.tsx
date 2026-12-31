@@ -2,13 +2,10 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { showDialog } from "./actions";
 import { ApiError, type User } from "./api";
-import CalendarPage from "./calendar/CalendarPage";
 import type { PageState as CalendarState } from "./calendar/events";
 import { forgetToday } from "./calendar/todayHidden";
 import { forgetClosedLists } from "./closedLists";
 import { forgetOpenAccounts } from "./frame/openAccounts";
-import Compose from "./Compose";
-import ContactsPage from "./contacts/ContactsPage";
 import type { PageState as ContactState } from "./contacts/edit";
 import { storing, type PageState as WritingState } from "./drafts";
 import fontUrl from "./fonts/InterVariable.woff2";
@@ -19,6 +16,7 @@ import { saveOfflinePage } from "./install";
 import Invite from "./Invite";
 import Later from "./LaterPage";
 import { useLiveUpdates } from "./live";
+import { loadedLater, loadWhenIdle } from "./loadedLater";
 import Login from "./Login";
 import { lookOf } from "./look.ts";
 import MailPage from "./MailPage";
@@ -31,18 +29,23 @@ import { moveOn, usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
 import { meQuery, needsSetup } from "./session";
 import { areasOf } from "./settings/areas.ts";
-import SettingsPage from "./settings/SettingsPage";
 import Setup from "./Setup";
 import { useShortcuts } from "./shortcuts";
 import { FindMessage } from "./tasks/FindMessage";
 import { refOf } from "./tasks/message.ts";
 import { readTasks } from "./tasks/tasks.ts";
-import TasksPage from "./tasks/TasksPage";
 import type { PageState as TaskState } from "./tasks/useTasks.ts";
 import { colorsOf, useShown } from "./themes";
 import { errorBox } from "./ui/classes";
 import { useChosenShare } from "./useShares";
 import { useWrite } from "./write";
+
+// What the inbox does not need. The order is that in which they are loaded once it is there.
+const Compose = loadedLater(() => import("./Compose"));
+const CalendarPage = loadedLater(() => import("./calendar/CalendarPage"));
+const ContactsPage = loadedLater(() => import("./contacts/ContactsPage"));
+const TasksPage = loadedLater(() => import("./tasks/TasksPage"));
+const SettingsPage = loadedLater(() => import("./settings/SettingsPage"));
 
 export default function App() {
   const me = useQuery(meQuery);
@@ -114,6 +117,7 @@ function Shell({ user }: { user: User }) {
   useFailedButton();
   // What was written before the session ended, or before a reload, also if its form is not open any more.
   useEffect(() => storing.resume(), []);
+  useEffect(() => loadWhenIdle([Compose, CalendarPage, ContactsPage, TasksPage, SettingsPage]), []);
   const path = usePath();
   const place = readPlace(path, areasOf(user));
   const searching = /^\/search\/?$/.test(place.path);

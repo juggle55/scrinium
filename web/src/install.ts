@@ -31,10 +31,14 @@ export function failedAction(link: string): Button | undefined {
   return failed === "archive" || failed === "seen" || failed === "later" ? failed : undefined;
 }
 
+/** The same for this time. The address says it only until startApp has cleaned it up, which is before the settings are loaded. */
+export let returned = false;
+
 /** Once, before anything is rendered: browsers make the offer early. */
 export function startApp() {
   const { pathname, search } = window.location;
-  if (isReturn(window.location)) {
+  returned = isReturn(window.location);
+  if (returned) {
     navigate("/settings/accounts", { replace: true, state: {} }); // what is after the "?" goes away, too
   }
   if (failedAction(search)) {

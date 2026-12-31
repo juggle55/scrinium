@@ -4,6 +4,8 @@
 package locale
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -39,6 +41,7 @@ type Language struct {
 	content  map[string]any
 	json     []byte
 	etag     string
+	gzipped  func() []byte
 }
 
 // Set has all languages.
@@ -147,6 +150,7 @@ func read(files fs.FS, dir string) (*Set, error) {
 			return nil, err
 		}
 		l.etag = fmt.Sprintf(`"%x"`, sha256.Sum256(l.json))
+		l.gzipped = sync.OnceValue(func() []byte { return zip(l.json) })
 	}
 	// English first, so that the order is always the same.
 	others := slices.DeleteFunc(slices.Sorted(maps.Keys(set.languages)), func(code string) bool { return code == Source })
@@ -307,6 +311,20 @@ func List() []Info {
 
 // JSON returns a language for the browser, and what identifies this version.
 func (l *Language) JSON() (data []byte, etag string) { return l.json, l.etag }
+
+// Gzip returns the same as JSON, compressed when it is asked for the first time. It is another
+// answer to a browser, so it has another etag.
+func (l *Language) Gzip() (data []byte, etag string) {
+	return l.gzipped(), strings.TrimSuffix(l.etag, `"`) + `-gzip"`
+}
+
+func zip(data []byte) []byte {
+	var out bytes.Buffer
+	w, _ := gzip.NewWriterLevel(&out, gzip.BestCompression) // the level is right
+	w.Write(data)                                           //nolint:errcheck // a buffer takes everything
+	w.Close()                                               //nolint:errcheck
+	return out.Bytes()
+}
 
 // Text returns a text in this language, otherwise in English.
 func (l *Language) Text(key string, args Args) string {

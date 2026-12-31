@@ -40,11 +40,16 @@ func newTestServer(t *testing.T, opts Options) http.Handler {
 func do(h http.Handler, method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Origin", "https://"+req.Host)
+	req.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd") // like a browser
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
+	// Nearly all tests of the API come by here, with what the routes really answer. See compressed.go.
+	if strings.HasPrefix(path, "/api/") && rec.Header().Get("Content-Encoding") != "" {
+		panic(method + " " + path + ": the API must not compress its answers")
+	}
 	return rec
 }
 

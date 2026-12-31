@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "locales": "node scripts/locales.mjs",
     "test": "node scripts/locales.mjs && node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
-    "build": "tsc --noEmit && node scripts/clean-dist.mjs && vite build",
+    "build": "tsc --noEmit && node scripts/clean-dist.mjs && vite build && node scripts/compress.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

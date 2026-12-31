@@ -1,12 +1,16 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -43,6 +47,43 @@ func TestLocales(t *testing.T) {
 		if w := get(path, ""); w.Code != http.StatusNotFound {
 			t.Error(path, w.Code)
 		}
+	}
+}
+
+func TestLocalesAreCompressed(t *testing.T) {
+	t.Parallel()
+	handler := New(Options{Frontend: fstest.MapFS{}})
+	get := func(encoding, etag string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/locales/de.json", nil)
+		r.Header.Set("Accept-Encoding", encoding)
+		r.Header.Set("If-None-Match", etag)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Header().Get("Vary") != "Accept-Encoding" {
+			t.Error("a cache would give everyone the same", w.Header())
+		}
+		return w
+	}
+	plain, small := get("", ""), get("br, gzip", "")
+	if plain.Header().Get("Content-Encoding") != "" || small.Header().Get("Content-Encoding") != "gzip" || small.Header().Get("Content-Type") != "application/json" {
+		t.Error(plain.Header(), small.Header())
+	}
+	if small.Header().Get("Content-Length") != strconv.Itoa(small.Body.Len()) || small.Body.Len() > plain.Body.Len()/2 {
+		t.Error(small.Header(), small.Body.Len())
+	}
+	etag := small.Header().Get("ETag")
+	if etag == plain.Header().Get("ETag") {
+		t.Error("two answers have one etag", etag)
+	}
+	if again := get("gzip", etag); again.Code != http.StatusNotModified || again.Body.Len() > 0 || again.Header().Get("Content-Encoding") != "" {
+		t.Error("loaded again", again.Code, again.Header())
+	}
+	unzip, err := gzip.NewReader(small.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := io.ReadAll(unzip); err != nil || !bytes.Equal(data, plain.Body.Bytes()) {
+		t.Error("something else is in it", err)
 	}
 }
 

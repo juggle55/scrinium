@@ -27,8 +27,13 @@ export function inBrowser(name, at, size, run, options) {
     const { page, api } = await server.open(chrome, at, size, options);
     try {
       await run(page, api);
-      assert.deepEqual(page.complaints(), []);
+      assert.deepEqual(page.complaints().filter((c) => !api.missing && !api.missed.length || !c.includes("a page is missing")), []);
     } catch (err) {
+      // Why a page has not come is only in its console.
+      const why = page.complaints().filter((c) => c.includes("a page is missing"));
+      if (why.length > 0 && api.missed.length === 0) {
+        err.message += `\n${why.join("\n")}`;
+      }
       // What went wrong counts, and not what it does to closing the page.
       await page.close().catch(() => {});
       throw err;

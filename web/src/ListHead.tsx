@@ -36,7 +36,8 @@ export function ListHead({ title, detail, below = false, opens = t.frame.folders
           <Heading className="truncate text-18 leading-[1.375rem] font-bold">{title}</Heading>
           {detail && <p className="truncate text-12 text-muted">{detail}</p>}
         </div>
-        <div className="-mr-2 flex shrink-0">{actions}</div>
+        {/* Without anything in it, it would only pull the title over the edge. */}
+        <div className="-mr-2 flex shrink-0 empty:hidden">{actions}</div>
       </header>
     );
   }
@@ -55,7 +56,7 @@ export function ListHead({ title, detail, below = false, opens = t.frame.folders
         </Heading>
         {/* In a narrow list there is only room for the title. The rail has the account and the number. */}
         {detail && <span className="min-w-0 flex-1 truncate pt-1 text-13 text-muted @max-[20rem]:sr-only">{detail}</span>}
-        {actions && <div className="-mr-2 ml-auto flex shrink-0">{actions}</div>}
+        {actions && <div className="-mr-2 ml-auto flex shrink-0 empty:hidden">{actions}</div>}
       </div>
       {children}
     </header>

@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -172,54 +171,34 @@ type gnupg struct {
 	home string
 }
 
-// keysToTry is more than one for libgcrypt 1.12.0, which Ubuntu 26.04 has. When GnuPG unlocks an imported key for the first time, it computes
-// it again to check it. With that version, this goes wrong for many keys on Curve25519, see https://dev.gnupg.org/T8094, and
-// GnuPG says "Bad passphrase". Whoever has made the key: it depends on its number.
-func keysToTry(t *testing.T) int {
+// withImportedKeys lets GnuPG open something with keys of ours that open imports into it.
+//
+// libgcrypt 1.12.0, which Ubuntu 26.04 has, often cannot use imported keys on Curve25519: it checks the curve first, and computes that the point
+// everyone begins with is not on it, see https://dev.gnupg.org/T8094. GnuPG calls that "Bad passphrase". Whether it happens depends on what
+// is in the memory of gpg-agent, so even on how long the name of its folder is. It is the same with keys that GnuPG has made. So this
+// tries other folders then, and only goes on if gpg-agent notes just this error.
+func withImportedKeys(t *testing.T, open func(g gnupg) error) {
 	t.Helper()
-	version, err := exec.Command("gpg", "--version").Output()
-	must(t, err)
-	if regexp.MustCompile(`(?m)^libgcrypt 1\.12\.0\b`).Match(version) {
-		return 20
+	err := open(newGnuPG(t))
+	if err != nil && !strings.Contains(err.Error(), "Bad passphrase") {
+		t.Fatal(err)
 	}
-	return 1
-}
-
-// withNewKeys lets GnuPG open something with keys of ours that it has imported. open makes new ones each time. If none of them work, but some
-// that GnuPG has made itself do, something is wrong with ours.
-func withNewKeys(t *testing.T, open func() error) {
-	t.Helper()
-	tries := keysToTry(t)
-	var err error
-	for range tries {
-		if err = open(); err == nil {
-			return
+	for longer := 0; err != nil && longer <= 40; longer += 4 {
+		g := newGnuPG(t, strings.Repeat("x", longer))
+		log := filepath.Join(g.home, "agent.log")
+		must(t, os.WriteFile(filepath.Join(g.home, "gpg-agent.conf"), []byte("log-file "+log+"\ndebug crypto,mpi\n"), 0o600))
+		if err = open(g); err != nil {
+			if notes, _ := os.ReadFile(log); !bytes.Contains(notes, []byte("Point 'G' does not belong to curve")) {
+				t.Fatal(err)
+			}
 		}
 	}
-	if tries > 1 && !opensItsOwn(t, tries) {
-		t.Skipf("this GnuPG cannot use any imported key, whoever has made it: %v", err)
+	if err != nil {
+		t.Skipf("libgcrypt miscalculates the curve here, with every key: %v", err)
 	}
-	t.Fatal(err)
 }
 
-// opensItsOwn does the same with keys of GnuPG.
-func opensItsOwn(t *testing.T, tries int) bool {
-	t.Helper()
-	from, to := newGnuPG(t), newGnuPG(t)
-	for i := range tries {
-		name := fmt.Sprintf("own-%d@example.test", i)
-		from.run(nil, "--quick-gen-key", name, "future-default", "default", "never")
-		key, _ := from.run(nil, "--armor", "--export-secret-keys", name)
-		to.run(key, "--import")
-		message, _ := from.run([]byte("x"), "--encrypt", "--recipient", name)
-		if _, _, err := to.try(message, "--decrypt"); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-func newGnuPG(t *testing.T) gnupg {
+func newGnuPG(t *testing.T, name ...string) gnupg {
 	t.Helper()
 	if _, err := exec.LookPath("gpg"); err != nil {
 		if os.Getenv("SCRINIUM_TEST_GNUPG") != "" {
@@ -227,7 +206,7 @@ func newGnuPG(t *testing.T) gnupg {
 		}
 		t.Skip("GnuPG is not installed")
 	}
-	home, err := os.MkdirTemp("", "gpg") // its sockets need a short path
+	home, err := os.MkdirTemp("", "gpg"+strings.Join(name, "")) // its sockets need a short path
 	must(t, err)
 	g := gnupg{t, home}
 	t.Cleanup(func() {
@@ -328,8 +307,7 @@ func TestWithGnuPG(t *testing.T) {
 	}
 
 	// And back: the copy of a key that Scrinium has made.
-	withNewKeys(t, func() error {
-		other := newGnuPG(t)
+	withImportedKeys(t, func(other gnupg) error {
 		key, _ := generate(t, "robin@example.test")
 		other.run(key.Armored, "--import")
 		raw, err := Encrypt(text, []Key{key.Key}, nil, time.Now)

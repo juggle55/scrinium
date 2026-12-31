@@ -18,7 +18,7 @@ your password for Scrinium. The server needs a [secret key](install.md), too.
 the passphrase protects; Thunderbird and GnuPG can read it. A [backup of Scrinium](backup.md) has the key as well.
 
 If GnuPG says "Bad passphrase" after you have imported the key, although the passphrase is right, look at the last line of `gpg --version | head -2`. With libgcrypt 1.12.0, which
-Ubuntu 26.04 has, GnuPG [cannot use many imported keys](https://dev.gnupg.org/T8094), whoever has made them. Version 1.12.1 can.
+Ubuntu 26.04 has, GnuPG [often cannot use imported keys](https://dev.gnupg.org/T8094), whichever program has made them. Version 1.12.1 can.
 
 You enter the passphrase once for each login. The key stays open until you log out or lock it in the settings, and after a restart of Scrinium you enter
 it again.

@@ -416,9 +416,7 @@ func TestWholeMessagesWithGnuPG(t *testing.T) {
 		return out
 	}
 	content := func(part []byte) []byte { _, body, _ := bytes.Cut(part, []byte("\r\n\r\n")); return body }
-	newGnuPG(t) // skips the test without it
-	withNewKeys(t, func() error {
-		g := newGnuPG(t)
+	withImportedKeys(t, func(g gnupg) error {
 		s, _ := newService(t)
 		exchange(t, s)
 		message := func(w Wish) [][]byte {

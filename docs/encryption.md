@@ -58,6 +58,8 @@ the fingerprint on the phone or when you meet, and tick "Fingerprint compared".
 - **The subject, the addresses and the time** are never encrypted.
 - **Drafts** are encrypted on the mail server, if "Encrypt" is on. If a draft was stored there before that, the server has had it. In the database of
   Scrinium, drafts can be read, as always.
+  Once a message is sent, its draft is deleted, but its text can stay in an unused part of the database file for a while. It is in no backup that
+  Scrinium makes.
 - **The search and the previews** do not know what is in encrypted mail, because Scrinium never stores that.
 - **Blind copies** do not work with encrypted mail: the message would show how many there are.
 - **What others share with you** can only be read if it was encrypted to your key, too.

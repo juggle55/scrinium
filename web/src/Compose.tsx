@@ -5,6 +5,7 @@ import { notify, showDialog } from "./actions";
 import { api, isNotFound, type Address, type Draft, type DraftContent } from "./api";
 import { showCaret } from "./caret.ts";
 import { Line, Notice, State } from "./compose/parts";
+import { Protect } from "./compose/Protect";
 import { useFiles } from "./compose/useFiles";
 import { useFormat } from "./compose/useFormat";
 import { useLeaving } from "./compose/useLeaving";
@@ -23,6 +24,7 @@ import { useKeyboard, useScreen } from "./screen";
 import { daysOf } from "./sendLater.ts";
 import { exchangeInRich, exchangeSignature } from "./signature";
 import { useStoreFirst } from "./storeFirst";
+import { needsPassphrase, unlockFirst } from "./unlocking";
 import { Attachment } from "./ui/Attachment";
 import { Button } from "./ui/Button";
 import { errorBox } from "./ui/classes";
@@ -180,8 +182,11 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
         notify(t.compose.sent, false, undo, undefined, undoSeconds);
       }
     },
-    onError: (err) => {
+    onError: (err, at) => {
       sending.current = finished.current = false;
+      if (open.current && unlockFirst(err, () => again.current(at))) {
+        return;
+      }
       if (!open.current) {
         // Whoever has gone on to something else has to hear of it.
         notify(t.compose.notSent({ subject: latest.current.subject || t.noSubject, reason: err.message }), true, () => openDraft(id), t.compose.goOn);
@@ -210,6 +215,9 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   });
   const busy = send.isPending || discard.isPending || keep.isPending;
   const ready = !busy && uploading.length === 0 && !gone;
+  /** By then, the page has been drawn again. */
+  const again = useRef(sendAt);
+  again.current = sendAt;
   const sendLater = () => showDialog({ kind: "sendLater", onPick: sendAt });
   const askToDiscard = () => showDialog({ kind: "confirm", title: t.compose.discardTitle, text: t.compose.discardText, button: t.discard, run: () => discard.mutate() });
   // Nothing can be typed while it is being sent. If that fails, the user goes on where they were.
@@ -289,7 +297,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   const attachButton = <IconButton icon="attachment" label={t.compose.attach} disabled={busy || gone} onClick={() => picker.current?.click()} />;
   const closeButton = <IconButton icon="close" label={t.close} disabled={busy} onClick={close} />;
   const state = <State status={status.state} waiting={waiting} />;
-  const error = send.error ?? discard.error ?? format.error ?? keep.error;
+  const error = (needsPassphrase(send.error) ? null : send.error) ?? discard.error ?? format.error ?? keep.error;
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -378,7 +386,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
             {t.compose.newerElsewhere}
           </Notice>
         ) : (
-          notice && <Notice>{t.compose.notices[notice]}</Notice>
+          notice && <Notice>{notice === "copyRefused" && content.encrypt ? t.encryption.noCopy : t.compose.notices[notice]}</Notice>
         )}
         {status.state === "refused" && !stuck && (
           <p role="alert" className={errorBox}>
@@ -431,6 +439,7 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
         <Line label={t.compose.subject}>
           <Input aria-label={t.compose.subject} value={content.subject} onChange={(e) => change({ subject: e.target.value })} />
         </Line>
+        <Protect content={content} from={sender?.address} quotesSecret={draft.quotesSecret} onChange={change} />
         {content.remind && (
           <div data-remind className="flex flex-wrap items-center gap-x-3 rounded-control bg-selected/50 px-3 text-14">
             <Icon name="bell" size={18} />

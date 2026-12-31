@@ -14,6 +14,7 @@
 
 - [Searching](search.md): what is found, and what depends on your mail server
 - [Calendar, tasks and contacts](calendar.md#changing-events-and-calendars)
+- [Encrypted mail](encryption.md): your key, reading and writing, and what it does not protect
 
 **Taking part**
 

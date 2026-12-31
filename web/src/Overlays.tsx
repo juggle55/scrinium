@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Origin from "./Origin";
+import Passphrase from "./Passphrase";
 import { act, closeDialog, closeNotice, showDialog, useActionState, type Notice, type Target } from "./actions";
 import { api } from "./api";
 import ConfirmIdentity from "./ConfirmIdentity";
@@ -122,6 +123,7 @@ export default function Overlays() {
       {dialog?.kind === "remindMe" && <RemindMe onPick={dialog.onPick} />}
       {dialog?.kind === "share" && <ShareDialog target={dialog.target} />}
       {dialog?.kind === "identity" && <ConfirmIdentity run={dialog.run} />}
+      {dialog?.kind === "passphrase" && <Passphrase run={dialog.run} />}
       {dialog?.kind === "origin" && <Origin message={dialog.message} />}
       {dialog?.kind === "unsubscribe" && dialog.message.unsubscribe && <UnsubscribeDialog message={dialog.message} newsletter={dialog.message.unsubscribe} />}
       {dialog?.kind === "pickTemplate" && <PickTemplate onPick={dialog.onPick} />}

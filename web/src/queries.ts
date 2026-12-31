@@ -42,6 +42,18 @@ export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryF
 export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
 /** What is unread in the views across accounts, for the menu. */
 export const tagsQuery = queryOptions({ queryKey: ["tags"], queryFn: api.listTags });
+export const keysQuery = queryOptions({ queryKey: ["keys"], queryFn: api.listKeys });
+/** After a change of the keys, or once they can be used: what is open can perhaps be read now. */
+export function reloadKeys() {
+  void reloadQueries(queryClient, { queryKey: keysQuery.queryKey });
+  void reloadQueries(queryClient, {
+    queryKey: ["message"],
+    predicate: ({ state }) => {
+      const m = state.data as MessageDetail | undefined;
+      return !!m?.protection || !!m?.senderKey;
+    },
+  });
+}
 export const viewsQuery = queryOptions({ queryKey: ["views"], queryFn: api.listViews });
 export const templatesQuery = queryOptions({ queryKey: ["templates"], queryFn: api.listTemplates });
 export const reloadTemplates = () => void queryClient.invalidateQueries({ queryKey: templatesQuery.queryKey });

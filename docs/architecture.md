@@ -29,6 +29,7 @@ How the parts work, each on a page of its own:
 - [The installed app and its notifications](architecture/notifications.md): the service worker, Web Push, reminders and the number on the icon
 - [Typed routes and queries](architecture/api.md): from the handler in Go to the call in the browser, and the queries of the database
 - [Languages](architecture/languages.md): texts, plurals and what differs between languages
+- [Encrypted mail](architecture/encryption.md): OpenPGP, where the keys are, reading and writing
 - [Security](architecture/security.md): logins, passwords, codes from an app, remote images, unsubscribing and passkeys
 - [Users, read-only connections and sharing](architecture/users.md): administrators, invitations, read-only connections and sharing
 - [One account for mail, calendars and contacts](architecture/accounts.md): what an account is, its logins, finding a server and the built-in calendar server
@@ -85,6 +86,7 @@ internal/mail/later        putting mail away, and reminding of what nobody has a
 internal/mail/managesieve  client for the scripts of a mail server
 internal/mail/mime         parsing and building messages, cleaning HTML, checking senders
 internal/mail/rich         formatted text that the user writes
+internal/mail/pgp          keys for encrypted mail, encrypting and signing
 internal/mail/rules        rules and holiday replies, as scripts on the mail server
 internal/mail/send         drafts, outbox, sending over SMTP
 internal/mail/sync         IMAP sync engine, opening and changing messages
@@ -113,6 +115,7 @@ internal/webauthn          checking passkeys
 | Database | SQLite via `modernc.org/sqlite` (pure Go) | WAL mode; FTS5 for search |
 | IMAP | `github.com/emersion/go-imap/v2` (`imapclient`) | **Pre-release (beta)**: pin an exact version, test every upgrade against Dovecot |
 | MIME | `github.com/emersion/go-message` | Parsing and building messages; already a dependency of go-imap. Import `go-message/charset` for legacy charsets |
+| OpenPGP | `github.com/ProtonMail/go-crypto` | Encrypted mail. Go's own package is frozen and knows no modern keys. It needs `cloudflare/circl`, and both are pure Go |
 | MIME fallback | `github.com/jhillyerd/enmime` | Only if go-message fails on too much real-world mail: more tolerant, but more dependencies |
 | SMTP | `github.com/emersion/go-smtp`, `go-sasl` | `net/smtp` is frozen. XOAUTH2 is a few lines on top of go-sasl |
 | HTML sanitizing | `github.com/microcosm-cc/bluemonday` | Server side, before mail reaches the browser |
@@ -376,3 +379,7 @@ internal/webauthn          checking passkeys
 | 2026-12-31 | No browser is trusted after a code, and administrators cannot demand the second factor | A login lasts until 30 days without use, so the code is asked for rarely. A trusted browser would be one more thing that gives access. Demanding it would lock people out who have no app |
 | 2026-12-31 | Wrong codes have a limit of their own, and recovery codes count only for the address | There are only a million codes, so waiting has to take longer than after wrong passwords. Whoever knows the password must not be able to keep the user out |
 | 2026-12-31 | QR codes are drawn by about 200 lines of our own in the browser | One picture is not worth a dependency, and the key goes nowhere else |
+| 2026-12-31 | Encrypted mail with OpenPGP, not S/MIME | Everyone can make a key, without an authority that has to give out a certificate for each address. GnuPG and Thunderbird know it |
+| 2026-12-31 | The private key is on the server, behind a passphrase that is entered once for each login | Messages are parsed, sanitized and built there. In the browser it would need a second mail reader and a large library, from a server that could change both. It protects from the provider and from a stolen backup, not from whoever runs the server, and the settings say so |
+| 2026-12-31 | Keys are asked for at the domain of an address, and not at key servers | Nobody else should learn who writes to whom, and anyone can put a key with any name on a key server |
+| 2026-12-31 | The subject is not encrypted | Few programs besides Thunderbird read it, and lists would show dots, also those of Scrinium. The form says that it can be read |

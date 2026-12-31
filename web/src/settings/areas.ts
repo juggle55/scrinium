@@ -6,7 +6,7 @@
 import type { User } from "../apiTypes.ts";
 import type { IconName } from "../ui/icons.ts";
 
-export type AreaId = "accounts" | "mail" | "calendar" | "appearance" | "notifications" | "shared" | "security" | "users" | "advanced" | "app" | "about";
+export type AreaId = "accounts" | "mail" | "calendar" | "appearance" | "notifications" | "shared" | "security" | "encryption" | "users" | "advanced" | "app" | "about";
 
 export type Area = {
   /** Also the last part of its address. */
@@ -24,6 +24,7 @@ export const areas: Area[] = [
   { id: "notifications", icon: "bell" },
   { id: "shared", icon: "shared" },
   { id: "security", icon: "security" },
+  { id: "encryption", icon: "lock" },
   { id: "users", icon: "users", sees: (user) => user.admin },
   { id: "advanced", icon: "tool" },
   { id: "app", icon: "device" },

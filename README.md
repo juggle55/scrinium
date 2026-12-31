@@ -97,7 +97,7 @@ Install it from the browser, with notifications. Swipe messages, or hold and dra
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/security-dark.svg"><img src="docs/images/icons/security-light.svg" width="28" height="28" alt=""></picture>
 
 **Security**<br>
-Passkeys, codes from an app after the password, encrypted mail passwords, and no images from strangers until you allow them.
+Encrypted mail with OpenPGP, passkeys, codes from an app after the password, encrypted mail passwords, and no images from strangers until you allow them.
 
 </td>
 <td valign="top">

@@ -18,6 +18,7 @@ import { askToRemind, isSent, useWaiting } from "./later";
 import { WaitingLine } from "./LaterLines";
 import MessageFrame from "./MessageFrame";
 import { printFrame } from "./print";
+import { isClosed, ProtectionLine } from "./ProtectionLine";
 import { mailAccountsQuery, imageSendersQuery, mailboxesQuery, messageQuery } from "./queries";
 import { navigate } from "./router";
 import { useScreen, useTouch } from "./screen";
@@ -34,6 +35,7 @@ import { errorBox, warningBox } from "./ui/classes";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconButton";
 import { Menu } from "./ui/Menu";
+import { unlockFirst } from "./unlocking";
 import { NewsletterLine } from "./Unsubscribe";
 
 /** One opened message. Remount it to switch to another. */
@@ -142,7 +144,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
   }
   usePrintKey(active ? print : undefined);
 
-  const start = useMutation({ mutationFn: compose, onError: (err) => notify(err.message, true) });
+  const start = useMutation({ mutationFn: compose, onError: (err, what) => unlockFirst(err, () => start.mutate(what)) || notify(err.message, true) });
   const accounts = useQuery(mailAccountsQuery).data;
   const answer = (mode: "reply" | "replyAll" | "forward" | "continue") => {
     if (accounts?.length === 0) {
@@ -228,6 +230,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
       </header>
 
       {waiting && <WaitingLine message={waiting} />}
+      <ProtectionLine message={m} />
       {m.invitation && <Invitation messageId={m.id} />}
       {m.incomplete && (
         <p className={`mx-5 mb-4 md:mx-6 wide:mx-10 ${warningBox}`}>
@@ -271,7 +274,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
         </div>
       ) : (
         <div className="px-5 pb-4 text-reading break-words max-md:leading-[1.5625rem] md:px-6 wide:px-10">
-          <Paragraphs text={m.text || t.message.noText} />
+          {!isClosed(m) && <Paragraphs text={m.text || t.message.noText} />}
           {m.earlierText && (
             <details className="mt-4">
               <summary className="cursor-pointer text-14 text-muted">{t.message.earlier}</summary>

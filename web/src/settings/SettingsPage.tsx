@@ -14,6 +14,7 @@ import AppearanceArea from "./AppearanceArea";
 import { AreaPage } from "./AreaList";
 import { areasOf, type AreaId } from "./areas.ts";
 import CalendarArea from "./CalendarArea";
+import EncryptionArea from "./EncryptionArea";
 import { useUp } from "./leave";
 import MailArea from "./MailArea";
 import NotificationArea from "./NotificationArea";
@@ -31,6 +32,7 @@ const pages: Record<AreaId, ComponentType<{ user: User }>> = {
   notifications: NotificationArea,
   shared: Received,
   security: SecurityArea,
+  encryption: EncryptionArea,
   users: Users,
   advanced: AdvancedArea,
   app: AppArea,

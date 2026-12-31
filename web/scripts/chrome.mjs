@@ -208,6 +208,9 @@ export class Page {
     }
   }
 
+  /** For tests of a page that comes back as it was left. Other browsers do not keep any while they are driven. */
+  keepsPages() {}
+
   async goto(url) {
     await this.#send("Page.navigate", { url });
   }
@@ -266,6 +269,14 @@ export class Page {
 
   async type(text) {
     await this.#send("Input.insertText", { text });
+  }
+
+  /** Writes with an input method, as for Japanese, and as the keyboards of most phones do: the text grows, and is then taken. */
+  async compose(...steps) {
+    for (const text of steps) {
+      await this.#send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    }
+    await this.#send("Input.insertText", { text: steps.at(-1) });
   }
 
   /** Clicks a place on the page, with whatever is there. */

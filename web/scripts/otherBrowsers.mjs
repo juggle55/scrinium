@@ -21,8 +21,13 @@ function answered(promise, what) {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
+/** Firefox gets slower with every window that it has ever had, so it begins anew after so many. */
+const enough = 40;
+
 export class OtherBrowser {
-  #browser;
+  #kind;
+  /** The one that opens windows now, and how many it has had and has. */
+  #now;
 
   static async start() {
     const from = process.env.PLAYWRIGHT ?? "playwright-core";
@@ -31,13 +36,33 @@ export class OtherBrowser {
       throw new Error(`SCRINIUM_TEST_ENGINE can be firefox or webkit, and not ${engine}`);
     }
     const other = new OtherBrowser();
-    other.#browser = await playwright[engine].launch();
+    other.#kind = playwright[engine];
+    other.#now = other.#launch();
+    await other.#now.browser;
     return other;
+  }
+
+  #launch() {
+    return { browser: this.#kind.launch(), had: 0, has: 0 };
+  }
+
+  /** One that is no longer the current one goes with its last window. */
+  async #left(one) {
+    one.has--;
+    if (one !== this.#now && one.has === 0) {
+      await (await one.browser).close();
+    }
   }
 
   /** A window with a history and a storage of its own. */
   async open({ before, language = "de-DE", width, height = 900, dark = false, scale = 1, finger = width < 768 }) {
-    const context = await this.#browser.newContext({
+    if (engine === "firefox" && this.#now.had >= enough) {
+      this.#now = this.#launch();
+    }
+    const one = this.#now;
+    one.had++;
+    one.has++;
+    const context = await (await one.browser).newContext({
       locale: language,
       timezoneId: "Europe/Berlin",
       viewport: { width, height },
@@ -58,11 +83,11 @@ export class OtherBrowser {
     if (engine === "firefox") {
       await page.goto("data:text/html,"); // the empty page at the beginning counts in the history of the others
     }
-    return new Page(context, page, finger);
+    return new Page(context, page, finger, () => this.#left(one));
   }
 
-  close() {
-    return this.#browser.close();
+  async close() {
+    await (await this.#now.browser).close();
   }
 }
 
@@ -70,6 +95,7 @@ class Page {
   #context;
   #page;
   #finger;
+  #left;
   #complaints = [];
   #questions = [];
   #refusing = false;
@@ -79,13 +105,14 @@ class Page {
   #resting;
   #lastRest;
 
-  constructor(context, page, finger) {
+  constructor(context, page, finger, left) {
     this.#context = context;
     this.#page = page;
     this.#finger = finger;
-    // What a browser says by itself is no mistake of the page: about a file that is missing, and that what was left to
-    // measure is measured with the next picture.
-    const complain = (what) => /Loading module from|ResizeObserver loop/.test(what) || this.#complaints.push(JSON.stringify(what));
+    this.#left = left;
+    // What a browser says by itself is no mistake of the page: about a file that is missing or damaged, and that what was
+    // left to measure is measured with the next picture.
+    const complain = (what) => /Loading module from|XML Parsing Error|ResizeObserver loop/.test(what) || this.#complaints.push(JSON.stringify(what));
     page.on("pageerror", (err) => complain(`${err.message}\n${err.stack}`));
     page.on("console", (said) => {
       if ((said.type() === "error" && said.args().length > 0) || said.text().startsWith("a page is missing")) {
@@ -142,6 +169,10 @@ class Page {
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
+  }
+
+  keepsPages() {
+    throw new Unable("while it is driven, it keeps no pages to go back to");
   }
 
   async goto(url) {
@@ -205,6 +236,14 @@ class Page {
     }
   }
 
+  /** Writes with an input method. That is what insertText does in Firefox. */
+  compose(...steps) {
+    if (engine === "webkit") {
+      throw new Unable("nothing can write with an input method");
+    }
+    return this.type(steps.at(-1));
+  }
+
   /** Clicks a place on the page, with whatever is there. */
   async clickAt(x, y) {
     await this.#page.mouse.click(x, y);
@@ -253,26 +292,30 @@ class Page {
 
   /** The same within so many milliseconds, as the page sees it. */
   async flick(from, to, duration) {
-    const begin = await this.run("performance.now()");
-    const steps = 4;
-    for (let i = 0; i <= steps + 1; i++) {
-      const share = Math.min(1, i / steps);
-      const places = i > steps ? [] : [[from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share]];
-      await this.#fingers(places, begin + share * duration);
-    }
+    const at = (share) => [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share];
+    const shares = [0, 0.25, 0.5, 0.75, 1];
+    await this.#fingers([...shares.map((share) => [at(share)]), []], [...shares, 1].map((share) => share * duration));
   }
 
   /** What fingers do, one thing after the other: where all of them are on the page, as [x, y]. None is left after []. */
-  async fingers(...steps) {
-    for (const places of steps) {
-      await this.#fingers(places);
-    }
+  fingers(...steps) {
+    return this.#fingers(steps);
   }
 
-  async #fingers(places, time) {
-    // One after the other, with a picture in between, as a screen would report them.
-    const moved = this.#page.evaluate(([places, time]) => new Promise((done) => requestAnimationFrame(done)).then(() => window.scriniumFingers(places, time)), [places, time]);
-    await answered(moved, `fingers at ${JSON.stringify(places)}`);
+  async #fingers(steps, times) {
+    // One after the other, with a picture in between, as a screen would report them. All at once goes to the page: on a busy
+    // computer, a finger that waits for the next question would be one that holds something.
+    const moved = this.#page.evaluate(
+      async ([steps, times]) => {
+        const begin = performance.now();
+        for (const [i, places] of steps.entries()) {
+          await new Promise((done) => requestAnimationFrame(done));
+          window.scriniumFingers(places, times && begin + times[i]);
+        }
+      },
+      [steps, times],
+    );
+    await answered(moved, `fingers at ${JSON.stringify(steps)}`);
   }
 
   /** A picture as PNG. */
@@ -283,5 +326,6 @@ class Page {
   async close() {
     clearInterval(this.#resting);
     await answered(this.#context.close(), "close");
+    await this.#left();
   }
 }

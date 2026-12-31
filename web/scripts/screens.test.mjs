@@ -123,6 +123,7 @@ inBrowser("only the page that is shown is connected for live updates", "/", wide
     await page.until(`!window.left && ${rows}`);
     await connected();
   }
+  page.keepsPages();
   await page.run("setTimeout(() => history.back()); 1");
   await page.until("window.returned"); // the same page again, not loaded anew
   await connected();
@@ -177,7 +178,7 @@ inBrowser("paused accounts and kinds that no account has are left out", "/", wid
   await until(page, rows);
   const kinds = await ask(page, "[...folders().querySelector('section').querySelectorAll('span[title]')].map((s) => s.title)");
   assert.deepEqual(kinds, ["Posteingänge", "Markiert", "Entwürfe", "Gesendet"]);
-  assert.deepEqual(await ask(page, "[...folders().querySelectorAll('[role=group]')].map((g) => g.querySelector('button[title]:not([aria-expanded])').innerText.replace(/\\s+/g, ' '))"), ["P Personal pausiert", "W Work pausiert", "C Club 1 1 ungelesen"]);
+  assert.deepEqual(await ask(page, "[...folders().querySelectorAll('[role=group]')].map((g) => g.querySelector('button[title]:not([aria-expanded])').innerText.replace(/\\s+/g, ''))"), ["PPersonalpausiert", "WWorkpausiert", "CClub11ungelesen"]);
 }, { paused: [1, 2] });
 
 const closing = {

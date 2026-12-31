@@ -5,7 +5,7 @@ import { ask, until } from "./browser.mjs";
 
 /** The areas by their addresses, as the browser shows them. */
 export const areas = {
-  accounts: "Konten", mail: "Lesen und Schreiben", calendar: "Kalender und Kontakte", appearance: "Darstellung", notifications: "Benachrichtigungen", shared: "Mit dir geteilt", security: "Sicherheit", encryption: "Verschlüsselung", users: "Benutzer", advanced: "Erweitert", app: "App", about: "\u00dcber Scrinium",
+  accounts: "Konten", mail: "Lesen und Schreiben", calendar: "Kalender und Kontakte", appearance: "Darstellung", notifications: "Benachrichtigungen", shared: "Mit dir geteilt", security: "Sicherheit", encryption: "Verschl\u00fcsselung", users: "Benutzer", advanced: "Erweitert", app: "App", about: "\u00dcber Scrinium",
 };
 export const nav = `all("nav").find((n) => n.getAttribute("aria-label") === "Einstellungen")`;
 export const dialog = "document.querySelector('dialog[open]')";

@@ -425,8 +425,16 @@ export default function AccountForm({
             </div>
           )}
           {withMail && !withoutPassword && !missing && known && (
-            // Something that is missing in there has to show, or the browser could not say so.
-            <details onInvalidCapture={(e) => (e.currentTarget.open = true)}>
+            // Something that is missing in there has to show, or the browser could not say so. Safari does not always go to it
+            // by itself, because it was hidden a moment ago.
+            <details
+              onInvalidCapture={(e) => {
+                if (!e.currentTarget.open) {
+                  e.currentTarget.open = true;
+                  (e.target as HTMLElement).focus();
+                }
+              }}
+            >
               <summary className="min-h-11 cursor-pointer py-2.5 text-15 font-semibold">{t.account.servers}</summary>
               <div className="space-y-6 pt-1">
                 {userName}

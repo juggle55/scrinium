@@ -46,4 +46,6 @@ docs/tasks/           task briefs, one pull request each
 - [`CLAUDE.md`](../CLAUDE.md) has the rules of the code, for people as well as for coding agents.
 - [architecture.md](architecture.md) says why things are the way they are, and leads to a page about each part.
 - Run `make test`. It also checks the links in these pages, and that [configuration.md](configuration.md) has every setting.
+- **After changing a dependency,** run `make licenses` and `make audit`. The second looks for known holes, and GitHub does the same every Monday, in the workflow `audit`. If it is red, update
+  the package that it names, or look whether Scrinium is concerned at all.
 - **When Scrinium looks different,** run `make pictures`: it takes the pictures of the README again, from made-up data.

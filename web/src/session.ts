@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, ApiError, isBadRequest, isUnauthorized, type User } from "./api";
+import { moveOn, stay } from "./router.ts";
 import { createStore } from "./store";
 
 export const meKey = ["me"];
@@ -34,6 +35,9 @@ const stays = (key: QueryKey) => key[0] === meKey[0] || key[0] === "locales";
 export function setUser(user: User | null) {
   if (user) {
     farewell.set("");
+    moveOn();
+  } else {
+    stay(); // at once: the components hear of it a moment later
   }
   queryClient.setQueryData(meKey, user);
   queryClient.removeQueries({ predicate: (query) => !stays(query.queryKey) });

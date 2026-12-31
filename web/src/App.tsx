@@ -27,7 +27,7 @@ import { Drafts, Outbox } from "./Outbox";
 import Overlays from "./Overlays";
 import { besideForm, chosenAccount, readPlace, type Open } from "./place.ts";
 import { localeQuery, localesQuery, mailboxesQuery, preferencesQuery } from "./queries";
-import { stay, usePageState, usePath } from "./router";
+import { moveOn, usePageState, usePath } from "./router";
 import Search, { openSearch, searchedFrom } from "./Search";
 import { loadUser, meKey, needsSetup } from "./session";
 import { areasOf } from "./settings/areas.ts";
@@ -75,7 +75,7 @@ export default function App() {
       forgetClosedLists();
       forgetOpenAccounts();
       storing.clearShelf();
-      stay();
+      moveOn();
     }
   }, [me.data === null]);
   const { theme } = useShown();

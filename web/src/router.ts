@@ -75,6 +75,8 @@ const asking = new Set<Ask>();
 let kept: { at: number; path: string; state: unknown } | undefined;
 /** How far the user wanted to go, while the browser is on its way back to the page that asks. */
 let wanted: number | undefined;
+/** Nobody is logged in any more, but the login page is not there yet. */
+let ended = false;
 
 /** Calls ask before anything leads away from this page, until the function that it returns is called. */
 export function holdPage(ask: Ask): () => void {
@@ -86,7 +88,7 @@ export function holdPage(ask: Ask): () => void {
   asking.add(ask);
   return () => {
     asking.delete(ask);
-    if (asking.size === 0 && wanted === undefined) {
+    if (asking.size === 0 && wanted === undefined && !ended) {
       letGo();
     }
   };
@@ -95,6 +97,7 @@ export function holdPage(ask: Ask): () => void {
 function letGo() {
   asking.clear();
   kept = wanted = undefined;
+  ended = false;
   window.removeEventListener("popstate", moved);
   window.removeEventListener("beforeunload", warn);
 }
@@ -112,10 +115,22 @@ export function leave(go: () => void) {
   });
 }
 
-/** Nobody is logged in any more. Whoever was about to leave the page finds it again after logging in. */
+/**
+ * Nobody is logged in any more. Whoever was about to leave the page finds it again after logging in.
+ * The page may be drawn once more before the login page is there, and then it does not ask any more,
+ * because nothing on it belongs to anybody. The browser still comes back to it, until moveOn is called.
+ */
 export function stay() {
+  ended = kept !== undefined && wanted !== 0; // with 0, another request was first, and the login page is there
+}
+
+/** The login page is there, or someone has logged in: nothing has to be held any longer. */
+export function moveOn() {
+  ended = false;
   if (wanted !== undefined) {
-    wanted = 0;
+    wanted = 0; // the browser is still on its way back
+  } else if (asking.size === 0) {
+    letGo();
   }
 }
 
@@ -126,9 +141,9 @@ const warn = (e: Event) => e.preventDefault();
 function moved() {
   const by = at() - kept!.at;
   if (by === 0 && wanted !== undefined) {
-    const steps = wanted;
+    const steps = ended ? 0 : wanted;
     wanted = undefined;
-    if (asking.size === 0) {
+    if (asking.size === 0 && !ended) {
       letGo(); // nothing would be lost any more
     }
     if (steps !== 0) {

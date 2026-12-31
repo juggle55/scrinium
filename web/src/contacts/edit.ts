@@ -31,6 +31,9 @@ export type PageState = {
 /** What a form was opened with, and what the user made of it. */
 export type Input = { before: Values; values: Values; contact?: ContactDetails };
 
+/** What a form was opened with. */
+export const contactFormKey = ["contactForm"];
+
 export const contactKeeper = createKeeper<Input>();
 
 export const contactPath = (id: number) => `/contacts/${id}`;
@@ -41,6 +44,7 @@ export const openForm = (form: FormState, replace = false) =>
 /** After a change, the page shows the result at once and not the old contact. */
 export function changed(contact: ContactDetails) {
   queryClient.setQueryData([...contactKey, contact.id], contact);
+  queryClient.removeQueries({ queryKey: [...contactFormKey, contact.id] }); // or a form that is opened right now begins with the old one
   photoChanged(contact);
   reloadContacts();
 }

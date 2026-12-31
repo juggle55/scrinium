@@ -51,6 +51,9 @@ export default function AccountForm({
   const [common, setCommon] = useState(before);
   /** See SymbolPicker. */
   const [newPicture, setNewPicture] = useState<string>();
+  // It comes by itself, a moment before saving learns of it. See ContactForm.
+  const latestPicture = useRef(newPicture);
+  latestPicture.current = newPicture;
   const mailBefore = (index: number): MailSettings => (account && mailOf(account)) ?? { ...noMail, ...presets[index].servers };
   const davBefore = (index: number): DAVSettings => (account && davOf(account)) ?? { ...noDav, ...presets[index].dav };
   const [mail, setMail] = useState(() => mailBefore(0));
@@ -94,7 +97,7 @@ export default function AccountForm({
     mutationFn: () => api.testAccount({ enabled: account?.enabled ?? true, ...settings, ...passwords, accountId: account?.id }),
   });
   const save = useMutation({
-    mutationFn: (now: Settings) => (account ? api.updateAccount(account.id, { ...now, ...passwords, newPicture }) : api.createAccount({ enabled: true, ...now, ...passwords, newPicture })),
+    mutationFn: (now: Settings) => (account ? api.updateAccount(account.id, { ...now, ...passwords, newPicture: latestPicture.current }) : api.createAccount({ enabled: true, ...now, ...passwords, newPicture: latestPicture.current })),
     onSuccess: async () => {
       await reloadAccounts();
       saved();

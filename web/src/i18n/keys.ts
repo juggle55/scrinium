@@ -265,6 +265,10 @@ export type Texts = {
       about: string;
       title: string;
     };
+    encryption: {
+      about: string;
+      title: string;
+    };
     mail: {
       about: string;
       title: string;
@@ -706,6 +710,87 @@ export type Texts = {
     turnOffText: string;
     turnOffTitle: string;
     turnOn: string;
+  };
+  encryption: {
+    about: string;
+    addKey: string;
+    backup: string;
+    copyPublic: string;
+    deleteOne: (args: { address: string }) => string;
+    differs: string;
+    discardText: string;
+    encrypt: string;
+    encrypted: string;
+    expires: (args: { date: string }) => string;
+    forAddresses: string;
+    fromFile: string;
+    import: string;
+    importPassphrase: string;
+    importText: string;
+    isLocked: string;
+    isOpen: string;
+    keyTaken: (args: { address: string }) => string;
+    lock: string;
+    made: string;
+    make: string;
+    making: string;
+    noBlind: string;
+    noCopy: string;
+    noKeyFor: (args: { address: string }) => string;
+    noOwnKey: (args: { address: string }) => string;
+    offers: (args: { address: string }) => string;
+    offersAnother: (args: { address: string }) => string;
+    others: string;
+    othersAbout: string;
+    own: string;
+    passphrase: string;
+    passphraseAgain: string;
+    passphraseNote: string;
+    privateKey: string;
+    publicCopied: string;
+    publicKey: string;
+    quotesSecret: string;
+    reallyDelete: string;
+    reallyDeleteOther: (args: { address: string }) => string;
+    replace: string;
+    replaceTitle: string;
+    savePublic: string;
+    search: string;
+    searchFor: string;
+    searchNote: string;
+    searching: string;
+    sign: string;
+    signatures: {
+      otherSender: string;
+      outdated: string;
+      unknown: string;
+      valid: string;
+      verified: string;
+      wrong: string;
+    };
+    since: (args: { date: string }) => string;
+    sources: {
+      domain: (args: { date: string }) => string;
+      file: (args: { date: string }) => string;
+      mail: (args: { date: string }) => string;
+    };
+    states: {
+      broken: string;
+      locked: string;
+      noKey: string;
+      smime: string;
+    };
+    subjectOpen: string;
+    takeKey: string;
+    toSettings: string;
+    together: string;
+    unlock: string;
+    unlockText: string;
+    unlockTitle: string;
+    unsigned: string;
+    unusable: string;
+    verified: string;
+    verifiedNote: string;
   };
   event: {
     answers: {

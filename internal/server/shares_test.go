@@ -96,6 +96,7 @@ var whenShared = map[string][]shareResult{
 	// draft. A reply is in the name of the one who writes it.
 	"GET /api/v1/messages/{id}/invitation":  {{works, works}},
 	"POST /api/v1/messages/{id}/invitation": {{owner, owner}},
+	"POST /api/v1/keys/others":              {{works, works}}, // the key of the sender, which is no secret
 	"POST /api/v1/drafts":                   {{works, works}, {works, works}, {reading, owner}},
 
 	"PATCH /api/v1/calendars/{id}":                {{owner, owner}, {reading, owner}},

@@ -7,6 +7,11 @@
       "licence": "MIT"
     },
     {
+      "name": "github.com/cloudflare/circl",
+      "version": "v1.6.3",
+      "licence": "BSD 3-Clause"
+    },
+    {
       "name": "github.com/dustin/go-humanize",
       "version": "v1.1.0",
       "licence": "MIT"
@@ -104,6 +109,11 @@
     {
       "name": "modernc.org/sqlite",
       "version": "v1.64.0",
+      "licence": "BSD 3-Clause"
+    },
+    {
+      "name": "github.com/ProtonMail/go-crypto",
+      "version": "v1.5.2",
       "licence": "BSD 3-Clause"
     },
     {

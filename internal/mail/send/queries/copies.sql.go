@@ -85,8 +85,8 @@ func (q *Queries) AddCopyElsewhere(ctx context.Context, arg AddCopyElsewherePara
 
 const adoptDraft = `-- name: AdoptDraft :one
 INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, bcc_text, subject, body, rich, in_reply_to, refs, edited, created_at, updated_at,
-    message_id, version, copied, copy_digest, notice)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?) RETURNING id
+    message_id, version, copied, copy_digest, notice, encrypt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?, ?) RETURNING id
 `
 
 type AdoptDraftParams struct {
@@ -106,6 +106,7 @@ type AdoptDraftParams struct {
 	MessageID  string
 	CopyDigest string
 	Notice     string
+	Encrypt    bool
 }
 
 func (q *Queries) AdoptDraft(ctx context.Context, arg AdoptDraftParams) (int64, error) {
@@ -126,6 +127,7 @@ func (q *Queries) AdoptDraft(ctx context.Context, arg AdoptDraftParams) (int64, 
 		arg.MessageID,
 		arg.CopyDigest,
 		arg.Notice,
+		arg.Encrypt,
 	)
 	var id int64
 	err := row.Scan(&id)

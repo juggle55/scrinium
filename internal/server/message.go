@@ -12,6 +12,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -54,6 +55,10 @@ type messageResponse struct {
 	ListID string `json:"listId,omitempty"`
 	// Unsubscribe is missing if the message is no newsletter, or if there is no way to end it.
 	Unsubscribe *newsletter `json:"unsubscribe,omitempty"`
+	// Protection is missing if the message is neither encrypted nor signed.
+	Protection *pgp.Protection `json:"protection,omitempty"`
+	// SenderKey is missing unless the message has a key of its sender that the user does not have yet.
+	SenderKey *pgp.Offer `json:"senderKey,omitempty"`
 }
 
 type attachmentResponse struct {
@@ -92,17 +97,34 @@ func (s *server) locate(ctx context.Context, may asking, id int64) (access.Grant
 	return g, l, err
 }
 
-// openMessage finds and parses a message. The account in l belongs to the owner in g.
+// openMessage finds and parses a message. The account in l belongs to the owner in g. An encrypted one is
+// opened, if this login can.
 func (s *server) openMessage(ctx context.Context, may asking, id int64) (g access.Grant, l cache.Location, m *mime.Message, err error) {
+	g, l, m, _, err = s.openProtected(ctx, may, id)
+	return g, l, m, err
+}
+
+// openProtected also says how a message is protected. Its keys are always those of the user who asks, also for what others share.
+func (s *server) openProtected(ctx context.Context, may asking, id int64) (g access.Grant, l cache.Location, m *mime.Message, p pgp.Protection, err error) {
 	if g, l, err = s.locate(ctx, may, id); err != nil {
-		return g, l, nil, err
+		return g, l, nil, p, err
 	}
-	m, err = s.opts.Sync.Open(ctx, l)
-	return g, l, m, forReader(g, err)
+	if m, err = s.opts.Sync.Open(ctx, l); err != nil {
+		return g, l, m, p, forReader(g, err)
+	}
+	if m.Envelope.Kind == mime.NoEnvelope {
+		return g, l, m, p, nil
+	}
+	session, user, err := s.session(ctx)
+	if err != nil {
+		return g, l, m, p, err
+	}
+	m, p, err = s.opts.PGP.Reveal(ctx, user, session, m)
+	return g, l, m, p, err
 }
 
 func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, error) {
-	g, l, m, err := s.openMessage(ctx, s.mayShared, in.ID)
+	g, l, m, protection, err := s.openProtected(ctx, s.mayShared, in.ID)
 	if err != nil {
 		return messageResponse{}, messageError(err)
 	}
@@ -117,8 +139,14 @@ func (s *server) getMessage(ctx context.Context, in byID) (messageResponse, erro
 	if err := s.describeSender(ctx, g.Owner, &out, m); err != nil {
 		return out, messageError(err)
 	}
-	if l.Role == cache.Junk { // loading them tells the sender that the address is read
+	if l.Role == cache.Junk || m.Secret { // loading them tells the sender that the address is read, and maybe more
 		out.SenderListed = false
+	}
+	if protection != (pgp.Protection{}) {
+		out.Protection = &protection
+	}
+	if out.SenderKey, err = s.opts.PGP.Offered(ctx, userID(ctx), m); err != nil {
+		return out, err
 	}
 	if out.Unsubscribe, err = s.describeNewsletter(ctx, g, l, m); err != nil {
 		return out, messageError(err)

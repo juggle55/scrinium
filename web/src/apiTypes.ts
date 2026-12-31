@@ -108,6 +108,134 @@ export type User = {
   admin: boolean;
 };
 
+/** KeyList is everything for encrypted mail. */
+export type KeyList = {
+  own: OwnKey[];
+  others: OtherKey[];
+  /** problem says why there cannot be keys of one's own. */
+  problem?: ServerText;
+};
+
+/** OwnKey is a key of the user. */
+export type OwnKey = {
+  id: number;
+  fingerprint: string;
+  addresses: string[];
+  /** when it came here */
+  createdAt: string;
+  /** expires is empty if it never does. */
+  expires: string;
+  /** unlocked means that this login can use it. */
+  unlocked: boolean;
+  /** public is the half for others, as text. */
+  public: string;
+};
+
+/** OtherKey is the key of someone else. */
+export type OtherKey = {
+  id: number;
+  address: string;
+  fingerprint: string;
+  source: KeySource;
+  /** verified means that the user has compared the fingerprint. */
+  verified: boolean;
+  addedAt: string;
+  /** usable is false if it has expired, for example. */
+  usable: boolean;
+};
+
+/** NewKey is a key to be made. */
+export type NewKey = {
+  /** addresses are of the user, one key can have several. */
+  addresses: string[];
+  passphrase: string;
+};
+
+/** KeyFile is a private key from another program. */
+export type KeyFile = {
+  key: string;
+  passphrase: string;
+};
+
+export type KeyPassphrase = {
+  passphrase: string;
+};
+
+/** KeyBackup is a private key that only its passphrase opens. */
+export type KeyBackup = {
+  key: string;
+};
+
+/**
+ * NewOtherKeys has keys as text, or names the attachment of a message with the key of its
+ * sender.
+ */
+export type NewOtherKeys = {
+  key?: string;
+  messageId?: number;
+  part?: string;
+  /**
+   * replace the key that an address has. Without it, status 409 with the code keyChanged asks
+   * for that.
+   */
+  replace: boolean;
+};
+
+/** KeyAddress is whose key to look for. */
+export type KeyAddress = {
+  address: string;
+  /** see newOtherKeys */
+  replace: boolean;
+};
+
+export type KeyVerified = {
+  verified: boolean;
+};
+
+/** Protection is what is known about an encrypted or signed message. */
+export type Protection = {
+  state: ProtectionState;
+  signature: SignatureState;
+  /**
+   * verified means that the user has compared the key of the signature, or that it is their
+   * own.
+   */
+  verified: boolean;
+};
+
+/** KeyOffer is a key that came with a message. */
+export type KeyOffer = {
+  /** part is the attachment. */
+  part: string;
+  fingerprint: string;
+  /** another means that the user has another key for the sender. */
+  another: boolean;
+};
+
+/** KeySource is where the key of someone else came from. */
+export type KeySource =
+  | "file"
+  | "mail"
+  | "domain";
+
+/** ProtectionState says how far an encrypted message can be read. */
+export type ProtectionState =
+  | ""
+  | "open"
+  | "locked" // the passphrase is needed
+  | "noKey" // it is for a key that is not here
+  | "broken"
+  | "smime"; // which Scrinium does not know
+
+/** SignatureState says what is known about a signature. */
+export type SignatureState =
+  | ""
+  | "valid"
+  | "unknown"
+  | "outdated"
+  | "wrong"
+  | "otherSender";
+
 /**
  * UserEntry is a user as administrators see them. It says nothing about what they have in
  * Scrinium.
@@ -1128,6 +1256,13 @@ export type MessageDetail = {
   listId?: string;
   /** unsubscribe is missing if the message is no newsletter, or if there is no way to end it. */
   unsubscribe?: Newsletter;
+  /** protection is missing if the message is neither encrypted nor signed. */
+  protection?: Protection;
+  /**
+   * senderKey is missing unless the message has a key of its sender that the user does not
+   * have yet.
+   */
+  senderKey?: KeyOffer;
 };
 
 /** AuthServer is how the mail server of an account signs its checks of senders. */
@@ -1648,6 +1783,12 @@ export type DraftContent = {
   rich: RichText | null;
   /** remind is missing if the user does not wait for an answer. */
   remind?: Remind;
+  /**
+   * encrypt and Sign are what happens to it when it is sent. The copy on the mail server is
+   * encrypted, too.
+   */
+  encrypt: boolean;
+  sign: boolean;
 };
 
 /** Upload is a file attached to a draft. */
@@ -1707,6 +1848,8 @@ export type Draft = DraftContent & {
   images: Upload[];
   updatedAt: string;
   notice: DraftNotice;
+  /** quotesSecret means that it quotes something that was encrypted. */
+  quotesSecret: boolean;
 };
 
 /** DraftSummary is a draft in a list. */
@@ -1732,7 +1875,7 @@ export type DraftNotice =
   | "changedElsewhere" // this is the version of another program
   | "changedTwice" // here and in another program, both are kept
   | "notOnServer" // someone has deleted or sent the copy
-  | "copyRefused" // the server does not want the copy
+  | "copyRefused" // the server does not want the copy, or it cannot be encrypted any more
   | "copyUnknown"; // the server does not tell where the copy is
 
 export type SendRequest = {
@@ -3075,6 +3218,7 @@ export type LiveEvent =
   | "logins.changed" // logins or passkeys, without data
   | "preferences.changed" // in another window, without data
   | "tags.changed" // names, colours or the order, without data
+  | "keys.changed" // for encrypted mail, or whether they are unlocked, without data
   | "shares.changed" // of the owner or the grantee, without data
   | "shares.logged" // someone has changed something of the user, without data
   | "session.ended"; // the last one: nobody is logged in here any more

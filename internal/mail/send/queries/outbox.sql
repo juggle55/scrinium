@@ -10,6 +10,18 @@ UPDATE outbox SET next_attempt_at = ? WHERE id = ?;
 -- name: Schedule :exec
 UPDATE outbox SET next_attempt_at = @at, send_at = @at, message = x'' WHERE id = @id;
 
+-- name: ScheduleBuilt :exec
+-- The same for a message that is signed or encrypted: later, nobody might be there with the passphrase.
+UPDATE outbox SET next_attempt_at = @at, send_at = @at WHERE id = @id;
+
+-- name: RescheduleBuilt :execrows
+UPDATE outbox SET state = 'queued', next_attempt_at = @at, send_at = @at, attempts = 0, error_text = '' WHERE id = @id AND state <> 'sent';
+
+-- name: Waiting :one
+-- What decides whether a message has to be built again, for another date.
+SELECT o.draft_id, o.message_id, o.send_at, o.state, CAST(d.encrypt OR d.sign AS BOOLEAN) AS sealed
+FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = ? AND o.user_id = ?;
+
 -- name: Reschedule :execrows
 UPDATE outbox SET state = 'queued', next_attempt_at = @at, send_at = @at, message = x'', attempts = 0, error_text = ''
 WHERE id = @id AND user_id = @user_id AND state <> 'sent' AND draft_id IS NOT NULL;

@@ -61,6 +61,8 @@ Sizes are for 50,000 messages, 5,000 events and 700 contacts with small photos, 
 | `passkeys` | public keys | user | a few |
 | `second_factors` | the key of an app for codes, encrypted, and which code was used last | user | none or one |
 | `recovery_codes` | hashes of codes for when the app is lost. A restored backup has none | user | up to 10 |
+| `pgp_keys` | the user's own keys for encrypted mail. The private one is locked with a passphrase, and encrypted on top of that | user | a few |
+| `pgp_others` | public keys of others, one for each address | user | as many as somebody adds |
 | `push_devices` | browsers that want notifications | session | goes with the session |
 | `push_key` | the key that signs notifications | everyone | one row |
 | `shown_reminders` | which reminders were shown | user | once the event is over |

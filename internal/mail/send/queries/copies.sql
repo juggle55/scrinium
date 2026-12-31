@@ -93,8 +93,8 @@ UPDATE drafts SET message_id = '', copied = -1, copy_digest = '', notice = ? WHE
 
 -- name: AdoptDraft :one
 INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, bcc_text, subject, body, rich, in_reply_to, refs, edited, created_at, updated_at,
-    message_id, version, copied, copy_digest, notice)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?) RETURNING id;
+    message_id, version, copied, copy_digest, notice, encrypt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?, ?) RETURNING id;
 
 -- name: HasDraft :one
 SELECT EXISTS (SELECT 1 FROM drafts WHERE message_id = ? AND account_id = ?);

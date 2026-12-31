@@ -203,6 +203,7 @@ func (s *server) endLogin(ctx context.Context, in byID) error {
 	}
 	if err == nil {
 		s.opts.Events.EndSession(g.Owner, in.ID)
+		s.opts.PGP.Lock(in.ID)
 		s.loginsChanged(g.Owner)
 	}
 	return err

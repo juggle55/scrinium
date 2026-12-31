@@ -43,6 +43,20 @@ var (
 	NoSecondFactor       = define("noSecondFactor")
 	FactorSetupOver      = define("factorSetupOver")
 	FactorKey            = define("factorKey")
+
+	NoSuchKey          = define("noSuchKey")
+	NoKeyInFile        = define("noKeyInFile")
+	KeyThere           = define("keyThere")
+	KeyUnusable        = define("keyUnusable")
+	KeyChanged         = define("keyChanged")
+	KeyNotPublished    = define("keyNotPublished")
+	WrongPassphrase    = define("wrongPassphrase")
+	PassphraseLength   = define("passphraseLength")
+	UnlockFirst        = define("unlockFirst")
+	NoOwnKey           = define("noOwnKey")
+	NoKeyForRecipients = define("noKeyForRecipients")
+	NoBlindEncrypted   = define("noBlindEncrypted")
+	KeyAddresses       = define("keyAddresses")
 )
 
 // Users, and what administrators do with them.

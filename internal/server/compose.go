@@ -18,6 +18,7 @@ import (
 	"github.com/juggle55/scrinium/internal/locale"
 	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/rich"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
@@ -99,9 +100,12 @@ func (s *server) createDraft(ctx context.Context, in with[newDraft]) (d send.Dra
 	case modeReply, modeReplyAll, modeForward:
 		// What others share can be answered, too, but only in the user's own name: from their
 		// default address, because the message was not for them.
-		_, l, m, err := s.openMessage(ctx, s.mayShared, req.MessageID)
+		_, l, m, protection, err := s.openProtected(ctx, s.mayShared, req.MessageID)
 		if err != nil {
 			return d, messageError(err)
+		}
+		if protection.State == pgp.Locked {
+			return d, pgp.ErrLocked // the answer would quote nothing
 		}
 		from = answerFrom(list, l.AccountID, m)
 		language := locale.In(req.Language)
@@ -147,8 +151,15 @@ func (s *server) continueDraft(ctx context.Context, messageID int64) (d send.Dra
 		return d, errBadRequest
 	}
 	place := mailsync.DraftPlace{Mailbox: l.Mailbox, UIDValidity: l.UIDValidity, UID: l.UID}
-	return s.opts.Send.Continue(ctx, g.Owner, l.AccountID, place, func() ([]byte, error) {
-		return s.opts.Sync.Source(ctx, l)
+	return s.opts.Send.Continue(ctx, g.Owner, l.AccountID, place, func() (found send.Loaded, err error) {
+		if found.Raw, err = s.opts.Sync.Source(ctx, l); err != nil {
+			return found, err
+		}
+		session, user, err := s.session(ctx)
+		if err == nil {
+			found.Open, err = s.opts.PGP.OpenSource(ctx, user, session, found.Raw)
+		}
+		return found, err
 	})
 }
 
@@ -318,7 +329,8 @@ type sendResponse struct {
 	UndoSeconds int `json:"undoSeconds"`
 }
 
-// sendMessage puts a draft into the outbox. It is sent in the background.
+// sendMessage puts a draft into the outbox. It is sent in the background. Status 403 can ask for the passphrase
+// of the user's key, see unlockKeys.
 func (s *server) sendMessage(ctx context.Context, in with[sendRequest]) (out sendResponse, err error) {
 	g, err := s.may(ctx, access.Write, access.Draft, in.Body.DraftID)
 	if err != nil {
@@ -333,7 +345,10 @@ func (s *server) sendMessage(ctx context.Context, in with[sendRequest]) (out sen
 		out.UndoSeconds, when.Wait = p.UndoSeconds, time.Duration(p.UndoSeconds)*time.Second
 	}
 	if err == nil {
-		out.OutboxID, err = s.opts.Send.Queue(ctx, g.Owner, in.Body.DraftID, when)
+		var session int64
+		if session, _, err = s.session(ctx); err == nil {
+			out.OutboxID, err = s.opts.Send.Queue(ctx, g.Owner, session, in.Body.DraftID, when)
+		}
 	}
 	return out, err
 }
@@ -363,7 +378,11 @@ func (s *server) retryOutbox(ctx context.Context, in byID) error {
 	if err != nil {
 		return err
 	}
-	return s.opts.Send.Retry(ctx, g.Owner, in.ID)
+	session, _, err := s.session(ctx)
+	if err != nil {
+		return err
+	}
+	return s.opts.Send.Retry(ctx, g.Owner, session, in.ID)
 }
 
 // newTime is when to send a message (RFC 3339).
@@ -380,7 +399,11 @@ func (s *server) rescheduleOutbox(ctx context.Context, in byIDWith[newTime]) err
 	if err != nil {
 		return err
 	}
-	return s.opts.Send.Reschedule(ctx, g.Owner, in.ID, at)
+	session, _, err := s.session(ctx)
+	if err != nil {
+		return err
+	}
+	return s.opts.Send.Reschedule(ctx, g.Owner, session, in.ID, at)
 }
 
 // editResponse names the draft that a message became again.

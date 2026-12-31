@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/send/queries"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -73,6 +75,7 @@ type Service struct {
 	q        *queries.Queries
 	accounts *accounts.Store
 	mail     Mail
+	pgp      *pgp.Service
 	hub      *events.Hub
 	opts     Options
 
@@ -87,7 +90,7 @@ type Service struct {
 	active map[int64]int64 // account by outbox id: what is being sent right now
 }
 
-func NewService(db *sql.DB, accounts *accounts.Store, mail Mail, hub *events.Hub, opts Options) *Service {
+func NewService(db *sql.DB, accounts *accounts.Store, mail Mail, keys *pgp.Service, hub *events.Hub, opts Options) *Service {
 	if opts.MaxUpload == 0 {
 		opts.MaxUpload = 25_000_000
 	}
@@ -103,7 +106,7 @@ func NewService(db *sql.DB, accounts *accounts.Store, mail Mail, hub *events.Hub
 	if opts.CopyDelay == 0 {
 		opts.CopyDelay = time.Minute
 	}
-	return &Service{db: db, q: queries.New(db), accounts: accounts, mail: mail, copies: newCopier(), hub: hub, opts: opts,
+	return &Service{db: db, q: queries.New(db), accounts: accounts, mail: mail, pgp: keys, copies: newCopier(), hub: hub, opts: opts,
 		wake: make(chan struct{}, 1), active: map[int64]int64{}}
 }
 
@@ -159,12 +162,20 @@ const (
 )
 
 // Queue turns a draft into a message in the outbox. What would keep it from going
-// out is found now, also for later.
-func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (id int64, err error) {
+// out is found now, also for later. session is the login of the user, which may have the key for signing.
+func (s *Service) Queue(ctx context.Context, userID, session, draftID int64, when When) (id int64, err error) {
 	if !when.At.IsZero() {
 		if err := invalid.CheckAhead(when.At); err != nil {
 			return 0, err
 		}
+	}
+	stored, err := getDraft(ctx, s.q, userID, draftID)
+	if err != nil {
+		return 0, err
+	}
+	seal, err := s.sealing(ctx, userID, session, stored)
+	if err != nil {
+		return 0, err
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) (err error) {
 		q := s.q.WithTx(tx)
@@ -182,7 +193,7 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (
 				return invalid.New(phrase.RemindsTooEarly.Say())
 			}
 		}
-		if id, err = queue(ctx, q, userID, draftID); err != nil {
+		if id, err = queue(ctx, q, userID, draftID, seal, when.At); err != nil {
 			return err
 		}
 		// Whoever sends what they see wants this version, even if there is a newer one.
@@ -191,6 +202,9 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (
 		}
 		if when.At.IsZero() {
 			return q.SendFrom(ctx, queries.SendFromParams{NextAttemptAt: db.Timestamp(time.Now().Add(when.Wait)), ID: id})
+		}
+		if seal != nil {
+			return q.ScheduleBuilt(ctx, queries.ScheduleBuiltParams{At: db.Timestamp(when.At), ID: id})
 		}
 		// It is built again when it is due, for the right date.
 		return q.Schedule(ctx, queries.ScheduleParams{At: db.Timestamp(when.At), ID: id})
@@ -203,13 +217,17 @@ func (s *Service) Queue(ctx context.Context, userID, draftID int64, when When) (
 	return id, nil
 }
 
-func queue(ctx context.Context, q *queries.Queries, userID, draftID int64) (id int64, err error) {
+// at is when it goes out, if that is later: a message that is signed or encrypted is only built once.
+func queue(ctx context.Context, q *queries.Queries, userID, draftID int64, seal *sealing, at time.Time) (id int64, err error) {
 	d, err := getDraft(ctx, q, userID, draftID)
 	if err != nil {
 		return 0, err
 	}
 	l, err := finish(ctx, q, userID, d)
 	if err != nil {
+		return 0, err
+	}
+	if err := l.sealWith(d, seal, at); err != nil {
 		return 0, err
 	}
 	return enqueue(ctx, q, userID, l, orNull(draftID))
@@ -221,6 +239,51 @@ type finished struct {
 	from sender
 	bcc  []mime.Address
 	all  []string // recipients
+	seal *sealing // nil if it is neither encrypted nor signed
+}
+
+// sealing is how a message is encrypted and signed. It is made before the transaction in which the message is built: there is
+// only one connection to the database.
+type sealing struct {
+	mime.Seal
+	wish pgp.Wish
+	key  mime.Attachment // the public key of the user
+}
+
+// sealing returns nil for a draft that is sent as it is.
+func (s *Service) sealing(ctx context.Context, userID, session int64, d Draft) (*sealing, error) {
+	if !d.Encrypt && !d.Sign {
+		return nil, nil
+	}
+	l, err := finish(ctx, s.q, userID, d)
+	if err != nil {
+		return nil, err
+	}
+	if d.Encrypt && len(l.bcc) > 0 {
+		return nil, invalid.New(phrase.NoBlindEncrypted.Say())
+	}
+	out := &sealing{wish: l.wish(d)}
+	out.Seal, out.key, err = s.pgp.Sealer(ctx, userID, session, out.wish)
+	return out, err
+}
+
+func (l *finished) wish(d Draft) pgp.Wish {
+	return pgp.Wish{From: l.from.address, To: l.all, Encrypt: d.Encrypt, Sign: d.Sign}
+}
+
+// sealWith makes sure that a message is not sent in another way than its draft wants, which can have changed.
+func (l *finished) sealWith(d Draft, seal *sealing, at time.Time) error {
+	if !d.Encrypt && !d.Sign && seal == nil {
+		return nil
+	}
+	if seal == nil || !reflect.DeepEqual(l.wish(d), seal.wish) {
+		return pgp.ErrLocked // asks the user to try it again, or for the passphrase
+	}
+	l.seal = seal
+	if !at.IsZero() {
+		l.Date = at
+	}
+	return nil
 }
 
 // finish checks a draft for sending it.
@@ -292,7 +355,7 @@ func (s *Service) QueueLetters(ctx context.Context, userID, senderID int64, lett
 				all = append(all, a.Addr)
 			}
 			l.Date = time.Now()
-			id, err := enqueue(ctx, q, userID, finished{l.Outgoing, from, l.Others, all}, sql.NullInt64{})
+			id, err := enqueue(ctx, q, userID, finished{Outgoing: l.Outgoing, from: from, bcc: l.Others, all: all}, sql.NullInt64{})
 			if err != nil {
 				return err
 			}
@@ -336,7 +399,14 @@ func (l *finished) build() (raw []byte, err error) {
 			return nil, err
 		}
 	}
-	return l.Build()
+	if l.seal == nil {
+		return l.Build()
+	}
+	l.Attachments = append(slices.Clone(l.Attachments), l.seal.key)
+	if raw, err = l.Build(); err != nil {
+		return nil, err
+	}
+	return l.seal.Seal.Seal(raw)
 }
 
 // buildNow makes a message of its draft at the moment of sending.
@@ -350,6 +420,10 @@ func (s *Service) buildNow(ctx context.Context, m *message) error {
 		l, err := finish(ctx, q, m.userID, d)
 		if err != nil {
 			return err
+		}
+		if d.Encrypt || d.Sign {
+			// It should have been built when the user has sent it. It never goes out in another way than they wanted.
+			return invalid.New(phrase.UnlockFirst.Say())
 		}
 		l.MessageID = m.messageID
 		if m.raw, err = l.build(); err != nil {
@@ -438,7 +512,7 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 }
 
 // Reschedule chooses another time.
-func (s *Service) Reschedule(ctx context.Context, userID, id int64, at time.Time) error {
+func (s *Service) Reschedule(ctx context.Context, userID, session, id int64, at time.Time) error {
 	return s.whileIdle(userID, id, func() error {
 		if err := s.maySend(ctx, userID, id); err != nil {
 			return err
@@ -446,17 +520,66 @@ func (s *Service) Reschedule(ctx context.Context, userID, id int64, at time.Time
 		if err := invalid.CheckAhead(at); err != nil {
 			return err
 		}
+		if again, err := s.sealAgain(ctx, userID, session, id, at); again || err != nil {
+			return err
+		}
 		return one(s.q.Reschedule(ctx, queries.RescheduleParams{At: db.Timestamp(at), ID: id, UserID: userID}))
 	})
 }
 
 // Retry sends it now.
-func (s *Service) Retry(ctx context.Context, userID, id int64) error {
+func (s *Service) Retry(ctx context.Context, userID, session, id int64) error {
 	return s.whileIdle(userID, id, func() error {
 		if err := s.maySend(ctx, userID, id); err != nil {
 			return err
 		}
+		if _, err := s.sealAgain(ctx, userID, session, id, time.Time{}); err != nil {
+			return err
+		}
 		return one(s.q.Retry(ctx, queries.RetryParams{NextAttemptAt: db.Timestamp(time.Now()), ID: id, UserID: userID}))
+	})
+}
+
+// sealAgain builds a message that is signed or encrypted for another time, because the date is in it. It returns false for others,
+// and for those that have the right date.
+func (s *Service) sealAgain(ctx context.Context, userID, session, id int64, at time.Time) (again bool, err error) {
+	w, err := s.q.Waiting(ctx, queries.WaitingParams{ID: id, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) { // it has no draft
+		return false, nil
+	}
+	if err != nil || !w.Sealed || State(w.State) == Sent || at.IsZero() && w.SendAt == "" {
+		return false, err
+	}
+	d, err := getAnyDraft(ctx, s.q, userID, w.DraftID.Int64)
+	if err != nil {
+		return false, err
+	}
+	seal, err := s.sealing(ctx, userID, session, d)
+	if err != nil {
+		return false, err
+	}
+	return true, db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		l, err := finish(ctx, q, userID, d)
+		if err != nil {
+			return err
+		}
+		if err := l.sealWith(d, seal, at); err != nil {
+			return err
+		}
+		l.MessageID = w.MessageID
+		raw, err := l.build()
+		if err != nil {
+			return err
+		}
+		recipients, _ := json.Marshal(l.all)
+		if err := q.SetMessage(ctx, queries.SetMessageParams{Sender: l.From.Addr, Recipients: string(recipients), BccHeader: mime.BccHeader(l.bcc), Message: raw, ID: id}); err != nil {
+			return err
+		}
+		if at.IsZero() {
+			return nil // see Retry
+		}
+		return one(q.RescheduleBuilt(ctx, queries.RescheduleBuiltParams{At: db.Timestamp(at), ID: id}))
 	})
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/juggle55/scrinium/internal/auth"
 	"github.com/juggle55/scrinium/internal/davstore"
 	"github.com/juggle55/scrinium/internal/mail/cache"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/mail/templates"
@@ -31,6 +32,8 @@ var absent = map[access.Kind]error{
 	access.Upload:   send.ErrNotFound,
 	access.Template: templates.ErrNotFound,
 	access.Tag:      tags.ErrNotFound,
+	access.OwnKey:   pgp.ErrNotFound,
+	access.OtherKey: pgp.ErrNotFound,
 	access.Outgoing: send.ErrNotFound,
 
 	access.Calendar: davstore.ErrNoCollection,

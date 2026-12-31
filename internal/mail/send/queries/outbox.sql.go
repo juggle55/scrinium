@@ -331,6 +331,23 @@ func (q *Queries) Reschedule(ctx context.Context, arg RescheduleParams) (int64, 
 	return result.RowsAffected()
 }
 
+const rescheduleBuilt = `-- name: RescheduleBuilt :execrows
+UPDATE outbox SET state = 'queued', next_attempt_at = ?1, send_at = ?1, attempts = 0, error_text = '' WHERE id = ?2 AND state <> 'sent'
+`
+
+type RescheduleBuiltParams struct {
+	At string
+	ID int64
+}
+
+func (q *Queries) RescheduleBuilt(ctx context.Context, arg RescheduleBuiltParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, rescheduleBuilt, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const retry = `-- name: Retry :execrows
 UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), send_at = '', next_attempt_at = ? WHERE id = ? AND user_id = ?
 `
@@ -369,6 +386,21 @@ type ScheduleParams struct {
 
 func (q *Queries) Schedule(ctx context.Context, arg ScheduleParams) error {
 	_, err := q.db.ExecContext(ctx, schedule, arg.At, arg.ID)
+	return err
+}
+
+const scheduleBuilt = `-- name: ScheduleBuilt :exec
+UPDATE outbox SET next_attempt_at = ?1, send_at = ?1 WHERE id = ?2
+`
+
+type ScheduleBuiltParams struct {
+	At string
+	ID int64
+}
+
+// The same for a message that is signed or encrypted: later, nobody might be there with the passphrase.
+func (q *Queries) ScheduleBuilt(ctx context.Context, arg ScheduleBuiltParams) error {
+	_, err := q.db.ExecContext(ctx, scheduleBuilt, arg.At, arg.ID)
 	return err
 }
 
@@ -515,4 +547,36 @@ func (q *Queries) TooLate(ctx context.Context, arg TooLateParams) (int64, error)
 	var user_id int64
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const waiting = `-- name: Waiting :one
+SELECT o.draft_id, o.message_id, o.send_at, o.state, CAST(d.encrypt OR d.sign AS BOOLEAN) AS sealed
+FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = ? AND o.user_id = ?
+`
+
+type WaitingParams struct {
+	ID     int64
+	UserID int64
+}
+
+type WaitingRow struct {
+	DraftID   sql.NullInt64
+	MessageID string
+	SendAt    string
+	State     string
+	Sealed    bool
+}
+
+// What decides whether a message has to be built again, for another date.
+func (q *Queries) Waiting(ctx context.Context, arg WaitingParams) (WaitingRow, error) {
+	row := q.db.QueryRowContext(ctx, waiting, arg.ID, arg.UserID)
+	var i WaitingRow
+	err := row.Scan(
+		&i.DraftID,
+		&i.MessageID,
+		&i.SendAt,
+		&i.State,
+		&i.Sealed,
+	)
+	return i, err
 }

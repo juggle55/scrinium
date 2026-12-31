@@ -25,6 +25,7 @@ import (
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/mime"
+	"github.com/juggle55/scrinium/internal/mail/pgp"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
 	"github.com/juggle55/scrinium/internal/secrets"
 )
@@ -39,6 +40,7 @@ type env struct {
 	store   *accounts.Store
 	hub     *events.Hub
 	service *Service
+	keys    *pgp.Service
 	account int64
 	sender  int64
 
@@ -76,7 +78,7 @@ func newEnv(t *testing.T) *env {
 	e.must(err)
 	box, err := secrets.New(make([]byte, 32))
 	e.must(err)
-	e.store = accounts.NewStore(e.db, box)
+	e.store, e.keys = accounts.NewStore(e.db, box), pgp.New(e.db, box)
 	a, err := e.store.Create(context.Background(), userID, accounts.Settings{Enabled: true, Mail: &accounts.MailSettings{Email: "alice@example.test", Username: "alice", SaveSent: true, IMAPHost: "127.0.0.1", IMAPPort: 1, IMAPSecurity: connect.None, SMTPHost: "127.0.0.1", SMTPPort: l.Addr().(*net.TCPAddr).Port, SMTPSecurity: connect.None}}, accounts.MailPassword(password))
 	e.must(err)
 	e.account, e.sender = a.ID, a.Senders()[0].ID
@@ -85,7 +87,7 @@ func newEnv(t *testing.T) *env {
 }
 
 func (e *env) newService() {
-	s := NewService(e.db, e.store, e, e.hub, Options{
+	s := NewService(e.db, e.store, e, e.keys, e.hub, Options{
 		MaxUpload: 1000, MinBackoff: 20 * time.Millisecond, MaxBackoff: 50 * time.Millisecond, Grace: 200 * time.Millisecond})
 	e.service = s
 	e.t.Cleanup(s.Close)
@@ -181,7 +183,7 @@ func (e *env) draft(to string) int64 {
 func (e *env) queue(to string) (draftID, id int64) {
 	e.t.Helper()
 	draftID = e.draft(to)
-	id, err := e.service.Queue(context.Background(), userID, draftID, When{})
+	id, err := e.service.Queue(context.Background(), userID, 0, draftID, When{})
 	e.must(err)
 	return draftID, id
 }
@@ -233,9 +235,9 @@ func TestSend(t *testing.T) {
 	e.must(err)
 	e.must(e.service.UpdateDraft(ctx, userID, id, Content{SenderID: e.sender, To: "Bob <bob@x.test>", Cc: "carol@x.test, BOB@x.test",
 		Bcc: "secret@x.test", Subject: "Hi", Text: "Hello"}))
-	_, err = e.service.Queue(ctx, userID, id, When{})
+	_, err = e.service.Queue(ctx, userID, 0, id, When{})
 	e.must(err)
-	if _, err := e.service.Queue(ctx, userID, id, When{}); !errors.Is(err, ErrNotFound) {
+	if _, err := e.service.Queue(ctx, userID, 0, id, When{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("sent twice: %v", err)
 	}
 	if err := e.service.UpdateDraft(ctx, userID, id, Content{}); !errors.Is(err, ErrNotFound) {
@@ -310,7 +312,7 @@ func TestPermanentFailureThenEdit(t *testing.T) {
 		t.Errorf("draft = %+v", d)
 	}
 	e.must(e.service.UpdateDraft(ctx, userID, got, Content{SenderID: e.sender, To: "bob@x.test"}))
-	_, err = e.service.Queue(ctx, userID, got, When{})
+	_, err = e.service.Queue(ctx, userID, 0, got, When{})
 	e.must(err)
 	e.wait("sent", empty)
 }
@@ -322,7 +324,7 @@ func TestWrongPasswordIsNotRepeated(t *testing.T) {
 	e.must(e.service.Start())
 	e.wait("refused", in(Failed))
 	e.set(func() { e.login = nil })
-	e.must(e.service.Retry(context.Background(), userID, id))
+	e.must(e.service.Retry(context.Background(), userID, 0, id))
 	e.wait("sent", empty)
 	if e.logins != 2 {
 		t.Errorf("%d logins", e.logins)
@@ -341,7 +343,7 @@ func TestUnclearIsNotRepeated(t *testing.T) {
 		t.Errorf("%d attempts, %d saved", e.logins, len(e.saved))
 	}
 	proxy.set(false)
-	e.must(e.service.Retry(context.Background(), userID, id))
+	e.must(e.service.Retry(context.Background(), userID, 0, id))
 	e.wait("sent", empty)
 	a, b := mime.Parse([]byte(e.received[0].data)), mime.Parse([]byte(e.received[1].data))
 	if a.MessageID != b.MessageID { // it lets servers drop the second one
@@ -516,7 +518,7 @@ func TestAccountWithUnsentMessages(t *testing.T) {
 		t.Errorf("draft = %+v", d)
 	}
 	var wrong *invalid.Error
-	if _, err := e.service.Queue(ctx, userID, other, When{}); !errors.As(err, &wrong) {
+	if _, err := e.service.Queue(ctx, userID, 0, other, When{}); !errors.As(err, &wrong) {
 		t.Errorf("sent without an account: %v", err)
 	}
 }
@@ -550,7 +552,7 @@ func TestDrafts(t *testing.T) {
 		"delete upload": s.DeleteUpload(ctx, bob, u.ID),
 		"upload":        func() error { _, err := s.AddUpload(ctx, bob, d.ID, mime.Attachment{}); return err }(),
 		"read":          func() error { _, err := s.Draft(ctx, bob, d.ID); return err }(),
-		"send":          func() error { _, err := s.Queue(ctx, bob, d.ID, When{}); return err }(),
+		"send":          func() error { _, err := s.Queue(ctx, bob, 0, d.ID, When{}); return err }(),
 	} {
 		if !errors.Is(err, ErrNotFound) {
 			t.Errorf("bob's %s: %v", name, err)
@@ -575,7 +577,7 @@ func TestDrafts(t *testing.T) {
 		id := e.draft("x")
 		e.must(s.UpdateDraft(ctx, userID, id, c))
 		var wrong *invalid.Error
-		if _, err := s.Queue(ctx, userID, id, When{}); !errors.As(err, &wrong) {
+		if _, err := s.Queue(ctx, userID, 0, id, When{}); !errors.As(err, &wrong) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
@@ -599,7 +601,7 @@ func TestSendFromAnotherAddress(t *testing.T) {
 	}
 	d.To = "bob@x.test"
 	e.must(e.service.UpdateDraft(ctx, userID, d.ID, d.Content))
-	_, err = e.service.Queue(ctx, userID, d.ID, When{})
+	_, err = e.service.Queue(ctx, userID, 0, d.ID, When{})
 	e.must(err)
 	e.must(e.service.Start())
 	e.wait("sent", empty)
@@ -620,7 +622,7 @@ func TestRemovedSender(t *testing.T) {
 	for _, id := range []int64{waiting, later} {
 		e.must(e.service.UpdateDraft(ctx, userID, id, Content{SenderID: shop, To: "bob@x.test"}))
 	}
-	item, err := e.service.Queue(ctx, userID, waiting, When{})
+	item, err := e.service.Queue(ctx, userID, 0, waiting, When{})
 	e.must(err)
 	e.must(e.store.RemoveSender(ctx, userID, e.account, shop))
 	d, err := e.service.Draft(ctx, userID, later)
@@ -630,12 +632,12 @@ func TestRemovedSender(t *testing.T) {
 	}
 	e.must(e.service.UpdateDraft(ctx, userID, later, d.Content)) // as the browser does while typing
 	var wrong *invalid.Error
-	if _, err := e.service.Queue(ctx, userID, later, When{}); !errors.As(err, &wrong) {
+	if _, err := e.service.Queue(ctx, userID, 0, later, When{}); !errors.As(err, &wrong) {
 		t.Errorf("sent from some other address: %v", err)
 	}
 	d.SenderID = e.sender
 	e.must(e.service.UpdateDraft(ctx, userID, later, d.Content))
-	_, err = e.service.Queue(ctx, userID, later, When{})
+	_, err = e.service.Queue(ctx, userID, 0, later, When{})
 	e.must(err)
 
 	// What waits in the outbox goes out as it is.
@@ -702,7 +704,7 @@ func TestSenderIsRefused(t *testing.T) {
 				id := e.draft("bob@x.test")
 				content := Content{SenderID: shop, To: "bob@x.test", Text: "Hello"}
 				e.must(e.service.UpdateDraft(ctx, userID, id, content))
-				_, err := e.service.Queue(ctx, userID, id, When{})
+				_, err := e.service.Queue(ctx, userID, 0, id, When{})
 				e.must(err)
 				set(e, refusal)
 				e.must(e.service.Start())
@@ -715,7 +717,7 @@ func TestSenderIsRefused(t *testing.T) {
 				e.must(err)
 				content.SenderID = e.sender
 				e.must(e.service.UpdateDraft(ctx, userID, back, content))
-				_, err = e.service.Queue(ctx, userID, back, When{})
+				_, err = e.service.Queue(ctx, userID, 0, back, When{})
 				e.must(err)
 				e.wait("sent", empty)
 				if len(e.received) != 1 || e.received[0].from != "alice@example.test" {
@@ -782,7 +784,7 @@ func TestOthersCannotSendFromMyAddress(t *testing.T) {
 	got, err := e.service.Draft(context.Background(), bob, d.ID)
 	e.must(err)
 	var wrong *invalid.Error
-	if _, err := e.service.Queue(context.Background(), bob, d.ID, When{}); !errors.As(err, &wrong) || got.SenderID != 0 || got.AccountID != 0 {
+	if _, err := e.service.Queue(context.Background(), bob, 0, d.ID, When{}); !errors.As(err, &wrong) || got.SenderID != 0 || got.AccountID != 0 {
 		t.Errorf("draft %+v, %v", got.Content, err)
 	}
 }
@@ -850,7 +852,7 @@ func TestFormattedDraft(t *testing.T) {
 	if err := e.service.UpdateDraft(ctx, userID, d.ID, c); err == nil {
 		t.Error("too long, but stored")
 	}
-	_, err = e.service.Queue(ctx, userID, d.ID, When{})
+	_, err = e.service.Queue(ctx, userID, 0, d.ID, When{})
 	e.must(err)
 	e.must(e.service.Start())
 	e.wait("sent", empty)
@@ -896,7 +898,7 @@ func TestUnsubscribingCountsOnceSent(t *testing.T) {
 		}
 		e.must(e.service.DeleteDraft(ctx, userID, create()))
 		draft := create()
-		id, err := e.service.Queue(ctx, userID, draft, When{Wait: time.Hour})
+		id, err := e.service.Queue(ctx, userID, 0, draft, When{Wait: time.Hour})
 		e.must(err)
 		if done() != nil {
 			t.Error("it counts before it was sent")
@@ -904,7 +906,7 @@ func TestUnsubscribingCountsOnceSent(t *testing.T) {
 		if _, err := e.service.Edit(ctx, userID, id); err != nil || done() != nil {
 			t.Errorf("taken back: %v %+v", err, done())
 		}
-		_, err = e.service.Queue(ctx, userID, draft, When{})
+		_, err = e.service.Queue(ctx, userID, 0, draft, When{})
 		e.must(err)
 		e.wait("sent", empty)
 		if u := done(); u == nil || u.Way != accounts.ByMail || u.At == "" {

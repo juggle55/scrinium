@@ -51,6 +51,9 @@ type Content struct {
 	Rich *rich.Doc `json:"rich"`
 	// Remind is missing if the user does not wait for an answer.
 	Remind *Remind `json:"remind,omitempty"`
+	// Encrypt and Sign are what happens to it when it is sent. The copy on the mail server is encrypted, too.
+	Encrypt bool `json:"encrypt"`
+	Sign    bool `json:"sign"`
 }
 
 // Remind says when to remind the user of a message that nobody has answered.
@@ -88,6 +91,8 @@ type Draft struct {
 	Images    []Upload `json:"images"`
 	UpdatedAt string   `json:"updatedAt"`
 	Notice    Notice   `json:"notice"`
+	// QuotesSecret means that it quotes something that was encrypted.
+	QuotesSecret bool `json:"quotesSecret"`
 }
 
 // Notice is something that the user has to know about a draft.
@@ -98,7 +103,7 @@ const (
 	ChangedElsewhere Notice = "changedElsewhere" // this is the version of another program
 	ChangedTwice     Notice = "changedTwice"     // here and in another program, both are kept
 	NotOnServer      Notice = "notOnServer"      // someone has deleted or sent the copy
-	CopyRefused      Notice = "copyRefused"      // the server does not want the copy
+	CopyRefused      Notice = "copyRefused"      // the server does not want the copy, or it cannot be encrypted any more
 	CopyUnknown      Notice = "copyUnknown"      // the server does not tell where the copy is
 )
 
@@ -173,6 +178,8 @@ func (s *Service) createDraft(ctx context.Context, userID, senderID int64, o mim
 			UserID: userID, AccountID: orNull(from.accountID), SenderID: orNull(from.id),
 			ToText: mime.FormatAddresses(o.To), CcText: mime.FormatAddresses(o.Cc), Subject: o.Subject, Body: text, Rich: formatted,
 			InReplyTo: o.InReplyTo, Refs: strings.Join(o.References, " "), Now: now, Unsubscribes: unsubscribes,
+			// An answer to something encrypted is encrypted as well, unless the user decides otherwise.
+			Encrypt: o.Secret, Sign: o.Secret, QuotesSecret: o.Secret,
 		})
 		if err != nil {
 			return err
@@ -307,8 +314,9 @@ func readDraft(ctx context.Context, q *queries.Queries, id int64, stored queries
 	}
 	d.Content = Content{
 		AccountID: stored.AccountID, SenderID: stored.SenderID, To: stored.ToText, Cc: stored.CcText, Bcc: stored.BccText,
-		Subject: stored.Subject, Text: stored.Body,
+		Subject: stored.Subject, Text: stored.Body, Encrypt: stored.Encrypt, Sign: stored.Sign,
 	}
+	d.QuotesSecret = stored.QuotesSecret
 	if stored.RemindAfter > 0 || stored.RemindAt != "" {
 		d.Remind = &Remind{AfterSeconds: stored.RemindAfter, At: stored.RemindAt}
 	}
@@ -420,7 +428,7 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 		}
 		return q.UpdateDraft(ctx, queries.UpdateDraftParams{
 			AccountID: c.AccountID, SenderID: orNull(from.id), ToText: c.To, CcText: c.Cc, BccText: c.Bcc, Subject: c.Subject,
-			Body: c.Text, Rich: formatted, RemindAfter: remindAfter, RemindAt: remindAt, Blank: blank, Same: same, Now: db.Timestamp(time.Now()), ID: id,
+			Body: c.Text, Rich: formatted, RemindAfter: remindAfter, RemindAt: remindAt, Encrypt: c.Encrypt, Sign: c.Sign, Blank: blank, Same: same, Now: db.Timestamp(time.Now()), ID: id,
 		})
 	})
 	s.pokeCopies()

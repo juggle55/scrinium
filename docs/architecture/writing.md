@@ -33,7 +33,9 @@
   - **The editor** (`RichEditor.tsx`) needs no package. `richInput.ts` says what a key or an event is about, `richText.ts` changes the structure and
     knows nothing of the page; `richDom.ts` draws it node by node and reads it back. The
     browser only does ordinary typing and input methods by itself, and the changed lines are
-    read afterwards. It was tried in Chromium only.
+    read afterwards. Nobody can stop an input method, which is also the keyboard of most phones, and it writes in the place of what is selected. A chosen
+    image is, so `RichEditor` makes a line below it first (`compositionstart`).
+  - It is tested in Chrome, Firefox and WebKit, but not yet on real phones, see [Trying Scrinium on a phone](../trying-on-phones.md).
   - Nothing that was pasted or quoted ever becomes HTML in the page of Scrinium. Links can only
     be `http`, `https` and `mailto`, checked in the browser and on the server.
 - **Outbox:** sending builds the message and stores it before the first

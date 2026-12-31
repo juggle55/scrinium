@@ -240,7 +240,16 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
       }
     };
     const input = () => handlers.current.readPage();
-    const start = () => (composing.current = true);
+    const start = () => {
+      // An input method, which is also the keyboard of most phones, writes in the place of what is selected. That would be the
+      // image, and nobody can stop it. So it gets a line below, as for keys.
+      const { doc } = state.current;
+      const now = selection(page, doc);
+      if (now && rich.chosenImage(doc, now)) {
+        handlers.current.apply((s) => rich.splitBlock(s));
+      }
+      composing.current = true;
+    };
     const end = () => {
       composing.current = false;
       handlers.current.readPage();

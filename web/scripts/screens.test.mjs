@@ -2,7 +2,8 @@
 // Chrome or Chromium, unless SCRINIUM_TEST_BROWSER is set.
 
 import assert from "node:assert/strict";
-import { describe } from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, test } from "node:test";
 import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, until, wide } from "./browser.mjs";
 // In the same process, so that there is one browser and one server for all pages.
 import "./screens/accounts.test.mjs";
@@ -13,6 +14,7 @@ import "./screens/contacts.test.mjs";
 import "./screens/divider.test.mjs";
 import "./screens/dragging.test.mjs";
 import "./screens/duplicates.test.mjs";
+import "./screens/encryption.test.mjs";
 import "./screens/feeds.test.mjs";
 import "./screens/fitting.test.mjs";
 import "./screens/folders.test.mjs";
@@ -35,8 +37,16 @@ import "./screens/swiping.test.mjs";
 import "./screens/tags.test.mjs";
 import "./screens/tasks.test.mjs";
 import "./screens/templates.test.mjs";
+import "./screens/twosteps.test.mjs";
 import "./screens/users.test.mjs";
 import "./screens/writing.test.mjs";
+
+// Only this file is run by `npm test`.
+test("every file in screens/ is part of this one", () => {
+  const own = readFileSync(new URL(import.meta.url), "utf8");
+  const forgotten = readdirSync(new URL("screens", import.meta.url)).filter((file) => !own.includes(`import "./screens/${file}";`));
+  assert.deepEqual(forgotten, []);
+});
 
 const rows = "document.querySelectorAll('[data-list] li[data-message]').length > 0";
 

@@ -81,6 +81,13 @@ var routes = map[string][]routeCall{
 	"POST /api/v1/auth/logout": nil,
 	"GET /api/v1/status":       nil,
 
+	"POST /api/v1/auth/login/code":            nil, // the ticket says who it is
+	"GET /api/v1/auth/second-factor":          nil,
+	"POST /api/v1/auth/second-factor":         nil,
+	"DELETE /api/v1/auth/second-factor":       nil,
+	"POST /api/v1/auth/second-factor/options": nil,
+	"POST /api/v1/auth/second-factor/codes":   nil,
+
 	"POST /api/v1/auth/passkey":          nil, // the passkey says who it is
 	"POST /api/v1/auth/passkey/options":  nil,
 	"POST /api/v1/auth/confirm":          nil,

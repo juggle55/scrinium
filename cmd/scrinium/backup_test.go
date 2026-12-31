@@ -38,7 +38,7 @@ func newBackups(t *testing.T) *backups {
 		t.Fatal(err)
 	}
 	b.with(func(database *sql.DB) {
-		if _, _, err := auth.New(database).Create(t.Context(), auth.NewUser{Name: "alice", Password: testPassword}); err != nil {
+		if _, _, err := auth.New(database, nil).Create(t.Context(), auth.NewUser{Name: "alice", Password: testPassword}); err != nil {
 			t.Fatal(err)
 		}
 		sealed, _ := b.cli.box.Seal([]byte("secret"), "login:1:password")

@@ -27,6 +27,7 @@ import { MessageRow } from "../ui/MessageRow";
 import { PersonRow } from "../ui/PersonRow";
 import { RailItem } from "../ui/RailItem";
 import { PasswordField } from "../ui/PasswordField";
+import { QrCode } from "../ui/QrCode";
 import { SearchField } from "../ui/SearchField";
 import { SmallMonth } from "../ui/SmallMonth";
 import { SwipeRow } from "../ui/SwipeRow";
@@ -314,6 +315,9 @@ function Gallery() {
         <Field label={sample.from} note={sample.messages[1].preview}>
           <Input />
         </Field>
+      </Part>
+      <Part title="QrCode" on="bg-surface-read">
+        <QrCode text="otpauth://totp/Scrinium:robin?secret=JBSWY3DPEHPK3PXP" label={sample.from} />
       </Part>
       <Part title="SmallMonth" on="bg-surface-side">
         <Month />

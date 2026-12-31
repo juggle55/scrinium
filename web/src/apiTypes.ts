@@ -44,6 +44,62 @@ export type LoginRequest = {
   password: string;
 };
 
+/**
+ * LoginAnswer has one of both: the user, who is logged in now, or a ticket for the second
+ * step.
+ */
+export type LoginAnswer = {
+  user?: User;
+  /** ticket goes back with a code. It works for five minutes. */
+  ticket?: string;
+};
+
+/** LoginWithCode is the second step of a login. The code is from an app, or a recovery code. */
+export type LoginWithCode = {
+  ticket: string;
+  code: string;
+};
+
+/** CodeLogin is the answer to a login with a code. */
+export type CodeLogin = {
+  user: User;
+  /** codesLeft is how many recovery codes are left, if it was one. */
+  codesLeft?: number;
+};
+
+/** SecondFactor is what users see of theirs. */
+export type SecondFactor = {
+  on: boolean;
+  /** empty if it is off */
+  since: string;
+  /** codesLeft is how many recovery codes were not used yet. */
+  codesLeft: number;
+};
+
+/** SecondFactorSettings is that of a user, and why it cannot be turned on. */
+export type SecondFactorSettings = SecondFactor & {
+  problem?: ServerText;
+};
+
+/** NewFactor is what an app needs. */
+export type NewFactor = {
+  /** for turning it on */
+  setup: string;
+  /** base32, as apps want it */
+  key: string;
+};
+
+/** FactorProof is the first code of an app. */
+export type FactorProof = {
+  setup: string;
+  code: string;
+};
+
+/** RecoveryCodes are shown once: Scrinium does not know them afterwards. */
+export type RecoveryCodes = {
+  codes: string[];
+};
+
 /** User is a person who can log in. */
 export type User = {
   id: number;
@@ -70,6 +126,8 @@ export type UserEntry = {
    * no other one.
    */
   lastAdmin: boolean;
+  /** secondFactor means that they need a code after the password. */
+  secondFactor: boolean;
 };
 
 /** UserList is every user, and why nobody can be invited. */
@@ -115,6 +173,8 @@ export type PasswordReset = {
   password?: string;
   /** removePasskeys is for a lost device. Otherwise they keep working. */
   removePasskeys: boolean;
+  /** removeSecondFactor is for a lost phone, too, if there are no recovery codes any more. */
+  removeSecondFactor: boolean;
 };
 
 /** PasswordResetDone has the invitation if there was no password. */
@@ -261,9 +321,11 @@ export type NewPasskey = {
   passkey: PasskeyRegistration;
 };
 
-/** Confirmation has one of both. */
+/** Confirmation has a password or a passkey. */
 export type Confirmation = {
   password?: string;
+  /** code belongs to the password, for users with a second factor. */
+  code?: string;
   passkey?: PasskeyAssertion;
 };
 

@@ -156,6 +156,8 @@ var filling = []statement{
 	{0, 0, `INSERT OR IGNORE INTO push_key (id, key_enc) VALUES (1, x'0102')`},
 	{0, 0, `INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at, user_agent, method, confirmed_at) VALUES (?1, randomblob(32), ?1, 'a', 'b', 'c', 'Firefox', 'passkey', 'd')`},
 	{0, 0, `INSERT INTO passkeys (user_id, credential_id, public_key, algorithm, rp_id, counter, name, created_at) VALUES (?1, randomblob(16), x'07', -7, 'example.test', 5, 'Key', 'a')`},
+	{51, 0, `INSERT INTO second_factors (user_id, key_enc, last_step, created_at) VALUES (?1, x'0a0b', 5, 'a')`},
+	{51, 0, `INSERT INTO recovery_codes (user_id, code_hash) VALUES (?1, x'01'), (?1, x'02')`},
 	{0, 0, `INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, randomblob(32), 'a')`},
 	{0, 0, `INSERT INTO user_invitations (user_id, token_hash, created_by, created_at, expires_at) VALUES (?1, randomblob(32), 1, 'a', 'b')`},
 	{0, 41, `INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at, last_sent_at) VALUES (?1, ?1, randomblob(32), x'09', 'https://x.test', 'Phone', 'de', 'a', 'b')`},

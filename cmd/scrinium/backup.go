@@ -234,7 +234,8 @@ func (c *backupCLI) restore(ctx context.Context, name string, yes bool) error {
 	if done.Held > 0 {
 		fmt.Fprintf(c.notes, "%s in the outbox may have been sent since. Their users decide what to do with them.\n", count(done.Held, "message"))
 	}
-	fmt.Fprintln(c.notes, "Everyone has to log in again. Passwords and passkeys are those of that time.")
+	fmt.Fprintln(c.notes, "Everyone has to log in again. Passwords, passkeys and second factors are those of that time.")
+	fmt.Fprintln(c.notes, "Recovery codes do not work any more, everyone can make new ones in the settings. If someone cannot log in: scrinium user factor <name> off")
 	return nil
 }
 
@@ -300,7 +301,7 @@ func (c *backupCLI) export(ctx context.Context, from, user string) error {
 		return err
 	}
 	defer found.Close()
-	id, err := auth.New(found.DB).UserID(ctx, user)
+	id, err := auth.New(found.DB, nil).UserID(ctx, user)
 	if err != nil {
 		return err
 	}

@@ -52,6 +52,16 @@ type Session struct {
 	// that the user has not logged in with it before.
 	Browser string
 	New     bool
+	// Ticket is all there is, apart from User, if a code is still needed. There is no session yet, see LoginCode.
+	Ticket string
+}
+
+// proof is how someone has proven who they are.
+type proof struct {
+	method Method
+	code   bool // from the second factor
+	// confirmed means that the user does not have to prove it again for a while.
+	confirmed bool
 }
 
 func newToken() string {
@@ -60,10 +70,27 @@ func newToken() string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
+// startOrAsk is start for a password, whose hash is given. If a code is needed, too, it returns a ticket.
+func (s *Service) startOrAsk(ctx context.Context, q *queries.Queries, user User, p proof, hash string, c Client) (out Session, err error) {
+	out, err = s.start(ctx, q, user, p, c)
+	if errors.Is(err, ErrCodeNeeded) {
+		ticket := s.halfway.give(ipKey(c.IP), halfway{user.ID, user.Name, hash})
+		return Session{User: user, Ticket: base64.RawURLEncoding.EncodeToString(ticket)}, nil
+	}
+	return out, err
+}
+
 // start creates a session, for someone who has proven who they are. It is the only
-// place that does, so this is where locked users are refused. confirmed means that
-// the user does not have to prove again who they are for a while.
-func (s *Service) start(ctx context.Context, q *queries.Queries, user User, method Method, confirmed bool, c Client) (out Session, err error) {
+// place that does, so this is where locked users are refused, and passwords without the
+// code that they need.
+func (s *Service) start(ctx context.Context, q *queries.Queries, user User, p proof, c Client) (out Session, err error) {
+	if p.method == ByPassword && !p.code {
+		if has, err := q.HasSecondFactor(ctx, user.ID); err != nil {
+			return out, err
+		} else if has {
+			return out, ErrCodeNeeded
+		}
+	}
 	if locked, err := q.IsLocked(ctx, user.ID); err != nil {
 		return out, err
 	} else if locked {
@@ -72,12 +99,12 @@ func (s *Service) start(ctx context.Context, q *queries.Queries, user User, meth
 	out = Session{Token: newToken(), User: user, Browser: c.Browser}
 	now := s.now().UTC()
 	at := ""
-	if confirmed {
+	if p.confirmed {
 		at = db.Timestamp(now)
 	}
 	if out.ID, err = q.AddSession(ctx, queries.AddSessionParams{
 		TokenHash: hashToken(out.Token), UserID: user.ID, Now: db.Timestamp(now), ExpiresAt: db.Timestamp(now.Add(SessionLifetime)),
-		UserAgent: truncate(c.UserAgent, maxUserAgent), Method: string(method), ConfirmedAt: at,
+		UserAgent: truncate(c.UserAgent, maxUserAgent), Method: string(p.method), ConfirmedAt: at,
 	}); err != nil {
 		return out, err
 	}
@@ -139,8 +166,8 @@ func (s *Service) EndOthers(ctx context.Context, userID, currentID int64) ([]int
 }
 
 // ConfirmPassword notes that the user of a session has just entered their
-// password. Guessing is as slow as at the login.
-func (s *Service) ConfirmPassword(ctx context.Context, userID, sessionID int64, password string, ip netip.Addr) error {
+// password, and a code if they have a second factor. Guessing is as slow as at the login.
+func (s *Service) ConfirmPassword(ctx context.Context, userID, sessionID int64, password, code string, ip netip.Addr) error {
 	name, err := s.q.UserName(ctx, userID)
 	if err != nil {
 		return err
@@ -149,7 +176,16 @@ func (s *Service) ConfirmPassword(ctx context.Context, userID, sessionID int64, 
 		return err
 	}
 	s.limiter.succeeded(name, ip)
-	return s.confirmed(ctx, s.q, userID, sessionID)
+	if has, err := s.q.HasSecondFactor(ctx, userID); err != nil {
+		return err
+	} else if !has {
+		return s.confirmed(ctx, s.q, userID, sessionID)
+	}
+	if code == "" {
+		return ErrCodeNeeded
+	}
+	_, err = s.useCode(ctx, userID, code, ip, func(q *queries.Queries) error { return s.confirmed(ctx, q, userID, sessionID) })
+	return err
 }
 
 func (s *Service) confirmed(ctx context.Context, q *queries.Queries, userID, sessionID int64) error {

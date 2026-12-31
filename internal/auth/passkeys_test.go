@@ -325,11 +325,11 @@ func TestConfirming(t *testing.T) {
 		}
 	}
 	need(ErrConfirm)
-	if err := s.ConfirmPassword(ctx, 1, session.ID, "wrong password", testIP); err != ErrInvalidLogin {
+	if err := s.ConfirmPassword(ctx, 1, session.ID, "wrong password", "", testIP); err != ErrInvalidLogin {
 		t.Errorf("wrong password: %v", err)
 	}
 	need(ErrConfirm)
-	must(t, s.ConfirmPassword(ctx, 1, session.ID, testPassword, testIP))
+	must(t, s.ConfirmPassword(ctx, 1, session.ID, testPassword, "", testIP))
 	need(nil)
 	c.advance(confirmTime + time.Second)
 	need(ErrConfirm)
@@ -357,7 +357,7 @@ func TestConfirming(t *testing.T) {
 		t.Errorf("without a passkey: %v", err)
 	}
 	for range 10 {
-		err = s.ConfirmPassword(ctx, 1, session.ID, "wrong password", testIP)
+		err = s.ConfirmPassword(ctx, 1, session.ID, "wrong password", "", testIP)
 	}
 	var limited *RateLimitedError
 	if !errors.As(err, &limited) {
@@ -369,13 +369,13 @@ func TestChallenges(t *testing.T) {
 	c := newChallenges()
 	first := c.give(forLogin, 0, testParty, "ip:first")
 	mine := c.give(forLogin, 0, testParty, "ip:me")
-	for range maxChallengesEach + 5 {
+	for range maxTicketsEach + 5 {
 		c.give(forLogin, 0, testParty, "ip:first")
 	}
 	if _, ok := c.take(forLogin, 0, first); ok {
 		t.Error("one address has more than its share")
 	}
-	if len(c.open) != maxChallengesEach+1 {
+	if len(c.open) != maxTicketsEach+1 {
 		t.Errorf("%d are open", len(c.open))
 	}
 	// At the same time, only one gets it.
@@ -395,12 +395,12 @@ func TestChallenges(t *testing.T) {
 
 	clear(c.open)
 	oldest := c.give(forLogin, 0, testParty, "ip:a")
-	for i := range maxChallenges {
-		c.open[fmt.Sprint(i)] = challenge{owner: fmt.Sprint(i), expires: time.Now().Add(time.Hour), number: uint64(1_000_000 + i)}
+	for i := range maxTickets {
+		c.open[fmt.Sprint(i)] = ticket[challenge]{owner: fmt.Sprint(i), expires: time.Now().Add(time.Hour), number: uint64(1_000_000 + i)}
 	}
 	delete(c.open, "0")
 	c.give(forLogin, 0, testParty, "ip:b")
-	if _, ok := c.open[string(oldest)]; ok || len(c.open) != maxChallenges {
+	if _, ok := c.open[string(oldest)]; ok || len(c.open) != maxTickets {
 		t.Errorf("%d challenges, the oldest is there: %v", len(c.open), ok)
 	}
 	c.now = func() time.Time { return time.Now().Add(2 * time.Hour) }

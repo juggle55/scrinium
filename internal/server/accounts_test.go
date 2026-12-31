@@ -68,7 +68,7 @@ func newAccountServer(t *testing.T, box *secrets.Box) *accountServer {
 	}
 	dbtest.CheckAtEnd(t, database)
 	s := &accountServer{t: t, db: database}
-	users := auth.New(database)
+	users := auth.New(database, box)
 	s.opts = withMail(Options{DB: database, Auth: users, Accounts: accounts.NewStore(database, box), Frontend: fstest.MapFS{}})
 	s.withCalendar(box, "") // without a server, until a test brings one
 	s.alice, s.bob = s.addUser("alice"), s.addUser("bob")
@@ -380,7 +380,7 @@ func TestAccountsWithoutOrWithOtherKey(t *testing.T) {
 	a := decode[accounts.Account](t, s.call(s.alice, "POST", "/api/v1/accounts", newAccount, 201))
 	path := fmt.Sprint("/api/v1/accounts/", a.ID)
 	restart := func(box *secrets.Box) {
-		s.opts = withMail(Options{DB: s.db, Auth: auth.New(s.db), Accounts: accounts.NewStore(s.db, box), DAVSync: s.opts.DAVSync, Frontend: fstest.MapFS{}})
+		s.opts = withMail(Options{DB: s.db, Auth: auth.New(s.db, box), Accounts: accounts.NewStore(s.db, box), DAVSync: s.opts.DAVSync, Frontend: fstest.MapFS{}})
 		s.withCalendar(box, "")
 	}
 	hasPassword := func() bool {

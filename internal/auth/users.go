@@ -31,6 +31,8 @@ type UserEntry struct {
 	// LastAdmin means that they have to stay an administrator who can log in, because
 	// there is no other one.
 	LastAdmin bool `json:"lastAdmin"`
+	// SecondFactor means that they need a code after the password.
+	SecondFactor bool `json:"secondFactor"`
 }
 
 // Users lists all users by name.
@@ -120,7 +122,7 @@ func endAll(ctx context.Context, q *queries.Queries, id int64) (ended []int64, e
 }
 
 // SetPassword changes a user's password and ends all their sessions. Passkeys
-// stay.
+// and the second factor stay.
 func (s *Service) SetPassword(ctx context.Context, name, password string) error {
 	if err := ValidatePassword(password); err != nil {
 		return err
@@ -141,7 +143,9 @@ type Reset struct {
 	Password string
 	// RemovePasskeys is for a lost device.
 	RemovePasskeys bool
-	By             int64
+	// RemoveSecondFactor is for someone who has neither the app nor a recovery code any more.
+	RemoveSecondFactor bool
+	By                 int64
 }
 
 // ResetPassword changes a password and ends all sessions of the user, whose ids it
@@ -157,6 +161,11 @@ func (s *Service) ResetPassword(ctx context.Context, id int64, r Reset) (ended [
 		}
 		if r.RemovePasskeys {
 			if err := q.DeletePasskeys(ctx, id); err != nil {
+				return err
+			}
+		}
+		if r.RemoveSecondFactor {
+			if err := removeSecondFactor(ctx, q, id); err != nil && !errors.Is(err, ErrNoFactor) {
 				return err
 			}
 		}
@@ -177,7 +186,8 @@ func (s *Service) ResetPassword(ctx context.Context, id int64, r Reset) (ended [
 }
 
 // ChangePassword is for users themselves, who need the old password. It ends all
-// their other sessions, whose ids it returns. Guessing is as slow as at the login.
+// their other sessions, whose ids it returns. Guessing is as slow as at the login. It counts as a
+// confirmation, but not with a second factor: it asks for no code.
 func (s *Service) ChangePassword(ctx context.Context, userID, sessionID int64, old, password string, ip netip.Addr, browser string) (ended []int64, err error) {
 	name, err := s.q.UserName(ctx, userID)
 	if err != nil {
@@ -198,7 +208,16 @@ func (s *Service) ChangePassword(ctx context.Context, userID, sessionID int64, o
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
 		// The session or the password may have ended since the check.
-		if err := s.confirmed(ctx, q, userID, sessionID); err != nil {
+		has, err := q.HasSecondFactor(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if !has {
+			err = s.confirmed(ctx, q, userID, sessionID)
+		} else if _, err = q.ConfirmedAt(ctx, queries.ConfirmedAtParams{ID: sessionID, UserID: userID}); errors.Is(err, sql.ErrNoRows) {
+			err = ErrNoSession
+		}
+		if err != nil {
 			return err
 		}
 		same, err := q.PasswordIsStill(ctx, queries.PasswordIsStillParams{ID: userID, PasswordHash: checked})
@@ -291,7 +310,9 @@ func (s *Service) Delete(ctx context.Context, id int64) (had Deleted, err error)
 		return expectRow(ErrUserNotFound, n, err)
 	})
 	if err == nil {
-		s.challenges.forget(id)
+		s.challenges.forget(func(c challenge) bool { return c.userID == id })
+		s.halfway.forget(func(h halfway) bool { return h.userID == id })
+		s.newFactors.forget(func(f newFactor) bool { return f.userID == id })
 	}
 	return had, err
 }

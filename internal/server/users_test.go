@@ -281,8 +281,8 @@ func TestInvitationsToScrinium(t *testing.T) {
 	}
 	hasCode(t, s.call(nil, "POST", "/api/v1/invite", body(second, "short"), 400), "passwordTooShort")
 	rec := s.call(nil, "POST", "/api/v1/invite", body(second, anotherPassword), 200)
-	if u := decode[auth.User](t, rec); u.Name != "carol" || u.Admin {
-		t.Errorf("logged in as %+v", u)
+	if u := decode[loginAnswer](t, rec).User; u == nil || u.Name != "carol" || u.Admin {
+		t.Errorf("logged in as %s", rec.Body)
 	}
 	cookies := rec.Result().Cookies()
 	if len(cookies) != 2 || !cookies[0].HttpOnly || !cookies[0].Secure {
@@ -465,7 +465,7 @@ func TestDeletingAUserAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name := range raw.Users[0] {
-		if !slices.Contains([]string{"id", "name", "admin", "locked", "lastSeenAt", "invitedUntil", "lastAdmin"}, name) {
+		if !slices.Contains([]string{"id", "name", "admin", "locked", "lastSeenAt", "invitedUntil", "lastAdmin", "secondFactor"}, name) {
 			t.Errorf("administrators see %s", name)
 		}
 	}

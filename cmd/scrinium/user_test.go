@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,7 @@ type console struct {
 	t          *testing.T
 	cli        userCLI
 	out, notes bytes.Buffer
+	db         *sql.DB
 	asked      int // for passwords
 }
 
@@ -29,8 +31,8 @@ func newConsole(t *testing.T) *console {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { database.Close() })
-	c := &console{t: t}
-	c.cli = userCLI{users: auth.New(database), publicURL: "https://mail.example.org", out: &c.out, notes: &c.notes,
+	c := &console{t: t, db: database}
+	c.cli = userCLI{users: auth.New(database, nil), publicURL: "https://mail.example.org", out: &c.out, notes: &c.notes,
 		password: func() (string, error) { c.asked++; return testPassword, nil }}
 	return c
 }
@@ -89,15 +91,32 @@ func TestUserCommands(t *testing.T) {
 	}
 	list, err := c.run("list", "")
 	const at = `20\d\d-\d\d-\d\d \d\d:\d\d`
-	if want := `^NAME +ADMINISTRATOR +LOCKED +LAST SEEN +INVITED UNTIL
-bob +- +- +` + at + ` +-
-carol +yes +- +- +` + at + `
-dave +- +yes +- +-
-me +yes +- +- +-
+	if want := `^NAME +ADMINISTRATOR +LOCKED +CODE +LAST SEEN +INVITED UNTIL
+bob +- +- +- +` + at + ` +-
+carol +yes +- +- +- +` + at + `
+dave +- +yes +- +- +-
+me +yes +- +- +- +-
 $`; err != nil || !regexp.MustCompile(want).MatchString(list) {
 		t.Errorf("list, %v:\n%s", err, list)
 	}
 	c.works("unlock dave", "", "user \"dave\" unlocked\n")
+	c.fails("factor dave off", "", auth.ErrNoFactor)
+	if _, err := c.run("factor dave on", ""); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Errorf("only the user has the app: %v", err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO second_factors (user_id, key_enc, last_step, created_at) SELECT id, x'00', 0, '' FROM users WHERE name = 'dave'`,
+		`INSERT INTO recovery_codes (user_id, code_hash) SELECT id, x'00' FROM users WHERE name = 'dave'`,
+	} {
+		if _, err := c.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.works("passwd dave", "", "password of \"dave\" changed, all sessions ended\n")
+	if !strings.Contains(c.notes.String(), "scrinium user factor dave off") {
+		t.Errorf("notes: %s", &c.notes)
+	}
+	c.works("factor dave off", "", "user \"dave\" logs in without a code\n")
 	if _, err := c.cli.users.Login(t.Context(), "dave", testPassword, auth.Client{}); err != nil {
 		t.Errorf("dave logs in: %v", err)
 	}

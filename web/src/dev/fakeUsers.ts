@@ -1,10 +1,14 @@
 // The part of the made-up API that has users and their login, see fakeApi.ts.
 
 import type {
-  BackupState, ChosenPassword, CreatedUser, DeletedUser, FirstUser, InvitationToken, InvitedUser, LoginRequest, NewUser, PasskeyAssertion,
-  PasskeyLogin, PasskeyRequest, PasswordReset, PasswordResetDone, User, UserInvitation, UserList, UserLock, UserRole,
+  BackupState, ChosenPassword, CodeLogin, CreatedUser, DeletedUser, FactorProof, FirstUser, InvitationToken, InvitedUser, LoginAnswer,
+  LoginRequest, LoginWithCode, NewFactor, NewUser, PasskeyAssertion, PasskeyLogin, PasskeyRequest, PasswordReset, PasswordResetDone,
+  RecoveryCodes, SecondFactorSettings, User, UserInvitation, UserList, UserLock, UserRole,
 } from "../apiTypes.ts";
 import { day, hour, now, refused, text } from "./fakeData.ts";
+
+/** Ten recovery codes, others each time. */
+const madeUpCodes = (time: number) => Array.from("ABCDEFGHJK", (letter) => `${letter}222-3333-4444-555${time + 1}`);
 
 /** What the tests can choose about users, see Options in fakeApi.ts. */
 type Surroundings = {
@@ -15,19 +19,45 @@ type Surroundings = {
   publicUrl: boolean;
   tooManyAttempts: boolean;
   backups: string;
+  /** Robin needs a code after the password. */
+  twoSteps: boolean;
+  secretKey: boolean;
   /** What needs a confirmation has none yet. */
   unconfirmed: () => boolean;
   /** The user's sessions are over. */
   ended: () => void;
 };
 
-export function fakeUsers({ users: others, admins, out, setupCode, publicUrl, tooManyAttempts, backups, unconfirmed, ended }: Surroundings) {
+export function fakeUsers({ users: others, admins, out, setupCode, publicUrl, tooManyAttempts, backups, twoSteps, secretKey, unconfirmed, ended }: Surroundings) {
   let loggedOut = out || setupCode !== "";
   const people = ["robin", ...Object.keys(others)].map((name, i) => ({
     id: i + 1, name, admin: admins.includes(name), locked: others[name] === "locked",
     lastSeenAt: ["locked", "invited"].includes(others[name]) ? "" : new Date(now - i * 5 * hour).toISOString(),
     invitedUntil: others[name] === "invited" ? new Date(now + 5 * day).toISOString() : "",
+    secondFactor: (twoSteps && name === "robin") || others[name] === "twoSteps",
   }));
+  let codes = twoSteps ? madeUpCodes(1) : [];
+  let timesMade = 1;
+  /** Whose password was right, until the code is, too. */
+  let halfway = 0;
+  function logIn(id: number): LoginAnswer {
+    if (people.find((u) => u.id === id)!.secondFactor) {
+      halfway = id;
+      return { ticket: "made-up-ticket" };
+    }
+    mine = id;
+    loggedOut = false;
+    return { user: whoAmI() };
+  }
+  /** Checks a code as the server does: from the app, or a recovery code. */
+  function useCode(code: string): boolean {
+    const plain = code.replace(/[\s-]/g, "").toUpperCase();
+    const found = codes.findIndex((c) => c.replaceAll("-", "") === plain);
+    if (found >= 0) {
+      codes.splice(found, 1);
+    }
+    return found >= 0 || plain === "123456";
+  }
   let lastUser = people.length;
   /** Who is logged in. */
   let mine = 1;
@@ -91,12 +121,12 @@ export function fakeUsers({ users: others, admins, out, setupCode, publicUrl, to
         return refused(409, { error: text("userExists", "There is a user with this name already.") });
       }
       const id = ++lastUser;
-      people.push({ id, name: change.name!, admin: !!change.admin, locked: false, lastSeenAt: "", invitedUntil: "" });
+      people.push({ id, name: change.name!, admin: !!change.admin, locked: false, lastSeenAt: "", invitedUntil: "", secondFactor: false });
       return { id, ...(change.password === undefined && { invitation: inviteUser(id) }) } satisfies CreatedUser;
     }
     switch (what) {
       case "invitation": return inviteUser(u.id);
-      case "password": u.lastSeenAt = u.invitedUntil = ""; return { ...(change.password === undefined && { invitation: inviteUser(u.id) }) } satisfies PasswordResetDone;
+      case "password": u.lastSeenAt = u.invitedUntil = ""; u.secondFactor &&= !change.removeSecondFactor; return { ...(change.password === undefined && { invitation: inviteUser(u.id) }) } satisfies PasswordResetDone;
       case "locked": Object.assign(u, { locked: change.locked, ...(change.locked && { lastSeenAt: "" }) }); break;
       case "admin": u.admin = change.admin!; break;
       default:
@@ -127,9 +157,44 @@ export function fakeUsers({ users: others, admins, out, setupCode, publicUrl, to
         if ((body as LoginRequest).password === "wrong password") {
           return refused(401, { error: text("wrongLogin", "Wrong user name or password.") });
         }
-        mine = people.find((u) => u.name === (body as LoginRequest).name)?.id ?? 1;
+        return logIn(people.find((u) => u.name === (body as LoginRequest).name)?.id ?? 1);
+      case "POST /auth/login/code": {
+        const { code } = body as LoginWithCode;
+        if (!halfway || code === "999999") {
+          halfway = 0;
+          return refused(404, { error: text("loginOver", "That took too long.") });
+        }
+        const before = codes.length;
+        if (!useCode(code)) {
+          return refused(401, { error: text("wrongCode", "The code is wrong.") });
+        }
+        mine = halfway;
         loggedOut = false;
-        return whoAmI();
+        return { user: whoAmI(), ...(codes.length < before && { codesLeft: codes.length }) } satisfies CodeLogin;
+      }
+      case "GET /auth/second-factor": {
+        const on = people.find((u) => u.id === mine)!.secondFactor;
+        return { on, since: on ? new Date(now - 3 * day).toISOString() : "", codesLeft: codes.length, ...(!secretKey && { problem: text("noKey", "Scrinium has no secret key.") }) } satisfies SecondFactorSettings;
+      }
+      case "POST /auth/second-factor/options":
+      case "POST /auth/second-factor/codes":
+      case "DELETE /auth/second-factor":
+        if (unconfirmed()) {
+          return refused(403, { error: text("confirmFirst", "Confirm first who you are.") });
+        }
+        if (path.endsWith("/options")) {
+          return { setup: "made-up-setup", key: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" } satisfies NewFactor;
+        }
+        codes = method === "DELETE" ? [] : madeUpCodes(++timesMade);
+        people.find((u) => u.id === mine)!.secondFactor = method !== "DELETE";
+        return method === "DELETE" ? null : ({ codes: [...codes] } satisfies RecoveryCodes);
+      case "POST /auth/second-factor":
+        if ((body as FactorProof).code !== "123456") {
+          return refused(400, { error: text("wrongCode", "The code is wrong.") });
+        }
+        codes = madeUpCodes(1);
+        people.find((u) => u.id === mine)!.secondFactor = true;
+        return { codes: [...codes] } satisfies RecoveryCodes;
       case "POST /auth/passkey/options": return { challenge: "bWFkZXVw", rpId: "localhost", allowed: [] } satisfies PasskeyRequest;
       case "POST /auth/passkey":
         if ((body as PasskeyAssertion).id === "d3Jvbmc") { // "wrong"
@@ -169,10 +234,8 @@ export function fakeUsers({ users: others, admins, out, setupCode, publicUrl, to
         }
         links.delete(token);
         u.invitedUntil = "";
-        mine = u.id;
-        loggedOut = false;
         ended(); // where they were logged in before
-        return whoAmI();
+        return logIn(u.id);
       }
     }
     return undefined;
@@ -182,6 +245,7 @@ export function fakeUsers({ users: others, admins, out, setupCode, publicUrl, to
     whoAmI,
     inviteUser,
     wait,
+    useCode,
     answer,
     loggedOut: () => loggedOut,
     logOut: () => (loggedOut = true),

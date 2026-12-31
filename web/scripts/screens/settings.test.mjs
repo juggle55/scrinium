@@ -188,6 +188,7 @@ const settings = [
   ["Zahl der ungelesenen Nachrichten am Symbol der App zeigen", "notifications", "unreadBadge"],
   ["Anzeigen", "shared"],
   ["Passwort ändern", "security"],
+  ["Einschalten", "security"],
   ["Passkey hinzufügen", "security"],
   ["Chrome, Linux umbenennen", "security"],
   ["Chrome, Linux löschen", "security"],

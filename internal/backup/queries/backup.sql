@@ -35,6 +35,10 @@ DELETE FROM push_devices;
 -- name: EndInvitations :exec
 DELETE FROM user_invitations;
 
+-- name: EndRecoveryCodes :exec
+-- Which of them were used since, nobody knows any more. The app still works.
+DELETE FROM recovery_codes;
+
 -- name: HoldBack :execrows
 -- Those that are sent only wait for their copy, which is looked for before it is stored.
 UPDATE outbox SET state = 'unclear', error_text = ? WHERE state <> 'sent';

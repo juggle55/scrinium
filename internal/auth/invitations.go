@@ -88,7 +88,8 @@ func (s *Service) invited(ctx context.Context, q *queries.Queries, token string)
 }
 
 // AcceptInvitation sets the password that a user has chosen, and logs them in. It
-// ends all sessions from before, whose ids it returns.
+// ends all sessions from before, whose ids it returns. With a second factor, it returns a
+// ticket, as Login does: whoever has the link does not have the app.
 func (s *Service) AcceptInvitation(ctx context.Context, token, password string, c Client) (out Session, ended []int64, err error) {
 	if _, err := s.Invited(ctx, token, c.IP); err != nil {
 		return out, nil, err
@@ -116,7 +117,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, token, password string, 
 			return err
 		}
 		// They have chosen the password a moment ago, so nobody has to ask for it.
-		out, err = s.start(ctx, q, user, ByPassword, true, c)
+		out, err = s.startOrAsk(ctx, q, user, proof{method: ByPassword, confirmed: true}, hash, c)
 		return err
 	})
 	if err != nil {

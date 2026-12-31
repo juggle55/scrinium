@@ -122,6 +122,8 @@ type passwordReset struct {
 	Password *string `json:"password,omitempty"`
 	// RemovePasskeys is for a lost device. Otherwise they keep working.
 	RemovePasskeys bool `json:"removePasskeys"`
+	// RemoveSecondFactor is for a lost phone, too, if there are no recovery codes any more.
+	RemoveSecondFactor bool `json:"removeSecondFactor"`
 }
 
 // passwordResetDone has the invitation if there was no password.
@@ -139,7 +141,9 @@ func (s *server) resetPassword(ctx context.Context, in byIDWith[passwordReset]) 
 	if err != nil {
 		return out, err
 	}
-	ended, invitation, err := s.opts.Auth.ResetPassword(ctx, in.ID, auth.Reset{Password: password, RemovePasskeys: in.Body.RemovePasskeys, By: userID(ctx)})
+	ended, invitation, err := s.opts.Auth.ResetPassword(ctx, in.ID, auth.Reset{
+		Password: password, RemovePasskeys: in.Body.RemovePasskeys, RemoveSecondFactor: in.Body.RemoveSecondFactor, By: userID(ctx),
+	})
 	if err != nil {
 		return out, err
 	}
@@ -266,15 +270,14 @@ type chosenPassword struct {
 	Password string `json:"password"`
 }
 
-// acceptUserInvitation sets the password and logs in.
-func (s *server) acceptUserInvitation(ctx context.Context, in with[chosenPassword]) (user auth.User, err error) {
+// acceptUserInvitation sets the password and logs in. Someone with a second factor needs a code, too.
+func (s *server) acceptUserInvitation(ctx context.Context, in with[chosenPassword]) (out loginAnswer, err error) {
 	session, ended, err := s.opts.Auth.AcceptInvitation(ctx, in.Body.Token, in.Body.Password, s.client(ctx))
 	if err != nil {
-		return user, s.invitationError(ctx, err)
+		return out, s.invitationError(ctx, err)
 	}
 	s.endSessions(session.User.ID, ended)
-	s.loggedIn(ctx, session)
-	return session.User, nil
+	return s.answerLogin(ctx, session), nil
 }
 
 // invitationError notes where someone tries links. The token stays out of the log.

@@ -211,7 +211,7 @@ func (s *Service) LoginPasskey(ctx context.Context, a webauthn.Assertion, c Clie
 		if user, copied, err = s.usePasskey(ctx, q, forLogin, 0, a); err != nil {
 			return err
 		}
-		out, err = s.start(ctx, q, user, ByPasskey, true, c)
+		out, err = s.start(ctx, q, user, proof{method: ByPasskey, confirmed: true}, c)
 		return err
 	})
 	if err == nil || errors.Is(err, ErrLocked) { // the passkey was right

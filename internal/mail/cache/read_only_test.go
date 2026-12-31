@@ -58,10 +58,10 @@ func TestSeenHere(t *testing.T) {
 		}
 		return out
 	}
-	check("folder", lines(s.Messages(ctx, 1, inbox, false, "", 10)), all)
-	check("unified inbox", lines(s.View(ctx, 1, 0, AllInboxes, false, "", 10)), all)
-	check("conversations", members(s.Messages(ctx, 1, inbox, true, "", 10)), all)
-	check("unified conversations", members(s.View(ctx, 1, 0, AllInboxes, true, "", 10)), all)
+	check("folder", lines(s.Messages(ctx, 1, inbox, false, Part{Limit: 10})), all)
+	check("unified inbox", lines(s.View(ctx, 1, 0, AllInboxes, false, Part{Limit: 10})), all)
+	check("conversations", members(s.Messages(ctx, 1, inbox, true, Part{Limit: 10})), all)
+	check("unified conversations", members(s.View(ctx, 1, 0, AllInboxes, true, Part{Limit: 10})), all)
 	together, err := s.Conversation(ctx, 1, 3)
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestSeenHere(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := s.Search(ctx, 1, q, Scope{}, "", 10)
+		p, err := s.Search(ctx, 1, q, Scope{}, Part{Limit: 10})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,9 +120,9 @@ func TestSeenHere(t *testing.T) {
 	if _, err := s.UpdateFlags(ctx, inbox, []FlagUpdate{{UID: 2, Flags: Flags{`\Flagged`}}, {UID: 3, Flags: Flags{`\Seen`}}}); err != nil {
 		t.Fatal(err)
 	}
-	check("after a sync", lines(s.Messages(ctx, 1, inbox, false, "", 10)), "3:true/true 2:true/false 1:true/true")
+	check("after a sync", lines(s.Messages(ctx, 1, inbox, false, Part{Limit: 10})), "3:true/true 2:true/false 1:true/true")
 	if changed, err := s.MarkHere(ctx, 1, []int64{1, 2}, false); err != nil || !changed {
 		t.Errorf("marked as unread: changed %v, %v", changed, err)
 	}
-	check("marked as unread", lines(s.Messages(ctx, 1, inbox, false, "", 10)), "3:true/true 2:false/false 1:true/true")
+	check("marked as unread", lines(s.Messages(ctx, 1, inbox, false, Part{Limit: 10})), "3:true/true 2:false/false 1:true/true")
 }

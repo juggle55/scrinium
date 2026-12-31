@@ -139,36 +139,45 @@ func (s *Store) viewFolders(ctx context.Context, userID, accountID int64, v View
 //
 // The starred messages come from many folders, so as in a search, each is an entry of
 // its own, and the browser groups them.
-func (s *Store) View(ctx context.Context, userID, accountID int64, v View, grouped bool, before string, limit int) (Page, error) {
+func (s *Store) View(ctx context.Context, userID, accountID int64, v View, grouped bool, part Part) (Page, error) {
 	folders, err := s.viewFolders(ctx, userID, accountID, v)
 	if err != nil {
 		return Page{}, err
 	}
-	if before != "" {
-		if _, _, err := parseCursor(before); err != nil { // also if there is no folder
+	for _, cursor := range []string{part.Before, part.Until} {
+		if cursor == "" {
+			continue
+		}
+		if _, _, err := parseCursor(cursor); err != nil { // also if there is no folder
 			return Page{}, err
 		}
 	}
 	var p Page
 	if v == Starred {
-		p, err = s.page(ctx, listed, before, limit, `SELECT `+messageColumns+`, b.account_id
-			FROM messages AS m INDEXED BY messages_starred CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
-			WHERE m.flagged = 1 AND +m.mailbox_id IN (SELECT value FROM json_each(?))`, s.readerOr(userID), jsonList(folders))
+		p, err = s.page(ctx, listed, part, `SELECT `+messageColumns+`, b.account_id
+			FROM `+starred, s.readerOr(userID), jsonList(folders))
 	} else {
-		p, err = s.merged(ctx, userID, folders, grouped, before, limit)
+		p, err = s.merged(ctx, userID, folders, grouped, part)
 	}
 	if err == nil && grouped {
 		err = s.describe(ctx, userID, &p, v != Starred)
+	}
+	if err == nil && v == Starred {
+		p.Places, err = s.places(ctx, listed, part.Places, starred, jsonList(folders))
+	} else if err == nil {
+		p.Places, err = s.placesIn(ctx, folders, grouped, part.Places)
 	}
 	return p, err
 }
 
 // merged lists the newest messages of several folders. A single query would sort all
 // of them.
-func (s *Store) merged(ctx context.Context, userID int64, folders []int64, grouped bool, before string, limit int) (Page, error) {
+func (s *Store) merged(ctx context.Context, userID int64, folders []int64, grouped bool, part Part) (Page, error) {
+	limit := part.Limit
+	part.Limit++
 	all := []Message{}
 	for _, id := range folders {
-		p, err := s.folder(ctx, userID, id, grouped, before, limit+1)
+		p, err := s.folder(ctx, userID, id, grouped, part)
 		if err != nil {
 			return Page{}, err
 		}
@@ -180,18 +189,67 @@ func (s *Store) merged(ctx context.Context, userID int64, folders []int64, group
 	return cut(all, listed, limit), nil
 }
 
+// What lists across folders are made of, without the columns.
+const (
+	starred = `messages AS m INDEXED BY messages_starred CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
+		WHERE m.flagged = 1 AND +m.mailbox_id IN (SELECT value FROM json_each(?))`
+	tagged = `messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
+		WHERE m.keywords <> '' AND ` + hasKeyword + ` AND +m.mailbox_id IN (SELECT value FROM json_each(?))`
+)
+
+// placesIn finds the places in the list of some folders together.
+func (s *Store) placesIn(ctx context.Context, folders []int64, grouped bool, every int) (*Places, error) {
+	from := `json_each(?) AS f CROSS JOIN messages AS m ON m.mailbox_id = f.value WHERE 1`
+	if grouped {
+		from += newestOnly
+	}
+	return s.places(ctx, listed, every, from, jsonList(folders))
+}
+
+// places counts the rows of a list, and marks one after every so many. It reads only indexes: 100,000 messages take a tenth
+// of a second. As the query of a page, it is put together here.
+func (s *Store) places(ctx context.Context, by order, every int, from string, args ...any) (*Places, error) {
+	if every <= 0 {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT at, id, n, total FROM (
+			SELECT m.`+string(by)+` AS at, m.id AS id, count(*) OVER () AS total,
+				row_number() OVER (ORDER BY m.`+string(by)+` DESC, m.id DESC) AS n
+			FROM `+from+`)
+		WHERE n % ? = 0 OR n = total ORDER BY n`, append(args, every)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	p := &Places{Every: every, Marks: []Mark{}}
+	for rows.Next() {
+		var at string
+		var id int64
+		var n int
+		if err := rows.Scan(&at, &id, &n, &p.Total); err != nil {
+			return nil, err
+		}
+		if n < p.Total { // there is nothing below the last one
+			p.Marks = append(p.Marks, Mark{cursorAt(at, id), at})
+		}
+	}
+	return p, rows.Err()
+}
+
 // Tagged lists the messages with a keyword in all enabled accounts of a user, but not those in junk and trash. As the
 // starred ones, they come from many folders, so each is an entry of its own.
-func (s *Store) Tagged(ctx context.Context, userID int64, keyword string, grouped bool, before string, limit int) (Page, error) {
+func (s *Store) Tagged(ctx context.Context, userID int64, keyword string, grouped bool, part Part) (Page, error) {
 	folders, err := s.viewFolders(ctx, userID, 0, Starred)
 	if err != nil {
 		return Page{}, err
 	}
-	p, err := s.page(ctx, received, before, limit, `SELECT `+messageColumns+`, b.account_id
-		FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
-		WHERE m.keywords <> '' AND `+hasKeyword+` AND +m.mailbox_id IN (SELECT value FROM json_each(?))`, s.readerOr(userID), keyword, jsonList(folders))
+	p, err := s.page(ctx, received, part, `SELECT `+messageColumns+`, b.account_id
+		FROM `+tagged, s.readerOr(userID), keyword, jsonList(folders))
 	if err == nil && grouped {
 		err = s.describe(ctx, userID, &p, false)
+	}
+	if err == nil {
+		p.Places, err = s.places(ctx, received, part.Places, tagged, keyword, jsonList(folders))
 	}
 	return p, err
 }

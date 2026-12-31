@@ -598,7 +598,7 @@ export const unmarkFolder = (id: number, body: FolderUnmark) =>
  * listMessages returns a page of a folder, the newest messages first. Grouped lists have one
  * message of each conversation.
  */
-export const listMessages = (query: { mailbox: number; before?: string; limit?: number; grouped?: boolean }) =>
+export const listMessages = (query: { mailbox: number; before?: string; until?: string; limit?: number; places?: number; grouped?: boolean }) =>
   request<MessagePage>("GET", withQuery("/api/v1/messages", query));
 
 /**
@@ -609,7 +609,7 @@ export const listViews = () =>
   request<ViewSummary[]>("GET", "/api/v1/views");
 
 /** viewMessages is listMessages for a view across accounts, such as all inboxes. */
-export const viewMessages = (view: View, query: { account: number; before?: string; limit?: number; grouped?: boolean }) =>
+export const viewMessages = (view: View, query: { account: number; before?: string; until?: string; limit?: number; places?: number; grouped?: boolean }) =>
   request<MessagePage>("GET", withQuery(`/api/v1/views/${encodeURIComponent(view)}`, query));
 
 /**
@@ -807,7 +807,7 @@ export const deleteTag = (id: number, query: { messages?: boolean } = {}) =>
   request<RemovedTag>("DELETE", withQuery(`/api/v1/tags/${id}`, query));
 
 /** taggedMessages is listMessages for a tag, in all accounts. */
-export const taggedMessages = (id: number, query: { before?: string; limit?: number; grouped?: boolean } = {}) =>
+export const taggedMessages = (id: number, query: { before?: string; until?: string; limit?: number; places?: number; grouped?: boolean } = {}) =>
   request<MessagePage>("GET", withQuery(`/api/v1/tags/${id}/messages`, query));
 
 export const listTemplates = () =>

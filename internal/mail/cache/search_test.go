@@ -81,7 +81,7 @@ func (e *searchEnv) search(user int64, query string, scope Scope) (string, error
 	var out []string
 	cursor := ""
 	for {
-		p, err := e.store.Search(context.Background(), user, q, scope, cursor, 2)
+		p, err := e.store.Search(context.Background(), user, q, scope, Part{Before: cursor, Limit: 2})
 		if err != nil {
 			return "", err
 		}
@@ -319,7 +319,7 @@ func BenchmarkSearch(b *testing.B) {
 		}
 		b.Run(bench.name, func(b *testing.B) {
 			for b.Loop() {
-				if _, err := e.store.Search(context.Background(), 1, q, Scope{}, "", 50); err != nil {
+				if _, err := e.store.Search(context.Background(), 1, q, Scope{}, Part{Limit: 50}); err != nil {
 					b.Fatal(err)
 				}
 			}

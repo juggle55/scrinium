@@ -144,7 +144,7 @@ type messagesWithTag struct {
 
 // taggedMessages is listMessages for a tag, in all accounts.
 func (s *server) taggedMessages(ctx context.Context, in messagesWithTag) (page cache.Page, err error) {
-	limit, err := in.limit()
+	part, err := in.part()
 	if err != nil {
 		return page, err
 	}
@@ -152,7 +152,7 @@ func (s *server) taggedMessages(ctx context.Context, in messagesWithTag) (page c
 	if err != nil {
 		return page, err
 	}
-	page, err = s.mail(ctx).Tagged(ctx, userID(ctx), t.Keyword, in.Grouped, in.Before, limit)
+	page, err = s.mail(ctx).Tagged(ctx, userID(ctx), t.Keyword, in.Grouped, part)
 	s.opts.Sync.ShowPreviews(page.Messages)
 	return page, err
 }

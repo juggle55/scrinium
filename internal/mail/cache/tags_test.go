@@ -74,7 +74,7 @@ func TestTagged(t *testing.T) {
 	e.save("3/INBOX", letter(13, "bob13", "tax"))
 	list := func(keyword, before string, limit int) (string, string) {
 		t.Helper()
-		p, err := e.store.Tagged(t.Context(), 1, keyword, true, before, limit)
+		p, err := e.store.Tagged(t.Context(), 1, keyword, true, Part{Before: before, Limit: limit})
 		if err != nil {
 			t.Fatal(err)
 		}

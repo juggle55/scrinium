@@ -35,6 +35,7 @@ type searchRequest struct {
 	AccountID int64      `json:"accountId,omitempty"`
 	TimeZone  string     `json:"timeZone"` // like Europe/Berlin
 	Before    string     `json:"before"`
+	Until     string     `json:"until,omitempty"` // where another page begins that is there already
 	Limit     int        `json:"limit"`
 	Keep      []int64    `json:"keep"` // up to 2000 that are in the results even if they do not match
 }
@@ -84,7 +85,7 @@ func (s *server) search(ctx context.Context, in with[searchRequest]) (page cache
 		return page, err
 	}
 	scope := cache.Scope{MailboxID: in.Body.MailboxID, View: in.Body.View, AccountID: in.Body.AccountID, Keep: slices.Collect(maps.Keys(kept))}
-	page, err = s.mail(ctx).Search(ctx, owner, query, scope, in.Body.Before, min(cmp.Or(in.Body.Limit, defaultPageSize), maxPageSize))
+	page, err = s.mail(ctx).Search(ctx, owner, query, scope, cache.Part{Before: in.Body.Before, Until: in.Body.Until, Limit: min(cmp.Or(in.Body.Limit, defaultPageSize), maxPageSize)})
 	s.opts.Sync.ShowPreviews(page.Messages)
 	return page, err
 }

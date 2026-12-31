@@ -21,6 +21,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/events"
+	"github.com/juggle55/scrinium/internal/mail/cache"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/mail/imaptest"
 	"github.com/juggle55/scrinium/internal/mail/mime"
@@ -259,7 +260,7 @@ func TestOlderPreviewsWaitForAList(t *testing.T) {
 
 	show := func(name string, before string) string {
 		t.Helper()
-		p, err := e.cache.Messages(t.Context(), userID, e.mailboxID(name), false, before, 100)
+		p, err := e.cache.Messages(t.Context(), userID, e.mailboxID(name), false, cache.Part{Before: before, Limit: 100})
 		e.must(err)
 		e.manager.ShowPreviews(p.Messages)
 		return p.NextCursor
@@ -443,7 +444,7 @@ func TestFailedPreviews(t *testing.T) {
 			}
 
 			// Lists do not ask again, but opening the message fills the line.
-			p, err := e.cache.Messages(t.Context(), userID, e.mailboxID("INBOX"), false, "", 100)
+			p, err := e.cache.Messages(t.Context(), userID, e.mailboxID("INBOX"), false, cache.Part{Limit: 100})
 			e.must(err)
 			for _, m := range p.Messages {
 				if m.NeedsPreview() {
@@ -549,7 +550,7 @@ func TestShownPreviewsInterruptTheFirstSync(t *testing.T) {
 	if got := e.preview(shown); got != "-" {
 		t.Fatalf("%s has the preview %q already", shown, got)
 	}
-	p, err := e.cache.Messages(t.Context(), userID, e.mailboxID("INBOX"), false, "", 2*batchSize)
+	p, err := e.cache.Messages(t.Context(), userID, e.mailboxID("INBOX"), false, cache.Part{Limit: 2 * batchSize})
 	e.must(err)
 	e.manager.ShowPreviews(p.Messages)
 	atThatTime := make(chan string, 1)

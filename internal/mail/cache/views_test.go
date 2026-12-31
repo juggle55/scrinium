@@ -3,6 +3,7 @@ package cache
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ func (e *searchEnv) viewSubjects(user, account int64, v View, grouped bool) stri
 	var out []string
 	cursor := ""
 	for {
-		p, err := e.store.View(e.t.Context(), user, account, v, grouped, cursor, 2)
+		p, err := e.store.View(e.t.Context(), user, account, v, grouped, Part{Before: cursor, Limit: 2})
 		if err != nil {
 			e.t.Fatal(err)
 		}
@@ -129,12 +130,12 @@ func TestViews(t *testing.T) {
 	}
 
 	for _, view := range []View{"", "INBOX", "nothing"} {
-		if _, err := e.store.View(t.Context(), 1, 0, view, false, "", 10); !errors.Is(err, ErrNoView) {
+		if _, err := e.store.View(t.Context(), 1, 0, view, false, Part{Limit: 10}); !errors.Is(err, ErrNoView) {
 			t.Errorf("%q: %v", view, err)
 		}
 	}
 	for _, view := range []View{AllInboxes, Starred} { // now without folders
-		if _, err := e.store.View(t.Context(), 1, 0, view, false, "x", 10); !errors.Is(err, ErrBadCursor) {
+		if _, err := e.store.View(t.Context(), 1, 0, view, false, Part{Before: "x", Limit: 10}); !errors.Is(err, ErrBadCursor) {
 			t.Errorf("%s with a bad cursor: %v", view, err)
 		}
 	}
@@ -149,7 +150,7 @@ func TestStarredCopies(t *testing.T) {
 	if got := e.menu(1); !strings.Contains(got, "starred 1 (1:1 2:0)") {
 		t.Errorf("menu: %s", got)
 	}
-	p, err := e.store.View(t.Context(), 1, 0, Starred, true, "", 10)
+	p, err := e.store.View(t.Context(), 1, 0, Starred, true, Part{Limit: 10})
 	if err != nil || len(p.Messages) != 3 {
 		t.Fatalf("%+v, %v", p, err)
 	}
@@ -192,7 +193,7 @@ func TestSearchInView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Search(t.Context(), 1, q, Scope{View: "x"}, "", 10); !errors.Is(err, ErrNoView) {
+	if _, err := e.store.Search(t.Context(), 1, q, Scope{View: "x"}, Part{Limit: 10}); !errors.Is(err, ErrNoView) {
 		t.Errorf("unknown view: %v", err)
 	}
 }
@@ -231,24 +232,30 @@ func BenchmarkViews(b *testing.B) {
 	}
 	run("menu", func() error { _, err := e.store.Views(ctx, 1); return err })
 	for _, v := range views {
-		run(string(v), func() error { _, err := e.store.View(ctx, 1, 0, v, true, "", 100); return err })
+		run(string(v), func() error { _, err := e.store.View(ctx, 1, 0, v, true, Part{Limit: 100}); return err })
 	}
-	p, err := e.store.View(ctx, 1, 0, Starred, true, "", 500)
+	p, err := e.store.View(ctx, 1, 0, Starred, true, Part{Limit: 500})
 	if err != nil {
 		b.Fatal(err)
 	}
-	run("starred, deep", func() error { _, err := e.store.View(ctx, 1, 0, Starred, true, p.NextCursor, 100); return err })
-	run("starred, single", func() error { _, err := e.store.View(ctx, 1, 0, Starred, false, "", 100); return err })
+	run("starred, deep", func() error {
+		_, err := e.store.View(ctx, 1, 0, Starred, true, Part{Before: p.NextCursor, Limit: 100})
+		return err
+	})
+	run("starred, single", func() error { _, err := e.store.View(ctx, 1, 0, Starred, false, Part{Limit: 100}); return err })
 	for _, query := range []string{"is:unread", "is:flagged", "has:attachment"} { // no message has an attachment
 		q, err := search.Parse(query, time.UTC)
 		if err != nil {
 			b.Fatal(err)
 		}
-		run("inbox, "+query, func() error { _, err := e.store.Search(ctx, 1, q, Scope{View: AllInboxes}, "", 100); return err })
+		run("inbox, "+query, func() error {
+			_, err := e.store.Search(ctx, 1, q, Scope{View: AllInboxes}, Part{Limit: 100})
+			return err
+		})
 	}
 	e.exec(`UPDATE messages SET flagged = 1`)
 	run("menu, all starred", func() error { _, err := e.store.Views(ctx, 1); return err })
-	run("starred, all of them", func() error { _, err := e.store.View(ctx, 1, 0, Starred, true, "", 100); return err })
+	run("starred, all of them", func() error { _, err := e.store.View(ctx, 1, 0, Starred, true, Part{Limit: 100}); return err })
 }
 
 // TestReturnedStandsWhereItCameBack pages through lists with messages that were put away.
@@ -277,5 +284,99 @@ func TestReturnedStandsWhereItCameBack(t *testing.T) {
 	// A search is by when they arrived.
 	if got, err := e.search(1, "m", Scope{}); err != nil || !strings.HasSuffix(got, "m2,m1") {
 		t.Errorf("search: %q, %v", got, err)
+	}
+}
+
+// TestPlaces draws lists from their marks: together, the parts between them are the whole list, also after messages
+// have come and gone.
+func TestPlaces(t *testing.T) {
+	t.Parallel()
+	e := convEnv(t)
+	var one, two []Envelope
+	for n := range 60 {
+		m := mail(n+1, "Ann", fmt.Sprint("m", n+1), fmt.Sprint("m", n+1-(n+1)%3)) // up to three in a conversation
+		m.Flags = []string{`\Flagged`, "work"}
+		if n%4 == 0 {
+			two = append(two, m)
+		} else {
+			one = append(one, m)
+		}
+	}
+	e.save("1/INBOX", one...)
+	e.save("2/INBOX", two...)
+	lists := map[string]func(Part) (Page, error){
+		"folder":  func(p Part) (Page, error) { return e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], false, p) },
+		"grouped": func(p Part) (Page, error) { return e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, p) },
+		"view":    func(p Part) (Page, error) { return e.store.View(t.Context(), 1, 0, AllInboxes, true, p) },
+		"starred": func(p Part) (Page, error) { return e.store.View(t.Context(), 1, 0, Starred, false, p) },
+		"tag":     func(p Part) (Page, error) { return e.store.Tagged(t.Context(), 1, "work", false, p) },
+	}
+	ids := func(p Page) (out []int64) {
+		for _, m := range p.Messages {
+			out = append(out, m.ID)
+		}
+		return out
+	}
+	whole := func(list func(Part) (Page, error)) []int64 {
+		p, err := list(Part{Limit: 1000})
+		if err != nil || p.Places != nil {
+			t.Fatal(p.Places, err)
+		}
+		return ids(p)
+	}
+	marks := map[string][]Mark{}
+	parts := func(name string, list func(Part) (Page, error)) (out []int64, sizes []int) {
+		all := marks[name]
+		for i := range len(all) + 1 {
+			part := Part{Limit: 1000}
+			if i > 0 {
+				part.Before = all[i-1].Before
+			}
+			if i < len(all) {
+				part.Until = all[i].Before
+			}
+			p, err := list(part)
+			if err != nil || p.NextCursor != "" {
+				t.Fatal(name, p.NextCursor, err)
+			}
+			out, sizes = append(out, ids(p)...), append(sizes, len(p.Messages))
+		}
+		return out, sizes
+	}
+	for name, list := range lists {
+		p, err := list(Part{Limit: 5, Places: 7})
+		if err != nil || p.Places == nil {
+			t.Fatal(name, err)
+		}
+		all := whole(list)
+		if p.Places.Total != len(all) || p.Places.Every != 7 || len(p.Places.Marks) != (len(all)-1)/7 || len(p.Messages) != 5 {
+			t.Errorf("%s: %+v for %d rows", name, p.Places, len(all))
+		}
+		marks[name] = p.Places.Marks
+		got, sizes := parts(name, list)
+		if !slices.Equal(got, all) {
+			t.Errorf("%s: %v, want %v", name, got, all)
+		}
+		for i, n := range sizes[:len(sizes)-1] {
+			if n != 7 {
+				t.Errorf("%s: part %d has %d rows", name, i, n)
+			}
+		}
+	}
+
+	// The marks still divide everything, whatever happens to the messages they were made from.
+	e.save("1/INBOX", mail(90, "Ann", "new", ""), mail(20, "Ann", "between", ""))
+	e.exec(`DELETE FROM messages WHERE id % 5 = 0`)
+	for name, list := range lists {
+		if got, _ := parts(name, list); !slices.Equal(got, whole(list)) {
+			t.Errorf("%s, later: %v, want %v", name, got, whole(list))
+		}
+	}
+
+	if p, err := e.store.Messages(t.Context(), 1, e.boxes["1/Trash"], true, Part{Limit: 5, Places: 7}); err != nil || p.Places.Total != 0 || p.Places.Marks == nil {
+		t.Errorf("an empty folder: %+v, %v", p.Places, err)
+	}
+	if _, err := e.store.View(t.Context(), 1, 0, AllInboxes, false, Part{Until: "x", Limit: 5}); !errors.Is(err, ErrBadCursor) {
+		t.Errorf("until: %v", err)
 	}
 }

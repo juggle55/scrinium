@@ -183,28 +183,28 @@ func TestGroupedLists(t *testing.T) {
 	e.save("2/INBOX", mail(2, "Dan", "other"), mail(8, "Dan")) // another account
 	e.save("3/INBOX", mail(9, "Foe", "a"))                     // another user
 
-	inbox, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, "", 10)
+	inbox, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, Part{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := describePage(inbox), "S5 (1) Cy [1, 1 new]; S3 (3) Ada,me,Bob [2, 1 new]"; got != want {
 		t.Errorf("inbox\ngot  %s\nwant %s", got, want)
 	}
-	unified, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, "", 10)
+	unified, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, Part{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, want := describePage(unified), "S8 (1) Dan [1, 1 new]; S5 (1) Cy [1, 1 new]; S3 (3) Ada,me,Bob [2, 1 new]; S2 (1) Dan [1, 1 new]"; got != want {
 		t.Errorf("unified\ngot  %s\nwant %s", got, want)
 	}
-	junk, err := e.store.Messages(t.Context(), 1, e.boxes["1/Junk"], true, "", 10)
+	junk, err := e.store.Messages(t.Context(), 1, e.boxes["1/Junk"], true, Part{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := describePage(junk); got != "S6 (4) Ada,me,Bob,Spam [1, 1 new]" {
 		t.Errorf("junk: %s", got)
 	}
-	single, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], false, "", 10)
+	single, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], false, Part{Limit: 10})
 	if err != nil || len(single.Messages) != 3 || single.Messages[0].Conversation != nil {
 		t.Errorf("without grouping: %+v %v", single, err)
 	}
@@ -212,7 +212,7 @@ func TestGroupedLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found, err := e.store.Search(t.Context(), 1, q, Scope{MailboxID: e.boxes["1/INBOX"]}, "", 10)
+	found, err := e.store.Search(t.Context(), 1, q, Scope{MailboxID: e.boxes["1/INBOX"]}, Part{Limit: 10})
 	if err != nil || len(found.Messages) != 3 || found.Messages[1].Conversation.ID != found.Messages[2].Conversation.ID || found.Messages[1].Conversation.Count != 3 || len(found.Messages[1].Conversation.Members) != 0 {
 		t.Errorf("search: %+v %v", found, err)
 	}
@@ -271,7 +271,7 @@ func TestPagingConversations(t *testing.T) {
 	seen := map[int64]int{}
 	cursor, uid := "", 100
 	for {
-		p, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, cursor, 6)
+		p, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, Part{Before: cursor, Limit: 6})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -365,25 +365,28 @@ func TestManyConversations(t *testing.T) {
 	}
 	const limit = 150 * time.Millisecond // the goal is 50; CI is slower
 	fast("folder", limit, func() error {
-		_, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, "", 100)
+		_, err := e.store.Messages(t.Context(), 1, e.boxes["1/INBOX"], true, Part{Limit: 100})
 		return err
 	})
-	fast("inboxes", limit, func() error { _, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, "", 100); return err })
-	p, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, "", 100)
+	fast("inboxes", limit, func() error {
+		_, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, Part{Limit: 100})
+		return err
+	})
+	p, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, Part{Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for range 50 {
-		if p, err = e.store.View(t.Context(), 1, 0, AllInboxes, true, p.NextCursor, 200); err != nil {
+		if p, err = e.store.View(t.Context(), 1, 0, AllInboxes, true, Part{Before: p.NextCursor, Limit: 200}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fast("inboxes, deep", limit, func() error {
-		_, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, p.NextCursor, 100)
+		_, err := e.store.View(t.Context(), 1, 0, AllInboxes, true, Part{Before: p.NextCursor, Limit: 100})
 		return err
 	})
 	q, _ := search.Parse("Name7", time.UTC)
-	fast("search", limit, func() error { _, err := e.store.Search(t.Context(), 1, q, Scope{}, "", 100); return err })
+	fast("search", limit, func() error { _, err := e.store.Search(t.Context(), 1, q, Scope{}, Part{Limit: 100}); return err })
 	var long int64
 	if err := e.db.QueryRow(`SELECT MAX(id) FROM messages WHERE thread_key = 'long1'`).Scan(&long); err != nil {
 		t.Fatal(err)

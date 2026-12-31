@@ -3,8 +3,8 @@
 Whoever runs Scrinium sets up signing in with Microsoft in a file, restarts, and only learns from a failed sign-in what is
 missing. A page for administrators should do it, with a check.
 
-**Decide about [task 73](73-one-client-id.md) first.** With one client ID for everyone, this is only for those who want their own,
-such as for work accounts, and may not be worth it.
+**Decide about [task 73](73-one-client-id.md) first.** After it, each user can choose between the ID of Scrinium and their own in the form. This page is then only for
+those who want to give all their users one ID without editing a file, and may not be worth it.
 
 Read [Gmail and Outlook.com](../architecture/providers.md) and [Signing in without a password](../oauth.md) first. Needs task 71.
 

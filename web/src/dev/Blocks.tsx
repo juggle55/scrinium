@@ -23,7 +23,7 @@ import { IconButton } from "../ui/IconButton";
 import { icons, type IconName } from "../ui/icons.ts";
 import { symbols } from "../ui/symbols.ts";
 import { Menu } from "../ui/Menu";
-import { MessageRow } from "../ui/MessageRow";
+import { EmptyRow, MessageRow } from "../ui/MessageRow";
 import { PersonRow } from "../ui/PersonRow";
 import { RailItem } from "../ui/RailItem";
 import { PasswordField } from "../ui/PasswordField";
@@ -275,6 +275,7 @@ function Gallery() {
         {/* Only a finger moves it. */}
         <SwipeRow actions={() => ({ start: [{ label: actions.star, icon: "starred", look: "main", run: none }], end: [{ label: actions.archive, icon: "archive", run: none }, { label: actions.delete, icon: "trash", look: "danger", run: none }] })}>
           <MessageRow {...messages[0]} account={undefined} onOpen={none} />
+          <EmptyRow />
         </SwipeRow>
       </Part>
       <Part title="EntryRow" className="!px-0">

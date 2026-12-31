@@ -9,24 +9,26 @@ export type Entry = Message & {
   members: Target[];
 };
 
-/** Groups the results of a search, too, whose conversations have no members. */
-export function toEntries(messages: Message[], grouped: boolean): Entry[] {
-  if (!grouped) {
-    return messages.map((m) => ({ ...m, members: [m] }));
-  }
+/** The entries of a list so far, by what makes them one. */
+export type Known = Map<string, Entry>;
+
+/**
+ * Groups the results of a search, too, whose conversations have no members. What belongs to an entry of known is added to
+ * that one, and is not in the result.
+ */
+export function toEntries(messages: Message[], grouped: boolean, known: Known = new Map()): Entry[] {
   const entries: Entry[] = [];
-  const known = new Map<string, Entry>();
   for (const m of messages) {
     const { conversation: c, accountId, mailboxId } = m;
     // Of a list, pages that were loaded at different times can overlap.
-    const key = c && `${c.id} ${c.members.length > 0 ? mailboxId : ""}`;
+    const key = grouped ? c && `${c.id} ${c.members.length > 0 ? mailboxId : ""}` : `one ${m.id}`;
     const before = key && known.get(key);
     if (before) {
-      const more = c.members.length > 0 ? [] : [m];
+      const more = !grouped || c!.members.length > 0 ? [] : [m];
       before.members.push(...more.filter((x) => !before.members.some((y) => y.id === x.id)));
       continue;
     }
-    const entry = { ...m, members: c && c.members.length > 0 ? c.members.map((x) => ({ ...x, accountId, mailboxId })) : [m as Target] };
+    const entry = { ...m, members: grouped && c && c.members.length > 0 ? c.members.map((x) => ({ ...x, accountId, mailboxId })) : [m as Target] };
     entries.push(entry);
     if (key) {
       known.set(key, entry);

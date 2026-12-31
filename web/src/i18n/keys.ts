@@ -1216,6 +1216,7 @@ export type Texts = {
       unflag: string;
       unread: string;
     };
+    tooMany: (args: { n: number }) => string;
     unflag: string;
     unread: string;
     waiting: string;

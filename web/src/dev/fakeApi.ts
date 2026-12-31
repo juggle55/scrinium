@@ -145,6 +145,8 @@ export type Options = {
   readOnlyBooks?: number[];
   /** No calendar can be changed. */
   onlyCalendarsToRead?: boolean;
+  /** So many more messages in the inbox of the first account, one an hour, for a long list. */
+  manyMessages?: number;
   /** So many more contacts, for a long list. */
   manyContacts?: number;
   /** Groups of contacts. With the id 0, one is only a name in its contacts. */
@@ -191,7 +193,7 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, keys, otherKeys = [], protections = {}, offers = {}, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, keys, otherKeys = [], protections = {}, offers = {}, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyMessages = 0, manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), ...asForAll, dav: null,
@@ -342,6 +344,9 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   /** Addresses and headers of all requests. */
   const addresses: string[] = [];
 
+  for (let n = 1; n <= manyMessages; n++) {
+    add(1, "inbox", now - 6 * day - n * hour, { fromName: `Sender ${n % 40}`, subject: `Number ${n}`, snippet: "One of many.", seen: n % 3 > 0 });
+  }
   const enabled = (m: { accountId: number }) => accounts.some((a) => a.id === m.accountId && a.enabled);
   const searched = (m: Message) => enabled(m) || mailboxes.some((b) => b.id === m.mailboxId && b.shared && visible(b));
   const roleOf = (mailboxId: number) => mailboxes.find((b) => b.id === mailboxId)!.role;
@@ -350,12 +355,17 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   const newest = (list: Stored[]) => [...list].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt) || b.id - a.id);
   const conversationOf = (id: number) => (together.includes(id) ? messages.filter((m) => together.includes(m.id)) : messages.filter((m) => m.id === id));
 
-  function page(list: Stored[], query: URLSearchParams | { before?: string; limit?: number }, grouped: boolean, members: boolean): MessagePage {
-    const before = query instanceof URLSearchParams ? query.get("before") : query.before;
-    const limit = Number(query instanceof URLSearchParams ? query.get("limit") : query.limit) || 50;
+  function page(list: Stored[], query: URLSearchParams | { before?: string; until?: string; limit?: number }, grouped: boolean, members: boolean): MessagePage {
+    const { before, until, limit: most, places }: { before?: string; until?: string; limit?: string | number; places?: string } = query instanceof URLSearchParams ? Object.fromEntries(query) : query;
+    const limit = Number(most) || 50;
+    const every = Number(places);
     const sorted = newest(list).filter((m, i, all) => !grouped || !members || !together.includes(m.id) || i === all.findIndex((x) => together.includes(x.id) && x.mailboxId === m.mailboxId));
-    const start = before ? sorted.findIndex((m) => String(m.id) === before) + 1 : 0;
-    const part = sorted.slice(start, start + limit);
+    // A cursor is a place, also once its message is gone.
+    const cursorOf = (m: Stored) => `${m.receivedAt}|${String(m.id).padStart(9, "0")}`;
+    const place = (cursor: string) => sorted.filter((m) => cursorOf(m) >= cursor).length;
+    const start = before ? place(before) : 0;
+    const end = until ? place(until) : sorted.length;
+    const part = sorted.slice(start, Math.min(end, start + limit));
     return {
       messages: part.map((m) => {
         const all = conversationOf(m.id);
@@ -369,7 +379,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
             }
           : m;
       }),
-      nextCursor: start + limit < sorted.length ? String(part.at(-1)!.id) : "",
+      nextCursor: start + limit < end ? cursorOf(part.at(-1)!) : "",
+      ...(every && { places: { total: sorted.length, every, marks: sorted.filter((_, i) => (i + 1) % every === 0 && i + 1 < sorted.length).map((m) => ({ before: cursorOf(m), at: m.receivedAt })) } }),
     };
   }
 

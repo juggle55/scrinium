@@ -3,6 +3,9 @@
 ## v0.21.0
 
 - **Scrinium loads faster,** above all on phones: the first time, a browser gets less than half as much as before. It also gets pages such as the calendar and the settings only after the inbox is there.
+- **Long lists of messages have their full length from the beginning.** The scroll bar no longer jumps away from the mouse while you pull it, and leads anywhere at once, with the date next to it. Only what is on the
+  screen is loaded, also when new mail comes, so long lists are faster. Choosing all messages between two of them works for those in between that were not loaded yet.
+- **The line that changes the width of the list** no longer lies over its scroll bar.
 - **If a page cannot be loaded,** because the connection is gone or Scrinium was just updated, it says so. What you were writing is stored.
 - **Fixed: a picture in formatted mail could disappear** when you went on writing right after adding it, with the keyboard of an Android phone or with an input method such as that for Japanese. In Chrome, the line above it was lost, too.
 - **Fixed: deleting whole lines** of formatted mail in Firefox also took the end of the line below along. And taking something back after an input method no longer needs a second try.

@@ -21,11 +21,10 @@ import { FloatingButton } from "./ui/FloatingButton";
 import { IconButton } from "./ui/IconButton";
 import { SearchButton } from "./ui/SearchField";
 import { tagFilter } from "./tags.ts";
+import type { Part } from "./useBlocks";
 import { useKept } from "./useKept";
 import { useChosenShare } from "./useShares";
 import { useWrite } from "./write";
-
-const pageSize = 100;
 
 type Props = {
   place: Place;
@@ -58,11 +57,11 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   const query = filter && [tag && tagFilter(tag.name), filterQueries[filter]].filter(Boolean).join(" ");
   const scope: SearchScope = view ? { view: view.view, accountId: view.account } : { mailboxId: "mailbox" in list ? list.mailbox : 0 };
   const kept = useKept(JSON.stringify([query, scope]), selected);
-  function load(before: string, signal: AbortSignal, grouped: boolean): Promise<MessagePage> {
+  function load({ places, ...part }: Part, signal: AbortSignal, grouped: boolean): Promise<MessagePage> {
     if (query) {
-      return api.search({ query, ...scope, timeZone: currentZone(), before, limit: pageSize, keep: kept.ids() }, signal);
+      return api.search({ query, ...scope, timeZone: currentZone(), ...part, keep: kept.ids() }, signal);
     }
-    const page = { before, grouped, limit: pageSize };
+    const page = { ...part, places, grouped };
     if ("tag" in list) {
       return api.taggedMessages(list.tag, page);
     }

@@ -68,6 +68,25 @@
   tab uses one, so the reverse proxy should speak HTTP/2. A page that is left closes its
   connection, because browsers keep such pages to go back to; when one comes back, it connects again.
 
+## Long lists (M20)
+
+A list is as long as it is from the beginning, and only what is on the screen is loaded. Before, it grew with every page, and the scroll bar jumped away from the mouse that held it.
+
+- **`places=100`** in `GET /messages`, `/views/{view}` and `/tags/{id}/messages` asks how many rows a list has, with a mark after every 100 (`cache/views.go`). A mark is a cursor: the time and the id of a
+  message. What lies between two of them (`before`, `until`) stays the same part of the list, also after messages have come and gone, even the one with the mark.
+- **In the browser,** `blocks.ts` divides the list at the marks, and `useBlocks.ts` loads the blocks near the screen, 20 rows ahead. A block that is only passed while someone pulls the scroll bar is not loaded: the list has to
+  rest for 120 ms, or the next one has to come slowly, as with the wheel. When something changes, only the blocks near the screen are loaded again.
+- **After an action,** the blocks far from the screen that have some of its messages are loaded again, too (`reloadFar` in `actions.ts`), or what was deleted would be back in them. What other programs change there shows once
+  the block comes near.
+- **New marks** are asked for with the top of the list, but not more often than every 30 seconds in lists of more than 5,000 rows. They never replace those in use (`renew`), or what is on the screen would be loaded again.
+- **Rows that are not loaded** are there without a message (`undefined` in `lines`). Keys lead to them, and wait. A selection from one row to another loads what is between them, up to 2,000 rows, because half of them would look
+  like all.
+- **More than 100 rows from the top, the list keeps its place** when something above it changes.
+- **A search does not know how much it finds,** because that would take as long as finding all of it. So it goes on at its end, as before.
+- **Starred messages and tags** count messages, although the browser makes one row of a conversation. Such a list can become a little shorter while it is loaded.
+- **At most about 200,000 rows** can be reached by scrolling, because Firefox draws nothing that is higher than 17.9 million pixels. The search finds the others.
+- **Speed** with 100,000 messages: the marks take about 0.1 seconds, and 0.07 with 25,000 conversations. A page of 200 takes 1 to 4 ms.
+
 ## Previews (M11)
 
 Lists show the start of each text. The sync loads it after the message itself

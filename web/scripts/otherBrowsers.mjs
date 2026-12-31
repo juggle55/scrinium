@@ -61,7 +61,11 @@ export class OtherBrowser {
   /** A window with a history and a storage of its own. */
   async open({ before, language = "de-DE", width, height = 900, dark = false, scale = 1, finger = width < 768 }) {
     if (engine === "firefox" && this.#now.had >= enough) {
+      const old = this.#now;
       this.#now = this.#launch();
+      if (old.has === 0) {
+        await (await old.browser).close(); // no window is left that would do it, and the tests would never end
+      }
     }
     const one = this.#now;
     one.had++;

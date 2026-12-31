@@ -81,13 +81,15 @@ browsers: ## Get Firefox and WebKit, the engine of Safari, for the tests of the 
 	npm install --prefix $(BROWSERS) --no-package-lock --no-audit --no-fund $(PLAYWRIGHT)
 	node $(BROWSERS)/node_modules/playwright-core/cli.js install $(WITH_DEPS) firefox webkit
 
+# On GitHub, failures are shown at the run, too.
+REPORT  := $(if $(GITHUB_ACTIONS),--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/onGitHub.mjs --test-reporter-destination=stdout)
 ENGINES ?= webkit firefox
 SHARD   ?= 1/1
 test-browsers: ## Test the pages in these, too, after `make browsers`
-	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test --test-isolation=none --test-shard=$(SHARD) scripts/screens/*.test.mjs || exit 1; done
+	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test --test-isolation=none $(REPORT) --test-shard=$(SHARD) scripts/screens/*.test.mjs || exit 1; done
 
 test-safari: ## Test writing, the menu and dragging in Safari itself (on a Mac, after sudo safaridriver --enable)
-	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu dragging))
+	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none $(REPORT) $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu dragging))
 
 container: ## Build the container image $(IMAGE)
 	$(ENGINE) build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

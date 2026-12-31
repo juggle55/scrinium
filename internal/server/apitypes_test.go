@@ -38,6 +38,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -204,6 +205,13 @@ var apiTypes = []struct {
 	{"DraftRequest", newDraft{}},
 	{"RichText", rich.Doc{}},
 	{"RichBlock", rich.Block{}},
+	{"TagLook", tags.Look{}},
+	{"NewTag", tags.New{}},
+	{"Tag", tags.Tag{}},
+	{"TagSummary", tagSummary{}},
+	{"TagList", tagList{}},
+	{"TagOrder", tagOrder{}},
+	{"RemovedTag", removedTag{}},
 	{"TemplateContent", templates.Content{}},
 	{"Template", templates.Template{}},
 	{"NewTemplate", newTemplate{}},

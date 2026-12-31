@@ -204,3 +204,9 @@ test("filters that a page has stored", () => {
   assert.equal(knownFilter({}), undefined);
   assert.equal(knownFilter(null), undefined);
 });
+
+test("the address of a tag", () => {
+  assert.deepEqual(readPlace("/tag/7"), { part: "mail", list: { tag: 7 }, path: "/tag/7", message: undefined });
+  assert.equal(readPlace("/tag/7/m/12").message, 12);
+  assert.deepEqual(readPlace("/tag/x").list, { view: "inbox", account: 0 });
+});

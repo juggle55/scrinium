@@ -1,10 +1,10 @@
 // What happens when something is dropped, or why nothing does. This file needs nothing of the browser.
 
 import { canPutAway, obstacle } from "./accounts.ts";
-import type { Account, AddressBook, Contact, ContactGroup, Mailbox, Message, View } from "./apiTypes.ts";
+import type { Account, AddressBook, Contact, ContactGroup, Mailbox, Message, Tag, View } from "./apiTypes.ts";
 import { canChange } from "./contacts/groups.ts";
 
-export type DraggedMessage = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "seenOnServer" | "flagged">;
+export type DraggedMessage = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "seenOnServer" | "flagged" | "keywords">;
 export type DraggedContact = Pick<Contact, "id" | "addressBookId" | "name">;
 export type Dragged = { messages: DraggedMessage[] } | { contact: DraggedContact };
 
@@ -14,6 +14,7 @@ export type DropTarget =
   | { view: View }
   /** What is put away, of all accounts. */
   | { later: true }
+  | { tag: Tag }
   | { addressBook: number }
   | { group: ContactGroup };
 
@@ -27,6 +28,7 @@ export type Move = { mailboxId: number; messages: DraggedMessage[] };
 export type Outcome =
   | { does: "move"; moves: Move[] }
   | { does: "archive" | "junk" | "trash" | "flag" | "putAway"; messages: DraggedMessage[] }
+  | { does: "tag"; messages: DraggedMessage[]; tag: Tag }
   | { does: "changeBook"; contact: DraggedContact; from: AddressBook; to: AddressBook }
   | { does: "addMember"; contact: DraggedContact; group: ContactGroup }
   | { does: "nothing"; because: Reason };
@@ -57,6 +59,10 @@ export function outcomeOf(what: Dragged, target: DropTarget, world: World): Outc
   // As for the buttons: it is enough if some of them can change. The server says what happened to the others.
   if (obstacle(messages, world.accounts, false, world.mailboxes)) {
     return nothing("readOnly");
+  }
+  if ("tag" in target) {
+    const rest = messages.filter((m) => !m.keywords?.includes(target.tag.keyword));
+    return rest.length > 0 ? { does: "tag", messages: rest, tag: target.tag } : nothing("there");
   }
   return "mailbox" in target ? intoFolder(messages, target.mailbox, world) : "later" in target ? intoLater(messages, world) : intoView(messages, target.view, world);
 }

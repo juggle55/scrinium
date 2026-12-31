@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/juggle55/scrinium/internal/mail/cache/queries"
 )
@@ -177,4 +178,53 @@ func (s *Store) merged(ctx context.Context, userID int64, folders []int64, group
 		return cmp.Or(cmp.Compare(listed.of(b), listed.of(a)), cmp.Compare(b.ID, a.ID))
 	})
 	return cut(all, listed, limit), nil
+}
+
+// Tagged lists the messages with a keyword in all enabled accounts of a user, but not those in junk and trash. As the
+// starred ones, they come from many folders, so each is an entry of its own.
+func (s *Store) Tagged(ctx context.Context, userID int64, keyword string, grouped bool, before string, limit int) (Page, error) {
+	folders, err := s.viewFolders(ctx, userID, 0, Starred)
+	if err != nil {
+		return Page{}, err
+	}
+	p, err := s.page(ctx, received, before, limit, `SELECT `+messageColumns+`, b.account_id
+		FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
+		WHERE m.keywords <> '' AND `+hasKeyword+` AND +m.mailbox_id IN (SELECT value FROM json_each(?))`, s.readerOr(userID), keyword, jsonList(folders))
+	if err == nil && grouped {
+		err = s.describe(ctx, userID, &p, false)
+	}
+	return p, err
+}
+
+// UnreadByKeyword counts what is unread in the lists of Tagged.
+func (s *Store) UnreadByKeyword(ctx context.Context, userID int64) (map[string]int, error) {
+	rows, err := s.q.UnreadTagged(ctx, userID)
+	counts, seen := map[string]int{}, map[string]bool{}
+	for _, r := range rows {
+		for _, k := range strings.Fields(r.Keywords) {
+			// Gmail has every message in "All Mail", too.
+			if r.MessageID != "" && seen[k+" "+r.MessageID] {
+				continue
+			}
+			seen[k+" "+r.MessageID] = true
+			counts[k]++
+		}
+	}
+	return counts, err
+}
+
+// KeywordsInUse returns all that the messages of a user have.
+func (s *Store) KeywordsInUse(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := s.q.KeywordsInUse(ctx, userID)
+	var all []string
+	for _, r := range rows {
+		all = append(all, strings.Fields(r)...)
+	}
+	slices.Sort(all)
+	return slices.Compact(all), err
+}
+
+// TaggedWith returns the ids of all messages of a user with a keyword, also of those in the trash.
+func (s *Store) TaggedWith(ctx context.Context, userID int64, keyword string) ([]int64, error) {
+	return s.q.TaggedWith(ctx, queries.TaggedWithParams{UserID: userID, Keyword: keyword})
 }

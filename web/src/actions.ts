@@ -1,21 +1,23 @@
-import { api, type Action, type ActionResult, type ActionResults, type AddressBook, type Calendar, type Contact, type ContactGroup, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Remind, type TaskList, type Template, type TemplateContent } from "./api";
+import { api, type Action, type ActionResult, type ActionResults, type AddressBook, type Calendar, type Contact, type ContactGroup, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Remind, type Tag, type TaskList, type Template, type TemplateContent } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { pickedTime } from "./format";
-import { conversationKey, laterQuery, mailboxesQuery, viewsQuery } from "./queries";
+import { conversationKey, laterQuery, mailboxesQuery, tagsQuery, viewsQuery } from "./queries";
 import { queryClient } from "./session";
 import type { CodeToEnter } from "./SignInCode";
 import type { ShareTarget } from "./sharing";
 import { createStore } from "./store";
 
 /** What an action needs to know about a message. */
-export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "seenOnServer" | "flagged">;
+export type Target = Pick<Message, "id" | "mailboxId" | "accountId" | "seen" | "seenOnServer" | "flagged" | "keywords">;
 
 export type Notice = { key: number; text: string; failed: boolean; undo?: () => void; undoLabel?: string; /** Shows it for exactly this time. */ seconds?: number };
 
 type Dialog =
   | { kind: "move"; messages: Target[]; onDone: () => void }
   | { kind: "archive"; messages: Target[] }
+  /** Which tags messages have. */
+  | { kind: "tags"; messages: Target[] }
   | { kind: "confirm"; title: string; text: string; button: string; run: () => void; onCancel?: () => void }
   | { kind: "choose"; title: string; options: { label: string; run: () => void }[]; onCancel?: () => void }
   /** Without a calendar, it creates one, in this account or in one that the user chooses. */
@@ -62,7 +64,7 @@ type Dialog =
   | { kind: "shortcuts" };
 
 /** What the server has not confirmed yet, or what the lists do not show yet. */
-type Pending = { ids: Set<number>; hidden?: boolean; seen?: boolean; flagged?: boolean };
+type Pending = { ids: Set<number>; hidden?: boolean; seen?: boolean; flagged?: boolean; /** Has it now, or has it no more. */ tag?: { keyword: string; on: boolean } };
 
 type State = { pending: Pending[]; notice?: Notice; dialogs: Dialog[] };
 
@@ -106,7 +108,7 @@ export function applyPending<T extends Target>(messages: T[], pending: Pending[]
       if (p.hidden) {
         return [];
       }
-      m = { ...m, seen: p.seen ?? m.seen, flagged: p.flagged ?? m.flagged };
+      m = { ...m, seen: p.seen ?? m.seen, flagged: p.flagged ?? m.flagged, ...(p.tag && { keywords: [...(m.keywords ?? []).filter((k) => k !== p.tag!.keyword), ...(p.tag.on ? [p.tag.keyword] : [])] }) };
     }
     return [m];
   });
@@ -123,6 +125,8 @@ const effects: Record<Action, Omit<Pending, "ids">> = {
   unseen: { seen: false },
   flag: { flagged: true },
   unflag: { flagged: false },
+  tag: {}, // see tagMessages
+  untag: {},
   move: { hidden: true },
   archive: { hidden: true },
   junk: { hidden: true },
@@ -162,6 +166,20 @@ export async function star(messages: Target[]) {
   await carryOut([{ messages, send: (ids) => api.messageActions({ ids, action: "flag" }) }], effects.flag, (results, failure) => {
     const starred = messages.filter((m) => results.some((r) => r.id === m.id && r.ok));
     tell(messages, results, failure, starred.length > 0 ? t.actions.starred({ n: starred.length }) : undefined, () => void act(starred, "unflag"));
+  });
+}
+
+/** Gives messages a tag, or takes it away. It is seen at once where they are, so it only says so if they were dropped on it. */
+export async function tagMessages(messages: Target[], tag: Pick<Tag, "id" | "name" | "keyword">, on: boolean, dropped = false) {
+  const others = messages.filter((m) => !!m.keywords?.includes(tag.keyword) !== on);
+  if (others.length === 0) {
+    return;
+  }
+  const send = (ids: number[]) => api.messageActions({ ids, action: on ? "tag" : "untag", tagId: tag.id });
+  await carryOut([{ messages: others, send }], { tag: { keyword: tag.keyword, on } }, (results, failure) => {
+    const done = others.filter((m) => results.some((r) => r.id === m.id && r.ok));
+    const back = () => void tagMessages(done.map((m) => ({ ...m, keywords: [tag.keyword] })), tag, false);
+    tell(others, results, failure, dropped && done.length > 0 ? t.tags.tagged({ n: done.length, name: tag.name }) : undefined, back);
   });
 }
 
@@ -211,6 +229,7 @@ export async function reloadMail() {
     queryClient.invalidateQueries({ queryKey: conversationKey }),
     queryClient.invalidateQueries({ queryKey: mailboxesQuery.queryKey }),
     queryClient.invalidateQueries({ queryKey: viewsQuery.queryKey }),
+    queryClient.invalidateQueries({ queryKey: tagsQuery.queryKey }),
     queryClient.invalidateQueries({ queryKey: laterQuery.queryKey }),
   ]).catch(() => {});
 }

@@ -308,6 +308,17 @@ export class Page {
     await this.#send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
 
+  /** The same as swipe within so many milliseconds, as the page sees it. How fast this computer is makes no difference. */
+  async flick(from, to, duration) {
+    const begin = Date.now() / 1000;
+    const steps = 4;
+    for (let i = 0; i <= steps + 1; i++) {
+      const share = Math.min(1, i / steps);
+      const touchPoints = i > steps ? [] : [{ x: from[0] + (to[0] - from[0]) * share, y: from[1] + (to[1] - from[1]) * share }];
+      await this.#send("Input.dispatchTouchEvent", { type: i === 0 ? "touchStart" : i > steps ? "touchEnd" : "touchMove", touchPoints, timestamp: begin + (share * duration) / 1000 });
+    }
+  }
+
   /** What fingers do, one thing after the other: where all of them are on the page, as [x, y]. None is left after []. */
   async fingers(...steps) {
     for (const places of steps) {

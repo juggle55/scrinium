@@ -172,10 +172,11 @@ type Person struct {
 
 // Member is a message of a conversation.
 type Member struct {
-	ID           int64 `json:"id"`
-	Seen         bool  `json:"seen"`
-	SeenOnServer bool  `json:"seenOnServer,omitempty"` // see Message
-	Flagged      bool  `json:"flagged"`
+	ID           int64    `json:"id"`
+	Seen         bool     `json:"seen"`
+	SeenOnServer bool     `json:"seenOnServer,omitempty"` // see Message
+	Flagged      bool     `json:"flagged"`
+	Keywords     []string `json:"keywords,omitempty"` // see Message
 }
 
 // newestOnly leaves one message of each conversation in the folder.
@@ -216,7 +217,7 @@ func (s *Store) describe(ctx context.Context, userID int64, p *Page, members boo
 	for _, m := range rows {
 		for _, e := range byConversation[m.Conversation.Int64] {
 			if members && m.MailboxID == e.mailboxID {
-				e.Members = append(e.Members, Member{ID: m.ID, Seen: m.Seen || m.SeenHere, SeenOnServer: m.Seen, Flagged: m.Flagged})
+				e.Members = append(e.Members, Member{ID: m.ID, Seen: m.Seen || m.SeenHere, SeenOnServer: m.Seen, Flagged: m.Flagged, Keywords: strings.Fields(m.Keywords)})
 			}
 			if m.MailboxID != e.mailboxID && (m.Draft || !Role(m.Role).belongs()) || m.MessageID != "" && e.seen[m.MessageID] {
 				continue
@@ -288,7 +289,7 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		m := ConversationMessage{
 			Message: Message{
 				ID: r.ID, MailboxID: r.MailboxID, AccountID: r.AccountID, Subject: r.Subject, FromName: r.FromName, FromAddr: r.FromAddr,
-				ReceivedAt: r.ReceivedAt, Seen: r.Seen || r.SeenHere, SeenOnServer: r.Seen, Flagged: r.Flagged, HasAttachments: r.HasAttachments, Snippet: r.Snippet, noPreview: r.NoPreview, conversation: r.Conversation,
+				ReceivedAt: r.ReceivedAt, Seen: r.Seen || r.SeenHere, SeenOnServer: r.Seen, Flagged: r.Flagged, Keywords: strings.Fields(r.Keywords), HasAttachments: r.HasAttachments, Snippet: r.Snippet, noPreview: r.NoPreview, conversation: r.Conversation,
 			},
 			Me: r.Me,
 		}

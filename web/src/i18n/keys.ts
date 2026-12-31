@@ -1446,6 +1446,7 @@ export type Texts = {
       read: string;
       star: string;
       stays: string;
+      tag: (args: { name: string }) => string;
       trash: string;
     };
     down: string;
@@ -1480,6 +1481,7 @@ export type Texts = {
     megabytes: string;
     missing: (args: { folder: string }) => string;
     more: (args: { n: string }) => string;
+    noTag: string;
     none: string;
     onlyReplies: string;
     open: string;
@@ -1494,6 +1496,7 @@ export type Texts = {
     stayOnServer: string;
     stays: string;
     stop: string;
+    tag: string;
     text: string;
     then: string;
     title: (args: { account: string }) => string;
@@ -1546,6 +1549,10 @@ export type Texts = {
         query: string;
       };
       subject: {
+        meaning: string;
+        query: string;
+      };
+      tag: {
         meaning: string;
         query: string;
       };
@@ -1684,9 +1691,11 @@ export type Texts = {
       notJunk: string;
       restore: string;
       seen: string;
+      tag: string;
       trash: string;
       unflag: string;
       unseen: string;
+      untag: string;
     };
     allHave: string;
     choose: string;
@@ -1759,6 +1768,7 @@ export type Texts = {
       stepContact: string;
       stepInside: string;
       stepTask: string;
+      tag: string;
       tickTask: string;
       today: string;
       views: string;
@@ -1797,6 +1807,40 @@ export type Texts = {
     remind: string;
     remindNote: string;
     subscribe: string;
+    title: string;
+  };
+  tags: {
+    about: string;
+    add: string;
+    addFound: (args: { name: string }) => string;
+    change: (args: { names: string }) => string;
+    choose: (args: { n: number }) => string;
+    create: string;
+    deleteTitle: (args: { name: string }) => string;
+    discardText: string;
+    edit: (args: { name: string }) => string;
+    empty: string;
+    everywhere: string;
+    found: string;
+    gone: string;
+    goneText: string;
+    menu: string;
+    more: (args: { n: number }) => string;
+    name: string;
+    new: string;
+    none: string;
+    notEverywhere: (args: { n: number }) => string;
+    onlyHere: string;
+    orderOf: (args: { name: string }) => string;
+    remove: (args: { name: string }) => string;
+    standard: {
+      label1: string;
+      label2: string;
+      label3: string;
+      label4: string;
+      label5: string;
+    };
+    tagged: (args: { n: number; name: string }) => string;
     title: string;
   };
   taskList: {

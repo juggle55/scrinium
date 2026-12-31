@@ -31,9 +31,12 @@ type Scope struct {
 
 // Search finds messages of a user, newest first.
 func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope Scope, before string, limit int) (Page, error) {
+	q, err := s.withTags(ctx, userID, q)
+	if err != nil {
+		return Page{}, err
+	}
 	var folders []int64
 	if scope.View != "" {
-		var err error
 		if folders, err = s.viewFolders(ctx, userID, scope.AccountID, scope.View); err != nil {
 			return Page{}, err
 		}
@@ -78,7 +81,10 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 	from := "messages AS m INDEXED BY messages_by_received"
 	in := "+m.mailbox_id IN (SELECT value FROM json_each(?))"
 	folderArg := any(jsonList(folders))
-	if len(folders) == 1 {
+	tagged := slices.ContainsFunc(q, func(c search.Condition) bool { return c.Kind == search.Tag && !c.Not }) && len(scope.Keep) == 0
+	if tagged { // few messages are
+		from, in = "messages AS m INDEXED BY messages_tagged", "m.keywords <> '' AND "+in
+	} else if len(folders) == 1 {
 		from = "messages AS m INDEXED BY messages_by_mailbox_received"
 		in, folderArg = "m.mailbox_id = ?", folders[0]
 	}
@@ -91,6 +97,39 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 		err = s.describe(ctx, userID, &p, false) // the browser groups what it gets
 	}
 	return p, err
+}
+
+// hasKeyword is a condition for the message m, with the keyword as its parameter.
+const hasKeyword = "instr(' ' || m.keywords || ' ', ' ' || ? || ' ') > 0"
+
+// withTags fills in the keywords of the tags that a query names. A user types the name, or how it begins.
+func (s *Store) withTags(ctx context.Context, userID int64, q search.Query) (search.Query, error) {
+	if !slices.ContainsFunc(q, func(c search.Condition) bool { return c.Kind == search.Tag }) {
+		return q, nil
+	}
+	names, err := s.q.TagNames(ctx, s.readerOr(userID))
+	if err != nil {
+		return nil, err
+	}
+	q = slices.Clone(q)
+	for i, c := range q {
+		if c.Kind != search.Tag {
+			continue
+		}
+		var begin, exact []string
+		for _, t := range names {
+			name, text := strings.ToLower(t.Name), strings.ToLower(c.Text)
+			if name == text {
+				exact = append(exact, t.Keyword)
+			} else if strings.HasPrefix(name, text) {
+				begin = append(begin, t.Keyword)
+			}
+		}
+		if q[i].Keywords = exact; len(exact) == 0 {
+			q[i].Keywords = begin
+		}
+	}
+	return q, nil
 }
 
 const inIndex = "+m.id IN (SELECT rowid FROM message_search WHERE message_search MATCH ?)"
@@ -111,6 +150,15 @@ func condition(userID int64, c search.Condition) (sql string, args []any) {
 		return "(m.seen = 1 OR " + seenHere + ")", []any{userID}
 	case search.Flagged:
 		return "(m.flagged = 1)", nil
+	case search.Tag:
+		var any []string
+		for _, k := range c.Keywords {
+			any, args = append(any, hasKeyword), append(args, k)
+		}
+		if len(any) == 0 {
+			return "(0)", nil
+		}
+		return "(" + strings.Join(any, " OR ") + ")", args
 	case search.Attachment:
 		return "(m.has_attachments = 1)", nil
 	case search.Before:
@@ -159,6 +207,9 @@ func (s *Store) MatchTexts(ctx context.Context, userID int64, f Target, uidValid
 		return nil, true, err // the next sync loads the folder again
 	}
 
+	if q, err = s.withTags(ctx, userID, q); err != nil {
+		return nil, false, err
+	}
 	where, args := []string{"m.mailbox_id = ?"}, []any{f.ID}
 	var local []string // what Search asks for
 	var localArgs []any

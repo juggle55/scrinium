@@ -14,7 +14,7 @@ const rows = "all('li[data-later]').map((l) => Number(l.dataset.later))";
 const item = (name) => `[...document.querySelectorAll('[role=menuitem]')].find((i) => i.innerText.startsWith("${name}"))`;
 const inRow = async (page, id, name) => {
   const button = `[...(${row(id)}?.querySelectorAll("button") ?? [])].find((b) => b.innerText.startsWith("${name}"))`;
-  await until(page, button);
+  await until(page, `${button} && !${button}.disabled`);
   await ask(page, `${button}.click()`);
 };
 /** Folders have such a menu, too. */

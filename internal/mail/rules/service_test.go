@@ -183,7 +183,7 @@ func (b *bench) deliver(from, headers, body string) {
 	}
 }
 
-// in lists what is in a folder: the subjects, with "." if read and "*" with a star.
+// in lists what is in a folder: the subjects, with "." if read, "*" with a star and "+" with the tag of the test.
 func in(t *testing.T, c *imapclient.Client, folder string) (out []string) {
 	t.Helper()
 	sel, err := c.Select(folder, &imap.SelectOptions{ReadOnly: true}).Wait()
@@ -200,6 +200,9 @@ func in(t *testing.T, c *imapclient.Client, folder string) (out []string) {
 		}
 		if slices.Contains(m.Flags, imap.FlagFlagged) {
 			s += "*"
+		}
+		if slices.ContainsFunc(m.Flags, func(f imap.Flag) bool { return strings.EqualFold(string(f), "b&apw-ro") }) {
+			s += "+"
 		}
 		out = append(out, s)
 	}
@@ -221,7 +224,7 @@ func TestRulesSortMail(t *testing.T) {
 	}
 	stop := func(t Then) Then { t.Stop = true; return t }
 	p = b.save(Content{Rules: []Rule{
-		rule(Condition{Field: Sender, Match: Is, Text: "boss@x.test"}, stop(Then{Folder: "Büro/2026", Star: true})),
+		rule(Condition{Field: Sender, Match: Is, Text: "boss@x.test"}, stop(Then{Folder: "Büro/2026", Star: true, Tag: "b&apw-ro"})),
 		rule(Condition{Field: Sender, Match: Begins, Text: "bob <shop"}, stop(Then{Folder: "News", Read: true})),
 		rule(Condition{Field: Recipient, Match: Contains, Text: "nobody"}, stop(Then{Trash: true})),
 		rule(Condition{Field: List, Match: Is, Text: "News.x.test"}, stop(Then{Folder: "News"})),
@@ -249,7 +252,7 @@ func TestRulesSortMail(t *testing.T) {
 	b.deliver("a@x.test", "Subject: "+encode("Viele Grüße"), "x")
 	b.deliver("a@x.test", "Subject: one", "x")
 	b.deliver("a@x.test", "Subject: else", "x")
-	b.has("Büro/2026", "work*")
+	b.has("Büro/2026", "work*+")
 	b.has("News", "sale.", "letter")
 	b.has("Trash", "copy", "large")
 	b.has("Büro", "patch")

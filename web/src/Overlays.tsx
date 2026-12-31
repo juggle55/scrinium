@@ -14,6 +14,7 @@ import { t } from "./i18n";
 import { Buttons, Modal } from "./Modal";
 import { PutAway, RemindMe, SendLater } from "./SendLater";
 import ShareDialog from "./ShareDialog";
+import { TagDialog } from "./Tags";
 import SignInCode from "./SignInCode";
 import { mailAccountsQuery, mailboxesQuery } from "./queries";
 import { PickTemplate, SaveTemplate } from "./Templates";
@@ -35,6 +36,7 @@ export default function Overlays() {
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20 max-md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))] max-md:[body:has([data-floating])_&]:bottom-[calc(9.25rem+env(safe-area-inset-bottom))] flex justify-center px-4">
         {notice && <NoticeBox key={notice.key} notice={notice} />}
       </div>
+      {dialog?.kind === "tags" && <TagDialog messages={dialog.messages} />}
       {dialog?.kind === "move" && <Move messages={dialog.messages} onDone={dialog.onDone} />}
       {dialog?.kind === "folder" && <FolderDialog accountId={dialog.accountId} folder={dialog.folder} onCreated={dialog.onCreated} />}
       {dialog?.kind === "deleteFolder" && <DeleteFolder folder={dialog.folder} />}

@@ -18,6 +18,9 @@ var large = []string{"messages", "seen_here", "conversation_ids", "addresses", "
 // scans are the queries that may, and why.
 var scans = map[string]string{
 	"UnreadStarred":       "the index has only what is starred, which is little",
+	"UnreadTagged":        "the index has only what has a keyword, which is little",
+	"KeywordsInUse":       "the same",
+	"TaggedWith":          "the same",
 	"Exchanged":           "walks through the messages by date until it has enough",
 	"ForgetConversations": "once a day, and it is about all of them",
 	"AddUser":             "only its plan: a new user has nothing that could be deleted",

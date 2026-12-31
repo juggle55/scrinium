@@ -85,9 +85,11 @@ type Message struct {
 	Seen bool `json:"seen"`
 	// SeenOnServer is what the server says. In a read-only account, only the others
 	// can be marked as unread.
-	SeenOnServer   bool `json:"seenOnServer,omitempty"`
-	Flagged        bool `json:"flagged"`
-	HasAttachments bool `json:"hasAttachments"`
+	SeenOnServer bool `json:"seenOnServer,omitempty"`
+	Flagged      bool `json:"flagged"`
+	// Keywords are what tags are on the server. There can be some that the user has no tag for.
+	Keywords       []string `json:"keywords,omitempty"`
+	HasAttachments bool     `json:"hasAttachments"`
 	// Snippet is the start of the text. The sync fills it in later than the rest.
 	Snippet string `json:"snippet"`
 	// Conversation is missing in lists of single messages.
@@ -141,7 +143,7 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 
 // messageColumns have the user as their parameter.
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
-	COALESCE(m.from_addr, ''), m.received_at, COALESCE(m.returned_at, ''), m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id)`
+	COALESCE(m.from_addr, ''), m.received_at, COALESCE(m.returned_at, ''), m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id), m.keywords`
 
 // Messages lists the messages of one mailbox, or its conversations.
 func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
@@ -219,11 +221,12 @@ func (s *Store) page(ctx context.Context, by order, before string, limit int, qu
 	for rows.Next() {
 		var m Message
 		var server, here bool
+		var keywords string
 		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &m.ReturnedAt, &server, &here, &m.Flagged,
-			&m.HasAttachments, &m.Snippet, &m.noPreview, &m.conversation, &m.AccountID); err != nil {
+			&m.HasAttachments, &m.Snippet, &m.noPreview, &m.conversation, &keywords, &m.AccountID); err != nil {
 			return Page{}, err
 		}
-		m.Seen, m.SeenOnServer = server || here, server
+		m.Seen, m.SeenOnServer, m.Keywords = server || here, server, strings.Fields(keywords)
 		list = append(list, m)
 	}
 	return cut(list, by, limit), rows.Err()
@@ -404,7 +407,7 @@ func replacement(m queries.Message) queries.ReplaceMessageParams {
 		ID: m.ID, MailboxID: m.MailboxID, UID: m.UID, MessageID: m.MessageID, InReplyTo: m.InReplyTo, ThreadKey: m.ThreadKey,
 		Subject: m.Subject, FromName: m.FromName, FromAddr: m.FromAddr, ToJSON: m.ToJSON, CcJSON: m.CcJSON, ReceivedAt: m.ReceivedAt,
 		Size: m.Size, Flags: m.Flags, Seen: m.Seen, Flagged: m.Flagged, HasAttachments: m.HasAttachments, Snippet: m.Snippet, Conversation: m.Conversation,
-		ReturnedAt: m.ReturnedAt, Automatic: m.Automatic,
+		ReturnedAt: m.ReturnedAt, Automatic: m.Automatic, Keywords: m.Keywords,
 	}
 }
 

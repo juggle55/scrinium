@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe } from "node:test";
-import { ask, click, drawer, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, quiet, tooSmall, until, wide } from "../browser.mjs";
 import { notice } from "../writing.mjs";
 import { areas, at, dialog, discard, entry, field, nav, open, pick, sent, stay, type } from "../settings.mjs";
 
@@ -525,10 +525,11 @@ inBrowser("signing in again with a code, which is refused", "/settings/accounts"
 inBrowser("closing the code gives up", "/settings/accounts", wide, async (page, api) => {
   await click(page, "Neu anmelden");
   await until(page, `${code} === "ABCD2345E"`);
+  await happens(() => questions(api) > 0);
   await page.press("Escape");
   await until(page, `!${dialog}`);
+  await quiet(api); // one can be on its way
   const asked = questions(api);
-  assert.ok(asked > 0);
   await new Promise((r) => setTimeout(r, 2500));
   assert.equal(questions(api), asked);
 }, { microsoft: { accounts: [2], ends: "well" } });

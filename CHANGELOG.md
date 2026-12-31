@@ -2,8 +2,15 @@
 
 ## v0.19.0
 
-Adding accounts is easier (milestone M18).
+Messages can have tags, and adding accounts is easier (milestone M18).
 
+- **Tags for messages,** with names and colours of your own, for all accounts together. Give a message some in its menu, with the key `t`, or for several selected ones at once, and drag messages onto a tag in the
+  menu. Each tag lists its messages from all accounts.
+- **They are kept on your mail server,** so they are still there after a new installation. The five standard tags of Thunderbird show in both, and so do your own if a tag has the same name there. Some
+  mail servers do not keep tags, and then Scrinium says so.
+- **In the settings** under "Reading and writing" you create, rename, sort and delete them, and add marks that other mail programs have made.
+- **The search** knows `tag:`, and a **rule** can give new mail a tag.
+- **"Bring back now" on the page "Later"** always works. Right after the page was opened, a click could do nothing.
 - **Enter your address, and Scrinium knows the provider:** Gmail, Outlook.com, Posteo, mailbox.org, Fastmail, GMX, Web.de and, new, iCloud. For a domain of your own, it asks the name server who runs its mail.
   Servers and ports only show where you have to enter them.
 - **What your provider wants first** is in the form, step by step and with links: an app password for Gmail, Fastmail and iCloud, or switching on IMAP at GMX, Web.de and Outlook.com.

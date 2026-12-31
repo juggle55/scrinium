@@ -18,6 +18,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/mail/unsubscribe"
 	"github.com/juggle55/scrinium/internal/publicnet"
@@ -30,6 +31,7 @@ import (
 func withMail(opts Options) Options {
 	opts.Mail, opts.Events, opts.Images = cache.NewStore(opts.DB), events.NewHub(), images.NewLoader()
 	opts.Templates = templates.NewStore(opts.DB)
+	opts.Tags = tags.NewStore(opts.DB)
 	opts.Unsubscribe = unsubscribe.New(publicnet.Contains, nil)
 	opts.Sync = mailsync.NewManager(opts.Accounts, opts.Mail, opts.Events, mailsync.Options{})
 	opts.Send = send.NewService(opts.DB, opts.Accounts, opts.Sync, opts.Events, send.Options{MaxUpload: 1000})

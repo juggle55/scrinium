@@ -13,8 +13,8 @@ import { say, t } from "../i18n";
 import { together as grouping } from "../later";
 import { markAll } from "../markAll";
 import { Lock } from "../parts";
-import { accountPath as inboxPath, mailboxPath, together, viewPath, type Place } from "../place.ts";
-import { mailAccountsQuery, draftsQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, viewsQuery } from "../queries";
+import { accountPath as inboxPath, mailboxPath, tagPath, together, viewPath, type Place } from "../place.ts";
+import { mailAccountsQuery, draftsQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, tagsQuery, viewsQuery } from "../queries";
 import { navigate } from "../router";
 import { stateOf } from "../rules.ts";
 import { accountPath, rulesPath } from "../settings/areas.ts";
@@ -47,6 +47,7 @@ export function Folders({ place, chosen, share }: Props) {
           ))}
         </ColumnPart>
       )}
+      <TagRows place={place} />
       {shares.length > 0 && (
         <ColumnPart title={t.frame.shared}>
           {shares.map((s) => (
@@ -96,6 +97,32 @@ function Together({ place, accounts }: { place: Place; accounts: MailAccount[] }
       <LaterRow current={place.path === "/later"} />
       <OutboxRow current={place.path === "/outbox"} />
     </>
+  );
+}
+
+/** The tags, of all accounts together. Without any, there is nothing: the first one is made with a message, or in the settings. */
+function TagRows({ place }: { place: Place }) {
+  const tags = useQuery(tagsQuery).data?.tags ?? [];
+  const chosen = place.list && "tag" in place.list ? place.list.tag : undefined;
+  if (tags.length === 0) {
+    return null;
+  }
+  return (
+    <ColumnPart title={t.tags.title}>
+      {tags.map((x) => (
+        <DropRow
+          key={x.id}
+          target={{ tag: x }}
+          name={x.name}
+          color={x.color}
+          count={x.unread}
+          countKind="quiet"
+          countLabel={t.pages.unread({ n: x.unread })}
+          current={x.id === chosen}
+          onSelect={() => navigate(tagPath(x.id))}
+        />
+      ))}
+    </ColumnPart>
   );
 }
 

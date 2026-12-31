@@ -150,6 +150,8 @@ var (
 	Draft = here("draft", (*queries.Queries).DraftOwners)
 	// Template is a text for messages.
 	Template = here("template", (*queries.Queries).TemplateOwners)
+	// Tag is the name and the colour of a keyword.
+	Tag = here("tag", (*queries.Queries).TagOwners)
 	// Upload is a file that is attached to a draft.
 	Upload = here("upload", (*queries.Queries).UploadOwners)
 	// Outgoing is a message in the outbox. Whether its account may send is asked

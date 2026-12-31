@@ -184,5 +184,13 @@ Lists show the start of each text. The sync loads it after the message itself
 - **Junk:** moving into the junk folder sets `$Junk`, and moving out of it `$NotJunk`, if the folder keeps keywords
   (`PERMANENTFLAGS`). That holds for every move, so undo teaches a filter the opposite again. Messages that go to the trash
   say nothing. Images in the junk folder are never loaded without asking.
+- **Tags** are IMAP keywords (`internal/mail/tags`). The name becomes the keyword in the same way as in Thunderbird (`KeywordOf`: modified UTF-7, small letters, `_` for what is
+  not allowed), so a tag with the same name is the same one there. After that it never changes, also when the tag gets another name. `tags` has names, colours and the order. `messages.keywords` repeats
+  the keywords of `flags` that can be a tag, for the small index `messages_tagged`: not those with a `$` but `$label1` to `$label5`, and not `Junk` and the like (`CanBeTag`, and the same in migration 0050).
+  - A folder whose `PERMANENTFLAGS` has neither the keyword nor `\*` would forget it at once, so setting one is refused there with a sentence.
+  - `GET /api/v1/tags` also names the keywords that have no tag. The browser adds the five standard ones by itself, because only it knows their names in the language of the user. Once deleted, they are
+    `hidden`, or they would come back. The others are offered in the settings.
+  - Deleting a tag can take the keyword off all messages first. If that does not work everywhere, the tag stays.
+  - In what others share, the keyword is on the owner's server. Each user has their own names for it.
 - **IMAP4rev1, also where a server has IMAP4rev2** (`useRev1` in `internal/mail/connect`). For the new one, go-imap writes names of folders in UTF-8, but still takes `&` for
   the start of UTF-7: one folder "Rock & Roll" on Dovecot 2.4 kept the whole account from syncing. Nothing else in Scrinium needs IMAP4rev2.

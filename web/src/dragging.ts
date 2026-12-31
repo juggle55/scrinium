@@ -2,7 +2,7 @@
 // happens after that is decided in drop.ts.
 
 import { useEffect, useRef, useState, type DragEvent, type HTMLAttributes, type PointerEvent } from "react";
-import { act, moveEach, putAway, remove, showDialog, star, type Target } from "./actions";
+import { act, moveEach, putAway, remove, showDialog, star, tagMessages, type Target } from "./actions";
 import { putInto } from "./contacts/changeGroups";
 import { moveContact } from "./contacts/move";
 import { outcomeOf, type Dragged, type DropTarget, type Outcome } from "./drop.ts";
@@ -253,6 +253,8 @@ function carryOut(what: Outcome, leave: Drag["leave"] = () => {}) {
       return remove(what.messages, () => leave(what.messages));
     case "flag":
       return void star(what.messages);
+    case "tag":
+      return void tagMessages(what.messages, what.tag, true, true);
     case "putAway":
       return showDialog({
         kind: "putAway",

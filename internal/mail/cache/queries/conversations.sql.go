@@ -87,7 +87,7 @@ func (q *Queries) AddConversationID(ctx context.Context, arg AddConversationIDPa
 
 const conversation = `-- name: Conversation :many
 SELECT m.id, m.mailbox_id, COALESCE(m.subject, '') AS subject, COALESCE(m.from_name, '') AS from_name, COALESCE(m.from_addr, '') AS from_addr,
-    m.received_at, m.seen, EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?1) AS seen_here, m.flagged, m.has_attachments, CAST(COALESCE(m.conversation, -m.id) AS INTEGER) AS conversation,
+    m.received_at, m.seen, EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?1) AS seen_here, m.flagged, m.keywords, m.has_attachments, CAST(COALESCE(m.conversation, -m.id) AS INTEGER) AS conversation,
     b.account_id, COALESCE(m.snippet, '') AS snippet, m.snippet IS NULL AS no_preview, COALESCE(m.message_id, '') AS message_id, COALESCE(b.role, '') AS role,
     CAST(a.user_id = ?1 AND (COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE)) AS BOOLEAN) AS me,
     (' ' || m.flags || ' ') LIKE '% \Draft %' AS draft
@@ -112,6 +112,7 @@ type ConversationRow struct {
 	Seen           bool
 	SeenHere       bool
 	Flagged        bool
+	Keywords       string
 	HasAttachments bool
 	Conversation   int64
 	AccountID      int64
@@ -142,6 +143,7 @@ func (q *Queries) Conversation(ctx context.Context, arg ConversationParams) ([]C
 			&i.Seen,
 			&i.SeenHere,
 			&i.Flagged,
+			&i.Keywords,
 			&i.HasAttachments,
 			&i.Conversation,
 			&i.AccountID,
@@ -249,7 +251,7 @@ func (q *Queries) MailboxMessagesToJoin(ctx context.Context, mailboxID int64) ([
 
 const members = `-- name: Members :many
 
-SELECT m.id, m.conversation, m.mailbox_id, COALESCE(b.role, '') AS role, COALESCE(m.message_id, '') AS message_id, m.seen, m.flagged,
+SELECT m.id, m.conversation, m.mailbox_id, COALESCE(b.role, '') AS role, COALESCE(m.message_id, '') AS message_id, m.seen, m.flagged, m.keywords,
     EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = ?1) AS seen_here,
     COALESCE(NULLIF(m.from_name, ''), m.from_addr, '') AS sender,
     CAST(a.user_id = ?1 AND (COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s WHERE s.account_id = b.account_id AND s.address = m.from_addr COLLATE NOCASE)) AS BOOLEAN) AS me,
@@ -273,6 +275,7 @@ type MembersRow struct {
 	MessageID    string
 	Seen         bool
 	Flagged      bool
+	Keywords     string
 	SeenHere     bool
 	Sender       string
 	Me           bool
@@ -300,6 +303,7 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 			&i.MessageID,
 			&i.Seen,
 			&i.Flagged,
+			&i.Keywords,
 			&i.SeenHere,
 			&i.Sender,
 			&i.Me,

@@ -28,10 +28,12 @@ type actionRequest struct {
 	IDs       []int64         `json:"ids"`
 	Action    mailsync.Action `json:"action"`
 	MailboxID int64           `json:"mailboxId,omitempty"` // only for move
+	TagID     int64           `json:"tagId,omitempty"`     // only for tag and untag
 	// AllowExpunge confirms the code othersDeleted.
 	AllowExpunge bool `json:"allowExpunge,omitempty"`
 
-	onlyIn int64 // see mailsync.Request
+	onlyIn  int64  // see mailsync.Request
+	keyword string // of the tag
 }
 
 type actionResult struct {
@@ -64,6 +66,12 @@ func (s *server) messageActions(ctx context.Context, in with[actionRequest]) (ac
 	switch in.Body.Action {
 	case mailsync.Seen, mailsync.Unseen, mailsync.Flag, mailsync.Unflag,
 		mailsync.Move, mailsync.Archive, mailsync.Junk, mailsync.NotJunk, mailsync.Trash, mailsync.Delete:
+	case mailsync.Tag, mailsync.Untag:
+		t, err := s.tagOf(ctx, in.Body.TagID)
+		if err != nil {
+			return actionResults{}, err
+		}
+		in.Body.keyword = t.Keyword
 	default:
 		return actionResults{}, invalid.New(phrase.Untranslated("unknown action"))
 	}
@@ -140,7 +148,7 @@ func (s *server) act(ctx context.Context, in actionRequest) ([]mailsync.Result, 
 		}
 	}
 	for g, ids := range groups {
-		r := mailsync.Request{UserID: g.owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge, OnlyIn: in.onlyIn}
+		r := mailsync.Request{UserID: g.owner, IDs: ids, Action: in.Action, MailboxID: in.MailboxID, AllowExpunge: in.AllowExpunge, OnlyIn: in.onlyIn, Keyword: in.keyword}
 		var done []mailsync.Result
 		var err error
 		if g.shared {
@@ -215,6 +223,8 @@ func explainAction(err error) (text phrase.Text, code actionCode) {
 		return phrase.NotInTrash.Say(), ""
 	case errors.Is(err, mailsync.ErrReadElsewhere):
 		return phrase.ReadElsewhere.Say(), ""
+	case errors.Is(err, mailsync.ErrNoKeywords):
+		return phrase.NoKeywords.Say(), ""
 	case errors.Is(err, mailsync.ErrNotRemoved):
 		return phrase.NotRemoved.Say(), ""
 	case errors.As(err, &connErr):

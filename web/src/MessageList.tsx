@@ -29,6 +29,7 @@ import { useKeepInPlace } from "./useKeepInPlace";
 import { useMessageActions } from "./useMessageActions";
 import { focusedRow, useRowFocus } from "./useRowFocus";
 import { useSelection } from "./useSelection";
+import { useTagsOf } from "./tags.ts";
 import { useOrigin } from "./useShares";
 
 type Props = {
@@ -99,6 +100,7 @@ export default function MessageList({
   const touch = useTouch();
   const rowHeight = useMemo(() => pixels(phone ? rowHeights.phone : rowHeights.computer), [phone]);
   const originOf = useOrigin();
+  const tagsOf = useTagsOf();
   const grouped = useQuery(preferencesQuery).data?.conversations ?? true;
   const queryKey = [...list, grouped];
   const query = useInfiniteQuery({
@@ -270,6 +272,7 @@ export default function MessageList({
     },
     e: shortcut(does.archive),
     v: shortcut(does.move),
+    t: shortcut(does.tag),
     z: shortcut((list) => (offered(list).canPutAway ? does.putAway(list) : notify(t.putAway.notHere, true))),
     "!": shortcut(does.junk),
     "#": shortcut(does.remove),
@@ -372,6 +375,7 @@ export default function MessageList({
                           {...times(m)}
                           unread={!m.seen}
                           starred={m.flagged}
+                          tags={tagsOf(m)}
                           attachment={m.hasAttachments}
                           messages={c?.count}
                           account={origin && markOf(origin)}

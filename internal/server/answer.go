@@ -25,6 +25,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/mime"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/phrase"
 	"github.com/juggle55/scrinium/internal/push"
@@ -204,6 +205,8 @@ func explain(err error) (status int, text phrase.Text) {
 		return http.StatusForbidden, phrase.OnlyOwner.Say()
 	case errors.Is(err, accounts.ErrReadOnly):
 		return http.StatusForbidden, phrase.AccountReadOnly.Say()
+	case errors.Is(err, tags.ErrNotFound):
+		return http.StatusNotFound, phrase.NoTag.Say()
 	case errors.Is(err, accounts.ErrNoPicture):
 		return http.StatusNotFound, phrase.NoPicture.Say()
 	case errors.Is(err, accounts.ErrNotFound):

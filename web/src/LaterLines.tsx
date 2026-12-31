@@ -27,7 +27,8 @@ export function AwayButtons({ entry }: { entry: AwayEntry }) {
   return (
     <>
       <Button onClick={() => askForTime(entry.members)}>{entry.dueAt ? t.putAway.otherTime : t.putAway.setTime}</Button>
-      <Button onClick={() => bringBack(entry, mailboxes)}>{t.putAway.bringBack}</Button>
+      {/* Where it goes is only known with the folders. */}
+      <Button disabled={!mailboxes} onClick={() => bringBack(entry, mailboxes)}>{t.putAway.bringBack}</Button>
     </>
   );
 }

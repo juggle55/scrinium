@@ -37,7 +37,7 @@ family or a few friends who run it on a small server of their own.
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/icons/mail-dark.svg"><img src="docs/images/icons/mail-light.svg" width="28" height="28" alt=""></picture>
 
 **Mail**<br>
-All inboxes in one, or each account by itself. Send later, put mail away until you need it, and let rules sort it.
+All inboxes in one, or each account by itself, with tags across all of them. Send later, put mail away until you need it, and let rules sort it.
 
 </td>
 <td width="33%" valign="top">

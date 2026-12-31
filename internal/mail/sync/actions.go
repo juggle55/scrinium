@@ -27,6 +27,8 @@ const (
 	Unseen  Action = "unseen"
 	Flag    Action = "flag"
 	Unflag  Action = "unflag"
+	Tag     Action = "tag" // with Keyword
+	Untag   Action = "untag"
 	Move    Action = "move"
 	Archive Action = "archive"
 	Junk    Action = "junk"
@@ -57,6 +59,8 @@ var (
 	// ErrReadElsewhere means that a message stays read, because the server says so,
 	// and nothing may change there.
 	ErrReadElsewhere = errors.New("the message is marked as read on the server")
+	// ErrNoKeywords means that a mail server does not keep tags in a folder.
+	ErrNoKeywords = errors.New("the folder keeps no keywords")
 	// ErrNotRemoved means that a message is in both folders now.
 	ErrNotRemoved = errors.New("the message was copied, but not removed")
 )
@@ -76,8 +80,9 @@ type Request struct {
 	ActorID      int64 // who does it, if that is someone else
 	IDs          []int64
 	Action       Action
-	MailboxID    int64 // only for Move
-	AllowExpunge bool  // the user agreed to ErrOthersDeleted
+	MailboxID    int64  // only for Move
+	Keyword      string // only for Tag and Untag
+	AllowExpunge bool   // the user agreed to ErrOthersDeleted
 	// OnlyIn is the folder where a message has to be still. Nothing happens to one that is elsewhere.
 	OnlyIn int64
 	// Unread are those that become unread, only for Return.
@@ -219,7 +224,7 @@ func (a *action) run(ctx context.Context) error {
 		return err
 	}
 	switch a.Action {
-	case Seen, Unseen, Flag, Unflag:
+	case Seen, Unseen, Flag, Unflag, Tag, Untag:
 		for try := 1; ; try++ {
 			err := a.setFlag(ctx, conn)
 			if !conn.dropped(ctx, err, try) {
@@ -403,6 +408,20 @@ func (a *action) existing(ctx context.Context, c *imapclient.Client) ([]cache.Lo
 	return messages, found, nil
 }
 
+// flag is what the action sets or removes. A server that does not keep a keyword would accept it, and forget it at once.
+func (a *action) flag(conn *openConn) (imap.Flag, error) {
+	switch a.Action {
+	case Flag, Unflag:
+		return imap.FlagFlagged, nil
+	case Tag, Untag:
+		if f := imap.Flag(a.Keyword); a.Action == Untag || conn.canKeep(f) {
+			return f, nil
+		}
+		return "", ErrNoKeywords
+	}
+	return imap.FlagSeen, nil
+}
+
 func (a *action) setFlag(ctx context.Context, conn *openConn) error {
 	from := a.messages[0]
 	return conn.do(ctx, from, func(c *imapclient.Client) error {
@@ -410,11 +429,11 @@ func (a *action) setFlag(ctx context.Context, conn *openConn) error {
 		if err != nil || len(messages) == 0 {
 			return err
 		}
-		flag := imap.FlagSeen
-		if a.Action == Flag || a.Action == Unflag {
-			flag = imap.FlagFlagged
+		flag, err := a.flag(conn)
+		if err != nil {
+			return err
 		}
-		changed, err := a.manager.storeFlag(ctx, c, from.MailboxID, uids, flag, a.Action == Seen || a.Action == Flag)
+		changed, err := a.manager.storeFlag(ctx, c, from.MailboxID, uids, flag, a.Action == Seen || a.Action == Flag || a.Action == Tag)
 		if err == nil && a.Action == Unseen { // from when it could only be read
 			ids := make([]int64, len(messages))
 			for i, l := range messages {

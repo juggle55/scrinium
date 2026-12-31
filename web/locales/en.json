@@ -427,6 +427,8 @@
       "unseen": "marked as unread",
       "flag": "starred",
       "unflag": "unstarred",
+      "tag": "tagged",
+      "untag": "untagged",
       "move": "moved",
       "archive": "archived",
       "junk": "moved to junk",
@@ -651,6 +653,40 @@
     "saved": "Template “{name}” saved",
     "discardText": "The template has not been saved."
   },
+  "tags": {
+    "title": "Tags",
+    "menu": "Tags…",
+    "about": "Marks for messages in all accounts. They are kept on your mail servers, so other mail programs can show them, too.",
+    "choose": "{n, plural, =1 {Tags of this message} other {Tags of # messages}}",
+    "none": "There are no tags yet.",
+    "new": "New tag",
+    "add": "Add",
+    "name": "Name",
+    "create": "Create a tag",
+    "edit": "Edit {name}",
+    "remove": "Delete {name}",
+    "orderOf": "Order of {name}",
+    "deleteTitle": "Delete the tag “{name}”?",
+    "onlyHere": "Only in Scrinium, the messages keep the mark",
+    "everywhere": "Also take it off all messages",
+    "notEverywhere": "{n, plural, one {# message still has} other {# messages still have}} the tag, so it is still there. Try again later.",
+    "tagged": "{n, plural, =1 {Message} other {# messages}} tagged “{name}”",
+    "found": "Your mail servers have more marks, from other mail programs:",
+    "addFound": "Add {name}",
+    "empty": "No message has this tag.",
+    "gone": "No such tag",
+    "goneText": "This tag does not exist, or not any more.",
+    "change": "Change the tags: {names}",
+    "more": "{n, plural, other {# more}}",
+    "discardText": "What you have changed about this tag is not saved.",
+    "standard": {
+      "label1": "Important",
+      "label2": "Work",
+      "label3": "Personal",
+      "label4": "To do",
+      "label5": "Later"
+    }
+  },
   "unsubscribe": {
     "button": "Unsubscribe",
     "again": "Unsubscribe again",
@@ -750,7 +786,7 @@
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
-    "note": "With messages selected, e, v, z, !, #, u and s apply to all of them. After a click into a formatted message, click outside of it first.",
+    "note": "With messages selected, e, v, t, z, !, #, u and s apply to all of them. After a click into a formatted message, click outside of it first.",
     "inCalendar": "In the calendar",
     "inTasks": "In the tasks",
     "inContacts": "In the contacts",
@@ -762,6 +798,7 @@
       "select": "Select the open message",
       "archive": "Archive",
       "move": "Move to another folder",
+      "tag": "Change the tags",
       "putAway": "Put away until later",
       "junk": "Move to Junk, or out of it",
       "delete": "Delete",
@@ -833,6 +870,10 @@
       "subject": {
         "query": "subject:invoice",
         "meaning": "Subject"
+      },
+      "tag": {
+        "query": "tag:tax",
+        "meaning": "Tag, or how it begins"
       },
       "folder": {
         "query": "in:archive",
@@ -1147,7 +1188,8 @@
       "read": "Mark as read",
       "star": "Star",
       "stays": "Leave in the inbox",
-      "goesOn": "Later rules count, too"
+      "goesOn": "Later rules count, too",
+      "tag": "gets the tag “{name}”"
     },
     "missing": "The folder “{folder}” does not exist any more. Until you choose another one, this rule leaves mail where it is.",
     "form": "Rule",
@@ -1168,6 +1210,8 @@
     "goneFolder": "{folder} (does not exist any more)",
     "read": "Mark it as read",
     "star": "Star it",
+    "tag": "Tag",
+    "noTag": "None",
     "stop": "Do not use the rules after this one for it",
     "discardText": "The rule has not been saved.",
     "changed": "The rules were changed elsewhere meanwhile, and you see the new ones now. Take a look at them, and try again.",
@@ -2200,6 +2244,11 @@
     "noTemplate": "This template does not exist any more.",
     "templateName": "A template needs a name of at most 100 characters.",
     "tooManyTemplates": "You already have 100 templates. Delete one that you do not need any more.",
+    "noTag": "This tag does not exist any more.",
+    "badTagName": "A tag needs a name of at most 40 characters.",
+    "tagExists": "There is already a tag “{name}”, or one that is the same for the mail server.",
+    "tooManyTags": "You already have 50 tags. Delete one that you do not need any more.",
+    "noKeywords": "This mail server does not keep tags in this folder.",
     "noWayToEnd": "This message cannot be used to unsubscribe like that.",
     "endRefused": "{host} has refused it (error {status}).",
     "endNoAnswer": "{host} cannot be reached.",

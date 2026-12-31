@@ -64,6 +64,35 @@ func (f Flags) has(flag string) bool {
 	return slices.ContainsFunc(f, func(s string) bool { return strings.EqualFold(s, flag) })
 }
 
+// Keywords are those that can be tags: not the flags of IMAP, and not what mail programs keep for themselves. They are in
+// small letters, because IMAP makes no difference. Migration 0050 has the same rules.
+func (f Flags) Keywords() []string {
+	var out []string
+	for _, s := range f {
+		if s = strings.ToLower(s); CanBeTag(s) {
+			out = append(out, s)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+var (
+	standardLabels = []string{"$label1", "$label2", "$label3", "$label4", "$label5"}
+	programs       = []string{"junk", "nonjunk", "notjunk", "forwarded", "redirected"}
+)
+
+// CanBeTag reports whether a keyword in small letters is not one that mail programs use for something else. Those with
+// a dollar are reserved, but the five standard tags of Thunderbird and others are among them.
+func CanBeTag(keyword string) bool {
+	if keyword == "" || keyword[0] == '\\' || slices.Contains(programs, keyword) {
+		return false
+	}
+	return keyword[0] != '$' || slices.Contains(standardLabels, keyword)
+}
+
+func (f Flags) keywords() string { return strings.Join(f.Keywords(), " ") }
+
 // Seen tells whether the message was read.
 func (f Flags) Seen() bool { return f.has(`\Seen`) }
 
@@ -215,7 +244,7 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 			Subject: text(m.Subject), FromName: text(m.From.Name), FromAddr: text(m.From.Addr),
 			ToJSON: text(addressJSON(m.To)), CcJSON: text(addressJSON(m.Cc)),
 			ReceivedAt: formatTime(m.ReceivedAt), Size: number(m.Size),
-			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments, Automatic: m.Automatic,
+			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments, Automatic: m.Automatic, Keywords: m.Flags.keywords(),
 		})
 	})
 	if err != nil || !changed {
@@ -236,7 +265,7 @@ func (s *Store) UpdateFlags(ctx context.Context, mailboxID int64, updates []Flag
 	return s.each(ctx, len(updates), func(q *queries.Queries, i int) (int64, error) {
 		u := updates[i]
 		return q.UpdateFlags(ctx, queries.UpdateFlagsParams{
-			Flags: u.Flags.String(), Seen: u.Flags.has(`\Seen`), Flagged: u.Flags.has(`\Flagged`),
+			Flags: u.Flags.String(), Seen: u.Flags.has(`\Seen`), Flagged: u.Flags.has(`\Flagged`), Keywords: u.Flags.keywords(),
 			MailboxID: mailboxID, UID: u.UID,
 		})
 	})

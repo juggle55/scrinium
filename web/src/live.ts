@@ -5,7 +5,7 @@ import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
   accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, laterQuery, mailboxesQuery,
-  outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadBirthdays, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShareLog, reloadShares, reloadUsers, reloadRules, taskListsQuery, viewsQuery,
+  outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadBirthdays, reloadCalendar, reloadContactMessages, reloadContacts, reloadLogins, reloadShareLog, reloadShares, reloadUsers, reloadRules, tagsQuery, taskListsQuery, viewsQuery,
 } from "./queries";
 import { showsChange } from "./place.ts";
 import { reloadQueries } from "./reload";
@@ -64,6 +64,7 @@ export function useLiveUpdates() {
       on("session.ended", () => setUser(null));
       on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));
       on("later.changed", () => reloadQueries(queryClient, { queryKey: laterQuery.queryKey }));
+      on("tags.changed", () => reloadQueries(queryClient, { queryKey: tagsQuery.queryKey }));
       on("rules.changed", () => {
         reloadQueries(queryClient, { queryKey: accountsQuery.queryKey });
         reloadRules();
@@ -155,12 +156,13 @@ function reloader(client: QueryClient) {
       }
       if (more) {
         await reloadQueries(client, { queryKey: viewsQuery.queryKey });
+        await reloadQueries(client, { queryKey: tagsQuery.queryKey });
       }
       const roles = [...changed].map((id) => boxes?.find((b) => b.id === id)?.role);
       await reloadQueries(client, {
         predicate: ({ queryKey: [kind, list, view] }) =>
           kind === "messages" &&
-          (changed.has("all") || list === "search" || (list === "view" ? showsChange(view as View, roles) : changed.has(list as number))),
+          (changed.has("all") || list === "search" || (list === "view" ? showsChange(view as View, roles) : list === "tag" ? showsChange("starred", roles) : changed.has(list as number))),
       });
       await reloadQueries(client, { queryKey: conversationKey });
       if (more) {

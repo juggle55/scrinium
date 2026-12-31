@@ -1,13 +1,16 @@
 import { useEffect, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { TodayColumn } from "../calendar/TodayColumn";
 import type { User } from "../api";
 import { useEdgeScroll } from "../dragging";
 import { t } from "../i18n";
 import { NewVersion } from "../NewVersion";
 import { layoutOf, type Open, type Place } from "../place.ts";
+import { tagsQuery } from "../queries";
 import { closeDrawer, navigate, useDrawer } from "../router";
 import { useScreen } from "../screen";
 import type { MailShare } from "../shared.ts";
+import { addStandardTags } from "../tags.ts";
 import { BottomBar } from "../ui/BottomBar";
 import { Drawer, DrawerContent } from "../ui/Drawer";
 import { FolderRow } from "../ui/FolderRow";
@@ -37,6 +40,9 @@ export default function Frame({ user, place, opened, context, chosen, share, chi
   const screen = useScreen();
   const { rail, column, drawer, today, bottom } = layoutOf(screen, place.part, opened);
   const open = useDrawer();
+  // Marks that every mail program has come with a name.
+  const found = useQuery(tagsQuery).data?.found;
+  useEffect(() => void (found && addStandardTags(found)), [found]);
   useEffect(() => {
     if (open && !drawer) {
       closeDrawer(); // the window has become wider

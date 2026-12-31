@@ -27,6 +27,7 @@ import (
 	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/mail/send"
+	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/oauth"
 	"github.com/juggle55/scrinium/internal/oauth/oauthtest"
@@ -228,12 +229,21 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/drafts", body: `{"mode":"forward","messageId":$message}`, code: "noMessage", writes: true},
 		{path: "/api/v1/drafts", body: `{"mode":"continue","messageId":$message}`, code: "noMessage", writes: true},
 	}, // for the account, see TestSomeoneElsesSender
-	"GET /api/v1/drafts/{id}":          {{path: "/api/v1/drafts/$draft", code: "noDraft"}},
-	"PUT /api/v1/drafts/{id}":          {{path: "/api/v1/drafts/$draft", body: `{"subject":"x"}`, code: "noDraft", writes: true}}, // for the sender, see TestSomeoneElsesSender
-	"DELETE /api/v1/drafts/{id}":       {{path: "/api/v1/drafts/$draft", code: "noDraft", writes: true}},
-	"POST /api/v1/drafts/{id}/closed":  {{path: "/api/v1/drafts/$draft/closed", code: "noDraft", writes: true}},
-	"POST /api/v1/drafts/convert":      nil,
-	"POST /api/v1/uploads":             {{path: "/api/v1/uploads", body: "--b\r\nContent-Disposition: form-data; name=\"draftId\"\r\n\r\n$draft\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x\"\r\n\r\nx\r\n--b--\r\n", code: "noDraft", writes: true}},
+	"GET /api/v1/drafts/{id}":         {{path: "/api/v1/drafts/$draft", code: "noDraft"}},
+	"PUT /api/v1/drafts/{id}":         {{path: "/api/v1/drafts/$draft", body: `{"subject":"x"}`, code: "noDraft", writes: true}}, // for the sender, see TestSomeoneElsesSender
+	"DELETE /api/v1/drafts/{id}":      {{path: "/api/v1/drafts/$draft", code: "noDraft", writes: true}},
+	"POST /api/v1/drafts/{id}/closed": {{path: "/api/v1/drafts/$draft/closed", code: "noDraft", writes: true}},
+	"POST /api/v1/drafts/convert":     nil,
+	"POST /api/v1/uploads":            {{path: "/api/v1/uploads", body: "--b\r\nContent-Disposition: form-data; name=\"draftId\"\r\n\r\n$draft\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x\"\r\n\r\nx\r\n--b--\r\n", code: "noDraft", writes: true}},
+	"GET /api/v1/tags":                nil,
+	"POST /api/v1/tags":               nil,
+	"PUT /api/v1/tags/order": {
+		{path: "/api/v1/tags/order", body: `{"ids":[$tag]}`, code: "noTag", writes: true},
+		{path: "/api/v1/tags/order", body: `{"ids":[$ownTag,$tag]}`, code: "noTag", writes: true},
+	},
+	"PUT /api/v1/tags/{id}":            {{path: "/api/v1/tags/$tag", body: `{"name":"x","color":"#000000"}`, code: "noTag", writes: true}},
+	"DELETE /api/v1/tags/{id}":         {{path: "/api/v1/tags/$tag?messages=1", code: "noTag", writes: true}},
+	"GET /api/v1/tags/{id}/messages":   {{path: "/api/v1/tags/$tag/messages", code: "noTag"}},
 	"GET /api/v1/templates":            nil,
 	"POST /api/v1/templates":           nil,
 	"PUT /api/v1/templates/{id}":       {{path: "/api/v1/templates/$template", body: `{"name":"x"}`, code: "noTemplate", writes: true}},
@@ -501,6 +511,7 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		d := draft()
 		put("draft", d)
 		put("template", decode[templates.Template](t, s.call(who, "POST", "/api/v1/templates", fmt.Sprintf(`{"name":"%s-secret"}`, name), 201)).ID)
+		put("tag", decode[tags.Tag](t, s.call(who, "POST", "/api/v1/tags", fmt.Sprintf(`{"name":"%s-secret","color":"#112233"}`, name), 201)).ID)
 		put("upload", decode[send.Upload](t, s.upload(who, d, "a.txt", 10, 201)).ID)
 
 		s.call(who, "PUT", "/api/v1/notifications/device", deviceBody(t, "https://push.test/"+name), 204)

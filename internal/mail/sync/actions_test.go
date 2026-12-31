@@ -382,6 +382,23 @@ func TestActionsOnRealServers(t *testing.T) {
 		e.mustAct(Request{Action: Flag, IDs: all[:2]})
 		e.mustAct(Request{Action: Seen, IDs: all[1:3]})
 		server("INBOX", "m0!* m1! m2 m3*")
+		// Tags are kept with the message, wherever it goes.
+		tagged := func(want string) {
+			t.Helper()
+			ids, err := e.cache.TaggedWith(context.Background(), userID, "b&apw-ro")
+			e.must(err)
+			_, err = c.Select("INBOX", nil).Wait()
+			e.must(err)
+			found, err := c.UIDSearch(&imap.SearchCriteria{Flag: []imap.Flag{"b&apw-ro"}}, nil).Wait()
+			e.must(err)
+			if got := fmt.Sprint(ids, len(found.AllUIDs())); got != want {
+				t.Errorf("tagged: %s, want %s", got, want)
+			}
+		}
+		e.mustAct(Request{Action: Tag, Keyword: "b&apw-ro", IDs: []int64{all[0], all[2]}})
+		tagged(fmt.Sprint(sorted(all[0], all[2]), 2))
+		e.mustAct(Request{Action: Untag, Keyword: "b&apw-ro", IDs: all[1:3]})
+		tagged(fmt.Sprint(sorted(all[0]), 1))
 		for _, r := range e.mustAct(Request{Action: Trash, IDs: []int64{all[0], all[1], all[3]}}) {
 			if r.MovedFrom != inbox {
 				t.Errorf("cannot be undone: %+v", r)
@@ -393,6 +410,7 @@ func TestActionsOnRealServers(t *testing.T) {
 		server("Trash", "m0!* m3*")
 		e.mustAct(Request{Action: Move, MailboxID: inbox, IDs: []int64{all[0], all[3]}})
 		server("INBOX", "m2 m0!* m3*")
+		tagged(fmt.Sprint(sorted(all[0]), 1)) // it was in the trash meanwhile
 		e.must(e.manager.CreateArchive(context.Background(), userID, e.account.ID))
 		e.mustAct(Request{Action: Archive, IDs: all[2:3]})
 		server("Archive", "m2")
@@ -401,6 +419,33 @@ func TestActionsOnRealServers(t *testing.T) {
 			t.Errorf("ids changed: %v, before %v", got, all)
 		}
 	})
+}
+
+func sorted(ids ...int64) []int64 {
+	slices.Sort(ids)
+	return ids
+}
+
+// Some servers accept a keyword, and do not keep it.
+func TestTagsWhereNoneAreKept(t *testing.T) {
+	for _, c := range []struct {
+		keeps []imap.Flag
+		want  error
+	}{
+		{[]imap.Flag{imap.FlagSeen, imap.FlagWildcard}, nil},
+		{[]imap.Flag{imap.FlagSeen, "Tax"}, nil},
+		{[]imap.Flag{imap.FlagSeen}, ErrNoKeywords},
+	} {
+		conn := openConn{keeps: c.keeps}
+		a := action{Request: Request{Action: Tag, Keyword: "tax"}}
+		if _, err := a.flag(&conn); !errors.Is(err, c.want) {
+			t.Errorf("%v: %v", c.keeps, err)
+		}
+		a.Action = Untag
+		if _, err := a.flag(&conn); err != nil {
+			t.Errorf("%v: %v", c.keeps, err)
+		}
+	}
 }
 
 func TestLookup(t *testing.T) {

@@ -36,6 +36,7 @@ import (
 	"github.com/juggle55/scrinium/internal/mail/rules"
 	"github.com/juggle55/scrinium/internal/mail/send"
 	mailsync "github.com/juggle55/scrinium/internal/mail/sync"
+	"github.com/juggle55/scrinium/internal/mail/tags"
 	"github.com/juggle55/scrinium/internal/mail/templates"
 	"github.com/juggle55/scrinium/internal/mail/unsubscribe"
 	"github.com/juggle55/scrinium/internal/oauth"
@@ -234,6 +235,7 @@ func run() error {
 			Events:          hub,
 			Images:          images.NewLoader(),
 			Templates:       templates.NewStore(database),
+			Tags:            tags.NewStore(database),
 			Unsubscribe:     unsubscribe.New(publicnet.Contains, nil),
 			Send:            sender,
 			Later:           putOff,

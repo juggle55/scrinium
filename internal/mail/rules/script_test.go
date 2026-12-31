@@ -136,7 +136,7 @@ func TestScript(t *testing.T) {
 		Rules: []Rule{
 			{Any: true, If: []Condition{{Field: Sender, Match: Contains, Text: "shop"}, {Field: Larger, Size: 500}}, Then: Then{Folder: "Büro/2026", Read: true, Stop: true}},
 			{Off: true, If: []Condition{{Field: Attachment}}, Then: Then{Trash: true}},
-			rule(Condition{Field: Attachment}, Then{Star: true}),
+			rule(Condition{Field: Attachment}, Then{Star: true, Tag: "b&apw-ro"}),
 			rule(Condition{Field: List, Match: Is, Text: "news.x.test"}, Then{Trash: true}),
 			rule(Condition{Field: Sender, Match: Begins, Text: "a*"}, Then{Stop: true}),
 		}, Include: "old",
@@ -164,6 +164,7 @@ if allof (mailboxexists "Büro/2026", anyof (header :contains "from" "shop", siz
 # 3
 if header :mime :anychild :type :is "content-disposition" "attachment" {
   addflag "\\Flagged";
+  addflag "b&apw-ro";
 }
 # 4
 if allof (mailboxexists "Trash", anyof (header :is "list-id" "news.x.test", header :contains "list-id" "<news.x.test>")) {
@@ -223,6 +224,8 @@ func TestCheck(t *testing.T) {
 		"nothing to do":    with(func(r *Rule) { r.Then = Then{} }),
 		"two places":       with(func(r *Rule) { r.Then = Then{Folder: "x", Trash: true} }),
 		"a bad folder":     with(func(r *Rule) { r.Then = Then{Folder: "x\r\n"} }),
+		"a flag":           with(func(r *Rule) { r.Then = Then{Tag: `\Deleted`} }),
+		"a bad tag":        with(func(r *Rule) { r.Then = Then{Tag: "a b"} }),
 		"no UTF-8":         with(func(r *Rule) { r.Then = Then{Folder: "\xff"} }),
 		"too many":         {Rules: slices.Repeat([]Rule{good}, maxRules+1)},
 		"itself":           {Include: scriptName},

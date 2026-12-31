@@ -247,9 +247,37 @@ func (q *Queries) IsKnown(ctx context.Context, arg IsKnownParams) (bool, error) 
 	return known, err
 }
 
+const keywordsInUse = `-- name: KeywordsInUse :many
+SELECT DISTINCT m.keywords FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.keywords <> '' AND a.user_id = ?1
+`
+
+func (q *Queries) KeywordsInUse(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, keywordsInUse, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var keywords string
+		if err := rows.Scan(&keywords); err != nil {
+			return nil, err
+		}
+		items = append(items, keywords)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const locate = `-- name: Locate :many
 
-SELECT m.id, m.mailbox_id, m.uid, m.message_id, m.in_reply_to, m.thread_key, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.received_at, m.size, m.flags, m.seen, m.flagged, m.has_attachments, m.snippet, m.conversation, m.returned_at, m.listed_at, m.automatic, b.account_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, COALESCE(b.role, '') AS role
+SELECT m.id, m.mailbox_id, m.uid, m.message_id, m.in_reply_to, m.thread_key, m.subject, m.from_name, m.from_addr, m.to_json, m.cc_json, m.received_at, m.size, m.flags, m.seen, m.flagged, m.has_attachments, m.snippet, m.conversation, m.returned_at, m.listed_at, m.automatic, m.keywords, b.account_id, b.name AS mailbox, COALESCE(b.uidvalidity, 0) AS uidvalidity, COALESCE(b.role, '') AS role
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND a.user_id = ?2 ORDER BY m.id
 `
@@ -300,6 +328,7 @@ func (q *Queries) Locate(ctx context.Context, arg LocateParams) ([]LocateRow, er
 			&i.Message.ReturnedAt,
 			&i.Message.ListedAt,
 			&i.Message.Automatic,
+			&i.Message.Keywords,
 			&i.AccountID,
 			&i.Mailbox,
 			&i.UIDValidity,
@@ -496,8 +525,8 @@ func (q *Queries) Newest(ctx context.Context, arg NewestParams) ([]NewestRow, er
 
 const replaceMessage = `-- name: ReplaceMessage :execrows
 INSERT OR REPLACE INTO messages (id, mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, snippet, conversation, returned_at, automatic, keywords)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ReplaceMessageParams struct {
@@ -522,6 +551,7 @@ type ReplaceMessageParams struct {
 	Conversation   sql.NullInt64
 	ReturnedAt     sql.NullString
 	Automatic      bool
+	Keywords       string
 }
 
 func (q *Queries) ReplaceMessage(ctx context.Context, arg ReplaceMessageParams) (int64, error) {
@@ -547,6 +577,7 @@ func (q *Queries) ReplaceMessage(ctx context.Context, arg ReplaceMessageParams) 
 		arg.Conversation,
 		arg.ReturnedAt,
 		arg.Automatic,
+		arg.Keywords,
 	)
 	if err != nil {
 		return 0, err
@@ -588,10 +619,10 @@ func (q *Queries) SaveAddress(ctx context.Context, arg SaveAddressParams) (int64
 
 const saveMessage = `-- name: SaveMessage :execrows
 INSERT INTO messages (mailbox_id, uid, message_id, in_reply_to, thread_key, subject, from_name, from_addr,
-    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, automatic)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    to_json, cc_json, received_at, size, flags, seen, flagged, has_attachments, automatic, keywords)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (mailbox_id, uid) DO UPDATE SET
-    flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged
+    flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged, keywords = excluded.keywords
 WHERE flags <> excluded.flags
 `
 
@@ -613,6 +644,7 @@ type SaveMessageParams struct {
 	Flagged        bool
 	HasAttachments bool
 	Automatic      bool
+	Keywords       string
 }
 
 func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64, error) {
@@ -634,6 +666,7 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64
 		arg.Flagged,
 		arg.HasAttachments,
 		arg.Automatic,
+		arg.Keywords,
 	)
 	if err != nil {
 		return 0, err
@@ -771,6 +804,72 @@ func (q *Queries) StillNew(ctx context.Context, arg StillNewParams) ([]StillNewR
 	return items, nil
 }
 
+const tagNames = `-- name: TagNames :many
+SELECT name, keyword FROM tags WHERE user_id = ? AND NOT hidden
+`
+
+type TagNamesRow struct {
+	Name    string
+	Keyword string
+}
+
+func (q *Queries) TagNames(ctx context.Context, userID int64) ([]TagNamesRow, error) {
+	rows, err := q.db.QueryContext(ctx, tagNames, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TagNamesRow
+	for rows.Next() {
+		var i TagNamesRow
+		if err := rows.Scan(&i.Name, &i.Keyword); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taggedWith = `-- name: TaggedWith :many
+SELECT m.id FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.keywords <> '' AND a.user_id = ?1 AND instr(' ' || m.keywords || ' ', ' ' || CAST(?2 AS TEXT) || ' ') > 0 ORDER BY m.id
+`
+
+type TaggedWithParams struct {
+	UserID  int64
+	Keyword string
+}
+
+// All of the user, wherever they are.
+func (q *Queries) TaggedWith(ctx context.Context, arg TaggedWithParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, taggedWith, arg.UserID, arg.Keyword)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const uIDs = `-- name: UIDs :many
 SELECT uid FROM messages WHERE mailbox_id = ?
 `
@@ -840,15 +939,53 @@ func (q *Queries) UnreadIn(ctx context.Context, arg UnreadInParams) ([]uint32, e
 	return items, nil
 }
 
+const unreadTagged = `-- name: UnreadTagged :many
+SELECT m.id, COALESCE(m.message_id, '') AS message_id, m.keywords
+FROM messages AS m INDEXED BY messages_tagged CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
+WHERE m.keywords <> '' AND m.seen = 0 AND a.user_id = ?1 AND a.enabled AND COALESCE(b.role, '') NOT IN ('junk', 'trash')
+    AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = a.user_id)
+`
+
+type UnreadTaggedRow struct {
+	ID        int64
+	MessageID string
+	Keywords  string
+}
+
+// What is tagged and unread in the enabled accounts, but not in junk or trash. A copy has the same message id.
+func (q *Queries) UnreadTagged(ctx context.Context, userID int64) ([]UnreadTaggedRow, error) {
+	rows, err := q.db.QueryContext(ctx, unreadTagged, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnreadTaggedRow
+	for rows.Next() {
+		var i UnreadTaggedRow
+		if err := rows.Scan(&i.ID, &i.MessageID, &i.Keywords); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateFlags = `-- name: UpdateFlags :execrows
-UPDATE messages SET flags = ?1, seen = ?2, flagged = ?3
-WHERE mailbox_id = ?4 AND uid = ?5 AND flags <> ?1
+UPDATE messages SET flags = ?1, seen = ?2, flagged = ?3, keywords = ?4
+WHERE mailbox_id = ?5 AND uid = ?6 AND flags <> ?1
 `
 
 type UpdateFlagsParams struct {
 	Flags     string
 	Seen      bool
 	Flagged   bool
+	Keywords  string
 	MailboxID int64
 	UID       uint32
 }
@@ -858,6 +995,7 @@ func (q *Queries) UpdateFlags(ctx context.Context, arg UpdateFlagsParams) (int64
 		arg.Flags,
 		arg.Seen,
 		arg.Flagged,
+		arg.Keywords,
 		arg.MailboxID,
 		arg.UID,
 	)

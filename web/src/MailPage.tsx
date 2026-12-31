@@ -10,7 +10,7 @@ import { say, t } from "./i18n";
 import { ListHead } from "./ListHead";
 import MessageList from "./MessageList";
 import { accountPath, chosenAccount, type List, type Place } from "./place.ts";
-import { mailAccountsQuery, mailboxesQuery, messagesKey, searchKey, viewKey, viewsQuery, type SearchScope } from "./queries";
+import { mailAccountsQuery, mailboxesQuery, messagesKey, searchKey, tagKey, tagsQuery, viewKey, viewsQuery, type SearchScope } from "./queries";
 import { navigate, pageState, usePageState } from "./router";
 import { useScreen } from "./screen";
 import { areaPath } from "./settings/areas.ts";
@@ -20,6 +20,7 @@ import { Chip } from "./ui/Chip";
 import { FloatingButton } from "./ui/FloatingButton";
 import { IconButton } from "./ui/IconButton";
 import { SearchButton } from "./ui/SearchField";
+import { tagFilter } from "./tags.ts";
 import { useKept } from "./useKept";
 import { useChosenShare } from "./useShares";
 import { useWrite } from "./write";
@@ -46,13 +47,15 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   const { path } = place;
 
   const view = "view" in list ? list : undefined;
+  const tags = useQuery(tagsQuery).data?.tags;
+  const tag = "tag" in list ? tags?.find((x) => x.id === list.tag) : undefined;
   const mailbox = "mailbox" in list ? mailboxes?.find((m) => m.id === list.mailbox) : undefined;
   const accountId = view ? view.account : chosenAccount(list, mailboxes);
   const account = accounts?.find((a) => a.id === accountId);
   const summary = views?.find((v) => v.view === view?.view);
-  const unread = mailbox?.unread ?? (accountId ? summary?.accounts.find((a) => a.accountId === accountId)?.unread : summary?.unread) ?? 0;
+  const unread = tag?.unread ?? mailbox?.unread ?? (accountId ? summary?.accounts.find((a) => a.accountId === accountId)?.unread : summary?.unread) ?? 0;
 
-  const query = filter && filterQueries[filter];
+  const query = filter && [tag && tagFilter(tag.name), filterQueries[filter]].filter(Boolean).join(" ");
   const scope: SearchScope = view ? { view: view.view, accountId: view.account } : { mailboxId: "mailbox" in list ? list.mailbox : 0 };
   const kept = useKept(JSON.stringify([query, scope]), selected);
   function load(before: string, signal: AbortSignal, grouped: boolean): Promise<MessagePage> {
@@ -60,6 +63,9 @@ export default function MailPage({ place, list, selected, writing }: Props) {
       return api.search({ query, ...scope, timeZone: currentZone(), before, limit: pageSize, keep: kept.ids() }, signal);
     }
     const page = { before, grouped, limit: pageSize };
+    if ("tag" in list) {
+      return api.taggedMessages(list.tag, page);
+    }
     return view ? api.viewMessages(view.view, { account: view.account, ...page }) : api.listMessages({ mailbox: scope.mailboxId ?? 0, ...page });
   }
 
@@ -72,12 +78,12 @@ export default function MailPage({ place, list, selected, writing }: Props) {
 
   const { write, sender, isPending } = useWrite(accountId);
   const search = () => openSearch(path, "mailbox" in list ? list.mailbox : undefined);
-  const title = view ? (view.account && view.view === "inbox" ? t.folders.inbox : t.views[view.view]) : mailbox ? folderLabel(mailbox) : "";
+  const title = view ? (view.account && view.view === "inbox" ? t.folders.inbox : t.views[view.view]) : mailbox ? folderLabel(mailbox) : (tag?.name ?? "");
   const share = useChosenShare(list);
   // For when it ends while the folder is open.
   const owner = useRef("");
   owner.current = share?.owner ?? owner.current;
-  const where = share ? t.received.fromOwner({ owner: share.owner }) : (account?.name ?? (phone && view ? t.frame.allAccounts : ""));
+  const where = share ? t.received.fromOwner({ owner: share.owner }) : (account?.name ?? (phone && (view || tag) ? t.frame.allAccounts : ""));
   const head = (name: string) => (
     <ListHead
       title={name}
@@ -102,7 +108,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
 
   // Someone may have no account, and still something that others share.
   const nothing = accounts?.length === 0 && !mailbox?.shared && !owner.current && !(view?.view === "inbox" && summary);
-  if (writing && (nothing || "waiting" in list || (mailboxes && !view && !mailbox))) {
+  if (writing && (nothing || "waiting" in list || (mailboxes && tags && !view && !mailbox && !tag))) {
     return writing;
   }
   if (nothing) {
@@ -118,7 +124,14 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   if ("waiting" in list) {
     return <Waiting account={list.waiting} />;
   }
-  if (mailboxes && !view && !mailbox) {
+  if ("tag" in list && tags && !tag) {
+    return (
+      <Alone head={head(t.tags.gone)}>
+        <p className="text-muted">{t.tags.goneText}</p>
+      </Alone>
+    );
+  }
+  if (mailboxes && !view && !mailbox && !("tag" in list)) {
     return (
       <Alone head={head(t.list.noFolder)}>
         <p className="text-muted">{owner.current ? t.received.ended({ owner: owner.current }) : t.list.noFolderText}</p>
@@ -127,7 +140,7 @@ export default function MailPage({ place, list, selected, writing }: Props) {
   }
   return (
     <MessageList
-      queryKey={query ? searchKey(query, scope) : view ? viewKey(view.view, view.account) : messagesKey(scope.mailboxId ?? 0)}
+      queryKey={query ? searchKey(query, scope) : view ? viewKey(view.view, view.account) : "tag" in list ? tagKey(list.tag) : messagesKey(scope.mailboxId ?? 0)}
       load={load}
       path={path}
       selected={selected}
@@ -136,9 +149,9 @@ export default function MailPage({ place, list, selected, writing }: Props) {
       head={head(title)}
       tools={<Filters filter={filter} without={view?.view === "starred" ? "starred" : undefined} />}
       // Without a second account, the buttons would all be the same.
-      showAccounts={!!view && !view.account && (accounts?.length ?? 0) + (summary?.shared?.length ?? 0) > 1}
-      showFolders={view?.view === "starred"}
-      emptyText={filter ? t.list.noMatch : view ? t.list.empty : t.list.emptyFolder}
+      showAccounts={((!!view && !view.account) || !!tag) && (accounts?.length ?? 0) + (summary?.shared?.length ?? 0) > 1}
+      showFolders={view?.view === "starred" || !!tag}
+      emptyText={filter ? t.list.noMatch : tag ? t.tags.empty : view ? t.list.empty : t.list.emptyFolder}
       floating={
         phone &&
         sender !== undefined && (

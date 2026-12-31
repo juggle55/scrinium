@@ -58,3 +58,9 @@ test("when a reply goes out", () => {
   assert.match(replyText({ from: after }, now), /^Begins .*Jan/);
   assert.match(replyText({ until: before }, now), /^Has ended .*Dec/);
 });
+
+test("a rule names its tag, or the keyword if there is none any more", () => {
+  const rule = { ...newRule(), then: { trash: false, read: false, star: false, tag: "tax", stop: true } };
+  assert.match(describe(rule, [], [{ keyword: "tax", name: "Taxes" }]).does, /Taxes/);
+  assert.match(describe(rule, []).does, /tax/);
+});

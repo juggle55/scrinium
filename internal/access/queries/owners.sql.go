@@ -641,6 +641,38 @@ func (q *Queries) ShareGrantees(ctx context.Context, ids string) ([]ShareGrantee
 	return items, nil
 }
 
+const tagOwners = `-- name: TagOwners :many
+SELECT id, user_id FROM tags WHERE NOT hidden AND id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type TagOwnersRow struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) TagOwners(ctx context.Context, ids string) ([]TagOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, tagOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TagOwnersRow
+	for rows.Next() {
+		var i TagOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const taskOwners = `-- name: TaskOwners :many
 SELECT t.object_id AS id, c.user_id, c.writable FROM tasks AS t JOIN collections AS c ON c.id = t.collection_id
 WHERE t.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))

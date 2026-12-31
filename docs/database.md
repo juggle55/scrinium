@@ -21,7 +21,7 @@ remember. A mistake in a migration of the first costs time, one in the second co
 ```mermaid
 flowchart LR
     users --> sessions --> push_devices
-    users --> accounts & drafts & shares & templates
+    users --> accounts & drafts & shares & templates & tags
     accounts --> logins & mail_settings & dav_settings & account_pictures
     accounts --> senders & later & awaited & draft_copies & outbox
     drafts --> uploads
@@ -38,7 +38,7 @@ flowchart LR
     classDef only fill:#fde68a,stroke:#b45309,color:#111
     classDef both fill:#e9d5ff,stroke:#7e22ce,color:#111
     class mailboxes,messages,conversation_ids,addresses,dav_objects,events,tasks,contacts,contact_groups,event_texts,contact_emails,contact_categories,contact_group_members cache
-    class users,sessions,push_devices,accounts,drafts,shares,templates,logins,mail_settings,dav_settings,account_pictures,senders,later,awaited,draft_copies,outbox,uploads,subscriptions only
+    class users,sessions,push_devices,accounts,drafts,shares,templates,tags,logins,mail_settings,dav_settings,account_pictures,senders,later,awaited,draft_copies,outbox,uploads,subscriptions only
     class dav_collections both
 ```
 
@@ -95,6 +95,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 | `draft_copies` | only copy | where copies of drafts are on the servers | account | once they are deleted there. Outlives the draft |
 | `outbox` | only copy | what is on its way | user | once it is sent |
 | `templates` | only copy | texts for messages | user | has a limit |
+| `tags` | only copy | names and colours of tags. Which message has one is on the mail server, as a keyword | user | has a limit |
 | `later` | only copy | when messages come back that were put away | account | 30 days after they are back |
 | `awaited` | only copy | which sent messages wait for an answer | account | with the answer, or when the user ends it |
 
@@ -141,7 +142,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
   - `mail_settings.email` and the first of `senders`: triggers.
   - `dav_collections.user_id` repeats the owner of the account, so that queries can start with the collections of a user. Without
     it, SQLite would read those of all users. A foreign key over both columns refuses any other user.
-  - `messages.seen` and `flagged` repeat `flags`, for the indexes. `Store.Save` and `Store.UpdateFlags` write all three.
+  - `messages.seen`, `flagged` and `keywords` repeat `flags`, for the indexes. `Store.Save` and `Store.UpdateFlags` write all four. `keywords` has only what can be a tag.
   - `collection_id` in `events`, `tasks`, `contacts` and `contact_groups` repeats that of the object, for the indexes. An object never
     changes its collection: moving makes a new one.
   - `shares.owner_id` repeats the owner of the target: a trigger refuses any other.

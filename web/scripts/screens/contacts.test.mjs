@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, happens, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, until, wide } from "../browser.mjs";
 import { field, fill, panel, pick } from "../panel.mjs";
 
 const rows = "document.querySelectorAll('[data-list] li[data-contact]').length > 0";
@@ -116,7 +116,8 @@ inBrowser("contacts without addresses or without messages", "/contacts/6", phone
 inBrowser("without a mail account there are no messages", "/contacts/1", wide, async (page, api) => {
   await loaded(page);
   await until(page, "document.fonts.status === 'loaded'");
-  assert.equal(api.asked.includes("GET /contacts/1/messages"), true);
+  await happens(() => api.asked.includes("GET /contacts/1/messages"));
+  await quiet(api);
   assert.equal(await ask(page, "document.body.innerText.includes('Letzte Nachrichten')"), false);
   await click(page, "anna.bennett@example.org");
   await until(page, `${status}.includes("Füge zuerst ein Mailkonto hinzu")`);

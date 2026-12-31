@@ -3,6 +3,7 @@ import { Failure } from "../parts";
 import { Check, Field, Select } from "../ui/Field";
 import ImageSettings from "./ImageSettings";
 import { Section } from "./Section";
+import TagSettings from "./TagSettings";
 import TemplateSettings from "./TemplateSettings";
 import { usePreferences } from "./usePreferences";
 
@@ -39,6 +40,7 @@ export default function MailArea() {
           </Select>
         </Field>
       </Section>
+      <TagSettings />
       <TemplateSettings formatting={preferences.formatting} />
       <ImageSettings />
     </>

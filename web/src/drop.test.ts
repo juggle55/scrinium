@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Account, AddressBook, ContactGroup, Mailbox, Role, View } from "./apiTypes.ts";
+import type { Account, AddressBook, ContactGroup, Mailbox, Role, Tag, View } from "./apiTypes.ts";
 import { outcomeOf, type DraggedMessage, type DropTarget, type Reason, type World } from "./drop.ts";
 
 const box = (id: number, accountId: number, role: Role = "", change: Partial<Mailbox> = {}) => ({ id, accountId, name: String(id), delimiter: "/", role, unread: 0, ...change }) as Mailbox;
@@ -137,4 +137,13 @@ test("contacts", () => {
   for (const target of [{ mailbox: 11 }, { view: "inbox" }, { later: true }] satisfies DropTarget[]) {
     assert.equal(into(1, target), no("never"));
   }
+});
+
+test("a tag takes messages of all accounts that do not have it yet", () => {
+  const tag: Tag = { id: 1, name: "Tax", color: "#000000", keyword: "tax" };
+  assert.equal(drop([mail(10), mail(21), mail(40)], { tag }), "tag ×3");
+  assert.equal(drop([mail(10, { keywords: ["tax"] }), mail(11, { keywords: ["other"] })], { tag }), "tag ×1");
+  assert.equal(drop([mail(10, { keywords: ["other", "tax"] })], { tag }), no("there"));
+  assert.equal(drop([mail(31)], { tag }), no("readOnly"));
+  assert.equal(drop([mail(50)], { tag }), no("readOnly"));
 });

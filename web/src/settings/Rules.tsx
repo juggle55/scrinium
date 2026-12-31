@@ -8,6 +8,7 @@ import { Failure } from "../parts";
 import { mailboxesQuery, rulesQuery } from "../queries";
 import { leave, navigate, usePageState } from "../router";
 import { describe, moveBy, nameOfFolder, placeOf, put } from "../rules.ts";
+import { useTags } from "../tags.ts";
 import { Button } from "../ui/Button";
 import { errorBox, warningBox } from "../ui/classes";
 import { IconButton } from "../ui/IconButton";
@@ -65,6 +66,7 @@ function Loaded({ account, page }: { account: MailAccount; page: RulesPage }) {
 }
 
 function ByHand({ account, page, onGiveUp }: { account: MailAccount; page: RulesPage; onGiveUp: () => void }) {
+  const tags = useTags();
   const save = useSaveRules(account.id);
   const mailboxes = useMailboxes(account);
   const goBack = () => (page.other ? onGiveUp() : save.mutate({ replaceByHand: true }));
@@ -78,7 +80,7 @@ function ByHand({ account, page, onGiveUp }: { account: MailAccount; page: Rules
       <p>{t.rules.before({ n: page.rules.length })}</p>
       <ul className="list-disc space-y-2 pl-5">
         {page.rules.map((rule, i) => {
-          const { when, does } = describe(rule, mailboxes);
+          const { when, does } = describe(rule, mailboxes, tags);
           return (
             <li key={i}>
               {when}
@@ -256,8 +258,9 @@ type RowProps = {
 };
 
 function Row({ n, rule, account, missing, disabled, onEdit, onToggle, onUp, onDown, onRemove }: RowProps) {
+  const tags = useTags();
   const mailboxes = useMailboxes(account);
-  const { when, does } = describe(rule, mailboxes);
+  const { when, does } = describe(rule, mailboxes, tags);
   const { folder } = rule.then;
   const items: MenuItem[] = [
     { label: t.rules.up, disabled: !onUp, onSelect: () => onUp?.() },

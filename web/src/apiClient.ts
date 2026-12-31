@@ -108,6 +108,7 @@ import type {
   NewPasskeyRequest,
   NewSender,
   NewSubscription,
+  NewTag,
   NewTask,
   NewTemplate,
   NewTime,
@@ -132,6 +133,7 @@ import type {
   ReminderMark,
   RemovedContact,
   RemovedEvent,
+  RemovedTag,
   RemovedTask,
   RenamedFolder,
   RulesChange,
@@ -154,6 +156,10 @@ import type {
   Status,
   SubscriptionChange,
   Suggestion,
+  Tag,
+  TagList,
+  TagLook,
+  TagOrder,
   TaskChange,
   TaskDetails,
   TaskLists,
@@ -688,6 +694,30 @@ export const convertText = (body: Partial<ConvertRequest>) =>
  * "file", or as "image" if it belongs into the text. The answer is an Upload.
  */
 export const uploadUrl = () => "/api/v1/uploads";
+
+export const listTags = () =>
+  request<TagList>("GET", "/api/v1/tags");
+
+export const createTag = (body: NewTag) =>
+  request<Tag>("POST", "/api/v1/tags", body);
+
+export const sortTags = (body: TagOrder) =>
+  request<void>("PUT", "/api/v1/tags/order", body);
+
+export const updateTag = (id: number, body: TagLook) =>
+  request<void>("PUT", `/api/v1/tags/${id}`, body);
+
+/**
+ * deleteTag removes a tag, and with messages its keyword, too. If that does not work
+ * everywhere, for example because an account is not reachable, the tag stays, so that the
+ * user can try again.
+ */
+export const deleteTag = (id: number, query: { messages?: boolean } = {}) =>
+  request<RemovedTag>("DELETE", withQuery(`/api/v1/tags/${id}`, query));
+
+/** taggedMessages is listMessages for a tag, in all accounts. */
+export const taggedMessages = (id: number, query: { before?: string; limit?: number; grouped?: boolean } = {}) =>
+  request<MessagePage>("GET", withQuery(`/api/v1/tags/${id}/messages`, query));
 
 export const listTemplates = () =>
   request<Template[]>("GET", "/api/v1/templates");

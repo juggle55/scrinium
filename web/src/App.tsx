@@ -112,6 +112,8 @@ function Shell({ user }: { user: User }) {
   useRenewDevice();
   useUnreadBadge();
   useFailedButton();
+  // What was written before the session ended, or before a reload, also if its form is not open any more.
+  useEffect(() => storing.resume(), []);
   const path = usePath();
   const place = readPlace(path, areasOf(user));
   const searching = /^\/search\/?$/.test(place.path);

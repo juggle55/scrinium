@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.20.0
+
+- **A message that you are writing is stored after you log in again,** also if its form is not open any more. If your login ended while you were writing, the text could be left only in the window until you opened the
+  draft. If you were just going back at that moment, the form was sometimes not there either.
+
 ## v0.19.0
 
 Messages can have tags, and adding accounts is easier (milestone M18).

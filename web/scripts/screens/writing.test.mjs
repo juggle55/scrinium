@@ -255,6 +255,16 @@ for (const [how, end] of Object.entries({
   });
 }
 
+inBrowser("the text is stored after logging in again, also if its form is not open any more", "/m/1001", { ...wide, ...never }, async (page, api) => {
+  await answer(page);
+  api.endSession();
+  await until(page, "document.querySelector('input[type=password]')");
+  await page.run("history.back()"); // nothing holds the login page
+  await until(page, path("/m/1001"));
+  await logIn(page);
+  await stored(page, api);
+});
+
 inBrowser("what could not be stored does not stay on the device after the session has ended", "/m/1001", { ...wide, ...never }, async (page, api) => {
   const kept = "sessionStorage.getItem('scrinium-unsaved')";
   await answer(page);

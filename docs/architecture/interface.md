@@ -205,7 +205,7 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
   | Logging out, loading a new version | stored first | the user stays logged in, the page stays |
   | A reload | the browser asks; the text is there afterwards | the same, once the server is back |
   | Closing the window | the browser asks; the request outlives the page (`keepalive`, up to 60 KB) | the browser asks |
-  | Being logged out elsewhere | the text waits in memory for the same user | |
+  | Being logged out elsewhere | the text waits in memory for the same user, and is stored as soon as they log in again | |
   | Switching to another app on a phone | stored | kept over a reload |
 
   What could not be stored is in `sessionStorage`, only until it is stored, and only while someone is logged in:

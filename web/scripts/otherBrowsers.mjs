@@ -121,9 +121,9 @@ class Page {
     });
     // Whoever leaves a page while it loads another one ends that, and here the page still hears of it.
     page.on("domcontentloaded", () => (this.#complaints = this.#complaints.filter((c) => !c.includes("a page is missing"))));
-    page.on("dialog", (dialog) => {
-      this.#questions.push(dialog.type());
-      (this.#refusing ? dialog.dismiss() : dialog.accept()).catch(() => {});
+    page.on("dialog", async (dialog) => {
+      await (this.#refusing ? dialog.dismiss() : dialog.accept()).catch(() => {});
+      this.#questions.push(dialog.type()); // only now, because until then the page cannot ask the server for anything
     });
   }
 
@@ -309,7 +309,9 @@ class Page {
       async ([steps, times]) => {
         const begin = performance.now();
         for (const [i, places] of steps.entries()) {
-          await new Promise((done) => requestAnimationFrame(done));
+          if (i !== 1) { // the first movement comes at once, or a busy page would take the finger for one that holds
+            await new Promise((done) => requestAnimationFrame(done));
+          }
           window.scriniumFingers(places, times && begin + times[i]);
         }
       },

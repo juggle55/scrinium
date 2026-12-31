@@ -121,7 +121,7 @@ inBrowser("a small window makes the list smaller for a while", "/inbox/m/1001", 
   await until(page, "!!document.querySelector('[data-today]')");
   await is(page, 600);
   await page.press("r");
-  await until(page, "document.querySelector('[data-compose]')");
+  await until(page, "document.activeElement?.closest('[data-compose]')"); // it takes the focus, and keys would go there
   await is(page, 600);
   // Also with the widest list that there can be.
   await ask(page, `${line}.focus()`);

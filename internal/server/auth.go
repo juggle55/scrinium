@@ -93,13 +93,12 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
-func (s *server) login(ctx context.Context, in with[loginRequest]) (user auth.User, err error) {
+func (s *server) login(ctx context.Context, in with[loginRequest]) (out loginAnswer, err error) {
 	session, err := s.opts.Auth.Login(ctx, in.Body.Name, in.Body.Password, s.client(ctx))
 	if err != nil {
-		return user, s.loginError(ctx, err, phrase.WrongLogin)
+		return out, s.loginError(ctx, err, phrase.WrongLogin)
 	}
-	s.loggedIn(ctx, session)
-	return session.User, nil
+	return s.answerLogin(ctx, session), nil
 }
 
 // firstUser is who begins with a new installation.
@@ -148,9 +147,9 @@ func (s *server) loggedIn(ctx context.Context, session auth.Session) {
 	s.loginsChanged(session.User.ID)
 }
 
-// loginError is for a wrong password or passkey at the login.
+// loginError is for a wrong password, code or passkey at the login.
 func (s *server) loginError(ctx context.Context, err error, wrong phrase.Phrase) error {
-	if errors.Is(err, auth.ErrInvalidLogin) || errors.Is(err, auth.ErrPasskey) {
+	if errors.Is(err, auth.ErrInvalidLogin) || errors.Is(err, auth.ErrPasskey) || errors.Is(err, auth.ErrWrongCode) {
 		// The name is left out: people sometimes type their password into it.
 		slog.Warn("failed login", "ip", s.clientIP(requestOf(ctx)))
 		return refuse(http.StatusUnauthorized, wrong.Say())

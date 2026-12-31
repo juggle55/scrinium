@@ -83,6 +83,11 @@ func (n Notification) NewLogin(device string) (title, text string) {
 	return n.l.Text("notification.newLogin", locale.Args{"device": device}), n.text("newLoginText")
 }
 
+// WrongCodes returns title and text about someone who knows the password, but not the code.
+func (n Notification) WrongCodes() (title, text string) {
+	return n.text("wrongCodes"), n.text("wrongCodesText")
+}
+
 // Test returns title and text for trying it out.
 func (n Notification) Test() (title, text string) { return "Scrinium", n.text("test") }
 

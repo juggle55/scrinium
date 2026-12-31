@@ -42,6 +42,11 @@ const (
 var whenReadOnly = map[string][]string{
 	"POST /api/v1/auth/login":                   {takesNothing},
 	"POST /api/v1/auth/logout":                  {takesNothing},
+	"POST /api/v1/auth/login/code":              {takesNothing},
+	"POST /api/v1/auth/second-factor":           {takesNothing},
+	"DELETE /api/v1/auth/second-factor":         {takesNothing},
+	"POST /api/v1/auth/second-factor/options":   {takesNothing},
+	"POST /api/v1/auth/second-factor/codes":     {takesNothing},
 	"POST /api/v1/auth/passkey":                 {takesNothing},
 	"POST /api/v1/auth/passkey/options":         {takesNothing},
 	"POST /api/v1/auth/confirm":                 {takesNothing},

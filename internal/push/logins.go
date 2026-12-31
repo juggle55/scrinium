@@ -12,9 +12,22 @@ import (
 // NewLogin tells the other devices of a user that someone has logged in with a
 // browser that they have not used before. It does not block.
 func (s *Service) NewLogin(userID, sessionID int64, userAgent string) {
+	s.warn(userID, "a new login", fmt.Sprintf("login-%d", sessionID), func(n phrase.Notification) (title, text string) {
+		return n.NewLogin(deviceName(userAgent))
+	})
+}
+
+// WrongCodes tells all devices of a user that someone has entered the right password, but not the
+// code after it. It does not block.
+func (s *Service) WrongCodes(userID int64) {
+	s.warn(userID, "wrong codes", "codes", phrase.Notification.WrongCodes)
+}
+
+// warn sends something about the security of a user, which leads to the settings for it.
+func (s *Service) warn(userID int64, what, tag string, say func(phrase.Notification) (title, text string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.start("a new login", func() error {
+	s.start(what, func() error {
 		devices, err := s.store.targetIDs(s.ctx, userID, 0)
 		if err != nil {
 			return err
@@ -24,8 +37,8 @@ func (s *Service) NewLogin(userID, sessionID int64, userAgent string) {
 		for _, id := range devices {
 			s.start("sending", func() error {
 				return s.deliver(id, time.Time{}, func(t target) notification {
-					n := notification{Path: "/settings/security", Tag: fmt.Sprintf("login-%d", sessionID), Language: t.language}
-					n.Title, n.Body = phrase.NotificationIn(t.language).NewLogin(deviceName(userAgent))
+					n := notification{Path: "/settings/security", Tag: tag, Language: t.language}
+					n.Title, n.Body = say(phrase.NotificationIn(t.language))
 					return n
 				})
 			})

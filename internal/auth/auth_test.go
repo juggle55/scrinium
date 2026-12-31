@@ -31,7 +31,7 @@ func newTestService(t *testing.T) (*Service, *sql.DB, *clock) {
 	}
 	t.Cleanup(func() { database.Close() })
 	c := &clock{t: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
-	s := New(database)
+	s := New(database, testBox(t))
 	s.now, s.limiter.now = c.now, c.now
 	if err := addUser(context.Background(), s, "Alice", testPassword); err != nil {
 		t.Fatal(err)

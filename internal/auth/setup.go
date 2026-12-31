@@ -23,8 +23,8 @@ var (
 	ErrSetupCode = errors.New("wrong setup code")
 )
 
-// setupLetters has none that look alike: no 0 and O, no 1 and I.
-const setupLetters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+// codeLetters has none that look alike: no 0 and O, no 1 and I.
+const codeLetters = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
 // OpenSetup returns the code for creating the first user, such as 7KQF-M2XR-9TBD. It is empty if there
 // is a user. Call it once, before anyone can ask for something.
@@ -32,16 +32,22 @@ func (s *Service) OpenSetup(ctx context.Context) (code string, err error) {
 	if has, err := s.HasUsers(ctx); has || err != nil {
 		return "", err
 	}
-	raw := make([]byte, 12) // 60 bits
-	rand.Read(raw)          //nolint:errcheck // never fails, see crypto/rand
+	code = newCode(3) // 60 bits
+	s.setupCode.Store(&code)
+	return code, nil
+}
+
+// newCode returns groups of four letters, for people who have to type them.
+func newCode(groups int) (code string) {
+	raw := make([]byte, 4*groups)
+	rand.Read(raw) //nolint:errcheck // never fails, see crypto/rand
 	for i, b := range raw {
 		if i > 0 && i%4 == 0 {
 			code += "-"
 		}
-		code += string(setupLetters[int(b)%len(setupLetters)]) // 32 of them, so all are as likely
+		code += string(codeLetters[int(b)%len(codeLetters)]) // 32 of them, so all are as likely
 	}
-	s.setupCode.Store(&code)
-	return code, nil
+	return code
 }
 
 // NeedsSetup reports whether the first user can be created in the browser. The command line can
@@ -60,7 +66,7 @@ func (s *Service) NeedsSetup(ctx context.Context) (bool, error) {
 // plainCode leaves out what people add or change when they type a code.
 func plainCode(code string) string {
 	return strings.Map(func(r rune) rune {
-		if !strings.ContainsRune(setupLetters, r) {
+		if !strings.ContainsRune(codeLetters, r) {
 			return -1
 		}
 		return r
@@ -110,7 +116,7 @@ func (s *Service) Setup(ctx context.Context, code, name, password string, c Clie
 			return err
 		}
 		// They have chosen the password a moment ago, so nobody has to ask for it.
-		out, err = s.start(ctx, q, User{ID: id, Name: name, Admin: true}, ByPassword, true, c)
+		out, err = s.start(ctx, q, User{ID: id, Name: name, Admin: true}, proof{method: ByPassword, confirmed: true}, c)
 		return err
 	})
 	if err != nil {

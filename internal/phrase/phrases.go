@@ -37,6 +37,12 @@ var (
 	PasskeyAddress       = define("passkeyAddress")
 	PasskeyNoIP          = define("passkeyNoIp")
 	PasskeyInsecure      = define("passkeyInsecure")
+	WrongCode            = define("wrongCode")
+	CodeNeeded           = define("codeNeeded")
+	LoginOver            = define("loginOver")
+	NoSecondFactor       = define("noSecondFactor")
+	FactorSetupOver      = define("factorSetupOver")
+	FactorKey            = define("factorKey")
 )
 
 // Users, and what administrators do with them.

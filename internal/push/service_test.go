@@ -74,7 +74,7 @@ func newEnv(t *testing.T) *env {
 	e.db, err = db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	e.must(err)
 	t.Cleanup(func() { e.db.Close() })
-	e.auth, e.mail, e.store = auth.New(e.db), cache.NewStore(e.db), NewStore(e.db, testBox(t, 1))
+	e.auth, e.mail, e.store = auth.New(e.db, nil), cache.NewStore(e.db), NewStore(e.db, testBox(t, 1))
 	authtest.AddUser(t, e.db, "alice")
 	e.exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (5, 1, 'a', ''); INSERT INTO logins (id, account_id, username) VALUES (5, 5, 'a'); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (5, 5, 'a@x.test', 'x', 'x')`)
 	e.exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (7, 5, 'INBOX', 'inbox'), (8, 5, 'Junk', 'junk')`)

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, inBrowser, press, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, press, until, wide } from "../browser.mjs";
 import { closeForm, never } from "../writing.mjs";
 
 const editor = "document.querySelector('[data-editor]')";
@@ -79,6 +79,15 @@ write("deleting joins lines, and typing takes the place of several", async (page
   await shows(page, "text: oXYthree");
 });
 
+write("Shift and Enter begins a line in the same paragraph", async (page, api) => {
+  await keys(page, "one");
+  await page.press("Enter", { shift: true });
+  await keys(page, "two", "Enter", "three");
+  await until(page, `${editor}.children.length === 2 && ${editor}.innerText.startsWith("one\\ntwo")`);
+  await closeForm(page);
+  await happens(() => api.drafts.some((d) => JSON.stringify(d.rich?.map((b) => b.spans.map((s) => s.text).join(""))) === JSON.stringify(["one\ntwo", "three"])));
+});
+
 write("taking back, and doing it again", async (page) => {
   await keys(page, "one", "Enter", "two", "Enter"); // what is typed without a pause is one step, and Enter ends it
   await select(page, 0, 0, 1, 3);
@@ -90,7 +99,7 @@ write("taking back, and doing it again", async (page) => {
   await shows(page, "text: ", "text: ");
   await page.press("z", { ctrl: true });
   await shows(page, "text: one", "text: two", "text: ");
-  await keys(page, "End", "x");
+  await keys(page, "ArrowRight", "x"); // to the end of what is selected
   await until(page, `${lines}.join() === "text: one,text: twox,text: "`);
 });
 

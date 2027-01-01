@@ -11,6 +11,7 @@
 - **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
 - **If a page cannot be loaded,** because the connection is gone or Scrinium was just updated, it says so. What you were writing is stored.
 - **Fixed: a picture in formatted mail could disappear** when you went on writing right after adding it, with the keyboard of an Android phone or with an input method such as that for Japanese. In Chrome, the line above it was lost, too.
+- **Fixed: Shift and Enter in formatted mail** began a new paragraph in Safari on a Mac, and not only a new line.
 - **Fixed: deleting whole lines** of formatted mail in Firefox also took the end of the line below along. And taking something back after an input method no longer needs a second try.
 - **Fixed: a photo of a contact or the picture of an account** could be left out if you saved in the moment it appeared.
 - **Fixed: a text could be missing in the form** if you opened it again right after leaving it, or chose "Undo" right after sending. The form had what was there before you wrote, above all on slow computers.

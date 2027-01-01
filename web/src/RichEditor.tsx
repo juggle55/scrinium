@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { isPicture } from "./images.ts";
 import { ImageBar, LinkBar } from "./RichBars";
 import { gapAt, isTidy, markImage, read, redraw, render, select, selection, touch } from "./richDom.ts";
-import { ownType, step, toClipboard, wantedBy } from "./richInput.ts";
+import { breakLine, ownType, step, toClipboard, wantedBy } from "./richInput.ts";
 import * as rich from "./richText.ts";
 import type { Looks, Mark, Range, State } from "./richText.ts";
 import { errorText } from "./ui/classes";
@@ -407,6 +407,9 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
       run(() => mark("italic"));
     } else if (command && !e.shiftKey && key === "k") {
       run(() => (altField.current ? altField.current.focus() : openLink()));
+    } else if (e.key === "Enter" && e.shiftKey && !command && !e.altKey) {
+      // Safari on a Mac says that it wants a new paragraph.
+      run(() => handlers.current.apply(breakLine));
     } else if (e.key === "Tab" && !command && now.doc.slice(now.range.from.block, now.range.to.block + 1).every((b) => rich.isItem(b.kind))) {
       // Elsewhere, Tab leads to the next field as usual. Escape and Tab do so here.
       if (!leaving.current) {

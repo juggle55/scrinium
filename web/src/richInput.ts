@@ -10,6 +10,9 @@ export const ownType = "application/x-scrinium-text+json";
 
 type Wanted = { change: (s: State) => State; typing?: boolean } | "undo" | "redo" | "nothing";
 
+/** Goes on in a new line of the same paragraph. In front of a chosen image, there is a new one. */
+export const breakLine = (s: State): State => (rich.chosenImage(s.doc, s.range) ? rich.splitBlock(s, true) : rich.insertText(s, "\n"));
+
 /** What a beforeinput event is about. Undefined is left to the browser, and nothing means that it must not happen. */
 export function wantedBy(e: InputEvent, page: HTMLElement, { doc, range }: State, looks: Looks | undefined): Wanted | undefined {
   // A chosen image is selected as a whole, but what is written goes below it. If something is selected, that is what is
@@ -36,7 +39,7 @@ export function wantedBy(e: InputEvent, page: HTMLElement, { doc, range }: State
     case "insertParagraph":
       return { change: (s) => rich.splitBlock(s) };
     case "insertLineBreak":
-      return { change: (s) => (rich.chosenImage(s.doc, s.range) ? rich.splitBlock(s, true) : rich.insertText(s, "\n")) };
+      return { change: breakLine };
     case "formatBold":
       return { change: (s) => rich.toggleMark(s, "bold") };
     case "formatItalic":

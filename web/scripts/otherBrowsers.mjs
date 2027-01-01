@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { addFingers } from "./fingers.mjs";
-import { seen } from "./seen.mjs";
+import { onMac, seen } from "./seen.mjs";
 
 /** How long something may take before a test gives up. */
 const patience = Number(process.env.PATIENCE ?? 30_000);
@@ -98,8 +98,10 @@ export class OtherBrowser {
     });
     context.setDefaultTimeout(patience);
     await context.addInitScript(addFingers);
-    // Safari has it, but not WebKit on Linux. The tests bring their own passkeys.
-    await context.addInitScript(() => "credentials" in navigator || Object.defineProperty(navigator, "credentials", { value: {}, configurable: true }));
+    // Safari has it, but not WebKit on Linux. The tests bring their own passkeys, and on a Mac, theirs did not stay in the real one.
+    if (engine === "webkit") {
+      await context.addInitScript(() => Object.defineProperty(navigator, "credentials", { value: {}, configurable: true }));
+    }
     if (before) {
       await context.addInitScript({ content: before });
     }
@@ -130,6 +132,8 @@ class Page {
   #browser;
   #left;
   #complaints = [];
+  /** What the browser has said while the page was loaded, also what is no mistake. */
+  #said = [];
   #questions = [];
   /** The window was to close, and has. */
   #closing = false;
@@ -151,6 +155,11 @@ class Page {
     // What a browser says by itself is no mistake of the page: about a file that is missing or damaged, and that what was
     // left to measure is measured with the next picture.
     const complain = (what) => /Loading module from|XML Parsing Error|ResizeObserver loop/.test(what) || this.#complaints.push(JSON.stringify(what));
+    const say = (what) => this.#said.length < 12 && this.#said.push(what.slice(0, 250));
+    page.on("pageerror", (err) => say(`error: ${err.message}`));
+    page.on("console", (line) => say(`${line.type()}: ${line.text()}`));
+    page.on("requestfailed", (request) => say(`failed: ${request.url()} ${request.failure()?.errorText}`));
+    page.on("response", (answer) => answer.status() >= 400 && say(`${answer.status()}: ${answer.url()}`));
     page.on("pageerror", (err) => complain(`${err.message}\n${err.stack}`));
     page.on("console", (said) => {
       if ((said.type() === "error" && said.args().length > 0) || said.text().startsWith("a page is missing")) {
@@ -170,6 +179,10 @@ class Page {
 
   complaints() {
     return this.#complaints;
+  }
+
+  said() {
+    return this.#said;
   }
 
   questions() {
@@ -231,8 +244,21 @@ class Page {
 
   async reload() {
     await this.run("window.beforeReload = true");
-    await this.#page.reload({ waitUntil: "commit" }).catch(() => {}); // if the browser asks first, the answer is lost on the way
-    await this.until("!window.beforeReload && document.readyState === 'complete'");
+    const loaded = "!window.beforeReload && document.readyState === 'complete'";
+    const before = this.#questions.length;
+    // On a Mac, WebKit sometimes forgets about it while a part of the page is being loaded.
+    for (const end = Date.now() + patience; Date.now() < end; ) {
+      await this.#page.reload({ waitUntil: "commit" }).catch(() => {}); // if the browser asks first, the answer is lost on the way
+      for (const enough = Date.now() + 5000; Date.now() < enough; await new Promise((resolve) => setTimeout(resolve, 20))) {
+        if (await this.run(loaded).catch(() => false)) {
+          return;
+        }
+      }
+      if (this.#questions.length > before || !(await this.run("window.beforeReload").catch(() => false))) {
+        break; // it is on its way, and only slow
+      }
+    }
+    await this.until(loaded);
   }
 
   /** Tries to load the page again, and says no when the browser asks. */
@@ -278,8 +304,9 @@ class Page {
   }
 
   /** Presses a key: "Escape", "Tab", "e". */
-  async press(key, { shift = false, ctrl = false } = {}) {
-    await answered(this.#page.keyboard.press(`${ctrl ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`), `the key ${key}`);
+  async press(name, { shift = false, ctrl = false } = {}) {
+    const [key, held] = engine === "webkit" ? await onMac(this, name, ctrl) : [name];
+    await answered(this.#page.keyboard.press(`${held ? `${held}+` : ""}${ctrl && held !== "Meta" ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`), `the key ${key}`);
   }
 
   async type(text) {

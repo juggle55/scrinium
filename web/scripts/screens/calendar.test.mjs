@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, quiet, time, tooSmall, until, wide } from "../browser.mjs";
 import { panel, pick } from "../panel.mjs";
 
 const grandma = "1:";
@@ -583,7 +583,7 @@ inBrowser("pulling over free time opens the form with these times, up as well as
   const [x, from] = await spotAt(page, 4, 14.05);
   const [, to] = await spotAt(page, 4, 15.8);
   await page.mouse(["down", x, from], ["move", x, from + 8], ["move", x, to]);
-  await until(page, `${drawn}?.innerText.replace(/\\s/g, " ") === "14:00–16:00 Uhr" && document.querySelector(".cursor-crosshair")`);
+  await until(page, `${time(`${drawn}?.innerText`)} === "14:00–16:00" && document.querySelector(".cursor-crosshair")`);
   assert.equal(await ask(page, `!!${panel}`), false);
   await page.mouse(["up", x, to]);
   await formOpen(page);
@@ -660,7 +660,7 @@ const scrolled = (page) => ask(page, "document.querySelector('[data-view] > div'
 inBrowser("an event that a finger holds goes to another day and time, and back", week, { ...phone, before: pushes }, async (page, api) => {
   const p = await lift(page, breakfast);
   const top = await scrolled(page);
-  assert.equal(await ask(page, "document.querySelector('[data-target]').innerText"), "Do., 24. Dez., 07:30–08:15 Uhr");
+  assert.equal(await ask(page, time("document.querySelector('[data-target]').innerText")), "Do. 24. Dez., 07:30–08:15");
   // Over the next day and further: the element where the touch began is gone by then.
   await page.fingers([[p.x + 20, p.y + 20]], [[p.x + p.day, p.y + p.hour]]);
   await until(page, "document.querySelector('[data-target]')?.innerText === 'Fr., 25. Dez., 08:30–09:15 Uhr'");
@@ -683,7 +683,7 @@ inBrowser("a finger that stays on free time pulls a new event, and one that does
   await until(page, "document.querySelector('[data-view] > div').scrollTop > 0 && document.querySelector('[data-floating]') && document.querySelector('[data-view]').innerText.includes('Christmas')"); // which moves the hours down
   const [x, y] = await spotAt(page, 0, 11.1);
   await page.fingers([[x, y]]);
-  await until(page, `${drawn} && document.querySelector('[data-target]')?.innerText === "Fr., 25. Dez., 11:00–12:00 Uhr"`);
+  await until(page, `${drawn} && ${time("document.querySelector('[data-target]')?.innerText")} === "Fr. 25. Dez., 11:00–12:00"`);
   const top = await scrolled(page);
   await page.fingers([[x - 40, y + 60]], [[x - 90, y + 2.5 * 48]]);
   await until(page, `document.querySelector('[data-target]')?.innerText === "Fr., 25. Dez., 11:00–13:45 Uhr"`);
@@ -801,7 +801,7 @@ for (const [name, size] of Object.entries({ phone, tablet: { width: 1024, height
     const p = await lift(page, breakfast);
     const [x, y] = await ask(page, `(() => { const r = [...document.querySelectorAll("[data-view] button")].find((b) => b.ariaLabel?.includes("16. Dezember 2026")).getBoundingClientRect(); return [r.x + r.width / 2, r.y + 40]; })()`);
     await page.fingers([[p.x - 20, p.y]], [[x, y]]);
-    await until(page, "document.querySelector('[data-target]')?.innerText.startsWith('Mi., 16. Dez.')");
+    await until(page, `${time("document.querySelector('[data-target]')?.innerText")}.startsWith("Mi. 16. Dez.")`);
     await page.fingers([]);
     await until(page, "button('Rückgängig')");
     await calm(page);

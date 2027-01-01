@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { Unable } from "./otherBrowsers.mjs";
-import { seen } from "./seen.mjs";
+import { onMac, seen } from "./seen.mjs";
 
 /** How long something may take before a test gives up. */
 const patience = Number(process.env.PATIENCE ?? 30_000);
@@ -186,8 +186,9 @@ class Page {
   }
 
   /** Presses a key: "Escape", "Tab", "e". */
-  press(key, { shift = false, ctrl = false } = {}) {
-    const held = [...(ctrl ? [controlKey] : []), ...(shift ? [shiftKey] : []), special[key] ?? key];
+  async press(name, { shift = false, ctrl = false } = {}) {
+    const [key, also] = await onMac(this, name, ctrl);
+    const held = [...(also ? [{ Alt: "\uE00A", Meta: "\uE03D" }[also]] : []), ...(ctrl && also !== "Meta" ? [controlKey] : []), ...(shift ? [shiftKey] : []), special[key] ?? key];
     return this.#keys(...held.map((value) => ({ type: "keyDown", value })), ...held.toReversed().map((value) => ({ type: "keyUp", value })));
   }
 

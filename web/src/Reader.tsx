@@ -11,7 +11,7 @@ import { useScreen } from "./screen";
 import { junkItem, putAwayItem, tagItem, type MessageActions, type Offered } from "./SelectionBar";
 import type { Origin } from "./shared.ts";
 import { taskFrom } from "./tasks/fromMessage.ts";
-import { TagLine } from "./Tags";
+import { TagLine } from "./TagLine";
 import { useHasTasks } from "./tasks/useTasks.ts";
 import { Button } from "./ui/Button";
 import { IconButton } from "./ui/IconButton";

@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient, queryOptions, type QueryKey } from "@tanstack/react-query";
 import { api, ApiError, isBadRequest, isUnauthorized, type User } from "./api";
+import { page } from "./missed.ts";
 import { moveOn, stay } from "./router.ts";
 import { createStore } from "./store";
 
@@ -53,6 +54,7 @@ export function setUser(user: User | null) {
   }
   queryClient.setQueryData(meKey, user);
   queryClient.removeQueries({ predicate: (query) => !stays(query.queryKey) });
+  page.forget(); // what was loaded until now is gone. Not when the connection ends: what is on the page then still counts
 }
 
 // Any 401 means the session is gone, whichever request noticed it.

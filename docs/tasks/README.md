@@ -82,14 +82,18 @@ previous one.
 | 75 | [Loading faster, and knowing about weak packages](75-faster-start.md) | M20 |
 | 76 | [Safari and Firefox](76-more-browsers.md) | M20 |
 | 77 | [What users have chosen outlives the cache](77-outlive-the-cache.md) | M20 |
+| 81 | [One form for times](81-one-form-for-times.md) | M20 |
+| 82 | [Dividing wide tables](82-wide-tables.md) | M20 |
 | 78 | [Reading while something is written](78-readers.md), if measuring shows that it is worth it | M20 |
 | 79 | [One login for the built-in calendar server](79-one-login-for-calendars.md), once the owner has decided how | M20 |
+| 80 | [Ready for another home](80-another-home.md) | M20 |
 | 74 | [Seeing when others are free](74-free-times.md) | M19 |
+| 83 | [A theme of glass](83-glass.md) | last |
 
 **The order is that of the table, not of the numbers:** 43 to 46 were written later and come
 before 39, 62 comes right after 59, so that the database changes in one round, 70 was built before
 59, and 61 comes after 65, because its pictures show the new menu and the calendar. There is no 68: shortcuts of
-one's own were planned and dropped. 73 comes before 72, which may not be needed after it. 75 to 79 do not have to wait for either of them, and begin once v0.20.0 is out. 74 comes after 76, because it adds more to do with a finger, but need not wait for 78 and 79. M18 makes adding accounts easier, M19 finding a time with others, and M20 makes what is there steadier. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has the designs of
+one's own were planned and dropped. 73 comes before 72, which may not be needed after it. 75 to 80 do not have to wait for either of them, and begin once v0.20.0 is out. 81 and 82 come right after 77 and go into the same version, so that the database changes in one round. 80 comes after 76 and 77, and its order with 78 and 79 does not matter. 74 comes after 76, because it adds more to do with a finger, but need not wait for 78 to 80. 83 is the last of all. M18 makes adding accounts easier, M19 finding a time with others, and M20 makes what is there steadier. The plan in [`docs/ui-plan.md`](../ui-plan.md) has what they need. `docs/ui/` has the designs of
 the menu of the mix (M16): mail on a computer and a phone, the calendar, the contacts and the login, light and
 dark.
 

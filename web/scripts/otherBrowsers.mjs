@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { addFingers } from "./fingers.mjs";
+import { seen } from "./seen.mjs";
 
 /** How long something may take before a test gives up. */
 const patience = Number(process.env.PATIENCE ?? 30_000);
@@ -214,7 +215,7 @@ class Page {
         return;
       }
       if (Date.now() > end) {
-        throw new Error(`still not true: ${expression}\nat ${await this.run("location.href")}: ${await this.run("document.body.innerText.slice(0, 500)")}`);
+        throw new Error(`still not true: ${expression}\n${await this.run(seen)}`);
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }

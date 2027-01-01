@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { seen } from "./seen.mjs";
 
 const names = [process.env.CHROME, "chromium", "google-chrome", "chromium-browser", "google-chrome-stable"];
 
@@ -202,7 +203,7 @@ export class Page {
         return;
       }
       if (Date.now() > end) {
-        throw new Error(`still not true: ${expression}\nat ${await this.run("location.href")}: ${await this.run("document.body.innerText.slice(0, 500)")}`);
+        throw new Error(`still not true: ${expression}\n${await this.run(seen)}`);
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }

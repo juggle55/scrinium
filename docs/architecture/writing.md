@@ -152,8 +152,8 @@ part, over a connection of its own. One job per account runs at a time.
 
 - **A folder "Later" on the mail server** has what was put away, so it is away on the phone, too. The first use creates it, or takes one with this name.
   Creating a folder ends the connections of the account, so whoever needs the same one waits for it, and reading and flags try again (`targetOr`, `dropped`).
-  Its name is in `accounts.later_folder`, and it has the role `later`, but can be renamed. If another program renames it, it is known by its `UIDVALIDITY`
-  together with a `Message-ID` that was put there. Most servers give several folders the same `UIDVALIDITY`, so neither is enough alone.
+  Its name is in `accounts.later_folder`, and it has the role `later`, but can be renamed. If another program renames it, the sync
+  recognises it by its messages, as every folder, see "Folders of other programs" in [mail.md](mail.md).
 - **The table `later`** says when a message comes back and where to, and nothing about what it is. It names the message by its id in the cache, which moving keeps,
   and by its `Message-ID` for when the cache had to load it again. A message in the folder without a row has no time, and stays.
 - **The row is written before the message moves,** and `returning` before it moves back. If the connection breaks after that, the server is asked: is it still in the folder,

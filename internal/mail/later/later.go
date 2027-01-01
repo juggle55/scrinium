@@ -263,13 +263,6 @@ func join(list ...error) error {
 // lookAfter does what needs no mail server: it looks for answers, and tells the cache where
 // messages belong that it had to load again.
 func (s *Service) lookAfter(ctx context.Context, accountID, userID int64) error {
-	changed, err := s.findFolder(ctx, accountID)
-	if err != nil {
-		return err
-	}
-	if changed {
-		s.folderChanged(accountID, userID)
-	}
 	if err := s.markReturned(ctx, accountID, userID); err != nil {
 		return err
 	}
@@ -302,24 +295,6 @@ func (s *Service) folderChanged(accountID, userID int64) {
 
 func (s *Service) changed(userID int64) {
 	s.hub.Publish(userID, events.Event{Type: events.TypeLaterChanged, Data: struct{}{}})
-}
-
-// findFolder finds the folder again after another program has renamed it.
-func (s *Service) findFolder(ctx context.Context, accountID int64) (found bool, err error) {
-	if has, err := s.q.HasFolder(ctx, accountID); has || err != nil {
-		return false, err
-	}
-	folder, err := s.q.RenamedFolder(ctx, accountID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if err := s.cache.SetLater(ctx, accountID, folder.Name); err != nil {
-		return false, err
-	}
-	return true, s.q.SetRole(ctx, folder.ID)
 }
 
 func (s *Service) bringBack(ctx context.Context, accountID, userID int64) error {
@@ -580,9 +555,6 @@ func (s *Service) PutAway(ctx context.Context, userID int64, ids []int64, at tim
 		return nil, err
 	}
 	for id := range accounts {
-		if err := s.q.SetValidity(store, id); err != nil {
-			return nil, err
-		}
 		s.lookAt(id)
 	}
 	s.changed(userID)

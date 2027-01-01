@@ -24,3 +24,6 @@ CREATE TABLE ended_shares (
 CREATE INDEX ended_shares_owner ON ended_shares (owner_id);
 CREATE INDEX ended_shares_account ON ended_shares (account_id);
 CREATE INDEX ended_shares_grantee ON ended_shares (grantee_id);
+
+-- The folder for later is recognised like every other one now, by its messages on the server.
+ALTER TABLE mail_settings DROP COLUMN later_validity;

@@ -7,7 +7,7 @@ export const seen = `(() => {
   const box = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.querySelector("[data-compose]") ?? document.querySelector("main") ?? document.body;
   const fields = [...box.querySelectorAll("input:not([type=file]), textarea")].map((f) => (f.ariaLabel || f.name || f.type) + "=" + JSON.stringify(f.type === "checkbox" ? f.checked : f.type === "password" ? "" : f.value.slice(0, 60)));
   return [
-    "at " + location.href,
+    "at " + location.href + ", " + (performance.getEntriesByType("navigation")[0]?.type ?? "") + " " + Math.round(performance.now() / 1000) + " s ago",
     "focus: " + active?.tagName + " " + (active?.ariaLabel ?? active?.innerText?.slice(0, 40) ?? ""),
     "cursor: " + (anchorNode ? anchorNode.nodeName + " " + JSON.stringify(anchorNode.textContent.slice(0, 40)) + " " + anchorOffset : "none"),
     "notice: " + (document.querySelector("[role=status].fixed")?.innerText ?? ""),

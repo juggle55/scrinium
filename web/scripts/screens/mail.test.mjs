@@ -54,7 +54,7 @@ for (const width of [320, 390, 768, 1024, 1200, 1440]) {
     await fits("message");
     await ask(page, "history.back()");
     if (width < 1200) {
-      await until(page, "all('[data-menu]').length === 1");
+      await until(page, "location.pathname === '/' && all('[data-menu]').length === 1");
       await ask(page, "all('[data-menu]')[0].click()");
       await until(page, drawer);
       assert.equal(await ask(page, `${drawer}.scrollWidth <= ${drawer}.clientWidth + 1`), true, "drawer");

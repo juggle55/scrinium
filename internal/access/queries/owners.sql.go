@@ -342,6 +342,38 @@ func (q *Queries) DraftOwners(ctx context.Context, ids string) ([]DraftOwnersRow
 	return items, nil
 }
 
+const endedShareOwners = `-- name: EndedShareOwners :many
+SELECT id, owner_id AS user_id FROM ended_shares WHERE id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+type EndedShareOwnersRow struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) EndedShareOwners(ctx context.Context, ids string) ([]EndedShareOwnersRow, error) {
+	rows, err := q.db.QueryContext(ctx, endedShareOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndedShareOwnersRow
+	for rows.Next() {
+		var i EndedShareOwnersRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const eventOwners = `-- name: EventOwners :many
 SELECT e.object_id AS id, c.user_id, c.writable FROM events AS e JOIN collections AS c ON c.id = e.collection_id
 WHERE e.object_id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))

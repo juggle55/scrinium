@@ -65,6 +65,23 @@ inBrowser("a connection that is only read offers only that, and keeps what is th
   assert.deepEqual(sent(api, "PUT /shares/account/1/2"), [{ permission: "read" }]);
 }, { readOnly: [1], shares: { "account/1": [{ id: 5, name: "tom", permission: "write", locked: false }] } });
 
+for (const view of [wide, phone]) {
+  inBrowser(`shares that another program has ended are told until they are read, ${view.width} pixels wide`, "/settings/accounts", view, async (page, api) => {
+    const says = (name) => `document.body.innerText.includes("„Family/Kids“ war vom 01.05.2026 bis 30.12.2026 mit ${name} geteilt.")`;
+    await until(page, `${says("anna")} && ${says("tom")}`);
+    // Both are about the same account, and one button is enough.
+    assert.equal(await ask(page, `[...document.querySelectorAll("button")].filter((b) => b.innerText === "Verstanden").length`), 1);
+    if (view === phone) {
+      assert.deepEqual(await ask(page, tooSmall(44)), []);
+    }
+    await click(page, "Verstanden");
+    await until(page, `!document.body.innerText.includes("Family/Kids") && ![...document.querySelectorAll("button")].some((b) => b.innerText === "Verstanden")`);
+    for (const id of [7, 8]) {
+      assert.equal(api.asked.filter((a) => a.startsWith(`DELETE /shares/ended/${id}`)).length, 1);
+    }
+  }, { endedShares: [{ id: 7, accountId: 1, folder: "Family/Kids", with: "anna", since: "2026-05-01T10:00:00Z", at: "2026-12-30T10:00:00Z" }, { id: 8, accountId: 1, folder: "Family/Kids", with: "tom", since: "2026-05-01T10:00:00Z", at: "2026-12-30T10:00:00Z" }] });
+}
+
 inBrowser("someone who is locked keeps the share, and it can end", "/settings/accounts", phone, async (page, api) => {
   await click(page, "Personal teilen");
   await until(page, inDialog("grandpa · gesperrt"));

@@ -134,8 +134,14 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
   Radicale.
 - `shares` has owner, kind, target (an account, mailbox or collection), grantee
   and permission. Everything is `ON DELETE CASCADE`, so a deleted account,
-  folder, collection or user ends its shares. A folder that another
-  program renames is a new folder and loses them, as it loses its cache.
+  folder, collection or user ends its shares.
+- **A share stays with its folder, and never passes to another one** (task 77). If another program
+  renames a folder, Scrinium recognises it by its messages, see "Folders of other programs" in
+  [mail.md](mail.md). In doubt the share ends: when the folder was deleted, when another one has its name,
+  and when it had no messages to recognise it by. That happens before anything of the other
+  folder is loaded, so nobody sees it who may not.
+- **The owner is told** when a share ends like that (`ended_shares`), at the account in the settings, until
+  they have read it. What they delete in Scrinium is no news for them.
 - **One package decides who may do what: `internal/access`** (task 33, M10,
   before there are shares). Every handler
   that takes an id from the browser asks it, instead of filtering by

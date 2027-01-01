@@ -229,6 +229,8 @@ var filling = []statement{
 	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, account_id, permission, created_at, in_inbox) SELECT 2, 1, 'account', 2, 'write', 'a', 1 WHERE ?1 = 2`},
 	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT 1, 2, 'mailbox', 10, 'read', 'a' WHERE ?1 = 2`},
 	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, created_at, remind) SELECT 1, 2, 'calendar', 10, 'write', 'a', 1 WHERE ?1 = 2`},
+	{53, 0, `INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT 1, 1, 2, 'Family', 'a', 'b' WHERE ?1 = 2`},
+	{53, 0, `INSERT INTO seen_again (mailbox_id, message_id, user_id) VALUES (?1 * 10, 'one', ?1)`},
 	{0, 0, `INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES ('a', ?1, ?1, 'me', 'mailbox', 1, 'INBOX', 'seen', 2)`},
 }
 

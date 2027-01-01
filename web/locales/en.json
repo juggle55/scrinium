@@ -537,6 +537,8 @@
     "end": "Stop sharing",
     "endOne": "Stop sharing with {name}",
     "locked": "locked",
+    "ended": "“{folder}” was shared with {name} from {since} to {at}. That has ended, because another program has deleted this folder or replaced it by another one.",
+    "endedRead": "Got it",
     "log": "What others have changed",
     "logEmpty": "Nothing in the last 90 days.",
     "logNote": "Kept for 90 days, without subjects or texts.",

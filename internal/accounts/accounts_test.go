@@ -248,6 +248,7 @@ func TestTakingAPartAway(t *testing.T) {
 			`INSERT INTO drafts (id, user_id, account_id, sender_id, body, created_at, updated_at) VALUES (?1, 1, ?1, (SELECT id FROM senders WHERE account_id = ?1), 'only here', '', '')`,
 			`INSERT INTO draft_copies (account_id, draft_id, message_id, digest) VALUES (?1, ?1, '', '')`,
 			`INSERT INTO shares (owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (1, 2, 'account', ?1, 'read', '')`,
+			`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) VALUES (1, ?1, 2, 'Family', '', '')`,
 			`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (?1, 1, ?1, 'calendar', '/', '', '', 0)`,
 		} {
 			if _, err := database.Exec(query, a.ID); err != nil {

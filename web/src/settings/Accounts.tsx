@@ -3,10 +3,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { buttonOf } from "../accounts.ts";
 import { showDialog } from "../actions";
 import { api, type Account, type AccountStatus, type DAVAccountStatus } from "../api";
-import { fullDateTime } from "../format";
+import { fullDate, fullDateTime } from "../format";
 import { say, t } from "../i18n";
 import { ConfirmRemoval, Failure, Lock, Marked } from "../parts";
-import { accountsQuery, outboxQuery, reloadAccounts, statusQuery } from "../queries";
+import { accountsQuery, endedSharesQuery, outboxQuery, reloadAccounts, reloadShares, statusQuery } from "../queries";
 import { queryClient } from "../session";
 import { useSignInResult } from "../signIn";
 import { Avatar } from "../ui/Avatar";
@@ -101,8 +101,13 @@ function Entry({ account, sorting }: { account: Account; sorting: Sorting }) {
     onSettled: () => void reloadAccounts(),
   });
   const stuck = useQuery(outboxQuery).data?.filter((i) => i.accountId === account.id && i.blocked) ?? [];
+  const ended = useQuery(endedSharesQuery).data?.filter((s) => s.accountId === account.id) ?? [];
+  const forgetEnded = useMutation({
+    mutationFn: () => Promise.all(ended.map((s) => api.forgetEnded(s.id))),
+    onSettled: () => reloadShares(),
+  });
   const { before: beforeLink, link, after: afterLink } = t.settings.permissionStays;
-  const failed = toggle.error ?? stayNameless.error;
+  const failed = toggle.error ?? stayNameless.error ?? forgetEnded.error;
 
   return (
     <li {...sorting.item(account.id)} aria-labelledby={name} className={`relative space-y-3 bg-surface-read data-held:z-10 data-held:shadow-float data-held:ring-2 data-held:ring-accent ${card}`}>
@@ -154,6 +159,18 @@ function Entry({ account, sorting }: { account: Account; sorting: Sorting }) {
         <p role="status" className="break-words text-warning">
           {t.settings.scheduledStuck({ n: stuck.length })} {stuck.map((i) => i.subject || t.noSubject).join(", ")}
         </p>
+      )}
+      {ended.length > 0 && (
+        <div className="space-y-2">
+          {ended.map((s) => (
+            <p key={s.id} className="break-words text-warning">
+              {t.sharing.ended({ folder: s.folder, name: s.with, since: fullDate(s.since), at: fullDate(s.at) })}
+            </p>
+          ))}
+          <Button disabled={forgetEnded.isPending} onClick={() => forgetEnded.mutate()}>
+            {t.sharing.endedRead}
+          </Button>
+        </div>
       )}
       <div className="flex flex-wrap gap-1.5">
         <Button data-entry={accountPath(account.id)} aria-label={t.account.edit({ name: account.name })} onClick={() => openBelow(accountPath(account.id))}>

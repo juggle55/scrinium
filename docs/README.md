@@ -26,3 +26,4 @@
 - [The database](database.md)
 - [The plan for the interface](ui-plan.md)
 - [Task briefs](tasks/README.md): what was built, one step at a time, and what comes next
+- [To reconsider](reconsider.md): what works, but could be simpler

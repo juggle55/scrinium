@@ -396,6 +396,7 @@ var apiTypes = []struct {
 	{"ShareLogEntry", shares.Entry{}},
 	{"Sharing", sharing{}},
 	{"ShareChange", sharePermission{}},
+	{"EndedShare", shares.Ended{}},
 	{"ReceivedShare", shares.Received{}},
 	{"ReceivedShareState", shares.State("")},
 	{"ReceivedShareChoice", shares.Choice{}},

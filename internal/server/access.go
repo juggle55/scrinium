@@ -47,7 +47,8 @@ var absent = map[access.Kind]error{
 	access.Collection:         davstore.ErrNoCollection,
 	access.CollectionSettings: davstore.ErrNoCollection,
 
-	access.Received: shares.ErrNoShare,
+	access.Received:   shares.ErrNoShare,
+	access.EndedShare: shares.ErrNoShare,
 
 	access.Device:  push.ErrNoDevice,
 	access.Session: auth.ErrNoLogin,

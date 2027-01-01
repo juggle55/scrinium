@@ -10,6 +10,9 @@
   when the server says that something has changed. So it also shows at once in other windows if you change an account or a template.
 - **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
 - **If a page cannot be loaded,** because the connection is gone or Scrinium was just updated, it says so. What you were writing is stored.
+- **Fixed: a shared folder that another program had deleted and made again with the same name** was still shared, so others could see mail that you never shared. Now Scrinium recognises a folder by its messages, and ends the share if it is another one.
+- **A folder that you rename in another program** keeps its shares, and is not loaded again. What was read only in Scrinium also stays if the mail server gives all messages of a folder new numbers.
+- **If a share ends because of another program,** the settings tell you which folder it was, and with whom you shared it.
 - **Fixed: a picture in formatted mail could disappear** when you went on writing right after adding it, with the keyboard of an Android phone or with an input method such as that for Japanese. In Chrome, the line above it was lost, too.
 - **Fixed: Shift and Enter in formatted mail** began a new paragraph in Safari on a Mac, and not only a new line.
 - **Fixed: deleting whole lines** of formatted mail in Firefox also took the end of the line below along. And taking something back after an input method no longer needs a second try.

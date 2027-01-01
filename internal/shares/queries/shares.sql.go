@@ -283,6 +283,67 @@ func (q *Queries) EndShare(ctx context.Context, arg EndShareParams) (int64, erro
 	return result.RowsAffected()
 }
 
+const ended = `-- name: Ended :many
+SELECT e.id, e.account_id, e.folder, u.name, e.since, e.at FROM ended_shares AS e JOIN users AS u ON u.id = e.grantee_id WHERE e.owner_id = ? ORDER BY e.at, e.folder, u.name
+`
+
+type EndedRow struct {
+	ID        int64
+	AccountID int64
+	Folder    string
+	Name      string
+	Since     string
+	At        string
+}
+
+// Shares that have ended without their owner, who has not read that yet.
+func (q *Queries) Ended(ctx context.Context, ownerID int64) ([]EndedRow, error) {
+	rows, err := q.db.QueryContext(ctx, ended, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndedRow
+	for rows.Next() {
+		var i EndedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Folder,
+			&i.Name,
+			&i.Since,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const forgetEnded = `-- name: ForgetEnded :execrows
+DELETE FROM ended_shares WHERE id = ? AND owner_id = ?
+`
+
+type ForgetEndedParams struct {
+	ID      int64
+	OwnerID int64
+}
+
+func (q *Queries) ForgetEnded(ctx context.Context, arg ForgetEndedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, forgetEnded, arg.ID, arg.OwnerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const granteesOf = `-- name: GranteesOf :many
 SELECT DISTINCT grantee_id FROM shares WHERE owner_id = ?1
 `

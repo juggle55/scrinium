@@ -345,6 +345,15 @@ func (q *Queries) ForgetDraftCopies(ctx context.Context, accountID int64) error 
 	return err
 }
 
+const forgetEndedShares = `-- name: ForgetEndedShares :exec
+DELETE FROM ended_shares WHERE account_id = ?
+`
+
+func (q *Queries) ForgetEndedShares(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetEndedShares, accountID)
+	return err
+}
+
 const forgetLater = `-- name: ForgetLater :exec
 DELETE FROM later WHERE account_id = ?
 `

@@ -84,6 +84,9 @@ SELECT id, user_id FROM sessions WHERE id IN (SELECT value FROM json_each(CAST(@
 -- name: PasskeyOwners :many
 SELECT id, user_id FROM passkeys WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
+-- name: EndedShareOwners :many
+SELECT id, owner_id AS user_id FROM ended_shares WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
 -- name: ShareGrantees :many
 -- What the grantee has chosen for a share belongs to them, and not to its owner.
 SELECT id, grantee_id AS user_id FROM working_shares WHERE id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));

@@ -105,6 +105,23 @@ func (s *server) endShare(ctx context.Context, in targetFor) error {
 	return err
 }
 
+// listEnded returns shares that have ended without the user, see shares.Ended.
+func (s *server) listEnded(ctx context.Context, _ none) ([]shares.Ended, error) {
+	return s.opts.Shares.Ended(ctx, userID(ctx))
+}
+
+func (s *server) forgetEnded(ctx context.Context, in byID) error {
+	g, err := s.may(ctx, access.Write, access.EndedShare, in.ID)
+	if err != nil {
+		return err
+	}
+	err = s.opts.Shares.ForgetEnded(ctx, g.Owner, in.ID)
+	if err == nil {
+		s.sharesChanged(g.Owner) // other windows
+	}
+	return err
+}
+
 // sharesChanged tells the browsers of the owner and of the grantee.
 func (s *server) sharesChanged(users ...int64) {
 	for _, id := range users {

@@ -153,6 +153,9 @@ DELETE FROM awaited WHERE account_id = ?;
 -- name: EndMailShares :exec
 DELETE FROM shares WHERE account_id = ?;
 
+-- name: ForgetEndedShares :exec
+DELETE FROM ended_shares WHERE account_id = ?;
+
 -- name: DeleteMailSettings :exec
 DELETE FROM mail_settings WHERE account_id = ?;
 

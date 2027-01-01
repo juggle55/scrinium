@@ -34,6 +34,13 @@ INSERT INTO shares (owner_id, grantee_id, kind, account_id, mailbox_id, collecti
 DELETE FROM shares
 WHERE owner_id = @owner_id AND grantee_id = @grantee_id AND kind = @kind AND CASE kind WHEN 'account' THEN account_id WHEN 'mailbox' THEN mailbox_id ELSE collection_id END = CAST(@target_id AS INTEGER);
 
+-- name: Ended :many
+-- Shares that have ended without their owner, who has not read that yet.
+SELECT e.id, e.account_id, e.folder, u.name, e.since, e.at FROM ended_shares AS e JOIN users AS u ON u.id = e.grantee_id WHERE e.owner_id = ? ORDER BY e.at, e.folder, u.name;
+
+-- name: ForgetEnded :execrows
+DELETE FROM ended_shares WHERE id = ? AND owner_id = ?;
+
 -- name: SharedWith :many
 -- What others share with a user. writable is also about the connection of the owner.
 SELECT s.id, s.kind, o.name AS owner, CAST(s.hidden AS BOOLEAN) AS hidden,

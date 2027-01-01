@@ -282,7 +282,7 @@ export default function AccountForm({
       )}
       {account && !common.readOnly && (
         <details open={ownRuleServer}>
-          <summary className="min-h-11 cursor-pointer py-2.5 text-15 font-semibold">{t.account.ruleServer}</summary>
+          <summary className="min-h-11 py-2.5 text-15 font-semibold">{t.account.ruleServer}</summary>
           <p className="mb-3 text-13 text-muted">{t.account.ruleServerNote}</p>
           <ServerFields
             title={t.account.ruleServer}
@@ -438,7 +438,7 @@ export default function AccountForm({
                 }
               }}
             >
-              <summary className="min-h-11 cursor-pointer py-2.5 text-15 font-semibold">{t.account.servers}</summary>
+              <summary className="min-h-11 py-2.5 text-15 font-semibold">{t.account.servers}</summary>
               <div className="space-y-6 pt-1">
                 {userName}
                 {servers}

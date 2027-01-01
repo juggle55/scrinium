@@ -26,7 +26,7 @@ export default function AppearanceArea() {
       <Section title={t.appearance.theme}>
         <div role="radiogroup" aria-label={t.appearance.theme} className="flex flex-wrap gap-x-4 gap-y-2">
           {themes.map((id) => (
-            <label key={id} className="group w-40 cursor-pointer max-md:w-[calc(50%-0.5rem)]">
+            <label key={id} className="group w-40 max-md:w-[calc(50%-0.5rem)]">
               <span
                 className={`block overflow-hidden rounded-control border-2 group-has-focus-visible:outline-2 group-has-focus-visible:outline-offset-2 group-has-focus-visible:outline-focus ${
                   id === chosen ? "border-accent" : "border-line"

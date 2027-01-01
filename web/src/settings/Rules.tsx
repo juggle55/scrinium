@@ -74,7 +74,7 @@ function ByHand({ account, page, onGiveUp }: { account: MailAccount; page: Rules
     <div className="space-y-4">
       <p className={warningBox}>{t.rules.byHand}</p>
       <details>
-        <summary className="min-h-11 cursor-pointer py-2.5">{t.rules.showScript}</summary>
+        <summary className="min-h-11 py-2.5">{t.rules.showScript}</summary>
         <pre dir="ltr" className="max-h-100 overflow-auto rounded-control border border-line p-3 text-12 break-all whitespace-pre-wrap">{page.byHand}</pre>
       </details>
       <p>{t.rules.before({ n: page.rules.length })}</p>
@@ -272,7 +272,7 @@ function Row({ n, rule, account, missing, disabled, onEdit, onToggle, onUp, onDo
   ];
   return (
     <li data-rule={n} className="flex items-start gap-1 rounded-card border border-line py-2 pr-1.5 pl-4">
-      <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 py-2">
+      <label className="flex min-h-11 min-w-0 flex-1 items-start gap-3 py-2">
         <input type="checkbox" aria-label={t.rules.use({ n })} aria-describedby={`rule-${n}`} checked={!rule.off} disabled={disabled} onChange={onToggle} className="mt-0.5 size-4 shrink-0" />
         <span id={`rule-${n}`} className="min-w-0 flex-1">
           <span className={`block font-medium [overflow-wrap:anywhere] ${rule.off ? "text-muted" : ""}`}>{when}</span>

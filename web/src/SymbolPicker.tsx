@@ -44,7 +44,7 @@ export default function SymbolPicker({ value, onChange, stored, picture, onPictu
     }
   };
   const choice = (label: string, checked: boolean, choose: () => void, button: ReactNode) => (
-    <label key={label} title={label} className="relative flex size-11 cursor-pointer items-center justify-center rounded-row outline-focus has-focus-visible:outline-2 max-md:size-12">
+    <label key={label} title={label} className="relative flex size-11 items-center justify-center rounded-row outline-focus has-focus-visible:outline-2 max-md:size-12">
       <input type="radio" name="icon" aria-label={label} checked={checked} onChange={choose} className="peer sr-only" />
       <span className="flex rounded-full outline-offset-2 outline-focus peer-checked:outline-2">{button}</span>
     </label>

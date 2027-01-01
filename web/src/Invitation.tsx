@@ -114,7 +114,7 @@ function Content({ messageId, v }: { messageId: number; v: Data }) {
           <Line label={t.event.participants}>
             {e.attendees.length > 3 ? (
               <details>
-                <summary className="cursor-pointer">{t.invitation.people({ n: e.attendees.length })}</summary>
+                <summary>{t.invitation.people({ n: e.attendees.length })}</summary>
                 <People list={e.attendees} />
               </details>
             ) : (

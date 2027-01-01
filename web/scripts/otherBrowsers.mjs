@@ -130,6 +130,8 @@ class Page {
   #browser;
   #left;
   #complaints = [];
+  /** What the browser has said while the page was loaded, also what is no mistake. */
+  #said = [];
   #questions = [];
   /** The window was to close, and has. */
   #closing = false;
@@ -151,6 +153,11 @@ class Page {
     // What a browser says by itself is no mistake of the page: about a file that is missing or damaged, and that what was
     // left to measure is measured with the next picture.
     const complain = (what) => /Loading module from|XML Parsing Error|ResizeObserver loop/.test(what) || this.#complaints.push(JSON.stringify(what));
+    const say = (what) => this.#said.length < 12 && this.#said.push(what.slice(0, 250));
+    page.on("pageerror", (err) => say(`error: ${err.message}`));
+    page.on("console", (line) => say(`${line.type()}: ${line.text()}`));
+    page.on("requestfailed", (request) => say(`failed: ${request.url()} ${request.failure()?.errorText}`));
+    page.on("response", (answer) => answer.status() >= 400 && say(`${answer.status()}: ${answer.url()}`));
     page.on("pageerror", (err) => complain(`${err.message}\n${err.stack}`));
     page.on("console", (said) => {
       if ((said.type() === "error" && said.args().length > 0) || said.text().startsWith("a page is missing")) {
@@ -170,6 +177,10 @@ class Page {
 
   complaints() {
     return this.#complaints;
+  }
+
+  said() {
+    return this.#said;
   }
 
   questions() {

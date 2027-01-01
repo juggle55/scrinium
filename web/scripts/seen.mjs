@@ -17,3 +17,16 @@ export const seen = `(() => {
     "page: " + document.body.innerText.replace(/\\n+/g, " | ").slice(0, 300),
   ].join("\\n");
 })()`;
+
+/** What is there of a page that stays empty: how far it was loaded, and what it may do there. */
+export const loaded = `(() => {
+  const files = performance.getEntriesByType("resource");
+  const unfinished = [...document.querySelectorAll("script[src], link[href]")].map((e) => e.src || e.href).filter((url) => !files.some((f) => f.name === url));
+  return [
+    "state: " + document.readyState + ", fonts " + document.fonts?.status + ", secure " + isSecureContext + ", cookies " + navigator.cookieEnabled,
+    "files: " + files.length + ", the last ones " + files.slice(-4).map((f) => f.name.replace(location.origin, "") + " " + (f.responseStatus ?? "") + " " + Math.round(f.duration) + " ms").join(", "),
+    "not loaded: " + unfinished.join(", ").slice(0, 300),
+    "page: " + document.documentElement.outerHTML.replace(/\\s+/g, " ").slice(-300),
+    navigator.userAgent,
+  ].join("\\n");
+})()`;

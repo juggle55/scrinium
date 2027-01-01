@@ -120,7 +120,7 @@ func TestMessageLists(t *testing.T) {
 
 	s.call(s.alice, "GET", fmt.Sprint("/api/v1/messages?mailbox=", bobs), "", 404)
 	s.call(s.alice, "GET", "/api/v1/messages", "", 400)
-	for _, bad := range []string{"limit=0", "limit=x", "before=x", "before=eHx5"} {
+	for _, bad := range []string{"limit=0", "limit=x", "before=x", "before=eHx5", "until=x", "places=x", "places=0", "places=10"} {
 		s.call(s.alice, "GET", fmt.Sprintf("/api/v1/messages?mailbox=%d&%s", inbox, bad), "", 400)
 		s.call(s.alice, "GET", "/api/v1/views/inbox?account=0&"+bad, "", 400)
 	}

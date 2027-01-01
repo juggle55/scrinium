@@ -20,6 +20,8 @@ import (
 const (
 	defaultPageSize = 50
 	maxPageSize     = 200
+	// minPlaces keeps the marks of a long list few.
+	minPlaces = 50
 )
 
 func (s *server) listMailboxes(ctx context.Context, _ none) ([]cache.Mailbox, error) {
@@ -30,19 +32,30 @@ func (s *server) listMailboxes(ctx context.Context, _ none) ([]cache.Mailbox, er
 // in the page that came last.
 type pageOfMessages struct {
 	Before string `query:"before,omitempty"`
-	Limit  *int   `query:"limit,omitempty"`
+	// Until is where another page begins that is there already.
+	Until string `query:"until,omitempty"`
+	Limit *int   `query:"limit,omitempty"`
+	// Places asks how long the whole list is, with a mark after each so many rows.
+	Places *int `query:"places,omitempty"`
 	// Grouped lists have one message of each conversation.
 	Grouped bool `query:"grouped,omitempty"`
 }
 
-func (p pageOfMessages) limit() (int, error) {
-	switch {
-	case p.Limit == nil:
-		return defaultPageSize, nil
-	case *p.Limit < 1:
-		return 0, errBadRequest
+func (p pageOfMessages) part() (cache.Part, error) {
+	part := cache.Part{Before: p.Before, Until: p.Until, Limit: defaultPageSize}
+	if p.Limit != nil {
+		part.Limit = min(*p.Limit, maxPageSize)
 	}
-	return min(*p.Limit, maxPageSize), nil
+	if p.Places != nil {
+		part.Places = *p.Places
+		if part.Places < minPlaces {
+			return part, errBadRequest
+		}
+	}
+	if part.Limit < 1 {
+		return part, errBadRequest
+	}
+	return part, nil
 }
 
 type messagesOf struct {
@@ -57,7 +70,7 @@ func (s *server) mail(ctx context.Context) *cache.Store { return s.opts.Mail.Rea
 // listMessages returns a page of a folder, the newest messages first. Grouped lists
 // have one message of each conversation.
 func (s *server) listMessages(ctx context.Context, in messagesOf) (page cache.Page, err error) {
-	limit, err := in.limit()
+	part, err := in.part()
 	if err != nil {
 		return page, err
 	}
@@ -65,7 +78,7 @@ func (s *server) listMessages(ctx context.Context, in messagesOf) (page cache.Pa
 	if err != nil {
 		return page, err
 	}
-	page, err = s.mail(ctx).Messages(ctx, g.Owner, in.Mailbox, in.Grouped, in.Before, limit)
+	page, err = s.mail(ctx).Messages(ctx, g.Owner, in.Mailbox, in.Grouped, part)
 	s.opts.Sync.ShowPreviews(page.Messages)
 	return page, err
 }
@@ -85,7 +98,7 @@ type messagesInView struct {
 
 // viewMessages is listMessages for a view across accounts, such as all inboxes.
 func (s *server) viewMessages(ctx context.Context, in messagesInView) (page cache.Page, err error) {
-	limit, err := in.limit()
+	part, err := in.part()
 	if err != nil {
 		return page, err
 	}
@@ -93,7 +106,7 @@ func (s *server) viewMessages(ctx context.Context, in messagesInView) (page cach
 	if err != nil {
 		return page, err
 	}
-	page, err = s.mail(ctx).View(ctx, owner, in.Account, in.View, in.Grouped, in.Before, limit)
+	page, err = s.mail(ctx).View(ctx, owner, in.Account, in.View, in.Grouped, part)
 	s.opts.Sync.ShowPreviews(page.Messages)
 	return page, err
 }

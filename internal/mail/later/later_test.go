@@ -307,7 +307,7 @@ func (b *bench) folder(name string) string {
 	if err := b.db.QueryRow(`SELECT id FROM mailboxes WHERE name = ? OR role = ? ORDER BY role IS NULL LIMIT 1`, name, strings.ToLower(name)).Scan(&id); err != nil {
 		return "none"
 	}
-	p, err := b.cache.Messages(context.Background(), userID, id, false, "", 200)
+	p, err := b.cache.Messages(context.Background(), userID, id, false, cache.Part{Limit: 200})
 	if errors.Is(err, cache.ErrNoFolder) { // deleted a moment ago
 		return "none"
 	}

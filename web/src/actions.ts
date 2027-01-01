@@ -1,4 +1,4 @@
-import { api, type Action, type ActionResult, type ActionResults, type AddressBook, type Calendar, type Contact, type ContactGroup, type Mailbox, type Message, type MessageDetail, type Notice as EventNotice, type Remind, type Tag, type TaskList, type Template, type TemplateContent } from "./api";
+import { api, type Action, type ActionResult, type ActionResults, type AddressBook, type Calendar, type Contact, type ContactGroup, type Mailbox, type Message, type MessageDetail, type MessagePage, type Notice as EventNotice, type Remind, type Tag, type TaskList, type Template, type TemplateContent } from "./api";
 import { folderLabel } from "./folders";
 import { say, t } from "./i18n";
 import { pickedTime } from "./format";
@@ -220,8 +220,22 @@ async function carryOut(parts: Sending[], effect: Omit<Pending, "ids">, done: (r
   const kept = { ...mine, ids: new Set(results.filter((r) => r.ok).map((r) => r.id)) };
   update({ pending: store.get().pending.map((p) => (p === mine ? kept : p)) });
   done(results, failure);
+  await reloadFar(kept.ids);
   await reloadMail();
+  await reloadFar(kept.ids, true);
   update({ pending: store.get().pending.filter((p) => p !== kept) });
+}
+
+/**
+ * Loads the parts of long lists again that have some of these messages and are far from the screen, which nothing else does
+ * before they come near it. Without that, they would show the messages as they were. It comes first, because the new length
+ * of the list is reckoned with them. Then it comes once more, for the parts that were near the screen until now: the list has
+ * moved on meanwhile.
+ */
+async function reloadFar(ids: ReadonlySet<number>, again = false) {
+  const has = (page: MessagePage | undefined) => page?.messages.some((m) => ids.has(m.id) || m.conversation?.members.some((x) => ids.has(x.id)));
+  const far = queryClient.getQueryCache().findAll({ queryKey: ["messages"] }).filter((q) => q.getObserversCount() > 0 && (again ? q.state.isInvalidated : !q.isActive()) && has(q.state.data as MessagePage | undefined));
+  await Promise.all(far.map((q) => q.fetch())).catch(() => {}); // they still are loaded once they come near
 }
 
 /** Loads what is on screen again, even if the live connection is down. */

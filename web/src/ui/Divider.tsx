@@ -105,7 +105,7 @@ export function Divider({ ref, label, hint, value, min, max, onMove, onDone, onR
         onMouseDown={(e) => e.preventDefault()} // selects no text
         onDoubleClick={onReset}
         onKeyDown={onKeyDown}
-        className={`group absolute inset-y-0 flex cursor-col-resize touch-none items-center justify-center outline-none select-none ${touch ? "-left-3.5 w-7" : "-left-1.25 w-2.5"}`}
+        className={`group absolute inset-y-0 flex cursor-col-resize touch-none items-center outline-none select-none ${touch ? "-left-3.5 w-7 justify-center" : "-left-px w-2.5" /* not over the scroll bar of the list */}`}
       >
         <span className="h-full w-0.75 group-hover:bg-accent/40 group-focus-visible:bg-focus group-data-pulled:bg-accent" />
         {touch && <span className="absolute h-10 w-1.25 rounded-full bg-line-strong" />}

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useInfiniteQuery, useQuery, type keepPreviousData } from "@tanstack/react-query";
+import { useQuery, type keepPreviousData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { applyPending, notify, useActionState, type Target } from "./actions";
 import { isBadRequest, type MessagePage } from "./api";
-import { isIn, peopleText, summarize, toEntries, type Entry } from "./conversations.ts";
+import { isIn, peopleText, summarize, toEntries, type Entry, type Known } from "./conversations.ts";
 import ConversationView from "./ConversationView";
 import { draggable, holdable } from "./dragging";
 import { insteadOfForm } from "./drafts";
@@ -17,14 +17,16 @@ import { conversationQuery, mailboxesQuery, messageQuery, preferencesQuery } fro
 import { navigate, usePageState } from "./router";
 import Reader from "./Reader";
 import { pixels, useScreen, useTouch } from "./screen";
+import { ScrollDate, useHeldBar } from "./ScrollDate";
 import SelectionBar from "./SelectionBar";
 import { markOf } from "./sharing";
 import { useShortcuts } from "./shortcuts";
 import { Button } from "./ui/Button";
 import { Chip } from "./ui/Chip";
 import { errorBox } from "./ui/classes";
-import { MessageRow, rowHeight as rowHeights } from "./ui/MessageRow";
+import { EmptyRow, MessageRow, rowHeight as rowHeights } from "./ui/MessageRow";
 import { SwipeRow, type SwipeActions } from "./ui/SwipeRow";
+import { useBlocks, type Part } from "./useBlocks";
 import { useKeepInPlace } from "./useKeepInPlace";
 import { useMessageActions } from "./useMessageActions";
 import { focusedRow, useRowFocus } from "./useRowFocus";
@@ -35,7 +37,7 @@ import { useOrigin } from "./useShares";
 type Props = {
   /** Names what is listed. It has to begin with "messages". */
   queryKey: readonly unknown[];
-  load: (before: string, signal: AbortSignal, grouped: boolean) => Promise<MessagePage>;
+  load: (part: Part, signal: AbortSignal, grouped: boolean) => Promise<MessagePage>;
   /** What to show until a new queryKey is loaded. */
   placeholder?: typeof keepPreviousData;
   /** Path of this list. An open message adds /m/{id}. */
@@ -66,6 +68,9 @@ type Props = {
   /** What is shown in the place of messages, which are not loaded then. */
   other?: ReactNode;
 };
+
+/** In pixels. Firefox stops at 17.9 million, and the others at 33. */
+const maxHeight = 15_000_000;
 
 /** What a page of the mail remembers of where its message was opened. */
 export type OpenedFrom = { openedFrom?: "contact" | "later" };
@@ -103,51 +108,51 @@ export default function MessageList({
   const tagsOf = useTagsOf();
   const grouped = useQuery(preferencesQuery).data?.conversations ?? true;
   const queryKey = [...list, grouped];
-  const query = useInfiniteQuery({
-    queryKey,
-    queryFn: ({ pageParam, signal }) => load(pageParam, signal, grouped),
-    enabled: !other,
-    placeholderData: placeholder,
-    initialPageParam: "",
-    getNextPageParam: (last) => last.nextCursor || undefined,
-  });
   const listed = JSON.stringify(queryKey);
   const { pending } = useActionState();
-  const messages = useMemo(
-    () => summarize(toEntries((!other && query.data?.pages.flatMap((p) => p.messages)) || [], grouped), (members) => applyPending(members, pending)),
-    [query.data, !other, pending, grouped],
+  const toRows = useCallback(
+    (pages: { before: string; page: MessagePage }[]) => {
+      const known: Known = new Map();
+      const entries = pages.map(({ before, page }) => [before, toEntries(page.messages, grouped, known)] as const);
+      return new Map(entries.map(([before, list]) => [before, summarize(list, (members) => applyPending(members, pending))]));
+    },
+    [grouped, pending],
   );
+  const blocks = useBlocks<Entry>({ queryKey, load: (part, signal) => load(part, signal, grouped), enabled: !other, placeholder, toRows });
+  const { first: query, rows: lines } = blocks;
+  /** Those that are loaded. In lines, each is at its place, with nothing where others are to be loaded. */
+  const messages = useMemo(() => lines.filter((m) => m !== undefined), [lines]);
 
   const scroller = useRef<HTMLDivElement>(null);
   useHoldable(scroller);
   const [headRef, head] = useHeight();
+  // Browsers draw nothing that is higher. That is about 200,000 lines.
+  const count = Math.min(lines.length, Math.floor(maxHeight / rowHeight));
+  const keyOf = useCallback((index: number) => lines[index]?.id ?? `line ${index}`, [lines]);
   const virtualizer = useVirtualizer({
-    count: messages.length,
+    count,
     getScrollElement: () => scroller.current,
     estimateSize: () => rowHeight,
-    getItemKey: (index) => messages[index].id,
+    getItemKey: keyOf,
     overscan: 10,
     scrollMargin: head,
   });
   const rows = virtualizer.getVirtualItems();
   useLayoutEffect(() => virtualizer.measure(), [virtualizer, rowHeight]);
 
-  const remember = useKeepInPlace(scroller, messages, {
+  // The first line that can be seen, and from when it is.
+  const seen = Math.min(count - 1, Math.max(0, Math.floor(((virtualizer.scrollOffset ?? 0) - head) / rowHeight)));
+  const seenAt = lines[seen] ? lines[seen].returnedAt || lines[seen].receivedAt : blocks.timeAt(seen);
+  const heldBar = useHeldBar(scroller);
+  blocks.useShown(rows[0]?.index ?? 0, rows.at(-1)?.index ?? 0);
+
+  const remember = useKeepInPlace(scroller, lines, {
     list: listed,
     rowHeight,
     head,
     active: keepInPlace,
     messageOpen: isOpen,
   });
-
-  // Load the next page before the end comes into view.
-  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query;
-  const nearEnd = rows.length > 0 && rows[rows.length - 1].index >= messages.length - 20;
-  useEffect(() => {
-    if (nearEnd && hasNextPage && !isFetching && !isFetchNextPageError) {
-      void fetchNextPage();
-    }
-  }, [nearEnd, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
 
   function open(id: number) {
     // Only the first message is a step in the history, so that going back
@@ -166,7 +171,7 @@ export default function MessageList({
   }
 
   const mailboxes = useQuery(mailboxesQuery);
-  const selection = useSelection(messages, listed);
+  const selection = useSelection(lines, listed, blocks.fill);
   const { chosen } = selection;
   // Without a mouse, no box appears over a row, so the filters have a button for it.
   const [choosing, setChoosing] = useState(false);
@@ -210,7 +215,7 @@ export default function MessageList({
     }
     const stays = (e: Entry) => !e.members.every((m) => gone.some((g) => g.id === m.id));
     const index = messages.findIndex(isIn(selected));
-    const next = index < 0 ? undefined : (messages.slice(index).find(stays) ?? messages.slice(0, index).reverse().find(stays));
+    const next = index < 0 ? undefined : (messages.slice(index).find(stays) ?? messages.slice(0, index).findLast(stays));
     if (next) {
       open(next.id);
     } else {
@@ -254,11 +259,14 @@ export default function MessageList({
   const shortcut = (run: (list: Target[]) => void, toggleSeen = false) => () => ifPossible(targets(), run, toggleSeen);
 
   function step(by: number) {
-    const index = messages.findIndex(isIn(selected));
+    const index = lines.findIndex((m) => m && isIn(selected)(m));
     const next = index < 0 ? 0 : index + by;
-    if (next >= 0 && next < messages.length) {
-      open(messages[next].id);
-      virtualizer.scrollToIndex(next);
+    if (next >= 0 && next < count) {
+      const line = lines[next];
+      if (line) {
+        open(line.id);
+      }
+      virtualizer.scrollToIndex(next); // which also loads what is not there yet
     }
   }
   const shortcuts = {
@@ -290,7 +298,7 @@ export default function MessageList({
     virtualizer,
     scroller,
     kind: "message",
-    ids: messages.map((m) => m.id),
+    ids: useMemo(() => lines.map((m) => m?.id), [lines]),
     open: messages.find(isIn(marked))?.id,
     isOpen,
     writing: !!writing,
@@ -327,7 +335,7 @@ export default function MessageList({
             chosen={all(chosen)}
             count={chosen.length}
             loaded={messages.length}
-            more={hasNextPage}
+            more={blocks.open || messages.length < lines.length}
             onToggleAll={selection.toggleAll}
             onEnd={endSelection}
             does={does}
@@ -351,7 +359,15 @@ export default function MessageList({
             {instead ?? (
               <ul aria-label={t.list.messages} onKeyDown={onKeyDown} className="relative md:mx-2" style={{ height: virtualizer.getTotalSize() }}>
                 {rows.map((row) => {
-                  const m = messages[row.index];
+                  const m = lines[row.index];
+                  const place = { height: rowHeight, transform: `translateY(${row.start - head}px)` };
+                  if (!m) {
+                    return (
+                      <li key={row.key} aria-hidden data-empty className="absolute inset-x-0 top-0" style={place}>
+                        <EmptyRow />
+                      </li>
+                    );
+                  }
                   const { conversation: c } = m;
                   const origin = showAccounts ? originOf(m) : undefined;
                   const folder = showFolders ? mailboxes.data?.find((b) => b.id === m.mailboxId) : undefined;
@@ -361,10 +377,10 @@ export default function MessageList({
                       data-message={m.id}
                       {...draggable(() => drag(m), () => selection.toggle(m.id))}
                       aria-posinset={row.index + 1}
-                      aria-setsize={hasNextPage ? -1 : messages.length}
+                      aria-setsize={blocks.open ? -1 : lines.length}
                       onFocus={() => onFocus(m.id)}
                       className={`absolute inset-x-0 top-0 ${holdable}`}
-                      style={{ height: rowHeight, transform: `translateY(${row.start - head}px)` }}
+                      style={place}
                     >
                       <SwipeRow actions={selecting ? undefined : () => aside(m.members)}>
                         <MessageRow
@@ -400,14 +416,15 @@ export default function MessageList({
                 })}
               </ul>
             )}
-            {isFetchNextPageError && (
-              <div className="space-y-2 p-4 text-center text-14">
+            {blocks.failed && (
+              <div className="sticky bottom-0 space-y-2 border-t border-line bg-surface-list p-4 text-center text-14">
                 <p>{t.list.olderFailed}</p>
-                <Button onClick={() => fetchNextPage()}>{t.list.retry}</Button>
+                <Button onClick={blocks.retry}>{t.list.retry}</Button>
               </div>
             )}
           </div>
         )}
+        {!other && !instead && seenAt && (heldBar || !lines[seen]) && <ScrollDate scroller={scroller} at={seenAt} />}
         {alone && !selecting && floating}
       </div>
       {!phone && <ListDivider />}

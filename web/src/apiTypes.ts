@@ -1066,6 +1066,29 @@ export type Message = {
 export type MessagePage = {
   messages: Message[];
   nextCursor: string;
+  /** places is only there if Part.Places asks for it. */
+  places?: MessagePlaces;
+};
+
+/**
+ * MessagePlaces says how long a list is, and how to begin in the middle of it. So the
+ * browser can draw a list at its full length and load only what is on the screen.
+ */
+export type MessagePlaces = {
+  total: number;
+  /** so many rows are between two marks */
+  every: number;
+  marks: MessageMark[];
+};
+
+/**
+ * MessageMark is a place in a list. A page with its cursor begins right below it, also after
+ * other messages have come or gone.
+ */
+export type MessageMark = {
+  before: string;
+  /** the time of the message there */
+  at: string;
 };
 
 /** Conversation is what a list shows of a conversation. */
@@ -1120,6 +1143,8 @@ export type SearchRequest = {
   /** like Europe/Berlin */
   timeZone: string;
   before: string;
+  /** where another page begins that is there already */
+  until?: string;
   limit: number;
   /** up to 2000 that are in the results even if they do not match */
   keep: number[];

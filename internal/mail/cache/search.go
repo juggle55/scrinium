@@ -30,7 +30,7 @@ type Scope struct {
 }
 
 // Search finds messages of a user, newest first.
-func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope Scope, before string, limit int) (Page, error) {
+func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope Scope, part Part) (Page, error) {
 	q, err := s.withTags(ctx, userID, q)
 	if err != nil {
 		return Page{}, err
@@ -89,7 +89,7 @@ func (s *Store) Search(ctx context.Context, userID int64, q search.Query, scope 
 		in, folderArg = "m.mailbox_id = ?", folders[0]
 	}
 	args = append(append([]any{s.readerOr(userID), folderArg}, args...), jsonList(scope.Keep))
-	p, err := s.page(ctx, received, before, limit, `
+	p, err := s.page(ctx, received, part, `
 		SELECT `+messageColumns+`, b.account_id
 		FROM `+from+` CROSS JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE `+in+` AND ((`+strings.Join(where, " AND ")+`) OR +m.id IN (SELECT value FROM json_each(?)))`, args...)

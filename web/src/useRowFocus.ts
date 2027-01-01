@@ -7,8 +7,8 @@ type Options = {
   scroller: RefObject<HTMLDivElement | null>;
   /** What the rows are: each has its id in data-message or data-contact. */
   kind: "message" | "contact";
-  /** The ids of all rows, also of those that are not drawn. */
-  ids: number[];
+  /** The ids of all rows, also of those that are not drawn. Those that are not loaded have none. */
+  ids: (number | undefined)[];
   /** The row of what is open. */
   open?: number;
   /** Something is open, which may not be in the list. */
@@ -33,9 +33,9 @@ export function focusedRow(kind: Options["kind"]): number | undefined {
 export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, writing = false, hidden }: Options) {
   const rows = virtualizer.getVirtualItems();
   const [focused, setFocused] = useState<number>();
-  const inSight = (id: number | undefined) => rows.find((r) => ids[r.index] === id)?.index;
+  const inSight = (id: number | undefined) => (id === undefined ? undefined : rows.find((r) => ids[r.index] === id)?.index);
   const scrolled = virtualizer.scrollOffset ?? 0;
-  const tabStop = inSight(focused) ?? inSight(open) ?? rows.find((r) => r.start >= scrolled)?.index ?? rows[0]?.index;
+  const tabStop = inSight(focused) ?? inSight(open) ?? rows.find((r) => r.start >= scrolled && ids[r.index] !== undefined)?.index ?? rows[0]?.index;
 
   // A hidden list is at its top, says the browser, and brings the place back later without
   // saying so. If someone has scrolled right before, the rows on screen would be missing.
@@ -47,6 +47,8 @@ export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, wr
   }, [hidden]);
 
   const wanted = useRef<number>(undefined);
+  /** A row that a key leads to, and that is not loaded yet. */
+  const wantedAt = useRef<number>(undefined);
   // Whoever closes something goes on where it is in the list.
   const lastOpen = useRef(open);
   useEffect(() => {
@@ -75,6 +77,12 @@ export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, wr
     wrote.current = writing;
   }, [writing, isOpen, open, hidden]);
   useEffect(() => {
+    const id = wantedAt.current !== undefined ? ids[wantedAt.current] : undefined;
+    if (id !== undefined) {
+      wantedAt.current = undefined;
+      wanted.current = id;
+      setFocused(id);
+    }
     const row = wanted.current !== undefined && scroller.current?.querySelector<HTMLElement>(`[data-${kind}="${wanted.current}"] button`);
     if (row) {
       wanted.current = undefined;
@@ -90,6 +98,7 @@ export function useRowFocus({ virtualizer, scroller, kind, ids, open, isOpen, wr
       const around = (e.key === "ArrowDown" && next < at) || (e.key === "ArrowUp" && next > at);
       if (!around) {
         wanted.current = ids[next];
+        wantedAt.current = ids[next] === undefined ? next : undefined;
         setFocused(ids[next]);
         virtualizer.scrollToIndex(next);
       }

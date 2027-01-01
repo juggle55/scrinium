@@ -174,6 +174,8 @@ var apiTypes = []struct {
 	{"CollectionOwner", davstore.Owner{}},
 	{"Message", cache.Message{}},
 	{"MessagePage", cache.Page{}},
+	{"MessagePlaces", cache.Places{}},
+	{"MessageMark", cache.Mark{}},
 	{"Conversation", cache.Conversation{}},
 	{"ConversationPerson", cache.Person{}},
 	{"ConversationMember", cache.Member{}},

@@ -108,6 +108,33 @@ const seenHere = `EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id
 type Page struct {
 	Messages   []Message `json:"messages"`
 	NextCursor string    `json:"nextCursor"`
+	// Places is only there if Part.Places asks for it.
+	Places *Places `json:"places,omitempty"`
+}
+
+// Part says which page of a list to load.
+type Part struct {
+	// Before is a cursor: the page has what is below it. Without one, it begins at the top.
+	Before string
+	// Until is one, too. What is below it does not belong to the page any more.
+	Until string
+	Limit int
+	// Places asks for the length of the whole list, with a mark after each so many rows.
+	Places int
+}
+
+// Places says how long a list is, and how to begin in the middle of it. So the browser can draw a list at its full length
+// and load only what is on the screen.
+type Places struct {
+	Total int    `json:"total"`
+	Every int    `json:"every"` // so many rows are between two marks
+	Marks []Mark `json:"marks"`
+}
+
+// Mark is a place in a list. A page with its cursor begins right below it, also after other messages have come or gone.
+type Mark struct {
+	Before string `json:"before"`
+	At     string `json:"at"` // the time of the message there
 }
 
 // ReadBy returns a Store for someone who reads what others share with them. What a method
@@ -146,7 +173,7 @@ const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.
 	COALESCE(m.from_addr, ''), m.received_at, COALESCE(m.returned_at, ''), m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id), m.keywords`
 
 // Messages lists the messages of one mailbox, or its conversations.
-func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
+func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, part Part) (Page, error) {
 	ok, err := s.q.HasMailbox(ctx, queries.HasMailboxParams{ID: mailboxID, UserID: userID})
 	if err != nil {
 		return Page{}, err
@@ -154,22 +181,25 @@ func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped b
 	if !ok {
 		return Page{}, ErrNoFolder
 	}
-	p, err := s.folder(ctx, userID, mailboxID, grouped, before, limit)
+	p, err := s.folder(ctx, userID, mailboxID, grouped, part)
 	if err == nil && grouped {
 		err = s.describe(ctx, userID, &p, true)
+	}
+	if err == nil {
+		p.Places, err = s.placesIn(ctx, []int64{mailboxID}, grouped, part.Places)
 	}
 	return p, err
 }
 
 // folder lists messages of a mailbox without describing conversations.
-func (s *Store) folder(ctx context.Context, userID, mailboxID int64, grouped bool, before string, limit int) (Page, error) {
+func (s *Store) folder(ctx context.Context, userID, mailboxID int64, grouped bool, part Part) (Page, error) {
 	query := `SELECT ` + messageColumns + `, b.account_id
 		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
 		WHERE m.mailbox_id = ?`
 	if grouped {
 		query += newestOnly
 	}
-	return s.page(ctx, listed, before, limit, query, s.readerOr(userID), mailboxID)
+	return s.page(ctx, listed, part, query, s.readerOr(userID), mailboxID)
 }
 
 // cut makes a page of messages, of which the ones after limit only tell that
@@ -179,7 +209,7 @@ func cut(messages []Message, by order, limit int) Page {
 	if len(messages) > limit {
 		p.Messages = messages[:limit]
 		last := messages[limit-1]
-		p.NextCursor = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s|%d", by.of(last), last.ID))
+		p.NextCursor = cursorAt(by.of(last), last.ID)
 	}
 	return p
 }
@@ -202,17 +232,25 @@ func (o order) of(m Message) string {
 // page adds the place in the list to a query for messageColumns and the account. These
 // queries are not in a .sql file, because a search puts its conditions together, and
 // so do the lists: with or without conversations, from the start or a later place.
-func (s *Store) page(ctx context.Context, by order, before string, limit int, query string, args ...any) (Page, error) {
-	if before != "" {
-		at, id, err := parseCursor(before)
+func (s *Store) page(ctx context.Context, by order, part Part, query string, args ...any) (Page, error) {
+	if part.Before != "" {
+		at, id, err := parseCursor(part.Before)
 		if err != nil {
 			return Page{}, err
 		}
 		query += ` AND (m.` + string(by) + `, m.id) < (?, ?)`
 		args = append(args, at, id)
 	}
+	if part.Until != "" {
+		at, id, err := parseCursor(part.Until)
+		if err != nil {
+			return Page{}, err
+		}
+		query += ` AND (m.` + string(by) + `, m.id) >= (?, ?)`
+		args = append(args, at, id)
+	}
 	query += ` ORDER BY m.` + string(by) + ` DESC, m.id DESC LIMIT ?`
-	rows, err := s.db.QueryContext(ctx, query, append(args, limit+1)...)
+	rows, err := s.db.QueryContext(ctx, query, append(args, part.Limit+1)...)
 	if err != nil {
 		return Page{}, err
 	}
@@ -229,7 +267,11 @@ func (s *Store) page(ctx context.Context, by order, before string, limit int, qu
 		m.Seen, m.SeenOnServer, m.Keywords = server || here, server, strings.Fields(keywords)
 		list = append(list, m)
 	}
-	return cut(list, by, limit), rows.Err()
+	return cut(list, by, part.Limit), rows.Err()
+}
+
+func cursorAt(at string, id int64) string {
+	return base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s|%d", at, id))
 }
 
 func parseCursor(cursor string) (at string, id int64, err error) {
@@ -345,7 +387,7 @@ func (s *Store) SetLater(ctx context.Context, accountID int64, name string) erro
 
 // ByID lists messages of a user in no particular order. Unknown ones are left out.
 func (s *Store) ByID(ctx context.Context, userID int64, ids []int64) ([]Message, error) {
-	p, err := s.page(ctx, received, "", len(ids), `SELECT `+messageColumns+`, b.account_id
+	p, err := s.page(ctx, received, Part{Limit: len(ids)}, `SELECT `+messageColumns+`, b.account_id
 		FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
 		WHERE a.user_id = ? AND +m.id IN (SELECT value FROM json_each(?))`, s.readerOr(userID), userID, jsonList(ids))
 	return p.Messages, err

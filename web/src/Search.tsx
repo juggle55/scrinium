@@ -16,6 +16,7 @@ import { Button } from "./ui/Button";
 import { errorText } from "./ui/classes";
 import { IconButton } from "./ui/IconButton";
 import { SearchField } from "./ui/SearchField";
+import type { Part } from "./useBlocks";
 import { useKept } from "./useKept";
 import { useHasTasks } from "./tasks/useTasks.ts";
 import { useShares } from "./useShares";
@@ -91,8 +92,8 @@ export default function Search({ selected, writing }: { selected?: number; writi
 
   const search = JSON.stringify([query, mailboxId]);
   const kept = useKept(search, writing ? undefined : selected); // another search need not keep what is being answered
-  const load = (before: string, signal: AbortSignal): Promise<MessagePage> =>
-    api.search({ query, mailboxId, timeZone: currentZone(), before, limit: 100, keep: kept.ids() }, signal);
+  const load = ({ places: _, ...part }: Part, signal: AbortSignal): Promise<MessagePage> =>
+    api.search({ query, mailboxId, timeZone: currentZone(), ...part, keep: kept.ids() }, signal);
 
   const texts = useTextSearch({ query, mailboxId, timeZone: currentZone() }, kept.texts);
   // Enter may come before the last letters are searched for.

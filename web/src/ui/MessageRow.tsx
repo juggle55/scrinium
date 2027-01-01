@@ -106,3 +106,11 @@ export function MessageRow({ from, address, subject, preview, time, fullTime, da
     </div>
   );
 }
+
+/** Where a message will be, once it is loaded. */
+export const EmptyRow = () => (
+  <div className="flex h-18.5 flex-col justify-center gap-2.5 pr-2.5 pl-6.5 max-md:h-[5.1875rem] max-md:border-b max-md:border-line-soft max-md:pr-4 max-md:pl-7.5">
+    <span className="h-2.5 w-2/5 rounded-full bg-line" />
+    <span className="h-2.5 w-4/5 rounded-full bg-line-soft" />
+  </div>
+);

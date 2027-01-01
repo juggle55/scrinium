@@ -2,7 +2,7 @@ import { queryOptions, type DataTag } from "@tanstack/react-query";
 import { api, request, type MessageDetail, type SearchRequest, type ShareKind, type View } from "./api";
 import { withDAV, withMail } from "./accounts.ts";
 import { addLanguage, t } from "./i18n";
-import { reloadQueries } from "./reload";
+import { reloadQueries, saving } from "./reload";
 import { queryClient } from "./session";
 
 // Everything that several components load, for useQuery. The keys are for
@@ -200,9 +200,6 @@ const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, groupsQ
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
-
-/** What is on its way to the server, by what it changes. */
-const saving = new Map<string, Promise<unknown>>();
 
 /**
  * Shows a change before the server has confirmed it, and then what is true. Changes of the same wait for each other, because

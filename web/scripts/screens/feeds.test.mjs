@@ -71,6 +71,34 @@ inBrowser("a calendar that is hidden and shown again at once is shown, also if t
   assert.ok(await ask(page, `!!${birthday}`));
 }, { birthdays: { shown: true } });
 
+inBrowser("what is changed right now does not go back for a moment, if something else makes the page load it again", "/calendar/month/2027-03-10", wide, async (page, api) => {
+  const birthday = "document.querySelector('[data-view] [data-event^=\"0:\"]')";
+  await until(page, birthday);
+  await quiet(api);
+  await ask(page, `(() => {
+    const { fetch } = window;
+    window.fetch = async (...request) => {
+      if (/calendars\\/birthdays/.test(request[0].url ?? request[0])) {
+        await new Promise((resolve) => (window.go = resolve));
+      }
+      return fetch(...request);
+    };
+    return 1;
+  })()`);
+  await page.run(`${column}.querySelector("label[class*=flex-1]:has([title=Geburtstage]) input").click()`);
+  await until(page, `!${birthday} && window.go`);
+  await ask(page, `(window.back = false, new MutationObserver(() => (window.back ||= !!${birthday})).observe(document.body, { childList: true, subtree: true }), 1)`);
+  const before = api.asked.length;
+  api.publish("calendar.changed", {});
+  await happens(() => api.asked.slice(before).some((a) => a.startsWith("GET /calendar/events")));
+  await quiet(api);
+  assert.equal(await ask(page, "window.back"), false);
+  await page.run("window.go()");
+  await happens(() => sent(api, "PATCH /calendars/birthdays").length === 1);
+  await quiet(api);
+  assert.deepEqual(await ask(page, `[window.back, !!${birthday}]`), [false, false]);
+}, { birthdays: { shown: true } });
+
 inBrowser("without a year there is no age, and a changed contact changes the calendar", "/calendar/day/2027-05-02", wide, async (page, api) => {
   const titles = "[...document.querySelectorAll('[data-view] [data-event^=\"0:\"]')].map((e) => e.innerText).join()";
   await until(page, `${titles} !== ""`);

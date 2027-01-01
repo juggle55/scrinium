@@ -595,6 +595,28 @@ inBrowser("formatted text is taken back with the cursor in its place", "/m/1001"
   await until(page, `${editor}.innerText.startsWith(${JSON.stringify(`${words}!`)})`);
 }, { formatting: true });
 
+for (const formatting of [true, false]) {
+  const box = formatting ? editor : field;
+  const begins = (text) => `(${box}.value ?? ${box}.innerText).startsWith(${JSON.stringify(text)})`;
+  inBrowser(`what comes back has the text also if the browser still has the draft as it was opened, ${formatting ? "formatted" : "plain"}`, "/m/1001", { ...wide, ...never }, async (page, api) => {
+    await until(page, "button('Antworten') && !button('Antworten').disabled");
+    await click(page, "Antworten");
+    await until(page, `document.activeElement === ${box}`);
+    // On a busy computer, it is there for longer.
+    await page.run("import('/src/session.ts').then(({ queryClient }) => { queryClient.getQueryCache().find({ queryKey: ['draft', 1] }).gcTime = 1e8; })");
+    await page.type(words);
+    await until(page, begins(words));
+    await page.press("Enter", { ctrl: true });
+    await until(page, path("/m/1001"));
+    await click(page, "Rückgängig");
+    await until(page, `document.activeElement === ${box}`);
+    await page.type("!");
+    await until(page, begins(`${words}!`));
+    await closeForm(page);
+    await happens(() => JSON.stringify(api.drafts.find((d) => d.id === 1)).includes(`${words}!`));
+  }, { formatting });
+}
+
 // --- phones ------------------------------------------------------------------------------
 
 // There is no keyboard in a test, so the page is told that one covers it, as in Safari.

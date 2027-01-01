@@ -290,7 +290,7 @@ const late = `${never.before} {
 inBrowser("the text is still there when asking who is logged in notices the end of the session, and the user goes back", "/m/1001", { ...wide, before: late }, async (page, api) => {
   await answer(page);
   await quiet(api);
-  api.endSession({ silently: true });
+  // From now on, because another request can notice it before the one below.
   await page.run(`import('/src/session.ts').then(({ queryClient, meKey }) => {
     const end = queryClient.getQueryCache().subscribe(({ query }) => {
       if (query.queryKey[0] === meKey[0] && query.state.data === null) {
@@ -301,8 +301,9 @@ inBrowser("the text is still there when asking who is logged in notices the end 
         history.back();
       }
     });
-    void queryClient.refetchQueries({ queryKey: meKey });
   })`);
+  api.endSession({ silently: true });
+  await page.run("import('/src/session.ts').then(({ queryClient, meKey }) => void queryClient.refetchQueries({ queryKey: meKey }))");
   await until(page, "window.wentBack");
   await until(page, path("/compose/1"));
   await page.run("goOn()");

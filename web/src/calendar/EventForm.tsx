@@ -13,6 +13,7 @@ import { sameAccount } from "../shared.ts";
 import { useCollectionLabel } from "../davStatus";
 import { warningBox } from "../ui/classes";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
+import { useLoadedOnce } from "../useLoadedOnce";
 import { useUnsaved } from "../unsaved";
 import { isDay, today } from "./dates.ts";
 import { takePeople, addPeople } from "../people.ts";
@@ -43,12 +44,10 @@ export default function EventForm(props: Props) {
   const { edit } = form;
   // Loaded once: what changes meanwhile must not change the input. The server
   // notices it when saving.
-  const event = useQuery({
+  const event = useLoadedOnce({
     queryKey: ["eventForm", edit?.id, edit?.key, edit?.only, edit?.following],
     queryFn: () => api.getEvent(edit!.id, { key: edit!.only || edit!.following ? edit!.key : "", timeZone, following: edit!.following }),
     enabled: !!edit && !restored,
-    staleTime: Infinity,
-    gcTime: 0,
   });
   const close = useRef(() => props.onDone());
   const writable = calendars.filter((c) => !c.readOnly);
@@ -68,7 +67,7 @@ export default function EventForm(props: Props) {
   } else if (event.data) {
     const values = toValues(event.data, timeZone);
     body = <Fields {...props} close={close} calendars={sameAccount(writable, event.data.calendarId)} input={{ before: values, values, event: event.data }} />;
-  } else if (event.isError) {
+  } else if (event.error) {
     body = <NotLoaded error={event.error} gone={t.event.gone} />;
   }
   return (

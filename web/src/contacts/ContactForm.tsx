@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { notify } from "../actions";
 import { api, ApiError, type AddressBook, type ContactDetails, type ContactKind, type ContactRefusal, type SavedContact } from "../api";
 import { formatDay } from "../calendar/format.ts";
@@ -15,6 +15,7 @@ import { useCollectionLabel } from "../davStatus";
 import { Button } from "../ui/Button";
 import { Field, Input, Select, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
+import { useLoadedOnce } from "../useLoadedOnce";
 import { useUnsaved } from "../unsaved";
 import Avatar from "./Avatar";
 import { addressLines } from "./contacts.ts";
@@ -42,12 +43,10 @@ export default function ContactForm(props: Props) {
   const [restored] = useState(() => contactKeeper.get(form.restore));
   // Loaded once: what changes meanwhile must not change the input. The server
   // notices it when saving.
-  const contact = useQuery({
+  const contact = useLoadedOnce({
     queryKey: [...contactFormKey, form.edit],
     queryFn: () => api.getContact(form.edit!),
     enabled: form.edit !== undefined && !restored,
-    staleTime: Infinity,
-    gcTime: 0,
   });
   const close = useRef(() => props.onDone());
   const writable = addressBooks.filter((b) => !b.readOnly);
@@ -65,7 +64,7 @@ export default function ContactForm(props: Props) {
   } else if (contact.data) {
     const values = toValues(contact.data);
     body = <Fields {...props} close={close} addressBooks={sameAccount(writable, contact.data.addressBookId)} input={{ before: values, values, contact: contact.data }} />;
-  } else if (contact.isError) {
+  } else if (contact.error) {
     body = <NotLoaded error={contact.error} gone={t.contacts.gone} />;
   }
   return (

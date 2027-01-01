@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, quiet, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, until, wide } from "../browser.mjs";
 import { panel, pick } from "../panel.mjs";
 
 const grandma = "1:";
@@ -475,6 +475,17 @@ inBrowser("this one and all after it have no way back", week, wide, async (page,
   await until(page, "document.body.innerText.includes('Termin verschoben')");
   assert.equal(await ask(page, "!!button('Rückgängig')"), false);
   assert.deepEqual([puts(api)[0].following, puts(api)[0].times.start], [true, "2026-12-22T11:00"]);
+});
+
+inBrowser("the question after pulling can be answered with a key at once", week, wide, async (page, api) => {
+  // The browser has much to do, and the page waits for the click of the mouse for longer.
+  await page.run("(() => { const { setTimeout } = window; window.setTimeout = (run, ms, ...more) => setTimeout(run, ms || 3000, ...more); })()");
+  await pull(page, meetings, 0, 1);
+  await until(page, "document.querySelector('dialog[open]')?.contains(document.activeElement)");
+  await page.press("Enter");
+  await until(page, "!document.querySelector('dialog[open]')");
+  await happens(() => puts(api).length === 1);
+  assert.equal(puts(api)[0].only, true);
 });
 
 inBrowser("participants are asked about, also on the way back", week, wide, async (page, api) => {

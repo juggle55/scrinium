@@ -88,8 +88,8 @@ SHARD   ?= 1/1
 test-browsers: ## Test the pages in these, too, after `make browsers`
 	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test --test-isolation=none --test-force-exit $(REPORT) --test-shard=$(SHARD) scripts/screens/*.test.mjs || exit 1; done
 
-test-safari: ## Test writing, the menu and dragging in Safari itself (on a Mac, after sudo safaridriver --enable)
-	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none --test-force-exit $(REPORT) $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu dragging))
+test-safari: ## Test writing and the menu in Safari itself (on a Mac, after sudo safaridriver --enable). Nothing can drag there
+	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none --test-force-exit $(REPORT) $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu))
 
 container: ## Build the container image $(IMAGE)
 	$(ENGINE) build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

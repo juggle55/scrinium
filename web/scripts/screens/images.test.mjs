@@ -70,7 +70,8 @@ inBrowser("a photo becomes smaller, stands upright, and does not say where it wa
   assert.deepEqual(await ask(page, `(() => { const i = ${editor}.querySelector("img"); return [i.naturalWidth, i.naturalHeight]; })()`), [800, 1600]);
   const [{ type, data }] = api.pictures.values();
   assert.equal(type, "image/jpeg");
-  assert.equal(["Exif", "GPS", "4711"].some((x) => Buffer.from(data).includes(x)), false);
+  // A Mac writes an "Exif" of its own, with the size. Nothing of the photo may be in it.
+  assert.equal([...(process.platform === "darwin" ? [] : ["Exif"]), "GPS", "4711"].some((x) => Buffer.from(data).includes(x)), false);
   // The description is asked for at once.
   await until(page, `document.activeElement === ${alt}`);
   await page.type("A cat");

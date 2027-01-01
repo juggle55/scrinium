@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { addFingers } from "./fingers.mjs";
-import { seen } from "./seen.mjs";
+import { onMac, seen } from "./seen.mjs";
 
 /** How long something may take before a test gives up. */
 const patience = Number(process.env.PATIENCE ?? 30_000);
@@ -98,8 +98,10 @@ export class OtherBrowser {
     });
     context.setDefaultTimeout(patience);
     await context.addInitScript(addFingers);
-    // Safari has it, but not WebKit on Linux. The tests bring their own passkeys.
-    await context.addInitScript(() => "credentials" in navigator || Object.defineProperty(navigator, "credentials", { value: {}, configurable: true }));
+    // Safari has it, but not WebKit on Linux. The tests bring their own passkeys, and on a Mac, theirs did not stay in the real one.
+    if (engine === "webkit") {
+      await context.addInitScript(() => Object.defineProperty(navigator, "credentials", { value: {}, configurable: true }));
+    }
     if (before) {
       await context.addInitScript({ content: before });
     }
@@ -289,8 +291,9 @@ class Page {
   }
 
   /** Presses a key: "Escape", "Tab", "e". */
-  async press(key, { shift = false, ctrl = false } = {}) {
-    await answered(this.#page.keyboard.press(`${ctrl ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`), `the key ${key}`);
+  async press(name, { shift = false, ctrl = false } = {}) {
+    const [key, held] = engine === "webkit" ? await onMac(this, name) : [name];
+    await answered(this.#page.keyboard.press(`${held ? `${held}+` : ""}${ctrl ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`), `the key ${key}`);
   }
 
   async type(text) {

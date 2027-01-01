@@ -31,3 +31,18 @@ export const loaded = `(() => {
     navigator.userAgent,
   ].join("\\n");
 })()`;
+
+/**
+ * What a key is called on a Mac, for the same effect: in a text, Home and End lead nowhere, and Tab leaves out buttons and links
+ * unless Option is held. That is the choice of Apple, and users can change it. Returns the key and the one to hold.
+ */
+export async function onMac(page, key) {
+  if (process.platform !== "darwin") {
+    return [key];
+  }
+  if (key === "Tab") {
+    return [key, "Alt"];
+  }
+  const inText = ["Home", "End"].includes(key) && (await page.run("document.activeElement.isContentEditable || document.activeElement.matches('input, textarea')"));
+  return inText ? [key === "Home" ? "ArrowLeft" : "ArrowRight", "Meta"] : [key];
+}

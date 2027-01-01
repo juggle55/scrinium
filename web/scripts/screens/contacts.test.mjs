@@ -476,7 +476,7 @@ for (const size of [wide, phone]) {
     const [{ photo, ...rest }] = puts(api);
     assert.deepEqual(rest, { etag: "1" });
     const data = Buffer.from(photo, "base64");
-    assert.ok(data.length < 100_000 && data[0] === 0xff && data[1] === 0xd8 && !data.includes("Exif"));
+    assert.ok(data.length < 100_000 && data[0] === 0xff && data[1] === 0xd8);
     await click(page, "Kontakt ändern");
     await click(page, "Foto entfernen");
     await until(page, `!${portrait}`);

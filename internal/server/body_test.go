@@ -91,8 +91,9 @@ func TestSlowUploadsAndStreamsGoOn(t *testing.T) {
 
 	// The event stream has no body and outlives the limit.
 	in := bufio.NewReader(send("GET", "/api/v1/events", nil).Body)
-	in.ReadString('\n') //nolint:errcheck
-	in.ReadString('\n') //nolint:errcheck
+	for range 4 { // the first event
+		in.ReadString('\n') //nolint:errcheck
+	}
 	time.Sleep(2 * bodyTimeout)
 	s.opts.Events.Publish(1, events.Event{Type: events.TypeCalendarStatus})
 	if line, err := in.ReadString('\n'); err != nil || !strings.HasPrefix(line, "event:") {

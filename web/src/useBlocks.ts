@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery, useQueryClient, type keepPreviousData } from "@tanstack/react-query";
 import type { MessagePage } from "./api";
+import { announced } from "./queries";
 import { between, blocksIn, lay, renew, split, unknown, type Block, type Loaded } from "./blocks.ts";
 
 export type Part = { before: string; until?: string; limit: number; places?: number };
@@ -73,13 +74,13 @@ export function useBlocks<Row>({ queryKey, load, enabled, placeholder, toRows }:
       return before === "" && !page.places && known ? { ...page, places: known.places } : page;
     },
   });
-  const first = useQuery({ ...options(""), enabled, placeholderData: placeholder });
+  const first = useQuery({ ...announced, ...options(""), enabled, placeholderData: placeholder });
   const further = state.blocks.filter((b) => b.before !== "" && state.used.has(b.before)).map((b) => b.before);
   const others = useQueries({
     queries: further.map((before) => ({
       ...options(before),
       enabled: enabled && state.near.has(before),
-      staleTime: Infinity, // coming back to it is no reason to load it again, only a change is
+      ...announced, // coming back to it is no reason to load it again, only a change is
     })),
   });
 

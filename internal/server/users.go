@@ -222,6 +222,7 @@ func (s *server) deleteUser(ctx context.Context, in byID) (out deletedUser, err 
 	s.opts.Feeds.Forget(in.ID)
 	s.opts.PGP.Forget(in.ID)
 	s.opts.ContactsEditor.Forget(in.ID)
+	s.opts.Events.Forget(in.ID) // the last one, as the others announce something
 	return deletedUser{phrase.UserDeleted.Say()}, nil
 }
 

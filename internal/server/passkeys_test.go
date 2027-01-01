@@ -148,8 +148,6 @@ func openPage(t *testing.T, url string, cookie *http.Cookie) (next func() string
 		for in := bufio.NewScanner(res.Body); in.Scan(); {
 			if kind, ok := strings.CutPrefix(in.Text(), "event: "); ok {
 				lines <- kind
-			} else if in.Text() == ": connected" {
-				lines <- "connected"
 			}
 		}
 	}()
@@ -184,7 +182,7 @@ func TestEndingLoginsAPI(t *testing.T) {
 	}
 	onPhone, onLaptop, here, atBobs := openPage(t, srv.URL, phone), openPage(t, srv.URL, laptop), openPage(t, srv.URL, s.alice), openPage(t, srv.URL, s.bob)
 	for _, next := range []func() string{onPhone, onLaptop, here, atBobs} {
-		if got := next(); got != "connected" {
+		if got := next(); got != "hello" {
 			t.Fatal(got)
 		}
 	}

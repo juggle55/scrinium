@@ -2,7 +2,11 @@
 // of the user they concern.
 package events
 
-import "sync"
+import (
+	"strconv"
+	"sync"
+	"time"
+)
 
 // Event tells a browser that something changed. Data is sent as JSON.
 type Event struct {
@@ -11,6 +15,8 @@ type Event struct {
 	// PassedOn is set for what happens to someone else's things that are shared with the user.
 	// It keeps two who share with each other from passing it back and forth. Browsers do not get it.
 	PassedOn bool
+	// State is that of the user with this event, see Hub.State. Publish sets it.
+	State string
 }
 
 // MailboxChanged means messages, flags or unread counts of a mailbox changed,
@@ -24,8 +30,10 @@ type MailboxChanged struct {
 type Type string
 
 const (
+	TypeHello              Type = "hello"               // the first one, without data: whether anything was missed, see Hub.State
 	TypeMailboxChanged     Type = "mailbox.changed"     // with MailboxChanged
 	TypePreviewsLoaded     Type = "mailbox.previews"    // the starts of texts in a list, with MailboxChanged
+	TypeAccountsChanged    Type = "accounts.changed"    // settings, senders or the order, without data
 	TypeAccountStatus      Type = "account.status"      // with the Status of package mailsync
 	TypeOutboxChanged      Type = "outbox.changed"      // without data
 	TypeRulesChanged       Type = "rules.changed"       // whether an account has rules or a holiday reply, without data
@@ -36,8 +44,9 @@ const (
 	TypeContactsChanged    Type = "contacts.changed"    // address books or contacts, without data
 	TypeContactsStatus     Type = "contacts.status"     // the state of the sync, without data
 	TypeImportChanged      Type = "import.changed"      // the progress of an import, without data
-	TypeLoginsChanged      Type = "logins.changed"      // logins or passkeys, without data
+	TypeLoginsChanged      Type = "logins.changed"      // logins, passkeys or devices for notifications, without data
 	TypePreferencesChanged Type = "preferences.changed" // in another window, without data
+	TypeTemplatesChanged   Type = "templates.changed"   // without data
 	TypeTagsChanged        Type = "tags.changed"        // names, colours or the order, without data
 	TypeKeysChanged        Type = "keys.changed"        // for encrypted mail, or whether they are unlocked, without data
 	TypeSharesChanged      Type = "shares.changed"      // of the owner or the grantee, without data
@@ -55,10 +64,16 @@ type Hub struct {
 	subs   map[int64]map[chan Event]int64 // by user id, with the session or 0
 	pages  map[page]*pageState
 	listen []func(userID int64, e Event)
+	// How many events each user has had since begun.
+	counts map[int64]uint64
+	begun  string
 }
 
 func NewHub() *Hub {
-	return &Hub{subs: map[int64]map[chan Event]int64{}, pages: map[page]*pageState{}}
+	return &Hub{
+		subs: map[int64]map[chan Event]int64{}, pages: map[page]*pageState{},
+		counts: map[int64]uint64{}, begun: strconv.FormatInt(time.Now().UnixNano(), 36),
+	}
 }
 
 // Subscribe returns a channel with the user's events. It is closed by cancel,
@@ -88,6 +103,26 @@ func (h *Hub) SubscribeSession(userID, sessionID int64) (ch <-chan Event, cancel
 	}
 }
 
+// State says how many events a user has had since Scrinium was started. What was loaded with one state is still true as
+// long as the state is the same, as everything that changes is announced. So a browser that connects again knows
+// whether it has missed something.
+func (h *Hub) State(userID int64) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.state(userID)
+}
+
+func (h *Hub) state(userID int64) string {
+	return h.begun + "-" + strconv.FormatUint(h.counts[userID], 10)
+}
+
+// Forget is for a user who is deleted.
+func (h *Hub) Forget(userID int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.counts, userID)
+}
+
 // Listen calls f for every event of all users. f must neither block nor use the
 // hub.
 func (h *Hub) Listen(f func(userID int64, e Event)) {
@@ -103,6 +138,8 @@ func (h *Hub) Publish(userID int64, e Event) {
 	for _, f := range h.listen {
 		f(userID, e)
 	}
+	h.counts[userID]++
+	e.State = h.state(userID)
 	for c := range h.subs[userID] {
 		select {
 		case c <- e:

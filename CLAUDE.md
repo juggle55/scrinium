@@ -57,6 +57,8 @@ pages in `docs/architecture/` about what you change, and the task brief in
   `docs/architecture/api.md`.
 - Every new route gets an entry in the route test
   (`internal/server/routes_test.go`), with a call for each id that it takes.
+- Browsers keep what they have loaded until the server announces a change. A route that changes something has to
+  announce it, see `announces` in `internal/server/endpoint.go` and `announced` in `web/src/queries.ts`.
 - The browser calls the API only through `web/src/apiClient.ts`, which `make types`
   writes from that table. Never write a path of the API by hand.
 - No colours in components, only the tokens of `web/src/themes/tokens.ts` (`bg-surface-side`,

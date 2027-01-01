@@ -33,6 +33,9 @@ func (s *server) cookieName(name string) string {
 
 type userKey struct{}
 
+// stateHeader has the state of the user's events, see events.Hub.
+const stateHeader = "Scrinium-State"
+
 // currentUser returns the logged-in user. It may only be called for routes that need
 // a session, see route.
 func currentUser(ctx context.Context) auth.User {
@@ -58,6 +61,8 @@ func (s *server) requireSession(next http.Handler) http.Handler {
 			fail(w, err)
 			return
 		}
+		// From before the answer is made: what changes meanwhile may be missing in it.
+		w.Header().Set(stateHeader, s.opts.Events.State(user.ID))
 		r = r.WithContext(context.WithValue(r.Context(), userKey{}, user))
 		if r.ContentLength != 0 {
 			r.Body = patientBody{r.Body, http.NewResponseController(w)}

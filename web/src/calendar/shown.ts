@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
-import { calendarsQuery, eventsKey, preferencesQuery } from "../queries";
+import { announced, calendarsQuery, eventsKey, preferencesQuery } from "../queries";
 import { dueDay } from "../tasks/tasks.ts";
 import { useOpenTasks } from "../tasks/useTasks.ts";
 import { besideForm } from "../place.ts";
@@ -20,7 +20,6 @@ import { currentZone } from "./zone.ts";
 export const firstWeekday = weekStart(navigator.language);
 export { currentZone };
 
-const eventsStaleTime = 5 * 60_000; // changes are announced, see live.ts
 
 /** The events of some days. */
 export function eventsQuery(days: Day[], timeZone: string) {
@@ -29,7 +28,7 @@ export function eventsQuery(days: Day[], timeZone: string) {
   return {
     queryKey: [...eventsKey, from, to, timeZone],
     queryFn: () => api.listEvents({ from, to, timeZone }),
-    staleTime: eventsStaleTime,
+    ...announced,
   };
 }
 

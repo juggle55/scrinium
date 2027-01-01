@@ -15,6 +15,7 @@
     JSON or reads a form with files. Raw handlers write their answer themselves,
     but take their parameters in the same way. `upTo` allows a larger body, and
     `stoppable` is for searches, which the browser ends when the user types on.
+    `announces` tells the browsers of the user what has changed, for a route behind which nothing does so already.
   - **Who may call it** is `users`, `anyone` or `administrators`, which is the same as being
     under `/api/v1/admin/`.
   - Handlers get no request. The few that need more than their input (cookies,

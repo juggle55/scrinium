@@ -26,6 +26,7 @@ import "./screens/invite.test.mjs";
 import "./screens/later.test.mjs";
 import "./screens/longlists.test.mjs";
 import "./screens/mail.test.mjs";
+import "./screens/requests.test.mjs";
 import "./screens/menu.test.mjs";
 import "./screens/newsletters.test.mjs";
 import "./screens/pages.test.mjs";

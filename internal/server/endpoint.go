@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -32,6 +33,8 @@ type endpoint struct {
 	maxBody int64
 	fields  []field
 	wrong   error // what is wrong with in, see route.check
+	news    []events.Type
+	publish func(ctx context.Context, news []events.Type) // set by mux
 	run     func(e endpoint, w http.ResponseWriter, r *http.Request)
 }
 
@@ -71,6 +74,9 @@ func typed[In, Out any](status int, handle func(context.Context, In) (Out, error
 		if e.mayStop && gone(r.Context()) {
 			return
 		}
+		if err == nil && len(e.news) > 0 {
+			e.publish(r.Context(), e.news)
+		}
 		respond(w, status, out, err)
 	}})
 }
@@ -104,6 +110,14 @@ func (e endpoint) upTo(maxBody int64) endpoint {
 // answer: searches when the user types on, and drafts that take too long to store.
 func (e endpoint) stoppable() endpoint {
 	e.mayStop = true
+	return e
+}
+
+// announces tells the browsers of the user what has changed, if all went well. It is for handlers that do not do so
+// themselves, such as through a sync. Browsers keep what they have until they hear of a change, so each route that
+// changes something needs one of both, see TestChangesAreAnnounced.
+func (e endpoint) announces(news ...events.Type) endpoint {
+	e.news = news
 	return e
 }
 

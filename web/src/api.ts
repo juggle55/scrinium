@@ -3,6 +3,7 @@
 
 import type { AccountIcon, ContactRefusal, ErrorResponse, EventRefusal } from "./apiTypes.ts";
 import { say, t } from "./i18n/index.ts";
+import { page } from "./missed.ts";
 
 export * as api from "./apiClient.ts";
 export type * from "./apiTypes.ts";
@@ -61,7 +62,9 @@ export function isUnauthorized(err: unknown): boolean {
 /** Browsers explain a missing connection in their own way, usually in English. */
 async function load(path: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(path, init);
+    const answer = await fetch(path, init);
+    page.answered(answer.headers.get("Scrinium-State"));
+    return answer;
   } catch (err) {
     const cancelled = init?.signal?.aborted && (err as Error).name !== "TimeoutError";
     throw cancelled ? err : new Error(t.noServer);

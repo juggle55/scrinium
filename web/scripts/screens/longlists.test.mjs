@@ -56,6 +56,37 @@ inBrowser("what is in between waits in grey, with its date, and nobody loads wha
   assert.ok(pages(api).length - before <= (slow ? 32 : 4), String(pages(api).length - before));
 }, many);
 
+/** Scrolls as the wheel or a finger does, by so many steps of 100 pixels. */
+const roll = (page, steps, what = "wheel") =>
+  page.run(`(async () => { for (let i = 0; i < ${steps}; i++) { ${box}.dispatchEvent(new Event(${JSON.stringify(what)}, { bubbles: true })); ${box}.scrollTop += 100; await new Promise((r) => requestAnimationFrame(r)); } })()`);
+const date = "document.querySelector('[data-scroll-date]')?.innerText";
+for (const [name, size, what] of [["the wheel", wide, "wheel"], ["a finger", phone, "touchmove"]]) {
+  inBrowser(`whoever scrolls with ${name} sees the date, but not for a little way, and not for long`, "/mailbox/100", size, async (page) => {
+    await until(page, `${height} > 5000 * 70`);
+    await page.run(`(window.dates = [], new MutationObserver(() => ${date} && dates.push(${date})).observe(document.body, { childList: true, subtree: true, characterData: true }))`);
+    await roll(page, 3, what);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(await ask(page, "dates"), []);
+    await roll(page, 30, what);
+    await until(page, `/^\\d\\d?\\.\\d\\d?\\.2026$/.test(${date})`);
+    await until(page, `!${date}`);
+    // At the end, it is above the button for writing.
+    await scroll(page, `${height} - ${box}.clientHeight - 3000`);
+    await until(page, `${ready} && ${empty} === 0 && !${date}`);
+    await roll(page, 32, what);
+    await until(page, date);
+    const [low, button] = await ask(page, "[document.querySelector('[data-scroll-date]').getBoundingClientRect().bottom, document.querySelector('[data-floating]')?.getBoundingClientRect().top ?? innerHeight]");
+    assert.ok(low <= button, `${low} and ${button}`);
+    await until(page, `!${date}`);
+    // What moves the list by itself shows nothing.
+    await ask(page, "(dates.length = 0, 1)");
+    await scroll(page, `${box}.scrollTop - 1000`);
+    await until(page, `${ready} && ${empty} === 0`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.deepEqual(await ask(page, "dates"), []);
+  }, many);
+}
+
 inBrowser("new messages and those that go leave the place alone", "/mailbox/100", wide, async (page, api) => {
   await until(page, `${height} > 5000 * 70`);
   await scroll(page, `${height} / 2`);

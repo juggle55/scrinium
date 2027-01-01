@@ -17,7 +17,7 @@ import { conversationQuery, mailboxesQuery, messageQuery, preferencesQuery } fro
 import { navigate, usePageState } from "./router";
 import Reader from "./Reader";
 import { pixels, useScreen, useTouch } from "./screen";
-import { ScrollDate, useHeldBar } from "./ScrollDate";
+import { ScrollDate, useHeldBar, useScrolledFar } from "./ScrollDate";
 import SelectionBar from "./SelectionBar";
 import { markOf } from "./sharing";
 import { useShortcuts } from "./shortcuts";
@@ -144,6 +144,7 @@ export default function MessageList({
   const seen = Math.min(count - 1, Math.max(0, Math.floor(((virtualizer.scrollOffset ?? 0) - head) / rowHeight)));
   const seenAt = lines[seen] ? lines[seen].returnedAt || lines[seen].receivedAt : blocks.timeAt(seen);
   const heldBar = useHeldBar(scroller);
+  const scrolledFar = useScrolledFar(scroller);
   blocks.useShown(rows[0]?.index ?? 0, rows.at(-1)?.index ?? 0);
 
   const remember = useKeepInPlace(scroller, lines, {
@@ -424,7 +425,7 @@ export default function MessageList({
             )}
           </div>
         )}
-        {!other && !instead && seenAt && (heldBar || !lines[seen]) && <ScrollDate scroller={scroller} at={seenAt} />}
+        {!other && !instead && seenAt && (heldBar || scrolledFar || !lines[seen]) && <ScrollDate scroller={scroller} at={seenAt} below={alone && !selecting && floating ? 72 : 0} />}
         {alone && !selecting && floating}
       </div>
       {!phone && <ListDivider />}

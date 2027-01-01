@@ -81,6 +81,8 @@ A list is as long as it is from the beginning, and only what is on the screen is
 - **New marks** are asked for with the top of the list, but not more often than every 30 seconds in lists of more than 5,000 rows. They never replace those in use (`renew`), or what is on the screen would be loaded again.
 - **Rows that are not loaded** are there without a message (`undefined` in `lines`). Keys lead to them, and wait. A selection from one row to another loads what is between them, up to 2,000 rows, because half of them would look
   like all.
+- **The date** of the first row on the screen is shown while the scroll bar is held, while rows are missing, and once someone has scrolled by more than one screen with the wheel or a finger, until a second after (`ScrollDate.tsx`).
+  What moves the list by itself does not count, such as opening the next message.
 - **More than 100 rows from the top, the list keeps its place** when something above it changes.
 - **A search does not know how much it finds,** because that would take as long as finding all of it. So it goes on at its end, as before.
 - **Starred messages and tags** count messages, although the browser makes one row of a conversation. Such a list can become a little shorter while it is loaded.

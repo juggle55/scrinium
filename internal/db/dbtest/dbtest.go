@@ -229,6 +229,8 @@ var filling = []statement{
 	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, account_id, permission, created_at, in_inbox) SELECT 2, 1, 'account', 2, 'write', 'a', 1 WHERE ?1 = 2`},
 	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT 1, 2, 'mailbox', 10, 'read', 'a' WHERE ?1 = 2`},
 	{0, 0, `INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, created_at, remind) SELECT 1, 2, 'calendar', 10, 'write', 'a', 1 WHERE ?1 = 2`},
+	{53, 0, `INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT 1, 1, 2, 'Family', 'a', 'b' WHERE ?1 = 2`},
+	{53, 0, `INSERT INTO seen_again (mailbox_id, message_id, user_id) VALUES (?1 * 10, 'one', ?1)`},
 	{0, 0, `INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES ('a', ?1, ?1, 'me', 'mailbox', 1, 'INBOX', 'seen', 2)`},
 }
 
@@ -355,7 +357,7 @@ func AsBefore(t testing.TB, database *sql.DB) map[string][]Row {
 	const dav = `FROM accounts AS a JOIN dav_settings AS d ON d.account_id = a.id JOIN logins AS l ON l.id = d.login_id ORDER BY a.user_id`
 	all["accounts"] = Rows(t, database, `SELECT a.id, a.user_id, a.name AS display_name, m.email, a.color, a.enabled, a.read_only, a.created_at, a.updated_at, l.username, l.method AS auth_method,
 		l.oauth_provider, m.imap_host, m.imap_port, m.imap_security, m.smtp_host, m.smtp_port, m.smtp_security, m.sieve_host, m.sieve_port, m.sieve_security, m.save_sent, m.save_drafts, m.notify,
-		m.auth_server, m.archive_folder, m.later_folder, m.later_validity, m.has_rules, m.reply_on, m.reply_from, m.reply_until `+mail)
+		m.auth_server, m.archive_folder, m.later_folder, m.has_rules, m.reply_on, m.reply_from, m.reply_until `+mail)
 	all["dav_accounts"] = Rows(t, database, `SELECT a.user_id, l.username `+dav)
 	for table, query := range map[string]string{
 		"accounts":     `SELECT l.id, l.secret_enc, COALESCE(l.oauth_provider, ''), 'account:' || a.id || iif(l.oauth_provider IS NULL, ':secret', ':oauth:' || l.oauth_provider) ` + mail,

@@ -127,7 +127,6 @@ export function useLiveUpdates() {
       window.removeEventListener("pageshow", back);
       close();
       end();
-      page.forget();
     };
   }, []);
 }

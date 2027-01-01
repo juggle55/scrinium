@@ -546,6 +546,9 @@ func TestRestoreFromAnEarlierVersion(t *testing.T) {
 			for _, table := range []string{"accounts", "senders", "drafts", "uploads", "templates", "dav_accounts", "dav_collections", "shares", "subscriptions"} {
 				for i, row := range before[table] {
 					for column, value := range row {
+						if column == "later_validity" {
+							continue // 0053 takes it out
+						}
 						if column == "password_enc" || column == "secret_enc" {
 							value = "dav:" // the secrets say where they come from, and AsBefore has compared that
 							if table == "accounts" {

@@ -3322,6 +3322,19 @@ export type ShareChange = {
   permission: SharePermission;
 };
 
+/**
+ * EndedShare is a share of a folder that has ended without its owner: another program has
+ * deleted the folder, or put another one in its place.
+ */
+export type EndedShare = {
+  id: number;
+  accountId: number;
+  folder: string;
+  with: string;
+  since: string;
+  at: string;
+};
+
 /** ReceivedShare is what someone sees of a share that they have got. */
 export type ReceivedShare = ReceivedShareChoice & {
   id: number;

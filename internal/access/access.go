@@ -183,6 +183,9 @@ var (
 	// owner names it by what is shared, and with whom.
 	Received = here("received share", (*queries.Queries).ShareGrantees)
 
+	// EndedShare is the note for an owner that a share has ended without them.
+	EndedShare = here("ended share", (*queries.Queries).EndedShareOwners)
+
 	// Device is a browser that gets notifications.
 	Device = here("device", (*queries.Queries).DeviceOwners)
 	// Session is a login.

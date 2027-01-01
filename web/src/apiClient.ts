@@ -60,6 +60,7 @@ import type {
   DraftSummary,
   DuplicateContacts,
   EditResponse,
+  EndedShare,
   EventAnswer,
   EventChange,
   EventInvite,
@@ -388,6 +389,13 @@ export const putShare = (kind: ShareKind, id: number, user: number, body: ShareC
 
 export const endShare = (kind: ShareKind, id: number, user: number) =>
   request<void>("DELETE", `/api/v1/shares/${encodeURIComponent(kind)}/${id}/${user}`);
+
+/** listEnded returns shares that have ended without the user, see shares.Ended. */
+export const listEnded = () =>
+  request<EndedShare[]>("GET", "/api/v1/shares/ended");
+
+export const forgetEnded = (id: number) =>
+  request<void>("DELETE", `/api/v1/shares/ended/${id}`);
 
 /** listReceived returns what others share with the user. */
 export const listReceived = () =>

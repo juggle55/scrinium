@@ -60,12 +60,14 @@ export function watchForMissed({ missed, silent }: Options) {
     heard(state: string) {
       since = state || since;
     },
-    /** The connection is gone. */
+    /** The connection is gone, or was given up before it was there. Then it is still the first one that is waited for. */
     lost() {
-      connected = undefined;
-      until = 0;
+      if (connected !== undefined) {
+        connected = undefined;
+        until = 0;
+      }
     },
-    /** Nobody is logged in any more. */
+    /** Someone has logged in or out, and nothing of before is left. */
     forget() {
       since = connected = undefined;
       until = Date.now() + patience;

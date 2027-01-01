@@ -75,18 +75,6 @@ UPDATE later SET due_at = @now WHERE later.account_id = @account_id AND later.st
 -- name: HasFolder :one
 SELECT EXISTS (SELECT 1 FROM mailboxes WHERE account_id = ? AND role = 'later');
 
--- name: RenamedFolder :one
--- The folder for later after another program has renamed it: it has the same UIDVALIDITY and what was put away.
-SELECT b.id, b.name FROM mailboxes AS b JOIN mail_settings AS s ON s.account_id = b.account_id
-WHERE s.account_id = @account_id AND b.role IS NULL AND b.uidvalidity = s.later_validity AND EXISTS (
-    SELECT 1 FROM messages AS m JOIN later AS l ON l.message_id = m.message_id WHERE m.mailbox_id = b.id AND l.account_id = s.account_id AND l.state <> 'back' AND l.message_id <> '') LIMIT 1;
-
--- name: SetRole :exec
-UPDATE mailboxes SET role = 'later' WHERE id = ?;
-
--- name: SetValidity :exec
-UPDATE mail_settings SET later_validity = (SELECT b.uidvalidity FROM mailboxes AS b WHERE b.account_id = mail_settings.account_id AND b.role = 'later') WHERE mail_settings.account_id = ?;
-
 -- name: Away :many
 -- Everything in the folder, what comes back first at the top, and at the end what has no time.
 SELECT m.id, COALESCE(l.due_at, '') AS due_at, COALESCE(l.home_id, 0) AS home_id, COALESCE(m.conversation, 0) AS conversation

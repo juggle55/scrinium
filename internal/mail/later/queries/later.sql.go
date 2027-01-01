@@ -461,25 +461,6 @@ func (q *Queries) PutAway(ctx context.Context, arg PutAwayParams) (int64, error)
 	return id, err
 }
 
-const renamedFolder = `-- name: RenamedFolder :one
-SELECT b.id, b.name FROM mailboxes AS b JOIN mail_settings AS s ON s.account_id = b.account_id
-WHERE s.account_id = ?1 AND b.role IS NULL AND b.uidvalidity = s.later_validity AND EXISTS (
-    SELECT 1 FROM messages AS m JOIN later AS l ON l.message_id = m.message_id WHERE m.mailbox_id = b.id AND l.account_id = s.account_id AND l.state <> 'back' AND l.message_id <> '') LIMIT 1
-`
-
-type RenamedFolderRow struct {
-	ID   int64
-	Name string
-}
-
-// The folder for later after another program has renamed it: it has the same UIDVALIDITY and what was put away.
-func (q *Queries) RenamedFolder(ctx context.Context, accountID int64) (RenamedFolderRow, error) {
-	row := q.db.QueryRowContext(ctx, renamedFolder, accountID)
-	var i RenamedFolderRow
-	err := row.Scan(&i.ID, &i.Name)
-	return i, err
-}
-
 const returned = `-- name: Returned :many
 SELECT l.id, m.id AS cached, COALESCE(m.conversation, 0) AS conversation, m.received_at
 FROM later AS l JOIN messages AS m ON m.id = (SELECT x.id FROM messages AS x JOIN mailboxes AS b ON b.id = x.mailbox_id
@@ -578,29 +559,11 @@ func (q *Queries) SetReturning(ctx context.Context, id int64) error {
 	return err
 }
 
-const setRole = `-- name: SetRole :exec
-UPDATE mailboxes SET role = 'later' WHERE id = ?
-`
-
-func (q *Queries) SetRole(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, setRole, id)
-	return err
-}
-
 const setTold = `-- name: SetTold :exec
 UPDATE later SET told = 1 WHERE id = ?
 `
 
 func (q *Queries) SetTold(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, setTold, id)
-	return err
-}
-
-const setValidity = `-- name: SetValidity :exec
-UPDATE mail_settings SET later_validity = (SELECT b.uidvalidity FROM mailboxes AS b WHERE b.account_id = mail_settings.account_id AND b.role = 'later') WHERE mail_settings.account_id = ?
-`
-
-func (q *Queries) SetValidity(ctx context.Context, accountID int64) error {
-	_, err := q.db.ExecContext(ctx, setValidity, accountID)
 	return err
 }

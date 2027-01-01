@@ -606,6 +606,9 @@ var everything = []string{
 	// With the first user, in both directions. It is about the one who is deleted.
 	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT ?1, id, 'mailbox', ?1, 'read', '' FROM users WHERE id <> ?1 LIMIT 1`,
 	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT user_id, ?1, 'mailbox', b.id, 'read', '' FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE user_id <> ?1 LIMIT 1`,
+	`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT ?1, ?1, id, 'Family', '', '' FROM users WHERE id <> ?1 LIMIT 1`,
+	`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT user_id, id, ?1, 'Family', '', '' FROM accounts WHERE user_id <> ?1 LIMIT 1`,
+	`INSERT INTO seen_again (mailbox_id, message_id, user_id) VALUES (?1, 'id', ?1)`,
 	`INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES ('', ?1, ?1, 'me', 'mailbox', ?1, 'INBOX', 'seen', 1)`,
 	`UPDATE users SET invitation_calendar = ?1, passkey_handle = randomblob(32) WHERE id = ?1`,
 }

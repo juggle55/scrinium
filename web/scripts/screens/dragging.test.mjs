@@ -32,6 +32,14 @@ const contact = (id) => `document.querySelector('[data-list] li[data-contact="${
 const cell = (part, name) => `[...document.querySelectorAll("section")].find((s) => s.ariaLabel === "${part}" && visible(s)).querySelector('span[title="${name}"]').closest(".group\\\\/row")`;
 
 describe("dragging", { concurrency: 4 }, () => {
+/** Waits until a list does not scroll any more: it goes on for a moment after the finger has left its edge, and what is measured then is wrong. */
+const atRest = async (page, list) => {
+  for (let was, now; was === undefined || was !== now; ) {
+    was = now;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    now = await ask(page, `${list}.scrollTop`);
+  }
+};
 inBrowser("a message onto a folder, and back", "/mailbox/100", { ...wide, height: 1000 }, async (page, api) => {
   await until(page, rows);
   const [one, two] = await first(page, 2);
@@ -192,7 +200,7 @@ inBrowser("resting on a closed account opens it, and near the end the column scr
   await until(page, `${column}.scrollTop === 0`);
   // Away from the edge first, or it would go on scrolling, and the folder would not be where it was.
   await page.mouse(["move", x + 60, 250], ["move", x + 60, 255]);
-  await until(page, `(() => { const { scrollTop } = ${column}; const same = window.rested === scrollTop; window.rested = scrollTop; return same; })()`);
+  await atRest(page, column);
   await ask(page, `${folder("Papierkorb", "Work")}.scrollIntoView({ block: "center" })`);
   await carry(page, folder("Papierkorb", "Work"));
   await until(page, `${lit} === "Papierkorb"`);
@@ -330,6 +338,7 @@ inBrowser("on a phone, a closed account opens under a finger that rests, and the
   await page.fingers([[60, box - 30]]);
   await until(page, `${account("Work")}.getBoundingClientRect().bottom < ${box - 60}`);
   await page.fingers([[60, 250]]);
+  await atRest(page, list);
   await over(page, account("Work"));
   await until(page, `${account("Work")}.querySelector("[aria-expanded]").ariaExpanded === "true"`);
   await page.fingers([[60, 250]]);

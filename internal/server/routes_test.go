@@ -131,6 +131,8 @@ var routes = map[string][]routeCall{
 		{path: "/api/v1/shares/addressbook/$book/$ownUser", body: `{"permission":"write"}`, code: "noCalendar", writes: true},
 	},
 	"DELETE /api/v1/shares/{kind}/{id}/{user}": {{path: "/api/v1/shares/mailbox/$mailbox/$ownUser", code: "noFolder", writes: true}},
+	"GET /api/v1/shares/ended":                 nil,
+	"DELETE /api/v1/shares/ended/{id}":         {{path: "/api/v1/shares/ended/$ended", code: "noShare", writes: true}},
 	"GET /api/v1/shared":                       nil,
 	"PATCH /api/v1/shared/{id}":                {{path: "/api/v1/shared/$received", body: `{"hidden":true}`, code: "noShare", writes: true}},
 
@@ -590,12 +592,14 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 		`INSERT INTO users (id, name, password_hash) VALUES (3, 'carol', '')`,
 		`INSERT INTO accounts (id, user_id, name, color) VALUES (999, 3, 'carol-secret', ''); INSERT INTO logins (id, account_id, username) VALUES (999, 999, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (999, 999, 'carol@x.test', '', '')`,
 		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (31, 3, 1, 'account', 999, 'read', ''), (32, 3, 2, 'account', 999, 'read', '')`,
+		`INSERT INTO ended_shares (id, owner_id, account_id, grantee_id, folder, since, at) SELECT 40 + user_id, user_id, MIN(id), 3, 'secret', '', '' FROM accounts WHERE user_id < 3 GROUP BY user_id`,
 	} {
 		if _, err := s.db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}
 	}
 	alice["$received"], bob["$received"] = "31", "32"
+	alice["$ended"], bob["$ended"] = "41", "42"
 	s.waitCalendars(s.alice, davstore.Idle, "Work")
 	s.waitCalendars(s.bob, davstore.Idle, "Work")
 	s.opts.DAVSync.Close()

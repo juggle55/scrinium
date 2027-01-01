@@ -184,10 +184,20 @@ func (m *Manager) changeFolders(ctx context.Context, accountID int64, change fun
 		if err != nil {
 			return err
 		}
+		// What other programs have done comes first, because only that is news for the user.
+		renamed, err := recognizeFolders(ctx, m.cache, accountID, c, folders)
+		if err != nil {
+			return err
+		}
+		_, before, err := m.cache.SyncFolders(ctx, accountID, folders)
+		if err != nil {
+			return err
+		}
 		result := change(c, folders)
 		if folders, err = c.listFolders(); err == nil {
-			_, changed, err = m.cache.SyncFolders(ctx, accountID, folders)
+			changed, err = m.cache.FoldersDeleted(ctx, accountID, folders)
 		}
+		changed = slices.Concat(renamed, before, changed)
 		if err != nil { // that does not undo the change, and the next sync asks again
 			slog.Warn("cannot list the folders after a change", "account", accountID, "err", err)
 		}

@@ -214,6 +214,36 @@ func (s *Store) End(ctx context.Context, owner int64, t Target, grantee int64) e
 	return err
 }
 
+// Ended is a share of a folder that has ended without its owner: another program has deleted the
+// folder, or put another one in its place.
+type Ended struct {
+	ID        int64  `json:"id"`
+	AccountID int64  `json:"accountId"`
+	Folder    string `json:"folder"`
+	With      string `json:"with"`
+	Since     string `json:"since"`
+	At        string `json:"at"`
+}
+
+// Ended returns those that the owner has not read yet, oldest first.
+func (s *Store) Ended(ctx context.Context, owner int64) ([]Ended, error) {
+	rows, err := s.q.Ended(ctx, owner)
+	list := []Ended{}
+	for _, r := range rows {
+		list = append(list, Ended{ID: r.ID, AccountID: r.AccountID, Folder: r.Folder, With: r.Name, Since: r.Since, At: r.At})
+	}
+	return list, err
+}
+
+// ForgetEnded is for an owner who has read it.
+func (s *Store) ForgetEnded(ctx context.Context, owner, id int64) error {
+	n, err := s.q.ForgetEnded(ctx, queries.ForgetEndedParams{ID: id, OwnerID: owner})
+	if err == nil && n == 0 {
+		return ErrNoShare
+	}
+	return err
+}
+
 // With returns what others share with a user.
 func (s *Store) With(ctx context.Context, userID int64) ([]Received, error) {
 	rows, err := s.q.SharedWith(ctx, userID)

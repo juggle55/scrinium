@@ -63,6 +63,8 @@ func (s *server) routes() []route {
 		{"GET /api/v1/shares/{kind}/{id}", users, answers(s.getShares)},
 		{"PUT /api/v1/shares/{kind}/{id}/{user}", users, does(s.putShare)},
 		{"DELETE /api/v1/shares/{kind}/{id}/{user}", users, does(s.endShare)},
+		{"GET /api/v1/shares/ended", users, answers(s.listEnded)},
+		{"DELETE /api/v1/shares/ended/{id}", users, does(s.forgetEnded)},
 		{"GET /api/v1/shared", users, answers(s.listReceived)},
 		{"PATCH /api/v1/shared/{id}", users, does(s.changeReceived)},
 

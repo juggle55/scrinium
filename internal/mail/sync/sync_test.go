@@ -61,6 +61,8 @@ type env struct {
 	onMove   func() error
 	// onSelect can change what the server says about a folder that is opened.
 	onSelect func(mailbox string, data *imap.SelectData)
+	// validity is the UIDVALIDITY of all folders, if set. Some servers give the same to several.
+	validity atomic.Uint32
 	// onStore runs after flags were changed.
 	onStore func(flags *imap.StoreFlags) error
 	// afterList runs once, when the server knows its answer but has not given it yet.
@@ -165,8 +167,19 @@ func (s searchHook) Store(w *imapserver.FetchWriter, set imap.NumSet, flags *ima
 
 func (s searchHook) Select(name string, o *imap.SelectOptions) (*imap.SelectData, error) {
 	data, err := s.Session.Select(name, o)
+	if v := s.env.validity.Load(); v != 0 && err == nil {
+		data.UIDValidity = v
+	}
 	if f := s.env.onSelect; f != nil && err == nil {
 		f(name, data)
+	}
+	return data, err
+}
+
+func (s searchHook) Status(name string, o *imap.StatusOptions) (*imap.StatusData, error) {
+	data, err := s.Session.Status(name, o)
+	if v := s.env.validity.Load(); v != 0 && err == nil && o.UIDValidity {
+		data.UIDValidity = v
 	}
 	return data, err
 }

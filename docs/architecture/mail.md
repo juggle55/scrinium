@@ -42,8 +42,8 @@
   - **Deleted messages:** if the number of messages differs from the cache
     once the new ones are loaded, compare all UIDs. go-imap does not support
     QRESYNC, and this works on every server.
-  - If `uidvalidity` changes, drop the folder's cached messages and resync. A
-    renamed folder counts as a new one.
+  - If `uidvalidity` changes, or `uidnext` goes back, drop the folder's cached messages and resync.
+    See "Folders of other programs" for what becomes of shares and of what was read here.
   - Changing an account's server or user name drops its cache too.
   - After an error the worker waits from ten seconds up to 15 minutes. A
     refused login stops it until the account is edited or Scrinium restarts;
@@ -183,7 +183,7 @@ Lists show the start of each text. The sync loads it after the message itself
 
 - **A folder that is renamed or moved here keeps its id,** and so do those inside, with their messages, shares and
   what was read here. After the server has confirmed, `cache.Rename` changes the names in one transaction, also
-  that of the chosen archive and the places of draft copies. A folder that another program renames is still a new one.
+  that of the chosen archive and the places of draft copies.
 - **Nothing else syncs the account meanwhile:** `Manager.hold` stops its worker, as `Change` does, but leaves the other
   accounts alone while the mail server is asked. If the connection breaks after `RENAME`, a new one asks which name
   exists.
@@ -217,3 +217,22 @@ Lists show the start of each text. The sync loads it after the message itself
   - In what others share, the keyword is on the owner's server. Each user has their own names for it.
 - **IMAP4rev1, also where a server has IMAP4rev2** (`useRev1` in `internal/mail/connect`). For the new one, go-imap writes names of folders in UTF-8, but still takes `&` for
   the start of UTF-7: one folder "Rock & Roll" on Dovecot 2.4 kept the whole account from syncing. Nothing else in Scrinium needs IMAP4rev2.
+
+## Folders of other programs (M20)
+
+`internal/mail/sync/same.go` decides whether a folder on the server is one that Scrinium knows, because shares and
+what was read here hang from it. The name proves nothing, and neither does `uidvalidity` alone: GreenMail
+gives the same to all folders that are made within a second.
+
+- **The proof are messages:** the five newest and the five oldest with a Message-ID. At least half of them, and no fewer than
+  three, have to be there again (all, if there are fewer). If a UID belongs to another message now, it is another folder.
+- **Renamed:** only if a folder is missing and another one is new, those with the same `uidvalidity` are opened and compared by
+  UID. If two could be it, neither is. Every folder proves it by itself; an empty one goes along with the one
+  that it is inside of. An empty folder alone counts as a new one.
+- **The same name with new UIDs,** such as after restoring it: the messages are looked for by Message-ID before the cache is
+  emptied. If it is the same folder, what was read here waits in `seen_again` until they are loaded, also across a
+  restart. If not, its shares end in the same transaction.
+- **An error decides nothing:** if the connection breaks, everything stays until the next round.
+- **After asking, the folder is opened again.** Messages may have arrived in between, and the folder would look complete without them.
+
+Whether this is worth its code is in [To reconsider](../reconsider.md).

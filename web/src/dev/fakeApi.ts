@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import type {
   Account, AccountChange, AccountIcon, AccountOrder, AccountStatus, AccountTestResult, ActionRequest, ActionResults, AuthServer, BirthdaySettings, Calendar, CalendarServerOf, MailServerOf, ContactDetails, ContactGroup,
-  ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccountStatus, DAVSettings, Draft, DraftContent, DraftSummary, DuplicateContacts, FolderContents,
+  ContactMessage, ConversationMessage, CreatedFolder, CurrentImport, DAVAccountStatus, DAVSettings, Draft, DraftContent, DraftSummary, DuplicateContacts, EndedShare, FolderContents,
   FolderLimit, FolderMarked, FolderPlace, FolderProgress, FolderToEmpty, FolderUnmark, FoundCalendarServer, FoundMailServer, FoundEvents, Locale, LoginEntry, Mailbox, Message, MessageDetail, MessagePage,
   Confirmation, KeyOffer, NewAccount, Protection, NewPasskeyRequest, NewSender, NewTag, NewTemplate, Newsletter, NotificationSettings, OtherUser, OutboxItem, PasskeySettings, PasswordChange, Preferences,
   ReceivedShare, RenamedFolder, RichText, Role, SearchRequest, SendRequest, SendResponse, Sender, SenderChange, ServerText, Share, ShareChange, ShareLogEntry, Sharing,
@@ -95,6 +95,8 @@ export type Options = {
   sharedIcon?: AccountIcon;
   /** Who has something of Robin already, by "kind/id". */
   shares?: Record<string, Share[]>;
+  /** What is not shared any more because of another program. */
+  endedShares?: EndedShare[];
   /** What others have changed, everywhere. */
   shareLog?: ShareLogEntry[];
   /** Anna shares a calendar and an address book to change, and Tom a calendar to read. */
@@ -193,7 +195,7 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, keys, otherKeys = [], protections = {}, offers = {}, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyMessages = 0, manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, keys, otherKeys = [], protections = {}, offers = {}, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, endedShares = [], shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyMessages = 0, manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), ...asForAll, dav: null,
@@ -667,7 +669,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }
     }
     // The kind in it is no number.
-    const [, kind, target, whom] = /^\/shares\/(\w+)\/(\d+)(?:\/(\d+))?$/.exec(path) ?? [];
+    const [, kind, target, whom] = /^\/shares\/(?!ended)(\w+)\/(\d+)(?:\/(\d+))?$/.exec(path) ?? [];
     if (kind) {
       const key = `${kind}/${target}`;
       const list = shares.get(key) ?? [];
@@ -688,6 +690,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
 
       case "GET /preferences": return settings;
       case "GET /users": return people.people.filter((u) => u.id !== people.whoAmI().id && !u.locked).map(({ id, name }): OtherUser => ({ id, name }));
+      case "GET /shares/ended": return endedShares;
+      case "DELETE /shares/ended/#": endedShares = endedShares.filter((s) => s.id !== Number(path.split("/").at(-1))); publish("shares.changed", {}); return null;
       case "GET /shared": return received;
       case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); publish("shares.changed", {}); return null;
       case "PATCH /preferences": return Object.assign(settings, body);

@@ -537,6 +537,8 @@
     "end": "Nicht mehr teilen",
     "endOne": "Nicht mehr mit {name} teilen",
     "locked": "gesperrt",
+    "ended": "„{folder}“ war vom {since} bis {at} mit {name} geteilt. Das ist vorbei, weil ein anderes Programm diesen Ordner gelöscht oder durch einen anderen ersetzt hat.",
+    "endedRead": "Verstanden",
     "log": "Was andere geändert haben",
     "logEmpty": "Nichts in den letzten 90 Tagen.",
     "logNote": "Bleibt 90 Tage, ohne Betreff und Text.",

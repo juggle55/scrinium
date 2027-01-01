@@ -118,6 +118,8 @@ export const othersQuery = queryOptions({ queryKey: ["others"], queryFn: api.lis
 export const sharesKey = ["shares"];
 /** With whom something of the user is shared. */
 export const sharesQuery = (kind: ShareKind, id: number) => queryOptions({ ...announced, queryKey: [...sharesKey, kind, id], queryFn: () => api.getShares(kind, id) });
+/** Shares that have ended because of another program, until the user has read that. */
+export const endedSharesQuery = queryOptions({ ...announced, queryKey: [...sharesKey, "ended"], queryFn: api.listEnded });
 /** What others share with the user. */
 export const receivedQuery = queryOptions({ ...announced, queryKey: ["received"], queryFn: api.listReceived });
 /** What others have changed, in the dialog of the owner. */

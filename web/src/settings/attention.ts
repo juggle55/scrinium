@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Account, AccountStatus } from "../api";
 import { useStatuses } from "../frame/statuses";
 import { withDAV } from "../accounts.ts";
-import { accountsQuery, addressBooksQuery, calendarsQuery, passkeysQuery } from "../queries";
+import { accountsQuery, addressBooksQuery, calendarsQuery, endedSharesQuery, passkeysQuery } from "../queries";
 import type { AreaId } from "./areas.ts";
 
 /** Its address has no name yet, and the user has not said that this is right. */
@@ -20,9 +20,10 @@ export function useAttention(): Set<AreaId> {
   const connected = withDAV(accounts).length > 0;
   const calendars = useQuery({ ...calendarsQuery, enabled: connected }).data;
   const books = useQuery({ ...addressBooksQuery, enabled: connected }).data;
+  const ended = useQuery(endedSharesQuery).data ?? [];
   const passkeys = useQuery(passkeysQuery).data?.passkeys;
   const waiting: { [area in AreaId]?: boolean } = {
-    accounts: accounts.some((a) => accountWaits(a, statuses.get(a.id))) || [...(calendars?.statuses ?? []), ...(books?.statuses ?? [])].some((s) => s.state === "stopped"),
+    accounts: ended.length > 0 || accounts.some((a) => accountWaits(a, statuses.get(a.id))) || [...(calendars?.statuses ?? []), ...(books?.statuses ?? [])].some((s) => s.state === "stopped"),
     security: passkeys?.some((p) => p.copied),
   };
   return new Set((Object.keys(waiting) as AreaId[]).filter((id) => waiting[id]));

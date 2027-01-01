@@ -43,7 +43,7 @@ func contents(t testing.TB, path string) map[string][]dbtest.Row {
 
 // gone are the columns that later versions no longer have.
 var gone = map[string][]string{
-	"messages": {"sent_at", "modseq"}, "mailboxes": {"subscribed"}, "outbox": {"error"}, "push_devices": {"last_sent_at"},
+	"accounts": {"later_validity"}, "messages": {"sent_at", "modseq"}, "mailboxes": {"subscribed"}, "outbox": {"error"}, "push_devices": {"last_sent_at"},
 }
 
 // compare finds every row of before again in after, with the same values in the columns that are

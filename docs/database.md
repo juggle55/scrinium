@@ -92,6 +92,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 | `conversation_ids` | cache | which message ids belong together | account | 5 MB. Once a day, those of conversations without any message |
 | `addresses` | cache | suggestions while writing | account | 1 MB. Stays when the message goes, on purpose |
 | `seen_here` | only copy | what someone has read where Scrinium must not say so on the server | user, message | with the message |
+| `seen_again` | only copy | `seen_here` of a folder that the server has given new UIDs | mailbox, user | until the messages of the folder are loaded again. Names them by Message-ID |
 | `image_senders` | only copy | whose images are loaded without asking | user | has a limit |
 | `unsubscribed` | only copy | which newsletters someone has ended | user | a row each |
 | `drafts` | only copy | what is being written | user | those nobody typed into after a day, those with a newer version elsewhere after a week, once the user writes again |
@@ -125,6 +126,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 | Table | What for | Belongs to | How large, and what cleans it up |
 |-------|----------|------------|----------------------------------|
 | `shares` | who shares what with whom, and what the other one has chosen for it | owner, grantee and target | a row each |
+| `ended_shares` | shares of folders that have ended because another program has deleted or replaced the folder | owner, account and grantee | until the owner has read it |
 | `share_log` | what others have changed | owner | after 90 days. Outlives the share, so it has names of that time |
 
 **Views:** `collections` (`dav_collections`, and whether something can be changed there: that takes the server, the user and the account to agree), `working_admins` (who can manage users), `working_shares` (shares that count, because nobody is locked), and

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -458,12 +459,27 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 		return nil, err
 	}
 	changed := false
-	if mark != (cache.Bookmark{}) && mark.UIDValidity != sel.UIDValidity {
-		// All UIDs we know now mean something else.
-		if err := w.cache.Clear(ctx, box.ID); err != nil {
+	anew, same, err := w.beginsAnew(ctx, c, box, mark, sel)
+	if err != nil {
+		return nil, err
+	}
+	if anew {
+		if same {
+			// Messages may have arrived before they were searched for. What is loaded next must not be older than
+			// that, or else the folder looks complete without them, and what was read of them is forgotten.
+			asked := sel.UIDValidity
+			if sel, err = c.Select(box.Name, &imap.SelectOptions{ReadOnly: true, CondStore: c.condStore}).Wait(); err != nil {
+				return nil, err
+			}
+			if sel.UIDValidity != asked {
+				return nil, fmt.Errorf("%q was replaced while it was looked at", box.Name)
+			}
+		}
+		// Before anything of it is loaded, so that nobody sees it who may not.
+		if err := w.cache.BeginAgain(ctx, box.ID, sel.UIDValidity, same); err != nil {
 			return nil, err
 		}
-		mark, changed = cache.Bookmark{}, true
+		mark, changed = cache.Bookmark{UIDValidity: sel.UIDValidity}, true
 	}
 	if mark.UIDValidity == 0 {
 		if err := w.cache.StartValidity(ctx, box.ID, sel.UIDValidity); err != nil {
@@ -538,6 +554,9 @@ func (w *worker) syncBox(ctx context.Context, c *conn, box cache.SyncBox) (missi
 	err = w.cache.SetBookmark(ctx, box.ID, cache.Bookmark{
 		UIDValidity: sel.UIDValidity, UIDNext: next, HighestModSeq: sel.HighestModSeq,
 	})
+	if err == nil && len(missing) == 0 {
+		err = w.cache.Loaded(ctx, box.ID)
+	}
 	if changed {
 		w.mailboxChanged(box.ID)
 	}
@@ -651,8 +670,8 @@ func (w *worker) backfill(ctx context.Context, c *conn, box cache.SyncBox, mu sy
 	if err != nil {
 		return false, err
 	}
-	if mark.UIDValidity != sel.UIDValidity {
-		return true, nil // the next sync clears the folder
+	if mark.UIDValidity != sel.UIDValidity || sel.UIDNext != 0 && uint32(sel.UIDNext) < mark.UIDNext {
+		return true, nil // the next sync finds out whether it still is the same folder
 	}
 	missing, _, err := w.compareUIDs(ctx, c, box.ID)
 	if err != nil {
@@ -671,7 +690,7 @@ func (w *worker) backfill(ctx context.Context, c *conn, box cache.SyncBox, mu sy
 			return false, err
 		}
 	}
-	return true, nil
+	return true, w.cache.Loaded(ctx, box.ID)
 }
 
 func (w *worker) loadBatch(ctx context.Context, c *conn, mailboxID int64, uids []imap.UID, mu sync.Locker) error {
@@ -699,11 +718,15 @@ func (w *worker) syncFolders(ctx context.Context, c *conn) (inbox cache.SyncBox,
 	if err != nil {
 		return inbox, nil, err
 	}
+	renamed, err := recognizeFolders(ctx, w.cache, w.id, c, folders)
+	if err != nil {
+		return inbox, nil, err
+	}
 	boxes, changed, err := w.cache.SyncFolders(ctx, w.id, folders)
 	if err != nil {
 		return inbox, nil, err
 	}
-	for _, id := range changed {
+	for _, id := range append(renamed, changed...) {
 		w.mailboxChanged(id)
 	}
 	for _, b := range boxes {

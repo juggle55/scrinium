@@ -1789,6 +1789,8 @@ export type Texts = {
     contacts: (args: { n: number }) => string;
     end: string;
     endOne: (args: { name: string }) => string;
+    ended: (args: { folder: string; name: string; since: string; at: string }) => string;
+    endedRead: string;
     entry: (args: { who: string; what: string; action: string }) => string;
     entryIn: (args: { who: string; what: string; action: string; folder: string }) => string;
     events: (args: { n: number }) => string;

@@ -81,6 +81,7 @@ var whenReadOnly = map[string][]string{
 	// See TestSharesOfReadOnly.
 	"PUT /api/v1/shares/{kind}/{id}/{user}":    {"onlySharedToRead"},
 	"DELETE /api/v1/shares/{kind}/{id}/{user}": {onlyHere},
+	"DELETE /api/v1/shares/ended/{id}":         {onlyHere},
 	"PATCH /api/v1/shared/{id}":                {onlyHere},
 
 	// The settings of the account can change, also that it is read-only.

@@ -604,7 +604,7 @@ func removeMail(ctx context.Context, q *queries.Queries, id int64) error {
 	if err := errors.Join(q.DetachDrafts(ctx, number(id)), q.EndMailShares(ctx, number(id))); err != nil {
 		return err
 	}
-	for _, forget := range []func(context.Context, int64) error{q.ForgetSenders, q.ForgetConversationIDs, q.ForgetLater, q.ForgetAwaited, q.DeleteMailSettings} {
+	for _, forget := range []func(context.Context, int64) error{q.ForgetSenders, q.ForgetConversationIDs, q.ForgetLater, q.ForgetAwaited, q.ForgetEndedShares, q.DeleteMailSettings} {
 		if err := forget(ctx, id); err != nil {
 			return err
 		}

@@ -97,3 +97,16 @@ test("what was loaded counts as long as the page hears of changes, and while it 
   watch.hello("a-3");
   assert.ok(watch.hears());
 });
+
+test("an attempt to connect that fails or is given up does not end the patience for the first connection", () => {
+  const { watch, reloads } = setUp();
+  watch.answered("a-3");
+  watch.lost();
+  assert.ok(watch.hears());
+  watch.hello("a-3");
+  assert.equal(reloads(), 0);
+  watch.forget();
+  watch.lost();
+  mock.timers.tick(10_001);
+  assert.equal(watch.hears(), false);
+});

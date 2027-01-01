@@ -40,7 +40,7 @@ func TestSyncAfterMove(t *testing.T) {
 	}
 	save(false, 2)
 	// With a new validity, the UID can be that of another message.
-	if err := e.store.Clear(t.Context(), from); err != nil {
+	if err := e.store.BeginAgain(t.Context(), from, 2, true); err != nil {
 		t.Fatal(err)
 	}
 	save(true, 1, 2)

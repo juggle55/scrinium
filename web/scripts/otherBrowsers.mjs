@@ -155,7 +155,8 @@ class Page {
     // Whoever leaves a page while it loads another one ends that, and here the page still hears of it.
     page.on("domcontentloaded", () => (this.#complaints = this.#complaints.filter((c) => !c.includes("a page is missing"))));
     page.on("dialog", async (dialog) => {
-      await (this.#refusing ? dialog.dismiss() : dialog.accept()).catch(() => {});
+      const closed = new Promise((resolve) => page.once("close", resolve)); // a window that goes may not answer any more
+      await Promise.race([(this.#refusing ? dialog.dismiss() : dialog.accept()).catch(() => {}), closed]);
       this.#questions.push(dialog.type()); // only now, because until then the page cannot ask the server for anything
     });
   }

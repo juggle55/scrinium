@@ -201,14 +201,26 @@ export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
 
-/** Shows a change before the server has confirmed it, and then what is true. */
+/** What is on its way to the server, by what it changes. */
+const saving = new Map<string, Promise<unknown>>();
+
+/**
+ * Shows a change before the server has confirmed it, and then what is true. Changes of the same wait for each other, because
+ * two requests at once can arrive in the other order, and the first one would win.
+ */
 export async function updateNow<T>(queryKey: DataTag<string[], T, Error>, change: (old: T) => T, save: () => Promise<unknown>) {
-  await queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData<T>(queryKey, (old) => old && change(old));
+  const name = JSON.stringify(queryKey);
+  const before = saving.get(name)?.catch(() => {}); // whoever asked for it hears of that
+  const shown = queryClient.cancelQueries({ queryKey }).then(() => queryClient.setQueryData<T>(queryKey, (old) => old && change(old)));
+  const mine = Promise.all([before, shown]).then(save);
+  saving.set(name, mine);
   try {
-    await save();
+    await mine;
   } finally {
-    void queryClient.invalidateQueries({ queryKey });
+    if (saving.get(name) === mine) { // until then, an answer would not have the last change
+      saving.delete(name);
+      void queryClient.invalidateQueries({ queryKey });
+    }
   }
 }
 

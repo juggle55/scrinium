@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { notify } from "../actions";
 import { api, ApiError, type AddressBook, type ContactDetails, type ContactKind, type ContactRefusal, type SavedContact } from "../api";
 import { formatDay } from "../calendar/format.ts";
@@ -15,11 +15,12 @@ import { useCollectionLabel } from "../davStatus";
 import { Button } from "../ui/Button";
 import { Field, Input, Select, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
+import { useLoadedOnce } from "../useLoadedOnce";
 import { useUnsaved } from "../unsaved";
 import Avatar from "./Avatar";
 import { addressLines } from "./contacts.ts";
 import { birthday } from "./ContactDetails";
-import { changed, contactKeeper, type FormState, type Input as Entered } from "./edit.ts";
+import { changed, contactFormKey, contactKeeper, type FormState, type Input as Entered } from "./edit.ts";
 import {
   applied, changes, isDirty, kinds, newAddress, newEntry, newValues, toBirthday, toNewContact, toValues,
   type AddressValue, type EntryValue, type Lists, type TextField, type Values,
@@ -42,12 +43,10 @@ export default function ContactForm(props: Props) {
   const [restored] = useState(() => contactKeeper.get(form.restore));
   // Loaded once: what changes meanwhile must not change the input. The server
   // notices it when saving.
-  const contact = useQuery({
-    queryKey: ["contactForm", form.edit],
+  const contact = useLoadedOnce({
+    queryKey: [...contactFormKey, form.edit],
     queryFn: () => api.getContact(form.edit!),
     enabled: form.edit !== undefined && !restored,
-    staleTime: Infinity,
-    gcTime: 0,
   });
   const close = useRef(() => props.onDone());
   const writable = addressBooks.filter((b) => !b.readOnly);
@@ -65,7 +64,7 @@ export default function ContactForm(props: Props) {
   } else if (contact.data) {
     const values = toValues(contact.data);
     body = <Fields {...props} close={close} addressBooks={sameAccount(writable, contact.data.addressBookId)} input={{ before: values, values, contact: contact.data }} />;
-  } else if (contact.isError) {
+  } else if (contact.error) {
     body = <NotLoaded error={contact.error} gone={t.contacts.gone} />;
   }
   return (
@@ -84,13 +83,17 @@ function Fields({ form, addressBooks, onDone, onRestore, input, close }: Props &
   const [first] = useState(input);
   const [v, setValues] = useState(input.values);
   const set = (patch: Partial<Values>) => setValues((old) => ({ ...old, ...patch }));
+  // The mutation learns of a new mutationFn a moment after the page shows new values. A photo comes by itself, and whoever
+  // saves in that moment would save without it.
+  const latest = useRef(v);
+  latest.current = v;
   const { edit, prefill } = form;
   // A name that came with a message is worth saving as it is.
   const dirty = isDirty(first.before, v);
 
   const save = useMutation({
     mutationFn: ({ etag = first.contact?.etag, anew = false }: Attempt): Promise<SavedContact> =>
-      edit !== undefined && !anew ? api.updateContact(edit, { ...changes(first.before, v), etag }) : api.createContact(toNewContact(v)),
+      edit !== undefined && !anew ? api.updateContact(edit, { ...changes(first.before, latest.current), etag }) : api.createContact(toNewContact(latest.current)),
     onSuccess: ({ contact, warning }) => {
       if (edit === undefined) {
         lastBook = contact.addressBookId;

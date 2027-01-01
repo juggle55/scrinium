@@ -25,6 +25,7 @@ import { daysOf } from "./sendLater.ts";
 import { exchangeInRich, exchangeSignature } from "./signature";
 import { useStoreFirst } from "./storeFirst";
 import { needsPassphrase, unlockFirst } from "./unlocking";
+import { useLoadedOnce } from "./useLoadedOnce";
 import { Attachment } from "./ui/Attachment";
 import { Button } from "./ui/Button";
 import { errorBox } from "./ui/classes";
@@ -46,15 +47,13 @@ type Props = {
 
 /** Writes a message, in the place of what is open otherwise. Remount it to switch to another draft. */
 export default function Compose({ id, aside = false, alone = false }: Props) {
-  const query = useQuery({
+  const { data: draft, error, refetch } = useLoadedOnce({
     queryKey: draftKey(id),
     queryFn: () => loadDraft(id),
-    staleTime: Infinity, // while it is open, only this page changes it
-    gcTime: 0,
     retry: (count, err) => count < 2 && !isNotFound(err),
   });
   const covered = useKeyboard();
-  const newer = query.data && query.data.id !== id ? query.data.id : undefined;
+  const newer = draft && draft.id !== id ? draft.id : undefined;
   useEffect(() => {
     if (newer) {
       openDraft(newer);
@@ -67,19 +66,19 @@ export default function Compose({ id, aside = false, alone = false }: Props) {
       style={{ paddingBottom: covered || undefined }}
       className={`flex min-h-0 w-full min-w-0 flex-col bg-surface-read ${aside ? "lg:box-border lg:w-[clamp(26.5rem,40%,32rem)] lg:shrink-0 lg:border-l lg:border-line" : "flex-1"}`}
     >
-      {query.isError && (
+      {error && (
         <div className="space-y-3 p-6">
           <h1 className="sr-only">{t.compose.form}</h1>
           <p role="alert" className={errorBox}>
-            {isNotFound(query.error) ? t.compose.missing : query.error.message}
+            {isNotFound(error) ? t.compose.missing : error.message}
           </p>
           <div className="flex flex-wrap gap-2">
-            {!isNotFound(query.error) && <Button onClick={() => void query.refetch()}>{t.message.tryAgain}</Button>}
+            {!isNotFound(error) && <Button onClick={() => void refetch()}>{t.message.tryAgain}</Button>}
             <Button onClick={closeDraft}>{t.compose.back}</Button>
           </div>
         </div>
       )}
-      {query.data && !newer && <Editor draft={query.data} covered={covered} aside={aside} alone={alone} />}
+      {draft && !newer && <Editor draft={draft} covered={covered} aside={aside} alone={alone} />}
     </Region>
   );
 }
@@ -93,8 +92,9 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   const screen = useScreen();
   const phone = screen === "phone";
   const accounts = useQuery(mailAccountsQuery);
-  const [content, setContent] = useState<DraftContent>(() => contentOf(draft));
-  const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
+  // What was loaded can be older than what is kept here, if the form was left a moment ago.
+  const [content, setContent] = useState<DraftContent>(() => contentOf(storing.unsavedOf(id) ?? draft));
+  const [showCopies, setShowCopies] = useState(content.cc !== "" || content.bcc !== "");
   const status = storing.useStatus(id);
   const unsaved = storing.isUnsaved(id);
   const { waiting, stuck, release, hold } = useStoreFirst(id, unsaved);

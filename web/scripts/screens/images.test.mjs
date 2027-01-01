@@ -33,7 +33,9 @@ const make = `window.make = async (name, type, width, height, { photo = false, h
   return new File([data], name, { type });
 };
 window.pick = (files) => { const d = new DataTransfer(); files.forEach((f) => d.items.add(f)); const i = document.querySelector("[data-image-picker]"); i.files = d.files; i.dispatchEvent(new Event("change", { bubbles: true })); };
-window.pasteFiles = (target, files, texts = {}) => { const d = new DataTransfer(); files.forEach((f) => d.items.add(f)); for (const [k, v] of Object.entries(texts)) d.setData(k, v); target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); };
+window.pasteFiles = (target, files, texts = {}) => { const d = new DataTransfer(); files.forEach((f) => d.items.add(f)); for (const [k, v] of Object.entries(texts)) d.setData(k, v); clip("paste", target, d); };
+// Firefox makes a ClipboardEvent only with data of its own.
+window.clip = (type, target, clipboardData) => { target.dispatchEvent(Object.defineProperty(new Event(type, { bubbles: true, cancelable: true }), "clipboardData", { value: clipboardData })); };
 1`;
 const pick = (page, ...files) => page.run(`Promise.all([${files.join(", ")}].map((f) => make(...f))).then(pick)`);
 const cat = '["cat.png", "image/png", 300, 200]';
@@ -80,6 +82,23 @@ inBrowser("a photo becomes smaller, stands upright, and does not say where it wa
   await click(page, "Schließen");
   await until(page, "!document.querySelector('[data-compose]')");
   assert.deepEqual(images(api).map((i) => [i.alt, i.size]), [["A cat", "medium"]]);
+}, formatted);
+
+inBrowser("an input method writes below a chosen image, and never in its place", "/mailbox/100", none, async (page) => {
+  await write(page, "Look");
+  await pick(page, cat);
+  await shows(page, "Look", "[ medium]*", "");
+  await until(page, `document.activeElement === ${alt}`);
+  await page.press("Enter");
+  await until(page, `document.activeElement === ${editor}`);
+  await page.compose("M", "Mo", "More");
+  await shows(page, "Look", "[ medium]", "More");
+  // Also if there is no empty line below it.
+  await page.press("Home");
+  await page.press("ArrowUp");
+  await shows(page, "Look", "[ medium]*", "More");
+  await page.compose("O", "Or");
+  await shows(page, "Look", "[ medium]", "Or", "More");
 }, formatted);
 
 inBrowser("transparent pictures and drawings stay PNG, and WebP becomes something older", "/mailbox/100", none, async (page, api) => {
@@ -163,11 +182,11 @@ inBrowser("pasting: a picture alone goes into the text, but not that of a text",
   await shows(page, "ab", "[ medium]", "a table");
   // Copied and pasted within the text, it is the same one.
   await page.press("a", { ctrl: true });
-  await page.run(`(() => { const d = new DataTransfer(); ${editor}.dispatchEvent(new ClipboardEvent("copy", { clipboardData: d, bubbles: true, cancelable: true })); window.copied = d; })()`);
+  await page.run(`(() => { const d = new DataTransfer(); clip("copy", ${editor}, d); window.copied = d; })()`);
   assert.equal(await page.run("copied.getData('text/html').includes('<img')"), false);
   await page.press("ArrowRight");
   await page.press("Enter");
-  await page.run(`${editor}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: copied, bubbles: true, cancelable: true }))`);
+  await page.run(`clip("paste", ${editor}, copied)`);
   await shows(page, "ab", "[ medium]", "a table", "ab", "[ medium]", "a table");
 }, formatted);
 

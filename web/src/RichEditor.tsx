@@ -164,13 +164,15 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
     }
   }
 
-  /** Takes over what the browser has changed by itself. */
-  function readPage() {
+  /** Takes over what the browser has changed by itself. An input method also says so when it only ends what is there. */
+  function readPage(method = composing.current) {
     const records = observer.current?.takeRecords() ?? [];
     records.forEach((r) => touch(root.current!, r.target));
     const doc = read(root.current!);
     const now = selection(root.current!, doc) ?? rich.at(0, 0);
-    remember(true);
+    if (!method || JSON.stringify(doc) !== JSON.stringify(state.current.doc)) {
+      remember(true); // or taking back would do nothing the first time
+    }
     state.current = { doc, range: now };
     latest.current(doc);
     if (!composing.current) {
@@ -240,10 +242,19 @@ export default function RichEditor({ value, onChange, label, bar, autoFocus, pla
       }
     };
     const input = () => handlers.current.readPage();
-    const start = () => (composing.current = true);
+    const start = () => {
+      // An input method, which is also the keyboard of most phones, writes in the place of what is selected. That would be the
+      // image, and nobody can stop it. So it gets a line below, as for keys.
+      const { doc } = state.current;
+      const now = selection(page, doc);
+      if (now && rich.chosenImage(doc, now)) {
+        handlers.current.apply((s) => rich.splitBlock(s));
+      }
+      composing.current = true;
+    };
     const end = () => {
       composing.current = false;
-      handlers.current.readPage();
+      handlers.current.readPage(true);
     };
     const moved = () => {
       const now = composing.current ? null : selection(page, state.current.doc);

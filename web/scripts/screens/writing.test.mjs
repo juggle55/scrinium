@@ -124,6 +124,30 @@ inBrowser("leaving all the same keeps the text, and stores it once the server is
   await stored(page, api, 1, "Nor must this.");
 });
 
+inBrowser("a form that is opened again in the moment it is left has the text", "/m/1001", { ...wide, ...never }, async (page, api) => {
+  await answer(page);
+  api.setDown(true);
+  await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");
+  await until(page, "button('Trotzdem verlassen')");
+  // Before the browser does anything else.
+  await ask(page, `(new MutationObserver((_, seen) => {
+    const again = document.querySelector("[role=status].fixed") && [...document.querySelectorAll("[role=status].fixed button")].find((b) => b.innerText === "Weiterschreiben");
+    if (again) {
+      seen.disconnect();
+      again.click();
+      window.again = true;
+    }
+  }).observe(document.body, { childList: true, subtree: true }), 1)`);
+  await click(page, "Trotzdem verlassen");
+  await until(page, `window.again && ${path("/compose/1")} && ${field}`);
+  assert.ok((await ask(page, `${field}.value`)).startsWith(words));
+  await ask(page, `(${field}.focus(), ${field}.setSelectionRange(0, 0), 1)`);
+  await page.type("More. ");
+  api.setDown(false);
+  await page.run("dispatchEvent(new Event('online'))");
+  await stored(page, api, 1, `More. ${words}`);
+});
+
 inBrowser("what is written while it is being stored is stored as well", "/m/1001", { ...wide, ...never }, async (page, api) => {
   await answer(page);
   const go = api.slowDown();
@@ -209,6 +233,7 @@ inBrowser("without the server, logging out does not close the form", "/m/1001", 
   await click(page, "Trotzdem verlassen");
   await until(page, `${notice}.includes("noch angemeldet")`);
   assert.ok(await ask(page, `${field}.value.startsWith(${JSON.stringify(words)})`));
+  await ask(page, `${field}.focus()`); // the menu has it since it was closed
   await page.type("More. ");
   api.setDown(false);
   await page.run("history.back()"); // it is held again
@@ -265,7 +290,7 @@ const late = `${never.before} {
 inBrowser("the text is still there when asking who is logged in notices the end of the session, and the user goes back", "/m/1001", { ...wide, before: late }, async (page, api) => {
   await answer(page);
   await quiet(api);
-  api.endSession({ silently: true });
+  // From now on, because another request can notice it before the one below.
   await page.run(`import('/src/session.ts').then(({ queryClient, meKey }) => {
     const end = queryClient.getQueryCache().subscribe(({ query }) => {
       if (query.queryKey[0] === meKey[0] && query.state.data === null) {
@@ -276,8 +301,9 @@ inBrowser("the text is still there when asking who is logged in notices the end 
         history.back();
       }
     });
-    void queryClient.refetchQueries({ queryKey: meKey });
   })`);
+  api.endSession({ silently: true });
+  await page.run("import('/src/session.ts').then(({ queryClient, meKey }) => void queryClient.refetchQueries({ queryKey: meKey }))");
   await until(page, "window.wentBack");
   await until(page, path("/compose/1"));
   await page.run("goOn()");

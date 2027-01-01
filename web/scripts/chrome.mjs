@@ -5,6 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { seen } from "./seen.mjs";
 
 const names = [process.env.CHROME, "chromium", "google-chrome", "chromium-browser", "google-chrome-stable"];
 
@@ -202,11 +203,14 @@ export class Page {
         return;
       }
       if (Date.now() > end) {
-        throw new Error(`still not true: ${expression}\nat ${await this.run("location.href")}: ${await this.run("document.body.innerText.slice(0, 500)")}`);
+        throw new Error(`still not true: ${expression}\n${await this.run(seen)}`);
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
+
+  /** For tests of a page that comes back as it was left. Other browsers do not keep any while they are driven. */
+  keepsPages() {}
 
   async goto(url) {
     await this.#send("Page.navigate", { url });
@@ -266,6 +270,14 @@ export class Page {
 
   async type(text) {
     await this.#send("Input.insertText", { text });
+  }
+
+  /** Writes with an input method, as for Japanese, and as the keyboards of most phones do: the text grows, and is then taken. */
+  async compose(...steps) {
+    for (const text of steps) {
+      await this.#send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    }
+    await this.#send("Input.insertText", { text: steps.at(-1) });
   }
 
   /** Clicks a place on the page, with whatever is there. */

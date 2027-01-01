@@ -26,6 +26,8 @@ jobs:
           npm test
         env:
           SCRINIUM_TEST_BROWSER: 1 # fail instead of skipping without Chrome, which the image has
+          # What fails is shown at the run, too, where nobody needs a login to read it.
+          SCRINIUM_TEST_REPORT: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/onGitHub.mjs --test-reporter-destination=stdout
 
       - uses: actions/setup-go@v6
         with:

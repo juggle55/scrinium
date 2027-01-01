@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, inBrowser, phone, press, quiet, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, quiet, tooSmall, until, wide } from "../browser.mjs";
 import { panel, pick } from "../panel.mjs";
 
 const grandma = "1:";
@@ -398,7 +398,7 @@ inBrowser("the lower edge of an event moves only its end", week, wide, async (pa
   await until(page, "button('Rückgängig')");
   assert.deepEqual(at(api, 5), ["2026-12-24T06:30-08:15"]);
   await settled(page);
-  await pull(page, breakfast, 0, -6, "end");
+  await pull(page, breakfast, 0, -3, "end"); // above its beginning, and still in the window
   await until(page, `${event(breakfast)}.getBoundingClientRect().height < 24`);
   await settled(page);
   assert.deepEqual(at(api, 5), ["2026-12-24T06:30-06:45"]);
@@ -475,6 +475,17 @@ inBrowser("this one and all after it have no way back", week, wide, async (page,
   await until(page, "document.body.innerText.includes('Termin verschoben')");
   assert.equal(await ask(page, "!!button('Rückgängig')"), false);
   assert.deepEqual([puts(api)[0].following, puts(api)[0].times.start], [true, "2026-12-22T11:00"]);
+});
+
+inBrowser("the question after pulling can be answered with a key at once", week, wide, async (page, api) => {
+  // The browser has much to do, and the page waits for the click of the mouse for longer.
+  await page.run("(() => { const { setTimeout } = window; window.setTimeout = (run, ms, ...more) => setTimeout(run, ms || 3000, ...more); })()");
+  await pull(page, meetings, 0, 1);
+  await until(page, "document.querySelector('dialog[open]')?.contains(document.activeElement)");
+  await page.press("Enter");
+  await until(page, "!document.querySelector('dialog[open]')");
+  await happens(() => puts(api).length === 1);
+  assert.equal(puts(api)[0].only, true);
 });
 
 inBrowser("participants are asked about, also on the way back", week, wide, async (page, api) => {
@@ -893,8 +904,9 @@ inBrowser("a finger leads through the days on a phone", week, { ...phone, before
   const drag = (from, to) => page.run(`(() => {
     const surface = document.querySelector("[data-view]");
     const send = (type, x, ended) => {
-      const touch = new Touch({ identifier: 1, target: surface, clientX: x, clientY: 600 });
-      const event = new TouchEvent(type, { touches: ended ? [] : [touch], changedTouches: [touch], bubbles: true, cancelable: true });
+      const touch = { identifier: 1, target: surface, clientX: x, clientY: 600 };
+      // Not every browser lets a page make a TouchEvent.
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: ended ? [] : [touch], changedTouches: [touch] });
       surface.dispatchEvent(event);
       return event.defaultPrevented;
     };

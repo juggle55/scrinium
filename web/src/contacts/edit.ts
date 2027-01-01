@@ -31,6 +31,9 @@ export type PageState = {
 /** What a form was opened with, and what the user made of it. */
 export type Input = { before: Values; values: Values; contact?: ContactDetails };
 
+/** What a form was opened with. */
+export const contactFormKey = ["contactForm"];
+
 export const contactKeeper = createKeeper<Input>();
 
 export const contactPath = (id: number) => `/contacts/${id}`;

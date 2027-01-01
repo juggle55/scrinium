@@ -190,6 +190,8 @@ inBrowser("resting on a closed account opens it, and near the end the column scr
   await until(page, `${column}.scrollTop >= ${column}.scrollHeight - ${column}.clientHeight - 2`);
   await page.mouse(["move", x + 60, 40], ["move", x + 60, 30]);
   await until(page, `${column}.scrollTop === 0`);
+  // Away from the edge first, or it would go on scrolling, and the folder would not be where it was.
+  await page.mouse(["move", x + 60, 250], ["move", x + 60, 255]);
   await ask(page, `${folder("Papierkorb", "Work")}.scrollIntoView({ block: "center" })`);
   await carry(page, folder("Papierkorb", "Work"));
   await until(page, `${lit} === "Papierkorb"`);

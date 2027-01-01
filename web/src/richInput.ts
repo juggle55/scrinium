@@ -12,9 +12,11 @@ type Wanted = { change: (s: State) => State; typing?: boolean } | "undo" | "redo
 
 /** What a beforeinput event is about. Undefined is left to the browser, and nothing means that it must not happen. */
 export function wantedBy(e: InputEvent, page: HTMLElement, { doc, range }: State, looks: Looks | undefined): Wanted | undefined {
-  // A chosen image is selected as a whole, but what is written goes below it.
+  // A chosen image is selected as a whole, but what is written goes below it. If something is selected, that is what is
+  // deleted: Firefox would take the end of the line below along, too.
   const now = selection(page, doc);
-  const [target] = now && rich.chosenImage(doc, now) ? [] : e.getTargetRanges();
+  const selected = now && (rich.chosenImage(doc, now) || (!rich.isCaret(now) && e.inputType.startsWith("delete")));
+  const [target] = selected ? [] : e.getTargetRanges();
   const where = target
     ? order(pointAt(page, target.startContainer, target.startOffset, doc), pointAt(page, target.endContainer, target.endOffset, doc))
     : (now ?? range);

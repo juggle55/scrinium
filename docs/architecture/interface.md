@@ -289,8 +289,8 @@ Messages can be dragged from the list onto folders, and a contact onto an addres
 Chromium that is installed, over its DevTools protocol, so there is no package for it. Vite
 serves them, and `web/src/dev/fakeApi.ts` plays the server with made-up data, with the parts for users, contacts,
 calendars, tasks and others next to it. Nothing in it waits
-for a time, only for something to happen; the only exception is `quiet`, which waits until a page asks for nothing more. Everything but the mail has its tests in
-`screens/`, which run in the same process, with the same browser. Without a browser it is skipped, unless
+for a time, only for something to happen; the only exception is `quiet`, which waits until a page asks for nothing more. The tests of each part are in
+`screens/`, and run in the same process, with the same browser. Without a browser it is skipped, unless
 `SCRINIUM_TEST_BROWSER` is set, as in CI.
 
 The pages show a change before the server has heard of it, and CI is several times slower than most computers. So what a test
@@ -298,6 +298,17 @@ wants to see in the made-up server goes into `happens`, not right into an `asser
 `SCRINIUM_TEST_SLOW` to a number: pages run six times slower, and each answer is late by a time that depends on its address and
 on that number. Another number gives another order, and the same one the same order again. For a new page, run its file with two or three numbers:
 `cd web && SCRINIUM_TEST_SLOW=1 node --test scripts/screens/later.test.mjs`.
+
+**The same tests in Firefox and in WebKit,** the engine of Safari: `make browsers` gets both once, and `make test-browsers` runs the tests in them. In CI, the workflow `browsers` does it.
+Playwright brings them, with a fixed version in the `Makefile`. It is none of the packages, like sqlc. For one file: `cd web && SCRINIUM_TEST_ENGINE=webkit node --test scripts/screens/later.test.mjs`.
+
+- **`otherBrowsers.mjs` has the same functions as `chrome.mjs`,** so a test does not know where it runs. What a browser cannot do throws `Unable`, and the test is skipped with that reason.
+- **Fingers are made by a script on the page** (`fingers.mjs`), because Playwright only taps. It shows whether Scrinium does the right thing with the events of a finger, not whether a phone sends them.
+- **Three things are evened out for WebKit:** after dragging, it takes the button of the mouse for still being pressed; it says nothing of a mouse that rests; and on Linux it has no passkeys.
+- **It is not Safari.** On a Mac it is close, so CI has it there, too, once something is on `main`, or with "Run workflow". `safari.mjs` drives the real one over Apple's `safaridriver`, for some of the files (`make test-safari`): it has only one window
+  at a time, and neither fingers nor an input method. The keyboard of a phone, installing, notifications and scrolling need a real phone.
+- **When writing a test:** `innerText` puts a line between a number and its hidden words in Chrome, and nothing in WebKit ("1212 ungelesen"). No mouse leaves the window, because Firefox does not tell. Nobody can make a
+  `Touch` in WebKit.
 
 ## What is loaded when (M20)
 

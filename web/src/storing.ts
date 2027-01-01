@@ -44,6 +44,8 @@ export function createStoring<Text extends object>({ put, close, judge, user, de
   const statuses = createStore<ReadonlyMap<number, Status>>(new Map());
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
   const closing = new Set<number>();
+  /** Those that are to be tried at once, whatever becomes of a request that is still on its way. */
+  const soon = new Set<number>();
   let running: Promise<unknown> = Promise.resolve();
   let shelved = false;
 
@@ -64,6 +66,7 @@ export function createStoring<Text extends object>({ put, close, judge, user, de
   function drop(id: number) {
     clearTimeout(timers.get(id));
     timers.delete(id);
+    soon.delete(id);
     unsaved.delete(id);
     if (shelved) {
       shelve();
@@ -77,6 +80,7 @@ export function createStoring<Text extends object>({ put, close, judge, user, de
   /** Stores one text, one request at a time. With all, also what is written meanwhile. */
   function store(id: number, all = false): Promise<void> {
     clearTimeout(timers.get(id));
+    soon.delete(id);
     const next = running.then(async () => {
       for (let entry = own(id); entry; entry = all ? own(id) : undefined) {
         try {
@@ -87,7 +91,7 @@ export function createStoring<Text extends object>({ put, close, judge, user, de
             say(id, { state, reason: err instanceof Error ? err.message : undefined });
             if (state === "failed") {
               shelve();
-              plan(id, 2 * delay());
+              plan(id, soon.has(id) ? 0 : 2 * delay());
             }
           }
           throw err;
@@ -188,7 +192,12 @@ export function createStoring<Text extends object>({ put, close, judge, user, de
     /** After logging in or loading the page: goes on with what could not be stored. */
     resume() {
       takeShelf();
-      unsaved.forEach((_, id) => own(id) && statusOf(id).state !== "gone" && plan(id, 0));
+      for (const id of unsaved.keys()) {
+        if (own(id) && statusOf(id).state !== "gone") {
+          soon.add(id);
+          plan(id, 0);
+        }
+      }
     },
     /** Nobody is logged in any more. What is left stays in memory, for the same user. */
     clearShelf() {

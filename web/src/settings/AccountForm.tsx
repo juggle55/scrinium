@@ -51,6 +51,9 @@ export default function AccountForm({
   const [common, setCommon] = useState(before);
   /** See SymbolPicker. */
   const [newPicture, setNewPicture] = useState<string>();
+  // It comes by itself, a moment before saving learns of it. See ContactForm.
+  const latestPicture = useRef(newPicture);
+  latestPicture.current = newPicture;
   const mailBefore = (index: number): MailSettings => (account && mailOf(account)) ?? { ...noMail, ...presets[index].servers };
   const davBefore = (index: number): DAVSettings => (account && davOf(account)) ?? { ...noDav, ...presets[index].dav };
   const [mail, setMail] = useState(() => mailBefore(0));
@@ -94,7 +97,7 @@ export default function AccountForm({
     mutationFn: () => api.testAccount({ enabled: account?.enabled ?? true, ...settings, ...passwords, accountId: account?.id }),
   });
   const save = useMutation({
-    mutationFn: (now: Settings) => (account ? api.updateAccount(account.id, { ...now, ...passwords, newPicture }) : api.createAccount({ enabled: true, ...now, ...passwords, newPicture })),
+    mutationFn: (now: Settings) => (account ? api.updateAccount(account.id, { ...now, ...passwords, newPicture: latestPicture.current }) : api.createAccount({ enabled: true, ...now, ...passwords, newPicture: latestPicture.current })),
     onSuccess: async () => {
       await reloadAccounts();
       saved();
@@ -425,8 +428,16 @@ export default function AccountForm({
             </div>
           )}
           {withMail && !withoutPassword && !missing && known && (
-            // Something that is missing in there has to show, or the browser could not say so.
-            <details onInvalidCapture={(e) => (e.currentTarget.open = true)}>
+            // Something that is missing in there has to show, or the browser could not say so. Safari does not always go to it
+            // by itself, because it was hidden a moment ago.
+            <details
+              onInvalidCapture={(e) => {
+                if (!e.currentTarget.open) {
+                  e.currentTarget.open = true;
+                  (e.target as HTMLElement).focus();
+                }
+              }}
+            >
               <summary className="min-h-11 cursor-pointer py-2.5 text-15 font-semibold">{t.account.servers}</summary>
               <div className="space-y-6 pt-1">
                 {userName}

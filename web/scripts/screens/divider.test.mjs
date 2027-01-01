@@ -55,7 +55,7 @@ inBrowser("a mouse pulls the line, and the width stays", "/inbox/m/1001", wide, 
 
 inBrowser("the line stops at its limits, also over a message with a page of its own", "/inbox/m/1002", wide, async (page) => {
   await until(page, `${rows} && !!document.querySelector("iframe")`);
-  const [x, y] = await pull(page, 2000, "");
+  const [x, y] = await pull(page, 500, "");
   // 1440 without the rail and the folders, and without what the message needs.
   await until(page, `Math.round(document.querySelector("main").getBoundingClientRect().width) === 448`);
   assert.ok((await ask(page, list)) > 600);
@@ -121,7 +121,7 @@ inBrowser("a small window makes the list smaller for a while", "/inbox/m/1001", 
   await until(page, "!!document.querySelector('[data-today]')");
   await is(page, 600);
   await page.press("r");
-  await until(page, "document.querySelector('[data-compose]')");
+  await until(page, "document.activeElement?.closest('[data-compose]')"); // it takes the focus, and keys would go there
   await is(page, 600);
   // Also with the widest list that there can be.
   await ask(page, `${line}.focus()`);

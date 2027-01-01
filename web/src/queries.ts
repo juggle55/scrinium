@@ -2,7 +2,7 @@ import { queryOptions, type DataTag } from "@tanstack/react-query";
 import { api, request, type MessageDetail, type SearchRequest, type ShareKind, type View } from "./api";
 import { withDAV, withMail } from "./accounts.ts";
 import { addLanguage, t } from "./i18n";
-import { reloadQueries } from "./reload";
+import { reloadQueries, saving } from "./reload";
 import { queryClient } from "./session";
 
 // Everything that several components load, for useQuery. The keys are for
@@ -164,7 +164,6 @@ const tasksKey = ["tasks"];
 export const tasksQuery = (timeZone: string, done = false) =>
   queryOptions({ queryKey: [...tasksKey, done, timeZone], queryFn: async () => (await api.listTasks({ timeZone, ...(done && { done }) })).tasks, staleTime: 5 * 60_000 });
 export const taskKey = ["task"];
-export const taskQuery = (id: number, timeZone: string) => queryOptions({ queryKey: [...taskKey, id, timeZone], queryFn: () => api.getTask(id, { timeZone }), staleTime: Infinity, gcTime: 0, retry: false });
 export const foundTasksKey = ["foundTasks"];
 /** The form that is open keeps the version it was opened with. */
 const taskKeys = [taskListsQuery.queryKey, tasksKey, foundTasksKey];
@@ -201,14 +200,23 @@ export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));
 }
 
-/** Shows a change before the server has confirmed it, and then what is true. */
+/**
+ * Shows a change before the server has confirmed it, and then what is true. Changes of the same wait for each other, because
+ * two requests at once can arrive in the other order, and the first one would win.
+ */
 export async function updateNow<T>(queryKey: DataTag<string[], T, Error>, change: (old: T) => T, save: () => Promise<unknown>) {
-  await queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData<T>(queryKey, (old) => old && change(old));
+  const name = JSON.stringify(queryKey);
+  const before = saving.get(name)?.catch(() => {}); // whoever asked for it hears of that
+  const shown = queryClient.cancelQueries({ queryKey }).then(() => queryClient.setQueryData<T>(queryKey, (old) => old && change(old)));
+  const mine = Promise.all([before, shown]).then(save);
+  saving.set(name, mine);
   try {
-    await save();
+    await mine;
   } finally {
-    void queryClient.invalidateQueries({ queryKey });
+    if (saving.get(name) === mine) { // until then, an answer would not have the last change
+      saving.delete(name);
+      void queryClient.invalidateQueries({ queryKey });
+    }
   }
 }
 

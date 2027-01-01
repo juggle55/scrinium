@@ -16,8 +16,13 @@ SQLC    := CGO_ENABLED=0 go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 # The same for this one.
 GOVULN  := CGO_ENABLED=0 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
+# Neither is this one of the packages in web/package.json. It brings Firefox and WebKit with it.
+PLAYWRIGHT := playwright-core@1.66.1
+# In a folder of its own, because npm would change the versions of the others.
+BROWSERS   := web/node_modules/.browsers
+
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types sqlc locales test container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test browsers test-browsers test-safari container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -70,6 +75,21 @@ test: ## Run the Go and TypeScript tests and type checks
 	go vet ./...
 	go test ./...
 	cd web && npm run typecheck && npm test
+
+browsers: ## Get Firefox and WebKit, the engine of Safari, for the tests of the pages (600 MB)
+	mkdir -p $(BROWSERS)
+	npm install --prefix $(BROWSERS) --no-package-lock --no-audit --no-fund $(PLAYWRIGHT)
+	node $(BROWSERS)/node_modules/playwright-core/cli.js install $(WITH_DEPS) firefox webkit
+
+# On GitHub, failures are shown at the run, too.
+REPORT  := $(if $(GITHUB_ACTIONS),--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/onGitHub.mjs --test-reporter-destination=stdout)
+ENGINES ?= webkit firefox
+SHARD   ?= 1/1
+test-browsers: ## Test the pages in these, too, after `make browsers`
+	cd web && for engine in $(ENGINES); do echo "== $$engine" && SCRINIUM_TEST_ENGINE=$$engine node --test --test-isolation=none --test-force-exit $(REPORT) --test-shard=$(SHARD) scripts/screens/*.test.mjs || exit 1; done
+
+test-safari: ## Test writing, the menu and dragging in Safari itself (on a Mac, after sudo safaridriver --enable)
+	cd web && SCRINIUM_TEST_ENGINE=safari node --test --test-isolation=none --test-force-exit $(REPORT) $(addprefix scripts/screens/,$(addsuffix .test.mjs,editor images templates compose front menu dragging))
 
 container: ## Build the container image $(IMAGE)
 	$(ENGINE) build -f Containerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

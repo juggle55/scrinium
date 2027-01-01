@@ -43,8 +43,10 @@ export function ignoreClick() {
   const life = new AbortController();
   const listen = { signal: life.signal, capture: true };
   window.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
+    if (e.detail > 0) { // 0 is that of a key, such as Enter in the question that comes up right then
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }, listen);
   // The click comes right after the pointer has gone up.
   window.addEventListener("pointerup", () => setTimeout(() => life.abort()), listen);

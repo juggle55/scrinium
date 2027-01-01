@@ -27,6 +27,7 @@ export const loaded = `(() => {
     "files: " + files.length + ", the last ones " + files.slice(-4).map((f) => f.name.replace(location.origin, "") + " " + (f.responseStatus ?? "") + " " + Math.round(f.duration) + " ms").join(", "),
     "not loaded: " + unfinished.join(", ").slice(0, 300),
     "page: " + document.documentElement.outerHTML.replace(/\\s+/g, " ").slice(-300),
+    "said: " + (window.scriniumSaid ?? []).slice(0, 5).join(" | ").slice(0, 500),
     navigator.userAgent,
   ].join("\\n");
 })()`;

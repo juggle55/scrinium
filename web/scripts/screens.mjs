@@ -19,6 +19,11 @@ const clock = `{
   };
 }`;
 
+/** For a browser that tells nobody what went wrong: the page writes it down itself. */
+const listen = `window.scriniumSaid = [];
+addEventListener("error", (e) => scriniumSaid.push(e.message || "not loaded: " + (e.target.src || e.target.href)), true);
+addEventListener("unhandledrejection", (e) => scriniumSaid.push(String(e.reason)));`;
+
 /** If so many pages stay empty and none opens, the others would only take their time. */
 const enough = 4;
 
@@ -80,7 +85,7 @@ export async function serve() {
       const before = clock + (size.before ?? "");
       if (chrome.writesScripts) {
         const language = JSON.stringify(size.language ?? "de-DE");
-        scripts.set(name, `Object.defineProperties(navigator, { language: { value: ${language} }, languages: { value: [${language}] } });${before}`);
+        scripts.set(name, `Object.defineProperties(navigator, { language: { value: ${language} }, languages: { value: [${language}] } });${listen}${before}`);
       }
       const page = await chrome.open({ ...size, before });
       try {

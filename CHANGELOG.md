@@ -7,6 +7,7 @@
 - **If a share ends because of another program,** the settings tell you which folder it was, and with whom you shared it.
 - **Far fewer requests:** opening Scrinium asked the server for many things two to four times, each sync for some once per account, and coming back to the window for everything on the page. Now it asks once, and again only
   when the server says that something has changed. So it also shows at once in other windows if you change an account or a template.
+- **Before this update, make a backup,** as always: there is no way back to an older version. The database has all times in one form now. That takes some seconds, and with very much mail it needs up to two thirds more room meanwhile.
 - **The date next to the scroll bar** is also shown if you scroll further than one screen with the wheel or a finger, and not only while you pull the bar.
 - **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
 - **Fixed: Shift and Enter in formatted mail** began a new paragraph in Safari on a Mac, and not only a new line.

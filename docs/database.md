@@ -138,10 +138,10 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
   foreign keys. A list that Go and SQL both have is a `CHECK` with a name (`users_color_mode`), so that the error says
   which. What changes without a migration stays free text: languages, themes.
 - **No value** is `NULL` where the row refers to something or where "nobody has looked yet" is not the same as "there is none"
-  (`messages.snippet`, `contacts.birthday`, `senders.name`). Everywhere else it is an empty text or 0.
-- **Times** are texts in UTC. `db.Timestamp` writes them with three digits after the second, so that the order of the texts is that of the
-  times. Those of messages (`received_at`, `returned_at`) have no fractions, as in IMAP. Never compare the two forms where a
-  second matters. Times that SQL calculates with are Unix seconds in an `INTEGER`: events, tasks, reminders, subscriptions.
+  (`messages.snippet`, `contacts.birthday`, `senders.name`), and for every time that there is not. Everywhere else it is an empty text or 0.
+- **Every time is an `INTEGER` with Unix milliseconds,** and `NULL` if there is none: `db.Time` and `db.MaybeTime` in Go, which sqlc uses for these columns. A check keeps out texts and seconds,
+  and `TestEveryTimeHasOneForm` fails for a new column without them. Mail times have no fractions of a second, because lists are paged by the time as the browser has it. A day is no time and stays
+  a text (`mail_settings.reply_from` and `reply_until`, `contacts.birthday`), and so do `schema_migrations.applied_at` and `backup_made_at` in `settings`, which are read before an update.
 - **Ids that a browser remembers** are never used again: `AUTOINCREMENT`, and `settings.last_user_id` for users.
 - **Something is in two places** only if a trigger, a generated column or one single function keeps them together, and it says so
   here:

@@ -27,7 +27,7 @@ export default function AboutArea() {
       </div>
       <Section title={t.about.licence} about={t.about.free}>
         <details>
-          <summary className="flex min-h-11 w-fit cursor-pointer items-center text-accent underline max-md:min-h-12">{t.about.text}</summary>
+          <summary className="flex min-h-11 w-fit items-center text-accent underline max-md:min-h-12">{t.about.text}</summary>
           <p lang="en" className="rounded-card border border-line p-4 text-13 whitespace-pre-line">
             {/* Lines end where the paragraphs do, not where the file breaks them. */}
             {licenses.own.replace(/([^\n])\n(?!\n)/g, "$1 ")}

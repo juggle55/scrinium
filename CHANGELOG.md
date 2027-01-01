@@ -8,6 +8,7 @@
 - **The line that changes the width of the list** no longer lies over its scroll bar.
 - **Far fewer requests:** opening Scrinium asked the server for many things two to four times, each sync for some once per account, and coming back to the window for everything on the page. Now it asks once, and again only
   when the server says that something has changed. So it also shows at once in other windows if you change an account or a template.
+- **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
 - **If a page cannot be loaded,** because the connection is gone or Scrinium was just updated, it says so. What you were writing is stored.
 - **Fixed: a picture in formatted mail could disappear** when you went on writing right after adding it, with the keyboard of an Android phone or with an input method such as that for Japanese. In Chrome, the line above it was lost, too.
 - **Fixed: deleting whole lines** of formatted mail in Firefox also took the end of the line below along. And taking something back after an input method no longer needs a second try.

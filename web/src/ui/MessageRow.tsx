@@ -89,7 +89,7 @@ export function MessageRow({ from, address, subject, preview, time, fullTime, da
       {unread && <Dot className={`pointer-events-none absolute top-[17px] left-2 max-md:top-[19px] max-md:left-3 ${check ? (boxShown ? "hidden" : "group-hover:hidden group-has-[input:focus-visible]:hidden") : ""}`} />}
       {check && (
         <label
-          className={`absolute inset-y-0 left-0 flex cursor-pointer items-start pt-3.5 pl-1.25 max-md:pl-1.75 ${
+          className={`absolute inset-y-0 left-0 flex items-start pt-3.5 pl-1.25 max-md:pl-1.75 ${
             check.always ? "w-11 max-md:w-full" : "w-6.5 max-md:w-7.5"
           } ${boxShown ? "" : "opacity-0 group-hover:opacity-100 has-focus-visible:opacity-100"}`}
         >

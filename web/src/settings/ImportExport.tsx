@@ -247,7 +247,7 @@ function Problems({ title, list, count }: { title: string; list: ImportProblem[]
   }
   return (
     <details>
-      <summary className="min-h-11 cursor-pointer content-center text-warning">{title}</summary>
+      <summary className="min-h-11 content-center text-warning">{title}</summary>
       <ul className="mt-1 max-h-60 space-y-1 overflow-y-auto">
         {list.map((p, i) => (
           <li key={i} className="break-words">

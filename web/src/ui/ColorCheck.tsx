@@ -19,7 +19,7 @@ type Props = {
 export function ColorCheck({ color, checked, mixed = false, autoFocus, onChange, children, className = "" }: Props) {
   const shade = useShades()(color).dot;
   return (
-    <label className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-14 max-md:min-h-12 max-md:gap-3 max-md:text-15 ${checked ? "" : "text-muted"} ${className}`}>
+    <label className={`flex min-h-11 min-w-0 items-center gap-2.5 text-14 max-md:min-h-12 max-md:gap-3 max-md:text-15 ${checked ? "" : "text-muted"} ${className}`}>
       <span className="relative flex size-4.5 shrink-0 max-md:size-5">
         <input
           type="checkbox"
@@ -31,7 +31,7 @@ export function ColorCheck({ color, checked, mixed = false, autoFocus, onChange,
             }
           }}
           onChange={(e) => onChange(e.target.checked)}
-          className="size-full cursor-pointer appearance-none rounded-[5px] border-2 forced-colors:appearance-auto"
+          className="size-full appearance-none rounded-[5px] border-2 forced-colors:appearance-auto"
           style={{ borderColor: shade, backgroundColor: checked ? shade : "transparent" }}
         />
         {mixed && !checked && <span aria-hidden className="pointer-events-none absolute inset-x-1 top-1/2 h-0.5 -translate-y-1/2" style={{ backgroundColor: shade }} />}

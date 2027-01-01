@@ -10,6 +10,7 @@ import "./screens/columns.test.mjs";
 import "./screens/compose.test.mjs";
 import "./screens/contacts.test.mjs";
 import "./screens/divider.test.mjs";
+import "./screens/cursor.test.mjs";
 import "./screens/dragging.test.mjs";
 import "./screens/duplicates.test.mjs";
 import "./screens/editor.test.mjs";

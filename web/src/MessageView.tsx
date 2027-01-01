@@ -277,7 +277,7 @@ export function MessageContent({ message: m, active, whole, among = false, showS
           {!isClosed(m) && <Paragraphs text={m.text || t.message.noText} />}
           {m.earlierText && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-14 text-muted">{t.message.earlier}</summary>
+              <summary className="text-14 text-muted">{t.message.earlier}</summary>
               <Paragraphs text={m.earlierText} />
             </details>
           )}

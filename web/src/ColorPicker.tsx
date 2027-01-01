@@ -12,7 +12,7 @@ export default function ColorPicker({ value, onChange }: { value: string; onChan
             <span style={{ backgroundColor: color }} className="size-7 rounded-full outline-offset-2 outline-focus group-aria-pressed:outline-2" />
           </button>
         ))}
-        <input type="color" aria-label={t.account.otherColor} value={value} onChange={(e) => onChange(e.target.value)} className="ml-1.5 h-11 w-14 cursor-pointer max-md:h-12" />
+        <input type="color" aria-label={t.account.otherColor} value={value} onChange={(e) => onChange(e.target.value)} className="ml-1.5 h-11 w-14 max-md:h-12" />
       </div>
     </fieldset>
   );

@@ -119,6 +119,17 @@
 }
 
 @layer base {
+  /* The finger shows what can be clicked. Browsers only do that for links. With :where, anything else that is said about it counts more. */
+  :where(
+    :is(button, summary, select, label:has(input:is([type="checkbox"], [type="radio"])), input:is([type="checkbox"], [type="radio"], [type="color"], [type="file"])):not(:disabled, :has(:disabled))
+  ) {
+    cursor: pointer;
+  }
+  /* While something is pulled, it is above everything. */
+  :is(.cursor-grabbing, .cursor-crosshair, .cursor-ns-resize, .cursor-not-allowed) * {
+    cursor: inherit;
+  }
+
   html,
   [data-mode] {
     color-scheme: light;

@@ -111,7 +111,7 @@ function People({ target, sharing: { shares, onlyRead } }: { target: ShareTarget
 function Log({ target, sharing: { log } }: { target: ShareTarget; sharing: Sharing }) {
   return (
     <details className="group text-14">
-      <summary className="flex min-h-11 cursor-pointer items-center gap-1.5 font-semibold max-md:min-h-12">
+      <summary className="flex min-h-11 items-center gap-1.5 font-semibold max-md:min-h-12">
         <Icon name="chevronRight" size={16} className="text-muted group-open:rotate-90" />
         {t.sharing.log}
       </summary>

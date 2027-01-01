@@ -5,7 +5,7 @@ look at it again. The numbers of lines are estimates, without tests.
 
 ## Recognising folders of other programs
 
-**Since:** v0.21.0, task [77](tasks/77-outlive-the-cache.md). How it works is in [Mail](architecture/mail.md), "Folders of other programs".
+**Since:** v0.22.0, task [77](tasks/77-outlive-the-cache.md). How it works is in [Mail](architecture/mail.md), "Folders of other programs".
 
 **What it is:** if another program renames a folder, or the server gives it new UIDs, Scrinium compares some messages to find out
 whether it still is the same one. If it is, shares and what was read here stay. That is about 200 lines

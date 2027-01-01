@@ -1,20 +1,24 @@
 # Changelog
 
-## v0.21.0
+## v0.22.0
 
-- **Scrinium loads faster,** above all on phones: the first time, a browser gets less than half as much as before. It also gets pages such as the calendar and the settings only after the inbox is there.
-- **Long lists of messages have their full length from the beginning.** The scroll bar no longer jumps away from the mouse while you pull it, and leads anywhere at once. The date is shown next to it, also if you scroll further than one screen with the wheel or a finger. Only what is on the
-  screen is loaded, also when new mail comes, so long lists are faster. Choosing all messages between two of them works for those in between that were not loaded yet.
-- **The line that changes the width of the list** no longer lies over its scroll bar.
-- **Far fewer requests:** opening Scrinium asked the server for many things two to four times, each sync for some once per account, and coming back to the window for everything on the page. Now it asks once, and again only
-  when the server says that something has changed. So it also shows at once in other windows if you change an account or a template.
-- **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
-- **If a page cannot be loaded,** because the connection is gone or Scrinium was just updated, it says so. What you were writing is stored.
 - **Fixed: a shared folder that another program had deleted and made again with the same name** was still shared, so others could see mail that you never shared. Now Scrinium recognises a folder by its messages, and ends the share if it is another one.
 - **A folder that you rename in another program** keeps its shares, and is not loaded again. What was read only in Scrinium also stays if the mail server gives all messages of a folder new numbers.
 - **If a share ends because of another program,** the settings tell you which folder it was, and with whom you shared it.
-- **Fixed: a picture in formatted mail could disappear** when you went on writing right after adding it, with the keyboard of an Android phone or with an input method such as that for Japanese. In Chrome, the line above it was lost, too.
+- **Far fewer requests:** opening Scrinium asked the server for many things two to four times, each sync for some once per account, and coming back to the window for everything on the page. Now it asks once, and again only
+  when the server says that something has changed. So it also shows at once in other windows if you change an account or a template.
+- **The date next to the scroll bar** is also shown if you scroll further than one screen with the wheel or a finger, and not only while you pull the bar.
+- **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
 - **Fixed: Shift and Enter in formatted mail** began a new paragraph in Safari on a Mac, and not only a new line.
+
+## v0.21.0
+
+- **Scrinium loads faster,** above all on phones: the first time, a browser gets less than half as much as before. It also gets pages such as the calendar and the settings only after the inbox is there.
+- **Long lists of messages have their full length from the beginning.** The scroll bar no longer jumps away from the mouse while you pull it, and leads anywhere at once, with the date next to it. Only what is on the
+  screen is loaded, also when new mail comes, so long lists are faster. Choosing all messages between two of them works for those in between that were not loaded yet.
+- **The line that changes the width of the list** no longer lies over its scroll bar.
+- **If a page cannot be loaded,** because the connection is gone or Scrinium was just updated, it says so. What you were writing is stored.
+- **Fixed: a picture in formatted mail could disappear** when you went on writing right after adding it, with the keyboard of an Android phone or with an input method such as that for Japanese. In Chrome, the line above it was lost, too.
 - **Fixed: deleting whole lines** of formatted mail in Firefox also took the end of the line below along. And taking something back after an input method no longer needs a second try.
 - **Fixed: a photo of a contact or the picture of an account** could be left out if you saved in the moment it appeared.
 - **Fixed: a text could be missing in the form** if you opened it again right after leaving it, or chose "Undo" right after sending. The form had what was there before you wrote, above all on slow computers.

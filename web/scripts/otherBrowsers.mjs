@@ -244,8 +244,21 @@ class Page {
 
   async reload() {
     await this.run("window.beforeReload = true");
-    await this.#page.reload({ waitUntil: "commit" }).catch(() => {}); // if the browser asks first, the answer is lost on the way
-    await this.until("!window.beforeReload && document.readyState === 'complete'");
+    const loaded = "!window.beforeReload && document.readyState === 'complete'";
+    const before = this.#questions.length;
+    // On a Mac, WebKit sometimes forgets about it while a part of the page is being loaded.
+    for (const end = Date.now() + patience; Date.now() < end; ) {
+      await this.#page.reload({ waitUntil: "commit" }).catch(() => {}); // if the browser asks first, the answer is lost on the way
+      for (const enough = Date.now() + 5000; Date.now() < enough; await new Promise((resolve) => setTimeout(resolve, 20))) {
+        if (await this.run(loaded).catch(() => false)) {
+          return;
+        }
+      }
+      if (this.#questions.length > before || !(await this.run("window.beforeReload").catch(() => false))) {
+        break; // it is on its way, and only slow
+      }
+    }
+    await this.until(loaded);
   }
 
   /** Tries to load the page again, and says no when the browser asks. */
@@ -292,8 +305,8 @@ class Page {
 
   /** Presses a key: "Escape", "Tab", "e". */
   async press(name, { shift = false, ctrl = false } = {}) {
-    const [key, held] = engine === "webkit" ? await onMac(this, name) : [name];
-    await answered(this.#page.keyboard.press(`${held ? `${held}+` : ""}${ctrl ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`), `the key ${key}`);
+    const [key, held] = engine === "webkit" ? await onMac(this, name, ctrl) : [name];
+    await answered(this.#page.keyboard.press(`${held ? `${held}+` : ""}${ctrl && held !== "Meta" ? "Control+" : ""}${shift ? "Shift+" : ""}${key === " " ? "Space" : key}`), `the key ${key}`);
   }
 
   async type(text) {

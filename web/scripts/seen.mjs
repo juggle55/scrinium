@@ -33,15 +33,18 @@ export const loaded = `(() => {
 })()`;
 
 /**
- * What a key is called on a Mac, for the same effect: in a text, Home and End lead nowhere, and Tab leaves out buttons and links
+ * What a key is called on a Mac, for the same effect. The page itself takes Control as well as Command. In a text, Home and End lead nowhere, and Tab leaves out buttons and links
  * unless Option is held. That is the choice of Apple, and users can change it. Returns the key and the one to hold.
  */
-export async function onMac(page, key) {
+export async function onMac(page, key, ctrl) {
   if (process.platform !== "darwin") {
     return [key];
   }
   if (key === "Tab") {
     return [key, "Alt"];
+  }
+  if (key === "a" && ctrl) {
+    return [key, "Meta"]; // with Control, it goes to the beginning of the line
   }
   const inText = ["Home", "End"].includes(key) && (await page.run("document.activeElement.isContentEditable || document.activeElement.matches('input, textarea')"));
   return inText ? [key === "Home" ? "ArrowLeft" : "ArrowRight", "Meta"] : [key];

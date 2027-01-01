@@ -187,8 +187,8 @@ class Page {
 
   /** Presses a key: "Escape", "Tab", "e". */
   async press(name, { shift = false, ctrl = false } = {}) {
-    const [key, also] = await onMac(this, name);
-    const held = [...(also ? [{ Alt: "\uE00A", Meta: "\uE03D" }[also]] : []), ...(ctrl ? [controlKey] : []), ...(shift ? [shiftKey] : []), special[key] ?? key];
+    const [key, also] = await onMac(this, name, ctrl);
+    const held = [...(also ? [{ Alt: "\uE00A", Meta: "\uE03D" }[also]] : []), ...(ctrl && also !== "Meta" ? [controlKey] : []), ...(shift ? [shiftKey] : []), special[key] ?? key];
     return this.#keys(...held.map((value) => ({ type: "keyDown", value })), ...held.toReversed().map((value) => ({ type: "keyUp", value })));
   }
 

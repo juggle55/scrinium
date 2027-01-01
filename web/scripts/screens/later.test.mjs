@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, time, tooSmall, until, wide } from "../browser.mjs";
 
 const listed = "all('[data-list] li[data-message]').length > 0";
 const notice = "(document.querySelector('body [role=status].fixed')?.innerText ?? '')";
@@ -46,7 +46,7 @@ inBrowser("z puts the open message away, and that can be undone", "/", wide, asy
   await until(page, dialog);
   assert.deepEqual((await ask(page, presets)).slice(0, 4), ["Heute Abend", "Morgen", "Am Wochenende", "Nächste Woche"]);
   await page.press("Enter"); // the first one has the focus
-  await until(page, `${notice}.includes("Nachricht weggelegt bis Do., 24. Dez., 18:00")`);
+  await until(page, `${time(notice)}.includes("Nachricht weggelegt bis Do. 24. Dez., 18:00")`);
   assert.deepEqual(sent(api, "POST /later"), [{ ids: [1001], at: "2026-12-24T17:00:00.000Z" }]);
   // The next one opens, and the column says that there is something.
   await until(page, "location.pathname === '/m/1002' && !all('[data-message=\"1001\"]').length");
@@ -66,7 +66,7 @@ inBrowser("the button, and a time of one's own", "/", wide, async (page, api) =>
   assert.ok(await ask(page, `!!${dialog}`));
   await ask(page, `(() => { const f = ${dialog}.querySelector("input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, "2027-01-04T07:30"); f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await click(page, "Bis dahin weglegen");
-  await until(page, `${notice}.includes("Mo., 4. Jan., 07:30")`);
+  await until(page, `${time(notice)}.includes("Mo. 4. Jan., 07:30")`);
   assert.deepEqual(sent(api, "POST /later"), [{ ids: [1001], at: "2027-01-04T06:30:00.000Z" }]);
 });
 

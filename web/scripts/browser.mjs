@@ -114,6 +114,8 @@ export async function quiet(api) {
     await new Promise((resolve) => setTimeout(resolve, slow ? 1500 : 250));
   }
 }
+/** A time as the page shows it, as an expression or as it is expected: a Mac leaves out "Uhr" and the comma after the day. */
+export const time = (expression) => `((${expression}) ?? "").replace(/\\s/g, " ").replace(/\\b(Mo|Di|Mi|Do|Fr|Sa|So)\\.,/g, "$1.").replace(" Uhr", "")`;
 /** Clicks what has this name, as soon as it can be used. */
 export const click = async (page, name) => {
   const button = `button(${JSON.stringify(name)})`;

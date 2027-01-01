@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe } from "node:test";
 import { ask, click, happens, inBrowser, phone, until, wide } from "../browser.mjs";
+import { engine, Unable } from "../otherBrowsers.mjs";
 import { field, never, stored } from "../writing.mjs";
 
 const editor = "document.querySelector('[data-editor]')";
@@ -32,6 +33,16 @@ const make = `window.make = async (name, type, width, height, { photo = false, h
   }
   return new File([data], name, { type });
 };
+// Whether the browser makes any. After its process for graphics has failed, it takes a moment.
+window.makes = async () => {
+  for (let i = 0; i < 6; i++) {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 8, height: 8 });
+    canvas.getContext("2d").fillRect(0, 0, 8, 8);
+    if (await new Promise((r) => canvas.toBlob(r, "image/png"))) return true;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+};
 window.pick = (files) => { const d = new DataTransfer(); files.forEach((f) => d.items.add(f)); const i = document.querySelector("[data-image-picker]"); i.files = d.files; i.dispatchEvent(new Event("change", { bubbles: true })); };
 window.pasteFiles = (target, files, texts = {}) => { const d = new DataTransfer(); files.forEach((f) => d.items.add(f)); for (const [k, v] of Object.entries(texts)) d.setData(k, v); clip("paste", target, d); };
 // Firefox makes a ClipboardEvent only with data of its own.
@@ -47,6 +58,9 @@ const write = async (page, text = "") => {
   await click(page, "Neue Nachricht");
   await until(page, editor);
   await page.run(make);
+  if (engine === "safari" && !(await page.run("makes()"))) {
+    throw new Unable("on this Mac, it makes no pictures at all"); // one of those of GitHub, now and then
+  }
   await page.run(`${editor}.focus()`);
   if (text) {
     await page.type(text);

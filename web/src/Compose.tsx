@@ -93,8 +93,9 @@ function Editor({ draft, covered, aside, alone }: EditorProps) {
   const screen = useScreen();
   const phone = screen === "phone";
   const accounts = useQuery(mailAccountsQuery);
-  const [content, setContent] = useState<DraftContent>(() => contentOf(draft));
-  const [showCopies, setShowCopies] = useState(draft.cc !== "" || draft.bcc !== "");
+  // What was loaded can be older than what is kept here, if the form was left a moment ago.
+  const [content, setContent] = useState<DraftContent>(() => contentOf(storing.unsavedOf(id) ?? draft));
+  const [showCopies, setShowCopies] = useState(content.cc !== "" || content.bcc !== "");
   const status = storing.useStatus(id);
   const unsaved = storing.isUnsaved(id);
   const { waiting, stuck, release, hold } = useStoreFirst(id, unsaved);

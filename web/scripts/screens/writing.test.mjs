@@ -124,6 +124,30 @@ inBrowser("leaving all the same keeps the text, and stores it once the server is
   await stored(page, api, 1, "Nor must this.");
 });
 
+inBrowser("a form that is opened again in the moment it is left has the text", "/m/1001", { ...wide, ...never }, async (page, api) => {
+  await answer(page);
+  api.setDown(true);
+  await ask(page, "document.querySelector('li[data-message=\"1002\"] button').click()");
+  await until(page, "button('Trotzdem verlassen')");
+  // Before the browser does anything else.
+  await ask(page, `(new MutationObserver((_, seen) => {
+    const again = document.querySelector("[role=status].fixed") && [...document.querySelectorAll("[role=status].fixed button")].find((b) => b.innerText === "Weiterschreiben");
+    if (again) {
+      seen.disconnect();
+      again.click();
+      window.again = true;
+    }
+  }).observe(document.body, { childList: true, subtree: true }), 1)`);
+  await click(page, "Trotzdem verlassen");
+  await until(page, `window.again && ${path("/compose/1")} && ${field}`);
+  assert.ok((await ask(page, `${field}.value`)).startsWith(words));
+  await ask(page, `(${field}.focus(), ${field}.setSelectionRange(0, 0), 1)`);
+  await page.type("More. ");
+  api.setDown(false);
+  await page.run("dispatchEvent(new Event('online'))");
+  await stored(page, api, 1, `More. ${words}`);
+});
+
 inBrowser("what is written while it is being stored is stored as well", "/m/1001", { ...wide, ...never }, async (page, api) => {
   await answer(page);
   const go = api.slowDown();

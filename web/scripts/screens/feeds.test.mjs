@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, happens, inBrowser, phone, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, quiet, tooSmall, until, wide } from "../browser.mjs";
 
 const settings = "/settings/calendar";
 const says = (text) => `document.querySelector("main").innerText.includes(${JSON.stringify(text)})`;
@@ -29,12 +29,13 @@ inBrowser("birthdays are turned on in the settings", settings, wide, async (page
   assert.deepEqual(sent(api, "PATCH /calendars/birthdays"), [{ shown: true }, { remind: "dayBefore" }]);
 });
 
-inBrowser("a birthday has an age, does not move, and opens the contact", "/calendar/month/2027-03-10", wide, async (page) => {
+inBrowser("a birthday has an age, does not move, and opens the contact", "/calendar/month/2027-03-10", wide, async (page, api) => {
   const birthday = "[...document.querySelectorAll('[data-view] [data-event^=\"0:\"]')][0]";
   await until(page, birthday);
   assert.match(await ask(page, `${birthday}.innerText`), / \(41\)$/);
   assert.match(await ask(page, `${birthday}.ariaLabel`), /14\. März 2027.*\(41\).*Geburtstage/);
   // The calendar can be hidden like any other.
+  await quiet(api);
   const box = `${column}.querySelector("label[class*=flex-1]:has([title=Geburtstage]) input")`;
   await page.run(`${box}.click()`);
   await until(page, `!${birthday}`);
@@ -42,6 +43,32 @@ inBrowser("a birthday has an age, does not move, and opens the contact", "/calen
   await until(page, birthday);
   await page.run(`${birthday}.click()`);
   await until(page, "/^\\/contacts\\/\\d+$/.test(location.pathname)");
+}, { birthdays: { shown: true } });
+
+inBrowser("a calendar that is hidden and shown again at once is shown, also if the first request takes longer", "/calendar/month/2027-03-10", wide, async (page, api) => {
+  const birthday = "document.querySelector('[data-view] [data-event^=\"0:\"]')";
+  await until(page, birthday);
+  await ask(page, `(() => {
+    const { fetch } = window;
+    let first = true;
+    window.fetch = async (...request) => {
+      if (first && /calendars\\/birthdays/.test(request[0].url ?? request[0])) {
+        first = false;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      return fetch(...request);
+    };
+    return 1;
+  })()`);
+  const box = `${column}.querySelector("label[class*=flex-1]:has([title=Geburtstage]) input")`;
+  await page.run(`${box}.click()`);
+  await until(page, `!${birthday}`);
+  await page.run(`${box}.click()`);
+  await until(page, birthday);
+  await happens(() => sent(api, "PATCH /calendars/birthdays").length === 2);
+  assert.deepEqual(sent(api, "PATCH /calendars/birthdays"), [{ hidden: true }, { hidden: false }]);
+  await quiet(api);
+  assert.ok(await ask(page, `!!${birthday}`));
 }, { birthdays: { shown: true } });
 
 inBrowser("without a year there is no age, and a changed contact changes the calendar", "/calendar/day/2027-05-02", wide, async (page, api) => {

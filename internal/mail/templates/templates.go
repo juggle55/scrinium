@@ -76,7 +76,7 @@ func (s *Store) Add(ctx context.Context, userID int64, c Content) (Template, err
 		return Template{}, err
 	}
 	id, err := s.q.AddTemplate(ctx, queries.AddTemplateParams{
-		UserID: userID, Name: c.Name, Subject: c.Subject, Body: c.Text, Rich: formatted, Now: db.Timestamp(time.Now()), Max: Max,
+		UserID: userID, Name: c.Name, Subject: c.Subject, Body: c.Text, Rich: formatted, Now: db.At(time.Now()), Max: Max,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		err = invalid.New(phrase.TooManyTemplates.Say())
@@ -91,7 +91,7 @@ func (s *Store) Change(ctx context.Context, userID, id int64, c Content) error {
 		return err
 	}
 	return found(s.q.ChangeTemplate(ctx, queries.ChangeTemplateParams{
-		Name: c.Name, Subject: c.Subject, Body: c.Text, Rich: formatted, UpdatedAt: db.Timestamp(time.Now()), ID: id, UserID: userID,
+		Name: c.Name, Subject: c.Subject, Body: c.Text, Rich: formatted, UpdatedAt: db.At(time.Now()), ID: id, UserID: userID,
 	}))
 }
 

@@ -147,13 +147,12 @@ func (s *Service) dispatchCopies(ctx context.Context, start func(accountID int64
 	defer s.copies.mu.Unlock()
 	wait = time.Hour
 	now := time.Now()
-	due := func(at string) bool {
-		t, err := time.Parse(time.RFC3339, at)
-		if err != nil || !t.After(now) { // empty is now
-			return true
+	due := func(at db.Time) bool { // none is 0, and so it is now
+		left := at.Time().Sub(now)
+		if left > 0 {
+			wait = min(wait, left)
 		}
-		wait = min(wait, t.Sub(now))
-		return false
+		return left <= 0
 	}
 	work := map[int64][]int64{}
 
@@ -162,7 +161,7 @@ func (s *Service) dispatchCopies(ctx context.Context, start func(accountID int64
 		return 0, err
 	}
 	for _, d := range drafts {
-		if due(d.CopyAt) {
+		if due(d.CopyAt.Time) {
 			work[d.AccountID] = append(work[d.AccountID], d.ID)
 		}
 	}
@@ -217,8 +216,8 @@ type draftCopy struct {
 	draftID           sql.NullInt64
 	messageID, digest string
 	place             mailsync.DraftPlace
-	at                string
-	unwanted          bool // the user has turned the copies off
+	at                db.Time // not before
+	unwanted          bool    // the user has turned the copies off
 }
 
 func (s *Service) oldCopies(ctx context.Context) (list []draftCopy, err error) {
@@ -226,7 +225,7 @@ func (s *Service) oldCopies(ctx context.Context) (list []draftCopy, err error) {
 	for _, c := range rows {
 		list = append(list, draftCopy{
 			id: c.ID, accountID: c.AccountID, draftID: c.DraftID, messageID: c.MessageID, digest: c.Digest,
-			place: mailsync.DraftPlace{Mailbox: c.Mailbox, UIDValidity: c.UIDValidity, UID: c.UID}, at: c.At, unwanted: c.Unwanted,
+			place: mailsync.DraftPlace{Mailbox: c.Mailbox, UIDValidity: c.UIDValidity, UID: c.UID}, at: db.Time(c.At), unwanted: c.Unwanted,
 		})
 	}
 	return list, err
@@ -559,7 +558,7 @@ func (s *Service) deleteCopies(ctx context.Context, folder *mailsync.DraftFolder
 	if err != nil {
 		return err
 	}
-	now := db.Timestamp(time.Now())
+	now := db.At(time.Now())
 	var list []draftCopy
 	var places []mailsync.DraftPlace
 	for _, c := range all {
@@ -596,7 +595,7 @@ func (s *Service) deleteCopies(ctx context.Context, folder *mailsync.DraftFolder
 			}
 			var err error
 			if others != nil && c.place.UID != 0 {
-				err = q.DeleteCopyLater(store, queries.DeleteCopyLaterParams{Later: db.Timestamp(time.Now().Add(expungeAgain)), ID: c.id})
+				err = q.DeleteCopyLater(store, queries.DeleteCopyLaterParams{Later: db.At(time.Now().Add(expungeAgain)).Some(), ID: c.id})
 			} else {
 				err = q.ForgetCopy(store, c.id)
 			}
@@ -670,7 +669,7 @@ func (s *Service) takeOver(ctx context.Context, d source, versions []foreign) er
 			newest = n
 		}
 		if notice == ChangedElsewhere {
-			return q.Supersede(ctx, queries.SupersedeParams{SupersededBy: newest, SupersededAt: db.Timestamp(time.Now()), ID: d.ID})
+			return q.Supersede(ctx, queries.SupersedeParams{SupersededBy: newest, SupersededAt: db.At(time.Now()).Some(), ID: d.ID})
 		}
 		return q.Separate(ctx, queries.SeparateParams{Notice: string(notice), ID: d.ID})
 	})
@@ -709,7 +708,7 @@ func (s *Service) adopt(ctx context.Context, q *queries.Queries, userID, account
 	if id, err = q.AdoptDraft(ctx, queries.AdoptDraftParams{
 		UserID: userID, AccountID: known(accountID), SenderID: orNull(senderID),
 		ToText: u.Typed.To, CcText: u.Typed.Cc, BccText: u.Typed.Bcc, Subject: u.Subject, Body: text, Rich: formatted,
-		InReplyTo: u.InReplyTo, Refs: strings.Join(u.References, " "), CreatedAt: db.Timestamp(time.Now()), UpdatedAt: db.Timestamp(at),
+		InReplyTo: u.InReplyTo, Refs: strings.Join(u.References, " "), CreatedAt: db.At(time.Now()), UpdatedAt: db.At(at),
 		MessageID: messageID, CopyDigest: v.digest, Notice: string(notice), Encrypt: v.secret,
 	}); err != nil {
 		return 0, err

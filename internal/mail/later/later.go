@@ -164,7 +164,7 @@ func (s *Service) run(ctx context.Context) {
 
 // round looks after all accounts at the same time, and returns how long there is nothing more to do.
 func (s *Service) round(ctx context.Context) (wait time.Duration, err error) {
-	if err := s.q.ForgetOld(ctx, db.Timestamp(s.now().Add(-keepBack))); err != nil {
+	if err := s.q.ForgetOld(ctx, db.At(s.now().Add(-keepBack))); err != nil {
 		return 0, err
 	}
 	list, err := s.q.Accounts(ctx)
@@ -184,7 +184,10 @@ func (s *Service) round(ctx context.Context) (wait time.Duration, err error) {
 		if err != nil {
 			return 0, err
 		}
-		left := s.until(due)
+		left := longestSleep
+		if due != 0 { // otherwise there is nothing
+			left = s.until(db.Time(due))
+		}
 		if left > 0 && !changed[a.ID] {
 			wait = min(wait, left)
 			continue
@@ -218,13 +221,7 @@ func (s *Service) round(ctx context.Context) (wait time.Duration, err error) {
 	return wait, nil
 }
 
-func (s *Service) until(due string) time.Duration {
-	at, err := time.Parse(time.RFC3339, due)
-	if err != nil { // nothing is due
-		return longestSleep
-	}
-	return at.Sub(s.now())
-}
+func (s *Service) until(due db.Time) time.Duration { return due.Time().Sub(s.now()) }
 
 func (s *Service) pausedFor(accountID int64) time.Duration {
 	s.mu.Lock()
@@ -266,7 +263,7 @@ func (s *Service) lookAfter(ctx context.Context, accountID, userID int64) error 
 	if err := s.markReturned(ctx, accountID, userID); err != nil {
 		return err
 	}
-	answered, err := s.q.BringBackAnswered(ctx, queries.BringBackAnsweredParams{Now: db.Timestamp(s.now()), AccountID: accountID})
+	answered, err := s.q.BringBackAnswered(ctx, queries.BringBackAnsweredParams{Now: db.At(s.now()), AccountID: accountID})
 	if err != nil {
 		return err
 	}
@@ -298,7 +295,7 @@ func (s *Service) changed(userID int64) {
 }
 
 func (s *Service) bringBack(ctx context.Context, accountID, userID int64) error {
-	due, err := s.q.Due(ctx, queries.DueParams{AccountID: accountID, Now: db.Timestamp(s.now()), Max: maxDue})
+	due, err := s.q.Due(ctx, queries.DueParams{AccountID: accountID, Now: db.At(s.now()), Max: maxDue})
 	if err != nil || len(due) == 0 {
 		return err
 	}
@@ -354,7 +351,7 @@ func (s *Service) move(ctx context.Context, accountID, userID, home int64, rows 
 	for i, r := range results {
 		switch {
 		case r.Err == nil:
-			problems = append(problems, s.q.SetBack(store, queries.SetBackParams{At: db.Timestamp(at), ID: rows[i].ID}))
+			problems = append(problems, s.q.SetBack(store, queries.SetBackParams{At: db.At(at), ID: rows[i].ID}))
 		case errors.Is(r.Err, mailsync.ErrGone):
 			// Another program has moved or deleted it, or the last attempt has worked.
 			problems = append(problems, s.missing(ctx, accountID, userID, rows[i]))
@@ -396,7 +393,7 @@ func (s *Service) missing(ctx context.Context, accountID, userID int64, r querie
 		}
 		if there { // the last attempt has worked, but nobody has said so
 			s.mail.Poke(accountID)
-			return s.q.SetBack(ctx, queries.SetBackParams{At: db.Timestamp(s.now()), ID: r.ID})
+			return s.q.SetBack(ctx, queries.SetBackParams{At: db.At(s.now()), ID: r.ID})
 		}
 	}
 	return s.q.ForgetRow(ctx, r.ID)
@@ -509,7 +506,7 @@ func (s *Service) PutAway(ctx context.Context, userID int64, ids []int64, at tim
 	if slices.ContainsFunc(list, func(l cache.Location) bool { return l.Role == cache.Drafts }) {
 		return nil, ErrDraft
 	}
-	since, until := db.Timestamp(s.now().Add(-tolerance)), db.Timestamp(at)
+	since, until := db.At(s.now().Add(-tolerance)), db.At(at)
 	fresh := map[int64]int64{} // rows by the id of the message
 	accounts := map[int64]bool{}
 	// Before anything moves. If the connection breaks, the time is there.
@@ -624,12 +621,12 @@ func (s *Service) List(ctx context.Context, userID int64) (out List, err error) 
 	}
 	for _, r := range away {
 		if m, ok := byID[r.ID]; ok {
-			out.Away = append(out.Away, Away{m, r.DueAt, r.HomeID, r.Conversation})
+			out.Away = append(out.Away, Away{m, db.OrNone(r.DueAt).String(), r.HomeID, r.Conversation})
 		}
 	}
 	for _, id := range order {
 		if m, ok := byID[id]; ok {
-			out.Waiting = append(out.Waiting, Waiting{m, sent[id].DueAt, sent[id].Reminded})
+			out.Waiting = append(out.Waiting, Waiting{m, sent[id].DueAt.String(), sent[id].Reminded})
 		}
 	}
 	return out, err
@@ -658,7 +655,7 @@ func (s *Service) Await(ctx context.Context, userID, messageID int64, at time.Ti
 	if answered {
 		return ErrAnswered
 	}
-	if err := s.q.PutAwaited(ctx, queries.PutAwaitedParams{AccountID: l.AccountID, MessageID: l.MessageID, DueAt: db.Timestamp(at)}); err != nil {
+	if err := s.q.PutAwaited(ctx, queries.PutAwaitedParams{AccountID: l.AccountID, MessageID: l.MessageID, DueAt: db.At(at)}); err != nil {
 		return err
 	}
 	s.changed(userID)

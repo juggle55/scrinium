@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addTask = `-- name: AddTask :exec
@@ -17,7 +19,7 @@ type AddTaskParams struct {
 	ObjectID     int64
 	CollectionID int64
 	Done         bool
-	DoneAt       int64
+	DoneAt       db.MaybeTime
 	Parent       string
 }
 

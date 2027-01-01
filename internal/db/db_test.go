@@ -150,12 +150,12 @@ func TestUpgradeToCompose(t *testing.T) {
 	defer database.Close()
 	var got string
 	if err := database.QueryRow(`SELECT (SELECT group_concat(save_sent, ' ') FROM mail_settings) || ' | ' ||
-		(SELECT group_concat(lower(addr) || ' ' || name || ' ' || written || ' ' || substr(last_at, 1, 10), ', ') FROM (SELECT * FROM addresses ORDER BY addr))`).Scan(&got); err != nil {
+		(SELECT group_concat(lower(addr) || ' ' || name || ' ' || written || ' ' || strftime('%Y-%m-%d', last_at / 1000, 'unixepoch'), ', ') FROM (SELECT * FROM addresses ORDER BY addr))`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
 	var again int64
 	if err := database.QueryRow(`DELETE FROM messages WHERE id = 5; INSERT INTO messages (mailbox_id, uid, received_at)
-		VALUES (1, 9, '') RETURNING id`).Scan(&again); err != nil || again != 6 {
+		VALUES (1, 9, 0) RETURNING id`).Scan(&again); err != nil || again != 6 {
 		t.Errorf("the id of a deleted message was used again: %d, %v", again, err)
 	}
 	var found, indexed int
@@ -211,7 +211,7 @@ func TestUpgradeToContacts(t *testing.T) {
 	defer database.Close()
 	var got string
 	if err := database.QueryRow(`SELECT c.name || c.hidden || c.sync_token || o.data || e.first_at || (SELECT COUNT(*) FROM contacts)
-		FROM dav_collections c JOIN dav_objects o ON o.collection_id = c.id JOIN events e ON e.object_id = o.id`).Scan(&got); err != nil || got != "Work1tokend10" {
+		FROM dav_collections c JOIN dav_objects o ON o.collection_id = c.id JOIN events e ON e.object_id = o.id`).Scan(&got); err != nil || got != "Work1tokend10000" {
 		t.Errorf("%q %v", got, err)
 	}
 }

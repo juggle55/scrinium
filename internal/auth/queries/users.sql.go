@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const accountsOf = `-- name: AccountsOf :many
@@ -173,7 +175,7 @@ UPDATE users SET admin = ?, updated_at = ? WHERE id = ?
 
 type SetAdminParams struct {
 	Admin     bool
-	UpdatedAt string
+	UpdatedAt db.Time
 	ID        int64
 }
 
@@ -191,7 +193,7 @@ UPDATE users SET locked = ?, updated_at = ? WHERE id = ?
 
 type SetLockedParams struct {
 	Locked    bool
-	UpdatedAt string
+	UpdatedAt db.Time
 	ID        int64
 }
 
@@ -209,7 +211,7 @@ UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?
 
 type SetPasswordParams struct {
 	PasswordHash string
-	UpdatedAt    string
+	UpdatedAt    db.Time
 	ID           int64
 }
 
@@ -310,8 +312,8 @@ func (q *Queries) UserName(ctx context.Context, id int64) (string, error) {
 
 const users = `-- name: Users :many
 SELECT u.id, u.name, u.admin, u.locked,
-    CAST(COALESCE((SELECT MAX(s.last_seen_at) FROM sessions AS s WHERE s.user_id = u.id), '') AS TEXT) AS last_seen_at,
-    CAST(COALESCE((SELECT i.expires_at FROM user_invitations AS i WHERE i.user_id = u.id AND i.used_at = '' AND i.expires_at > ?1), '') AS TEXT) AS invited_until,
+    CAST(COALESCE((SELECT MAX(s.last_seen_at) FROM sessions AS s WHERE s.user_id = u.id), 0) AS INTEGER) AS last_seen_at,
+    CAST(COALESCE((SELECT i.expires_at FROM user_invitations AS i WHERE i.user_id = u.id AND i.used_at IS NULL AND i.expires_at > ?1), 0) AS INTEGER) AS invited_until,
     EXISTS (SELECT 1 FROM working_admins AS a WHERE a.id = u.id AND (SELECT COUNT(*) FROM working_admins) = 1) AS last_admin,
     EXISTS (SELECT 1 FROM second_factors AS f WHERE f.user_id = u.id) AS second_factor
 FROM users AS u ORDER BY u.name
@@ -322,13 +324,13 @@ type UsersRow struct {
 	Name         string
 	Admin        bool
 	Locked       bool
-	LastSeenAt   string
-	InvitedUntil string
+	LastSeenAt   int64
+	InvitedUntil int64
 	LastAdmin    bool
 	SecondFactor bool
 }
 
-func (q *Queries) Users(ctx context.Context, now string) ([]UsersRow, error) {
+func (q *Queries) Users(ctx context.Context, now db.Time) ([]UsersRow, error) {
 	rows, err := q.db.QueryContext(ctx, users, now)
 	if err != nil {
 		return nil, err

@@ -289,7 +289,7 @@ func (s *Store) Conversation(ctx context.Context, userID, id int64) ([]Conversat
 		m := ConversationMessage{
 			Message: Message{
 				ID: r.ID, MailboxID: r.MailboxID, AccountID: r.AccountID, Subject: r.Subject, FromName: r.FromName, FromAddr: r.FromAddr,
-				ReceivedAt: r.ReceivedAt, Seen: r.Seen || r.SeenHere, SeenOnServer: r.Seen, Flagged: r.Flagged, Keywords: strings.Fields(r.Keywords), HasAttachments: r.HasAttachments, Snippet: r.Snippet, noPreview: r.NoPreview, conversation: r.Conversation,
+				ReceivedAt: r.ReceivedAt.Seconds(), Seen: r.Seen || r.SeenHere, SeenOnServer: r.Seen, Flagged: r.Flagged, Keywords: strings.Fields(r.Keywords), HasAttachments: r.HasAttachments, Snippet: r.Snippet, noPreview: r.NoPreview, conversation: r.Conversation,
 			},
 			Me: r.Me,
 		}

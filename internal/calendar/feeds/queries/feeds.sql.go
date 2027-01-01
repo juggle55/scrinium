@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addSubscription = `-- name: AddSubscription :exec
@@ -17,7 +19,7 @@ type AddSubscriptionParams struct {
 	CollectionID int64
 	AddressEnc   []byte
 	Host         string
-	NextAt       int64
+	NextAt       db.Time
 }
 
 func (q *Queries) AddSubscription(ctx context.Context, arg AddSubscriptionParams) error {
@@ -65,7 +67,7 @@ type NextSubscriptionRow struct {
 	Host             string
 	Etag             string
 	LastModified     string
-	NextAt           int64
+	NextAt           db.Time
 	EverySeconds     int64
 	Failures         int
 	SyncFeedsMinutes int
@@ -91,8 +93,8 @@ func (q *Queries) NextSubscription(ctx context.Context) (NextSubscriptionRow, er
 }
 
 const reschedule = `-- name: Reschedule :exec
-UPDATE subscriptions SET next_at = CAST(strftime('%s', last_success) AS INTEGER) + iif(CAST(?1 AS INTEGER) = 0, every_seconds, CAST(?1 AS INTEGER) * 60)
-WHERE failures = 0 AND last_success <> '' AND collection_id IN (SELECT id FROM dav_collections WHERE user_id = ?2 AND subscribed)
+UPDATE subscriptions SET next_at = last_success + iif(CAST(?1 AS INTEGER) = 0, every_seconds, CAST(?1 AS INTEGER) * 60) * 1000
+WHERE failures = 0 AND last_success IS NOT NULL AND collection_id IN (SELECT id FROM dav_collections WHERE user_id = ?2 AND subscribed)
 `
 
 type RescheduleParams struct {
@@ -111,7 +113,7 @@ UPDATE subscriptions SET next_at = ?, failures = failures + 1, error_text = ? WH
 `
 
 type SetFailedParams struct {
-	NextAt       int64
+	NextAt       db.Time
 	ErrorText    string
 	CollectionID int64
 }
@@ -129,8 +131,8 @@ type SetLoadedParams struct {
 	Etag         string
 	LastModified string
 	EverySeconds int64
-	NextAt       int64
-	LastSuccess  string
+	NextAt       db.Time
+	LastSuccess  db.MaybeTime
 	LeftOut      int64
 	CollectionID int64
 }
@@ -167,8 +169,8 @@ UPDATE subscriptions SET next_at = ?, failures = 0, last_success = ?, error_text
 `
 
 type SetUnchangedParams struct {
-	NextAt       int64
-	LastSuccess  string
+	NextAt       db.Time
+	LastSuccess  db.MaybeTime
 	CollectionID int64
 }
 

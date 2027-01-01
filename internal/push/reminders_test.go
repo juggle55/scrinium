@@ -24,7 +24,7 @@ func remindEnv(t *testing.T) *env {
 	e.exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (7001, 1, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7001, 7001, 'a'); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7001, 7001, 1)`)
 	e.exec(`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1, 1, 7001, 'calendar', '/a/', 'A', '', 0)`)
 	e.reminders(true)
-	e.exec(`UPDATE users SET reminders_since = 0`)
+	e.exec(`UPDATE users SET reminders_since = NULL`)
 	return e
 }
 

@@ -112,8 +112,8 @@ func (b bench) files() (names []string) {
 	return names
 }
 
-const alice = `INSERT INTO users (id, name, password_hash, admin, created_at) VALUES (1, 'alice', 'x', 1, 'a')`
-const bob = `INSERT INTO users (id, name, password_hash, created_at) VALUES (2, 'bob', 'x', 'b')`
+const alice = `INSERT INTO users (id, name, password_hash, admin, created_at) VALUES (1, 'alice', 'x', 1, 1767312000000)`
+const bob = `INSERT INTO users (id, name, password_hash, created_at) VALUES (2, 'bob', 'x', 1767398400000)`
 
 func TestMakeWhileSomeoneWrites(t *testing.T) {
 	b := newBench(t)
@@ -410,15 +410,15 @@ func TestRestoreOnlyWhileNobodyUsesTheDatabase(t *testing.T) {
 func TestWhatDoesNotComeBack(t *testing.T) {
 	b := newBench(t)
 	b.exec(alice, `INSERT INTO accounts (id, user_id, name, color) VALUES (1, 1, 'a@example.test', ''); INSERT INTO logins (id, account_id, username) VALUES (1, 1, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (1, 1, 'a@example.test', '', '')`,
-		`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (1, x'01', 1, '', '', '')`,
-		`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (1, 1, x'01', x'', '', '', '', '')`,
-		`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (1, x'01', '', '')`)
+		`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (1, x'01', 1, 1767225600000, 1767225600000, 1767225600000)`,
+		`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (1, 1, x'01', x'', '', '', '', 1767225600000)`,
+		`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (1, x'01', 1767225600000, 1767225600000)`)
 	for _, state := range []string{"queued", "sending", "unclear", "failed", "sent"} {
-		b.exec(fmt.Sprintf(`INSERT INTO outbox (user_id, account_id, message_id, sender, recipients, subject, message, state, next_attempt_at, created_at) VALUES (1, 1, '', '', '[]', '%s', x'', '%[1]s', '', '')`, state))
+		b.exec(fmt.Sprintf(`INSERT INTO outbox (user_id, account_id, message_id, sender, recipients, subject, message, state, next_attempt_at, created_at) VALUES (1, 1, '', '', '[]', '%s', x'', '%[1]s', 1767225600000, 1767225600000)`, state))
 	}
-	b.exec(`INSERT INTO drafts (user_id, created_at, updated_at) VALUES (1, '', '')`)
+	b.exec(`INSERT INTO drafts (user_id, created_at, updated_at) VALUES (1, 1767225600000, 1767225600000)`)
 	copied := b.make("copy")
-	b.exec(`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (5000000, 1, '', '')`, bob, `DELETE FROM users WHERE id = 2`)
+	b.exec(`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (5000000, 1, 1767225600000, 1767225600000)`, bob, `DELETE FROM users WHERE id = 2`)
 
 	if done := b.restore(copied); done.Held != 4 {
 		t.Errorf("held = %d", done.Held)
@@ -430,7 +430,7 @@ func TestWhatDoesNotComeBack(t *testing.T) {
 		t.Errorf("%s logins, devices and invitations are left", got)
 	}
 	// Ids that were given since the backup do not come again.
-	b.exec(`INSERT INTO drafts (user_id, created_at, updated_at) VALUES (1, '', '')`)
+	b.exec(`INSERT INTO drafts (user_id, created_at, updated_at) VALUES (1, 1767225600000, 1767225600000)`)
 	if got := b.ask(`SELECT MAX(id) > 5000000 FROM drafts`); got != "1" {
 		t.Error("used the id of a draft again")
 	}
@@ -443,7 +443,7 @@ func TestWhatDoesNotComeBack(t *testing.T) {
 }
 
 func TestWhoWasLockedStaysLocked(t *testing.T) {
-	const others = `INSERT INTO users (id, name, password_hash, admin, created_at) VALUES (3, 'carol', 'x', 1, 'c'), (4, 'dave', 'x', 0, 'd')`
+	const others = `INSERT INTO users (id, name, password_hash, admin, created_at) VALUES (3, 'carol', 'x', 1, 1767484800000), (4, 'dave', 'x', 0, 1767571200000)`
 	for name, test := range map[string]struct {
 		since []string
 		want  string // locked, unlocked and administrators
@@ -454,7 +454,7 @@ func TestWhoWasLockedStaysLocked(t *testing.T) {
 		"no administrator":   {[]string{`UPDATE users SET admin = 0 WHERE id = 3`}, "[]  [carol]", "alice,bob,carol,dave"},
 		"all administrators": {[]string{`UPDATE users SET admin = 1 WHERE id = 2`, `UPDATE users SET locked = 1 WHERE id IN (1, 3)`}, "[carol] alice []", "alice,bob,dave"},
 		"a new user":         {[]string{`INSERT INTO users (id, name, password_hash) VALUES (5, 'eve', 'x')`}, "[]  []", "alice,bob,carol,dave"},
-		"the same name again": {[]string{`DELETE FROM users WHERE id = 2`, `INSERT INTO users (id, name, password_hash, created_at) VALUES (6, 'bob', 'x', 'z')`},
+		"the same name again": {[]string{`DELETE FROM users WHERE id = 2`, `INSERT INTO users (id, name, password_hash, created_at) VALUES (6, 'bob', 'x', 1769472000000)`},
 			"[bob]  []", "alice,carol,dave"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -477,7 +477,7 @@ func TestWhoWasLockedStaysLocked(t *testing.T) {
 	b, fresh := newBench(t), newBench(t)
 	b.exec(alice, bob, others)
 	copied := b.make("copy")
-	fresh.exec(`INSERT INTO users (id, name, password_hash, admin, created_at) VALUES (1, 'alice', 'x', 1, 'later')`)
+	fresh.exec(`INSERT INTO users (id, name, password_hash, admin, created_at) VALUES (1, 'alice', 'x', 1, 1793145600000)`)
 	if since := fresh.compare(b.open(copied)); since.Compared || len(since.Locked) > 0 {
 		t.Errorf("%+v", since)
 	}
@@ -487,7 +487,7 @@ func TestSharesThatHaveEnded(t *testing.T) {
 	b := newBench(t)
 	b.exec(alice, bob, `INSERT INTO accounts (id, user_id, name, color) VALUES (1, 1, 'a@example.test', ''); INSERT INTO logins (id, account_id, username) VALUES (1, 1, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (1, 1, 'a@example.test', '', '')`,
 		`INSERT INTO mailboxes (id, account_id, name) VALUES (1, 1, 'A'), (2, 1, 'B'), (3, 1, 'C')`,
-		`INSERT INTO shares (id, owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 1, 2, 'mailbox', 1, 'read', ''), (2, 1, 2, 'mailbox', 2, 'write', ''), (3, 1, 2, 'mailbox', 3, 'read', '')`)
+		`INSERT INTO shares (id, owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 1, 2, 'mailbox', 1, 'read', 1767225600000), (2, 1, 2, 'mailbox', 2, 'write', 1767225600000), (3, 1, 2, 'mailbox', 3, 'read', 1767225600000)`)
 	copied := b.make("copy")
 	b.exec(`DELETE FROM shares WHERE id = 1`, `UPDATE shares SET permission = 'read' WHERE id = 2`, `UPDATE shares SET permission = 'write' WHERE id = 3`)
 	if got := fmt.Sprint(b.compare(b.open(copied)).Shares); got != "[{alice bob mailbox false} {alice bob mailbox true}]" {
@@ -531,10 +531,10 @@ func TestRestoreFromAnEarlierVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 			dbtest.CheckAtEnd(t, database)
-			after := dbtest.AsBefore(t, database)
+			after := dbtest.AsBefore(t, database, version)
 			for table, rows := range before {
 				switch table {
-				case "sessions", "push_devices", "user_invitations":
+				case "sessions", "push_devices", "user_invitations", "recovery_codes": // they must not come back
 					rows = nil
 				case "schema_migrations":
 					continue
@@ -546,6 +546,9 @@ func TestRestoreFromAnEarlierVersion(t *testing.T) {
 			for _, table := range []string{"accounts", "senders", "drafts", "uploads", "templates", "dav_accounts", "dav_collections", "shares", "subscriptions"} {
 				for i, row := range before[table] {
 					for column, value := range row {
+						if slices.Contains(dbtest.Times[table], column) && dbtest.SameTime(value, after[table][i][column]) {
+							continue
+						}
 						if column == "later_validity" {
 							continue // 0053 takes it out
 						}

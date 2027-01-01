@@ -463,12 +463,13 @@ func TestEnvelopeData(t *testing.T) {
 	e.start(password)
 	e.eventuallyList("INBOX", "8bit Über* Für 10 €*")
 
-	var thread, from, to, received string
+	var thread, from, to string
+	var received db.Time
 	var attachments bool
 	e.must(e.db.QueryRow(`SELECT thread_key, from_name || '|' || from_addr, to_json, received_at, has_attachments FROM messages WHERE uid = 1`).
 		Scan(&thread, &from, &to, &received, &attachments))
 	if thread != "root@test" || from != "Bob|bob@example.test" || to != `[{"name":"","addr":"alice@example.test"}]` ||
-		received != "2026-12-01T12:00:00Z" || !attachments {
+		received.Seconds() != "2026-12-01T12:00:00Z" || !attachments {
 		t.Errorf("got %q %q %q %q %v", thread, from, to, received, attachments)
 	}
 }

@@ -8,17 +8,19 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const awaitAnswer = `-- name: AwaitAnswer :execrows
 INSERT INTO awaited (account_id, message_id, due_at)
-SELECT o.account_id, o.message_id, iif(d.remind_at <> '', d.remind_at, strftime('%Y-%m-%dT%H:%M:%fZ', CAST(?1 AS TEXT), '+' || d.remind_after || ' seconds'))
-FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = ?2 AND (d.remind_at <> '' OR d.remind_after > 0)
+SELECT o.account_id, o.message_id, COALESCE(d.remind_at, CAST(?1 AS INTEGER) + d.remind_after * 1000)
+FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = ?2 AND (d.remind_at IS NOT NULL OR d.remind_after > 0)
 ON CONFLICT (account_id, message_id) DO NOTHING
 `
 
 type AwaitAnswerParams struct {
-	Now string
+	Now int64
 	ID  int64
 }
 
@@ -86,7 +88,7 @@ type EnqueueParams struct {
 	Subject    string
 	BccHeader  []byte
 	Message    []byte
-	Now        string
+	Now        db.Time
 }
 
 func (q *Queries) Enqueue(ctx context.Context, arg EnqueueParams) (int64, error) {
@@ -165,7 +167,7 @@ ON CONFLICT (user_id, list) DO UPDATE SET way = excluded.way, at = excluded.at
 `
 
 type NoteUnsubscribedParams struct {
-	At string
+	At db.Time
 	ID int64
 }
 
@@ -189,10 +191,10 @@ type OutboxRow struct {
 	Subject       string
 	State         string
 	ErrorText     string
-	NextAttemptAt string
-	CreatedAt     string
+	NextAttemptAt db.Time
+	CreatedAt     db.Time
 	Editable      bool
-	SendAt        string
+	SendAt        db.MaybeTime
 	SenderID      int64
 	Enabled       bool
 	ReadOnly      bool
@@ -282,7 +284,7 @@ UPDATE outbox SET state = ?, error_text = ?, attempts = attempts + 1, next_attem
 type PostponeParams struct {
 	State         string
 	ErrorText     string
-	NextAttemptAt string
+	NextAttemptAt db.Time
 	ID            int64
 }
 
@@ -318,7 +320,7 @@ WHERE id = ?2 AND user_id = ?3 AND state <> 'sent' AND draft_id IS NOT NULL
 `
 
 type RescheduleParams struct {
-	At     string
+	At     db.Time
 	ID     int64
 	UserID int64
 }
@@ -336,7 +338,7 @@ UPDATE outbox SET state = 'queued', next_attempt_at = ?1, send_at = ?1, attempts
 `
 
 type RescheduleBuiltParams struct {
-	At string
+	At db.Time
 	ID int64
 }
 
@@ -349,11 +351,11 @@ func (q *Queries) RescheduleBuilt(ctx context.Context, arg RescheduleBuiltParams
 }
 
 const retry = `-- name: Retry :execrows
-UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), send_at = '', next_attempt_at = ? WHERE id = ? AND user_id = ?
+UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), send_at = NULL, next_attempt_at = ? WHERE id = ? AND user_id = ?
 `
 
 type RetryParams struct {
-	NextAttemptAt string
+	NextAttemptAt db.Time
 	ID            int64
 	UserID        int64
 }
@@ -380,7 +382,7 @@ UPDATE outbox SET next_attempt_at = ?1, send_at = ?1, message = x'' WHERE id = ?
 `
 
 type ScheduleParams struct {
-	At string
+	At db.Time
 	ID int64
 }
 
@@ -394,7 +396,7 @@ UPDATE outbox SET next_attempt_at = ?1, send_at = ?1 WHERE id = ?2
 `
 
 type ScheduleBuiltParams struct {
-	At string
+	At db.Time
 	ID int64
 }
 
@@ -409,7 +411,7 @@ UPDATE outbox SET next_attempt_at = ? WHERE id = ?
 `
 
 type SendFromParams struct {
-	NextAttemptAt string
+	NextAttemptAt db.Time
 	ID            int64
 }
 
@@ -494,14 +496,14 @@ func (q *Queries) TakeOut(ctx context.Context, arg TakeOutParams) (sql.NullInt64
 }
 
 const toSend = `-- name: ToSend :many
-SELECT o.id, o.account_id, o.next_attempt_at, CAST(o.send_at <> '' AND o.state = 'queued' AS BOOLEAN) AS scheduled FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id
-WHERE o.state IN ('queued', 'sent') AND (a.enabled OR o.send_at = '') ORDER BY o.next_attempt_at, o.id
+SELECT o.id, o.account_id, o.next_attempt_at, CAST(o.send_at IS NOT NULL AND o.state = 'queued' AS BOOLEAN) AS scheduled FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id
+WHERE o.state IN ('queued', 'sent') AND (a.enabled OR o.send_at IS NULL) ORDER BY o.next_attempt_at, o.id
 `
 
 type ToSendRow struct {
 	ID            int64
 	AccountID     int64
-	NextAttemptAt string
+	NextAttemptAt db.Time
 	Scheduled     bool
 }
 
@@ -562,7 +564,7 @@ type WaitingParams struct {
 type WaitingRow struct {
 	DraftID   sql.NullInt64
 	MessageID string
-	SendAt    string
+	SendAt    db.MaybeTime
 	State     string
 	Sealed    bool
 }

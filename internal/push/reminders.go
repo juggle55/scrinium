@@ -210,7 +210,7 @@ func (s *Service) remindAgain(u remindedUser, now time.Time) (next time.Time, er
 		return next, err
 	}
 	for _, a := range list {
-		at, again := time.Unix(a.At, 0), time.Unix(a.AgainAt, 0)
+		at, again := a.At.Get(), a.AgainAt.Get()
 		if again.After(now) {
 			return again, nil
 		}
@@ -243,7 +243,7 @@ func (s *Service) RemindAgain(ctx context.Context, userID int64, mark string, no
 		return ErrNoReminder
 	}
 	again := now.Add(AgainAfter)
-	n, err := s.store.q.RemindAgain(ctx, queries.RemindAgainParams{AgainAt: again.Unix(), ExpiresAt: again.Add(48 * time.Hour).Unix(), UserID: userID, Mark: raw})
+	n, err := s.store.q.RemindAgain(ctx, queries.RemindAgainParams{AgainAt: db.At(again).Some(), ExpiresAt: int64(db.At(again.Add(48 * time.Hour))), UserID: userID, Mark: raw})
 	if err != nil {
 		return err
 	}
@@ -347,7 +347,7 @@ type remindedUser struct {
 }
 
 func (s *Store) reminded(ctx context.Context) (list []remindedUser, err error) {
-	rows, err := s.q.RemindedUsers(ctx, db.Timestamp(time.Now()))
+	rows, err := s.q.RemindedUsers(ctx, db.At(time.Now()))
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +356,7 @@ func (s *Store) reminded(ctx context.Context) (list []remindedUser, err error) {
 		if err != nil {
 			zone = time.UTC
 		}
-		list = append(list, remindedUser{id: r.ID, zone: zone, checked: time.Unix(r.RemindersCheckedAt, 0), since: time.Unix(r.RemindersSince, 0)})
+		list = append(list, remindedUser{id: r.ID, zone: zone, checked: r.RemindersCheckedAt.Time.Time(), since: r.RemindersSince.Time.Time()}) // 1970 without one
 	}
 	return list, nil
 }
@@ -367,13 +367,13 @@ func (s *Store) markShown(ctx context.Context, userID int64, r calendar.Reminder
 	if r.End.After(expires) {
 		expires = r.End
 	}
-	n, err := s.q.MarkShown(ctx, queries.MarkShownParams{UserID: userID, Mark: r.Mark, At: r.At.Unix(), ExpiresAt: expires.Add(48 * time.Hour).Unix()})
+	n, err := s.q.MarkShown(ctx, queries.MarkShownParams{UserID: userID, Mark: r.Mark, At: db.At(r.At).Some(), ExpiresAt: db.At(expires.Add(48 * time.Hour))})
 	return n > 0, err
 }
 
 func (s *Store) setChecked(ctx context.Context, userID int64, now time.Time) error {
-	if err := s.q.SetRemindersChecked(ctx, queries.SetRemindersCheckedParams{RemindersCheckedAt: now.Unix(), ID: userID}); err != nil {
+	if err := s.q.SetRemindersChecked(ctx, queries.SetRemindersCheckedParams{RemindersCheckedAt: db.At(now).Some(), ID: userID}); err != nil {
 		return err
 	}
-	return s.q.DeleteOldReminders(ctx, now.Unix())
+	return s.q.DeleteOldReminders(ctx, db.At(now))
 }

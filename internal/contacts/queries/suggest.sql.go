@@ -42,7 +42,7 @@ SELECT m.name, m.addr,
     CAST(COALESCE((SELECT MAX(x.written) FROM addresses AS x JOIN accounts AS a ON a.id = x.account_id AND a.user_id = ?4
         WHERE x.addr = m.addr), 0) AS BOOLEAN) AS written,
     CAST(COALESCE((SELECT MAX(x.last_at) FROM addresses AS x JOIN accounts AS a ON a.id = x.account_id AND a.user_id = ?4
-        WHERE x.addr = m.addr), '') AS TEXT) AS last
+        WHERE x.addr = m.addr), 0) AS INTEGER) AS last
 FROM mine AS m ORDER BY written DESC, CASE WHEN written THEN last END DESC, m.name COLLATE NOCASE, m.object_id, m.position
 LIMIT CAST(?6 AS INTEGER)
 `
@@ -60,7 +60,7 @@ type SuggestContactsRow struct {
 	Name    string
 	Addr    string
 	Written bool
-	Last    string
+	Last    int64
 }
 
 // What begins with a text is between it and last: a range uses the index, which LIKE
@@ -101,7 +101,7 @@ func (q *Queries) SuggestContacts(ctx context.Context, arg SuggestContactsParams
 }
 
 const suggestMail = `-- name: SuggestMail :many
-SELECT x.name, x.addr, CAST(MAX(x.written) AS BOOLEAN) AS written, CAST(MAX(x.last_at) AS TEXT) AS last
+SELECT x.name, x.addr, CAST(MAX(x.written) AS BOOLEAN) AS written, CAST(MAX(x.last_at) AS INTEGER) AS last
 FROM addresses AS x JOIN accounts AS a ON a.id = x.account_id AND a.user_id = ?1
 WHERE x.addr LIKE CAST(?2 AS TEXT) ESCAPE char(92) OR x.addr LIKE '%@' || ?2 ESCAPE char(92)
     OR x.name LIKE ?2 ESCAPE char(92) OR x.name LIKE '% ' || ?2 ESCAPE char(92)
@@ -118,7 +118,7 @@ type SuggestMailRow struct {
 	Name    string
 	Addr    string
 	Written bool
-	Last    string
+	Last    int64
 }
 
 // The escape character is a backslash. sqlc takes '\' for the start of a longer text,

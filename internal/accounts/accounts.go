@@ -474,7 +474,7 @@ func (s *Store) update(ctx context.Context, userID, id int64, edit func(*Setting
 		if err != nil {
 			return err
 		}
-		if err := q.UpdateAccount(ctx, queries.UpdateAccountParams{Name: in.Name, Color: in.Color, Icon: string(in.Icon), Enabled: in.Enabled, ReadOnly: in.ReadOnly, UpdatedAt: db.Timestamp(time.Now()), ID: id}); err != nil {
+		if err := q.UpdateAccount(ctx, queries.UpdateAccountParams{Name: in.Name, Color: in.Color, Icon: string(in.Icon), Enabled: in.Enabled, ReadOnly: in.ReadOnly, UpdatedAt: db.At(time.Now()), ID: id}); err != nil {
 			return err
 		}
 		a, err = s.write(ctx, q, userID, was, in, g)

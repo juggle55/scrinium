@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addDraft = `-- name: AddDraft :one
@@ -25,7 +27,7 @@ type AddDraftParams struct {
 	Body         string
 	InReplyTo    string
 	Refs         string
-	Now          string
+	Now          db.Time
 	Rich         sql.NullString
 	Unsubscribes string
 	Encrypt      bool
@@ -104,11 +106,11 @@ type AnyDraftRow struct {
 	BccText      string
 	Subject      string
 	Body         string
-	UpdatedAt    string
+	UpdatedAt    db.Time
 	Rich         sql.NullString
 	Notice       string
 	RemindAfter  int64
-	RemindAt     string
+	RemindAt     db.MaybeTime
 	Encrypt      bool
 	Sign         bool
 	QuotesSecret bool
@@ -154,7 +156,7 @@ func (q *Queries) AttachImages(ctx context.Context, arg AttachImagesParams) erro
 }
 
 const closeDraft = `-- name: CloseDraft :execrows
-UPDATE drafts SET copy_at = '', notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
+UPDATE drafts SET copy_at = NULL, notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
 WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
 `
 
@@ -194,7 +196,7 @@ DELETE FROM drafts WHERE user_id = ?1 AND superseded_by <> 0 AND superseded_at <
 
 type DeleteSupersededDraftsParams struct {
 	UserID int64
-	Before string
+	Before db.MaybeTime
 }
 
 func (q *Queries) DeleteSupersededDrafts(ctx context.Context, arg DeleteSupersededDraftsParams) error {
@@ -209,7 +211,7 @@ DELETE FROM drafts WHERE user_id = ?1 AND edited = 0 AND created_at < ?2
 
 type DeleteUntouchedDraftsParams struct {
 	UserID int64
-	Before string
+	Before db.Time
 }
 
 // A draft whose message is in the outbox is not open: nothing may change it, and no
@@ -267,7 +269,7 @@ type DraftsRow struct {
 	AccountID int64
 	ToText    string
 	Subject   string
-	At        string
+	At        db.Time
 	MessageID int64
 	Notice    string
 	Replaces  int64
@@ -313,7 +315,7 @@ WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox 
 `
 
 type MarkEditedParams struct {
-	UpdatedAt string
+	UpdatedAt db.Time
 	ID        int64
 	UserID    int64
 }
@@ -373,11 +375,11 @@ type OpenDraftRow struct {
 	BccText      string
 	Subject      string
 	Body         string
-	UpdatedAt    string
+	UpdatedAt    db.Time
 	Rich         sql.NullString
 	Notice       string
 	RemindAfter  int64
-	RemindAt     string
+	RemindAt     db.MaybeTime
 	Encrypt      bool
 	Sign         bool
 	QuotesSecret bool
@@ -475,7 +477,7 @@ UPDATE drafts SET version = version + 1, copy_at = ?, superseded_by = 0 WHERE id
 `
 
 type TouchDraftParams struct {
-	CopyAt string
+	CopyAt db.MaybeTime
 	ID     int64
 }
 
@@ -501,12 +503,12 @@ type UpdateDraftParams struct {
 	Body        string
 	Rich        sql.NullString
 	RemindAfter int64
-	RemindAt    string
+	RemindAt    db.MaybeTime
 	Encrypt     bool
 	Sign        bool
 	Blank       bool
 	Same        bool
-	Now         string
+	Now         db.Time
 	ID          int64
 }
 

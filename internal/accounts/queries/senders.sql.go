@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addImageSender = `-- name: AddImageSender :exec
@@ -214,7 +216,7 @@ type SetUnsubscribedParams struct {
 	UserID int64
 	List   string
 	Way    string
-	At     string
+	At     db.Time
 }
 
 // That a page was opened says less than what is there already.
@@ -239,7 +241,7 @@ type UnsubscribedParams struct {
 
 type UnsubscribedRow struct {
 	Way string
-	At  string
+	At  db.Time
 }
 
 func (q *Queries) Unsubscribed(ctx context.Context, arg UnsubscribedParams) (UnsubscribedRow, error) {

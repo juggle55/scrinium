@@ -65,21 +65,21 @@ type Remind struct {
 }
 
 // stored checks a choice, and returns it as it is stored.
-func (r *Remind) stored() (after int64, at string, err error) {
+func (r *Remind) stored() (after int64, at db.MaybeTime, err error) {
 	if r == nil {
-		return 0, "", nil
+		return 0, at, nil
 	}
 	if r.At == "" {
 		if r.AfterSeconds < 0 || r.AfterSeconds > int64(invalid.MaxAhead/time.Second) {
-			return 0, "", invalid.New(phrase.BadSendTime.Say())
+			return 0, at, invalid.New(phrase.BadSendTime.Say())
 		}
-		return r.AfterSeconds, "", nil
+		return r.AfterSeconds, at, nil
 	}
 	t, err := time.Parse(time.RFC3339, r.At)
-	if err != nil || time.Until(t) > invalid.MaxAhead {
-		return 0, "", invalid.New(phrase.BadSendTime.Say())
+	if err != nil || time.Until(t) > invalid.MaxAhead || t.Year() < 2000 {
+		return 0, at, invalid.New(phrase.BadSendTime.Say())
 	}
-	return 0, db.Timestamp(t), nil
+	return 0, db.At(t).Some(), nil
 }
 
 // Draft is an unfinished message.
@@ -145,13 +145,13 @@ func (s *Service) CreateUnsubscribing(ctx context.Context, userID, senderID int6
 func (s *Service) createDraft(ctx context.Context, userID, senderID int64, o mime.Outgoing, unsubscribes string) (d Draft, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := q.DeleteUntouchedDrafts(ctx, queries.DeleteUntouchedDraftsParams{UserID: userID, Before: db.Timestamp(time.Now().Add(-untouchedAge))}); err != nil {
+		if err := q.DeleteUntouchedDrafts(ctx, queries.DeleteUntouchedDraftsParams{UserID: userID, Before: db.At(time.Now().Add(-untouchedAge))}); err != nil {
 			return err
 		}
-		if err := q.DeleteSupersededDrafts(ctx, queries.DeleteSupersededDraftsParams{UserID: userID, Before: db.Timestamp(time.Now().Add(-supersededAge))}); err != nil {
+		if err := q.DeleteSupersededDrafts(ctx, queries.DeleteSupersededDraftsParams{UserID: userID, Before: db.At(time.Now().Add(-supersededAge)).Some()}); err != nil {
 			return err
 		}
-		now := db.Timestamp(time.Now())
+		now := db.At(time.Now())
 		from, err := getSender(ctx, q, userID, senderID)
 		if err != nil {
 			return err
@@ -317,10 +317,10 @@ func readDraft(ctx context.Context, q *queries.Queries, id int64, stored queries
 		Subject: stored.Subject, Text: stored.Body, Encrypt: stored.Encrypt, Sign: stored.Sign,
 	}
 	d.QuotesSecret = stored.QuotesSecret
-	if stored.RemindAfter > 0 || stored.RemindAt != "" {
-		d.Remind = &Remind{AfterSeconds: stored.RemindAfter, At: stored.RemindAt}
+	if stored.RemindAfter > 0 || stored.RemindAt.Valid {
+		d.Remind = &Remind{AfterSeconds: stored.RemindAfter, At: stored.RemindAt.String()}
 	}
-	d.UpdatedAt, d.Notice = stored.UpdatedAt, Notice(stored.Notice)
+	d.UpdatedAt, d.Notice = stored.UpdatedAt.String(), Notice(stored.Notice)
 	if stored.Rich.Valid {
 		var r rich.Doc
 		if err := json.Unmarshal([]byte(stored.Rich.String), &r); err != nil {
@@ -351,8 +351,11 @@ func (s *Service) Drafts(ctx context.Context, userID int64) ([]Summary, error) {
 	list := []Summary{}
 	for _, r := range rows {
 		d := Summary{
-			ID: r.ID, AccountID: r.AccountID, To: r.ToText, Subject: r.Subject, UpdatedAt: r.At,
+			ID: r.ID, AccountID: r.AccountID, To: r.ToText, Subject: r.Subject, UpdatedAt: r.At.String(),
 			MessageID: r.MessageID, Notice: Notice(r.Notice), Replaces: r.Replaces,
+		}
+		if r.MessageID != 0 {
+			d.UpdatedAt = r.At.Seconds() // like that of every message
 		}
 		if r.ToJSON != "" {
 			var people []mime.Address
@@ -375,8 +378,8 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 	if err != nil {
 		return err
 	}
-	if c.Remind = nil; remindAfter > 0 || remindAt != "" {
-		c.Remind = &Remind{remindAfter, remindAt}
+	if c.Remind = nil; remindAfter > 0 || remindAt.Valid {
+		c.Remind = &Remind{remindAfter, remindAt.String()}
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
@@ -428,7 +431,7 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 		}
 		return q.UpdateDraft(ctx, queries.UpdateDraftParams{
 			AccountID: c.AccountID, SenderID: orNull(from.id), ToText: c.To, CcText: c.Cc, BccText: c.Bcc, Subject: c.Subject,
-			Body: c.Text, Rich: formatted, RemindAfter: remindAfter, RemindAt: remindAt, Encrypt: c.Encrypt, Sign: c.Sign, Blank: blank, Same: same, Now: db.Timestamp(time.Now()), ID: id,
+			Body: c.Text, Rich: formatted, RemindAfter: remindAfter, RemindAt: remindAt, Encrypt: c.Encrypt, Sign: c.Sign, Blank: blank, Same: same, Now: db.At(time.Now()), ID: id,
 		})
 	})
 	s.pokeCopies()
@@ -445,7 +448,7 @@ func (s *Service) touch(ctx context.Context, q *queries.Queries, id int64) error
 	if err := q.NoteOnNewer(ctx, queries.NoteOnNewerParams{Notice: string(ChangedTwice), ID: id}); err != nil {
 		return err
 	}
-	return q.TouchDraft(ctx, queries.TouchDraftParams{CopyAt: db.Timestamp(time.Now().Add(s.opts.CopyDelay)), ID: id})
+	return q.TouchDraft(ctx, queries.TouchDraftParams{CopyAt: db.At(time.Now().Add(s.opts.CopyDelay)).Some(), ID: id})
 }
 
 // CloseDraft is called when the user has stopped writing. The copy on the server
@@ -467,7 +470,7 @@ func (s *Service) DeleteDraft(ctx context.Context, userID, id int64) error {
 func (s *Service) AddUpload(ctx context.Context, userID, draftID int64, a mime.Attachment) (u Upload, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := one(q.MarkEdited(ctx, queries.MarkEditedParams{UpdatedAt: db.Timestamp(time.Now()), ID: draftID, UserID: userID})); err != nil {
+		if err := one(q.MarkEdited(ctx, queries.MarkEditedParams{UpdatedAt: db.At(time.Now()), ID: draftID, UserID: userID})); err != nil {
 			return err
 		}
 		if err := s.touch(ctx, q, draftID); err != nil {
@@ -489,7 +492,7 @@ func (s *Service) AddImage(ctx context.Context, userID, draftID int64, data []by
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := one(q.MarkEdited(ctx, queries.MarkEditedParams{UpdatedAt: db.Timestamp(time.Now()), ID: draftID, UserID: userID})); err != nil {
+		if err := one(q.MarkEdited(ctx, queries.MarkEditedParams{UpdatedAt: db.At(time.Now()), ID: draftID, UserID: userID})); err != nil {
 			return err
 		}
 		u, err = s.addImage(ctx, q, draftID, image)

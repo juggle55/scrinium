@@ -8,6 +8,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/calendar/queries"
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 // Reminder is due at a time.
@@ -34,7 +35,7 @@ func (s *Store) Reminders(ctx context.Context, userID int64, from, to time.Time,
 	}
 	// The limits are those of package ics. Bounds are exact to a day.
 	objects, err := s.q.EventsWithAlarms(ctx, queries.EventsWithAlarmsParams{
-		UserID: userID, Before: to.AddDate(0, 0, 368).Unix(), From: from.AddDate(0, 0, -33).Unix(),
+		UserID: userID, Before: db.At(to.AddDate(0, 0, 368)), From: int64(db.At(from.AddDate(0, 0, -33))),
 	})
 	if err != nil {
 		return nil, err

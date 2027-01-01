@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/mail/cache/queries"
 )
 
@@ -223,14 +224,14 @@ func (s *Store) places(ctx context.Context, by order, every int, from string, ar
 	defer rows.Close()
 	p := &Places{Every: every, Marks: []Mark{}}
 	for rows.Next() {
-		var at string
+		var at db.Time
 		var id int64
 		var n int
 		if err := rows.Scan(&at, &id, &n, &p.Total); err != nil {
 			return nil, err
 		}
 		if n < p.Total { // there is nothing below the last one
-			p.Marks = append(p.Marks, Mark{cursorAt(at, id), at})
+			p.Marks = append(p.Marks, Mark{cursorAt(at.Seconds(), id), at.Seconds()})
 		}
 	}
 	return p, rows.Err()

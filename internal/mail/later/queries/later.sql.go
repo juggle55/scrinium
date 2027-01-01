@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const accounts = `-- name: Accounts :many
@@ -55,7 +57,7 @@ WHERE a.user_id = ? AND a.enabled ORDER BY w.due_at, w.id
 type AllAwaitedRow struct {
 	MessageID string
 	AccountID int64
-	DueAt     string
+	DueAt     db.Time
 	Reminded  bool
 }
 
@@ -94,7 +96,7 @@ SELECT id, message_id, due_at, reminded FROM awaited WHERE account_id = ? ORDER 
 type AwaitedRow struct {
 	ID        int64
 	MessageID string
-	DueAt     string
+	DueAt     db.Time
 	Reminded  bool
 }
 
@@ -127,7 +129,7 @@ func (q *Queries) Awaited(ctx context.Context, accountID int64) ([]AwaitedRow, e
 }
 
 const away = `-- name: Away :many
-SELECT m.id, COALESCE(l.due_at, '') AS due_at, COALESCE(l.home_id, 0) AS home_id, COALESCE(m.conversation, 0) AS conversation
+SELECT m.id, CAST(COALESCE(l.due_at, 0) AS INTEGER) AS due_at, COALESCE(l.home_id, 0) AS home_id, COALESCE(m.conversation, 0) AS conversation
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
     LEFT JOIN later AS l ON l.id = (SELECT x.id FROM later AS x WHERE x.account_id = a.id AND x.state <> 'back'
         AND (x.cached_id = m.id OR x.message_id = m.message_id AND x.message_id <> '') ORDER BY x.cached_id = m.id DESC LIMIT 1)
@@ -141,7 +143,7 @@ type AwayParams struct {
 
 type AwayRow struct {
 	ID           int64
-	DueAt        string
+	DueAt        int64
 	HomeID       int64
 	Conversation int64
 }
@@ -186,7 +188,7 @@ UPDATE later SET due_at = ?1 WHERE later.account_id = ?2 AND later.state = 'away
 `
 
 type BringBackAnsweredParams struct {
-	Now       string
+	Now       db.Time
 	AccountID int64
 }
 
@@ -200,7 +202,7 @@ func (q *Queries) BringBackAnswered(ctx context.Context, arg BringBackAnsweredPa
 }
 
 const due = `-- name: Due :many
-SELECT l.id, l.message_id, COALESCE(l.home_id, 0) AS home_id, l.due_at, l.state, COALESCE(m.id, 0) AS cached, COALESCE(m.conversation, 0) AS conversation, COALESCE(m.received_at, '') AS received_at
+SELECT l.id, l.message_id, COALESCE(l.home_id, 0) AS home_id, l.due_at, l.state, COALESCE(m.id, 0) AS cached, COALESCE(m.conversation, 0) AS conversation, CAST(COALESCE(m.received_at, 0) AS INTEGER) AS received_at
 FROM later AS l LEFT JOIN messages AS m ON m.id = (SELECT x.id FROM messages AS x JOIN mailboxes AS b ON b.id = x.mailbox_id
     WHERE b.account_id = l.account_id AND b.role = 'later' AND (x.id = l.cached_id OR x.message_id = l.message_id AND l.message_id <> '') ORDER BY x.id = l.cached_id DESC LIMIT 1)
 WHERE l.account_id = ?1 AND l.state <> 'back' AND l.due_at <= ?2 ORDER BY l.due_at, l.id LIMIT ?3
@@ -208,7 +210,7 @@ WHERE l.account_id = ?1 AND l.state <> 'back' AND l.due_at <= ?2 ORDER BY l.due_
 
 type DueParams struct {
 	AccountID int64
-	Now       string
+	Now       db.Time
 	Max       int64
 }
 
@@ -216,11 +218,11 @@ type DueRow struct {
 	ID           int64
 	MessageID    string
 	HomeID       int64
-	DueAt        string
+	DueAt        db.Time
 	State        string
 	Cached       int64
 	Conversation int64
-	ReceivedAt   string
+	ReceivedAt   int64
 }
 
 // cached is where the message is in the cache now, or 0.
@@ -294,7 +296,7 @@ DELETE FROM later WHERE state = 'back' AND due_at < ?1
 `
 
 // By then, no cache has to be told any more that a message came back.
-func (q *Queries) ForgetOld(ctx context.Context, before string) error {
+func (q *Queries) ForgetOld(ctx context.Context, before db.Time) error {
 	_, err := q.db.ExecContext(ctx, forgetOld, before)
 	return err
 }
@@ -360,7 +362,7 @@ func (q *Queries) IsOwn(ctx context.Context, id int64) (bool, error) {
 }
 
 const markReturned = `-- name: MarkReturned :execrows
-UPDATE messages SET returned_at = (SELECT substr(l.due_at, 1, 19) || 'Z' FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
+UPDATE messages SET returned_at = (SELECT l.due_at / 1000 * 1000 FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
 WHERE messages.returned_at IS NULL AND messages.message_id IN (SELECT l.message_id FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back' AND l.message_id <> '')
     AND +messages.mailbox_id IN (SELECT b.id FROM mailboxes AS b WHERE b.account_id = ?1
         AND (b.role = 'inbox' OR b.id IN (SELECT l.home_id FROM later AS l WHERE l.account_id = ?1 AND l.state = 'back')))
@@ -378,15 +380,15 @@ func (q *Queries) MarkReturned(ctx context.Context, accountID int64) (int64, err
 }
 
 const nextDue = `-- name: NextDue :one
-SELECT CAST(COALESCE(MIN(due_at), '') AS TEXT) AS due_at FROM (
+SELECT CAST(COALESCE(MIN(due_at), 0) AS INTEGER) AS due_at FROM (
     SELECT l.due_at FROM later AS l WHERE l.account_id = ?1 AND l.state <> 'back'
     UNION ALL SELECT w.due_at FROM awaited AS w WHERE w.account_id = ?1 AND NOT w.reminded)
 `
 
 // When something is due next in an account, or an empty text.
-func (q *Queries) NextDue(ctx context.Context, accountID int64) (string, error) {
+func (q *Queries) NextDue(ctx context.Context, accountID int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, nextDue, accountID)
-	var due_at string
+	var due_at int64
 	err := row.Scan(&due_at)
 	return due_at, err
 }
@@ -397,9 +399,9 @@ WHERE account_id = ?4 AND state <> 'back' AND (cached_id = ?2 OR message_id = CA
 `
 
 type PostponeParams struct {
-	DueAt     string
+	DueAt     db.Time
 	CachedID  int64
-	Since     string
+	Since     db.Time
 	AccountID int64
 	MessageID string
 }
@@ -426,7 +428,7 @@ ON CONFLICT (account_id, message_id) DO UPDATE SET due_at = excluded.due_at, rem
 type PutAwaitedParams struct {
 	AccountID int64
 	MessageID string
-	DueAt     string
+	DueAt     db.Time
 }
 
 func (q *Queries) PutAwaited(ctx context.Context, arg PutAwaitedParams) error {
@@ -443,8 +445,8 @@ type PutAwayParams struct {
 	CachedID  int64
 	MessageID string
 	HomeID    sql.NullInt64
-	Since     string
-	DueAt     string
+	Since     db.Time
+	DueAt     db.Time
 }
 
 func (q *Queries) PutAway(ctx context.Context, arg PutAwayParams) (int64, error) {
@@ -472,7 +474,7 @@ type ReturnedRow struct {
 	ID           int64
 	Cached       int64
 	Conversation int64
-	ReceivedAt   string
+	ReceivedAt   db.Time
 }
 
 // What is back and in the cache, but nobody was told.
@@ -532,7 +534,7 @@ UPDATE later SET state = 'back', due_at = ?1 WHERE id = ?2
 `
 
 type SetBackParams struct {
-	At string
+	At db.Time
 	ID int64
 }
 

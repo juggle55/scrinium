@@ -110,6 +110,40 @@ overrides:
   go:
     rename: {cc_json: CcJSON, highestmodseq: HighestModSeq, ids: IDs, modseq: ModSeq, to_json: ToJSON, uidnext: UIDNext, uids: UIDs, uidvalidity: UIDValidity}
     overrides:
+      # Every time is in Unix milliseconds, and has a type of its own. See internal/db/time.go and TestEveryTimeHasOneForm.
+      - {column: "*.created_at", go_type: &time {import: "github.com/juggle55/scrinium/internal/db", type: "Time"}}
+      - {column: "*.updated_at", go_type: *time}
+      - {column: "*.expires_at", go_type: *time}
+      - {column: "*.last_seen_at", go_type: *time}
+      - {column: "*.added_at", go_type: *time}
+      - {column: "*.due_at", go_type: *time}
+      - {column: "*.since", go_type: *time}
+      - {column: "*.received_at", go_type: *time}
+      - {column: "*.next_attempt_at", go_type: *time}
+      - {column: "*.next_at", go_type: *time}
+      - {column: "*.first_at", go_type: *time}
+      - {column: "addresses.last_at", go_type: *time}
+      - {column: "browsers.last_login", go_type: *time}
+      - {column: "ended_shares.at", go_type: *time}
+      - {column: "share_log.at", go_type: *time}
+      - {column: "unsubscribed.at", go_type: *time}
+      - {column: "*.last_used_at", go_type: &maybe {import: "github.com/juggle55/scrinium/internal/db", type: "MaybeTime"}}
+      - {column: "*.used_at", go_type: *maybe}
+      - {column: "*.confirmed_at", go_type: *maybe}
+      - {column: "*.copy_at", go_type: *maybe}
+      - {column: "*.superseded_at", go_type: *maybe}
+      - {column: "*.remind_at", go_type: *maybe}
+      - {column: "*.send_at", go_type: *maybe}
+      - {column: "*.last_success", go_type: *maybe}
+      - {column: "*.last_synced_at", go_type: *maybe}
+      - {column: "*.returned_at", go_type: *maybe}
+      - {column: "*.done_at", go_type: *maybe}
+      - {column: "*.again_at", go_type: *maybe}
+      - {column: "*.reminders_since", go_type: *maybe}
+      - {column: "*.reminders_checked_at", go_type: *maybe}
+      - {column: "draft_copies.later", go_type: *maybe}
+      - {column: "events.last_at", go_type: *maybe}
+      - {column: "shown_reminders.at", go_type: *maybe}
       # SQLite has no booleans.
       - {column: accounts.enabled, go_type: bool}
       - {column: accounts.read_only, go_type: bool}
@@ -142,7 +176,7 @@ overrides:
       - {column: messages.automatic, go_type: bool}
       - {column: messages.flagged, go_type: bool}
       - {column: messages.has_attachments, go_type: bool}
-      - {column: messages.listed_at, go_type: string}
+      - {column: messages.listed_at, go_type: *time}
       - {column: messages.seen, go_type: bool}
       - {column: outbox.save_copy, go_type: bool}
       - {column: passkeys.copied, go_type: bool}

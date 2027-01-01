@@ -28,7 +28,7 @@ const (
 type candidate struct {
 	Suggestion
 	contact, written bool
-	last             string // when mail was exchanged, empty if never
+	last             int64 // when mail was exchanged, empty if never
 }
 
 // Suggest finds the addresses of contacts and those known from mail. It looks

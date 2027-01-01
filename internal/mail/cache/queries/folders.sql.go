@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const archiveFolder = `-- name: ArchiveFolder :one
@@ -153,12 +155,12 @@ func (q *Queries) HasValidity(ctx context.Context, arg HasValidityParams) (bool,
 }
 
 const lastSynced = `-- name: LastSynced :one
-SELECT CAST(COALESCE(MAX(last_synced_at), '') AS TEXT) AS at FROM mailboxes WHERE account_id = ?
+SELECT CAST(COALESCE(MAX(last_synced_at), 0) AS INTEGER) AS at FROM mailboxes WHERE account_id = ?
 `
 
-func (q *Queries) LastSynced(ctx context.Context, accountID int64) (string, error) {
+func (q *Queries) LastSynced(ctx context.Context, accountID int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, lastSynced, accountID)
-	var at string
+	var at int64
 	err := row.Scan(&at)
 	return at, err
 }
@@ -281,7 +283,7 @@ SELECT s.owner_id, b.account_id, s.grantee_id, b.name, s.created_at, ?1 FROM sha
 `
 
 type RecordEndedSharesParams struct {
-	At        string
+	At        db.Time
 	MailboxID int64
 }
 
@@ -445,7 +447,7 @@ type SetBookmarkParams struct {
 	UIDValidity   sql.NullInt64
 	UIDNext       sql.NullInt64
 	HighestModSeq sql.NullInt64
-	LastSyncedAt  sql.NullString
+	LastSyncedAt  db.MaybeTime
 	ID            int64
 }
 

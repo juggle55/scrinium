@@ -8,16 +8,18 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const openInvitation = `-- name: OpenInvitation :one
 SELECT u.id, u.name, u.admin, u.locked FROM user_invitations AS i JOIN users AS u ON u.id = i.user_id
-WHERE i.token_hash = ?1 AND i.used_at = '' AND i.expires_at > ?2
+WHERE i.token_hash = ?1 AND i.used_at IS NULL AND i.expires_at > ?2
 `
 
 type OpenInvitationParams struct {
 	TokenHash []byte
-	Now       string
+	Now       db.Time
 }
 
 type OpenInvitationRow struct {
@@ -42,15 +44,15 @@ func (q *Queries) OpenInvitation(ctx context.Context, arg OpenInvitationParams) 
 const putInvitation = `-- name: PutInvitation :exec
 INSERT INTO user_invitations (user_id, token_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (user_id) DO UPDATE SET token_hash = excluded.token_hash, created_by = excluded.created_by,
-    created_at = excluded.created_at, expires_at = excluded.expires_at, used_at = ''
+    created_at = excluded.created_at, expires_at = excluded.expires_at, used_at = NULL
 `
 
 type PutInvitationParams struct {
 	UserID    int64
 	TokenHash []byte
 	CreatedBy sql.NullInt64
-	CreatedAt string
-	ExpiresAt string
+	CreatedAt db.Time
+	ExpiresAt db.Time
 }
 
 // A new one replaces the one before.
@@ -70,7 +72,7 @@ UPDATE user_invitations SET used_at = ? WHERE user_id = ?
 `
 
 type UseInvitationParams struct {
-	UsedAt string
+	UsedAt db.MaybeTime
 	UserID int64
 }
 
@@ -80,7 +82,7 @@ func (q *Queries) UseInvitation(ctx context.Context, arg UseInvitationParams) er
 }
 
 const withdrawInvitation = `-- name: WithdrawInvitation :exec
-DELETE FROM user_invitations WHERE user_id = ? AND used_at = ''
+DELETE FROM user_invitations WHERE user_id = ? AND used_at IS NULL
 `
 
 func (q *Queries) WithdrawInvitation(ctx context.Context, userID int64) error {

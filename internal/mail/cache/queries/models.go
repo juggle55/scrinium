@@ -6,6 +6,8 @@ package queries
 
 import (
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 type Message struct {
@@ -20,7 +22,7 @@ type Message struct {
 	FromAddr       sql.NullString
 	ToJSON         sql.NullString
 	CcJSON         sql.NullString
-	ReceivedAt     string
+	ReceivedAt     db.Time
 	Size           sql.NullInt64
 	Flags          string
 	Seen           bool
@@ -28,8 +30,8 @@ type Message struct {
 	HasAttachments bool
 	Snippet        sql.NullString
 	Conversation   sql.NullInt64
-	ReturnedAt     sql.NullString
-	ListedAt       string
+	ReturnedAt     db.MaybeTime
+	ListedAt       db.Time
 	Automatic      bool
 	Keywords       string
 }

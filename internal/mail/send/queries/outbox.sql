@@ -27,7 +27,7 @@ UPDATE outbox SET state = 'queued', next_attempt_at = @at, send_at = @at, messag
 WHERE id = @id AND user_id = @user_id AND state <> 'sent' AND draft_id IS NOT NULL;
 
 -- name: Retry :execrows
-UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), send_at = '', next_attempt_at = ? WHERE id = ? AND user_id = ?;
+UPDATE outbox SET state = iif(state = 'sent', 'sent', 'queued'), send_at = NULL, next_attempt_at = ? WHERE id = ? AND user_id = ?;
 
 -- name: References :one
 SELECT in_reply_to, refs FROM drafts WHERE id = ?;
@@ -65,8 +65,8 @@ DELETE FROM drafts WHERE drafts.id = (SELECT o.draft_id FROM outbox AS o WHERE o
 DELETE FROM outbox WHERE id = ? AND user_id = ?;
 
 -- name: ToSend :many
-SELECT o.id, o.account_id, o.next_attempt_at, CAST(o.send_at <> '' AND o.state = 'queued' AS BOOLEAN) AS scheduled FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id
-WHERE o.state IN ('queued', 'sent') AND (a.enabled OR o.send_at = '') ORDER BY o.next_attempt_at, o.id;
+SELECT o.id, o.account_id, o.next_attempt_at, CAST(o.send_at IS NOT NULL AND o.state = 'queued' AS BOOLEAN) AS scheduled FROM outbox AS o JOIN accounts AS a ON a.id = o.account_id
+WHERE o.state IN ('queued', 'sent') AND (a.enabled OR o.send_at IS NULL) ORDER BY o.next_attempt_at, o.id;
 
 -- name: SetSending :execrows
 UPDATE outbox SET state = 'sending' WHERE id = ?;
@@ -99,6 +99,6 @@ ON CONFLICT (user_id, list) DO UPDATE SET way = excluded.way, at = excluded.at;
 -- name: AwaitAnswer :execrows
 -- The user wants to be reminded if nobody answers the message that was sent.
 INSERT INTO awaited (account_id, message_id, due_at)
-SELECT o.account_id, o.message_id, iif(d.remind_at <> '', d.remind_at, strftime('%Y-%m-%dT%H:%M:%fZ', CAST(@now AS TEXT), '+' || d.remind_after || ' seconds'))
-FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = @id AND (d.remind_at <> '' OR d.remind_after > 0)
+SELECT o.account_id, o.message_id, COALESCE(d.remind_at, CAST(@now AS INTEGER) + d.remind_after * 1000)
+FROM outbox AS o JOIN drafts AS d ON d.id = o.draft_id WHERE o.id = @id AND (d.remind_at IS NOT NULL OR d.remind_after > 0)
 ON CONFLICT (account_id, message_id) DO NOTHING;

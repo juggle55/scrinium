@@ -76,7 +76,7 @@ A list is as long as it is from the beginning, and only what is on the screen is
   message. What lies between two of them (`before`, `until`) stays the same part of the list, also after messages have come and gone, even the one with the mark.
 - **In the browser,** `blocks.ts` divides the list at the marks, and `useBlocks.ts` loads the blocks near the screen, 20 rows ahead. A block that is only passed while someone pulls the scroll bar is not loaded: the list has to
   rest for 120 ms, or the next one has to come slowly, as with the wheel. When something changes, only the blocks near the screen are loaded again.
-- **After an action,** the blocks far from the screen that have some of its messages are loaded again, too (`reloadFar` in `actions.ts`), or what was deleted would be back in them. What other programs change there shows once
+- **After an action,** the blocks far from the screen that have some of its messages are loaded again, too (`reloadFar` in `actions.ts`), or what was deleted would be back in them. That happens before the rest is loaded again and once after it, because the list moves on meanwhile. What other programs change there shows once
   the block comes near.
 - **New marks** are asked for with the top of the list, but not more often than every 30 seconds in lists of more than 5,000 rows. They never replace those in use (`renew`), or what is on the screen would be loaded again.
 - **Rows that are not loaded** are there without a message (`undefined` in `lines`). Keys lead to them, and wait. A selection from one row to another loads what is between them, up to 2,000 rows, because half of them would look

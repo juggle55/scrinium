@@ -51,7 +51,7 @@ export function useBlocks<Row>({ queryKey, load, enabled, placeholder, toRows }:
   const update = (change: (old: State) => Partial<State>) => setState((old) => (old.list === list ? { ...old, ...change(old) } : { ...begin, ...change(begin) }));
   const latest = useRef(state);
   latest.current = state;
-  const asked = useRef<{ list: string; at: number; total: number }>(undefined);
+  const asked = useRef<{ list: string; at: number; places: NonNullable<MessagePage["places"]> }>(undefined);
 
   const options = (before: string) => ({
     queryKey: [...queryKey, before],
@@ -60,16 +60,17 @@ export function useBlocks<Row>({ queryKey, load, enabled, placeholder, toRows }:
       const until = blocks[blocks.findIndex((b) => b.before === before) + 1]?.before;
       const known = asked.current?.list === list ? asked.current : undefined;
       const now = Date.now();
-      const places = before === "" && (!known || known.total < long || now - known.at > oftenEnough);
+      const places = before === "" && (!known || known.places.total < long || now - known.at > oftenEnough);
       const old = client.getQueryData<MessagePage>([...queryKey, before]);
       const page = await load({ before, until, limit: until ? most : every, ...(places && { places: every }) }, signal);
       if (before !== "" && known && old && old.messages.length !== page.messages.length) {
         known.at = 0; // the marks are from before that
       }
       if (page.places) {
-        asked.current = { list, at: now, total: page.places.total };
+        asked.current = { list, at: now, places: page.places };
       }
-      return page;
+      // Those from before are still good. Without them, a list that is loaded again before it was drawn would never have any.
+      return before === "" && !page.places && known ? { ...page, places: known.places } : page;
     },
   });
   const first = useQuery({ ...options(""), enabled, placeholderData: placeholder });

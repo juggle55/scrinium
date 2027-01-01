@@ -119,7 +119,9 @@ inBrowser("all between two messages are selected, also those that nobody has see
   assert.ok(await ask(page, `document.querySelector("[data-list]").innerText.includes("${all} ausgewählt")`));
 }, many);
 
-inBrowser("what was selected and deleted does not come back, also far from the screen", "/mailbox/100", wide, async (page, api) => {
+// Slow: the parts of the list take so long that the list has moved on meanwhile, and others are on the screen.
+for (const late of [false, true]) {
+inBrowser(`what was selected and deleted does not come back, also far from the screen${late ? ", on a slow line" : ""}`, "/mailbox/100", wide, async (page, api) => {
   await until(page, `${height} > 5000 * 70`);
   const check = (n, shift) => ask(page, `[...document.querySelectorAll("[data-list] li[data-message]")].find((l) => l.querySelector("button > span:nth-child(2)").innerText === "Number ${n}").querySelector("input").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: ${shift} }))`);
   const to = async (n) => {
@@ -133,6 +135,17 @@ inBrowser("what was selected and deleted does not come back, also far from the s
   await until(page, `/\\d{3} ausgewählt/.test(document.querySelector("[data-list]").innerText)`);
   const rows = `Math.round(${height} / ${row})`;
   const [before, gone] = [await ask(page, rows), above(api, 709) - above(api, 10) + 1];
+  if (late) {
+    await page.run(`{
+      const { fetch } = window;
+      window.fetch = async (...request) => {
+        if (/messages\\?.*before=/.test(request[0].url ?? request[0])) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+        return fetch(...request);
+      };
+    }`);
+  }
   await page.press("#");
   await until(page, `${rows} === ${before - gone}`);
   await quiet(api);
@@ -141,6 +154,36 @@ inBrowser("what was selected and deleted does not come back, also far from the s
   await scroll(page, `(${above(api, 710)} - 3) * ${row}`);
   await until(page, `${subjects}.includes("Number 9") && ${subjects}.includes("Number 710")`);
   assert.equal(await ask(page, rows), before - gone);
+}, many);
+}
+
+// The page hears of the first answer only when the second one is there, as on a busy computer.
+const twice = `{
+  const { setTimeout, fetch } = window;
+  const waiting = [];
+  let holding = false, answers = 0;
+  window.setTimeout = (run, ms, ...more) => setTimeout(() => (holding && !ms ? waiting.push(run) : run()), ms, ...more);
+  window.fetch = async (...request) => {
+    const list = /messages\\?mailbox=100/.test(request[0].url ?? request[0]);
+    const answer = await fetch(...request);
+    if (list && ++answers === 1) {
+      holding = window.first = true;
+    } else if (list && answers === 2) {
+      setTimeout(() => {
+        holding = false;
+        window.both = true;
+        waiting.splice(0).forEach((run) => run());
+      }, 300);
+    }
+    return answer;
+  };
+}`;
+inBrowser("a list has its full length also if it is loaded again before it is there", "/mailbox/100", { ...wide, before: twice }, async (page, api) => {
+  await page.until("window.first");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  api.publish("mailbox.changed", { accountId: 1, mailboxId: 100 });
+  await until(page, `window.both && ${ready}`);
+  await until(page, `${height} > 5000 * 70`);
 }, many);
 
 inBrowser("a part that could not be loaded says so, and is tried again", "/mailbox/100", wide, async (page, api) => {

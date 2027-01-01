@@ -95,6 +95,24 @@ test("without the server it tries again, also after the form is closed", async (
   assert.equal(server.calls.at(-1), "close 7"); // only now
 });
 
+test("once the server is back, an older request that fails does not put off the next one", async () => {
+  const { server, storing } = setUp();
+  let go = () => {};
+  server.hold = new Promise((resolve) => (go = resolve));
+  server.error = "failed";
+  storing.remember(7, { text: "a" });
+  void storing.store(7).catch(() => {});
+  await settle();
+  storing.resume(); // the browser is online again
+  go();
+  await settle(); // and only now hears that the request was lost
+  server.hold = server.error = undefined;
+  assert.equal(storing.status(7).state, "failed");
+  await pass(1);
+  assert.equal(server.texts.get(7), "a");
+  assert.equal(storing.status(7).state, "saved");
+});
+
 test("closing tells the server once it has everything, unless the form is open again", async () => {
   const { server, storing } = setUp();
   await storing.closed(7);

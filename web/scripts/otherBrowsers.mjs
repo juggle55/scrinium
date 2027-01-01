@@ -130,6 +130,10 @@ class Page {
   #left;
   #complaints = [];
   #questions = [];
+  /** The window was to close, and has. */
+  #closing = false;
+  #gone = false;
+  #asking = false;
   #refusing = false;
   #downs = { at: "", count: 0 };
   #pressed = false;
@@ -154,7 +158,9 @@ class Page {
     });
     // Whoever leaves a page while it loads another one ends that, and here the page still hears of it.
     page.on("domcontentloaded", () => (this.#complaints = this.#complaints.filter((c) => !c.includes("a page is missing"))));
+    page.on("close", () => (this.#gone = true));
     page.on("dialog", async (dialog) => {
+      this.#asking = true;
       const closed = new Promise((resolve) => page.once("close", resolve)); // a window that goes may not answer any more
       await Promise.race([(this.#refusing ? dialog.dismiss() : dialog.accept()).catch(() => {}), closed]);
       this.#questions.push(dialog.type()); // only now, because until then the page cannot ask the server for anything
@@ -166,7 +172,15 @@ class Page {
   }
 
   questions() {
+    this.#asked();
     return this.#questions;
+  }
+
+  /** On a busy computer, WebKit closes a window before its page has answered whether to ask. */
+  #asked() {
+    if (engine === "webkit" && this.#closing && this.#gone && !this.#asking) {
+      throw new Unable("it has closed the window without waiting for the question");
+    }
   }
 
   travel() {
@@ -194,6 +208,7 @@ class Page {
   async until(expression, first = "true") {
     const end = Date.now() + patience;
     for (;;) {
+      this.#asked();
       // A page that is being loaded has no context to ask.
       if (await this.run(`${first} && !!(${expression})`).catch(() => false)) {
         return;
@@ -237,6 +252,7 @@ class Page {
   /** Closes the window as its user does, and says yes or no if the browser asks. */
   async closeWindow({ stay = false } = {}) {
     this.#refusing ||= stay;
+    this.#closing = true;
     this.#page.close({ runBeforeUnload: true }).catch(() => {});
   }
 

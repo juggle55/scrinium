@@ -85,6 +85,10 @@ func TestNewsForGrantees(t *testing.T) {
 		t.Helper()
 		select {
 		case e := <-ch:
+			if e.State == "" {
+				t.Errorf("%+v has no state", e)
+			}
+			e.State = "" // another one each time
 			return e
 		case <-time.After(20 * time.Second):
 			t.Fatal("nothing came")

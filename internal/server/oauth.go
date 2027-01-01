@@ -12,6 +12,7 @@ import (
 	"github.com/juggle55/scrinium/internal/access"
 	"github.com/juggle55/scrinium/internal/accounts"
 	"github.com/juggle55/scrinium/internal/auth"
+	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/mail/connect"
 	"github.com/juggle55/scrinium/internal/oauth"
@@ -205,6 +206,11 @@ func (s *server) signIn(ctx context.Context, p oauth.Pending, in providerAnswer)
 
 // tryAndStore logs in with the tokens, and only then stores the account.
 func (s *server) tryAndStore(ctx context.Context, p oauth.Pending, token oauth.Token) (accountID int64, err error) {
+	defer func() {
+		if err == nil {
+			s.opts.Events.Publish(p.UserID, events.Event{Type: events.TypeAccountsChanged, Data: struct{}{}})
+		}
+	}()
 	imapServer, smtpServer := accounts.SignInServers(p, token)
 	imapErr, smtpErr := tryLogins(ctx, imapServer, smtpServer)
 	var refused *connect.Error

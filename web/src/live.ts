@@ -4,11 +4,13 @@ import { checkVersion } from "./install";
 import { api } from "./api";
 import type { AccountStatus, LiveEvent, MailboxChanged, View } from "./api";
 import {
-  accountsQuery, accountStatusKey, accountStatusQuery, addressBooksQuery, calendarsQuery, conversationKey, draftsQuery, importQuery, laterQuery, mailboxesQuery,
-  outboxQuery, reloadNewsletters, preferencesQuery, receivedQuery, reloadBirthdays, reloadCalendar, reloadContactMessages, reloadContacts, reloadKeys, reloadLogins, reloadShareLog, reloadShares, reloadUsers, reloadRules, tagsQuery, taskListsQuery, viewsQuery,
+  accountStatusKey, accountStatusQuery, accountsQuery, addressBooksQuery, calendarKeys, calendarsQuery, contactKeys, conversationKey, draftsQuery,
+  importQuery, laterQuery, mailboxesQuery, outboxQuery, preferencesQuery, receivedQuery, reloadBirthdays, reloadContactMessages, reloadKeys,
+  reloadLogins, reloadNewsletters, reloadRules, sharesKey, tagsQuery, taskListsQuery, templatesQuery, viewsQuery,
 } from "./queries";
+import { page, whenMissed } from "./missed.ts";
 import { showsChange } from "./place.ts";
-import { reloadQueries } from "./reload";
+import { collector, reloadQueries } from "./reload";
 import { loadUser, meKey, queryClient, setUser } from "./session";
 
 const reconnectDelay = 5000;
@@ -18,76 +20,77 @@ const minReloadInterval = 500;
 export function useLiveUpdates() {
   useEffect(() => {
     const reload = reloader(queryClient);
+    const { soon, end } = collector(queryClient);
     let source: EventSource;
     let timer: number | undefined;
     // While someone looks at this window, notifications wait.
-    const page = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-    const tell = () => void api.setVisibility({ page, visible: document.visibilityState === "visible" }).catch(() => {});
+    const name = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const tell = () => void api.setVisibility({ page: name, visible: document.visibilityState === "visible" }).catch(() => {});
+
+    whenMissed({
+      missed: () => {
+        void reloadQueries(queryClient, { predicate: (query) => !!query.meta?.announced });
+        // These are not announced themselves, but have something in them that is.
+        soon(reloadKeys, reloadRules, reloadNewsletters);
+      },
+      silent: () => {
+        source.close();
+        page.lost();
+        open();
+      },
+    });
 
     function open() {
-      source = new EventSource(api.eventsUrl({ page }));
+      source = new EventSource(api.eventsUrl({ page: name }));
       source.onopen = () => {
-        // Events from before the connection are lost, so load everything.
-        reload("all");
         tell();
         void checkVersion();
-        reloadQueries(queryClient, { queryKey: accountStatusKey });
-        reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
-        reloadQueries(queryClient, { queryKey: draftsQuery.queryKey });
-        reloadQueries(queryClient, { queryKey: importQuery.queryKey });
-        reloadQueries(queryClient, { queryKey: preferencesQuery.queryKey });
-        reloadCalendar();
-        reloadContacts();
-        reloadLogins();
-        reloadKeys();
-        reloadUsers();
-        reloadShares();
       };
+      const listen = (event: LiveEvent, handle: (e: MessageEvent<string>) => void) => source.addEventListener(event, handle);
       const on = (event: LiveEvent, handle: (data: string) => void) =>
-        source.addEventListener(event, (e: MessageEvent<string>) => handle(e.data));
-      on("calendar.changed", reloadCalendar);
-      // It can be that of someone who shares a calendar.
-      on("calendar.status", () => [calendarsQuery.queryKey, taskListsQuery.queryKey, receivedQuery.queryKey].forEach((queryKey) => void reloadQueries(queryClient, { queryKey })));
-      on("contacts.changed", () => {
-        reloadContacts();
-        reloadBirthdays();
-      });
-      on("contacts.status", () => {
-        reloadQueries(queryClient, { queryKey: addressBooksQuery.queryKey });
-        reloadBirthdays(); // an address book can be hidden now
-      });
-      on("import.changed", () => reloadQueries(queryClient, { queryKey: importQuery.queryKey }));
-      on("logins.changed", reloadLogins);
-      on("shares.changed", reloadShares);
-      on("shares.logged", reloadShareLog);
-      on("preferences.changed", () => reloadQueries(queryClient, { queryKey: preferencesQuery.queryKey }));
+        listen(event, (e) => {
+          page.heard(e.lastEventId);
+          handle(e.data);
+        });
+      listen("hello", (e) => page.hello(e.lastEventId));
+      on("calendar.changed", () => soon(...calendarKeys));
+      on("calendar.status", () => soon(calendarsQuery.queryKey, taskListsQuery.queryKey, receivedQuery.queryKey)); // it can be that of someone who shares a calendar
+      on("contacts.changed", () => soon(...contactKeys, reloadBirthdays));
+      on("contacts.status", () => soon(addressBooksQuery.queryKey, reloadBirthdays)); // an address book can be hidden now
+      on("import.changed", () => soon(importQuery.queryKey));
+      on("logins.changed", () => soon(reloadLogins));
+      on("shares.changed", () => soon(sharesKey, receivedQuery.queryKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages"], ...calendarKeys, ...contactKeys));
+      on("shares.logged", () => soon(sharesKey));
+      on("preferences.changed", () => soon(preferencesQuery.queryKey));
       // Someone has logged this browser out. Nothing may stay on the screen.
       on("session.ended", () => setUser(null));
-      on("drafts.changed", () => reloadQueries(queryClient, { queryKey: draftsQuery.queryKey }));
-      on("later.changed", () => reloadQueries(queryClient, { queryKey: laterQuery.queryKey }));
-      on("keys.changed", reloadKeys);
-      on("tags.changed", () => reloadQueries(queryClient, { queryKey: tagsQuery.queryKey }));
-      on("rules.changed", () => {
-        reloadQueries(queryClient, { queryKey: accountsQuery.queryKey });
-        reloadRules();
-      });
-      on("outbox.changed", () => {
-        reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
-        reloadNewsletters();
-      });
+      on("drafts.changed", () => soon(draftsQuery.queryKey));
+      on("later.changed", () => soon(laterQuery.queryKey));
+      on("keys.changed", () => soon(reloadKeys));
+      on("tags.changed", () => soon(tagsQuery.queryKey));
+      on("accounts.changed", () => soon(accountsQuery.queryKey, accountStatusKey, mailboxesQuery.queryKey, viewsQuery.queryKey, calendarsQuery.queryKey, taskListsQuery.queryKey, addressBooksQuery.queryKey));
+      on("templates.changed", () => soon(templatesQuery.queryKey));
+      on("rules.changed", () => soon(accountsQuery.queryKey, reloadRules));
+      on("outbox.changed", () => soon(outboxQuery.queryKey, reloadNewsletters));
       on("mailbox.changed", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId));
       on("mailbox.previews", (data) => reload((JSON.parse(data) as MailboxChanged).mailboxId, true));
       on("account.status", (data) => {
         const status = JSON.parse(data) as AccountStatus;
-        queryClient.setQueryData(accountStatusQuery(status.accountId).queryKey, status);
-        // Whether scheduled messages can go out depends on it.
-        reloadQueries(queryClient, { queryKey: outboxQuery.queryKey });
+        const { queryKey } = accountStatusQuery(status.accountId);
+        const before = queryClient.getQueryData(queryKey)?.state;
+        queryClient.setQueryData(queryKey, status);
+        // Whether scheduled messages can go out depends on it. Most of the time, there are none, and only the time of the last
+        // sync is new.
+        if (before !== status.state && queryClient.getQueryData(outboxQuery.queryKey)?.length !== 0) {
+          soon(outboxQuery.queryKey);
+        }
         if (status.state === "stopped" || status.state === "syncing") {
           // The account may need a new sign-in now, or have other settings, such as being read-only.
-          reloadQueries(queryClient, { queryKey: accountsQuery.queryKey });
+          soon(accountsQuery.queryKey);
         }
       });
       source.onerror = () => {
+        page.lost();
         // The browser reconnects by itself, but gives up on an error status:
         // after a logout, or while a proxy cannot reach Scrinium.
         if (source.readyState === EventSource.CLOSED) {
@@ -101,6 +104,7 @@ export function useLiveUpdates() {
 
     function close() {
       source.close();
+      page.lost();
       window.clearTimeout(timer);
     }
     // Browsers keep pages that were left, to go back to, with their connections. Without
@@ -122,6 +126,8 @@ export function useLiveUpdates() {
       window.removeEventListener("pagehide", close);
       window.removeEventListener("pageshow", back);
       close();
+      end();
+      page.forget();
     };
   }, []);
 }

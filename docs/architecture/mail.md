@@ -63,8 +63,10 @@
   Where the words or the status depend on the route, the handler returns a
   `refusal`, an error that has its answer with it.
 - **Live updates:** `GET /api/v1/events` only says *what* changed; the browser
-  then reloads it. Events are not stored, so it reloads everything after
-  reconnecting. Browsers allow six HTTP/1.1 connections per host and each open
+  then reloads it, and collects what comes within half a second (`collector` in `reload.ts`). Events are not stored, but counted for each user (`Hub.State`). Each answer says the count from before it was made in the header
+  `Scrinium-State`, and the first event, `hello`, says it, too. If a page has something from before another count, it has missed something and reloads everything (`missed.ts`). If the count of an answer is ahead of the events for too long, the connection is dead, as after a phone has slept, and the page
+  connects again. So what is `announced` in `queries.ts` is loaded once and then only after an event, while the page is connected. **A route that changes such a thing has to announce it:** with `announces` in the table of routes, if nothing
+  behind it does so already (`TestChangesAreAnnounced`). What is not announced, such as drafts and what the commands of Scrinium change, is loaded again when someone comes back to the window. Browsers allow six HTTP/1.1 connections per host and each open
   tab uses one, so the reverse proxy should speak HTTP/2. A page that is left closes its
   connection, because browsers keep such pages to go back to; when one comes back, it connects again.
 

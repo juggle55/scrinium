@@ -225,14 +225,20 @@ func TestEventStream(t *testing.T) {
 		}
 		return lines.Text()
 	}
-	if got := next() + next(); got != ": connected" {
-		t.Errorf("start = %q", got)
+	state := func() string {
+		return do(srv.Config.Handler, "GET", "/api/v1/preferences", "", s.alice).Header().Get("Scrinium-State")
+	}
+	first := state()
+	if got := next() + "|" + next() + "|" + next() + next(); got != "event: hello|id: "+first+"|data: {}" {
+		t.Errorf("start = %q with %q", got, first)
 	}
 	// Users are numbered in the order they were added.
 	hub.Publish(2, events.Event{Type: "for.bob"})
 	hub.Publish(1, events.Event{Type: events.TypeMailboxChanged, Data: events.MailboxChanged{AccountID: 3, MailboxID: 4}})
-	if got := next() + "|" + next() + "|" + next(); got != `event: mailbox.changed|data: {"accountId":3,"mailboxId":4}|` {
-		t.Errorf("event = %q", got)
+	got := next() + "|" + next() + "|" + next() + "|" + next()
+	then := state()
+	if want := "event: mailbox.changed|id: " + then + `|data: {"accountId":3,"mailboxId":4}|`; got != want || then == first {
+		t.Errorf("event = %q, want %q after %q", got, want, first)
 	}
 	hub.Close()
 	if got := next(); got != "end" {

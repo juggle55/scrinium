@@ -1,12 +1,21 @@
-import { queryOptions, type DataTag } from "@tanstack/react-query";
+import { queryOptions, type DataTag, type QueryKey } from "@tanstack/react-query";
 import { api, request, type MessageDetail, type SearchRequest, type ShareKind, type View } from "./api";
 import { withDAV, withMail } from "./accounts.ts";
 import { addLanguage, t } from "./i18n";
+import { page } from "./missed.ts";
 import { reloadQueries, saving } from "./reload";
 import { queryClient } from "./session";
 
 // Everything that several components load, for useQuery. The keys are for
 // loading it again.
+
+/**
+ * For what the server announces when it changes, see live.ts: it stays as it was loaded until then, as long as this page hears of
+ * it. Without that, several parts of a page that need the same would each load it, and so would whoever comes back to the window.
+ * For everything else, that is right, such as for what the commands of Scrinium change: they are another process, and tell nobody.
+ * The server has a test for what it has to announce, TestChangesAreAnnounced.
+ */
+export const announced = { staleTime: () => (page.hears() ? Infinity : 0), meta: { announced: true } };
 
 /** The languages of the interface. See session.ts: they outlive the login. */
 export const localesQuery = queryOptions({ queryKey: ["locales"], queryFn: api.listLocales, staleTime: Infinity });
@@ -22,7 +31,7 @@ export const localeQuery = (code: string) =>
   });
 
 /** All accounts, for the settings. The pages only need those that have what they show. */
-export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
+export const accountsQuery = queryOptions({ ...announced, queryKey: ["accounts"], queryFn: api.listAccounts });
 export const mailAccountsQuery = queryOptions({ ...accountsQuery, select: withMail });
 export const davAccountsQuery = queryOptions({ ...accountsQuery, select: withDAV });
 /** The rules and the holiday reply of an account. The mail server is asked, which takes a while, so only when they are opened. */
@@ -37,12 +46,12 @@ export function reloadRules() {
   }
 }
 export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: api.status });
-export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.oauthProviders });
-export const preferencesQuery = queryOptions({ queryKey: ["preferences"], queryFn: api.getPreferences });
-export const mailboxesQuery = queryOptions({ queryKey: ["mailboxes"], queryFn: api.listMailboxes });
+export const providersQuery = queryOptions({ queryKey: ["providers"], queryFn: api.oauthProviders, staleTime: Infinity });
+export const preferencesQuery = queryOptions({ ...announced, queryKey: ["preferences"], queryFn: api.getPreferences });
+export const mailboxesQuery = queryOptions({ ...announced, queryKey: ["mailboxes"], queryFn: api.listMailboxes });
 /** What is unread in the views across accounts, for the menu. */
-export const tagsQuery = queryOptions({ queryKey: ["tags"], queryFn: api.listTags });
-export const keysQuery = queryOptions({ queryKey: ["keys"], queryFn: api.listKeys });
+export const tagsQuery = queryOptions({ ...announced, queryKey: ["tags"], queryFn: api.listTags });
+export const keysQuery = queryOptions({ ...announced, queryKey: ["keys"], queryFn: api.listKeys });
 /** After a change of the keys, or once they can be used: what is open can perhaps be read now. */
 export function reloadKeys() {
   void reloadQueries(queryClient, { queryKey: keysQuery.queryKey });
@@ -54,14 +63,15 @@ export function reloadKeys() {
     },
   });
 }
-export const viewsQuery = queryOptions({ queryKey: ["views"], queryFn: api.listViews });
-export const templatesQuery = queryOptions({ queryKey: ["templates"], queryFn: api.listTemplates });
+export const viewsQuery = queryOptions({ ...announced, queryKey: ["views"], queryFn: api.listViews });
+export const templatesQuery = queryOptions({ ...announced, queryKey: ["templates"], queryFn: api.listTemplates });
 export const reloadTemplates = () => void queryClient.invalidateQueries({ queryKey: templatesQuery.queryKey });
 export const draftsQuery = queryOptions({ queryKey: ["drafts"], queryFn: api.listDrafts });
-export const outboxQuery = queryOptions({ queryKey: ["outbox"], queryFn: api.listOutbox });
+export const outboxQuery = queryOptions({ ...announced, queryKey: ["outbox"], queryFn: api.listOutbox });
 /** What was put away, and what waits for an answer. */
-export const laterQuery = queryOptions({ queryKey: ["later"], queryFn: api.listLater });
+export const laterQuery = queryOptions({ ...announced, queryKey: ["later"], queryFn: api.listLater });
 export const calendarsQuery = queryOptions({
+  ...announced,
   queryKey: ["calendars"],
   queryFn: async () => {
     const list = await api.listCalendars();
@@ -69,25 +79,25 @@ export const calendarsQuery = queryOptions({
     return { ...list, calendars: list.calendars.map((c) => (c.birthdays ? { ...c, name: t.birthdays.title } : c)) };
   },
 });
-export const addressBooksQuery = queryOptions({ queryKey: ["addressBooks"], queryFn: api.listAddressBooks });
+export const addressBooksQuery = queryOptions({ ...announced, queryKey: ["addressBooks"], queryFn: api.listAddressBooks });
 export const contactsQuery = queryOptions({
+  ...announced,
   queryKey: ["contacts"],
   queryFn: api.listContacts,
-  staleTime: 5 * 60_000, // changes are announced, see live.ts
 });
 /** Groups of contacts, with the ids of their members. */
-export const groupsQuery = queryOptions({ queryKey: ["contactGroups"], queryFn: api.listContactGroups, staleTime: 5 * 60_000 }); // as for contacts
+export const groupsQuery = queryOptions({ ...announced, queryKey: ["contactGroups"], queryFn: api.listContactGroups });
 /** Contacts that look the same. */
-export const duplicatesQuery = queryOptions({ queryKey: ["duplicates"], queryFn: api.listDuplicates, staleTime: 5 * 60_000 });
+export const duplicatesQuery = queryOptions({ ...announced, queryKey: ["duplicates"], queryFn: api.listDuplicates });
 export const contactKey = ["contact"];
-export const contactQuery = (id: number) => queryOptions({ queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
+export const contactQuery = (id: number) => queryOptions({ ...announced, queryKey: [...contactKey, id], queryFn: () => api.getContact(id) });
 const contactMessagesKey = ["contactMessages"];
 /** The latest messages from a contact and to them. */
-export const contactMessagesQuery = (id: number) => queryOptions({ queryKey: [...contactMessagesKey, id], queryFn: () => api.listContactMessages(id) });
+export const contactMessagesQuery = (id: number) => queryOptions({ ...announced, queryKey: [...contactMessagesKey, id], queryFn: () => api.listContactMessages(id) });
 export const reloadContactMessages = () => reloadQueries(queryClient, { queryKey: contactMessagesKey });
 export const imageSendersQuery = queryOptions({ queryKey: ["imageSenders"], queryFn: api.listImageSenders });
 export const notificationsQuery = queryOptions({ queryKey: ["notifications"], queryFn: api.getNotifications });
-export const passkeysQuery = queryOptions({ queryKey: ["passkeys"], queryFn: api.listPasskeys });
+export const passkeysQuery = queryOptions({ ...announced, queryKey: ["passkeys"], queryFn: api.listPasskeys });
 /** Whether the user needs a code after the password. */
 export const secondFactorQuery = queryOptions({ queryKey: ["secondFactor"], queryFn: api.getSecondFactor });
 /** Where the user is logged in. */
@@ -105,13 +115,12 @@ export const backupsQuery = queryOptions({ queryKey: ["backups"], queryFn: api.g
 export const reloadUsers = () => void reloadQueries(queryClient, { queryKey: usersQuery.queryKey });
 /** Everyone else, for choosing whom to share with. */
 export const othersQuery = queryOptions({ queryKey: ["others"], queryFn: api.listOthers });
-const sharesKey = ["shares"];
+export const sharesKey = ["shares"];
 /** With whom something of the user is shared. */
-export const sharesQuery = (kind: ShareKind, id: number) => queryOptions({ queryKey: [...sharesKey, kind, id], queryFn: () => api.getShares(kind, id) });
+export const sharesQuery = (kind: ShareKind, id: number) => queryOptions({ ...announced, queryKey: [...sharesKey, kind, id], queryFn: () => api.getShares(kind, id) });
 /** What others share with the user. */
-export const receivedQuery = queryOptions({ queryKey: ["received"], queryFn: api.listReceived });
+export const receivedQuery = queryOptions({ ...announced, queryKey: ["received"], queryFn: api.listReceived });
 /** What others have changed, in the dialog of the owner. */
-export const reloadShareLog = () => void reloadQueries(queryClient, { queryKey: sharesKey });
 /** What others share is in one's own lists, too. */
 export function reloadShares() {
   [sharesKey, receivedQuery.queryKey, mailboxesQuery.queryKey, viewsQuery.queryKey, ["messages"]].forEach((queryKey) => void reloadQueries(queryClient, { queryKey }));
@@ -119,13 +128,13 @@ export function reloadShares() {
   reloadContacts();
 }
 
-export const importQuery = queryOptions({ queryKey: ["import"], queryFn: api.getImport });
+export const importQuery = queryOptions({ ...announced, queryKey: ["import"], queryFn: api.getImport });
 /** What an import would do. */
 export const importPreviewKey = ["importPreview"];
 
 export const accountStatusKey = ["accountStatus"];
 export const accountStatusQuery = (id: number) =>
-  queryOptions({ queryKey: [...accountStatusKey, id], queryFn: () => api.accountStatus(id) });
+  queryOptions({ ...announced, queryKey: [...accountStatusKey, id], queryFn: () => api.accountStatus(id) });
 
 /** An opened message. */
 export const messageQuery = (id: number) =>
@@ -140,7 +149,7 @@ export const messageQuery = (id: number) =>
 export const conversationKey = ["conversation"];
 /** The messages that belong together with one. */
 export const conversationQuery = (id: number) =>
-  queryOptions({ queryKey: [...conversationKey, id], queryFn: () => api.getConversation(id), gcTime: 0 });
+  queryOptions({ ...announced, queryKey: [...conversationKey, id], queryFn: () => api.getConversation(id), gcTime: 0 });
 
 export const messagesKey = (mailbox: number) => ["messages", mailbox];
 /** A view across accounts, or only what one account has there. */
@@ -156,18 +165,18 @@ export const foundContactsKey = ["foundContacts"];
 const invitationKey = ["invitation"];
 /** The invitation in a message, compared with the calendar. */
 export const invitationQuery = (messageId: number, timeZone: string) =>
-  queryOptions({ queryKey: [...invitationKey, messageId, timeZone], queryFn: () => api.getInvitation(messageId, { timeZone }), gcTime: 0 });
+  queryOptions({ ...announced, queryKey: [...invitationKey, messageId, timeZone], queryFn: () => api.getInvitation(messageId, { timeZone }), gcTime: 0 });
 /** Lists of tasks, one's own and those of others. */
-export const taskListsQuery = queryOptions({ queryKey: ["taskLists"], queryFn: api.listTaskLists });
+export const taskListsQuery = queryOptions({ ...announced, queryKey: ["taskLists"], queryFn: api.listTaskLists });
 const tasksKey = ["tasks"];
 /** All that is to do, or the last ones that are done. Changes are announced, see live.ts. */
 export const tasksQuery = (timeZone: string, done = false) =>
-  queryOptions({ queryKey: [...tasksKey, done, timeZone], queryFn: async () => (await api.listTasks({ timeZone, ...(done && { done }) })).tasks, staleTime: 5 * 60_000 });
+  queryOptions({ ...announced, queryKey: [...tasksKey, done, timeZone], queryFn: async () => (await api.listTasks({ timeZone, ...(done && { done }) })).tasks });
 export const taskKey = ["task"];
 export const foundTasksKey = ["foundTasks"];
 /** The form that is open keeps the version it was opened with. */
 const taskKeys = [taskListsQuery.queryKey, tasksKey, foundTasksKey];
-const calendarKeys = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsKey, invitationKey, ...taskKeys];
+export const calendarKeys: QueryKey[] = [calendarsQuery.queryKey, eventsKey, eventKey, foundEventsKey, invitationKey, ...taskKeys];
 /** Loads the tasks again, and waits for them. */
 export const reloadTasks = () => Promise.all(taskKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey }, { cancelRefetch: true })));
 
@@ -194,7 +203,7 @@ export function reloadBirthdays() {
 
 /** Suggestions come from contacts, too. */
 export const suggestionsKey = ["addresses"];
-const contactKeys = [addressBooksQuery.queryKey, contactsQuery.queryKey, groupsQuery.queryKey, duplicatesQuery.queryKey, contactKey, contactMessagesKey, foundContactsKey, suggestionsKey];
+export const contactKeys: QueryKey[] = [addressBooksQuery.queryKey, contactsQuery.queryKey, groupsQuery.queryKey, duplicatesQuery.queryKey, contactKey, contactMessagesKey, foundContactsKey, suggestionsKey];
 
 export function reloadContacts() {
   contactKeys.forEach((queryKey) => reloadQueries(queryClient, { queryKey }));

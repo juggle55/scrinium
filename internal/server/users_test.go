@@ -349,7 +349,7 @@ func TestLockingAPI(t *testing.T) {
 	t.Cleanup(srv.Close)
 	s.call(s.bob, "PUT", "/api/v1/notifications/device", deviceBody(t, "https://push.test/bob"), 204)
 	atBobs, atAlices := openPage(t, srv.URL, s.bob), openPage(t, srv.URL, s.alice)
-	if got := atBobs() + " " + atAlices(); got != "connected connected" {
+	if got := atBobs() + " " + atAlices(); got != "hello hello" {
 		t.Fatal(got)
 	}
 	s.call(s.alice, "PUT", user(2, "/locked"), `{"locked":true}`, 204)
@@ -385,7 +385,7 @@ func TestChangePasswordAPI(t *testing.T) {
 		s.call(who, "PUT", "/api/v1/notifications/device", deviceBody(t, "https://push.test/"+who.Value), 204)
 	}
 	here, onPhone := openPage(t, srv.URL, s.bob), openPage(t, srv.URL, phone)
-	if got := here() + " " + onPhone(); got != "connected connected" {
+	if got := here() + " " + onPhone(); got != "hello hello" {
 		t.Fatal(got)
 	}
 	change := func(old, next string) string { return inBody(passwordChange{old, next}) }
@@ -424,7 +424,7 @@ func TestDeletingAUserAPI(t *testing.T) {
 	srv := httptest.NewServer(s.h)
 	t.Cleanup(srv.Close)
 	page := openPage(t, srv.URL, s.bob)
-	if got := page(); got != "connected" {
+	if got := page(); got != "hello" {
 		t.Fatal(got)
 	}
 

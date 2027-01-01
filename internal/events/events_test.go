@@ -44,3 +44,23 @@ func TestHub(t *testing.T) {
 		}
 	}
 }
+
+func TestState(t *testing.T) {
+	t.Parallel()
+	h := NewHub()
+	before, others := h.State(1), h.State(2)
+	ch, cancel := h.Subscribe(1)
+	defer cancel()
+	h.Publish(1, Event{Type: "x"})
+	after := h.State(1)
+	if e := <-ch; after == before || e.State != after {
+		t.Errorf("state %q, then %q, and %q with the event", before, after, e.State)
+	}
+	if got := h.State(2); got != others {
+		t.Errorf("the state of someone else went from %q to %q", others, got)
+	}
+	h.Forget(1)
+	if got := h.State(1); got != before {
+		t.Errorf("state after Forget = %q, want %q", got, before)
+	}
+}

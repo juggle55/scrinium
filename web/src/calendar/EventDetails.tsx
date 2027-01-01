@@ -8,7 +8,7 @@ import { fullDateTime } from "../format";
 import { Panel } from "../frame/Panel";
 import { language, say, t } from "../i18n";
 import { Failure, Lock } from "../parts";
-import { mailAccountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, receivedQuery, reloadCalendar } from "../queries";
+import { announced, mailAccountsQuery, eventKey, notificationsQuery, outboxQuery, preferencesQuery, receivedQuery, reloadCalendar } from "../queries";
 import { queryClient } from "../session";
 import { useScreen } from "../screen";
 import { useCollectionLabel } from "../davStatus";
@@ -50,6 +50,7 @@ function RemindsHere({ share }: { share?: number }) {
 /** Everything about an event. Texts come from whoever sent it, so they are never HTML. */
 export default function EventDetails({ id, occurrence, timeZone, calendars, onClose, onEdit }: Props) {
   const event = useQuery({
+    ...announced,
     queryKey: [...eventKey, id, occurrence, timeZone],
     queryFn: () => api.getEvent(id, { key: occurrence, timeZone }),
   });

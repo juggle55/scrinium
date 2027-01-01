@@ -339,6 +339,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   let outbox: OutboxItem[] = [];
   let refreshes = 0;
   const streams = new Set<Response>();
+  /** How many events there were, as the server counts them. */
+  let happened = 0;
   /** Requests that the test wants to know about, such as "POST /api/v1/accounts/refresh". */
   const asked: string[] = [];
   /** Addresses and headers of all requests. */
@@ -541,7 +543,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
   }
 
   function publish(event: string, data: unknown) {
-    streams.forEach((s) => s.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+    happened++;
+    streams.forEach((s) => s.write(`event: ${event}\nid: made-${happened}\ndata: ${JSON.stringify(data)}\n\n`));
   }
 
   const status = (id: number): AccountStatus => ({
@@ -1032,6 +1035,8 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
     refreshes: () => refreshes,
     /** How many pages are connected for live updates. */
     connected: () => streams.size,
+    /** The connections that are there say nothing any more, but new ones do. */
+    silence: () => streams.clear(),
     people: people.people,
     shares,
     received: () => received,
@@ -1072,6 +1077,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
         res.destroy();
         return true;
       }
+      res.setHeader("Scrinium-State", `made-${happened}`);
       if (/^\/contacts\/\d+\/photo$/.test(path)) {
         res.writeHead(302, { Location: "/icon-192.png" }).end();
         return true;
@@ -1084,7 +1090,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       }
       if (path === "/events") {
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
-        res.write(": connected\n\n");
+        res.write(`event: hello\nid: made-${happened}\ndata: {}\n\n`);
         streams.add(res);
         res.on("close", () => streams.delete(res));
         return true;

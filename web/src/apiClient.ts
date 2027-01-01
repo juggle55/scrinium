@@ -211,7 +211,8 @@ export const status = () =>
 
 /**
  * events streams changes to the browser as server-sent events. Whatever happened before the
- * stream opened is not repeated, so the browser reloads its data on every (re)connect.
+ * stream opened is not repeated. The browser knows from the state in the first event whether
+ * that was anything, and then reloads its data.
  */
 export const eventsUrl = (query: { page?: string } = {}) => withQuery("/api/v1/events", query);
 

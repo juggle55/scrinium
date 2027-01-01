@@ -3228,8 +3228,10 @@ export type TaskRefusal = {
 
 /** LiveEvent says what changed. */
 export type LiveEvent =
+  | "hello" // the first one, without data: whether anything was missed, see Hub.State
   | "mailbox.changed" // with MailboxChanged
   | "mailbox.previews" // the starts of texts in a list, with MailboxChanged
+  | "accounts.changed" // settings, senders or the order, without data
   | "account.status" // with the Status of package mailsync
   | "outbox.changed" // without data
   | "rules.changed" // whether an account has rules or a holiday reply, without data
@@ -3240,8 +3242,9 @@ export type LiveEvent =
   | "contacts.changed" // address books or contacts, without data
   | "contacts.status" // the state of the sync, without data
   | "import.changed" // the progress of an import, without data
-  | "logins.changed" // logins or passkeys, without data
+  | "logins.changed" // logins, passkeys or devices for notifications, without data
   | "preferences.changed" // in another window, without data
+  | "templates.changed" // without data
   | "tags.changed" // names, colours or the order, without data
   | "keys.changed" // for encrypted mail, or whether they are unlocked, without data
   | "shares.changed" // of the owner or the grantee, without data

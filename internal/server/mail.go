@@ -153,8 +153,8 @@ type liveEvents struct {
 }
 
 // events streams changes to the browser as server-sent events. Whatever
-// happened before the stream opened is not repeated, so the browser reloads
-// its data on every (re)connect.
+// happened before the stream opened is not repeated. The browser knows from the
+// state in the first event whether that was anything, and then reloads its data.
 func (s *server) events(w http.ResponseWriter, r *http.Request, in liveEvents) {
 	session, owner, err := s.session(r.Context())
 	if err != nil {
@@ -163,7 +163,8 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, in liveEvents) {
 	}
 	ch, cancel := s.opts.Events.SubscribeSession(owner, session)
 	defer cancel()
-	if !s.sessionValid(r.Context()) { // it has ended in this very moment
+	state := s.opts.Events.State(owner) // after subscribing, or something could be in neither
+	if !s.sessionValid(r.Context()) {   // it has ended in this very moment
 		fail(w, auth.ErrNoSession)
 		return
 	}
@@ -176,15 +177,17 @@ func (s *server) events(w http.ResponseWriter, r *http.Request, in liveEvents) {
 			return err
 		}
 	}
-	stream(s, w, r, "text/event-stream", comment("connected"), ch, func(e events.Event) error {
+	send := func(e events.Event) error {
 		data, err := json.Marshal(e.Data)
 		if err != nil {
 			slog.Error("cannot send an event", "type", e.Type, "err", err)
 			return err
 		}
-		_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, data)
+		_, err = fmt.Fprintf(w, "event: %s\nid: %s\ndata: %s\n\n", e.Type, e.State, data)
 		return err
-	}, comment("still here"))
+	}
+	hello := func() error { return send(events.Event{Type: events.TypeHello, Data: struct{}{}, State: state}) }
+	stream(s, w, r, "text/event-stream", hello, ch, send, comment("still here"))
 }
 
 // sessionValid tells whether a long-lived request may go on, since its user

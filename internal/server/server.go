@@ -128,6 +128,11 @@ func (s *server) mux(routes []route) *http.ServeMux {
 		if err := rt.check(); err != nil {
 			panic("wrong route: " + err.Error())
 		}
+		rt.publish = func(ctx context.Context, news []events.Type) {
+			for _, what := range news {
+				s.opts.Events.Publish(userID(ctx), events.Event{Type: what, Data: struct{}{}})
+			}
+		}
 		var h http.Handler = rt
 		if rt.caller() == administrators {
 			h = requireAdmin(h)

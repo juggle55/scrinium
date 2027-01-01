@@ -89,6 +89,28 @@ ORDER BY m.received_at DESC, m.id DESC;
 -- name: DeleteMessages :exec
 DELETE FROM messages WHERE mailbox_id = @mailbox_id AND uid IN (SELECT value FROM json_each(CAST(@uids AS TEXT)));
 
+-- name: Evidence :many
+-- Some messages of a folder, the newest and the oldest, to find out whether another one is the same.
+SELECT uid, CAST(message_id AS TEXT) AS message_id FROM messages
+WHERE uid IN (SELECT n.uid FROM messages AS n WHERE n.mailbox_id = @mailbox_id AND n.message_id <> '' ORDER BY n.uid DESC LIMIT CAST(@each AS INTEGER))
+    AND mailbox_id = @mailbox_id AND message_id <> ''
+UNION
+SELECT uid, CAST(message_id AS TEXT) AS message_id FROM messages
+WHERE uid IN (SELECT o.uid FROM messages AS o WHERE o.mailbox_id = @mailbox_id AND o.message_id <> '' ORDER BY o.uid LIMIT CAST(@each AS INTEGER))
+    AND mailbox_id = @mailbox_id AND message_id <> '';
+
+-- name: KeepSeen :exec
+-- What was read here of a folder whose messages are about to go, until they are loaded again.
+INSERT OR IGNORE INTO seen_again (mailbox_id, message_id, user_id)
+SELECT m.mailbox_id, m.message_id, h.user_id FROM messages AS m JOIN seen_here AS h ON h.message_id = m.id WHERE m.mailbox_id = ? AND m.message_id <> '';
+
+-- name: SeenAgain :exec
+INSERT OR IGNORE INTO seen_here (user_id, message_id)
+SELECT s.user_id, m.id FROM seen_again AS s JOIN messages AS m ON m.mailbox_id = s.mailbox_id AND m.message_id = s.message_id WHERE s.mailbox_id = ?;
+
+-- name: ForgetSeen :exec
+DELETE FROM seen_again WHERE mailbox_id = ?;
+
 -- name: ClearMailbox :exec
 DELETE FROM messages WHERE mailbox_id = ?;
 

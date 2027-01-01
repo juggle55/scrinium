@@ -101,7 +101,20 @@ func (f Flags) String() string { return strings.Join(f, " ") }
 // SyncFolders makes the cached folders match the server's. It returns all
 // folders and the ids of those that appeared, disappeared or changed. The
 // folder the user picked for archiving gets that role, and so does the one for later.
+//
+// Shares of folders that are gone end. Their owner learns of it, unless it was they who have
+// deleted the folder here, see FoldersDeleted.
 func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Folder) (boxes []SyncBox, changed []int64, err error) {
+	return s.syncFolders(ctx, accountID, folders, true)
+}
+
+// FoldersDeleted is SyncFolders after the user has changed the folders here.
+func (s *Store) FoldersDeleted(ctx context.Context, accountID int64, folders []Folder) (changed []int64, err error) {
+	_, changed, err = s.syncFolders(ctx, accountID, folders, false)
+	return changed, err
+}
+
+func (s *Store) syncFolders(ctx context.Context, accountID int64, folders []Folder, elsewhere bool) (boxes []SyncBox, changed []int64, err error) {
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
 		archive, err := q.ArchiveFolder(ctx, accountID)
@@ -131,6 +144,11 @@ func (s *Store) SyncFolders(ctx context.Context, accountID int64, folders []Fold
 		}
 		for _, b := range old {
 			if !slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == b.Name }) {
+				if elsewhere {
+					if err := recordEnded(ctx, q, b.ID); err != nil {
+						return err
+					}
+				}
 				if err := q.DeleteMailbox(ctx, b.ID); err != nil {
 					return err
 				}
@@ -196,16 +214,66 @@ func (s *Store) LastSynced(ctx context.Context, accountID int64) (string, error)
 	return s.q.LastSynced(ctx, accountID)
 }
 
-// Clear forgets all messages and the bookmark of a mailbox.
-func (s *Store) Clear(ctx context.Context, mailboxID int64) error {
+// Evidence is a message that a folder is known by.
+type Evidence struct {
+	UID       uint32
+	MessageID string
+}
+
+// Evidence returns some messages of a folder that have a Message-ID, at most 2 * each: the newest and the oldest.
+func (s *Store) Evidence(ctx context.Context, mailboxID int64, each int) (out []Evidence, err error) {
+	rows, err := s.q.Evidence(ctx, queries.EvidenceParams{MailboxID: mailboxID, Each: int64(each)})
+	for _, r := range rows {
+		out = append(out, Evidence(r))
+	}
+	return out, err
+}
+
+// BeginAgain forgets all messages and the bookmark of a mailbox, whose UIDs mean something else now, as validity says. If it still is the
+// same folder, what was read in it here is kept until its messages are loaded again, see Loaded. Otherwise its
+// shares end, because nobody has shared the new one.
+func (s *Store) BeginAgain(ctx context.Context, mailboxID int64, validity uint32, same bool) error {
 	s.left.clear(mailboxID)
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
+		if same {
+			if err := q.KeepSeen(ctx, mailboxID); err != nil {
+				return err
+			}
+		} else {
+			if err := recordEnded(ctx, q, mailboxID); err != nil {
+				return err
+			}
+			if err := q.EndSharesOfMailbox(ctx, sql.NullInt64{Int64: mailboxID, Valid: true}); err != nil {
+				return err
+			}
+			if err := q.ForgetSeen(ctx, mailboxID); err != nil {
+				return err
+			}
+		}
 		if err := q.ClearMailbox(ctx, mailboxID); err != nil {
 			return err
 		}
-		return q.ClearBookmark(ctx, mailboxID)
+		if err := q.ClearBookmark(ctx, mailboxID); err != nil {
+			return err
+		}
+		// At once, so that it is noticed if the folder is replaced again before it was loaded.
+		return q.StartValidity(ctx, queries.StartValidityParams{UIDValidity: number(validity), ID: mailboxID})
 	})
+}
+
+func recordEnded(ctx context.Context, q *queries.Queries, mailboxID int64) error {
+	return q.RecordEndedShares(ctx, queries.RecordEndedSharesParams{At: db.Timestamp(time.Now()), MailboxID: mailboxID})
+}
+
+// Loaded says that all messages of a mailbox are here. What was read of it and has not come back is forgotten.
+func (s *Store) Loaded(ctx context.Context, mailboxID int64) error {
+	return s.q.ForgetSeen(ctx, mailboxID)
+}
+
+// Boxes returns the cached folders of an account.
+func (s *Store) Boxes(ctx context.Context, accountID int64) ([]SyncBox, error) {
+	return syncBoxes(ctx, s.q, accountID)
 }
 
 // Count returns the number of cached messages in a mailbox.
@@ -248,6 +316,9 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 		})
 	})
 	if err != nil || !changed {
+		return changed, err
+	}
+	if err := s.q.SeenAgain(ctx, mailboxID); err != nil {
 		return changed, err
 	}
 	return changed, s.joinNew(ctx, mailboxID)

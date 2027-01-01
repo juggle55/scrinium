@@ -256,7 +256,7 @@ func TestIndexFollowsTheCache(t *testing.T) {
 	}
 	e.checkIndex("delete")
 	e.expect(1, "second", Scope{}, "")
-	if err := e.store.Clear(ctx, inbox); err != nil {
+	if err := e.store.BeginAgain(ctx, inbox, 2, true); err != nil {
 		t.Fatal(err)
 	}
 	e.checkIndex("clear")

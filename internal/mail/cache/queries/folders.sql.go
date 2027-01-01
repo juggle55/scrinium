@@ -57,6 +57,15 @@ func (q *Queries) DeleteMailbox(ctx context.Context, id int64) error {
 	return err
 }
 
+const endSharesOfMailbox = `-- name: EndSharesOfMailbox :exec
+DELETE FROM shares WHERE mailbox_id = ?
+`
+
+func (q *Queries) EndSharesOfMailbox(ctx context.Context, mailboxID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, endSharesOfMailbox, mailboxID)
+	return err
+}
+
 const foldersToSearch = `-- name: FoldersToSearch :many
 SELECT b.id, b.account_id, b.name, COALESCE(b.delimiter, '') AS delimiter, COALESCE(b.role, '') AS role
 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id
@@ -264,6 +273,22 @@ func (q *Queries) PutMailbox(ctx context.Context, arg PutMailboxParams) (int64, 
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const recordEndedShares = `-- name: RecordEndedShares :exec
+INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at)
+SELECT s.owner_id, b.account_id, s.grantee_id, b.name, s.created_at, ?1 FROM shares AS s JOIN mailboxes AS b ON b.id = s.mailbox_id WHERE b.id = ?2
+`
+
+type RecordEndedSharesParams struct {
+	At        string
+	MailboxID int64
+}
+
+// Those of a folder that are about to end without the owner.
+func (q *Queries) RecordEndedShares(ctx context.Context, arg RecordEndedSharesParams) error {
+	_, err := q.db.ExecContext(ctx, recordEndedShares, arg.At, arg.MailboxID)
+	return err
 }
 
 const renameArchiveFolder = `-- name: RenameArchiveFolder :exec

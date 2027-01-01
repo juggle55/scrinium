@@ -90,6 +90,14 @@ INSERT INTO mailboxes (account_id, name, delimiter, role) VALUES (?, ?, ?, ?)
 ON CONFLICT (account_id, name) DO UPDATE SET delimiter = excluded.delimiter, role = excluded.role
 RETURNING id;
 
+-- name: RecordEndedShares :exec
+-- Those of a folder that are about to end without the owner.
+INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at)
+SELECT s.owner_id, b.account_id, s.grantee_id, b.name, s.created_at, @at FROM shares AS s JOIN mailboxes AS b ON b.id = s.mailbox_id WHERE b.id = @mailbox_id;
+
+-- name: EndSharesOfMailbox :exec
+DELETE FROM shares WHERE mailbox_id = ?;
+
 -- name: DeleteMailbox :exec
 DELETE FROM mailboxes WHERE id = ?;
 

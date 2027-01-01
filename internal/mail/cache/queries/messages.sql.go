@@ -117,6 +117,50 @@ func (q *Queries) DeleteMessages(ctx context.Context, arg DeleteMessagesParams) 
 	return err
 }
 
+const evidence = `-- name: Evidence :many
+SELECT uid, CAST(message_id AS TEXT) AS message_id FROM messages
+WHERE uid IN (SELECT n.uid FROM messages AS n WHERE n.mailbox_id = ?1 AND n.message_id <> '' ORDER BY n.uid DESC LIMIT CAST(?2 AS INTEGER))
+    AND mailbox_id = ?1 AND message_id <> ''
+UNION
+SELECT uid, CAST(message_id AS TEXT) AS message_id FROM messages
+WHERE uid IN (SELECT o.uid FROM messages AS o WHERE o.mailbox_id = ?1 AND o.message_id <> '' ORDER BY o.uid LIMIT CAST(?2 AS INTEGER))
+    AND mailbox_id = ?1 AND message_id <> ''
+`
+
+type EvidenceParams struct {
+	MailboxID int64
+	Each      int64
+}
+
+type EvidenceRow struct {
+	UID       uint32
+	MessageID string
+}
+
+// Some messages of a folder, the newest and the oldest, to find out whether another one is the same.
+func (q *Queries) Evidence(ctx context.Context, arg EvidenceParams) ([]EvidenceRow, error) {
+	rows, err := q.db.QueryContext(ctx, evidence, arg.MailboxID, arg.Each)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EvidenceRow
+	for rows.Next() {
+		var i EvidenceRow
+		if err := rows.Scan(&i.UID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exchanged = `-- name: Exchanged :many
 SELECT m.id, m.mailbox_id, b.account_id, COALESCE(m.subject, '') AS subject, m.received_at, COALESCE(m.message_id, '') AS message_id, COALESCE(b.role, '') AS role,
     CAST(COALESCE(b.role, '') = 'sent' OR EXISTS (SELECT 1 FROM senders AS s JOIN accounts AS o ON o.id = s.account_id
@@ -218,6 +262,15 @@ func (q *Queries) ForgetLater(ctx context.Context, ids string) error {
 	return err
 }
 
+const forgetSeen = `-- name: ForgetSeen :exec
+DELETE FROM seen_again WHERE mailbox_id = ?
+`
+
+func (q *Queries) ForgetSeen(ctx context.Context, mailboxID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetSeen, mailboxID)
+	return err
+}
+
 const isKnown = `-- name: IsKnown :one
 SELECT CAST(EXISTS (SELECT 1 FROM messages WHERE messages.mailbox_id = ?1 AND messages.uid = ?2)
     OR CAST(?3 AS TEXT) <> '' AND EXISTS (
@@ -245,6 +298,17 @@ func (q *Queries) IsKnown(ctx context.Context, arg IsKnownParams) (bool, error) 
 	var known bool
 	err := row.Scan(&known)
 	return known, err
+}
+
+const keepSeen = `-- name: KeepSeen :exec
+INSERT OR IGNORE INTO seen_again (mailbox_id, message_id, user_id)
+SELECT m.mailbox_id, m.message_id, h.user_id FROM messages AS m JOIN seen_here AS h ON h.message_id = m.id WHERE m.mailbox_id = ? AND m.message_id <> ''
+`
+
+// What was read here of a folder whose messages are about to go, until they are loaded again.
+func (q *Queries) KeepSeen(ctx context.Context, mailboxID int64) error {
+	_, err := q.db.ExecContext(ctx, keepSeen, mailboxID)
+	return err
 }
 
 const keywordsInUse = `-- name: KeywordsInUse :many
@@ -672,6 +736,16 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const seenAgain = `-- name: SeenAgain :exec
+INSERT OR IGNORE INTO seen_here (user_id, message_id)
+SELECT s.user_id, m.id FROM seen_again AS s JOIN messages AS m ON m.mailbox_id = s.mailbox_id AND m.message_id = s.message_id WHERE s.mailbox_id = ?
+`
+
+func (q *Queries) SeenAgain(ctx context.Context, mailboxID int64) error {
+	_, err := q.db.ExecContext(ctx, seenAgain, mailboxID)
+	return err
 }
 
 const seenHere = `-- name: SeenHere :many

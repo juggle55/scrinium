@@ -164,7 +164,6 @@ const tasksKey = ["tasks"];
 export const tasksQuery = (timeZone: string, done = false) =>
   queryOptions({ queryKey: [...tasksKey, done, timeZone], queryFn: async () => (await api.listTasks({ timeZone, ...(done && { done }) })).tasks, staleTime: 5 * 60_000 });
 export const taskKey = ["task"];
-export const taskQuery = (id: number, timeZone: string) => queryOptions({ queryKey: [...taskKey, id, timeZone], queryFn: () => api.getTask(id, { timeZone }), staleTime: Infinity, gcTime: 0, retry: false });
 export const foundTasksKey = ["foundTasks"];
 /** The form that is open keeps the version it was opened with. */
 const taskKeys = [taskListsQuery.queryKey, tasksKey, foundTasksKey];

@@ -44,7 +44,6 @@ export const openForm = (form: FormState, replace = false) =>
 /** After a change, the page shows the result at once and not the old contact. */
 export function changed(contact: ContactDetails) {
   queryClient.setQueryData([...contactKey, contact.id], contact);
-  queryClient.removeQueries({ queryKey: [...contactFormKey, contact.id] }); // or a form that is opened right now begins with the old one
   photoChanged(contact);
   reloadContacts();
 }

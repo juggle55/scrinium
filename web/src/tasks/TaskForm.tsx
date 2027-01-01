@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { notify } from "../actions";
 import { api, type Task, type TaskDetails, type TaskList } from "../api";
 import { ReminderField } from "../calendar/ReminderField";
@@ -12,7 +12,7 @@ import { currentZone } from "../calendar/zone.ts";
 import type { Attempt, Compared } from "../Decision";
 import { locale, say, t } from "../i18n";
 import { FormPanel, NotLoaded, NotSaved, PanelForm, type Close } from "../PanelForm";
-import { reloadTasks, taskKey, taskQuery } from "../queries";
+import { reloadTasks, taskKey } from "../queries";
 import { navigate } from "../router";
 import { queryClient } from "../session";
 import { sameAccount } from "../shared.ts";
@@ -20,6 +20,7 @@ import { useCollectionLabel } from "../davStatus";
 import { Button, LinkButton } from "../ui/Button";
 import { Check, Field, Input, Select, TextArea } from "../ui/Field";
 import { IconButton } from "../ui/IconButton";
+import { useLoadedOnce } from "../useLoadedOnce";
 import { useUnsaved } from "../unsaved";
 import { refusalOf, removeTask, taskKeeper, tick, undoable, type Input as Entered } from "./edit.ts";
 import { changes, isDirty, newValues, settled, toNewTask, toValues, type Values } from "./form.ts";
@@ -53,7 +54,7 @@ export default function TaskForm(props: Props) {
   // Asked for once: another form that is left takes its place there.
   const [restored] = useState(() => taskKeeper.get(restore));
   // The version that the form begins with. What happens meanwhile shows when saving.
-  const query = useQuery({ ...taskQuery(id ?? 0, timeZone), enabled: id !== undefined && !restored });
+  const query = useLoadedOnce({ queryKey: [...taskKey, id, timeZone], queryFn: () => api.getTask(id!, { timeZone }), enabled: id !== undefined && !restored, retry: false });
   const task = restored?.task ?? query.data;
   const close = useRef(() => props.onDone());
   const list = task && lists.find((l) => l.id === task.listId);
@@ -73,7 +74,7 @@ export default function TaskForm(props: Props) {
   } else if (query.data) {
     const values = toValues(query.data, present, timeZone);
     body = <Fields key={query.data.etag} {...props} close={close} input={{ before: values, values, task: query.data }} readOnly={readOnly} />;
-  } else if (query.isError) {
+  } else if (query.error) {
     body = <NotLoaded error={query.error} gone={t.tasks.gone} />;
   }
   return (

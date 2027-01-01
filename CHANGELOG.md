@@ -7,7 +7,7 @@
 - **Fixed: a picture in formatted mail could disappear** when you went on writing right after adding it, with the keyboard of an Android phone or with an input method such as that for Japanese. In Chrome, the line above it was lost, too.
 - **Fixed: deleting whole lines** of formatted mail in Firefox also took the end of the line below along. And taking something back after an input method no longer needs a second try.
 - **Fixed: a photo of a contact or the picture of an account** could be left out if you saved in the moment it appeared.
-- **Fixed: a text that could not be stored** could be missing in the form if you opened it again in the same moment that you left it.
+- **Fixed: a text could be missing in the form** if you opened it again right after leaving it, or chose "Undo" right after sending. The form had what was there before you wrote, above all on slow computers.
 - **What you write is stored as soon as the server can be reached again,** and not sometimes only a few seconds later.
 - **Fixed: a calendar that you hide and show again at once** could stay hidden, or be back for a moment. The same is true for other settings that are changed twice in a row.
 - **Scrinium is tested in Firefox and in the engine of Safari,** too, and no longer only in Chrome. When something is missing while adding an account, Safari now always goes to that field.

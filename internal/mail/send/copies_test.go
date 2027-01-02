@@ -49,6 +49,8 @@ type box struct {
 	// rename changes Message-IDs, as some servers do, and redate the date.
 	rename, redate atomic.Bool
 	uidPlus        bool
+	// selecting runs before the server opens a folder.
+	selecting atomic.Pointer[func(mailbox string)]
 }
 
 // hooked is a session that breaks when the test wants it to.
@@ -68,6 +70,13 @@ func (h hooked) at(step string) bool {
 }
 
 var errBroken = errors.New("broken")
+
+func (h hooked) Select(mailbox string, options *imap.SelectOptions) (*imap.SelectData, error) {
+	if f := h.box.selecting.Load(); f != nil {
+		(*f)(mailbox)
+	}
+	return h.Session.Select(mailbox, options)
+}
 
 func (h hooked) Append(mailbox string, r imap.LiteralReader, options *imap.AppendOptions) (*imap.AppendData, error) {
 	raw, err := io.ReadAll(r)
@@ -721,6 +730,68 @@ func TestDraftsFolder(t *testing.T) {
 	b.change(id, "three")
 	b.mustRun()
 	b.expect("three")
+}
+
+// While Scrinium looks for the old copy, the sync notices that another program has given the folder a new name. The old copy is where the
+// sync says, and must not be taken for gone: nobody would ever delete it.
+func TestFolderIsRenamedMeanwhile(t *testing.T) {
+	for what, change := range map[string]struct {
+		do   func(b *box, id int64)
+		want string
+	}{
+		"a new version": {func(b *box, id int64) { b.change(id, "two") }, "two"},
+		"discarded":     {func(b *box, id int64) { b.must(b.service.DeleteDraft(context.Background(), userID, id)) }, ""},
+	} {
+		t.Run(what, func(t *testing.T) {
+			// Sometimes the sync is faster than the test, and has noticed the new name before.
+			for range 20 {
+				if renamedMeanwhile(t, change.do, change.want) {
+					return
+				}
+			}
+			t.Error("the sync was always faster")
+		})
+	}
+}
+
+// renamedMeanwhile tells whether the folder got its new name in the right moment.
+func renamedMeanwhile(t *testing.T, change func(b *box, id int64), want string) bool {
+	t.Helper()
+	b := newBox(t, imap.CapUIDPlus)
+	b.folder = "Entwürfe"
+	c := b.other()
+	defer c.Close()
+	b.must(c.Create(b.folder, nil).Wait())
+	id := b.write("one")
+	b.mustRun()
+	b.expect("one")
+	b.synced()
+
+	knows := func(name string) (n int) {
+		b.must(b.db.QueryRow(`SELECT COUNT(*) FROM mailboxes WHERE name = ?`, name).Scan(&n))
+		return n
+	}
+	var looked, inTime atomic.Bool
+	notice := func(mailbox string) {
+		if mailbox == "Entwürfe" && knows(mailbox) == 1 && looked.CompareAndSwap(false, true) {
+			b.must(cache.NewStore(b.db).Rename(context.Background(), b.account, cache.Folder{Name: mailbox}, "Drafts"))
+			inTime.Store(true)
+		}
+	}
+	b.must(c.Rename(b.folder, "Drafts", nil).Wait())
+	b.folder = "Drafts"
+	change(b, id)
+	b.selecting.Store(&notice)
+	b.mustRun()
+	b.selecting.Store(nil)
+	b.mustRun()
+	b.expect(want)
+	var notices string
+	b.must(b.db.QueryRow(`SELECT COALESCE(group_concat(notice), '') FROM draft_sync`).Scan(&notices))
+	if notices != "" {
+		t.Errorf("the user is told %q", notices)
+	}
+	return inTime.Load()
 }
 
 // The list compares places, so a message in the cache needs all of its place from

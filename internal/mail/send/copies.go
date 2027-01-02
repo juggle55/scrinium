@@ -290,9 +290,21 @@ func (s *Service) source(ctx context.Context, q *queries.Queries, id int64) (d s
 	return d, err
 }
 
+// errMoved means that a copy got another place while we looked for it at the old one.
+var errMoved = errors.New("the folder with the copy has another name by now")
+
 // copyDraft compares a draft with the server, and then stores a copy if there is
 // something new. It does not delete the old one.
-func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, accountID, id int64) error {
+func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, accountID, id int64) (err error) {
+	for range 3 { // once is enough, unless someone renames the folder again and again
+		if err = s.copyDraftOnce(ctx, folder, accountID, id); !errors.Is(err, errMoved) {
+			return err
+		}
+	}
+	return err // later
+}
+
+func (s *Service) copyDraftOnce(ctx context.Context, folder *mailsync.DraftFolder, accountID, id int64) error {
 	d, err := s.source(ctx, s.q, id)
 	if err != nil {
 		return err
@@ -304,8 +316,7 @@ func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, a
 	if err != nil {
 		return err
 	}
-	var gone []int64
-	var unconfirmed []draftCopy
+	var gone, unconfirmed []draftCopy
 	here := false
 	for _, c := range known {
 		if c.place.UID == 0 {
@@ -319,7 +330,7 @@ func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, a
 		if ok {
 			here = true
 		} else {
-			gone = append(gone, c.id)
+			gone = append(gone, c)
 		}
 	}
 	var others []foreign
@@ -361,9 +372,7 @@ func (s *Service) copyDraft(ctx context.Context, folder *mailsync.DraftFolder, a
 			others = append(others, foreign{place, raw, sum, false})
 		}
 	}
-	for _, c := range unconfirmed {
-		gone = append(gone, c.id)
-	}
+	gone = append(gone, unconfirmed...)
 	lost := len(gone) > len(unconfirmed) && !here && len(others) == 0
 	if err := s.forgetCopies(ctx, id, gone, here, lost); err != nil {
 		return err
@@ -394,12 +403,13 @@ func (s *Service) confirm(ctx context.Context, id int64, p mailsync.DraftPlace) 
 	return s.q.PlaceCopy(ctx, queries.PlaceCopyParams{Mailbox: p.Mailbox, UIDValidity: p.UIDValidity, UID: p.UID, ID: id})
 }
 
-// forgetCopies drops what is not on the server any more.
-func (s *Service) forgetCopies(ctx context.Context, draftID int64, ids []int64, here, lost bool) error {
+// forgetCopies drops what is not on the server any more. If one of them has another place by now, it drops none, and
+// returns errMoved.
+func (s *Service) forgetCopies(ctx context.Context, draftID int64, gone []draftCopy, here, lost bool) error {
 	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
-		for _, id := range ids {
-			if err := q.ForgetCopy(ctx, id); err != nil {
+		for _, c := range gone {
+			if err := forgetCopy(ctx, q, c.id, c.place); err != nil {
 				return err
 			}
 		}
@@ -410,6 +420,15 @@ func (s *Service) forgetCopies(ctx context.Context, draftID int64, ids []int64, 
 		}
 		return nil
 	})
+}
+
+// forgetCopy drops one that was looked for at a place, or returns errMoved.
+func forgetCopy(ctx context.Context, q *queries.Queries, id int64, p mailsync.DraftPlace) error {
+	n, err := q.ForgetCopyAt(ctx, queries.ForgetCopyAtParams{ID: id, Mailbox: p.Mailbox, UIDValidity: p.UIDValidity, UID: p.UID})
+	if err == nil && n == 0 {
+		err = errMoved
+	}
+	return err
 }
 
 // Loaded is a message from the server. Open is what it says, if it was encrypted.
@@ -561,11 +580,13 @@ func (s *Service) deleteCopies(ctx context.Context, folder *mailsync.DraftFolder
 	now := db.At(time.Now())
 	var list []draftCopy
 	var places []mailsync.DraftPlace
+	noted := map[int64]mailsync.DraftPlace{} // where they were when we began
 	for _, c := range all {
 		// One that could not be deleted yet gets another try with every version.
 		if c.accountID != accountID || c.place.UID == 0 && c.at > now {
 			continue
 		}
+		noted[c.id] = c.place
 		if c.place.UID == 0 { // the last attempt was interrupted
 			if c.place, err = s.locate(ctx, folder, c); err != nil {
 				return err
@@ -585,7 +606,8 @@ func (s *Service) deleteCopies(ctx context.Context, folder *mailsync.DraftFolder
 		return err
 	}
 	store := context.WithoutCancel(ctx)
-	return db.Transaction(store, s.db, func(tx *sql.Tx) error {
+	moved := false
+	err = db.Transaction(store, s.db, func(tx *sql.Tx) error {
 		q := s.q.WithTx(tx)
 		for _, c := range list {
 			if c.unwanted && c.draftID.Valid { // in case the user turns them on again
@@ -597,14 +619,20 @@ func (s *Service) deleteCopies(ctx context.Context, folder *mailsync.DraftFolder
 			if others != nil && c.place.UID != 0 {
 				err = q.DeleteCopyLater(store, queries.DeleteCopyLaterParams{Later: db.At(time.Now().Add(expungeAgain)).Some(), ID: c.id})
 			} else {
-				err = q.ForgetCopy(store, c.id)
+				err = forgetCopy(store, q, c.id, noted[c.id])
 			}
-			if err != nil {
+			if errors.Is(err, errMoved) {
+				moved = true // it is still there, under the new name of the folder
+			} else if err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+	if moved {
+		defer s.pokeCopies()
+	}
+	return err
 }
 
 // locate finds a copy whose place is not known.

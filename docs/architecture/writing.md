@@ -105,6 +105,8 @@ part, over a connection of its own. One job per account runs at a time.
   the new version (`APPENDUID`), and only then the old one is deleted. If something breaks, the
   message is found again by its `Message-ID` and its SHA-256. The rows outlive their draft, so
   copies of sent and discarded drafts are deleted later, too.
+- **Another name for the folder:** the sync changes the places in `draft_copies`, perhaps while a job looks for a copy at the old one. So a row is only forgotten if it still
+  has the place where someone has looked (`ForgetCopyAt`). Otherwise the job begins again.
 - **Deleting** uses `UID EXPUNGE`. Without it, and if others are marked as deleted in the folder,
   the old copy is only marked as well, and tried again with the next version or after an hour.
 - **What is missing is checked on the server by UID,** never by searching: some servers do not find

@@ -468,6 +468,31 @@ func (q *Queries) ForgetCopy(ctx context.Context, id int64) error {
 	return err
 }
 
+const forgetCopyAt = `-- name: ForgetCopyAt :execrows
+DELETE FROM draft_copies WHERE id = ? AND mailbox = ? AND uidvalidity = ? AND uid = ?
+`
+
+type ForgetCopyAtParams struct {
+	ID          int64
+	Mailbox     string
+	UIDValidity uint32
+	UID         uint32
+}
+
+// Only if it is still where someone has looked: the sync changes the place when a folder gets another name.
+func (q *Queries) ForgetCopyAt(ctx context.Context, arg ForgetCopyAtParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, forgetCopyAt,
+		arg.ID,
+		arg.Mailbox,
+		arg.UIDValidity,
+		arg.UID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const hasDraft = `-- name: HasDraft :one
 SELECT EXISTS (SELECT 1 FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE y.message_id = ? AND drafts.account_id = ?)
 `

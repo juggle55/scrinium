@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const accountMessagesToJoin = `-- name: AccountMessagesToJoin :many
@@ -108,7 +110,7 @@ type ConversationRow struct {
 	Subject        string
 	FromName       string
 	FromAddr       string
-	ReceivedAt     string
+	ReceivedAt     db.Time
 	Seen           bool
 	SeenHere       bool
 	Flagged        bool

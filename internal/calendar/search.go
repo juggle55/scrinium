@@ -11,6 +11,7 @@ import (
 
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
@@ -129,10 +130,10 @@ func (s *Store) matches(ctx context.Context, userID int64, q search.Query, from,
 		where, args = append(where, sql), append(args, values...)
 	}
 	if !from.IsZero() {
-		where, args = append(where, "(e.last_at IS NULL OR e.last_at >= ?)"), append(args, from.Unix())
+		where, args = append(where, "(e.last_at IS NULL OR e.last_at >= ?)"), append(args, db.At(from))
 	}
 	if !to.IsZero() {
-		where, args = append(where, "e.first_at < ?"), append(args, to.Unix())
+		where, args = append(where, "e.first_at < ?"), append(args, db.At(to))
 	}
 	// Not in a .sql file, because the conditions depend on the query.
 	rows, err := s.db.QueryContext(ctx, `SELECT t.object_id, e.collection_id, t.key, t.repeats, e.first_at, e.last_at, c.user_id <> ? FROM event_texts AS t
@@ -146,8 +147,8 @@ func (s *Store) matches(ctx context.Context, userID int64, q search.Query, from,
 	for rows.Next() {
 		var m match
 		var key string
-		var first int64
-		var last sql.NullInt64
+		var first db.Time
+		var last db.MaybeTime
 		if err := rows.Scan(&m.id, &m.calendarID, &key, &m.repeats, &first, &last, &m.shared); err != nil {
 			return nil, err
 		}
@@ -156,10 +157,8 @@ func (s *Store) matches(ctx context.Context, userID int64, q search.Query, from,
 			out[n-1].repeats = true
 			continue
 		}
-		m.keys, m.first = map[string]bool{key: true}, time.Unix(first, 0)
-		if last.Valid {
-			m.last = time.Unix(last.Int64, 0)
-		}
+		m.keys, m.first = map[string]bool{key: true}, first.Time()
+		m.last = last.Get()
 		out = append(out, m)
 	}
 	return out, rows.Err()

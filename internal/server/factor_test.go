@@ -83,7 +83,7 @@ func TestSecondFactorAPI(t *testing.T) {
 	}
 
 	// Five minutes later, the password alone does not confirm anything either.
-	if _, err := s.db.Exec(`UPDATE sessions SET confirmed_at = ''`); err != nil {
+	if _, err := s.db.Exec(`UPDATE sessions SET confirmed_at = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	hasCode(t, s.call(s.alice, "DELETE", factorPath, "", 403), "confirmFirst")

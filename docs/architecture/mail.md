@@ -40,7 +40,8 @@
     `highestmodseq`; otherwise the newest 500 messages of a folder are
     compared, so flag changes on older ones go unnoticed.
   - **Deleted messages:** if the number of messages differs from the cache
-    once the new ones are loaded, compare all UIDs. go-imap does not support
+    once the new ones are loaded, compare all UIDs. The cached ones are read before the server is
+    asked, or a message that is moved there meanwhile would look as if it was gone. go-imap does not support
     QRESYNC, and this works on every server.
   - If `uidvalidity` changes, or `uidnext` goes back, drop the folder's cached messages and resync.
     See "Folders of other programs" for what becomes of shares and of what was read here.

@@ -9,7 +9,7 @@ WHERE a.enabled AND NOT a.read_only AND s.save_drafts AND edited = 1 AND superse
 -- is a newer copy, or the user does not want any. What another program has written only
 -- goes after something has changed here. at is when.
 SELECT c.id, c.account_id, c.draft_id, c.message_id, c.digest, c.mailbox, c.uidvalidity, c.uid,
-    CAST(MAX(c.later, iif(d.edited = 0, d.copy_at, '')) AS TEXT) AS at, CAST(NOT s.save_drafts AS BOOLEAN) AS unwanted
+    CAST(MAX(COALESCE(c.later, 0), iif(d.edited = 0, COALESCE(d.copy_at, 0), 0)) AS INTEGER) AS at, CAST(NOT s.save_drafts AS BOOLEAN) AS unwanted
 FROM draft_copies AS c JOIN accounts AS a ON a.id = c.account_id JOIN mail_settings AS s ON s.account_id = a.id
 LEFT JOIN drafts AS d ON d.id = c.draft_id LEFT JOIN mail_settings AS n ON n.account_id = d.account_id
 WHERE a.enabled AND NOT a.read_only AND (d.id IS NULL OR d.edited = 0

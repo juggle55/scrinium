@@ -1,5 +1,5 @@
 -- name: Calendars :many
-SELECT id, COALESCE(account_id, 0) AS account_id, name, color, writable, read_only, hidden, subscribed, COALESCE(s.host, '') AS host, COALESCE(s.last_success, '') AS last_success,
+SELECT id, COALESCE(account_id, 0) AS account_id, name, color, writable, read_only, hidden, subscribed, COALESCE(s.host, '') AS host, s.last_success,
     COALESCE(s.error_text, '') AS error_text, COALESCE(s.left_out, 0) AS left_out, CAST(COALESCE(s.remind, 0) AS BOOLEAN) AS remind,
     EXISTS (SELECT 1 FROM users AS u WHERE u.id = collections.user_id AND u.invitation_calendar = collections.id) AS invitations,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = collections.id AND o.unreadable) AS unreadable

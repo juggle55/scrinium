@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const accountOrder = `-- name: AccountOrder :many
@@ -854,7 +856,7 @@ type UpdateAccountParams struct {
 	Icon      string
 	Enabled   bool
 	ReadOnly  bool
-	UpdatedAt string
+	UpdatedAt db.Time
 	ID        int64
 }
 

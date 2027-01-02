@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -65,6 +66,9 @@ func compare(t *testing.T, before, after map[string][]dbtest.Row, allowed func(t
 				if !exists && !slices.Contains(gone[table], column) {
 					t.Fatalf("%s.%s is gone", table, column)
 				}
+				if exists && slices.Contains(dbtest.Times[table], column) && dbtest.SameTime(old, new) {
+					continue
+				}
 				if exists && new != old && !allowed(table, column, old, new) {
 					t.Errorf("%s.%s, row %d: %.200s, was %.200s", table, column, i, new, old)
 				}
@@ -79,7 +83,7 @@ func compare(t *testing.T, before, after map[string][]dbtest.Row, allowed func(t
 func readAgain(table, column, old, new string) bool {
 	return column == "secret_enc" && strings.HasPrefix(new, "account:") || column == "password_enc" && strings.HasPrefix(new, "dav:") ||
 		table == "accounts" && column == "color" && old == "<nil> <nil>" && new == "string #1f4e79" ||
-		table == "messages" && (column == "returned_at" || column == "listed_at") && strings.Contains(old, "10:00:00.123Z") && strings.HasSuffix(new, "10:00:00Z")
+		table == "messages" && (column == "returned_at" || column == "listed_at") && old == "string 2026-12-03T10:00:00.123Z" && new == "int64 1796292000000"
 }
 
 func TestUpdateLosesNothing(t *testing.T) {
@@ -94,7 +98,7 @@ func TestUpdateLosesNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			dbtest.CheckAtEnd(t, database)
-			compare(t, before, dbtest.AsBefore(t, database), readAgain)
+			compare(t, before, dbtest.AsBefore(t, database, version), readAgain)
 			// The schema is the same as in a new installation.
 			fresh, err := Open(t.Context(), filepath.Join(t.TempDir(), "fresh.db"))
 			if err != nil {
@@ -154,7 +158,7 @@ func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the 
 	dbtest.CheckAtEnd(t, database)
 
 	changed := map[string]string{}
-	compare(t, before, dbtest.AsBefore(t, database), func(table, column, old, new string) bool {
+	compare(t, before, dbtest.AsBefore(t, database, 41), func(table, column, old, new string) bool {
 		if !readAgain(table, column, old, new) {
 			changed[table+"."+column] = new
 		}
@@ -173,10 +177,63 @@ func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the 
 	// And from now on:
 	for _, wrong := range []string{
 		`UPDATE mailboxes SET role = 'nonsense'`, `UPDATE users SET contact_order = ''`, `UPDATE users SET notify_detail = 'all'`, `UPDATE users SET color_mode = 'blue'`,
-		`UPDATE drafts SET notice = 'what'`, `UPDATE drafts SET remind_after = 60, remind_at = 'x'`, `UPDATE later SET state = 'lost'`,
+		`UPDATE drafts SET notice = 'what'`, `UPDATE drafts SET remind_after = 60, remind_at = 1798791300000`, `UPDATE later SET state = 'lost'`,
 	} {
 		if _, err := database.Exec(wrong); err == nil || !strings.Contains(err.Error(), "CHECK") {
 			t.Errorf("%s: %v", wrong, err)
+		}
+	}
+}
+
+// What nobody can read does not stop the update, and is counted. Above all, nothing goes out by itself.
+func TestUpdateWithUnreadableTimes(t *testing.T) { // not parallel, because of the log
+	path := dbtest.Filled(t, 53)
+	dbtest.Exec(t, path,
+		`UPDATE sessions SET expires_at = '', last_seen_at = 'now', confirmed_at = '12:00' WHERE id = 1`,
+		`UPDATE user_invitations SET expires_at = '2026-12-01' WHERE user_id = 1`,
+		`UPDATE user_invitations SET used_at = 'yes', expires_at = '' WHERE user_id = 2`,
+		`UPDATE outbox SET next_attempt_at = '2026-99-99T00:00:00.000Z', send_at = 'soon' WHERE user_id = 1 AND state = 'queued'`,
+		`UPDATE outbox SET next_attempt_at = '0001-01-01T00:00:00.000Z', send_at = '' WHERE user_id = 2 AND state = 'queued'`,
+		`UPDATE later SET due_at = 'x' WHERE account_id = 1 AND message_id = 'x'`,
+		`UPDATE drafts SET remind_at = 'x', updated_at = 'x', superseded_at = 'x', copy_at = 'x' WHERE id = 11`,
+		`UPDATE messages SET received_at = 'x' WHERE mailbox_id = 10`,
+		`UPDATE subscriptions SET next_at = 5 WHERE collection_id = 12`,
+		`UPDATE users SET created_at = 'x', reminders_since = 5 WHERE id = 1`)
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	before := time.Now()
+	database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
+	slog.SetDefault(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbtest.CheckAtEnd(t, database)
+	// The time of the update is 1, and one that is over for long is 0.
+	about := func(column string) string {
+		return fmt.Sprintf(`CASE WHEN %[1]s IS NULL THEN 'none' WHEN %[1]s BETWEEN %[2]d AND %[3]d THEN 'now' WHEN %[1]s < 1000000000000 THEN 'over' ELSE 'kept' END`, column, before.UnixMilli(), time.Now().UnixMilli()+1000)
+	}
+	for query, want := range map[string]string{
+		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("last_seen_at") + ` || ' ' || ` + about("confirmed_at") + ` FROM sessions WHERE id = 1`:                                                "over now none",
+		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("used_at") + ` FROM user_invitations WHERE user_id = 1`:                                                                                "over none",
+		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("used_at") + ` FROM user_invitations WHERE user_id = 2`:                                                                                "over now",
+		`SELECT state || ' ' || ` + about("send_at") + ` || ' ' || (error_text LIKE '%tooLateToSend%' AND json_valid(error_text)) FROM outbox WHERE user_id = 1 ORDER BY id LIMIT 1`:                   "failed none 1",
+		`SELECT state || ' ' || ` + about("send_at") + ` FROM outbox WHERE user_id = 2 ORDER BY id LIMIT 1`:                                                                                            "failed none",
+		`SELECT state || ' ' || ` + about("due_at") + ` FROM later WHERE account_id = 1 AND message_id = 'x'`:                                                                                          "away now",
+		`SELECT body || ' ' || ` + about("remind_at") + ` || ' ' || ` + about("updated_at") + ` || ' ' || ` + about("superseded_at") + ` || ' ' || ` + about("copy_at") + ` FROM drafts WHERE id = 11`: "Half a sent none now now none",
+		`SELECT received_at FROM messages WHERE mailbox_id = 10`:                                                                                                                                       "0",
+		`SELECT ` + about("next_at") + ` FROM subscriptions WHERE collection_id = 12`:                                                                                                                  "now",
+		`SELECT ` + about("created_at") + ` || ' ' || ` + about("reminders_since") + ` FROM users WHERE id = 1`:                                                                                        "now none",
+	} {
+		var got string
+		if err := database.QueryRow(query).Scan(&got); err != nil || got != want {
+			t.Errorf("%s\n%q, want %q, %v", query[strings.LastIndex(query, " FROM "):], got, want, err)
+		}
+	}
+	for what, rows := range map[string]int{"logins and invitations": 2, "unsent messages": 2, "put away": 1, "time to remind": 1, "were written at": 1} {
+		i := strings.Index(log.String(), what)
+		if i < 0 || !strings.Contains(strings.SplitN(log.String()[i:], "\n", 2)[0], fmt.Sprintf("rows=%d", rows)) {
+			t.Errorf("%s: not counted as %d in\n%s", what, rows, log.String())
 		}
 	}
 }
@@ -270,7 +327,7 @@ func TestUpdateIsInterrupted(t *testing.T) {
 				if err != nil {
 					t.Fatalf("the next start after %d steps: %v", i, err)
 				}
-				compare(t, before, dbtest.AsBefore(t, after), readAgain)
+				compare(t, before, dbtest.AsBefore(t, after, version), readAgain)
 				after.Close()
 			}
 			conn.Close()
@@ -315,7 +372,7 @@ func TestUpdateOnAFullDisk(t *testing.T) {
 	if refused == 0 {
 		t.Error("the update needed no room, so this has tested nothing")
 	}
-	compare(t, before, dbtest.AsBefore(t, database), readAgain)
+	compare(t, before, dbtest.AsBefore(t, database, 33), readAgain)
 	dbtest.Check(t, database)
 }
 
@@ -532,7 +589,7 @@ func TestShrink(t *testing.T) {
 		return info.Size() >> 20
 	}
 	exec(`INSERT INTO users (id, name, password_hash) VALUES (1, 'a', 'x')`)
-	exec(`INSERT INTO drafts (id, user_id, body, created_at, updated_at) VALUES (1, 1, 'stays', '', '')`)
+	exec(`INSERT INTO drafts (id, user_id, body, created_at, updated_at) VALUES (1, 1, 'stays', 1767225600000, 1767225600000)`)
 	add := func(id, megabytes int) {
 		exec(`INSERT INTO uploads (id, draft_id, name, type, size, data) VALUES (?, 1, '', '', 0, zeroblob(?))`, id, megabytes<<20)
 	}
@@ -606,9 +663,59 @@ func TestMeasureUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 		took := time.Since(started)
-		compare(t, before, dbtest.AsBefore(t, database), readAgain)
+		compare(t, before, dbtest.AsBefore(t, database, version), readAgain)
 		dbtest.Check(t, database)
 		database.Close()
 		t.Logf("from version %d, %d messages, %d MB: %v", version, len(before["messages"]), size.Size()>>20, took.Round(time.Millisecond))
+	}
+}
+
+// No column with a time has another form. A new one needs its entry in dbtest.Times, its type in sqlc.yaml, and a check.
+func TestEveryTimeHasOneForm(t *testing.T) {
+	t.Parallel()
+	database, err := Open(t.Context(), dbtest.Filled(t, 53), WithKey(dbtest.Box()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbtest.CheckAtEnd(t, database)
+	days := []string{"mail_settings.reply_from", "mail_settings.reply_until", "schema_migrations.applied_at"} // the last one is read before an update
+	like := regexp.MustCompile(`(^|_)(at|since|until|from|later|login|success|expires)$`)
+	yaml, err := os.ReadFile("../../sqlc.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, _ := dbtest.Tables(t, database)
+	for _, table := range tables {
+		for _, c := range dbtest.Rows(t, database, fmt.Sprintf(`SELECT name, type FROM pragma_table_xinfo('%s')`, table)) {
+			column := strings.TrimPrefix(c["name"], "string ")
+			name := table + "." + column
+			if !slices.Contains(dbtest.Times[table], column) {
+				if like.MatchString(column) && !slices.Contains(days, name) {
+					t.Errorf("%s looks like a time, and is not in dbtest.Times", name)
+				}
+				continue
+			}
+			if c["type"] != "string INTEGER" {
+				t.Errorf("%s is %s", name, c["type"])
+			}
+			if !strings.Contains(string(yaml), `"*.`+column+`"`) && !strings.Contains(string(yaml), name) {
+				t.Errorf("%s has no type in sqlc.yaml", name)
+			}
+			if column == "listed_at" {
+				continue // made of two others
+			}
+			var stored sql.NullInt64
+			if err := database.QueryRow(fmt.Sprintf(`SELECT MAX("%s") FROM %s`, column, table)).Scan(&stored); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			for _, wrong := range []string{"'2027-01-01T08:15:00.123Z'", "''", "1798791300"} {
+				if wrong == "1798791300" && slices.Contains([]string{"messages.received_at", "addresses.last_at", "events.first_at", "events.last_at", "tasks.done_at", "drafts.updated_at"}, name) {
+					continue // these can be from any time
+				}
+				if _, err := database.Exec(fmt.Sprintf(`UPDATE %s SET "%s" = %s`, table, column, wrong)); err == nil || !strings.Contains(err.Error(), "CHECK") {
+					t.Errorf("%s takes %s: %v", name, wrong, err)
+				}
+			}
+		}
 	}
 }

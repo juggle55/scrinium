@@ -201,13 +201,13 @@ func (s *Service) Queue(ctx context.Context, userID, session, draftID int64, whe
 			return err
 		}
 		if when.At.IsZero() {
-			return q.SendFrom(ctx, queries.SendFromParams{NextAttemptAt: db.Timestamp(time.Now().Add(when.Wait)), ID: id})
+			return q.SendFrom(ctx, queries.SendFromParams{NextAttemptAt: db.At(time.Now().Add(when.Wait)), ID: id})
 		}
 		if seal != nil {
-			return q.ScheduleBuilt(ctx, queries.ScheduleBuiltParams{At: db.Timestamp(when.At), ID: id})
+			return q.ScheduleBuilt(ctx, queries.ScheduleBuiltParams{At: db.At(when.At), ID: id})
 		}
 		// It is built again when it is due, for the right date.
-		return q.Schedule(ctx, queries.ScheduleParams{At: db.Timestamp(when.At), ID: id})
+		return q.Schedule(ctx, queries.ScheduleParams{At: db.At(when.At), ID: id})
 	})
 	if err != nil {
 		return 0, err
@@ -384,7 +384,7 @@ func enqueue(ctx context.Context, q *queries.Queries, userID int64, l finished, 
 	recipients, _ := json.Marshal(l.all) // cannot fail for strings
 	return q.Enqueue(ctx, queries.EnqueueParams{
 		UserID: userID, AccountID: l.from.accountID, DraftID: draftID, MessageID: l.MessageID, Sender: l.From.Addr, Recipients: string(recipients),
-		Subject: l.Subject, BccHeader: mime.BccHeader(l.bcc), Message: raw, Now: db.Timestamp(time.Now()),
+		Subject: l.Subject, BccHeader: mime.BccHeader(l.bcc), Message: raw, Now: db.At(time.Now()),
 	})
 }
 
@@ -467,8 +467,8 @@ func (s *Service) Outbox(ctx context.Context, userID int64) ([]Item, error) {
 	list := []Item{}
 	for _, r := range rows {
 		i := Item{
-			ID: r.ID, AccountID: r.AccountID, Subject: r.Subject, State: State(r.State), NextAttemptAt: r.NextAttemptAt,
-			CreatedAt: r.CreatedAt, Editable: r.Editable, ScheduledAt: r.SendAt, SenderID: r.SenderID,
+			ID: r.ID, AccountID: r.AccountID, Subject: r.Subject, State: State(r.State), NextAttemptAt: r.NextAttemptAt.String(),
+			CreatedAt: r.CreatedAt.String(), Editable: r.Editable, ScheduledAt: r.SendAt.String(), SenderID: r.SenderID,
 		}
 		if r.ErrorText != "" {
 			if err := json.Unmarshal([]byte(r.ErrorText), &i.Error); err != nil {
@@ -523,7 +523,7 @@ func (s *Service) Reschedule(ctx context.Context, userID, session, id int64, at 
 		if again, err := s.sealAgain(ctx, userID, session, id, at); again || err != nil {
 			return err
 		}
-		return one(s.q.Reschedule(ctx, queries.RescheduleParams{At: db.Timestamp(at), ID: id, UserID: userID}))
+		return one(s.q.Reschedule(ctx, queries.RescheduleParams{At: db.At(at), ID: id, UserID: userID}))
 	})
 }
 
@@ -536,7 +536,7 @@ func (s *Service) Retry(ctx context.Context, userID, session, id int64) error {
 		if _, err := s.sealAgain(ctx, userID, session, id, time.Time{}); err != nil {
 			return err
 		}
-		return one(s.q.Retry(ctx, queries.RetryParams{NextAttemptAt: db.Timestamp(time.Now()), ID: id, UserID: userID}))
+		return one(s.q.Retry(ctx, queries.RetryParams{NextAttemptAt: db.At(time.Now()), ID: id, UserID: userID}))
 	})
 }
 
@@ -547,7 +547,7 @@ func (s *Service) sealAgain(ctx context.Context, userID, session, id int64, at t
 	if errors.Is(err, sql.ErrNoRows) { // it has no draft
 		return false, nil
 	}
-	if err != nil || !w.Sealed || State(w.State) == Sent || at.IsZero() && w.SendAt == "" {
+	if err != nil || !w.Sealed || State(w.State) == Sent || at.IsZero() && !w.SendAt.Valid {
 		return false, err
 	}
 	d, err := getAnyDraft(ctx, s.q, userID, w.DraftID.Int64)
@@ -579,7 +579,7 @@ func (s *Service) sealAgain(ctx context.Context, userID, session, id int64, at t
 		if at.IsZero() {
 			return nil // see Retry
 		}
-		return one(q.RescheduleBuilt(ctx, queries.RescheduleBuiltParams{At: db.Timestamp(at), ID: id}))
+		return one(q.RescheduleBuilt(ctx, queries.RescheduleBuiltParams{At: db.At(at), ID: id}))
 	})
 }
 

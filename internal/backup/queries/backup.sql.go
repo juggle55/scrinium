@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const countUsers = `-- name: CountUsers :one
@@ -207,7 +209,7 @@ SELECT id, name, created_at, admin, locked, CAST(admin AND NOT locked AND passwo
 type UsersRow struct {
 	ID        int64
 	Name      string
-	CreatedAt string
+	CreatedAt db.Time
 	Admin     bool
 	Locked    bool
 	CanManage bool

@@ -384,7 +384,7 @@ func TestWhatDoesNotNotify(t *testing.T) {
 		"paused account":     func(e *env, ids []int64) { e.exec(`UPDATE accounts SET enabled = 0`) },
 		"logged out":         func(e *env, ids []int64) { e.must(e.auth.Logout(t.Context(), e.session)) },
 		"password changed":   func(e *env, ids []int64) { e.must(e.auth.SetPassword(t.Context(), "alice", "another password")) },
-		"login ran out":      func(e *env, ids []int64) { e.exec(`UPDATE sessions SET expires_at = '2020'`) },
+		"login ran out":      func(e *env, ids []int64) { e.exec(`UPDATE sessions SET expires_at = 1577836800000`) },
 		"user deleted":       func(e *env, ids []int64) { e.exec(`DELETE FROM users`) },
 		"device was removed": func(e *env, ids []int64) { e.must(e.store.Remove(t.Context(), 1, 1)) },
 	} {
@@ -641,8 +641,8 @@ func TestSharedInbox(t *testing.T) {
 		e.got = nil
 	}
 	for _, share := range []string{
-		`INSERT INTO shares (id, owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 1, 2, 'mailbox', 7, 'read', '')`,
-		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (1, 1, 2, 'account', 5, 'read', '')`,
+		`INSERT INTO shares (id, owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 1, 2, 'mailbox', 7, 'read', 1767225600000)`,
+		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (1, 1, 2, 'account', 5, 'read', 1767225600000)`,
 	} {
 		e.exec(`DELETE FROM messages`)
 		e.exec(share)

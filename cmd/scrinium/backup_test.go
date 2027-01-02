@@ -43,7 +43,7 @@ func newBackups(t *testing.T) *backups {
 		}
 		sealed, _ := b.cli.box.Seal([]byte("secret"), "login:1:password")
 		b.exec(database, dbtest.MailAccount(1, 1, "marked@example.test"))
-		b.exec(database, `INSERT INTO outbox (user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (1, 1, '', '', '[]', 'Marked subject', x'00', '', '')`)
+		b.exec(database, `INSERT INTO outbox (user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (1, 1, '', '', '[]', 'Marked subject', x'00', 1767225600000, 1767225600000)`)
 		b.exec(database, dbtest.DAVAccount(7001, 1))
 		b.exec(database, `UPDATE logins SET secret_enc = ?`, sealed)
 		b.exec(database, `INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1, 1, 7001, 'calendar', '/c/', 'Work', '', 0)`)

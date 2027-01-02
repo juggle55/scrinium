@@ -354,7 +354,7 @@ func TestConversationsStayInSharedFolders(t *testing.T) {
 	inbox := alice["$mailbox"]
 	exec(`UPDATE messages SET conversation = 77, from_name = 'Open' WHERE mailbox_id = ?`, inbox)
 	exec(`INSERT INTO messages (mailbox_id, uid, subject, from_name, from_addr, received_at, conversation, message_id, snippet)
-		SELECT id, 1, 'hidden subject', 'Hidden Person', 'hidden@x.test', '2026-01-01T00:00:00.000Z', 77, 'h', 'hidden text' FROM mailboxes WHERE role = 'archive' AND account_id = ?`, alice["$account"])
+		SELECT id, 1, 'hidden subject', 'Hidden Person', 'hidden@x.test', 1767225600000, 77, 'h', 'hidden text' FROM mailboxes WHERE role = 'archive' AND account_id = ?`, alice["$account"])
 	reads := map[string][2]string{
 		"list":         {"GET", "/api/v1/messages?mailbox=" + inbox + "&grouped=1"},
 		"conversation": {"GET", "/api/v1/messages/" + alice["$message"] + "/conversation"},

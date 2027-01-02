@@ -33,7 +33,7 @@
   and results. sqlc is a tool with a fixed version in the `Makefile`, not part of
   the program and not in `go.mod`. The generated code needs only `database/sql`.
   `sqlc.yaml` lists the packages, and the columns whose type in Go is another one
-  than in SQLite, such as booleans.
+  than in SQLite, such as booleans and times.
   - **sqlc checks against a real SQLite:** it applies the migrations to a database in
     memory and prepares every query there. Its own analysis does not know all of
     FTS5. A new migration needs `make sqlc`, too.

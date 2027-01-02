@@ -38,6 +38,8 @@ pages in `docs/architecture/` about what you change, and the task brief in
 - Migrations in `internal/db/migrations` are append-only: add a new numbered
   file, never edit a released one. Foreign keys are off in them, so nothing cascades. What they repair in a table
   with the only copy of something is counted in `internal/db/repairs.go`. See `docs/database.md`, where each table has a line.
+- A time is `db.Time` or `db.MaybeTime`, in Unix milliseconds, never a text or seconds. A new column needs its type in `sqlc.yaml`, a check, and its
+  place in `Times` in `internal/db/dbtest`.
 - New queries go into the `.sql` files in the folder `queries` of their package, for
   sqlc, unless they are put together at runtime: those need a comment that says why.
   Never edit the generated code. What sqlc gets wrong is in

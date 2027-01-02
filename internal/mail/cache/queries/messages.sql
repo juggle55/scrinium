@@ -58,7 +58,7 @@ WHERE mailbox_id = @mailbox_id AND uid = @uid AND flags <> @flags;
 
 -- name: SaveAddress :execrows
 INSERT INTO addresses (account_id, addr, name, written, last_at)
-SELECT b.account_id, CAST(@addr AS TEXT), CAST(@name AS TEXT), CAST(@receiver AS BOOLEAN) AND COALESCE(b.role, '') = 'sent', CAST(@at AS TEXT) FROM mailboxes AS b
+SELECT b.account_id, CAST(@addr AS TEXT), CAST(@name AS TEXT), CAST(@receiver AS BOOLEAN) AND COALESCE(b.role, '') = 'sent', CAST(@at AS INTEGER) FROM mailboxes AS b
 WHERE b.id = CAST(@mailbox_id AS INTEGER) AND COALESCE(b.role, '') NOT IN ('junk', 'drafts')
 ON CONFLICT (account_id, addr) DO UPDATE SET
     name = iif(name = '' OR (excluded.name <> '' AND excluded.last_at > last_at), excluded.name, name),

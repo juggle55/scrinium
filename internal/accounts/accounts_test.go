@@ -239,16 +239,16 @@ func TestTakingAPartAway(t *testing.T) {
 		}
 		for _, query := range []string{
 			`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?1, ?1, 'INBOX', 'inbox')`,
-			`INSERT INTO messages (mailbox_id, uid, message_id, received_at) VALUES (?1, 1, 'x', '')`,
+			`INSERT INTO messages (mailbox_id, uid, message_id, received_at) VALUES (?1, 1, 'x', 1767225600000)`,
 			`INSERT INTO conversation_ids (account_id, message_id, conversation) VALUES (?1, 'x', 1)`,
-			`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'x@x.test', '', 0, '')`,
+			`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'x@x.test', '', 0, 1767225600000)`,
 			`INSERT INTO account_pictures (account_id, version, png) VALUES (?1, 'v', x'')`,
-			`INSERT INTO later (account_id, cached_id, message_id, since, due_at) VALUES (?1, 1, 'x', '', '')`,
-			`INSERT INTO awaited (account_id, message_id, due_at) VALUES (?1, 'x', '')`,
-			`INSERT INTO drafts (id, user_id, account_id, sender_id, body, created_at, updated_at) VALUES (?1, 1, ?1, (SELECT id FROM senders WHERE account_id = ?1), 'only here', '', '')`,
+			`INSERT INTO later (account_id, cached_id, message_id, since, due_at) VALUES (?1, 1, 'x', 1767225600000, 1767225600000)`,
+			`INSERT INTO awaited (account_id, message_id, due_at) VALUES (?1, 'x', 1767225600000)`,
+			`INSERT INTO drafts (id, user_id, account_id, sender_id, body, created_at, updated_at) VALUES (?1, 1, ?1, (SELECT id FROM senders WHERE account_id = ?1), 'only here', 1767225600000, 1767225600000)`,
 			`INSERT INTO draft_copies (account_id, draft_id, message_id, digest) VALUES (?1, ?1, '', '')`,
-			`INSERT INTO shares (owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (1, 2, 'account', ?1, 'read', '')`,
-			`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) VALUES (1, ?1, 2, 'Family', '', '')`,
+			`INSERT INTO shares (owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (1, 2, 'account', ?1, 'read', 1767225600000)`,
+			`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) VALUES (1, ?1, 2, 'Family', 1767225600000, 1767225600000)`,
 			`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (?1, 1, ?1, 'calendar', '/', '', '', 0)`,
 		} {
 			if _, err := database.Exec(query, a.ID); err != nil {
@@ -286,7 +286,7 @@ func TestTakingAPartAway(t *testing.T) {
 		in.Mail, in.DAV.MailLogin = nil, false
 		return nil
 	}
-	if _, err := database.Exec(`INSERT INTO outbox (user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (1, ?, '', '', '[]', '', x'', '', '')`, id); err != nil {
+	if _, err := database.Exec(`INSERT INTO outbox (user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (1, ?, '', '', '[]', '', x'', 1767225600000, 1767225600000)`, id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Update(t.Context(), 1, id, noMail, Passwords{}); !errors.Is(err, ErrUnsent) {

@@ -57,7 +57,7 @@ func (s *accountServer) users() map[string]auth.UserEntry {
 // confirmedLongAgo is what the time does.
 func (s *accountServer) confirmedLongAgo() {
 	s.t.Helper()
-	if _, err := s.db.Exec(`UPDATE sessions SET confirmed_at = ? WHERE confirmed_at <> ''`, db.Timestamp(time.Now().Add(-5*time.Minute-time.Second))); err != nil {
+	if _, err := s.db.Exec(`UPDATE sessions SET confirmed_at = ? WHERE confirmed_at IS NOT NULL`, db.At(time.Now().Add(-5*time.Minute-time.Second))); err != nil {
 		s.t.Fatal(err)
 	}
 }

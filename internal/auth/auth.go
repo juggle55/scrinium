@@ -202,7 +202,7 @@ func (s *Service) Login(ctx context.Context, name, password string, c Client) (o
 func (s *Service) Authenticate(ctx context.Context, token string) (user User, refreshed bool, err error) {
 	now := s.now().UTC()
 	hash := hashToken(token)
-	found, err := s.q.SessionUser(ctx, queries.SessionUserParams{TokenHash: hash, Now: db.Timestamp(now)})
+	found, err := s.q.SessionUser(ctx, queries.SessionUserParams{TokenHash: hash, Now: db.At(now)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, ErrNoSession
 	}
@@ -210,11 +210,11 @@ func (s *Service) Authenticate(ctx context.Context, token string) (user User, re
 		return User{}, false, err
 	}
 	user = User{ID: found.ID, Name: found.Name, Admin: found.Admin}
-	if found.LastSeenAt > db.Timestamp(now.Add(-refreshInterval)) {
+	if found.LastSeenAt > db.At(now.Add(-refreshInterval)) {
 		return user, false, nil
 	}
 	err = s.q.ExtendSession(ctx, queries.ExtendSessionParams{
-		LastSeenAt: db.Timestamp(now), ExpiresAt: db.Timestamp(now.Add(SessionLifetime)), TokenHash: hash,
+		LastSeenAt: db.At(now), ExpiresAt: db.At(now.Add(SessionLifetime)), TokenHash: hash,
 	})
 	if err != nil {
 		return User{}, false, err
@@ -339,17 +339,17 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
 		Theme: p.Theme, ColorMode: string(p.ColorMode), TasksInCalendar: p.TasksInCalendar,
 		SyncFoldersMinutes: p.SyncFoldersMinutes, SyncDavMinutes: p.SyncDAVMinutes, SyncFeedsMinutes: p.SyncFeedsMinutes,
-		Now: s.now().Unix(), ID: userID,
+		Now: int64(db.At(s.now())), ID: userID,
 	})
 }
 
 // Cleanup deletes expired sessions and forgotten login failures.
 func (s *Service) Cleanup(ctx context.Context) error {
 	s.limiter.prune()
-	if err := s.q.DeleteOldBrowsers(ctx, db.Timestamp(s.now().Add(-BrowserLifetime))); err != nil {
+	if err := s.q.DeleteOldBrowsers(ctx, db.At(s.now().Add(-BrowserLifetime))); err != nil {
 		return err
 	}
-	return s.q.DeleteExpiredSessions(ctx, db.Timestamp(s.now()))
+	return s.q.DeleteExpiredSessions(ctx, db.At(s.now()))
 }
 
 // RunCleanup calls Cleanup now and then once per hour until ctx ends.

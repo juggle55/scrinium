@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addRecoveryCode = `-- name: AddRecoveryCode :exec
@@ -75,7 +77,7 @@ type PutSecondFactorParams struct {
 	UserID    int64
 	KeyEnc    []byte
 	LastStep  int64
-	CreatedAt string
+	CreatedAt db.Time
 }
 
 // One that another window has added a moment ago is replaced.
@@ -96,7 +98,7 @@ FROM second_factors AS f WHERE f.user_id = ?
 
 type SecondFactorRow struct {
 	KeyEnc    []byte
-	CreatedAt string
+	CreatedAt db.Time
 	CodesLeft int64
 }
 

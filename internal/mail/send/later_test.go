@@ -25,7 +25,7 @@ func (e *env) schedule(to string, at time.Time) (draftID, id int64) {
 // shift moves the time of a message, as if the clock had gone on.
 func (e *env) shift(id int64, at time.Time) {
 	e.t.Helper()
-	_, err := e.db.Exec(`UPDATE outbox SET send_at = ?1, next_attempt_at = ?1 WHERE id = ?2`, db.Timestamp(at), id)
+	_, err := e.db.Exec(`UPDATE outbox SET send_at = ?1, next_attempt_at = ?1 WHERE id = ?2`, db.At(at), id)
 	e.must(err)
 }
 
@@ -36,7 +36,7 @@ func TestSendLater(t *testing.T) {
 	draft, _ := e.schedule("bob@x.test", at)
 	time.Sleep(300 * time.Millisecond)
 	list := e.outbox()
-	if len(list) != 1 || list[0].State != Queued || list[0].ScheduledAt != db.Timestamp(at) || !list[0].Editable || list[0].Blocked != nil {
+	if len(list) != 1 || list[0].State != Queued || list[0].ScheduledAt != db.At(at).String() || !list[0].Editable || list[0].Blocked != nil {
 		t.Fatalf("outbox = %+v", list)
 	}
 	if _, err := e.service.Queue(context.Background(), userID, 0, draft, When{At: at}); !errors.Is(err, ErrNotFound) {
@@ -266,11 +266,9 @@ func TestWaitsForAnAnswer(t *testing.T) {
 		e.must(err)
 		defer rows.Close()
 		for rows.Next() {
-			var s string
-			e.must(rows.Scan(&s))
-			at, err := time.Parse(time.RFC3339, s)
-			e.must(err)
-			due = append(due, at)
+			var at db.Time
+			e.must(rows.Scan(&at))
+			due = append(due, at.Time())
 		}
 		return due
 	}

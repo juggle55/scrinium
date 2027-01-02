@@ -199,25 +199,25 @@ func (s *Store) Register(ctx context.Context, userID, sessionID int64, d NewDevi
 		if others >= maxDevices {
 			return invalid.New(phrase.PushTooMany.Say(fmt.Sprint(maxDevices)))
 		}
-		if err := q.StartReminders(ctx, queries.StartRemindersParams{TimeZone: zone, Now: time.Now().Unix(), UserID: userID}); err != nil {
+		if err := q.StartReminders(ctx, queries.StartRemindersParams{TimeZone: zone, Now: int64(db.At(time.Now())), UserID: userID}); err != nil {
 			return err
 		}
 		return q.PutDevice(ctx, queries.PutDeviceParams{
 			UserID: userID, SessionID: sessionID, EndpointHash: hash, SubscriptionEnc: sealed, Contact: contact,
-			Name: string(name), Language: d.Language, CreatedAt: db.Timestamp(time.Now()),
+			Name: string(name), Language: d.Language, CreatedAt: db.At(time.Now()),
 		})
 	})
 }
 
 // Devices returns the devices of a user, oldest first.
 func (s *Store) Devices(ctx context.Context, userID, sessionID int64) ([]Device, error) {
-	rows, err := s.q.Devices(ctx, queries.DevicesParams{SessionID: sessionID, Now: db.Timestamp(time.Now()), UserID: userID})
+	rows, err := s.q.Devices(ctx, queries.DevicesParams{SessionID: sessionID, Now: db.At(time.Now()), UserID: userID})
 	if err != nil {
 		return nil, err
 	}
 	list := []Device{}
 	for _, d := range rows {
-		list = append(list, Device{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt, Current: d.Current})
+		list = append(list, Device{ID: d.ID, Name: d.Name, CreatedAt: d.CreatedAt.String(), Current: d.Current})
 	}
 	return list, nil
 }
@@ -255,7 +255,7 @@ type target struct {
 // targetIDs returns the devices to notify of an account, or of nothing
 // particular with accountID 0.
 func (s *Store) targetIDs(ctx context.Context, userID, accountID int64) ([]int64, error) {
-	return s.q.DevicesToNotify(ctx, queries.DevicesToNotifyParams{Now: db.Timestamp(time.Now()), UserID: userID, AccountID: accountID})
+	return s.q.DevicesToNotify(ctx, queries.DevicesToNotifyParams{Now: db.At(time.Now()), UserID: userID, AccountID: accountID})
 }
 
 // others returns who else wants to hear of new mail in an account that is shared with them.
@@ -274,7 +274,7 @@ func (s *Store) deviceOf(ctx context.Context, userID, sessionID int64) (id int64
 
 // target loads a device right before sending: its user may have logged out.
 func (s *Store) target(ctx context.Context, id int64) (t target, err error) {
-	d, err := s.q.Target(ctx, queries.TargetParams{Now: db.Timestamp(time.Now()), ID: id})
+	d, err := s.q.Target(ctx, queries.TargetParams{Now: db.At(time.Now()), ID: id})
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNoDevice
 	}

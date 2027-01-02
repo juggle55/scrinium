@@ -13,6 +13,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/calendar/queries"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
@@ -26,9 +27,9 @@ func readTask(data, uid string) (string, davstore.Index, error) {
 		return uid, nil, nil
 	}
 	now := task.Now(time.UTC)
-	doneAt := int64(0)
-	if now.Done && !now.DoneAt.IsZero() {
-		doneAt = now.DoneAt.Unix()
+	var doneAt db.MaybeTime
+	if now.Done {
+		doneAt = db.Maybe(now.DoneAt)
 	}
 	return task.UID, func(ctx context.Context, tx *sql.Tx, collectionID, objectID int64) error {
 		q := queries.New(tx)

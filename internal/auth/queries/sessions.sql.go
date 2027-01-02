@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addSession = `-- name: AddSession :one
@@ -17,11 +19,11 @@ VALUES (?1, ?2, ?3, ?3, ?4, ?5, ?6, ?7) RETURNING id
 type AddSessionParams struct {
 	TokenHash   []byte
 	UserID      int64
-	Now         string
-	ExpiresAt   string
+	Now         db.Time
+	ExpiresAt   db.Time
 	UserAgent   string
 	Method      string
-	ConfirmedAt string
+	ConfirmedAt db.MaybeTime
 }
 
 func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (int64, error) {
@@ -44,7 +46,7 @@ UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?
 `
 
 type ConfirmParams struct {
-	ConfirmedAt string
+	ConfirmedAt db.MaybeTime
 	ID          int64
 	UserID      int64
 }
@@ -66,9 +68,9 @@ type ConfirmedAtParams struct {
 	UserID int64
 }
 
-func (q *Queries) ConfirmedAt(ctx context.Context, arg ConfirmedAtParams) (string, error) {
+func (q *Queries) ConfirmedAt(ctx context.Context, arg ConfirmedAtParams) (db.MaybeTime, error) {
 	row := q.db.QueryRowContext(ctx, confirmedAt, arg.ID, arg.UserID)
-	var confirmed_at string
+	var confirmed_at db.MaybeTime
 	err := row.Scan(&confirmed_at)
 	return confirmed_at, err
 }
@@ -77,7 +79,7 @@ const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at <= ?1
 `
 
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, now string) error {
+func (q *Queries) DeleteExpiredSessions(ctx context.Context, now db.Time) error {
 	_, err := q.db.ExecContext(ctx, deleteExpiredSessions, now)
 	return err
 }
@@ -86,7 +88,7 @@ const deleteOldBrowsers = `-- name: DeleteOldBrowsers :exec
 DELETE FROM browsers WHERE last_login <= ?1
 `
 
-func (q *Queries) DeleteOldBrowsers(ctx context.Context, before string) error {
+func (q *Queries) DeleteOldBrowsers(ctx context.Context, before db.Time) error {
 	_, err := q.db.ExecContext(ctx, deleteOldBrowsers, before)
 	return err
 }
@@ -145,8 +147,8 @@ UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?
 `
 
 type ExtendSessionParams struct {
-	LastSeenAt string
-	ExpiresAt  string
+	LastSeenAt db.Time
+	ExpiresAt  db.Time
 	TokenHash  []byte
 }
 
@@ -204,14 +206,14 @@ WHERE s.user_id = ?2 AND s.expires_at > ?3 ORDER BY current DESC, s.last_seen_at
 type LoginsParams struct {
 	CurrentID int64
 	UserID    int64
-	Now       string
+	Now       db.Time
 }
 
 type LoginsRow struct {
 	ID         int64
 	UserAgent  string
-	CreatedAt  string
-	LastSeenAt string
+	CreatedAt  db.Time
+	LastSeenAt db.Time
 	Method     string
 	Current    bool
 	DeviceID   int64
@@ -267,7 +269,7 @@ ON CONFLICT (user_id, token_hash) DO UPDATE SET last_login = excluded.last_login
 type RememberBrowserParams struct {
 	UserID    int64
 	TokenHash []byte
-	LastLogin string
+	LastLogin db.Time
 }
 
 func (q *Queries) RememberBrowser(ctx context.Context, arg RememberBrowserParams) error {
@@ -294,14 +296,14 @@ WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND NOT u.locked
 
 type SessionUserParams struct {
 	TokenHash []byte
-	Now       string
+	Now       db.Time
 }
 
 type SessionUserRow struct {
 	ID         int64
 	Name       string
 	Admin      bool
-	LastSeenAt string
+	LastSeenAt db.Time
 }
 
 func (q *Queries) SessionUser(ctx context.Context, arg SessionUserParams) (SessionUserRow, error) {

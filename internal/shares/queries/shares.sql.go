@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const accountShareFor = `-- name: AccountShareFor :one
@@ -66,7 +68,7 @@ type AddShareParams struct {
 	MailboxID    sql.NullInt64
 	CollectionID sql.NullInt64
 	Permission   string
-	CreatedAt    string
+	CreatedAt    db.Time
 }
 
 func (q *Queries) AddShare(ctx context.Context, arg AddShareParams) error {
@@ -89,7 +91,7 @@ SELECT ?1, ?2, u.id, u.name, ?3, ?4, ?5, ?6, ?7 FROM users AS u WHERE u.id = ?8
 `
 
 type AddToLogParams struct {
-	At         string
+	At         db.Time
 	OwnerID    int64
 	Kind       string
 	TargetID   int64
@@ -292,8 +294,8 @@ type EndedRow struct {
 	AccountID int64
 	Folder    string
 	Name      string
-	Since     string
-	At        string
+	Since     db.Time
+	At        db.Time
 }
 
 // Shares that have ended without their owner, who has not read that yet.
@@ -381,12 +383,12 @@ type LogOfParams struct {
 	OwnerID  int64
 	Kind     string
 	TargetID int64
-	Since    string
+	Since    db.Time
 	Max      int64
 }
 
 type LogOfRow struct {
-	At         string
+	At         db.Time
 	ActorName  string
 	Action     string
 	Count      int64
@@ -646,7 +648,7 @@ type SharesOfRow struct {
 	Name       string
 	Locked     bool
 	Permission string
-	CreatedAt  string
+	CreatedAt  db.Time
 }
 
 // Of one target, which is that of its kind.
@@ -684,7 +686,7 @@ const shortenLog = `-- name: ShortenLog :exec
 DELETE FROM share_log WHERE at < ?1
 `
 
-func (q *Queries) ShortenLog(ctx context.Context, before string) error {
+func (q *Queries) ShortenLog(ctx context.Context, before db.Time) error {
 	_, err := q.db.ExecContext(ctx, shortenLog, before)
 	return err
 }

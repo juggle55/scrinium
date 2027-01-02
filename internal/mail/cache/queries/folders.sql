@@ -124,7 +124,7 @@ SELECT id FROM mailboxes WHERE account_id = ? AND name = ? AND uidvalidity = ?;
 SELECT account_id FROM mailboxes WHERE id = ?;
 
 -- name: LastSynced :one
-SELECT CAST(COALESCE(MAX(last_synced_at), '') AS TEXT) AS at FROM mailboxes WHERE account_id = ?;
+SELECT CAST(COALESCE(MAX(last_synced_at), 0) AS INTEGER) AS at FROM mailboxes WHERE account_id = ?;
 
 -- name: RenameMailboxes :exec
 -- A folder and those inside of it, whose names begin with prefix. They keep their ids.

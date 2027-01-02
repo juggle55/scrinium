@@ -170,7 +170,7 @@ func (s *Store) Mailboxes(ctx context.Context, userID int64) ([]Mailbox, error) 
 
 // messageColumns have the user as their parameter.
 const messageColumns = `m.id, m.mailbox_id, COALESCE(m.subject, ''), COALESCE(m.from_name, ''),
-	COALESCE(m.from_addr, ''), m.received_at, COALESCE(m.returned_at, ''), m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id), m.keywords`
+	COALESCE(m.from_addr, ''), m.received_at, m.returned_at, m.seen, ` + seenHere + `, m.flagged, m.has_attachments, COALESCE(m.snippet, ''), m.snippet IS NULL, COALESCE(m.conversation, -m.id), m.keywords`
 
 // Messages lists the messages of one mailbox, or its conversations.
 func (s *Store) Messages(ctx context.Context, userID, mailboxID int64, grouped bool, part Part) (Page, error) {
@@ -260,30 +260,37 @@ func (s *Store) page(ctx context.Context, by order, part Part, query string, arg
 		var m Message
 		var server, here bool
 		var keywords string
-		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &m.ReceivedAt, &m.ReturnedAt, &server, &here, &m.Flagged,
+		var receivedAt db.Time
+		var returnedAt db.MaybeTime
+		if err := rows.Scan(&m.ID, &m.MailboxID, &m.Subject, &m.FromName, &m.FromAddr, &receivedAt, &returnedAt, &server, &here, &m.Flagged,
 			&m.HasAttachments, &m.Snippet, &m.noPreview, &m.conversation, &keywords, &m.AccountID); err != nil {
 			return Page{}, err
 		}
+		m.ReceivedAt, m.ReturnedAt = receivedAt.Seconds(), returnedAt.Seconds()
 		m.Seen, m.SeenOnServer, m.Keywords = server || here, server, strings.Fields(keywords)
 		list = append(list, m)
 	}
 	return cut(list, by, part.Limit), rows.Err()
 }
 
+// cursorAt has the time as the browser knows it, and as it was before there were numbers in the database. So a page that
+// was open during that update goes on.
 func cursorAt(at string, id int64) string {
 	return base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%s|%d", at, id))
 }
 
-func parseCursor(cursor string) (at string, id int64, err error) {
+func parseCursor(cursor string) (at db.Time, id int64, err error) {
 	b, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
-		return "", 0, ErrBadCursor
+		return 0, 0, ErrBadCursor
 	}
-	at, num, ok := strings.Cut(string(b), "|")
-	if id, err = strconv.ParseInt(num, 10, 64); err != nil || !ok {
-		return "", 0, ErrBadCursor
+	text, num, _ := strings.Cut(string(b), "|")
+	t, err1 := time.Parse(time.RFC3339, text)
+	id, err2 := strconv.ParseInt(num, 10, 64)
+	if err1 != nil || err2 != nil {
+		return 0, 0, ErrBadCursor
 	}
-	return at, id, nil
+	return db.At(t), id, nil
 }
 
 // Location is where a message is on the server, with what is cached about it.
@@ -334,7 +341,7 @@ func (s *Store) LocateAll(ctx context.Context, userID int64, ids []int64) ([]Loc
 		m := r.Message
 		out = append(out, Location{
 			ID: m.ID, AccountID: r.AccountID, MailboxID: m.MailboxID, Mailbox: r.Mailbox, UIDValidity: uint32(r.UIDValidity), UID: m.UID,
-			Size: m.Size.Int64, ReceivedAt: m.ReceivedAt, Flags: strings.Fields(m.Flags), HasSnippet: m.Snippet.String != "", Role: Role(r.Role),
+			Size: m.Size.Int64, ReceivedAt: m.ReceivedAt.Seconds(), Flags: strings.Fields(m.Flags), HasSnippet: m.Snippet.String != "", Role: Role(r.Role),
 			MessageID: m.MessageID.String, stored: m,
 		})
 	}
@@ -419,7 +426,7 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 			m := l.stored
 			m.MailboxID, m.UID = to.ID, uids[m.ID]
 			if !returned.IsZero() {
-				m.ReturnedAt = text(formatTime(returned))
+				m.ReturnedAt = inList(returned).Some()
 			}
 			if _, err := q.ReplaceMessage(ctx, replacement(m)); err != nil {
 				return err

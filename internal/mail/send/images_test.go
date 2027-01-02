@@ -102,7 +102,7 @@ func TestImagesOfOthers(t *testing.T) {
 	ctx := context.Background()
 	mine, other := e.draft("a@x.test"), e.draft("b@x.test")
 	cat, elsewhere := e.image(mine, 0), e.image(other, 0)
-	_, err := e.db.Exec(`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (900, 2, '', '')`)
+	_, err := e.db.Exec(`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (900, 2, 1767225600000, 1767225600000)`)
 	e.must(err)
 	bobs, err := e.service.AddImage(ctx, 2, 900, picture(t, 0))
 	e.must(err)

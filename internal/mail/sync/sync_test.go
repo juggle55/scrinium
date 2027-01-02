@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -56,6 +57,8 @@ type env struct {
 	gmail    atomic.Bool // says that it has labels
 	// onSearch runs before the server searches, if set.
 	onSearch func(*imap.SearchCriteria)
+	// afterSearch runs once after a search of all messages, when the server knows its answer but has not given it yet.
+	afterSearch atomic.Pointer[func()]
 	// onRename and onMove do the same for these. The server refuses if they return an error.
 	onRename func(from, to string) error
 	onMove   func() error
@@ -227,7 +230,14 @@ func (s searchHook) Search(kind imapserver.NumKind, c *imap.SearchCriteria, o *i
 	if f := s.env.onSearch; f != nil {
 		f(c)
 	}
-	return s.Session.Search(kind, c, o)
+	all := reflect.DeepEqual(*c, imap.SearchCriteria{}) // the search changes it
+	data, err := s.Session.Search(kind, c, o)
+	if all {
+		if f := s.env.afterSearch.Swap(nil); f != nil {
+			(*f)()
+		}
+	}
+	return data, err
 }
 
 func (e *env) serve(addr string) {
@@ -463,12 +473,13 @@ func TestEnvelopeData(t *testing.T) {
 	e.start(password)
 	e.eventuallyList("INBOX", "8bit Über* Für 10 €*")
 
-	var thread, from, to, received string
+	var thread, from, to string
+	var received db.Time
 	var attachments bool
 	e.must(e.db.QueryRow(`SELECT thread_key, from_name || '|' || from_addr, to_json, received_at, has_attachments FROM messages WHERE uid = 1`).
 		Scan(&thread, &from, &to, &received, &attachments))
 	if thread != "root@test" || from != "Bob|bob@example.test" || to != `[{"name":"","addr":"alice@example.test"}]` ||
-		received != "2026-12-01T12:00:00Z" || !attachments {
+		received.Seconds() != "2026-12-01T12:00:00Z" || !attachments {
 		t.Errorf("got %q %q %q %q %v", thread, from, to, received, attachments)
 	}
 }
@@ -802,5 +813,41 @@ func TestHangUpWithoutIdle(t *testing.T) {
 		default:
 		}
 		break
+	}
+}
+
+// TestMovedThereWhileComparing moves a message into a folder while the sync asks what is there. It must not take it for gone: what
+// was read only here would go with it.
+func TestMovedThereWhileComparing(t *testing.T) {
+	t.Parallel()
+	e := newEnvWith(t, imap.CapUIDPlus, imap.CapMove)
+	e.mustCreate("Work")
+	e.deliver("INBOX", "moved", "")
+	e.deliver("Work", "stays", "")
+	e.deliver("Work", "gone", "")
+	e.start(password)
+	e.eventuallyList("INBOX", "moved*")
+	e.eventuallyList("Work", "gone* stays*")
+	var id int64
+	e.must(e.db.QueryRow(`SELECT id FROM messages WHERE subject = 'moved'`).Scan(&id))
+	_, err := e.db.Exec(`INSERT INTO seen_here (user_id, message_id) VALUES (1, ?)`, id)
+	e.must(err)
+	compared := make(chan error, 1)
+	move := func() {
+		results, err := e.manager.Act(context.Background(), Request{UserID: userID, IDs: []int64{id}, Action: Move, MailboxID: e.box("Work")})
+		if err == nil {
+			err = results[0].Err
+		}
+		compared <- err
+	}
+	e.afterSearch.Store(&move)
+	c := e.client("Work") // another program deletes one, so that the sync has to compare
+	e.must(c.Store(imap.UIDSetNum(2), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close())
+	e.must(c.Expunge().Close())
+	e.must(<-compared)
+	e.eventuallyList("Work", "moved* stays*")
+	e.rounds()
+	if got := e.lines(`SELECT m.id || ' ' || COUNT(h.user_id) FROM messages AS m LEFT JOIN seen_here AS h ON h.message_id = m.id WHERE subject = 'moved' GROUP BY m.id`); got != fmt.Sprint(id, " 1") {
+		t.Errorf("id and who has read it: %q, want %q", got, fmt.Sprint(id, " 1"))
 	}
 }

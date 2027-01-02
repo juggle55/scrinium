@@ -192,7 +192,7 @@ func (s *Store) Put(ctx context.Context, owner int64, t Target, grantee int64, p
 			return ErrNoGrantee
 		}
 		id := sql.NullInt64{Int64: t.ID, Valid: true}
-		add := queries.AddShareParams{OwnerID: owner, GranteeID: grantee, Kind: string(t.Kind), Permission: string(p), CreatedAt: db.Timestamp(s.now())}
+		add := queries.AddShareParams{OwnerID: owner, GranteeID: grantee, Kind: string(t.Kind), Permission: string(p), CreatedAt: db.At(s.now())}
 		switch t.Kind {
 		case Account:
 			add.AccountID = id
@@ -230,7 +230,7 @@ func (s *Store) Ended(ctx context.Context, owner int64) ([]Ended, error) {
 	rows, err := s.q.Ended(ctx, owner)
 	list := []Ended{}
 	for _, r := range rows {
-		list = append(list, Ended{ID: r.ID, AccountID: r.AccountID, Folder: r.Folder, With: r.Name, Since: r.Since, At: r.At})
+		list = append(list, Ended{ID: r.ID, AccountID: r.AccountID, Folder: r.Folder, With: r.Name, Since: r.Since.String(), At: r.At.String()})
 	}
 	return list, err
 }
@@ -363,24 +363,24 @@ func (s *Store) Record(ctx context.Context, owner, actor int64, t Target, action
 			return err
 		}
 	}
-	if err := s.q.ShortenLog(ctx, db.Timestamp(s.now().Add(-logTime))); err != nil {
+	if err := s.q.ShortenLog(ctx, db.At(s.now().Add(-logTime))); err != nil {
 		return err
 	}
 	return s.q.AddToLog(ctx, queries.AddToLogParams{
-		At: db.Timestamp(s.now()), OwnerID: owner, Kind: string(t.Kind), TargetID: t.ID, TargetName: name, Action: string(action), Count: int64(count), ActorID: actor,
+		At: db.At(s.now()), OwnerID: owner, Kind: string(t.Kind), TargetID: t.ID, TargetName: name, Action: string(action), Count: int64(count), ActorID: actor,
 	})
 }
 
 // Log returns what others have changed, the newest first.
 func (s *Store) Log(ctx context.Context, owner int64, t Target) ([]Entry, error) {
-	since := db.Timestamp(s.now().Add(-logTime))
+	since := db.At(s.now().Add(-logTime))
 	if err := s.q.ShortenLog(ctx, since); err != nil {
 		return nil, err
 	}
 	rows, err := s.q.LogOf(ctx, queries.LogOfParams{OwnerID: owner, Kind: string(t.Kind), TargetID: t.ID, Since: since, Max: maxEntries})
 	list := []Entry{}
 	for _, r := range rows {
-		list = append(list, Entry{At: r.At, Who: r.ActorName, Action: Action(r.Action), Count: r.Count, Name: r.TargetName})
+		list = append(list, Entry{At: r.At.String(), Who: r.ActorName, Action: Action(r.Action), Count: r.Count, Name: r.TargetName})
 	}
 	return list, err
 }

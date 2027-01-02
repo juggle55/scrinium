@@ -98,12 +98,12 @@ func (s *Service) start(ctx context.Context, q *queries.Queries, user User, p pr
 	}
 	out = Session{Token: newToken(), User: user, Browser: c.Browser}
 	now := s.now().UTC()
-	at := ""
+	var at db.MaybeTime
 	if p.confirmed {
-		at = db.Timestamp(now)
+		at = db.At(now).Some()
 	}
 	if out.ID, err = q.AddSession(ctx, queries.AddSessionParams{
-		TokenHash: hashToken(out.Token), UserID: user.ID, Now: db.Timestamp(now), ExpiresAt: db.Timestamp(now.Add(SessionLifetime)),
+		TokenHash: hashToken(out.Token), UserID: user.ID, Now: db.At(now), ExpiresAt: db.At(now.Add(SessionLifetime)),
 		UserAgent: truncate(c.UserAgent, maxUserAgent), Method: string(p.method), ConfirmedAt: at,
 	}); err != nil {
 		return out, err
@@ -119,7 +119,7 @@ func (s *Service) start(ctx context.Context, q *queries.Queries, user User, p pr
 	if !browser.Given {
 		out.Browser = newToken()
 	}
-	return out, q.RememberBrowser(ctx, queries.RememberBrowserParams{UserID: user.ID, TokenHash: hashToken(out.Browser), LastLogin: db.Timestamp(now)})
+	return out, q.RememberBrowser(ctx, queries.RememberBrowserParams{UserID: user.ID, TokenHash: hashToken(out.Browser), LastLogin: db.At(now)})
 }
 
 // Login is a session as shown to its user.
@@ -140,14 +140,14 @@ type Login struct {
 // Logins lists where a user is logged in, the current one first, then the last
 // used.
 func (s *Service) Logins(ctx context.Context, userID, currentID int64) ([]Login, error) {
-	found, err := s.q.Logins(ctx, queries.LoginsParams{CurrentID: currentID, UserID: userID, Now: db.Timestamp(s.now())})
+	found, err := s.q.Logins(ctx, queries.LoginsParams{CurrentID: currentID, UserID: userID, Now: db.At(s.now())})
 	if err != nil {
 		return nil, err
 	}
 	list := []Login{}
 	for _, l := range found {
 		list = append(list, Login{
-			ID: l.ID, UserAgent: l.UserAgent, CreatedAt: l.CreatedAt, LastSeenAt: l.LastSeenAt, Method: Method(l.Method),
+			ID: l.ID, UserAgent: l.UserAgent, CreatedAt: l.CreatedAt.String(), LastSeenAt: l.LastSeenAt.String(), Method: Method(l.Method),
 			Current: l.Current, DeviceID: l.DeviceID, DeviceName: l.DeviceName,
 		})
 	}
@@ -189,7 +189,7 @@ func (s *Service) ConfirmPassword(ctx context.Context, userID, sessionID int64, 
 }
 
 func (s *Service) confirmed(ctx context.Context, q *queries.Queries, userID, sessionID int64) error {
-	n, err := q.Confirm(ctx, queries.ConfirmParams{ConfirmedAt: db.Timestamp(s.now()), ID: sessionID, UserID: userID})
+	n, err := q.Confirm(ctx, queries.ConfirmParams{ConfirmedAt: db.At(s.now()).Some(), ID: sessionID, UserID: userID})
 	return expectRow(ErrNoSession, n, err)
 }
 
@@ -200,7 +200,7 @@ func (s *Service) NeedConfirmed(ctx context.Context, userID, sessionID int64) er
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNoSession
 	}
-	if err == nil && at < db.Timestamp(s.now().Add(-confirmTime)) {
+	if err == nil && at.Time < db.At(s.now().Add(-confirmTime)) {
 		return ErrConfirm
 	}
 	return err

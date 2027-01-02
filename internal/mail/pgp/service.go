@@ -121,7 +121,7 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 func (s *Service) sweep(ctx context.Context) {
-	live, err := s.q.LiveSessions(ctx, db.Timestamp(s.now()))
+	live, err := s.q.LiveSessions(ctx, db.At(s.now()))
 	if err != nil {
 		return // the next time
 	}
@@ -229,7 +229,7 @@ func (s *Service) add(ctx context.Context, userID, session int64, p Private, pas
 	if err != nil {
 		return err
 	}
-	n, err := s.q.AddOwnKey(ctx, queries.AddOwnKeyParams{UserID: userID, Fingerprint: p.Fingerprint, PublicKey: public, KeyEnc: sealed, CreatedAt: db.Timestamp(s.now())})
+	n, err := s.q.AddOwnKey(ctx, queries.AddOwnKeyParams{UserID: userID, Fingerprint: p.Fingerprint, PublicKey: public, KeyEnc: sealed, CreatedAt: db.At(s.now())})
 	if err != nil {
 		return err
 	}
@@ -384,10 +384,10 @@ func (s *Service) Own(ctx context.Context, userID, session int64) ([]Own, error)
 		if !ok {
 			continue // deleted a moment ago
 		}
-		o := Own{ID: r.ID, Fingerprint: r.Fingerprint, Addresses: slices.Concat([]string{}, k.Addresses), CreatedAt: r.CreatedAt, Public: string(r.PublicKey),
+		o := Own{ID: r.ID, Fingerprint: r.Fingerprint, Addresses: slices.Concat([]string{}, k.Addresses), CreatedAt: r.CreatedAt.String(), Public: string(r.PublicKey),
 			Unlocked: slices.ContainsFunc(open, func(u Unlocked) bool { return u.Fingerprint == r.Fingerprint })}
 		if !k.Expires.IsZero() {
-			o.Expires = db.Timestamp(k.Expires)
+			o.Expires = db.At(k.Expires).String()
 		}
 		list = append(list, o)
 	}
@@ -422,7 +422,7 @@ type otherKey struct {
 func (s *Service) others(ctx context.Context, userID int64) (list []otherKey, err error) {
 	rows, err := s.q.OtherKeys(ctx, userID)
 	for _, r := range rows {
-		o := otherKey{Other: Other{ID: r.ID, Address: r.Address, Fingerprint: r.Fingerprint, Source: Source(r.Source), Verified: r.Verified, AddedAt: r.AddedAt}}
+		o := otherKey{Other: Other{ID: r.ID, Address: r.Address, Fingerprint: r.Fingerprint, Source: Source(r.Source), Verified: r.Verified, AddedAt: r.AddedAt.String()}}
 		if keys, err := ReadPublic(r.PublicKey, s.now); err == nil {
 			o.key, o.Usable = keys[0], keys[0].CanEncrypt(s.now)
 		}
@@ -481,7 +481,7 @@ func (s *Service) AddOthers(ctx context.Context, userID int64, data []byte, only
 					return &Changed{address, before, k.Fingerprint}
 				}
 				if err := q.PutOtherKey(ctx, queries.PutOtherKeyParams{
-					UserID: userID, Address: address, Fingerprint: k.Fingerprint, PublicKey: public, Source: string(source), AddedAt: db.Timestamp(s.now()),
+					UserID: userID, Address: address, Fingerprint: k.Fingerprint, PublicKey: public, Source: string(source), AddedAt: db.At(s.now()),
 				}); err != nil {
 					return err
 				}

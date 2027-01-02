@@ -52,7 +52,7 @@ func (s *Service) Passkeys(ctx context.Context, userID int64, party webauthn.Par
 	}
 	list := []Passkey{}
 	for _, p := range found {
-		list = append(list, Passkey(p))
+		list = append(list, Passkey{p.ID, p.Name, p.CreatedAt.String(), p.LastUsedAt.String(), p.Elsewhere, p.Copied})
 	}
 	return list, nil
 }
@@ -162,7 +162,7 @@ func (s *Service) AddPasskey(ctx context.Context, userID int64, name string, r w
 		// passkey of another user, who would then log in to their account.
 		n, err := q.AddPasskey(ctx, queries.AddPasskeyParams{
 			UserID: userID, CredentialID: c.ID, PublicKey: c.PublicKey, Algorithm: c.Algorithm,
-			RpID: party.ID, Counter: c.Counter, Name: name, CreatedAt: db.Timestamp(s.now()),
+			RpID: party.ID, Counter: c.Counter, Name: name, CreatedAt: db.At(s.now()),
 		})
 		if err := expectRow(ErrPasskey, n, err); errors.Is(err, ErrPasskey) {
 			return refused("adding", errors.New("it exists already"))
@@ -261,7 +261,7 @@ func (s *Service) usePasskey(ctx context.Context, q *queries.Queries, p purpose,
 	if copied {
 		slog.Warn("the counter of a passkey went backwards, there may be a copy", "passkey", found.ID, "user", user.ID)
 	}
-	if err := q.PasskeyUsed(ctx, queries.PasskeyUsedParams{Counter: int64(counter), Copied: copied, LastUsedAt: db.Timestamp(s.now()), ID: found.ID}); err != nil {
+	if err := q.PasskeyUsed(ctx, queries.PasskeyUsedParams{Counter: int64(counter), Copied: copied, LastUsedAt: db.At(s.now()).Some(), ID: found.ID}); err != nil {
 		return user, false, fmt.Errorf("store the use of a passkey: %w", err)
 	}
 	return user, copied, nil

@@ -105,7 +105,7 @@ $`; err != nil || !regexp.MustCompile(want).MatchString(list) {
 		t.Errorf("only the user has the app: %v", err)
 	}
 	for _, statement := range []string{
-		`INSERT INTO second_factors (user_id, key_enc, last_step, created_at) SELECT id, x'00', 0, '' FROM users WHERE name = 'dave'`,
+		`INSERT INTO second_factors (user_id, key_enc, last_step, created_at) SELECT id, x'00', 0, 1767225600000 FROM users WHERE name = 'dave'`,
 		`INSERT INTO recovery_codes (user_id, code_hash) SELECT id, x'00' FROM users WHERE name = 'dave'`,
 	} {
 		if _, err := c.db.Exec(statement); err != nil {

@@ -515,7 +515,7 @@ func TestStrangeContents(t *testing.T) {
 		t.Errorf("%d reminders after turning them on", n)
 	}
 	// Shared with someone who wants to be reminded, too.
-	b.Exec(fmt.Sprintf(`INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, remind, created_at) VALUES (1, 2, 'calendar', %d, 'read', 1, '')`, id))
+	b.Exec(fmt.Sprintf(`INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, remind, created_at) VALUES (1, 2, 'calendar', %d, 'read', 1, 1767225600000)`, id))
 	if got := b.titles(2); !strings.Contains(got, "Alarm") {
 		t.Errorf("shared: %s", got)
 	}

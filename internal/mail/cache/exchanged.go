@@ -64,7 +64,7 @@ func (s *Store) Exchanged(ctx context.Context, userID int64, addresses []string,
 		out = out[:0]
 		at := map[string]int{} // where a message is in out, by its message id
 		for _, r := range found {
-			m := Exchanged{r.ID, r.MailboxID, r.AccountID, r.Subject, r.ReceivedAt, r.Sent, Role(r.Role) == Inbox}
+			m := Exchanged{r.ID, r.MailboxID, r.AccountID, r.Subject, r.ReceivedAt.Seconds(), r.Sent, Role(r.Role) == Inbox}
 			i, again := at[r.MessageID]
 			switch {
 			case !again || r.MessageID == "":

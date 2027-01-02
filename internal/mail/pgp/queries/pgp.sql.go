@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addOwnKey = `-- name: AddOwnKey :execrows
@@ -18,7 +20,7 @@ type AddOwnKeyParams struct {
 	Fingerprint string
 	PublicKey   []byte
 	KeyEnc      []byte
-	CreatedAt   string
+	CreatedAt   db.Time
 }
 
 func (q *Queries) AddOwnKey(ctx context.Context, arg AddOwnKeyParams) (int64, error) {
@@ -73,7 +75,7 @@ const liveSessions = `-- name: LiveSessions :many
 SELECT id FROM sessions WHERE expires_at > ?1
 `
 
-func (q *Queries) LiveSessions(ctx context.Context, now string) ([]int64, error) {
+func (q *Queries) LiveSessions(ctx context.Context, now db.Time) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, liveSessions, now)
 	if err != nil {
 		return nil, err
@@ -123,7 +125,7 @@ type OtherKeysRow struct {
 	PublicKey   []byte
 	Source      string
 	Verified    bool
-	AddedAt     string
+	AddedAt     db.Time
 }
 
 func (q *Queries) OtherKeys(ctx context.Context, userID int64) ([]OtherKeysRow, error) {
@@ -165,7 +167,7 @@ type OwnKeysRow struct {
 	ID          int64
 	Fingerprint string
 	PublicKey   []byte
-	CreatedAt   string
+	CreatedAt   db.Time
 }
 
 func (q *Queries) OwnKeys(ctx context.Context, userID int64) ([]OwnKeysRow, error) {
@@ -258,7 +260,7 @@ type PutOtherKeyParams struct {
 	Fingerprint string
 	PublicKey   []byte
 	Source      string
-	AddedAt     string
+	AddedAt     db.Time
 }
 
 // The same key again can be a newer version of it, and is still the one that the user has compared.

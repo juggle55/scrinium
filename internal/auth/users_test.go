@@ -223,7 +223,7 @@ func TestLockedUser(t *testing.T) {
 	}
 	// A session that exists for whatever reason does not count.
 	_, err = database.Exec(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?, 2, ?, ?, ?)`,
-		hashToken("t"), db.Timestamp(c.now()), db.Timestamp(c.now()), db.Timestamp(c.now().Add(time.Hour)))
+		hashToken("t"), db.At(c.now()), db.At(c.now()), db.At(c.now().Add(time.Hour)))
 	must(t, err)
 	if _, _, err := s.Authenticate(ctx, "t"); err != ErrNoSession {
 		t.Errorf("another session: %v", err)
@@ -544,7 +544,7 @@ func TestChangePassword(t *testing.T) {
 func addDevice(t *testing.T, database *sql.DB, userID, sessionID int64) {
 	t.Helper()
 	_, err := database.Exec(`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at)
-		VALUES (?, ?, CAST(? AS BLOB), x'', '', 'Phone', 'en', '')`, userID, sessionID, fmt.Sprint(sessionID))
+		VALUES (?, ?, CAST(? AS BLOB), x'', '', 'Phone', 'en', 1767225600000)`, userID, sessionID, fmt.Sprint(sessionID))
 	must(t, err)
 }
 
@@ -553,45 +553,45 @@ var ofEveryone = []string{"schema_migrations", "settings", "push_key"}
 
 // everything is one row of every table, for the user ?1.
 var everything = []string{
-	`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?1, randomblob(32), ?1, '', '', '')`,
-	`INSERT INTO passkeys (user_id, credential_id, public_key, algorithm, rp_id, name, created_at) VALUES (?1, randomblob(16), x'', -7, '', 'Key', '')`,
-	`INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, x'00', '')`,
-	`INSERT INTO second_factors (user_id, key_enc, last_step, created_at) VALUES (?1, x'00', 1, '')`,
+	`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?1, randomblob(32), ?1, 1767225600000, 1767225600000, 1767225600000)`,
+	`INSERT INTO passkeys (user_id, credential_id, public_key, algorithm, rp_id, name, created_at) VALUES (?1, randomblob(16), x'', -7, '', 'Key', 1767225600000)`,
+	`INSERT INTO browsers (user_id, token_hash, last_login) VALUES (?1, x'00', 1767225600000)`,
+	`INSERT INTO second_factors (user_id, key_enc, last_step, created_at) VALUES (?1, x'00', 1, 1767225600000)`,
 	`INSERT INTO recovery_codes (user_id, code_hash) VALUES (?1, x'00')`,
-	`INSERT INTO pgp_keys (user_id, fingerprint, public_key, key_enc, created_at) VALUES (?1, 'A', x'00', x'00', '')`,
-	`INSERT INTO pgp_others (user_id, address, fingerprint, public_key, source, added_at) VALUES (?1, 'friend@example.test', 'B', x'00', 'file', '')`,
-	`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (?1, randomblob(32), '', '')`,
-	`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (?1, ?1, randomblob(32), x'', '', '', '', '')`,
-	`INSERT INTO shown_reminders (user_id, mark, at, again_at, expires_at) VALUES (?1, x'00', 0, 0, 0)`,
+	`INSERT INTO pgp_keys (user_id, fingerprint, public_key, key_enc, created_at) VALUES (?1, 'A', x'00', x'00', 1767225600000)`,
+	`INSERT INTO pgp_others (user_id, address, fingerprint, public_key, source, added_at) VALUES (?1, 'friend@example.test', 'B', x'00', 'file', 1767225600000)`,
+	`INSERT INTO user_invitations (user_id, token_hash, created_at, expires_at) VALUES (?1, randomblob(32), 1767225600000, 1767225600000)`,
+	`INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (?1, ?1, randomblob(32), x'', '', '', '', 1767225600000)`,
+	`INSERT INTO shown_reminders (user_id, mark, at, again_at, expires_at) VALUES (?1, x'00', NULL, NULL, 1767225600000)`,
 	`INSERT INTO image_senders (user_id, address) VALUES (?1, 'news@example.test')`,
-	`INSERT INTO templates (user_id, name, subject, body, updated_at) VALUES (?1, 'Thanks', '', '', '')`,
+	`INSERT INTO templates (user_id, name, subject, body, updated_at) VALUES (?1, 'Thanks', '', '', 1767225600000)`,
 	`INSERT INTO tags (user_id, keyword, name, color) VALUES (?1, 'tax', 'Tax', '')`,
-	`INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?1, 'from:news@example.test', 'mail', '')`,
+	`INSERT INTO unsubscribed (user_id, list, way, at) VALUES (?1, 'from:news@example.test', 'mail', 1767225600000)`,
 
 	// The account has its sender by a trigger.
 	`INSERT INTO accounts (id, user_id, name, color) VALUES (?1, ?1, 'me@example.test', ''); INSERT INTO logins (id, account_id, username) VALUES (?1, ?1, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (?1, ?1, 'me@example.test', '', '')`,
 	`INSERT INTO account_pictures (account_id, version, png) VALUES (?1, 'v', x'')`,
-	`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'friend@example.test', '', 0, '')`,
+	`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'friend@example.test', '', 0, 1767225600000)`,
 	`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?1, ?1, 'INBOX', 'inbox')`,
-	`INSERT INTO messages (mailbox_id, uid, subject, received_at, conversation) VALUES (?1, 1, 'Subject', '', 1)`,
-	`INSERT INTO later (account_id, cached_id, message_id, home_id, since, due_at) VALUES (?1, ?1, 'id', ?1, '', '')`,
-	`INSERT INTO awaited (account_id, message_id, due_at) VALUES (?1, 'id', '')`,
+	`INSERT INTO messages (mailbox_id, uid, subject, received_at, conversation) VALUES (?1, 1, 'Subject', 1767225600000, 1)`,
+	`INSERT INTO later (account_id, cached_id, message_id, home_id, since, due_at) VALUES (?1, ?1, 'id', ?1, 1767225600000, 1767225600000)`,
+	`INSERT INTO awaited (account_id, message_id, due_at) VALUES (?1, 'id', 1767225600000)`,
 	`INSERT INTO seen_here (user_id, message_id) SELECT ?1, id FROM messages WHERE mailbox_id = ?1`,
 	`INSERT INTO conversation_ids (account_id, message_id, conversation) VALUES (?1, 'id', 1)`,
-	`INSERT INTO drafts (id, user_id, account_id, sender_id, created_at, updated_at) VALUES (?1, ?1, ?1, (SELECT id FROM senders WHERE account_id = ?1), '', '')`,
+	`INSERT INTO drafts (id, user_id, account_id, sender_id, created_at, updated_at) VALUES (?1, ?1, ?1, (SELECT id FROM senders WHERE account_id = ?1), 1767225600000, 1767225600000)`,
 	`INSERT INTO uploads (draft_id, name, type, size, data) VALUES (?1, '', '', 0, x'')`,
 	`INSERT INTO draft_copies (account_id, draft_id, message_id, digest) VALUES (?1, ?1, '', '')`,
-	`INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (?1, ?1, ?1, '', '', '[]', '', x'', '', '')`,
+	`INSERT INTO outbox (user_id, account_id, draft_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at) VALUES (?1, ?1, ?1, '', '', '[]', '', x'', 1767225600000, 1767225600000)`,
 
 	`INSERT INTO accounts (id, user_id, name, color) VALUES (7000 + ?1, ?1, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7000 + ?1, 7000 + ?1, 'me'); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7000 + ?1, 7000 + ?1, 1)`,
 	`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (?1, ?1, 7000 + ?1, 'calendar', '/c/', '', '', 0)`,
-	`INSERT INTO subscriptions (collection_id, address_enc, host, next_at) VALUES (?1, x'', '', 0)`,
+	`INSERT INTO subscriptions (collection_id, address_enc, host, next_at) VALUES (?1, x'', '', 1767225600000)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (?1 * 10, ?1, '/c/e', '', '', ''), (?1 * 10 + 1, ?1, '/c/p', '', '', '')`,
 	`INSERT INTO events (object_id, collection_id, first_at) VALUES (?1 * 10, ?1, 0)`,
 	`INSERT INTO event_texts (id, object_id, key, repeats) VALUES (?1, ?1 * 10, '', 0)`,
 	`INSERT INTO event_search (rowid, text) VALUES (?1, 'Birthday')`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (?1 * 10 + 2, ?1, '/c/t', '', '', '')`,
-	`INSERT INTO tasks (object_id, collection_id, done, done_at, parent) VALUES (?1 * 10 + 2, ?1, 0, 0, '')`,
+	`INSERT INTO tasks (object_id, collection_id, done, done_at, parent) VALUES (?1 * 10 + 2, ?1, 0, NULL, '')`,
 	`INSERT INTO task_search (rowid, text) VALUES (?1 * 10 + 2, 'Milk')`,
 	`INSERT INTO tasks_to_read (object_id) VALUES (?1 * 10 + 2)`,
 	`INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo) VALUES (?1 * 10 + 1, ?1, 'Friend', '', '', '', '', '[]', 0)`,
@@ -604,12 +604,12 @@ var everything = []string{
 	`INSERT INTO contact_search (rowid, name) VALUES (?1 * 10 + 1, 'friend')`,
 
 	// With the first user, in both directions. It is about the one who is deleted.
-	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT ?1, id, 'mailbox', ?1, 'read', '' FROM users WHERE id <> ?1 LIMIT 1`,
-	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT user_id, ?1, 'mailbox', b.id, 'read', '' FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE user_id <> ?1 LIMIT 1`,
-	`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT ?1, ?1, id, 'Family', '', '' FROM users WHERE id <> ?1 LIMIT 1`,
-	`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT user_id, id, ?1, 'Family', '', '' FROM accounts WHERE user_id <> ?1 LIMIT 1`,
+	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT ?1, id, 'mailbox', ?1, 'read', 1767225600000 FROM users WHERE id <> ?1 LIMIT 1`,
+	`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) SELECT user_id, ?1, 'mailbox', b.id, 'read', 1767225600000 FROM mailboxes AS b JOIN accounts AS a ON a.id = b.account_id WHERE user_id <> ?1 LIMIT 1`,
+	`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT ?1, ?1, id, 'Family', 1767225600000, 1767225600000 FROM users WHERE id <> ?1 LIMIT 1`,
+	`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT user_id, id, ?1, 'Family', 1767225600000, 1767225600000 FROM accounts WHERE user_id <> ?1 LIMIT 1`,
 	`INSERT INTO seen_again (mailbox_id, message_id, user_id) VALUES (?1, 'id', ?1)`,
-	`INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES ('', ?1, ?1, 'me', 'mailbox', ?1, 'INBOX', 'seen', 1)`,
+	`INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES (1767225600000, ?1, ?1, 'me', 'mailbox', ?1, 'INBOX', 'seen', 1)`,
 	`UPDATE users SET invitation_calendar = ?1, passkey_handle = randomblob(32) WHERE id = ?1`,
 }
 

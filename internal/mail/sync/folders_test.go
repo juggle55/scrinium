@@ -140,7 +140,7 @@ func TestRenameFolder(t *testing.T) {
 	two := e.ids("two")[0]
 	for _, statement := range []string{
 		`INSERT INTO users (id, name, password_hash) VALUES (2, 'bob', 'x')`,
-		fmt.Sprintf(`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 2, 'mailbox', %d, 'read', '')`, old),
+		fmt.Sprintf(`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 2, 'mailbox', %d, 'read', 1767225600000)`, old),
 		fmt.Sprintf(`INSERT INTO seen_here (user_id, message_id) VALUES (2, %d)`, two),
 		fmt.Sprintf(`INSERT INTO draft_copies (account_id, message_id, digest, mailbox) VALUES (%d, 'x', 'x', 'Work/Plans')`, e.account.ID),
 	} {

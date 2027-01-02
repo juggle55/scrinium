@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"time"
 )
 
 // Transaction runs change in a transaction. If change fails, nothing of it is
@@ -20,10 +19,6 @@ func Transaction(ctx context.Context, db *sql.DB, change func(tx *sql.Tx) error)
 	}
 	return tx.Commit()
 }
-
-// Timestamp formats a time like strftime in the schema, so that the order of
-// the texts is the order of the times.
-func Timestamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
 // Prepared is a transaction for statements that run many times: SQLite reads each
 // of them only once. Generated code takes it in place of the transaction, which has

@@ -2,7 +2,7 @@
 
 import { MutationObserver, mutationOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { defaultSender } from "../accounts.ts";
-import { notify, showDialog } from "../actions";
+import { notify, notifyLater, showDialog } from "../actions";
 import { api, type Address, type AddressBook, type Contact, type ContactGroup } from "../api";
 import { composeTo } from "../drafts";
 import { nameList } from "../format";
@@ -94,11 +94,12 @@ export function askToDelete(group: ContactGroup) {
 }
 
 async function restore(undo: string) {
+  const tell = notifyLater();
   try {
     await api.undoDeleteContactGroup({ undo });
-    notify(t.groups.restored);
+    tell(t.groups.restored);
   } catch (err) {
-    notify(t.form.notRestored({ reason: (err as Error).message }), true);
+    tell(t.form.notRestored({ reason: (err as Error).message }), true);
   }
   reloadContacts();
 }

@@ -11,6 +11,7 @@
 - **The date next to the scroll bar** is also shown if you scroll further than one screen with the wheel or a finger, and not only while you pull the bar.
 - **Fixed: a message could disappear for a moment** if you moved it into a folder that Scrinium was just comparing with the mail server. What was read only in Scrinium was unread again.
 - **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
+- **Fixed: the notice that something was taken back** could come late and replace a newer one, so that you could not take that back any more.
 - **Fixed: Shift and Enter in formatted mail** began a new paragraph in Safari on a Mac, and not only a new line.
 
 ## v0.21.0

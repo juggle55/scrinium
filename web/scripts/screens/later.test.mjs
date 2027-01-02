@@ -96,9 +96,9 @@ for (const [name, size] of Object.entries({ phones: phone, computers: wide })) {
     assert.deepEqual(await ask(page, rows), [1002, 1006, 1129, 1130, 1132]);
     assert.deepEqual(await ask(page, "all('main h2').map((h) => h.innerText)"), ["Weggelegt", "Warten auf Antwort", "Ohne Zeit"]);
     assert.equal(await ask(page, "heading()"), "Später");
-    assert.match(await ask(page, `${row(1002)}.innerText`), /Kommt Fr., 25. Dez., 08:00 zurück/);
+    assert.match(await ask(page, time(`${row(1002)}.innerText`)), /Kommt Fr. 25. Dez., 08:00 zurück/);
     assert.match(await ask(page, `${row(1129)}.innerText`), /Noch hat niemand geantwortet/);
-    assert.match(await ask(page, `${row(1130)}.innerText`), /wirst du So., 27. Dez., 08:00 erinnert/);
+    assert.match(await ask(page, time(`${row(1130)}.innerText`)), /wirst du So. 27. Dez., 08:00 erinnert/);
     assert.ok(await ask(page, "document.documentElement.scrollWidth <= innerWidth"));
     assert.deepEqual(await ask(page, tooSmall(size === phone ? 48 : 44)), []);
   }, { ...L, long: true });
@@ -109,18 +109,18 @@ inBrowser("the list changes a time, and has the way back", "/later", wide, async
   await inRow(page, 1002, "Andere Zeit");
   await until(page, dialog);
   await click(page, "Nächste Woche");
-  await until(page, `${notice}.includes("Die Nachricht kommt Mo., 28. Dez., 08:00 zurück")`);
+  await until(page, `${time(notice)}.includes("Die Nachricht kommt Mo. 28. Dez., 08:00 zurück")`);
   assert.deepEqual(sent(api, "POST /later"), [{ ids: [1002], at: "2026-12-28T07:00:00.000Z" }]);
   // By now both come back at the same time, and the newer one is above.
-  await until(page, `${row(1002)}.innerText.includes("Mo., 28. Dez.")`);
+  await until(page, `${time(`${row(1002)}.innerText`)}.includes("Mo. 28. Dez.")`);
   await inRow(page, 1132, "Zeit wählen");
   await until(page, dialog);
   await click(page, "Morgen");
   await until(page, `${rows}[0] === 1132 && !document.body.innerText.includes("Ohne Zeit")`);
   await ask(page, `${row(1006)}.querySelector("button").click()`);
   await until(page, "location.pathname === '/mailbox/170/m/1006'");
-  await until(page, `${line}.includes("Kommt Mo., 28. Dez., 08:00 zurück")`);
-  await until(page, "document.querySelector('[data-message=\"1006\"] time')?.innerText.includes('Mo., 28. Dez., 08:00')");
+  await until(page, `${time(line)}.includes("Kommt Mo. 28. Dez., 08:00 zurück")`);
+  await until(page, `${time("document.querySelector('[data-message=\"1006\"] time')?.innerText")}.includes("Mo. 28. Dez., 08:00")`);
   await page.press("Escape");
   await until(page, "location.pathname === '/later'");
 }, L);
@@ -131,7 +131,7 @@ inBrowser("following up, another time, and no more waiting", "/later", wide, asy
   await until(page, dialog);
   assert.deepEqual((await ask(page, presets)).slice(0, 2), ["Nach 3 Tagen", "Nach einer Woche"]);
   await click(page, "Nach einer Woche");
-  await until(page, `${notice}.includes("Scrinium erinnert dich Do., 31. Dez.")`);
+  await until(page, `${time(notice)}.includes("Scrinium erinnert dich Do. 31. Dez.")`);
   assert.match(sent(api, "PUT /messages/1130/await")[0].at, /^2026-12-31T08:0/);
   await inRow(page, 1130, "Nicht mehr warten");
   await until(page, `!${row(1130)}`);
@@ -147,7 +147,7 @@ inBrowser("waiting for an answer to a message that was sent", "/all/sent/1", wid
   await menu(page, "Erinnern, wenn niemand antwortet");
   await until(page, dialog);
   await click(page, "Nach 3 Tagen");
-  await until(page, `${line}.includes("wirst du So., 27. Dez.")`);
+  await until(page, `${time(line)}.includes("wirst du So. 27. Dez.")`);
   assert.equal(sent(api, "PUT /messages/1129/await").length, 1);
   await more(page);
   await until(page, "all('[role=menuitem]').length > 0");
@@ -194,7 +194,7 @@ inBrowser("on phones, the menu puts away", "/", phone, async (page, api) => {
   await until(page, dialog);
   assert.ok(await ask(page, `${dialog}.getBoundingClientRect().height < innerHeight`));
   await click(page, "Morgen");
-  await until(page, `${notice}.includes("weggelegt bis Fr., 25. Dez., 08:00")`);
+  await until(page, `${time(notice)}.includes("weggelegt bis Fr. 25. Dez., 08:00")`);
   assert.equal(sent(api, "POST /later").length, 1);
 });
 

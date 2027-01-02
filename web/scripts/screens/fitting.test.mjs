@@ -68,6 +68,32 @@ inBrowser("a message that fits is left as it is", at, phone, async (page) => {
   assert.equal(await ask(page, `!!${toggle} || !!${inner}.body.getAttribute("style")`), false);
 }, { html: `<p id="text">${text}</p><table><tr><td width="90">a</td><td>b</td></tr></table>` });
 
+inBrowser("a message that is loaded before React is done gets its height", "/", wide, async (page) => {
+  // The frame alone. If drawing takes React longer than some milliseconds, as on a busy computer, it lets others go first before it does
+  // what comes after drawing. Here, that is until the frame is loaded. Measuring comes late, too.
+  await ask(page, `(async () => {
+    const main = await (await fetch("/src/main.tsx")).text();
+    const from = (name) => import(new RegExp('from "([^"]*/' + name + '[.]js[^"]*)"').exec(main)[1]).then((m) => m.default ?? m);
+    const [React, { createRoot }, { default: MessageFrame }] = await Promise.all([from("react"), from("react-dom_client"), import("/src/MessageFrame.tsx")]);
+    const place = document.body.appendChild(Object.assign(document.createElement("div"), { id: "alone" }));
+    const post = MessagePort.prototype.postMessage;
+    let held = [];
+    MessagePort.prototype.postMessage = function (...a) {
+      const go = () => post.apply(this, a);
+      held && place.querySelector("iframe") ? held.push(go) : go();
+    };
+    document.addEventListener("load", ({ target }) => place.contains(target) && (held.forEach((go) => go()), (held = undefined)), true);
+    window.ResizeObserver = class extends ResizeObserver {
+      constructor(measured) { super((...a) => setTimeout(() => this.ended || measured(...a), 200)); }
+      disconnect() { this.ended = true; super.disconnect(); }
+    };
+    const slow = () => { for (const end = performance.now() + 30; performance.now() < end; ); };
+    createRoot(place).render(React.createElement(React.StrictMode, null,
+      React.createElement(MessageFrame, { whole: true, srcDoc: "<p style='height:500px'>Hello</p>" }), React.createElement("i", { ref: slow })));
+  })()`);
+  await until(page, "document.querySelector('#alone iframe')?.clientHeight > 490");
+});
+
 inBrowser("on a computer, nothing changes", at, wide, async (page) => {
   await until(page, ready);
   assert.equal(await ask(page, `!!${toggle} || !!${inner}.querySelector("table table").style.maxWidth || ${inner}.querySelector("img").width !== 560`), false);

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { notify } from "../actions";
+import { notify, notifyLater } from "../actions";
 import { api, isNotFound, type AddressBook, type ContactDetails, type ContactMerger, type DuplicateContacts, type MergeTake } from "../api";
 import { nameList } from "../format";
 import { Panel } from "../frame/Panel";
@@ -238,11 +238,12 @@ function Both({ both, addressBooks, onDone }: { both: [ContactDetails, ContactDe
 }
 
 async function takeBack(undo: string) {
+  const tell = notifyLater();
   try {
     const { warning } = await api.undoMerge({ undo });
-    notify(warning ? say(warning) : t.duplicates.undone, !!warning);
+    tell(warning ? say(warning) : t.duplicates.undone, !!warning);
   } catch (err) {
-    notify(t.form.notRestored({ reason: (err as Error).message }), true);
+    tell(t.form.notRestored({ reason: (err as Error).message }), true);
   }
   reloadContacts();
 }

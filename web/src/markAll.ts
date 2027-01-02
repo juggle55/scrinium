@@ -1,6 +1,6 @@
 // Marking all messages of folders as read, and taking that back.
 
-import { notify, reloadMail } from "./actions";
+import { notify, notifyLater, reloadMail } from "./actions";
 import { api, type FolderMarked } from "./api";
 import { t } from "./i18n";
 
@@ -48,6 +48,7 @@ export async function markAll(ids: number[]) {
 }
 
 async function unmark(parts: Part[]) {
+  const tell = notifyLater();
   const all = parts.reduce((n, p) => n + p.uids.length, 0);
   let done = 0;
   let reason = "";
@@ -61,8 +62,8 @@ async function unmark(parts: Part[]) {
   }
   await reloadMail();
   if (reason) {
-    notify(t.actions.notChanged({ n: all - done, reason }), true);
+    tell(t.actions.notChanged({ n: all - done, reason }), true);
   } else {
-    notify(t.actions.markedUnread({ n: all }));
+    tell(t.actions.markedUnread({ n: all }));
   }
 }

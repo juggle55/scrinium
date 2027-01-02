@@ -1,6 +1,6 @@
 // Changing events, for the form and the details.
 
-import { notify, showDialog } from "../actions";
+import { notify, notifyLater, showDialog } from "../actions";
 import { api, ApiError, type CalendarEventDetails, type EventRefusal, type Notify } from "../api";
 import { language, say, t } from "../i18n";
 import { outboxQuery, reloadCalendar } from "../queries";
@@ -80,11 +80,12 @@ export async function removeEvent(e: CalendarEventDetails, scope: Scope, timeZon
 
 /** Brings a removed event back. */
 export async function restoreEvent(undo: string, timeZone: string) {
+  const tell = notifyLater();
   try {
     await api.undoDeleteEvent({ undo }, { timeZone });
-    notify(t.form.restored);
+    tell(t.form.restored);
   } catch (err) {
-    notify(t.form.notRestored({ reason: reason(err) }), true);
+    tell(t.form.notRestored({ reason: reason(err) }), true);
   }
   reloadCalendar();
 }
